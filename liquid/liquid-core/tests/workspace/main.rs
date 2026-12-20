@@ -5,6 +5,8 @@ mod common;
 mod history;
 mod markdown;
 mod pages;
+mod tables;
+mod titles;
 
 use common::*;
 use liquid_core::{BlockKind, Entry, EntryQuery, PageId};

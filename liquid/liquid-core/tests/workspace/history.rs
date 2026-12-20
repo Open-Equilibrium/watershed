@@ -2,8 +2,8 @@ use std::slice::from_ref;
 
 use liquid_core::{
     ActionId, Actor, AgentProfileId, BlockId, Cell, Changed, Created, EntryQuery, Error, FieldId,
-    FieldKind, Mutation, Operation, Origin, PageId, PersonId, Place, Purge, Request, ReviewState,
-    RevertKind, RowId, Template,
+    FieldKind, Mutation, Operation, Origin, PageId, PersonId, Place, Purge, Request, RevertKind,
+    ReviewState, RowId, Template,
 };
 
 use super::{entries, texts};
@@ -101,11 +101,18 @@ impl Budget {
 #[test]
 fn revert_undo_redo_and_restore_each_record_a_new_action() {
     let mut budget = Budget::new();
-    let (rent, food) = (row(&mut budget.workspace, &budget.table), row(&mut budget.workspace, &budget.table));
+    let (rent, food) = (
+        row(&mut budget.workspace, &budget.table),
+        row(&mut budget.workspace, &budget.table),
+    );
     let first = budget.set(&rent, 950.0);
     budget.set(&food, 84.2);
     let reverted = budget.workspace.revert(&owner(), from_ref(&first)).unwrap();
-    assert!(reverted.changed.contains(&Changed::Table(budget.table.clone())));
+    assert!(
+        reverted
+            .changed
+            .contains(&Changed::Table(budget.table.clone()))
+    );
     assert_eq!(budget.amounts(), [Cell::Empty, Cell::Number(84.2)]);
     assert_eq!(
         budget.workspace.history(None, 1).unwrap()[0].operation,
@@ -114,33 +121,171 @@ fn revert_undo_redo_and_restore_each_record_a_new_action() {
             kind: RevertKind::Revert,
         }
     );
-    assert!(entries(&mut budget.workspace).iter().any(|entry| entry.actions == [first.clone()] && entry.undone));
+    assert!(
+        entries(&mut budget.workspace)
+            .iter()
+            .any(|entry| entry.actions == [first.clone()] && entry.undone)
+    );
 
     for (at, key) in ["R", "e", "n", "t"].iter().enumerate() {
         budget.typed(at, key);
     }
     let grouped = entries(&mut budget.workspace).remove(0);
-    assert_eq!((grouped.actions.len(), grouped.title.as_str()), (4, "Edited text on “Budget”"));
+    assert_eq!(
+        (grouped.actions.len(), grouped.title.as_str()),
+        (4, "Edited text on “Budget”")
+    );
     budget.workspace.undo(&owner()).unwrap().unwrap();
     assert_eq!(budget.text(), "");
     budget.workspace.redo(&owner()).unwrap().unwrap();
     assert_eq!(budget.text(), "Rent");
-    assert_eq!(entries(&mut budget.workspace)[0].title, "Redo: Edited text on “Budget”");
+    assert_eq!(
+        entries(&mut budget.workspace)[0].title,
+        "Redo: Edited text on “Budget”"
+    );
 
     let point = budget.set(&rent, 900.0);
     budget.typed(4, " due");
     budget.set(&rent, 1.0);
-    budget.workspace.restore(&owner(), &budget.page.clone(), &point).unwrap();
-    assert_eq!((budget.text(), budget.amounts()), ("Rent".into(), vec![Cell::Number(900.0), Cell::Number(84.2)]));
+    budget
+        .workspace
+        .restore(&owner(), &budget.page.clone(), &point)
+        .unwrap();
+    assert_eq!(
+        (budget.text(), budget.amounts()),
+        ("Rent".into(), vec![Cell::Number(900.0), Cell::Number(84.2)])
+    );
     let mut preview = budget.workspace.preview(&budget.page, &point).unwrap();
-    assert_eq!(paragraphs(&mut preview, &budget.page, &budget.text), Some(vec!["Rent".to_string()]));
+    assert_eq!(
+        paragraphs(&mut preview, &budget.page, &budget.text),
+        Some(vec!["Rent".to_string()])
+    );
 
     let changed = budget.typed(4, "!");
     let changes = budget.workspace.changes(from_ref(&changed)).unwrap();
     assert_eq!(
-        (changes[0].kind.as_str(), changes[0].before.as_deref(), changes[0].after.as_deref()),
+        (
+            changes[0].kind.as_str(),
+            changes[0].before.as_deref(),
+            changes[0].after.as_deref()
+        ),
         ("Text", Some("Rent"), Some("Rent!"))
     );
+    let renamed = apply(
+        &mut budget.workspace,
+        Mutation::RenamePage {
+            page: budget.page.clone(),
+            title: "Costs".into(),
+        },
+    )
+    .unwrap()
+    .action;
+    let changes = budget.workspace.changes(from_ref(&renamed)).unwrap();
+    assert_eq!(
+        (changes[0].kind.as_str(), changes[0].before.as_deref()),
+        ("Page", Some("Budget"))
+    );
+    row(&mut budget.workspace, &budget.table);
+    let added = budget.workspace.history(None, 1).unwrap().remove(0).id;
+    let changes = budget.workspace.changes(from_ref(&added)).unwrap();
+    assert!(
+        changes
+            .iter()
+            .any(|change| change.kind == "Row" && change.before.is_none())
+    );
+    let versions = budget.workspace.versions(&budget.page).unwrap();
+    assert_eq!((versions.len(), &versions[0].actor), (1, &owner()));
+}
+
+#[test]
+fn a_long_section_edit_shows_as_a_change_and_a_refused_revert_names_the_later_change() {
+    let mut budget = Budget::new();
+    let then = budget.typed(0, &"a".repeat(400));
+    let edit = budget.typed(350, "X");
+    let changes = budget.workspace.changes(from_ref(&edit)).unwrap();
+    assert_eq!((changes.len(), changes[0].kind.as_str()), (1, "Text"));
+    let marks = budget.workspace.version_marks(&budget.page, &then).unwrap();
+    assert_eq!(marks.changing, [budget.text.clone()]);
+    let rename = |page: &PageId, title: &str| Mutation::RenamePage {
+        page: page.clone(),
+        title: title.into(),
+    };
+    let first = apply(&mut budget.workspace, rename(&budget.page, "Costs"))
+        .unwrap()
+        .action;
+    let later = apply(&mut budget.workspace, rename(&budget.page, "Bills"))
+        .unwrap()
+        .action;
+    let (id, _) = budget
+        .workspace
+        .later_change(from_ref(&first))
+        .unwrap()
+        .expect("the later change");
+    assert_eq!(id, later);
+}
+
+#[test]
+fn restoring_a_version_hides_a_view_that_showed_a_deleted_table_as_its_preview_does() {
+    let (mut workspace, area, page) = private_page("Trip");
+    let (expenses, shown) = table(&mut workspace, &page, "Expenses");
+    let point = apply(
+        &mut workspace,
+        Mutation::RenameView {
+            page: page.clone(),
+            view: shown.clone(),
+            title: "Costs".into(),
+        },
+    )
+    .unwrap()
+    .action;
+    let Created::Table(income) = created(
+        &mut workspace,
+        Mutation::CreateTable {
+            id: None,
+            area,
+            name: String::new(),
+        },
+    ) else {
+        panic!("a Table")
+    };
+    apply(
+        &mut workspace,
+        Mutation::SetViewTable {
+            page: page.clone(),
+            view: shown.clone(),
+            table: income.clone(),
+        },
+    )
+    .unwrap();
+    apply(
+        &mut workspace,
+        Mutation::RenameView {
+            page: page.clone(),
+            view: shown,
+            title: "Income".into(),
+        },
+    )
+    .unwrap();
+    let names: Vec<String> = workspace
+        .tables()
+        .unwrap()
+        .into_iter()
+        .map(|table| table.name)
+        .collect();
+    assert_eq!(names, ["Expenses", "Income"]);
+    apply(&mut workspace, Mutation::DeleteTable { block: expenses }).unwrap();
+    let databases = |workspace: &mut Workspace| {
+        workspace
+            .views(&page, 0, usize::MAX)
+            .unwrap()
+            .into_iter()
+            .filter(|view| view.kind == liquid_core::BlockKind::Database)
+            .count()
+    };
+    let mut preview = workspace.preview(&page, &point).unwrap();
+    assert_eq!(databases(&mut preview), 0);
+    workspace.restore(&owner(), &page, &point).unwrap();
+    assert_eq!(databases(&mut workspace), 0);
 }
 
 #[test]
@@ -148,12 +293,22 @@ fn deleting_for_good_drops_what_only_earlier_versions_held() {
     let mut budget = Budget::new();
     let page = budget.page.clone();
     let secret = budget.typed(0, "hunter2");
-    apply(&mut budget.workspace, splice(&page, &budget.text, 1, 7, "Rent")).unwrap();
-    let rename = |title: &str| Mutation::RenamePage { page: page.clone(), title: title.into() };
+    apply(
+        &mut budget.workspace,
+        splice(&page, &budget.text, 1, 7, "Rent"),
+    )
+    .unwrap();
+    let rename = |title: &str| Mutation::RenamePage {
+        page: page.clone(),
+        title: title.into(),
+    };
     apply(&mut budget.workspace, rename("Severance for Ana")).unwrap();
     apply(&mut budget.workspace, rename("Monthly costs")).unwrap();
     let mut media = |bytes: &[u8]| {
-        let mut upload = budget.workspace.begin_upload(&owner(), bytes.len() as u64).unwrap();
+        let mut upload = budget
+            .workspace
+            .begin_upload(&owner(), bytes.len() as u64)
+            .unwrap();
         budget.workspace.upload(&mut upload, bytes).unwrap();
         let attachment = budget.workspace.finish_upload(upload).unwrap().id;
         let (_, view) = block(
@@ -171,28 +326,72 @@ fn deleting_for_good_drops_what_only_earlier_versions_held() {
     };
     let (gone, view) = media(b"the old receipt");
     let (kept, _) = media(b"the new receipt");
-    apply(&mut budget.workspace, Mutation::RemoveView { page: page.clone(), view }).unwrap();
+    apply(
+        &mut budget.workspace,
+        Mutation::RemoveView {
+            page: page.clone(),
+            view,
+        },
+    )
+    .unwrap();
 
     let stranger = Actor::Person(PersonId::new("someone"));
-    assert_eq!(budget.workspace.purge(&stranger, &Purge::Page(page.clone())).unwrap_err(), Error::NotAllowed);
-    budget.workspace.purge(&owner(), &Purge::Page(page.clone())).unwrap();
+    assert_eq!(
+        budget
+            .workspace
+            .purge(&stranger, &Purge::Page(page.clone()))
+            .unwrap_err(),
+        Error::NotAllowed
+    );
+    budget
+        .workspace
+        .purge(&owner(), &Purge::Page(page.clone()))
+        .unwrap();
     assert_eq!(budget.text(), "Rent");
     let records = budget.records();
     assert!(!records.contains("hunter2") && !records.contains("Severance"));
-    assert_eq!(budget.workspace.revert(&owner(), from_ref(&secret)).unwrap_err(), Error::Purged);
+    assert_eq!(
+        budget
+            .workspace
+            .revert(&owner(), from_ref(&secret))
+            .unwrap_err(),
+        Error::Purged
+    );
     let listed = entries(&mut budget.workspace);
-    assert_eq!(listed[0].title, "Deleted the earlier versions of “Monthly costs”");
-    assert!(listed.iter().any(|entry| entry.actions.contains(&secret) && entry.purged));
+    assert_eq!(
+        listed[0].title,
+        "Deleted the earlier versions of “Monthly costs”"
+    );
+    assert!(
+        listed
+            .iter()
+            .any(|entry| entry.actions.contains(&secret) && entry.purged)
+    );
     assert_eq!(budget.workspace.attachment_size(&gone).unwrap(), None);
     assert!(budget.workspace.attachment_size(&kept).unwrap().is_some());
 
     let table = budget.table.clone();
-    apply(&mut budget.workspace, Mutation::DeleteTable { block: table.clone() }).unwrap();
-    assert_eq!(entries(&mut budget.workspace)[0].deleted_table, Some(table.clone()));
-    budget.workspace.purge(&owner(), &Purge::Table(table.clone())).unwrap();
+    apply(
+        &mut budget.workspace,
+        Mutation::DeleteTable {
+            block: table.clone(),
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        entries(&mut budget.workspace)[0].deleted_table,
+        Some(table.clone())
+    );
+    budget
+        .workspace
+        .purge(&owner(), &Purge::Table(table.clone()))
+        .unwrap();
     assert!(!budget.records().contains("Expenses"));
     assert!(budget.workspace.rows(&table, &all()).is_err());
-    assert_eq!(entries(&mut budget.workspace)[0].title, "Deleted a Table for good");
+    assert_eq!(
+        entries(&mut budget.workspace)[0].title,
+        "Deleted a Table for good"
+    );
 }
 
 #[test]
@@ -209,25 +408,77 @@ fn an_agents_changes_wait_for_review_until_the_person_keeps_them() {
             value: Cell::Number(2800.0),
         },
     );
-    let add = Mutation::AddRow { block: budget.table.clone(), place: Place::Last, cells: Vec::new() };
+    let add = Mutation::AddRow {
+        block: budget.table.clone(),
+        place: Place::Last,
+        cells: Vec::new(),
+    };
     let added = budget.act(&scribe, add.clone());
-    let Some(Created::Row(catering)) = added.created.clone() else { panic!("a row") };
+    let Some(Created::Row(catering)) = added.created.clone() else {
+        panic!("a row")
+    };
     row(&mut budget.workspace, &budget.table);
-    assert_eq!(budget.pending(), [added.action.clone(), changed.action.clone()]);
+    assert_eq!(
+        budget.pending(),
+        [added.action.clone(), changed.action.clone()]
+    );
     let marks = budget.workspace.review_marks(&budget.page).unwrap();
-    assert_eq!(marks.rows, [(budget.table.clone(), catering, added.action.clone())]);
-    assert_eq!(marks.cells, [(budget.table.clone(), travel, budget.amount.clone(), changed.action.clone())]);
+    assert_eq!(
+        marks.rows,
+        [(budget.table.clone(), catering, added.action.clone())]
+    );
+    assert_eq!(
+        marks.cells,
+        [(
+            budget.table.clone(),
+            travel,
+            budget.amount.clone(),
+            changed.action.clone()
+        )]
+    );
 
-    assert_eq!(budget.workspace.keep(&scribe, from_ref(&changed.action)).map(drop), Err(Error::NotAllowed));
-    budget.workspace.keep(&owner(), from_ref(&changed.action)).unwrap();
-    assert_eq!(budget.workspace.keep(&owner(), from_ref(&changed.action)).map(drop), Err(Error::NoChange));
-    assert_eq!(budget.pending(), [added.action.clone()]);
-    let listed = budget.workspace.entries(&EntryQuery { agents: true, ..query() }).unwrap().entries;
-    let review = |action: &ActionId| listed.iter().find(|entry| entry.actions.contains(action)).unwrap().review.clone();
+    assert_eq!(
+        budget
+            .workspace
+            .keep(&scribe, from_ref(&changed.action))
+            .map(drop),
+        Err(Error::NotAllowed)
+    );
+    budget
+        .workspace
+        .keep(&owner(), from_ref(&changed.action))
+        .unwrap();
+    assert_eq!(
+        budget
+            .workspace
+            .keep(&owner(), from_ref(&changed.action))
+            .map(drop),
+        Err(Error::NoChange)
+    );
+    assert_eq!(budget.pending(), from_ref(&added.action));
+    let listed = budget
+        .workspace
+        .entries(&EntryQuery {
+            agents: true,
+            ..query()
+        })
+        .unwrap()
+        .entries;
+    let review = |action: &ActionId| {
+        listed
+            .iter()
+            .find(|entry| entry.actions.contains(action))
+            .unwrap()
+            .review
+            .clone()
+    };
     assert_eq!(review(&changed.action), Some(ReviewState::Kept(owner())));
     assert_eq!(review(&added.action), Some(ReviewState::ToReview));
 
-    budget.workspace.revert(&owner(), from_ref(&added.action)).unwrap();
+    budget
+        .workspace
+        .revert(&owner(), from_ref(&added.action))
+        .unwrap();
     assert!(budget.pending().is_empty());
     budget.workspace.undo(&owner()).unwrap().unwrap();
     assert_eq!(budget.pending(), [added.action]);
@@ -251,7 +502,10 @@ fn a_deleted_page_refuses_writes_until_undo_and_a_revert_never_loses_a_page() {
     let (mut workspace, area, trip) = private_page("Trip");
     let (plan, _) = section(&mut workspace, &trip, None, "Plan");
     apply(&mut workspace, Mutation::DeletePage { page: trip.clone() }).unwrap();
-    assert_eq!(apply(&mut workspace, splice(&trip, &plan, 1, 0, "Our ")).unwrap_err(), Error::NotFound);
+    assert_eq!(
+        apply(&mut workspace, splice(&trip, &plan, 1, 0, "Our ")).unwrap_err(),
+        Error::NotFound
+    );
     workspace.undo(&owner()).unwrap().unwrap();
     apply(&mut workspace, splice(&trip, &plan, 1, 0, "Our ")).unwrap();
     assert_eq!(texts(&mut workspace, &trip), [["Our Plan"]]);
@@ -263,8 +517,59 @@ fn a_deleted_page_refuses_writes_until_undo_and_a_revert_never_loses_a_page() {
         place: Place::Last,
     };
     apply(&mut workspace, move_page(&trip, Some(&other))).unwrap();
-    let to_top = apply(&mut workspace, move_page(&trip, None)).unwrap().action;
+    let to_top = apply(&mut workspace, move_page(&trip, None))
+        .unwrap()
+        .action;
     apply(&mut workspace, move_page(&other, Some(&trip))).unwrap();
     workspace.revert(&owner(), &[to_top]).unwrap();
     assert_eq!(workspace.pages(&area).unwrap().len(), 2);
+}
+
+#[test]
+fn reverting_a_style_change_takes_back_only_that_style() {
+    use liquid_core::{SectionEdit, TextMark};
+    let (mut workspace, _, page) = private_page("Trip");
+    let (block, _) = section(&mut workspace, &page, None, "Pack shirts");
+    let edit = |edit| Mutation::EditSection {
+        page: page.clone(),
+        block: block.clone(),
+        edits: vec![edit],
+    };
+    let runs = |workspace: &mut Workspace| -> Vec<(String, Vec<TextMark>)> {
+        workspace.section(&page, &block).unwrap().unwrap()[0]
+            .runs
+            .iter()
+            .map(|run| (run.text.clone(), run.marks.clone()))
+            .collect()
+    };
+    let bold = SectionEdit::Mark {
+        start: 1,
+        end: 5,
+        mark: TextMark::Bold,
+    };
+    let bold = apply(&mut workspace, edit(bold)).unwrap().action;
+    let italic = |start, end| SectionEdit::Mark {
+        start,
+        end,
+        mark: TextMark::Italic,
+    };
+    apply(&mut workspace, edit(italic(6, 12))).unwrap();
+    workspace.revert(&owner(), from_ref(&bold)).unwrap();
+    let italic_shirts = vec![
+        ("Pack ".to_owned(), Vec::new()),
+        ("shirts".to_owned(), vec![TextMark::Italic]),
+    ];
+    assert_eq!(runs(&mut workspace), italic_shirts);
+    let plain = SectionEdit::Unmark {
+        start: 6,
+        end: 12,
+        mark: TextMark::Italic,
+    };
+    let plain = apply(&mut workspace, edit(plain)).unwrap().action;
+    assert_eq!(
+        runs(&mut workspace),
+        [("Pack shirts".to_owned(), Vec::new())]
+    );
+    workspace.revert(&owner(), from_ref(&plain)).unwrap();
+    assert_eq!(runs(&mut workspace), italic_shirts);
 }

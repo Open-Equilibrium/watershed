@@ -145,10 +145,18 @@ mod tests {
         let long: String = (1..=2049).map(|n| format!("line {n}\n")).collect();
         let edited = long.replace("line 1000\n", "changed\n");
         for (before, after, expected) in [
-            (long.as_str(), edited.as_str(), "@@ -997,7 +997,7 @@\n line 997\n line 998\n line 999\n-line 1000\n+changed\n line 1001\n line 1002\n line 1003\n"),
+            (
+                long.as_str(),
+                edited.as_str(),
+                "@@ -997,7 +997,7 @@\n line 997\n line 998\n line 999\n-line 1000\n+changed\n line 1001\n line 1002\n line 1003\n",
+            ),
             (long.as_str(), long.as_str(), ""),
             ("a\nb\n", "a\r\nb\n", "@@ -1,2 +1,2 @@\n-a\n+a\r\n b\n"),
-            ("a\nb", "a\nb\n", "@@ -1,2 +1,2 @@\n a\n-b\n\\ No newline at end of file\n+b\n"),
+            (
+                "a\nb",
+                "a\nb\n",
+                "@@ -1,2 +1,2 @@\n a\n-b\n\\ No newline at end of file\n+b\n",
+            ),
             ("", "x\n", "@@ -0,0 +1,1 @@\n+x\n"),
             ("x\n", "", "@@ -1,1 +0,0 @@\n-x\n"),
         ] {

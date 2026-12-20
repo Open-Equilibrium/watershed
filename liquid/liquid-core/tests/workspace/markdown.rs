@@ -1,6 +1,6 @@
 use liquid_core::{
     AreaId, BlockKind, Created, LeftOut, MarkdownFile, MarkdownItem, MarkdownLine, Mutation,
-    PageId, TextMark, TextStyle,
+    PageId, SectionEdit, TextMark, TextStyle,
 };
 
 use super::kinds;
@@ -59,7 +59,8 @@ fn subpages_export_as_a_folder_whose_links_lead_to_their_files() {
     let mut workspace = workspace();
     let home = area(&mut workspace, "Private");
     let habits = import(&mut workspace, &home, &[("Habits.md", "Daily.")]);
-    let links = format!("See [day one](Trip/Day%20one.md) and [the tracker](liquid://page/{habits}/b1).");
+    let links =
+        format!("See [day one](Trip/Day%20one.md) and [the tracker](liquid://page/{habits}/b1).");
     let trip = import(
         &mut workspace,
         &home,
@@ -69,10 +70,17 @@ fn subpages_export_as_a_folder_whose_links_lead_to_their_files() {
             ("Trip/day one.markdown", "Again"),
         ],
     );
-    let board = Mutation::AddWhiteboardBlock { id: None, page: trip.clone(), after: None };
+    let board = Mutation::AddWhiteboardBlock {
+        id: None,
+        page: trip.clone(),
+        after: None,
+    };
     block(&mut workspace, board);
     let alone = workspace.export_markdown(&trip, false).unwrap();
-    let left_out = LeftOut { kind: BlockKind::Whiteboard, name: String::new() };
+    let left_out = LeftOut {
+        kind: BlockKind::Whiteboard,
+        name: String::new(),
+    };
     assert_eq!((alone.files.len(), alone.left_out), (1, vec![left_out]));
     let files: Vec<_> = workspace
         .export_markdown(&trip, true)
@@ -84,8 +92,14 @@ fn subpages_export_as_a_folder_whose_links_lead_to_their_files() {
     assert_eq!(
         files,
         [
-            ("Trip.md".into(), "# Trip\n\nSee [day one](Trip/Day%20one.md) and [the tracker](Habits.md).\n".into()),
-            ("Trip/Day one.md".into(), "# Day one\n\nBack to [the trip](../Trip.md).\n".into()),
+            (
+                "Trip.md".into(),
+                "# Trip\n\nSee [day one](Trip/Day%20one.md) and [the tracker](Habits.md).\n".into()
+            ),
+            (
+                "Trip/Day one.md".into(),
+                "# Day one\n\nBack to [the trip](../Trip.md).\n".into()
+            ),
             ("Trip/day one 2.md".into(), "# day one\n\nAgain\n".into()),
         ]
     );
@@ -94,27 +108,58 @@ fn subpages_export_as_a_folder_whose_links_lead_to_their_files() {
 #[test]
 fn copied_text_pastes_back_with_its_styles_and_text_from_elsewhere_keeps_its_escapes() {
     let copied = vec![
-        MarkdownLine { style: TextStyle::Heading(2), indent: 0, runs: vec![("Plan".into(), vec![])] },
+        MarkdownLine {
+            style: TextStyle::Heading(2),
+            indent: 0,
+            runs: vec![("Plan".into(), vec![])],
+        },
         MarkdownLine {
             style: TextStyle::Todo { done: false },
             indent: 0,
-            runs: vec![("Book ".into(), vec![]), ("the flat".into(), vec![TextMark::Bold])],
+            runs: vec![
+                ("Book ".into(), vec![]),
+                ("the flat".into(), vec![TextMark::Bold]),
+            ],
         },
     ];
     let text = liquid_core::markdown_of(&copied);
     assert_eq!(text, "## Plan\n\n- [ ] Book **the flat**\n");
     assert_eq!(lines(liquid_core::pasted_markdown(&text, true)), copied);
     let pasted = |text: &str, ours: bool| -> Vec<String> {
-        lines(liquid_core::pasted_markdown(text, ours)).iter().map(MarkdownLine::text).collect()
+        lines(liquid_core::pasted_markdown(text, ours))
+            .iter()
+            .map(MarkdownLine::text)
+            .collect()
     };
-    assert_eq!(pasted("One\nTwo\n\n| a | b |\n| - | - |\n| 1 | 2 |", false), ["One", "Two", "| a | b |", "| --- | --- |", "| 1 | 2 |"]);
-    assert_eq!(pasted("regex \\d+ and a\\_b, AT&amp;T\n\n    indented", false), ["regex \\d+ and a\\_b, AT&amp;T", "    indented"]);
+    assert_eq!(
+        pasted("One\nTwo\n\n| a | b |\n| - | - |\n| 1 | 2 |", false),
+        ["One", "Two", "| a | b |", "| --- | --- |", "| 1 | 2 |"]
+    );
+    assert_eq!(
+        pasted("regex \\d+ and a\\_b, AT&amp;T\n\n    indented", false),
+        ["regex \\d+ and a\\_b, AT&amp;T", "    indented"]
+    );
     assert_eq!(pasted("a\\_b and **c**", true), ["a_b and c"]);
     let parsed = |text: &str| -> Vec<(TextStyle, String)> {
-        lines(liquid_core::parse_markdown(text)).into_iter().map(|line| (line.style, line.text())).collect()
+        lines(liquid_core::parse_markdown(text))
+            .into_iter()
+            .map(|line| (line.style, line.text()))
+            .collect()
     };
-    assert_eq!(parsed("> <div>x</div>\n\nAfter"), [(TextStyle::Quote, "<div>x</div>".into()), (TextStyle::Paragraph, "After".into())]);
-    assert_eq!(parsed("---\r\ntitle: x\r\n---\r\n\r\nBody"), [(TextStyle::Paragraph, "---\ntitle: x\n---".into()), (TextStyle::Paragraph, "Body".into())]);
+    assert_eq!(
+        parsed("> <div>x</div>\n\nAfter"),
+        [
+            (TextStyle::Quote, "<div>x</div>".into()),
+            (TextStyle::Paragraph, "After".into())
+        ]
+    );
+    assert_eq!(
+        parsed("---\r\ntitle: x\r\n---\r\n\r\nBody"),
+        [
+            (TextStyle::Paragraph, "---\ntitle: x\n---".into()),
+            (TextStyle::Paragraph, "Body".into())
+        ]
+    );
 }
 
 #[test]
@@ -126,4 +171,43 @@ fn chat_task_markers_are_the_parsers_own_as_utf16_offsets_into_the_source() {
         .map(|at| String::from_utf16(&source[at..at + 9]).unwrap())
         .collect();
     assert_eq!(markers, ["[ ] one\r\n", "[X] two\r\n"]);
+}
+
+#[test]
+fn markdown_pasted_inside_a_section_lands_between_its_two_halves() {
+    let (mut workspace, _, page) = private_page("Trip");
+    let (block, view) = section(&mut workspace, &page, None, "Plan: rest");
+    let split = SectionEdit::Split {
+        at: 6,
+        style: TextStyle::Paragraph,
+    };
+    apply(
+        &mut workspace,
+        Mutation::EditSection {
+            page: page.clone(),
+            block,
+            edits: vec![split],
+        },
+    )
+    .unwrap();
+    let Created::Block { view: tail, .. } = created(
+        &mut workspace,
+        Mutation::PasteMarkdown {
+            page: page.clone(),
+            view: view.clone(),
+            at: 6,
+            text: "Fly\n\n- Pack\n".into(),
+            id: None,
+        },
+    ) else {
+        panic!("the second half")
+    };
+    let shown = workspace.views(&page, 0, usize::MAX).unwrap();
+    assert_eq!(shown.last().map(|last| &last.id), Some(&tail));
+    let text: Vec<String> = super::texts(&mut workspace, &page)
+        .concat()
+        .iter()
+        .map(|line| line.trim().to_owned())
+        .collect();
+    assert_eq!(text, ["Plan:", "Fly", "Pack", "rest"]);
 }

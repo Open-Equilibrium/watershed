@@ -212,20 +212,29 @@ mod tests {
         let mut keys = vec![between(None, None).unwrap()];
         for round in 0..200 {
             let i = (round * 7) % (keys.len() + 1);
-            let key = between(i.checked_sub(1).map(|j| keys[j].as_str()), keys.get(i).map(String::as_str));
+            let key = between(
+                i.checked_sub(1).map(|j| keys[j].as_str()),
+                keys.get(i).map(String::as_str),
+            );
             keys.insert(i, key.unwrap());
         }
         assert!(keys.windows(2).all(|pair| pair[0] < pair[1]));
         let (mut last, mut first) = (between(None, None).unwrap(), between(None, None).unwrap());
         for _ in 0..10_000 {
-            (last, first) = (between(Some(&last), None).unwrap(), between(None, Some(&first)).unwrap());
+            (last, first) = (
+                between(Some(&last), None).unwrap(),
+                between(None, Some(&first)).unwrap(),
+            );
         }
         assert!(last.len() <= 4 && first.len() <= 4, "{last} {first}");
         let high = format!("A{}1", "0".repeat(25));
         let lower = between(None, Some(&high)).unwrap();
         assert!(between(None, Some(&lower)).unwrap() < lower && lower < high);
         let fraction = "z".repeat(100_000);
-        assert_eq!(midpoint(fraction.as_bytes(), None), format!("{fraction}V").into_bytes());
+        assert_eq!(
+            midpoint(fraction.as_bytes(), None),
+            format!("{fraction}V").into_bytes()
+        );
     }
 
     #[test]
