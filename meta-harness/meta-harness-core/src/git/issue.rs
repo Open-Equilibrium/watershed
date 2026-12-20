@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::{Git, problem_of, text};
+use super::{Git, names, problem_of, text};
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Default)]
 pub struct IssueQuery {
@@ -226,15 +226,6 @@ pub(crate) fn payload(query: &IssueQuery) -> Value {
         payload["cursors"] = json!(query.cursors);
     }
     payload
-}
-
-fn names(value: &Value, field: &str) -> Vec<String> {
-    value
-        .as_array()
-        .into_iter()
-        .flatten()
-        .map(|item| text(&item[field]))
-        .collect()
 }
 
 fn summary_of(entry: &Value, project_id: Option<&str>) -> IssueSummary {

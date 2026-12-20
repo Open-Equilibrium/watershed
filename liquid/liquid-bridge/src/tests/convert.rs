@@ -501,6 +501,10 @@ fn a_pull_request_list_entry_crosses_with_its_author_and_branches_with_hidden_ch
         checks_state: Some("failing".to_owned()),
         review_decision: None,
         project: Some("/work/acme".to_owned()),
+        repository: "owner/re\u{200b}po".to_owned(),
+        created: "2026-11-15T10:00:00.000Z".to_owned(),
+        labels: vec!["bug\u{202e}".to_owned()],
+        review_requested: true,
     });
     assert_eq!(
         summary,
@@ -517,6 +521,10 @@ fn a_pull_request_list_entry_crosses_with_its_author_and_branches_with_hidden_ch
             checks_state: Some("failing".to_owned()),
             review_decision: None,
             project: Some("/work/acme".to_owned()),
+            repository: Some("owner/re<U+200B>po".to_owned()),
+            created: Some("2026-11-15T10:00:00.000Z".to_owned()),
+            labels: Some(vec!["bug<U+202E>".to_owned()]),
+            review_requested: Some(true),
         }
     );
 }

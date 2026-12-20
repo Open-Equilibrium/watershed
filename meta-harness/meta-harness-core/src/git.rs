@@ -26,6 +26,32 @@ pub use review_guide::{
     ReviewGuideState,
 };
 
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ReadProblem {
+    SignedOut,
+    CliMissing,
+    RateLimited,
+    NotFound,
+    NoAccess,
+    Unreachable,
+    Other,
+}
+
+impl ReadProblem {
+    pub(crate) fn of(reason: &str) -> Self {
+        match reason {
+            "missing-tool" | "cli-missing" => Self::CliMissing,
+            "unauthenticated" | "cli-unauthenticated" => Self::SignedOut,
+            "rate-limited" => Self::RateLimited,
+            "not-found" => Self::NotFound,
+            "forbidden" => Self::NoAccess,
+            "unreachable" => Self::Unreachable,
+            _ => Self::Other,
+        }
+    }
+}
+
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct LineCount {
     pub added: u32,
@@ -495,6 +521,15 @@ pub(crate) fn project_at(projects: &[Value], root: &str) -> Option<Value> {
         .iter()
         .find(|p| p["workspaceRoot"] == root && p["deletedAt"].is_null())
         .map(|p| p["id"].clone())
+}
+
+pub(crate) fn names(value: &Value, field: &str) -> Vec<String> {
+    value
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|item| text(&item[field]))
+        .collect()
 }
 
 pub(crate) fn text(value: &Value) -> String {

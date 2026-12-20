@@ -1,7 +1,7 @@
 use meta_harness_core::remote::Git;
 use meta_harness_core::{
     GitAction, GitActionRequest, GitProgress, IssueComment, IssueDetail, IssueEdit, IssueQuery,
-    IssueReaction, IssueRef, IssueScope, IssueSummary, LineComment, PullRequestQuery,
+    IssueReaction, IssueRef, IssueScope, IssueSummary, LineComment, PullRequestQuery, ReadProblem,
     ReviewPosition, ReviewVerdict, from_visible, visible, visible_lines, visible_name,
 };
 
@@ -28,6 +28,18 @@ fn issue_ref(reference: IssueRef) -> BridgeIssueRef {
         host: reference.host,
         scope: reference.scope,
         key: reference.key,
+    }
+}
+
+fn read_problem(problem: ReadProblem) -> BridgeReadProblem {
+    match problem {
+        ReadProblem::SignedOut => BridgeReadProblem::SignedOut,
+        ReadProblem::CliMissing => BridgeReadProblem::CliMissing,
+        ReadProblem::RateLimited => BridgeReadProblem::RateLimited,
+        ReadProblem::NotFound => BridgeReadProblem::NotFound,
+        ReadProblem::NoAccess => BridgeReadProblem::NoAccess,
+        ReadProblem::Unreachable => BridgeReadProblem::Unreachable,
+        ReadProblem::Other => BridgeReadProblem::Other,
     }
 }
 
@@ -333,6 +345,23 @@ pub struct BridgeIssueDetail {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeListCursor {
+    pub key: String,
+    pub cursor: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeReadProblem {
+    SignedOut,
+    CliMissing,
+    RateLimited,
+    NotFound,
+    NoAccess,
+    Unreachable,
+    Other,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgePullRequestFilter {
     pub state: String,
     pub involvement: String,
@@ -341,6 +370,7 @@ pub struct BridgePullRequestFilter {
     pub checks: Option<String>,
     pub query: Option<String>,
     pub projects: Vec<String>,
+    pub cursors: Option<Vec<BridgeListCursor>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -357,12 +387,18 @@ pub struct BridgePullRequestSummary {
     pub checks_state: Option<String>,
     pub review_decision: Option<String>,
     pub project: Option<String>,
+    pub repository: Option<String>,
+    pub created: Option<String>,
+    pub labels: Option<Vec<String>>,
+    pub review_requested: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgePullRequestListing {
     pub pull_requests: Vec<BridgePullRequestSummary>,
     pub problems: Vec<String>,
+    pub next_cursors: Option<Vec<BridgeListCursor>>,
+    pub reason: Option<BridgeReadProblem>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -868,6 +904,12 @@ impl GitCheckout {
             checks: filter.checks,
             query: filter.query,
             projects: filter.projects,
+            cursors: filter
+                .cursors
+                .unwrap_or_default()
+                .into_iter()
+                .map(|page| (page.key, page.cursor))
+                .collect(),
         }))?;
         Ok(BridgePullRequestListing {
             pull_requests: listed
@@ -876,6 +918,14 @@ impl GitCheckout {
                 .map(convert::pull_request_summary)
                 .collect(),
             problems: listed.problems.iter().map(|text| visible(text)).collect(),
+            next_cursors: Some(
+                listed
+                    .next_cursors
+                    .into_iter()
+                    .map(|(key, cursor)| BridgeListCursor { key, cursor })
+                    .collect(),
+            ),
+            reason: listed.reason.map(read_problem),
         })
     }
 

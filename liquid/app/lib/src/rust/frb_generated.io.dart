@@ -418,6 +418,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeQuery dco_decode_box_autoadd_bridge_query(dynamic raw);
 
   @protected
+  BridgeReadProblem dco_decode_box_autoadd_bridge_read_problem(dynamic raw);
+
+  @protected
   BridgeRequest dco_decode_box_autoadd_bridge_request(dynamic raw);
 
   @protected
@@ -989,6 +992,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeLinkedRow dco_decode_bridge_linked_row(dynamic raw);
 
   @protected
+  BridgeListCursor dco_decode_bridge_list_cursor(dynamic raw);
+
+  @protected
   BridgeLocalServer dco_decode_bridge_local_server(dynamic raw);
 
   @protected
@@ -1172,6 +1178,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeRead dco_decode_bridge_read(dynamic raw);
+
+  @protected
+  BridgeReadProblem dco_decode_bridge_read_problem(dynamic raw);
 
   @protected
   BridgeRef dco_decode_bridge_ref(dynamic raw);
@@ -1727,6 +1736,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<BridgeLinkedRow> dco_decode_list_bridge_linked_row(dynamic raw);
 
   @protected
+  List<BridgeListCursor> dco_decode_list_bridge_list_cursor(dynamic raw);
+
+  @protected
   List<BridgeLocalServer> dco_decode_list_bridge_local_server(dynamic raw);
 
   @protected
@@ -2178,6 +2190,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgePermissions? dco_decode_opt_box_autoadd_bridge_permissions(dynamic raw);
 
   @protected
+  BridgeReadProblem? dco_decode_opt_box_autoadd_bridge_read_problem(
+    dynamic raw,
+  );
+
+  @protected
   BridgeRequest? dco_decode_opt_box_autoadd_bridge_request(dynamic raw);
 
   @protected
@@ -2267,6 +2284,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<BridgeIssueReaction>? dco_decode_opt_list_bridge_issue_reaction(
     dynamic raw,
   );
+
+  @protected
+  List<BridgeListCursor>? dco_decode_opt_list_bridge_list_cursor(dynamic raw);
 
   @protected
   List<BridgeProjectAction>? dco_decode_opt_list_bridge_project_action(
@@ -2718,6 +2738,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeQuery sse_decode_box_autoadd_bridge_query(SseDeserializer deserializer);
+
+  @protected
+  BridgeReadProblem sse_decode_box_autoadd_bridge_read_problem(
+    SseDeserializer deserializer,
+  );
 
   @protected
   BridgeRequest sse_decode_box_autoadd_bridge_request(
@@ -3435,6 +3460,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeLinkedRow sse_decode_bridge_linked_row(SseDeserializer deserializer);
 
   @protected
+  BridgeListCursor sse_decode_bridge_list_cursor(SseDeserializer deserializer);
+
+  @protected
   BridgeLocalServer sse_decode_bridge_local_server(
     SseDeserializer deserializer,
   );
@@ -3680,6 +3708,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeRead sse_decode_bridge_read(SseDeserializer deserializer);
+
+  @protected
+  BridgeReadProblem sse_decode_bridge_read_problem(
+    SseDeserializer deserializer,
+  );
 
   @protected
   BridgeRef sse_decode_bridge_ref(SseDeserializer deserializer);
@@ -4441,6 +4474,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<BridgeListCursor> sse_decode_list_bridge_list_cursor(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<BridgeLocalServer> sse_decode_list_bridge_local_server(
     SseDeserializer deserializer,
   );
@@ -5060,6 +5098,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeReadProblem? sse_decode_opt_box_autoadd_bridge_read_problem(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeRequest? sse_decode_opt_box_autoadd_bridge_request(
     SseDeserializer deserializer,
   );
@@ -5171,6 +5214,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeIssueReaction>? sse_decode_opt_list_bridge_issue_reaction(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<BridgeListCursor>? sse_decode_opt_list_bridge_list_cursor(
     SseDeserializer deserializer,
   );
 
@@ -5721,6 +5769,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_bridge_query(
     BridgeQuery self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_bridge_read_problem(
+    BridgeReadProblem self,
     SseSerializer serializer,
   );
 
@@ -6712,6 +6766,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_bridge_list_cursor(
+    BridgeListCursor self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_bridge_local_server(
     BridgeLocalServer self,
     SseSerializer serializer,
@@ -7022,6 +7082,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_bridge_read(BridgeRead self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_bridge_read_problem(
+    BridgeReadProblem self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_bridge_ref(BridgeRef self, SseSerializer serializer);
@@ -8023,6 +8089,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_bridge_list_cursor(
+    List<BridgeListCursor> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_bridge_local_server(
     List<BridgeLocalServer> self,
     SseSerializer serializer,
@@ -8815,6 +8887,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_bridge_read_problem(
+    BridgeReadProblem? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_bridge_request(
     BridgeRequest? self,
     SseSerializer serializer,
@@ -8946,6 +9024,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_list_bridge_issue_reaction(
     List<BridgeIssueReaction>? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_list_bridge_list_cursor(
+    List<BridgeListCursor>? self,
     SseSerializer serializer,
   );
 
