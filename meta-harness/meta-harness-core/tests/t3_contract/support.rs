@@ -282,10 +282,9 @@ pub(crate) struct Hosts {
 pub(crate) async fn two_hosts(
     dir: &Path,
 ) -> ((Service, remote::Host), (Service, remote::Host), String) {
-    let (a_service, a) = start_service(&dir.join("a")).await;
-    let (b_service, b) = start_service(&dir.join("b")).await;
-    remote_on_free(&a).await;
-    let port_b = remote_on_free(&b).await;
+    let (a, b) = (dir.join("a"), dir.join("b"));
+    let ((a_service, a), (b_service, b)) = tokio::join!(start_service(&a), start_service(&b));
+    let (_, port_b) = tokio::join!(remote_on_free(&a), remote_on_free(&b));
     (
         (a_service, a),
         (b_service, b),

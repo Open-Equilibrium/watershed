@@ -248,21 +248,15 @@ async fn an_agent_made_by_chat_names_itself_logs_its_changes_and_answers_a_menti
     service.stop().await;
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn a_held_rename_applies_only_to_the_name_it_was_made_against() {
-    let (_dir, repo, home) = fixture();
-    let (service, host) = start_service(&home).await;
-    let created = host.agent_create(news_bot(&repo)).await.unwrap();
-    let project = host.project(&repo).await.unwrap();
-    let thread = project.open(&created.thread).await.unwrap();
-    wait(&thread, completed(1)).await;
+async fn held_rename(host: &remote::Host, thread: &remote::Thread) {
+    wait(thread, completed(1)).await;
     let routine = host
         .agent_routine_add("news-bot", every_hour("Rename", "rename"))
         .await
         .unwrap();
 
     thread.run_automation_now(&routine.id).await.unwrap();
-    let stale = settle(&host, "the held rename waits", |host| async move {
+    let stale = settle(host, "the held rename waits", |host| async move {
         host.agent_changes("news-bot")
             .await
             .unwrap()
@@ -281,7 +275,7 @@ async fn a_held_rename_applies_only_to_the_name_it_was_made_against() {
 
     thread.run_automation_now(&routine.id).await.unwrap();
     let stale = stale.id;
-    let current = settle(&host, "the next rename waits", move |host| async move {
+    let current = settle(host, "the next rename waits", move |host| async move {
         host.agent_changes("news-bot")
             .await
             .unwrap()
@@ -291,14 +285,31 @@ async fn a_held_rename_applies_only_to_the_name_it_was_made_against() {
     .await;
     host.agent_apply("news-bot", current.id).await.unwrap();
     assert_eq!(host.agents().await.unwrap()[0].title, "news-desk");
-    service.stop().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn an_agent_update_is_announced_on_its_thread_only_when_it_changes_something() {
+async fn agent_changes_are_announced_and_invalid_models_or_icons_are_rejected() {
     let (_dir, repo, home) = fixture();
     let (service, host) = start_service(&home).await;
-    host.agent_create(news_bot(&repo)).await.unwrap();
+    let mut invalid = news_bot(&repo);
+    invalid.model.instance = "no-such-instance".into();
+    assert!(host.agent_create(invalid.clone()).await.is_err());
+    assert!(host.agents().await.unwrap().is_empty());
+    let mut announcements = host.agent_announcements().await.unwrap();
+    let agent = host.agent_create(news_bot(&repo)).await.unwrap();
+    assert_eq!(
+        tokio::time::timeout(Duration::from_secs(60), announcements.recv())
+            .await
+            .unwrap()
+            .unwrap(),
+        Some(())
+    );
+    assert!(
+        host.agent_update("news-bot", None, None, Some(invalid.model), None)
+            .await
+            .is_err()
+    );
+    assert_eq!(host.agents().await.unwrap()[0].model, news_bot(&repo).model);
     let before = host.agent_instructions("news-bot").await.unwrap();
     let rejected = host
         .agent_update(
@@ -313,7 +324,6 @@ async fn an_agent_update_is_announced_on_its_thread_only_when_it_changes_somethi
     assert_eq!(host.agents().await.unwrap()[0].title, "news-bot");
     assert_eq!(host.agent_instructions("news-bot").await.unwrap(), before);
     let project = host.project(&repo).await.unwrap();
-    let agent = host.agents().await.unwrap().into_iter().next().unwrap();
     let thread = project.open(&agent.thread).await.unwrap();
     let (_, mut events) = thread.subscribe().await.unwrap();
     host.agent_update("news-bot", None, None, None, None)
@@ -347,59 +357,15 @@ async fn an_agent_update_is_announced_on_its_thread_only_when_it_changes_somethi
         repeated.is_err(),
         "the update that changed nothing is not announced"
     );
-    service.stop().await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_created_and_a_removed_agent_are_announced_to_the_host() {
-    let (_dir, repo, home) = fixture();
-    let (service, host) = start_service(&home).await;
-    let mut announcements = host.agent_announcements().await.unwrap();
-    host.agent_create(news_bot(&repo)).await.unwrap();
-    tokio::time::timeout(Duration::from_secs(60), announcements.recv())
-        .await
-        .expect("the created agent is announced")
-        .expect("the announcement stream stays open");
+    held_rename(&host, &thread).await;
+    let mut removals = host.agent_announcements().await.unwrap();
     host.agent_remove("news-bot").await.unwrap();
-    tokio::time::timeout(Duration::from_secs(60), announcements.recv())
-        .await
-        .expect("the removed agent is announced")
-        .expect("the announcement stream stays open");
-    service.stop().await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn an_agent_model_the_host_does_not_configure_is_refused_on_create_and_on_update() {
-    let (_dir, repo, home) = fixture();
-    let (service, host) = start_service(&home).await;
-    let configured = start("", Workspace::Checkout, Permissions::FullAccess).model;
-    let mut unconfigured = configured.clone();
-    unconfigured.instance = "no-such-instance".to_owned();
-    let new_agent = |model: ModelChoice| NewAgent {
-        name: Some("news-bot".to_owned()),
-        root: repo.to_string_lossy().into_owned(),
-        model,
-        permissions: Permissions::FullAccess,
-        instructions: "Keep the news page current.".to_owned(),
-        request: None,
-        thread: None,
-    };
-    assert!(
-        host.agent_create(new_agent(unconfigured.clone()))
+    assert_eq!(
+        tokio::time::timeout(Duration::from_secs(60), removals.recv())
             .await
-            .is_err(),
-        "the unconfigured model is refused on create"
+            .unwrap()
+            .unwrap(),
+        Some(())
     );
-    assert!(host.agents().await.unwrap().is_empty());
-    host.agent_create(new_agent(configured.clone()))
-        .await
-        .unwrap();
-    assert!(
-        host.agent_update("news-bot", None, None, Some(unconfigured), None)
-            .await
-            .is_err(),
-        "the unconfigured model is refused on update"
-    );
-    assert_eq!(host.agents().await.unwrap()[0].model, configured);
     service.stop().await;
 }

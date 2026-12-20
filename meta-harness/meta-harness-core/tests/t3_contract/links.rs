@@ -4,8 +4,7 @@ use super::*;
 async fn a_host_links_another_hosts_t3_through_t3s_peer_link_and_removing_it_unlinks_it() {
     let dir = tempdir::Dir::new();
     let (home_a, home_b) = (dir.path().join("a"), dir.path().join("b"));
-    let (_a, a) = start_service(&home_a).await;
-    let (_b, b) = start_service(&home_b).await;
+    let ((_a, a), (_b, b)) = tokio::join!(start_service(&home_a), start_service(&home_b));
     let port_b = remote_on_free(&b).await;
     let address = format!("ws://127.0.0.1:{port_b}");
 
@@ -50,11 +49,14 @@ async fn a_host_links_another_hosts_t3_through_t3s_peer_link_and_removing_it_unl
     assert!(t3_environments(&home_a).is_empty());
 }
 
-fn link_sessions(home: &Path, label: &str) -> Vec<serde_json::Value> {
-    t3_json(home, &["auth", "session", "list", "--json"])
-        .into_iter()
-        .filter(|session| session["subject"] == "mcp-client" && session["client"]["label"] == label)
-        .collect()
+fn link_sessions<const N: usize>(home: &Path, labels: [&str; N]) -> [usize; N] {
+    let list = t3_json(home, &["auth", "session", "list", "--json"]);
+    labels.map(|label| {
+        let label = format!("T3 Code · {label}");
+        list.iter()
+            .filter(|s| s["subject"] == "mcp-client" && s["client"]["label"] == label)
+            .count()
+    })
 }
 
 async fn receiving(dir: &Path) -> (Service, remote::Host, String) {
@@ -99,22 +101,14 @@ fn redeem_as(home: &Path, label: &str, url: &str, code: &str) {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_host_cannot_pair_under_a_second_t3_label() {
-    let dir = tempdir::Dir::new();
-    let (_service, b, address) = receiving(dir.path()).await;
-    let host = paired_host(&b, &address, "linked-host").await;
-    host.t3_pairing("Laptop").await.unwrap();
-    host.t3_pairing("Laptop ").await.unwrap();
-    assert_refused(host.t3_pairing("Desk").await, "\"Laptop\"");
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn revoking_any_host_ends_a_session_under_a_label_no_paired_host_holds() {
     let dir = tempdir::Dir::new();
     let (_service, b, address) = receiving(dir.path()).await;
     let alpha = paired_host(&b, &address, "alpha-host").await;
     let other = paired_host(&b, &address, "other-host").await;
     other.t3_pairing("Beta").await.unwrap();
+    other.t3_pairing("Beta ").await.unwrap();
+    assert_refused(other.t3_pairing("Desk").await, "\"Beta\"");
     let pairing = alpha.t3_pairing("Alpha").await.unwrap();
     redeem_as(
         &dir.path().join("decoy"),
@@ -123,43 +117,40 @@ async fn revoking_any_host_ends_a_session_under_a_label_no_paired_host_holds() {
         &pairing.code,
     );
     let home_b = dir.path().join("b");
-    assert_eq!(link_sessions(&home_b, "T3 Code · Decoy").len(), 1);
+    assert_eq!(link_sessions(&home_b, ["Decoy"]), [1]);
 
     assert_refused(b.revoke_client("nobody").await, "no client named");
-    assert_eq!(link_sessions(&home_b, "T3 Code · Decoy").len(), 1);
+    assert_eq!(link_sessions(&home_b, ["Decoy"]), [1]);
 
     b.revoke_client("other-host").await.unwrap();
 
-    assert!(link_sessions(&home_b, "T3 Code · Decoy").is_empty());
+    assert_eq!(link_sessions(&home_b, ["Decoy"]), [0]);
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn two_hosts_named_alike_keep_apart_and_revoking_one_keeps_the_other() {
     let dir = tempdir::Dir::new();
     let (_service, b, address) = receiving(dir.path()).await;
-    let (_first_service, first) = start_service(&dir.path().join("first")).await;
-    let (_second_service, second) = start_service(&dir.path().join("second")).await;
+    let (one, two) = (dir.path().join("first"), dir.path().join("second"));
+    let ((_first_service, first), (_second_service, second)) =
+        tokio::join!(start_service(&one), start_service(&two));
     let label = first.environment_name().await.unwrap();
     assert_eq!(label, second.environment_name().await.unwrap());
 
-    let code = invite(&b, ClientKind::Host, Access::Auto).await;
-    first
-        .host_add(&address, &code, Some(Access::Auto))
-        .await
-        .unwrap();
-    let code = invite(&b, ClientKind::Host, Access::Auto).await;
-    second
-        .host_add(&address, &code, Some(Access::Auto))
-        .await
-        .unwrap();
+    for host in [&first, &second] {
+        let code = invite(&b, ClientKind::Host, Access::Auto).await;
+        host.host_add(&address, &code, Some(Access::Auto))
+            .await
+            .unwrap();
+    }
 
     let home_b = dir.path().join("b");
-    let sessions = |name: &str| link_sessions(&home_b, &format!("T3 Code · {name}")).len();
-    assert_eq!((sessions(&label), sessions(&format!("{label} 2"))), (1, 1));
+    let sessions = || link_sessions(&home_b, [&label, &format!("{label} 2")]);
+    assert_eq!(sessions(), [1, 1]);
 
     let first_client = first.hosts().await.unwrap().hosts[0].client.clone();
     b.revoke_client(&first_client).await.unwrap();
-    assert_eq!((sessions(&label), sessions(&format!("{label} 2"))), (0, 1));
+    assert_eq!(sessions(), [0, 1]);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -177,7 +168,7 @@ async fn a_host_renamed_on_open_ends_its_session_under_its_old_label_when_revoke
         &pairing.code,
     );
     let home_b = dir.path().join("b");
-    assert_eq!(link_sessions(&home_b, "T3 Code · Laptop").len(), 1);
+    assert_eq!(link_sessions(&home_b, ["Laptop"]), [1]);
 
     service.stop().await;
     rusqlite::Connection::open(home_b.join("meta-harness.sqlite"))
@@ -190,5 +181,5 @@ async fn a_host_renamed_on_open_ends_its_session_under_its_old_label_when_revoke
     let (_service, b) = start_service(&home_b).await;
     b.revoke_client("beta-host").await.unwrap();
 
-    assert!(link_sessions(&home_b, "T3 Code · Laptop").is_empty());
+    assert_eq!(link_sessions(&home_b, ["Laptop"]), [0]);
 }
