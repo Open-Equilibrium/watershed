@@ -284,3 +284,20 @@ async fn a_listed_thread_keeps_no_branch_after_git_init_while_its_status_and_new
     }
     service.stop().await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn github_status_and_repository_lookup_are_read_from_pinned_t3_without_a_login() {
+    let (_dir, _repo, home) = fixture();
+    let (service, host) = start_service(&home).await;
+    match host.github_status().await.unwrap() {
+        meta_harness_core::GitHubStatus::SignedIn { login } => assert!(!login.is_empty()),
+        meta_harness_core::GitHubStatus::SignedOut
+        | meta_harness_core::GitHubStatus::CliMissing
+        | meta_harness_core::GitHubStatus::Unknown => {}
+    }
+    let lookup = host.lookup_repository("owner/").await.unwrap();
+    assert_eq!(lookup.repository, None);
+    assert_eq!(lookup.reason, Some(meta_harness_core::ReadProblem::Other));
+    assert!(lookup.detail.is_some());
+    service.stop().await;
+}

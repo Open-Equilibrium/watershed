@@ -60,6 +60,7 @@ pub use git::{
     PullRequestQuery, PullRequestState, PullRequestSummary, ReadProblem, ReviewPosition,
     ReviewThread, ReviewVerdict, ThreadComment, ThreadPullRequest, TimelineEvent,
 };
+pub use git::{GitHubRepository, GitHubRepositoryLookup, GitHubStatus};
 pub use git::{
     GuideAttention, GuideExcerpt, GuideFile, GuideNote, GuideRun, GuideStop, ReviewGuide,
     ReviewGuideState,

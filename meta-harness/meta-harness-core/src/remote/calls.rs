@@ -9,10 +9,10 @@ use crate::hosts::{Access, ClientKind, HostList};
 use base64::Engine as _;
 
 use crate::{
-    Attachment, AttachmentKind, HostProject, HostSettings, HostSettingsPatch, HostThread,
-    ModelChoice, ModelFavorite, ProjectSettings, ProjectSettingsPatch, Provider, ProviderLimits,
-    ProviderStatus, UsageReport, WorkflowDefinitions, WorkflowInbox, WorkflowRunDetail,
-    WorkflowWrite,
+    Attachment, AttachmentKind, GitHubRepositoryLookup, GitHubStatus, HostProject, HostSettings,
+    HostSettingsPatch, HostThread, ModelChoice, ModelFavorite, ProjectSettings,
+    ProjectSettingsPatch, Provider, ProviderLimits, ProviderStatus, UsageReport,
+    WorkflowDefinitions, WorkflowInbox, WorkflowRunDetail, WorkflowWrite,
 };
 
 use super::Host;
@@ -52,6 +52,20 @@ impl Host {
 
     pub async fn git_projects(&self) -> Result<Vec<HostProject>, String> {
         self.call(Call::Host(HostCall::GitProjects)).await
+    }
+
+    pub async fn github_status(&self) -> Result<GitHubStatus, String> {
+        self.call(Call::Host(HostCall::GitHubStatus)).await
+    }
+
+    pub async fn lookup_repository(
+        &self,
+        repository: &str,
+    ) -> Result<GitHubRepositoryLookup, String> {
+        self.call(Call::Host(HostCall::LookupRepository {
+            repository: repository.to_owned(),
+        }))
+        .await
     }
 
     pub async fn add_project(&self, root: &str) -> Result<HostProject, String> {

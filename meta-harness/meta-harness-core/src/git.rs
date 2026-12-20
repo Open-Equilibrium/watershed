@@ -8,6 +8,7 @@ use crate::t3::{Client, Failure, fresh_id};
 
 pub(crate) mod issue;
 pub(crate) mod pull_request;
+pub(crate) mod repository;
 
 const BRANCH_PULL_REQUEST_PAGES: usize = 10;
 mod review_guide;
@@ -24,6 +25,7 @@ pub use pull_request::{
     PullRequestState, PullRequestSummary, ReviewPosition, ReviewThread, ReviewVerdict,
     ThreadComment, ThreadPullRequest, TimelineEvent,
 };
+pub use repository::{GitHubRepository, GitHubRepositoryLookup, GitHubStatus};
 pub use review_guide::{
     GuideAttention, GuideExcerpt, GuideFile, GuideNote, GuideRun, GuideStop, ReviewGuide,
     ReviewGuideState,

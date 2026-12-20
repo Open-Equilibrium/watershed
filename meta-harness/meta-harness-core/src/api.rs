@@ -171,6 +171,10 @@ pub(crate) enum HostCall {
     },
     Projects,
     GitProjects,
+    GitHubStatus,
+    LookupRepository {
+        repository: String,
+    },
     Threads,
     CloneProject {
         remote_url: String,
