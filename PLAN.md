@@ -87,7 +87,7 @@ The macOS Liquid app runs its agent sessions on a pinned T3 Code server through 
 
 - Say in the Diff panel exactly what it covers (ADR-0222), copying T3 Code's wording where it has one.
 - Android follows with host links (ADR-0285).
-- A stream from another host says why it ended, and Liquid shows it (ADR-0327).
+- A stream from another host says why it ended: each remote stream keeps its failure, a lost connection or falling behind, and Liquid shows it where the stream's data is shown; a normal end shows none. It lands with the slice that shows remote sessions.
 - Left from the Liquid look ([mockups](docs/design/mockups/liquid-look.html)): the review popup collapsing to a strip in the Page's end margin; old values struck through in review marks, which needs the old value from the bridge; the title zone's “N changes to review” and the Edited line after Section edits from Automations or another device, which need a Page-wide notification from the bridge; and dragging the window by its top row while a dialog or full-window overlay is open. Tabs joined to the Page card and Tide's own tab come with the app's structure below.
 - Git only where it applies ([mockup](docs/design/mockups/liquid-git-where-it-applies.html)): review requests and assigned issues arrive in the Inbox; a card's branch after git init waits for T3, which keeps a listed thread's branch empty after git init (0.1.16, pinned by a contract test).
 - GitHub repositories as Sources: a repository's pull requests, issues and branches as read-only lists read through each person's agent host, with `repository` and `default_branch` values for agents (ADR-0363, [mockup](docs/design/mockups/liquid-github-sources.html)).
@@ -104,7 +104,7 @@ The macOS Liquid app runs its agent sessions on a pinned T3 Code server through 
 
 - Linux, Windows and Android follow with their clients, each keeping the database key in its operating system's keystore (ADR-0237); `liquid-core`'s CI, which runs Automerge on Linux and macOS, adds Windows and Android with them (ADR-0238). Each brings the picker's "Select folder" button (ADR-0330) on the desktop, a clipboard reader for pasted links, as macOS has, and a PDF renderer: Windows.Data.Pdf, Android's PdfRenderer, one for Linux decided with its client (ADR-0307).
 - The app's structure (ADR-0239, ADR-0241): tabs with splits, Tide's tab, Chats as Blocks and the Inbox with its rail item; mockups for implementation and their place in this order follow. Calls and meetings come after the core works. Until the Inbox, a question from an agent while a Page is open shows only as "waiting" on its thread in the sidebar. Date cells hold days only (ADR-0242); the Inbox and tasks slice decides how a time is stored, as the wall clock or as an instant with its zone, as Notion does.
-- Liquid's own texts in the person's language (ADR-0246).
+- Liquid's own texts in the person's language ([guidelines](docs/design/guidelines.md#patterns)).
 - Before the first release, delete the pre-release migration of old Blocks and databases into Sections and Tables, with its tests; it promises no compatibility.
 - Sources in Automations: a notification shows a formula over a Source column (ADR-0335).
 - Charts and Calculation Blocks shown on other Pages through synchronized Views, as Tables are; it needs their data outside their Page's document, which needs a decision.
