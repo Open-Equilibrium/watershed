@@ -329,11 +329,12 @@ class CapabilitiesSync extends ChangeNotifier {
     String? address,
     _Host host,
     Set<CapabilityBlock> held,
+    Map<CapabilityBlock, Object> desired,
   ) async {
-    if (held.isEmpty) return _desired;
-    final kept = host.known ?? await _keptOn(address, held);
+    if (held.isEmpty) return desired;
+    final kept = host.known ?? await _keptOn(address, held, desired);
     return {
-      for (final MapEntry(:key, :value) in _desired.entries)
+      for (final MapEntry(:key, :value) in desired.entries)
         if (!held.contains(key)) key: value,
       for (final block in held) block: ?kept[block],
     };
@@ -342,11 +343,12 @@ class CapabilitiesSync extends ChangeNotifier {
   Future<Map<CapabilityBlock, Object>> _keptOn(
     String? address,
     Set<CapabilityBlock> held,
+    Map<CapabilityBlock, Object> desired,
   ) async {
     final compared = await hosts.links.compare(
       address,
       _items!.area,
-      capabilitiesOf(_desired),
+      capabilitiesOf(desired),
     );
     final current = versionsOf(await hosts.links.current(address));
     final differs = {
@@ -355,7 +357,7 @@ class CapabilitiesSync extends ChangeNotifier {
     };
     return {
       for (final block in held)
-        block: ?(differs.contains(block) ? _desired[block] : current[block]),
+        block: ?(differs.contains(block) ? desired[block] : current[block]),
     };
   }
 
@@ -384,6 +386,7 @@ class CapabilitiesSync extends ChangeNotifier {
   }
 
   Future<void> _send(String? address, _Host host, BridgeFollows follows) async {
+    final desired = _desired;
     final held = _heldBlocks();
     final overwrite = {
       for (final block in host.overwrite)
@@ -403,7 +406,7 @@ class CapabilitiesSync extends ChangeNotifier {
       });
     try {
       if (_followingFolder(address)) await hosts.follow(address, follows);
-      final send = await _forHost(address, host, held);
+      final send = await _forHost(address, host, held, desired);
       final report = await hosts.links.apply(
         address,
         follows,

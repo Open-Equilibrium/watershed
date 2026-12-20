@@ -336,6 +336,29 @@ void main() {
     expect(hosts.value.areas, {folder: area});
   });
 
+  testWidgets('a Workspace change that arrives while a host is being moved to '
+      'the Area is not sent in the round decided before it', (tester) async {
+    const byFolder = BridgeFollows(workspace: folder, name: 'Studio North');
+    links.following[laptop] = byFolder;
+    final stall = links.stallFollow[laptop] = Completer();
+    final s = start(saved: [saved('Laptop', laptop, follows: byFolder)]);
+    unawaited(s.start());
+    await settle(tester);
+
+    model.config[github] = '{"command":"agent"}';
+    model.reviews = () async => [
+      BridgeCodeReview(code: FakeArea.idOf(github), action: 'a1', line: 1),
+    ];
+    s.edited();
+    await tester.pump(const Duration(seconds: 1));
+    await settle(tester);
+
+    stall.complete();
+    await settle(tester);
+    expect(links.hosts[laptop]!.blocks[github], '{"command":"gh"}');
+    expect(links.hosts[laptop]!.blocks[codeReview], 'Review');
+  });
+
   test('Area items carry the names the hosts use: an instruction’s title '
       'as written, a server without .json, a skill file under its skill', () {
     BridgeCapabilityEntry entry(
