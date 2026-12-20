@@ -87,3 +87,13 @@ Watershed-authored files remain licensed under `AGPL-3.0-only` unless otherwise 
 - License text: `meta-harness/LICENSE-t3code`, shipped in the bundle.
 - Copyright notice: `Copyright (c) 2026 T3 Tools Inc.`
 - Upstream/source: `pingdotgg/t3code`, the release that `meta-harness/t3.lock` pins.
+
+## Provider logos
+
+- Purpose: the provider marks in Liquid's model chip and model picker, `liquid/app/lib/src/agent/provider_logos.dart`, which holds each official file's vector paths and colours unchanged; used only to identify the provider, as T3 Code does, never as Liquid's branding or to imply endorsement.
+- Trademarks: each logo is a trademark of its owner and is not covered by Watershed's license.
+- Codex: OpenAI's Blossom, `OAI_OpenAI-Blossom_Black.svg` and `_White.svg` from `OpenAI-logos.zip` at `openai.com/brand`, drawn whole with its built-in clear space; terms: OpenAI Brand Guidelines and Trademark Usage Terms (use as supplied, only where it relates directly to OpenAI services).
+- Grok Build: Cursor's cube, `General Logos/Cube/SVG/CUBE_2D_LIGHT.svg` and `_DARK.svg` from `cursor-brand-assets.zip` at `cursor.com/brand` ("Cursor is now Grok Build"); terms: Cursor brand guidelines.
+- OpenCode: `opencode-logo-transparent-light.svg` and `-dark.svg` at `opencode.ai/brand`, at least 16 × 20 points; terms: OpenCode brand guidelines, trademarks of Anomaly.
+- Pi: the badge `favicon.svg` from the press kit at `pi.dev/press-kit`, light and dark fills; terms: none stated beyond the press kit.
+- Initials instead: Claude (Anthropic Trademark Guidelines allow use only in materials Anthropic approves beforehand), Antigravity (Google requires approval for product icons), Muse Code (Meta: "All usage of the Meta logo requires approval") and Grok (T3 Code shows no logo).
