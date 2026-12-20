@@ -269,13 +269,13 @@ class _RepositoryAddDialogState extends State<RepositoryAddDialog> {
       if (host.problem case final problem?)
         WarningNotice('Can’t read ${host.name}: $problem', danger: true),
       if (fixes.isNotEmpty)
-        FittedBox(
-          fit: BoxFit.scaleDown,
+        Align(
           alignment: AlignmentDirectional.centerStart,
           child: Segments<RepositoryFix>(
             options: fixes,
             selected: model.fix!,
             onSelect: model.chooseFix,
+            wrap: true,
           ),
         ),
     ];

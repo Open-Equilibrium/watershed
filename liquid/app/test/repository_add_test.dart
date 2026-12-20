@@ -8,6 +8,7 @@ import 'package:liquid/src/rust/api/github.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/source.dart';
 import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/workspace/repository_add_model.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_backend.dart';
@@ -221,6 +222,36 @@ void main() {
 
     final added = kit.fake.sourceList[area()]!.single;
     expect(kit.fake.readThroughs[added.id], 'env-build');
+  });
+
+  testWidgets('the fix segments are wrapped, never scaled down to fit', (
+    tester,
+  ) async {
+    final mac = FakeAgentHost()
+      ..gitProjectList = [acmeGitProject]
+      ..githubStatusValue = const BridgeGitHubStatus(
+        state: BridgeGitHubState.signedOut,
+        login: null,
+      );
+    final session = SessionState(mac);
+    addTearDown(session.dispose);
+    await addHost(
+      session,
+      FakeAgentHost()..gitProjectList = [siteProject],
+      environment: 'env-build',
+      name: 'Build box',
+    );
+    await showShell(tester, session);
+    await openDialog(tester);
+
+    expect(find.text('Read through Build box'), findsOneWidget);
+    expect(
+      find.ancestor(
+        of: find.byType(Segments<RepositoryFix>),
+        matching: find.byType(FittedBox),
+      ),
+      findsNothing,
+    );
   });
 
   testWidgets('a repository already in the Workspace is dimmed and cannot be '
