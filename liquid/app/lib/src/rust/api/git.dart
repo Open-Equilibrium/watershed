@@ -919,6 +919,7 @@ class BridgeIssueListing {
   final List<BridgeIssueScope> scopes;
   final List<BridgeIssueTracker> trackers;
   final List<BridgeIssueCursor> nextCursors;
+  final BridgeReadProblem? reason;
 
   const BridgeIssueListing({
     required this.issues,
@@ -927,6 +928,7 @@ class BridgeIssueListing {
     required this.scopes,
     required this.trackers,
     required this.nextCursors,
+    this.reason,
   });
 
   @override
@@ -936,7 +938,8 @@ class BridgeIssueListing {
       projects.hashCode ^
       scopes.hashCode ^
       trackers.hashCode ^
-      nextCursors.hashCode;
+      nextCursors.hashCode ^
+      reason.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -948,7 +951,8 @@ class BridgeIssueListing {
           projects == other.projects &&
           scopes == other.scopes &&
           trackers == other.trackers &&
-          nextCursors == other.nextCursors;
+          nextCursors == other.nextCursors &&
+          reason == other.reason;
 }
 
 class BridgeIssueProject {

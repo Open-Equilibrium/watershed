@@ -2,6 +2,7 @@ use serde_json::{Value, json};
 
 use super::fake_t3::{chunk, fail, ok};
 use super::git::checkout_in;
+use crate::git::ReadProblem;
 use crate::git::issue::{IssueEdit, IssueQuery, IssueRef};
 
 fn shell() -> Value {
@@ -374,6 +375,38 @@ async fn the_issue_list_keeps_its_issues_when_the_projects_cannot_be_read() {
     assert_eq!(listed.issues.len(), 1);
     assert!(listed.projects.is_empty());
     assert_eq!(listed.problems.len(), 1, "{:?}", listed.problems);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failed_issue_read_of_one_project_takes_its_reason_from_a_repository_lookup() {
+    let listing = json!({"viewers": {}, "trackers": [], "nextCursors": {}, "entries": [],
+        "errors": [{"projectId": "project-1", "projectTitle": "repo", "message": "HTTP 404"}],
+        "scopes": []});
+    let missing = json!([{"_tag": "Fail", "error": {"_tag": "SourceControlRepositoryError",
+        "cause": {"name": "GitHubApiNotFoundError"}, "detail": "Not found.",
+        "operation": "lookupRepository", "provider": "github"}}]);
+    let (fake, git) = checkout_in(
+        move |tag, _, id| match tag {
+            "orchestration.subscribeShell" => vec![chunk(id, vec![shell()])],
+            "issues.list" => vec![ok(id, listing.clone())],
+            "sourceControl.lookupRepository" => vec![fail(id, missing.clone())],
+            other => panic!("the issues page asked T3 for {other}"),
+        },
+        None,
+    )
+    .await;
+    let listed = git
+        .issues(&IssueQuery {
+            project: Some("/repo".into()),
+            ..IssueQuery::default()
+        })
+        .await
+        .unwrap();
+    assert_eq!(listed.reason, Some(ReadProblem::NotFound));
+    assert_eq!(
+        fake.payloads("sourceControl.lookupRepository")[0]["repository"],
+        "owner/repo"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]

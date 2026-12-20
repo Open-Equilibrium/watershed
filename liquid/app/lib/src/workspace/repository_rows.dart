@@ -354,7 +354,7 @@ class RepositoryList extends ChangeNotifier {
       ),
     );
     return _result(
-      null,
+      listing.reason,
       listing.problems,
       rows: [for (final issue in listing.issues) IssueRow(issue)],
       next: listing.nextCursors.isEmpty ? null : listing.nextCursors,

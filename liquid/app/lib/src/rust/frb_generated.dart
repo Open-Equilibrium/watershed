@@ -16520,8 +16520,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeIssueListing dco_decode_bridge_issue_listing(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 6)
-      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
     return BridgeIssueListing(
       issues: dco_decode_list_bridge_issue_summary(arr[0]),
       problems: dco_decode_list_String(arr[1]),
@@ -16529,6 +16529,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       scopes: dco_decode_list_bridge_issue_scope(arr[3]),
       trackers: dco_decode_list_bridge_issue_tracker(arr[4]),
       nextCursors: dco_decode_list_bridge_issue_cursor(arr[5]),
+      reason: dco_decode_opt_box_autoadd_bridge_read_problem(arr[6]),
     );
   }
 
@@ -24045,6 +24046,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_scopes = sse_decode_list_bridge_issue_scope(deserializer);
     var var_trackers = sse_decode_list_bridge_issue_tracker(deserializer);
     var var_nextCursors = sse_decode_list_bridge_issue_cursor(deserializer);
+    var var_reason = sse_decode_opt_box_autoadd_bridge_read_problem(
+      deserializer,
+    );
     return BridgeIssueListing(
       issues: var_issues,
       problems: var_problems,
@@ -24052,6 +24056,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       scopes: var_scopes,
       trackers: var_trackers,
       nextCursors: var_nextCursors,
+      reason: var_reason,
     );
   }
 
@@ -33326,6 +33331,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_list_bridge_issue_scope(self.scopes, serializer);
     sse_encode_list_bridge_issue_tracker(self.trackers, serializer);
     sse_encode_list_bridge_issue_cursor(self.nextCursors, serializer);
+    sse_encode_opt_box_autoadd_bridge_read_problem(self.reason, serializer);
   }
 
   @protected

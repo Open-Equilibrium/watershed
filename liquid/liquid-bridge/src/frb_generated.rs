@@ -19131,6 +19131,7 @@ impl SseDecode for crate::api::git::BridgeIssueListing {
         let mut var_trackers = <Vec<crate::api::git::BridgeIssueTracker>>::sse_decode(deserializer);
         let mut var_nextCursors =
             <Vec<crate::api::git::BridgeIssueCursor>>::sse_decode(deserializer);
+        let mut var_reason = <Option<crate::api::git::BridgeReadProblem>>::sse_decode(deserializer);
         return crate::api::git::BridgeIssueListing {
             issues: var_issues,
             problems: var_problems,
@@ -19138,6 +19139,7 @@ impl SseDecode for crate::api::git::BridgeIssueListing {
             scopes: var_scopes,
             trackers: var_trackers,
             next_cursors: var_nextCursors,
+            reason: var_reason,
         };
     }
 }
@@ -31276,6 +31278,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::git::BridgeIssueListing {
             self.scopes.into_into_dart().into_dart(),
             self.trackers.into_into_dart().into_dart(),
             self.next_cursors.into_into_dart().into_dart(),
+            self.reason.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -38573,6 +38576,7 @@ impl SseEncode for crate::api::git::BridgeIssueListing {
         <Vec<crate::api::git::BridgeIssueScope>>::sse_encode(self.scopes, serializer);
         <Vec<crate::api::git::BridgeIssueTracker>>::sse_encode(self.trackers, serializer);
         <Vec<crate::api::git::BridgeIssueCursor>>::sse_encode(self.next_cursors, serializer);
+        <Option<crate::api::git::BridgeReadProblem>>::sse_encode(self.reason, serializer);
     }
 }
 

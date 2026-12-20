@@ -322,6 +322,7 @@ pub struct BridgeIssueListing {
     pub scopes: Vec<BridgeIssueScope>,
     pub trackers: Vec<BridgeIssueTracker>,
     pub next_cursors: Vec<BridgeIssueCursor>,
+    pub reason: Option<BridgeReadProblem>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1042,6 +1043,7 @@ impl GitCheckout {
                 .into_iter()
                 .map(|(key, cursor)| BridgeIssueCursor { key, cursor })
                 .collect(),
+            reason: listed.reason.map(read_problem),
         })
     }
 

@@ -828,19 +828,7 @@ impl Git {
             None => super::project_at(projects, &self.cwd),
         }
         .ok_or("T3 has no project for this checkout")?;
-        let identity = projects
-            .iter()
-            .find(|p| p["id"] == project_id)
-            .map_or(&Value::Null, |p| &p["repositoryIdentity"]);
-        let repository = identity["displayName"]
-            .as_str()
-            .map(str::to_owned)
-            .or_else(|| {
-                identity["owner"]
-                    .as_str()
-                    .zip(identity["name"].as_str())
-                    .map(|(owner, name)| format!("{owner}/{name}"))
-            })
+        let repository = super::repository_of(shell, &project_id)
             .ok_or("T3 knows no repository for this checkout's project")?;
         Ok((project_id, repository))
     }

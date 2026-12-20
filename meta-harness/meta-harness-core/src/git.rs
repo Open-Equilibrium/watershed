@@ -617,6 +617,22 @@ pub(crate) fn project_at(projects: &[Value], root: &str) -> Option<Value> {
         .map(|p| p["id"].clone())
 }
 
+pub(crate) fn repository_of(shell: &Value, project: &Value) -> Option<String> {
+    let identity = projects_of(shell)
+        .iter()
+        .find(|p| p["id"] == *project)
+        .map_or(&Value::Null, |p| &p["repositoryIdentity"]);
+    identity["displayName"]
+        .as_str()
+        .map(str::to_owned)
+        .or_else(|| {
+            identity["owner"]
+                .as_str()
+                .zip(identity["name"].as_str())
+                .map(|(owner, name)| format!("{owner}/{name}"))
+        })
+}
+
 pub(crate) fn names(value: &Value, field: &str) -> Vec<String> {
     value
         .as_array()
