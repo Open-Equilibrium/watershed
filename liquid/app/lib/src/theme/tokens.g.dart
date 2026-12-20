@@ -161,6 +161,9 @@ final class WsPalette {
     required this.glass,
     required this.glassOpaque,
     required this.glassSaturation,
+    required this.glassComposer,
+    required this.glassComposerBlur,
+    required this.glassComposerSaturation,
     required this.glassRim,
     required this.glassSpec,
     required this.rimTide,
@@ -238,6 +241,9 @@ final class WsPalette {
   final Color glass;
   final Color glassOpaque;
   final double glassSaturation;
+  final Color glassComposer;
+  final double glassComposerBlur;
+  final double glassComposerSaturation;
   final Color glassRim;
   final Color glassSpec;
   final Color rimTide;
@@ -328,6 +334,9 @@ final class WsPalette {
     glass: Color(0x99FEFAF0),
     glassOpaque: Color(0xFFF8F2E7),
     glassSaturation: 1.8,
+    glassComposer: Color(0xCCFEFAF0),
+    glassComposerBlur: 12,
+    glassComposerSaturation: 1.14,
     glassRim: Color(0x1A141820),
     glassSpec: Color(0xF2FFFFFF),
     rimTide: Color(0x665A35C4),
@@ -413,6 +422,9 @@ final class WsPalette {
     glass: Color(0xB3101318),
     glassOpaque: Color(0xFF2A2D33),
     glassSaturation: 1.5,
+    glassComposer: Color(0xCC282C33),
+    glassComposerBlur: 16,
+    glassComposerSaturation: 1.08,
     glassRim: Color(0x29FFFFFF),
     glassSpec: Color(0x1AFFFFFF),
     rimTide: Color(0x75B6A1FB),
