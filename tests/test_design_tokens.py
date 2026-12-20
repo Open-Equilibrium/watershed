@@ -77,6 +77,18 @@ class DesignTokens(unittest.TestCase):
         ]:
             self.assertIn(expected, dart)
 
+    def test_a_theme_length_becomes_a_double_of_each_palette(self):
+        dart = TOKENS.render(
+            ".theme-light { --ws-glass-composer-blur: 12px; }\n"
+            ".theme-dark { --ws-glass-composer-blur: 16px; }\n"
+        )
+        for expected in [
+            "final double glassComposerBlur;",
+            "glassComposerBlur: 12,",
+            "glassComposerBlur: 16,",
+        ]:
+            self.assertIn(expected, dart)
+
     def test_font_families_become_valid_dart_strings(self):
         for families, expected in [
             ("""'Inter', "Noto's Sans", Font$Name""", r"['Inter', 'Noto\'s Sans', 'Font\$Name']"),

@@ -59,7 +59,11 @@ fn agent(workspace: &mut Workspace, thread: &str, role: RoleId, area: Option<Are
     )
     .unwrap();
     workspace
-        .agent_actor(thread, Some(&AgentProfileId::new("scribe")))
+        .agent_actor(
+            thread,
+            Some(&AgentProfileId::new("scribe")),
+            &mut Vec::new(),
+        )
         .unwrap()
 }
 

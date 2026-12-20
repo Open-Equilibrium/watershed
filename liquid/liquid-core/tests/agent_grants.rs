@@ -16,7 +16,11 @@ fn call(
     command: &str,
     args: Value,
 ) -> Result<Value, Failure> {
-    let actor = workspace.agent_actor(thread, Some(&AgentProfileId::new("scribe")))?;
+    let actor = workspace.agent_actor(
+        thread,
+        Some(&AgentProfileId::new("scribe")),
+        &mut Vec::new(),
+    )?;
     workspace.cli(actor, command, args).map(|(value, _)| value)
 }
 
@@ -76,7 +80,9 @@ fn titles(value: &Value) -> Vec<String> {
 #[test]
 fn a_thread_neither_built_in_nor_persistent_asks_as_other_agents_with_its_own_role() {
     let (mut workspace, _, _) = private_page("Budget");
-    let failure = workspace.agent_actor("ghost", None).unwrap_err();
+    let failure = workspace
+        .agent_actor("ghost", None, &mut Vec::new())
+        .unwrap_err();
     assert_eq!(failure.code, "no_grant");
     let grants = workspace.agent_grants().unwrap();
     assert_eq!(grants[0].profile, AgentProfileId::new(OTHER_AGENTS));
@@ -261,7 +267,7 @@ fn liq_has_no_command_that_undoes_restores_purges_or_applies_a_version() {
     let (mut workspace, _, _) = private_page("Budget");
     allow(&mut workspace, "t1", Template::CanManage.id(), None, None);
     let actor = workspace
-        .agent_actor("t1", Some(&AgentProfileId::new("scribe")))
+        .agent_actor("t1", Some(&AgentProfileId::new("scribe")), &mut Vec::new())
         .unwrap();
     for command in [
         "undo",

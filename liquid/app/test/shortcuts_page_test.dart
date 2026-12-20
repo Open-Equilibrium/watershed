@@ -152,7 +152,8 @@ void main() {
     expect(host.calls, [true]);
   });
 
-  testWidgets('a question at the first start leaves it open', (tester) async {
+  testWidgets('a question at the first start does not close the keyboard '
+      'prompt', (tester) async {
     await show(tester, null);
     const asks = 'How do you want to use the keyboard?';
     project.session.emit(
@@ -163,7 +164,11 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text(asks), findsNothing, reason: 'the question goes first');
+    expect(
+      find.text(asks),
+      findsOneWidget,
+      reason: 'a question does not pop it',
+    );
     expect(store.saved, isNull, reason: 'nobody chose a profile');
 
     project.session.emit(

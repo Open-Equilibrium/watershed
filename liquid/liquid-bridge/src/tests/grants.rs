@@ -30,7 +30,7 @@ fn an_agent_thread_asks_and_the_person_allows_denies_or_revokes_it_across_the_br
     let profile = AgentProfileId::new("scribe");
     for thread in ["thread-scribe", "thread-other"] {
         let asked = workspace
-            .with_core(|core| core.agent_actor(thread, Some(&profile)))
+            .with_core(|core| core.agent_actor(thread, Some(&profile), &mut Vec::new()))
             .unwrap();
         assert_eq!(asked.unwrap_err().code, "no_grant");
     }

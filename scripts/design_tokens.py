@@ -83,10 +83,16 @@ def percent(value):
     return None
 
 
+def length(value):
+    if match := re.fullmatch(r"([\d.]+)px", value):
+        return number(match.group(1))
+    return None
+
+
 def swatch(name, value):
     if name.startswith("shadow"):
         return "List<BoxShadow>"
-    return "double" if percent(value) is not None else "Color"
+    return "double" if percent(value) is not None or length(value) is not None else "Color"
 
 
 def metric(name, value):
@@ -155,7 +161,7 @@ def render(css):
                 lines += shadows(value, name)
                 lines.append("    ],")
             elif swatch(name, value) == "double":
-                lines.append(f"    {camel(name)}: {percent(value)},")
+                lines.append(f"    {camel(name)}: {length(value) or percent(value)},")
             else:
                 lines.append(f"    {camel(name)}: {color(value, name)},")
         lines.append("  );")

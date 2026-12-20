@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
+import 'package:liquid/src/agent/fill_bar.dart';
 import 'package:liquid/src/agent/usage_page.dart';
 import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/usage.dart';
@@ -88,8 +89,10 @@ void main() {
     WidgetTester tester, {
     BridgeUsageReport? report,
     List<BridgeProviderLimits> limits = const [],
+    Map<String, Object> failures = const {},
   }) async {
     final host = FakeAgentHost()..limitsList = limits;
+    host.failures.addAll(failures);
     if (report != null) host.usageReport = report;
     final state = SessionState(host);
     addTearDown(state.dispose);
@@ -167,6 +170,78 @@ void main() {
     );
     expectOne(find.textContaining('resets in 1h'));
     expectNone(find.textContaining('resets in -'));
+  });
+
+  testWidgets('a window puts its label, bar and what is left on one row, as '
+      'T3 does', (tester) async {
+    await pumpPage(
+      tester,
+      limits: const [
+        BridgeProviderLimits(
+          provider: 'Claude',
+          limits: BridgeUsageLimits(
+            windows: [BridgeUsageWindow(label: '5-hour', remainingPercent: 60)],
+          ),
+        ),
+      ],
+    );
+    final row = tester.getCenter(find.text('5-hour')).dy;
+    expect(tester.getCenter(find.byType(FillBar)).dy, closeTo(row, 1));
+    expect(tester.getCenter(find.text('60% left')).dy, closeTo(row, 1));
+  });
+
+  testWidgets('a failed limits read says why it failed', (tester) async {
+    await pumpPage(
+      tester,
+      failures: {'usageLimits': StateError('the agent host did not answer')},
+    );
+    expectOne(find.textContaining('Could not read limits.'));
+    expectOne(find.textContaining('the agent host did not answer'));
+  });
+
+  testWidgets('each provider shows its own reason under its name', (
+    tester,
+  ) async {
+    await pumpPage(
+      tester,
+      limits: const [
+        BridgeProviderLimits(
+          provider: 'Claude',
+          limits: BridgeUsageLimits(
+            notice: 'Claude Code could not read its limits.',
+            windows: [],
+          ),
+        ),
+        BridgeProviderLimits(
+          provider: 'Codex',
+          limits: BridgeUsageLimits(
+            windows: [BridgeUsageWindow(label: 'Weekly', remainingPercent: 80)],
+          ),
+        ),
+        BridgeProviderLimits(
+          provider: 'Antigravity',
+          limits: BridgeUsageLimits(
+            notice: "Allow usage access to show this agent's limits.",
+            windows: [],
+          ),
+        ),
+      ],
+    );
+    final claude = tester.getTopLeft(find.text('Claude')).dy;
+    final codex = tester.getTopLeft(find.text('Codex')).dy;
+    final antigravity = tester.getTopLeft(find.text('Antigravity')).dy;
+    expect(
+      tester.getTopLeft(find.text('Claude Code could not read its limits.')).dy,
+      allOf(greaterThan(claude), lessThan(codex)),
+    );
+    expect(
+      tester
+          .getTopLeft(
+            find.text("Allow usage access to show this agent's limits."),
+          )
+          .dy,
+      greaterThan(antigravity),
+    );
   });
 
   testWidgets('a host whose providers report no limits says so', (

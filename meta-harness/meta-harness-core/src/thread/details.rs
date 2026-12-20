@@ -206,6 +206,9 @@ pub(crate) fn usage_limits(config: &Value, instance: &str, now_ms: u64) -> Optio
 }
 
 fn notice(limits: &Value) -> Option<String> {
+    if limits["needsUsageAccess"] == true {
+        return Some("Allow usage access to show this agent's limits.".to_owned());
+    }
     let unavailable = &limits["unavailable"];
     let message = unavailable["message"].as_str();
     match unavailable["reason"].as_str() {

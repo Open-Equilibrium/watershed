@@ -27,6 +27,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/media_block.dart';
 import '../workspace/paste.dart';
+import 'approval_card.dart';
 import 'attachment_strip.dart';
 import 'composer_attachments.dart';
 import 'files_panel.dart';
@@ -745,6 +746,7 @@ class _ComposerState extends State<Composer> {
         child: InputCard(
           ring: hovering.isEmpty ? null : ws.accent,
           rim: tide ? GlassRim.tide : GlassRim.neutral,
+          composer: true,
           padding: const EdgeInsets.fromLTRB(
             WsMetrics.space4,
             10,
@@ -809,7 +811,9 @@ class _ComposerState extends State<Composer> {
                   : attaching
                   ? 'Loading the thread…'
                   : 'Type a message first';
-              final approving = state.thread.request.value?.approval != null;
+              final pending = state.thread.request.value;
+              final approval = pending?.approval;
+              final approving = approval != null;
               final queued = state.thread.queued.value;
               final editing = queued
                   .where((turn) => turn.number == _editing?.number)
@@ -827,6 +831,16 @@ class _ComposerState extends State<Composer> {
                         editing: editing,
                         onEdit: _edit,
                         onCancelEdit: () => setState(() => _editing = null),
+                      ),
+                    ),
+                  if (pending != null && approval != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: WsMetrics.space2),
+                      child: ApprovalRow(
+                        key: ValueKey(pending.id),
+                        state: state,
+                        request: pending,
+                        approval: approval,
                       ),
                     ),
                   Flexible(

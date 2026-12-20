@@ -145,6 +145,7 @@ class _QuestionCardState extends State<QuestionCard> with ReadDelay {
         onKeyEvent: skipHeld,
         child: InputCard(
           ring: ws.borderStrong,
+          composer: true,
           padding: const EdgeInsets.all(WsMetrics.space4),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
