@@ -288,6 +288,20 @@ mod tests {
             &["--project", project, "--model", "gpt"],
             &["--project", file, "--model", "codex/gpt-6.1"],
             &["--project"],
+            &[
+                "--project",
+                "/nonexistent-folder",
+                "--model",
+                "codex/gpt-6.1",
+            ],
+            &[
+                "--project",
+                project,
+                "--model",
+                "codex/gpt-6.1",
+                "--permissions",
+                "root",
+            ],
             &["--bogus"],
         ] {
             assert!(new_agent("bot", wrong).is_err(), "{wrong:?}");
@@ -314,6 +328,11 @@ mod tests {
             &["--once", "2000-01-01T00:00:00Z", "--prompt", "Past."],
             &["--once", "2999-02-29T07:30:00Z", "--prompt", "No day."],
             &["--once", "2999-12-01T07:30:00", "--prompt", "No offset."],
+            &["--at", "07:30", "--days", "someday", "--prompt", "Plan."],
+            &["--webhook", "--days", "mon", "--prompt", "Days need --at."],
+            &["--every", "30m", "--prompt", " "],
+            &["--every", "5ü", "--prompt", "Not a unit."],
+            &["--bogus"],
         ] {
             assert!(routine(wrong).is_err(), "{wrong:?}");
         }

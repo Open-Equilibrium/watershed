@@ -174,3 +174,28 @@ fn uninstall_keeps_the_service_file_unless_the_service_stopped_or_was_not_loaded
         "Failed to disable unit: Unit file x.service does not exist."
     ));
 }
+
+#[test]
+fn each_platform_places_its_service_file_where_its_manager_reads_it() {
+    let home = || Some(PathBuf::from("/home/p"));
+    let var = |name: &str| (name == "XDG_CONFIG_HOME").then(|| "relative".into());
+    let linux = Manager::for_platform("linux", home(), None, var).unwrap();
+    assert_eq!(
+        linux.file,
+        Path::new("/home/p/.config/systemd/user/meta-harness.service")
+    );
+    let mac = Manager::for_platform("macos", home(), Some(501), |_| None).unwrap();
+    assert!(mac.file.starts_with("/home/p/Library/LaunchAgents"));
+    let local = |name: &str| (name == "LOCALAPPDATA").then(|| "/c/Local".into());
+    let windows = Manager::for_platform("windows", home(), None, local).unwrap();
+    assert!(windows.file.starts_with("/c/Local/Meta-Harness"));
+    assert!(Manager::for_platform("windows", home(), None, |_| None).is_err());
+    assert!(Manager::for_platform("freebsd", home(), Some(1), |_| None).is_err());
+    assert!(Manager::for_platform("linux", None, None, |_| None).is_err());
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        let odd = PathBuf::from(std::ffi::OsStr::from_bytes(b"/data/\xff"));
+        assert!(Plan::new(PathBuf::from("/bin/meta"), odd, |_| None).is_err());
+    }
+}
