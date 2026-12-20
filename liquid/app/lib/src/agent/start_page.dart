@@ -66,9 +66,13 @@ class ComposerChips extends StatelessWidget {
       state.thread.providers,
       state.thread.favorites,
       state.thread.permissions,
+      state.thread.status,
     ]),
     builder: (context, _) {
       final permissions = state.thread.permissions.value;
+      final note = state.thread.status.value == RunStatus.idle
+          ? null
+          : 'Applies from your next message';
       return SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: Row(
@@ -83,6 +87,7 @@ class ComposerChips extends StatelessWidget {
                 onChanged: (next) => unawaited(state.thread.setModel(next)),
                 onFavorite: (model) => unawaited(state.toggleFavorite(model)),
                 permissions: permissions,
+                permissionsNote: note,
                 onPermissions: (next) =>
                     unawaited(state.thread.setPermissions(next)),
               ),
@@ -93,6 +98,7 @@ class ComposerChips extends StatelessWidget {
                 constraints: const BoxConstraints(maxWidth: _maxChipWidth),
                 child: PermissionsMenu(
                   value: permissions,
+                  note: note,
                   onChanged: (next) =>
                       unawaited(state.thread.setPermissions(next)),
                 ),
@@ -292,6 +298,7 @@ class ModelMenu extends StatelessWidget {
     required this.onChanged,
     required this.onFavorite,
     this.permissions,
+    this.permissionsNote,
     this.onPermissions,
   });
 
@@ -301,6 +308,7 @@ class ModelMenu extends StatelessWidget {
   final ValueChanged<BridgeModelChoice> onChanged;
   final ValueChanged<BridgeModelFavorite> onFavorite;
   final BridgePermissions? permissions;
+  final String? permissionsNote;
   final ValueChanged<BridgePermissions>? onPermissions;
 
   @override
@@ -316,6 +324,7 @@ class ModelMenu extends StatelessWidget {
       if (mode != null && onMode != null)
         PermissionsMenu(
           value: mode,
+          note: permissionsNote,
           onChanged: onMode,
           group: modelPickerGroup,
         ),
@@ -446,11 +455,13 @@ class PermissionsMenu extends StatelessWidget {
     super.key,
     required this.value,
     required this.onChanged,
+    this.note,
     this.group,
   });
 
   final BridgePermissions value;
   final ValueChanged<BridgePermissions> onChanged;
+  final String? note;
   final Object? group;
 
   @override
@@ -461,6 +472,7 @@ class PermissionsMenu extends StatelessWidget {
       onSelected: onChanged,
       width: 280,
       entries: (choose) => [
+        if (note case final note?) MenuHeading(note),
         for (final mode in BridgePermissions.values)
           MenuRow(
             label: permissionsText(mode).$1,
