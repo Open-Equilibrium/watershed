@@ -81,14 +81,17 @@ class _SourceRow extends StatelessWidget {
           ),
         ),
         if (note case final note?)
-          ExcludeSemantics(
-            excluding: kind != null,
-            child: Text(
-              note,
-              maxLines: 1,
-              style: TextStyle(
-                color: ws.warning,
-                fontSize: WsMetrics.fsCompact,
+          Flexible(
+            child: ExcludeSemantics(
+              excluding: kind != null,
+              child: Text(
+                note,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: ws.warning,
+                  fontSize: WsMetrics.fsCompact,
+                ),
               ),
             ),
           ),
@@ -184,7 +187,10 @@ class _RepositorySourceRowState extends State<_RepositorySourceRow> {
     final open = OpenPage.source(widget.area, source.id);
     final hosts = _hosts;
     return [
-      RowAction('Refresh', () => widget.state.reread(source.id)),
+      RowAction('Refresh', () {
+        widget.state.reread(source.id);
+        unawaited(widget.state.repositoryLists.refresh(source.id));
+      }),
       if (sessions != null) ...[
         RowAction(
           'Open on GitHub',

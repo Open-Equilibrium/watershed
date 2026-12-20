@@ -7,6 +7,8 @@ import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/source.dart';
 import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/workspace/repository_reads.dart';
+import 'package:liquid/src/workspace/repository_rows.dart';
 
 import 'fake_backend.dart';
 import 'page_kit.dart';
@@ -131,5 +133,50 @@ void main() {
     await tester.tap(find.widgetWithText(DangerButton, 'Remove Source'));
     await tester.pumpAndSettle();
     expect(kit.fake.sourceList[area], isEmpty);
+  });
+
+  testWidgets('Refresh in a repository Source row’s menu re-reads its lists '
+      'that are not open', (tester) async {
+    final git = FakeGit()..listProblems = ['GitHub is down'];
+    final mac = FakeAgentHost(git: git)
+      ..gitProjectList = [
+        const BridgeHostProject(
+          root: '/work/watershed',
+          title: 'watershed',
+          remoteUrl: 'git@github.com:Open-Equilibrium/watershed.git',
+        ),
+      ];
+    final session = SessionState(mac);
+    addTearDown(session.dispose);
+    await kit.show(tester, const [], fresh: true, session: session);
+    const repository = BridgeSourceRepository(
+      owner: 'Open-Equilibrium',
+      name: 'watershed',
+    );
+    final source = await kit.fake.addRepositorySource(
+      area: kit.fake.areas.single.id,
+      repository: repository,
+    );
+    final list = kit.workspace.repositoryLists.of('$source/pullRequests/open')
+      ..bind(
+        reads: SessionRepositoryReads(session),
+        repository: repository,
+        environment: mac.environment,
+        onNotFound: () {},
+      );
+    await tester.runAsync(
+      () => list.refresh(
+        const RepositoryQuery(list: BridgeSourceList.pullRequests),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Can’t refresh'), findsOneWidget);
+
+    git.listProblems = [];
+    await tester.tap(inSidebar('watershed'), buttons: kSecondaryButton);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Refresh'));
+    await tester.pumpAndSettle();
+    expect(find.text('Can’t refresh'), findsNothing);
   });
 }

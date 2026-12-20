@@ -276,6 +276,11 @@ class RepositoryList extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> reread() async {
+    forgetThreads();
+    if (_query case final query?) await refresh(query);
+  }
+
   void showWaiting() {
     final waiting = _waiting;
     if (waiting == null) return;
@@ -530,6 +535,11 @@ class RepositoryCache {
     };
     if (!setEquals(stuck, _stuck.value)) _stuck.value = stuck;
   }
+
+  Future<void> refresh(String source) => Future.wait([
+    for (final MapEntry(:key, value: list) in _lists.entries)
+      if (key.startsWith('$source/') && !list._watching) list.reread(),
+  ]);
 
   void forget(String source) {
     final lists = [
