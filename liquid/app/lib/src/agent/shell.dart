@@ -1384,6 +1384,7 @@ class _AgentShellState extends State<AgentShell> {
             Positioned.fill(
               child: CommandCenter(
                 state: workspace,
+                sessions: widget.state,
                 onClose: () {
                   _commandCenter.value = false;
                   _focus.requestFocus();

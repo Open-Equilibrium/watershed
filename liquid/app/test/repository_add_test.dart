@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/controls.dart';
-import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/github.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/source.dart';
@@ -78,7 +77,7 @@ void main() {
   Finder add() => find.byKey(const Key('add repositories'));
 
   testWidgets('checked repositories become one Source each in one History '
-      'entry, and the first one opens', (tester) async {
+      'entry, and the notice opens the first one', (tester) async {
     final mac = FakeAgentHost()..gitProjectList = [acmeGitProject, siteProject];
     final session = SessionState(mac);
     addTearDown(session.dispose);
@@ -113,6 +112,12 @@ void main() {
       ['env-fake', 'env-fake'],
       reason: 'Read through stays on this device, on the chosen host',
     );
+    expect(
+      kit.workspace.open.value?.source,
+      isNull,
+      reason: 'a late result never moves the open page',
+    );
+    await tap(tester, find.byKey(const Key('status open')));
     expect(kit.workspace.open.value?.source, added.first.id);
     expectNone(find.byKey(const Key('add repository dialog')));
   });
@@ -135,7 +140,7 @@ void main() {
     expect(find.text('Not in your projects'), findsOneWidget);
     await check(tester, 'studio-north/brand');
     expect(find.text('/work'), findsOneWidget);
-    await tap(tester, add());
+    await tester.tap(add());
     await tester.pump();
     expect(find.text('Cloning…'), findsOneWidget);
 
@@ -317,6 +322,7 @@ void main() {
     await tap(tester, find.byKey(const Key('repository search')));
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.pump();
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await settle(tester);
 
@@ -349,7 +355,7 @@ void main() {
         of: find.byKey(const Key('command center')),
         matching: find.byType(TextField),
       ),
-      'GitHub repository',
+      '>GitHub repository',
     );
     await tester.pump(const Duration(milliseconds: 300));
     await settle(tester);
