@@ -12,6 +12,7 @@ import '../rust/api/source.dart';
 import '../session/backend.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
+import 'repository_reads.dart';
 import 'repository_rows.dart';
 
 class RepositoryActions {

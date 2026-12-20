@@ -11,7 +11,7 @@ import 'package:liquid/src/session/backend.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/repository_list.dart';
-import 'package:liquid/src/workspace/repository_rows.dart';
+import 'package:liquid/src/workspace/repository_reads.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_backend.dart';

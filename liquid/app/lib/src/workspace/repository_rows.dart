@@ -4,33 +4,9 @@ import 'package:flutter/foundation.dart';
 
 import '../rust/api/git.dart';
 import '../rust/api/github.dart';
-import '../rust/api/session.dart';
 import '../rust/api/source.dart';
 import '../session/backend.dart';
-
-abstract interface class RepositoryReads {
-  String? get threadsEnvironment;
-
-  bool connected(String? environment);
-
-  String hostName(String? environment);
-
-  String? addressOf(String? environment);
-
-  Future<RepositoryCheckout?> checkout(
-    BridgeSourceRepository repository,
-    String? environment,
-  );
-
-  Future<BridgeGitHubRepositoryLookup> lookup(
-    BridgeSourceRepository repository,
-    String? environment,
-  );
-
-  Future<BridgeGitHubStatus> githubStatus(String? environment);
-
-  Future<List<BridgeHostThread>> threads(String? environment);
-}
+import 'repository_reads.dart';
 
 enum RepositoryProblem {
   noCheckout,
