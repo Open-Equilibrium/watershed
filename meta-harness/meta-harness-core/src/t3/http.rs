@@ -127,7 +127,7 @@ impl Http {
     }
 
     pub async fn tunnel(&self, port: u16) -> Result<Socket, String> {
-        self.socket(&format!("/api/preview/tunnel?port={port}"))
+        self.socket(self.route(&format!("/api/preview/tunnel?port={port}"))?)
             .await?
             .map_err(|refusal| tunnel_refusal(port, &refusal))
     }
@@ -145,8 +145,7 @@ impl Http {
             .append_pair("tabId", tab)
             .append_pair("maxWidth", &width.to_string())
             .append_pair("maxHeight", &height.to_string());
-        let path = format!("{}?{}", url.path(), url.query().unwrap_or_default());
-        self.socket(&path).await?.map_err(|refusal| {
+        self.socket(url).await?.map_err(|refusal| {
             format!(
                 "T3 refused to show the server browser tab: {}",
                 refusal.status()
@@ -156,9 +155,8 @@ impl Http {
 
     async fn socket(
         &self,
-        path: &str,
+        mut url: Url,
     ) -> Result<Result<Socket, Box<WsResponse<Option<Vec<u8>>>>>, String> {
-        let mut url = self.route(path)?;
         let scheme = if url.scheme() == "https" { "wss" } else { "ws" };
         url.set_scheme(scheme)
             .map_err(|()| "T3's address cannot carry a WebSocket.".to_owned())?;
@@ -259,46 +257,6 @@ mod tests {
 
     use super::{Http, Issue};
 
-    #[tokio::test]
-    async fn a_refused_session_is_replaced_once_and_the_request_repeats() {
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let origin = format!("http://{}", listener.local_addr().unwrap());
-        let server = tokio::spawn(async move {
-            let mut bearers = Vec::new();
-            for _ in 0..2 {
-                let (mut socket, _) = listener.accept().await.unwrap();
-                let mut request = vec![0u8; 16384];
-                let read = socket.read(&mut request).await.unwrap();
-                let text = String::from_utf8_lossy(&request[..read]).into_owned();
-                let prefix = "authorization: bearer ";
-                let bearer = text
-                    .lines()
-                    .find(|line| line.to_ascii_lowercase().starts_with(prefix))
-                    .map(|line| line[prefix.len()..].trim().to_owned())
-                    .unwrap_or_default();
-                let reply = if bearer == "fresh" {
-                    "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}"
-                } else {
-                    "HTTP/1.1 401 Unauthorized\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"
-                };
-                socket.write_all(reply.as_bytes()).await.unwrap();
-                bearers.push(bearer);
-            }
-            bearers
-        });
-        let issued = Arc::new(AtomicUsize::new(0));
-        let counter = Arc::clone(&issued);
-        let issue: Issue = Arc::new(move || {
-            let n = counter.fetch_add(1, Ordering::SeqCst);
-            Box::pin(async move { Ok(if n == 0 { "stale" } else { "fresh" }.to_owned()) })
-        });
-        let http = Http::new(&origin, issue).unwrap();
-        let answer = http.post("/api/ping", &json!({})).await.unwrap();
-        assert_eq!(answer, json!({}));
-        assert_eq!(server.await.unwrap(), ["stale", "fresh"]);
-        assert_eq!(issued.load(Ordering::SeqCst), 2);
-    }
-
     const REFUSED: &str =
         "HTTP/1.1 401 Unauthorized\r\ncontent-length: 0\r\nconnection: close\r\n\r\n";
     const ANSWERED: &str = "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}";
@@ -328,10 +286,12 @@ mod tests {
         let (issued, issue) = numbered_sessions();
         let http = Http::new(&origin, issue).unwrap();
         let server = async {
-            let (mut first, _) = asked(&listener).await;
+            let (mut first, original) = asked(&listener).await;
+            assert!(original.contains("Bearer session-0"));
             let (mut late, _) = asked(&listener).await;
             first.write_all(REFUSED.as_bytes()).await.unwrap();
-            let (mut repeated, _) = asked(&listener).await;
+            let (mut repeated, refreshed) = asked(&listener).await;
+            assert!(refreshed.contains("Bearer session-1"));
             repeated.write_all(ANSWERED.as_bytes()).await.unwrap();
             drop((first, repeated));
             late.write_all(REFUSED.as_bytes()).await.unwrap();
@@ -351,7 +311,8 @@ mod tests {
         let (text, one, two) = tokio::time::timeout(std::time::Duration::from_secs(5), exchange)
             .await
             .expect("both requests repeat once");
-        assert!(one.is_ok() && two.is_ok(), "{one:?} {two:?}");
+        assert_eq!(one.unwrap(), json!({}));
+        assert_eq!(two.unwrap(), json!({}));
         assert!(text.contains("Bearer session-1"), "{text}");
         assert_eq!(issued.load(Ordering::SeqCst), 2);
     }
