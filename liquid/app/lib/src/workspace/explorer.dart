@@ -23,7 +23,7 @@ import 'source_kind.dart' show sourceIcon;
 import 'workspace_general.dart';
 import 'workspace_state.dart';
 
-part 'repository_row.dart';
+part 'source_row.dart';
 
 const untitled = 'Untitled';
 
