@@ -369,6 +369,14 @@ async fn commands_name_the_request_queued_turn_or_message_they_act_on() {
     let sent = command(&fake);
     assert_eq!(sent["dispatchMode"], json!({"type": "start_immediately"}));
     assert_eq!(sent["deliveryIntent"], "steer");
+    thread.forward(ThreadCall::Visit).await.unwrap();
+    let mut visit = command(&fake);
+    let at = visit.as_object_mut().unwrap().remove("visitedAt").unwrap();
+    assert!(crate::t3::millis(&at).is_some());
+    assert_eq!(
+        visit,
+        json!({"type":"thread.visit","threadId":"thread-1","opened":true})
+    );
     thread.stop().await.unwrap();
     assert_eq!(
         command(&fake),
@@ -609,4 +617,47 @@ async fn handoff_commands_stay_on_the_open_thread_and_other_calls_are_refused() 
         assert_eq!(fake.payloads(tag), [json!({"threadId":"thread-1"})]);
     }
     assert!(thread.forward(PreviewOpen(1234)).await.is_err());
+}
+
+#[tokio::test]
+async fn terminal_commands_stay_in_the_worktree_and_only_close_discards_history() {
+    let mut snapshot = projection(json!({}));
+    snapshot["thread"]["worktreePath"] = json!("/checkout");
+    let (fake, thread) = follow(snapshot, 1).await;
+    for (wire, tag, mut expected) in [
+        (
+            json!({"terminal_open":{"terminal":"build","cols":80,"rows":24}}),
+            "terminal.open",
+            json!({"cwd":"/checkout","worktreePath":"/checkout","cols":80,"rows":24,
+            "env":{"T3CODE_PROJECT_ROOT":"/repo","T3CODE_WORKTREE_PATH":"/checkout"}}),
+        ),
+        (
+            json!({"terminal_write":{"terminal":"build","data":"pwd"}}),
+            "terminal.write",
+            json!({"data":"pwd"}),
+        ),
+        (
+            json!({"terminal_resize":{"terminal":"build","cols":120,"rows":40}}),
+            "terminal.resize",
+            json!({"cols":120,"rows":40}),
+        ),
+        (
+            json!({"terminal_clear":"build"}),
+            "terminal.clear",
+            json!({}),
+        ),
+        (
+            json!({"terminal_close":"build"}),
+            "terminal.close",
+            json!({"deleteHistory":true}),
+        ),
+    ] {
+        thread
+            .forward(serde_json::from_value(wire).unwrap())
+            .await
+            .unwrap();
+        expected["threadId"] = json!("thread-1");
+        expected["terminalId"] = json!("build");
+        assert_eq!(fake.payloads(tag), [expected], "{tag}");
+    }
 }
