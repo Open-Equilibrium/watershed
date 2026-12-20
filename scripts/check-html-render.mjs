@@ -218,15 +218,21 @@ async function checkDocument(browser, doc, viewport) {
 
     if (doc.relativePath === "docs/decisions/open-decisions.html") {
       await assertDecisionPage(page);
-      await page.goto(`${pathToFileURL(doc.absolutePath).href}#d-061`, { waitUntil: "load" });
-      await page.locator("#d-061").getByRole("link", { name: "D-059", exact: true }).press("Enter");
+      await page.goto(`${pathToFileURL(doc.absolutePath).href}#d-110`, { waitUntil: "load" });
+      await page.locator("#d-110 p").first().evaluate(paragraph => {
+        const link = document.createElement("a");
+        link.href = "#d-065";
+        link.textContent = "D-065";
+        paragraph.append(" ", link);
+      });
+      await page.locator("#d-110").getByRole("link", { name: "D-065", exact: true }).press("Enter");
       await page.keyboard.press("Tab");
-      if (await page.locator("#d-059 a:focus").count() !== 1) {
+      if (await page.locator("#d-065 a:focus").count() !== 1) {
         throw new Error(`${label}: Tab after a decision link must continue inside its destination`);
       }
       await page.keyboard.press("Shift+Tab");
       await page.keyboard.press("Enter");
-      if (await page.locator("#d-059 p").first().isVisible()) {
+      if (await page.locator("#d-065 p").first().isVisible()) {
         throw new Error(`${label}: keyboard navigation must return to the destination collapse control`);
       }
     }
