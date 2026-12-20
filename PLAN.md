@@ -12,7 +12,7 @@ Validate orchestration with technical teams first, then adopt the [integrated wo
 
 Follow ADR-0350 for Liquid's agent surface.
 
-- **Browser.** Choose WebKit snapshots or ScreenCaptureKit with Screen Recording permission. Server tabs need downloads, file choosers, popups, sign-in dialogs, load failure pages, keyboard selection, floating preview on panel close and moves between hosts.
+- **Browser.** For screen recording, choose between WebKit snapshots and ScreenCaptureKit with macOS Screen Recording permission. Server tabs need downloads, file choosers, popups, sign-in dialogs, load failure pages, keyboard selection, floating preview on panel close and moves between hosts.
 - **Voice and files.** Add T3's microphone and speech models to composer and annotation editor. Resolve [Office previews](docs/decisions/open-decisions.html#d-123).
 - **Workflows.** Live updates, a feed with references and linked threads, Needs you shortcuts, external edit warning and remaining Labs settings.
 - **Usage.** Environment/provider filters, Day/Hour table, model dialog, type/speed shares, custom model prices, reset credits, ChatGPT shared usage, partial-scan notice and remembered tab/window.
@@ -22,6 +22,7 @@ Follow ADR-0350 for Liquid's agent surface.
 ## Review follow-ups
 
 - **Agent moves.** Address retries that wait for restart, lost edits during adoption, leftover routines and memory on failed adoption, partially replaced memory on failed import and reopening listed memory files by path.
+- **Pairing (ADR-0325).** Make `meta host add ADDRESS` read the code at a prompt or from stdin and remove the code argument. See the [implementation gap](SECURITY.md#pairing-and-revocation).
 - **Meta-Harness.** Distinguish a failed follow from a failed launch.
 - **Liquid.** Report failed WAL truncation on purge. Preserve depth limits across charts over calculations, recover interrupted first opens between key and database creation, avoid overwriting unreadable `threads.json` and preserve linked rows on filter or Automation resave.
 
@@ -55,7 +56,7 @@ Keep Liquid useful offline without agents or a hosted service. Prove reversible 
 
 Repeat the Section typing spike on a real Mac, including previously passing cases, Return after Space conversion, Shift-arrow selection, Up into an empty Paragraph and full caret height.
 
-**Done when** offline users can navigate Pages and Sources, act on a blank Page, edit, connect and reuse Blocks in synchronized Views, arrange responsively, assign Roles, run an Automation and recover deletion cascades through History.
+**Done when** offline users can create and navigate Pages and Sources, act on a blank Page, edit, connect and reuse Blocks in synchronized Views, arrange responsively, assign Roles, run an Automation and recover deletion cascades through History.
 
 #### After M3a
 

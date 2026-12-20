@@ -30,9 +30,9 @@ Use [isolated tests](../TESTING.md#development-toolchain) with `-p meta-harness-
 
 ## Remote access and host links
 
-Update both hosts together for matching API versions. T3 peer links require Tailscale Serve HTTPS with MagicDNS and certificates. Without Tailscale, T3 serves only on loopback. See [trust and revocation](../SECURITY.md#meta-harness-service-and-configuration).
+Update both hosts together for matching API versions. T3 publishes peer links over [Tailscale Serve](meta-harness-core/src/t3/server.rs) HTTPS. Without Tailscale, T3 serves only on loopback. See [trust and revocation](../SECURITY.md#meta-harness-service-and-configuration).
 
 1. On the receiving host run `meta remote on [--port N]` (default 3774). A busy port fails without changes. At startup the service retries every 30 s. Check `meta remote status`. Use `meta remote off` to stop listening and disconnect clients.
 2. Run `meta invite --device` for Liquid or `meta invite --host [--access LEVEL]` for a host. Each prints addresses and a single-use code valid for five minutes. Host invitations default to `auto`.
-3. On the linking host, `meta host add ADDRESS CODE [--access LEVEL]` accepts the invited level or less (`read-only`, `approval-required`, `auto-accept-edits`, `auto`, `full-access`). The invitation code argument can appear in process listings and shell history. Relink after 30 idle days.
-4. Use `meta host list` for names. On the receiving host `meta host revoke NAME` ends pairing and triggers [session revocation](../SECURITY.md#pairing-and-revocation). On the linking host `meta host remove NAME` removes the link and peer link but leaves the remote pairing. Revoke there separately.
+3. On the linking host, `meta host add ADDRESS CODE [--access LEVEL]` accepts the invited level or less (`read-only`, `approval-required`, `auto-accept-edits`, `auto`, `full-access`). **Known deviation from ADR-0325.** The current CLI exposes the invitation code to [process listings and potentially shell history](../SECURITY.md#pairing-and-revocation). Relink after 30 idle days.
+4. Hosts pair under their name plus a hyphen and four hex digits. On the receiving host, use the exact pairing name from `meta host list` with `meta host revoke NAME`. This ends pairing and revokes sessions. The T3 peer link remains until `meta host remove NAME` runs on the linking host. Removal alone leaves the remote pairing intact.

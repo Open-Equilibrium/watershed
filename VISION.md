@@ -7,6 +7,8 @@ Watershed is a self-hostable, AGPL platform for observable, measurable and rever
 - **Meta-Harness** orchestrates CLI agents across harnesses and devices. Each headless service owns its host's processes, configuration, schedules, transcripts and metrics. The harness governs execution.
 - **Liquid** lets people and agents co-edit a local-first Workspace and build Apps. It owns Workspace permissions and History and is Watershed's sole UI for agent control.
 
+Validate Meta-Harness adoption before promoting Liquid separately. Avoid open-core or monetization framing and a generic Notion clone. Liquid always manages CLI agents through Meta-Harness.
+
 ## Topology and ownership invariants
 
 **Live control.** Liquid or a BYOA client addresses the owning Meta-Harness directly over an authenticated connection. The person chooses a host, harness and configuration. Only that host launches and supervises the process. Liquid combines sessions while retaining owner, command destination and freshness. A cached transcript cannot confirm a live command. The person can steer, answer and approve as the session runs. See the [control contract](docs/concept/V-Spec_MetaHarness.html#surfaces) and [Git boundary](SECURITY.md#mvp-vcs-boundary).

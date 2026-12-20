@@ -16,7 +16,7 @@ Use the [milestone criteria](PLAN.md) plus these checks.
 
 ## Development toolchain
 
-Use [Node](.node-version) and [pnpm](package.json) pins for development and CI. T3 supplies its own runtime. Ubuntu also tests tooling and HTML rendering at the declared Node minimum. [The Python launcher](scripts/run-python.mjs) checks for Python ≥3.11 (TOML) without installing it.
+Use [Node](.node-version) and [pnpm](package.json) pins for development and CI. Watershed ships no Node runtime of its own (ADR-0001). T3 supplies its own runtime. Ubuntu also tests tooling and HTML rendering at the declared Node minimum. [The Python launcher](scripts/run-python.mjs) checks for Python ≥3.11 (TOML) without installing it.
 
 Run from the root with a private target directory. Stop if any prerequisite fails. [The runner](scripts/run-isolated-rust-test.mjs) gives each executable a temporary private `WATERSHED_TEST_USER_HOME`, preserves the parent environment and cleans up. For Cargo tests pass `--config .cargo/test-isolation.toml`. Nextest needs the runner inline. Build the App worker into the same target before core and bridge tests.
 
@@ -36,6 +36,7 @@ Flutter builds including tests compile the bridge via native_toolchain_rust and 
 
 [Workflow](.github/workflows/ci.yml) and [path selection](scripts/ci-product-scope.mjs) define mandatory jobs and packages. Verify actual results for the latest PR head before merge. Every selected gate must pass. Manual runs exercise all gates. New PR updates supersede earlier runs. Main keeps each run. Keep `[skip ci]` out of PR titles, bodies and final commits or required results may never appear.
 
+- PR selection compares the complete change against the base commit. Required job names remain present for every change and pass only if each job passed or was unselected.
 - Setup-only changes run no gates. Documentation alone or alongside setup runs tooling tests, HTML rendering and links only. Only documentation gates may consume Markdown or HTML. Links exclude repository setup.
 - Product checks cover Linux x86_64 and macOS ARM64, with native Windows 11 Meta-Harness contract tests against pinned T3 and a mandatory macOS Liquid build when selected. Local cross-builds cannot replace these.
-- **Coverage.** Minimum 85% lines for Rust workspace and Liquid Dart (`flutter test --coverage`). Outside ADR-0350's one-time cut, independent same-platform checks require ≥98% of baseline and a drop ≤2 percentage points. Retain exclusions for generated/FFI/CLI glue (Dart `lib/src/rust/`, `*.g.dart`, `lib/src/session/backend.dart`). Region/function coverage is secondary. Load `cargo llvm-cov show-env` before cleanup per [external test instructions](https://github.com/taiki-e/cargo-llvm-cov/blob/v0.9.1/README.md#get-coverage-of-external-tests) and [CI contract](tests/test_ci_toolchain_contract.py).
+- **Coverage.** Minimum 85% lines for Rust workspace and Liquid Dart (`flutter test --coverage`). Outside ADR-0350's one-time cut, independent same-platform checks require ≥98% of baseline and a drop ≤2 percentage points. Retain exclusions for generated/FFI/CLI glue (Dart `lib/src/rust/`, `*.g.dart`, `lib/src/session/backend.dart`). Region/function coverage is secondary. Coverage percentages never justify removing a required behavior test. Load `cargo llvm-cov show-env` before cleanup per [external test instructions](https://github.com/taiki-e/cargo-llvm-cov/blob/v0.9.1/README.md#get-coverage-of-external-tests) and [CI contract](tests/test_ci_toolchain_contract.py).
