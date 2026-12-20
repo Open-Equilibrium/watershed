@@ -520,6 +520,15 @@ class CapabilitiesSync extends ChangeNotifier {
     return null;
   }
 
+  String? holdingFileOf(String itemId) {
+    final block = blockOfItem(itemId);
+    if (block == null || !_heldBlocks().contains(block)) return null;
+    return [
+      for (final item in _items!.items)
+        if (item.block == block) ...item.code,
+    ].where(_heldCode).firstOrNull;
+  }
+
   String displayName(String itemId) {
     for (final item in _items?.items ?? const <AreaItem>[]) {
       if (item.id == itemId) return item.name;

@@ -229,6 +229,36 @@ void main() {
     expect(api.code[api.idOf('github.json')], before);
     expect(links.applied, contains(null));
   });
+
+  testWidgets('a skill’s Page and other files say why the skill waits, '
+      'naming the file that holds it', (tester) async {
+    await show(tester);
+    final script = api.idOf('scripts/budget_check.py');
+    api.code[script] = 'import sys\noops\n';
+    connected.sync.edited();
+    await settle(tester);
+
+    await tester.tap(_inSidebar('budget-check'));
+    await settle(tester);
+    expect(
+      tester.widget<Text>(find.byKey(const Key('held back'))).data,
+      'Not sent until the error in budget_check.py is fixed',
+    );
+
+    await tester.tap(find.byTooltip('Show budget-check files'));
+    await settle(tester);
+    await tester.tap(_inSidebar('reference.md'));
+    await settle(tester);
+    expect(
+      tester.widget<Text>(find.byKey(const Key('held back'))).data,
+      'Not sent until the error in budget_check.py is fixed',
+    );
+
+    api.code[script] = 'import sys\n';
+    connected.sync.edited();
+    await settle(tester);
+    expect(find.byKey(const Key('held back')), findsNothing);
+  });
 }
 
 Future<void> settle(WidgetTester tester) async {
