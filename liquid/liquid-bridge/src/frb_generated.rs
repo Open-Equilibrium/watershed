@@ -11569,7 +11569,7 @@ fn wire__crate__api__replica__LiquidWorkspace_add_source_tab_impl(
             >>::sse_decode(&mut deserializer);
             let api_source_id = <String>::sse_decode(&mut deserializer);
             let api_after = <Option<String>>::sse_decode(&mut deserializer);
-            let api_view = <crate::api::source::BridgeSourceList>::sse_decode(&mut deserializer);
+            let api_list = <crate::api::source::BridgeSourceList>::sse_decode(&mut deserializer);
             let api_name = <String>::sse_decode(&mut deserializer);
             let api_tab_setup =
                 <crate::api::source::BridgeSourceTabSetup>::sse_decode(&mut deserializer);
@@ -11594,7 +11594,7 @@ fn wire__crate__api__replica__LiquidWorkspace_add_source_tab_impl(
                         &*api_that_guard,
                         api_source_id,
                         api_after,
-                        api_view,
+                        api_list,
                         api_name,
                         api_tab_setup,
                     )?;

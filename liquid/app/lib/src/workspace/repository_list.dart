@@ -403,7 +403,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
       final id = await widget.state.workspace.addSourceTab(
         sourceId: widget.open.source!,
         after: _tabs.isEmpty ? null : _tabs.last.id,
-        view: _kind,
+        list: _kind,
         name: view.name,
         tabSetup: sourceTabSetupOf(view.filters),
       );

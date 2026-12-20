@@ -383,7 +383,7 @@ impl LiquidWorkspace {
         &self,
         source_id: String,
         after: Option<String>,
-        view: BridgeSourceList,
+        list: BridgeSourceList,
         name: String,
         tab_setup: BridgeSourceTabSetup,
     ) -> Result<String, String> {
@@ -392,7 +392,7 @@ impl LiquidWorkspace {
         match self.created(Mutation::AddSourceTab {
             source,
             after,
-            list: list(view),
+            list: self::list(list),
             name,
             setup: setup(tab_setup),
         })? {

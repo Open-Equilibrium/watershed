@@ -1251,7 +1251,7 @@ abstract class RustLibApi extends BaseApi {
     required LiquidWorkspace that,
     required String sourceId,
     String? after,
-    required BridgeSourceList view,
+    required BridgeSourceList list,
     required String name,
     required BridgeSourceTabSetup tabSetup,
   });
@@ -10236,7 +10236,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required LiquidWorkspace that,
     required String sourceId,
     String? after,
-    required BridgeSourceList view,
+    required BridgeSourceList list,
     required String name,
     required BridgeSourceTabSetup tabSetup,
   }) {
@@ -10250,7 +10250,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
           sse_encode_String(sourceId, serializer);
           sse_encode_opt_String(after, serializer);
-          sse_encode_bridge_source_list(view, serializer);
+          sse_encode_bridge_source_list(list, serializer);
           sse_encode_String(name, serializer);
           sse_encode_box_autoadd_bridge_source_tab_setup(tabSetup, serializer);
           pdeCallFfi(
@@ -10265,7 +10265,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiReplicaLiquidWorkspaceAddSourceTabConstMeta,
-        argValues: [that, sourceId, after, view, name, tabSetup],
+        argValues: [that, sourceId, after, list, name, tabSetup],
         apiImpl: this,
       ),
     );
@@ -10274,7 +10274,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiReplicaLiquidWorkspaceAddSourceTabConstMeta =>
       const TaskConstMeta(
         debugName: "LiquidWorkspace_add_source_tab",
-        argNames: ["that", "sourceId", "after", "view", "name", "tabSetup"],
+        argNames: ["that", "sourceId", "after", "list", "name", "tabSetup"],
       );
 
   @override
@@ -40197,14 +40197,14 @@ class LiquidWorkspaceImpl extends RustOpaque implements LiquidWorkspace {
   Future<String> addSourceTab({
     required String sourceId,
     String? after,
-    required BridgeSourceList view,
+    required BridgeSourceList list,
     required String name,
     required BridgeSourceTabSetup tabSetup,
   }) => RustLib.instance.api.crateApiReplicaLiquidWorkspaceAddSourceTab(
     that: this,
     sourceId: sourceId,
     after: after,
-    view: view,
+    list: list,
     name: name,
     tabSetup: tabSetup,
   );
