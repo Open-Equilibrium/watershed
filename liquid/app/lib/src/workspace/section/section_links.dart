@@ -37,6 +37,12 @@ String? codeReference(String url) {
 
 const sourceLink = 'liquid://source/';
 
+typedef OpenSourceTab = void Function(
+  String source,
+  BridgeSourceList list,
+  String tab,
+);
+
 ({String source, BridgeSourceList list, String tab})? sourceReference(
   String url,
 ) {
