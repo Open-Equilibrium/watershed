@@ -4,6 +4,9 @@ import '../format.dart';
 import '../rust/api/events.dart';
 import '../rust/api/thread.dart';
 
+int promptTokens(BridgeUsage usage) =>
+    usage.input + usage.cacheRead + usage.cacheWrite;
+
 const otherSeries = 3;
 
 class SessionStatistics {
