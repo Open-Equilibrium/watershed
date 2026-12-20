@@ -1,4 +1,0 @@
-instruction:
-  id: inspect
-  name: &display Inspect
-  prompt: Inspect input

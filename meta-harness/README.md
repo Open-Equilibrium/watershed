@@ -10,7 +10,7 @@ M2 in progress; product and runtime shape: [Meta-Harness V-Spec](../docs/concept
 
 ## Install
 
-No release is published yet. A release's `meta-harness-<version>-<platform>.tar.gz` (`darwin-arm64` or `linux-x64`) and `SHA256SUMS` are downloaded in a browser from the [GitHub Releases page](https://github.com/Open-Equilibrium/watershed/releases) and checked before anything is unpacked, as for [Flow Agent](../README.md#download-installation-on-linux-or-macos):
+No release is published yet. A release's `meta-harness-<version>-<platform>.tar.gz` (`darwin-arm64` or `linux-x64`) and `SHA256SUMS` are downloaded in a browser from the [GitHub Releases page](https://github.com/Open-Equilibrium/watershed/releases) and checked before anything is unpacked ([download trust](../SECURITY.md#download-trust)):
 
 Set `version` to the release's version and `platform` to `darwin-arm64` or `linux-x64` first:
 

@@ -10,14 +10,12 @@ if (!executable) {
   process.exitCode = 2;
 } else {
   const root = mkdtempSync(join(tmpdir(), "watershed-rust-test-"));
-  const home = join(root, "home");
   const userHome = join(root, "user-home");
   if (process.platform !== "win32") {
-    mkdirSync(home, { mode: 0o700 });
     mkdirSync(userHome, { mode: 0o700 });
   }
   const child = spawn(executable, args, {
-    env: { ...process.env, FLOW_AGENT_HOME: home, WATERSHED_TEST_USER_HOME: userHome },
+    env: { ...process.env, WATERSHED_TEST_USER_HOME: userHome },
     stdio: "inherit",
   });
   const forwardedSignals = ["SIGINT", "SIGTERM"];

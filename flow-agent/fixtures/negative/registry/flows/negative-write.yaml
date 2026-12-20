@@ -1,4 +1,0 @@
-flow:
-  id: negative-write
-  name: NegativeWrite
-  phase_refs: [negative-write]

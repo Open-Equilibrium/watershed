@@ -44,7 +44,7 @@ class RustTestIsolationRunnerTest(unittest.TestCase):
 
     def run_runner(self, child_source: str, *args: str) -> subprocess.CompletedProcess[str]:
         environment = os.environ.copy()
-        environment["FLOW_AGENT_HOME"] = "parent-home-sentinel"
+        environment["WATERSHED_TEST_USER_HOME"] = "parent-home-sentinel"
         environment["TEMP"] = str(ROOT)
         environment["TMP"] = str(ROOT)
         return subprocess.run(
@@ -60,8 +60,8 @@ class RustTestIsolationRunnerTest(unittest.TestCase):
     def test_runner_isolates_home_forwards_arguments_preserves_exit_status_and_cleans_up(self) -> None:
         result = self.run_runner(
             "const fs=require('node:fs');"
-            "console.log(JSON.stringify({home:process.env.FLOW_AGENT_HOME,"
-            "homeExists:fs.existsSync(process.env.FLOW_AGENT_HOME),"
+            "console.log(JSON.stringify({home:process.env.WATERSHED_TEST_USER_HOME,"
+            "homeExists:fs.existsSync(process.env.WATERSHED_TEST_USER_HOME),"
             "platform:process.platform,"
             "args:process.argv.slice(1)}));"
             "process.exit(23)",
@@ -77,7 +77,7 @@ class RustTestIsolationRunnerTest(unittest.TestCase):
         self.assertEqual(report["args"], ["first", "second"])
         self.assertFalse(child_home.parent.exists())
         self.assertNotEqual(report["home"], "parent-home-sentinel")
-        self.assertNotEqual(os.environ.get("FLOW_AGENT_HOME"), report["home"])
+        self.assertNotEqual(os.environ.get("WATERSHED_TEST_USER_HOME"), report["home"])
 
     @unittest.skipIf(os.name == "nt", "requires POSIX signals")
     def test_runner_forwards_every_signal_until_the_child_exits(self) -> None:
@@ -85,7 +85,7 @@ class RustTestIsolationRunnerTest(unittest.TestCase):
             "process.on('SIGINT',()=>console.log('SIGINT'));"
             "process.on('SIGTERM',()=>process.exit(0));"
             "setTimeout(()=>process.exit(99),10000);"
-            "console.log(process.env.FLOW_AGENT_HOME)"
+            "console.log(process.env.WATERSHED_TEST_USER_HOME)"
         )
         runner = subprocess.Popen(
             ["node", str(RUNNER), "node", "-e", child],

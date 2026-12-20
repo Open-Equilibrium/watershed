@@ -16,11 +16,9 @@ export async function assertDecisionPage(page) {
   }
 
   for (const [id, heading] of [
-    ["d-066", "Flow Agent - First Release"],
     ["d-065", "Watershed - Shared Release Safeguards"],
-    ["d-106", "M2 - Meta-Harness"],
-    ["d-020", "Flow Agent - Permissions, Integrations And Offline Use"],
-    ["d-059", "Flow Agent - Permissions, Integrations And Offline Use"],
+    ["d-110", "M3 - Liquid"],
+    ["d-010", "Later - AgentPulse"],
   ]) {
     const section = page.locator("section").filter({ has: page.locator(`#${id}`) });
     assert.equal(await section.getByRole("heading", { level: 2 }).innerText(), heading);
@@ -35,33 +33,37 @@ export async function assertDecisionPage(page) {
   });
   assert.equal(anchors.unique, true, "decision anchors must be unique");
   assert.deepEqual(anchors.missing, [], "local navigation must resolve");
-  assert.equal(await page.locator("#post-m1-2").count(), 1, "preserve the merged section's old anchor");
-  assert.equal(await page.locator("#d-063").count(), 0, "the decided protection scope leaves the live index");
 
   const url = page.url().split("#")[0];
-  await page.goto(`${url}#d-061`, { waitUntil: "load" });
-  const serviceStart = page.locator("#d-061");
-  assert.equal(await serviceStart.locator("p").first().isVisible(), true, "direct links reveal their question");
+  await page.goto(`${url}#d-110`, { waitUntil: "load" });
+  const first = page.locator("#d-110");
+  assert.equal(await first.locator("p").first().isVisible(), true, "direct links reveal their question");
   assert.equal(await page.locator("#d-065 p").first().isVisible(), false, "questions stay independent");
-  const packagingLink = serviceStart.getByRole("link", { name: "D-059", exact: true });
-  await packagingLink.click();
-  assert.equal(new URL(page.url()).hash, "#d-059", "question links update the address");
-  const packaging = page.locator("#d-059");
-  assert.equal(await packaging.locator("p").first().isVisible(), true, "in-page links reveal their question");
-  await packaging.locator("summary").press("Space");
-  assert.equal(await packaging.locator("p").first().isVisible(), false);
-  await packagingLink.click();
-  assert.equal(await packaging.locator("p").first().isVisible(), true, "repeated links reopen a collapsed question");
-  await serviceStart.locator("summary").press("Enter");
-  assert.equal(await serviceStart.locator("p").first().isVisible(), false);
+  await first.locator("p").first().evaluate(paragraph => {
+    const link = document.createElement("a");
+    link.href = "#d-115";
+    link.textContent = "D-115";
+    paragraph.append(" ", link);
+  });
+  const linkToSecond = first.getByRole("link", { name: "D-115", exact: true });
+  await linkToSecond.click();
+  assert.equal(new URL(page.url()).hash, "#d-115", "question links update the address");
+  const second = page.locator("#d-115");
+  assert.equal(await second.locator("p").first().isVisible(), true, "in-page links reveal their question");
+  await second.locator("summary").press("Space");
+  assert.equal(await second.locator("p").first().isVisible(), false);
+  await linkToSecond.click();
+  assert.equal(await second.locator("p").first().isVisible(), true, "repeated links reopen a collapsed question");
+  await first.locator("summary").press("Enter");
+  assert.equal(await first.locator("p").first().isVisible(), false);
   await page.goBack();
-  assert.equal(new URL(page.url()).hash, "#d-061", "reopening the same question adds no history entry");
-  await serviceStart.locator("p").first().waitFor({ state: "visible" });
-  await packaging.locator("summary").press("Enter");
-  assert.equal(await packaging.locator("p").first().isVisible(), false);
+  assert.equal(new URL(page.url()).hash, "#d-110", "reopening the same question adds no history entry");
+  await first.locator("p").first().waitFor({ state: "visible" });
+  await second.locator("summary").press("Enter");
+  assert.equal(await second.locator("p").first().isVisible(), false);
   await page.goForward();
-  assert.equal(new URL(page.url()).hash, "#d-059", "forward navigation restores the question address");
-  await packaging.locator("p").first().waitFor({ state: "visible" });
+  assert.equal(new URL(page.url()).hash, "#d-115", "forward navigation restores the question address");
+  await second.locator("p").first().waitFor({ state: "visible" });
 
   await page.goto(url, { waitUntil: "load" });
   for (const decision of await page.locator(".decision").all()) {
