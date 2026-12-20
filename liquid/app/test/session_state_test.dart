@@ -702,6 +702,27 @@ void main() {
       ]);
       expect(state.thread.permissions.value, BridgePermissions.fullAccess);
     });
+
+    test('a pending permission change survives switching threads and is '
+        'sent with the next message', () async {
+      session.mode = BridgePermissions.supervised;
+      await open();
+      await state.thread.setPermissions(BridgePermissions.fullAccess);
+
+      project.sessions['thread-2'] = FakeSession(id: 'thread-2');
+      await state.openThread('thread-2', root: acmeRoot);
+      await pumpEventQueue();
+      await state.openThread('thread-1', root: acmeRoot);
+      await pumpEventQueue();
+
+      expect(state.thread.permissions.value, BridgePermissions.fullAccess);
+      expect(session.calls, isNot(contains('permissions fullAccess')));
+      expect(await state.thread.send('Go on.'), isTrue);
+      expect(session.calls.sublist(session.calls.length - 2), [
+        'permissions fullAccess',
+        'send Go on.',
+      ]);
+    });
   });
 
   group('a secret request', () {

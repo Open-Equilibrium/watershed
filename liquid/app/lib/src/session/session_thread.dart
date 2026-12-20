@@ -148,6 +148,9 @@ class ThreadSession {
     if (_state.agents.hostedOf(this) case final hosted?) {
       permissions.value = hosted.agent.permissions;
     }
+    if (_state._pendingPermissions[key] case final pending?) {
+      permissions.value = pending;
+    }
     _state._updateSessionProblem();
     readingChat.value = true;
     lastVisit.value = _state.recent.value

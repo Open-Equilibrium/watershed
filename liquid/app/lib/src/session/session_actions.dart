@@ -306,6 +306,7 @@ extension ThreadActions on ThreadSession {
             )) {
           return false;
         }
+        _state._pendingPermissions.remove(key);
         if (_left) return false;
         final uploaded = await _state._withShots(
           attachments,
@@ -638,6 +639,7 @@ extension ThreadActions on ThreadSession {
 
   Future<void> setPermissions(BridgePermissions next) async {
     permissions.value = next;
+    if (!draft) _state._pendingPermissions[key] = next;
   }
 
   Future<void> toggleOpenPin() => _changeOpen(
