@@ -342,3 +342,28 @@ async fn listed(project: &remote::Project, id: &str) -> ThreadSummary {
         .find(|t| t.id == id)
         .unwrap()
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_permission_change_is_recorded_on_the_thread_for_its_next_turn() {
+    let (_dir, repo, home) = fixture();
+    let (_service, host) = start_service(&home).await;
+    let project = host.project(&repo).await.unwrap();
+    let thread = project
+        .start(start("plan", worktree(), Permissions::Supervised))
+        .await
+        .unwrap();
+    assert_eq!(
+        thread.permissions().await.unwrap(),
+        Some(Permissions::Supervised)
+    );
+
+    thread
+        .set_permissions(Permissions::FullAccess)
+        .await
+        .unwrap();
+
+    settle(&thread, "full access", |thread| async move {
+        (thread.permissions().await.unwrap() == Some(Permissions::FullAccess)).then_some(())
+    })
+    .await;
+}
