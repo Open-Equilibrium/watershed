@@ -111,7 +111,7 @@ The exact Flow-owned OAuth wire, cache, refresh and local-logout lifecycle is ca
 
 The OpenAI-compatible endpoint provider ([ADR-0263](docs/adr/ADR-LOG.md), [PROTOCOL.md](PROTOCOL.md#m11-openai-compatible-endpoint-provider)) keeps its API key in the same owner-only credential store as the subscription record, in its own slot beside the base URL it was issued for, so the key is sent only to that host. The base URL must be `https`, or `http` only for a loopback IP literal, and the key is never sent to a redirect target. The endpoint operator receives the prompts and Tool results of every Run it serves; this is accepted because the operator chose the endpoint. The key never appears in events, Run Logs, diagnostics or errors, and its `Debug` output is redacted.
 
-Local inference and portable continuation are [accepted targets](docs/concept/V-Spec_FlowAgent.html#accepted-target) with no current guarantee.
+Local inference is an [accepted target](docs/concept/V-Spec_FlowAgent.html#accepted-target) with no current guarantee.
 
 ## MVP VCS boundary
 

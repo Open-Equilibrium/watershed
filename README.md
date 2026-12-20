@@ -105,7 +105,6 @@ Each topic's canonical home; other files link there.
 | Flow Executor and Flow-owned write protection | [SECURITY.md](SECURITY.md#flow-agent-security-contract); wire: [PROTOCOL.md](PROTOCOL.md#m12-executor-protocol) |
 | Flow execution architecture | [Executor architecture](docs/concept/flow-agent-executor-architecture.md) |
 | Flow configuration authority | [PROTOCOL.md](PROTOCOL.md#local-run-storage-and-m11-conversation-trees) |
-| Portable continuation | [Flow Agent V-Spec](docs/concept/V-Spec_FlowAgent.html#accepted-target) |
 | Harness governance | [SECURITY.md](SECURITY.md#meta-harness-agent-sessions) |
 | Harness configurations | [Meta-Harness V-Spec](docs/concept/V-Spec_MetaHarness.html#config); editing in Liquid (Capabilities): [Liquid V-Spec](docs/concept/V-Spec_Liquid.html#permissions) |
 | Meta-Harness service, its API and `meta` | [Meta-Harness V-Spec](docs/concept/V-Spec_MetaHarness.html#surfaces); trust: [SECURITY.md](SECURITY.md#meta-harness-service-and-configuration) |

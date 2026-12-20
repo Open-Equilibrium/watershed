@@ -19,7 +19,6 @@ export async function assertDecisionPage(page) {
     ["d-066", "Flow Agent - First Release"],
     ["d-065", "Watershed - Shared Release Safeguards"],
     ["d-106", "M2 - Meta-Harness"],
-    ["d-020", "Flow Agent - Permissions, Integrations And Offline Use"],
     ["d-059", "Flow Agent - Permissions, Integrations And Offline Use"],
   ]) {
     const section = page.locator("section").filter({ has: page.locator(`#${id}`) });
