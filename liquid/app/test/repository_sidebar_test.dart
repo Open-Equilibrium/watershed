@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/sidebar.dart';
-import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/source.dart';
 
 import 'page_kit.dart';
