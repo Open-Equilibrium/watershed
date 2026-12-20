@@ -17,11 +17,9 @@ liquid-app: capabilities -> agent_hosts
 liquid-app: capabilities -> diff
 liquid-app: capabilities -> session
 liquid-app: capabilities -> workspace
-liquid-app: controls -> shortcuts
 liquid-app: diff -> session
 liquid-app: session -> agent
 liquid-app: session -> agent_hosts
-liquid-app: session -> diff
 liquid-app: settings -> agent
 liquid-app: settings -> diff
 liquid-app: settings -> session
@@ -29,7 +27,6 @@ liquid-app: settings_page -> agent
 liquid-app: settings_page -> appearance
 liquid-app: settings_page -> settings
 liquid-app: settings_page -> workspace
-liquid-app: shortcuts -> controls
 liquid-app: terminal -> session
 liquid-app: whiteboard -> workspace
 liquid-app: workspace -> agent

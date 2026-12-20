@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 
-import '../diff/turn_scope.dart';
+import 'turn_scope.dart';
 import '../rust/api/events.dart';
 import '../rust/api/session.dart';
 

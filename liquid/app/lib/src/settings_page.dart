@@ -14,7 +14,7 @@ import 'controls.dart';
 import 'settings_file.dart';
 import 'shortcuts/keymap.dart';
 import 'shortcuts/shortcut_store.dart';
-import 'shortcuts/shortcuts_page.dart';
+import 'settings/shortcuts_page.dart';
 import 'theme/icons.dart';
 import 'theme/theme.dart';
 import 'theme/tokens.g.dart';

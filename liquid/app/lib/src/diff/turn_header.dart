@@ -7,7 +7,7 @@ import '../rust/api/thread.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'turn_scope.dart';
+import '../session/turn_scope.dart';
 
 class TurnHeader extends StatelessWidget {
   const TurnHeader({
