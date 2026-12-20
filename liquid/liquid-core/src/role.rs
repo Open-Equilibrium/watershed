@@ -334,14 +334,6 @@ impl<S: Store> Workspace<S> {
         self.scope_allows(role, &Scope::Table(table.clone()))
     }
 
-    pub fn allows_page(&mut self, role: &RoleId, page: &PageId) -> Result<Allows, Error> {
-        self.scope_allows(role, &Scope::Page(page.clone()))
-    }
-
-    pub fn allows_source(&mut self, role: &RoleId, source: &SourceId) -> Result<Allows, Error> {
-        self.scope_allows(role, &Scope::Source(source.clone()))
-    }
-
     pub fn allows_area(&mut self, role: &RoleId, area: &AreaId) -> Result<Allows, Error> {
         self.scope_allows(role, &Scope::Area(area.clone()))
     }

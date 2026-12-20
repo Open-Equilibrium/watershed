@@ -4,13 +4,13 @@ mod common;
 
 use common::*;
 use liquid_core::{
-    Allows, Applied, AreaId, Attention, AutomationId, AutomationSetup, BlockId, Capability,
+    Applied, AreaId, Attention, AutomationId, AutomationSetup, BlockId, Capability,
     Cell::{self, *},
     CellInput, Created, Error, FieldId, FieldKind as Kind, Filter, Grant, MAX_AUTOMATION_TEXT,
     MAX_CONDITIONS,
     Match::*,
     Mutation::{self, *},
-    OptionId, Place, RoleSetup, RowId, Sensitive,
+    OptionId, Place, RowId, Sensitive,
     Step::{self, Notify, Set},
     Target, Template,
     Trigger::{self, *},
@@ -50,16 +50,7 @@ fn create(w: &mut Workspace, setup: AutomationSetup) -> Result<AutomationId, Err
     Ok(id)
 }
 fn sheet(w: &mut Workspace, area: &AreaId, name: &str) -> (BlockId, FieldId) {
-    let Created::Table(t) = created(
-        w,
-        CreateTable {
-            id: None,
-            area: area.clone(),
-            name: name.into(),
-        },
-    ) else {
-        panic!()
-    };
+    let t = table_in_area(w, area, name);
     let name = w.database(&t).unwrap().unwrap().fields[0].id.clone();
     (t, name)
 }
@@ -160,7 +151,25 @@ fn invalid_triggers_conditions_and_values_are_refused() {
     let f = field(&mut b.w, &b.t, "Double", Kind::Formula);
     let date = field(&mut b.w, &b.t, "Due", Kind::Date);
     let base = b.flag();
+    create(
+        &mut b.w,
+        AutomationSetup {
+            trigger: None,
+            conditions: vec![],
+            steps: vec![],
+            ..base.clone()
+        },
+    )
+    .unwrap();
+    let button = field(&mut b.w, &b.t, "Post", Kind::Button);
     let mut reject = |setup, error| assert_eq!(create(&mut b.w, setup), Err(error));
+    reject(
+        AutomationSetup {
+            steps: vec![notify(&format!("Clicked {{{button}}}"))],
+            ..base.clone()
+        },
+        Error::NotFound,
+    );
     for trigger in [
         Clicked(b.t.clone(), b.amount.clone()),
         FieldChanged(b.t.clone(), f.clone()),
@@ -514,6 +523,7 @@ fn template_steps_need_read_on_the_source_area_and_apply_on_each_table() {
         ("Shared", Capability::Read),
         ("Capabilities", Capability::Read),
         ("Months", Capability::Apply),
+        ("Foreign", Capability::Apply),
     ] {
         let mut b = Budget::new();
         let template = match denied {
@@ -528,6 +538,19 @@ fn template_steps_need_read_on_the_source_area_and_apply_on_each_table() {
                 };
                 p
             }
+            "Foreign" => {
+                let p = page(&mut b.w, &b.private, "Monthly");
+                let external = area(&mut b.w, "Other");
+                let table = table_in_area(&mut b.w, &external, denied);
+                b.edit(AddTableView {
+                    page: p.clone(),
+                    table,
+                    title: denied.into(),
+                    tabs: vec![],
+                    after: None,
+                });
+                p
+            }
             _ => {
                 let p = page(&mut b.w, &b.private, "Monthly");
                 let t = table(&mut b.w, &p, denied).0;
@@ -540,20 +563,9 @@ fn template_steps_need_read_on_the_source_area_and_apply_on_each_table() {
         };
         let grant = Grant {
             target: Target::Area(b.private.clone()),
-            allows: Allows {
-                read: true,
-                apply: true,
-                ..Allows::default()
-            },
+            allows: EDIT,
         };
-        let setup = RoleSetup {
-            name: "Writer".into(),
-            grants: vec![grant],
-            sensitive: Sensitive::ALL.into(),
-        };
-        let Created::Role(role) = created(&mut b.w, CreateRole { setup }) else {
-            panic!()
-        };
+        let role = role(&mut b.w, vec![grant], Sensitive::ALL.into());
         let name = b.name.clone();
         let step = Step::CreatePage {
             template,

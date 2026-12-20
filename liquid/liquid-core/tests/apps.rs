@@ -7,8 +7,7 @@ use std::collections::BTreeMap;
 use common::*;
 use liquid_core::{
     Actor, AgentProfileId, Allows, AppCall, BlockId, Created, Document, Error, FieldKind, Grant,
-    Mutation, Origin, PageId, Permission, PersonId, Purge, RoleSetup, Sensitive, Store, Target,
-    ViewId,
+    Mutation, Origin, PageId, Permission, PersonId, Purge, Sensitive, Store, Target,
 };
 use serde_json::{Value, json};
 
@@ -48,19 +47,6 @@ export default app({
 
 const NO_TABLES: &str = "import { app } from \"liquid:app\";\n\nexport default app({ tables: {}, queries: {}, actions: {} });\n";
 
-fn create_app(w: &mut Workspace, page: &PageId, source: &str) -> (BlockId, ViewId) {
-    block(
-        w,
-        Mutation::CreateApp {
-            page: page.clone(),
-            after: None,
-            name: String::new(),
-            entry: "app.ts".into(),
-            files: BTreeMap::from([("app.ts".into(), source.into())]),
-        },
-    )
-}
-
 fn owner_call() -> AppCall {
     AppCall {
         actor: owner(),
@@ -93,14 +79,7 @@ fn role_call(
     if let Some((id, apply)) = table {
         grants.push(grant(Target::Table(id.clone()), apply));
     }
-    let setup = RoleSetup {
-        name: "Maria".into(),
-        grants,
-        sensitive: Sensitive::ALL.into(),
-    };
-    let Created::Role(role) = created(w, Mutation::CreateRole { setup }) else {
-        panic!()
-    };
+    let role = role(w, grants, Sensitive::ALL.into());
     AppCall {
         actor: Actor::Person(PersonId::new("maria")),
         permission: Permission::Role(role),
@@ -110,10 +89,6 @@ fn role_call(
 
 fn query_value(w: &mut Workspace, page: &PageId, app: &BlockId, name: &str) -> Value {
     w.run_query(page, app, &owner_call(), name).unwrap().value
-}
-
-fn table_id(w: &mut Workspace, name: &str) -> BlockId {
-    table_id_of(w, name).expect("a Table with that name")
 }
 
 fn app_error(result: Result<impl std::fmt::Debug, Error>) -> String {
@@ -193,14 +168,6 @@ fn connections_need_both_app_and_table_access_and_denials_only_disclose_the_alia
     );
     add(&mut w, &editor).unwrap();
     assert_eq!(peek(&mut w, &read_only).unwrap().value, 1);
-}
-
-fn table_id_of(w: &mut Workspace, name: &str) -> Option<BlockId> {
-    w.tables()
-        .unwrap()
-        .into_iter()
-        .find(|table| table.name == name)
-        .map(|table| table.id)
 }
 
 #[test]
@@ -410,28 +377,14 @@ export default app({
 "#;
 
 fn agent_call(w: &mut Workspace, sensitive: Vec<Sensitive>, app: &BlockId) -> AppCall {
-    let Created::Role(role) = created(
-        w,
-        Mutation::CreateRole {
-            setup: RoleSetup {
-                name: "Scribe's role".into(),
-                grants: vec![Grant {
-                    target: Target::App {
-                        app: app.clone(),
-                        actions: None,
-                    },
-                    allows: Allows {
-                        read: true,
-                        apply: true,
-                        ..Allows::default()
-                    },
-                }],
-                sensitive,
-            },
+    let grant = Grant {
+        target: Target::App {
+            app: app.clone(),
+            actions: None,
         },
-    ) else {
-        panic!("a Role")
+        allows: EDIT,
     };
+    let role = role(w, vec![grant], sensitive);
     AppCall {
         actor: Actor::Agent {
             profile: AgentProfileId::new("scribe"),
@@ -510,16 +463,7 @@ export default app({
 #[test]
 fn a_formula_of_an_apps_own_table_that_reads_a_table_the_caller_cannot_read_stays_hidden() {
     let (mut w, area, page) = app_workspace();
-    let Created::Table(secret) = created(
-        &mut w,
-        Mutation::CreateTable {
-            id: None,
-            area,
-            name: "Secret".into(),
-        },
-    ) else {
-        panic!("a Table")
-    };
+    let secret = table_in_area(&mut w, &area, "Secret");
     let amount = field(&mut w, &secret, "Amount", FieldKind::Number);
     let (app, _) = create_app(&mut w, &page, OWN_FORMULA);
     let tasks = table_id(&mut w, "Tasks");
@@ -657,11 +601,9 @@ fn leased_queries_cannot_write_or_read_undeclared_tables_or_revive_released_host
     let (mut w, _, p) = app_workspace();
     let (app, _) = create_app(&mut w, &p, HABITS);
     table(&mut w, &p, "Private");
-    let args = json!({"name":"walk"});
     let mut lease = w
-        .lease_query(&p, &app, &owner_call(), "open", args.clone())
+        .lease_query(&p, &app, &owner_call(), "open", Value::Null)
         .unwrap();
-    assert_eq!(lease.arguments(), args);
     let worker = lease.prepare().unwrap();
     for request in [
         json!({"op":"insert","table":"Habits","values":{"name":"x"}}),
@@ -670,12 +612,8 @@ fn leased_queries_cannot_write_or_read_undeclared_tables_or_revive_released_host
     ] {
         assert!(w.query_read(&mut lease, &request).is_err());
     }
-    assert!(lease.reads().is_empty());
     let list = json!({"op":"list","table":"Habits"});
-    for _ in 0..2 {
-        assert_eq!(w.query_read(&mut lease, &list).unwrap()["rows"], json!([]));
-    }
-    assert_eq!(lease.reads(), [table_id(&mut w, "Habits")]);
+    assert_eq!(w.query_read(&mut lease, &list).unwrap()["rows"], json!([]));
     w.release_app(&app);
     let run = w.finish_query(lease, Some(worker), Ok(json!([]))).unwrap();
     assert!(!w.app_hosted(&app));

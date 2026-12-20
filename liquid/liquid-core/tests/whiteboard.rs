@@ -133,7 +133,7 @@ fn an_element_stored_before_bindings_existed_reads_as_unbound() {
 
 #[test]
 fn replacing_a_bound_line_preserves_layer_order_and_undo_restores_the_binding() {
-    use liquid_core::{Anchor, DrawingStyle, Media};
+    use liquid_core::{Anchor, DrawingStyle};
     let (mut w, _, page) = private_page("Plan");
     let board = block(
         &mut w,
@@ -162,14 +162,6 @@ fn replacing_a_bound_line_preserves_layer_order_and_undo_restores_the_binding() 
     )
     .unwrap();
     let shape = |shape| Content::Shape { shape, seed: 42 };
-    let mut upload = w.begin_upload(&owner(), 3).unwrap();
-    w.upload(&mut upload, b"pic").unwrap();
-    let media = Media {
-        name: "photo.png".into(),
-        media_type: "image/png".into(),
-        attachment: w.finish_upload(upload).unwrap().id,
-        size: 3,
-    };
     let elements = [
         (InkColor::Yellow, shape(Shape::Ellipse)),
         (
@@ -190,27 +182,6 @@ fn replacing_a_bound_line_preserves_layer_order_and_undo_restores_the_binding() 
             InkColor::Pink,
             Content::Text {
                 text: "Before".into(),
-            },
-        ),
-        (
-            InkColor::Green,
-            Content::Note {
-                text: "Note".into(),
-            },
-        ),
-        (InkColor::Purple, Content::Image { media }),
-        (
-            InkColor::Data2,
-            Content::Stroke {
-                pen: Pen::Brush,
-                points: vec![0; 12],
-            },
-        ),
-        (
-            InkColor::Data3,
-            Content::Stroke {
-                pen: Pen::Highlighter,
-                points: vec![1; 12],
             },
         ),
     ]

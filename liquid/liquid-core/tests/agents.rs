@@ -4,72 +4,12 @@ mod common;
 
 use common::*;
 use liquid_core::{
-    Actor, AgentProfileId, Allows, Applied, AreaId, BlockId, Capability, Cell, ChartKind,
-    ChartSetup, ChartSource, ChartValue, Created, Error, FieldId, FieldKind, Grant, LIQUID_AI,
-    LineId, LineSetup, LineStyle, Mutation, OTHER_AGENTS, Operation, Origin, PageId, Permission,
-    PersonId, Place, Proposal, ProposalId, Purge, Request, RoleSetup, Sensitive, Shown, Target,
-    Template,
+    Actor, AgentProfileId, Allows, Applied, AreaId, BlockId, Capability, Cell, ChartSource,
+    ChartValue, Created, Error, FieldId, FieldKind, Grant, LIQUID_AI, LineSetup, LineStyle,
+    Mutation, OTHER_AGENTS, Operation, Origin, PageId, Permission, Place, Proposal, ProposalId,
+    Purge, Request, RoleSetup, Sensitive, Shown, Target, Template,
 };
 use serde_json::json;
-use std::path::PathBuf;
-
-const READ: Allows = Allows {
-    read: true,
-    propose: false,
-    apply: false,
-    approve: false,
-    manage: false,
-};
-
-const EDIT: Allows = Allows {
-    apply: true,
-    ..READ
-};
-
-const SUGGEST: Allows = Allows {
-    propose: true,
-    ..READ
-};
-
-struct Folder(PathBuf);
-
-impl Folder {
-    fn new(name: &str) -> Self {
-        let name = format!("liquid-agents-{name}-{}", std::process::id());
-        let dir = std::env::temp_dir().join(name);
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        Self(dir)
-    }
-}
-
-impl Drop for Folder {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
-
-fn table(workspace: &mut Workspace, area: &AreaId, name: &str) -> BlockId {
-    let Created::Table(table) = created(
-        workspace,
-        Mutation::CreateTable {
-            id: None,
-            area: area.clone(),
-            name: name.into(),
-        },
-    ) else {
-        panic!("a Table")
-    };
-    table
-}
-
-fn agent(profile: &str) -> Actor {
-    Actor::Agent {
-        profile: AgentProfileId::new(profile),
-        for_person: PersonId::new("benni"),
-        thread: format!("thread-{profile}"),
-    }
-}
 
 struct Office {
     w: Workspace,
@@ -81,7 +21,7 @@ struct Office {
 impl Office {
     fn new() -> Self {
         let (mut workspace, area, page) = private_page("Budget");
-        let expenses = table(&mut workspace, &area, "Expenses");
+        let expenses = table_in_area(&mut workspace, &area, "Expenses");
         Self {
             w: workspace,
             area,
@@ -110,19 +50,8 @@ impl Office {
     }
 
     fn assign(&mut self, grants: Vec<Grant>) {
-        let setup = RoleSetup {
-            name: "Narrow".into(),
-            grants,
-            sensitive: Sensitive::ALL.into(),
-        };
-        let Created::Role(role) = created(&mut self.w, Mutation::CreateRole { setup }) else {
-            panic!()
-        };
-        self.edit(Mutation::SetAgentRole {
-            agent: AgentProfileId::new("scribe"),
-            role,
-        })
-        .unwrap();
+        let role = role(&mut self.w, grants, Sensitive::ALL.into());
+        set_agent_role(&mut self.w, role);
     }
 
     fn local(&self, allows: Allows) -> Grant {
@@ -151,24 +80,12 @@ impl Office {
     fn proposals(&mut self) -> Vec<Proposal> {
         self.w.proposals().unwrap()
     }
-
-    fn trusted(&mut self, profile: &str) -> Actor {
-        self.edit(Mutation::AllowAgentGrant {
-            thread: format!("thread-{profile}"),
-            profile: AgentProfileId::new(profile),
-            role: Template::CanManage.id(),
-            area: None,
-            expires: None,
-        })
-        .unwrap();
-        agent(profile)
-    }
 }
 
 #[test]
 fn an_agent_deleting_a_page_proposes_and_approval_deletes_it_and_undo_restores_it() {
     let mut office = Office::new();
-    let scribe = office.trusted("scribe");
+    let scribe = scribe(&mut office.w, Template::CanManage);
     let page = office.page.clone();
     let proposal = office.proposed(&scribe, Mutation::DeletePage { page });
     assert!(office.has_page(), "a proposal deletes nothing");
@@ -201,7 +118,7 @@ fn an_agent_deleting_a_page_proposes_and_approval_deletes_it_and_undo_restores_i
 #[test]
 fn changes_to_roles_assignments_and_protection_wait_for_an_agent() {
     let mut office = Office::new();
-    let scribe = office.trusted("scribe");
+    let scribe = scribe(&mut office.w, Template::CanManage);
     let page = office.page.clone();
     office.proposed(
         &scribe,
@@ -242,7 +159,7 @@ fn changes_to_roles_assignments_and_protection_wait_for_an_agent() {
 #[test]
 fn approving_refuses_with_a_reason_when_its_target_is_gone_and_keeps_the_proposal() {
     let mut office = Office::new();
-    let scribe = office.trusted("scribe");
+    let scribe = scribe(&mut office.w, Template::CanManage);
     let page = office.page.clone();
     let proposal = office.proposed(&scribe, Mutation::DeletePage { page: page.clone() });
     office.edit(Mutation::DeletePage { page }).unwrap();
@@ -258,15 +175,77 @@ fn approving_refuses_with_a_reason_when_its_target_is_gone_and_keeps_the_proposa
 }
 
 #[test]
-fn a_copy_or_placement_of_a_table_needs_read_on_it() {
+fn denied_edits_name_only_targets_inside_the_current_grant() {
+    use Mutation::*;
     let mut office = Office::new();
-    let archive = area(&mut office.w, "Archive");
-    let secret = table(&mut office.w, &archive, "Secret");
+    office
+        .edit(RenameWorkspace {
+            name: "Books".into(),
+        })
+        .unwrap();
+    let actor = scribe(&mut office.w, Template::CanView);
+    let other = area(&mut office.w, "Other");
+    for (mutation, name) in [
+        (RenameWorkspace { name: "New".into() }, "Books"),
+        (
+            RenameArea {
+                area: office.area.clone(),
+                name: "New".into(),
+            },
+            "Private",
+        ),
+        (
+            RenamePage {
+                page: office.page.clone(),
+                title: "New".into(),
+            },
+            "Budget",
+        ),
+        (
+            RenameDatabase {
+                block: office.expenses.clone(),
+                name: "New".into(),
+            },
+            "Expenses",
+        ),
+    ] {
+        for (area, disclosed) in [(None, name), (Some(other.clone()), "")] {
+            allow_grant(&mut office.w, "t", Template::CanView, area, None);
+            assert_eq!(
+                office.act(&actor, mutation.clone()).unwrap_err(),
+                Error::Denied {
+                    capability: Capability::Apply,
+                    table: disclosed.into()
+                }
+            );
+        }
+    }
+    assert!(office.proposals().is_empty());
+}
+
+#[test]
+fn copying_or_binding_requires_read_on_the_source() {
+    use Mutation::*;
+    let mut office = Office::new();
+    let w = &mut office.w;
+    let archive = area(w, "Archive");
+    let source = page(w, &archive, "Records");
+    let secret = table(w, &source, "Secret").0;
+    let (_, from) = section(w, &source, None, "Confidential");
     let page = office.page.clone();
-    office.assign(vec![office.local(EDIT)]);
-    let scribe = office.trusted("scribe");
-    for mutation in [
-        Mutation::DuplicateTable {
+    let (_, view) = table(w, &page, "Public");
+    w.set_app_runtime(liquid_core::AppRuntime {
+        program: worker_program(),
+        confinement: confinement(),
+    });
+    let (app, _) = create_app(
+        w,
+        &page,
+        r#"import {app,connection} from "liquid:app";
+        export default app({tables:{},connections:{records:connection()},queries:{},actions:{}});"#,
+    );
+    let copies = [
+        DuplicateTable {
             id: None,
             page: page.clone(),
             after: None,
@@ -274,24 +253,77 @@ fn a_copy_or_placement_of_a_table_needs_read_on_it() {
             name: "Copy".into(),
             tabs: vec![],
         },
-        Mutation::AddTableView {
-            page,
+        AddTableView {
+            page: page.clone(),
             after: None,
-            table: secret,
+            table: secret.clone(),
             title: "Peek".into(),
             tabs: vec![],
         },
-    ] {
-        assert_eq!(office.act(&scribe, mutation).unwrap_err(), unreadable());
+        SetViewTable {
+            page: page.clone(),
+            view,
+            table: secret.clone(),
+        },
+        CopyBlock {
+            page: page.clone(),
+            after: None,
+            source: source.clone(),
+            view: from,
+        },
+        InsertTemplate {
+            page: page.clone(),
+            after: None,
+            template: source.clone(),
+        },
+        CreatePageFrom {
+            area: office.area.clone(),
+            parent: None,
+            template: source,
+            id: None,
+        },
+        SetAppDraftConnection {
+            page: page.clone(),
+            block: app.clone(),
+            alias: "records".into(),
+            table: secret.clone(),
+        },
+    ];
+    office.assign(vec![office.local(EDIT)]);
+    let scribe = scribe(&mut office.w, Template::CanManage);
+    for mutation in &copies {
+        assert_eq!(
+            office.act(&scribe, mutation.clone()).unwrap_err(),
+            unreadable(),
+            "{mutation:?}"
+        );
     }
-    assert_eq!(office.proposals().len(), 0);
+    assert!(office.proposals().is_empty());
+    office.assign(vec![
+        office.local(EDIT),
+        Grant {
+            target: Target::Area(archive),
+            allows: READ,
+        },
+    ]);
+    for mutation in copies {
+        office.act(&scribe, mutation).unwrap();
+    }
+    let bind = BindAppConnection {
+        page: page.clone(),
+        block: app.clone(),
+        alias: "records".into(),
+        table: secret,
+    };
+    assert_eq!(office.act(&scribe, bind).unwrap_err(), Error::NotAllowed);
+    assert!(office.w.app(&page, &app).unwrap().connections.is_empty());
 }
 
 #[test]
 fn purging_a_page_or_table_for_good_takes_its_proposals_and_their_history_with_it() {
     let mut office = Office::new();
     office.assign(vec![office.local(SUGGEST)]);
-    let scribe = office.trusted("scribe");
+    let scribe = scribe(&mut office.w, Template::CanManage);
     let (page, expenses) = (office.page.clone(), office.expenses.clone());
     office.proposed(
         &scribe,
@@ -344,33 +376,6 @@ fn unreadable() -> Error {
     }
 }
 
-fn chart(w: &mut Workspace, page: &PageId, source: ChartSource, value: ChartValue) -> BlockId {
-    let id = block(
-        w,
-        Mutation::AddChartBlock {
-            id: None,
-            page: page.clone(),
-            after: None,
-        },
-    )
-    .0;
-    apply(w, set_chart(page, &id, source, value)).unwrap();
-    id
-}
-
-fn set_chart(page: &PageId, block: &BlockId, source: ChartSource, value: ChartValue) -> Mutation {
-    Mutation::SetChart {
-        page: page.clone(),
-        block: block.clone(),
-        setup: ChartSetup {
-            kind: ChartKind::Bar,
-            source: Some(source),
-            group: None,
-            value,
-        },
-    }
-}
-
 fn formula(table: &BlockId, field: &FieldId, formula: String) -> Mutation {
     Mutation::SetFieldFormula {
         block: table.clone(),
@@ -385,22 +390,6 @@ fn line(formula: String) -> LineSetup {
         formula,
         style: LineStyle::Plain,
     }
-}
-
-fn calculation(w: &mut Workspace, page: &PageId) -> (BlockId, LineId) {
-    let block = block(
-        w,
-        Mutation::AddCalculationBlock {
-            id: None,
-            page: page.clone(),
-            after: None,
-        },
-    )
-    .0;
-    let id = w.calculation(page, &block).unwrap().unwrap().lines[0]
-        .id
-        .clone();
-    (block, id)
 }
 
 #[test]
@@ -425,18 +414,45 @@ fn derived_fields_hide_every_unreadable_reference_from_writes_reads_sorts_and_fi
         panic!()
     };
     let column = &csv.columns[1].id;
-    let secret = table(w, &archive, "Secret");
+    let secret = table_in_area(w, &archive, "Secret");
     let amount = field(w, &secret, "Amount", FieldKind::Number);
     let payroll = row(w, &secret);
     set_cell(w, &secret, &payroll, &amount, Cell::Number(42.));
     let sum = format!("SUM({{{secret}.{amount}}})");
-    let ledger = table(w, &office.area, "Ledger");
+    let ledger = table_in_area(w, &office.area, "Ledger");
     let [inner, local] = [&ledger, &t].map(|table| {
         let id = field(w, table, "Inner", FieldKind::Formula);
         apply(w, formula(table, &id, sum.clone())).unwrap();
         id
     });
-    row(w, &t);
+    let expense = row(w, &t);
+    let receipts = field(w, &t, "Receipts", FieldKind::File);
+    let mut upload = w.begin_upload(&owner(), 3).unwrap();
+    w.upload(&mut upload, b"123").unwrap();
+    let receipt = liquid_core::Media {
+        name: "tax.txt".into(),
+        media_type: "text/plain".into(),
+        attachment: w.finish_upload(upload).unwrap().id,
+        size: 3,
+    };
+    set_cell(w, &t, &expense, &receipts, Cell::Files(vec![receipt]));
+    let related = field(w, &t, "Payroll", FieldKind::Link);
+    apply(
+        w,
+        Mutation::SetFieldLink {
+            block: t.clone(),
+            field: related.clone(),
+            table: Some(secret.clone()),
+        },
+    )
+    .unwrap();
+    set_cell(
+        w,
+        &t,
+        &expense,
+        &related,
+        Cell::Links(vec![payroll.clone()]),
+    );
     let link = field(w, &t, "Entry", FieldKind::Link);
     apply(
         w,
@@ -486,7 +502,7 @@ fn derived_fields_hide_every_unreadable_reference_from_writes_reads_sorts_and_fi
         formula(&t, &probe, format!("{{{other}.{remote}.{remote_line}}}")),
     ];
     office.assign(vec![office.local(EDIT)]);
-    let actor = office.trusted("scribe");
+    let actor = scribe(&mut office.w, Template::CanManage);
     for mutation in &cross_area {
         assert_eq!(
             office.act(&actor, mutation.clone()).unwrap_err(),
@@ -548,11 +564,21 @@ fn derived_fields_hide_every_unreadable_reference_from_writes_reads_sorts_and_fi
     .unwrap();
     let public = field(w, &t, "Public", FieldKind::Formula);
     apply(w, formula(&t, &public, series)).unwrap();
+    let (full, _) = w
+        .cli(owner(), "table rows", json!({"table":"Expenses"}))
+        .unwrap();
+    assert_eq!(
+        full["rows"][0]["cells"]["Payroll"],
+        json!([payroll.to_string()])
+    );
+    assert_eq!(full["rows"][0]["cells"]["Inner"], json!(42.0));
     let mut rows = |args| w.cli(actor.clone(), "table rows", args).map(|(v, _)| v);
     let listed = rows(json!({"table":"Expenses"})).unwrap();
     let row = &listed["rows"][0];
+    assert_eq!(row["cells"]["Receipts"], json!(["tax.txt"]));
     let hidden = row["hidden"].as_array().unwrap();
-    for name in ["Loop A", "Loop B"] {
+    for name in ["Loop A", "Loop B", "Payroll", "Inner"] {
+        assert_eq!(row["cells"].get(name), Some(&serde_json::Value::Null));
         assert!(hidden.contains(&json!(name)));
     }
     assert!(!hidden.contains(&json!("Public")));
@@ -590,22 +616,11 @@ fn protection_keeps_only_selected_writers_and_roles_in_use_cannot_be_removed() {
         grants: vec![office.local(EDIT)],
         sensitive: vec![],
     };
-    let Created::Role(role) = created(
-        &mut office.w,
-        CreateRole {
-            setup: setup.clone(),
-        },
-    ) else {
-        panic!()
-    };
+    let role = role(&mut office.w, setup.grants.clone(), vec![]);
     let table = office.expenses.clone();
     let editor = Template::CanEdit.id();
     let remove = || RemoveRole { role: role.clone() };
-    let assign = |role| SetAgentRole {
-        agent: AgentProfileId::new("scribe"),
-        role,
-    };
-    office.edit(assign(role.clone())).unwrap();
+    set_agent_role(&mut office.w, role.clone());
     assert_eq!(office.edit(remove()), Err(Error::NotAllowed));
     assert_eq!(
         office.edit(RemoveRole {
@@ -650,66 +665,7 @@ fn protection_keeps_only_selected_writers_and_roles_in_use_cannot_be_removed() {
         })
         .unwrap();
     assert_eq!(office.w.allows(&role, &table).unwrap(), Allows::default());
-    office.edit(assign(editor)).unwrap();
+    set_agent_role(&mut office.w, editor);
     office.edit(remove()).unwrap();
     assert_eq!(office.w.allows(&role, &table), Err(Error::NotFound));
-}
-
-#[test]
-fn a_chart_groups_csv_dates_in_order_and_releases_the_source_when_repointed() {
-    let (mut w, area, page) = private_page("Ledger");
-    let folder = Folder::new("dated");
-    let path = folder.0.join("ledger.csv");
-    std::fs::write(
-        &path,
-        "Date,Amount\n2026-03-01,10\n2026-01-02,4\n2026-03-01,16\n",
-    )
-    .unwrap();
-    let Some(Created::Source(source)) = w
-        .add_source(&owner(), &area, None, path.to_str().unwrap())
-        .unwrap()
-        .created
-    else {
-        panic!()
-    };
-    let Shown::Table(csv) = w.source_file(&source, "").unwrap().shown else {
-        panic!()
-    };
-    let input = ChartSource::Source(source.clone());
-    let plot = chart(&mut w, &page, input.clone(), ChartValue::Count);
-    let set = |value| Mutation::SetChart {
-        page: page.clone(),
-        block: plot.clone(),
-        setup: ChartSetup {
-            source: Some(input.clone()),
-            group: Some(csv.columns[0].id.clone()),
-            value,
-            ..Default::default()
-        },
-    };
-    assert_eq!(
-        apply(&mut w, set(ChartValue::Sum(csv.columns[0].id.clone()))),
-        Err(Error::WrongKind)
-    );
-    apply(&mut w, set(ChartValue::Average(csv.columns[1].id.clone()))).unwrap();
-    assert_eq!(w.source_users(&source).unwrap()[0].block, plot);
-    let read = w.chart(&page, &plot).unwrap().unwrap();
-    assert_eq!(
-        read.points
-            .iter()
-            .map(|p| (p.label.as_str(), p.value))
-            .collect::<Vec<_>>(),
-        [("2026-01-02", 4.), ("2026-03-01", 13.)]
-    );
-    apply(
-        &mut w,
-        Mutation::SetChart {
-            page: page.clone(),
-            block: plot.clone(),
-            setup: ChartSetup::default(),
-        },
-    )
-    .unwrap();
-    assert!(w.chart(&page, &plot).unwrap().unwrap().points.is_empty());
-    assert!(w.source_users(&source).unwrap().is_empty());
 }

@@ -4,10 +4,7 @@ mod common;
 
 use common::*;
 use liquid_channel::Failure;
-use liquid_core::{
-    Actor, AgentProfileId, Allows, BlockId, Created, Grant, Mutation, PageId, RoleSetup, Sensitive,
-    Target, Template,
-};
+use liquid_core::{Actor, Allows, BlockId, Grant, Mutation, PageId, Sensitive, Target, Template};
 use serde_json::{Value, json};
 
 struct Session {
@@ -17,27 +14,10 @@ struct Session {
     app: BlockId,
 }
 
-fn allow(w: &mut Workspace, role: Template) {
-    apply(
-        w,
-        Mutation::AllowAgentGrant {
-            thread: "t".into(),
-            profile: AgentProfileId::new("scribe"),
-            role: role.id(),
-            area: None,
-            expires: None,
-        },
-    )
-    .unwrap();
-}
-
 impl Session {
     fn new() -> Self {
         let (mut w, _, page) = app_workspace();
-        allow(&mut w, Template::CanManage);
-        let actor = w
-            .agent_actor("t", Some(&AgentProfileId::new("scribe")), &mut vec![])
-            .unwrap();
+        let actor = scribe(&mut w, Template::CanManage);
         let (made, _) = w
             .cli(
                 actor.clone(),
@@ -94,7 +74,7 @@ fn failed_checks_cannot_be_recorded_or_resumed_after_revocation() {
     assert!(read["draft"]["check"].is_null());
     assert_eq!(read["ref"], format!("liquid://page/{}/{}", s.page, s.app));
     apply(&mut s.w, Mutation::RevokeAgentGrant { thread: "t".into() }).unwrap();
-    allow(&mut s.w, Template::CanManage);
+    allow_grant(&mut s.w, "t", Template::CanManage, None, None);
     assert_eq!(s.run("app press", button).unwrap_err().code, "no_check");
 }
 
@@ -106,46 +86,25 @@ fn draft_edits_need_propose_or_apply_on_the_area_or_page() {
         app: s.app.clone(),
         actions: None,
     };
-    let read = Allows {
-        read: true,
-        ..Allows::default()
-    };
     let edit = Allows {
         apply: true,
         ..Allows::default()
     };
-    let suggest = Allows {
-        propose: true,
-        ..read
-    };
     for (target, allows, outcome) in [
-        (area.clone(), read, None),
+        (area.clone(), READ, None),
         (app, edit, None),
-        (area.clone(), suggest, Some("proposal")),
+        (area.clone(), SUGGEST, Some("proposal")),
         (Target::Page(s.page.clone()), edit, Some("action")),
     ] {
-        let setup = RoleSetup {
-            name: "Narrow".into(),
-            grants: vec![
-                Grant {
-                    target: area.clone(),
-                    allows: read,
-                },
-                Grant { target, allows },
-            ],
-            sensitive: Sensitive::ALL.into(),
-        };
-        let Created::Role(role) = created(&mut s.w, Mutation::CreateRole { setup }) else {
-            panic!()
-        };
-        apply(
-            &mut s.w,
-            Mutation::SetAgentRole {
-                agent: AgentProfileId::new("scribe"),
-                role,
+        let grants = vec![
+            Grant {
+                target: area.clone(),
+                allows: READ,
             },
-        )
-        .unwrap();
+            Grant { target, allows },
+        ];
+        let role = role(&mut s.w, grants, Sensitive::ALL.into());
+        set_agent_role(&mut s.w, role);
         let result = s.write("notes.ts", "export const x = 1;");
         match outcome {
             Some(key) => assert!(result.unwrap().get(key).is_some()),
@@ -157,13 +116,7 @@ fn draft_edits_need_propose_or_apply_on_the_area_or_page() {
 #[test]
 fn draft_reads_connected_rows_in_a_fork_and_warns_of_data_loss() {
     let mut s = Session::new();
-    let items =
-        s.w.tables()
-            .unwrap()
-            .into_iter()
-            .find(|t| t.name == "Items")
-            .unwrap()
-            .id;
+    let items = table_id(&mut s.w, "Items");
     row(&mut s.w, &items);
     let workouts = table(&mut s.w, &s.page, "Workouts").0;
     for _ in 0..2 {
@@ -214,13 +167,7 @@ fn checking_a_draft_refreshes_its_view_without_writing_to_the_live_table() {
     );
     s.run("app check", json!({"done":true})).unwrap();
     assert_eq!(state(&mut s), "checked");
-    let items =
-        s.w.tables()
-            .unwrap()
-            .into_iter()
-            .find(|t| t.name == "Items")
-            .unwrap()
-            .id;
+    let items = table_id(&mut s.w, "Items");
     assert_eq!(s.w.rows(&items, &all()).unwrap().count, 0);
     s.run("app draft rm", json!({"path":"notes.ts"})).unwrap();
     assert_eq!(state(&mut s), "unchecked");
@@ -248,7 +195,7 @@ fn narrowing_a_grant_ends_the_check_even_if_access_is_later_restored() {
     let mut s = Session::new();
     let button = s.button();
     for role in [Template::CanView, Template::CanManage] {
-        allow(&mut s.w, role);
+        allow_grant(&mut s.w, "t", role, None, None);
         let refused = s.run("app press", button.clone()).unwrap_err();
         assert_eq!(refused.code, "no_check");
     }

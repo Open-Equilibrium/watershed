@@ -8,8 +8,8 @@ use liquid_core::{
     LineSetup,
     LineStyle::{self, *},
     MAX_DEPTH, MAX_FORMULA, MAX_NESTING,
-    Mutation::*,
-    PageId, Used,
+    Mutation::{self, *},
+    PageId, Shown, Used,
 };
 
 fn budget() -> (Workspace, PageId, PageId, BlockId, FieldId) {
@@ -40,22 +40,11 @@ struct Report {
 
 impl Report {
     fn new(w: &mut Workspace, page: &PageId) -> Self {
-        let page = page.clone();
-        let block = block(
-            w,
-            AddCalculationBlock {
-                id: None,
-                page: page.clone(),
-                after: None,
-            },
-        )
-        .0;
-        let lines = w.calculation(&page, &block).unwrap().unwrap().lines;
-        assert_eq!(lines.len(), 1);
+        let (block, first) = calculation(w, page);
         Self {
-            page,
+            page: page.clone(),
             block,
-            first: lines[0].id.clone(),
+            first,
         }
     }
 
@@ -246,15 +235,7 @@ fn charts_group_table_values_and_plot_plain_lines_and_track_formula_readers() {
     let paid = field(&mut w, &table, "Paid", FieldKind::Checkbox);
     let id = w.rows(&table, &all()).unwrap().rows[0].id.clone();
     set_cell(&mut w, &table, &id, &paid, Cell::Checkbox(true));
-    let chart = block(
-        &mut w,
-        AddChartBlock {
-            id: None,
-            page: page.clone(),
-            after: None,
-        },
-    )
-    .0;
+    let chart = chart_block(&mut w, &page);
     let read = |w: &mut Workspace| w.chart(&page, &chart).unwrap().unwrap();
     let draw = |w: &mut Workspace, setup| {
         apply(
@@ -368,4 +349,63 @@ fn charts_group_table_values_and_plot_plain_lines_and_track_formula_readers() {
     let mut expected = vec![Used::Table(table), Used::Block(other, reader.block)];
     expected.sort();
     assert_eq!(read(&mut w).used_by, expected);
+}
+
+#[test]
+fn a_chart_groups_csv_dates_in_order_and_releases_the_source_when_repointed() {
+    let (mut w, area, page) = private_page("Ledger");
+    let folder = Folder::new("dated");
+    let path = folder.0.join("ledger.csv");
+    std::fs::write(
+        &path,
+        "Date,Amount\n2026-03-01,10\n2026-01-02,4\n2026-03-01,16\n",
+    )
+    .unwrap();
+    let Some(Created::Source(source)) = w
+        .add_source(&owner(), &area, None, path.to_str().unwrap())
+        .unwrap()
+        .created
+    else {
+        panic!()
+    };
+    let Shown::Table(csv) = w.source_file(&source, "").unwrap().shown else {
+        panic!()
+    };
+    let input = ChartSource::Source(source.clone());
+    let plot = chart(&mut w, &page, input.clone(), ChartValue::Count);
+    let set = |value| Mutation::SetChart {
+        page: page.clone(),
+        block: plot.clone(),
+        setup: ChartSetup {
+            source: Some(input.clone()),
+            group: Some(csv.columns[0].id.clone()),
+            value,
+            ..Default::default()
+        },
+    };
+    assert_eq!(
+        apply(&mut w, set(ChartValue::Sum(csv.columns[0].id.clone()))),
+        Err(Error::WrongKind)
+    );
+    apply(&mut w, set(ChartValue::Average(csv.columns[1].id.clone()))).unwrap();
+    assert_eq!(w.source_users(&source).unwrap()[0].block, plot);
+    let read = w.chart(&page, &plot).unwrap().unwrap();
+    assert_eq!(
+        read.points
+            .iter()
+            .map(|p| (p.label.as_str(), p.value))
+            .collect::<Vec<_>>(),
+        [("2026-01-02", 4.), ("2026-03-01", 13.)]
+    );
+    apply(
+        &mut w,
+        Mutation::SetChart {
+            page: page.clone(),
+            block: plot.clone(),
+            setup: ChartSetup::default(),
+        },
+    )
+    .unwrap();
+    assert!(w.chart(&page, &plot).unwrap().unwrap().points.is_empty());
+    assert!(w.source_users(&source).unwrap().is_empty());
 }

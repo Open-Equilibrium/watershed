@@ -72,86 +72,10 @@ pub(crate) fn scope_of(mutation: &Mutation) -> Option<Scope> {
         | Mutation::SetFirstCell { block: table, .. }
         | Mutation::ProtectTable { table, .. }
         | Mutation::UnprotectTable { table } => Scope::Table(table.clone()),
-        Mutation::RenamePage { page, .. }
-        | Mutation::SetPageIcon { page, .. }
-        | Mutation::DuplicatePage { page, .. }
-        | Mutation::DeletePage { page }
-        | Mutation::MovePage { page, .. }
-        | Mutation::AddSection { page, .. }
-        | Mutation::EditSection { page, .. }
-        | Mutation::BreakSection { page, .. }
-        | Mutation::JoinSection { page, .. }
-        | Mutation::EditText { page, .. }
-        | Mutation::RemoveView { page, .. }
-        | Mutation::RemoveViews { page, .. }
-        | Mutation::SetTile { page, .. }
-        | Mutation::MoveViews { page, .. }
-        | Mutation::AddTab { page, .. }
-        | Mutation::RenameTab { page, .. }
-        | Mutation::SetTabLayout { page, .. }
-        | Mutation::SetTabGroup { page, .. }
-        | Mutation::SetTabGroupUnit { page, .. }
-        | Mutation::SetTabWeek { page, .. }
-        | Mutation::SetTabCards { page, .. }
-        | Mutation::SetTabDate { page, .. }
-        | Mutation::SetTabSort { page, .. }
-        | Mutation::SetTabFilter { page, .. }
-        | Mutation::SetTabTotal { page, .. }
-        | Mutation::SetTabFolded { page, .. }
-        | Mutation::MoveTab { page, .. }
-        | Mutation::RemoveTab { page, .. }
-        | Mutation::TurnIntoCode { page, .. }
-        | Mutation::TurnIntoText { page, .. }
-        | Mutation::TurnIntoMath { page, .. }
-        | Mutation::InsertTemplate { page, .. }
-        | Mutation::CopyBlock { page, .. }
-        | Mutation::PasteMarkdown { page, .. }
-        | Mutation::SetCodeLanguage { page, .. }
-        | Mutation::AddMediaBlock { page, .. }
-        | Mutation::AddWhiteboardBlock { page, .. }
-        | Mutation::AddCalculationBlock { page, .. }
-        | Mutation::AddChartBlock { page, .. }
-        | Mutation::SetChart { page, .. }
-        | Mutation::AddLine { page, .. }
-        | Mutation::SetLine { page, .. }
-        | Mutation::RemoveLine { page, .. }
-        | Mutation::SetDrawingStyle { page, .. }
-        | Mutation::EditDrawing { page, .. }
-        | Mutation::AddAppView { page, .. }
-        | Mutation::AddDatabaseBlock { page, .. }
-        | Mutation::DuplicateTable { page, .. }
-        | Mutation::AddTableView { page, .. }
-        | Mutation::RenameView { page, .. }
-        | Mutation::SetViewTable { page, .. }
+        Mutation::AddAppView { page, .. }
         | Mutation::ProtectPage { page, .. }
         | Mutation::UnprotectPage { page } => Scope::Page(page.clone()),
-        Mutation::AddSource { .. }
-        | Mutation::CreateApp { .. }
-        | Mutation::SetAppDraftFile { .. }
-        | Mutation::RemoveAppDraftFile { .. }
-        | Mutation::SetAppDraftCheck { .. }
-        | Mutation::SetAppDraftSummary { .. }
-        | Mutation::DiscardAppDraft { .. }
-        | Mutation::ApplyAppDraft { .. }
-        | Mutation::RestoreAppVersion { .. }
-        | Mutation::BindAppConnection { .. }
-        | Mutation::UnbindAppConnection { .. }
-        | Mutation::SetAppDraftConnection { .. }
-        | Mutation::RemoveAppDraftConnection { .. }
-        | Mutation::RequestAgentGrant { .. }
-        | Mutation::AllowAgentGrant { .. }
-        | Mutation::DenyAgentGrant { .. }
-        | Mutation::RevokeAgentGrant { .. }
-        | Mutation::CreateCapabilities { .. }
-        | Mutation::NewInstruction { .. }
-        | Mutation::NewSkill { .. }
-        | Mutation::AddSkillFile { .. }
-        | Mutation::NewMcpServer { .. }
-        | Mutation::RenameCapability { .. }
-        | Mutation::DeleteCapability { .. }
-        | Mutation::SetCodeText { .. }
-        | Mutation::SetSkillDescription { .. }
-        | Mutation::TakeOver { .. } => return None,
+        _ => return mutation.page().cloned().map(Scope::Page),
     })
 }
 
