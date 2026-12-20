@@ -247,15 +247,18 @@ fn classify(ctx: &Ctx<'_>, error: JsError, modules: &Modules, deadline: &Cell<u6
 
 fn locate(stack: &str, modules: &Modules) -> Option<String> {
     stack.lines().find_map(|frame| {
-        let at = frame
-            .rsplit_once('(')
-            .map_or(frame, |(_, at)| at)
-            .trim_end_matches(')');
-        let mut parts = at.rsplitn(3, ':');
+        let mut parts = frame.trim_end_matches(')').rsplitn(3, ':');
         let column: u32 = parts.next()?.parse().ok()?;
         let line: u32 = parts.next()?.parse().ok()?;
-        let name = parts.next()?.trim().trim_start_matches("at ");
-        let map = oxc_sourcemap::SourceMap::from_json_string(&modules.get(name)?.map).ok()?;
+        let at = parts.next()?;
+        let (name, built) = modules
+            .iter()
+            .filter(|(name, _)| {
+                at.strip_suffix(name.as_str())
+                    .is_some_and(|before| before.ends_with(['(', ' ']))
+            })
+            .max_by_key(|(name, _)| name.len())?;
+        let map = oxc_sourcemap::SourceMap::from_json_string(&built.map).ok()?;
         let token = map.lookup_token(
             &map.generate_lookup_table(),
             line.checked_sub(1)?,

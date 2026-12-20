@@ -64,7 +64,9 @@ impl Channel {
         let reply = match self.ask(request) {
             Ok(value) => json!({"ok": true, "value": value}),
             Err(error) => {
-                json!({"ok": false, "message": self.failure.get_or_insert(error).message()})
+                let reply = json!({"ok": false, "message": error.message()});
+                self.failure.get_or_insert(error);
+                reply
             }
         };
         reply.to_string()
@@ -100,17 +102,12 @@ impl Channel {
     }
 
     fn within_limits(&self) -> Result<(), AppError> {
-        let Usage {
-            rows,
-            read_bytes,
-            writes,
-            write_bytes,
-        } = self.usage;
+        let now = self.usage;
         let caps = [
-            (rows, MAX_READ_ROWS_PER_CALL, "reads", "rows"),
-            (read_bytes, MAX_READ_BYTES_PER_CALL, "reads", "bytes"),
-            (writes, MAX_WRITES_PER_CALL, "writes", "rows"),
-            (write_bytes, MAX_WRITE_BYTES_PER_CALL, "writes", "bytes"),
+            (now.rows, MAX_READ_ROWS_PER_CALL, "reads", "rows"),
+            (now.read_bytes, MAX_READ_BYTES_PER_CALL, "reads", "bytes"),
+            (now.writes, MAX_WRITES_PER_CALL, "writes", "rows"),
+            (now.write_bytes, MAX_WRITE_BYTES_PER_CALL, "writes", "bytes"),
         ];
         match caps.into_iter().find(|(used, cap, ..)| used > cap) {
             Some((_, cap, verb, unit)) => Err(limit(format!(
