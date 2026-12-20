@@ -146,6 +146,12 @@ class _Reads implements RepositoryReads {
   ) async => (git: git, root: '/work/watershed');
 
   @override
+  Future<BridgeGitHubRepositoryLookup> lookup(
+    BridgeSourceRepository repository,
+    String? environment,
+  ) async => const BridgeGitHubRepositoryLookup();
+
+  @override
   Future<BridgeGitHubStatus> githubStatus(String? environment) async =>
       const BridgeGitHubStatus(
         state: BridgeGitHubState.signedIn,

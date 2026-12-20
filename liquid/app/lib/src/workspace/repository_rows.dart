@@ -24,6 +24,11 @@ abstract interface class RepositoryReads {
     String? environment,
   );
 
+  Future<BridgeGitHubRepositoryLookup> lookup(
+    BridgeSourceRepository repository,
+    String? environment,
+  );
+
   Future<BridgeGitHubStatus> githubStatus(String? environment);
 
   Future<List<BridgeHostThread>> threads(String? environment);
@@ -123,14 +128,12 @@ final class _Read {
     this.next,
     this.problem,
     this.text,
-    this.renamedTo,
   });
 
   final List<RepositoryRow> rows;
   final Object? next;
   final RepositoryProblem? problem;
   final String? text;
-  final BridgeSourceRepository? renamedTo;
 }
 
 /// One list of one repository Source, held in memory on this device. Rows
@@ -147,7 +150,6 @@ class RepositoryList extends ChangeNotifier {
   RepositoryReads? _reads;
   BridgeSourceRepository? _repository;
   String? _environment;
-  Future<void> Function(BridgeSourceRepository to)? _follow;
 
   RepositoryQuery? _query;
   List<RepositoryRow> _rows = const [];
@@ -183,12 +185,10 @@ class RepositoryList extends ChangeNotifier {
     required RepositoryReads reads,
     required BridgeSourceRepository repository,
     required String? environment,
-    required Future<void> Function(BridgeSourceRepository to) follow,
   }) {
     _reads = reads;
     _repository = repository;
     _environment = environment;
-    _follow = follow;
   }
 
   Future<void> refresh(RepositoryQuery query) async {
@@ -203,7 +203,6 @@ class RepositoryList extends ChangeNotifier {
     loading = false;
     _apply(read, same: same);
     notifyListeners();
-    if (read.renamedTo case final to?) unawaited(_rename(to, query));
   }
 
   Future<void> loadMore() async {
@@ -271,7 +270,6 @@ class RepositoryList extends ChangeNotifier {
         next: read.next,
         problem: await _authProblem(),
         text: read.text,
-        renamedTo: read.renamedTo,
       );
     } on Object catch (error) {
       return _Read(problem: RepositoryProblem.other, text: '$error');
@@ -300,9 +298,6 @@ class RepositoryList extends ChangeNotifier {
       listing.problems,
       rows: [for (final pr in listing.pullRequests) PullRequestRow(pr)],
       next: listing.nextCursors,
-      renamedTo: _renamedFrom([
-        for (final pr in listing.pullRequests) pr.repository,
-      ]),
     );
   }
 
@@ -337,7 +332,6 @@ class RepositoryList extends ChangeNotifier {
           IssueRow(issue, threads: threads[index]),
       ],
       next: listing.nextCursors.isEmpty ? null : listing.nextCursors,
-      renamedTo: null,
     );
   }
 
@@ -362,7 +356,6 @@ class RepositoryList extends ChangeNotifier {
             RemoteBranchRow(branch),
       ],
       next: page.next,
-      renamedTo: null,
     );
   }
 
@@ -371,7 +364,6 @@ class RepositoryList extends ChangeNotifier {
     List<String> problems, {
     required List<RepositoryRow> rows,
     required Object? next,
-    required BridgeSourceRepository? renamedTo,
   }) {
     final text = problems.isEmpty ? null : problems.join('\n');
     final problem = switch (reason) {
@@ -384,13 +376,7 @@ class RepositoryList extends ChangeNotifier {
       BridgeReadProblem.unreachable => RepositoryProblem.unreachable,
       BridgeReadProblem.other => RepositoryProblem.other,
     };
-    return _Read(
-      rows: rows,
-      next: next,
-      problem: problem,
-      text: text,
-      renamedTo: renamedTo,
-    );
+    return _Read(rows: rows, next: next, problem: problem, text: text);
   }
 
   /// A read that failed without a reason: GitHub's own status says whether
@@ -403,19 +389,6 @@ class RepositoryList extends ChangeNotifier {
       BridgeGitHubState.cliMissing => RepositoryProblem.cliMissing,
       BridgeGitHubState.unknown => RepositoryProblem.unknownAuth,
     };
-  }
-
-  BridgeSourceRepository? _renamedFrom(List<String?> names) {
-    final current = _repository!;
-    final now = '${current.owner}/${current.name}'.toLowerCase();
-    for (final name in names) {
-      if (name == null || name.toLowerCase() == now) continue;
-      final parts = name.split('/');
-      if (parts.length == 2) {
-        return BridgeSourceRepository(owner: parts[0], name: parts[1]);
-      }
-    }
-    return null;
   }
 
   void _apply(_Read read, {required bool same}) {
@@ -468,14 +441,6 @@ class RepositoryList extends ChangeNotifier {
       _limitTimer = null;
       notifyListeners();
     });
-  }
-
-  Future<void> _rename(BridgeSourceRepository to, RepositoryQuery query) async {
-    final follow = _follow;
-    if (follow == null) return;
-    await follow(to);
-    _repository = to;
-    await refresh(query);
   }
 
   @override

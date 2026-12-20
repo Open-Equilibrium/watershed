@@ -12,6 +12,7 @@ import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'repository_add_model.dart';
 import 'repository_columns.dart';
 import 'repository_reads.dart';
 import 'repository_rows.dart';
@@ -226,7 +227,29 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
       _environment = environment;
       _threads = threads;
     });
+    await _followRename();
     await _reloadTabs(null);
+  }
+
+  Future<void> _followRename() async {
+    final source = _source;
+    final repository = source?.repository;
+    if (source == null || repository == null) return;
+    final lookup = await _reads.lookup(repository, _environment);
+    final now = lookup.repository;
+    final to = now == null ? null : repositoryOf(now.nameWithOwner);
+    if (!mounted || now == null || !now.renamed || to == null) return;
+    try {
+      await widget.state.workspace.followRepositoryRename(
+        sourceId: source.id,
+        repositoryTo: BridgeSourceRepository(owner: to.owner, name: to.name),
+      );
+    } on Object catch (error) {
+      widget.state.report('Liquid did not follow GitHub’s rename: $error');
+      return;
+    }
+    widget.state.inform('Followed GitHub’s rename of the repository.');
+    await _reloadSource();
   }
 
   Future<void> _reloadTabs(String? select) async {
@@ -275,14 +298,6 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
       reads: _reads,
       repository: repository,
       environment: _environment,
-      follow: (to) async {
-        await widget.state.workspace.followRepositoryRename(
-          sourceId: source.id,
-          repositoryTo: to,
-        );
-        widget.state.inform('Followed GitHub’s rename of the repository.');
-        await _reloadSource();
-      },
     );
     list.addListener(_changed);
     list.watch(true);

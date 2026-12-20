@@ -108,6 +108,7 @@ class FakeReads implements RepositoryReads {
   bool hasCheckout = true;
   final checkedAt = <String?>[];
   final hosts = {'env-mac': 'This Mac', 'env-build': 'Build box'};
+  final lookups = <String, BridgeGitHubRepositoryLookup>{};
   BridgeGitHubStatus status = const BridgeGitHubStatus(
     state: BridgeGitHubState.signedIn,
     login: 'akim',
@@ -115,6 +116,14 @@ class FakeReads implements RepositoryReads {
 
   @override
   String? get threadsEnvironment => 'env-mac';
+
+  @override
+  Future<BridgeGitHubRepositoryLookup> lookup(
+    BridgeSourceRepository repository,
+    String? environment,
+  ) async =>
+      lookups['${repository.owner}/${repository.name}'] ??
+      const BridgeGitHubRepositoryLookup(reason: BridgeReadProblem.notFound);
 
   @override
   bool connected(String? environment) => hosts.containsKey(environment);
@@ -438,18 +447,38 @@ void main() {
     await h.unmount();
   });
 
-  testWidgets('a renamed repository is followed once', (tester) async {
-    git.listed = [
-      _pr(
-        212,
-        'Fix login timeout',
-        repository: 'Open-Equilibrium/watershed-tools',
+  testWidgets('a repository renamed on GitHub is followed once, on open', (
+    tester,
+  ) async {
+    reads.lookups['Open-Equilibrium/watershed'] = const BridgeGitHubRepositoryLookup(
+      repository: BridgeGitHubRepository(
+        nameWithOwner: 'Open-Equilibrium/watershed-tools',
+        url: 'https://github.com/Open-Equilibrium/watershed-tools',
+        sshUrl: 'git@github.com:Open-Equilibrium/watershed-tools.git',
+        renamed: true,
       ),
-    ];
+    );
     final h = harness(tester);
     await h.mount();
     expect(h.fake.renames, hasLength(1));
     expect(h.fake.renames.single.$2.name, 'watershed-tools');
+    await h.unmount();
+  });
+
+  testWidgets('a repository GitHub did not rename is not followed', (
+    tester,
+  ) async {
+    reads.lookups['Open-Equilibrium/watershed'] = const BridgeGitHubRepositoryLookup(
+      repository: BridgeGitHubRepository(
+        nameWithOwner: 'Open-Equilibrium/watershed',
+        url: 'https://github.com/Open-Equilibrium/watershed',
+        sshUrl: 'git@github.com:Open-Equilibrium/watershed.git',
+        renamed: false,
+      ),
+    );
+    final h = harness(tester);
+    await h.mount();
+    expect(h.fake.renames, isEmpty);
     await h.unmount();
   });
 

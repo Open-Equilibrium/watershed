@@ -1,3 +1,4 @@
+import '../rust/api/git.dart';
 import '../rust/api/github.dart';
 import '../rust/api/session.dart';
 import '../rust/api/source.dart';
@@ -45,6 +46,30 @@ class SessionRepositoryReads implements RepositoryReads {
   ) async {
     final host = _host(environment);
     return host == null ? null : _pages.repository(repository, host.address);
+  }
+
+  @override
+  Future<BridgeGitHubRepositoryLookup> lookup(
+    BridgeSourceRepository repository,
+    String? environment,
+  ) async {
+    final host = _host(environment);
+    if (host == null) {
+      return const BridgeGitHubRepositoryLookup(
+        reason: BridgeReadProblem.unreachable,
+      );
+    }
+    try {
+      return await _session.lookupRepositoryOf(
+        host.address,
+        '${repository.owner}/${repository.name}',
+      );
+    } on Object catch (error) {
+      return BridgeGitHubRepositoryLookup(
+        reason: BridgeReadProblem.other,
+        detail: '$error',
+      );
+    }
   }
 
   @override
