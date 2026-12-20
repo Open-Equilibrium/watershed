@@ -204,12 +204,9 @@ class _RepositoryAddDialogState extends State<RepositoryAddDialog> {
                 key: Key('read through ${candidate.name}'),
                 icon: LucideIcons.laptop,
                 label: candidate.name,
-                detail: _statusOf(candidate),
+                detail: candidate.checkout ? _statusOf(candidate) : _noCheckout,
                 checked: candidate.environment == model.environment,
-                disabledReason: candidate.checkout ? null : _noCheckout,
-                onTap: candidate.checkout
-                    ? () => choose(candidate.environment)
-                    : null,
+                onTap: () => choose(candidate.environment),
               ),
           ],
           child: Row(
