@@ -20,7 +20,6 @@ import '../theme/tokens.g.dart';
 import '../workspace/markdown_view.dart';
 import '../workspace/workspace_state.dart';
 import 'agent_cards.dart';
-import 'approval_card.dart';
 import 'app_embed.dart';
 import 'chat_settings.dart';
 import 'citation_text.dart';
@@ -199,7 +198,6 @@ class _ChatViewState extends State<ChatView> {
           state.thread.readingChat,
           state.thread.starting,
           state.thread.request,
-          state.thread.requests,
           state.thread.secretRequest,
           state.agents.mentions,
           state.agents.composing,
@@ -208,18 +206,13 @@ class _ChatViewState extends State<ChatView> {
           ?widget.chatSettings,
         ]),
         builder: (context, _) {
-          final pending = {
-            for (final request in state.thread.requests.value) request.id,
-          };
           final items = [
             for (final item in _shown(
               state.thread.items.value,
               widget.chatSettings?.value.toolCalls ??
                   ToolCallVisibility.showAll,
             ))
-              if (item.kind != BridgeItemKind.approvalRequest ||
-                  pending.contains(item.requestId))
-                item,
+              if (item.kind != BridgeItemKind.approvalRequest) item,
           ];
           if (state.agents.composing.value) return NewAgentPage(state: state);
           if (items.isEmpty) {
@@ -614,7 +607,6 @@ bool _isToolCall(ItemView item) =>
       BridgeItemKind.userMessage ||
       BridgeItemKind.assistantMessage ||
       BridgeItemKind.reasoning ||
-      BridgeItemKind.approvalRequest ||
       BridgeItemKind.error ||
       BridgeItemKind.systemNotice ||
       BridgeItemKind.taskList ||
@@ -973,22 +965,6 @@ class ItemTile extends StatelessWidget {
             ),
           },
           BridgeItemKind.reasoning => ReasoningRow(item: item),
-          BridgeItemKind.approvalRequest => ValueListenableBuilder(
-            valueListenable: state.thread.requests,
-            builder: (context, requests, _) {
-              final request = requests
-                  .where((request) => request.id == item.requestId)
-                  .firstOrNull;
-              final approval = request?.approval;
-              return approval != null
-                  ? ApprovalRow(
-                      state: state,
-                      request: request!,
-                      approval: approval,
-                    )
-                  : const SizedBox.shrink();
-            },
-          ),
           BridgeItemKind.systemNotice => WarningNotice(
             text,
             info: !item.warning,
