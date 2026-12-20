@@ -116,6 +116,47 @@ async fn git_commits_branches_pushes_and_compares_branches_with_their_base_as_t3
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn remote_branches_are_the_checkouts_remote_refs_with_their_default_as_t3_names_them() {
+    let (dir, repo, home) = fixture();
+    let origin = dir.path().join("origin.git");
+    git(
+        dir.path(),
+        &["init", "-q", "--bare", "-b", "main", "origin.git"],
+    );
+    git(
+        &repo,
+        &["remote", "add", "origin", &origin.to_string_lossy()],
+    );
+    git(&repo, &["push", "-q", "-u", "origin", "main"]);
+    git(&repo, &["remote", "set-head", "origin", "main"]);
+    git(&repo, &["checkout", "-q", "-b", "feature"]);
+    git(&repo, &["push", "-q", "-u", "origin", "feature"]);
+    let (service, host) = start_service(&home).await;
+    let checkout = host.project(&repo).await.unwrap().git();
+    let listed = checkout.remote_branches("", 0, 50).await.unwrap();
+    let mut branches: Vec<(String, String, bool)> = listed
+        .branches
+        .iter()
+        .map(|branch| (branch.name.clone(), branch.remote.clone(), branch.default))
+        .collect();
+    branches.sort();
+    assert_eq!(
+        branches,
+        [
+            ("feature".to_owned(), "origin".to_owned(), false),
+            ("main".to_owned(), "origin".to_owned(), true),
+        ]
+    );
+    assert!(
+        listed
+            .branches
+            .iter()
+            .all(|branch| branch.pull_request.is_none())
+    );
+    service.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn the_pull_request_calls_reach_t3_which_fails_at_github_offline() {
     let (_dir, repo, home) = fixture();
     git(

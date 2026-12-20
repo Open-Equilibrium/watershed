@@ -13,10 +13,10 @@ use crate::{
     IssueDetail, IssueEdit, IssueListing, IssueQuery, IssueRef, IssueScope, IssueThread,
     LineComment, Lineage, LineageChanges, Listing, LocalServer, ModelChoice, Outgoing, Permissions,
     ProjectScript, PullRequestDetail, PullRequestDiff, PullRequestListing, PullRequestQuery, Refs,
-    Repository, RequestId, ResolvedPullRequest, ReviewGuideState, ReviewThread, ReviewVerdict,
-    ServerBrowserTab, Snapshot, StartThread, Statistics, TerminalEvent, ThreadChange,
-    ThreadComment, ThreadEvent, ThreadMatch, ThreadSummary, TimelineEvent, Turn, UsageLimits,
-    Watch,
+    RemoteBranches, Repository, RequestId, ResolvedPullRequest, ReviewGuideState, ReviewThread,
+    ReviewVerdict, ServerBrowserTab, Snapshot, StartThread, Statistics, TerminalEvent,
+    ThreadChange, ThreadComment, ThreadEvent, ThreadMatch, ThreadSummary, TimelineEvent, Turn,
+    UsageLimits, Watch,
 };
 
 fn text_path(path: &Path) -> Result<String, String> {
@@ -670,6 +670,20 @@ impl Git {
 
     pub async fn refs(&self, query: &str, cursor: u64, limit: u64) -> Result<Refs, String> {
         self.call(GitCall::Refs {
+            query: query.to_owned(),
+            cursor,
+            limit,
+        })
+        .await
+    }
+
+    pub async fn remote_branches(
+        &self,
+        query: &str,
+        cursor: u64,
+        limit: u64,
+    ) -> Result<RemoteBranches, String> {
+        self.call(GitCall::RemoteBranches {
             query: query.to_owned(),
             cursor,
             limit,

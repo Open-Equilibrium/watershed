@@ -410,6 +410,11 @@ pub(crate) enum GitCall {
         cursor: u64,
         limit: u64,
     },
+    RemoteBranches {
+        query: String,
+        cursor: u64,
+        limit: u64,
+    },
     SearchEntries {
         query: String,
         limit: u64,

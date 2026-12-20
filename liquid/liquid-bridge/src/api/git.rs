@@ -669,6 +669,24 @@ pub struct BridgeRefs {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeRemoteBranch {
+    pub name: String,
+    pub shown: String,
+    pub remote: String,
+    pub default: bool,
+    pub pull_request: Option<BridgePullRequestSummary>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeRemoteBranches {
+    pub branches: Vec<BridgeRemoteBranch>,
+    pub next: Option<i64>,
+    pub total: i64,
+    pub problems: Vec<String>,
+    pub reason: Option<BridgeReadProblem>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgePathEntry {
     pub path: String,
     pub directory: bool,
@@ -773,6 +791,36 @@ impl GitCheckout {
                 .collect(),
             next: page.next.and_then(|n| i64::try_from(n).ok()),
             total: i64::try_from(page.total).unwrap_or(i64::MAX),
+        })
+    }
+
+    pub fn remote_branches(
+        &self,
+        query: String,
+        cursor: i64,
+        limit: i64,
+    ) -> Result<BridgeRemoteBranches, String> {
+        let page = run(self.git.remote_branches(
+            &query,
+            u64::try_from(cursor).unwrap_or(0),
+            u64::try_from(limit).unwrap_or(50),
+        ))?;
+        Ok(BridgeRemoteBranches {
+            branches: page
+                .branches
+                .into_iter()
+                .map(|branch| BridgeRemoteBranch {
+                    shown: visible_name(&branch.name),
+                    name: branch.name,
+                    remote: branch.remote,
+                    default: branch.default,
+                    pull_request: branch.pull_request.map(convert::pull_request_summary),
+                })
+                .collect(),
+            next: page.next.and_then(|n| i64::try_from(n).ok()),
+            total: i64::try_from(page.total).unwrap_or(i64::MAX),
+            problems: page.problems.iter().map(|text| visible(text)).collect(),
+            reason: page.reason.map(read_problem),
         })
     }
 
