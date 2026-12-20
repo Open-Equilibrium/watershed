@@ -256,12 +256,11 @@ impl<S: Store> Workspace<S> {
         let mut at = 0;
         while let Some(parent) = under.get(at).cloned() {
             at += 1;
-            under.extend(
-                pages
-                    .iter()
-                    .filter(|(_, up, _)| up.as_deref() == Some(parent.as_str()))
-                    .map(|(id, _, _)| id.clone()),
-            );
+            for (id, up, _) in &pages {
+                if up.as_deref() == Some(parent.as_str()) && !under.contains(id) {
+                    under.push(id.clone());
+                }
+            }
         }
         Ok(model::placements(doc, SOURCES)
             .into_iter()

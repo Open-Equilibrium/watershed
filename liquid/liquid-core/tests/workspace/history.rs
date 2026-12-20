@@ -534,7 +534,7 @@ fn query() -> EntryQuery {
 }
 
 #[test]
-fn a_deleted_page_refuses_writes_until_undo_and_a_revert_never_loses_a_page() {
+fn a_deleted_page_refuses_writes_until_undo_and_a_page_cycle_deletes_only_what_is_shown() {
     let (mut workspace, area, trip) = private_page("Trip");
     let (plan, _) = section(&mut workspace, &trip, None, "Plan");
     apply(&mut workspace, Mutation::DeletePage { page: trip.clone() }).unwrap();
@@ -559,6 +559,10 @@ fn a_deleted_page_refuses_writes_until_undo_and_a_revert_never_loses_a_page() {
     apply(&mut workspace, move_page(&other, Some(&trip))).unwrap();
     workspace.revert(&owner(), &[to_top]).unwrap();
     assert_eq!(workspace.pages(&area).unwrap().len(), 2);
+    apply(&mut workspace, Mutation::DeletePage { page: trip.clone() }).unwrap();
+    workspace.purge(&owner(), &Purge::Page(trip)).unwrap();
+    let left: Vec<_> = workspace.pages(&area).unwrap();
+    assert_eq!((left.len(), &left[0].id), (1, &other));
 }
 
 #[test]
