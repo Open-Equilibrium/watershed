@@ -6,8 +6,8 @@ use std::collections::BTreeMap;
 
 use common::*;
 use liquid_core::{
-    Actor, AgentProfileId, AreaId, BlockId, CapabilityRef, Created, EntryQuery, Error, McpConnects,
-    Mutation, Origin, PageId, PersonId, Request, Template,
+    Actor, AgentProfileId, AreaId, BlockId, Capability, CapabilityRef, Created, EntryQuery, Error,
+    McpConnects, Mutation, Origin, PageId, PersonId, Request, Template,
 };
 
 fn capabilities(workspace: &mut Workspace) -> AreaId {
@@ -810,4 +810,40 @@ fn an_agent_changes_no_other_capability_and_no_code_outside_its_area() {
         ),
         Err(Error::Denied { .. })
     ));
+}
+
+#[test]
+fn a_denied_change_to_capabilities_names_the_area() {
+    let mut workspace = workspace();
+    let code = script(&mut workspace);
+    apply(
+        &mut workspace,
+        Mutation::AllowAgentGrant {
+            thread: "viewer".into(),
+            profile: AgentProfileId::new(liquid_core::LIQUID_AI),
+            role: Template::CanView.id(),
+            area: None,
+            expires: None,
+        },
+    )
+    .unwrap();
+    let viewer = Actor::Agent {
+        profile: AgentProfileId::new(liquid_core::LIQUID_AI),
+        for_person: PersonId::new("benni"),
+        thread: "viewer".into(),
+    };
+    assert_eq!(
+        act(
+            &mut workspace,
+            &viewer,
+            Mutation::SetCodeText {
+                code,
+                text: "print(1)\n".into(),
+            },
+        ),
+        Err(Error::Denied {
+            capability: Capability::Apply,
+            table: "Capabilities".into(),
+        })
+    );
 }

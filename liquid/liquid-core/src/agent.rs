@@ -734,7 +734,7 @@ impl<S: Store> Workspace<S> {
                 model::string(doc, &ROOT, NAME).unwrap_or_default()
             }
             Scope::Area(area) => self
-                .areas()?
+                .all_areas()?
                 .into_iter()
                 .find(|known| known.id == *area)
                 .map_or_else(String::new, |known| known.name),
