@@ -121,7 +121,6 @@ class _SourceRow extends StatelessWidget {
   }
 }
 
-/// The three lists a repository Source unfolds into.
 List<Widget> repositoryListRows({
   required String area,
   required BridgeSource source,

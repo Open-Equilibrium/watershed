@@ -35,8 +35,6 @@ class GitPages {
     return git;
   }
 
-  /// The checkout of [repository] on [address] and its project root, or null
-  /// when that host holds no project whose remote is the repository.
   Future<RepositoryCheckout?> repository(
     BridgeSourceRepository repository,
     String? address,

@@ -8,11 +8,7 @@ import '../rust/api/session.dart';
 import '../rust/api/source.dart';
 import '../session/backend.dart';
 
-/// Reads a repository's lists through an agent host. Rows come from T3 Code
-/// through Meta-Harness; Liquid never holds a GitHub token.
 abstract interface class RepositoryReads {
-  /// The host whose threads this view shows; a Source without a Read through
-  /// host reads there.
   String? get threadsEnvironment;
 
   bool connected(String? environment);
@@ -36,7 +32,6 @@ abstract interface class RepositoryReads {
   Future<List<BridgeHostThread>> threads(String? environment);
 }
 
-/// Why a list has no fresh rows; each problem has its own notice.
 enum RepositoryProblem {
   noCheckout,
   signedOut,
@@ -51,7 +46,6 @@ enum RepositoryProblem {
 sealed class RepositoryRow {
   const RepositoryRow();
 
-  /// Unique within its list; keeps focus on a row across refreshes.
   String get key;
   String get title;
   String get url;
@@ -96,8 +90,6 @@ final class RemoteBranchRow extends RepositoryRow {
   String get url => branch.pullRequest?.url ?? '';
 }
 
-/// What one list asks T3 Code for: the View tab's filters plus the chips and
-/// search on top of them. Sorting happens on the loaded rows, not here.
 class RepositoryQuery {
   const RepositoryQuery({
     required this.list,
@@ -132,8 +124,6 @@ final class _Read {
   final String? text;
 }
 
-/// One list of one repository Source, held in memory on this device. Rows
-/// are never written anywhere.
 class RepositoryList extends ChangeNotifier {
   RepositoryList({
     this.interval = const Duration(minutes: 5),
@@ -174,7 +164,6 @@ class RepositoryList extends ChangeNotifier {
   bool get rateLimited => _limitedUntil != null;
   BridgeSourceRepository? get repository => _repository;
 
-  /// Fresh rows that arrived while the rows on screen stayed put.
   int get waitingCount {
     final waiting = _waiting;
     if (waiting == null) return 0;
@@ -182,7 +171,6 @@ class RepositoryList extends ChangeNotifier {
     return waiting.where((row) => !known.contains(row.key)).length;
   }
 
-  /// Points the list at the reads, repository and host of the page showing it.
   void bind({
     required RepositoryReads reads,
     required BridgeSourceRepository repository,
@@ -206,8 +194,6 @@ class RepositoryList extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// The threads linked to [issue], read once while this list is kept; an
-  /// issue not read yet starts its read and shows none meanwhile.
   List<BridgeIssueThread> threadsOf(IssueRow issue) {
     if (_issueThreads[issue.key] case final known?) return known;
     final checkout = _checkout;
@@ -286,7 +272,6 @@ class RepositoryList extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Re-reads the last query every [interval] while the list is on screen.
   void watch(bool on) {
     _watching = on;
     _timer?.cancel();
@@ -420,8 +405,6 @@ class RepositoryList extends ChangeNotifier {
     return _Read(rows: rows, next: next, problem: problem, text: text);
   }
 
-  /// A read that failed without a reason: GitHub's own status says whether
-  /// the person is signed in, and an unknown answer is never "signed out".
   Future<RepositoryProblem> _authProblem() async {
     final status = await _reads!.githubStatus(_environment);
     return switch (status.state) {
@@ -473,8 +456,6 @@ class RepositoryList extends ChangeNotifier {
     _armLimit();
   }
 
-  /// Lifts the rate limit when it runs out, while the list is watched; a
-  /// list that is not on screen keeps the limit and re-arms it on watch.
   void _armLimit() {
     _limitTimer?.cancel();
     _limitTimer = null;
@@ -499,7 +480,6 @@ class RepositoryList extends ChangeNotifier {
       value == null || value == 'all' ? null : value;
 }
 
-/// Every list of every repository Source on this device, until the app quits.
 class RepositoryCache extends ChangeNotifier {
   final _lists = <String, RepositoryList>{};
 
@@ -508,7 +488,6 @@ class RepositoryCache extends ChangeNotifier {
     () => RepositoryList()..addListener(notifyListeners),
   );
 
-  /// Whether one of the Source's lists holds a problem the person must act on.
   bool stuck(String source) => _lists.entries.any(
     (entry) =>
         entry.key.startsWith('$source/') &&

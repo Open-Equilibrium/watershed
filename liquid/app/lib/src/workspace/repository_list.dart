@@ -29,8 +29,6 @@ import 'section/section_links.dart' show sourceLinkOf;
 import 'table_query.dart';
 import 'workspace_state.dart';
 
-/// One list of a repository Source: its View tabs, the query on top of them
-/// and the read-only grid. Rows stay in memory per device.
 class RepositoryListPage extends StatefulWidget {
   const RepositoryListPage({
     super.key,
@@ -48,7 +46,6 @@ class RepositoryListPage extends StatefulWidget {
   final SessionState? session;
   final RepositoryReads? reads;
 
-  /// Called with the focused row on ⏎; the peek is attached by its owner.
   final ValueChanged<RepositoryRow>? onOpenRow;
   final VoidCallback? onChangeRepository;
   final VoidCallback? onRemoveSource;

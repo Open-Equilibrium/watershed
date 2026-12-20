@@ -10,8 +10,6 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'repository_rows.dart';
 
-/// A column of one list: its id, header label, width (0 takes the rest) and
-/// whether it can order the loaded rows.
 typedef RepositoryColumn = ({
   String id,
   String label,
@@ -26,7 +24,6 @@ RepositoryColumn _column(
   bool sortable = false,
 }) => (id: id, label: label, width: width, sortable: sortable);
 
-/// The columns T3 Code lists per tab; a View tab hides some of them.
 List<RepositoryColumn> columnsOf(BridgeSourceList list) => switch (list) {
   BridgeSourceList.pullRequests => [
     _column('title', 'Title', 0, sortable: true),
@@ -60,7 +57,6 @@ List<RepositoryColumn> columnsOf(BridgeSourceList list) => switch (list) {
   ],
 };
 
-/// Orders loaded rows by [column]; the default keeps GitHub's own order.
 int compareRows(String column, RepositoryRow a, RepositoryRow b) {
   Comparable<dynamic> value(RepositoryRow row) => switch ((row, column)) {
     (PullRequestRow pr, 'number') => pr.summary.number,
@@ -72,7 +68,6 @@ int compareRows(String column, RepositoryRow a, RepositoryRow b) {
   return value(a).compareTo(value(b));
 }
 
-/// The Thread a row belongs to: a thread on its pull request or branch.
 String? threadTitleOf(RepositoryRow row, List<BridgeHostThread> threads) {
   for (final listed in threads) {
     final thread = listed.thread;

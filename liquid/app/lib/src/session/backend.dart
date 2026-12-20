@@ -346,7 +346,6 @@ abstract interface class SessionBackend {
   void close();
 }
 
-/// A repository's checkout on one host: its git backend and project root.
 typedef RepositoryCheckout = ({GitBackend git, String root});
 
 abstract interface class GitBackend {

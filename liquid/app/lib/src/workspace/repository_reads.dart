@@ -6,7 +6,6 @@ import '../session/backend.dart';
 import '../session/session_state.dart';
 import 'repository_rows.dart';
 
-/// Reads repository lists through the agent hosts of a session.
 class SessionRepositoryReads implements RepositoryReads {
   SessionRepositoryReads(this._session) : _pages = _session.gitPages();
 
@@ -17,8 +16,6 @@ class SessionRepositoryReads implements RepositoryReads {
   String? get threadsEnvironment =>
       _session.environmentOf(_session.viewAddress);
 
-  /// The connected host whose environment is [environment]; a null address
-  /// is This Mac.
   ({String? address})? _host(String? environment) {
     if (environment == null) return null;
     for (final address in _session.hostAddresses) {

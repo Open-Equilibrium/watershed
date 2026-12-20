@@ -15,7 +15,6 @@ import 'package:liquid/src/workspace/workspace_state.dart';
 import 'fake_backend.dart';
 import 'fake_workspace.dart';
 
-/// Report-only: prints timings for the evidence file; asserts no threshold.
 void main() {
   testWidgets(
     'a repository list of 50 pull requests opens and merges a refresh',
