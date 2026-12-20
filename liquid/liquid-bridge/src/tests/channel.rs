@@ -37,6 +37,26 @@ fn ask(path: &Path, line: &[u8]) -> Response {
     serde_json::from_str(&answer).unwrap()
 }
 
+fn allow_scribe(workspace: &LiquidWorkspace, path: &Path, thread: &str) {
+    let mut inner = state_of(&workspace.inner).unwrap();
+    let owner = inner.workspace.owner().clone();
+    inner
+        .workspace
+        .apply(Request {
+            actor: Actor::Person(owner),
+            origin: Origin::Ui,
+            mutation: Mutation::AllowAgentGrant {
+                thread: thread.into(),
+                profile: AgentProfileId::new("scribe"),
+                role: Template::CanEdit.id(),
+                area: None,
+                expires: None,
+            },
+        })
+        .unwrap();
+    threads::remember(&threads::folder_of(path), thread, "scribe").unwrap();
+}
+
 #[test]
 fn an_oversize_request_is_refused_naming_the_cap() {
     let folder = short("oversize");
@@ -114,25 +134,8 @@ fn a_grant_ends_when_a_later_host_listing_no_longer_holds_its_thread() {
         LiquidWorkspace::open_at(&folder.0.join("replica"), &Memory::default(), no_runtime)
             .unwrap();
     workspace.serve(&path).unwrap();
-    let scribe = AgentProfileId::new("scribe");
     for thread in ["gone", "kept"] {
-        let mut inner = state_of(&workspace.inner).unwrap();
-        let owner = inner.workspace.owner().clone();
-        inner
-            .workspace
-            .apply(Request {
-                actor: Actor::Person(owner),
-                origin: Origin::Ui,
-                mutation: Mutation::AllowAgentGrant {
-                    thread: thread.into(),
-                    profile: scribe.clone(),
-                    role: Template::CanEdit.id(),
-                    area: None,
-                    expires: None,
-                },
-            })
-            .unwrap();
-        threads::remember(&threads::folder_of(&path), thread, "scribe").unwrap();
+        allow_scribe(&workspace, &path, thread);
     }
     threads::observe(threads::now_ms() + 1_000, vec!["kept".into()]);
     let ended = ask(
@@ -145,6 +148,38 @@ fn a_grant_ends_when_a_later_host_listing_no_longer_holds_its_thread() {
         br#"{"thread":"kept","command":"status","args":null}"#,
     );
     assert!(kept.ok);
+}
+
+#[test]
+fn an_ended_grant_is_announced_to_the_workspace_s_watchers() {
+    let _listing = super::LISTING
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let folder = short("ended-announced");
+    let path = liquid_channel::socket_path_in(&folder.0);
+    let mut workspace =
+        LiquidWorkspace::open_at(&folder.0.join("replica"), &Memory::default(), no_runtime)
+            .unwrap();
+    workspace.serve(&path).unwrap();
+    for thread in ["gone", "kept"] {
+        allow_scribe(&workspace, &path, thread);
+    }
+    let seen = Arc::new(Mutex::new(0));
+    let sink = Arc::clone(&seen);
+    workspace
+        .watch(1, resource(BridgeResourceKind::Workspace), move |_| {
+            *sink.lock().unwrap() += 1;
+            true
+        })
+        .unwrap();
+    let before = *seen.lock().unwrap();
+    threads::observe(threads::now_ms() + 1_000, vec!["kept".into()]);
+    let kept = ask(
+        &path,
+        br#"{"thread":"kept","command":"status","args":null}"#,
+    );
+    assert!(kept.ok);
+    assert!(*seen.lock().unwrap() > before);
 }
 
 #[test]

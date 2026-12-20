@@ -187,7 +187,11 @@ fn call(stream: &UnixStream, state: &Weak<Mutex<Inner>>, folder: &Path) -> Resul
     let profile = threads::profile_of(folder, &request.thread);
     let mut inner = state_of(&workspace.inner).map_err(|error| Failure::new("stopped", error))?;
     if let Some((at, live)) = threads::listing() {
-        inner.workspace.end_ended_agent_grants(at, &live)?;
+        let ended = inner.workspace.end_ended_agent_grants(at, &live);
+        if !matches!(&ended, Ok(done) if done.is_empty()) {
+            inner.notify(&[Changed::Workspace]);
+        }
+        ended?;
     }
     let actor: Actor = inner
         .workspace
