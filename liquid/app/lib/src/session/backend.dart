@@ -135,11 +135,12 @@ abstract interface class HostBackend {
 
   Future<List<handoff.BridgeHostProject>> hostProjects();
   Future<List<handoff.BridgeHostProject>> gitProjects();
-  Future<BridgeGitHubStatus> githubStatus();
   Future<handoff.BridgeHostProject> addProject(String root);
   Future<handoff.BridgeHostProject> cloneProject(String remoteUrl, String path);
   Future<BridgeGitHubStatus> githubStatus();
-  Future<BridgeGitHubRepositoryLookup> lookupGithubRepository(String repository);
+  Future<BridgeGitHubRepositoryLookup> lookupGithubRepository(
+    String repository,
+  );
   Future<ConfigurationChanges> configurationChanges(HostBackend from);
   Future<void> bringConfiguration(HostBackend from, ConfigurationChanges shown);
   Future<String> environmentMachine();
@@ -515,8 +516,6 @@ class RustHostBackend implements HostBackend {
       _host.hostProjects();
   @override
   Future<List<handoff.BridgeHostProject>> gitProjects() => _host.gitProjects();
-  @override
-  Future<BridgeGitHubStatus> githubStatus() => _host.githubStatus();
   @override
   Future<handoff.BridgeHostProject> addProject(String root) =>
       _host.addHostProject(root: root);

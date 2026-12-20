@@ -233,14 +233,6 @@ class FakeAgentHost with CallHooks implements HostBackend {
     return gitProjectList;
   }
 
-  BridgeGitHubStatus githubState = const BridgeGitHubStatus(
-    state: BridgeGitHubState.signedIn,
-    login: 'akim',
-  );
-
-  @override
-  Future<BridgeGitHubStatus> githubStatus() async => githubState;
-
   @override
   Future<BridgeHostProject> addProject(String root) async {
     await hook('addProject');

@@ -745,7 +745,6 @@ class FakeWorkspace implements LiquidWorkspace {
   }
 
   final repositoryAdds = <List<BridgeSourceRepository>>[];
-  final readThroughs = <String, String>{};
 
   @override
   Future<List<String>> addRepositories({
@@ -779,10 +778,6 @@ class FakeWorkspace implements LiquidWorkspace {
       readThroughs[sourceId] = host;
     }
   }
-
-  @override
-  Future<String?> readThrough({required String sourceId}) async =>
-      readThroughs[sourceId];
 
   @override
   Future<String> addSource({
