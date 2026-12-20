@@ -250,11 +250,26 @@ async fn a_worktree_is_removed_only_if_no_other_thread_joined_it_while_its_threa
             .await
             .unwrap();
 
-        assert!(deleted.load(Ordering::SeqCst));
-        assert_eq!(
-            !fake.payloads("vcs.removeWorktree").is_empty(),
-            removed,
-            "{removed}"
-        );
+        let deletes: Vec<_> = fake
+            .payloads("orchestration.dispatchCommand")
+            .into_iter()
+            .filter(|p| p["type"] == "thread.delete")
+            .map(|p| p["threadId"].clone())
+            .collect();
+        assert_eq!(deletes, [serde_json::json!("thread-1")]);
+        let removals: Vec<_> = fake
+            .payloads("vcs.removeWorktree")
+            .into_iter()
+            .map(|p| (p["cwd"].clone(), p["path"].clone()))
+            .collect();
+        let expected = if removed {
+            vec![(
+                serde_json::json!("/repo"),
+                serde_json::json!("/repo-worktree"),
+            )]
+        } else {
+            vec![]
+        };
+        assert_eq!(removals, expected, "{removed}");
     }
 }

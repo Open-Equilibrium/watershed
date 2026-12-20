@@ -417,7 +417,7 @@ async fn an_agent_never_records_narrower_access_than_its_thread_or_routines_keep
             "schedule": {"type": "interval", "everyMs": 300000}, "threadId": "thread-1",
             "runtimeMode": before.mode(),
         }]});
-        let (_fake, thread) = follow_answering(
+        let (fake, thread) = follow_answering(
             projection(serde_json::json!({})),
             1,
             move |tag, payload, id| match tag {
@@ -437,12 +437,31 @@ async fn an_agent_never_records_narrower_access_than_its_thread_or_routines_keep
             .unwrap()
             .unwrap();
         assert_eq!(stored.permissions, recorded, "{refused}");
-        match result {
-            Ok(()) => assert!(kept.is_empty(), "{refused} is not reported"),
-            Err(error) => assert!(
+        if kept.is_empty() {
+            result.unwrap();
+            let modes: Vec<_> = fake
+                .payloads("orchestration.dispatchCommand")
+                .into_iter()
+                .filter(|p| p["type"] == "thread.runtime-mode.set")
+                .map(|p| (p["threadId"].clone(), p["runtimeMode"].clone()))
+                .collect();
+            assert_eq!(
+                modes,
+                [(
+                    serde_json::json!("thread-1"),
+                    serde_json::json!(after.mode())
+                )]
+            );
+            let upserts = fake.payloads("scheduledTasks.upsert");
+            assert_eq!(upserts.len(), 1);
+            assert_eq!(upserts[0]["id"], "task-1");
+            assert_eq!(upserts[0]["runtimeMode"], after.mode());
+        } else {
+            let error = result.unwrap_err();
+            assert!(
                 error.contains(kept) && error.contains(before.mode()),
                 "{error}"
-            ),
+            );
         }
     }
 }
