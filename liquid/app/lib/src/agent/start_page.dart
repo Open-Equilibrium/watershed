@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -86,6 +87,7 @@ class ComposerChips extends StatelessWidget {
                 permissions: permissions,
                 onPermissions: (next) =>
                     unawaited(state.thread.setPermissions(next)),
+                upward: true,
               ),
             ),
             if (permissions !=
@@ -294,8 +296,10 @@ class ModelMenu extends StatelessWidget {
     required this.onFavorite,
     this.permissions,
     this.onPermissions,
+    this.upward = false,
   });
 
+  final bool upward;
   final List<BridgeProvider> providers;
   final List<BridgeModelFavorite> favorites;
   final BridgeModelChoice? choice;
@@ -330,6 +334,7 @@ class ModelMenu extends StatelessWidget {
         ),
     ];
     return ModelPicker(
+      upward: upward,
       providers: providers,
       favorites: favorites,
       onChanged: onChanged,
@@ -358,21 +363,132 @@ class ModelMenu extends StatelessWidget {
           ),
           null => null,
         },
-        label: _modelLabel(current, model),
+        label: model?.name ?? current?.model ?? 'Choose model',
+        suffix: current == null || model == null
+            ? null
+            : _effortSuffix(context, model, current),
         menu: true,
       ),
     );
   }
 }
 
-String _modelLabel(BridgeModelChoice? choice, BridgeModel? model) {
-  if (model == null) return choice?.model ?? 'Choose model';
-  for (final option in model.options) {
-    if (option.id != 'effort' || choice == null) continue;
-    final picked = _pickedIndex(option, choice);
-    if (picked >= 0) return '${model.name} · ${option.labels[picked]}';
+const _specialEfforts = {'ultracode', 'max', 'default', 'ultra'};
+const _offEfforts = {'off', 'none'};
+const _mostEffortBars = 7;
+
+Widget? _effortSuffix(
+  BuildContext context,
+  BridgeModel model,
+  BridgeModelChoice choice,
+) {
+  final ws = context.ws;
+  final effort = model.options.where((o) => o.id == 'effort').firstOrNull;
+  final speed = model.options.where((o) => o.id == 'serviceTier').firstOrNull;
+  final speedLabel = switch (speed) {
+    null => null,
+    final option => switch (_pickedIndex(option, choice)) {
+      < 0 => null,
+      final index => option.labels[index],
+    },
+  };
+  final fast = speedLabel == 'Fast' || speedLabel == 'Ultrafast';
+  final level = effort == null ? null : _effortLevel(effort, choice);
+  final parts = [
+    switch (level) {
+      (special: final String label, count: _, filled: _) => Text(
+        label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsCompact),
+      ),
+      (special: null, :final count, :final filled) => EffortGlyph(
+        count: count,
+        filled: filled,
+      ),
+      null => null,
+    },
+    if (fast)
+      Icon(
+        LucideIcons.zap,
+        size: 12,
+        color: ws.textMuted,
+        semanticLabel: speedLabel,
+      ),
+  ].nonNulls.toList();
+  if (parts.isEmpty) return null;
+  return Row(
+    mainAxisSize: MainAxisSize.min,
+    spacing: WsMetrics.space2,
+    children: parts,
+  );
+}
+
+({String? special, int count, int filled})? _effortLevel(
+  BridgeModelOption option,
+  BridgeModelChoice choice,
+) {
+  final picked = _pickedIndex(option, choice);
+  if (picked < 0) return null;
+  final value = option.choices[picked];
+  if (_specialEfforts.contains(value)) {
+    return (special: option.labels[picked], count: 0, filled: 0);
   }
-  return model.name;
+  var levels = [
+    for (final choice in option.choices)
+      if (!_specialEfforts.contains(choice)) choice,
+  ];
+  if (levels.length < 2 || levels.length > _mostEffortBars) {
+    return (special: option.labels[picked], count: 0, filled: 0);
+  }
+  if (_offEfforts.contains(levels.last)) levels = levels.reversed.toList();
+  final off = _offEfforts.contains(levels.first);
+  final at = levels.indexOf(value);
+  return (
+    special: null,
+    count: off ? levels.length - 1 : levels.length,
+    filled: off ? at : at + 1,
+  );
+}
+
+class EffortGlyph extends StatelessWidget {
+  const EffortGlyph({super.key, required this.count, required this.filled});
+
+  static const _height = 14.0;
+
+  final int count;
+  final int filled;
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+    size: Size(4.0 * count - 2, _height),
+    painter: _EffortBars(count, filled, context.ws.textMuted),
+  );
+}
+
+class _EffortBars extends CustomPainter {
+  const _EffortBars(this.count, this.filled, this.color);
+
+  final int count;
+  final int filled;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final tallest = size.height - 2;
+    final step = math.max(1, (tallest / 2 / math.max(count - 1, 1)).round());
+    for (var index = 0; index < count; index++) {
+      final height = tallest - (count - 1 - index) * step;
+      canvas.drawRect(
+        Rect.fromLTWH(index * 4.0, tallest - height, 2, height),
+        Paint()..color = color.withValues(alpha: index < filled ? 1 : 0.4),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_EffortBars old) =>
+      old.count != count || old.filled != filled || old.color != color;
 }
 
 int _pickedIndex(BridgeModelOption option, BridgeModelChoice choice) {
@@ -620,10 +736,12 @@ class StartChip extends StatelessWidget {
     this.menu = false,
     this.trailing,
     this.leading,
+    this.suffix,
   });
 
   final IconData icon;
   final Widget? leading;
+  final Widget? suffix;
   final String label;
   final bool menu;
   final IconData? trailing;
@@ -654,6 +772,10 @@ class StartChip extends StatelessWidget {
               ),
             ),
           ),
+          if (suffix case final suffix?) ...[
+            const SizedBox(width: WsMetrics.space2),
+            suffix,
+          ],
           if (trailing ?? (menu ? LucideIcons.chevronDown : null)
               case final end?) ...[
             const SizedBox(width: WsMetrics.space1),

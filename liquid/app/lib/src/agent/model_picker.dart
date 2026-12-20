@@ -26,7 +26,10 @@ class ModelPicker extends StatefulWidget {
     this.current,
     this.effort,
     this.footer,
+    this.upward = false,
   });
+
+  final bool upward;
 
   final List<BridgeProvider> providers;
   final List<BridgeModelFavorite> favorites;
@@ -56,12 +59,47 @@ class _ModelPickerState extends State<ModelPicker> {
 
   var _starring = false;
   late final _field = FocusNode(onKeyEvent: _fieldKey);
+  final _railFocus = <String, FocusNode>{};
 
   @override
   void dispose() {
     _query.dispose();
     _field.dispose();
+    for (final node in _railFocus.values) {
+      node.dispose();
+    }
     super.dispose();
+  }
+
+  List<String> get _sections => [
+    _favoritesSection,
+    for (final provider in widget.providers) provider.instance,
+  ];
+
+  FocusNode _railNode(String section) => _railFocus.putIfAbsent(
+    section,
+    () => FocusNode(onKeyEvent: (_, event) => _railKey(section, event)),
+  );
+
+  KeyEventResult _railKey(String section, KeyEvent event) {
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    final sections = _sections;
+    final at = sections.indexOf(section);
+    switch (event.logicalKey) {
+      case LogicalKeyboardKey.arrowUp when at > 0:
+        _railNode(sections[at - 1]).requestFocus();
+      case LogicalKeyboardKey.arrowDown when at < sections.length - 1:
+        _railNode(sections[at + 1]).requestFocus();
+      case LogicalKeyboardKey.arrowUp || LogicalKeyboardKey.arrowDown:
+        break;
+      case LogicalKeyboardKey.arrowRight:
+        _field.requestFocus();
+      case LogicalKeyboardKey.enter || LogicalKeyboardKey.space:
+        _pick(section);
+      default:
+        return KeyEventResult.ignored;
+    }
+    return KeyEventResult.handled;
   }
 
   bool _starred(BridgeProvider provider, BridgeModel model) =>
@@ -171,6 +209,14 @@ class _ModelPickerState extends State<ModelPicker> {
       setState(() => _starring = false);
       return KeyEventResult.handled;
     }
+    if (event.logicalKey == LogicalKeyboardKey.arrowLeft &&
+        _query.text.isEmpty) {
+      final section = _sections.contains(_section)
+          ? _section
+          : _favoritesSection;
+      _railNode(section).requestFocus();
+      return KeyEventResult.handled;
+    }
     return KeyEventResult.ignored;
   }
 
@@ -199,6 +245,9 @@ class _ModelPickerState extends State<ModelPicker> {
       _starring = false;
     });
     _menu.show();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _field.requestFocus();
+    });
   }
 
   double get _width => _listWidth + (widget.effort == null ? 0 : _effortWidth);
@@ -216,6 +265,8 @@ class _ModelPickerState extends State<ModelPicker> {
     return Tooltip(
       message: tooltip,
       child: InkWell(
+        focusNode: _railNode(section),
+        onFocusChange: (_) => setState(() {}),
         borderRadius: BorderRadius.circular(WsMetrics.radius),
         onTap: () => _pick(section),
         child: Container(
@@ -225,7 +276,9 @@ class _ModelPickerState extends State<ModelPicker> {
           decoration: BoxDecoration(
             color: selected ? ws.hover : null,
             borderRadius: BorderRadius.circular(WsMetrics.radius),
-            border: selected
+            border: _railNode(section).hasFocus
+                ? Border.all(color: ws.accent)
+                : selected
                 ? Border(right: BorderSide(color: ws.accent, width: 3))
                 : null,
           ),
@@ -295,10 +348,18 @@ class _ModelPickerState extends State<ModelPicker> {
                 name: row.provider.name,
               )
             : null,
-        child: Text(
-          row.model.name,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
+        child: Row(
+          spacing: WsMetrics.space2,
+          children: [
+            Flexible(
+              child: Text(
+                row.model.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            if (!row.provider.available) const _UnavailableBadge(),
+          ],
         ),
         trailing: Tooltip(
           message: starred ? 'Remove from favorites' : 'Add to favorites',
@@ -373,31 +434,33 @@ class _ModelPickerState extends State<ModelPicker> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              SizedBox(
-                height: _bodyHeight,
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _rail(context),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          _search(context),
-                          Expanded(child: _list(context, rows)),
-                        ],
-                      ),
-                    ),
-                    if (widget.effort case final effort?)
-                      Container(
-                        width: _effortWidth,
-                        decoration: BoxDecoration(
-                          color: ws.subtle,
-                          border: Border(left: BorderSide(color: ws.border)),
+              Flexible(
+                child: SizedBox(
+                  height: _bodyHeight,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _rail(context),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _search(context),
+                            Expanded(child: _list(context, rows)),
+                          ],
                         ),
-                        child: effort,
                       ),
-                  ],
+                      if (widget.effort case final effort?)
+                        Container(
+                          width: _effortWidth,
+                          decoration: BoxDecoration(
+                            color: ws.subtle,
+                            border: Border(left: BorderSide(color: ws.border)),
+                          ),
+                          child: effort,
+                        ),
+                    ],
+                  ),
                 ),
               ),
               if (widget.footer case final footer?)
@@ -427,6 +490,7 @@ class _ModelPickerState extends State<ModelPicker> {
   Widget build(BuildContext context) {
     final rows = _rows();
     return AnchoredMenu(
+      above: widget.upward,
       controller: _menu,
       group: modelPickerGroup,
       height: _height,
@@ -440,6 +504,26 @@ class _ModelPickerState extends State<ModelPicker> {
           onTap: _open,
           child: widget.child,
         ),
+      ),
+    );
+  }
+}
+
+class _UnavailableBadge extends StatelessWidget {
+  const _UnavailableBadge();
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space1),
+      decoration: BoxDecoration(
+        border: Border.all(color: ws.borderStrong),
+        borderRadius: BorderRadius.circular(WsMetrics.radius),
+      ),
+      child: Text(
+        'Unavailable',
+        style: TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsSmall),
       ),
     );
   }

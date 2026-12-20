@@ -718,9 +718,12 @@ class AnchoredMenu extends StatefulWidget {
     this.width,
     this.minLeft = 0,
     this.group,
+    this.above = false,
   });
 
   final Object? group;
+
+  final bool above;
 
   final bool end;
 
@@ -805,6 +808,19 @@ class _AnchoredMenuState extends State<AnchoredMenu> {
         final fromRight = fit == null
             ? window.width - anchor.right
             : math.max(0.0, math.min(window.width - anchor.right, fit));
+        if (widget.above) {
+          return Positioned(
+            left: widget.end ? null : fromLeft,
+            right: widget.end ? fromRight : null,
+            bottom: window.height - anchor.top + gap,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: math.max(0, anchor.top - gap - WsMetrics.space1),
+              ),
+              child: shown,
+            ),
+          );
+        }
         return Positioned(
           left: widget.end ? null : fromLeft,
           right: widget.end ? fromRight : null,
