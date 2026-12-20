@@ -1,7 +1,0 @@
-phase:
-  id: negative-network
-  name: NegativeNetwork
-  instruction_refs: [deny-attempt]
-  tool_refs: [network-tool]
-  output:
-    type: string

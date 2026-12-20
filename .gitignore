@@ -1,7 +1,6 @@
 # Build artifacts (Rust / Cargo workspace). Cargo.lock is intentionally tracked.
 **/target/
 
-flow-agent/fixtures/**/out/
 # Node artifacts; Watershed has no Node product-runtime dependency.
 node_modules/
 .pnpm-store/

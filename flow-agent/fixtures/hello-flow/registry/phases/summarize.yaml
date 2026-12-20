@@ -1,7 +1,0 @@
-phase:
-  id: summarize
-  name: Summarize
-  instruction_refs: [write-output]
-  tool_refs: [write-summary]
-  output:
-    type: string

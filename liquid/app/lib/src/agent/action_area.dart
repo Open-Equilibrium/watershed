@@ -268,7 +268,6 @@ class _ComposerState extends State<Composer> {
     widget.state.composerDrafts.addListener(_draftsChanged);
     widget.chatSettings?.addListener(_settingsChanged);
     widget.controller.addListener(_offer);
-    widget.state.thread.runningInstances.addListener(_offer);
     widget.state.agents.list.addListener(_offer);
     widget.state.annotationSend.addListener(_sendAnnotated);
     widget.state.attachPaths.addListener(_attachRequested);
@@ -406,7 +405,6 @@ class _ComposerState extends State<Composer> {
     widget.state.composerDrafts.removeListener(_draftsChanged);
     widget.controller.removeListener(_offer);
     widget.chatSettings?.removeListener(_settingsChanged);
-    widget.state.thread.runningInstances.removeListener(_offer);
     widget.state.agents.list.removeListener(_offer);
     widget.state.annotationSend.removeListener(_sendAnnotated);
     widget.state.attachPaths.removeListener(_attachRequested);
@@ -455,7 +453,6 @@ class _ComposerState extends State<Composer> {
         : [
             ...mentionChoices(
               value,
-              state.thread.runningInstances.value,
               agents: [
                 for (final hosted in state.agents.list.value)
                   if (hosted.address == state.thread.address &&
