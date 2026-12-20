@@ -799,17 +799,30 @@ fn liq_sources_lists_repository_sources_and_their_view_tabs_and_never_rows() {
         },
     );
 
+    created(
+        &host,
+        Mutation::AddSource {
+            area: area.clone(),
+            parent: None,
+            name: "bank-export.csv".into(),
+            kind: liquid_core::SourceKind::File,
+        },
+    );
+
     let listed = ok(&home, &["sources"]);
 
-    let source = &listed.as_array().unwrap()[0];
+    let [source] = listed.as_array().unwrap().as_slice() else {
+        panic!("{listed}")
+    };
     assert_eq!(source["name"], "watershed");
+    assert_eq!(source["repository"], "Open-Equilibrium/watershed");
     let keys: Vec<&str> = source
         .as_object()
         .unwrap()
         .keys()
         .map(String::as_str)
         .collect();
-    assert_eq!(keys.len(), 3, "{keys:?}");
+    assert_eq!(keys.len(), 4, "{keys:?}");
     let tabs = source["tabs"].as_array().unwrap();
     let open = tabs
         .iter()
@@ -821,11 +834,21 @@ fn liq_sources_lists_repository_sources_and_their_view_tabs_and_never_rows() {
             .unwrap()
             .starts_with("liquid://source/")
     );
+    assert_eq!(
+        open["url"],
+        "https://github.com/Open-Equilibrium/watershed/pulls?q=is%3Apr+is%3Aopen"
+    );
+    assert_eq!(open["partly"], false);
+    let without = tabs
+        .iter()
+        .find(|tab| tab["name"] == "Without" && tab["list"] == "branches")
+        .unwrap();
+    assert_eq!(without["partly"], true);
     let tab_keys: Vec<&str> = open
         .as_object()
         .unwrap()
         .keys()
         .map(String::as_str)
         .collect();
-    assert_eq!(tab_keys.len(), 4, "{tab_keys:?}");
+    assert_eq!(tab_keys.len(), 6, "{tab_keys:?}");
 }

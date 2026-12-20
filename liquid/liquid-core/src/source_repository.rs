@@ -33,7 +33,7 @@ fn check(repository: &Repository) -> Result<(), Error> {
     let owner_ok = (1..=MAX_OWNER).contains(&owner.len())
         && owner
             .iter()
-            .all(|byte| byte.is_ascii_alphanumeric() || *byte == b'-');
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'));
     let name_ok = (1..=MAX_NAME).contains(&name.len())
         && name
             .bytes()

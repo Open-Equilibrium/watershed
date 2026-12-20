@@ -359,6 +359,24 @@ void main() {
     await h.unmount();
   });
 
+  testWidgets('an Issues list that is gone or not visible says so too', (
+    tester,
+  ) async {
+    git.issueListing = const BridgeIssueListing(
+      issues: [],
+      problems: ['owner/repo: HTTP 404'],
+      projects: [],
+      scopes: [],
+      trackers: [],
+      nextCursors: [],
+      reason: BridgeReadProblem.notFound,
+    );
+    final h = harness(tester);
+    await h.mount(list: BridgeSourceList.issues, tabs: _issueTabs());
+    expect(find.text('Not found or no access'), findsOneWidget);
+    await h.unmount();
+  });
+
   testWidgets('a repository that is gone drops the rows of every View tab of '
       'its Source', (tester) async {
     final h = harness(tester);

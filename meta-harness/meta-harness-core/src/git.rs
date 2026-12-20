@@ -167,6 +167,7 @@ pub struct RemoteBranch {
     pub name: String,
     pub remote: String,
     pub default: bool,
+    #[serde(default)]
     pub pull_request: Option<PullRequestSummary>,
 }
 
@@ -175,8 +176,31 @@ pub struct RemoteBranches {
     pub branches: Vec<RemoteBranch>,
     pub next: Option<u64>,
     pub total: u64,
+    #[serde(default)]
+    pub problems: Vec<String>,
+    #[serde(default)]
+    pub reason: Option<ReadProblem>,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Default, PartialEq, Eq)]
+pub struct BranchPullRequests {
+    pub pull_requests: Vec<PullRequestSummary>,
     pub problems: Vec<String>,
     pub reason: Option<ReadProblem>,
+}
+
+impl BranchPullRequests {
+    pub fn attach(&self, page: &mut RemoteBranches) {
+        for branch in &mut page.branches {
+            branch.pull_request = self
+                .pull_requests
+                .iter()
+                .find(|pull| pull.head == branch.name)
+                .cloned();
+        }
+        page.problems.clone_from(&self.problems);
+        page.reason = self.reason;
+    }
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -267,12 +291,20 @@ impl Git {
         cursor: u64,
         limit: u64,
     ) -> Result<RemoteBranches, String> {
+        let shell = crate::host::shell_snapshot(&self.client).await?;
+        let wanted = self
+            .project_in(&shell)
+            .and_then(|project| project["repositoryIdentity"]["locator"]["remoteName"].as_str())
+            .map(str::to_owned);
         let page = self.list_refs(query, cursor, limit, Some("remote")).await?;
-        let mut branches: Vec<RemoteBranch> = page
+        let branches = page
             .refs
             .into_iter()
             .filter_map(|r| {
                 let remote = r.remote?;
+                if wanted.as_ref().is_some_and(|wanted| *wanted != remote) {
+                    return None;
+                }
                 let name = r
                     .name
                     .strip_prefix(&format!("{remote}/"))
@@ -286,50 +318,72 @@ impl Git {
                 })
             })
             .collect();
-        let mut pulls = BTreeMap::new();
-        let mut problems = Vec::new();
-        let mut reason = None;
+        Ok(RemoteBranches {
+            branches,
+            next: page.next,
+            total: page.total,
+            problems: Vec::new(),
+            reason: None,
+        })
+    }
+
+    pub async fn branch_pull_requests(&self) -> Result<BranchPullRequests, String> {
+        let shell = crate::host::shell_snapshot(&self.client).await?;
+        let mut read = BranchPullRequests::default();
         let mut cursors = BTreeMap::new();
         for _ in 0..BRANCH_PULL_REQUEST_PAGES {
             let listed = match self
-                .pull_requests(&PullRequestQuery {
-                    state: "all".to_owned(),
-                    involvement: "all".to_owned(),
-                    cursors: cursors.clone(),
-                    ..PullRequestQuery::default()
-                })
+                .pull_requests_in(
+                    &shell,
+                    &PullRequestQuery {
+                        state: "all".to_owned(),
+                        involvement: "all".to_owned(),
+                        cursors: cursors.clone(),
+                        ..PullRequestQuery::default()
+                    },
+                )
                 .await
             {
                 Ok(listed) => listed,
                 Err(error) => {
-                    problems.push(error);
+                    read.problems.push(error);
                     break;
                 }
             };
             for pull in listed.pull_requests {
-                pulls.entry(pull.head.clone()).or_insert(pull);
-            }
-            for problem in listed.problems {
-                if !problems.contains(&problem) {
-                    problems.push(problem);
+                if !read
+                    .pull_requests
+                    .iter()
+                    .any(|known| known.head == pull.head)
+                {
+                    read.pull_requests.push(pull);
                 }
             }
-            reason = reason.or(listed.reason);
+            for problem in listed.problems {
+                if !read.problems.contains(&problem) {
+                    read.problems.push(problem);
+                }
+            }
+            read.reason = read.reason.or(listed.reason);
             if listed.next_cursors.is_empty() {
                 break;
             }
             cursors = listed.next_cursors;
         }
-        for branch in &mut branches {
-            branch.pull_request = pulls.get(&branch.name).cloned();
-        }
-        Ok(RemoteBranches {
-            branches,
-            next: page.next,
-            total: page.total,
-            problems,
-            reason,
-        })
+        Ok(read)
+    }
+
+    fn project_in<'a>(&self, shell: &'a Value) -> Option<&'a Value> {
+        let projects = projects_of(shell);
+        let id = match &self.thread {
+            Some(thread) => shell["snapshot"]["threads"]
+                .as_array()?
+                .iter()
+                .find(|t| t["id"] == thread.as_str())
+                .map(|t| t["projectId"].clone()),
+            None => project_at(projects, &self.cwd),
+        }?;
+        projects.iter().find(|p| p["id"] == id)
     }
 
     async fn list_refs(
@@ -615,6 +669,22 @@ pub(crate) fn project_at(projects: &[Value], root: &str) -> Option<Value> {
         .iter()
         .find(|p| p["workspaceRoot"] == root && p["deletedAt"].is_null())
         .map(|p| p["id"].clone())
+}
+
+pub(crate) fn repository_of(shell: &Value, project: &Value) -> Option<String> {
+    let identity = projects_of(shell)
+        .iter()
+        .find(|p| p["id"] == *project)
+        .map_or(&Value::Null, |p| &p["repositoryIdentity"]);
+    identity["displayName"]
+        .as_str()
+        .map(str::to_owned)
+        .or_else(|| {
+            identity["owner"]
+                .as_str()
+                .zip(identity["name"].as_str())
+                .map(|(owner, name)| format!("{owner}/{name}"))
+        })
 }
 
 pub(crate) fn names(value: &Value, field: &str) -> Vec<String> {

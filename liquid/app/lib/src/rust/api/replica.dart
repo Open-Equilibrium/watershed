@@ -48,7 +48,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   Future<String> addSourceTab({
     required String sourceId,
     String? after,
-    required BridgeSourceList view,
+    required BridgeSourceList list,
     required String name,
     required BridgeSourceTabSetup tabSetup,
   });

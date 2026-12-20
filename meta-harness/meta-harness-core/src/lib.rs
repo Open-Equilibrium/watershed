@@ -48,8 +48,8 @@ pub use files::{
     ContentMatch, ContentQuery, ContentSearch, FileAsset, FileContents, Listing, Span,
 };
 pub use git::{
-    BranchChanges, BranchPullRequest, ChangedFile, FileEntry, Git, GitAction, GitActionRequest,
-    GitProgress, GitStatus, LineCount, Ref, Refs, RemoteBranch, RemoteBranches,
+    BranchChanges, BranchPullRequest, BranchPullRequests, ChangedFile, FileEntry, Git, GitAction,
+    GitActionRequest, GitProgress, GitStatus, LineCount, Ref, Refs, RemoteBranch, RemoteBranches,
     ResolvedPullRequest,
 };
 pub use git::{

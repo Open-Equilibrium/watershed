@@ -1,4 +1,5 @@
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use base64::Engine as _;
 use serde::de::DeserializeOwned;
@@ -7,16 +8,16 @@ use serde_json::Value;
 use super::{Host, Stream};
 use crate::api::{self, Call, Checkout, GitCall, ProjectCall, ThreadCall};
 use crate::{
-    Automation, BrowserAdjust, BrowserViewItem, BrowserViewport, ContentQuery, ContentSearch,
-    Context, FileAsset, FileContents, FileEntry, FileShell, FileViewed, GitActionRequest,
-    GitProgress, GitStatus, Handoff, HandoffOption, HostResources, IssueCandidates, IssueComment,
-    IssueDetail, IssueEdit, IssueListing, IssueQuery, IssueRef, IssueScope, IssueThread,
-    LineComment, Lineage, LineageChanges, Listing, LocalServer, ModelChoice, Outgoing, Permissions,
-    ProjectScript, PullRequestDetail, PullRequestDiff, PullRequestListing, PullRequestQuery, Refs,
-    RemoteBranches, Repository, RequestId, ResolvedPullRequest, ReviewGuideState, ReviewThread,
-    ReviewVerdict, ServerBrowserTab, Snapshot, StartThread, Statistics, TerminalEvent,
-    ThreadChange, ThreadComment, ThreadEvent, ThreadMatch, ThreadSummary, TimelineEvent, Turn,
-    UsageLimits, Watch,
+    Automation, BranchPullRequests, BrowserAdjust, BrowserViewItem, BrowserViewport, ContentQuery,
+    ContentSearch, Context, FileAsset, FileContents, FileEntry, FileShell, FileViewed,
+    GitActionRequest, GitProgress, GitStatus, Handoff, HandoffOption, HostResources,
+    IssueCandidates, IssueComment, IssueDetail, IssueEdit, IssueListing, IssueQuery, IssueRef,
+    IssueScope, IssueThread, LineComment, Lineage, LineageChanges, Listing, LocalServer,
+    ModelChoice, Outgoing, Permissions, ProjectScript, PullRequestDetail, PullRequestDiff,
+    PullRequestListing, PullRequestQuery, Refs, RemoteBranches, Repository, RequestId,
+    ResolvedPullRequest, ReviewGuideState, ReviewThread, ReviewVerdict, ServerBrowserTab, Snapshot,
+    StartThread, Statistics, TerminalEvent, ThreadChange, ThreadComment, ThreadEvent, ThreadMatch,
+    ThreadSummary, TimelineEvent, Turn, UsageLimits, Watch,
 };
 
 fn text_path(path: &Path) -> Result<String, String> {
@@ -39,10 +40,7 @@ impl Host {
     }
 
     pub fn git(&self, root: &Path) -> Result<Git, String> {
-        Ok(Git {
-            host: self.clone(),
-            checkout: Checkout::Project(text_path(root)?),
-        })
+        Ok(Git::new(self.clone(), Checkout::Project(text_path(root)?)))
     }
 }
 
@@ -95,10 +93,7 @@ impl Project {
     }
 
     pub fn git(&self) -> Git {
-        Git {
-            host: self.host.clone(),
-            checkout: Checkout::Project(self.root.clone()),
-        }
+        Git::new(self.host.clone(), Checkout::Project(self.root.clone()))
     }
 
     pub async fn only_thread_in_worktree(&self, thread: &ThreadSummary) -> Result<bool, String> {
@@ -182,10 +177,7 @@ impl Thread {
 
     pub fn git(&self) -> Git {
         let (root, id) = self.names();
-        Git {
-            host: self.host.clone(),
-            checkout: Checkout::Thread { root, id },
-        }
+        Git::new(self.host.clone(), Checkout::Thread { root, id })
     }
 
     pub async fn subscribe(&self) -> Result<(Snapshot, Stream<ThreadEvent>), String> {
@@ -644,9 +636,18 @@ impl Thread {
 pub struct Git {
     host: Host,
     checkout: Checkout,
+    branch_pulls: Arc<tokio::sync::Mutex<Option<(String, BranchPullRequests)>>>,
 }
 
 impl Git {
+    fn new(host: Host, checkout: Checkout) -> Self {
+        Self {
+            host,
+            checkout,
+            branch_pulls: Arc::default(),
+        }
+    }
+
     async fn call<T: DeserializeOwned>(&self, call: GitCall) -> Result<T, String> {
         self.host
             .call(Call::Git {
@@ -683,12 +684,30 @@ impl Git {
         cursor: u64,
         limit: u64,
     ) -> Result<RemoteBranches, String> {
-        self.call(GitCall::RemoteBranches {
-            query: query.to_owned(),
-            cursor,
-            limit,
-        })
-        .await
+        let mut page: RemoteBranches = self
+            .call(GitCall::RemoteBranches {
+                query: query.to_owned(),
+                cursor,
+                limit,
+            })
+            .await?;
+        let mut known = self.branch_pulls.lock().await;
+        let fresh = match known.as_ref() {
+            Some((last, _)) => cursor == 0 && last == query,
+            None => true,
+        };
+        if fresh {
+            let pulls = self.call(GitCall::BranchPullRequests).await?;
+            *known = Some((query.to_owned(), pulls));
+        } else if let Some((last, _)) = known.as_mut()
+            && cursor == 0
+        {
+            query.clone_into(last);
+        }
+        if let Some((_, pulls)) = known.as_ref() {
+            pulls.attach(&mut page);
+        }
+        Ok(page)
     }
 
     pub async fn search_entries(&self, query: &str, limit: u64) -> Result<Vec<FileEntry>, String> {

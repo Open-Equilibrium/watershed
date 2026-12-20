@@ -5,6 +5,7 @@ use automerge::{AutoCommit, ObjType, ROOT, ReadDoc};
 use serde::{Deserialize, Serialize};
 
 use crate::model::{self, AREAS, KIND, NAME, PAGES, PARENT, SORT, TEXT, TITLE};
+use crate::source::SOURCES;
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
 use crate::{
@@ -540,14 +541,44 @@ impl<S: Store> Workspace<S> {
             return false;
         };
         let pages = model::child(doc, &ROOT, PAGES);
-        documents.iter().any(|document| match document {
+        if documents.iter().any(|document| match document {
             Document::Area(area) => *area == fixed,
             Document::Code(_) => true,
             Document::Page(page) => pages
                 .as_ref()
                 .is_some_and(|map| model::child(doc, map, page.as_str()).is_some()),
             _ => false,
+        }) {
+            return true;
+        }
+        let mut sources = Vec::new();
+        let mut areas = Vec::new();
+        for document in documents {
+            match document {
+                Document::Source(source) => sources.push(source.clone()),
+                Document::Area(area) if self.holds_sources(area) => areas.push(area.clone()),
+                _ => {}
+            }
+        }
+        if sources.is_empty() && areas.is_empty() {
+            return false;
+        }
+        let Ok(linked) = self.capability_sources() else {
+            return true;
+        };
+        linked.iter().any(|source| {
+            sources.contains(source)
+                || self
+                    .area_holding_source(source)
+                    .is_ok_and(|area| areas.contains(&area))
         })
+    }
+
+    fn holds_sources(&mut self, area: &AreaId) -> bool {
+        self.doc(&Document::Area(area.clone()))
+            .ok()
+            .and_then(|doc| model::child(doc, &ROOT, SOURCES).map(|map| doc.length(&map) > 0))
+            .unwrap_or(false)
     }
 
     pub(crate) fn write_create_capabilities(

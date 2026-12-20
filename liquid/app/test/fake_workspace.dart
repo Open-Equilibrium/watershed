@@ -746,13 +746,13 @@ class FakeWorkspace implements LiquidWorkspace {
   Future<String> addSourceTab({
     required String sourceId,
     String? after,
-    required BridgeSourceList view,
+    required BridgeSourceList list,
     required String name,
     required BridgeSourceTabSetup tabSetup,
   }) async {
     final tab = BridgeSourceTab(
       id: 'added-${addedTabs.length}',
-      list: view,
+      list: list,
       name: name,
       setup: tabSetup,
     );

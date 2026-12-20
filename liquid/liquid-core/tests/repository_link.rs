@@ -4,8 +4,9 @@ mod common;
 
 use common::*;
 use liquid_core::{
-    Created, GithubView, Mutation, Qualifier, Repository, SourceFilter, SourceId, SourceLink,
-    SourceList, SourceTabId, github_view, qualifier, source_link, source_reference,
+    Changed, Created, GithubView, Mutation, Qualifier, Repository, SourceFilter, SourceId,
+    SourceLink, SourceList, SourceTabId, SourceTabSetup, github_view, qualifier, source_link,
+    source_reference,
 };
 
 const HOST: &str = "https://github.com/Open-Equilibrium/watershed";
@@ -311,6 +312,95 @@ fn a_view_tab_link_in_an_instruction_is_sent_as_its_github_address() {
             "Read [Open]({HOST}/pulls?q=is%3Apr+is%3Aopen) and [Without (filters partly shown on GitHub)]({HOST}/branches) and [Gone](liquid://source/{source}/pulls/{gone}).\n"
         ),
     );
+}
+
+#[test]
+fn changing_a_source_an_instruction_links_resends_the_capabilities_and_others_do_not() {
+    let mut workspace = workspace();
+    let home = area(&mut workspace, "Private");
+    let source = add_repository(&mut workspace, &home);
+    let Created::Sources(added) = created(
+        &mut workspace,
+        Mutation::AddRepositories {
+            area: home.clone(),
+            parent: None,
+            repositories: vec![Repository {
+                owner: "studio-north".into(),
+                name: "brand".into(),
+            }],
+        },
+    ) else {
+        panic!("Sources")
+    };
+    let other = added[0].clone();
+    let open = tab_id(&mut workspace, &source, SourceList::PullRequests, "Open");
+    let text = format!(
+        "Read [Open]({}).\n",
+        source_link(&source, SourceList::PullRequests, &open)
+    );
+    apply(&mut workspace, Mutation::CreateCapabilities { id: None }).unwrap();
+    apply(
+        &mut workspace,
+        Mutation::TakeOver {
+            host: "This Mac".into(),
+            instructions: [("Triage".to_owned(), Some(text))].into(),
+            skills: Default::default(),
+            mcp_servers: Default::default(),
+        },
+    )
+    .unwrap();
+    let resends = |workspace: &mut Workspace, mutation: Mutation| {
+        apply(workspace, mutation)
+            .unwrap()
+            .changed
+            .contains(&Changed::Capabilities)
+    };
+    let setup = SourceTabSetup {
+        filters: vec![filter("state", "closed")],
+        ..SourceTabSetup::default()
+    };
+    let other_open = tab_id(&mut workspace, &other, SourceList::PullRequests, "Open");
+
+    assert!(!resends(
+        &mut workspace,
+        Mutation::UpdateSourceTab {
+            source: other.clone(),
+            tab: other_open,
+            name: "Open".into(),
+            setup: setup.clone(),
+        },
+    ));
+    assert!(resends(
+        &mut workspace,
+        Mutation::UpdateSourceTab {
+            source: source.clone(),
+            tab: open,
+            name: "Open".into(),
+            setup,
+        },
+    ));
+    assert!(resends(
+        &mut workspace,
+        Mutation::ChangeRepository {
+            source: source.clone(),
+            repository: Repository {
+                owner: "Open-Equilibrium".into(),
+                name: "liquid".into(),
+            },
+        },
+    ));
+    let removed = apply(
+        &mut workspace,
+        Mutation::RemoveSource {
+            source: source.clone(),
+        },
+    )
+    .unwrap();
+    assert!(removed.changed.contains(&Changed::Capabilities));
+    let restored = workspace
+        .revert(&owner(), std::slice::from_ref(&removed.action))
+        .unwrap();
+    assert!(restored.changed.contains(&Changed::Capabilities));
 }
 
 fn repository_with_tab(list: SourceList, name: &str) -> (Workspace, SourceId, SourceTabId) {

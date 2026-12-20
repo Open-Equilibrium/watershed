@@ -1148,6 +1148,7 @@ async fn git_call(git: &crate::Git, call: GitCall) -> Result<Value, String> {
             cursor,
             limit,
         } => to(git.remote_branches(&query, cursor, limit).await?),
+        GitCall::BranchPullRequests => to(git.branch_pull_requests().await?),
         GitCall::SearchEntries { query, limit } => to(git.search_entries(&query, limit).await?),
         GitCall::Switch(name) => to(git.switch(&name).await?),
         GitCall::CreateBranch(name) => to(git.create_branch(&name).await?),
