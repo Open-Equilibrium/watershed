@@ -1,78 +1,33 @@
 # Watershed
 
-Watershed is an **AGPL/free-software AI-native work platform** for measurable and reversible agent work. Its independently usable Meta-Harness and Liquid layers and their integration model are in [VISION.md](VISION.md).
-
-Flow Agent lives in [its own repository](https://github.com/Open-Equilibrium/flow-agent).
-
-## Project status
-
-Nothing is released yet. Milestones and open work: [PLAN.md](PLAN.md). Each product's release targets, current capabilities and required verification: [PLATFORMS.md](PLATFORMS.md); compilation alone is not a support claim.
-
-## Repo layout
-
-```
-meta-harness/ host-scoped control plane for local CLI agents: meta-harness-core
-              (service, T3 Code client, configuration) and meta-harness-cli (meta)
-liquid/       local-first Page/Block workspace and app-building product
-docs/         governance, specs, decisions
-```
-
-Current crate dependencies are mapped in [`docs/architecture.md`](docs/architecture.md).
+Watershed is a free software platform for measurable, reversible agent work. [Meta-Harness](meta-harness/README.md) runs CLI agents on their hosts. [Liquid](liquid/README.md#run) is a local-first workspace for people and agents. Both are in development. [Flow Agent](https://github.com/Open-Equilibrium/flow-agent) is a separate project.
 
 ## Build and test
 
-From the repo root:
-
-```console
-cargo build --locked --workspace
-cargo nextest run --config 'target."cfg(all())".runner = ["node", "../../scripts/run-isolated-rust-test.mjs"]' --locked --workspace --all-targets
-```
+From the repository root, build with `cargo build --locked --workspace`. See [test prerequisites and isolated execution](TESTING.md#development-toolchain) before running tests.
 
 ## Topic index
 
-Each topic's canonical home; other files link there.
-
 | Topic | Canonical home |
 |---|---|
-| Why and how the products fit together | [VISION.md](VISION.md) |
-| Milestones and open work | [PLAN.md](PLAN.md) |
-| Terms | [GLOSSARY.md](GLOSSARY.md) |
-| Agent host and headless replica | [Liquid V-Spec: sync](docs/concept/V-Spec_Liquid.html#sync) |
-| Harness governance | [SECURITY.md](SECURITY.md#meta-harness-agent-sessions) |
-| Harness configurations | [Meta-Harness V-Spec](docs/concept/V-Spec_MetaHarness.html#config); editing in Liquid (Capabilities): [Liquid V-Spec](docs/concept/V-Spec_Liquid.html#permissions) |
-| Meta-Harness service, its API and `meta` | [Meta-Harness V-Spec](docs/concept/V-Spec_MetaHarness.html#surfaces); trust: [SECURITY.md](SECURITY.md#meta-harness-service-and-configuration) |
-| Installing Meta-Harness | [meta-harness/README.md](meta-harness/README.md#install) |
-| Remote access, pairing and host links | commands: [meta-harness/README.md](meta-harness/README.md#remote-access-and-host-links); mechanism: [Meta-Harness V-Spec](docs/concept/V-Spec_MetaHarness.html#orchestration); trust: [SECURITY.md](SECURITY.md#meta-harness-service-and-configuration) |
-| Moving a session to another host | mechanism: [Meta-Harness V-Spec](docs/concept/V-Spec_MetaHarness.html#host-move); trust: [SECURITY.md](SECURITY.md#meta-harness-agent-sessions) |
-| Orchestration of agents | [Meta-Harness V-Spec](docs/concept/V-Spec_MetaHarness.html#orchestration) |
-| Durability | [Meta-Harness V-Spec](docs/concept/V-Spec_MetaHarness.html#durability) |
-| Session record export | [Meta-Harness V-Spec](docs/concept/V-Spec_MetaHarness.html#boundary) |
-| MVP VCS boundary, Git integration and checkpoints | [SECURITY.md](SECURITY.md#mvp-vcs-boundary); target: [Meta-Harness V-Spec](docs/concept/V-Spec_MetaHarness.html#git-integration) |
-| Another agent harness, as a T3 Code provider | [Meta-Harness V-Spec](docs/concept/V-Spec_MetaHarness.html#t3-stack) |
-| Liquid sync, replicas and areas | [Liquid V-Spec](docs/concept/V-Spec_Liquid.html#sync) |
-| Roles and grants | [SECURITY.md](SECURITY.md#liquid-workspace-access--external-agent-edits); target: [Liquid V-Spec](docs/concept/V-Spec_Liquid.html#agent-grants) |
-| Liquid agent skills, the liq link and the built-in thread | [client architecture](docs/concept/liquid-client-architecture.md#agent-skills-and-the-built-in-thread) |
-| Liquid Pages, Blocks and Tables | [Liquid V-Spec](docs/concept/V-Spec_Liquid.html#model) |
-| Apps, App SDK, App kit, Block SDK and MCP adapter | [Liquid V-Spec](docs/concept/V-Spec_Liquid.html#apps) |
-| Workspace channel | [client architecture](docs/concept/liquid-client-architecture.md#workspace-channel); trust: [SECURITY.md](SECURITY.md#liquid-workspace-access--external-agent-edits) |
-| App Runtime: build, confined worker, host channel and limits | [client architecture](docs/concept/liquid-client-architecture.md#app-code); code: [liquid-app-runtime](liquid/liquid-app-runtime/Cargo.toml) |
-| History and Workspace CLI/API | [Liquid V-Spec](docs/concept/V-Spec_Liquid.html#history) |
-| Liquid client architecture | [docs/concept/liquid-client-architecture.md](docs/concept/liquid-client-architecture.md) |
-| Implementation architecture | [docs/architecture.md](docs/architecture.md) |
-| Dependency updates and the monthly dependency audit | [SECURITY.md](SECURITY.md#supply-chain) |
-| Platforms and Windows | [PLATFORMS.md](PLATFORMS.md) |
-| Testing and CI gates | [TESTING.md](TESTING.md#ci) |
-| Performance evidence | [PERFORMANCE.md](PERFORMANCE.md#evidence-convention) |
-| Design guidelines and tokens | [docs/design/guidelines.md](docs/design/guidelines.md) |
-| Liquid Browser tab and its WebView boundary | [SECURITY.md](SECURITY.md#liquid-browser-tab) |
-| Markdown import and export | [V-Spec](docs/concept/V-Spec_Liquid.html#markdown) |
-| Rules for contributors and agents | [AGENTS.md](AGENTS.md), [CONTRIBUTING.md](CONTRIBUTING.md) |
-| Open decisions | [docs/decisions/open-decisions.html](docs/decisions/open-decisions.html) |
-| Accepted decisions | [docs/adr/ADR-LOG.md](docs/adr/ADR-LOG.md) |
-| License | [License](#license) |
+| Products and readiness | [Vision](VISION.md), [open work](PLAN.md), [native targets](PLATFORMS.md) |
+| Vocabulary and dependencies | [Glossary](GLOSSARY.md), [crate map](docs/architecture.md) |
+| Meta-Harness | [Install](meta-harness/README.md#install), [service, API and CLI](docs/concept/V-Spec_MetaHarness.html#surfaces), [providers](docs/concept/V-Spec_MetaHarness.html#t3-stack) |
+| Agent configuration | [Host](docs/concept/V-Spec_MetaHarness.html#config), [Liquid editor](docs/concept/V-Spec_Liquid.html#permissions) |
+| Remote access and host links | [Pairing commands](meta-harness/README.md#remote-access-and-host-links), [orchestration](docs/concept/V-Spec_MetaHarness.html#orchestration), [service trust](SECURITY.md#meta-harness-service-and-configuration) |
+| Sessions | [Governance](SECURITY.md#meta-harness-agent-sessions), [host moves](docs/concept/V-Spec_MetaHarness.html#host-move), [durability](docs/concept/V-Spec_MetaHarness.html#durability), [record export](docs/concept/V-Spec_MetaHarness.html#boundary) |
+| Project Git and checkpoints | [MVP boundary](SECURITY.md#mvp-vcs-boundary), [target](docs/concept/V-Spec_MetaHarness.html#git-integration) |
+| Liquid | [Client architecture](docs/concept/liquid-client-architecture.md), [Pages, Blocks and Tables](docs/concept/V-Spec_Liquid.html#model), [Markdown](docs/concept/V-Spec_Liquid.html#markdown) |
+| Replica topology | [Sync, areas, agent hosts and headless replicas](docs/concept/V-Spec_Liquid.html#sync) |
+| Workspace access | [Role enforcement](SECURITY.md#liquid-workspace-access--external-agent-edits), [grants](docs/concept/V-Spec_Liquid.html#agent-grants), [History and CLI/API](docs/concept/V-Spec_Liquid.html#history) |
+| Liquid agents | [Workspace channel](docs/concept/liquid-client-architecture.md#workspace-channel), [skills, liq link and built-in thread](docs/concept/liquid-client-architecture.md#agent-skills-and-the-built-in-thread) |
+| Apps and extensions | [SDKs, App kit and MCP](docs/concept/V-Spec_Liquid.html#apps), [build and runtime](docs/concept/liquid-client-architecture.md#app-code), [confinement](SECURITY.md#liquid-app-runtime) |
+| WebKit | [Browser tab](SECURITY.md#liquid-browser-tab), [HTML renders](SECURITY.md#liquid-html-renders) |
+| Verification | [Tests and CI](TESTING.md#ci), [performance evidence](PERFORMANCE.md#evidence-convention), [dependency updates and monthly audit](SECURITY.md#supply-chain) |
+| Contributions | [Contributing](CONTRIBUTING.md), [repository rules](AGENTS.md), [design and tokens](docs/design/guidelines.md) |
+| Decisions | [Open](docs/decisions/open-decisions.html), [accepted](docs/adr/ADR-LOG.md) |
+| License | [Terms](#license), [third-party notices](THIRD_PARTY_NOTICES.md) |
 
 ## License
 
-Watershed-authored files are free software, licensed under the GNU Affero General Public License, version 3 (SPDX-License-Identifier: `AGPL-3.0-only`) unless otherwise stated. The full license text is in [LICENSE](LICENSE). Vendored third-party material retains its own license and is listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Contributions follow [CONTRIBUTING.md](CONTRIBUTING.md).
-
-Copyright (C) 2026 Open-Equilibrium.
+Copyright (C) 2026 Open-Equilibrium. Unless otherwise stated, Watershed-authored files use the [GNU Affero General Public License, version 3 only](LICENSE) (`AGPL-3.0-only`). Third-party material retains its own licenses.

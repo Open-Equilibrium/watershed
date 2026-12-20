@@ -1,215 +1,99 @@
 # Glossary
 
-Canonical terms. Use these exactly; do not introduce synonyms. Tool names are final.
-
-## Platform & strategy
-
-- **Platform** — Watershed as a whole: one AGPL/free-software AI-native work platform for measurable and reversible agent work, composed of two independently usable layers.
-- **Platform layer** — One independently usable part of the platform: control or workspace/action.
-- **Control layer** — Meta-Harness's role: orchestrating, observing and measuring agents of any harness across agent hosts, leaving their governance to each harness.
-- **Workspace/action layer** — Liquid's role: human/agent workspace co-editing with reversible action history.
-- **Reversible agent action** — An attributed workspace mutation that can be inspected and reverted (see Action, Workspace action history).
-- **Wedge** — The first narrow adoption path used to validate and grow the platform. Meta-Harness is the orchestration wedge, Liquid the long-term workspace/action wedge.
-- **AGPL/free-software posture** — The project's commitment to transparent, inspectable, self-hostable software under the repository's `AGPL-3.0-only` license; not a proprietary/open-core monetization stance.
-- **Topic branch** — Short-lived Git branch for one logical change; can span multiple sessions and is PR'd back to `main`.
-- **Git upstream** — Remote-tracking branch a local branch uses by default for pull/push. Topic branches must not track `origin/main` ([git skill](.agents/skills/git/SKILL.md)).
-- **Fast-forward pull** — Fetches the Git upstream and advances the local branch only when it has no commits of its own; diverged branches need a merge or rebase in a terminal.
-- **Commit metadata** — Commit subject, body, comment text and trailers; metadata changes must not change file content.
-- **Unpublished commit** — A commit not yet pushed or otherwise shared; only these may be amended for metadata corrections ([git skill](.agents/skills/git/SKILL.md)).
-
-## Tools
-
-- **Liquid** — Standalone local-first workspace and app-building product built from Pages, Blocks, Views, Sources, Connections and Automations; every client works through a local replica; optional sync, agent integration and headless execution extend rather than replace that product. CLI binary: `liq`.
-- **Meta-Harness** — Self-contained host-scoped headless control plane over CLI agents on one host (session registry, central config resolution, agent schedules/triggers, artifact indexing, AgentPulse), reachable through local or authenticated remote clients. Runs without Liquid; Liquid is its primary rich UI. CLI binary: `meta`.
+Use these names consistently. For behavior see the [topic index](README.md#topic-index).
 
 ## Roles & layers
 
-- **Agentic Engineer** — A technically proficient person who configures agents and their capability limits, and accepts responsibility for the resulting behavior.
-- **Meta-Agent** — The agent that _operates_ the Meta-Harness; either Liquid-native or BYOA. May propose configuration changes for underlying agents, which take effect only once approved (ADR-0298).
-- **Configuration block** — One named instruction, skill or MCP server in Meta-Harness's central configuration, written into every harness home (ADR-0298).
-- **Configuration proposal** — A change to Meta-Harness's central configuration that takes effect only once a local client or paired device approves it, which makes a new revision (ADR-0298).
-- **Configuration revision** — One state of the central configuration: 0 before the first approval, then one more with each approved proposal (ADR-0298).
-- **Follows** — The one Workspace whose Capabilities an agent host applies; kept on the host, which refuses Capabilities from any other (ADR-0360).
-- **Harness home** — The configuration folder Meta-Harness owns for one harness, such as Claude Code's `CLAUDE_CONFIG_DIR` or Codex's `CODEX_HOME`, which T3 Code starts the harness with; the person's own harness configuration stays untouched (ADR-0298).
-- **Meta-Harness service** — The `meta serve` process that owns a data folder (`META_HARNESS_HOME`, else `~/.meta-harness`), runs the pinned T3 Code server and serves Meta-Harness's API to clients such as `meta` and Liquid (ADR-0297).
-- **Meta-Harness API version** — The number a client names in the `meta-harness-api` header of its handshake; the service admits only its own ([V-Spec](docs/concept/V-Spec_MetaHarness.html#surfaces)).
-- **Remote access** — The service's listener on this computer's Tailscale addresses, off until a person turns it on (ADR-0299).
-- **Pairing code** — The single-use code that `meta invite` issues so that one device or host can pair with this computer's remote access (ADR-0299).
-- **Pairing name** — The name a device or host pairs under, unique among the clients paired here; a host link's T3 sessions carry `T3 Code · ` plus that name, with the next free suffix (` 2`, ` 3`, …) when another paired host holds it, and `meta host revoke` names the client (ADR-0300, ADR-0301).
-- **Permission mode** — How much a thread's agent may do without asking, chosen per thread or Agent profile: `approval-required`, `auto-accept-edits`, `auto` or `full-access`; unlike an Access level, it is not a cap set by another host.
-- **Access level** — The level at which a linked host's agents may act here, as T3 names them (`read-only` to `full-access`); the receiving host sets it when it invites the host, and a link may ask for less (ADR-0300).
-- **Device token** — The token a device keeps after pairing; what it may reach is in [SECURITY.md](SECURITY.md#meta-harness-service-and-configuration) (ADR-0299).
-- **Host token** — The token another host keeps after pairing; what it may reach is in [SECURITY.md](SECURITY.md#meta-harness-service-and-configuration) (ADR-0288, ADR-0299).
-- **Host move** — Moving a thread to a linked host through T3 Code's thread handoff; once T3 reports it departed, Meta-Harness copies a persistent agent's memory and routines along (ADR-0350). Canonical: [V-Spec](docs/concept/V-Spec_MetaHarness.html#host-move).
-- **Host link** — Meta-Harness's pairing of one host with another, with its own token; it carries a persistent agent after a host move (ADR-0350). Canonical: [V-Spec](docs/concept/V-Spec_MetaHarness.html#host-links).
-- **Preview relay** — Meta-Harness's relay of one loopback port of a thread's own agent host to this computer, over T3's preview tunnel; it names one port per thread (ADR-0352). Canonical: [SECURITY.md](SECURITY.md#meta-harness-agent-sessions).
-- **Peer link** — T3 Code's own link from one T3 server to another's `/mcp`, made with `t3 environment link`, over Tailscale or loopback; threads move over it (ADR-0288, ADR-0350).
-- **Login service** — The per-user launchd agent, systemd user unit or Windows logon task (Task Scheduler) that keeps `meta serve` running (ADR-0286, ADR-0291).
-- **BYOA** — "Bring Your Own Agent"; plugging an external agent in as the Meta-Agent.
-- **AgentPulse** — Meta-Harness subsystem measuring rework ratio, first-attempt success rate and cost-per-productive-outcome. Meta-Harness computes and stores the metrics; Liquid only renders them. Canonical: [V-Spec](docs/concept/V-Spec_MetaHarness.html#agentpulse).
-- **Adapter** — The part of an agent host that translates an external agent's harness into normalized events and commands; on T3 Code, its providers and local ACP commands (ADR-0282). Native agent shapes do not leak past it.
-- **Agent event** — One event of the session model the Meta-Harness service gives Liquid's agent surface, translated from T3 Code's thread events and carrying T3's sequence number (ADR-0290).
-- **Meta-Harness agent executor** — Meta-Harness's host-local component for launching and supervising whole CLI agent processes.
-- **Sandbox** — An execution environment whose selected restrictions an operating-system, container or VM mechanism enforces. The term promises neither whole-host containment nor any particular restrictions, so always qualify it: a harness's own sandbox (ADR-0252), the macOS App Sandbox or Liquid's App Runtime.
-- **Access-control list (ACL)** — Operating-system permission entries that grant or deny named users or groups access beyond ordinary file-mode permissions.
-- **Partial output** — What a running tool call has written so far, reported as its whole output while it runs; each report replaces the one before it, unlike a content delta, which appends text.
+- **Platform** — Watershed's two independent products. **Meta-Harness** (`meta`) is its **Control layer**, orchestrating CLI agents. **Liquid** (`liq`) is the local-first workspace and app builder. **Wedge** — first use case for adoption.
+- **Topic branch** — short-lived branch for one change to main. **Unpublished commit** — commit never pushed or shared.
+- **Agentic Engineer** — person responsible for configuring agents and their limits. **Meta-Agent** — agent operating Meta-Harness, built in or external (**BYOA**, Bring Your Own Agent).
+- **Agent host** — installation account where Meta-Harness runs agents, possibly on a linked machine, VM or container. No replica required. **Active agent host** — default host for project threads from Liquid's New thread picker.
+- **Meta-Harness service** — `meta serve`, owner of a data folder, T3 server and client API. **Login service** — per-user launchd agent, systemd user unit or Windows logon task that runs it.
+- **Meta-Harness API version** — exact handshake version named in `meta-harness-api`. **Meta-Harness agent executor** — host-local launcher and supervisor of whole CLI processes.
+- **Configuration block** — named instruction, skill or MCP server. **Configuration proposal** — change awaiting approval. **Configuration revision** — state numbered from zero, incremented on approval.
+- **Harness home** — Meta-Harness-managed configuration folder for one harness. **Follows** — the host applies Capabilities from one selected Workspace.
+- **Remote access** — opt-in service listener on Tailscale addresses. **Pairing code** — single-use invitation. **Pairing name** — unique client name used for revocation.
+- **Device token** and **Host token** — credentials issued to a paired device and linked host respectively, with [different scopes](SECURITY.md#meta-harness-service-and-configuration).
+- **Permission mode** — autonomy chosen for a thread or profile (`approval-required`, `auto-accept-edits`, `auto` or `full-access`). **Access level** — receiving host's ceiling on a linked host's agents.
+- **Host link** — directional Meta-Harness pairing for T3 setup and persistent agent transfer. **Peer link** — T3's own connection to another server's `/mcp`.
+- **Host move** — T3 thread handoff followed, for persistent agents, by memory and routine transfer. **Preview relay** — tunnel to one loopback port on the thread's host.
+- **Adapter** — T3 provider or local ACP integration normalizing harness commands and events. **Agent event** — translated T3 thread event retaining its sequence number. **Partial output** — running tool's complete output so far, replacing the previous report.
+- **Sandbox** — OS, container or VM enforcement of specified restrictions. Qualify the mechanism and scope. **Access-control list (ACL)** — OS entries granting or denying named users or groups rights beyond file modes.
+- **AgentPulse** — planned Meta-Harness metrics for rework, first-attempt success and cost per productive outcome. Liquid displays them.
+- **Agent profile** — persistent identity, project, model, private memory, threads and routines on one host. **Agent display name** — editable title distinct from the stable mention slug.
+- **Routine** — scheduled or webhook-triggered T3 task waking a profile's current thread. **Subagent** — delegated thread reporting to its parent within the parent's authority.
+- **Session record** — exported T3 thread record, turn metadata and omissions. **Turn** — one T3 run, numbered with its checkpoint and diff.
 
 ## Liquid primitives
 
-- **Workspace** — Top-level owner of Pages, Blocks, Sources, Connections, Automations, Roles, History and settings.
-- **Page** — Liquid's authored surface: an ordered composition of Block Views with responsive layout metadata. A Page starts as an empty flow and may later be arranged on a grid.
-- **Block** — A canonical, typed and addressable unit of content or functionality, such as text, database, code, calculation, media, whiteboard, App or Chat. A text toggle is formatting inside a Section, not a Block Type.
-- **Block Type** — The versioned behavior, state contract, supported Views, ports/actions, permissions and responsive capabilities shared by Blocks of one kind.
-- **Block handle** — The ⋮⋮ grip in a Block's left margin: dragging it moves the Block, and a click selects it and opens its menu ([ADR-0333](docs/adr/ADR-LOG.md)).
-- **View** — One placement or representation of a Block. Several Views may expose the same Block on different Pages and stay synchronized because they share canonical Block state. Duplicating creates a new Block; adding a View does not. A View of a Table has its own title and View tabs.
-- **View tab** — One tab of a View of a Table, as Notion's database views: its own name, layout (Table, Board or Calendar), group, sort and filter over the View's Table. The UI says tab; the app's tabs (ADR-0241) are another thing.
-- **Connection** — An explicit typed and permissioned data/action relation among Blocks and Sources. It addresses stable objects and ports independently of active View or layout; visual proximity never grants access.
-- **Automation** — A Workspace event/condition/step rule over Liquid objects and permitted external actions; one that uses only its trigger's Table belongs to that Table and is deleted with it. It is distinct from Meta-Harness agent scheduling and orchestration.
-- **Needs attention** — The status of an Automation that a deleted Table or a removed field broke; it stays off until repaired (ADR-0317).
-- **Source** — An external or shared resource addressable from a Workspace, such as a local file or folder that Liquid reads but never writes. Sources appear beside Pages in the Explorer and use the same open/navigation flow, but are not authored Pages internally (ADR-0235, ADR-0324).
-- **Explorer** — Liquid's primary Workspace navigation surface, listing Pages and Sources as peer entries.
-- **Rail** — The column left of the sidebar that switches it between Library and Messages, with Settings at its foot; Inbox joins later (ADR-0239).
-- **Library** — The rail item whose sidebar lists the Workspace's Areas, Tables and Templates, with Automations and History at its foot.
-- **Messages** — The rail item whose sidebar lists Agents and threads, with Pull requests, Issues, Usage and Workflows at its foot.
-- **Liquid Serif** — The bold serif of Liquid's Page titles and section headings: a renamed Latin, Greek and Cyrillic subset of Gentium Book ([notice](THIRD_PARTY_NOTICES.md#liquid-serif)); other scripts use the platform's serif.
-- **Page template** — A reusable starting composition of Blocks, Views, Connections and Automations for one use case, saved from Arrange mode; it creates an ordinary Page, asking by default for the Chats it shows (ADR-0241).
-- **Command Center** — The ⌘K popup to search, open, run actions and ask Tide (Liquid AI). Without a prefix it searches and jumps; `/` adds a Block, `>` lists actions and `@` lists agents and their threads, later people (ADR-0236).
-- **Slash commands** — The commands `/` lists in a menu at the caret in an empty Paragraph, as in Notion and T3 Code: the Blocks to add, filtered by what follows `/`. The Command Center's `/` lists the same.
-- **Liquid key** — Caps Lock when the user opts in: a tap opens Liquid from any app, holding it in Liquid reveals shortcuts and ⇪ plus a key runs a Liquid command.
-- **Shortcut profile** — Liquid's set of shortcuts: Liquid key, Standard (⌘ only) or Custom.
-- **Reveal key** — The key whose hold shows contextual shortcut hints: the Liquid key while it is on, ⌘ otherwise.
-- **Role** — A reusable allow-only composition of permissions assigned to users, groups, agent profiles, sessions or Automations; anything not allowed is denied. Templates: Can view, Can edit, Can manage; a shared Agent profile uses Can use and Can edit. Canonical: [V-Spec](docs/concept/V-Spec_Liquid.html#permissions).
-- **Protected** — A Table, Page or Source that stops inheriting the rights to change it from its area or Page (reading still follows the area), so only Roles allowed on it may change it; the allow-only way to restrict one part of an editable Page (ADR-0321).
-- **Proposal** — An agent's change that its Role does not apply directly, held with its description until someone approves it (one Action, naming the agent and the approver) or denies it. Not a Configuration proposal. Canonical: [V-Spec](docs/concept/V-Spec_Liquid.html#permissions).
-- **Sensitive change** — A kind of change a Role marks to wait as a Proposal when an agent makes it: deletion, permission (Role assignments and protection), grant (a Role's grants) or Automation change; by default all four. A person's own changes never wait. Canonical: [V-Spec](docs/concept/V-Spec_Liquid.html#permissions).
-- **History** — Liquid's attributed and reversible record of Workspace Actions. A revert records a new reversing Action, and ⌘Z one marked Undo; Restore version returns a Page and its Tables to an earlier version, such as a save point after 5 minutes without changes. **Delete for good** (in code: purge) removes a Page's or Table's earlier versions, or a deleted Table, from this device (ADR-0250, ADR-0323). Canonical: [V-Spec](docs/concept/V-Spec_Liquid.html#history).
-- **Agent surface** — Liquid's view of one agent session: the sidebar, the Chat with its thread details card, the Diff panel beside it when open, the input area and the status bar. Its labels follow T3 Code, which calls a session a thread (ADR-0239, ADR-0295).
-- **Thread details** — The card at the top right of the Chat that holds a session's host and worktree, Open in editor, Project scripts, Git controls, Repositories, servers, automations, Lineage, statistics and Machine load, as T3 Code's thread details card; its blocks reorder in T3 Code's way (design guidelines). It sits beside the Chat or opens as a popover.
-- **Lineage** — The thread details card's list of a session's related threads, as T3 Code names them: its parent, forks and subagents, earlier ones folded under "Previous agents"; Side chats list the forks T3 opens beside a session.
-- **Context window** — The tokens a model takes in one request; the thread details card shows how much of it the session uses and where the agent compacts it, as the provider reports.
-- **Thread statistics** — What T3 Code reports for a session (tokens, working and tool time, tool calls by outcome), never estimated (ADR-0279, ADR-0293). The thread details card's Statistics row opens the statistics panel, which shows them per turn.
-- **Provider status** — What T3 Code's Providers page says of a provider instance: a headline such as Authenticated as an account, Not found or Disabled, the detail under it, the version and a status colour (`ProviderStatusKey`); Settings › Providers shows it (ADR-0350).
-- **Text generation model** — The model T3 Code uses for thread titles and other generated text, chosen under Settings → Providers → Text generation and saved as T3's text generation setting (ADR-0350).
-- **Source control writer model** — The model that writes commit messages, pull request text and branch names, chosen under Settings → Source control & issues and saved as T3's `sourceControlWriterModelSelection`; off, the text generation model writes them. Picking a text generation model leaves it set (ADR-0350).
-- **Machine load** — The thread details card's CPU, memory and disk rows for the host the thread runs on, as T3 Code names them; off until chosen, sampled every 2 s.
-- **Turn** — What an agent does for a prompt: one T3 Code run, numbered by its ordinal, which also numbers its checkpoint and diff. The Diff and the statistics panel both number turns (ADR-0279).
-- **Client settings** — The settings T3 Code keeps on each client rather than on the agent host, such as Chat and Diffs; Liquid keeps them in its own settings files (ADR-0295).
-- **Diff panel** — The Diff of the Chat's turns, shown as a panel beside the Chat (⌘D): every changed file stacked, as T3 Code's Stacked layout, or Split side by side, with a file tree.
-- **Review comment** — A comment on lines of the Diff panel, sent with the next message as T3 Code's `review-comment` context: T3 stores the record with the message and the message text carries its reference (ADR-0350). Canonical: [design guidelines](docs/design/guidelines.md#patterns).
-- **Browser annotation** — A comment on page elements picked, regions marked or strokes drawn in the Browser tab, with any requested style changes and a screenshot of the marked area, sent with the next message of its thread as T3 Code's `preview-annotation` context: T3 stores the record with the message and the message text carries its reference. Canonical: [design guidelines](docs/design/guidelines.md#patterns).
-- **Start page** — What the agent surface shows before a session's first message: the recent threads to continue, the project chip and chips to set the new one up.
-- **Project action** — One command of a project's list in T3 Code, saved as its project scripts: Settings › Projects titles the list Actions, and the thread details card titles it Project scripts, as T3 Code does (ADR-0350).
-- **Thread terminal** — A shell T3 Code runs for a thread in its folder (its worktree, else its project), with the variables its project scripts see. Meta-Harness proxies its open, write, resize, clear, close and output calls; T3 keeps its output until it is closed (ADR-0350, [SECURITY](SECURITY.md#meta-harness-agent-sessions)). Liquid draws it in the right panel's Terminal tab with libghostty and flterm (ADR-0351).
-- **Files tab** — The right panel's tab for a thread's checkout: a folder tree beside a file's preview, as T3 Code's Files panel is (ADR-0350). Canonical: [design guidelines](docs/design/guidelines.md#patterns).
-- **HTML render** — A page an agent shows in the chat with T3 Code's `html_render` tool, such as a chart; Liquid shows it inline at the height it fits, with Open full screen, in an isolated WebKit view (ADR-0350). Canonical: [design guidelines](docs/design/guidelines.md#patterns), [SECURITY.md](SECURITY.md#liquid-html-renders).
-- **Browser tab** — The right panel's tab that opens a web page in WebKit on macOS, with T3 Code's address bar and navigation, as T3 Code's Browser preview does; it reaches addresses this computer reaches and, on a remote thread, its host's localhost through a preview relay (ADR-0350, ADR-0352). Canonical: [design guidelines](docs/design/guidelines.md#patterns), [SECURITY.md](SECURITY.md#liquid-browser-tab).
-- **Device toolbar** — The Browser tab's bar under its toolbar, shown by the “…” menu's Show device toolbar, that sizes the page to Responsive, a standard device preset or a typed width and height, as T3 Code's device toolbar does (ADR-0350). Canonical: [design guidelines](docs/design/guidelines.md#patterns).
-- **Separate preview window** — A floating macOS panel, opened from the Browser tab's “…” menu or the mini-player, that holds the Browser tab's live page until it closes, as T3 Code's separate preview window does (ADR-0350). Canonical: [design guidelines](docs/design/guidelines.md#patterns).
-- **Server browser tab** — A right-panel tab, after the Browser tab, that shows one tab of T3 Code's server browser: the browser on the thread's agent host that agents' browser tools drive. It streams live with the agent's cursor, and the person takes control to use it, as in T3 Code (ADR-0356). Canonical: [design guidelines](docs/design/guidelines.md#patterns), [SECURITY.md](SECURITY.md#liquid-browser-tab).
-- **Aspect-ratio lock** — The device toolbar's lock that keeps the page's width-to-height ratio while one typed side changes the other, as T3 Code's lock does (ADR-0350). Canonical: [design guidelines](docs/design/guidelines.md#patterns).
-- **Pull request tab** — The right panel's tab for the thread's branch pull request: its header with merge and auto-merge, and Summary, Guide, Timeline and Code tabs with a composer for comments and reviews, as T3 Code's pull request panel shows them (ADR-0350). Canonical: [design guidelines](docs/design/guidelines.md#patterns).
-- **Review guide** — T3 Code's agent-written tour of a pull request's change: stops in reading order with diff excerpts, notes and the calls a maintainer must make. The agent host writes it on request, and the Pull request tab's Guide tab shows it (ADR-0350). Canonical: [design guidelines](docs/design/guidelines.md#patterns).
-- **Pull requests page** — The agent surface's page over the thread with the project's pull requests, filtered by state, involvement, draft, review, checks and search as T3 Code's page is; a row opens its detail in the Pull request tab's view (ADR-0350). Canonical: [design guidelines](docs/design/guidelines.md#patterns).
-- **Workflows page** — The agent surface's page with the agent host's workflow runs, filtered to active or ended, and each run's steps, as T3 Code's Workflows page lists them (ADR-0350). Canonical: [design guidelines](docs/design/guidelines.md#patterns).
-- **Issues page** — The agent surface's page with the project's issues, filtered by state, involvement and search, and each issue's detail, as T3 Code's Issues page shows them (ADR-0350). Canonical: [design guidelines](docs/design/guidelines.md#patterns).
-- **Usage page** — The agent surface's page with the agent host's usage per provider and window, as T3 Code's Usage page shows it (⌘U): cost or tokens, ranked, for the past 24 hours, 7, 30 or 90 days (ADR-0350). Canonical: [design guidelines](docs/design/guidelines.md#patterns).
-- **File picker** — ⌘P's search over the checkout's file names, which opens the chosen file in the Files tab, as T3 Code's file picker does (ADR-0350).
-- **Project search** — ⌘⇧F's search over the checkout's file contents, grouped by file, as T3 Code's project content search does (ADR-0350).
-- **Project (Liquid)** — A folder a thread runs in, named by `LIQUID_PROJECT` or added from the New thread picker and remembered in `projects.json`, or listed by an agent host's threads; the thread list shows its name on each card and does not group by it (ADR-0350). A thread started from the New thread picker runs on the active agent host ([V-Spec](docs/concept/V-Spec_Liquid.html)). Not a T3 Code project in the VCS sense.
-- **No project** — The threads started without a project: each runs in its own folder on This Mac, in Supervised permission mode by default ([Liquid run](liquid/README.md#run)); one moved out of its project runs in T3 Code's scratch folder on its agent host.
-- **Input area** — The fixed-height area at the bottom of the agent surface: the composer, or in its place an agent question.
-- **Secret request** — An agent's request, through T3 Code's `request_secret` tool, for values only the person has, such as a token; the person saves or declines them, and T3 Code keeps saved values out of the Chat. Canonical: [SECURITY.md](SECURITY.md#meta-harness-agent-sessions).
-- **Git thread** — A thread whose folder T3 Code reports as a Git repository; only a Git thread shows Git elements such as its branch, pull request, Diff and Pull request tabs. Canonical: [design guidelines](docs/design/guidelines.md#patterns).
-- **Git project** — A Git repository with a remote among the last known projects of a linked agent host, remembered on this device so an offline host still counts; while one exists, Liquid offers Pull requests and Issues. Canonical: [design guidelines](docs/design/guidelines.md#patterns).
-- **Git integration** — Git operations on agent projects, run by T3 Code on Meta-Harness's host and shown in Liquid (ADR-0282). Not a Watershed VCS; Liquid's own VCS is History. Canonical: [SECURITY.md](SECURITY.md#mvp-vcs-boundary).
-- **CRDT** — Conflict-free replicated data type: a data structure whose independently edited copies merge deterministically to the same state. Liquid sync uses an established CRDT library (ADR-0182): Automerge 3 (ADR-0238).
-- **Rust–Flutter bridge** — The asynchronous call and stream boundary between Liquid's Flutter UI and its Rust core. It carries bounded deltas, never whole Pages or Databases (ADR-0182); it uses flutter_rust_bridge v2 (ADR-0186).
-- **Liquid replica** — A complete local working copy of an authorized Workspace. Interactive reads and writes never require a remote round trip.
-- **Device table** — The replica's per-device values, at most 10,000, never synced and outside History: tile heights, flow heights, each View's last tab, the recent Pages and the recent Page icons (ADR-0312).
-- **Replica key name** — The random name, kept in a small file in the replica's folder, under which the operating system's keychain files the replica's database key (ADR-0275).
-- **Sync Server** — Central service in the replica star topology. It stores and exchanges committed Workspace changes resumably; it does not execute App Blocks or control agents.
-- **Harness handoff** — Continuing a conversation in another harness as a new session that receives the earlier conversation as bounded text, without native tool or reasoning state (ADR-0231).
-- **Area** — A part of a Workspace that Roles, replication and encryption treat as one unit; its key is wrapped for every device and headless replica allowed in it (ADR-0224, ADR-0228). Canonical: [V-Spec](docs/concept/V-Spec_Liquid.html#sync).
-- **Agent display name** — The name an agent shows in Liquid, up to 40 characters in any case, set from the `# ` heading of its instructions or Rename; Meta-Harness stores it as the agent's title, beside its icon. The agent's slug, its `meta agent create` name or else its `agent-…` id, never changes on a rename and is the name `@`-mentions use.
-- **Agent profile** — A persistent agent on one agent host: name, project, model, a private memory folder holding its instructions, its current and earlier threads and its Routines; it outlives each thread ([V-Spec](docs/concept/V-Spec_MetaHarness.html#persistent-agents)).
-- **Routine** — A T3 Code scheduled task that wakes an Agent profile's current thread on an interval, at a time, once or per webhook request; unlike a Liquid Automation, it runs a harness turn.
-- **Agent host** — Where Meta-Harness runs agents: by default the account it is installed on (ADR-0254), or a machine, VM, container or account the person links. A default agent host has no replica; its agents use the person's Liquid through the Workspace CLI/API (ADR-0255).
-- **Thread list** — The Threads part of the sidebar: every host's threads in one flat list, sectioned as below and drawn as thread cards (ADR-0350). Canonical: [design guidelines](docs/design/guidelines.md#patterns).
-- **Thread list section** — Where a thread sits: snoozed while its wake time is ahead and no request for the person holds it, else settled, pinned, working, or active, in that order. Working, Snoozed and Settled are shelves that stay collapsed until opened; a collapsed shelf still shows the open thread.
-- **Thread card** — A thread's row in the thread list: its project and state word on the top line, its title, then its agent host (ADR-0350).
-- **State word** — The word on a thread card's top line, as T3 Code's thread row words it: Approval, Input, Setting up, Working, Waiting, Failed or Done (finished since the last visit). Without one, the top line shows the thread's time or, while snoozed, its wake time.
-- **Pin** — Keeps a thread at the top of the Pinned section until unpinned; ⌘⇧P pins or unpins the open thread (T3 Code's `thread.pin`).
-- **Settle** — Moves a thread to the Settled section until it is un-settled; ⌘⇧S settles or un-settles the open thread (T3 Code's `thread.settle`).
-- **Snooze** — Hides a thread in the Snoozed section until its wake time, from T3 Code's presets or Indefinitely; a request for the person wakes it early. Wake thread ends it (T3 Code's `thread.snooze`).
-- **Snooze option** — One choice in every snooze menu: wakes after a duration, or at a time on a day (today, tomorrow or a weekday). Settings › Threads edits T3 Code's `snoozePresets`, at most 8 (ADR-0350).
-- **Mark unread** — Sets a thread's read mark back to just before its last finished run, so it reads Done (T3 Code's `thread.mark-unread`).
-- **Worktree cleanup** — The rules that remove a project's worktrees: on deleted or merged threads, after inactive or settled days, or when unchanged, with Keep worktrees with local changes as the guard; Settings › Worktrees shows the rules T3 applies and edits `storageCleanup` as T3's global page does (ADR-0350); a `worktreeCleanup` policy in custom or off mode overrides `storageCleanup`, so its rules show read-only and edits are refused.
-- **Archive** — Takes a thread out of the thread list into Settings → Archive until it is restored (T3 Code's `thread.archive`).
-- **Active agent host** — The agent host where a thread started from the New thread picker in a Project runs, chosen under Settings → Agent hosts with “Use for threads”; this Mac when none is chosen. A No project thread always starts on This Mac. Liquid lists the threads of every agent host that answers, not only this one (ADR-0295).
-- **Subagent** — A thread an agent starts through T3 Code's orchestration tools (ADR-0288), in any harness, with any model and on any agent host, which reports back to it as messages; its authority never exceeds its parent's grant (ADR-0253).
-- **Grant** — What a person allows for one agent thread in a Workspace: the agent profile, a Role, an optional area and an optional expiry (none means until its thread ends or the grant is revoked). A `liq` call from a thread without an allowed grant asks for one; its authority never exceeds the person's and is the intersection with the agent profile's Role (ADR-0223, ADR-0346). Not a Role's grants. Canonical: [V-Spec](docs/concept/V-Spec_Liquid.html#agent-grants).
-- **Session record** — The folder "Export record" writes into Downloads for one session: T3 Code's record of the thread, `record.json` with its turns, and a `README.txt` of what it leaves out (ADR-0257).
-- **Compliance replica** — A replica a company runs with its own key for search, legal hold and data-loss checks (ADR-0228).
-- **Recovery key** — The second way to regain a Workspace's keys when no signed-in device can approve a new one. Area keys are also wrapped for it, and the person or their company holds it (ADR-0228).
-- **Headless replica** — A Liquid replica without UI, on a server for Automations and schedules or on a separate agent host. It holds only the Workspaces enabled for it and, once selective replication follows the complete M3 replicas, only the areas its Roles allow (ADR-0255).
-- **Citation** — A quote from an earlier assistant reply that Liquid's Cite toolbar adds to the composer as an inline `[Assistant quote](t3-citation://…)` link (T3 Code's link form), shown as a chip, with an optional comment of at most 8,000 UTF-16 code units; sending it sends the link, and the T3 Code server expands it for the agent (T3 Code's Cite). Canonical: [design guidelines](docs/design/guidelines.md#patterns).
-- **Paragraph** — A body text, heading, list item, to-do or quote inside a Section, ended by ⏎, which starts the next; ⇧⏎ breaks its line without ending it (ADR-0322).
-- **Table** — The Block of typed fields and rows, kept in a document of its own, listed in the sidebar's Tables section and shown on Pages through Views, whose View tabs lay it out as Table, Board or Calendar (ADR-0309, ADR-0311). The core calls it the Database Block (ADR-0244).
-- **Table picker** — The list a Table command or Change Table… uses to choose a Table: New Table first in the commands, then every Table with its icon, searchable.
-- **Home Page** — The Page a Block was made on, whose document stores the Block. A Table has none.
-- **Code Block** — A Block of code with syntax colors that Liquid never runs; a Paragraph turns into one with ``` or the slash command Code (ADR-0302).
-- **Capabilities** — The fixed Workspace Area that holds agent configuration and is the desired state of every agent host that follows it: instructions and skills as Pages, MCP servers and skill scripts as Code documents that only the agent host checks and runs (ADR-0360, ADR-0362). Canonical: [V-Spec](docs/concept/V-Spec_Liquid.html#permissions).
-- **Code document** — The document of one Capabilities script or MCP server, holding one Code Block under its file name (ADR-0360). Canonical: [V-Spec](docs/concept/V-Spec_Liquid.html#permissions).
-- **Media Block** — A Block that shows an image or a file, kept as an attachment (ADR-0305).
-- **Whiteboard Block** — A Block whose Drawing lies on a canvas without edges, drawn on in place (ADR-0306).
-- **Drawing** — The strokes, shapes, text, sticky notes and pictures of a Whiteboard Block, or the ink on an annotated Media Block's pages, each an element that merges on its own (ADR-0306, ADR-0307).
-- **Sticky note** — A square Drawing element with a pastel color whose text shrinks to fit its box; the Whiteboard tool N places one.
-- **Picture** — A Drawing element that shows an image Attachment on a Whiteboard Block, placed at a paste or drop point and resized with its aspect ratio kept.
-- **Shape binding** — A Drawing arrow end held on a rectangle's or ellipse's edge, or a Drawing text centred in one, that follows the shape when it moves (ADR-0306).
-- **Attachment** — A file's bytes in a Workspace, kept in the encrypted replica in parts and named by the SHA-256 of its bytes, so a file added twice is kept once (ADR-0305).
-- **Composer attachment** — A file a message sends to an agent, as T3 Code's attachments: uploaded to T3's own store, which keeps its bytes, and referenced by T3's id; not a Workspace Attachment. Canonical: [SECURITY.md](SECURITY.md#meta-harness-agent-sessions) (ADR-0350).
-- **Math Block** — A Block that shows one LaTeX formula typeset and never computes it; `$…$` in a Paragraph typesets one inside a sentence (ADR-0316).
-- **Chart Block** — A Block that draws a Table's groups or a Calculation Block's lines as bars, a line or a pie, through a Connection (ADR-0315).
-- **Formula field** — A Table field whose formula computes each row's value from the row's other fields or a Table's columns; it takes no typing (ADR-0244).
-- **Section value** — A formula's last computed value inside a Section, shown as one chip; its text is stored and marked with the formula, and the core keeps it current (ADR-0315).
-- **Link field** — A Table field whose cell holds rows of the one Table it names, shown as chips named by their first field; its popover picks them (ADR-0244).
-- **Used by** — The list in a Chart's panel of the Tables and Calculation Blocks whose formulas read the Chart's points.
-- **Button field** — A Table field that shows a button in each row and holds no value; clicking it runs the Automations it starts (ADR-0317).
-- **Total row** — A Table tab's footer: its row count and, per field, a total over the rows the tab shows (ADR-0244).
-- **Calculation Block** — A Block of lines that each pair a label with a value or formula, laid out as labels left and values right, for reports in Excel's layout (ADR-0244).
-- **Section** — The Block of text: its Paragraphs up to `---`, a Block of another type or the Page's edge, kept as one rich text; Arrange mode places it as one tile (ADR-0322).
-- **Section outline** — The strip of short dashes at a Section's right edge, one per heading, from three headings on; hovering it lists the H1–H3 headings, and a click jumps to one.
-- **Block selection** — The Blocks a selection takes whole when it leaves a Section: ⌫ removes them as one Action and ⌘C copies them as Markdown.
-- **Chat** — Liquid's one kind of conversation, as in WhatsApp: one-to-one or a group, whose participants are people or agents alike; a Block that Pages can show (ADR-0239, ADR-0241).
-- **Inbox** — Liquid's one list of what needs the person, from every Chat and Table: agents' approvals and questions, mentions, direct messages and tasks due soon, ordered by when they are due (ADR-0241).
-- **Arrange mode** — The explicit Page state that reveals the responsive grid and resize/reorder handles. Outside Arrange mode, a Page never arranged stays a content-first flow, and an arranged Page shows its tiles.
-- **Tile** — In Arrange mode, a Section or another Block's View on the Page's 12-column grid, placed by its column and span; it rises as high as the tiles above it allow, in Page order (ADR-0312).
-- **Block SDK** — Versioned contract for reusable built-in and Block Registry Block Types: state/migrations, Views, ports/actions, permissions, lifecycle and responsive behavior. It is for product/community extension, not end-user app creation.
-- **Block Registry** — Official distribution catalog for reusable Block Types. Community packages are signed, sandboxed and capability-scoped; the initial model loads no arbitrary third-party native code.
-- **App** — Workspace-local interactive functionality with versioned state, declared UI, typed actions and explicit capabilities.
-- **App Block** — A Block containing one App. It may expose interactive and code-oriented Views and may be shown through Views on multiple Pages.
-- **App SDK** — The user/AI-facing contract for building Workspace-local Apps with minimal code, versioned state, declared UI/actions and explicit capabilities. It is distinct from the Block SDK.
-- **App Runtime** — Liquid's local sandbox for App code and declarative UI. Restricted JavaScript/TypeScript is the first target; WASM is a later extension.
-- **App worker** — The helper process `liquid-app-worker` that builds and runs one App's files in QuickJS. It holds no Flutter or Liquid store code and runs App code only when its host declares a Confinement (ADR-0340).
-- **Confinement** — The operating-system restriction an App host declares for an App worker before sending it App code: Seatbelt on macOS. `unconfined-for-tests` is a named test path, never a product mode.
-- **MCP adapter** — Boundary that maps an external MCP server's capabilities into typed, permissioned Liquid App actions. It may support an App Block or a headless integration.
-- **App action** — A typed capability declared by an App, invoked by its UI, a Connection, an Automation or an authorized agent through Liquid's CLI/API.
-- **App host** — Liquid's side of an App worker's channel: it answers the App's reads, refuses what the caller may not do and applies an action's writes as one Action; `liquid-core` implements it ([client architecture](docs/concept/liquid-client-architecture.md#app-code)).
-- **App declaration** — The tables, queries and actions that an App's default export declares; Liquid reads it when it loads the App and reconciles the App-owned Tables with it.
-- **App-owned Table** — A Table an App declares: its App Block marks it, area grants reach it as they reach any Table, and deleting the App Block deletes it (ADR-0343, ADR-0345).
-- **Connection alias** — The name an App's declaration gives a Table it reaches through a Connection; its App Block binds the alias to the Table's id, so renaming the Table keeps the binding (ADR-0345). A draft has its own bindings, which take effect when it is applied (ADR-0348).
-- **Read set** — The Tables a query read in its last run; a change that names one of them touches the query (`read_set_touched`).
-- **App kit** — The Liquid components an App's UI is written against in TSX, generic controls and layout plus a Drawing primitive; Flutter draws them (ADR-0344).
-- **App view** — One open App UI: a session in its App's view driver that renders `ui.tsx` as a kit tree and takes its events; closing the view ends the session (ADR-0344).
-- **App draft** — An App's own file map beside the files in use, with an optional summary, check and writer; any edit clears the check, and applying it makes the next App version (ADR-0338).
-- **Check session** — The run of one thread's App draft in a fork of its data that `app check` opens; a press runs through it, and any draft change ends it. Canonical: [client architecture](docs/concept/liquid-client-architecture.md#app-code).
-- **App version** — A numbered point (v1, v2…) in an App's History where its files were applied; the one in use runs for everyone, and Restore puts an earlier one back in use without copying files (ADR-0338).
-- **Action** — One recorded Workspace mutation: actor (human/Liquid AI/external agent/Meta-Harness/system), origin (UI/CLI/API/Automation/import/sync), target, operation, before/after-or-patch, permission result, review status (an agent's applied change is to review until the owner keeps or reverts it), `correlation_id` and revert metadata.
-- **Mutation pipeline** — The single permissioned path (validate → permission check → diff → apply → record Action → emit event) every Workspace write takes, including UI, Liquid AI, CLI/API, Automation, App and sync writes. No hidden write bypasses it. Canonical: [SECURITY.md](SECURITY.md#liquid-workspace-access--external-agent-edits).
-- **Workspace CLI/API** — Liquid's external surface (`liq …` and local API/service) through which agents and integrations discover permitted state and invoke typed reads, mutations and App actions.
-- **Workspace channel** — The owner-only local socket the running Liquid app serves while a Workspace is open, over which `liq` sends one JSON request per call (ADR-0346). Canonical: [client architecture](docs/concept/liquid-client-architecture.md#workspace-channel).
-- **Other agents** — The agent profile of every thread that is neither the built-in agent nor a persistent agent; its Role is set under Settings › Roles › Agents.
-- **Liquid agent skills** — The three skills Liquid ships for `liq` (`liquid-workspace`, `liquid-tables`, `liquid-apps`), which Capabilities carry to every following agent host (ADR-0358, ADR-0362). Canonical: [client architecture](docs/concept/liquid-client-architecture.md#agent-skills-and-the-built-in-thread).
-- **liq link** — `<Liquid support folder>/bin/liq`, a symlink to the `liq` Liquid bundles, at a path the Liquid agent skills name (ADR-0347). Canonical: [client architecture](docs/concept/liquid-client-architecture.md#agent-skills-and-the-built-in-thread).
-- **Liquid AI** — Liquid's built-in Workspace assistant. The app shows it as Tide. It runs as a built-in agent profile on an agent host, limited to Liquid actions, and uses the same Role, capability, mutation and History boundaries as external agents (ADR-0229).
-- **External agent** — Any agent or tool, including BYOA and Meta-Harness-orchestrated agents, that uses the Workspace CLI/API. Its effective access is scoped, attributed and reversible.
+- **Workspace** — owner of content, settings, permissions and History. **Area** — unit of Roles, replication and encryption within it.
+- **Liquid replica** — complete local working copy. **Headless replica** — UI-free replica of opted-in Workspaces for off-device execution. **Compliance replica** — independently keyed company replica for search, holds and data-loss checks.
+- **Sync Server** — central resumable exchange for committed changes. **CRDT** — conflict-free replicated data type whose independent copies converge deterministically on merge.
+- **Replica key name** — random keystore lookup name stored beside the database. **Recovery key** — alternative way for a person or company to regain Area keys without a signed-in device.
+- **Device table** — local layout and recents data outside sync and History. **Rust–Flutter bridge** — asynchronous calls and bounded streams between Flutter and Rust.
+- **Page** — authored ordered Block Views in flow or grid layout. **Home Page** — Page whose document stores a Block. Tables have none.
+- **Block** — typed, addressable content or functionality. **Block Type** — versioned state, behavior, Views, ports, actions, permissions and responsive capabilities shared by one kind.
+- **View** — placement or representation sharing a Block's state. Duplication creates a new Block. **View tab** — named Table, Board or Calendar layout with grouping, sorting and filtering within a Table View.
+- **Connection** — explicit typed, permissioned relation between stable Block or Source ports, independent of layout. **Source** — external resource such as a read-only local file or folder.
+- **Automation** — Workspace rule with trigger, conditions and steps under a Role. **Needs attention** — disabled until a broken Table or field reference is repaired.
+- **Role** — reusable allow-only permissions. Can view, Can edit and Can manage are Workspace templates. Shared profiles offer Can use and Can edit. **Protected** — requires object-specific change rights on a Table, Page or Source while retaining Area read access.
+- **Grant** — thread-specific authorization naming a profile, Role, optional Area and optional expiry, bounded by the profile and person granting it.
+- **Sensitive change** — agent operation a Role holds for approval, by default deletion, permission, grant and Automation changes. **Proposal** — pending Workspace change awaiting approval or denial.
+- **Action** — recorded mutation with actor, origin, target, operation, change, permission result, review status, correlation and reversal data. **Mutation pipeline** — shared validation, authorization, atomic write, recording and event path.
+- **History** — attributed Workspace Actions supporting undo, revert and version restoration. **Delete for good** (purge) — [irreversible local removal](SECURITY.md#liquid-workspace-access--external-agent-edits) of earlier versions or deleted data.
+- **Workspace CLI/API** — typed access to permitted reads, mutations and App actions. **Workspace channel** — owner-only local socket carrying one JSON request per `liq` call.
+- **Liquid agent skills** — `liquid-workspace`, `liquid-tables` and `liquid-apps`. **liq link** — symlink to bundled `liq` in the support folder's `bin/`.
+- **Liquid AI** — built-in assistant shown as Tide, limited to Liquid actions. **External agent** — outside caller of the Workspace CLI/API. **Other agents** — shared profile for threads without a persistent or built-in agent.
+
+## Pages and navigation
+
+- **Rail** — column switching sidebar content. **Library** lists Areas, Tables and Templates. **Messages** lists agents and threads. **Explorer** — navigation treating Pages and Sources as peers.
+- **Command Center** — ⌘K search, navigation, actions and Tide. **Slash commands** — Block insertion choices under `/` there or in an empty Paragraph.
+- **Liquid key** — optional Caps Lock shortcut modifier and launcher. **Reveal key** — hold for contextual shortcuts, Liquid key when enabled and ⌘ otherwise.
+- **Liquid Serif** — [renamed Gentium Book subset](THIRD_PARTY_NOTICES.md#liquid-serif) for Page titles and section headings.
+- **Arrange mode** — responsive grid editing. **Tile** — Section or other Block View placed by column and span on the 12-column grid. **Block handle** — ⋮⋮ grip for moving a Block or opening its menu.
+- **Page template** — reusable composition of Blocks, Views, Connections and Automations saved from Arrange mode.
+- **Section** — rich-text Block containing Paragraphs up to a separator, different Block or Page edge. **Paragraph** — body text, heading, list item, to-do or quote. **Section outline** — heading navigation at the right edge.
+- **Code Block** — syntax-highlighted source displayed without execution. **Capabilities** — fixed Area for agent configuration. **Code document** — named script or MCP server document containing one Code Block.
+- **Math Block** — typeset LaTeX without evaluation. **Section value** — inline chip with a formula's latest result.
+- **Table** — typed fields and rows in an independent document (Database Block in core). **Table picker** — searchable Table chooser.
+- **Formula field** — computed row values. **Link field** — references to rows in a designated Table. **Button field** — Automation trigger without a stored value.
+- **Total row** — tab footer counting visible rows and aggregating fields. **Calculation Block** — labeled values or formulas in lines.
+- **Chart Block** — bar, line or pie plot of connected Table groups or Calculation lines. **Used by** — list of Tables and Calculation Blocks reading its points.
+- **Media Block** — displayed image or file. **Attachment** — encrypted file parts in the replica deduplicated by SHA-256.
+- **Whiteboard Block** — unbounded canvas. **Drawing** — independently mergeable elements on a Whiteboard or annotated Media Block.
+- **Sticky note** — square with auto-fitting text. **Picture** — aspect-preserving image Attachment. **Shape binding** — arrow endpoint or centered text that moves with a shape.
+- **Chat** — conversation Block for people or agents. **Inbox** — cross-Chat and Table queue for approvals, questions, mentions, messages and upcoming tasks.
+
+## Agent surface
+
+[Interaction patterns](docs/design/guidelines.md#patterns) and [session boundaries](SECURITY.md#meta-harness-agent-sessions) govern these controls.
+
+- **Agent surface** — Liquid's session UI. **Start page** — recent threads and new-thread setup before the first message. **Input area** — composer or agent question.
+- **Thread list** — sidebar combining responding hosts. **Thread list section** — Snoozed, Settled, Pinned, Working or active grouping. **Thread card** — row with project, title and host. **State word** — status shown in place of time.
+- **Pin** keeps a thread near the top. **Settle** shelves finished work. **Archive** removes it from the list until restored. **Mark unread** moves the read mark before the last finished run.
+- **Snooze** hides a thread until wake time or a request for the person. **Snooze option** — configurable duration or scheduled wake time.
+- **Thread details** — session information and controls beside the Chat or in a popover. **Lineage** — parent, forks and subagents. **Machine load** — host CPU, memory and disk usage.
+- **Context window** — tokens a model accepts per request. **Thread statistics** — reported tokens, working and tool time and tool outcomes per turn.
+- **Provider status** — T3 instance headline, detail, version and state. **Text generation model** — T3's selection for generated text. **Source control writer model** — optional override for commit, PR and branch text.
+- **Client settings** — device-local preferences. **Worktree cleanup** — T3's removal rules subject to project overrides.
+- **Project (Liquid)** — folder for thread execution. **No project** — thread with a dedicated scratch folder. **Project action** — named T3 project script.
+- **Git thread** — T3 reports its folder as a repository. **Git project** — last-known host project with a remote, even offline. **Git integration** — [T3 operations presented in Liquid](SECURITY.md#mvp-vcs-boundary).
+- **Diff panel** — file changes by turn. **Review comment** — line feedback attached to the next message as `review-comment`.
+- **Composer attachment** — file uploaded to T3's store and referenced by ID in a message. **Citation** — quoted assistant text linked with `t3-citation://`. **Secret request** — T3 prompt to supply or decline values outside Chat.
+- **Thread terminal** — shell in the thread's working directory. **Files tab** — checkout tree and preview. **File picker** searches names. **Project search** searches contents.
+- **HTML render** — isolated inline agent-authored page. **Browser tab** — local WebKit preview. **Server browser tab** — streamed agent-host browser with human takeover.
+- **Browser annotation** — marked elements, regions, strokes, styles and screenshot sent as `preview-annotation`. **Separate preview window** — floating panel holding the live Browser page.
+- **Device toolbar** — responsive, preset or custom page sizing. **Aspect-ratio lock** — preserves proportions when one dimension changes.
+- **Pull requests page** — project PR list. **Pull request tab** — branch PR details and review controls. **Review guide** — requested agent tour of a change.
+- **Issues page** — project issue list and details. **Workflows page** — host runs and steps. **Usage page** — cost or tokens by provider and time window.
+
+## Apps and extensions
+
+- **Block SDK** — versioned contract for reusable Block Types. **Block Registry** — catalog of signed, isolated, capability-scoped packages.
+- **App** — Workspace-local functionality with versioned UI, typed actions and explicit capabilities. **App Block** — Block exposing an App through Views.
+- **App SDK** — contract for creating Apps. **App kit** — TSX components and Drawing primitive rendered by Flutter. **App view** — one open UI session rendering `ui.tsx` and handling its events.
+- **App Runtime** — local build and execution environment. **App worker** — QuickJS helper process. **Confinement** — OS restriction required before sending App code to that worker.
+- **App host** — Liquid's side of the worker channel, authorizing reads and applying writes as one Action. **App action** — typed operation callable from UI, Connections, Automations or authorized agents. **MCP adapter** — mapping of external MCP capabilities to App actions.
+- **App declaration** — default export defining owned Tables, queries and actions. **Connection alias** — declared name bound to a stable external Table ID. **Read set** — Tables read by a query's latest run.
+- **App draft** — editable files and bindings beside the active version. **Check session** — draft run against forked data, invalidated by edits. **App version** — numbered History point created on apply and selectable for restore.

@@ -1,39 +1,21 @@
 # Performance
 
-Performance is an architectural quality KPI, not a set of estimated pass/fail numbers. Design for responsive interaction, bounded resource use, useful concurrency and proportional work. Prefer streaming, bounded queues, incremental processing, narrow data movement and explicit ownership; avoid repeated parsing, copies, scans, process starts, blocking and serialization when a simpler boundary removes them.
-
-Timing, throughput and RSS measurements are observational regression evidence. They do not fail a build or block a release because an absolute value or percentage changed. A numeric performance SLO may become binding only after the maintainer approves a measured user requirement, reference environment, stable workload and enforcement method through the decision flow.
-
-This policy does not relax hard security, correctness, capacity, liveness or durability bounds. Deadlines that terminate stalled external work, byte/count limits that prevent unbounded resource use, checked arithmetic, protocol limits, coverage and evidence-integrity checks remain enforced by their canonical contracts.
-
 ## Review convention
 
-Every product change is reviewed for its performance effects alongside security, stability, functionality, simplicity and maintainability. Review the relevant call paths and consumers rather than one file in isolation. Evidence must answer:
-
-- Does the architecture keep work and retained state bounded by the product contract?
-- Does cost scale with useful input, or does the change introduce avoidable repeated work, copying, polling, contention or global serialization?
-- Are concurrency and cancellation paths free of avoidable blocking and leaks?
-- Does a simpler design remove work or state without weakening correctness or isolation?
-- Do fixed-workload observations show a material regression, and if so, is its architectural cause understood?
-
-Prefer an architectural simplification over a local micro-optimization. Never weaken isolation, cleanup, correctness or a hard capacity boundary to improve a measurement. If a material regression has no clear maintainable fix, retain the evidence and record the tradeoff through the decision flow.
+Review each product change across callers and consumers. Bound work and retained state, scale with useful input and simplify before tuning. Check for repeated parsing, scanning, copying, polling, process starts, contention, blocking, global serialization and cancellation leaks. Prefer streaming, incremental work, narrow transfers, bounded queues and explicit ownership. Preserve isolation, cleanup and hard security, correctness, capacity, liveness and durability bounds, including deadlines, protocol limits and checked arithmetic.
 
 ## Evidence convention
 
-Performance evidence uses a fixed, documented workload and records the environment, exact inputs and exclusions, raw observations and useful aggregates such as p50, p95, maximum and RSS growth. Values remain unadjusted; do not subtract estimated work or normalize away an observed cost. Compare like-for-like runs. An evidence file keeps every workload definition but only the latest comparable record per workload, plus the record before a workload change; older records live in Git history, and a decided spike's evidence goes with the spike.
+Document each fixed workload, environment, exact inputs, exclusions, raw observations and useful aggregates (p50, p95, maximum, RSS growth). Compare like runs without subtracting estimated costs. Keep all workload definitions and only the latest comparable result per workload plus the result before a workload change. Remove decided spikes with their evidence.
 
-CI may fail when the workload, lifecycle, schema, measurement integrity, report completeness or artifact retention is invalid. It must not compare timing, throughput or RSS observations with an estimated threshold. Command and test timeouts remain deadlock guards, not performance claims.
+Investigate material regressions. If no maintainable fix is clear, keep evidence and record the trade-off through the [decision flow](AGENTS.md#decision-flow). CI may reject invalid workloads, lifecycle, schema, measurements, incomplete reports or missing artifacts. Timeouts guard deadlocks. Timing, throughput and RSS changes never block builds or releases. A binding SLO requires maintainer approval of a measured user need, reference environment, stable workload and enforcement method.
 
 ## Meta-Harness
 
-Control and monitoring should feel immediate when they are not waiting on a model, tool or network. Keep configuration resolution incremental, event normalization bounded and AgentPulse ingestion proportional to active sessions. Add fixed observational workloads with each implemented surface that introduces a meaningful cost center.
-
-Per-turn checkpoints are T3 Code's and run in its server, off Liquid's UI path (ADR-0282, ADR-0229).
+Add fixed observations for each meaningful new cost. Keep local control immediate, configuration incremental, normalization bounded and AgentPulse work proportional to active sessions. T3 runs checkpoints off Liquid's UI path.
 
 ## Liquid
 
-Local interaction should feel immediate, shared workspaces should remain responsive under useful human and agent concurrency, and organization scale should come from workspace sharding and scope-filtered subscriptions rather than global fan-out. Rendering, mutation, history, query, sync and App Runtime paths should avoid whole-workspace recomputation and unbounded retained state. A device loads only the per-Page CRDT documents and content blobs it opens; encryption, signing and Role checks get per-change observations with sync. Add representative fixed observational workloads as those surfaces are implemented; select a hard SLO only through the evidence rule above.
+Shard Workspaces and filter subscriptions by scope. Load opened Page documents and blobs on demand. Avoid global recomputation across rendering, mutations, History, queries, sync and Apps. Observe encryption, signing and Role checks per synced change.
 
-The [client architecture](docs/concept/liquid-client-architecture.md) makes responsiveness structural: typing renders without waiting for Rust, disk or network, and Pages build only viewport Views. Its first workloads cover input-to-presented-frame latency while typing in a long Page, scrolling across many Views, paging a large Table View, applying a sync burst and memory returned after closing Pages, on each Liquid target in [`PLATFORMS.md`](PLATFORMS.md), including Linux Wayland sessions and Android. Next-frame typing is the design goal; it becomes a binding SLO only through that rule.
-
-The agent-surface slice retains fixed observational workloads for token streaming and thread scrolling in [AGENT_SURFACE_EVIDENCE.md](liquid/benchmarks/AGENT_SURFACE_EVIDENCE.md) and the Workspace core and local replica their typing, long-Page, Database, reopening, attachment and Whiteboard workloads in [WORKSPACE_CORE_EVIDENCE.md](liquid/benchmarks/WORKSPACE_CORE_EVIDENCE.md).
+Target next-frame typing independent of Rust, disk or network and build only viewport Views ([architecture](docs/concept/liquid-client-architecture.md)). Measure long-Page input to presented frame, many-View scrolling, large Table paging, sync bursts and memory returned on close across [targets](PLATFORMS.md), including Wayland and Android. Keep [streaming and thread scrolling](liquid/benchmarks/AGENT_SURFACE_EVIDENCE.md) and [core and replica workloads](liquid/benchmarks/WORKSPACE_CORE_EVIDENCE.md) comparable.
