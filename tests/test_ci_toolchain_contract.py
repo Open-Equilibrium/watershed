@@ -182,10 +182,39 @@ class CiWorkflowContractTest(unittest.TestCase):
                                  f"github.ref == 'refs/heads/main' && steps.{id_}.outputs.cache-hit != 'true'")
                 self.assertEqual(field(step_lines(workflow, save), "key"), f"${{{{ steps.{id_}.outputs.cache-primary-key }}}}")
 
+    def test_native_cache_archives_build_outputs_but_never_sources_or_packages(self) -> None:
+        workflow = workflow_text()
         native = step_lines(workflow, "Restore native builds")
+        self.assertTrue(field(native, "key").startswith(field(native, "restore-keys")))
+        self.assertTrue(field(native, "key").startswith("native-v2-"))
+        for job, before, step, after in (("liquid", "Restore native builds", "Remove restored native sources", None),
+                                         ("macos-app", "Restore native builds", "Remove restored native sources", None),
+                                         ("liquid", None, "Remove native sources before saving", "Save native builds")):
+            names = list(all_steps(workflow)[job])
+            self.assertEqual(names[names.index(step) - 1] if before else names[names.index(step) + 1], before or after)
+        self.assertEqual(field(step_lines(workflow, "Remove native sources before saving"), "if"),
+                         field(step_lines(workflow, "Save native builds"), "if"))
+        self.assertEqual(step_run(workflow, "Remove native sources before saving"), "*drop-sources-run")
+        drop = step_run(workflow, "Remove restored native sources").removeprefix("&drop-sources-run ")
         paths = [line.strip() for line in native[native.index("          path: &native-paths |") + 1:] if line.startswith("            ")]
-        self.assertEqual(paths, ["~/.cache/zig", "!~/.cache/zig/p", "liquid/app/.dart_tool/hooks_runner",
-                                 "!liquid/app/.dart_tool/hooks_runner/shared/libghostty/build/ghostty-source-*"])
+        build = "liquid/app/.dart_tool/hooks_runner/shared/libghostty/build/"
+        sources = [".cache/zig/p/ghostty-1-hash/build.zig", ".pub-cache/hosted/pub.dev/libghostty-0.0.13/hook/build.dart",
+                   build + "ghostty-source-e3ac62001ef2/src/input.zig", build + "ghostty-source-e3ac62001ef2/zig-pkg/x/build.zig",
+                   build + "ghostty-git-e3ac62001ef2/src/input.zig", build + "e3ac62001ef2.tar.gz"]
+        outputs = [".cache/zig/o/hash/libghostty-vt.a", ".cache/zig/h/hash.txt",
+                   "liquid/app/.dart_tool/hooks_runner/shared/liquid/build/target/release/libliquid_bridge.dylib",
+                   "liquid/app/.dart_tool/hooks_runner/libghostty/hash/lib/libghostty.dylib"]
+        with tempfile.TemporaryDirectory() as temporary:
+            home = Path(temporary).resolve()
+            for name in sources + outputs:
+                (home / name).parent.mkdir(parents=True, exist_ok=True)
+                (home / name).write_text("input\n")
+            subprocess.run(["bash", "-ec", drop], cwd=home, env={**os.environ, "HOME": str(home)}, check=True)
+            archived = set()
+            for path in paths:
+                self.assertFalse(path.startswith("!"), "actions/cache archives negated paths anyway")
+                archived |= {str(file.relative_to(home)) for file in (home / path.removeprefix("~/")).rglob("*") if file.is_file()}
+            self.assertEqual(archived, set(outputs))
 
     def test_cached_or_stale_toolchains_never_skip_their_checksums(self) -> None:
         workflow = workflow_text()
