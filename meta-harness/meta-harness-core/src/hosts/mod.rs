@@ -256,14 +256,20 @@ pub(crate) fn requested_t3_label(db: &Connection, client: &str) -> Result<Option
     .map_err(failed)
 }
 
-pub(crate) fn t3_label(db: &Connection, client: &str) -> Result<Option<String>, String> {
-    db.query_row(
-        "SELECT label FROM host_label WHERE client = ?1",
-        [client],
-        |row| row.get(0),
-    )
-    .optional()
-    .map_err(failed)
+pub(crate) fn own_session_labels(db: &Connection, client: &str) -> Result<Vec<String>, String> {
+    let recorded: Option<(String, Option<String>)> = db
+        .query_row(
+            "SELECT label, migrated_from FROM host_label WHERE client = ?1",
+            [client],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()
+        .map_err(failed)?;
+    Ok(recorded
+        .into_iter()
+        .flat_map(|(label, migrated_from)| std::iter::once(label).chain(migrated_from))
+        .map(|label| link_session_label(&label))
+        .collect())
 }
 
 pub(crate) fn random<const N: usize>() -> [u8; N] {
