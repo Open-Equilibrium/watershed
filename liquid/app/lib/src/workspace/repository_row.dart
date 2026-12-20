@@ -15,6 +15,7 @@ class _SourceRow extends StatelessWidget {
     this.onDropped,
     this.note,
     this.kind,
+    this.menu,
   });
 
   final String name;
@@ -29,6 +30,7 @@ class _SourceRow extends StatelessWidget {
   final ValueChanged<_RowDrag>? onDropped;
   final String? note;
   final String? kind;
+  final Widget? menu;
 
   @override
   Widget build(BuildContext context) {
@@ -38,6 +40,7 @@ class _SourceRow extends StatelessWidget {
       selected: selected,
       onOpen: onOpen,
       depth: depth,
+      controls: menu == null ? 0 : WsMetrics.rowMenu,
       children: [
         SizedBox(
           width: 12,
@@ -89,6 +92,7 @@ class _SourceRow extends StatelessWidget {
               ),
             ),
           ),
+        ?menu,
       ],
     );
     if (kind != null) {
@@ -120,6 +124,140 @@ class _SourceRow extends StatelessWidget {
     );
   }
 }
+
+class _RepositorySourceRow extends StatefulWidget {
+  const _RepositorySourceRow({
+    super.key,
+    required this.state,
+    required this.sessions,
+    required this.area,
+    required this.source,
+    required this.depth,
+    required this.expanded,
+    required this.onToggle,
+  });
+
+  final WorkspaceState state;
+  final SessionState? sessions;
+  final String area;
+  final BridgeSource source;
+  final int depth;
+  final bool expanded;
+  final VoidCallback onToggle;
+
+  @override
+  State<_RepositorySourceRow> createState() => _RepositorySourceRowState();
+}
+
+class _RepositorySourceRowState extends State<_RepositorySourceRow> {
+  List<CheckoutHost>? _hosts;
+  String? _readThrough;
+  var _loading = false;
+
+  Future<void> _load() async {
+    final sessions = widget.sessions;
+    final repository = widget.source.repository;
+    if (_loading || sessions == null || repository == null) return;
+    _loading = true;
+    final (hosts, readThrough) = await (
+      checkoutHostsOf(sessions, repository),
+      widget.state.workspace.readThrough(sourceId: widget.source.id),
+    ).wait;
+    if (!mounted) return;
+    setState(() {
+      _hosts = hosts;
+      _readThrough =
+          readThrough ?? sessions.environmentOf(sessions.viewAddress);
+      _loading = false;
+    });
+  }
+
+  void _readThroughOn(CheckoutHost host) {
+    setState(() => _readThrough = host.environment);
+    unawaited(widget.state.setReadThrough(widget.source.id, host.environment));
+  }
+
+  List<RowAction?> _actions(BuildContext context) {
+    final source = widget.source;
+    final repository = source.repository!;
+    final sessions = widget.sessions;
+    final open = OpenPage.source(widget.area, source.id);
+    final hosts = _hosts;
+    return [
+      RowAction('Refresh', () => widget.state.reread(source.id)),
+      if (sessions != null) ...[
+        RowAction(
+          'Open on GitHub',
+          () => unawaited(
+            openInBrowser(
+              sessions,
+              'https://github.com/${repository.owner}/${repository.name}',
+            ),
+          ),
+        ),
+        RowAction.submenu('Read through', [
+          if (hosts == null)
+            const RowAction('Loading…', _noAction, enabled: false)
+          else if (hosts.isEmpty)
+            const RowAction(
+              'No agent host has a checkout',
+              _noAction,
+              enabled: false,
+            )
+          else
+            for (final host in hosts)
+              RowAction(
+                host.name,
+                () => _readThroughOn(host),
+                checked: host.environment == _readThrough,
+              ),
+        ]),
+        RowAction(
+          'Change repository…',
+          () => unawaited(
+            changeRepositoryOf(
+              context,
+              sessions: sessions,
+              workspace: widget.state,
+              open: open,
+            ),
+          ),
+        ),
+      ],
+      null,
+      RowAction(
+        'Remove Source…',
+        () => unawaited(removeRepositorySource(context, widget.state, open)),
+        danger: true,
+      ),
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) => RowMenu(
+    actions: _actions(context),
+    builder: (context, menu, shown) {
+      if (shown && _hosts == null) unawaited(_load());
+      return _SourceRow(
+        name: widget.source.name,
+        icon: LucideIcons.folderGit,
+        depth: widget.depth,
+        folder: true,
+        expanded: widget.expanded,
+        selected: false,
+        note: widget.state.repositoryLists.stuck(widget.source.id)
+            ? 'Can’t refresh'
+            : null,
+        kind: 'GitHub repository',
+        onOpen: widget.onToggle,
+        onToggle: widget.onToggle,
+        menu: menu,
+      );
+    },
+  );
+}
+
+void _noAction() {}
 
 List<Widget> repositoryListRows({
   required String area,

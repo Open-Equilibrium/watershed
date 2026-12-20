@@ -18,6 +18,7 @@ import '../session/session_state.dart';
 import 'page_delete.dart';
 import 'page_icon.dart';
 import 'repository_add_dialog.dart';
+import 'repository_source_actions.dart';
 import 'source_kind.dart' show sourceIcon;
 import 'workspace_general.dart';
 import 'workspace_state.dart';
@@ -484,19 +485,14 @@ class _AreaState extends State<_Area> {
     if (inside.isEmpty && source.kind == BridgeSourceKind.repository) {
       final unfolded = _expanded.contains('repository:${source.id}');
       rows.add(
-        _SourceRow(
+        _RepositorySourceRow(
           key: ValueKey('repository:${source.id}'),
-          name: source.name,
-          icon: LucideIcons.folderGit,
+          state: widget.state,
+          sessions: widget.sessions,
+          area: widget.area.id,
+          source: source,
           depth: depth,
-          folder: true,
           expanded: unfolded,
-          selected: false,
-          note: widget.state.repositoryLists.stuck(source.id)
-              ? 'Can’t refresh'
-              : null,
-          kind: 'GitHub repository',
-          onOpen: () => _toggleRepository(source.id),
           onToggle: () => _toggleRepository(source.id),
         ),
       );
