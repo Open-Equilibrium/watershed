@@ -1,10 +1,5 @@
 [workspace]
 members = [
-    "core/core-policy",
-    "core/core-script",
-    "flow-agent/flow-agent-cli",
-    "flow-agent/flow-agent-core",
-    "flow-agent/flow-agent-executor",
     "liquid/liquid-app-runtime",
     "liquid/liquid-bridge",
     "liquid/liquid-channel",
@@ -13,7 +8,6 @@ members = [
     "liquid/liquid-storage",
     "meta-harness/meta-harness-cli",
     "meta-harness/meta-harness-core",
-    "proto/proto",
 ]
 resolver = "3"
 
@@ -29,11 +23,6 @@ publish = false
 automerge = { version = "=0.12.0", default-features = false }
 # Attachment bytes in Meta-Harness's JSON socket messages, at the version tungstenite already locks.
 base64 = "=0.23.1"
-cap-fs-ext = { version = "=4.0.3", default-features = false, features = ["std"] }
-cap-std = { version = "=4.0.3", default-features = false }
-core-policy = { path = "core/core-policy", version = "0.0.0" }
-core-script = { path = "core/core-script", version = "0.0.0" }
-flow-agent-core = { path = "flow-agent/flow-agent-core", version = "0.0.0" }
 flutter_rust_bridge = "=2.13.0"
 getrandom = { version = "=0.4.4", default-features = false, features = ["std"] }
 jiff = "=1.1.1"
@@ -43,7 +32,6 @@ liquid-channel = { path = "liquid/liquid-channel", version = "0.0.0" }
 liquid-core = { path = "liquid/liquid-core", version = "0.0.0" }
 liquid-storage = { path = "liquid/liquid-storage", version = "0.0.0" }
 meta-harness-core = { path = "meta-harness/meta-harness-core", version = "0.0.0" }
-noyalib = { version = "=0.0.65", default-features = false, features = ["std"] }
 oxc_allocator = "=0.162.0"
 oxc_codegen = "=0.162.0"
 oxc_diagnostics = "=0.162.0"
@@ -54,29 +42,23 @@ oxc_span = "=0.162.0"
 oxc_syntax = "=0.162.0"
 oxc_transformer = "=0.162.0"
 rquickjs = { version = "=0.15.0", default-features = false, features = ["loader", "std"] }
-proto = { path = "proto/proto", version = "0.0.0" }
 # Markdown import and export (ADR-0328); wiki links stay off (RUSTSEC-2026-0414, RUSTSEC-2026-0433).
 pulldown-cmark = { version = "=0.13.6", default-features = false }
 encoding_rs = "=0.8.44"
 serde = { version = "=1.0.230", features = ["derive"] }
-serde_ignored = "=0.1.14"
 # Exact float parsing, so a Database number reads back from History as it was written.
 serde_json = { version = "=1.0.157", features = ["float_roundtrip", "raw_value"] }
 sha2 = { version = "=0.11.3", default-features = false }
-proptest = { version = "=1.12.0", default-features = false, features = ["std"] }
-regex = { version = "=1.13.2", default-features = false, features = ["perf", "std", "unicode"] }
 reqwest = { version = "=0.13.5", default-features = false, features = ["form", "json", "rustls-no-provider"] }
 rusqlite = "=0.44.0"
 rustls = { version = "=0.23.48", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
 rustix = { version = "=1.1.6", default-features = false, features = ["fs", "process"] }
 # Owner-only ACLs and process trees for Meta-Harness on Windows (ADR-0291), at the version the lock already holds.
 windows-sys = { version = "=0.101.0", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_JobObjects", "Win32_System_Threading"] }
-signal-hook = { version = "=0.4.6", default-features = false, features = ["iterator"] }
 tokio = { version = "=1.54.1", features = ["rt-multi-thread", "sync", "time"] }
 # Meta-Harness's client for T3 Code's WebSocket protocol (ADR-0292).
 tokio-tungstenite = { version = "=0.30.0", default-features = false, features = ["connect", "handshake"] }
 futures-util = { version = "=0.3.34", default-features = false, features = ["sink", "std"] }
-unicode-normalization = "=0.1.26"
 # The peer uid of a channel client (getpeereid, SO_PEERCRED), at the version the lock already holds.
 libc = "=0.2.191"
 

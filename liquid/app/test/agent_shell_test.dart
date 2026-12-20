@@ -171,8 +171,6 @@ void main() {
         steps: [
           step('Plan research', BridgeStepStatus.completed),
           step('Explore', BridgeStepStatus.running),
-          step('Explore › scraper-1', BridgeStepStatus.running),
-          step('Explore › scraper-2', BridgeStepStatus.completed),
           step('Write report', BridgeStepStatus.pending),
         ],
       ),
@@ -1499,7 +1497,7 @@ void main() {
     expectOne(find.text('Docs only'));
   });
 
-  testWidgets('a running instance can be messaged from the task tree', (
+  testWidgets('a task list opens into its steps with their status', (
     tester,
   ) async {
     await show(
@@ -1507,26 +1505,15 @@ void main() {
       transcript: researching(),
       turns: [turnOf(1, status: BridgeTurnStatus.running)],
     );
-    expectOne(find.text('Tasks 2/5 · Explore'));
-    expectNone(find.text('scraper-1'));
+    expectOne(find.text('Tasks 1/3 · Explore'));
+    expectNone(find.text('Plan research'));
 
-    await tap(tester, find.text('Tasks 2/5 · Explore'));
+    await tap(tester, find.text('Tasks 1/3 · Explore'));
     expectOne(find.text('Plan research'));
-    expectOne(find.text('scraper-2'));
+    expectOne(find.text('Write report'));
+    expectOne(find.text('Completed'));
+    expectOne(find.text('Running'));
     expectOne(find.text('Pending'));
-    expect(find.text('Completed'), findsNWidgets(2));
-    expectNone(find.text('Message'));
-
-    final mouse = await hover(tester, find.text('scraper-1'));
-    await tap(tester, find.text('Message'));
-    expect(composerText(tester), '@scraper-1 ');
-
-    await typeInComposer(tester, '@scraper-2 Look at Dart');
-    await mouse.moveTo(tester.getCenter(find.text('Plan research')));
-    await mouse.moveTo(tester.getCenter(find.text('scraper-1')));
-    await tester.pumpAndSettle();
-    await tap(tester, find.text('Message'));
-    expect(composerText(tester), '@scraper-1 Look at Dart');
   });
 
   testWidgets('scrolled up from the newest message, Scroll to end returns to '

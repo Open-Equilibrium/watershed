@@ -13,7 +13,6 @@ from git_fixture import git_environment
 ROOT = Path(__file__).resolve().parents[1]
 PROTECTED_SCAN_DIRECTORIES = {
     ".git",
-    ".flow",
     ".ssh",
     ".gnupg",
     ".aws",
@@ -250,29 +249,6 @@ class M1ValidationContractTest(unittest.TestCase):
                         self.skipTest("directory link creation unavailable")
 
                 self.assertEqual(tracked_validation_paths(repo), [])
-
-    def assert_git_ignore(self, path: str, *, ignored: bool) -> None:
-        result = subprocess.run(
-            ["git", "check-ignore", "--no-index", "--quiet", path],
-            cwd=ROOT,
-            env=git_environment(),
-        )
-        if result.returncode not in (0, 1):
-            raise AssertionError(
-                f"git check-ignore failed for {path} with {result.returncode}"
-            )
-        self.assertEqual(result.returncode == 0, ignored, path)
-
-    def test_gitignore_keeps_flow_workspace_config_trackable(self) -> None:
-        for path, ignored in [
-            ("flow-agent/fixtures/new-fixture/.flow/config.yaml", False),
-            ("flow-agent/fixtures/new-fixture/.flow/sessions/session.jsonl", False),
-            ("flow-agent/fixtures/new-fixture/.flow/logs/session.log", False),
-            ("flow-agent/fixtures/new-fixture/out/result.txt", True),
-            ("docs/out/example.md", False),
-        ]:
-            with self.subTest(path=path):
-                self.assert_git_ignore(path, ignored=ignored)
 
 
 if __name__ == "__main__":

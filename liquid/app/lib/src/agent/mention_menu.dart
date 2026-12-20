@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../menu.dart';
-import '../session/task_tree.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -9,7 +8,7 @@ import 'agents_section.dart';
 
 final _mentionQuery = RegExp(r'^([@$/])(\S*)$');
 
-enum MentionKind { agent, instance, file, skill, command }
+enum MentionKind { agent, file, skill, command }
 
 typedef MentionChoice = ({
   String name,
@@ -32,8 +31,7 @@ String? mentionQuery(TextEditingValue value) {
 }
 
 List<MentionChoice> mentionChoices(
-  TextEditingValue value,
-  List<RunningInstance> running, {
+  TextEditingValue value, {
   List<MentionChoice> agents = const [],
 }) {
   final query = mentionQuery(value);
@@ -44,14 +42,6 @@ List<MentionChoice> mentionChoices(
       if (agent.name.toLowerCase().contains(wanted) ||
           (agent.label ?? '').toLowerCase().contains(wanted))
         agent,
-    for (final instance in running)
-      if (instance.name.toLowerCase().contains(wanted))
-        (
-          name: instance.name,
-          label: null,
-          detail: instance.phase,
-          kind: MentionKind.instance,
-        ),
   ];
 }
 
@@ -90,7 +80,6 @@ class MentionMenu extends StatelessWidget {
           if (index == 0 || choices[index - 1].kind != choice.kind)
             index: MenuHeading(switch (choice.kind) {
               MentionKind.agent => 'Agents',
-              MentionKind.instance => 'Running instances',
               MentionKind.file => 'Files',
               MentionKind.skill => 'Skills',
               MentionKind.command => 'Commands',
@@ -103,11 +92,6 @@ class MentionMenu extends StatelessWidget {
         leading: switch (choice.kind) {
           MentionKind.agent => AgentInitial(
             (choice.label ?? choice.name).characters.first.toUpperCase(),
-          ),
-          MentionKind.instance => Icon(
-            LucideIcons.loader,
-            size: WsMetrics.iconMd,
-            color: ws.accent,
           ),
           MentionKind.file => Icon(
             LucideIcons.file,
