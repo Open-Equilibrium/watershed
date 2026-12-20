@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -60,6 +61,19 @@ BridgePullRequestSummary _pr(int number, String title) =>
 
 final _peek = find.byKey(const Key('repository peek'));
 
+Finder _peekHeader(String text) => find.descendant(
+  of: find.byKey(const Key('peek header')),
+  matching: find.text(text),
+);
+
+Future<void> _hover(WidgetTester tester, String title) async {
+  final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+  addTearDown(mouse.removePointer);
+  await mouse.addPointer(location: Offset.zero);
+  await mouse.moveTo(tester.getCenter(find.text(title)));
+  await tester.pumpAndSettle();
+}
+
 String? get _focusLabel => FocusManager.instance.primaryFocus?.debugLabel;
 
 void main() {
@@ -72,7 +86,10 @@ void main() {
 
   setUp(() {
     git = FakeGit()
-      ..listed = [_pr(212, 'Fix login timeout'), _pr(218, 'Rate limit headers')];
+      ..listed = [
+        _pr(212, 'Fix login timeout'),
+        _pr(218, 'Rate limit headers'),
+      ];
     hostGit = FakeGit();
     reads = FakeReads(git);
     opened.clear();
@@ -136,16 +153,19 @@ void main() {
     await tester.tap(find.text('Fix login timeout'));
     await tester.pumpAndSettle();
     expect(_peek, findsOneWidget);
-    expect(find.descendant(of: _peek, matching: find.text('#212')), findsOne);
+    expect(_peekHeader('#212'), findsOne);
     final list = find.byKey(const Key('repository list'));
     expect(find.descendant(of: list, matching: find.text('Title')), findsOne);
     expect(find.descendant(of: list, matching: find.text('#')), findsOne);
+    expect(find.descendant(of: list, matching: find.text('Updated')), findsOne);
     expect(
-      find.descendant(of: list, matching: find.text('Updated')),
-      findsOne,
+      find.descendant(of: list, matching: find.text('Review')),
+      findsNothing,
     );
-    expect(find.descendant(of: list, matching: find.text('Review')), findsNothing);
-    expect(find.descendant(of: list, matching: find.text('Checks')), findsNothing);
+    expect(
+      find.descendant(of: list, matching: find.text('Checks')),
+      findsNothing,
+    );
   });
 
   testWidgets('↓ moves the peek to the next row and focus stays on the row', (
@@ -155,7 +175,7 @@ void main() {
     await tester.tap(find.text('Fix login timeout'));
     await tester.pumpAndSettle();
     await press(tester, LogicalKeyboardKey.arrowDown);
-    expect(find.descendant(of: _peek, matching: find.text('#218')), findsOne);
+    expect(_peekHeader('#218'), findsOne);
     expect(_focusLabel, 'repository grid');
   });
 
@@ -170,7 +190,7 @@ void main() {
     expect(_focusLabel, 'repository grid');
     await press(tester, LogicalKeyboardKey.arrowDown);
     await press(tester, LogicalKeyboardKey.enter);
-    expect(find.descendant(of: _peek, matching: find.text('#218')), findsOne);
+    expect(_peekHeader('#218'), findsOne);
   });
 
   testWidgets('F6 moves focus between the list and the peek', (tester) async {
@@ -234,8 +254,8 @@ void main() {
     );
     await tester.tap(find.text('feat/rate-limit-headers'));
     await tester.pumpAndSettle();
-    expect(find.descendant(of: _peek, matching: find.text('#218')), findsOne);
-    await tester.tap(find.text('main'));
+    expect(_peekHeader('#218'), findsOne);
+    await tester.tap(find.text('main').first);
     await tester.pumpAndSettle();
     expect(find.text('Start thread on this branch'), findsOne);
   });
@@ -257,9 +277,10 @@ void main() {
       list: BridgeSourceList.issues,
       tabs: [_tab('all', BridgeSourceList.issues, 'All')],
     );
+    await _hover(tester, 'CSV export breaks on commas');
     await tester.tap(find.byKey(const Key('row menu 97')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Start thread'));
+    await tester.tap(find.text('Start thread from this issue'));
     await tester.pumpAndSettle();
     expect(session.thread.draft, isTrue);
     expect(session.thread.startRoot.value, _root);
@@ -270,6 +291,7 @@ void main() {
     tester,
   ) async {
     await pump(tester);
+    await _hover(tester, 'Fix login timeout');
     await tester.tap(find.byKey(const Key('row menu 212')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Checkout…'));
@@ -284,6 +306,9 @@ void main() {
         'worktree=false',
       ),
     );
-    expect(hostGit.calls.where((call) => call.startsWith('check out')), isEmpty);
+    expect(
+      hostGit.calls.where((call) => call.startsWith('check out')),
+      isEmpty,
+    );
   });
 }

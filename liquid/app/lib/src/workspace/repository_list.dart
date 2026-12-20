@@ -3,15 +3,20 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../agent/session_menus.dart';
 import '../controls.dart';
 import '../format.dart';
+import '../menu.dart';
 import '../rust/api/session.dart';
 import '../rust/api/source.dart';
+import '../session/backend.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'repository_columns.dart';
+import 'repository_menus.dart';
+import 'repository_peek.dart';
 import 'repository_reads.dart';
 import 'repository_rows.dart';
 import 'table_query.dart';
@@ -46,7 +51,9 @@ class RepositoryListPage extends StatefulWidget {
 }
 
 const _rowHeight = 34.0;
+const _menuWidth = 32.0;
 const _unwired = 'Not available here yet';
+const _narrowColumns = {'title', 'number'};
 
 const _chipOptions = <(String, String, String)>[
   ('draft', 'only', 'Drafts only'),
@@ -73,10 +80,18 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
   final _toggled = <String>{};
   String? _sort;
   String? _focusKey;
+  RepositoryRow? _peek;
+  Future<RepositoryCheckout?>? _peekCheckout;
+  var _expanded = false;
+  final _peekFocus = FocusNode(debugLabel: 'repository peek');
+  final _menu = GlobalKey<MenuButtonState<VoidCallback>>();
+  final _hover = ValueNotifier<String?>(null);
 
   BridgeSource? _source;
 
   BridgeSourceList get _kind => widget.open.list!;
+
+  String? get _address => null;
 
   @override
   void initState() {
@@ -91,6 +106,8 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     _list?.removeListener(_changed);
     _searchDelay?.cancel();
     _grid.dispose();
+    _peekFocus.dispose();
+    _hover.dispose();
     _scroll.dispose();
     super.dispose();
   }
@@ -134,7 +151,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     list.bind(
       reads: _reads,
       repository: repository,
-      address: null,
+      address: _address,
       follow: (to) async {
         await widget.state.workspace.followRepositoryRename(
           sourceId: source.id,
@@ -149,6 +166,9 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     setState(() {
       _tab = tab;
       _list = list;
+      _peek = null;
+      _peekCheckout = null;
+      _expanded = false;
     });
     _refresh();
   }
@@ -219,34 +239,176 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
       ),
   ];
 
+  List<RepositoryColumn> _shownColumns({required bool narrow}) => [
+    for (final column in _columns)
+      if (column.shown &&
+          (!narrow ||
+              _narrowColumns.contains(column.id) ||
+              column.id == (_sort ?? 'updated')))
+        column,
+  ];
+
   List<RepositoryRow> _visible(RepositoryList list) {
     final sort = _sort;
     if (sort == null) return list.rows;
     return [...list.rows]..sort((a, b) => compareRows(sort, a, b));
   }
 
-  void _moveFocus(int by, RepositoryList list) {
+  RepositoryRow? _moveFocus(int by, RepositoryList list) {
     final rows = _visible(list);
-    if (rows.isEmpty) return;
+    if (rows.isEmpty) return null;
     final at = (rows.indexWhere((row) => row.key == _focusKey) + by).clamp(
       0,
       rows.length - 1,
     );
     setState(() => _focusKey = rows[at].key);
-    if (!_scroll.hasClients) return;
-    final top = at * _rowHeight;
-    final position = _scroll.position;
-    if (top < position.pixels) {
-      _scroll.jumpTo(top);
-    } else if (top + _rowHeight >
-        position.pixels + position.viewportDimension) {
-      _scroll.jumpTo(top + _rowHeight - position.viewportDimension);
+    if (_scroll.hasClients) {
+      final top = at * _rowHeight;
+      final position = _scroll.position;
+      if (top < position.pixels) {
+        _scroll.jumpTo(top);
+      } else if (top + _rowHeight >
+          position.pixels + position.viewportDimension) {
+        _scroll.jumpTo(top + _rowHeight - position.viewportDimension);
+      }
     }
+    return rows[at];
   }
 
   void _focus(String key) {
     setState(() => _focusKey = key);
     _grid.requestFocus();
+  }
+
+  void _move(int by, RepositoryList list) {
+    final row = _moveFocus(by, list);
+    if (row != null && _peek != null) _setPeek(row);
+  }
+
+  void _focusedRow(RepositoryList? list, void Function(RepositoryRow) act) {
+    if (!_grid.hasPrimaryFocus || list == null) return;
+    for (final row in _visible(list)) {
+      if (row.key == _focusKey) act(row);
+    }
+  }
+
+  void _tap(RepositoryRow row) {
+    _focus(row.key);
+    if (HardwareKeyboard.instance.isMetaPressed) {
+      _openOnGitHub(row);
+    } else {
+      _open(row);
+    }
+  }
+
+  void _open(RepositoryRow row) {
+    widget.onOpenRow?.call(row);
+    if (peekRowOf(row) != null) {
+      _setPeek(row);
+      return;
+    }
+    _setPeek(null);
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _menu.currentState?.show(),
+    );
+  }
+
+  void _openOnGitHub(RepositoryRow row) {
+    final session = widget.session;
+    if (session == null || row.url.isEmpty) return;
+    unawaited(openInBrowser(session, row.url));
+  }
+
+  void _setPeek(RepositoryRow? row) {
+    final repository = _source?.repository;
+    final shown = row == null || repository == null ? null : peekRowOf(row);
+    final checkout = repository != null && shown != null
+        ? _reads.checkout(repository, _address)
+        : null;
+    setState(() {
+      _peek = shown;
+      _peekCheckout = checkout;
+      if (shown == null) _expanded = false;
+    });
+  }
+
+  void _closePeek() {
+    _setPeek(null);
+    _grid.requestFocus();
+  }
+
+  void _toggleFocus() {
+    if (!_grid.hasPrimaryFocus) {
+      _grid.requestFocus();
+    } else if (_peek != null) {
+      _peekFocus.requestFocus();
+    }
+  }
+
+  void _openMenu() {
+    if (_grid.hasPrimaryFocus) _menu.currentState?.show();
+  }
+
+  Widget _peekPanel(
+    SessionState session,
+    RepositoryRow row,
+    Future<RepositoryCheckout?> checkout, {
+    required bool expanded,
+  }) {
+    final panel = Focus(
+      focusNode: _peekFocus,
+      child: RepositoryPeek(
+        key: ValueKey('peek ${row.key}'),
+        state: session,
+        row: row,
+        checkout: checkout,
+        expanded: expanded,
+        onExpand: () => setState(() => _expanded = !_expanded),
+        onClose: _closePeek,
+      ),
+    );
+    return expanded
+        ? Expanded(child: panel)
+        : SizedBox(width: repositoryPeekWidth, child: panel);
+  }
+
+  Widget _menuSlot(
+    BuildContext context,
+    RepositoryRow row,
+    BridgeSourceRepository repository,
+  ) {
+    final session = widget.session;
+    return SizedBox(
+      width: _menuWidth,
+      child: session == null
+          ? null
+          : ValueListenableBuilder<String?>(
+              valueListenable: _hover,
+              builder: (context, hovered, _) {
+                if (hovered != row.key && row.key != _focusKey) {
+                  return const SizedBox.shrink();
+                }
+                return KeyedSubtree(
+                  key: Key('row menu ${row.key}'),
+                  child: MenuButton<VoidCallback>(
+                    key: row.key == _focusKey ? _menu : null,
+                    icon: LucideIcons.ellipsis,
+                    tooltip: 'More',
+                    semanticsLabel: 'More actions for ${row.title}',
+                    end: true,
+                    width: 240,
+                    onSelected: (run) => run(),
+                    entries: (choose) => RepositoryActions(
+                      state: session,
+                      reads: _reads,
+                      repository: repository,
+                      address: _address,
+                    ).entries(context, row, choose),
+                  ),
+                );
+              },
+            ),
+    );
   }
 
   @override
@@ -260,21 +422,32 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     final repository = source.repository!;
     final tab = _tab;
     final notice = list == null ? null : _problemNotice(ws, list);
+    final session = widget.session;
+    final peek = _peek;
+    final checkout = _peekCheckout;
+    final peekPanel = peek == null || session == null || checkout == null
+        ? null
+        : _peekPanel(session, peek, checkout, expanded: _expanded);
+    final expanded = _expanded && peekPanel != null;
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.keyR, meta: true): _refresh,
         const SingleActivator(LogicalKeyboardKey.arrowDown): () {
-          if (_grid.hasPrimaryFocus && list != null) _moveFocus(1, list);
+          if (_grid.hasPrimaryFocus && list != null) _move(1, list);
         },
         const SingleActivator(LogicalKeyboardKey.arrowUp): () {
-          if (_grid.hasPrimaryFocus && list != null) _moveFocus(-1, list);
+          if (_grid.hasPrimaryFocus && list != null) _move(-1, list);
         },
-        const SingleActivator(LogicalKeyboardKey.enter): () {
-          if (!_grid.hasPrimaryFocus || list == null) return;
-          for (final row in _visible(list)) {
-            if (row.key == _focusKey) widget.onOpenRow?.call(row);
-          }
+        const SingleActivator(LogicalKeyboardKey.enter): () =>
+            _focusedRow(list, _open),
+        const SingleActivator(LogicalKeyboardKey.enter, meta: true): () =>
+            _focusedRow(list, _openOnGitHub),
+        const SingleActivator(LogicalKeyboardKey.escape): () {
+          if (_peek != null) _closePeek();
         },
+        const SingleActivator(LogicalKeyboardKey.f6): _toggleFocus,
+        const SingleActivator(LogicalKeyboardKey.f10, shift: true): _openMenu,
+        const SingleActivator(LogicalKeyboardKey.contextMenu): _openMenu,
       },
       child: Focus(
         focusNode: _grid,
@@ -284,36 +457,55 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _header(ws, source.name),
-              _titleBlock(context, ws, repository),
-              if (tab != null) _tabStrip(ws),
-              _toolbar(ws, list),
-              if (_chips.isNotEmpty) _chipRow(ws),
-              if (notice != null)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    WsMetrics.space4,
-                    WsMetrics.space2,
-                    WsMetrics.space4,
-                    0,
-                  ),
-                  child: notice,
-                ),
               Expanded(
-                child: list == null
-                    ? const SizedBox.shrink()
-                    : _body(context, ws, list),
-              ),
-              if (list != null && list.hasMore)
-                Padding(
-                  padding: const EdgeInsets.all(WsMetrics.space4),
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: SecondaryButton(
-                      label: 'Load more $_nouns',
-                      onPressed: list.loading ? null : () => list.loadMore(),
-                    ),
-                  ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (!expanded)
+                      Expanded(
+                        child: Column(
+                          key: const Key('repository list'),
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _titleBlock(context, ws, repository),
+                            if (tab != null) _tabStrip(ws),
+                            _toolbar(ws, list),
+                            if (_chips.isNotEmpty) _chipRow(ws),
+                            if (notice != null)
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  WsMetrics.space4,
+                                  WsMetrics.space2,
+                                  WsMetrics.space4,
+                                  0,
+                                ),
+                                child: notice,
+                              ),
+                            Expanded(
+                              child: list == null
+                                  ? const SizedBox.shrink()
+                                  : _body(context, ws, repository, list),
+                            ),
+                            if (list != null && list.hasMore)
+                              Padding(
+                                padding: const EdgeInsets.all(WsMetrics.space4),
+                                child: Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: SecondaryButton(
+                                    label: 'Load more $_nouns',
+                                    onPressed: list.loading
+                                        ? null
+                                        : () => list.loadMore(),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ?peekPanel,
+                  ],
                 ),
+              ),
             ],
           ),
         ),
@@ -654,9 +846,14 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     };
   }
 
-  Widget _body(BuildContext context, WsPalette ws, RepositoryList list) {
+  Widget _body(
+    BuildContext context,
+    WsPalette ws,
+    BridgeSourceRepository repository,
+    RepositoryList list,
+  ) {
     final rows = _visible(list);
-    final columns = _columns.where((column) => column.shown).toList();
+    final columns = _shownColumns(narrow: _peek != null);
     final now = DateTime.now();
     final header = Container(
       height: 30,
@@ -679,6 +876,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
                 ),
               ),
             ),
+          const SizedBox(width: _menuWidth),
         ],
       ),
     );
@@ -703,28 +901,33 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
                       itemBuilder: (context, index) {
                         final row = rows[index];
                         final focused = row.key == _focusKey;
-                        return InkWell(
-                          key: Key('row ${row.key}'),
-                          onTap: () => _focus(row.key),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: WsMetrics.space4,
-                            ),
-                            color: focused ? ws.selected : null,
-                            child: Row(
-                              children: [
-                                for (final column in columns)
-                                  _cell(
-                                    column,
-                                    repositoryCell(
-                                      context,
-                                      row,
-                                      column.id,
-                                      threads: _threads,
-                                      now: now,
+                        return MouseRegion(
+                          onEnter: (_) => _hover.value = row.key,
+                          onExit: (_) => _hover.value = null,
+                          child: InkWell(
+                            key: Key('row ${row.key}'),
+                            onTap: () => _tap(row),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: WsMetrics.space4,
+                              ),
+                              color: focused ? ws.selected : null,
+                              child: Row(
+                                children: [
+                                  for (final column in columns)
+                                    _cell(
+                                      column,
+                                      repositoryCell(
+                                        context,
+                                        row,
+                                        column.id,
+                                        threads: _threads,
+                                        now: now,
+                                      ),
                                     ),
-                                  ),
-                              ],
+                                  _menuSlot(context, row, repository),
+                                ],
+                              ),
                             ),
                           ),
                         );
