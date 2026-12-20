@@ -741,6 +741,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
                                     onPressed: list.loading
                                         ? null
                                         : () => list.loadMore(),
+                                    disabledReason: 'Loading…',
                                   ),
                                 ),
                               ),

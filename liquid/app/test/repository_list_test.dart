@@ -441,6 +441,44 @@ void main() {
     await h.unmount();
   });
 
+  testWidgets('a refresh after Load more keeps the loaded rows and their '
+      'place, and puts new rows in front', (tester) async {
+    git.listNext = [const BridgeListCursor(key: 'page', cursor: 'next')];
+    git.listedNext = [_pr(190, 'Older work')];
+    final h = harness(tester);
+    await h.mount();
+    await tester.tap(find.text('Load more pull requests'));
+    await tester.pumpAndSettle();
+    await h.refresh();
+    expect(find.text('Older work'), findsOneWidget);
+    expect(find.text('Load more pull requests'), findsNothing);
+    git.listed = [_pr(215, 'Add CSV export'), ...git.listed];
+    await h.refresh();
+    await tester.tap(find.text('1 new pull request'));
+    await tester.pumpAndSettle();
+    expect(find.text('Add CSV export'), findsOneWidget);
+    expect(find.text('Older work'), findsOneWidget);
+    await h.unmount();
+  });
+
+  testWidgets(
+    'a page that Load more reads after a refresh started is dropped',
+    (tester) async {
+      git.listNext = [const BridgeListCursor(key: 'page', cursor: 'next')];
+      git.listedNext = [_pr(190, 'Older work')];
+      final h = harness(tester);
+      await h.mount();
+      final more = git.gates['listMore'] = Completer<void>();
+      await tester.tap(find.text('Load more pull requests'));
+      await tester.pump();
+      await h.refresh();
+      more.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('Older work'), findsNothing);
+      await h.unmount();
+    },
+  );
+
   test('a Source pointed at another repository shows only that '
       'repository’s rows', () async {
     final list = RepositoryList();
