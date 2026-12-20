@@ -248,6 +248,21 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     });
     await _followRename();
     await _reloadTabs(null);
+    if (widget.open.peek case final row? when mounted) _showFound(row);
+  }
+
+  @override
+  void didUpdateWidget(RepositoryListPage old) {
+    super.didUpdateWidget(old);
+    final row = widget.open.peek;
+    if (row != null && !identical(row, old.open.peek) && _tab != null) {
+      _showFound(row);
+    }
+  }
+
+  void _showFound(RepositoryRow row) {
+    _focus(row.key);
+    _open(row);
   }
 
   Future<void> _followRename() async {

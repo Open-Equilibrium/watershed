@@ -674,6 +674,7 @@ class _CommandCenterState extends State<CommandCenter> {
                 found.area,
                 found.source.id,
                 found.list,
+                peek: found.row,
               );
             },
           ),

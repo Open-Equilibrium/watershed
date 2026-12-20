@@ -9,6 +9,7 @@ import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/source.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/repository_list.dart';
+import 'package:liquid/src/workspace/repository_rows.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_backend.dart';
@@ -105,6 +106,7 @@ void main() {
     WidgetTester tester, {
     BridgeSourceList list = BridgeSourceList.pullRequests,
     List<BridgeSourceTab>? tabs,
+    RepositoryRow? peek,
   }) async {
     await tester.binding.setSurfaceSize(const Size(1400, 900));
     final fake = FakeWorkspace()
@@ -133,7 +135,7 @@ void main() {
       Scaffold(
         body: RepositoryListPage(
           state: workspace,
-          open: OpenPage.repository(_area, _sourceId, list),
+          open: OpenPage.repository(_area, _sourceId, list, peek: peek),
           session: session,
           reads: reads,
         ),
@@ -166,6 +168,13 @@ void main() {
       find.descendant(of: list, matching: find.text('Checks')),
       findsNothing,
     );
+  });
+
+  testWidgets('a list opened for one of its rows opens that row in the peek', (
+    tester,
+  ) async {
+    await pump(tester, peek: PullRequestRow(_pr(218, 'Rate limit headers')));
+    expect(_peekHeader('#218'), findsOne);
   });
 
   testWidgets('↓ moves the peek to the next row and focus stays on the row', (

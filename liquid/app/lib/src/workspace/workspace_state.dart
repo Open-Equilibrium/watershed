@@ -200,7 +200,8 @@ class OpenPage {
       list = null,
       app = null,
       title = '',
-      review = false;
+      review = false,
+      peek = null;
 
   const OpenPage.table(String this.table, {this.row, this.rowReveal})
     : area = '',
@@ -211,7 +212,8 @@ class OpenPage {
       list = null,
       app = null,
       title = '',
-      review = false;
+      review = false,
+      peek = null;
 
   const OpenPage.source(this.area, String this.source, {this.inside = ''})
     : page = '',
@@ -222,21 +224,23 @@ class OpenPage {
       list = null,
       app = null,
       title = '',
-      review = false;
+      review = false,
+      peek = null;
 
   const OpenPage.repository(
     this.area,
     String this.source,
-    BridgeSourceList this.list,
-  ) : page = '',
-      fresh = false,
-      table = null,
-      row = null,
-      rowReveal = null,
-      inside = '',
-      app = null,
-      title = '',
-      review = false;
+    BridgeSourceList this.list, {
+    this.peek,
+  }) : page = '',
+       fresh = false,
+       table = null,
+       row = null,
+       rowReveal = null,
+       inside = '',
+       app = null,
+       title = '',
+       review = false;
 
   const OpenPage.app(this.page, this.app, this.title, {this.review = false})
     : area = '',
@@ -246,7 +250,8 @@ class OpenPage {
       rowReveal = null,
       source = null,
       inside = '',
-      list = null;
+      list = null,
+      peek = null;
 
   final String area;
   final String page;
@@ -266,6 +271,8 @@ class OpenPage {
   final String inside;
 
   final BridgeSourceList? list;
+
+  final RepositoryRow? peek;
 
   final String? app;
 

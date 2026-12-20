@@ -60,9 +60,8 @@ void main() {
   });
 
   testWidgets('a pull request of a repository Source is found by its number '
-      'under the Source’s name and opens that Source’s Pull requests list', (
-    tester,
-  ) async {
+      'under the Source’s name and opens it in that Source’s Pull requests '
+      'list', (tester) async {
     workspace.open.value = await workspace.start(show: false);
     await tester.binding.setSurfaceSize(const Size(1200, 800));
     await tester.pumpWidget(
@@ -93,5 +92,7 @@ void main() {
     final open = workspace.open.value;
     expect(open?.source, _sourceId);
     expect(open?.list, BridgeSourceList.pullRequests);
+    expect(open?.peek?.key, isNotNull);
+    expect(open?.peek?.title, 'Rate limit headers');
   });
 }
