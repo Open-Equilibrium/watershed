@@ -95,15 +95,24 @@ fn nothing(mutation: &Mutation) -> bool {
 }
 
 impl LiquidWorkspace {
-    pub fn capabilities(&self) -> Result<BridgeCapabilityTree, String> {
+    fn capabilities_missing(&self) -> Result<bool, String> {
         let missing = self
             .state()?
             .workspace
             .capabilities_area()
             .map_err(message)?
             .is_none();
-        if missing {
-            self.apply_core(Mutation::CreateCapabilities { id: None })?;
+        Ok(missing)
+    }
+
+    pub fn capabilities(&self) -> Result<BridgeCapabilityTree, String> {
+        if self.capabilities_missing()? {
+            let created = self.apply_core(Mutation::CreateCapabilities { id: None });
+            if let Err(error) = created
+                && self.capabilities_missing()?
+            {
+                return Err(error);
+            }
         }
         let tree = self
             .state()?
