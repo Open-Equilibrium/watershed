@@ -126,7 +126,6 @@ impl Store for Flaky {
         self.inner.history_of(documents, before, limit)
     }
 
-
     fn unreadable_after(&mut self, actions: &[ActionId]) -> Result<bool, Error> {
         self.inner.unreadable_after(actions)
     }
@@ -2623,9 +2622,15 @@ fn a_create_under_a_given_id_makes_that_id_once_and_otherwise_changes_nothing() 
         title: title.into(),
         id: Some(id.clone()),
     };
-    assert_eq!(created(&mut workspace, create("Porto")), Created::Page(id.clone()));
+    assert_eq!(
+        created(&mut workspace, create("Porto")),
+        Created::Page(id.clone())
+    );
     let before = workspace.pages(&area).unwrap();
-    assert!(matches!(apply(&mut workspace, create("Faro")), Err(Error::Refused(_))));
+    assert!(matches!(
+        apply(&mut workspace, create("Faro")),
+        Err(Error::Refused(_))
+    ));
     assert_eq!(workspace.pages(&area).unwrap(), before);
 
     let (_, view) = add_text(&mut workspace, &page, None, "one\ntwo\nthree");
@@ -2641,7 +2646,10 @@ fn a_create_under_a_given_id_makes_that_id_once_and_otherwise_changes_nothing() 
     };
     assert_eq!(made, id);
     let before = workspace.views(&page, 0, 10).unwrap();
-    assert!(matches!(apply(&mut workspace, split(4)), Err(Error::Refused(_))));
+    assert!(matches!(
+        apply(&mut workspace, split(4)),
+        Err(Error::Refused(_))
+    ));
     assert_eq!(workspace.views(&page, 0, 10).unwrap(), before);
 }
 
