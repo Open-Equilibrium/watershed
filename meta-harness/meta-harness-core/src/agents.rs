@@ -353,6 +353,7 @@ pub(crate) fn unpack(folder: &Path, files: &[CarriedFile]) -> Result<(), String>
 
 pub(crate) fn stage(staging: &Path, files: &[CarriedFile], limit: u64) -> Result<(), String> {
     let mut listed = std::collections::HashSet::new();
+    let mut folders = std::collections::BTreeSet::new();
     let mut left = limit;
     for file in files {
         let relative = Path::new(&file.path);
@@ -383,13 +384,26 @@ pub(crate) fn stage(staging: &Path, files: &[CarriedFile], limit: u64) -> Result
         if let Some(parent) = target.parent() {
             crate::service::create_private_dir(parent)?;
         }
-        std::fs::OpenOptions::new()
+        folders.extend(
+            target
+                .ancestors()
+                .skip(1)
+                .take_while(|dir| dir.starts_with(staging))
+                .map(Path::to_path_buf),
+        );
+        let mut out = std::fs::OpenOptions::new()
             .write(true)
             .create_new(true)
             .open(&target)
-            .and_then(|mut out| out.write_all(&bytes))
+            .map_err(|e| format!("Could not write {}: {e}", target.display()))?;
+        out.write_all(&bytes)
+            .and_then(|()| out.sync_all())
             .map_err(|e| format!("Could not write {}: {e}", target.display()))?;
         crate::platform::owner_only(&target, false)?;
+    }
+    for folder in &folders {
+        crate::platform::sync_dir(folder)
+            .map_err(|e| format!("Could not write {}: {e}", folder.display()))?;
     }
     Ok(())
 }
@@ -408,6 +422,8 @@ fn swap(staging: &Path, folder: &Path) -> Result<(), String> {
         }
         return Err(format!("Could not write {}: {error}", folder.display()));
     }
+    crate::platform::sync_folder(folder)
+        .map_err(|error| format!("Could not write {}: {error}", folder.display()))?;
     if moved {
         let _ = std::fs::remove_dir_all(&previous);
     }

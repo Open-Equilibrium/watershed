@@ -196,6 +196,29 @@ fn an_unpack_either_replaces_the_memory_whole_or_leaves_it_as_it_was() {
     );
 }
 
+#[cfg(unix)]
+#[test]
+fn a_replacement_that_cannot_be_made_durable_keeps_the_previous_copy() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = Dir::new();
+    let folder = home.join("arrived");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("notes.md"), "old").unwrap();
+    let file = agents::CarriedFile {
+        path: "notes.md".to_owned(),
+        bytes: base64::engine::general_purpose::URL_SAFE_NO_PAD.encode("new"),
+    };
+    std::fs::set_permissions(&*home, std::fs::Permissions::from_mode(0o300)).unwrap();
+    let outcome = agents::unpack(&folder, &[file]);
+    std::fs::set_permissions(&*home, std::fs::Permissions::from_mode(0o700)).unwrap();
+
+    assert!(outcome.is_err());
+    assert_eq!(
+        std::fs::read_to_string(home.join("arrived.replaced").join("notes.md")).unwrap(),
+        "old"
+    );
+}
+
 #[test]
 fn memory_left_aside_by_an_interrupted_unpack_is_put_back_before_the_next() {
     let home = Dir::new();
