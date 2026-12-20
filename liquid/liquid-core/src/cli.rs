@@ -12,8 +12,8 @@ use crate::workspace::Written;
 use crate::workspace_commit::Turn;
 use crate::{
     Actor, AgentProfileId, Applied, AreaId, BlockId, CapabilityRef, Cell, Changed, Created,
-    EntryQuery, Error, FieldId, FieldKind, Mutation, Origin, PageId, Permission, Place, Request,
-    Repository, Row, RowId, SourceKind, Workspace, github_view, source_link,
+    EntryQuery, Error, FieldId, FieldKind, Mutation, Origin, PageId, Permission, Place, Repository,
+    Request, Row, RowId, SourceKind, Workspace, github_view, source_link,
 };
 
 const PRIVATE_AREA: &str = "Private";
