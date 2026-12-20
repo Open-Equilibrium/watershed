@@ -741,6 +741,7 @@ class WorkspaceState {
       report('Liquid did not change where this Source reads through: $error');
       return;
     }
+    repositoryLists.drop(source);
     reread(source);
   }
 

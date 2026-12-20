@@ -222,6 +222,20 @@ void main() {
     expect(() => list.addListener(() {}), returnsNormally);
   });
 
+  test('changing Read through drops the Source’s cached lists so the next '
+      'read binds to the new host', () async {
+    final before = workspace.repositoryLists.of('source-1/pullRequests/open');
+    await workspace.setReadThrough('source-1', 'other-host');
+    expect(fake.readThroughs['source-1'], 'other-host');
+    expect(
+      identical(
+        workspace.repositoryLists.of('source-1/pullRequests/open'),
+        before,
+      ),
+      isFalse,
+    );
+  });
+
   testWidgets('Remove Source… names the rows and View tabs that go, removes '
       'only the link and drops the Source’s cached rows', (tester) async {
     (workspace.sources(_area) as ValueNotifier<List<BridgeSource>>).value = [
