@@ -93,6 +93,19 @@ async fn carrier(
     host
 }
 
+async fn linked_as(home: &Path) -> remote::Host {
+    let (address, token): (String, String) =
+        rusqlite::Connection::open(home.join("meta-harness.sqlite"))
+            .unwrap()
+            .query_row("SELECT address, token FROM host_link", [], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })
+            .unwrap();
+    remote::Host::connect_to(&address, &token, "linked")
+        .await
+        .unwrap()
+}
+
 fn carried(
     name: &str,
     permissions: Permissions,
@@ -153,10 +166,9 @@ async fn a_carry_is_refused_unless_the_thread_arrived_from_the_environment_that_
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_carry_refused_after_one_of_its_routines_was_saved_leaves_no_routine_and_no_agent() {
-    let (_dir, repo_a, repo_b, link, _name) = linked_repos().await;
+    let (dir, repo_a, repo_b, link, _name) = linked_repos().await;
     let id = moved_from_a(&link, &repo_a, &repo_b).await;
-    let a_label = link.a.1.environment_name().await.unwrap();
-    let carrier = carrier(&link.b.1, &link.url_b, Access::Auto, &a_label).await;
+    let carrier = linked_as(&dir.path().join("a")).await;
     let mut refused = routine_copy(None, "Refused", "auto");
     refused["schedule"] = json!({"type": "unknown"});
     assert!(
@@ -193,8 +205,7 @@ async fn a_carry_refused_after_one_of_its_routines_was_saved_leaves_no_routine_a
 async fn a_carry_refused_for_its_title_or_icon_leaves_no_agent_so_a_retry_can_succeed() {
     let (dir, repo_a, repo_b, link, _name) = linked_repos().await;
     let id = moved_from_a(&link, &repo_a, &repo_b).await;
-    let a_label = link.a.1.environment_name().await.unwrap();
-    let carrier = carrier(&link.b.1, &link.url_b, Access::Auto, &a_label).await;
+    let carrier = linked_as(&dir.path().join("a")).await;
     let mut iconned = carried(
         "news-bot",
         Permissions::Auto,
@@ -226,10 +237,9 @@ async fn a_carry_refused_for_its_title_or_icon_leaves_no_agent_so_a_retry_can_su
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_carried_agent_is_introduced_under_the_title_it_was_renamed_to() {
-    let (_dir, repo_a, repo_b, link, _name) = linked_repos().await;
+    let (dir, repo_a, repo_b, link, _name) = linked_repos().await;
     let id = moved_from_a(&link, &repo_a, &repo_b).await;
-    let a_label = link.a.1.environment_name().await.unwrap();
-    let carrier = carrier(&link.b.1, &link.url_b, Access::Auto, &a_label).await;
+    let carrier = linked_as(&dir.path().join("a")).await;
     let mut renamed = carried(
         "news-bot",
         Permissions::Auto,
@@ -264,10 +274,9 @@ async fn a_carried_agent_is_introduced_under_the_title_it_was_renamed_to() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_carried_heading_too_long_for_an_agent_name_keeps_the_instructions_byte_for_byte() {
-    let (_dir, repo_a, repo_b, link, _name) = linked_repos().await;
+    let (dir, repo_a, repo_b, link, _name) = linked_repos().await;
     let id = moved_from_a(&link, &repo_a, &repo_b).await;
-    let a_label = link.a.1.environment_name().await.unwrap();
-    let carrier = carrier(&link.b.1, &link.url_b, Access::Auto, &a_label).await;
+    let carrier = linked_as(&dir.path().join("a")).await;
     let instructions = format!("# {}\nKeep the news page current.", "A".repeat(41));
     carrier
         .adopt_agent(
@@ -763,8 +772,7 @@ async fn a_carry_that_could_not_reach_the_destination_is_retried_until_it_arrive
 async fn a_refused_carry_whose_agent_record_cannot_be_removed_still_removes_its_routines() {
     let (dir, repo_a, repo_b, link, _name) = linked_repos().await;
     let id = moved_from_a(&link, &repo_a, &repo_b).await;
-    let a_label = link.a.1.environment_name().await.unwrap();
-    let carrier = carrier(&link.b.1, &link.url_b, Access::Auto, &a_label).await;
+    let carrier = linked_as(&dir.path().join("a")).await;
     rusqlite::Connection::open(dir.path().join("b").join("meta-harness.sqlite"))
         .unwrap()
         .execute_batch(
