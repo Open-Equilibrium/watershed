@@ -22,7 +22,7 @@ CREATE TABLE IF NOT EXISTS log (
 INSERT OR IGNORE INTO revision (number, blocks) VALUES (0, '{}');
 ";
 
-const VERSION: i64 = 1;
+const VERSION: i64 = 2;
 
 const TABLES: [&str; 3] = ["revision", "proposal", "log"];
 
@@ -57,7 +57,10 @@ impl Store {
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .map_err(failed)?;
         if version < VERSION {
-            values::migrate(&tx)?;
+            if version < 1 {
+                values::migrate(&tx)?;
+            }
+            values::bind(&tx)?;
             tx.pragma_update(None, "user_version", VERSION)
                 .map_err(failed)?;
         }

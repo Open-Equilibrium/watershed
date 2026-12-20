@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 
 use rusqlite::params;
 
-use super::config::{Fixture, command_server, propose, url_server};
+use super::config::{Fixture, command_server, instruction, propose, url_server};
 use crate::config::{Blocks, Change, HostValues, McpServer, ValueKind};
 use crate::store::Store;
 
@@ -283,4 +283,40 @@ fn a_store_moves_stored_values_only_when_it_is_first_opened() {
 
     drop(fixture.reopen());
     assert!(dump(&fixture.raw()).contains("late-value"));
+}
+
+#[test]
+fn a_value_stored_before_targets_were_kept_is_bound_to_its_servers_current_target() {
+    let fixture = Fixture::new();
+    approve(
+        &fixture.store,
+        vec![url_server("https://wiki", &["Authorization"])],
+    );
+    fixture
+        .raw()
+        .execute_batch(
+            "DROP TABLE mcp_value;
+             CREATE TABLE mcp_value (
+                 server TEXT NOT NULL, kind TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL,
+                 PRIMARY KEY (server, kind, key));
+             INSERT INTO mcp_value VALUES ('m', 'header', 'Authorization', 'kept-value');
+             PRAGMA user_version = 1;",
+        )
+        .unwrap();
+
+    let store = fixture.reopen();
+    approve(&store, vec![instruction("rules", "x")]);
+    let value = |store: &Store| {
+        store
+            .values()
+            .unwrap()
+            .get("m", ValueKind::Header, "Authorization")
+            .map(str::to_owned)
+    };
+    assert_eq!(value(&store).as_deref(), Some("kept-value"));
+    approve(
+        &store,
+        vec![url_server("https://elsewhere", &["Authorization"])],
+    );
+    assert_eq!(value(&store), None);
 }
