@@ -153,14 +153,30 @@ fn a_provider_that_needs_usage_access_says_what_t3_says() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn the_limits_are_refreshed_as_t3_refreshes_them_before_they_are_read() {
-    let fake = Fake::start(|tag, _, id| match tag {
-        "server.getConfig" => vec![ok(id, json!({"providers": []}))],
+    let refreshes = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let seen = refreshes.clone();
+    let fake = Fake::start(move |tag, _, id| match tag {
+        "server.refreshProviders" => {
+            seen.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            vec![ok(id, json!({}))]
+        }
+        "server.getConfig" => {
+            let used = seen.load(std::sync::atomic::Ordering::SeqCst);
+            vec![ok(id, json!({"providers": [
+                {"instanceId": "claudeAgent", "displayName": "Claude", "usageLimits": {"windows": [
+                    {"label": "5-hour", "usedPercent": used, "windowDurationMins": 300,
+                        "resetsAt": "2026-12-08T17:00:00.000Z"},
+                ]}},
+            ]}))]
+        }
         _ => vec![ok(id, json!({}))],
     })
     .await;
     let client = fake.client().await;
-    read_limits(&client, false, NOW).await.unwrap();
-    read_limits(&client, true, NOW).await.unwrap();
+    let first = read_limits(&client, false, NOW).await.unwrap();
+    let second = read_limits(&client, true, NOW).await.unwrap();
+    assert_eq!(first[0].limits.windows[0].remaining_percent, 99);
+    assert_eq!(second[0].limits.windows[0].remaining_percent, 98);
     assert_eq!(
         fake.payloads("server.refreshProviders"),
         vec![
