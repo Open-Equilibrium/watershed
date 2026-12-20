@@ -6,7 +6,7 @@ use liquid_storage::Sqlite;
 
 pub(crate) enum Replica {
     Disk(Sqlite),
-    Version(MemoryStore),
+    Version(Box<MemoryStore>),
     Closed,
 }
 

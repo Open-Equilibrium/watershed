@@ -423,7 +423,7 @@ impl LiquidWorkspace {
 
     #[flutter_rust_bridge::frb(ignore)]
     pub(crate) fn version(documents: Vec<(Document, Vec<u8>)>) -> Result<LiquidWorkspace, String> {
-        let store = Replica::Version(liquid_core::MemoryStore::holding(documents));
+        let store = Replica::Version(Box::new(liquid_core::MemoryStore::holding(documents)));
         let mut workspace = Workspace::open(store).map_err(message)?;
         workspace.set_app_runtime_source(installed_app_runtime);
         Ok(Self {
@@ -559,7 +559,12 @@ impl LiquidWorkspace {
                 answer.automation = Some(automation.to_string());
             }
             Some(Created::Role(role)) => answer.role = Some(role.to_string()),
-            Some(Created::Source(_) | Created::Proposal(_)) => {}
+            Some(
+                Created::Source(_)
+                | Created::Sources(_)
+                | Created::SourceTab(_)
+                | Created::Proposal(_),
+            ) => {}
             Some(Created::Elements(elements)) => {
                 answer.elements = elements.iter().map(ToString::to_string).collect();
             }
