@@ -140,7 +140,7 @@ async fn an_item_the_consumer_cannot_read_is_an_error_not_an_end() {
     assert!(
         within("the unreadable item", announcements.recv())
             .await
-            .is_err()
+            .is_err_and(|error| error.starts_with("Meta-Harness answered unexpectedly"))
     );
 }
 
