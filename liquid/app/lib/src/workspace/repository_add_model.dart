@@ -93,11 +93,13 @@ class RepositoryAddModel extends ChangeNotifier {
     required this.sessions,
     required this.workspace,
     required this.area,
+    this.checkGitHub = false,
   });
 
   final SessionState sessions;
   final WorkspaceState workspace;
   final String area;
+  final bool checkGitHub;
 
   List<RepositoryHost> hosts = const [];
   bool loaded = false;
@@ -265,6 +267,12 @@ class RepositoryAddModel extends ChangeNotifier {
     if (_gone) return;
     hosts = [for (final host in read) ?host];
     environment = _initialHost();
+    if (checkGitHub) {
+      checked.addAll([
+        for (final project in projects)
+          if (!isAdded(project.key)) project.key,
+      ]);
+    }
     loaded = true;
     _changed();
   }
