@@ -648,7 +648,7 @@ impl Session {
                         "This thread did not arrive through this host's own T3 session.".to_owned(),
                     );
                 }
-                agents::adopt(shared, &root, &handle, carry, self.caller.access()).await?;
+                carry::adopt(shared, &root, &handle, carry, self.caller.access()).await?;
                 to(())
             }
             HostsCall::Revoke(name) => {
