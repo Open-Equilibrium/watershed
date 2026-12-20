@@ -49,125 +49,70 @@ async fn a_stream_error_ends_its_answer_even_while_the_producer_stays_open() {
     assert!(texts[1].contains("broke"));
 }
 
-async fn streaming_peer(replies: fn(u64) -> Vec<Reply>) -> String {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("ws://{}", listener.local_addr().unwrap());
-    tokio::spawn(async move {
-        let (socket, _) = listener.accept().await.unwrap();
-        let mut socket = tokio_tungstenite::accept_async(socket).await.unwrap();
-        let Some(Ok(Message::Text(text))) = socket.next().await else {
-            return;
-        };
-        let Ok(api::Request::Stream { id, .. }) = serde_json::from_str(&text) else {
-            return;
-        };
-        for reply in replies(id) {
-            let text = serde_json::to_string(&reply).unwrap();
-            socket.send(Message::Text(text.into())).await.unwrap();
-        }
-    });
-    url
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_remote_stream_cut_short_by_a_dropped_link_is_an_error_not_an_end() {
-    let url = streaming_peer(|id| {
-        vec![
-            Reply::Ok {
-                id,
-                ok: json!(null),
-            },
-            Reply::Item {
-                id,
-                item: json!(null),
-            },
-        ]
-    })
-    .await;
-    let host = Host::connect_to(&url, "token", "test").await.unwrap();
-    let mut announcements = host.agent_announcements().await.unwrap();
-    assert_eq!(
-        within("the first announcement", announcements.recv()).await,
-        Ok(Some(()))
-    );
-    assert!(
-        within("the end of the stream", announcements.recv())
-            .await
-            .is_err()
-    );
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn an_error_the_remote_stream_reports_reaches_its_consumer() {
-    let url = streaming_peer(|id| {
-        vec![
-            Reply::Ok {
-                id,
-                ok: json!(null),
-            },
-            Reply::Error {
-                id,
-                error: "T3 stopped the stream".to_owned(),
-            },
-        ]
-    })
-    .await;
-    let host = Host::connect_to(&url, "token", "test").await.unwrap();
-    let mut announcements = host.agent_announcements().await.unwrap();
-    assert_eq!(
-        within("the reported error", announcements.recv()).await,
-        Err("T3 stopped the stream".to_owned())
-    );
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn an_item_the_consumer_cannot_read_is_an_error_not_an_end() {
-    let url = streaming_peer(|id| {
-        vec![
-            Reply::Ok {
-                id,
-                ok: json!(null),
-            },
-            Reply::Item {
-                id,
-                item: json!("not nothing"),
-            },
-        ]
-    })
-    .await;
-    let host = Host::connect_to(&url, "token", "test").await.unwrap();
-    let mut announcements = host.agent_announcements().await.unwrap();
-    assert!(
-        within("the unreadable item", announcements.recv())
-            .await
-            .is_err_and(|error| error.starts_with("Meta-Harness answered unexpectedly"))
-    );
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_consumer_that_falls_behind_gets_an_error_not_a_truncated_end() {
-    let url = streaming_peer(|id| {
-        std::iter::once(Reply::Ok {
-            id,
-            ok: json!(null),
+#[tokio::test]
+async fn a_stream_distinguishes_failures_from_clean_completion() {
+    for (count, last, reason) in [
+        (1, Some(json!({"end":null})), ""),
+        (1, None, "Meta-Harness closed"),
+        (0, Some(json!({"error":"T3 stopped"})), "T3 stopped"),
+        (
+            0,
+            Some(json!({"item":"malformed"})),
+            "Meta-Harness answered unexpectedly",
+        ),
+        (4200, None, "The stream fell behind"),
+    ] {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("ws://{}", listener.local_addr().unwrap());
+        let peer = tokio::spawn(async move {
+            let (socket, _) = listener.accept().await.unwrap();
+            let mut socket = tokio_tungstenite::accept_async(socket).await.unwrap();
+            let request = socket.next().await.unwrap().unwrap();
+            let api::Request::Stream { id, .. } =
+                serde_json::from_slice(&request.into_data()).unwrap()
+            else {
+                panic!("expected a stream")
+            };
+            let send = std::iter::once(json!({"ok":null}))
+                .chain((0..count).map(|_| json!({"item":null})))
+                .chain(last);
+            for mut reply in send {
+                reply["id"] = json!(id);
+                socket
+                    .send(Message::Text(reply.to_string().into()))
+                    .await
+                    .unwrap();
+            }
+        });
+        let host = Host::connect_to(&url, "token", "test").await.unwrap();
+        let mut stream = host.agent_announcements().await.unwrap();
+        within("stream peer", peer).await.unwrap();
+        super::within("stream failure", async {
+            while host.waiting().await != 0 {
+                tokio::task::yield_now().await;
+            }
+            let mut received = 0;
+            loop {
+                match stream.recv().await {
+                    Ok(Some(())) => received += 1,
+                    Ok(None) => {
+                        assert_eq!(reason, "");
+                        break;
+                    }
+                    Err(error) => {
+                        assert!(!reason.is_empty() && error.starts_with(reason), "{error}");
+                        break;
+                    }
+                }
+            }
+            if count > 1 {
+                assert!((1..count).contains(&received));
+            } else {
+                assert_eq!(received, count);
+            }
         })
-        .chain((0..4200).map(|_| Reply::Item {
-            id,
-            item: json!(null),
-        }))
-        .collect()
-    })
-    .await;
-    let host = Host::connect_to(&url, "token", "test").await.unwrap();
-    let mut announcements = host.agent_announcements().await.unwrap();
-    tokio::time::sleep(Duration::from_millis(500)).await;
-    let end = loop {
-        match within("the stream", announcements.recv()).await {
-            Ok(Some(())) => {}
-            end => break end,
-        }
-    };
-    assert!(end.is_err(), "a cancelled stream is not a complete one");
+        .await;
+    }
 }
 
 async fn refusing_peer(reply: &'static [u8]) -> String {
