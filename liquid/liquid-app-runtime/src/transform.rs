@@ -155,14 +155,9 @@ pub fn link(
 }
 
 fn is_app_file(name: &str) -> bool {
-    !name.starts_with('/')
-        && !name.contains('\\')
-        && name
-            .split('/')
-            .all(|segment| !matches!(segment, "" | "." | ".."))
-        && [".ts", ".tsx", ".js"]
-            .iter()
-            .any(|extension| name.ends_with(extension))
+    let relative = !name.split('/').any(|part| matches!(part, "" | "." | ".."));
+    let typed = [".ts", ".tsx", ".js"].iter().any(|ext| name.ends_with(ext));
+    relative && typed && !name.contains('\\')
 }
 
 pub fn resolve(has: impl Fn(&str) -> bool, importer: &str, specifier: &str) -> Option<String> {
@@ -199,10 +194,8 @@ fn located(path: &str, source: &str, diagnostic: &oxc_diagnostics::OxcDiagnostic
 fn error_at(path: &str, source: &str, offset: usize, message: &str) -> AppError {
     let prefix = source.get(..offset).unwrap_or(source);
     let line = prefix.matches('\n').count() + 1;
-    let column = prefix[prefix.rfind('\n').map_or(0, |index| index + 1)..]
-        .chars()
-        .count()
-        + 1;
+    let last = prefix.rsplit('\n').next().unwrap_or(prefix);
+    let column = last.chars().count() + 1;
     build_error(format!("{path}:{line}:{column}: {message}"))
 }
 
