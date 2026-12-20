@@ -4,37 +4,61 @@ use meta_harness_core::{
     ReviewComment,
 };
 use serde_json::Value;
+const PIXEL: &[u8] = b"\x89PNG\r\n\x1a\nattachment";
+
+fn stored_under(home: &Path, file: &str) -> bool {
+    let mut pending = vec![home.to_path_buf()];
+    while let Some(folder) = pending.pop() {
+        let Ok(entries) = std::fs::read_dir(folder) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                pending.push(path);
+            } else if path.file_name().is_some_and(|name| name == file) {
+                return true;
+            }
+        }
+    }
+    false
+}
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_preview_annotation_rides_the_message_with_a_review_comment_as_t3_stores_both() {
     let (_dir, repo, home) = fixture();
     let (service, host) = start_service(&home).await;
     let project = host.project(&repo).await.unwrap();
-    let thread = project
-        .start(start("Read the page", worktree(), Permissions::FullAccess))
+    let attachment = host
+        .upload_attachment(AttachmentKind::Image, "pixel.png", "image/png", PIXEL)
         .await
         .unwrap();
+    assert_eq!(attachment.kind, AttachmentKind::Image);
+    assert_eq!(attachment.size_bytes, PIXEL.len() as u64);
+    assert!(
+        stored_under(&home, &format!("{}.png", attachment.id)),
+        "T3 keeps the upload in its attachment store"
+    );
+
+    let mut start = start("Read the picture", worktree(), Permissions::FullAccess);
+    start.outgoing.attachments = vec![attachment];
+    let thread = project.start(start).await.unwrap();
     wait(&thread, completed(1)).await;
     let shot = host
-        .upload_attachment(
-            AttachmentKind::Image,
-            "pixel.png",
-            "image/png",
-            b"\x89PNG\r\n\x1a\nattachment",
-        )
+        .upload_attachment(AttachmentKind::Image, "pixel.png", "image/png", PIXEL)
         .await
         .unwrap();
 
     let comment = ReviewComment {
-        section_id: "turn:1".to_owned(),
-        section_title: "Turn 1".to_owned(),
-        file_path: "src/app.rs".to_owned(),
+        section_id: "turn:1".into(),
+        section_title: "Turn 1".into(),
+        file_path: "src/app.rs".into(),
         start_index: 2,
         end_index: 3,
-        range_label: "+3 to +4".to_owned(),
-        text: "Rename this.".to_owned(),
-        diff: "+let a = 1;\n+let b = 2;".to_owned(),
-        fence_language: Some("diff".to_owned()),
+        range_label: "+3 to +4".into(),
+        text: "Rename this.".into(),
+        diff: "+let a = 1;\n+let b = 2;".into(),
+        fence_language: Some("diff".into()),
     };
     let annotation = PreviewAnnotation {
         page_url: "http://localhost:3000/pricing".to_owned(),
@@ -56,13 +80,22 @@ async fn a_preview_annotation_rides_the_message_with_a_review_comment_as_t3_stor
         region_count: 1,
         stroke_count: 2,
         screenshot: Some("pixel.png".to_owned()),
-        style_changes: vec![PreviewStyleChange {
-            target_id: "element-1".to_owned(),
-            selector: Some("main > button".to_owned()),
-            property: "font-size".to_owned(),
-            previous_value: "16px".to_owned(),
-            value: "20px".to_owned(),
-        }],
+        style_changes: vec![
+            PreviewStyleChange {
+                target_id: "element-1".to_owned(),
+                selector: Some("main > button".to_owned()),
+                property: "font-size".to_owned(),
+                previous_value: "16px".to_owned(),
+                value: "20px".to_owned(),
+            },
+            PreviewStyleChange {
+                target_id: "element-1".into(),
+                selector: None,
+                property: "gap".into(),
+                previous_value: String::new(),
+                value: "8px".into(),
+            },
+        ],
     };
     let bare = PreviewAnnotation {
         page_url: "http://localhost:3000/pricing".to_owned(),
@@ -79,7 +112,7 @@ async fn a_preview_annotation_rides_the_message_with_a_review_comment_as_t3_stor
             "Please fix it",
             false,
             Outgoing {
-                review_comments: vec![comment],
+                review_comments: vec![comment.clone()],
                 preview_annotations: vec![annotation, bare],
                 attachments: vec![shot.clone()],
             },
@@ -137,8 +170,17 @@ async fn a_preview_annotation_rides_the_message_with_a_review_comment_as_t3_stor
         (&stored["regionCount"], &stored["strokeCount"]),
         (&json!(1), &json!(2))
     );
-    assert_eq!(stored["styleChanges"], json!(["font-size: 16px → 20px"]));
-    assert_eq!(stored["styleChangeDetails"][0]["selector"], "main > button");
+    assert_eq!(
+        stored["styleChanges"],
+        json!(["font-size: 16px → 20px", "gap: (unset) → 8px"])
+    );
+    assert_eq!(
+        stored["styleChangeDetails"][0],
+        json!({
+            "targetId":"element-1","selector":"main > button","property":"font-size","previousValue":"16px","value":"20px"
+        })
+    );
+    assert_eq!(stored["styleChangeDetails"][1]["selector"], Value::Null);
     assert_eq!(stored["elementIds"], json!(["element-1"]));
     assert_eq!(stored["elements"][0]["tagName"], "button");
     assert_eq!(stored["elements"][0]["selector"], "main > button");
@@ -150,20 +192,61 @@ async fn a_preview_annotation_rides_the_message_with_a_review_comment_as_t3_stor
         "[Make this larger](t3-context://v1/preview-annotation/{})",
         stored["contextId"].as_str().unwrap()
     );
-    let review_reference = format!(
-        "(t3-context://v1/review-comment/{})",
-        records
-            .iter()
-            .find(|r| r["kind"] == "review-comment")
-            .expect("T3 keeps the review comment")["contextId"]
+    assert!(
+        message["text"]
             .as_str()
             .unwrap()
+            .contains(&annotation_reference)
     );
-    let text = message["text"].as_str().unwrap();
+    let stored = records
+        .iter()
+        .find(|r| r["kind"] == "review-comment")
+        .unwrap();
+    assert_eq!(stored["label"], "app.rs +3 to +4");
+    assert_eq!(stored["filePath"], "src/app.rs");
+    assert_eq!(stored["startIndex"], 2);
+    assert_eq!(stored["endIndex"], 3);
+    assert_eq!(stored["diff"], comment.diff);
+    assert_eq!(stored["text"], comment.text);
+    assert_eq!(stored["fenceLanguage"], "diff");
+    let reference = format!(
+        "(t3-context://v1/review-comment/{})",
+        stored["contextId"].as_str().unwrap()
+    );
     assert!(
-        text.contains(&annotation_reference),
-        "the message text carries the preview annotation reference T3 resolves"
+        message["text"].as_str().unwrap().contains(&reference),
+        "the message text carries the reference T3 resolves"
     );
-    assert!(text.contains(&review_reference));
+
+    let long = ReviewComment {
+        text: "Rename this. ".repeat(2_000),
+        diff: "+let a = 1;\n".repeat(4_000),
+        ..comment
+    };
+    thread
+        .send_with(
+            "Please fix that too",
+            false,
+            Outgoing {
+                review_comments: vec![long],
+                ..Outgoing::default()
+            },
+        )
+        .await
+        .unwrap();
+    wait(&thread, completed(3)).await;
+    let record = thread.record().await.unwrap();
+    let message = record["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| {
+            m["text"]
+                .as_str()
+                .is_some_and(|t| t.contains("Please fix that too"))
+        })
+        .unwrap();
+    assert_eq!(message["context"]["records"][0]["kind"], "review-comment");
+    assert_eq!(message["context"]["records"].as_array().unwrap().len(), 1);
     service.stop().await;
 }

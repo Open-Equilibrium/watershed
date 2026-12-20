@@ -1,4 +1,5 @@
 use super::*;
+use meta_harness_core::BrowserViewItem;
 use tokio::io::AsyncWriteExt;
 
 fn serve_hello(listener: tokio::net::TcpListener) {
@@ -59,6 +60,7 @@ async fn a_preview_relays_the_named_loopback_port_of_the_threads_host_and_refuse
     let (_dir, repo, home) = fixture();
     let (service, thread) = device_thread(&home, &repo, "Preview a dev server").await;
 
+    missing_tab_closes(&thread).await;
     let named = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let named_port = named.local_addr().unwrap().port();
     serve_hello(named);
@@ -78,6 +80,12 @@ async fn a_preview_relays_the_named_loopback_port_of_the_threads_host_and_refuse
         .expect("a port the preview does not name is refused");
     assert!(refused.contains("names port"), "{refused}");
 
+    let answer = get_at(("::1", relay_port)).await;
+    assert!(answer.ends_with("hello host"), "{answer}");
+    let taken = tokio::net::TcpListener::bind(("::1", relay_port))
+        .await
+        .expect_err("the relay holds ::1 while it runs");
+    assert_eq!(taken.kind(), std::io::ErrorKind::AddrInUse);
     drop(preview);
     settle(&relay_port, "the relay closed", |port| async move {
         tokio::net::TcpStream::connect(("127.0.0.1", *port))
@@ -86,14 +94,45 @@ async fn a_preview_relays_the_named_loopback_port_of_the_threads_host_and_refuse
             .then_some(())
     })
     .await;
+    for held in ["0.0.0.0:0", "[::]:0", "[::1]:0"] {
+        let taken = tokio::net::TcpListener::bind(held).await.unwrap();
+        let listen = taken.local_addr().unwrap().port();
+        let refused = thread
+            .preview(listen, listen)
+            .await
+            .err()
+            .expect("a listener holds the port");
+        assert!(refused.contains("not free"), "{refused}");
+        drop(taken);
+    }
+    preview_limits(&thread).await;
     service.stop().await;
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn a_preview_bounds_its_connections_and_writes_and_closes_its_tunnels() {
-    let (_dir, repo, home) = fixture();
-    let (service, thread) = device_thread(&home, &repo, "Bound a preview").await;
+async fn missing_tab_closes(thread: &remote::Thread) {
+    let tabs = thread.browser_tabs().await.unwrap();
+    assert_eq!(tabs.current(), Vec::new());
 
+    let mut view = thread
+        .browser_view("viewer-1", "missing-tab", 800, 600)
+        .await
+        .unwrap();
+    let ended = tokio::time::timeout(Duration::from_secs(30), view.recv())
+        .await
+        .expect("T3 answers a view of a tab it lacks")
+        .unwrap();
+    assert!(
+        matches!(ended, Some(BrowserViewItem::Closed { code: 4404, .. })),
+        "{ended:?}"
+    );
+    let closed = thread
+        .browser_input("viewer-1", json!({"type": "takeControl"}))
+        .await
+        .expect_err("input to an ended view is refused");
+    assert!(closed.contains("closed"), "{closed}");
+}
+
+async fn preview_limits(thread: &remote::Thread) {
     let free = free_port();
     thread.preview_open(free).await.unwrap();
     let nothing = thread
@@ -140,7 +179,7 @@ async fn a_preview_bounds_its_connections_and_writes_and_closes_its_tunnels() {
     assert!(large.contains("larger than the limit"), "{large}");
 
     drop(open.pop());
-    settle(&thread, "a freed place opens again", |thread| async move {
+    settle(thread, "a freed place opens again", |thread| async move {
         thread
             .preview_stream("bulk-32", idle_port)
             .await
@@ -153,7 +192,6 @@ async fn a_preview_bounds_its_connections_and_writes_and_closes_its_tunnels() {
     let closed = thread.preview_write("bulk-0", b"late").await.unwrap_err();
     assert_eq!(closed, "This preview connection is closed.");
     held.abort();
-    service.stop().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -179,38 +217,6 @@ async fn a_preview_is_refused_while_the_tunnel_is_turned_off_on_the_host() {
         refused,
         "The preview tunnel is turned off on this T3 Code server."
     );
-    service.stop().await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_preview_holds_its_loopback_ports_while_it_runs_relays_ipv6_and_is_refused_a_held_port() {
-    let (_dir, repo, home) = fixture();
-    let (service, thread) = device_thread(&home, &repo, "Preview over IPv6").await;
-
-    let named = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let named_port = named.local_addr().unwrap().port();
-    serve_hello(named);
-
-    let preview = thread.preview(named_port, 0).await.unwrap();
-    let relay_port = preview.local_port();
-    let answer = get_at(("::1", relay_port)).await;
-    assert!(answer.ends_with("hello host"), "{answer}");
-    let taken = tokio::net::TcpListener::bind(("::1", relay_port))
-        .await
-        .expect_err("the relay holds ::1 while it runs");
-    assert_eq!(taken.kind(), std::io::ErrorKind::AddrInUse);
-    drop(preview);
-    for held in ["0.0.0.0:0", "[::]:0", "[::1]:0"] {
-        let taken = tokio::net::TcpListener::bind(held).await.unwrap();
-        let listen = taken.local_addr().unwrap().port();
-        let refused = thread
-            .preview(listen, listen)
-            .await
-            .err()
-            .expect("a listener holds the port");
-        assert!(refused.contains("not free"), "{refused}");
-        drop(taken);
-    }
     service.stop().await;
 }
 
@@ -261,14 +267,20 @@ async fn a_preview_nobody_reads_pauses_its_server_instead_of_truncating() {
         "the server kept writing into an unread tunnel: {last} bytes"
     );
 
-    let mut answer = Vec::new();
-    socket.read_to_end(&mut answer).await.unwrap();
-    let body = answer
-        .windows(4)
-        .position(|window| window == b"\r\n\r\n")
-        .map(|end| answer.len() - (end + 4))
-        .unwrap_or_default();
-    assert_eq!(body, TOTAL, "the response arrived truncated");
+    use tokio::io::{AsyncBufReadExt, BufReader};
+    let mut response = BufReader::new(socket);
+    let mut line = String::new();
+    loop {
+        line.clear();
+        assert_ne!(response.read_line(&mut line).await.unwrap(), 0);
+        if line == "\r\n" {
+            break;
+        }
+    }
+    let body = tokio::io::copy(&mut response, &mut tokio::io::sink())
+        .await
+        .unwrap();
+    assert_eq!(body, TOTAL as u64, "the response arrived truncated");
     drop(preview);
     service.stop().await;
 }

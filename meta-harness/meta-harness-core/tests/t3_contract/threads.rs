@@ -12,42 +12,37 @@ async fn a_thread_runs_turns_and_reverts_files_in_its_worktree() {
         .unwrap();
     wait(&thread, completed(1)).await;
     assert!(!thread.statistics().await.unwrap().turns.is_empty());
-    thread.send("append second", false).await.unwrap();
-    wait(&thread, completed(2)).await;
-
-    let folder = thread
-        .worktree()
-        .await
-        .unwrap()
-        .expect("the thread has its own folder");
+    let folder = thread.worktree().await.unwrap().unwrap();
     let file = folder.join("contract.txt");
-    assert_eq!(std::fs::read_to_string(&file).unwrap(), "first\nsecond\n");
-    let turns = thread.turns().await.unwrap();
-    assert_eq!(turns.len(), 2);
-    assert_eq!(
-        (turns[1].number, turns[1].added, turns[1].removed),
-        (2, 1, 0)
-    );
-    assert!(thread.diff(2, 2, false).await.unwrap().contains("+second"));
-    let changed = thread.git().status().await.unwrap().changes;
-    let paths: Vec<&str> = changed.iter().map(|c| c.path.as_str()).collect();
-    assert_eq!(paths, ["contract.txt"]);
-
-    assert_eq!(thread.revert(2, true).await.unwrap(), "append second");
-    wait(&thread, |s| s.turns.len() == 1).await;
-    assert_eq!(std::fs::read_to_string(&file).unwrap(), "first\n");
-
-    thread.send("append third", false).await.unwrap();
-    wait(&thread, completed(2)).await;
-    let turns = thread.turns().await.unwrap();
-    let numbers: Vec<u64> = turns.iter().map(|t| t.number).collect();
-    assert_eq!(numbers, [1, 3]);
-    assert_eq!(std::fs::read_to_string(&file).unwrap(), "first\nthird\n");
-    assert!(thread.diff(3, 3, false).await.unwrap().contains("+third"));
-    assert_eq!(thread.revert(3, true).await.unwrap(), "append third");
-    wait(&thread, |s| s.turns.len() == 1).await;
-    assert_eq!(std::fs::read_to_string(&file).unwrap(), "first\n");
-
+    for (number, word) in [(2, "second"), (3, "third")] {
+        let prompt = format!("append {word}");
+        thread.send(&prompt, false).await.unwrap();
+        wait(&thread, completed(2)).await;
+        assert_eq!(
+            std::fs::read_to_string(&file).unwrap(),
+            format!("first\n{word}\n")
+        );
+        let turns = thread.turns().await.unwrap();
+        assert_eq!(turns.len(), 2);
+        assert_eq!(turns[0].number, 1);
+        assert_eq!(
+            (turns[1].number, turns[1].added, turns[1].removed),
+            (number, 1, 0)
+        );
+        assert!(
+            thread
+                .diff(number, number, false)
+                .await
+                .unwrap()
+                .contains(&format!("+{word}"))
+        );
+        let changed = thread.git().status().await.unwrap().changes;
+        assert_eq!(changed.len(), 1);
+        assert_eq!(changed[0].path, "contract.txt");
+        assert_eq!(thread.revert(number, true).await.unwrap(), prompt);
+        wait(&thread, |s| s.turns.len() == 1).await;
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "first\n");
+    }
     assert_eq!(thread.revert(1, true).await.unwrap(), "append first");
     wait(&thread, |s| s.turns.is_empty()).await;
     assert!(!file.exists());
@@ -126,11 +121,7 @@ async fn a_thread_is_pinned_settled_snoozed_and_marked_unread_as_t3_code_does() 
     let (_dir, repo, home) = fixture();
     let (service, host) = start_service(&home).await;
     let project = host.project(&repo).await.unwrap();
-    let thread = project
-        .start(start("append one", worktree(), Permissions::FullAccess))
-        .await
-        .unwrap();
-    wait(&thread, completed(1)).await;
+    let thread = issue_thread(&project).await;
     let id = thread.id().to_owned();
 
     project.change(&id, &ThreadChange::Pin).await.unwrap();
@@ -244,7 +235,7 @@ async fn a_thread_is_pinned_settled_snoozed_and_marked_unread_as_t3_code_does() 
     let completed_at = unread.placement.inbox_ms.expect("the run completed");
     assert!(unread.visited_ms.expect("the read mark is set") < completed_at);
 
-    let found = project.search("append one").await.unwrap();
+    let found = project.search("It crashes").await.unwrap();
     assert!(found.iter().any(|m| m.thread_id == id), "{found:?}");
 
     project.move_thread(&id, None).await.unwrap();
@@ -294,11 +285,7 @@ async fn a_thread_moved_to_another_project_works_in_the_folder_of_that_project()
     service.stop().await;
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn a_thread_starts_under_the_id_branch_and_title_it_is_given_and_a_taken_id_is_refused() {
-    let (_dir, repo, home) = fixture();
-    let (service, host) = start_service(&home).await;
-    let project = host.project(&repo).await.unwrap();
+async fn issue_thread(project: &remote::Project) -> remote::Thread {
     let id = "thread-0123456789abcdef01234567";
     let mut given = start(
         "Issue #97: Crash on start\nhttps://example.invalid/97\n\nIt crashes.",
@@ -306,14 +293,28 @@ async fn a_thread_starts_under_the_id_branch_and_title_it_is_given_and_a_taken_i
             base: "main".to_owned(),
             branch: Some("97-crash-on-start".to_owned()),
         },
-        Permissions::FullAccess,
+        Permissions::Supervised,
     );
     given.thread = Some(id.to_owned());
     given.title = Some("Crash on start".to_owned());
     let thread = project.start(given.clone()).await.unwrap();
     assert_eq!(thread.id(), id);
+    assert_eq!(
+        thread.permissions().await.unwrap(),
+        Some(Permissions::Supervised)
+    );
+
+    thread
+        .set_permissions(Permissions::FullAccess)
+        .await
+        .unwrap();
+
+    settle(&thread, "full access", |thread| async move {
+        (thread.permissions().await.unwrap() == Some(Permissions::FullAccess)).then_some(())
+    })
+    .await;
     wait(&thread, completed(1)).await;
-    let summary = listed(&project, id).await;
+    let summary = listed(project, id).await;
     assert_eq!(
         (summary.title.as_str(), summary.branch.as_deref()),
         ("Crash on start", Some("97-crash-on-start"))
@@ -330,7 +331,7 @@ async fn a_thread_starts_under_the_id_branch_and_title_it_is_given_and_a_taken_i
         .map(|t| t.id)
         .collect();
     assert_eq!(listed, [id]);
-    service.stop().await;
+    thread
 }
 
 async fn listed(project: &remote::Project, id: &str) -> ThreadSummary {
@@ -341,29 +342,4 @@ async fn listed(project: &remote::Project, id: &str) -> ThreadSummary {
         .into_iter()
         .find(|t| t.id == id)
         .unwrap()
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_permission_change_is_recorded_on_the_thread_for_its_next_turn() {
-    let (_dir, repo, home) = fixture();
-    let (_service, host) = start_service(&home).await;
-    let project = host.project(&repo).await.unwrap();
-    let thread = project
-        .start(start("plan", worktree(), Permissions::Supervised))
-        .await
-        .unwrap();
-    assert_eq!(
-        thread.permissions().await.unwrap(),
-        Some(Permissions::Supervised)
-    );
-
-    thread
-        .set_permissions(Permissions::FullAccess)
-        .await
-        .unwrap();
-
-    settle(&thread, "full access", |thread| async move {
-        (thread.permissions().await.unwrap() == Some(Permissions::FullAccess)).then_some(())
-    })
-    .await;
 }

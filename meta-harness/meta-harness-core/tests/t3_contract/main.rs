@@ -17,24 +17,19 @@ use tokio::io::AsyncReadExt;
 
 mod agents;
 mod annotations;
-mod attachments;
-mod browser;
 mod files;
 mod git;
 mod handoff;
 mod issues;
 mod links;
 mod preview;
-mod projects;
 mod providers;
 mod remote_access;
-mod reviews;
 mod secrets;
 mod service;
+mod settings;
 mod support;
 mod terminal;
 mod threads;
-mod usage;
-mod workflows;
 
 use support::*;

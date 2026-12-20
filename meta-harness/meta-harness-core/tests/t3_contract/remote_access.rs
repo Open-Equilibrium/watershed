@@ -4,28 +4,9 @@ async fn connects(url: &str, token: &str, name: &str) -> bool {
     remote::Host::connect_to(url, token, name).await.is_ok()
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn pairing_names_the_client_and_the_handshake_limit_are_checked_before_use() {
-    let (dir, _repo, _home) = fixture();
-    let (_service, local) = start_service(&dir.path().join("meta")).await;
-    let port = remote_on_free(&local).await;
-    let url = format!("ws://127.0.0.1:{port}");
-    let code = local
-        .invite(ClientKind::Device, Access::Auto)
-        .await
-        .unwrap();
-    remote::pair(&url, &code, "phone\tlaptop").await.unwrap();
-    let clients = local.hosts().await.unwrap().clients;
-    assert_eq!(
-        clients[0].name, "phonelaptop",
-        "meta host list prints the name"
-    );
-    assert_handshake_cap(&format!("127.0.0.1:{port}")).await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn remote_access_refuses_port_zero_and_binds_a_busy_port_once_it_is_free() {
-    let (dir, _repo, _home) = fixture();
+#[tokio::test]
+async fn remote_access_checks_ports_pairing_names_and_handshake_limits_after_a_busy_port_frees() {
+    let dir = tempdir::Dir::new();
     let meta = dir.path().join("meta");
     let (service, local) = start_service(&meta).await;
     assert!(
@@ -42,12 +23,27 @@ async fn remote_access_refuses_port_zero_and_binds_a_busy_port_once_it_is_free()
     assert!(waiting.addresses.is_empty());
     assert!(waiting.waiting.is_some(), "on, not listening yet");
     drop(holder);
+    tokio::time::pause();
+    tokio::time::advance(Duration::from_secs(31)).await;
+    tokio::time::resume();
     settle(&local, "bound again", |local| async move {
         let status = local.remote_status().await.unwrap().expect("still on");
         status.waiting.is_none().then_some(())
     })
     .await;
-    assert!(std::net::TcpStream::connect(("127.0.0.1", port)).is_ok());
+    let url = format!("ws://127.0.0.1:{port}");
+    let code = local
+        .invite(ClientKind::Device, Access::Auto)
+        .await
+        .unwrap();
+    remote::pair(&url, &code, "phone\tlaptop").await.unwrap();
+    let clients = local.hosts().await.unwrap().clients;
+    assert_eq!(
+        clients[0].name, "phonelaptop",
+        "meta host list prints the name"
+    );
+    assert_handshake_cap(&format!("127.0.0.1:{port}")).await;
+
     service.stop().await;
 }
 
