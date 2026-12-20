@@ -15,8 +15,6 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'repository_rows.dart';
 
-const repositoryPeekWidth = 520.0;
-
 RepositoryRow? peekRowOf(RepositoryRow row) => switch (row) {
   PullRequestRow() || IssueRow() => row,
   RemoteBranchRow(:final branch) => switch (branch.pullRequest) {

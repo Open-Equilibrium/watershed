@@ -7,6 +7,7 @@ import 'package:flutter/semantics.dart';
 import '../agent/session_menus.dart';
 import '../agent/issue_views.dart';
 import '../controls.dart';
+import '../diff/diff_panel.dart';
 import '../format.dart';
 import '../rust/api/git.dart';
 import '../menu.dart';
@@ -599,7 +600,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     );
     return expanded
         ? Expanded(child: panel)
-        : SizedBox(width: repositoryPeekWidth, child: panel);
+        : SizedBox(width: DiffPanel.defaultWidth, child: panel);
   }
 
   Widget _menuSlot(
