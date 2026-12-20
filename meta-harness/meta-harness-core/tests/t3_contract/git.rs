@@ -11,7 +11,7 @@ async fn run(git: &remote::Git, action: GitAction, message: Option<&str>) -> Git
         .await
         .unwrap();
     let mut last = None;
-    while let Some(step) = progress.recv().await {
+    while let Some(step) = progress.recv().await.unwrap() {
         last = Some(step);
     }
     last.expect("the action reports how it ended")

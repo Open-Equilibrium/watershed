@@ -86,14 +86,23 @@ pub(crate) fn runs(
     _arguments: &[&str],
     written: Option<std::time::SystemTime>,
 ) -> bool {
-    let same = windows::image(pid).is_some_and(|image| {
-        std::fs::canonicalize(image).ok() == std::fs::canonicalize(binary).ok()
-    });
+    let same = same_image(windows::image(pid).as_deref(), binary);
     let older = match (windows::started(pid), written) {
         (Some(started), Some(written)) => started <= written,
         _ => false,
     };
     same && older
+}
+
+#[cfg(any(windows, test))]
+pub(crate) fn same_image(image: Option<&Path>, binary: &Path) -> bool {
+    match (
+        image.and_then(|image| std::fs::canonicalize(image).ok()),
+        std::fs::canonicalize(binary).ok(),
+    ) {
+        (Some(image), Some(binary)) => image == binary,
+        _ => false,
+    }
 }
 
 #[cfg(unix)]

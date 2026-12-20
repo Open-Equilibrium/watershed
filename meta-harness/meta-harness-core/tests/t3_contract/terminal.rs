@@ -19,7 +19,7 @@ async fn a_thread_terminal_runs_a_command_streams_its_output_and_closes() {
     let mut output = thread.terminal_events("term-1", 80, 24).await.unwrap();
 
     let prompted = tokio::time::timeout(Duration::from_secs(60), async {
-        while let Some(event) = output.recv().await {
+        while let Some(event) = output.recv().await.unwrap() {
             match event {
                 TerminalEvent::Snapshot { history, .. } if !history.is_empty() => return true,
                 TerminalEvent::Output { .. } => return true,
@@ -38,7 +38,7 @@ async fn a_thread_terminal_runs_a_command_streams_its_output_and_closes() {
 
     let printed = tokio::time::timeout(Duration::from_secs(60), async {
         let mut text = String::new();
-        while let Some(event) = output.recv().await {
+        while let Some(event) = output.recv().await.unwrap() {
             match event {
                 TerminalEvent::Snapshot { history, .. } => text.push_str(&history),
                 TerminalEvent::Output { data } => text.push_str(&data),
@@ -57,7 +57,7 @@ async fn a_thread_terminal_runs_a_command_streams_its_output_and_closes() {
     thread.terminal_clear("term-1").await.unwrap();
     thread.terminal_close("term-1").await.unwrap();
     let closed = tokio::time::timeout(Duration::from_secs(60), async {
-        while let Some(event) = output.recv().await {
+        while let Some(event) = output.recv().await.unwrap() {
             if event == TerminalEvent::Closed {
                 return true;
             }

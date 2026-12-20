@@ -25,8 +25,13 @@ fn attempt(
     (result, ran)
 }
 
+const GONE: &str = "Could not find service in domain for user gui: 501";
+
 fn installed(manager: &Manager, plan: &Plan) -> (String, Vec<String>) {
-    let (result, ran) = attempt(manager, plan, |_| Ok(()));
+    let (result, ran) = attempt(manager, plan, |step| match step.args[0].as_str() {
+        "print" => Err(GONE.to_owned()),
+        _ => Ok(()),
+    });
     result.unwrap();
     (std::fs::read_to_string(&manager.file).unwrap(), ran)
 }
@@ -100,12 +105,61 @@ fn a_launch_agent_keeps_meta_serve_running_with_the_user_s_path() {
         vec![
             format!("launchctl bootout {target}"),
             format!("launchctl enable {target}"),
+            format!("launchctl print {target}"),
             format!("launchctl bootstrap gui/501 {}", manager.file.display()),
         ]
     );
     assert!(
         plan.home.is_dir(),
         "the log folder exists before launchd opens the log"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_launch_agent_is_bootstrapped_only_once_launchd_has_released_the_old_job() {
+    let dir = Dir::new();
+    let manager = Manager::launchd(&dir, 501);
+    let mut checks = 0;
+    let (result, ran) = attempt(&manager, &plan(&dir), |step| match step.args[0].as_str() {
+        "print" => {
+            checks += 1;
+            if checks <= 3 {
+                Ok(())
+            } else {
+                Err(GONE.to_owned())
+            }
+        }
+        _ => Ok(()),
+    });
+    result.unwrap();
+    let target = "gui/501/io.github.open-equilibrium.meta-harness";
+    let check = format!("launchctl print {target}");
+    assert_eq!(
+        ran,
+        vec![
+            format!("launchctl bootout {target}"),
+            format!("launchctl enable {target}"),
+            check.clone(),
+            check.clone(),
+            check.clone(),
+            check,
+            format!("launchctl bootstrap gui/501 {}", manager.file.display()),
+        ]
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_launch_agent_that_stays_loaded_fails_the_install_without_bootstrapping() {
+    let dir = Dir::new();
+    let manager = Manager::launchd(&dir, 501);
+    let (result, ran) = attempt(&manager, &plan(&dir), |_| Ok(()));
+    let message = result.unwrap_err();
+    assert!(message.contains("has not stopped"), "{message}");
+    assert!(
+        ran.iter().all(|command| !command.contains("bootstrap")),
+        "{ran:?}"
     );
 }
 

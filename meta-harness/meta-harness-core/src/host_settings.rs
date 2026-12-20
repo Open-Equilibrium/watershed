@@ -126,6 +126,7 @@ pub struct HostSettings {
     pub worktree_on_delete: bool,
     pub worktree_on_merge: bool,
     pub worktree_unchanged: bool,
+    pub worktree_policy_overrides: bool,
     pub workflows: bool,
 }
 
@@ -223,6 +224,10 @@ impl HostSettings {
             worktree_on_delete: cleanup["worktreeOnDelete"].as_bool().unwrap_or(false),
             worktree_on_merge: cleanup["worktreeOnMerge"].as_bool().unwrap_or(false),
             worktree_unchanged: cleanup["worktreeUnchanged"].as_bool().unwrap_or(false),
+            worktree_policy_overrides: matches!(
+                settings["worktreeCleanup"]["mode"].as_str(),
+                Some("custom" | "off")
+            ),
             workflows: settings["workflowsEnabled"].as_bool().unwrap_or(false),
         }
     }

@@ -88,7 +88,7 @@ async fn wait(thread: &remote::Thread, done: impl Fn(&Snapshot) -> bool) -> Snap
             if done(&snapshot) {
                 return snapshot;
             }
-            events.recv().await;
+            let _ = events.recv().await;
         }
     })
     .await
