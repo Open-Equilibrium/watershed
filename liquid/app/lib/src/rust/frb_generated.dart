@@ -15912,8 +15912,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeIssueSummary dco_decode_bridge_issue_summary(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 12)
-      throw Exception('unexpected arr length: expect 12 but see ${arr.length}');
+    if (arr.length != 14)
+      throw Exception('unexpected arr length: expect 14 but see ${arr.length}');
     return BridgeIssueSummary(
       reference: dco_decode_bridge_issue_ref(arr[0]),
       projectTitle: dco_decode_String(arr[1]),
@@ -15923,10 +15923,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       state: dco_decode_String(arr[5]),
       stateName: dco_decode_String(arr[6]),
       author: dco_decode_opt_String(arr[7]),
-      updated: dco_decode_String(arr[8]),
-      labels: dco_decode_list_String(arr[9]),
-      assignees: dco_decode_list_String(arr[10]),
-      comments: dco_decode_i_64(arr[11]),
+      created: dco_decode_opt_String(arr[8]),
+      updated: dco_decode_String(arr[9]),
+      closed: dco_decode_opt_String(arr[10]),
+      labels: dco_decode_list_String(arr[11]),
+      assignees: dco_decode_list_String(arr[12]),
+      comments: dco_decode_i_64(arr[13]),
     );
   }
 
@@ -23214,7 +23216,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_state = sse_decode_String(deserializer);
     var var_stateName = sse_decode_String(deserializer);
     var var_author = sse_decode_opt_String(deserializer);
+    var var_created = sse_decode_opt_String(deserializer);
     var var_updated = sse_decode_String(deserializer);
+    var var_closed = sse_decode_opt_String(deserializer);
     var var_labels = sse_decode_list_String(deserializer);
     var var_assignees = sse_decode_list_String(deserializer);
     var var_comments = sse_decode_i_64(deserializer);
@@ -23227,7 +23231,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       state: var_state,
       stateName: var_stateName,
       author: var_author,
+      created: var_created,
       updated: var_updated,
+      closed: var_closed,
       labels: var_labels,
       assignees: var_assignees,
       comments: var_comments,
@@ -32180,7 +32186,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.state, serializer);
     sse_encode_String(self.stateName, serializer);
     sse_encode_opt_String(self.author, serializer);
+    sse_encode_opt_String(self.created, serializer);
     sse_encode_String(self.updated, serializer);
+    sse_encode_opt_String(self.closed, serializer);
     sse_encode_list_String(self.labels, serializer);
     sse_encode_list_String(self.assignees, serializer);
     sse_encode_i_64(self.comments, serializer);

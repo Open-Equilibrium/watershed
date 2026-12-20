@@ -201,6 +201,44 @@ async fn the_issue_list_asks_t3_across_the_hosts_projects_with_t3s_filters() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn an_issue_row_keeps_when_it_was_opened_and_when_it_was_closed() {
+    let mut open = issue();
+    open["projectId"] = json!("project-1");
+    open["projectTitle"] = json!("repo");
+    let mut closed = open.clone();
+    closed["key"] = json!("8");
+    closed["state"] = json!({"category": "closed", "name": "Closed"});
+    closed["closedAt"] = json!("2026-11-17T08:00:00.000Z");
+    let listing = json!({
+        "viewers": {}, "trackers": [], "nextCursors": {}, "errors": [],
+        "entries": [open, closed],
+    });
+    let (_fake, git) = checkout_in(
+        move |tag, _, id| match tag {
+            "orchestration.subscribeShell" => vec![chunk(id, vec![shell()])],
+            "issues.list" => vec![ok(id, listing.clone())],
+            other => panic!("the issues page asked T3 for {other}"),
+        },
+        Some("thread-1"),
+    )
+    .await;
+    let listed = git
+        .issues(&IssueQuery {
+            state: "all".to_owned(),
+            involvement: "all".to_owned(),
+            ..IssueQuery::default()
+        })
+        .await
+        .unwrap();
+    let [still_open, done] = listed.issues.as_slice() else {
+        panic!("{listed:?}");
+    };
+    assert_eq!(still_open.created, "2026-11-15T09:00:00.000Z");
+    assert_eq!(still_open.closed, None);
+    assert_eq!(done.closed.as_deref(), Some("2026-11-17T08:00:00.000Z"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn an_issue_detail_reads_its_conversation_events_links_states_and_what_the_viewer_may_do() {
     let (fake, git) = checkout_in(
         move |tag, _, id| match tag {

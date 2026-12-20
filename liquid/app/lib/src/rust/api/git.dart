@@ -1118,7 +1118,9 @@ class BridgeIssueSummary {
   final String state;
   final String stateName;
   final String? author;
+  final String? created;
   final String updated;
+  final String? closed;
   final List<String> labels;
   final List<String> assignees;
   final PlatformInt64 comments;
@@ -1132,7 +1134,9 @@ class BridgeIssueSummary {
     required this.state,
     required this.stateName,
     this.author,
+    this.created,
     required this.updated,
+    this.closed,
     required this.labels,
     required this.assignees,
     required this.comments,
@@ -1148,7 +1152,9 @@ class BridgeIssueSummary {
       state.hashCode ^
       stateName.hashCode ^
       author.hashCode ^
+      created.hashCode ^
       updated.hashCode ^
+      closed.hashCode ^
       labels.hashCode ^
       assignees.hashCode ^
       comments.hashCode;
@@ -1166,7 +1172,9 @@ class BridgeIssueSummary {
           state == other.state &&
           stateName == other.stateName &&
           author == other.author &&
+          created == other.created &&
           updated == other.updated &&
+          closed == other.closed &&
           labels == other.labels &&
           assignees == other.assignees &&
           comments == other.comments;

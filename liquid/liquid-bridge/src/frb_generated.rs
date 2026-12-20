@@ -18457,7 +18457,9 @@ impl SseDecode for crate::api::git::BridgeIssueSummary {
         let mut var_state = <String>::sse_decode(deserializer);
         let mut var_stateName = <String>::sse_decode(deserializer);
         let mut var_author = <Option<String>>::sse_decode(deserializer);
+        let mut var_created = <Option<String>>::sse_decode(deserializer);
         let mut var_updated = <String>::sse_decode(deserializer);
+        let mut var_closed = <Option<String>>::sse_decode(deserializer);
         let mut var_labels = <Vec<String>>::sse_decode(deserializer);
         let mut var_assignees = <Vec<String>>::sse_decode(deserializer);
         let mut var_comments = <i64>::sse_decode(deserializer);
@@ -18470,7 +18472,9 @@ impl SseDecode for crate::api::git::BridgeIssueSummary {
             state: var_state,
             state_name: var_stateName,
             author: var_author,
+            created: var_created,
             updated: var_updated,
+            closed: var_closed,
             labels: var_labels,
             assignees: var_assignees,
             comments: var_comments,
@@ -30258,7 +30262,9 @@ impl flutter_rust_bridge::IntoDart for crate::api::git::BridgeIssueSummary {
             self.state.into_into_dart().into_dart(),
             self.state_name.into_into_dart().into_dart(),
             self.author.into_into_dart().into_dart(),
+            self.created.into_into_dart().into_dart(),
             self.updated.into_into_dart().into_dart(),
+            self.closed.into_into_dart().into_dart(),
             self.labels.into_into_dart().into_dart(),
             self.assignees.into_into_dart().into_dart(),
             self.comments.into_into_dart().into_dart(),
@@ -37265,7 +37271,9 @@ impl SseEncode for crate::api::git::BridgeIssueSummary {
         <String>::sse_encode(self.state, serializer);
         <String>::sse_encode(self.state_name, serializer);
         <Option<String>>::sse_encode(self.author, serializer);
+        <Option<String>>::sse_encode(self.created, serializer);
         <String>::sse_encode(self.updated, serializer);
+        <Option<String>>::sse_encode(self.closed, serializer);
         <Vec<String>>::sse_encode(self.labels, serializer);
         <Vec<String>>::sse_encode(self.assignees, serializer);
         <i64>::sse_encode(self.comments, serializer);

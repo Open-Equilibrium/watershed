@@ -152,7 +152,9 @@ pub(crate) fn issue_summary(issue: IssueSummary) -> BridgeIssueSummary {
         state: visible_name(&issue.state),
         state_name: visible_name(&issue.state_name),
         author: issue.author.as_deref().map(visible_name),
+        created: Some(visible_name(&issue.created)),
         updated: visible_name(&issue.updated),
+        closed: issue.closed.as_deref().map(visible_name),
         labels: issue
             .labels
             .iter()
@@ -304,7 +306,9 @@ pub struct BridgeIssueSummary {
     pub state: String,
     pub state_name: String,
     pub author: Option<String>,
+    pub created: Option<String>,
     pub updated: String,
+    pub closed: Option<String>,
     pub labels: Vec<String>,
     pub assignees: Vec<String>,
     pub comments: i64,
