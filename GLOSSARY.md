@@ -42,7 +42,7 @@ Canonical terms. Use these exactly; do not introduce synonyms. Tool names are fi
 - **Meta-Harness API version** — The number a client names in the `meta-harness-api` header of its handshake; the service admits only its own ([V-Spec](docs/concept/V-Spec_MetaHarness.html#surfaces)).
 - **Remote access** — The service's listener on this computer's Tailscale addresses, off until a person turns it on (ADR-0299).
 - **Pairing code** — The single-use code that `meta invite` issues so that one device or host can pair with this computer's remote access (ADR-0299).
-- **Pairing name** — The name a device or host pairs under, unique among the clients paired here; T3 labels a host link's sessions with it, and `meta host revoke` names it (ADR-0300, ADR-0301).
+- **Pairing name** — The name a device or host pairs under, unique among the clients paired here; a host link's T3 sessions carry `T3 Code · ` plus that name, with the next free suffix (` 2`, ` 3`, …) when another paired host holds it, and `meta host revoke` names the client (ADR-0300, ADR-0301).
 - **Permission mode** — How much a thread's agent may do without asking, chosen per thread or Agent profile: `approval-required`, `auto-accept-edits`, `auto` or `full-access`; unlike an Access level, it is not a cap set by another host.
 - **Access level** — The level at which a linked host's agents may act here, as T3 names them (`read-only` to `full-access`); the receiving host sets it when it invites the host, and a link may ask for less (ADR-0300).
 - **Device token** — The token a device keeps after pairing; what it may reach is in [SECURITY.md](SECURITY.md#meta-harness-service-and-configuration) (ADR-0299).

@@ -30,7 +30,7 @@ CREATE TABLE IF NOT EXISTS host_link (
     name TEXT PRIMARY KEY, address TEXT NOT NULL UNIQUE, token TEXT NOT NULL, access TEXT NOT NULL,
     environment TEXT NOT NULL, client TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS host_label (
-    client TEXT PRIMARY KEY, requested TEXT NOT NULL, label TEXT NOT NULL);
+    client TEXT PRIMARY KEY, requested TEXT NOT NULL, label TEXT NOT NULL, migrated_from TEXT);
 CREATE TABLE IF NOT EXISTS setting (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 ";
 
@@ -140,13 +140,31 @@ pub(crate) fn link_session_label(environment: &str) -> String {
 
 pub(crate) fn held_t3_labels(db: &Connection, client: &str) -> Result<Vec<String>, String> {
     let mut statement = db
-        .prepare("SELECT label FROM host_label WHERE client != ?1")
+        .prepare("SELECT client, label, migrated_from FROM host_label")
         .map_err(failed)?;
     let rows = statement
-        .query_map([client], |row| row.get::<_, String>(0))
+        .query_map([], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, Option<String>>(2)?,
+            ))
+        })
         .map_err(failed)?;
-    rows.map(|row| Ok(link_session_label(&row.map_err(failed)?)))
-        .collect()
+    let (mut held, mut own) = (Vec::new(), Vec::new());
+    for row in rows {
+        let (holder, label, migrated_from) = row.map_err(failed)?;
+        let labels = std::iter::once(label)
+            .chain(migrated_from)
+            .map(|label| link_session_label(&label));
+        if holder == client {
+            own.extend(labels);
+        } else {
+            held.extend(labels);
+        }
+    }
+    held.retain(|label| !own.contains(label));
+    Ok(held)
 }
 
 fn unique_label(requested: &str, held: &[String]) -> String {
@@ -179,6 +197,10 @@ pub(crate) fn migrate(db: &Connection) -> Result<(), String> {
         )
         .map_err(failed)?;
     }
+    if !columns.iter().any(|column| column == "migrated_from") {
+        db.execute("ALTER TABLE host_label ADD COLUMN migrated_from TEXT", [])
+            .map_err(failed)?;
+    }
     let rows: Vec<(String, String)> = {
         let mut statement = db
             .prepare("SELECT client, label FROM host_label ORDER BY rowid")
@@ -194,8 +216,8 @@ pub(crate) fn migrate(db: &Connection) -> Result<(), String> {
         let unique = if held.contains(&link_session_label(&label)) {
             let unique = unique_label(&label, &held);
             db.execute(
-                "UPDATE host_label SET label = ?1 WHERE client = ?2",
-                [unique.as_str(), client.as_str()],
+                "UPDATE host_label SET label = ?1, migrated_from = ?2 WHERE client = ?3",
+                [unique.as_str(), label.as_str(), client.as_str()],
             )
             .map_err(failed)?;
             unique

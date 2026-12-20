@@ -161,3 +161,34 @@ async fn two_hosts_named_alike_keep_apart_and_revoking_one_keeps_the_other() {
     b.revoke_client(&first_client).await.unwrap();
     assert_eq!((sessions(&label), sessions(&format!("{label} 2"))), (0, 1));
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_host_renamed_on_open_ends_its_session_under_its_old_label_when_revoked() {
+    let dir = tempdir::Dir::new();
+    let (service, b, address) = receiving(dir.path()).await;
+    let alpha = paired_host(&b, &address, "alpha-host").await;
+    let beta = paired_host(&b, &address, "beta-host").await;
+    alpha.t3_pairing("Laptop").await.unwrap();
+    let pairing = beta.t3_pairing("Laptop").await.unwrap();
+    redeem_as(
+        &dir.path().join("decoy"),
+        "Laptop",
+        &pairing.url,
+        &pairing.code,
+    );
+    let home_b = dir.path().join("b");
+    assert_eq!(link_sessions(&home_b, "T3 Code · Laptop").len(), 1);
+
+    service.stop().await;
+    rusqlite::Connection::open(home_b.join("meta-harness.sqlite"))
+        .unwrap()
+        .execute_batch(
+            "UPDATE host_label SET requested = 'Laptop', label = 'Laptop'
+             WHERE client = 'beta-host';",
+        )
+        .unwrap();
+    let (_service, b) = start_service(&home_b).await;
+    b.revoke_client("beta-host").await.unwrap();
+
+    assert!(link_sessions(&home_b, "T3 Code · Laptop").is_empty());
+}

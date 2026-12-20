@@ -130,3 +130,55 @@ fn a_store_with_duplicate_labels_is_made_unique_once_on_open() {
     let store = Store::open(&path).unwrap();
     assert_eq!(labels(&store), expected);
 }
+
+fn migrated(home: &Dir, rows: &str) -> Store {
+    let path = home.join("meta-harness.sqlite");
+    let store = Store::open(&path).unwrap();
+    store
+        .db()
+        .execute_batch(&format!(
+            "ALTER TABLE host_label DROP COLUMN requested;
+             INSERT INTO host_label (client, label) VALUES {rows};"
+        ))
+        .unwrap();
+    drop(store);
+    Store::open(&path).unwrap()
+}
+
+#[test]
+fn a_renamed_host_keeps_none_of_its_old_label_when_another_host_holds_it() {
+    let home = Dir::new();
+    let store = migrated(&home, "('alpha', 'Laptop'), ('beta', 'Laptop')");
+    assert!(
+        !hosts::held_t3_labels(&store.db(), "beta")
+            .unwrap()
+            .contains(&hosts::link_session_label("Laptop")),
+        "beta's sessions under its old label end when beta is revoked"
+    );
+}
+
+#[test]
+fn a_new_host_never_takes_a_label_a_renamed_host_still_carries() {
+    let home = Dir::new();
+    let store = migrated(&home, "('alpha', 'Laptop'), ('beta', 'Laptop')");
+    hosts::revoke(&store.db(), "alpha").unwrap();
+    assert_eq!(
+        hosts::pin_t3_label(&store.db(), "gamma", "Laptop").unwrap(),
+        "Laptop 3"
+    );
+}
+
+#[test]
+fn a_host_paired_under_a_taken_name_keeps_only_the_other_hosts_labels() {
+    let db = store();
+    hosts::pin_t3_label(&db, "alpha", "Laptop").unwrap();
+    hosts::pin_t3_label(&db, "beta", "Laptop").unwrap();
+    assert_eq!(
+        hosts::held_t3_labels(&db, "beta").unwrap(),
+        [hosts::link_session_label("Laptop")]
+    );
+    assert_eq!(
+        hosts::held_t3_labels(&db, "alpha").unwrap(),
+        [hosts::link_session_label("Laptop 2")]
+    );
+}
