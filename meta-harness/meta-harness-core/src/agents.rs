@@ -280,8 +280,7 @@ pub(crate) fn unpack(folder: &Path, files: &[CarriedFile]) -> Result<(), String>
     let staging = folder.with_extension("unpacking");
     let _ = std::fs::remove_dir_all(&staging);
     crate::service::create_private_dir(&staging)?;
-    let placed =
-        stage(&staging, files, MAX_MEMORY_BYTES).and_then(|()| place(&staging, folder, files));
+    let placed = stage(&staging, files, MAX_MEMORY_BYTES).and_then(|()| swap(&staging, folder));
     let _ = std::fs::remove_dir_all(&staging);
     placed
 }
@@ -324,19 +323,27 @@ pub(crate) fn stage(staging: &Path, files: &[CarriedFile], limit: u64) -> Result
             .open(&target)
             .and_then(|mut out| out.write_all(&bytes))
             .map_err(|e| format!("Could not write {}: {e}", target.display()))?;
+        crate::platform::owner_only(&target, false)?;
     }
     Ok(())
 }
 
-fn place(staging: &Path, folder: &Path, files: &[CarriedFile]) -> Result<(), String> {
-    for file in files {
-        let target = folder.join(&file.path);
-        if let Some(parent) = target.parent() {
-            crate::service::create_private_dir(parent)?;
+fn swap(staging: &Path, folder: &Path) -> Result<(), String> {
+    let previous = folder.with_extension("replaced");
+    let _ = std::fs::remove_dir_all(&previous);
+    let moved = match std::fs::rename(folder, &previous) {
+        Ok(()) => true,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
+        Err(error) => return Err(format!("Could not replace {}: {error}", folder.display())),
+    };
+    if let Err(error) = std::fs::rename(staging, folder) {
+        if moved {
+            let _ = std::fs::rename(&previous, folder);
         }
-        std::fs::rename(staging.join(&file.path), &target)
-            .map_err(|e| format!("Could not write {}: {e}", target.display()))?;
-        crate::platform::owner_only(&target, false)?;
+        return Err(format!("Could not write {}: {error}", folder.display()));
+    }
+    if moved {
+        let _ = std::fs::remove_dir_all(&previous);
     }
     Ok(())
 }

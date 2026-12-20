@@ -159,6 +159,44 @@ fn a_memory_name_that_is_not_utf8_is_refused_instead_of_carried_under_a_changed_
 }
 
 #[test]
+fn an_unpack_either_replaces_the_memory_whole_or_leaves_it_as_it_was() {
+    let home = Dir::new();
+    let folder = home.join("arrived");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("notes.md"), "old").unwrap();
+    std::fs::write(folder.join("days"), "a file where a carried folder goes").unwrap();
+    let file = |path: &str, text: &str| agents::CarriedFile {
+        path: path.to_owned(),
+        bytes: base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(text.as_bytes()),
+    };
+    assert!(
+        agents::unpack(
+            &folder,
+            &[file("notes.md", "new"), file("../escape.md", "x")]
+        )
+        .is_err()
+    );
+    assert_eq!(
+        std::fs::read_to_string(folder.join("notes.md")).unwrap(),
+        "old"
+    );
+
+    agents::unpack(
+        &folder,
+        &[file("notes.md", "new"), file("days/raw.md", "raw")],
+    )
+    .unwrap();
+    assert_eq!(
+        std::fs::read_to_string(folder.join("notes.md")).unwrap(),
+        "new"
+    );
+    assert_eq!(
+        std::fs::read_to_string(folder.join("days/raw.md")).unwrap(),
+        "raw"
+    );
+}
+
+#[test]
 fn packing_reads_a_file_only_within_the_budget_its_predecessors_left() {
     let home = Dir::new();
     let file = home.join("grown.md");
