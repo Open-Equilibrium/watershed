@@ -93,7 +93,7 @@ table.t code{font:13px ui-monospace,SFMono-Regular,Menlo,monospace;color:#e3e6ea
 .rail :is(.caps,.gear){z-index:2}
 .ri:is(.caps,.gear) .tip{inset-inline:auto;inset-inline-start:calc(100% + 6px);top:1px;visibility:hidden;pointer-events:none}
 .win .ri:is(.caps,.gear):hover .tip{visibility:visible;transition:visibility 0s .4s}
-.ri:is(.caps,.gear) .ib:focus-visible .tip,.ri.tipon .tip{visibility:visible;transition:none}
+.ri:is(.caps,.gear) .ib:focus-visible .tip{visibility:visible;transition:none}
 .me{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--hover);color:var(--text);font-size:12px;font-weight:600;margin-top:8px}
 .side{grid-column:2;grid-row:1/3;padding:8px 0 12px 4px;display:flex;flex-direction:column;position:relative}
 .ws{height:32px;display:flex;align-items:center;gap:8px;padding:0 6px 0 8px;margin-right:12px;border-radius:var(--r);color:var(--text);font-weight:600}
@@ -216,6 +216,7 @@ ins{text-decoration:underline 2px var(--tide);text-underline-offset:4px;backgrou
 [dir=rtl] .gn{left:auto!important;right:-28px}[dir=rtl] .ph>.i{transform:scaleX(-1)}[dir=rtl] .tb th,[dir=rtl] .tb td{text-align:right}[dir=rtl] .tb .num{text-align:left}
 /* Command Center: a centred glass popup, neutral rim */
 .menu.pbar{left:50%;width:560px;margin-left:-280px;top:64px;padding:6px;z-index:4}
+.pcrop{position:relative;height:400px;overflow:hidden;border-radius:var(--r-window)}.pcrop+.pcrop{margin-top:20px}.pcrop .cutag{z-index:5}
 .query{display:flex;align-items:center;gap:2px;font-size:16px;line-height:24px;padding:10px 10px 14px;border-bottom:1px solid var(--rim);color:var(--text)}
 .query .phd{color:var(--phd)}.query .phd b{color:var(--text);font-weight:600}
 .pbar .mi{height:36px}
@@ -259,7 +260,6 @@ table.tb{width:100%;border-collapse:collapse;table-layout:fixed;font-size:14px;l
 .mi .i{color:var(--muted)}
 .mi .k{margin-inline-start:auto;font-size:12px;color:var(--muted)}
 .mi.dis{color:var(--muted);font-style:italic}
-.mi.dg .i{color:var(--danger)}
 /* Highlighted row (arrow keys, pointer): row fill, 6 px */
 .mi.hl{background:var(--ghl);box-shadow:inset 0 0 0 1px var(--ghlrim)}.mi.hl .k,.mi.hl .i{color:var(--text)}
 @media (forced-colors:active){.mi.hl{outline:2px solid Highlight;outline-offset:-2px}}
@@ -328,48 +328,19 @@ ins{text-decoration-thickness:3px}}
 :is(.cbb,.sb) .ln{display:block}
 .prm{display:inline-flex;align-items:center;height:20px;padding:0 5px;border-radius:var(--r);box-shadow:inset 0 0 0 1px var(--chipline);font:inherit;color:var(--text)}
 .pnote{margin-top:8px;font-size:13px;line-height:20px;color:var(--faint);white-space:normal}
-.sq{text-decoration:underline wavy 1.5px var(--danger);text-underline-offset:4px;text-decoration-skip-ink:none}
 .sbw{position:relative}
 .scrop{position:relative;overflow:hidden;background:var(--chrome);padding:8px 8px 0}
 .scrop .page{margin:0;height:100%;border-radius:var(--r) var(--r) 0 0}
 .scrop .pc{padding-inline:44px 56px}
 .pnote+.sbw{margin-top:12px}
 .mi .k .i{display:inline-block;vertical-align:-2px;margin-inline-end:4px}
-/* Check status: an empty slot while all hosts pass or the check runs; "1 error" in danger; quiet "Not checked" */
-.cst{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border-radius:var(--round);font-size:13px;font-weight:500;color:var(--faint);white-space:nowrap;position:relative}
-.cst.err{color:var(--danger);font-weight:600;cursor:pointer}
-.cst.nc{cursor:default}
-.cst.err:is(:hover,.h),.cst.err[aria-expanded=true]{background:var(--hover-card)}
-.cst:is(.fo,:focus-visible){outline:0;box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--focus)}
-.cst .tip{inset-inline:auto;inset-inline-end:0;top:calc(100% + 6px);visibility:hidden;pointer-events:none;font-weight:400}
-.cst.nc:is(:hover,:focus-visible,.tipon) .tip{visibility:visible}
-.cbh .cst{height:24px;padding:0 8px}
-/* The error marker in the change-number lane, and its popup beside the line */
-.emk{position:absolute;inset-inline-start:-34px;width:24px;height:24px;display:grid;place-items:center;padding:0;border:0;border-radius:50%;background:none;color:var(--danger);cursor:pointer}
-.emk .i{width:16px;height:16px}
-.emk:is(:hover,.h),.emk[aria-expanded=true]{background:var(--hover-card)}
-.emk:is(.fo,:focus-visible){outline:0;box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--focus)}
-.eanc{position:absolute;font:13px/21px ui-monospace,SFMono-Regular,Menlo,monospace}
-.epop{position:absolute;z-index:4;top:0;inset-inline-start:-10px;display:flex;align-items:center;gap:2px;padding:6px 6px 6px 10px;border-radius:var(--r);font:13px/20px var(--ws-font-ui);color:var(--text);white-space:nowrap}
-.epop[hidden]{display:none}
-.epop .msg{display:flex;align-items:flex-start;gap:6px;padding-inline-end:6px}
-.epop .msg .i{color:var(--danger);margin-top:2px;flex:none}
-.epop .msg b{font-weight:600}
-.epop .only{display:block;font-size:12px;line-height:16px}
-.epop .sep{width:1px;height:16px;background:var(--rim);margin:0 4px;align-self:center}
-.epop .btn{height:28px;padding:0 10px;border:0;background:none;font-family:inherit;font-size:13px;cursor:pointer}
-.cst{border:0;background:none;font-family:inherit;cursor:pointer}
-.epop .fix{color:var(--tide);font-weight:600}
-.epop .btn:is(:hover,.h){background:var(--ghl);box-shadow:inset 0 0 0 1px var(--ghlrim)}
-.epop .btn:is(.fo,:focus-visible){outline:0;box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--focus)}
-.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+/* The error marker in the change-number lane{position:absolute;inset-inline-start:-34px;width:24px;height:24px;display:grid;place-items:center;padding:0;border:0;border-radius:50%;background:none;color:var(--danger);cursor:pointer}
 .sbw>.gn{left:-30px}
 .sbw>.rmar{top:38px}
 /* Skill folders in the Capabilities sidebar: a leading disclosure{display:grid;place-items:center;width:24px;height:24px;margin-inline:-4px;border-radius:50%;color:var(--muted);flex:none}
 .row.file{padding-inline-start:36px;font-size:13px}
 .row.file:before{content:"";position:absolute;inset-inline-start:17px;top:-2px;bottom:-2px;border-inline-start:1px solid var(--line)}
 .row.file.on:before{display:none}
-@media (forced-colors:active){.sq{text-decoration-color:Mark}.emk,.cst.err{color:LinkText}}
 /* Title to content{position:relative;padding:12px 76px 0 12px;background:var(--chrome);font:14px/20px var(--ws-font-ui);color:var(--muted);white-space:nowrap}
 .frames>*{min-width:0}
 </style>
@@ -470,6 +441,10 @@ ins{text-decoration-thickness:3px}}
 <p class="cap">While changes are pending the Page reserves the popup’s height after its last Block, so the collapsed popup and the expanded one always fit on the card.</p>
   <p class="label" style="margin-top:28px">10 · Current change off screen · the return popup at the Page’s foot</p>
   <div class="pair" id="cu-pill"></div>
+<h2>The Command Center · @ people and agents</h2>
+<div id="power"></div>
+<p class="cap">Built: agents and their threads. Not built: people, so results group as Recent, Open, Do, People and agents, and Ask Tide, each row labelled Person or Agent; the placeholder reads “Search or ask Tide. / blocks, &gt; actions, @ people and agents”.</p>
+
 <h2>Test: the review at the change</h2>
 <p class="label">Measured live in this file from the rendered layout (lines and rows whose box the review form overlaps by more than 3 px)</p>
 <table class="t" id="tests"><tr><th>Frame</th><th>Form</th><th>Other lines or rows covered</th><th>Own change covered</th><th>Other changes covered</th><th>Smallest target</th><th>Keys without a name</th><th>Verdict</th></tr></table>
@@ -606,53 +581,22 @@ const LANGS={
  py:{name:'budget_check.py',path:'scripts/budget_check.py',lang:'Python',crumbs:['Capabilities','Budget check'],meta:`scripts/budget_check.py in Budget check · Python · edited 11:20 by <span class="person">Mara</span>`,note:`<p class="pnote"><span class="prm">{{reserve}}</span> · 9,600 € in this Area; a host or project may set its own value.</p>`,lines:[
  ()=>`<span class="kw">reserve</span> = <span class="prm">{{reserve}}</span>`,
  ()=>`<span class="kw">for</span> row <span class="kw">in</span> table("Milestones"):`,
- s=>s==='split'?`    <span class="kw">if</span> (over <span class="sq">:=</span> row.planned - row.budget) &gt; reserve:`:`    <span class="kw">if</span> row.planned &gt; row.budget + ${s==='review'?'reserve<ins>:</ins>':['err','pop','popfo'].includes(s)?'<span class="sq">reserve</span>':'reserve:'}`,
- ()=>`        flag(row)`]},
- ps:{name:'tidy_temp.ps1',path:'scripts/tidy_temp.ps1',lang:'PowerShell',crumbs:['Capabilities','Tidy temp'],meta:`scripts/tidy_temp.ps1 in Tidy temp · PowerShell · edited Monday by <span class="person">Jonas</span>`,note:'',lines:[
- ()=>`<span class="kw">$days</span> = <span class="prm">{{keep_days}}</span>`,
- ()=>`Get-ChildItem $env:TEMP -Recurse |`,
- ()=>`    Where-Object LastWriteTime -lt (Get-Date).AddDays(-$days) |`,
- ()=>`    Remove-Item`]},
- json:{name:'github.json',path:'github.json',lang:'JSON',crumbs:['Capabilities','MCP servers'],meta:`MCP server · JSON · edited 10:05 by <span class="person">Mara</span> · used by ${ORB(14)}<span class="tn">Tide</span>`,note:'',lines:[
- ()=>`{`,()=>`  "command": "github-mcp-server",`,()=>`  "args": ["stdio", "--read-only"],`,()=>`  "env": { "GITHUB_TOOLSETS": "issues,pull_requests" }`,()=>`}`]}};
-const ERRS=['err','pop','popfo','split','menu'];
-let SFN=0;
+ s=>`    <span class="kw">if</span> row.planned &gt; row.budget + ${s==='review'?'reserve<ins>:</ins>':'reserve:'}`,
+ ()=>`        flag(row)`]}};
 const SURF=(o={})=>{
- const k=o.kind||'py',L=LANGS[k],s=o.state||'ok',id='sf'+(++SFN),bad=ERRS.includes(s),open=['pop','popfo','split'].includes(s),split=s==='split'||s==='menu';
- const msg=split?'invalid syntax':"expected ':'",ln=3,top=(ln-1)*21,col=split?13:34,cs=split?'split':s;
- const nc=s==='nc'||s==='nolang';
- const status=bad?`<button type="button" class="cst err${o.sh?' h':''}" aria-haspopup="dialog" aria-expanded="${open}" aria-controls="${id}p" aria-label="1 error: line ${ln}, ${msg}">${I('syntax','i14')}1 error</button>`
-  :nc?`<span class="cst nc${o.tip?' tipon':''}" tabindex="0" aria-describedby="${id}t">Not checked<span class="tip glass" role="tooltip" id="${id}t">${s==='nolang'?`No agent host can check ${L.lang}`:'No agent host reachable'}</span></span>`:'';
+ const L=LANGS.py,rev=o.state==='review',top=42;
  const crumbs=L.crumbs.map(c=>`<span>${c}</span>${I('chevr','i14')}`).join('');
- const lines=L.lines.map((f,i)=>`<span class="ln" data-ln="${i+1}">${f(cs)}</span>`).join('');
- const marker=bad?`<button type="button" class="emk${o.mf?' fo':''}${o.mh?' h':''}" style="top:${top-2}px" aria-label="Syntax error, line ${ln}: ${msg}" aria-haspopup="dialog" aria-expanded="${open}" aria-controls="${id}p"${open?' data-pin="1"':''}>${I('syntax')}</button>`:'';
- const pop=bad?`<span class="eanc" style="top:${top+25}px;inset-inline-start:${col}ch"><div class="epop glass" id="${id}p" role="dialog" aria-label="Syntax error, line ${ln}"${open?'':' hidden'}><span class="msg">${I('syntax','i14')}<span>${msg}${split?`<span class="only">Only on Build server</span>`:''}</span></span><span class="sep"></span><button type="button" class="btn fix${o.fh?' h':''}${o.ff?' fo':''}">${ORB(16)}Fix with Tide</button></div></span>`:'';
- const menu=s==='menu'?`<div class="menu glass" role="menu" aria-label="${L.name} options" style="top:40px;inset-inline-end:10px;width:300px"><div class="mh">Checked on agent hosts</div><div class="mi" role="menuitem">Mac mini<span class="k">Passed · 11:24</span></div><div class="mi" role="menuitem">Build server<span class="k">${I('syntax','i14').replace('class="i i14"','class="i i14" style="color:var(--danger)"')}Error on line 3 · 11:24</span></div><div class="mi dis" role="menuitem" aria-disabled="true">Laptop<span class="k">Offline since 09:10</span></div><div class="mdiv"></div><div class="mi" role="menuitem">${I('history')}History</div><div class="mi dg" role="menuitem">${I('trash')}Delete script</div></div>`:'';
- const rev=s==='review';
- return `<section class="page surf" data-o="${encodeURIComponent(JSON.stringify(o))}"><div class="ph">${crumbs}<b>${L.path.split('/').pop()}</b><span class="sp"></span>${status}<span class="btn" role="button" tabindex="0">${ORB(16)}Ask Tide</span><span class="btn ic${s==='menu'?' h':''}" role="button" tabindex="0" aria-haspopup="menu" aria-label="${L.name} options: agent hosts, history">${I('more')}</span></div>
+ const lines=L.lines.map((f,i)=>`<span class="ln" data-ln="${i+1}">${f(o.state)}</span>`).join('');
+ return `<section class="page surf"><div class="ph">${crumbs}<b>${L.path.split('/').pop()}</b><span class="sp"></span><span class="btn" role="button" tabindex="0">${ORB(16)}Ask Tide</span><span class="btn ic" role="button" tabindex="0" aria-haspopup="menu" aria-label="${L.name} options: agent hosts, history">${I('more')}</span></div>
  <div class="pc"><h1 class="pt">${L.name}</h1><div class="meta">${L.meta}</div>${L.note}
- <div class="sbw${rev?' blk cur':''}">${rev?`<span class="gn cur" style="top:${top}px">1</span>`:''}${marker}<div class="sb" role="textbox" tabindex="-1" aria-multiline="true" aria-label="${L.name}, ${L.lang}"${bad?` aria-invalid="true" aria-describedby="${id}d"`:''}>${lines}</div>${bad?`<span class="vh" id="${id}d">Line ${ln}: ${msg}${split?'. Only on Build server':''}</span>`:''}${pop}${rev?MAR(1,1):''}</div></div>${menu}</section>`;
+ <div class="sbw${rev?' blk cur':''}">${rev?`<span class="gn cur" style="top:${top}px">1</span>`:''}<div class="sb" role="textbox" tabindex="-1" aria-multiline="true" aria-label="${L.name}, ${L.lang}">${lines}</div>${rev?MAR(1,1):''}</div></div></section>`;
 };
 const SCROP=(th,o,h=300,test='')=>`<div class="cu ${th}"${test?` data-test="${test} ${th==='dk'?'dark':'light'}"`:''}><div class="scrop" style="height:${h}px">${SURF(o)}</div></div>`;
 /* on an ordinary Page, one frame for code: the recessed box with its header inside; a Script View in sync, or a snippet that never runs */
 const SVIEW=()=>`<div class="cb"><div class="cbh">${I('code')}budget_check.py<span class="sub">Script view · in sync</span><span class="sp"></span><span class="btn ic" role="button" tabindex="0" aria-label="budget_check.py view options">${I('more')}</span></div><div class="cbb" role="textbox" tabindex="-1" aria-multiline="true" aria-label="budget_check.py, Python, view">${LANGS.py.lines.map(f=>`<span class="ln">${f('ok')}</span>`).join('')}</div></div>`;
 /* the Capabilities Area: a skill folder, its SKILL.md Page and its script's surface */
-const setPop=(c,open,pin)=>{const p=document.getElementById(c.getAttribute('aria-controls'));if(!p)return null;p.hidden=!open;document.querySelectorAll(`[aria-controls="${p.id}"]`).forEach(x=>{x.setAttribute('aria-expanded',open);if(pin!==undefined)x.dataset.pin=pin?'1':''});return p};
-document.addEventListener('click',e=>{
- const fix=e.target.closest('.epop .fix');
- if(fix){const sec=fix.closest('.surf'),o=JSON.parse(decodeURIComponent(sec.dataset.o)),host=sec.parentElement,i=[...host.children].indexOf(sec);sec.outerHTML=SURF({...o,state:'review'});host.children[i].querySelector('.rmar .btn').focus({preventScroll:true});return}
- const c=e.target.closest('.emk,.cst.err');if(!c)return;
- const open=!(c.getAttribute('aria-expanded')==='true'&&c.dataset.pin);
- const p=setPop(c,open,open);if(open&&!e.detail)p.querySelector('.fix').focus({preventScroll:true});
-});
-document.addEventListener('pointerover',e=>{const c=e.target.closest('.emk');if(c&&c.getAttribute('aria-expanded')!=='true')setPop(c,true)});
-document.addEventListener('pointerout',e=>{const w=e.target.closest('.sbw');if(!w||w.contains(e.relatedTarget))return;const m=w.querySelector('.emk');if(m&&!m.dataset.pin)setPop(m,false)});
-document.addEventListener('focusin',e=>{if(e.target.matches('.emk'))setPop(e.target,true)});
-document.addEventListener('keydown',e=>{
- if(e.key!=='Escape')return;const p=e.target.closest('.epop')||document.getElementById(e.target.getAttribute?.('aria-controls')||'');if(!p||p.hidden)return;
- const m=document.querySelector(`.emk[aria-controls="${p.id}"]`);setPop(m,false,false);m.focus({preventScroll:true});setPop(m,false,false);
-});
 /* shared:end */
+document.getElementById('power').innerHTML=[['lt','empty','light · just opened'],['dk','at','dark · @ finds people and agents']].map(([th,p,t])=>`<div class="pcrop ${th}"><span class="cutag">${t}</span>${screen({power:p})}</div>`).join('');
 for(const th of ['dk','lt']){document.getElementById('scr-'+th).innerHTML=`<div class="${th}" data-test="Collapsed · main screen ${th==='dk'?'dark':'light'}">${screen()}</div>`}
 /* close-up 2: tabs */
 const tabFrag=(k)=>k==='tide'
