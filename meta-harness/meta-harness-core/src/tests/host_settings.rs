@@ -44,6 +44,27 @@ fn the_cleanup_policy_t3_applies_decides_which_retention_settings_show() {
 }
 
 #[test]
+fn a_worktree_cleanup_policy_in_custom_or_off_mode_overrides_the_storage_rules() {
+    let storage = json!({"worktreeOnDelete": true});
+    let custom = HostSettings::from_t3(&json!({
+        "storageCleanup": storage,
+        "worktreeCleanup": {"mode": "custom", "rules": {"worktreeOnDelete": false}},
+    }));
+    assert!(custom.worktree_policy_overrides);
+    let off = HostSettings::from_t3(&json!({
+        "storageCleanup": storage,
+        "worktreeCleanup": {"mode": "off"},
+    }));
+    assert!(off.worktree_policy_overrides);
+    let default = HostSettings::from_t3(&json!({
+        "storageCleanup": storage,
+        "worktreeCleanup": {"mode": "default"},
+    }));
+    assert!(!default.worktree_policy_overrides);
+    assert!(!HostSettings::from_t3(&json!({"storageCleanup": storage})).worktree_policy_overrides);
+}
+
+#[test]
 fn a_settings_patch_writes_only_the_fields_it_names_into_t3s_shape() {
     let patch = HostSettingsPatch {
         settle_after: Some(SettleAfter::Days(4)),

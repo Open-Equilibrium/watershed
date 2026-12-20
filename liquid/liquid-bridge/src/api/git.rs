@@ -9,7 +9,7 @@ use crate::api::events::BridgeFileChange;
 use crate::api::session::{RUNTIME, run};
 use crate::convert;
 use crate::frb_generated::StreamSink;
-use crate::stream::{Generation, attach, until_ended};
+use crate::stream::{Generation, attach_results, next_item};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeBranchPullRequest {
@@ -670,19 +670,19 @@ impl GitCheckout {
     }
 
     pub fn watch(&self, sink: StreamSink<BridgeGitStatus>) -> Result<(), String> {
-        attach(sink, |deliver| self.watch_with(deliver))
+        attach_results(sink, |deliver| self.watch_with(deliver))
     }
 
     #[flutter_rust_bridge::frb(ignore)]
     pub fn watch_with(
         &self,
-        mut deliver: impl FnMut(BridgeGitStatus) -> bool + Send + 'static,
+        mut deliver: impl FnMut(Result<BridgeGitStatus, String>) -> bool + Send + 'static,
     ) -> Result<(), String> {
         let mut statuses = run(self.git.watch())?;
         let mut ended = self.status.replace();
         RUNTIME.spawn(async move {
-            while let Some(Some(status)) = until_ended(&mut ended, statuses.recv()).await {
-                if !deliver(convert::git_status(status)) {
+            while let Some(status) = next_item(&mut ended, statuses.recv()).await {
+                if !deliver(status.map(convert::git_status)) {
                     return;
                 }
             }
@@ -761,7 +761,7 @@ impl GitCheckout {
         feature_branch: bool,
         sink: StreamSink<BridgeGitProgress>,
     ) -> Result<(), String> {
-        attach(sink, |deliver| {
+        attach_results(sink, |deliver| {
             self.run_with(action, message, files, feature_branch, deliver)
         })
     }
@@ -773,7 +773,7 @@ impl GitCheckout {
         message: Option<String>,
         files: Option<Vec<String>>,
         feature_branch: bool,
-        mut deliver: impl FnMut(BridgeGitProgress) -> bool + Send + 'static,
+        mut deliver: impl FnMut(Result<BridgeGitProgress, String>) -> bool + Send + 'static,
     ) -> Result<(), String> {
         let action = match action {
             BridgeGitAction::Commit => GitAction::Commit,
@@ -789,7 +789,14 @@ impl GitCheckout {
             feature_branch,
         }))?;
         RUNTIME.spawn(async move {
-            while let Some(step) = progress.recv().await {
+            while let Some(next) = progress.recv().await.transpose() {
+                let step = match next {
+                    Ok(step) => step,
+                    Err(error) => {
+                        deliver(Err(error));
+                        return;
+                    }
+                };
                 let plain = |kind, text: String| BridgeGitProgress {
                     kind,
                     text,
@@ -816,7 +823,7 @@ impl GitCheckout {
                     },
                     GitProgress::Failed(message) => plain(BridgeGitProgressKind::Failed, message),
                 };
-                if !deliver(step) {
+                if !deliver(Ok(step)) {
                     return;
                 }
             }

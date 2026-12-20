@@ -23,7 +23,8 @@ async fn a_thread_lists_its_server_browser_tabs_and_a_view_of_a_tab_t3_lacks_end
         .unwrap();
     let ended = tokio::time::timeout(Duration::from_secs(30), view.recv())
         .await
-        .expect("T3 answers a view of a tab it lacks");
+        .expect("T3 answers a view of a tab it lacks")
+        .unwrap();
     assert!(
         matches!(ended, Some(BrowserViewItem::Closed { code: 4404, .. })),
         "{ended:?}"

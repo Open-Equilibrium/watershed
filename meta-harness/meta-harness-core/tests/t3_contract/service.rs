@@ -47,6 +47,7 @@ async fn the_host_writes_its_settings_into_t3_and_a_patch_changes_only_the_field
             worktree_on_delete: false,
             worktree_on_merge: false,
             worktree_unchanged: false,
+            worktree_policy_overrides: false,
             workflows: false,
         }
     );
@@ -113,6 +114,7 @@ async fn the_host_writes_its_settings_into_t3_and_a_patch_changes_only_the_field
         worktree_on_delete: true,
         worktree_on_merge: true,
         worktree_unchanged: true,
+        worktree_policy_overrides: false,
         workflows: false,
     };
     assert_eq!(host.host_settings().await.unwrap(), changed);
@@ -166,6 +168,48 @@ async fn the_host_writes_its_settings_into_t3_and_a_patch_changes_only_the_field
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_worktree_cleanup_policy_refuses_cleanup_edits_and_still_takes_other_settings() {
+    let (_dir, _repo, home) = fixture();
+    std::fs::create_dir_all(home.join("t3/userdata")).unwrap();
+    std::fs::write(
+        home.join("t3/userdata/settings.json"),
+        json!({"worktreeCleanup": {"mode": "custom", "rules": {
+            "worktreeKeepWhen": "uncommitted-changes",
+            "worktreeAfterDays": null,
+            "worktreeSettledAfterDays": null,
+            "worktreeOnMerge": false,
+            "worktreeOnDelete": true,
+            "worktreeUnchanged": false,
+        }}})
+        .to_string(),
+    )
+    .unwrap();
+    let (service, host) = start_service(&home).await;
+    assert!(host.host_settings().await.unwrap().worktree_on_delete);
+    assert_refused(
+        host.update_host_settings(&HostSettingsPatch {
+            worktree_on_delete: Some(false),
+            ..HostSettingsPatch::default()
+        })
+        .await,
+        "project policy",
+    );
+    assert!(host.host_settings().await.unwrap().worktree_on_delete);
+    assert!(json_file(&home.join("t3/userdata/settings.json"))["storageCleanup"].is_null());
+    host.update_host_settings(&HostSettingsPatch {
+        worktrees_directory: Some("~/worktrees".to_owned()),
+        ..HostSettingsPatch::default()
+    })
+    .await
+    .unwrap();
+    assert_eq!(
+        host.host_settings().await.unwrap().worktrees_directory,
+        "~/worktrees"
+    );
+    service.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn the_service_admits_only_clients_with_its_token_and_owns_its_folder() {
     use std::os::unix::fs::PermissionsExt;
     let (dir, _repo, _) = fixture();
@@ -212,10 +256,19 @@ async fn a_stopped_or_dropped_service_ends_its_streams_and_a_client_goes_on_afte
     service.stop().await;
     assert!(client.status().await.is_err(), "nothing answers meanwhile");
     let ended = tokio::time::timeout(Duration::from_secs(10), async {
-        while statuses.recv().await.is_some() {}
+        loop {
+            match statuses.recv().await {
+                Ok(Some(_)) => {}
+                end => break end,
+            }
+        }
     })
-    .await;
-    assert!(ended.is_ok(), "a stream of the lost connection ends");
+    .await
+    .expect("a stream of the lost connection ends");
+    assert!(
+        ended.is_err(),
+        "the lost connection is reported, not an end"
+    );
 
     let service = Service::start(service_config(&home)).await.unwrap();
     let after = client.status().await.unwrap();

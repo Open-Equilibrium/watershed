@@ -118,6 +118,16 @@ fn a_stale_pid_counts_as_t3_only_when_it_serves_the_folder_with_the_binary() {
 }
 
 #[test]
+fn a_failed_executable_lookup_is_never_identity_evidence() {
+    let binary = std::env::current_exe().unwrap();
+    let missing = Path::new("missing-t3-executable");
+    assert!(crate::platform::same_image(Some(binary.as_path()), &binary));
+    assert!(!crate::platform::same_image(None, &binary));
+    assert!(!crate::platform::same_image(Some(missing), missing));
+    assert!(!crate::platform::same_image(Some(missing), &binary));
+}
+
+#[test]
 fn a_server_of_another_release_fails_at_once_naming_both() {
     let text = r#"{"pid":7,"serverVersion":"0.0.0","origin":"http://127.0.0.1:1"}"#;
     assert_eq!(
