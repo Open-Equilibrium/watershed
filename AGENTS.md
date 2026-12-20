@@ -9,6 +9,7 @@ These rules apply to every file an agent creates or edits, including this one.
 3. **One name per concept** — define each term once in `GLOSSARY.md` before use; no synonyms; qualify overloaded words such as "sandbox" or "host".
 4. **Status by file** — `SECURITY.md` holds implemented guarantees and accepted risks only, `PLAN.md` open work only, V-Specs the target; run and review history stays in Git, CI and GitHub issues.
 5. **Mockups until built** — a mockup (using `docs/design/tokens.css`) specifies unbuilt UI; the PR that ships its slice moves its remaining decisions into the ADR log or `docs/design/guidelines.md` and deletes it.
+6. **Benchmark text cuts** — a change that shrinks agent-facing text (this file, skills, docs agents read) merges only after an A/B agent-effectiveness benchmark (old vs new tree, real agents, repeated runs) shows no measurable drop.
 
 The visual V-Specs under `docs/concept/` favor information quality and implementation clarity over token efficiency: keep them accurate, navigable and self-contained, referencing canonical policy instead of copying it.
 
