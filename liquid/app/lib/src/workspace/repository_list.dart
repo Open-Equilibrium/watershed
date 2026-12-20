@@ -48,6 +48,8 @@ class RepositoryListPage extends StatefulWidget {
 const _rowHeight = 34.0;
 const _unwired = 'Not available here yet';
 
+const _chipFields = {'draft', 'review', 'checks'};
+
 const _chipOptions = <(String, String, String)>[
   ('draft', 'only', 'Drafts only'),
   ('draft', 'hide', 'Hide drafts'),
@@ -59,6 +61,34 @@ const _chipOptions = <(String, String, String)>[
   ('checks', 'failing', 'Failing'),
 ];
 
+BridgeSourceTabSetup _withFilters(
+  BridgeSourceTabSetup setup,
+  List<BridgeSourceFilter> filters,
+) => BridgeSourceTabSetup(
+  filters: filters,
+  sort: setup.sort,
+  hidden: setup.hidden,
+  order: setup.order,
+);
+
+BridgeSourceTabSetup _withSort(BridgeSourceTabSetup setup, String? sort) =>
+    BridgeSourceTabSetup(
+      filters: setup.filters,
+      sort: sort,
+      hidden: setup.hidden,
+      order: setup.order,
+    );
+
+BridgeSourceTabSetup _withHidden(
+  BridgeSourceTabSetup setup,
+  List<String> hidden,
+) => BridgeSourceTabSetup(
+  filters: setup.filters,
+  sort: setup.sort,
+  hidden: hidden,
+  order: setup.order,
+);
+
 class _RepositoryListPageState extends State<RepositoryListPage> {
   late final RepositoryReads _reads;
   final _grid = FocusNode(debugLabel: 'repository grid');
@@ -69,14 +99,20 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
   List<BridgeHostThread> _threads = const [];
   Timer? _searchDelay;
   String _search = '';
-  final _chips = <String, String>{};
-  final _toggled = <String>{};
-  String? _sort;
   String? _focusKey;
 
   BridgeSource? _source;
 
   BridgeSourceList get _kind => widget.open.list!;
+
+  String? get _sort => _tab?.setup.sort;
+
+  Set<String> get _hidden => {...?_tab?.setup.hidden};
+
+  Map<String, String> get _chips => {
+    for (final filter in _tab?.setup.filters ?? const <BridgeSourceFilter>[])
+      if (_chipFields.contains(filter.field)) filter.field: filter.value,
+  };
 
   @override
   void initState() {
@@ -100,27 +136,47 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     final sources = await widget.state.workspace.sources(
       area: widget.open.area,
     );
-    final all = await widget.state.workspace.sourceTabs(sourceId: sourceId);
     final threads = await _reads.threads(null);
+    if (!mounted) return;
+    setState(() {
+      _source = sources.where((source) => source.id == sourceId).firstOrNull;
+      _threads = threads;
+    });
+    await _reloadTabs(null);
+  }
+
+  Future<void> _reloadTabs(String? select) async {
+    final all = await widget.state.workspace.sourceTabs(
+      sourceId: widget.open.source!,
+    );
     if (!mounted) return;
     final tabs = [
       for (final tab in all)
         if (tab.list == _kind) tab,
     ];
-    setState(() {
-      _source = sources.where((source) => source.id == sourceId).firstOrNull;
-      _tabs = tabs.isEmpty ? [_allTab()] : tabs;
-      _threads = threads;
-    });
-    _select(_tabs.first);
+    setState(() => _tabs = tabs);
+    if (tabs.isEmpty) return;
+    _select(tabs.where((tab) => tab.id == select).firstOrNull ?? tabs.first);
   }
 
-  BridgeSourceTab _allTab() => BridgeSourceTab(
-    id: 'all',
-    list: _kind,
-    name: 'All',
-    setup: const BridgeSourceTabSetup(filters: [], hidden: [], order: []),
-  );
+  Future<void> _edit(
+    BridgeSourceTabSetup Function(BridgeSourceTabSetup setup) change,
+  ) async {
+    final tab = _tab;
+    if (tab == null) return;
+    try {
+      await widget.state.workspace.updateSourceTab(
+        sourceId: widget.open.source!,
+        tabId: tab.id,
+        name: tab.name,
+        tabSetup: change(tab.setup),
+      );
+    } on Object catch (error) {
+      widget.state.report('Liquid did not save this View tab: $error');
+      return;
+    }
+    await _reloadTabs(tab.id);
+  }
 
   void _select(BridgeSourceTab tab) {
     final source = _source;
@@ -174,7 +230,6 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     filters: {
       for (final filter in _tab?.setup.filters ?? const <BridgeSourceFilter>[])
         filter.field: filter.value,
-      ..._chips,
     },
     search: _search,
   );
@@ -184,12 +239,20 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     unawaited(_list!.refresh(_query()));
   }
 
-  void _setChip(String field, String? value) {
-    setState(() {
-      _chips.remove(field);
-      if (value != null) _chips[field] = value;
-    });
-    _refresh();
+  void _setChip(String field, String? value) => unawaited(
+    _edit(
+      (setup) => _withFilters(setup, [
+        for (final filter in setup.filters)
+          if (filter.field != field) filter,
+        if (value != null) BridgeSourceFilter(field: field, value: value),
+      ]),
+    ),
+  );
+
+  void _toggleColumn(String id) {
+    final hidden = [..._hidden];
+    if (!hidden.remove(id)) hidden.add(id);
+    unawaited(_edit((setup) => _withHidden(setup, hidden)));
   }
 
   String get _noun => switch (_kind) {
@@ -208,16 +271,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
 
   bool get _filtered => _search.isNotEmpty || _chips.isNotEmpty;
 
-  List<RepositoryColumn> get _columns => [
-    for (final column in columnsOf(_kind))
-      (
-        id: column.id,
-        label: column.label,
-        width: column.width,
-        shown: column.shown != _toggled.contains(column.id),
-        sortable: column.sortable,
-      ),
-  ];
+  List<RepositoryColumn> get _columns => columnsOf(_kind);
 
   List<RepositoryRow> _visible(RepositoryList list) {
     final sort = _sort;
@@ -490,7 +544,8 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
                         ? 'Default order'
                         : 'Recently updated',
                     checked: _sort == null,
-                    onTap: () => setState(() => _sort = null),
+                    onTap: () =>
+                        unawaited(_edit((setup) => _withSort(setup, null))),
                   ),
                   for (final column in _columns)
                     if (column.sortable)
@@ -500,7 +555,9 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
                             ? 'Number'
                             : '${column.label} A–Z',
                         checked: _sort == column.id,
-                        onTap: () => setState(() => _sort = column.id),
+                        onTap: () => unawaited(
+                          _edit((setup) => _withSort(setup, column.id)),
+                        ),
                       ),
                 ],
               ),
@@ -524,12 +581,8 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
                       (
                         icon: LucideIcons.list,
                         label: column.label,
-                        checked: column.shown,
-                        onTap: () => setState(() {
-                          if (!_toggled.remove(column.id)) {
-                            _toggled.add(column.id);
-                          }
-                        }),
+                        checked: !_hidden.contains(column.id),
+                        onTap: () => _toggleColumn(column.id),
                       ),
                 ],
               ),
@@ -656,7 +709,10 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
 
   Widget _body(BuildContext context, WsPalette ws, RepositoryList list) {
     final rows = _visible(list);
-    final columns = _columns.where((column) => column.shown).toList();
+    final columns = [
+      for (final column in _columns)
+        if (!_hidden.contains(column.id)) column,
+    ];
     final now = DateTime.now();
     final header = Container(
       height: 30,

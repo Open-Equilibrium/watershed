@@ -9,6 +9,7 @@ import 'package:liquid/src/session/backend.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/repository_list.dart';
 import 'package:liquid/src/workspace/repository_rows.dart';
+import 'package:liquid/src/workspace/table_query.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_backend.dart';
@@ -220,10 +221,15 @@ void main() {
     tester,
   ) async {
     git.listReason = BridgeReadProblem.cliMissing;
-    reads.status = const BridgeGitHubStatus(state: BridgeGitHubState.cliMissing);
+    reads.status = const BridgeGitHubStatus(
+      state: BridgeGitHubState.cliMissing,
+    );
     final h = harness(tester);
     await h.mount();
-    expect(find.text('Install the GitHub CLI (gh) on This Mac'), findsOneWidget);
+    expect(
+      find.text('Install the GitHub CLI (gh) on This Mac'),
+      findsOneWidget,
+    );
     expect(find.text('Check again'), findsOneWidget);
     await h.unmount();
   });
@@ -362,6 +368,93 @@ void main() {
     await h.mount();
     expect(h.fake.renames, hasLength(1));
     expect(h.fake.renames.single.$2.name, 'watershed-tools');
+    await h.unmount();
+  });
+
+  testWidgets('a filter chosen on a View tab is saved on that tab, once', (
+    tester,
+  ) async {
+    final h = harness(tester);
+    await h.mount();
+    await tester.tap(find.text('Filter'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(ChoiceMenu),
+        matching: find.text('Approved'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(h.fake.tabUpdates, hasLength(1));
+    final (_, tab, setup) = h.fake.tabUpdates.single;
+    expect(tab, 'open');
+    expect(
+      setup.filters.map((filter) => (filter.field, filter.value)),
+      contains(('review', 'approved')),
+    );
+    expect(git.calls.last, 'list open all approved');
+    await h.unmount();
+  });
+
+  testWidgets('a sort chosen on a View tab is saved on that tab', (
+    tester,
+  ) async {
+    final h = harness(tester);
+    await h.mount();
+    await tester.tap(find.byKey(const Key('sort')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Title A–Z'));
+    await tester.pumpAndSettle();
+
+    expect(h.fake.tabUpdates.single.$3.sort, 'title');
+    await h.unmount();
+  });
+
+  testWidgets('a column hidden on a View tab is saved on that tab', (
+    tester,
+  ) async {
+    final h = harness(tester);
+    await h.mount();
+    await tester.tap(find.text('Columns'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(ChoiceMenu),
+        matching: find.text('Checks'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(h.fake.tabUpdates.single.$3.hidden, ['checks']);
+    expect(find.text('Checks'), findsNothing);
+    await h.unmount();
+  });
+
+  testWidgets('a View tab opens with the filter, sort and hidden columns it '
+      'saved', (tester) async {
+    final h = harness(tester);
+    await h.mount(
+      tabs: [
+        BridgeSourceTab(
+          id: 'open',
+          list: BridgeSourceList.pullRequests,
+          name: 'Open',
+          setup: const BridgeSourceTabSetup(
+            filters: [
+              BridgeSourceFilter(field: 'state', value: 'open'),
+              BridgeSourceFilter(field: 'review', value: 'approved'),
+            ],
+            sort: 'title',
+            hidden: ['checks'],
+            order: [],
+          ),
+        ),
+      ],
+    );
+    expect(git.calls.last, 'list open all approved');
+    expect(find.text('Approved'), findsWidgets);
+    expect(find.text('Checks'), findsNothing);
     await h.unmount();
   });
 

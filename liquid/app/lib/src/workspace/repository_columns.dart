@@ -15,7 +15,6 @@ typedef RepositoryColumn = ({
   String id,
   String label,
   double width,
-  bool shown,
   bool sortable,
 });
 
@@ -23,11 +22,10 @@ RepositoryColumn _column(
   String id,
   String label,
   double width, {
-  bool hidden = false,
   bool sortable = false,
-}) => (id: id, label: label, width: width, shown: !hidden, sortable: sortable);
+}) => (id: id, label: label, width: width, sortable: sortable);
 
-/// The columns T3 Code lists per tab; the hidden ones open from Columns.
+/// The columns T3 Code lists per tab; a View tab hides some of them.
 List<RepositoryColumn> columnsOf(BridgeSourceList list) => switch (list) {
   BridgeSourceList.pullRequests => [
     _column('title', 'Title', 0, sortable: true),
@@ -37,9 +35,9 @@ List<RepositoryColumn> columnsOf(BridgeSourceList list) => switch (list) {
     _column('checks', 'Checks', 120),
     _column('updated', 'Updated', 96),
     _column('thread', 'Thread', 160),
-    _column('branch', 'Branch', 160, hidden: true),
-    _column('labels', 'Labels', 160, hidden: true),
-    _column('created', 'Created', 96, hidden: true),
+    _column('branch', 'Branch', 160),
+    _column('labels', 'Labels', 160),
+    _column('created', 'Created', 96),
   ],
   BridgeSourceList.issues => [
     _column('title', 'Title', 0, sortable: true),
@@ -50,8 +48,8 @@ List<RepositoryColumn> columnsOf(BridgeSourceList list) => switch (list) {
     _column('comments', 'Comments', 80),
     _column('updated', 'Updated', 96),
     _column('threads', 'Threads', 160),
-    _column('created', 'Created', 96, hidden: true),
-    _column('closed', 'Closed', 96, hidden: true),
+    _column('created', 'Created', 96),
+    _column('closed', 'Closed', 96),
   ],
   BridgeSourceList.branches => [
     _column('title', 'Branch', 0, sortable: true),
