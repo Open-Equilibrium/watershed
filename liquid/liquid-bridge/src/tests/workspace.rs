@@ -437,6 +437,24 @@ fn a_staging_folder_a_crashed_adoption_left_is_removed_once_no_session_holds_the
     assert!(unlike.join("replica.db").exists());
 }
 
+#[test]
+fn a_file_chosen_from_a_leftover_staging_folder_is_adopted() {
+    let (folder, keys) = seeded("adopt-from-staging");
+    let staging = folder
+        .0
+        .join(format!("replica.db.chosen-{}", "0f".repeat(16)));
+    std::fs::create_dir_all(&staging).unwrap();
+    let picked = staging.join("replica.db");
+    std::fs::rename(folder.0.join("replica.db"), &picked).unwrap();
+
+    LiquidWorkspace::adopt_with(&folder.0, &picked, &keys).unwrap();
+
+    assert_eq!(
+        areas(&LiquidWorkspace::open_with(&folder.0, &keys).unwrap()),
+        1
+    );
+}
+
 fn seeded(name: &str) -> (Folder, Memory) {
     let folder = Folder::new(name);
     let keys = Memory::default();

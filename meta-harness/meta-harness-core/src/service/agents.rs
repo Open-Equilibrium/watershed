@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -23,6 +23,7 @@ pub(super) struct Watchers {
     tasks: std::sync::Mutex<HashMap<String, JoinHandle<()>>>,
     unreverted: std::sync::Mutex<HashMap<String, Vec<Found>>>,
     followed: std::sync::Mutex<HashMap<String, Thread>>,
+    retrying: std::sync::Mutex<HashSet<String>>,
     serial: tokio::sync::Mutex<()>,
 }
 
@@ -229,12 +230,14 @@ async fn update_agent(
     if model.is_some() || permissions.is_some() {
         let model = model.unwrap_or_else(|| agent.model.clone());
         let permissions = permissions.unwrap_or(agent.permissions);
-        agents::set_model(&shared.store.db(), &agent.id, &model, permissions)?;
-        if let Some(thread) = existing(shared, &agent.root, &agent.thread).await? {
-            thread.set_model(&model).await?;
-            thread.set_permissions(permissions).await?;
-            thread.retune_routines(&model, permissions).await?;
+        let mut threads = Vec::new();
+        for id in [Some(&agent.thread), agent.previous.as_ref()]
+            .into_iter()
+            .flatten()
+        {
+            threads.extend(existing(shared, &agent.root, id).await?);
         }
+        retune(&shared.store, &agent, &threads, &model, permissions).await?;
         absorb(shared, &agent, |seen| {
             for task in &mut seen.routines {
                 task["modelSelection"] = model.to_t3();
@@ -246,6 +249,47 @@ async fn update_agent(
         announce(shared);
     }
     to(named(shared, &agent.id)?)
+}
+
+pub(crate) async fn retune(
+    store: &crate::store::Store,
+    agent: &Agent,
+    threads: &[Thread],
+    model: &crate::ModelChoice,
+    permissions: Permissions,
+) -> Result<(), String> {
+    let before = agent.permissions;
+    agents::set_model(
+        &store.db(),
+        &agent.id,
+        &agent.model,
+        before.max(permissions),
+    )?;
+    for thread in threads {
+        let kept = |error: String| {
+            format!(
+                "{}'s thread {} keeps {}: {error}",
+                agent.title,
+                thread.id(),
+                before.mode()
+            )
+        };
+        thread.set_model(model).await.map_err(kept)?;
+        thread.set_permissions(permissions).await.map_err(kept)?;
+        thread
+            .retune_routines(model, permissions)
+            .await
+            .map_err(|error| {
+                format!(
+                    "{}'s thread {} runs {}, but its routines may keep {}: {error}",
+                    agent.title,
+                    thread.id(),
+                    permissions.mode(),
+                    before.mode()
+                )
+            })?;
+    }
+    agents::set_model(&store.db(), &agent.id, model, permissions)
 }
 
 async fn send_mention(
@@ -457,9 +501,27 @@ pub(super) async fn stay(shared: &Shared, thread: &Thread, handoff: &str) -> Res
     let _serial = shared.agents.serial.lock().await;
     let agent = agents::of_thread(&shared.store.db(), &shared.home, thread.id())?;
     match agent {
-        Some(agent) => agents::set_move_failed(&shared.store.db(), &agent.id, handoff),
+        Some(agent) => agents::set_move_failed(&shared.store.db(), &agent.id, Some(handoff)),
         None => Ok(()),
     }
+}
+
+pub(super) async fn answer_lost(shared: &Shared, thread: &Thread) -> Result<(), String> {
+    let _serial = shared.agents.serial.lock().await;
+    let agent = agents::of_thread(&shared.store.db(), &shared.home, thread.id())?;
+    match agent {
+        Some(agent) => agents::set_move_failed(&shared.store.db(), &agent.id, None),
+        None => Ok(()),
+    }
+}
+
+pub(super) async fn retry_move(shared: &Shared, thread: &str) {
+    let _serial = shared.agents.serial.lock().await;
+    crate::util::lock(&shared.agents.retrying).insert(thread.to_owned());
+}
+
+pub(super) fn retried(shared: &Shared, thread: &str) {
+    crate::util::lock(&shared.agents.retrying).remove(thread);
 }
 
 pub(super) async fn moved_away(shared: &Shared, thread: &Thread) -> Result<(), String> {
@@ -500,7 +562,11 @@ fn named(shared: &Shared, name: &str) -> Result<Agent, String> {
 
 async fn staying(shared: &Shared, name: &str) -> Result<Agent, String> {
     let agent = named(shared, name)?;
-    let failed = agents::move_failed(&shared.store.db(), &agent.id)?;
+    let failed = if crate::util::lock(&shared.agents.retrying).contains(&agent.thread) {
+        None
+    } else {
+        agents::move_failed(&shared.store.db(), &agent.id)?
+    };
     if let Some(thread) = existing(shared, &agent.root, &agent.thread).await?
         && let Some(host) = super::carry::moving(thread.snapshot().handoff.as_ref(), failed)
     {

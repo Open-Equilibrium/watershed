@@ -15,7 +15,7 @@ use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, Response};
 
 mod admit;
-mod agents;
+pub(crate) mod agents;
 mod browser;
 pub(crate) mod carry;
 pub(crate) mod listener;
@@ -841,7 +841,13 @@ impl Session {
                 let state = thread
                     .handoff_start(&environment_id, project_id.as_deref())
                     .await?;
-                carry::once_departed(self.shared.clone(), thread, state.clone(), false);
+                carry::once_departed(
+                    self.shared.clone(),
+                    thread,
+                    state.clone(),
+                    false,
+                    carry::Tries::UntilArrived,
+                );
                 to(state)
             }
             ThreadCall::PreviewOpen(port) => {

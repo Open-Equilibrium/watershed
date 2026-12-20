@@ -604,6 +604,57 @@ pub struct StartThread {
     pub outgoing: crate::Outgoing,
 }
 
+pub(crate) async fn delete_thread(
+    client: &Client,
+    root: &str,
+    thread: &ThreadSummary,
+    worktree: bool,
+) -> Result<(), String> {
+    let unused = worktree && only_thread_in_worktree(client, thread).await?;
+    client
+        .dispatch(json!({"type": "thread.delete", "threadId": thread.id}))
+        .await?;
+    let Some(path) = thread.worktree.as_ref().filter(|_| unused) else {
+        return Ok(());
+    };
+    let alone = worktree_users(client, path)
+        .await?
+        .is_some_and(|users| users.iter().all(|id| *id == thread.id));
+    if !alone {
+        return Ok(());
+    }
+    client
+        .call(
+            "vcs.removeWorktree",
+            json!({"cwd": root, "path": path.to_string_lossy(), "force": true}),
+        )
+        .await
+        .map(|_| ())
+}
+
+async fn only_thread_in_worktree(client: &Client, thread: &ThreadSummary) -> Result<bool, String> {
+    let Some(path) = &thread.worktree else {
+        return Ok(false);
+    };
+    Ok(worktree_users(client, path)
+        .await?
+        .is_some_and(|users| !users.is_empty() && users.iter().all(|id| *id == thread.id)))
+}
+
+async fn worktree_users(client: &Client, path: &Path) -> Result<Option<Vec<String>>, String> {
+    let users = client
+        .call(
+            "orchestration.getWorktreeThreadIds",
+            json!({"worktreePath": path.to_string_lossy()}),
+        )
+        .await?;
+    Ok(users["threadIds"].as_array().and_then(|ids| {
+        ids.iter()
+            .map(|id| id.as_str().map(str::to_owned))
+            .collect()
+    }))
+}
+
 #[derive(Clone)]
 pub struct Project {
     client: Client,
@@ -683,40 +734,11 @@ impl Project {
     }
 
     pub async fn only_thread_in_worktree(&self, thread: &ThreadSummary) -> Result<bool, String> {
-        let Some(path) = &thread.worktree else {
-            return Ok(false);
-        };
-        let users = self
-            .client
-            .call(
-                "orchestration.getWorktreeThreadIds",
-                json!({"worktreePath": path.to_string_lossy()}),
-            )
-            .await?;
-        Ok(users["threadIds"]
-            .as_array()
-            .is_some_and(|ids| !ids.is_empty() && ids.iter().all(|id| id == thread.id.as_str())))
+        only_thread_in_worktree(&self.client, thread).await
     }
 
     pub async fn delete(&self, thread: &ThreadSummary, worktree: bool) -> Result<(), String> {
-        let unused = worktree && self.only_thread_in_worktree(thread).await?;
-        self.client
-            .dispatch(json!({"type": "thread.delete", "threadId": thread.id}))
-            .await?;
-        match &thread.worktree {
-            Some(path) if unused => self.remove_worktree(path).await,
-            _ => Ok(()),
-        }
-    }
-
-    async fn remove_worktree(&self, path: &Path) -> Result<(), String> {
-        self.client
-            .call(
-                "vcs.removeWorktree",
-                json!({"cwd": self.root, "path": path.to_string_lossy(), "force": true}),
-            )
-            .await
-            .map(|_| ())
+        delete_thread(&self.client, &self.root, thread, worktree).await
     }
 
     pub async fn archive(&self, thread: &str, archived: bool) -> Result<(), String> {

@@ -214,3 +214,62 @@ async fn git_projects_are_the_projects_with_a_remote_read_without_waiting_for_th
     );
     assert_eq!(fake.payloads("orchestration.subscribeShell").len(), 1);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_worktree_is_removed_only_if_no_other_thread_joined_it_while_its_thread_was_deleted() {
+    use super::fake_t3::{Fake, ok};
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    for (joined, removed) in [(vec!["thread-2"], false), (vec![], true)] {
+        let deleted = Arc::new(AtomicBool::new(false));
+        let seen = deleted.clone();
+        let fake = Fake::start(move |tag, payload, id| {
+            let users = match tag {
+                "orchestration.dispatchCommand" if payload["type"] == "thread.delete" => {
+                    seen.store(true, Ordering::SeqCst);
+                    serde_json::json!({})
+                }
+                "orchestration.getWorktreeThreadIds" if seen.load(Ordering::SeqCst) => {
+                    serde_json::json!({"threadIds": joined.clone()})
+                }
+                "orchestration.getWorktreeThreadIds" => {
+                    serde_json::json!({"threadIds": ["thread-1"]})
+                }
+                _ => serde_json::json!({}),
+            };
+            vec![ok(id, users)]
+        })
+        .await;
+        let thread: crate::ThreadSummary = serde_json::from_value(serde_json::json!({
+            "id": "thread-1", "title": "Build it", "updated_ms": null, "branch": "feature",
+            "worktree": "/repo-worktree", "running": false, "archived": false, "visited_ms": null,
+        }))
+        .unwrap();
+
+        crate::host::delete_thread(&fake.client().await, "/repo", &thread, true)
+            .await
+            .unwrap();
+
+        let deletes: Vec<_> = fake
+            .payloads("orchestration.dispatchCommand")
+            .into_iter()
+            .filter(|p| p["type"] == "thread.delete")
+            .map(|p| p["threadId"].clone())
+            .collect();
+        assert_eq!(deletes, [serde_json::json!("thread-1")]);
+        let removals: Vec<_> = fake
+            .payloads("vcs.removeWorktree")
+            .into_iter()
+            .map(|p| (p["cwd"].clone(), p["path"].clone()))
+            .collect();
+        let expected = if removed {
+            vec![(
+                serde_json::json!("/repo"),
+                serde_json::json!("/repo-worktree"),
+            )]
+        } else {
+            vec![]
+        };
+        assert_eq!(removals, expected, "{removed}");
+    }
+}
