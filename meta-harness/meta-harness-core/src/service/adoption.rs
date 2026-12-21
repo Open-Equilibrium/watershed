@@ -117,7 +117,7 @@ async fn place_routines(
     let mut untouched = Vec::new();
     for copy in &copies {
         match there.iter().find(|task| task["id"] == copy.id.as_str()) {
-            Some(task) if *task == copy.written => untouched.push(task),
+            Some(task) if arrival::unchanged(task, &copy.written) => untouched.push(task),
             Some(task) => return Err(edited(task)),
             None => {}
         }
@@ -129,6 +129,10 @@ async fn place_routines(
             let mut copy = crate::agents::adopted_routine(routine, permissions);
             copy["id"] = json!(arrival::routine_id(id, index, routine));
             arrival::as_written(&thread.bind_routine(&copy))
+        })
+        .filter(|routine| {
+            let ran = |copy| arrival::used_up(copy, routine, crate::store::now_ms());
+            there.iter().any(|task| task["id"] == routine["id"]) || !copies.iter().any(ran)
         })
         .collect();
     for task in untouched.iter().filter(|task| !wanted.contains(task)) {
@@ -174,11 +178,13 @@ async fn discard_routines(shared: &Shared, thread: &Thread, id: &str) -> Result<
     let mut kept = Vec::new();
     for copy in copies {
         let gone = match there.iter().find(|task| task["id"] == copy.id.as_str()) {
-            Some(task) if *task == copy.written => thread.remove_routine(&copy.id).await,
+            Some(task) if arrival::unchanged(task, &copy.written) => {
+                thread.remove_routine(&copy.id).await
+            }
             Some(task) => Err(edited(task)),
             None if copy.settled => Ok(()),
             None => Err(format!(
-                "T3 did not confirm the routine {:?}",
+                "T3 did not confirm the routine {}",
                 copy.written["title"]
             )),
         };

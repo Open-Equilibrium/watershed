@@ -453,6 +453,48 @@ async fn an_adoption_refuses_a_copy_that_was_edited_on_this_host_and_keeps_it() 
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_copy_that_t3_ran_or_moved_with_its_thread_is_no_edit() {
+    let dir = tempdir::Dir::new();
+    let (repo_a, repo_b, link) = linked_repos(dir.path()).await;
+    let id = moved_from_a(&link, &repo_a, &repo_b).await;
+    let (host, store) = (&link.b.1, store(dir.path(), "b"));
+    let project = host.project(&repo_b).await.unwrap();
+    let thread = project.open(&id).await.unwrap();
+    wait(&thread, completed(1)).await;
+    let carrier = linked_as(&dir.path().join("a")).await;
+    keep_arrivals(&store);
+    let soon = "SELECT strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '+20 seconds')";
+    let soon: String = store.query_row(soon, [], |row| row.get(0)).unwrap();
+    let mut profile = news_carry();
+    profile.routines = ["Morning", "Once"].map(routine_copy).into();
+    profile.routines[1]["schedule"] = json!({"type": "once", "runAt": soon});
+    carrier.adopt_agent(&id, profile.clone()).await.unwrap();
+    assert_eq!(routines_of(&thread).await, ["Morning", "Once"]);
+
+    cut_off(&store).await;
+    settle("the one-time routine ran", async || {
+        (routines_of(&thread).await == ["Morning"]).then_some(())
+    })
+    .await;
+    carrier.adopt_agent(&id, profile.clone()).await.unwrap();
+    assert_eq!(routines_of(&thread).await, ["Morning"]);
+
+    cut_off(&store).await;
+    let other = dir.path().join("other");
+    seed_repo(&other);
+    host.project(&other).await.unwrap();
+    let root = other.canonicalize().unwrap();
+    settle("the thread moves to another project", async || {
+        project.move_thread(&id, root.to_str()).await.ok()
+    })
+    .await;
+    carrier.adopt_agent(&id, profile).await.unwrap();
+    let agents = host.agents().await.unwrap();
+    assert_eq!(Path::new(&agents[0].root), root);
+    assert_eq!(agents[0].thread, id);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_refused_adoption_leaves_no_capability_set_and_the_next_one_brings_its_own() {
     let dir = tempdir::Dir::new();
     let (repo_a, repo_b, link) = linked_repos(dir.path()).await;
