@@ -718,8 +718,9 @@ impl<S: Store> Workspace<S> {
                 instructions,
                 skills,
                 mcp_servers,
+                sets,
                 ..
-            } => self.write_take_over(instructions, skills, mcp_servers),
+            } => self.write_take_over(instructions, skills, mcp_servers, sets),
         }
     }
 

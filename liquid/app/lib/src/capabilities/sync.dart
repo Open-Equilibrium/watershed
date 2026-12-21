@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
@@ -6,6 +7,7 @@ import '../agent_hosts/agent_hosts.dart';
 import '../format.dart';
 import '../rust/api/capabilities.dart';
 import '../rust/api/capabilities_area.dart';
+import '../rust/api/capability_sets.dart';
 import '../rust/api/handoff.dart';
 import '../rust/api/replica.dart';
 import '../rust/api/thread_tools.dart';
@@ -27,7 +29,9 @@ abstract interface class CapabilitiesModel {
 
   Future<void> takeOver(String host, BridgeBlockReport block);
 
-  Future<void> import(String host, BridgeCapabilities desired);
+  Future<Set<String>> unknownSets(Set<String> ids);
+
+  Future<List<BridgeSetLeft>> import(String host, BridgeCapabilities desired);
 }
 
 AreaItems areaItemsOf(BridgeCapabilityTree tree) => AreaItems(
@@ -83,7 +87,11 @@ class LiquidCapabilities implements CapabilitiesModel {
       workspace.capabilitiesTakeOver(host: host, block: block);
 
   @override
-  Future<void> import(String host, BridgeCapabilities desired) =>
+  Future<Set<String>> unknownSets(Set<String> ids) async =>
+      (await workspace.capabilitiesUnknownSets(setIds: [...ids])).toSet();
+
+  @override
+  Future<List<BridgeSetLeft>> import(String host, BridgeCapabilities desired) =>
       workspace.capabilitiesImport(host: host, desired: desired);
 }
 
@@ -106,6 +114,19 @@ class _Host {
   bool again = false;
   Timer? answer;
   List<BridgeValueKeys> values = const [];
+  Set<String> lost = const {};
+  Set<String> accepted = const {};
+  bool settled = false;
+
+  bool get asks => !settled && !accepted.containsAll(lost);
+
+  void leave() {
+    known = null;
+    reports.clear();
+    lost = const {};
+    accepted = const {};
+    settled = false;
+  }
 
   Map<CapabilityBlock, Object>? get base => known ?? assumed;
 }
@@ -136,6 +157,7 @@ class CapabilitiesSync extends ChangeNotifier {
   AreaItems? _items;
   Map<CapabilityBlock, Object> _desired = const {};
   BridgeHostSets? _sets;
+  final _hadSets = <String>{};
   final _hosts = <String?, _Host>{};
   Set<String>? _unkept;
   Timer? _edit;
@@ -260,6 +282,7 @@ class CapabilitiesSync extends ChangeNotifier {
     _items = items;
     _desired = desired;
     _sets = export.sets;
+    _hadSets.addAll(_idsOf(_sets));
     _unkept = unkept;
     if (items.items.isNotEmpty) _setFirstOpen(null);
     checks?.checkAll(_codeFiles(items));
@@ -316,8 +339,11 @@ class CapabilitiesSync extends ChangeNotifier {
       final host = _hostAt(address);
       changed |= before != null && !identical(before, host);
       final up = online(address);
+      if (!following(address)) host.leave();
       if (!up && host.offlineSince == null) {
-        host.offlineSince = _clock();
+        host
+          ..offlineSince = _clock()
+          ..settled = false;
         changed = true;
       } else if (up && host.offlineSince != null) {
         host.offlineSince = null;
@@ -464,6 +490,13 @@ class CapabilitiesSync extends ChangeNotifier {
     try {
       final environment = host.environment;
       if (!await _onArea(address, environment, follows)) return;
+      if (!host.settled) {
+        host.lost = await _unknown(await _setsOn(address, environment));
+        if (host.asks) {
+          host.failure = null;
+          return;
+        }
+      }
       final send = await _forHost(address, host, held, desired);
       final report = await hosts.links.apply(
         address,
@@ -478,6 +511,7 @@ class CapabilitiesSync extends ChangeNotifier {
       _record(host, send, report);
       host
         ..held = (sets: sets)
+        ..settled = true
         ..overwrite.removeAll(overwrite);
     } on Object catch (error) {
       if (online(address)) {
@@ -534,8 +568,17 @@ class CapabilitiesSync extends ChangeNotifier {
     }
   }
 
+  bool _asks(String? address) =>
+      online(address) && _hosts[address]?.asks == true;
+
+  void _accept(String? address, _Host host) {
+    host.accepted = host.lost;
+    unawaited(_apply(address));
+  }
+
   ItemOnHost? stateOf(String? address, CapabilityBlock block) {
     final host = _hostAt(address);
+    if (_asks(address)) return const Waiting(asks: true);
     if (host.reports[block] case final report?) {
       return report.state == BridgeBlockState.failed
           ? Failed(report.error ?? host.failure ?? '')
@@ -696,6 +739,15 @@ class CapabilitiesSync extends ChangeNotifier {
   }
 
   FootRow? _footOf(String? address, Set<CapabilityBlock> blocks) {
+    if (_asks(address)) {
+      final sets = plural(_hosts[address]!.lost.length, 'set');
+      return FootRow(
+        address: address,
+        name: nameOf(address),
+        text: 'Not applied · would lose $sets',
+        kind: FootKind.asks,
+      );
+    }
     var failed = 0;
     var waiting = _waitingSets(address);
     for (final block in {...blocks, ...?_hosts[address]?.reports.keys}) {
@@ -736,6 +788,13 @@ class CapabilitiesSync extends ChangeNotifier {
 
   CapabilitiesResult? _resultOf(String? address, Set<CapabilityBlock> blocks) {
     final host = _hosts[address];
+    if (host != null && _asks(address)) {
+      return CapabilitiesResult(
+        'Capabilities not applied',
+        message: setsWarning(nameOf(address), host.lost.length),
+        apply: () => _accept(address, host),
+      );
+    }
     var waiting = _waitingSets(address);
     String? message;
     for (final block in {...blocks, ...?host?.reports.keys}) {
@@ -787,6 +846,8 @@ class CapabilitiesSync extends ChangeNotifier {
     if (items == null || follows == null || items.items.isNotEmpty) return;
     final held = <String?, Map<CapabilityBlock, Object>>{};
     final compared = <String?, _Host>{};
+    final sets = <String?, BridgeHostSets?>{};
+    final lost = <String?, Set<String>?>{};
     for (final address in followers) {
       if (!online(address)) continue;
       final host = compared[address] = _hostAt(address);
@@ -799,6 +860,12 @@ class CapabilitiesSync extends ChangeNotifier {
           capabilitiesOf(_desired),
           environment: environment,
         );
+        try {
+          sets[address] = await _setsOn(address, environment);
+          lost[address] = await _unknown(sets[address]);
+        } on Object {
+          lost[address] = null;
+        }
         held[address] = configOf(report, items);
       } on Object catch (error) {
         host
@@ -823,17 +890,51 @@ class CapabilitiesSync extends ChangeNotifier {
     final agree = versions.every(
       (version) => sameConfig(version, versions.first),
     );
+    final all = {
+      for (final address in holding.keys) address: compared[address]!,
+    };
     if (agree) {
-      final from = threadsFirst(holding.keys.toList()).first;
-      await _import(from, holding[from]!, {
-        for (final address in holding.keys) address: compared[address]!,
-      });
-      return;
+      for (final from in threadsFirst(holding.keys.toList())) {
+        if (holding.keys.any((other) => _lostWith(lost, other, from) != 0)) {
+          continue;
+        }
+        await _import(from, holding[from]!, sets[from], all);
+        return;
+      }
     }
+    Future<void> takeOver(String? address) async {
+      final agreed = agree && all.containsKey(address)
+          ? all
+          : {address: compared[address]!};
+      await _import(address, held[address]!, sets[address], agreed, () {
+        for (final MapEntry(:key, :value) in lost.entries) {
+          if (value != null) compared[key]!.accepted = value;
+        }
+      });
+    }
+
     _setFirstOpen(
-      _firstOpenOf(held, compared, threadsFirst(held.keys.toList())),
+      _firstOpenOf(held, lost, threadsFirst(held.keys.toList()), takeOver),
     );
   }
+
+  Set<String> _idsOf(BridgeHostSets? sets) => {
+    for (final set in sets?.sets ?? const <BridgeHostSet>[]) set.id,
+  };
+
+  Future<BridgeHostSets?> _setsOn(String? address, String? environment) async =>
+      (await hosts.links.sets(address, environment: environment)).sets;
+
+  Future<Set<String>> _unknown(BridgeHostSets? sets) async {
+    final ids = _idsOf(sets).difference(_hadSets);
+    return ids.isEmpty ? ids : await model.unknownSets(ids);
+  }
+
+  int? _lostWith(
+    Map<String?, Set<String>?> lost,
+    String? address,
+    String? chosen,
+  ) => lost[address]?.difference(lost[chosen] ?? const {}).length;
 
   List<String?> threadsFirst(List<String?> addresses) {
     final threads = hosts.value.activeAddress;
@@ -846,8 +947,9 @@ class CapabilitiesSync extends ChangeNotifier {
 
   FirstOpen _firstOpenOf(
     Map<String?, Map<CapabilityBlock, Object>> held,
-    Map<String?, _Host> compared,
+    Map<String?, Set<String>?> lost,
     List<String?> order,
+    Future<void> Function(String? address) takeOver,
   ) {
     final primary = order.first;
     return FirstOpen(
@@ -865,8 +967,14 @@ class CapabilitiesSync extends ChangeNotifier {
                 ? null
                 : differenceCount(held[address]!, held[primary]!),
             differsFrom: nameOf(primary),
-            takeOver: () =>
-                _import(address, held[address]!, {address: compared[address]!}),
+            setsWarning: switch ([
+              for (final other in order) _lostWith(lost, address, other) ?? -1,
+            ].reduce(max)) {
+              0 => null,
+              -1 => setsWarning(nameOf(address), null),
+              final count => setsOnlyFrom(nameOf(address), count),
+            },
+            takeOver: () => takeOver(address),
           ),
         for (final address in followers)
           if (!held.containsKey(address))
@@ -884,10 +992,13 @@ class CapabilitiesSync extends ChangeNotifier {
   Future<void> _import(
     String? address,
     Map<CapabilityBlock, Object> config,
-    Map<String?, _Host> agreed,
-  ) async {
+    BridgeHostSets? sets,
+    Map<String?, _Host> agreed, [
+    void Function()? taken,
+  ]) async {
     final name = nameOf(address);
-    await model.import(name, capabilitiesOf(config));
+    final left = await model.import(name, capabilitiesOf(config, sets: sets));
+    taken?.call();
     _setFirstOpen(null);
     await _read(fresh: true);
     for (final host in agreed.values) {
@@ -903,7 +1014,8 @@ class CapabilitiesSync extends ChangeNotifier {
     ];
     notice?.call(
       [
-        'Took over ${countsText(countsOf(config))} from $name.',
+        'Took over ${takenText(config, sets, left)} from $name.',
+        ...leftText(left, name),
         if (same.isNotEmpty)
           '${listed(same)} ${same.length == 1 ? 'has' : 'have'} the same${later.isEmpty ? '.' : ';'}',
         if (later.isNotEmpty)

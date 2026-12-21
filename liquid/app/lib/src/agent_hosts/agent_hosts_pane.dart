@@ -314,7 +314,7 @@ class _AgentHostsPaneState extends State<AgentHostsPane> {
                 decoration: roundedBox(ws.accentSubtle),
                 child: Text('Used for threads', style: smallStyle(ws.accent)),
               ),
-            ?_retry(address),
+            ?_next(address, name),
             ?_follows(address, name),
             const SizedBox(width: WsMetrics.space2),
             menu,
@@ -345,24 +345,30 @@ class _AgentHostsPaneState extends State<AgentHostsPane> {
           style: style,
         ),
         if (result?.message case final message?)
-          Text(message, style: smallStyle(ws.danger)),
+          Text(
+            message,
+            style: smallStyle(result!.failed ? ws.danger : ws.warning),
+          ),
       ],
     );
   }
 
-  Widget? _retry(String? address) =>
-      switch (widget.hosts.capabilitiesResults.value[address]?.retry) {
-        final retry? => Padding(
-          padding: const EdgeInsets.only(right: WsMetrics.space3),
-          child: SecondaryButton(
-            label: 'Retry',
-            icon: LucideIcons.rotateCcw,
-            color: context.ws.text,
-            onPressed: retry,
-          ),
-        ),
-        null => null,
-      };
+  Widget? _next(String? address, String name) {
+    final result = widget.hosts.capabilitiesResults.value[address];
+    final apply = result?.apply;
+    final act = apply ?? result?.retry;
+    if (act == null) return null;
+    return Padding(
+      padding: const EdgeInsets.only(right: WsMetrics.space3),
+      child: SecondaryButton(
+        label: apply == null ? 'Retry' : 'Apply',
+        semanticsLabel: apply == null ? null : 'Apply Capabilities to $name',
+        icon: apply == null ? LucideIcons.rotateCcw : null,
+        color: context.ws.text,
+        onPressed: act,
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(

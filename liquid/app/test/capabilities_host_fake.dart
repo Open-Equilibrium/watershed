@@ -5,6 +5,7 @@ import 'package:liquid/src/agent_hosts/agent_hosts.dart';
 import 'package:liquid/src/capabilities/sync.dart';
 import 'package:liquid/src/rust/api/capabilities.dart';
 import 'package:liquid/src/rust/api/capabilities_area.dart';
+import 'package:liquid/src/rust/api/capability_sets.dart';
 import 'package:liquid/src/rust/api/github.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/hosts.dart';
@@ -40,6 +41,7 @@ class FakeHost {
   Map<CapabilityBlock, Object> baseline = {};
   BridgeHostSets? sets;
   String? setsError;
+  String? readSetsError;
   String? writeError;
   List<BridgeValueKeys> values = const [];
 
@@ -279,6 +281,19 @@ class FakeHostLinks implements AgentHostLinks {
   }
 
   @override
+  Future<BridgeFollowedSets> sets(
+    String? address, {
+    String? environment,
+  }) async {
+    final host = _on(address, environment);
+    if (host.readSetsError case final error?) throw StateError(error);
+    return BridgeFollowedSets(
+      workspace: following[address]?.workspace,
+      sets: host.sets,
+    );
+  }
+
+  @override
   Future<Map<String, int>> setThreads(
     String? address, {
     String? environment,
@@ -302,6 +317,8 @@ class FakeArea implements CapabilitiesModel {
 
   Map<CapabilityBlock, Object> config;
   BridgeHostSets? sets;
+  final deletedSets = <String>{};
+  List<BridgeSetLeft> left = const [];
   final log = <String>[];
   final files = <CapabilityBlock, Map<String, String>>{};
   Future<List<BridgeCodeReview>> Function() reviews = () async => const [];
@@ -364,12 +381,23 @@ class FakeArea implements CapabilitiesModel {
   }
 
   @override
-  Future<void> import(String host, BridgeCapabilities desired) async {
+  Future<Set<String>> unknownSets(Set<String> ids) async => ids.difference({
+    ...deletedSets,
+    for (final set in sets?.sets ?? const <BridgeHostSet>[]) set.id,
+  });
+
+  @override
+  Future<List<BridgeSetLeft>> import(
+    String host,
+    BridgeCapabilities desired,
+  ) async {
     log.add('import from $host');
     await stallImport?.future;
     if (importError case final error?) throw error;
     config = versionsOf(desired)
         .map((block, version) => MapEntry(block, _taken(version)));
+    if (desired.sets case final taken? when taken.sets.isNotEmpty) sets = taken;
+    return left;
   }
 }
 

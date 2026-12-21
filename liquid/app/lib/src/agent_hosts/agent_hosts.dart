@@ -204,6 +204,7 @@ class CapabilitiesResult {
     this.failed = false,
     this.message,
     this.retry,
+    this.apply,
   });
 
   final String text;
@@ -213,6 +214,8 @@ class CapabilitiesResult {
   final String? message;
 
   final VoidCallback? retry;
+
+  final VoidCallback? apply;
 }
 
 abstract interface class AgentHostLinks {
@@ -272,6 +275,8 @@ abstract interface class AgentHostLinks {
     String server, {
     String? environment,
   });
+
+  Future<BridgeFollowedSets> sets(String? address, {String? environment});
 
   Future<Map<String, int>> setThreads(String? address, {String? environment});
 

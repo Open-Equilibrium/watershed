@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use crate::Error;
 
 pub(crate) const SKILL_FILE: &str = "SKILL.md";
-const MAX_NAME: usize = 64;
+pub(crate) const MAX_NAME: usize = 64;
 const MAX_MCP_NAME: usize = 48;
 const MAX_TEXT: usize = 256 * 1024;
 const MAX_PATH: usize = 255;
