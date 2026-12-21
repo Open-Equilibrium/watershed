@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use super::capabilities::{approve, keys, ok};
+use super::capabilities::{approve, keys};
 use super::config::Fixture;
 use super::{executable, put, read};
 use crate::config::versions::{self, Registry};
@@ -317,7 +317,7 @@ fn stored_values_survive_only_a_new_version_of_the_same_package() {
         let store = &store.store;
         approve(store, vec![from]);
         store
-            .set_value("s", ValueKind::Env, "TOKEN", "fake", ok)
+            .set_value("s", ValueKind::Env, "TOKEN", "fake")
             .unwrap();
         approve(store, vec![to]);
         let held = |store: &crate::store::Store| !store.current().unwrap().values.is_empty();

@@ -1,6 +1,7 @@
 use super::*;
 use meta_harness_core::{
-    HostSettingsPatch, ProjectScriptConfig, ProjectSettingsPatch, default_snooze_presets,
+    BlockState, Blocks, Follows, HostSettingsPatch, ProjectScriptConfig, ProjectSettingsPatch,
+    Sets, default_snooze_presets,
 };
 
 pub(super) async fn round_trip(host: &remote::Host, home: &Path) {
@@ -227,5 +228,151 @@ async fn a_worktree_cleanup_policy_refuses_cleanup_edits_and_still_takes_other_s
         host.host_settings().await.unwrap().worktrees_directory,
         "~/worktrees"
     );
+    service.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn t3_holds_the_catalogs_servers_and_skills_next_to_the_persons_own() {
+    let dir = tempdir::Dir::new();
+    let home = dir.path();
+    let settings = home.join("t3/userdata/settings.json");
+    let own = json!({"enabled": true, "transport": {"type": "stdio", "command": "mine", "args": [], "env": []}});
+    let (old_claude, old_codex) = (
+        home.join("harness/claude/mcp.json"),
+        home.join("harness/codex/config.toml"),
+    );
+    let old =
+        "# Written by Meta-Harness from its central configuration; edits here are replaced.\n";
+    let before = json!({"mcpServers": {"own": own, "taken": own}, "disabledSkills": ["mine"]});
+    for (path, text) in [
+        (&settings, before.to_string().as_str()),
+        (&old_claude, "{}"),
+        (&old_codex, old),
+    ] {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    let (service, host) = start_service(home).await;
+    let started = json_file(&settings);
+    assert_eq!(
+        started["providerInstances"]["claudeAgent"]["config"]["launchArgs"],
+        json!(null)
+    );
+    assert!(!old_claude.exists() && !old_codex.exists());
+
+    let command = |env: &[&str]| McpServer::Command {
+        command: "docs-mcp".to_owned(),
+        args: vec!["--stdio".to_owned()],
+        env: env.iter().map(|key| (*key).to_owned()).collect(),
+    };
+    let wiki = McpServer::Url {
+        url: "https://mcp.example.com/".to_owned(),
+        headers: ["Authorization".to_owned()].into(),
+    };
+    let files = [("SKILL.md".to_owned(), "---\nname: review\n---\n".to_owned())];
+    let blocks = Blocks {
+        skills: [("review".to_owned(), files.into())].into(),
+        mcp_servers: [
+            ("docs".to_owned(), command(&["DOCS_TOKEN", "UNSET"])),
+            ("wiki".to_owned(), wiki),
+            ("Upper".to_owned(), command(&[])),
+            ("taken".to_owned(), command(&[])),
+        ]
+        .into(),
+        ..Blocks::default()
+    };
+    let north = Follows {
+        workspace: "w1".to_owned(),
+        name: "North".to_owned(),
+    };
+    let apply = async |blocks: &Blocks, sets: Option<Sets>| {
+        let report = host
+            .apply(north.clone(), blocks.clone(), sets, Vec::new())
+            .await
+            .unwrap();
+        let failed = |state: &BlockState| matches!(state, BlockState::Failed(_));
+        let failed: Vec<String> = report
+            .blocks
+            .into_iter()
+            .filter(|entry| failed(&entry.state))
+            .map(|entry| entry.block.name)
+            .collect();
+        failed
+    };
+    assert_eq!(apply(&blocks, None).await, ["Upper", "taken"]);
+    for (server, kind, key) in [
+        ("docs", ValueKind::Env, "DOCS_TOKEN"),
+        ("wiki", ValueKind::Header, "Authorization"),
+    ] {
+        let value = Secret::from("s3cret-value".to_owned());
+        host.set_value(server, kind, key, value).await.unwrap();
+    }
+    let held = |on: bool| {
+        let secret = |name: &str| json!([{"name": name, "value": "", "sensitive": true, "valueRedacted": true}]);
+        json!({
+            "own": own, "taken": own,
+            "docs": {"enabled": on, "transport": {"type": "stdio", "command": "docs-mcp",
+                "args": ["--stdio"], "env": secret("DOCS_TOKEN")}},
+            "wiki": {"enabled": on, "transport": {"type": "http",
+                "url": "https://mcp.example.com/", "headers": secret("Authorization")}},
+        })
+    };
+    let saved = json_file(&settings);
+    assert_eq!(saved["mcpServers"], held(true));
+    assert_eq!(saved["disabledSkills"], json!(["mine"]));
+
+    let (_dir, repo, _) = fixture();
+    let project = host.project(&repo).await.unwrap();
+    let said = async |prompt: &str| {
+        let thread = project
+            .start(start(prompt, Workspace::Checkout, Permissions::FullAccess))
+            .await
+            .unwrap();
+        let done = |s: &Snapshot| s.turns.iter().any(|t| t.status == TurnStatus::Completed);
+        secrets::reply(&wait(&thread, done).await).to_owned()
+    };
+    assert_eq!(said("redirect").await, "Redirected.");
+    let stored = &json_file(&settings)["mcpServers"]["wiki"]["transport"];
+    assert_eq!(stored["url"], "https://other.example.com/");
+    assert_eq!(stored["headers"][0]["valueRedacted"], true);
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&said("servers").await).unwrap(),
+        json!({"docs": ["other", {"DOCS_TOKEN": "s3cret-value"}]}),
+        "T3 hands a stored value to whatever target its settings name"
+    );
+
+    assert_eq!(
+        apply(&blocks, Some(Sets::default())).await,
+        ["Upper", "taken"]
+    );
+    let saved = json_file(&settings);
+    assert_eq!(saved["mcpServers"], held(false));
+    assert_eq!(saved["disabledSkills"], json!(["mine", "review"]));
+    assert!(!saved.to_string().contains("s3cret"));
+
+    assert!(
+        apply(&Blocks::default(), Some(Sets::default()))
+            .await
+            .is_empty()
+    );
+    let saved = json_file(&settings);
+    assert_eq!(saved["mcpServers"], json!({"own": own, "taken": own}));
+    assert_eq!(saved["disabledSkills"], json!(["mine"]));
+
+    let change = Change::McpServer {
+        name: "Upper".to_owned(),
+        server: Some(command(&[])),
+    };
+    let proposal = host.propose("Add Upper", vec![change]).await.unwrap();
+    let error = host.approve(proposal).await.unwrap_err();
+    assert!(
+        error.contains("is approved, but one MCP server is off") && error.contains("rename Upper"),
+        "{error}"
+    );
+    let current = host.config().await.unwrap();
+    assert!(current.blocks.mcp_servers.contains_key("Upper"));
+    let compared = host.compare("w1", current.blocks).await.unwrap();
+    assert!(matches!(compared.blocks[0].state, BlockState::Failed(_)));
+    assert!(host.status().await.unwrap().reconciled);
     service.stop().await;
 }

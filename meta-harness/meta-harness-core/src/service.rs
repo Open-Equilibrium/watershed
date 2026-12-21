@@ -20,14 +20,15 @@ pub(crate) mod agents;
 mod browser;
 mod calls;
 pub(crate) mod carry;
+pub(crate) mod config;
 pub(crate) mod listener;
 mod preview;
 
 use crate::api::{
-    self, Call, Checkout, ConfigCall, HostCall, HostsCall, ProjectCall, Reply, Stream, ThreadCall,
+    self, Call, Checkout, HostCall, HostsCall, ProjectCall, Reply, Stream, ThreadCall,
 };
 use crate::config::sets::{NOT_YET, SetChoice};
-use crate::config::{Blocks, Homes, HostValues, Proposed, provider_instances};
+use crate::config::{Homes, provider_instances};
 use crate::hosts::{self, Access, Links};
 use crate::store::{Store, now_ms};
 
@@ -86,6 +87,7 @@ struct Shared {
     agents: agents::Watchers,
     store: Store,
     homes: Homes,
+    tools: config::Tools,
     person_codex: PathBuf,
     token: String,
     stopping: tokio::sync::watch::Receiver<bool>,
@@ -119,7 +121,7 @@ impl Service {
             .map(PathBuf::from)
             .or_else(|| std::env::home_dir().map(|h| h.join(".codex")))
             .ok_or("The home folder is unknown.")?;
-        let written = homes.write(&store.current()?.blocks, &store.values()?, &person_codex);
+        let written = homes.write(&store.current()?.blocks, &person_codex);
         if let Err(error) = &written {
             eprintln!("meta: {error}");
         }
@@ -136,6 +138,11 @@ impl Service {
         );
         let name = host.environment_name().await?.to_lowercase();
         let links = Links::new(name.clone(), links_t3, links_home);
+        let tools = config::Tools::default();
+        let pushed = tools.push(&store, &homes, &host.client).await;
+        for error in pushed.failure.iter().chain(pushed.refused.values()) {
+            eprintln!("meta: {error}");
+        }
         let claude_dir = std::env::var("CLAUDE_CONFIG_DIR").ok();
         let instances = provider_instances(
             &host.provider_instances().await?,
@@ -163,6 +170,7 @@ impl Service {
             agents: agents::Watchers::default(),
             store,
             homes,
+            tools,
             person_codex,
             token: token.clone(),
             stopping: stopped,
@@ -192,7 +200,10 @@ impl Service {
         ));
         agents::start_all(&shared);
         carry::resume(&shared);
-        let retry = tokio::spawn(listener::retry(shared.clone()));
+        let retrying = shared.clone();
+        let retry = tokio::spawn(async move {
+            tokio::join!(listener::retry(retrying.clone()), retrying.retry_tools());
+        });
         Ok(Self {
             url,
             token,
@@ -580,7 +591,7 @@ impl Session {
             Call::Git { checkout, call } => {
                 calls::git_call(&self.git(&checkout).await?, call).await
             }
-            Call::Config(call) => self.config_call(call).await,
+            Call::Config(call) => config::call(&self.shared, &self.client, call).await,
             Call::Agents(call) => agents::call(&self.shared, call).await,
             Call::Remote(call) => listener::call(&self.shared, call).await,
             Call::Invite { kind, access } => to(hosts::invite(
@@ -650,7 +661,7 @@ impl Session {
                         "This thread did not arrive through this host's own T3 session.".to_owned(),
                     );
                 }
-                carry::adopt(shared, &root, &handle, carry, self.caller.access()).await?;
+                carry::adopt(shared, &root, &handle, *carry, self.caller.access()).await?;
                 to(())
             }
             HostsCall::Revoke(name) => {
@@ -685,7 +696,8 @@ impl Session {
                 t3_version: crate::t3_version().to_owned(),
                 pid: std::process::id(),
                 revision: self.shared.store.current()?.revision,
-                reconciled: self.shared.store.reconciled(),
+                reconciled: self.shared.store.reconciled()
+                    && self.shared.tools.outcome().failure.is_none(),
             }),
             HostCall::Providers => to(host.providers().await?),
             HostCall::EnvironmentName => to(host.environment_name().await?),
@@ -792,59 +804,6 @@ impl Session {
             ProjectCall::MoveThread { thread, root } => {
                 to(project.move_thread(&thread, root.as_deref()).await?)
             }
-        }
-    }
-
-    async fn config_call(&self, call: ConfigCall) -> Result<Value, String> {
-        let (shared, client) = (&self.shared, self.client.as_str());
-        let store = &shared.store;
-        let write = |blocks: &Blocks, values: &HostValues| {
-            shared.homes.write(blocks, values, &shared.person_codex)
-        };
-        match call {
-            ConfigCall::Current => to(store.current()?),
-            ConfigCall::Propose { summary, changes } => {
-                to(store.propose(client, &summary, Proposed::Changes(changes))?)
-            }
-            ConfigCall::Revert(revision) => to(store.propose(
-                client,
-                &format!("Back to revision {revision}"),
-                Proposed::Restore(revision),
-            )?),
-            ConfigCall::Pending => to(store.pending()?),
-            ConfigCall::Approve(number) => to(store.approve(client, number, write)?),
-            ConfigCall::Reject(number) => to(store.reject(client, number)?),
-            ConfigCall::Log => to(store.log()?),
-            ConfigCall::SetValue {
-                server,
-                kind,
-                key,
-                value,
-            } => to(store.set_value(&server, kind, &key, value.text(), write)?),
-            ConfigCall::Follows => to(store.follows()?),
-            ConfigCall::Follow(follows) => to(store.follow(&follows)?),
-            ConfigCall::Apply {
-                workspace,
-                blocks,
-                sets,
-                overwrite,
-            } => {
-                if sets.is_some() {
-                    return Err(NOT_YET.to_owned());
-                }
-                to(store.apply(&workspace, &blocks, &overwrite, write)?)
-            }
-            ConfigCall::Versions | ConfigCall::SetVersionCheck(_) => {
-                Err("This agent host does not check MCP server versions yet.".to_owned())
-            }
-            ConfigCall::Compare { workspace, blocks } => to(store.compare(&workspace, &blocks)?),
-            ConfigCall::Check {
-                file,
-                text,
-                mcp_server,
-            } => to(crate::config::Checker::from_env()
-                .check(&file, &text, mcp_server)
-                .await),
         }
     }
 

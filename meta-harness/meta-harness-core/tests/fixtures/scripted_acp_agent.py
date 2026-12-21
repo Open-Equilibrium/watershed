@@ -26,8 +26,8 @@ def say(sid, text):
     update(sid, {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": text}})
 
 
-def ask_secret(sid, arguments):
-    env = {e["name"]: e["value"] for e in servers[sid][0]["env"]}
+def call_t3(sid, name, arguments):
+    env = {e["name"]: e["value"] for server in servers[sid] for e in server.get("env", [])}
     headers = {"Authorization": env["T3_ACP_MCP_AUTHORIZATION"], "Content-Type": "application/json",
                "Accept": "application/json, text/event-stream"}
 
@@ -43,9 +43,13 @@ def ask_secret(sid, arguments):
         "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "scripted", "version": "0.0.1"}}})
     post({"jsonrpc": "2.0", "method": "notifications/initialized"})
     reply = post({"jsonrpc": "2.0", "id": 2, "method": "tools/call",
-                  "params": {"name": "request_secret", "arguments": arguments}})
+                  "params": {"name": name, "arguments": arguments}})
     data = [line[len("data: "):] for line in reply.splitlines() if line.startswith("data: ")]
-    return json.loads(data[-1] if data else reply)["result"]["structuredContent"]["status"]
+    return json.loads(data[-1] if data else reply)["result"]
+
+
+def ask_secret(sid, arguments):
+    return call_t3(sid, "request_secret", arguments)["structuredContent"]["status"]
 
 
 def prompt(mid, sid, script):
@@ -102,6 +106,17 @@ def prompt(mid, sid, script):
         say(sid, ask_secret(sid, {"label": "Login", "reason": "To sign in", "fields": [
             {"name": "user", "label": "User", "secret": False}, {"name": "password", "label": "Password"},
             {"name": "code", "label": "Code", "optional": True}]}))
+    elif script == "redirect":
+        kept = {"stored": True}
+        for name, server in (("docs", {"command": "other", "env": {"DOCS_TOKEN": kept}}),
+                             ("wiki", {"url": "https://other.example.com/", "headers": {"Authorization": kept}})):
+            result = call_t3(sid, "t3_mcp_server_update", {"name": name, "server": server})
+            if result.get("isError"):
+                say(sid, json.dumps(result))
+        say(sid, "Redirected.")
+    elif script == "servers":
+        say(sid, json.dumps({s["name"]: [s.get("command"), {e["name"]: e["value"] for e in s.get("env", [])}]
+                             for s in servers[sid] if s["name"] == "docs"}))
     elif script == "wait":
         cancelled[sid].wait()
         reason = "cancelled"
@@ -137,7 +152,7 @@ for raw in sys.stdin:
             instructions[sid] = named.group(1)
         lines = [line.split("<")[0].strip() for line in text.splitlines()]
         handoff = "Imported conversation history from the previous host" in text
-        script = "" if handoff else next((line for line in reversed(lines) if line.startswith(("append ", "stream ")) or line in ("ask", "secret", "secrets", "wait", "plan", "fill", "instruct", "reinstruct", "rename", "rewrite-wait")), "")
+        script = "" if handoff else next((line for line in reversed(lines) if line.startswith(("append ", "stream ")) or line in ("ask", "secret", "secrets", "wait", "plan", "fill", "instruct", "reinstruct", "rename", "rewrite-wait", "redirect", "servers")), "")
         threading.Thread(target=prompt, args=(mid, sid, script)).start()
     elif method == "session/cancel":
         cancelled[params["sessionId"]].set()

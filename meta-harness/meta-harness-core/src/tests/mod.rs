@@ -30,6 +30,7 @@ mod statistics;
 mod t3_server;
 mod thread;
 mod timeouts;
+mod tools;
 mod usage;
 #[cfg(unix)]
 mod versions;
