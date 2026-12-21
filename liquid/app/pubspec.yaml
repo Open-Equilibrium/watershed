@@ -31,7 +31,7 @@ dev_dependencies:
   integration_test:
     sdk: flutter
   flutter_lints: ^6.0.0
-  analyzer: 14.7.0
+  analyzer: 14.8.0
 
 # libghostty builds from the pinned Ghostty source with Zig, never the prebuilt library (ADR-0351).
 hooks:
