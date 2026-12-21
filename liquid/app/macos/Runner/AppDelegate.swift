@@ -7,12 +7,6 @@ class AppDelegate: FlutterAppDelegate {
     return true
   }
 
-  override func applicationWillFinishLaunching(_ notification: Notification) {
-    if ProcessInfo.processInfo.environment["LAB_MODE"] != nil {
-      NSApp.setActivationPolicy(.accessory)
-    }
-  }
-
   override func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool {
     return true
   }
