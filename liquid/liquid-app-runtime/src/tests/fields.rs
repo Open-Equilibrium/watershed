@@ -37,10 +37,9 @@ fn acts(ui: &str, steps: &[(&str, &str, Value)]) -> Vec<Value> {
             .iter()
             .filter_map(|answer| css(answer)["version"].as_u64());
         let version = version.max().unwrap_or(1);
-        let shown = seen.iter().rev().map(tree);
+        let mut shown = seen.iter().rev().map(tree);
         let shown = shown
-            .filter(|tree| !find(tree, target).is_null())
-            .next()
+            .find(|tree| !find(tree, target).is_null())
             .expect(target);
         let path = heard(shown, target, on).unwrap_or_default();
         sends.push(sent(on, find(shown, target), path, version, value));

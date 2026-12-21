@@ -179,15 +179,15 @@ final class _SvgFilter {
   void _blurred(Box step, VoidCallback input, [double usual = 0]) {
     final (x, y) = _pair(step.props['stdDeviation'], usual);
     if (x <= 0 && y <= 0) return input();
-    _layer(
-      Paint()
-        ..imageFilter = ui.ImageFilter.blur(
-          sigmaX: soft(x),
-          sigmaY: soft(y),
-          tileMode: TileMode.decal,
-        ),
-      input,
+    ui.ImageFilter blur(double share) => ui.ImageFilter.blur(
+      sigmaX: blurOf(x) * share,
+      sigmaY: blurOf(y) * share,
+      tileMode: TileMode.decal,
     );
+    final filter = ui.ImageFilter.isShaderFilterSupported
+        ? ui.ImageFilter.compose(outer: blur(0.96), inner: blur(0.72))
+        : blur(1);
+    _layer(Paint()..imageFilter = filter, input);
   }
 
   void _moved(Box step, VoidCallback input) {
