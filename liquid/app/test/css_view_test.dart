@@ -1,6 +1,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/css/css_view.dart';
 
 import 'css_kit.dart';
@@ -337,6 +338,40 @@ void main() {
         .map((node) => node.label);
     expect(heard, ['Title', 'Board', 'Inside', 'Go', 'After']);
     semantics.dispose();
+  });
+
+  testWidgets('a full height is the part of the page the App can fill', (
+    tester,
+  ) async {
+    final kit = CssKit(tester);
+    Future<void> page(double height) => tester.pumpWidget(
+      MaterialApp(
+        theme: liquidTheme(Brightness.light),
+        home: Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox(
+            width: 200,
+            height: height,
+            child: CssView(app: kit.app, height: height - 30),
+          ),
+        ),
+      ),
+    );
+    List<Object?> heights() => [
+      for (final asked in kit.asked('style'))
+        (asked['around']! as Map)['height'],
+    ];
+
+    await page(400);
+    await tester.pump();
+    expect(heights(), [370]);
+
+    kit.answer(el('html', 0, 0), [
+      {'display': 'block'},
+    ]);
+    await page(300);
+    await tester.pump();
+    expect(heights(), [370, 270]);
   });
 
   testWidgets('a press goes to the side of a cube that faces the reader', (
