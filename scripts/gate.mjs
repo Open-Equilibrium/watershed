@@ -6,6 +6,7 @@ import { classify } from "./ci-product-scope.mjs";
 
 const root = join(import.meta.dirname, "..");
 const app = "liquid/app/";
+const impeller = ["css_conformance_paint", "css_conformance_replaced", "css_glass"].map(name => `test/${name}_test.dart`);
 const cargo = (...args) => execFileSync("cargo", args, { cwd: root, encoding: "utf8" });
 const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).split("\0").filter(Boolean);
 
@@ -111,9 +112,8 @@ async function main([mode, arg, extra]) {
     run("flutter", "analyze");
   }
   if (flutter) await test("flutter", "test", "--concurrency=3", ...plan.flutter);
-  if (flutter && process.platform === "darwin") {
-    await test("flutter", "test", "--enable-impeller", "test/css_glass_test.dart", "test/css_conformance_paint_test.dart", "test/css_conformance_replaced_test.dart");
-  }
+  const drawn = plan.flutter.includes("test") ? impeller : plan.flutter.filter(name => impeller.includes(name));
+  if (flutter && drawn.length && process.platform === "darwin") await test("flutter", "test", "--enable-impeller", ...drawn);
 }
 
 if (import.meta.main) await main(process.argv.slice(2));

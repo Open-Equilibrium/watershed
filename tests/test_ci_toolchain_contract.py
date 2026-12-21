@@ -4,6 +4,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import tomllib
 import unittest
@@ -295,15 +296,18 @@ class CiWorkflowContractTest(unittest.TestCase):
                 f"1|{nextest} --workspace --all-features",
                 f"1|llvm-cov report --fail-under-lines 85 --ignore-filename-regex {EXCLUSIONS} --show-missing-lines"]))
             self.assertEqual(gate("windows"), (0, [f"|{nextest} -p meta-harness-core"]))
-            self.assertEqual(gate("flutter"), (0, ["|test --concurrency=3 test"]))
-            self.assertEqual(gate("dart-coverage"), (0, ["|test --concurrency=3 --coverage"]))
+            worker = "|build --locked -p liquid-app-runtime --features worker,unconfined-for-tests"
+            impeller = ["|test --enable-impeller test/css_conformance_paint_test.dart test/css_conformance_replaced_test.dart"
+                        " test/css_glass_test.dart"] if sys.platform == "darwin" else []
+            self.assertEqual(gate("flutter"), (0, [worker, "|test --concurrency=3 test", *impeller]))
+            self.assertEqual(gate("dart-coverage"), (0, [worker, "|test --concurrency=3 --coverage"]))
             self.assertNotEqual(gate("dart-coverage", STUB_HIT="84")[0], 0)
             for suite in ("coverage", "windows"):
                 self.assertNotEqual(gate(suite, STUB_FAIL="nextest")[0], 0)
             commit("liquid/app/test/a_test.dart")
-            self.assertEqual(gate("flutter", GATE_BASE="HEAD~1"), (0, ["|test --concurrency=3 test/a_test.dart"]))
+            self.assertEqual(gate("flutter", GATE_BASE="HEAD~1"), (0, [worker, "|test --concurrency=3 test/a_test.dart"]))
             commit("liquid/app/test/a_test.dart", "scripts/check-new.mjs")
-            self.assertEqual(gate("flutter", GATE_BASE="HEAD~1"), (0, ["|test --concurrency=3 test"]))
+            self.assertEqual(gate("flutter", GATE_BASE="HEAD~1"), (0, [worker, "|test --concurrency=3 test", *impeller]))
             self.assertEqual(gate("windows", GATE_BASE="HEAD~1"), (0, [f"|{nextest} -p meta-harness-core"]))
 
     def test_runs_cover_main_pull_requests_and_requests_and_supersede_stale_ones(self) -> None:
