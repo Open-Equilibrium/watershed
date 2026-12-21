@@ -89,8 +89,6 @@ class SoftStart extends StatelessWidget {
 
   final Widget child;
 
-  static const double endPadding = 76 - WsMetrics.space4;
-
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
@@ -125,18 +123,16 @@ class SoftStartPainter extends CustomPainter {
   static const _inset = 2.0;
   static const _beyond = WsMetrics.space4;
   static const _gap = WsMetrics.space3;
-  static const _fade = 75.0;
-  static const _wide = 84.0;
+  static const _fade = 21.0;
+  static const _wide = 30.0;
   static const _rise = 14.0;
 
   static final _light = Path()
-    ..moveTo(6, 22)
-    ..cubicTo(22, 22, 25, 25, 40, 25)
-    ..lineTo(51, 25)
-    ..quadraticBezierTo(74, 25, 82, 15)
-    ..quadraticBezierTo(77, 31, 51, 31)
-    ..lineTo(40, 31)
-    ..cubicTo(21, 31, 21, 24, 6, 22)
+    ..moveTo(7, 21)
+    ..cubicTo(11, 21.5, 11, 24, 16, 24)
+    ..quadraticBezierTo(25, 24, 29.6, 10)
+    ..quadraticBezierTo(27.5, 28, 16, 28)
+    ..cubicTo(11, 28, 11, 23, 7, 21)
     ..close();
 
   static const _row = WsMetrics.rowSide - 2 * _inset;
@@ -149,13 +145,11 @@ class SoftStartPainter extends CustomPainter {
     final d = band - _row;
     return Path()
       ..moveTo(0, 14)
-      ..cubicTo(19, 14, 19, 22, 40, 22)
-      ..lineTo(51, 22)
-      ..cubicTo(69, 22, 84, 19, 84, 0)
-      ..lineTo(84, 56 + d)
-      ..cubicTo(84, 37 + d, 69, 34 + d, 51, 34 + d)
-      ..lineTo(40, 34 + d)
-      ..cubicTo(19, 34 + d, 19, 42 + d, 0, 42 + d)
+      ..cubicTo(8, 14, 8, 20, 15, 20)
+      ..cubicTo(23, 20, 30, 17, 30, 0)
+      ..lineTo(30, 56 + d)
+      ..cubicTo(30, 39 + d, 23, 36 + d, 15, 36 + d)
+      ..cubicTo(8, 36 + d, 8, 42 + d, 0, 42 + d)
       ..close();
   }
 

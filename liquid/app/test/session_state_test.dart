@@ -679,6 +679,48 @@ void main() {
       expectNotice('Could not apply the model selection: the model is gone');
     });
 
+    test('a model pick shows at once, and the next pick and message build on '
+        'it', () async {
+      session.chosen = choiceOf('claude-haiku');
+      await open();
+      final gate = session.gates['setModel'] = Completer<void>();
+      final first = state.thread.setModel(choiceOf('claude-opus-5-5'));
+      expect(state.thread.model.value, choiceOf('claude-opus-5-5'));
+
+      final second = state.thread.setModel(choiceOf('gpt-6.2-sol'));
+      final sent = state.thread.send('Go on.');
+      await pumpEventQueue();
+      expect(session.calls, isNot(contains('send Go on.')));
+
+      gate.complete();
+      await Future.wait([first, second]);
+      expect(await sent, isTrue);
+      expect(
+        session.calls.where(
+          (call) => call.startsWith('model ') || call.startsWith('send '),
+        ),
+        ['model claude-opus-5-5', 'model gpt-6.2-sol', 'send Go on.'],
+      );
+    });
+
+    test('two refused model picks return to the model in effect and keep a '
+        'waiting message back', () async {
+      session.chosen = choiceOf('claude-haiku');
+      await open();
+      session.modelError = 'the model is gone';
+      final gate = session.gates['setModel'] = Completer<void>();
+      final picks = [
+        state.thread.setModel(choiceOf('claude-opus-5-5')),
+        state.thread.setModel(choiceOf('gpt-6.2-sol')),
+      ];
+      final sent = state.thread.send('Go on.');
+      gate.complete();
+      await Future.wait(picks);
+      expect(state.thread.model.value, choiceOf('claude-haiku'));
+      expect(await sent, isFalse);
+      expect(session.calls, isNot(contains('send Go on.')));
+    });
+
     test('a permission change applies with the next message, as in T3, and '
         'a refused change sends nothing', () async {
       session.mode = BridgePermissions.supervised;

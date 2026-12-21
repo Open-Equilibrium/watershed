@@ -40,7 +40,6 @@ class _SourceRow extends StatelessWidget {
       selected: selected,
       onOpen: onOpen,
       depth: depth,
-      controls: menu == null ? 0 : WsMetrics.rowMenu,
       children: [
         SizedBox(
           width: 12,

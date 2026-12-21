@@ -259,6 +259,7 @@ class SessionState {
   final _shots = Expando<Uint8List>();
 
   final scrollChatTo = ValueNotifier<int?>(null);
+  final scrollChatToEnd = ValueNotifier<int>(0);
 
   final recent = ValueNotifier<List<HostThread>>(const []);
   final threadDeleted = ValueNotifier<String?>(null);

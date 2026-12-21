@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -265,7 +264,6 @@ class _Templates extends StatelessWidget {
                     ),
                   ],
                   builder: (context, menu, _) => _RowShell(
-                    controls: WsMetrics.rowMenu,
                     selected: state.open.value?.page == template.id,
                     onOpen: () =>
                         state.open.value = OpenPage(area, template.id),
@@ -313,14 +311,12 @@ class _RowShell extends StatelessWidget {
     required this.selected,
     required this.onOpen,
     this.depth = 0,
-    this.controls = 0,
     required this.children,
   });
 
   final bool selected;
   final VoidCallback onOpen;
   final int depth;
-  final double controls;
   final List<Widget> children;
 
   @override
@@ -329,9 +325,7 @@ class _RowShell extends StatelessWidget {
       height: WsMetrics.rowSide,
       padding: EdgeInsetsDirectional.only(
         start: sideInset + depth * 18,
-        end: selected
-            ? math.max(sideInset, SoftStart.endPadding - controls)
-            : sideInset,
+        end: sideInset,
       ),
       child: Row(children: children),
     );
@@ -923,7 +917,6 @@ class _PageRow extends StatelessWidget {
     return Shortcuts(
       shortcuts: activateKeys,
       child: _RowShell(
-        controls: _AddInside.width + WsMetrics.rowMenu,
         selected: selected,
         onOpen: onOpen,
         depth: depth,
@@ -1006,8 +999,6 @@ class _AddInside extends StatefulWidget {
 
   final bool shown;
   final VoidCallback onAdd;
-
-  static const width = WsMetrics.iconSm + 2 * WsMetrics.space1;
 
   @override
   State<_AddInside> createState() => _AddInsideState();

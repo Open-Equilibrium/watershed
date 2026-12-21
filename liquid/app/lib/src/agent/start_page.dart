@@ -13,6 +13,7 @@ import '../theme/tokens.g.dart';
 import 'git_actions.dart';
 import 'input_lane.dart';
 import 'issue_picker.dart';
+import 'model_options.dart';
 import 'model_picker.dart';
 import 'project_picker.dart';
 import 'provider_mark.dart';
@@ -53,10 +54,10 @@ class StartPage extends StatelessWidget {
   );
 }
 
-const _maxChipWidth = 240.0;
-
 class ComposerChips extends StatelessWidget {
   const ComposerChips({super.key, required this.state});
+
+  static const _roomForPermissionsLabel = 340.0;
 
   final SessionState state;
 
@@ -68,20 +69,21 @@ class ComposerChips extends StatelessWidget {
       state.thread.favorites,
       state.thread.permissions,
       state.thread.status,
+      state.thread.items,
     ]),
     builder: (context, _) {
       final permissions = state.thread.permissions.value;
-      final note = state.thread.status.value == RunStatus.idle
-          ? null
-          : 'Applies from your next message. '
-                'Some providers need the turn stopped first.';
-      return SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          spacing: WsMetrics.space2,
+      final note = _permissionsNote(state);
+      final root = state.thread.root;
+      final usual = state.defaultPermissionsFor(
+        root == null || state.isNoProjectRoot(root) ? null : root,
+      );
+      return LayoutBuilder(
+        builder: (context, room) => Row(
+          mainAxisAlignment: MainAxisAlignment.end,
+          spacing: 2,
           children: [
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: _maxChipWidth),
+            Flexible(
               child: ModelMenu(
                 providers: state.thread.providers.value,
                 favorites: state.thread.favorites.value,
@@ -92,19 +94,16 @@ class ComposerChips extends StatelessWidget {
                 permissionsNote: note,
                 onPermissions: (next) =>
                     unawaited(state.thread.setPermissions(next)),
-                upward: true,
+                docked: true,
               ),
             ),
-            if (permissions !=
-                state.defaultPermissionsFor(state.startRoot.value))
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: _maxChipWidth),
-                child: PermissionsMenu(
-                  value: permissions,
-                  note: note,
-                  onChanged: (next) =>
-                      unawaited(state.thread.setPermissions(next)),
-                ),
+            if (state.thread.items.value.isNotEmpty && permissions != usual)
+              PermissionsMenu(
+                value: permissions,
+                note: note,
+                iconOnly: room.maxWidth < _roomForPermissionsLabel,
+                onChanged: (next) =>
+                    unawaited(state.thread.setPermissions(next)),
               ),
           ],
         ),
@@ -113,6 +112,12 @@ class ComposerChips extends StatelessWidget {
   );
 }
 
+String? _permissionsNote(SessionState state) =>
+    state.thread.status.value == RunStatus.idle
+    ? null
+    : 'Applies from your next message. '
+          'Some providers need the turn stopped first.';
+
 class StartStrip extends StatelessWidget {
   const StartStrip({super.key, required this.state});
 
@@ -120,26 +125,44 @@ class StartStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([state.agents.composing, state.startRoot]),
+    listenable: Listenable.merge([
+      state.agents.composing,
+      state.startRoot,
+      state.thread.permissions,
+      state.thread.status,
+    ]),
     builder: (context, _) => GitStatusBuilder(
       state: state,
-      builder: (git) => Wrap(
+      builder: (git) => Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         spacing: WsMetrics.space2,
-        runSpacing: WsMetrics.space2,
         children: [
-          RunOnMenu(state: state),
-          if (!state.agents.composing.value &&
-              state.startRoot.value != null &&
-              git.gitThread) ...[
-            WorkspaceMenu(state: state),
-            if (!state.thread.builtIn)
-              IssueMenu(
-                key: ObjectKey(git),
-                state: state,
-                git: git,
-                root: state.startRoot.value!,
-              ),
-          ],
+          Expanded(
+            child: Wrap(
+              spacing: WsMetrics.space2,
+              runSpacing: WsMetrics.space2,
+              children: [
+                RunOnMenu(state: state),
+                if (!state.agents.composing.value &&
+                    state.startRoot.value != null &&
+                    git.gitThread) ...[
+                  WorkspaceMenu(state: state),
+                  if (!state.thread.builtIn)
+                    IssueMenu(
+                      key: ObjectKey(git),
+                      state: state,
+                      git: git,
+                      root: state.startRoot.value!,
+                    ),
+                ],
+              ],
+            ),
+          ),
+          PermissionsMenu(
+            value: state.thread.permissions.value,
+            note: _permissionsNote(state),
+            onChanged: (next) => unawaited(state.thread.setPermissions(next)),
+          ),
         ],
       ),
     ),
@@ -167,11 +190,17 @@ class RunOnMenu extends StatelessWidget {
       onSelected: (address) => unawaited(state.startOn(address)),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
-        child: Text(
-          'Run on ${state.hostNameOf(state.startAddress)}',
-          style: TextStyle(
-            fontSize: WsMetrics.fsSmall,
-            color: context.ws.textMuted,
+        child: SizedBox(
+          height: WsMetrics.sizeButton,
+          child: Center(
+            widthFactor: 1,
+            child: Text(
+              'Run on ${state.hostNameOf(state.startAddress)}',
+              style: TextStyle(
+                fontSize: WsMetrics.fsSmall,
+                color: context.ws.textMuted,
+              ),
+            ),
           ),
         ),
       ),
@@ -303,10 +332,10 @@ class ModelMenu extends StatelessWidget {
     this.permissions,
     this.permissionsNote,
     this.onPermissions,
-    this.upward = false,
+    this.docked = false,
   });
 
-  final bool upward;
+  final bool docked;
   final List<BridgeProvider> providers;
   final List<BridgeModelFavorite> favorites;
   final BridgeModelChoice? choice;
@@ -322,280 +351,41 @@ class ModelMenu extends StatelessWidget {
     final model = current == null ? null : modelOf(providers, current);
     final mode = permissions;
     final onMode = onPermissions;
-    final effort = current == null
-        ? null
-        : model?.options.where((option) => option.id == 'effort').firstOrNull;
-    final footer = [
-      if (current != null && model != null)
-        for (final option in model.options)
-          if (option != effort)
-            _OptionSegments(
-              option: option,
-              choice: current,
-              onChanged: onChanged,
-            ),
-      if (mode != null && onMode != null)
-        PermissionsMenu(
-          value: mode,
-          note: permissionsNote,
-          onChanged: onMode,
-          group: modelPickerGroup,
-        ),
-    ];
     return ModelPicker(
-      upward: upward,
+      docked: docked,
       providers: providers,
       favorites: favorites,
+      choice: current,
       onChanged: onChanged,
       onFavorite: onFavorite,
-      current: current?.instance,
-      effort: current == null || model == null || effort == null
+      permissions: mode == null || onMode == null
           ? null
-          : _EffortColumn(
-              option: effort,
-              choice: current,
-              model: model.name,
-              onChanged: onChanged,
+          : PermissionsMenu(
+              value: mode,
+              note: permissionsNote,
+              onChanged: onMode,
+              group: modelPickerGroup,
             ),
-      footer: footer.isEmpty
-          ? null
-          : Row(spacing: WsMetrics.space3, children: footer),
       child: StartChip(
         icon: LucideIcons.bot,
+        bare: docked,
         leading: switch (providers
             .where((provider) => provider.instance == current?.instance)
             .firstOrNull) {
           final provider? => ProviderMark(
             instance: provider.instance,
             name: provider.name,
-            size: 14,
           ),
           null => null,
         },
-        label: model?.name ?? current?.model ?? 'Choose model',
+        label: model?.chipName ?? current?.model ?? 'Choose model',
         suffix: current == null || model == null
             ? null
-            : _effortSuffix(context, model, current),
+            : ModelTraitsLabel(model: model, choice: current),
         menu: true,
       ),
     );
   }
-}
-
-Widget? _effortSuffix(
-  BuildContext context,
-  BridgeModel model,
-  BridgeModelChoice choice,
-) {
-  final ws = context.ws;
-  final effort = model.options.where((o) => o.id == 'effort').firstOrNull;
-  final speed = model.options.where((o) => o.id == 'serviceTier').firstOrNull;
-  final speedLabel = switch (speed) {
-    null => null,
-    final option => switch (_pickedIndex(option, choice)) {
-      < 0 => null,
-      final index => option.labels[index],
-    },
-  };
-  final fast = speedLabel == 'Fast' || speedLabel == 'Ultrafast';
-  final level = effort == null ? null : _effortLabel(effort, choice);
-  final parts = [
-    if (level != null)
-      Text(
-        level,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsCompact),
-      ),
-    if (fast)
-      Icon(
-        LucideIcons.zap,
-        size: 12,
-        color: ws.textMuted,
-        semanticLabel: speedLabel,
-      ),
-  ];
-  if (parts.isEmpty) return null;
-  return Row(
-    mainAxisSize: MainAxisSize.min,
-    spacing: WsMetrics.space2,
-    children: parts,
-  );
-}
-
-String? _effortLabel(BridgeModelOption option, BridgeModelChoice choice) {
-  final picked = _pickedIndex(option, choice);
-  return picked < 0 ? null : option.labels[picked];
-}
-
-int _pickedIndex(BridgeModelOption option, BridgeModelChoice choice) {
-  final at = choice.optionIds.indexOf(option.id);
-  final value = at < 0 ? option.default_ : choice.values[at];
-  return option.choices.indexOf(value ?? '');
-}
-
-class _EffortColumn extends StatelessWidget {
-  const _EffortColumn({
-    required this.option,
-    required this.choice,
-    required this.model,
-    required this.onChanged,
-  });
-
-  final BridgeModelOption option;
-  final BridgeModelChoice choice;
-  final String model;
-  final ValueChanged<BridgeModelChoice> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    final picked = _pickedIndex(option, choice);
-    final muted = TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsCompact);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Container(
-          height: 40,
-          margin: const EdgeInsets.symmetric(horizontal: WsMetrics.space4),
-          decoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: ws.border)),
-          ),
-          child: Row(
-            spacing: WsMetrics.space3,
-            children: [
-              Text(option.label, style: muted),
-              Expanded(
-                child: Text(
-                  model,
-                  textAlign: TextAlign.end,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: muted.copyWith(fontSize: WsMetrics.fsSmall),
-                ),
-              ),
-            ],
-          ),
-        ),
-        Expanded(
-          child: ListView(
-            padding: const EdgeInsets.all(WsMetrics.space2),
-            children: [
-              for (final (index, id) in option.choices.indexed)
-                InkWell(
-                  borderRadius: BorderRadius.circular(WsMetrics.radius),
-                  onTap: () => onChanged(_withValue(choice, option.id, id)),
-                  child: Container(
-                    height: 32,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: WsMetrics.space3,
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            option.labels[index],
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: ws.text,
-                              fontSize: WsMetrics.fsCompact,
-                            ),
-                          ),
-                        ),
-                        if (index == picked)
-                          Icon(
-                            LucideIcons.check,
-                            size: WsMetrics.iconMd,
-                            color: ws.accent,
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _OptionSegments extends StatelessWidget {
-  const _OptionSegments({
-    required this.option,
-    required this.choice,
-    required this.onChanged,
-  });
-
-  final BridgeModelOption option;
-  final BridgeModelChoice choice;
-  final ValueChanged<BridgeModelChoice> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    final picked = _pickedIndex(option, choice);
-    final small = TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsSmall);
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      spacing: WsMetrics.space2,
-      children: [
-        Text(option.label, style: small),
-        Container(
-          decoration: BoxDecoration(
-            border: Border.all(color: ws.border),
-            borderRadius: BorderRadius.circular(WsMetrics.radius),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (final (index, id) in option.choices.indexed)
-                InkWell(
-                  onTap: () => onChanged(_withValue(choice, option.id, id)),
-                  child: Container(
-                    height: 24,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: WsMetrics.space3,
-                    ),
-                    alignment: Alignment.center,
-                    color: index == picked ? ws.hover : null,
-                    child: Text(
-                      option.labels[index],
-                      style: small.copyWith(
-                        color: index == picked ? ws.text : ws.textMuted,
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-BridgeModelChoice _withValue(
-  BridgeModelChoice choice,
-  String optionId,
-  String value,
-) {
-  final ids = [...choice.optionIds];
-  final values = [...choice.values];
-  final at = ids.indexOf(optionId);
-  if (at < 0) {
-    ids.add(optionId);
-    values.add(value);
-  } else {
-    values[at] = value;
-  }
-  return BridgeModelChoice(
-    instance: choice.instance,
-    model: choice.model,
-    optionIds: ids,
-    values: values,
-  );
 }
 
 BridgeModel? modelOf(
@@ -629,6 +419,13 @@ String modelName(List<BridgeProvider> providers, BridgeModelChoice choice) =>
   ),
 };
 
+IconData _permissionsIcon(BridgePermissions mode) => switch (mode) {
+  BridgePermissions.supervised => LucideIcons.lock,
+  BridgePermissions.autoAcceptEdits => LucideIcons.pencilLine,
+  BridgePermissions.auto => LucideIcons.shieldCheck,
+  BridgePermissions.fullAccess => LucideIcons.shieldOff,
+};
+
 class PermissionsMenu extends StatelessWidget {
   const PermissionsMenu({
     super.key,
@@ -636,18 +433,23 @@ class PermissionsMenu extends StatelessWidget {
     required this.onChanged,
     this.note,
     this.group,
+    this.iconOnly = false,
   });
 
   final BridgePermissions value;
   final ValueChanged<BridgePermissions> onChanged;
   final String? note;
   final Object? group;
+  final bool iconOnly;
 
   @override
   Widget build(BuildContext context) {
+    final (name, description) = permissionsText(value);
     return MenuButton<BridgePermissions>(
-      tooltip: 'Permissions',
       group: group,
+      above: true,
+      end: true,
+      fromChecked: true,
       onSelected: onChanged,
       width: 280,
       entries: (choose) => [
@@ -655,14 +457,28 @@ class PermissionsMenu extends StatelessWidget {
         for (final mode in BridgePermissions.values)
           MenuRow(
             label: permissionsText(mode).$1,
-            detail: permissionsText(mode).$2,
+            description: permissionsText(mode).$2,
+            icon: _permissionsIcon(mode),
+            wrap: true,
+            checked: mode == value,
             onTap: () => choose(mode),
           ),
       ],
-      child: StartChip(
-        icon: LucideIcons.shield,
-        label: permissionsText(value).$1,
-        menu: true,
+      trigger: (open) => Tooltip(
+        message: 'Permissions: $name. $description',
+        child: InkWell(
+          key: const Key('permissions'),
+          borderRadius: BorderRadius.circular(WsMetrics.radiusRound),
+          focusColor: context.ws.glassHighlightRim,
+          onTap: open,
+          child: StartChip(
+            icon: _permissionsIcon(value),
+            label: name,
+            iconOnly: iconOnly,
+            bare: true,
+            menu: true,
+          ),
+        ),
       ),
     );
   }
@@ -674,6 +490,8 @@ class StartChip extends StatelessWidget {
     required this.icon,
     required this.label,
     this.menu = false,
+    this.bare = false,
+    this.iconOnly = false,
     this.trailing,
     this.leading,
     this.suffix,
@@ -684,43 +502,49 @@ class StartChip extends StatelessWidget {
   final Widget? suffix;
   final String label;
   final bool menu;
+  final bool bare;
+  final bool iconOnly;
   final IconData? trailing;
 
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
+    final gap = bare ? WsMetrics.space2 : WsMetrics.space1;
+    final end = trailing ?? (menu ? LucideIcons.chevronDown : null);
     return Container(
-      height: 28,
+      height: WsMetrics.sizeButton,
       padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
-      decoration: BoxDecoration(
-        border: Border.all(color: ws.borderStrong),
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
-      ),
+      decoration: bare
+          ? null
+          : BoxDecoration(
+              border: Border.all(color: ws.borderStrong),
+              borderRadius: BorderRadius.circular(WsMetrics.radius),
+            ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
+        spacing: gap,
         children: [
-          leading ?? Icon(icon, size: 13, color: ws.textMuted),
-          const SizedBox(width: WsMetrics.space1),
-          Flexible(
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
+          leading ??
+              Icon(
+                icon,
+                size: bare ? WsMetrics.iconMd : 13,
                 color: ws.textMuted,
-                fontSize: WsMetrics.fsCompact,
+              ),
+          if (!iconOnly)
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: ws.textMuted,
+                  fontSize: WsMetrics.fsCompact,
+                ),
               ),
             ),
-          ),
-          if (suffix case final suffix?) ...[
-            const SizedBox(width: WsMetrics.space2),
-            suffix,
-          ],
-          if (trailing ?? (menu ? LucideIcons.chevronDown : null)
-              case final end?) ...[
-            const SizedBox(width: WsMetrics.space1),
-            Icon(end, size: 13, color: ws.textFaint),
-          ],
+          ?suffix,
+          if (end != null)
+            Icon(end, size: bare ? WsMetrics.iconSm : 13, color: ws.textFaint),
         ],
       ),
     );

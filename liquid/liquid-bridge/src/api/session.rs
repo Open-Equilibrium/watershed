@@ -194,28 +194,45 @@ pub struct BridgeProviderStatus {
     pub version: Option<String>,
 }
 
+#[flutter_rust_bridge::frb]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeModel {
     pub id: String,
     pub name: String,
+    pub short_name: Option<String>,
+    pub sub_provider: Option<String>,
+    #[frb(default = false)]
+    pub is_new: bool,
+    #[frb(default = false)]
+    pub is_legacy: bool,
     pub options: Vec<BridgeModelOption>,
 }
 
+#[flutter_rust_bridge::frb]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeModelOption {
     pub id: String,
     pub label: String,
+    pub role: Option<String>,
+    #[frb(default = false)]
+    pub toggle: bool,
     pub choices: Vec<String>,
     pub labels: Vec<String>,
+    #[frb(default = "const []")]
+    pub descriptions: Vec<String>,
     pub default: Option<String>,
+    pub current: Option<String>,
 }
 
+#[flutter_rust_bridge::frb]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeModelChoice {
     pub instance: String,
     pub model: String,
     pub option_ids: Vec<String>,
     pub values: Vec<String>,
+    #[frb(default = "const []")]
+    pub toggle_ids: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

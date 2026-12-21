@@ -472,7 +472,10 @@ async fn settings_and_branch_reach_t3_and_show_in_the_thread() {
     let model = ModelChoice {
         instance: "scripted".to_owned(),
         model: "other".to_owned(),
-        options: vec![("effort".to_owned(), "high".to_owned())],
+        options: vec![(
+            "effort".to_owned(),
+            crate::OptionValue::Text("high".to_owned()),
+        )],
     };
     thread.set_model(&model).await.unwrap();
     assert_eq!(

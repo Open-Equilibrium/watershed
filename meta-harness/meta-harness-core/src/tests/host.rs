@@ -4,8 +4,11 @@ use serde_json::json;
 
 use super::fake_t3::{Fake, ok};
 use super::{Dir, put, read};
-use crate::host::{thread_summary, write_settings};
-use crate::{AcpAgent, ChecksState, PullRequestState, ThreadPullRequest};
+use crate::host::{providers_of, thread_summary, write_settings};
+use crate::{
+    AcpAgent, ChecksState, ModelChoice, ModelOption, ModelOptionChoice, OptionValue,
+    PullRequestState, ThreadPullRequest,
+};
 
 #[test]
 fn an_unreadable_settings_file_is_kept_and_a_replaced_one_stays_owner_only() {
@@ -36,6 +39,112 @@ fn an_unreadable_settings_file_is_kept_and_a_replaced_one_stays_owner_only() {
             assert_eq!(mode & 0o777, 0o600);
         }
     }
+}
+
+fn level(id: &str, label: &str, description: Option<&str>) -> ModelOptionChoice {
+    ModelOptionChoice {
+        id: id.to_owned(),
+        label: label.to_owned(),
+        description: description.map(str::to_owned),
+    }
+}
+
+#[test]
+fn a_model_carries_every_option_t3_offers_with_its_role_marks_and_state() {
+    let config = json!({"providers": [{
+        "instanceId": "claudeAgent",
+        "driver": "claudeAgent",
+        "models": [{
+            "slug": "claude-opus-5-5",
+            "name": "Claude Opus 5.5",
+            "badge": "new",
+            "capabilities": {"optionDescriptors": [
+                {
+                    "id": "level", "label": "Thought level", "type": "select", "role": "reasoning",
+                    "options": [
+                        {"id": "low", "label": "Low", "description": "Quick"},
+                        {"id": "high", "label": "High", "isDefault": true},
+                        {"id": "ultrathink", "label": "Ultrathink"},
+                    ],
+                    "currentValue": "low",
+                    "promptInjectedValues": ["ultrathink"],
+                },
+                {"id": "fastMode", "label": "Fast Mode", "type": "boolean", "currentValue": true},
+                {"id": "ultracode", "label": "Ultracode", "type": "boolean"},
+            ]},
+        }],
+    }]});
+    let providers = providers_of(&config);
+    let model = &providers[0].models[0];
+    assert!(model.is_new);
+    assert!(!model.is_legacy);
+    let toggle = |id: &str, label: &str, current: Option<&str>| ModelOption {
+        id: id.to_owned(),
+        label: label.to_owned(),
+        role: None,
+        toggle: true,
+        choices: Vec::new(),
+        default: None,
+        current: current.map(str::to_owned),
+    };
+    assert_eq!(
+        model.options,
+        [
+            ModelOption {
+                id: "level".to_owned(),
+                label: "Thought level".to_owned(),
+                role: Some("reasoning".to_owned()),
+                toggle: false,
+                choices: vec![
+                    level("low", "Low", Some("Quick")),
+                    level("high", "High", None)
+                ],
+                default: Some("high".to_owned()),
+                current: Some("low".to_owned()),
+            },
+            toggle("fastMode", "Fast Mode", Some("true")),
+            toggle("ultracode", "Ultracode", None),
+        ]
+    );
+}
+
+#[test]
+fn a_model_is_named_short_as_t3_does_beside_its_providers_mark() {
+    let short = |driver: &str, name: &str, sent: Option<&str>| {
+        let model = json!({"slug": "m", "name": name, "shortName": sent});
+        let config = json!({"providers": [
+            {"instanceId": "one", "driver": driver, "models": [model]},
+        ]});
+        providers_of(&config)[0].models[0].short_name.clone()
+    };
+    for (driver, name, sent, shown) in [
+        ("claudeAgent", "Claude Opus 5.5", None, Some("Opus 5.5")),
+        ("codex", "GPT-6.2-Sol", None, Some("6.2 Sol")),
+        ("codex", "GPT-5.6", None, None),
+        ("codex", "GPT 5.6 (Preview)", None, None),
+        ("cursor", "Claude Opus 5.5", Some("Opus"), Some("Opus")),
+        ("cursor", "Composer 2", None, None),
+    ] {
+        assert_eq!(short(driver, name, sent).as_deref(), shown, "{name}");
+    }
+}
+
+#[test]
+fn a_switched_option_reaches_t3_and_comes_back_as_on_or_off() {
+    let sent = json!({
+        "instanceId": "claudeAgent",
+        "model": "claude-opus-5-5",
+        "options": [{"id": "effort", "value": "high"}, {"id": "fastMode", "value": true}],
+    });
+    let choice = ModelChoice::from_t3(&sent).unwrap();
+    assert_eq!(
+        choice.options,
+        [
+            ("effort".to_owned(), OptionValue::Text("high".to_owned())),
+            ("fastMode".to_owned(), OptionValue::Toggle(true)),
+        ]
+    );
+    assert_eq!(choice.to_t3(), sent);
 }
 
 #[test]

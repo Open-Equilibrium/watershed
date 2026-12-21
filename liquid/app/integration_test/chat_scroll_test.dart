@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui';
@@ -24,6 +25,9 @@ const turns = 150;
 const wheelEvents = 400;
 const wheelDelta = 60.0;
 const renderEvery = 3;
+const streamEvery = Duration(milliseconds: 50);
+const deltasPerReply = 15;
+const delta = 'The reader keeps its **contract** while more text arrives. ';
 
 String forecast(int turn) =>
     '<!doctype html><html><head><style>'
@@ -147,92 +151,170 @@ List<BridgeTranscriptItem> transcript() {
   return items;
 }
 
+Iterable<BridgeEvent> streamed(int firstId) sync* {
+  var sequence = 0;
+  for (var id = firstId; ; id += 2) {
+    final reply = item(id, BridgeItemKind.assistantMessage);
+    yield event(
+      BridgeEventKind.itemStarted,
+      ++sequence,
+      turn: turns,
+      item: reply,
+    );
+    for (var count = 0; count < deltasPerReply; count++) {
+      yield event(
+        BridgeEventKind.contentDelta,
+        ++sequence,
+        item: reply,
+        text: delta,
+      );
+    }
+    yield event(BridgeEventKind.itemCompleted, ++sequence, item: reply);
+    final command = item(
+      id + 1,
+      BridgeItemKind.commandExecution,
+      tool: 'Ran',
+      target: 'cargo test -p reader',
+    );
+    yield event(
+      BridgeEventKind.itemStarted,
+      ++sequence,
+      turn: turns,
+      item: command,
+    );
+    yield event(BridgeEventKind.itemCompleted, ++sequence, item: command);
+  }
+}
+
+Map<Element, double> rowTops() => {
+  for (final element in find.byType(ItemTile).evaluate())
+    element: (element.renderObject! as RenderBox).localToGlobal(Offset.zero).dy,
+};
+
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   binding.framePolicy = LiveTestWidgetsFlutterBindingFramePolicy.fullyLive;
+  final reports = <String, Object>{};
 
-  testWidgets('scrolling a long agent thread', (tester) async {
+  setUpAll(() async {
     final stem = RustLib.kDefaultExternalLibraryLoaderConfig.stem;
     await RustLib.init(
       externalLibrary: ExternalLibrary.open(
         '@executable_path/../Frameworks/$stem.framework/$stem',
       ),
     );
-    final host = FakeAgentHost();
-    host.session
-      ..current = snapshotOf(
-        transcript: transcript(),
-        turns: [for (var turn = 1; turn <= turns; turn++) turnOf(turn)],
-      )
-      ..turnList = [for (var turn = 1; turn <= turns; turn++) turnOf(turn)]
-      ..chosen = choiceOf('claude-opus-5-5')
-      ..sessionTitle = 'Long thread'
-      ..renderPages.addAll({
-        for (var turn = renderEvery; turn <= turns; turn += renderEvery)
-          'render-$turn': forecast(turn),
-      });
-    final state = SessionState(host);
-    await tester.pump();
-    expect(await state.openThread('thread-1', root: acmeRoot), isTrue);
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: liquidTheme(Brightness.light),
-        home: AgentShell(state: state, parseDiff: parsePatch),
-      ),
-    );
-    await tester.pumpAndSettle();
-    final list = find.descendant(
-      of: find.byType(ChatView),
-      matching: find.byType(Scrollable),
-    );
-    final scrollable = tester.state<ScrollableState>(list.first);
-    final at = tester.getCenter(list.first);
+  });
 
-    final timings = <FrameTiming>[];
-    SchedulerBinding.instance.addTimingsCallback(timings.addAll);
-    final toBuilt = <double>[];
-    var farthest = 0.0;
-    for (var index = 0; index < wheelEvents; index++) {
-      final watch = Stopwatch()..start();
-      await tester.sendEventToBinding(
-        PointerScrollEvent(
-          position: at,
-          scrollDelta: Offset(
-            0,
-            index < wheelEvents / 2 ? -wheelDelta : wheelDelta,
+  for (final streaming in [false, true]) {
+    testWidgets('scrolling a long agent thread'
+        '${streaming ? ' while a turn streams' : ''}', (tester) async {
+      final host = FakeAgentHost();
+      final turnList = [
+        for (var turn = 1; turn <= turns; turn++)
+          turnOf(
+            turn,
+            status: streaming && turn == turns
+                ? BridgeTurnStatus.running
+                : BridgeTurnStatus.completed,
           ),
-          kind: PointerDeviceKind.mouse,
+      ];
+      host.session
+        ..current = snapshotOf(transcript: transcript(), turns: turnList)
+        ..turnList = turnList
+        ..chosen = choiceOf('claude-opus-5-5')
+        ..sessionTitle = 'Long thread'
+        ..renderPages.addAll({
+          for (var turn = renderEvery; turn <= turns; turn += renderEvery)
+            'render-$turn': forecast(turn),
+        });
+      final state = SessionState(host);
+      await tester.pump();
+      expect(await state.openThread('thread-1', root: acmeRoot), isTrue);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: liquidTheme(Brightness.light),
+          home: AgentShell(state: state, parseDiff: parsePatch),
         ),
       );
-      await SchedulerBinding.instance.endOfFrame;
-      toBuilt.add(watch.elapsedMicroseconds / 1000);
-      if (scrollable.position.pixels > farthest) {
-        farthest = scrollable.position.pixels;
+      await tester.pumpAndSettle();
+      final list = find.descendant(
+        of: find.byType(ChatView),
+        matching: find.byType(Scrollable),
+      );
+      final scrollable = tester.state<ScrollableState>(list.first);
+      final at = tester.getCenter(list.first);
+      final items = host.session.current.transcript.length;
+      final events = streamed(items + 1).iterator;
+      var sent = 0;
+      final stream = streaming
+          ? Timer.periodic(streamEvery, (_) {
+              events.moveNext();
+              host.session.emit(events.current);
+              sent++;
+            })
+          : null;
+
+      final timings = <FrameTiming>[];
+      SchedulerBinding.instance.addTimingsCallback(timings.addAll);
+      final toBuilt = <double>[];
+      final drift = <double>[];
+      var farthest = 0.0;
+      for (var index = 0; index < wheelEvents; index++) {
+        final wheel = index < wheelEvents / 2 ? -wheelDelta : wheelDelta;
+        final before = rowTops();
+        final watch = Stopwatch()..start();
+        await tester.sendEventToBinding(
+          PointerScrollEvent(
+            position: at,
+            scrollDelta: Offset(0, wheel),
+            kind: PointerDeviceKind.mouse,
+          ),
+        );
+        await SchedulerBinding.instance.endOfFrame;
+        toBuilt.add(watch.elapsedMicroseconds / 1000);
+        if (scrollable.position.pixels > farthest) {
+          farthest = scrollable.position.pixels;
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 16));
+        final after = rowTops();
+        final kept = before.keys.where(after.containsKey);
+        if (kept.isNotEmpty && scrollable.position.pixels > wheelDelta) {
+          drift.add((after[kept.first]! - before[kept.first]! + wheel).abs());
+        }
       }
-      await Future<void>.delayed(const Duration(milliseconds: 16));
-    }
-    await Future<void>.delayed(const Duration(seconds: 2));
-    expect(farthest, greaterThan(wheelEvents / 4 * wheelDelta));
-    final build = [
-      for (final timing in timings) timing.buildDuration.inMicroseconds / 1000,
-    ];
-    final raster = [
-      for (final timing in timings) timing.rasterDuration.inMicroseconds / 1000,
-    ];
-    final report = {
-      'turns': turns,
-      'items': host.session.current.transcript.length,
-      'html_renders': turns ~/ renderEvery,
-      'wheel_events': wheelEvents,
-      'wheel_delta_px': wheelDelta,
-      'farthest_px': farthest,
-      'event_to_frame_built_ms': spread(toBuilt),
-      'build_ms': spread(build),
-      'raster_ms': spread(raster),
-      'frames': timings.length,
-    };
-    binding.reportData = {'chat_scroll': report};
-    stdout.writeln('CHAT_SCROLL ${jsonEncode(report)}');
-    await tester.pumpWidget(const SizedBox.shrink());
-  });
+      stream?.cancel();
+      await Future<void>.delayed(const Duration(seconds: 2));
+      SchedulerBinding.instance.removeTimingsCallback(timings.addAll);
+      expect(farthest, greaterThan(wheelEvents / 4 * wheelDelta));
+      final build = [
+        for (final timing in timings)
+          timing.buildDuration.inMicroseconds / 1000,
+      ];
+      final raster = [
+        for (final timing in timings)
+          timing.rasterDuration.inMicroseconds / 1000,
+      ];
+      final name = streaming ? 'chat_scroll_streaming' : 'chat_scroll';
+      reports[name] = {
+        'turns': turns,
+        'items': items,
+        'html_renders': turns ~/ renderEvery,
+        'wheel_events': wheelEvents,
+        'wheel_delta_px': wheelDelta,
+        'stream_events': sent,
+        'farthest_px': farthest,
+        'event_to_frame_built_ms': spread(toBuilt),
+        'build_ms': spread(build),
+        'raster_ms': spread(raster),
+        'row_drift_px': {
+          ...spread(drift),
+          'moved_events': drift.where((moved) => moved > 0.5).length,
+        },
+        'frames': timings.length,
+      };
+      binding.reportData = reports;
+      stdout.writeln('${name.toUpperCase()} ${jsonEncode(reports[name])}');
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
 }

@@ -619,11 +619,6 @@ class ShortcutSettings {
 
   String label(Command command) => bindings(command).firstOrNull?.label ?? '';
 
-  String hint(Command command, String what) {
-    final keys = label(command);
-    return keys.isEmpty ? '' : '$keys $what';
-  }
-
   Keys? menu(Command command) =>
       bindings(command).where((keys) => keys.meta && !keys.liquid).firstOrNull;
 
