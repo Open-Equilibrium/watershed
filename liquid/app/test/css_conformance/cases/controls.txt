@@ -425,3 +425,87 @@ textarea, input, select { font-family: Ahem; font-size: 20px; line-height: 1.5; 
   <textarea rows={1} /><textarea className="clip" rows={4} />
   <input className="serif" /><input className="tight" /><textarea className="serif" /><select className="serif"><option>water</option></select>
 </div>
+
+=== touched-push hover=.a dark paint=2
+.page { padding: 4px; }
+.a { display: block; font: 10px Ahem; }
+---
+<div className="page"><button className="a">Go</button></div>
+
+=== touched-field hover=.a dark paint=2
+.page { padding: 4px; }
+.a { display: block; font: 10px Ahem; }
+---
+<div className="page"><input className="a" value="X" /></div>
+
+=== touched-menu hover=.a dark paint=2
+.page { padding: 4px; }
+.a { display: block; font: 10px Ahem; }
+---
+<div className="page"><select className="a"><option>One</option></select></div>
+
+=== touched-tick hover=.a dark paint=2
+.page { padding: 4px; }
+.a { display: block; font: 10px Ahem; }
+---
+<div className="page"><input className="a" type="checkbox" checked={true} /></div>
+
+=== touched-empty-tick hover=.a dark paint=2
+.page { padding: 4px; }
+.a { display: block; font: 10px Ahem; }
+---
+<div className="page"><input className="a" type="checkbox" /></div>
+
+=== touched-radio hover=.a dark paint=2
+.page { padding: 4px; }
+.a { display: block; font: 10px Ahem; }
+---
+<div className="page"><input className="a" type="radio" checked={true} /></div>
+
+=== touched-range hover=.a dark paint=2
+.page { padding: 4px; }
+.a { display: block; font: 10px Ahem; }
+---
+<div className="page"><input className="a" type="range" value="50" /></div>
+
+=== pressed-push active=.a dark paint=2
+.page { padding: 4px; }
+.a { display: block; font: 10px Ahem; }
+---
+<div className="page"><button className="a">Go</button></div>
+
+=== pressed-field active=.a dark paint=2
+.page { padding: 4px; }
+.a { display: block; font: 10px Ahem; }
+---
+<div className="page"><input className="a" value="X" /></div>
+
+=== pressed-menu active=.a dark paint=2
+.page { padding: 4px; }
+.a { display: block; font: 10px Ahem; }
+---
+<div className="page"><select className="a"><option>One</option></select></div>
+
+=== pressed-tick active=.a dark paint=2
+.page { padding: 4px; }
+.a { display: block; font: 10px Ahem; }
+---
+<div className="page"><input className="a" type="checkbox" checked={true} /></div>
+
+=== pressed-empty-tick active=.a dark paint=2
+.page { padding: 4px; }
+.a { display: block; font: 10px Ahem; }
+---
+<div className="page"><input className="a" type="checkbox" /></div>
+
+=== pressed-radio active=.a dark paint=2
+.page { padding: 4px; }
+.a { display: block; font: 10px Ahem; }
+---
+<div className="page"><input className="a" type="radio" checked={true} /></div>
+
+=== pressed-range active=.a dark paint=2
+.page { padding: 4px; }
+.a { display: block; font: 10px Ahem; }
+---
+<div className="page"><input className="a" type="range" value="50" /></div>

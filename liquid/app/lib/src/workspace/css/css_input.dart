@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import 'css_box.dart';
+import 'css_control.dart';
 import 'css_events.dart';
 import 'css_keys.dart';
 import 'css_scene.dart';
@@ -13,6 +14,7 @@ import 'css_value.dart';
 
 const _hover = 1;
 const _active = 2;
+const _writable = {Control.text, Control.area};
 const _focus = 4 | 8 | 16;
 
 abstract interface class CssTextControl {
@@ -175,7 +177,20 @@ final class CssInput {
     _changed(before, next, _hover);
   }
 
+  void _touch(Iterable<Box> boxes) {
+    for (final box in boxes.where((box) => controlOf(box) != null)) {
+      final down = _chain(_pressed).contains(box);
+      final touch = !_hovered.contains(box) ? 0 : (down ? _active : _hover);
+      if (touch == box.touch) continue;
+      box
+        ..touch = touch
+        ..owner.record = null;
+      scene.painted();
+    }
+  }
+
   void _changed(Iterable<Box> before, Iterable<Box> next, int state) {
+    _touch({...before, ...next});
     Set<int?> ids(Iterable<Box> boxes) => {
       for (final box in boxes)
         if (box.sensitive & state != 0) box.id,
@@ -354,7 +369,7 @@ final class CssInput {
     final box = now(given);
     if (on) {
       _focused = box;
-      if (widgets.contains(box.tag)) _keyboard = true;
+      if (_writable.contains(controlOf(box))) _keyboard = true;
       events.send([CssStep('onFocus', box)]);
     } else if (_focused?.token == box.token) {
       _focused = null;

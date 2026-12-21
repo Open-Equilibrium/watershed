@@ -1049,3 +1049,331 @@ div.page 0 0 400 294
  input.tight 0 210 236 30
  textarea.serif 0 241 191 44
  select.serif 191 268 59 23
+=== touched-push a285bbf8
+# 400
+div.page 0 0 400 24
+ button.a 4 4 36 16 | 12 7 20 10
+:
+1x fff
+1x fff*2 -*18
+1x fff -*19
+1x fff -*2 e5e5e5*2 -*11 e5e5e5*3 -
+4x fff -*2 e5e5e5*2 - 000*9 - e5e5e5*3 -
+1x fff -*2 e5e5e5*2 -*11 e5e5e5*2 -*2
+1x fff -*19
+# 400 dark
+div.page 0 0 400 24
+ button.a 4 4 36 16 | 12 7 20 10
+:
+1x fff
+1x fff*2 -*18
+1x fff -*2 7b7b7b*7 -*2 7b7b7b*6 -*2
+1x fff - 7b7b7b*3 -*11 7b7b7b*3 -
+4x fff - 7b7b7b*3 - fff*9 - 7b7b7b*3 -
+1x fff -*2 7b7b7b*2 -*11 7b7b7b*3 -
+1x fff -*19
+=== touched-field 0490c9c2
+# 400
+div.page 0 0 400 24
+ input.a 4 4 208 16
+:
+1x fff
+1x fff*2 -*104
+1x fff -*105
+1x fff -*8 fff*96 -
+4x fff -*3 000*4 - fff*96 -
+1x fff -*8 fff*96 -
+1x fff -*105
+# 400 dark
+div.page 0 0 400 24
+ input.a 4 4 208 16
+:
+1x fff
+1x fff*2 -*104
+1x fff -*105
+1x fff -*8 3b3b3b*96 -
+4x fff -*3 fff*4 - 3b3b3b*96 -
+1x fff -*8 3b3b3b*96 -
+1x fff -*105
+=== touched-menu 4f9d6264
+# 400
+div.page 0 0 400 22
+ select.a 4 4 48 14
+:
+1x fff
+1x fff*2 -*24
+1x fff -*25
+1x fff -*2 fff - 000*14 -*2 fff*2 -*3
+2x fff -*2 fff - 000*14 -*7
+1x fff -*2 fff - 000*14 -*5 fff -
+1x fff -*2 fff -*16 fff -*2 fff*2 -
+1x fff -*25
+# 400 dark
+div.page 0 0 400 22
+ select.a 4 4 48 14
+:
+1x fff
+1x fff*2 -*24
+1x fff -*25
+1x fff -*2 3b3b3b - fff*14 -*2 3b3b3b*2 -*3
+2x fff -*2 3b3b3b - fff*14 -*7
+1x fff -*2 3b3b3b - fff*14 - 3b3b3b -*3 3b3b3b -
+1x fff -*2 3b3b3b -*16 3b3b3b -*2 3b3b3b*2 -
+1x fff -*25
+=== touched-tick 84596ffc
+# 400
+div.page 0 0 400 27
+ input.a 8 7 13 13
+:
+3x fff
+1x fff*3 -*8
+1x fff*3 -*2 005cc8*2 -*4
+1x fff*3 - 005cc8*2 -*5
+1x fff*3 -*6 005cc8 -
+1x fff*3 -*5 005cc8*2 -
+1x fff*3 -*5 005cc8 -*2
+1x fff*3 -*8
+# 400 dark
+div.page 0 0 400 27
+ input.a 8 7 13 13
+:
+3x fff
+1x fff*3 -*8
+1x fff*3 - d1e6ff*3 -*4
+1x fff*3 - d1e6ff*2 -*5
+1x fff*3 -*6 d1e6ff -
+1x fff*3 -*5 d1e6ff*2 -
+1x fff*3 - d1e6ff -*3 d1e6ff*2 -
+1x fff*3 -*8
+=== touched-empty-tick 69d81fde
+# 400
+div.page 0 0 400 27
+ input.a 8 7 13 13
+:
+3x fff
+1x fff*3 -*8
+5x fff*3 -*2 fff*4 -*2
+1x fff*3 -*8
+# 400 dark
+div.page 0 0 400 27
+ input.a 8 7 13 13
+:
+3x fff
+1x fff*3 -*8
+5x fff*3 -*2 3b3b3b*4 -*2
+1x fff*3 -*8
+=== touched-radio 7e5418dc
+# 400
+div.page 0 0 400 24
+ input.a 9 7 13 13
+:
+3x fff
+1x fff*5 -*5
+1x fff*4 -*7
+1x fff*4 -*3 005cc8 -*3
+1x fff*4 -*2 005cc8*3 -*2
+1x fff*4 -*3 005cc8 -*3
+1x fff*4 -*7
+1x fff*5 -*5
+# 400 dark
+div.page 0 0 400 24
+ input.a 9 7 13 13
+:
+3x fff
+1x fff*5 -*5
+1x fff*4 -*7
+1x fff*4 -*3 d1e6ff -*3
+1x fff*4 -*2 d1e6ff*3 -*2
+1x fff*4 -*3 d1e6ff -*3
+1x fff*4 -*7
+1x fff*5 -*5
+=== touched-range 21fab942
+# 400
+div.page 0 0 400 28
+ input.a 6 6 129 16
+:
+2x fff
+1x fff*34 -*3
+1x fff*32 -*7
+1x fff*3 -*31 005cc8*3 -*29
+1x fff*3 -*30 005cc8*5 -*29
+2x fff*3 -*2 005cc8*26 005bc8 005cc8*6 -*2 e5e5e5*25 -*2
+1x fff*3 -*30 005cc8*4 -*30
+1x fff*32 -*2 005cc8*2 -*3
+1x fff*33 -*5
+# 400 dark
+div.page 0 0 400 28
+ input.a 6 6 129 16
+:
+3x fff
+1x fff*32 -*6
+1x fff*3 -*30 d1e6ff*4 -*30
+1x fff*3 -*30 d1e6ff*5 -*29
+2x fff*3 -*2 d1e6ff*33 -*2 3b3b3b*25 -*2
+1x fff*3 -*30 d1e6ff*5 -*29
+1x fff*32 -*2 d1e6ff*3 -*2
+1x fff*33 -*5
+=== pressed-push f523a1fc
+# 400
+div.page 0 0 400 24
+ button.a 4 4 36 16 | 12 7 20 10
+:
+1x fff
+1x fff*2 -*18
+1x fff -*19
+1x fff -*2 f5f5f5*2 -*11 f5f5f5*3 -
+4x fff -*2 f5f5f5*2 - 000*9 - f5f5f5*3 -
+1x fff -*2 f5f5f5*2 -*11 f5f5f5*2 -*2
+1x fff -*19
+# 400 dark
+div.page 0 0 400 24
+ button.a 4 4 36 16 | 12 7 20 10
+:
+1x fff
+1x fff*2 -*18
+1x fff -*2 616161*2 -*11 616161*2 -*2
+1x fff - 616161*3 -*11 616161*3 -
+4x fff - 616161*3 - fff*9 - 616161*3 -
+1x fff -*2 616161*2 -*11 616161*3 -
+1x fff -*19
+=== pressed-field 5381dade
+# 400
+div.page 0 0 400 24
+ input.a 4 4 208 16
+:
+1x fff
+1x fff*2 -*104
+1x fff -*105
+1x fff -*8 fff*95 -*2
+4x fff -*3 000*4 - fff*95 -*2
+2x fff -*105
+# 400 dark
+div.page 0 0 400 24
+ input.a 4 4 208 16
+:
+1x fff
+2x fff -*106
+1x fff -*8 3b3b3b*95 -*3
+4x fff -*3 fff*4 - 3b3b3b*95 -*3
+2x fff -*106
+1x fff -*105
+=== pressed-menu c900e30b
+# 400
+div.page 0 0 400 22
+ select.a 4 4 48 14
+:
+1x fff
+1x fff*2 -*24
+1x fff -*25
+1x fff -*2 fff - 000*14 -*2 fff*2 -*3
+2x fff -*2 fff - 000*14 -*7
+1x fff -*2 fff - 000*14 -*5 fff -
+1x fff -*2 fff -*16 fff -*2 fff*2 -
+1x fff -*25
+# 400 dark
+div.page 0 0 400 22
+ select.a 4 4 48 14
+:
+1x fff
+1x fff*2 -*24
+1x fff -*25
+1x fff -*2 3b3b3b - fff*14 -*2 3b3b3b*2 -*3
+2x fff -*2 3b3b3b - fff*14 -*7
+1x fff -*2 3b3b3b - fff*14 - 3b3b3b -*3 3b3b3b -
+1x fff -*2 3b3b3b -*16 3b3b3b -*2 3b3b3b*2 -
+1x fff -*25
+=== pressed-tick cd483087
+# 400
+div.page 0 0 400 27
+ input.a 8 7 13 13
+:
+3x fff
+1x fff*3 -*8
+1x fff*3 -*2 3793ff*2 -*4
+1x fff*3 - 3793ff*2 -*5
+1x fff*3 -*6 3793ff -
+1x fff*3 -*5 3793ff*2 -
+1x fff*3 -*5 3793ff -*2
+1x fff*3 -*8
+# 400 dark
+div.page 0 0 400 27
+ input.a 8 7 13 13
+:
+3x fff
+1x fff*3 -*8
+1x fff*3 - 61a9ff*3 -*4
+1x fff*3 - 61a9ff*2 -*5
+1x fff*3 -*6 61a9ff -
+1x fff*3 -*5 61a9ff*2 -
+1x fff*3 - 61a9ff -*3 61a9ff*2 -
+1x fff*3 -*8
+=== pressed-empty-tick 859bfdbb
+# 400
+div.page 0 0 400 27
+ input.a 8 7 13 13
+:
+3x fff
+1x fff*3 -*8
+5x fff*3 -*2 fff*4 -*2
+1x fff*3 -*8
+# 400 dark
+div.page 0 0 400 27
+ input.a 8 7 13 13
+:
+3x fff
+1x fff*3 -*8
+5x fff*3 -*2 3b3b3b*4 -*2
+1x fff*3 -*8
+=== pressed-radio 7effa2b2
+# 400
+div.page 0 0 400 24
+ input.a 9 7 13 13
+:
+3x fff
+1x fff*5 -*5
+1x fff*4 -*7
+1x fff*4 -*3 3793ff -*3
+1x fff*4 -*2 3793ff*3 -*2
+1x fff*4 -*3 3793ff -*3
+1x fff*4 -*7
+1x fff*5 -*5
+# 400 dark
+div.page 0 0 400 24
+ input.a 9 7 13 13
+:
+3x fff
+1x fff*5 -*5
+1x fff*4 -*7
+1x fff*4 -*3 61a9ff -*3
+1x fff*4 -*2 61a9ff*3 -*2
+1x fff*4 -*3 61a9ff -*3
+1x fff*4 -*7
+1x fff*5 -*5
+=== pressed-range cb96a941
+# 400
+div.page 0 0 400 28
+ input.a 6 6 129 16
+:
+2x fff
+1x fff*34 -*3
+1x fff*32 -*7
+1x fff*3 -*31 3793ff*3 -*29
+1x fff*3 -*30 3793ff*5 -*29
+1x fff*3 -*2 3793ff*26 3693ff 3793ff*6 -*2 f5f5f5*25 -*2
+1x fff*3 -*2 3793ff*26 3692ff 3793ff*6 -*2 f5f5f5*25 -*2
+1x fff*3 -*30 3793ff*4 -*30
+1x fff*32 -*2 3793ff*2 -*3
+1x fff*33 -*5
+# 400 dark
+div.page 0 0 400 28
+ input.a 6 6 129 16
+:
+2x fff
+1x fff*34 -*3
+1x fff*32 -*6
+1x fff*3 -*31 61a9ff*3 -*30
+1x fff*3 -*30 61a9ff*5 -*29
+2x fff*3 -*2 61a9ff*26 60a9ff 61a9ff*6 -*2 3b3b3b*25 -*2
+1x fff*3 -*30 61a9ff*4 -*30
+1x fff*32 -*2 61a9ff*2 -*3
+1x fff*33 -*5

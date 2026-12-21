@@ -6,6 +6,7 @@ void adopt(Box old, Box next, double now) {
   next
     ..token = old.token
     ..scroll = old.scroll
+    ..touch = old.touch
     ..motion = old.motion
     ..drawing = old.drawing
     ..child = old.child;
