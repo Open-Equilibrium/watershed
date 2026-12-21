@@ -118,6 +118,7 @@ class _ChatViewState extends State<ChatView> {
   void initState() {
     super.initState();
     widget.state.scrollChatTo.addListener(_scrollRequested);
+    widget.state.scrollChatToEnd.addListener(_scrollToEnd);
     widget.state.thread.items.addListener(_pruneItemKeys);
     widget.state.thread.secretRequest.addListener(_secretAsked);
     _secretAsked();
@@ -127,6 +128,7 @@ class _ChatViewState extends State<ChatView> {
   @override
   void dispose() {
     widget.state.scrollChatTo.removeListener(_scrollRequested);
+    widget.state.scrollChatToEnd.removeListener(_scrollToEnd);
     widget.state.thread.items.removeListener(_pruneItemKeys);
     widget.state.thread.secretRequest.removeListener(_secretAsked);
     _scroll.removeListener(_scrolled);
@@ -144,13 +146,16 @@ class _ChatViewState extends State<ChatView> {
 
   void _scrolled() => _away.value = _scroll.hasClients && _scroll.offset > 1;
 
-  void _scrollToEnd() => unawaited(
-    _scroll.animateTo(
-      0,
-      duration: WsMetrics.motionPanel,
-      curve: Curves.easeOut,
-    ),
-  );
+  void _scrollToEnd() {
+    if (!_scroll.hasClients) return;
+    unawaited(
+      _scroll.animateTo(
+        0,
+        duration: WsMetrics.motionPanel,
+        curve: Curves.easeOut,
+      ),
+    );
+  }
 
   void _pruneItemKeys() {
     final ids = {for (final item in widget.state.thread.items.value) item.id};

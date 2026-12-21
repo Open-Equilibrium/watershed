@@ -1720,6 +1720,24 @@ void main() {
       expect(tester.getTopLeft(read).dy, moreOrLessEquals(top, epsilon: 0.5));
     });
 
+    testWidgets('queueing a message leaves the row being read where it is, '
+        'and sending one returns to the end', (tester) async {
+      await showRunning(tester);
+      await wheel(tester, -200);
+      final read = find.text('Message 36');
+      final top = tester.getTopLeft(read).dy;
+      await tester.enterText(find.byKey(const Key('composer')), 'Later');
+      await chord(tester, LogicalKeyboardKey.enter);
+      expect(tester.getTopLeft(read).dy, moreOrLessEquals(top, epsilon: 0.5));
+
+      await tester.enterText(find.byKey(const Key('composer')), 'Go on');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expectNone(find.text('Scroll to end'));
+      expect(actions().where((call) => call.contains('Later')), hasLength(1));
+      expect(actions().where((call) => call.contains('Go on')), hasLength(1));
+    });
+
     testWidgets('a jump to a prompt, from the minimap or from find, shows it '
         'and holds it while text arrives', (tester) async {
       await showRunning(tester);

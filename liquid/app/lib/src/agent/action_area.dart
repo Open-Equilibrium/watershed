@@ -610,6 +610,9 @@ class _ComposerState extends State<Composer> {
     if (editing != null) {
       unawaited(widget.state.thread.editQueued(editing, text));
     } else {
+      if (steer || widget.state.thread.status.value == RunStatus.idle) {
+        widget.state.scrollChatToEnd.value++;
+      }
       unawaited(
         _deliver(
           widget.state.thread,
