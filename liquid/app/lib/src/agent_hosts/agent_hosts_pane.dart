@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../after_build.dart';
 import '../agent/session_menus.dart';
 import '../controls.dart';
 import '../menu.dart';
@@ -424,9 +425,7 @@ class _FollowDialogState extends State<_FollowDialog> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _main.requestFocus();
-    });
+    afterBuild(_main.requestFocus);
   }
 
   @override

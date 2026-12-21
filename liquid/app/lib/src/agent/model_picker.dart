@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../after_build.dart';
 import '../controls.dart';
 import '../menu.dart';
 import '../rust/api/session.dart';
@@ -82,8 +83,8 @@ class _ModelPickerState extends State<ModelPicker> {
 
   void _focusLevels() {
     _toLevels = false;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _menu.isShowing) _options.currentState?.focusLevels();
+    afterBuild(() {
+      if (_menu.isShowing) _options.currentState?.focusLevels();
     });
   }
 
@@ -298,9 +299,7 @@ class _ModelPickerState extends State<ModelPicker> {
     );
     final at = _rows().rows.indexWhere(_current);
     if (at > 0) _chosen = at;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _field.requestFocus();
-    });
+    afterBuild(_field.requestFocus);
   }
 
   void _close() {

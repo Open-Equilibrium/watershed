@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../listening.dart';
 import '../text.dart';
 import '../session/session_state.dart';
 
@@ -16,19 +17,19 @@ class SessionTitle extends StatefulWidget {
   State<SessionTitle> createState() => _SessionTitleState();
 }
 
-class _SessionTitleState extends State<SessionTitle> {
+class _SessionTitleState extends State<SessionTitle>
+    with Listening<SessionTitle> {
   final _field = TextEditingController();
   var _renaming = false;
 
   @override
   void initState() {
     super.initState();
-    widget.state.thread.renaming.addListener(_renameRequested);
+    listen(widget.state.thread.renaming, _renameRequested);
   }
 
   @override
   void dispose() {
-    widget.state.thread.renaming.removeListener(_renameRequested);
     _field.dispose();
     super.dispose();
   }

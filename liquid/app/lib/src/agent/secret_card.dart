@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../listening.dart';
 import '../controls.dart';
 import '../rust/api/events.dart';
 import '../session/session_state.dart';
@@ -29,7 +30,7 @@ class SecretCard extends StatefulWidget {
   State<SecretCard> createState() => _SecretCardState();
 }
 
-class _SecretCardState extends State<SecretCard> {
+class _SecretCardState extends State<SecretCard> with Listening<SecretCard> {
   late final ThreadSession _thread = widget.state.thread;
   late final List<_Input> _inputs = [
     for (final field in widget.request.secret!.fields) _Input(field),
@@ -52,12 +53,11 @@ class _SecretCardState extends State<SecretCard> {
   @override
   void initState() {
     super.initState();
-    _thread.secretRequest.addListener(_changed);
+    listen(_thread.secretRequest, _changed);
   }
 
   @override
   void dispose() {
-    _thread.secretRequest.removeListener(_changed);
     for (final input in _inputs) {
       input.dispose();
     }

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../after_build.dart';
 import '../controls.dart';
 import '../text.dart';
 import '../rust/api/events.dart';
@@ -53,9 +54,7 @@ class _QuestionCardState extends State<QuestionCard> with ReadDelay {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _card.requestFocus();
-    });
+    afterBuild(_card.requestFocus);
   }
 
   @override
