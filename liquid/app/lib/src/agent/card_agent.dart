@@ -104,7 +104,7 @@ class _AgentSectionState extends State<AgentSection> with Listening {
         key: const Key('agent-instructions'),
         maxLines: 3,
         overflow: TextOverflow.ellipsis,
-        style: TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsSmall),
+        style: smallStyle(ws.textMuted),
       ),
     );
     final section = CardSection(

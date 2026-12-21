@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../controls.dart';
 import '../entry_switch.dart';
 import '../menu.dart' show menuInset;
+import '../owned_subtree.dart';
 import '../rust/api/thread_tools.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
@@ -13,21 +14,16 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'set_picker.dart';
 
-void showAdjustTools(
-  BuildContext context,
-  SessionState state,
-  ThreadSession thread,
-) => unawaited(
-  showDialog<void>(
+void showAdjustTools(BuildContext context, ThreadSession thread) => unawaited(
+  showOwnedDialog<void>(
     context: context,
-    builder: (_) => _AdjustTools(state: state, thread: thread),
+    builder: (_) => _AdjustTools(thread: thread),
   ),
 );
 
 class _AdjustTools extends StatefulWidget {
-  const _AdjustTools({required this.state, required this.thread});
+  const _AdjustTools({required this.thread});
 
-  final SessionState state;
   final ThreadSession thread;
 
   @override
@@ -36,29 +32,16 @@ class _AdjustTools extends StatefulWidget {
 
 class _AdjustToolsState extends State<_AdjustTools> {
   final _reset = FocusNode(debugLabel: 'Reset');
-  final _done = FocusNode(debugLabel: 'Done');
 
   ThreadTools get _tools => widget.thread.tools;
 
   @override
-  void initState() {
-    super.initState();
-    widget.state.current.addListener(_close);
-  }
-
-  @override
   void dispose() {
-    widget.state.current.removeListener(_close);
     _reset.dispose();
-    _done.dispose();
     super.dispose();
   }
 
-  void _close() {
-    final route = ModalRoute.of(context);
-    if (route == null || !route.isActive) return;
-    Navigator.of(context).removeRoute(route);
-  }
+  void _close() => Navigator.of(context).pop();
 
   KeyEventResult _enter(FocusNode _, KeyEvent event) {
     if (event is! KeyDownEvent ||
@@ -106,11 +89,7 @@ class _AdjustToolsState extends State<_AdjustTools> {
     BridgeThreadTools shown,
   ) {
     final ws = context.ws;
-    final faint = TextStyle(
-      fontSize: WsMetrics.fsSmall,
-      height: WsMetrics.lhSmallDense / WsMetrics.fsSmall,
-      color: ws.textFaint,
-    );
+    final faint = captionStyle(ws.textFaint, line: WsMetrics.lhSmallDense);
     final set = setNamed(sets, shown.setId);
     final base = setName(sets, shown.setId);
     final BridgeToolChanges(:skills, :servers) = shown.changes;
@@ -152,54 +131,59 @@ class _AdjustToolsState extends State<_AdjustTools> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _Line(
+                Container(
                   height: WsMetrics.sizeButton,
-                  end: 0,
-                  children: [
-                    Expanded(
-                      child: Text.rich(
-                        TextSpan(
-                          text: 'Starts from ',
-                          children: [
-                            TextSpan(
-                              text: base,
-                              style: TextStyle(
-                                color: ws.text,
-                                fontWeight: WsMetrics.fwSemibold,
+                  padding: const EdgeInsets.only(left: menuInset),
+                  child: Row(
+                    spacing: menuInset,
+                    children: [
+                      Expanded(
+                        child: Text.rich(
+                          TextSpan(
+                            text: 'Starts from ',
+                            children: [
+                              TextSpan(
+                                text: base,
+                                style: TextStyle(
+                                  color: ws.text,
+                                  fontWeight: WsMetrics.fwSemibold,
+                                ),
                               ),
-                            ),
-                            const TextSpan(text: '. Changes only this thread.'),
-                          ],
+                              const TextSpan(
+                                text: '. Changes only this thread.',
+                              ),
+                            ],
+                          ),
+                          style: faint,
                         ),
-                        style: faint,
                       ),
-                    ),
-                    if (!_tools.closed &&
-                        (skills.isNotEmpty || servers.isNotEmpty))
-                      SecondaryButton(
-                        label: 'Reset to $base',
-                        color: ws.accent,
-                        focusNode: _reset,
-                        onPressed: () => unawaited(_tools.reset()),
-                      ),
-                  ],
+                      if (!_tools.closed &&
+                          (skills.isNotEmpty || servers.isNotEmpty))
+                        SecondaryButton(
+                          label: 'Reset to $base',
+                          color: ws.accent,
+                          focusNode: _reset,
+                          onPressed: () => unawaited(_tools.reset()),
+                        ),
+                    ],
+                  ),
                 ),
                 if (instructions.isNotEmpty) ...[
                   const _Heading('Instructions'),
                   for (final name in instructions)
-                    _Line(
-                      children: [
-                        _Name(LucideIcons.fileText, name),
-                        Text('Every agent', style: faint),
-                      ],
+                    EntryLine(
+                      icon: LucideIcons.fileText,
+                      name: name,
+                      inset: menuInset,
+                      trailing: Text('Every agent', style: faint),
                     ),
                 ],
                 const _Heading('Skills'),
-                _Line(
-                  children: [
-                    _Name(LucideIcons.bookText, sets.liquidSkills.join(', ')),
-                    Text('Always on', style: faint),
-                  ],
+                EntryLine(
+                  icon: LucideIcons.bookText,
+                  name: sets.liquidSkills.join(', '),
+                  inset: menuInset,
+                  trailing: Text('Always on', style: faint),
                 ),
                 for (final name in _names(sets.skills, set?.skills, skills))
                   if (!sets.liquidSkills.contains(name))
@@ -237,7 +221,7 @@ class _AdjustToolsState extends State<_AdjustTools> {
                   style: faint,
                 ),
               ),
-              PrimaryButton(label: 'Done', focusNode: _done, onPressed: _close),
+              PrimaryButton(label: 'Done', onPressed: _close),
             ],
           ),
         ),
@@ -301,59 +285,12 @@ class _Heading extends StatelessWidget {
       header: true,
       child: Text(
         text,
-        style: TextStyle(
-          fontSize: WsMetrics.fsSmall,
-          height: WsMetrics.lhSmallDense / WsMetrics.fsSmall,
-          fontWeight: WsMetrics.fwSemibold,
-          color: context.ws.textMuted,
+        style: captionStyle(
+          context.ws.textMuted,
+          line: WsMetrics.lhSmallDense,
+          weight: WsMetrics.fwSemibold,
         ),
       ),
-    ),
-  );
-}
-
-class _Line extends StatelessWidget {
-  const _Line({
-    required this.children,
-    this.height = WsMetrics.rowMenu,
-    this.end = menuInset,
-  });
-
-  final List<Widget> children;
-  final double end;
-  final double height;
-
-  @override
-  Widget build(BuildContext context) => SizedBox(
-    height: height,
-    child: Padding(
-      padding: EdgeInsets.only(left: menuInset, right: end),
-      child: Row(spacing: menuInset, children: children),
-    ),
-  );
-}
-
-class _Name extends StatelessWidget {
-  const _Name(this.icon, this.name);
-
-  final IconData icon;
-  final String name;
-
-  @override
-  Widget build(BuildContext context) => Expanded(
-    child: Row(
-      spacing: menuInset,
-      children: [
-        Icon(icon, size: WsMetrics.iconMd, color: context.ws.textMuted),
-        Flexible(
-          child: Text(
-            name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: WsMetrics.fsUi, color: context.ws.text),
-          ),
-        ),
-      ],
     ),
   );
 }

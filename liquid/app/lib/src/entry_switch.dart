@@ -62,12 +62,7 @@ class EntryLine extends StatelessWidget {
         spacing: 10,
         children: [
           Icon(icon, size: WsMetrics.iconMd, color: ws.textMuted),
-          Expanded(
-            child: Text(
-              name,
-              style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
-            ),
-          ),
+          Expanded(child: Text(name, style: uiStyle(ws.text))),
           ?trailing,
         ],
       ),
@@ -165,13 +160,7 @@ class _EntrySwitchState extends State<EntrySwitch> {
                     spacing: 10,
                     children: [
                       if (widget.note case final note?)
-                        Text(
-                          note,
-                          style: TextStyle(
-                            fontSize: WsMetrics.fsSmall,
-                            color: ws.textFaint,
-                          ),
-                        ),
+                        Text(note, style: smallStyle(ws.textFaint)),
                       Opacity(
                         opacity: enabled ? 1 : 0.45,
                         child: SwitchMark(on: widget.on),

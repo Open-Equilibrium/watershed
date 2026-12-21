@@ -761,10 +761,7 @@ class ReviewCount extends StatelessWidget {
             color: ws.accent,
             borderRadius: BorderRadius.circular(9),
           ),
-          child: Text(
-            '$count',
-            style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.onAccent),
-          ),
+          child: Text('$count', style: smallStyle(ws.onAccent)),
         ),
       ),
     );

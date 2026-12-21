@@ -425,7 +425,7 @@ class _MenuState extends State<Menu> {
       row.label!,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
-      style: TextStyle(fontSize: WsMetrics.fsUi, color: color),
+      style: uiStyle(color),
     );
     final detail = row.detail;
     if (detail == null) return label;
@@ -442,10 +442,7 @@ class _MenuState extends State<Menu> {
               detail,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: WsMetrics.fsSmall,
-                color: ws.textFaint,
-              ),
+              style: smallStyle(ws.textFaint),
             ),
           ),
         ],

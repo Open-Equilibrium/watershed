@@ -311,7 +311,7 @@ class _ServerEditorState extends State<ServerEditor> {
               hosts: widget.values.value,
             ),
         const SizedBox(height: WsMetrics.space2),
-        const _Caption(_foot),
+        Text(_foot, style: captionStyle(context.ws.textFaint)),
         if (_url == null)
           Padding(
             padding: const EdgeInsets.only(top: WsMetrics.space2),
@@ -336,10 +336,7 @@ class _Heading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(
-      top: WsMetrics.space3,
-      bottom: WsMetrics.space3,
-    ),
+    padding: const EdgeInsets.symmetric(vertical: WsMetrics.space3),
     child: Semantics(
       header: true,
       child: Text(
@@ -351,22 +348,6 @@ class _Heading extends StatelessWidget {
           color: context.ws.text,
         ),
       ),
-    ),
-  );
-}
-
-class _Caption extends StatelessWidget {
-  const _Caption(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Text(
-    text,
-    style: TextStyle(
-      fontSize: WsMetrics.fsSmall,
-      height: WsMetrics.lhSmall / WsMetrics.fsSmall,
-      color: context.ws.textFaint,
     ),
   );
 }
@@ -383,10 +364,7 @@ class _Box extends StatelessWidget {
       width: double.infinity,
       constraints: const BoxConstraints(minHeight: WsMetrics.rowMenu),
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: context.ws.recess,
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
-      ),
+      decoration: roundedBox(context.ws.recess),
       child: child,
     ),
   );
@@ -573,7 +551,7 @@ class _VersionLine extends StatelessWidget {
   Widget build(BuildContext context) => Wrap(
     spacing: WsMetrics.space2,
     children: [
-      _Caption(text),
+      Text(text, style: captionStyle(context.ws.textFaint)),
       if (problem case final problem?)
         Tooltip(
           message: problem,
@@ -581,11 +559,7 @@ class _VersionLine extends StatelessWidget {
             child: Text(
               problemText,
               key: const Key('version not checked'),
-              style: TextStyle(
-                fontSize: WsMetrics.fsSmall,
-                height: WsMetrics.lhSmall / WsMetrics.fsSmall,
-                color: context.ws.warning,
-              ),
+              style: captionStyle(context.ws.warning),
             ),
           ),
         ),
@@ -647,17 +621,12 @@ class _ValueRowState extends State<_ValueRow> {
     final name = Text(key, style: codeStyle(context).copyWith(color: ws.text));
     final state = Text(
       known ? status.tooltip : 'No agent host answers yet',
-      style: TextStyle(
-        fontSize: WsMetrics.fsUi,
-        color: known && status.warning ? ws.warning : ws.textMuted,
-      ),
+      style: uiStyle(known && status.warning ? ws.warning : ws.textMuted),
     );
     return Container(
       key: Key('value $key'),
       constraints: const BoxConstraints(minHeight: 40),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: ws.border)),
-      ),
+      decoration: ruledBox(ws),
       child: Row(
         children: [
           Expanded(

@@ -49,14 +49,15 @@ class SetPage extends StatelessWidget {
         ),
       ),
       _bar(context),
-      ..._instructions(context),
-      ..._skills(context),
-      ..._servers(context),
+      ..._instructions(context.ws),
+      ..._skills(context.ws),
+      ..._servers(),
       const SizedBox(height: WsMetrics.space3),
-      _Faint(
+      Text(
         'Off: a server doesn’t start; a skill is hidden, its files and CLIs '
         'stay readable. Threads that use ${set.name} get a change from their '
         'next message.',
+        style: captionStyle(context.ws.textFaint),
       ),
     ],
   );
@@ -125,7 +126,7 @@ class SetPage extends StatelessWidget {
     ],
   ];
 
-  List<Widget> _instructions(BuildContext context) {
+  List<Widget> _instructions(WsPalette ws) {
     final instructions = caps.tree.value!.instructions;
     return [
       if (instructions.isNotEmpty) const _Heading('Instructions'),
@@ -133,12 +134,12 @@ class SetPage extends StatelessWidget {
         EntryLine(
           icon: LucideIcons.fileText,
           name: entry.name,
-          trailing: const _Faint('Every agent'),
+          trailing: Text('Every agent', style: captionStyle(ws.textFaint)),
         ),
     ];
   }
 
-  List<Widget> _skills(BuildContext context) {
+  List<Widget> _skills(WsPalette ws) {
     final tree = caps.tree.value!;
     return [
       const _Heading('Skills'),
@@ -147,7 +148,7 @@ class SetPage extends StatelessWidget {
         EntryLine(
           icon: CapabilityGlyphs.skill,
           name: [for (final skill in tree.liquidSkills) skill.name].join(', '),
-          trailing: const _Faint('Always on'),
+          trailing: Text('Always on', style: captionStyle(ws.textFaint)),
           indented: true,
         ),
       ],
@@ -161,7 +162,7 @@ class SetPage extends StatelessWidget {
     ];
   }
 
-  List<Widget> _servers(BuildContext context) {
+  List<Widget> _servers() {
     final servers = caps.tree.value!.mcpServers;
     return [
       if (servers.isNotEmpty) const _Heading('MCP servers'),
@@ -193,28 +194,7 @@ class _Heading extends StatelessWidget {
     ),
     child: Text(
       text,
-      style: TextStyle(
-        fontSize: WsMetrics.fsSmall,
-        height: WsMetrics.lhSmall / WsMetrics.fsSmall,
-        fontWeight: WsMetrics.fwSemibold,
-        color: context.ws.textMuted,
-      ),
-    ),
-  );
-}
-
-class _Faint extends StatelessWidget {
-  const _Faint(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Text(
-    text,
-    style: TextStyle(
-      fontSize: WsMetrics.fsSmall,
-      height: WsMetrics.lhSmall / WsMetrics.fsSmall,
-      color: context.ws.textFaint,
+      style: captionStyle(context.ws.textMuted, weight: WsMetrics.fwSemibold),
     ),
   );
 }

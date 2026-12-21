@@ -55,14 +55,8 @@ class HowUsed extends StatelessWidget {
           behavior: HitTestBehavior.opaque,
           onTap: () => onChanged(value),
           child: Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: WsMetrics.space2,
-              vertical: WsMetrics.space2,
-            ),
-            decoration: BoxDecoration(
-              color: value == byName ? ws.accentSubtle : null,
-              borderRadius: BorderRadius.circular(WsMetrics.radius),
-            ),
+            padding: const EdgeInsets.all(WsMetrics.space2),
+            decoration: roundedBox(value == byName ? ws.accentSubtle : null),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: WsMetrics.space2,

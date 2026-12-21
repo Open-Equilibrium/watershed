@@ -73,10 +73,7 @@ class CliPage extends StatelessWidget {
             horizontal: WsMetrics.space3,
             vertical: WsMetrics.space2,
           ),
-          decoration: BoxDecoration(
-            color: ws.recess,
-            borderRadius: BorderRadius.circular(WsMetrics.radius),
-          ),
+          decoration: roundedBox(ws.recess),
           child: SelectableText(
             cli.command,
             style: codeStyle(context).copyWith(color: ws.text),
@@ -86,11 +83,7 @@ class CliPage extends StatelessWidget {
         Text(
           'Sets don’t hold CLIs: an agent can run any CLI its account can '
           'reach.',
-          style: TextStyle(
-            fontSize: WsMetrics.fsSmall,
-            height: WsMetrics.lhSmall / WsMetrics.fsSmall,
-            color: ws.textFaint,
-          ),
+          style: captionStyle(ws.textFaint),
         ),
         if (!own)
           Padding(

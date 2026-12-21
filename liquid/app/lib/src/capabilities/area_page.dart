@@ -83,10 +83,7 @@ class AreaBar extends StatelessWidget {
         top: WsMetrics.space1,
         bottom: WsMetrics.space1,
       ),
-      decoration: BoxDecoration(
-        color: ws.hoverCard,
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
-      ),
+      decoration: roundedBox(ws.hoverCard),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 10 - buttonPadding,

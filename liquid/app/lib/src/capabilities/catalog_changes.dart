@@ -2,13 +2,8 @@ import '../rust/api/capability_sets.dart';
 import 'area_state.dart';
 
 extension CatalogChanges on CapabilitiesState {
-  Future<void> _made(Future<String> Function() make, String what) async {
-    final id = await create(make, what);
-    if (id != null) select(id);
-  }
-
   Future<void> newSet(String name) =>
-      _made(() => api.capabilitiesNewSet(name: name), 'capability set');
+      made(() => api.capabilitiesNewSet(name: name), 'capability set');
 
   Future<void> renameSet(BridgeCapabilitySet set, String name) => change(
     () => api.capabilitiesRenameSet(setId: set.id, name: name),
@@ -30,7 +25,7 @@ extension CatalogChanges on CapabilitiesState {
     'change the default for new threads',
   );
 
-  Future<void> newCli(String name, String command, String description) => _made(
+  Future<void> newCli(String name, String command, String description) => made(
     () => api.capabilitiesNewCli(
       name: name,
       command: command,

@@ -27,16 +27,6 @@ int _noChanges(String _) => 0;
 
 Future<int?> _noThreads(String _) async => null;
 
-class Quiet implements Listenable {
-  const Quiet();
-
-  @override
-  void addListener(VoidCallback listener) {}
-
-  @override
-  void removeListener(VoidCallback listener) {}
-}
-
 class CapabilitySeams {
   const CapabilitySeams({
     this.hostPart = _noPart,
@@ -50,7 +40,7 @@ class CapabilitySeams {
     this.checkSlot = _noPart,
     this.hosts = _noHosts,
     this.hostOnly = _noItems,
-    this.changes = const Quiet(),
+    this.changes,
   });
 
   final Widget? Function(String itemId) hostPart;
@@ -64,7 +54,7 @@ class CapabilitySeams {
   final Widget? Function(String codeId) checkSlot;
   final List<String> Function() hosts;
   final List<AreaItem> Function() hostOnly;
-  final Listenable changes;
+  final Listenable? changes;
 }
 
 class CapabilitiesState {
@@ -166,15 +156,12 @@ class CapabilitiesState {
       titleRefusal.value = null;
       asJson.value = null;
     }
-    final item = find(id);
-    if (item?.skill case final skill?
-        when item!.kind != BridgeCapabilityKind.skill) {
-      expanded.value = {...expanded.value, skill.id};
-    }
-    if (item?.liquid case final liquid?
-        when item!.kind != BridgeCapabilityKind.skill) {
-      expanded.value = {...expanded.value, liquidId(liquid.name)};
-    }
+    final skill = switch (find(id)) {
+      null || CapabilityItem(kind: BridgeCapabilityKind.skill) => null,
+      CapabilityItem(:final liquid?) => liquidId(liquid.name),
+      final item => item.skill?.id,
+    };
+    if (skill != null) expanded.value = {...expanded.value, skill};
     selected.value = id;
   }
 
@@ -200,6 +187,12 @@ class CapabilitiesState {
     }
   }
 
+  Future<String?> made(Future<String> Function() make, String what) async {
+    final id = await create(make, what);
+    if (id != null) select(id);
+    return id;
+  }
+
   Future<bool> change(Future<void> Function() write, String what) async {
     try {
       await workspace.track(write());
@@ -222,41 +215,29 @@ class CapabilitiesState {
     String name,
     String description, {
     bool byName = false,
-  }) async {
-    final id = await create(
-      () => api.capabilitiesNewSkill(
-        name: name,
-        description: description,
-        byName: byName,
-      ),
-      'skill',
-    );
-    if (id != null) select(id);
-    return id;
-  }
+  }) => made(
+    () => api.capabilitiesNewSkill(
+      name: name,
+      description: description,
+      byName: byName,
+    ),
+    'skill',
+  );
 
   Future<bool> setByName(String skill, bool byName) => change(
     () => api.capabilitiesSetByName(skill: skill, byName: byName),
     'change how this skill is used',
   );
 
-  Future<String?> addFile(String skill, String path) async {
-    final id = await create(
-      () => api.capabilitiesAddSkillFile(skill: skill, path: path),
-      'file',
-    );
-    if (id != null) select(id);
-    return id;
-  }
+  Future<String?> addFile(String skill, String path) => made(
+    () => api.capabilitiesAddSkillFile(skill: skill, path: path),
+    'file',
+  );
 
-  Future<String?> newMcpServer(String name, {required bool url}) async {
-    final id = await create(
-      () => api.capabilitiesNewMcpServer(name: name, url: url),
-      'MCP server',
-    );
-    if (id != null) select(id);
-    return id;
-  }
+  Future<String?> newMcpServer(String name, {required bool url}) => made(
+    () => api.capabilitiesNewMcpServer(name: name, url: url),
+    'MCP server',
+  );
 
   Future<void> rename(String id, String name) async {
     await workspace.track(api.capabilitiesRename(item: id, name: name));
