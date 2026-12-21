@@ -793,7 +793,7 @@ pub(crate) fn adopted_routine(task: &Value, cap: Permissions) -> Value {
         .as_str()
         .and_then(Permissions::from_mode)
         .unwrap_or(Permissions::Supervised);
-    serde_json::json!({
+    let mut adopted = serde_json::json!({
         "title": task["title"].clone(),
         "prompt": task["prompt"].clone(),
         "enabled": task["enabled"].clone(),
@@ -802,7 +802,9 @@ pub(crate) fn adopted_routine(task: &Value, cap: Permissions) -> Value {
         "runtimeMode": asked.min(cap).mode(),
         "interactionMode": task["interactionMode"].clone(),
         "workspaceStrategy": {"type": "root"},
-    })
+    });
+    copy_send_mode(task, &mut adopted);
+    adopted
 }
 
 pub(crate) fn routine_copy(task: &Value) -> Value {
@@ -810,7 +812,14 @@ pub(crate) fn routine_copy(task: &Value) -> Value {
     for key in ROUTINE_KEYS {
         copy[key] = task[key].clone();
     }
+    copy_send_mode(task, &mut copy);
     copy
+}
+
+fn copy_send_mode(task: &Value, copy: &mut Value) {
+    if let Some(mode) = task.get("sendMode") {
+        copy["sendMode"] = mode.clone();
+    }
 }
 
 fn compared(task: &Value) -> Vec<&Value> {

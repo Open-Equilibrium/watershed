@@ -93,6 +93,19 @@ fn routine_changes_are_found_by_what_the_person_sees() {
 }
 
 #[test]
+fn a_moving_routine_keeps_how_it_sends_and_leaves_an_unknown_mode_out() {
+    let task = |mode: Option<&str>| {
+        let mut task = serde_json::json!({"title": "Morning", "runtimeMode": "auto"});
+        if let Some(mode) = mode {
+            task["sendMode"] = mode.into();
+        }
+        agents::adopted_routine(&agents::routine_copy(&task), Permissions::Auto)
+    };
+    assert_eq!(task(Some("auto"))["sendMode"], "auto");
+    assert!(task(None).get("sendMode").is_none());
+}
+
+#[test]
 fn a_moving_agent_carries_its_memory_files_and_refuses_unsafe_paths() {
     let home = Dir::new();
     let store = Store::open(&home.join("meta-harness.sqlite")).unwrap();
