@@ -348,4 +348,56 @@ void main() {
     await tester.pumpAndSettle();
     expectOne(find.byKey(const Key('row popover')));
   });
+
+  testWidgets('values taken back in a popover while a save waits end as they '
+      'were', (tester) async {
+    await layout(BridgeLayout.board, tester, rows);
+    await tap(tester, card('Electricity'));
+    final popover = find.byKey(const Key('row popover'));
+    final amount = inside(popover, find.byType(TextField)).at(1);
+    final paid = inside(
+      popover,
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is CellView && widget.kind == BridgeFieldKind.checkbox,
+      ),
+    );
+    final held = tester.widget<TextField>(amount).controller!.text;
+    final checked = tester.widget<CellView>(paid).cell?.checked ?? false;
+    Future<void> type(String text) async {
+      await tester.enterText(amount, text);
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+    }
+
+    kit.fake.gate = Completer();
+    await type('120');
+    await type(held);
+    await tap(tester, paid);
+    await tap(tester, paid);
+    kit.fake.gate!.complete();
+    kit.fake.gate = null;
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(amount).controller!.text, held);
+    expect(
+      cellsSet().where((set) => set.field == 'amount').last.cell!.number,
+      double.parse(held),
+    );
+    expect(tester.widget<CellView>(paid).cell?.checked ?? false, checked);
+    expect(cellsSet().last.cell!.checked, checked);
+
+    kit.fake.gate = Completer();
+    await type('');
+    await type(held);
+    kit.fake.gate!.complete();
+    kit.fake.gate = null;
+    await tester.pumpAndSettle();
+    expect(cellsSet().last.cell!.number, double.parse(held));
+
+    kit.fake.refuseNext = 1;
+    await type('120');
+    expect(tester.widget<TextField>(amount).controller!.text, held);
+    await type('120');
+    expect(cellsSet().last.cell!.number, 120);
+  });
 }

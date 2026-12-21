@@ -15,6 +15,8 @@ import 'cell_values.dart';
 import 'cell_pickers.dart';
 import 'field_panel.dart' show fieldKindIcon;
 import 'link_cells.dart';
+import 'lookup.dart';
+import 'pending_setup.dart';
 import 'table_cells.dart';
 import 'table_data.dart';
 import 'table_view_parts.dart';
@@ -46,7 +48,9 @@ class _RowPopoverState extends State<RowPopover> {
   final _picks = <String, OverlayPortalController>{};
   final _pickText = TextEditingController();
   final _texts = <String, TextEditingController>{};
-  final _typedLast = <String, String>{};
+  final _cells = <String, PendingSetup<BridgeCell?>>{};
+  String? _typing;
+  bool _closed = false;
 
   @override
   void initState() {
@@ -55,10 +59,19 @@ class _RowPopoverState extends State<RowPopover> {
   }
 
   @override
-  void dispose() {
-    for (final field in _data.database.fields) {
-      if (_texts[field.id] case final text?) _typed(field, text.text);
+  void didUpdateWidget(RowPopover oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (identical(widget.row, oldWidget.row)) return;
+    for (final cell in _cells.values) {
+      cell.accept();
     }
+  }
+
+  @override
+  void dispose() {
+    _closed = true;
+    final typing = _data.database.fields.byId(_typing);
+    if (typing != null) _typed(typing, _texts[typing.id]!.text);
     _focus.dispose();
     _pickText.dispose();
     for (final text in _texts.values) {
@@ -69,14 +82,40 @@ class _RowPopoverState extends State<RowPopover> {
 
   TableData get _data => widget.data;
 
-  void _write(BridgeField field, BridgeCell cell) =>
-      _data.typeCell(widget.row.id, field, cell).ignore();
+  BridgeCell? _held(BridgeField field) => switch (_cells[field.id]) {
+    final cell? => cell.value,
+    null => cellOf(widget.row, field.id),
+  };
+
+  void _write(BridgeField field, BridgeCell cell) {
+    final (row, id) = (widget.row.id, field.id);
+    _cells
+        .putIfAbsent(
+          id,
+          () => PendingSetup(
+            _data.views.state,
+            accepted: () => cellOf(widget.row, id),
+            refused: () => _refused(id),
+          ),
+        )
+        .edit(
+          (_) => cell.kind == BridgeCellKind.empty ? null : cell,
+          (next) => _data.typeCell(row, field, next ?? emptyValue),
+        )
+        .ignore();
+    if (!_closed) setState(() {});
+  }
+
+  void _refused(String field) {
+    if (!mounted) return;
+    final text = _typing == field ? null : _texts.remove(field);
+    if (text != null) afterBuild(text.dispose);
+    setState(() {});
+  }
 
   void _typed(BridgeField field, String text) {
     final trimmed = text.trim();
-    if (_typedLast[field.id] == trimmed) return;
-    _typedLast[field.id] = trimmed;
-    final held = cellOf(widget.row, field.id);
+    final held = _held(field);
     if (field.kind == BridgeFieldKind.number) {
       final number = trimmed.isEmpty ? null : _data.numbers.tryParse(trimmed);
       if (trimmed.isNotEmpty && number == null) return;
@@ -182,6 +221,7 @@ class _RowPopoverState extends State<RowPopover> {
     );
     return Focus(
       onFocusChange: (focused) {
+        _typing = focused ? field.id : null;
         if (!focused) _typed(field, text.text);
       },
       child: TextField(
@@ -201,7 +241,7 @@ class _RowPopoverState extends State<RowPopover> {
   }
 
   Widget _value(BridgeField field) {
-    final held = cellOf(widget.row, field.id);
+    final held = _held(field);
     final value = switch (field.kind) {
       BridgeFieldKind.text ||
       BridgeFieldKind.number => _typedValue(field, held),
