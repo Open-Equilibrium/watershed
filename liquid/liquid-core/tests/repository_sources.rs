@@ -310,6 +310,7 @@ fn a_read_only_role_cannot_change_a_view_tab() {
         for_person: PersonId::new("benni"),
         thread: "thread-viewer".into(),
     };
+    let before = workspace.source_tabs(&source).unwrap();
     let attempts = [
         Mutation::AddSourceTab {
             source: source.clone(),
@@ -342,10 +343,7 @@ fn a_read_only_role_cannot_change_a_view_tab() {
         });
         assert!(matches!(refused, Err(Error::Denied { .. })), "{refused:?}");
     }
-    assert_eq!(
-        tab_names(&mut workspace, &source, SourceList::PullRequests),
-        ["Open", "Reviewing", "Authored", "Closed"]
-    );
+    assert_eq!(workspace.source_tabs(&source).unwrap(), before);
 }
 
 #[test]
@@ -446,7 +444,7 @@ fn reverting_a_removal_refuses_a_repository_added_again_in_the_meantime() {
         },
     )
     .unwrap();
-    add_one(&mut workspace, &area, "open-equilibrium", "WATERSHED");
+    let newer = add_one(&mut workspace, &area, "open-equilibrium", "WATERSHED");
 
     assert_eq!(
         workspace
@@ -454,7 +452,13 @@ fn reverting_a_removal_refuses_a_repository_added_again_in_the_meantime() {
             .unwrap_err(),
         Error::Refused("Already added".into())
     );
-    assert_eq!(workspace.sources(&area).unwrap().len(), 1);
+    let kept: Vec<_> = workspace
+        .sources(&area)
+        .unwrap()
+        .into_iter()
+        .map(|entry| entry.id)
+        .collect();
+    assert_eq!(kept, [newer]);
 }
 
 #[test]
@@ -520,17 +524,21 @@ fn following_a_rename_and_changing_a_repository_are_recorded_and_refuse_a_duplic
     );
     assert_eq!(entries(&mut workspace)[0].title, "Followed GitHub's rename");
 
-    assert_eq!(
-        apply(
-            &mut workspace,
-            Mutation::ChangeRepository {
-                source: source.clone(),
-                repository: repository("studio-north", "brand"),
-            },
-        )
-        .unwrap_err(),
-        Error::Refused("Already added".into())
-    );
+    for duplicate in [
+        Mutation::ChangeRepository {
+            source: source.clone(),
+            repository: repository("studio-north", "brand"),
+        },
+        Mutation::FollowRepositoryRename {
+            source: source.clone(),
+            repository: repository("studio-north", "brand"),
+        },
+    ] {
+        assert_eq!(
+            apply(&mut workspace, duplicate).unwrap_err(),
+            Error::Refused("Already added".into())
+        );
+    }
     apply(
         &mut workspace,
         Mutation::ChangeRepository {
