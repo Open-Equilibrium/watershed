@@ -648,9 +648,11 @@ async fn open_agent(
         outgoing: Default::default(),
     };
     let tools = sets::tools(shared, &agent.thread)?;
-    project
+    let thread = project
         .launch_as(agent.thread.clone(), left, start, &tools)
-        .await
+        .await?;
+    sets::begun(shared, &thread, thread.id())?;
+    Ok(thread)
 }
 
 async fn notice(

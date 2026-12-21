@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::path::Path;
 use std::sync::Arc;
 
 use serde_json::{Value, json};
@@ -6,6 +7,7 @@ use tokio::sync::{Mutex, Notify};
 
 use super::{Shared, agents, to};
 use crate::api::ThreadCall;
+use crate::instruction_sources::{self, Found};
 use crate::store::Store;
 use crate::t3::Client;
 use crate::thread_sets::{self, Binding, Offered};
@@ -209,6 +211,7 @@ pub(super) async fn call(
         ThreadCall::Fork { turn, thread: id } => {
             let id = thread.fork(turn, id).await?;
             thread_sets::copy(&shared.store.db(), thread.id(), &id)?;
+            begun(shared, thread, &id)?;
             shared.thread_sets.wake();
             to(id)
         }
@@ -241,7 +244,22 @@ pub(super) async fn start(
     thread_sets::set(&shared.store.db(), &id, binding.as_ref())?;
     shared.thread_sets.wake();
     let tools = tools(shared, &id)?;
-    project.launch_as(id, left, start, &tools).await
+    let thread = project.launch_as(id, left, start, &tools).await?;
+    begun(shared, &thread, thread.id())?;
+    Ok(thread)
+}
+
+pub(super) fn begun(shared: &Shared, thread: &Thread, id: &str) -> Result<(), String> {
+    let found = instructions(shared, thread, id)?;
+    instruction_sources::record(&shared.store.db(), id, &thread.folder(), &found)
+}
+
+fn instructions(shared: &Shared, thread: &Thread, id: &str) -> Result<Vec<Found>, String> {
+    let blocks = shared.store.current()?.blocks;
+    let agent = crate::agents::of_thread(&shared.store.db(), &shared.home, id)?;
+    let folder = thread.folder();
+    let found = instruction_sources::find(&blocks, Path::new(&folder), agent.as_ref());
+    Ok(found)
 }
 
 pub(super) fn chosen(
@@ -259,6 +277,11 @@ pub(super) fn tools(shared: &Shared, thread: &str) -> Result<ToolChanges, String
     Ok(offered(shared)?.tools(&bound))
 }
 
+pub(super) fn forget(shared: &Shared, thread: &str) -> Result<(), String> {
+    instruction_sources::forget(&shared.store.db(), thread)?;
+    thread_sets::forget(&shared.store.db(), thread)
+}
+
 pub(super) fn described(
     shared: &Shared,
     thread: &Thread,
@@ -266,5 +289,8 @@ pub(super) fn described(
 ) -> Result<Value, String> {
     let bound = thread_sets::bound(&shared.store.db(), thread.id())?;
     snapshot.tools = offered(shared)?.shown(bound.as_ref(), &thread.tools());
+    let found = instructions(shared, thread, thread.id())?;
+    snapshot.instructions =
+        instruction_sources::since_start(&shared.store.db(), thread.id(), &thread.folder(), found)?;
     to(snapshot)
 }

@@ -17,6 +17,7 @@ mod host;
 mod host_settings;
 mod hosts;
 mod html_render;
+mod instruction_sources;
 mod issue;
 mod lineage;
 mod listener;

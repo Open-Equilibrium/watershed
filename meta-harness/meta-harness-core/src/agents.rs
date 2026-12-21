@@ -32,7 +32,7 @@ CREATE TABLE IF NOT EXISTS agent_mention (
 
 const MAX_NAME_CHARS: usize = 40;
 const MAX_ICON_BYTES: usize = 200;
-const INSTRUCTIONS: &str = "instructions.md";
+pub(crate) const INSTRUCTIONS: &str = "instructions.md";
 pub(crate) const ROUTINE_KEYS: [&str; 10] = [
     "id",
     "title",

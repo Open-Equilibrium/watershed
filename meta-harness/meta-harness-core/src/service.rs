@@ -802,10 +802,7 @@ impl Session {
                     .await
                     .retain(|(known, _)| *known != thread.id);
                 project.delete(&thread, worktree).await?;
-                to(crate::thread_sets::forget(
-                    &self.shared.store.db(),
-                    &thread.id,
-                )?)
+                to(sets::forget(&self.shared, &thread.id)?)
             }
             ProjectCall::Archive { thread, archived } => {
                 to(project.archive(&thread, archived).await?)

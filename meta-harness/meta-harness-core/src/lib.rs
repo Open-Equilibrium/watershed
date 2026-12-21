@@ -12,6 +12,7 @@ mod handoff;
 mod host;
 mod host_settings;
 mod hosts;
+mod instruction_sources;
 mod platform;
 pub mod remote;
 mod review;
