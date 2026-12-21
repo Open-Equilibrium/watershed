@@ -90,22 +90,14 @@ class AgentsState {
     root: hosted.agent.root,
   );
 
-  ({String thread, String? address, String root})? _back;
-  String? _composeFrom;
+  ThreadKey? _back;
   bool _creating = false;
-
-  String? get composeFrom => _composeFrom;
 
   bool get creating => _creating;
 
   void compose() {
     if (composing.value) return;
-    final thread = _state.thread.session?.id;
-    final root = _state.thread.root;
-    _composeFrom = thread;
-    _back = thread == null || root == null
-        ? null
-        : (thread: thread, address: _state.thread.address, root: root);
+    _back = _state.thread.session == null ? null : _state.thread.key;
     _state.newSession(agent: true);
     composing.value = true;
   }
@@ -115,11 +107,7 @@ class AgentsState {
     _back = null;
     composing.value = false;
     if (back != null) {
-      await _state.openThread(
-        back.thread,
-        address: back.address,
-        root: back.root,
-      );
+      await _state.openSource(back.thread, environment: back.environment!);
     }
   }
 
@@ -238,31 +226,23 @@ class AgentsState {
     (host, id) => host.agentUndo(id, change.id),
   );
 
-  Future<void> renameOf(HostAgent hosted, String title) => _changeOf(
-    hosted,
-    'rename the agent',
-    (host, id) => host.agentUpdate(id, rename: title),
-  );
-
-  Future<void> setIconOf(HostAgent hosted, String icon) => _changeOf(
-    hosted,
-    'change the icon',
-    (host, id) => host.agentUpdate(id, icon: icon),
-  );
-
-  Future<void> setModel(HostAgent hosted, BridgeModelChoice model) => _changeOf(
-    hosted,
-    'change the model',
-    (host, id) => host.agentUpdate(id, model: model),
-  );
-
-  Future<void> setPermissions(
+  Future<void> update(
     HostAgent hosted,
-    BridgePermissions permissions,
-  ) => _changeOf(
+    String what, {
+    String? rename,
+    String? icon,
+    BridgeModelChoice? model,
+    BridgePermissions? permissions,
+  }) => _changeOf(
     hosted,
-    'change the permissions',
-    (host, id) => host.agentUpdate(id, permissions: permissions),
+    what,
+    (host, id) => host.agentUpdate(
+      id,
+      rename: rename,
+      icon: icon,
+      model: model,
+      permissions: permissions,
+    ),
   );
 
   Future<String?> instructions(HostAgent hosted) => _state.attempt(

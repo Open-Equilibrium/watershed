@@ -10,6 +10,7 @@ import 'package:liquid/src/agent/card_lineage.dart';
 import 'package:liquid/src/agent/threads_section.dart';
 import 'package:liquid/src/browser/browser_engine.dart';
 import 'package:liquid/src/controls.dart';
+import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/agents.dart';
 import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/events.dart';
@@ -380,7 +381,11 @@ void main() {
           await tap(tester, action.button);
         }
         expect(action.reached(next), 0, reason: 'replaced, same: $same');
-        if (!same) continue;
+        if (!same) {
+          expect(chat.state.thread.session, isNull);
+          expect(chat.state.thread.openFailed.value, isTrue);
+          continue;
+        }
         await action.show(chat);
         await tap(tester, action.button);
         await tester.pump(const Duration(milliseconds: 500));
@@ -456,6 +461,23 @@ void main() {
       expect(next.calls, contains('respond r2 accept'));
     });
   }
+
+  testWidgets('a dialog and a menu opened in a thread close with it', (
+    tester,
+  ) async {
+    final hosts = await _show(tester, hosting);
+    for (final (opener, buttons, shown) in [
+      (find.text('Instructions'), kPrimaryButton, find.byType(Dialog)),
+      (find.text('Rename'), kSecondaryButton, find.byType(Menu)),
+    ]) {
+      await tap(tester, opener, buttons: buttons);
+      expectOne(shown);
+      await hosts.cross();
+      await tester.pumpAndSettle();
+      expectNone(shown);
+      await hosts.back();
+    }
+  });
 
   testWidgets('an answer to a request that ended in the meantime is not sent', (
     tester,

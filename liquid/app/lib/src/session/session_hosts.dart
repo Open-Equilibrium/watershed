@@ -224,8 +224,9 @@ extension SessionHosts on SessionState {
     final current = thread;
     if (current.session != null && address == current.address) {
       if (environment == current.key.environment) {
+        final ThreadSession(:key, :root) = current;
         unawaited(
-          openThread(current.key.thread, address: address, root: current.root!),
+          openThread(key.thread, host: host, address: address, root: root!),
         );
       } else {
         current._end('Another agent host answers at this address now.');

@@ -94,7 +94,8 @@ class _AgentSectionState extends State<AgentSection> with Listening {
               state: widget.workspace,
               icon: agent.icon,
               shown: true,
-              onIcon: (icon) => agents.setIconOf(widget.hosted, icon),
+              onIcon: (icon) =>
+                  agents.update(widget.hosted, 'change the icon', icon: icon),
             ),
             Expanded(
               child: Text(
@@ -125,7 +126,9 @@ class _AgentSectionState extends State<AgentSection> with Listening {
                     '${provider.name} · ${model.name}',
                   ),
           ],
-          onSelect: (model) => unawaited(agents.setModel(widget.hosted, model)),
+          onSelect: (model) => unawaited(
+            agents.update(widget.hosted, 'change the model', model: model),
+          ),
         ),
         if (widget.workspace case final workspace?)
           ListenableBuilder(
@@ -160,8 +163,13 @@ class _AgentSectionState extends State<AgentSection> with Listening {
             for (final mode in BridgePermissions.values)
               (mode, permissionsText(mode).$1),
           ],
-          onSelect: (permissions) =>
-              unawaited(agents.setPermissions(widget.hosted, permissions)),
+          onSelect: (permissions) => unawaited(
+            agents.update(
+              widget.hosted,
+              'change the permissions',
+              permissions: permissions,
+            ),
+          ),
         ),
         CardRow(
           onTap: () => showEditInstructions(context, agents, widget.hosted),

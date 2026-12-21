@@ -893,7 +893,7 @@ class _AgentShellState extends State<AgentShell> with Listening {
     if (state == null) return null;
     return OwnedSubtree(
       owner: state.current,
-      builder: (_, thread) => of(state, thread),
+      builder: (thread) => of(state, thread),
     );
   }
 

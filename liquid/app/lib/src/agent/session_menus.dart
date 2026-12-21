@@ -209,8 +209,11 @@ class _DeleteThreadDialogState extends State<_DeleteThreadDialog> {
   }
 }
 
-Future<void> exportSessionRecord(SessionState state) async {
-  final folder = await state.thread.exportRecord(
+Future<void> exportSessionRecord(
+  SessionState state,
+  ThreadSession thread,
+) async {
+  final folder = await thread.exportRecord(
     host: Platform.localHostname,
     day: _localDay(DateTime.now()),
   );

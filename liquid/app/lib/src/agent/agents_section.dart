@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../owned_subtree.dart';
+import '../rust/api/session.dart';
 import '../session/agents_state.dart';
 import '../session/session_state.dart';
 import '../theme/theme.dart';
@@ -105,28 +106,26 @@ class _AgentRow extends StatelessWidget {
   final void Function(HostThread listed)? onMove;
   final bool composing;
 
-  (String, Color)? _label(BuildContext context, bool selected) {
-    final state = this.state!;
-    final agent = hosted!.agent;
-    final ws = context.ws;
-    final listed = state.listedThread(agent.thread, hosted!.host);
+  (String, Color)? _label(
+    BuildContext context,
+    BridgeThreadSummary? thread,
+    bool selected,
+  ) {
     final status = selected
-        ? state.thread.status.value
-        : listed?.thread.running == true
+        ? state!.thread.status.value
+        : thread?.running == true
         ? RunStatus.running
         : RunStatus.idle;
     if (status != RunStatus.idle) return statusLabel(context, status);
-    if (agent.nextRunMs case final next?) {
-      return ('next ${nextRun(next, DateTime.now())}', ws.textFaint);
+    if (hosted!.agent.nextRunMs case final next?) {
+      return ('next ${nextRun(next, DateTime.now())}', context.ws.textFaint);
     }
     return null;
   }
 
-  bool _unread(SessionState state, bool selected) {
-    if (selected) return false;
-    final listed = state.listedThread(hosted!.agent.thread, hosted!.host);
-    final updated = listed?.thread.updatedMs;
-    final visited = listed?.thread.visitedMs;
+  bool _unread(BridgeThreadSummary? thread) {
+    final updated = thread?.updatedMs;
+    final visited = thread?.visitedMs;
     return updated != null && (visited == null || updated > visited);
   }
 
@@ -147,9 +146,9 @@ class _AgentRow extends StatelessWidget {
     final agent = hosted.agent;
     final selected =
         state.agents.isOpen(hosted) && !state.agents.composing.value;
-    final label = _label(context, selected);
-    final unread = _unread(state, selected);
     final listed = state.listedThread(agent.thread, hosted.host);
+    final label = _label(context, listed?.thread, selected);
+    final unread = !selected && _unread(listed?.thread);
     return RowMenu(
       actions: [
         RowAction(
