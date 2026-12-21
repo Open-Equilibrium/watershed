@@ -195,7 +195,7 @@ class RunOnMenu extends StatelessWidget {
           child: Center(
             widthFactor: 1,
             child: Text(
-              'Run on ${state.hostNameOf(state.startAddress)}',
+              'Run on ${state.hostNameOf(state.startHostAddress)}',
               style: smallStyle(context.ws.textMuted),
             ),
           ),

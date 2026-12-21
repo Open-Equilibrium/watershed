@@ -110,12 +110,8 @@ class ThreadSession {
 
   String? get environment => draft ? startEnvironment : key.environment;
 
-  HostBackend? hostAt(String? address) => _state._agents.at(
-    address,
-    draft && address != startAddress ? null : environment,
-  );
-
-  HostBackend? get viewHost => hostAt(draft ? startHostAddress : address);
+  HostBackend? get viewHost =>
+      _state.hostOf(draft ? startHostAddress : address, environment);
 
   void leave() {
     _left = true;

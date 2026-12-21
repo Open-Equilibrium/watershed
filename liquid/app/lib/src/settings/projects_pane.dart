@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import '../controls.dart';
 import '../rust/api/handoff.dart';
 import '../rust/api/project_settings.dart';
-import '../session/backend.dart';
 import '../theme/icons.dart';
 import '../theme/text_figures.dart';
 import '../theme/theme.dart';
@@ -21,31 +20,28 @@ const _actionIcons = [
   ('debug', 'Debug'),
 ];
 
-class ProjectsPane extends StatefulWidget {
-  const ProjectsPane({super.key, required this.host});
-
-  final HostBackend host;
+class ProjectsPane extends HostPane {
+  const ProjectsPane({super.key, required super.host});
 
   @override
   State<ProjectsPane> createState() => _ProjectsPaneState();
 }
 
-class _ProjectsPaneState extends State<ProjectsPane> {
+class _ProjectsPaneState extends HostPaneState<ProjectsPane> {
   List<BridgeHostProject>? _projects;
   String? _problem;
 
   @override
-  void initState() {
-    super.initState();
-    unawaited(_read());
-  }
-
-  Future<void> _read() async {
+  Future<void> read() async {
     try {
       final projects = await widget.host.hostProjects();
-      if (mounted) setState(() => _projects = projects);
+      if (!mounted) return;
+      setState(() {
+        if (_projects == null) _problem = null;
+        _projects = projects;
+      });
     } on Object catch (error) {
-      if (mounted) {
+      if (mounted && _projects == null) {
         setState(() => _problem = 'Could not read the projects: $error');
       }
     }
@@ -77,14 +73,13 @@ class _ProjectsPaneState extends State<ProjectsPane> {
   }
 }
 
-class _ProjectSettings extends StatefulWidget {
+class _ProjectSettings extends HostPane {
   const _ProjectSettings({
     super.key,
-    required this.host,
+    required super.host,
     required this.project,
   });
 
-  final HostBackend host;
   final BridgeHostProject project;
 
   @override
@@ -101,14 +96,14 @@ class _ProjectSettingsState
       widget.host.projectSettings(widget.project.root);
 
   void _save(BridgeProjectSettings current, BridgeProjectSettingsPatch patch) {
-    final _ProjectSettings(:host, :project) = widget;
+    final root = widget.project.root;
     save(
       BridgeProjectSettings(
         actions: patch.actions ?? current.actions,
         autoPull: patch.autoPull ?? current.autoPull,
         file: current.file,
       ),
-      () => host.updateProjectSettings(project.root, patch),
+      (host) => host.updateProjectSettings(root, patch),
     );
   }
 

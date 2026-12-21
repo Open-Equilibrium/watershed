@@ -54,11 +54,12 @@ extension SessionLifecycle on SessionState {
         ? null
         : chosen;
     final address = start == null ? source.startAddress : start.address;
-    final home =
-        environment ??
-        (start == null && root != null
-            ? source.startEnvironment
-            : environmentOf(address));
+    final home = root == null
+        ? environmentOf(null)
+        : environment ??
+              (start == null
+                  ? source.startEnvironment
+                  : environmentOf(address));
     final unsent = _unsentDraft(
       address,
       home,

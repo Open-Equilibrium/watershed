@@ -49,16 +49,57 @@ BridgeHostSettings applyHostSettingsPatch(
   workflows: patch.workflows ?? settings.workflows,
 );
 
-class HostSettingsPane extends StatefulWidget {
+class LiveHost extends InheritedWidget {
+  const LiveHost({super.key, required this.find, required super.child});
+
+  final HostBackend Function() find;
+
+  @override
+  bool updateShouldNotify(LiveHost oldWidget) => false;
+}
+
+abstract class HostPane extends StatefulWidget {
+  const HostPane({super.key, required this.host});
+
+  final HostBackend host;
+}
+
+abstract class HostPaneState<W extends HostPane> extends State<W> {
+  Future<void> _saves = Future.value();
+
+  Future<void> read();
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(read());
+  }
+
+  @override
+  void didUpdateWidget(W oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (identical(oldWidget.host, widget.host)) return;
+    unawaited(_saves.then((_) => read()));
+  }
+
+  Future<void> queue(Future<void> Function(HostBackend host) write) {
+    final host = widget.host;
+    final find = context.getInheritedWidgetOfExactType<LiveHost>()?.find;
+    final save = _saves.then((_) => write(find == null ? host : find()));
+    _saves = save.catchError((_) {});
+    return save;
+  }
+}
+
+class HostSettingsPane extends HostPane {
   const HostSettingsPane({
     super.key,
-    required this.host,
+    required super.host,
     required this.title,
     required this.builder,
     this.onSaved,
   });
 
-  final HostBackend host;
   final String title;
   final VoidCallback? onSaved;
   final Widget Function(
@@ -72,44 +113,46 @@ class HostSettingsPane extends StatefulWidget {
   State<HostSettingsPane> createState() => _HostSettingsPaneState();
 }
 
-abstract class SettingsState<W extends StatefulWidget, S extends Object>
-    extends State<W> {
+abstract class SettingsState<W extends HostPane, S extends Object>
+    extends HostPaneState<W> {
   S? settings;
   String? problem;
-  Future<void> _saves = Future.value();
 
   String get description;
   Future<S> load();
 
   @override
-  void initState() {
-    super.initState();
-    unawaited(_read());
-  }
-
-  Future<void> _read() async {
+  Future<void> read() async {
     try {
       final result = await load();
-      if (mounted) setState(() => settings = result);
+      if (!mounted) return;
+      setState(() {
+        if (settings == null) problem = null;
+        settings = result;
+      });
     } on Object catch (error) {
-      if (mounted) {
+      if (mounted && settings == null) {
         setState(() => problem = 'Could not read the $description: $error');
       }
     }
   }
 
-  void save(S next, Future<void> Function() write, {VoidCallback? onSaved}) {
+  void save(
+    S next,
+    Future<void> Function(HostBackend host) write, {
+    VoidCallback? onSaved,
+  }) {
     setState(() {
       settings = next;
       problem = null;
     });
-    final pending = _saves.then((_) => write());
-    final queued = _saves = pending.catchError((_) {});
+    final pending = queue(write);
+    final queued = _saves;
     unawaited(
       pending.then((_) => onSaved?.call()).catchError((Object error) {
         if (!mounted || queued != _saves) return;
         setState(() => problem = 'Could not save the $description: $error');
-        unawaited(_read());
+        unawaited(read());
       }),
     );
   }
@@ -123,14 +166,11 @@ class _HostSettingsPaneState
   @override
   Future<BridgeHostSettings> load() => widget.host.hostSettings();
 
-  void _save(BridgeHostSettingsPatch patch) {
-    final host = widget.host;
-    save(
-      applyHostSettingsPatch(settings!, patch),
-      () => host.updateHostSettings(patch),
-      onSaved: () => widget.onSaved?.call(),
-    );
-  }
+  void _save(BridgeHostSettingsPatch patch) => save(
+    applyHostSettingsPatch(settings!, patch),
+    (host) => host.updateHostSettings(patch),
+    onSaved: () => widget.onSaved?.call(),
+  );
 
   @override
   Widget build(BuildContext context) => SettingsPane(

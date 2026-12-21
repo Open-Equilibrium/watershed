@@ -1536,6 +1536,9 @@ class FakeGit with CallHooks implements GitBackend {
   @override
   bool get refuses => _within?.refuses ?? false;
 
+  @override
+  bool get open => !closed && !refuses;
+
   FakeGit _openIn(CallHooks within) => this.._within = within;
 
   @override

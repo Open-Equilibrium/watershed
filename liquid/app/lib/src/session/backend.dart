@@ -643,6 +643,8 @@ class GitBackend {
 
   final Live<Future<GitCheckout>> _live;
 
+  bool get open => _live.open;
+
   Future<GitCheckout> get _git => _live.use;
 
   Future<BridgeGitStatus> status() async => (await _git).status();

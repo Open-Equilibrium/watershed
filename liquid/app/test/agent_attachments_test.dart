@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/composer_attachments.dart';
+import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/rust/api/attachments.dart';
 import 'package:liquid/src/session/composer_drafts.dart';
 import 'package:liquid/src/session/session_state.dart';
@@ -119,6 +121,29 @@ void main() {
 
     final attach = find.byTooltip('Attach files');
     final notes = find.text('notes.txt');
+
+    testWidgets('a file attached without a project goes to This Mac, the '
+        'agent host shown for the thread', (tester) async {
+      final here = FakeAgentHost();
+      final studio = FakeAgentHost()..environment = 'env-studio';
+      final state = SessionState(here);
+      addTearDown(state.dispose);
+      await state.addHost('studio', studio);
+      await state.startOn('studio');
+      state.chooseStartRoot(acmeRoot);
+      await pumpApp(tester, AgentShell(state: state));
+      final studioName = find.text('Run on ${state.hostNameOf('studio')}');
+      expectOne(studioName);
+      await tap(tester, find.byKey(const Key('start project')));
+      await tap(tester, find.byKey(const Key('project no project')));
+      expectNone(studioName);
+      expectOne(find.text('Run on ${state.hostNameOf(null)}'));
+      await tap(tester, attach);
+      expect(studio.calls.where((call) => call.startsWith('upload ')), isEmpty);
+      expect(here.calls.where((call) => call.startsWith('upload ')), [
+        contains('notes.txt'),
+      ]);
+    });
 
     Iterable<String> sends(ChatBench chat) =>
         chat.actions.where((call) => call.startsWith('send '));

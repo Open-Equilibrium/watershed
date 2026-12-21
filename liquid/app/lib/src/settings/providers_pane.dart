@@ -5,22 +5,19 @@ import 'package:flutter/material.dart';
 import '../agent/model_picker.dart';
 import '../controls.dart';
 import '../rust/api/session.dart';
-import '../session/backend.dart';
 import '../session/model_favorites.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'host_settings_pane.dart';
 
-class ProvidersPane extends StatefulWidget {
-  const ProvidersPane({super.key, required this.host});
-
-  final HostBackend host;
+class ProvidersPane extends HostPane {
+  const ProvidersPane({super.key, required super.host});
 
   @override
   State<ProvidersPane> createState() => _ProvidersPaneState();
 }
 
-class _ProvidersPaneState extends State<ProvidersPane> {
+class _ProvidersPaneState extends HostPaneState<ProvidersPane> {
   static const _defaultChoice = BridgeModelChoice(
     instance: 'codex',
     model: 'gpt-6-luna',
@@ -34,7 +31,6 @@ class _ProvidersPaneState extends State<ProvidersPane> {
   BridgeModelChoice? _choice;
   String? _problem;
   int _generation = 0;
-  Future<void> _saves = Future.value();
 
   Future<void> _star(BridgeModelFavorite model) async {
     final next = toggleModelFavorite(_favorites, model);
@@ -43,7 +39,7 @@ class _ProvidersPaneState extends State<ProvidersPane> {
       _problem = null;
     });
     try {
-      await widget.host.setFavorites(next);
+      await queue((host) => host.setFavorites(next));
     } on Object catch (error) {
       if (mounted) {
         setState(() => _problem = 'Could not save the favorite models: $error');
@@ -52,12 +48,7 @@ class _ProvidersPaneState extends State<ProvidersPane> {
   }
 
   @override
-  void initState() {
-    super.initState();
-    unawaited(_read());
-  }
-
-  Future<void> _read() async {
+  Future<void> read() async {
     try {
       final providers = await widget.host.providers();
       final statuses = await widget.host.providerStatuses();
@@ -65,13 +56,14 @@ class _ProvidersPaneState extends State<ProvidersPane> {
       final favorites = await widget.host.favorites();
       if (!mounted) return;
       setState(() {
+        if (_providers == null) _problem = null;
         _providers = providers;
         _statuses = statuses;
         _choice = choice;
         _favorites = favorites;
       });
     } on Object catch (error) {
-      if (mounted) {
+      if (mounted && _providers == null) {
         setState(
           () => _problem = 'Could not read the text generation model: $error',
         );
@@ -85,11 +77,8 @@ class _ProvidersPaneState extends State<ProvidersPane> {
       _choice = next;
       _problem = null;
     });
-    final host = widget.host;
-    final save = _saves.then((_) => host.setTextGenerationModel(next));
-    _saves = save.catchError((_) {});
     try {
-      await save;
+      await queue((host) => host.setTextGenerationModel(next));
     } on Object catch (error) {
       if (mounted && generation == _generation) {
         setState(
