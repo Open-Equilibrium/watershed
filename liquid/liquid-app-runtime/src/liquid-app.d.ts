@@ -123,7 +123,7 @@ export interface Frame { time: number; dt: number; width: number; height: number
 export interface Markup {
   className?: string; style?: Record<string, string | number>; id?: string; title?: string; role?: string; tabIndex?: number; key?: string | number;
   ref?: Ref<AppElement>; autoFocus?: boolean; children?: Child;
-  onClick?: Listener; onDoubleClick?: Listener; onPointerDown?: Listener; onPointerMove?: Listener; onPointerUp?: Listener;
+  onClick?: Listener; onDoubleClick?: Listener; onPointerDown?: Listener; onPointerMove?: Listener; onPointerUp?: Listener; onPointerCancel?: Listener;
   onPointerEnter?: Listener; onPointerLeave?: Listener; onKeyDown?: Listener; onKeyUp?: Listener; onChange?: Listener; onInput?: Listener;
   onFocus?: Listener; onBlur?: Listener; onWheel?: Listener; onSubmit?: Listener;
   onReset?: Listener; onInvalid?: Listener; onToggle?: Listener; onClose?: Listener; onCancel?: Listener;

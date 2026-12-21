@@ -23,7 +23,7 @@ const HINTS = {
   slot: "write a component with children",
 };
 const COMMON = words("ref className style id title role tabIndex key hidden autoFocus lang translate spellCheck autoCapitalize autoCorrect inputMode enterKeyHint suppressHydrationWarning");
-const EVENTS = words("onClick onDoubleClick onPointerDown onPointerMove onPointerUp onPointerEnter onPointerLeave onKeyDown onKeyUp onChange onInput onFocus onBlur onWheel onSubmit onReset onInvalid onToggle onClose onCancel");
+const EVENTS = words("onClick onDoubleClick onPointerDown onPointerMove onPointerUp onPointerCancel onPointerEnter onPointerLeave onKeyDown onKeyUp onChange onInput onFocus onBlur onWheel onSubmit onReset onInvalid onToggle onClose onCancel");
 const SENDS = "type name value disabled form formAction formNoValidate";
 const PROPS = {
   img: words("src alt width height"), canvas: words("width height draw animate"), label: words("htmlFor"), time: words("dateTime"),

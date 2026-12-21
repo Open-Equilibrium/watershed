@@ -99,6 +99,7 @@ class _TextState extends State<_Text> implements CssTextControl {
       _changed(value);
     },
   );
+  final _scroll = ScrollController();
   int _sent = 0;
 
   CssInput get _input => widget.input;
@@ -169,6 +170,13 @@ class _TextState extends State<_Text> implements CssTextControl {
   }
 
   @override
+  bool scrolls(double by) {
+    if (widget.box.tag != 'textarea' || !_scroll.hasClients) return false;
+    final ScrollPosition(:pixels, :maxScrollExtent) = _scroll.position;
+    return by > 0 ? pixels < maxScrollExtent - 0.5 : by < 0 && pixels > 0.5;
+  }
+
+  @override
   bool get composing => _text.value.isComposingRangeValid;
 
   @override
@@ -215,6 +223,7 @@ class _TextState extends State<_Text> implements CssTextControl {
     _input.events.answered.removeListener(_follow);
     _focus.removeListener(_focused);
     _offers.dispose();
+    _scroll.dispose();
     _text.dispose();
     super.dispose();
   }
@@ -227,6 +236,7 @@ class _TextState extends State<_Text> implements CssTextControl {
     final field = TextField(
       controller: _text,
       focusNode: _focus,
+      scrollController: _scroll,
       enabled: !box.disabled,
       readOnly: box.props['readOnly'] == true,
       obscureText: box.kind == 'password',

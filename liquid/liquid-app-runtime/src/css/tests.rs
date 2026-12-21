@@ -124,6 +124,8 @@ fn anything_unsupported_names_its_line_the_value_and_an_alternative() {
         "a.css:1:6|border-spacing|negative|.a { border-spacing: -1px; }",
         "a.css:1:6|text-align|justify|.a { text-align: -liquid-heading; }",
         "a.css:1:6|caption-side|top|.a { caption-side: left; }",
+        "a.css:1:6|touch-action|pan-x pan-y|.a { touch-action: pan-x pan-left; }",
+        "a.css:1:6|touch-action|pan-x pan-y|.a { touch-action: none pan-y; }",
     ] {
         let parts: Vec<&str> = case.splitn(4, '|').collect();
         let seen = refused(parts[3]);
@@ -137,6 +139,21 @@ fn anything_unsupported_names_its_line_the_value_and_an_alternative() {
             seen.contains(parts[0].rsplit_once(':').unwrap().0),
             "{case}\n{seen}"
         );
+    }
+}
+
+#[test]
+fn touch_action_takes_a_word_or_one_pan_of_each_axis() {
+    for (given, kept) in [
+        ("auto", "auto"),
+        ("Manipulation", "manipulation"),
+        ("pan-y pinch-zoom pan-left", "pan-y pinch-zoom pan-left"),
+    ] {
+        let sheet = format!(".a {{ touch-action: {given}; }}");
+        let tree = node("div", "a", json!([node("p", "", json!([]))]));
+        let seen = styled(&sheet, &tree, &Surroundings::default()).expect("styled");
+        assert_eq!(at(&seen, &[])["touch-action"], kept, "{seen}");
+        assert!(at(&seen, &[0])["touch-action"].is_null(), "{seen}");
     }
 }
 

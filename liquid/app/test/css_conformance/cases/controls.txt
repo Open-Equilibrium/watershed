@@ -214,8 +214,8 @@ progress, meter { width: 100px; height: 10px; display: block; }
 <div className="page"><canvas /><canvas className="a" /><canvas className="b" /></div>
 
 === inert-properties
-.a { cursor: pointer; user-select: none; -webkit-user-select: none; appearance: none; -webkit-appearance: none; pointer-events: none; caret-color: #f00; accent-color: #f00; width: 50px; height: 20px; }
-.b { cursor: grab; user-select: auto; appearance: auto; pointer-events: auto; caret-color: auto; accent-color: auto; width: 50px; height: 20px; }
+.a { cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; appearance: none; -webkit-appearance: none; pointer-events: none; caret-color: #f00; accent-color: #f00; width: 50px; height: 20px; }
+.b { cursor: grab; touch-action: pan-x pan-up pinch-zoom; user-select: auto; appearance: auto; pointer-events: auto; caret-color: auto; accent-color: auto; width: 50px; height: 20px; }
 ---
 <div className="page"><div className="a" /><div className="b" /></div>
 

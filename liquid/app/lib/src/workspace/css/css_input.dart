@@ -16,6 +16,7 @@ import 'css_notes.dart';
 import 'css_presses.dart';
 import 'css_scene.dart';
 import 'css_scroll.dart';
+import 'css_touch.dart';
 import 'css_value.dart';
 
 const _hover = 1;
@@ -29,6 +30,7 @@ abstract interface class CssTextControl {
   bool takes(String key);
   void act(String key, {required bool shift});
   void select(int from, int to);
+  bool scrolls(double by);
 }
 
 final class CssInput {
@@ -51,6 +53,7 @@ final class CssInput {
   final note = ValueNotifier<Note?>(null);
   late final moments = CssMoments(this);
   late final inner = CssPresses(this);
+  late final touch = CssTouch(this);
   final _nodes = <Object, FocusNode>{};
   var _boxes = <Object, Box>{};
   var _hovered = <Box>[];
@@ -124,6 +127,7 @@ final class CssInput {
 
   void dispose() {
     inner.stop();
+    touch.stop();
     note.dispose();
     _move = null;
     FocusManager.instance.removeListener(_refocused);
@@ -235,6 +239,7 @@ final class CssInput {
   }
 
   void down(PointerDownEvent event) {
+    if (touch.pans(event)) return;
     _pointer = event.pointer;
     _used = true;
     if (event.buttons != kPrimaryButton) return;
@@ -244,6 +249,10 @@ final class CssInput {
     _captured = event.kind == PointerDeviceKind.mouse ? null : hit;
     final target = _chain(hit).where(focusable).firstOrNull;
     final touched = event.kind != PointerDeviceKind.mouse;
+    if (event.kind == PointerDeviceKind.touch) {
+      touch.down(event, hit);
+      hover(event);
+    }
     if (target != null && target.kit == null && !(touched && target.writes)) {
       focusOf(target).requestFocus();
     } else if (target == null) {
@@ -271,8 +280,14 @@ final class CssInput {
   Box? _under(Offset at) => _captured ?? scene.hit(at) ?? scene.root;
 
   void move(PointerEvent event) {
+    if (touch.pans(event)) return touch.pan(event);
     if (inner.move(event)) return;
-    hover(event);
+    if (event.kind != PointerDeviceKind.touch) hover(event);
+    _moves(event);
+    touch.moved(event);
+  }
+
+  void _moves(PointerEvent event) {
     if (!events.hears(_under(event.localPosition), 'onPointerMove')) return;
     _move = () => events.send([
       CssStep(
@@ -299,6 +314,7 @@ final class CssInput {
   (DateTime, Offset) _clicked = (DateTime(0), Offset.zero);
 
   void up(PointerUpEvent event) {
+    if (touch.pans(event)) return touch.end(event);
     final pressed = _pressed;
     if (pressed == null) return;
     final at = event.localPosition;
@@ -307,6 +323,12 @@ final class CssInput {
     _pressed = null;
     _captured = null;
     _changed(_chain(pressed), const [], _active);
+    if (event.kind == PointerDeviceKind.touch) {
+      hover(event, left: true);
+      final far = touch.far;
+      touch.stop();
+      if (far) return;
+    }
     final released = _chain(scene.hit(at)).toSet();
     final common = _chain(pressed).where(released.contains).firstOrNull;
     if (common == null) return;
@@ -322,9 +344,12 @@ final class CssInput {
     _clicked = (twice ? DateTime(0) : now, at);
   }
 
-  void cancel() {
+  void cancel(PointerEvent event) {
     inner.stop();
+    if (event is PointerCancelEvent) touch.stop();
     final pressed = _pressed;
+    if (pressed != null) _emit('onPointerCancel', _captured ?? pressed, event);
+    if (event.kind == PointerDeviceKind.touch) hover(event, left: true);
     _pressed = null;
     _captured = null;
     _changed(_chain(pressed), const [], _active);
@@ -457,18 +482,19 @@ final class CssInput {
   Box? scrollable(Offset at, Offset by) =>
       scrolls.scrollable(scene.hit(at), by);
 
-  void wheel(PointerEvent event, Offset by) {
+  void wheel(PointerEvent event, Offset by, {bool pinch = false}) {
     final at = event.localPosition;
     final value = {
       ..._pointed(event),
       'deltaX': tidy(by.dx),
       'deltaY': tidy(by.dy),
+      if (pinch) 'ctrlKey': true,
     };
     final step = CssStep('onWheel', scene.hit(at), at: at, value: value);
     events.send(
       [step],
       then: ({required refused}) {
-        if (refused) return;
+        if (refused || pinch) return;
         if (scrollable(at, by) case final box?) return scrolls.by(box, by);
         if (by.dy != 0) scrolls.page?.pointerScroll(by.dy);
       },

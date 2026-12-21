@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/physics.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
@@ -35,6 +36,10 @@ final class CssScroll {
 
   void by(Box box, Offset by) {
     _gliding.remove(box.token)?.dispose();
+    _shift(box, by);
+  }
+
+  void _shift(Box box, Offset by) {
     final style = box.style;
     _move(
       box,
@@ -69,6 +74,35 @@ final class CssScroll {
     unawaited(ticker.start());
   }
 
+  void fling(Box box, Offset speed) {
+    if (speed.distance < 50) return;
+    final token = box.token;
+    _gliding.remove(token)?.dispose();
+    final (x, y) = (
+      FrictionSimulation(0.135, 0, speed.dx),
+      FrictionSimulation(0.135, 0, speed.dy),
+    );
+    var before = Offset.zero;
+    final ticker = _gliding[token] = Ticker((elapsed) {
+      final time = elapsed.inMicroseconds / 1e6;
+      final now = boxes[token];
+      if (now == null || x.isDone(time) && y.isDone(time) || time > 3) {
+        return _gliding.remove(token)?.dispose();
+      }
+      final at = Offset(x.x(time), y.x(time));
+      _shift(now, at - before);
+      before = at;
+    });
+    unawaited(ticker.start());
+  }
+
+  void halt() {
+    for (final ticker in _gliding.values) {
+      ticker.dispose();
+    }
+    _gliding.clear();
+  }
+
   Offset _within(Box box, Offset at) {
     final range = box.scrollRange;
     return Offset(at.dx.clamp(0, range.width), at.dy.clamp(0, range.height));
@@ -93,8 +127,8 @@ final class CssScroll {
       final room = up.inner.size;
       to(
         up,
-        up.scroll.dx + _shift(inline, at.left, at.right, room.width),
-        up.scroll.dy + _shift(block, at.top, at.bottom, room.height),
+        up.scroll.dx + _far(inline, at.left, at.right, room.width),
+        up.scroll.dy + _far(block, at.top, at.bottom, room.height),
         smooth: smooth,
       );
     }
@@ -103,7 +137,7 @@ final class CssScroll {
   void revealPage(Rect place, String block, {required bool smooth}) {
     final page = this.page;
     if (page == null || !page.hasPixels) return;
-    final by = _shift(block, place.top, place.bottom, page.viewportDimension);
+    final by = _far(block, place.top, place.bottom, page.viewportDimension);
     final to = (page.pixels + by).clamp(
       page.minScrollExtent,
       page.maxScrollExtent,
@@ -112,7 +146,7 @@ final class CssScroll {
     unawaited(page.animateTo(to, duration: _glide, curve: Curves.easeInOut));
   }
 
-  static double _shift(String where, double from, double to, double room) =>
+  static double _far(String where, double from, double to, double room) =>
       switch (where) {
         'start' => from,
         'end' => to - room,
@@ -122,10 +156,5 @@ final class CssScroll {
         _ => 0,
       };
 
-  void dispose() {
-    for (final ticker in _gliding.values) {
-      ticker.dispose();
-    }
-    _gliding.clear();
-  }
+  void dispose() => halt();
 }

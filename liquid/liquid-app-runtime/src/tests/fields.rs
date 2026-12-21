@@ -331,6 +331,9 @@ export default function View() {
   return <main>{on && <i ref={clean} />}{on && <b ref={plain} />}
     <button id="drop" onClick={() => set(false)} /><button id="say" onClick={() => show(1)} /><p id="said">{seen.join()}</p></main>;
 }"#;
-    let steps = [("onClick", "drop", json!({})), ("onClick", "say", json!({}))];
+    let steps = [
+        ("onClick", "drop", json!({})),
+        ("onClick", "say", json!({})),
+    ];
     assert_eq!(says(ui, &steps)[2], "in,set,out,unset");
 }
