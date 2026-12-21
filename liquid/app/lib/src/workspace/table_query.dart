@@ -208,6 +208,14 @@ MenuRow queryChoice(
   },
 );
 
+Widget _remove(BuildContext context, String key, VoidCallback onTap) =>
+    GestureDetector(
+      key: Key(key),
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Icon(LucideIcons.x, size: 14, color: context.ws.textMuted),
+    );
+
 class SortMenu extends StatelessWidget {
   const SortMenu({
     super.key,
@@ -245,11 +253,10 @@ class SortMenu extends StatelessWidget {
               BridgeSort(field: sort.field, descending: !sort.descending),
               ...sorts.skip(at + 1),
             ]),
-            trailing: GestureDetector(
-              key: Key('remove sort $at'),
-              behavior: HitTestBehavior.opaque,
-              onTap: () => onSet([...sorts]..removeAt(at)),
-              child: Icon(LucideIcons.x, size: 14, color: context.ws.textMuted),
+            trailing: _remove(
+              context,
+              'remove sort $at',
+              () => onSet([...sorts]..removeAt(at)),
             ),
           ),
       if (addable.isNotEmpty) ...[
@@ -401,11 +408,10 @@ class _FilterMenuState extends State<FilterMenu> {
         MenuRow(
           label: label,
           onTap: () => _open(at),
-          trailing: GestureDetector(
-            key: Key('remove filter $at'),
-            behavior: HitTestBehavior.opaque,
-            onTap: () => widget.onSet([...widget.filters]..removeAt(at)),
-            child: Icon(LucideIcons.x, size: 14, color: context.ws.textMuted),
+          trailing: _remove(
+            context,
+            'remove filter $at',
+            () => widget.onSet([...widget.filters]..removeAt(at)),
           ),
         ),
       if (widget.fields.isNotEmpty) ...[
@@ -700,40 +706,41 @@ class _FilterEditorState extends State<FilterEditor> {
       );
     }
     if (_match != BridgeMatch.is_) return const SizedBox.shrink();
-    void choose(BridgeCell value) {
-      setState(() => _value = value);
-      _commit();
-    }
+    final choices = _field.kind == BridgeFieldKind.checkbox
+        ? [
+            for (final (checked, label) in const [
+              (true, 'Ticked'),
+              (false, 'Not ticked'),
+            ])
+              MenuRow(
+                label: label,
+                checked: _value?.checked == checked,
+                onTap: () => _choose(() => _value = checkedValue(checked)),
+              ),
+          ]
+        : [
+            for (final option in _field.options)
+              MenuRow.custom(
+                child: OptionTag(option),
+                checked: _value?.text == option.id,
+                onTap: () => _choose(
+                  () => _value = textValue(BridgeCellKind.select, option.id),
+                ),
+              ),
+          ];
+    return _choices(choices);
+  }
 
-    if (_field.kind == BridgeFieldKind.checkbox) {
-      return Menu(
-        framed: false,
-        entries: [
-          for (final (checked, label) in const [
-            (true, 'Ticked'),
-            (false, 'Not ticked'),
-          ])
-            MenuRow(
-              label: label,
-              checked: _value?.checked == checked && _value != null,
-              onTap: () => choose(checkedValue(checked)),
-            ),
-        ],
-      );
-    }
-    return Flexible(
-      child: Menu(
-        framed: false,
-        entries: [
-          for (final option in _field.options)
-            MenuRow.custom(
-              child: OptionTag(option),
-              checked: _value?.text == option.id,
-              onTap: () => choose(textValue(BridgeCellKind.select, option.id)),
-            ),
-        ],
-      ),
-    );
+  Widget _choices(List<MenuEntry> entries) =>
+      Flexible(child: Menu(framed: false, entries: entries));
+
+  void _choose(VoidCallback change) {
+    setState(() {
+      change();
+      _choosing = _Choosing.value;
+    });
+    _focusValue();
+    _commit();
   }
 
   @override
@@ -742,7 +749,6 @@ class _FilterEditorState extends State<FilterEditor> {
       _replaced = false;
       _typed = adoptController(_typed);
     }
-    final matches = _matchesOf(_field.kind);
     return _Panel(
       takesKeys: !_types || _choosing != _Choosing.value,
       onEscape: () {
@@ -789,47 +795,25 @@ class _FilterEditorState extends State<FilterEditor> {
               ),
             ),
             switch (_choosing) {
-              _Choosing.field => Flexible(
-                child: Menu(
-                  framed: false,
-                  entries: [
-                    for (final field in widget.fields)
-                      MenuRow(
-                        icon: fieldKindIcon(field.kind),
-                        label: field.name,
-                        checked: field.id == _field.id,
-                        onTap: () {
-                          setState(() {
-                            if (field.id != _field.id) _pick(field);
-                            _choosing = _Choosing.value;
-                          });
-                          _focusValue();
-                          _commit();
-                        },
-                      ),
-                  ],
-                ),
-              ),
-              _Choosing.match => Flexible(
-                child: Menu(
-                  framed: false,
-                  entries: [
-                    for (final match in matches)
-                      MenuRow(
-                        label: _matchLabel(match),
-                        checked: match == _match,
-                        onTap: () {
-                          setState(() {
-                            _match = match;
-                            _choosing = _Choosing.value;
-                          });
-                          _focusValue();
-                          _commit();
-                        },
-                      ),
-                  ],
-                ),
-              ),
+              _Choosing.field => _choices([
+                for (final field in widget.fields)
+                  MenuRow(
+                    icon: fieldKindIcon(field.kind),
+                    label: field.name,
+                    checked: field.id == _field.id,
+                    onTap: () => _choose(() {
+                      if (field.id != _field.id) _pick(field);
+                    }),
+                  ),
+              ]),
+              _Choosing.match => _choices([
+                for (final match in _matchesOf(_field.kind))
+                  MenuRow(
+                    label: _matchLabel(match),
+                    checked: match == _match,
+                    onTap: () => _choose(() => _match = match),
+                  ),
+              ]),
               _Choosing.value => _values(),
             },
             if (widget.filter != null)
