@@ -29,6 +29,7 @@ import 'git_actions.dart';
 import 'held_list.dart';
 import 'agent_chat.dart';
 import 'input_lane.dart';
+import 'limit_notice.dart';
 import 'new_agent_page.dart';
 import 'secret_card.dart';
 import 'start_page.dart';
@@ -286,6 +287,11 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
           ?widget.chatSettings,
         ]),
         builder: (context, _) {
+          final activity = thread.activity.value;
+          final limited = {
+            for (final id in activity.limit?.items ?? const <BigInt>[])
+              id.toInt(),
+          };
           final items = [
             for (final item in shownItems(
               thread.items.value,
@@ -293,6 +299,7 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
                   ToolCallVisibility.showAll,
             ))
               if (item.kind != BridgeItemKind.approvalRequest &&
+                  !limited.contains(item.id) &&
                   !isWithdrawn(item))
                 item,
           ];
@@ -326,7 +333,6 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
               .where((turn) => turn.status == BridgeTurnStatus.running)
               .lastOrNull;
           final workingTurn = working?.number.toInt();
-          final activity = thread.activity.value;
           final phase = items.any(isCompacting) ? null : activity.phase;
           final agents = workingTurn == null
               ? null
@@ -379,6 +385,8 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
                     ),
                 ],
               ),
+            if (activity.limit case final limit?)
+              LimitNotice(state: state, limit: limit, asking: waiting),
             if (activity.background.isNotEmpty)
               BackgroundWork(tasks: activity.background, onStop: thread.stop),
             if (phase != null ||
