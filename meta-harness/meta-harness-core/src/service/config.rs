@@ -209,6 +209,7 @@ pub(super) async fn call(shared: &Shared, client: &str, call: ConfigCall) -> Res
         }
         ConfigCall::Versions => to(store.versions()?),
         ConfigCall::SetVersionCheck(on) => to(store.check_versions(on)?),
+        ConfigCall::FixVersion(server) => to(Registry::of(&shared.home).fix(store, server).await?),
         ConfigCall::Compare { workspace, blocks } => {
             let report = store.compare(&workspace, &blocks)?;
             to(shared.tools.outcome().mark(report, store.takes_sets()?))

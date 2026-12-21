@@ -2,8 +2,8 @@ use crate::api::{
     self, AgentsCall, Call, ConfigCall, HostCall, HostsCall, RemoteCall, RemoteStatus, T3Pairing,
 };
 use crate::config::{
-    ApplyReport, Block, Blocks, Change, Current, Follows, LogEntry, Proposal, SetChoice, Sets,
-    SyntaxCheck, ValueKind, Versions,
+    ApplyReport, Block, Blocks, Change, Current, Follows, LogEntry, McpServer, Proposal, SetChoice,
+    Sets, SyntaxCheck, ValueKind, Versions,
 };
 use crate::hosts::{Access, ClientKind, HostList};
 use base64::Engine as _;
@@ -126,6 +126,7 @@ impl Host {
             Call::Config(ConfigCall::Apply { workspace, blocks, sets, overwrite });
         versions() -> Versions => Call::Config(ConfigCall::Versions);
         set_version_check(on: bool) -> () => Call::Config(ConfigCall::SetVersionCheck(on));
+        fix_version(server: McpServer) -> McpServer => Call::Config(ConfigCall::FixVersion(server));
         check(file: &str, text: &str, mcp_server: bool) -> SyntaxCheck =>
             Call::Config(ConfigCall::Check {
                 file: file.to_owned(),

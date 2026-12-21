@@ -309,6 +309,58 @@ async fn a_server_that_sets_its_own_registry_is_not_asked_for_at_the_hosts() {
     }
 }
 
+#[tokio::test]
+async fn a_new_servers_package_gets_its_current_version_and_nothing_else_changes() {
+    let host = Host::new(vec![server("other", "node", &[], &[])]);
+    host.install("npm", NPM);
+    host.install("uv", UV);
+    let fix = async |command: &str, args: &[&str], env: &[&str]| {
+        let Change::McpServer { server, .. } = server("s", command, args, env) else {
+            unreachable!()
+        };
+        let fixed = host.registry.fix(&host.fixture.store, server.unwrap());
+        fixed.await.map(|server| match server {
+            McpServer::Command { args, .. } => args,
+            McpServer::Url { .. } => unreachable!(),
+        })
+    };
+    for (command, args, fixed) in [
+        (
+            "npx",
+            &["-y", "@acme/demo", "--stdio"][..],
+            &["-y", "@acme/demo@1.3.0", "--stdio"][..],
+        ),
+        ("uvx", &["demo-server"], &["demo-server@2.0.0"]),
+    ] {
+        assert_eq!(fix(command, args, &["TOKEN"]).await.unwrap(), fixed);
+    }
+    for (command, args) in [
+        ("npx", &["demo@1.2.3"][..]),
+        ("npx", &["demo@latest"]),
+        ("npx", &["-p", "demo", "run"]),
+        ("npx", &["./demo"]),
+        ("uvx", &["--from", "demo", "run"]),
+        ("node", &["demo"]),
+        ("npx", &[]),
+    ] {
+        assert_eq!(fix(command, args, &[]).await.unwrap(), args, "{command}");
+    }
+    assert_eq!((host.runs("npm"), host.runs("uv")), (1, 1));
+
+    let refused = async |env: &[&str]| fix("npx", &["demo"], env).await.unwrap_err();
+    assert!(
+        refused(&["NPM_CONFIG_REGISTRY"])
+            .await
+            .contains("another registry")
+    );
+    host.switch(false);
+    assert!(refused(&[]).await.contains("does not look for versions"));
+    assert_eq!(host.runs("npm"), 1);
+    host.switch(true);
+    host.install("npm", "exit 1");
+    assert!(refused(&[]).await.starts_with("Couldn't check"));
+}
+
 #[test]
 fn stored_values_survive_only_a_new_version_of_the_same_package() {
     let npx = |args: &[&str], env: &[&str]| server("s", "npx", args, env);

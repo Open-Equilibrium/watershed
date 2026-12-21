@@ -1,6 +1,8 @@
 use serde::{Deserialize, Serialize};
 
-use crate::config::{Block, Blocks, Change, Follows, SetChoice, Sets, ToolChanges, ValueKind};
+use crate::config::{
+    Block, Blocks, Change, Follows, McpServer, SetChoice, Sets, ToolChanges, ValueKind,
+};
 use crate::files::ContentQuery;
 use crate::hosts::{Access, ClientKind};
 use crate::{
@@ -578,6 +580,7 @@ pub(crate) enum ConfigCall {
     },
     Versions,
     SetVersionCheck(bool),
+    FixVersion(McpServer),
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]

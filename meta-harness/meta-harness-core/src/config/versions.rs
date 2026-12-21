@@ -49,6 +49,10 @@ const UV: &[&str] = &[
 const OWN_REGISTRY: &str =
     "Couldn't check: this server sets its own package manager options, maybe another registry.";
 
+const CHECK_OFF: &str = "Couldn't check: this agent host does not look for versions.";
+
+static LOOKUP: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Manager {
     Npm,
@@ -143,7 +147,7 @@ fn archive(text: &str) -> bool {
         .any(|end| text.ends_with(end))
 }
 
-fn pinned(server: &McpServer) -> Option<Pinned<'_>> {
+fn spec(server: &McpServer) -> Option<(Manager, usize, &str)> {
     let McpServer::Command { command, args, .. } = server else {
         return None;
     };
@@ -155,7 +159,11 @@ fn pinned(server: &McpServer) -> Option<Pinned<'_>> {
         "uvx" => (Manager::Uv, 0),
         _ => return None,
     };
-    let spec = args.get(at)?;
+    Some((manager, at, args.get(at)?))
+}
+
+fn pinned(server: &McpServer) -> Option<Pinned<'_>> {
+    let (manager, at, spec) = spec(server)?;
     let (name, version) = match manager {
         Manager::Npm => spec.rsplit_once('@')?,
         Manager::Uv => spec.split_once("==").or_else(|| spec.split_once('@'))?,
@@ -350,6 +358,31 @@ impl Registry {
         }
     }
 
+    pub async fn fix(&self, store: &Store, mut server: McpServer) -> Result<McpServer, String> {
+        let Some((manager, at, name)) = spec(&server) else {
+            return Ok(server);
+        };
+        if !manager.names(name) {
+            return Ok(server);
+        }
+        let package = Package {
+            manager,
+            name: name.to_owned(),
+        };
+        if !is_on(&store.db())? {
+            return Err(CHECK_OFF.to_owned());
+        }
+        if sets_own_options(&server, manager) {
+            return Err(OWN_REGISTRY.to_owned());
+        }
+        let found = self.latest(&package).await.map_err(unchecked)?;
+        if let McpServer::Command { args, .. } = &mut server {
+            args[at] = format!("{}@{}", package.name, found.0);
+        }
+        record(&store.db(), &package, Ok(found), now_ms())?;
+        Ok(server)
+    }
+
     pub async fn look(&self, store: &Store) -> Result<(), String> {
         let blocks = store.current()?.blocks;
         forget(&store.db(), &blocks)?;
@@ -357,15 +390,13 @@ impl Registry {
             let blocks = store.current()?.blocks;
             let next = due(&store.db(), &blocks, now_ms())?;
             let Some(package) = next else { return Ok(()) };
-            let answer = self
-                .latest(&package)
-                .await
-                .map_err(|reason| format!("Couldn't check: {reason}"));
+            let answer = self.latest(&package).await.map_err(unchecked);
             record(&store.db(), &package, answer, now_ms())?;
         }
     }
 
     async fn latest(&self, package: &Package) -> Result<(String, Option<u64>), String> {
+        let _alone = LOOKUP.lock().await;
         if let Err(error) = std::fs::remove_dir_all(&self.folder)
             && error.kind() != std::io::ErrorKind::NotFound
         {
@@ -404,6 +435,10 @@ impl Registry {
             .map(|version| (version, released))
             .ok_or_else(|| format!("{program} named no usable version."))
     }
+}
+
+fn unchecked(reason: String) -> String {
+    format!("Couldn't check: {reason}")
 }
 
 fn from_npm(output: &str) -> (Option<String>, Option<u64>) {
