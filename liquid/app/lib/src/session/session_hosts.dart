@@ -62,7 +62,7 @@ class GitPages {
       projects: [root],
       own: null,
     ), root);
-    return (git: git, root: root);
+    return (git: git, address: address, root: root);
   }
 
   void close() {

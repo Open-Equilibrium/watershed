@@ -40,7 +40,7 @@ class GitActionsControl extends StatelessWidget {
             description: result.description,
           );
         }
-        return _SplitRow(state: state, git: git);
+        return _SplitRow(git: git);
       },
     ),
   );
@@ -123,9 +123,8 @@ class _StatusRow extends StatelessWidget {
 }
 
 class _SplitRow extends StatelessWidget {
-  const _SplitRow({required this.state, required this.git});
+  const _SplitRow({required this.git});
 
-  final SessionState state;
   final GitState git;
 
   @override
@@ -136,10 +135,10 @@ class _SplitRow extends StatelessWidget {
     final action = quick.action;
     final VoidCallback? onPressed = switch (quick.kind) {
       QuickKind.runAction =>
-        action == null ? null : () => unawaited(_run(context, state, action)),
+        action == null ? null : () => unawaited(_run(context, git, action)),
       QuickKind.runPull => () => unawaited(git.pull()),
       QuickKind.openPublish => () => unawaited(
-        showPublishDialog(context, state),
+        showPublishDialog(context, git.backend),
       ),
       QuickKind.showHint => null,
     };
@@ -158,7 +157,7 @@ class _SplitRow extends StatelessWidget {
     );
     final entries = status == null
         ? const <_Entry>[]
-        : _menu(context, state, status);
+        : _menu(context, git, status);
     return Row(
       children: [
         Expanded(
@@ -228,33 +227,28 @@ class _EntryLabel extends StatelessWidget {
   );
 }
 
-List<_Entry> _menu(
-  BuildContext context,
-  SessionState state,
-  BridgeGitStatus status,
-) {
+List<_Entry> _menu(BuildContext context, GitState git, BridgeGitStatus status) {
   final terms = terminologyFor(status);
   return [
-    for (final (item, reason) in state.thread.git.value.menuItems())
+    for (final (item, reason) in git.menuItems())
       switch (item) {
         MenuItem.commit => _Entry(
           'Commit',
           LucideIcons.gitCommit,
-          () => unawaited(showCommitDialog(context, state)),
+          () => unawaited(showCommitDialog(context, git)),
           reason: reason,
         ),
         MenuItem.push => _Entry(
           'Push',
           LucideIcons.cloudUpload,
-          () => unawaited(_run(context, state, BridgeGitAction.push)),
+          () => unawaited(_run(context, git, BridgeGitAction.push)),
           reason: reason,
         ),
         MenuItem.createPullRequest => _Entry(
           'Create ${terms.short}',
           LucideIcons.gitPullRequest,
-          () => unawaited(
-            _run(context, state, BridgeGitAction.createPullRequest),
-          ),
+          () =>
+              unawaited(_run(context, git, BridgeGitAction.createPullRequest)),
           reason: reason,
         ),
       },
@@ -262,7 +256,7 @@ List<_Entry> _menu(
       _Entry(
         'Publish repository…',
         LucideIcons.cloudUpload,
-        () => unawaited(showPublishDialog(context, state)),
+        () => unawaited(showPublishDialog(context, git.backend)),
       ),
   ];
 }
@@ -337,10 +331,9 @@ IconData _quickIcon(QuickAction quick) => switch (quick.kind) {
 
 Future<void> _run(
   BuildContext context,
-  SessionState state,
+  GitState git,
   BridgeGitAction action,
 ) async {
-  final git = state.thread.git.value;
   final status = git.status.value;
   final branch = status?.branch;
   if (status == null ||

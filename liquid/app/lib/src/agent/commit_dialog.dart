@@ -9,13 +9,11 @@ import '../session/session_state.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
-Future<void> showCommitDialog(BuildContext context, SessionState state) {
-  final git = state.thread.git.value;
-  return showDialog<void>(
-    context: context,
-    builder: (_) => _CommitDialog(git: git),
-  );
-}
+Future<void> showCommitDialog(BuildContext context, GitState git) =>
+    showDialog<void>(
+      context: context,
+      builder: (_) => _CommitDialog(git: git),
+    );
 
 class _CommitDialog extends StatefulWidget {
   const _CommitDialog({required this.git});

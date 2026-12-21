@@ -10,8 +10,9 @@ import '../theme/text_figures.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'confirm_action.dart';
-import 'failures.dart';
+import 'checkout_pull_request.dart';
 import 'pull_request_actions.dart';
+import 'pull_request_prompts.dart';
 import 'pull_request_checks.dart';
 import 'session_card_rows.dart';
 import 'session_menus.dart';
@@ -97,7 +98,7 @@ class _PullRequestRowState extends State<_PullRequestRow> {
     String? mergeMethod,
   }) async {
     if (_busy) return;
-    setState(() => _busy = true);
+    if (mounted) setState(() => _busy = true);
     await runPullRequestActionFor(
       widget.state,
       widget.git.backend,
@@ -114,24 +115,21 @@ class _PullRequestRowState extends State<_PullRequestRow> {
   Future<void> _checkOut(String prompt) async {
     if (_busy) return;
     setState(() => _busy = true);
-    final backend = widget.git.backend;
-    widget.state.newSession();
-    final draft = widget.state.thread;
-    await widget.state.reported(
-      'Could not prepare the pull request checkout',
-      () async {
-        final checked = await backend.pullRequestWorktree(widget.pr.url);
-        widget.state.draftFor(draft, checked);
-        widget.state.composerDrafts.merge(draftOfThread(draft.key), prompt);
-      },
+    final state = widget.state;
+    await draftFromPullRequest(
+      state,
+      widget.git.backend,
+      widget.pr.url,
+      start: startOf(state.thread),
+      fill: (draft) =>
+          state.composerDrafts.merge(draftOfThread(draft.key), prompt),
     );
     if (mounted) setState(() => _busy = false);
   }
 
   Future<void> _confirmMerge(BridgePullRequestDetail detail) async {
     final method = mergeMethodPicks.of(detail);
-    if (await confirmMerge(context, detail, method, widget.terms.singular) &&
-        mounted) {
+    if (await confirmMerge(context, detail, method, widget.terms.singular)) {
       await _act(detail, 'merge', mergeMethod: method);
     }
   }

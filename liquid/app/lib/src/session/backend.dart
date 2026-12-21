@@ -23,7 +23,7 @@ import 'project_handles.dart';
 
 typedef HostOpener = Future<HostBackend> Function(String? address);
 
-typedef RepositoryCheckout = ({GitBackend git, String root});
+typedef RepositoryCheckout = ({GitBackend git, String? address, String root});
 
 class HostBackend {
   HostBackend(AgentHost host)

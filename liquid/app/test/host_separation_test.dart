@@ -8,6 +8,7 @@ import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/agents.dart';
 import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/events.dart';
+import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/session/session_state.dart';
 
 import 'card_automations_test.dart' show taskOf;
@@ -241,6 +242,178 @@ void main() {
     await hosts.back();
     await hosts.releaseAcross(find.byKey(const Key('change-5-Apply')));
     expect(hosts.there.calls, isNot(contains(startsWith('agent apply'))));
+  });
+
+  group('confirmed after the same thread id opened on another host,', () {
+    const pullRequest = BridgeBranchPullRequest(
+      number: 7,
+      title: 'Add a feature',
+      url: 'https://github.com/o/r/pull/7',
+      state: 'open',
+      draft: false,
+      base: 'main',
+    );
+    BridgeGitStatus onFeature({
+      List<BridgeFileChange> changes = const [],
+      BridgeBranchPullRequest? pullRequest,
+    }) => gitStatusOf(
+      branch: 'feature',
+      defaultBranch: false,
+      changes: changes,
+      pullRequest: pullRequest,
+    );
+
+    void Function(FakeSession, String) checkout(
+      BridgeGitStatus status, {
+      BridgePullRequestDetail? detail,
+    }) =>
+        (session, place) => session.gitBackend = FakeGit(status: status)
+          ..detail = detail
+          ..refList = [
+            refOf('main', isDefault: true),
+            refOf('feature', current: true),
+          ];
+
+    Future<void> openRefs(_TwoHosts hosts, [String query = '']) async {
+      await tap(hosts.tester, find.byKey(const Key('branch-chevron')));
+      await hosts.tester.enterText(
+        find.byKey(const Key('branch-search')),
+        query,
+      );
+      await hosts.tester.pumpAndSettle();
+    }
+
+    for (final (name, fill, open, confirm) in [
+      (
+        'Publish repository',
+        checkout(gitStatusOf(remote: false, upstream: false)),
+        (_TwoHosts hosts) async {
+          await tap(hosts.tester, find.text('Publish repository'));
+          await hosts.tester.enterText(
+            find.byType(TextField).last,
+            'owner/repo',
+          );
+          await hosts.tester.pumpAndSettle();
+        },
+        find.text('Publish'),
+      ),
+      ('a ref switch', checkout(onFeature()), openRefs, find.text('main')),
+      (
+        'a new ref',
+        checkout(onFeature()),
+        (_TwoHosts hosts) => openRefs(hosts, 'new'),
+        find.text('Create new ref “new”'),
+      ),
+      (
+        'a ref switch that carries changes',
+        checkout(onFeature(changes: [fileOf('a.dart')])),
+        (_TwoHosts hosts) async {
+          await openRefs(hosts);
+          await tap(hosts.tester, find.text('main'));
+        },
+        find.text('Switch branch'),
+      ),
+      for (final place in ['Local', 'Worktree'])
+        (
+          'a pull request checkout ($place)',
+          checkout(onFeature()),
+          (_TwoHosts hosts) async {
+            await openRefs(hosts, '42');
+            await tap(hosts.tester, find.text('Checkout pull request'));
+            await hosts.tester.pump(const Duration(milliseconds: 450));
+            await hosts.tester.pumpAndSettle();
+          },
+          find.text(place),
+        ),
+      (
+        'Push to main',
+        checkout(gitStatusOf(ahead: 1)),
+        (_TwoHosts hosts) => tap(hosts.tester, find.text('Push')),
+        find.text('Push to main'),
+      ),
+      (
+        'Commit',
+        checkout(onFeature(changes: [fileOf('a.dart')])),
+        (_TwoHosts hosts) async {
+          await tap(hosts.tester, find.byTooltip('Git action options'));
+          await tap(hosts.tester, find.text('Commit'));
+        },
+        find.widgetWithText(PrimaryButton, 'Commit'),
+      ),
+      (
+        'Merge',
+        checkout(
+          onFeature(pullRequest: pullRequest),
+          detail: pullRequestDetailOf(action: 'merge'),
+        ),
+        (_TwoHosts hosts) => tap(hosts.tester, find.text('Merge…')),
+        find.widgetWithText(PrimaryButton, 'Merge'),
+      ),
+      (
+        'Delete branch',
+        checkout(
+          onFeature(pullRequest: pullRequest),
+          detail: pullRequestDetailOf(
+            state: 'merged',
+            actions: const ['delete-branch'],
+          ),
+        ),
+        (_TwoHosts hosts) async {
+          await hosts.chat.openPanel('Pull request');
+          await tap(hosts.tester, find.byKey(const Key('pull request menu')));
+          await tap(hosts.tester, find.text('Delete branch'));
+        },
+        find.widgetWithText(DangerButton, 'Delete branch'),
+      ),
+    ]) {
+      testWidgets('$name never reaches the other thread', (tester) async {
+        final hosts = await _show(tester, fill);
+        await open(hosts);
+        final remote = hosts.there.session.gitBackend;
+        await hosts.cross();
+        await tester.pumpAndSettle();
+        remote.calls.clear();
+        await tap(tester, confirm);
+        expect(remote.calls, isEmpty);
+        expect(hosts.elsewhere, isEmpty);
+        await tester.pump(const Duration(seconds: 10));
+      });
+    }
+
+    for (final (name, loaded) in [
+      ('already loaded', true),
+      ('still loading', false),
+    ]) {
+      testWidgets(
+        'an armed merge is not armed for the same pull request there, '
+        '$name',
+        (tester) async {
+          final hosts = await _show(
+            tester,
+            checkout(
+              onFeature(pullRequest: pullRequest),
+              detail: pullRequestDetailOf(actions: const ['merge']),
+            ),
+          );
+          await hosts.chat.openPanel('Pull request');
+          await tap(tester, find.text('Squash and merge'));
+          expectOne(find.text('Confirm merge?'));
+          final remote = hosts.there.session.gitBackend;
+          final loading = Completer<void>();
+          if (!loaded) remote.gates['pullRequest'] = loading;
+          await hosts.cross();
+          await tester.pump();
+          await tester.pump();
+          loading.complete();
+          await tester.pumpAndSettle();
+          expectNone(find.text('Confirm merge?'));
+          await tap(tester, find.text('Squash and merge'));
+          for (final git in [remote, hosts.chat.git]) {
+            expect(git.calls, isNot(contains(startsWith('pr '))));
+          }
+        },
+      );
+    }
   });
 
   group('a Browser annotation', () {

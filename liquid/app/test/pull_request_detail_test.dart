@@ -131,6 +131,8 @@ void main() {
           key: ObjectKey(git),
           state: state,
           git: git,
+          environment: fakeEnvironment,
+          onRefresh: () async {},
           pr: _pr,
           detail: detail ?? pullRequestDetailOf(),
           diffSettings: DiffSettingsController(diff),
@@ -866,7 +868,14 @@ void main() {
     Future<void> show(BridgePullRequestDetail? detail) => pumpApp(
       tester,
       Scaffold(
-        body: PullRequestView(state: state, git: git, pr: _pr, detail: detail),
+        body: PullRequestView(
+          state: state,
+          git: git,
+          environment: fakeEnvironment,
+          onRefresh: () async {},
+          pr: _pr,
+          detail: detail,
+        ),
       ),
       size: const Size(800, 900),
     );
@@ -1042,6 +1051,8 @@ void main() {
         body: PullRequestView(
           state: state,
           git: git,
+          environment: fakeEnvironment,
+          onRefresh: () async {},
           pr: _pr,
           detail: pullRequestDetailOf(draft: true, actions: ['ready']),
         ),
@@ -1247,5 +1258,51 @@ void main() {
     expectOne(find.text('One more thing'));
     await tap(tester, find.text('Send'));
     expectNone(find.text('One more thing'));
+  });
+
+  testWidgets('a pending line comment and a reply being typed stay with the '
+      'host they were written on', (tester) async {
+    FakeGit checkout() => FakeGit(status: gitStatusOf(pullRequest: _pr))
+      ..detail = pullRequestDetailOf()
+      ..changedFiles = [aFile]
+      ..threads = [threadOf('t1', path: 'src/a.rs', line: 2)];
+    final here = FakeAgentHost()..session.gitBackend = checkout();
+    final there = FakeAgentHost()
+      ..environment = 'env-remote'
+      ..session.gitBackend = checkout();
+    final state = SessionState(here);
+    addTearDown(state.dispose);
+    await state.addHost('remote', there);
+    await state.openThread('thread-1', root: acmeRoot);
+    await pumpApp(
+      tester,
+      Scaffold(
+        body: ListenableBuilder(
+          listenable: state.current,
+          builder: (context, _) => PullRequestTab(state: state),
+        ),
+      ),
+      size: const Size(800, 900),
+    );
+    await writeComment(tester, 'Drop it');
+    await tester.enterText(find.byKey(const Key('thread reply t1')), 'Done');
+    expectOne(find.text('Submit review (1)'));
+
+    await state.openThread('thread-1', address: 'remote', root: acmeRoot);
+    await tester.pumpAndSettle();
+    expectNone(find.text('Done'));
+    expectNone(find.text('Submit review (1)'));
+    await tester.enterText(
+      find.byKey(const Key('pull request composer')),
+      'Fine',
+    );
+    await tap(tester, find.text('Send'));
+    expect(there.session.gitBackend.calls, ['pr 7 comment Fine']);
+    expect(there.session.gitBackend.reviewed, isEmpty);
+
+    await state.openThread('thread-1', root: acmeRoot);
+    await tester.pumpAndSettle();
+    expectOne(find.text('Done'));
+    expectOne(find.text('Submit review (1)'));
   });
 }

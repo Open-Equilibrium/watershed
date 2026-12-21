@@ -17,11 +17,14 @@ import '../rust/api/events.dart';
 import '../rust/api/git.dart';
 import '../rust/api/session.dart';
 import '../session/backend.dart';
+import '../session/review_drafts.dart';
 import '../session/session_state.dart';
 import '../controls.dart';
+import '../listening.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'checkout_pull_request.dart';
 import 'failures.dart';
 import 'pull_request_thread.dart';
 
@@ -91,7 +94,7 @@ class PullRequestCode extends StatefulWidget {
     required this.git,
     this.project,
     required this.number,
-    required this.url,
+    required this.place,
     required this.detail,
     required this.files,
     this.more = false,
@@ -108,9 +111,9 @@ class PullRequestCode extends StatefulWidget {
 
   final SessionState state;
   final GitBackend git;
-  final String? project;
+  final StartPlace? project;
   final int number;
-  final String url;
+  final PullRequestPlace place;
   final BridgePullRequestDetail? detail;
   final List<BridgePullRequestFile> files;
   final bool more;
@@ -128,7 +131,7 @@ class PullRequestCode extends StatefulWidget {
   State<PullRequestCode> createState() => _PullRequestCodeState();
 }
 
-class _PullRequestCodeState extends State<PullRequestCode> {
+class _PullRequestCodeState extends State<PullRequestCode> with Listening {
   final _keys = <String, GlobalKey>{};
   final _scroll = ScrollController();
   final _collapsed = <String>{};
@@ -153,7 +156,7 @@ class _PullRequestCodeState extends State<PullRequestCode> {
   bool get _wrap => _wrapChoice ?? widget.settings.value.wordWrap;
 
   List<PendingLineComment> get _pending =>
-      _drafts.value[widget.url] ?? const [];
+      _drafts.value[widget.place] ?? const [];
 
   int _at(String key, BridgeReviewPosition? position) => position == null
       ? -1
@@ -180,7 +183,7 @@ class _PullRequestCodeState extends State<PullRequestCode> {
   }
 
   void _discard(PendingLineComment removed) =>
-      widget.state.reviewDrafts.set(widget.url, [
+      widget.state.reviewDrafts.set(widget.place, [
         for (final entry in _pending)
           if (!identical(entry, removed)) entry,
       ]);
@@ -188,8 +191,8 @@ class _PullRequestCodeState extends State<PullRequestCode> {
   @override
   void initState() {
     super.initState();
-    _drafts.addListener(_redraw);
-    widget.settings.addListener(_settingsChanged);
+    listen(_drafts, () => setState(() {}));
+    listen(widget.settings, _settingsChanged);
     if (widget.settings.value.filesCollapsed) {
       _collapsed.addAll(widget.files.map((file) => file.key));
     }
@@ -198,7 +201,7 @@ class _PullRequestCodeState extends State<PullRequestCode> {
   }
 
   void _settingsChanged() {
-    if (_hideWhitespace != _readHidden && mounted) setState(_read);
+    if (_hideWhitespace != _readHidden) setState(_read);
   }
 
   void _seed() {
@@ -232,14 +235,8 @@ class _PullRequestCodeState extends State<PullRequestCode> {
 
   late final _drafts = widget.state.reviewDrafts;
 
-  void _redraw() {
-    if (mounted) setState(() {});
-  }
-
   @override
   void dispose() {
-    _drafts.removeListener(_redraw);
-    widget.settings.removeListener(_settingsChanged);
     _commitsShown.dispose();
     _scroll.dispose();
     _draftText.dispose();
@@ -394,7 +391,7 @@ class _PullRequestCodeState extends State<PullRequestCode> {
           range: detail.rangeComment,
         );
         if (sent == null) return;
-        widget.state.reviewDrafts.set(widget.url, [
+        widget.state.reviewDrafts.set(widget.place, [
           ..._pending,
           (path: _shownPath(shown.filePath), shown: shown, sent: sent),
         ]);
@@ -451,7 +448,7 @@ class _PullRequestCodeState extends State<PullRequestCode> {
         git: widget.git,
         project: widget.project,
         number: widget.number,
-        url: widget.url,
+        place: widget.place,
         thread: thread,
         detail: widget.detail,
         onChanged: widget.onThreadsChanged,

@@ -5,6 +5,7 @@ import '../rust/api/git.dart';
 import '../rust/api/session.dart';
 import '../session/backend.dart';
 import '../session/session_state.dart';
+import 'checkout_pull_request.dart';
 import 'failures.dart';
 
 typedef ComposerFill = ({String prompt, List<BridgeReviewComment> comments});
@@ -261,31 +262,44 @@ ComposerFill fixFindings(
   );
 }
 
-bool fixesHere(SessionState state, String? project) =>
-    !state.thread.draft && (project == null || project == state.thread.root);
+bool fixesHere(SessionState state, StartPlace? project) =>
+    !state.thread.draft &&
+    (project == null || project == startOf(state.thread));
 
 Future<void> fillOrCheckOut(
   SessionState state,
   GitBackend git,
   String url,
   ComposerFill Function(bool inThisThread) build, {
-  String? project,
+  StartPlace? project,
 }) async {
   if (fixesHere(state, project)) {
     fillComposer(state, build(true));
     state.notify(NoticeLevel.info, 'Added to the composer');
     return;
   }
-  state.newSession(
-    start: project == null || project == state.composerRoot
-        ? null
-        : (address: state.viewAddress, root: project),
+  await draftFromPullRequest(
+    state,
+    git,
+    url,
+    start: project ?? startOf(state.thread),
+    fill: (draft) => fillComposer(state, build(false), into: draft),
   );
+}
+
+Future<void> draftFromPullRequest(
+  SessionState state,
+  GitBackend git,
+  String url, {
+  required StartPlace start,
+  required void Function(ThreadSession draft) fill,
+}) async {
+  final preparing = git.pullRequestWorktree(url);
+  state.newSession(start: start);
   final draft = state.thread;
   await state.reported('Could not prepare the pull request checkout', () async {
-    final checked = await git.pullRequestWorktree(url);
-    state.draftFor(draft, checked);
-    fillComposer(state, build(false), into: draft);
+    state.draftFor(draft, await preparing);
+    fill(draft);
   });
 }
 

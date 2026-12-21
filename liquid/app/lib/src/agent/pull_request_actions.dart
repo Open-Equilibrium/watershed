@@ -11,6 +11,7 @@ import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'checkout_pull_request.dart';
 import 'failures.dart';
 import 'pull_request_prompts.dart';
 import 'session_menus.dart';
@@ -203,7 +204,7 @@ class PullRequestMoreMenu extends StatefulWidget {
 
   final SessionState state;
   final GitBackend git;
-  final String? project;
+  final StartPlace? project;
   final BridgePullRequestDetail detail;
   final Future<void> Function() refresh;
   final List<BridgeReviewThread> threads;
@@ -265,7 +266,7 @@ class _PullRequestMoreMenuState extends State<PullRequestMoreMenu> {
   }
 
   Future<void> _deleteBranch() async {
-    final detail = widget.detail;
+    final PullRequestMoreMenu(:state, :git, :detail, :refresh) = widget;
     final delete = await showDialog<bool>(
       context: context,
       builder: (context) => DangerDialog(
@@ -280,7 +281,14 @@ class _PullRequestMoreMenuState extends State<PullRequestMoreMenu> {
         ],
       ),
     );
-    if (delete == true && mounted) await _run('delete-branch');
+    if (delete != true) return;
+    await runPullRequestActionFor(
+      state,
+      git,
+      detail,
+      'delete-branch',
+      refresh: refresh,
+    );
   }
 
   @override

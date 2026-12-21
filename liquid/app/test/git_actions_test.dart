@@ -213,4 +213,83 @@ void main() {
       );
     },
   );
+
+  group('from a thread of another host and project', () {
+    Future<(SessionState, FakeGit)> openRemote(
+      WidgetTester tester,
+      Widget Function(SessionState state) body,
+    ) async {
+      final git = _prGit(
+        'fix',
+        checks: const [BridgePullRequestCheck(name: 'lint', status: 'failure')],
+      );
+      final state = await pumpIn(
+        tester,
+        FakeGit(),
+        (state) => ListenableBuilder(
+          listenable: state.current,
+          builder: (context, _) => body(state),
+        ),
+      );
+      final remote = FakeAgentHost(git: git)
+        ..environment = 'env-remote'
+        ..session.gitBackend = git;
+      await state.addHost('remote', remote);
+      await state.openThread('thread-1', address: 'remote', root: '/work/site');
+      await tester.pumpAndSettle();
+      return (state, git);
+    }
+
+    testWidgets('Fix starts the new thread in that project on that host', (
+      tester,
+    ) async {
+      final (state, git) = await openRemote(
+        tester,
+        (state) => PullRequestRows(state: state, onOpen: () {}),
+      );
+      await tap(tester, find.text('Fix'));
+      expect(git.calls, ['pr worktree https://github.com/o/r/pull/7']);
+      expect(
+        (state.thread.startAddress, state.thread.startRoot.value),
+        ('remote', '/work/site'),
+      );
+      expect(state.thread.worktree.value, '/worktrees/pr');
+    });
+
+    testWidgets('a checkout that fails stays in the thread, and one that '
+        'works starts the new thread in that project on that host', (
+      tester,
+    ) async {
+      final (state, git) = await openRemote(
+        tester,
+        (state) => Builder(
+          builder: (context) => TextButton(
+            onPressed: () => showCheckoutPullRequestDialog(
+              context,
+              state,
+              gitStatusOf(),
+              reference: '42',
+            ),
+            child: const Text('Open'),
+          ),
+        ),
+      );
+      final thread = state.thread;
+      await tap(tester, find.text('Open'));
+      await tester.pump(const Duration(milliseconds: 450));
+      await tester.pumpAndSettle();
+      git.failures['checkOutPullRequest'] = Exception('locked');
+      final local = find.widgetWithText(SecondaryButton, 'Local');
+      await tap(tester, local);
+      expectOne(find.textContaining('Failed to prepare pull request thread.'));
+      expect(state.thread, same(thread));
+      await tap(tester, local);
+      expect(git.calls, ['resolve 42', 'check out 42 worktree=false']);
+      expect(
+        (state.thread.startAddress, state.thread.startRoot.value),
+        ('remote', '/work/site'),
+      );
+      expectNone(find.text('Checkout pull request'));
+    });
+  });
 }

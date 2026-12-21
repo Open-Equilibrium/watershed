@@ -34,17 +34,20 @@ PendingLineComment pendingOf(String body, {String diff = '+new'}) => (
   ),
 );
 
+PullRequestPlace placeOf(int number, {String environment = 'env-local'}) =>
+    (environment: environment, url: 'https://github.com/o/r/pull/$number');
+
 void main() {
   test('pending line comments are saved and come back after a restart', () {
     final saved = <Map<String, Object?>>[];
     final drafts = ReviewDrafts()..saveTo = (json) async => saved.add(json);
-    drafts.set('https://github.com/o/r/pull/7', [pendingOf('Rename it')]);
+    drafts.set(placeOf(7), [pendingOf('Rename it')]);
 
     final restored = ReviewDrafts()
       ..restore(jsonDecode(jsonEncode(saved.last)) as Map<String, Object?>);
     expect(restored.value, drafts.value);
 
-    drafts.set('https://github.com/o/r/pull/7', const []);
+    drafts.set(placeOf(7), const []);
     expect(saved.last, {'pullRequests': <Object?>[]});
   });
 
@@ -55,17 +58,31 @@ void main() {
       final drafts = ReviewDrafts()..saveTo = (json) async => saved.add(json);
       final big = 'x' * 20000;
       for (final number in [1, 2, 3, 4]) {
-        drafts.set('https://github.com/o/r/pull/$number', [
-          pendingOf('#$number', diff: big),
-        ]);
+        drafts.set(placeOf(number), [pendingOf('#$number', diff: big)]);
       }
       expect(utf8.encode(jsonEncode(saved.last)).length, lessThan(64 * 1024));
       final kept = ReviewDrafts()..restore(saved.last);
-      expect(kept.value.keys, [
-        'https://github.com/o/r/pull/2',
-        'https://github.com/o/r/pull/3',
-        'https://github.com/o/r/pull/4',
-      ]);
+      expect(kept.value.keys, [placeOf(2), placeOf(3), placeOf(4)]);
     },
   );
+
+  test('pending line comments belong to the host they were written on, and '
+      'those saved without a host are not restored', () {
+    final saved = <Map<String, Object?>>[];
+    final drafts = ReviewDrafts()..saveTo = (json) async => saved.add(json);
+    drafts
+      ..set(placeOf(7), [pendingOf('Rename it')])
+      ..set(placeOf(7, environment: 'env-remote'), [pendingOf('Drop it')])
+      ..set(placeOf(7, environment: 'env-remote'), const []);
+    expect(drafts.value.keys, [placeOf(7)]);
+
+    final entry = (saved.last['pullRequests']! as List).single as Map;
+    final restored = ReviewDrafts()
+      ..restore({
+        'pullRequests': [
+          {'url': entry['url'], 'comments': entry['comments']},
+        ],
+      });
+    expect(restored.value, isEmpty);
+  });
 }

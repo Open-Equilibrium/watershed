@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../choice_rows.dart';
 import '../controls.dart';
+import '../listening.dart';
 import '../format.dart';
 import '../menu.dart';
 import '../rust/api/git.dart';
@@ -66,7 +67,7 @@ class IssuesPage extends StatefulWidget {
   State<IssuesPage> createState() => _IssuesPageState();
 }
 
-class _IssuesPageState extends GitListState<IssuesPage> {
+class _IssuesPageState extends GitListState<IssuesPage> with Listening {
   var _filters = issueViews.remembered;
   late String? _active = issueViews.value
       .where((view) => view.filters == _filters)
@@ -90,12 +91,11 @@ class _IssuesPageState extends GitListState<IssuesPage> {
   @override
   void initState() {
     super.initState();
-    issueViews.addListener(_redraw);
+    listen(issueViews, _redraw);
   }
 
   @override
   void dispose() {
-    issueViews.removeListener(_redraw);
     _choices.dispose();
     _searchText.dispose();
     super.dispose();
@@ -721,6 +721,7 @@ class _IssuesPageState extends GitListState<IssuesPage> {
           key: ValueKey(detail.summary.reference),
           state: widget.state,
           git: _git,
+          environment: widget.state.environmentOf(_scope?.address),
           detail: detail,
           reads: _reads,
           onChanged: _changed,

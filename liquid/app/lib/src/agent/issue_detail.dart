@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../choice_rows.dart';
 import '../controls.dart';
+import '../listening.dart';
 import '../menu.dart';
 import '../rust/api/git.dart';
 import '../session/backend.dart';
@@ -46,6 +47,7 @@ class IssueDetailView extends StatefulWidget {
     super.key,
     required this.state,
     required this.git,
+    required this.environment,
     required this.detail,
     required this.reads,
     required this.onChanged,
@@ -55,6 +57,7 @@ class IssueDetailView extends StatefulWidget {
 
   final SessionState state;
   final GitBackend git;
+  final String? environment;
   final BridgeIssueDetail detail;
   final VoidCallback onChanged;
 
@@ -62,7 +65,7 @@ class IssueDetailView extends StatefulWidget {
   State<IssueDetailView> createState() => _IssueDetailViewState();
 }
 
-class _IssueDetailViewState extends State<IssueDetailView> {
+class _IssueDetailViewState extends State<IssueDetailView> with Listening {
   final _comment = TextEditingController();
   final _title = TextEditingController();
   final _body = TextEditingController();
@@ -78,8 +81,7 @@ class _IssueDetailViewState extends State<IssueDetailView> {
 
   late var _labels = _detail.labels;
   late var _people = _detail.assignees;
-  late final _draftKey =
-      '${widget.state.composerAddress}:${_detail.summary.url}';
+  late final _draftKey = '${widget.environment}:${_detail.summary.url}';
   late var _audience = _drafts[_draftKey]?.audience ?? 'internal';
 
   BridgeIssueRef get _reference => _detail.summary.reference;
@@ -94,7 +96,7 @@ class _IssueDetailViewState extends State<IssueDetailView> {
     _comment
       ..text = _drafts[_draftKey]?.body ?? ''
       ..addListener(_keepDraft);
-    _draftsChanged.addListener(_showDraft);
+    listen(_draftsChanged, _showDraft);
   }
 
   void _keepDraft() {
@@ -155,7 +157,6 @@ class _IssueDetailViewState extends State<IssueDetailView> {
 
   @override
   void dispose() {
-    _draftsChanged.removeListener(_showDraft);
     _comment.dispose();
     _title.dispose();
     _body.dispose();

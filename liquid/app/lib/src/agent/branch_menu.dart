@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../controls.dart';
 import '../menu.dart';
 import '../rust/api/git.dart';
+import '../session/backend.dart';
 import '../session/session_state.dart';
 import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
@@ -158,73 +159,82 @@ final class _Checkout extends _Pick {
 }
 
 Future<void> showBranchMenu(BuildContext context, SessionState state) async {
-  final status = state.thread.git.value.status.value;
+  final thread = state.thread;
+  final git = thread.git.value;
+  final navigator = Navigator.of(context, rootNavigator: true);
+  final status = git.status.value;
   if (status == null) return;
   final picked = await showDialog<_Pick>(
     context: context,
     barrierColor: Colors.transparent,
-    builder: (_) => _BranchPicker(state: state, status: status),
+    builder: (_) => _BranchPicker(
+      state: state,
+      thread: thread,
+      git: git.backend,
+      status: status,
+    ),
   );
-  if (!context.mounted || picked == null) return;
-  if (refusedWhileRunning(state)) return;
+  if (!navigator.mounted || picked == null) return;
+  if (refusedWhileRunning(state, thread)) return;
   switch (picked) {
     case _Switch(:final ref):
-      await _switchTo(context, state, ref);
+      await _switchTo(navigator, state, thread, git, ref);
     case _Create(:final name):
-      await _create(context, state, name);
+      await _create(navigator, state, thread, git, name);
     case _Checkout(:final reference):
       await showCheckoutPullRequestDialog(
-        context,
+        navigator.context,
         state,
         status,
+        thread: thread,
         reference: reference,
       );
   }
 }
 
 Future<void> _switchTo(
-  BuildContext context,
+  NavigatorState navigator,
   SessionState state,
+  ThreadSession thread,
+  GitState git,
   BridgeRef ref,
 ) async {
   await state.reported('Failed to switch ref', () async {
     if (ref.worktree case final worktree?) {
-      await state.thread.setBranch(ref.name, worktree: worktree);
+      await thread.setBranch(ref.name, worktree: worktree);
       return;
     }
     final branch = ref.remote == null
         ? ref.name
         : ref.name.substring(ref.name.indexOf('/') + 1);
-    if (!await _carryChanges(context, state, branch) || !context.mounted) {
-      return;
-    }
-    if (refusedWhileRunning(state)) return;
-    await state.thread.git.value.backend.switchTo(branch);
+    if (!await _carryChanges(navigator, git, branch)) return;
+    if (refusedWhileRunning(state, thread)) return;
+    await git.backend.switchTo(branch);
   });
 }
 
 Future<void> _create(
-  BuildContext context,
+  NavigatorState navigator,
   SessionState state,
+  ThreadSession thread,
+  GitState git,
   String name,
 ) async {
   await state.reported('Failed to create and switch ref', () async {
-    if (!await _carryChanges(context, state, name) || !context.mounted) {
-      return;
-    }
-    if (refusedWhileRunning(state)) return;
-    await state.thread.git.value.backend.createBranch(name);
+    if (!await _carryChanges(navigator, git, name)) return;
+    if (refusedWhileRunning(state, thread)) return;
+    await git.backend.createBranch(name);
   });
 }
 
 Future<bool> _carryChanges(
-  BuildContext context,
-  SessionState state,
+  NavigatorState navigator,
+  GitState git,
   String branch,
 ) async {
-  if (state.thread.git.value.status.value?.changes.isEmpty ?? true) return true;
+  if (git.status.value?.changes.isEmpty ?? true) return true;
   return confirmAction(
-    context,
+    navigator.context,
     title: 'Switch to $branch?',
     action: 'Switch branch',
     text: 'You have uncommitted changes. They’ll carry over to the other branch, or block the switch if they conflict.',
@@ -232,9 +242,16 @@ Future<bool> _carryChanges(
 }
 
 class _BranchPicker extends StatefulWidget {
-  const _BranchPicker({required this.state, required this.status});
+  const _BranchPicker({
+    required this.state,
+    required this.thread,
+    required this.git,
+    required this.status,
+  });
 
   final SessionState state;
+  final ThreadSession thread;
+  final GitBackend git;
   final BridgeGitStatus status;
 
   @override
@@ -267,7 +284,7 @@ class _BranchPickerState extends State<_BranchPicker> {
     final attempt = ++_attempt;
     final query = _query.text.trim();
     try {
-      final refs = await widget.state.thread.git.value.backend.refs(query);
+      final refs = await widget.git.refs(query);
       if (mounted && attempt == _attempt) {
         setState(() {
           _refs = refs;
@@ -293,7 +310,7 @@ class _BranchPickerState extends State<_BranchPicker> {
   }
 
   void _submit() {
-    if (widget.state.thread.status.value != RunStatus.idle) return;
+    if (widget.thread.status.value != RunStatus.idle) return;
     final checkout = pullRequestReference(_query.text);
     final first = _current?.refs.firstOrNull;
     final create = _newName();
@@ -331,7 +348,7 @@ class _BranchPickerState extends State<_BranchPicker> {
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxHeight: 420),
                     child: ValueListenableBuilder<RunStatus>(
-                      valueListenable: widget.state.thread.status,
+                      valueListenable: widget.thread.status,
                       builder: (context, status, _) {
                         final running = status != RunStatus.idle;
                         return ListView(

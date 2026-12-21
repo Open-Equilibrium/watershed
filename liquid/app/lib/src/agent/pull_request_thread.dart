@@ -6,11 +6,13 @@ import 'package:flutter/services.dart';
 import '../controls.dart';
 import '../rust/api/git.dart';
 import '../session/backend.dart';
+import '../session/review_drafts.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/markdown_view.dart';
+import 'checkout_pull_request.dart';
 import 'failures.dart';
 import 'git_list.dart';
 import 'pull_request_actions.dart';
@@ -25,7 +27,7 @@ class PullRequestThreadView extends StatefulWidget {
     required this.git,
     this.project,
     required this.number,
-    required this.url,
+    required this.place,
     required this.thread,
     required this.detail,
     required this.onChanged,
@@ -33,9 +35,9 @@ class PullRequestThreadView extends StatefulWidget {
 
   final SessionState state;
   final GitBackend git;
-  final String? project;
+  final StartPlace? project;
   final int number;
-  final String url;
+  final PullRequestPlace place;
   final BridgeReviewThread thread;
   final BridgePullRequestDetail? detail;
   final VoidCallback onChanged;
@@ -45,7 +47,7 @@ class PullRequestThreadView extends StatefulWidget {
 }
 
 class _PullRequestThreadViewState extends State<PullRequestThreadView> {
-  late final _draft = '${widget.url} ${widget.thread.id}';
+  late final _draft = (widget.place, widget.thread.id);
   late final _reply = TextEditingController(
     text: widget.state.replyDrafts[_draft],
   );
@@ -95,7 +97,7 @@ class _PullRequestThreadViewState extends State<PullRequestThreadView> {
         comment,
   ];
 
-  Terminology get _terms => pullRequestTerms(widget.state, widget.url);
+  Terminology get _terms => pullRequestTerms(widget.state, widget.place.url);
 
   Future<void> _fix(BridgePullRequestDetail detail) async {
     if (_preparing) return;
@@ -105,7 +107,7 @@ class _PullRequestThreadViewState extends State<PullRequestThreadView> {
     await fillOrCheckOut(
       widget.state,
       widget.git,
-      widget.url,
+      widget.place.url,
       (inThisThread) => fixThread(
         detail,
         terms,

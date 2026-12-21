@@ -6,11 +6,13 @@ import '../controls.dart';
 import '../diff/diff_settings.dart';
 import '../rust/api/git.dart';
 import '../session/backend.dart';
+import '../session/review_drafts.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/markdown_view.dart';
+import 'checkout_pull_request.dart';
 import 'failures.dart';
 import 'page_notice.dart';
 import 'pull_request_actions.dart';
@@ -43,11 +45,13 @@ class PullRequestTab extends StatelessWidget {
         return ValueListenableBuilder<BridgePullRequestDetail?>(
           valueListenable: git.pullRequest,
           builder: (context, detail, _) => PullRequestView(
-            key: ValueKey(pr.url),
+            key: ValueKey((git, pr.url)),
             state: state,
             git: git.backend,
+            environment: state.thread.key.environment,
             pr: pr,
             detail: detail,
+            onRefresh: git.readPullRequest,
             diffSettings: diffSettings,
           ),
         );
@@ -70,19 +74,21 @@ class PullRequestView extends StatefulWidget {
     super.key,
     required this.state,
     required this.git,
+    required this.environment,
     this.project,
     required this.pr,
     required this.detail,
-    this.onRefresh,
+    required this.onRefresh,
     this.diffSettings,
   });
 
   final SessionState state;
   final GitBackend git;
-  final String? project;
+  final String? environment;
+  final StartPlace? project;
   final BridgeBranchPullRequest pr;
   final BridgePullRequestDetail? detail;
-  final Future<void> Function()? onRefresh;
+  final Future<void> Function() onRefresh;
   final DiffSettingsController? diffSettings;
 
   @override
@@ -103,6 +109,9 @@ class _PullRequestViewState extends State<PullRequestView> {
   var _guideWatch = 0;
   String? _commit;
   DiffSettingsController? _ownSettings;
+
+  PullRequestPlace get _place =>
+      (environment: widget.environment, url: widget.pr.url);
 
   DiffSettingsController get _diffSettings =>
       widget.diffSettings ?? (_ownSettings ??= DiffSettingsController());
@@ -223,7 +232,7 @@ class _PullRequestViewState extends State<PullRequestView> {
       _guideFiles = _wholeOf(_files);
       _timeline = _readTimeline()..ignore();
     });
-    await (widget.onRefresh ?? widget.state.thread.git.value.readPullRequest)();
+    await widget.onRefresh();
   }
 
   _ReadFiles? _lastFiles;
@@ -428,7 +437,7 @@ class _PullRequestViewState extends State<PullRequestView> {
                       git: widget.git,
                       project: widget.project,
                       number: pr.number,
-                      url: pr.url,
+                      place: _place,
                       detail: detail,
                       files: read.files,
                       more: read.more,
@@ -482,7 +491,7 @@ class _PullRequestViewState extends State<PullRequestView> {
           state: widget.state,
           git: widget.git,
           number: pr.number,
-          url: pr.url,
+          place: _place,
           onSent: () {
             _reloadTimeline();
             unawaited(_readThreads());

@@ -222,7 +222,8 @@ class _PullRequestsPageState extends GitListState<PullRequestsPage> {
           return PullRequestView(
             state: widget.state,
             git: _openGit,
-            project: project,
+            environment: widget.state.environmentOf(_scope?.address),
+            project: (address: _scope?.address, root: project),
             pr: pr,
             detail: snapshot.data,
             onRefresh: () => _refreshDetail(project, pr.number),
