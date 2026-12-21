@@ -319,6 +319,7 @@ class FakeArea implements CapabilitiesModel {
   BridgeHostSets? sets;
   final deletedSets = <String>{};
   List<BridgeSetLeft> left = const [];
+  bool refusesSets = false;
   final log = <String>[];
   final files = <CapabilityBlock, Map<String, String>>{};
   Future<List<BridgeCodeReview>> Function() reviews = () async => const [];
@@ -396,7 +397,10 @@ class FakeArea implements CapabilitiesModel {
     if (importError case final error?) throw error;
     config = versionsOf(desired)
         .map((block, version) => MapEntry(block, _taken(version)));
-    if (desired.sets case final taken? when taken.sets.isNotEmpty) sets = taken;
+    if (desired.sets case final taken?
+        when taken.sets.isNotEmpty && !refusesSets) {
+      sets = taken;
+    }
     return left;
   }
 }

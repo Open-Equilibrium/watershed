@@ -924,6 +924,81 @@ void main() {
       );
     });
 
+    testWidgets('a host that holds only sets is taken over like any other, '
+        'once even when a set is left out', (tester) async {
+      model = FakeArea()..left = const [BridgeSetLeft(name: 'Odd')];
+      final held = _sets(more: const [_review]);
+      links.hosts[laptop]!.sets = held;
+      model.refusesSets = true;
+      final s = start(saved: [saved('Laptop', laptop)]);
+      links.up.remove(null);
+      await s.start();
+      await settle(tester);
+
+      expect(s.firstOpen, isNull);
+      expect(model.log, ['import from Laptop']);
+      expect(links.applied, [laptop]);
+      expect(s.foot, isEmpty);
+      expect(
+        notices.single,
+        startsWith('Took over 1 capability set from Laptop.'),
+      );
+    });
+
+    testWidgets('a host with only sets is offered beside one that holds '
+        'something else', (tester) async {
+      model = FakeArea();
+      links.hosts[null] = FakeHost({...mine});
+      links.hosts[laptop]!.sets = _sets();
+      final s = start(saved: [saved('Laptop', laptop)]);
+      await s.start();
+      await settle(tester);
+
+      final page = s.firstOpen!;
+      expect(model.log, isEmpty);
+      expect(links.applied, isEmpty);
+      expect(
+        page.hosts.last.setsWarning,
+        startsWith(
+          '1 capability set of Laptop is taken over only from Laptop.',
+        ),
+      );
+      await page.hosts.first.takeOver!();
+      await settle(tester);
+      expect(links.applied, [null, laptop]);
+    });
+
+    testWidgets('Apply reaches a host that asks while the Workspace is empty, '
+        'and no host asks beside the first-open page', (tester) async {
+      model.sets = _sets();
+      links.hosts[laptop]!.sets = _theirs;
+      final s = start(saved: [saved('Laptop', laptop)]);
+      links.up.remove(null);
+      await s.start();
+      await settle(tester);
+      final result = hosts.capabilitiesResults.value[laptop]!;
+      expect(result.apply, isNotNull);
+      model.config.clear();
+      links.stallCompare[laptop] = Completer();
+      s.edited();
+      await tester.pump(const Duration(milliseconds: 600));
+      await settle(tester);
+      result.apply!();
+      await settle(tester);
+      expect(links.applied, [laptop]);
+      links.stallCompare.remove(laptop)!.complete();
+      await settle(tester);
+
+      links.hosts[null] = FakeHost({...mine})..sets = _sets();
+      links.hosts[laptop] = FakeHost({...mine, deploy: 'x'})..sets = _theirs;
+      links.environments[laptop] = 'env-new';
+      links.reach(null);
+      links.reach(laptop);
+      await settle(tester);
+      expect(s.firstOpen, isNotNull);
+      expect(s.foot, isEmpty);
+    });
+
     testWidgets('hosts that agree are taken over from the one that has sets', (
       tester,
     ) async {

@@ -569,11 +569,11 @@ class CapabilitiesSync extends ChangeNotifier {
   }
 
   bool _asks(String? address) =>
-      online(address) && _hosts[address]?.asks == true;
+      _firstOpen == null && online(address) && _hosts[address]?.asks == true;
 
   void _accept(String? address, _Host host) {
     host.accepted = host.lost;
-    unawaited(_apply(address));
+    unawaited(_apply(address, compared: host));
   }
 
   ItemOnHost? stateOf(String? address, CapabilityBlock block) {
@@ -876,7 +876,9 @@ class CapabilitiesSync extends ChangeNotifier {
     if (_disposed || _items?.items.isNotEmpty == true) return;
     final holding = {
       for (final MapEntry(:key, :value) in held.entries)
-        if (value.isNotEmpty) key: value,
+        if (value.isNotEmpty ||
+            !compared[key]!.accepted.containsAll(lost[key] ?? const {}))
+          key: value,
     };
     if (holding.isEmpty) {
       _setFirstOpen(null);
@@ -898,7 +900,9 @@ class CapabilitiesSync extends ChangeNotifier {
         if (holding.keys.any((other) => _lostWith(lost, other, from) != 0)) {
           continue;
         }
-        await _import(from, holding[from]!, sets[from], all);
+        await _import(from, holding[from]!, sets[from], all, () {
+          compared[from]!.accepted = lost[from]!;
+        });
         return;
       }
     }
@@ -1029,6 +1033,7 @@ class CapabilitiesSync extends ChangeNotifier {
     if (_disposed || (_firstOpen == null && next == null)) return;
     _firstOpen = next;
     notifyListeners();
+    _publish();
   }
 
   @override
