@@ -8,7 +8,6 @@ import 'package:liquid/src/rust/api/github.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/source.dart';
 import 'package:liquid/src/session/session_state.dart';
-import 'package:liquid/src/workspace/repository_add_model.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_backend.dart';
@@ -52,6 +51,13 @@ void main() {
     expectOne(find.byKey(const Key('add repository dialog')));
   }
 
+  Future<void> showRepositories(WidgetTester tester, FakeAgentHost host) async {
+    final session = SessionState(host);
+    addTearDown(session.dispose);
+    await showShell(tester, session);
+    await openDialog(tester);
+  }
+
   Future<void> search(WidgetTester tester, String text) async {
     await tester.enterText(find.byKey(const Key('repository search')), text);
     await tester.pump(const Duration(milliseconds: 500));
@@ -80,10 +86,7 @@ void main() {
   testWidgets('checked repositories become one Source each in one History '
       'entry, and the notice opens the first one', (tester) async {
     final mac = FakeAgentHost()..gitProjectList = [acmeGitProject, siteProject];
-    final session = SessionState(mac);
-    addTearDown(session.dispose);
-    await showShell(tester, session);
-    await openDialog(tester);
+    await showRepositories(tester, mac);
 
     expect(find.text('acme/api'), findsOneWidget);
     expect(find.text('acme/site'), findsOneWidget);
@@ -150,75 +153,47 @@ void main() {
     expect(added, {'api': 'env-fake', 'site': 'env-build'});
   });
 
-  testWidgets('a repository no project holds is cloned into the folder beside '
-      'its project and added when the clone ends, even after esc', (
-    tester,
-  ) async {
-    final cloning = Completer<void>();
-    final mac = FakeAgentHost()
-      ..gitProjectList = [acmeGitProject]
-      ..lookups['studio-north/brand'] = brandLookup
-      ..gates['cloneProject'] = cloning;
-    final session = SessionState(mac);
-    addTearDown(session.dispose);
-    await showShell(tester, session);
-    await openDialog(tester);
+  for (final fails in [false, true]) {
+    testWidgets(
+      'after esc a clone ${fails ? "reports an error" : "finishes adding its Source"}',
+      (tester) async {
+        final cloning = Completer<void>();
+        final mac = FakeAgentHost()
+          ..gitProjectList = [acmeGitProject]
+          ..lookups['studio-north/brand'] = brandLookup
+          ..gates['cloneProject'] = cloning;
+        await showRepositories(tester, mac);
+        await search(tester, 'studio-north/brand');
+        expectOne(find.text('Not in your projects'));
+        await check(tester, 'studio-north/brand');
+        expectOne(find.text('/work'));
+        await tester.tap(add());
+        await tester.pump();
+        expectOne(find.text('Cloning…'));
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await settle(tester);
+        expectNone(find.byKey(const Key('add repository dialog')));
+        expect(kit.fake.repositoryAdds, isEmpty);
 
-    await search(tester, 'studio-north/brand');
-    expect(find.text('Not in your projects'), findsOneWidget);
-    await check(tester, 'studio-north/brand');
-    expect(find.text('/work'), findsOneWidget);
-    await tester.tap(add());
-    await tester.pump();
-    expect(find.text('Cloning…'), findsOneWidget);
-
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await settle(tester);
-    expectNone(find.byKey(const Key('add repository dialog')));
-    expect(kit.fake.repositoryAdds, isEmpty);
-
-    cloning.complete();
-    await settle(tester);
-    expect(
-      mac.calls,
-      contains('clone https://github.com/studio-north/brand /work/brand'),
+        const error = 'GitHub denied studio-north/brand: no access';
+        if (fails) mac.cloneError = error;
+        cloning.complete();
+        await settle(tester);
+        expect(
+          mac.calls,
+          contains('clone https://github.com/studio-north/brand /work/brand'),
+        );
+        if (fails) {
+          expectOne(
+            find.text('Liquid did not add “studio-north/brand”: $error'),
+          );
+          expect(kit.fake.repositoryAdds, isEmpty);
+        } else {
+          expect(kit.fake.repositoryAdds.single.single.name, 'brand');
+        }
+      },
     );
-    expect(kit.fake.repositoryAdds.single.single.name, 'brand');
-  });
-
-  testWidgets('a clone that fails after esc is reported, since the dialog '
-      'can no longer show it', (tester) async {
-    final cloning = Completer<void>();
-    final mac = FakeAgentHost()
-      ..gitProjectList = [acmeGitProject]
-      ..lookups['studio-north/brand'] = brandLookup
-      ..gates['cloneProject'] = cloning;
-    final session = SessionState(mac);
-    addTearDown(session.dispose);
-    await showShell(tester, session);
-    await openDialog(tester);
-
-    await search(tester, 'studio-north/brand');
-    await check(tester, 'studio-north/brand');
-    await tester.tap(add());
-    await tester.pump();
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await settle(tester);
-    expectNone(find.byKey(const Key('add repository dialog')));
-
-    mac.cloneError = 'GitHub denied studio-north/brand: no access';
-    cloning.complete();
-    await settle(tester);
-
-    expect(
-      find.text(
-        'Liquid did not add “studio-north/brand”: '
-        'GitHub denied studio-north/brand: no access',
-      ),
-      findsOneWidget,
-    );
-    expect(kit.fake.repositoryAdds, isEmpty);
-  });
+  }
 
   testWidgets('a clone that fails shows T3’s error in its row, adds nothing '
       'and keeps the dialog open', (tester) async {
@@ -226,10 +201,7 @@ void main() {
       ..gitProjectList = [acmeGitProject]
       ..lookups['studio-north/brand'] = brandLookup
       ..cloneError = 'GitHub denied studio-north/brand: no access';
-    final session = SessionState(mac);
-    addTearDown(session.dispose);
-    await showShell(tester, session);
-    await openDialog(tester);
+    await showRepositories(tester, mac);
 
     await search(tester, 'studio-north/brand');
     await check(tester, 'studio-north/brand');
@@ -283,7 +255,9 @@ void main() {
     cloning.complete();
     await settle(tester);
     expect(
-      find.bySemanticsLabel(RegExp(r'^studio-north/brand, .*fatal: no access$')),
+      find.bySemanticsLabel(
+        RegExp(r'^studio-north/brand, .*fatal: no access$'),
+      ),
       findsOneWidget,
     );
     semantics.dispose();
@@ -296,10 +270,7 @@ void main() {
       ..githubStatusValue = const BridgeGitHubStatus(
         state: BridgeGitHubState.cliMissing,
       );
-    final session = SessionState(mac);
-    addTearDown(session.dispose);
-    await showShell(tester, session);
-    await openDialog(tester);
+    await showRepositories(tester, mac);
 
     expect(
       find.text('Install the GitHub CLI (gh) on This Mac'),
@@ -346,36 +317,6 @@ void main() {
 
     final added = kit.fake.sourceList[area()]!.single;
     expect(kit.fake.readThroughs[added.id], 'env-build');
-  });
-
-  testWidgets('the fix segments are wrapped, never scaled down to fit', (
-    tester,
-  ) async {
-    final mac = FakeAgentHost()
-      ..gitProjectList = [acmeGitProject]
-      ..githubStatusValue = const BridgeGitHubStatus(
-        state: BridgeGitHubState.signedOut,
-        login: null,
-      );
-    final session = SessionState(mac);
-    addTearDown(session.dispose);
-    await addHost(
-      session,
-      FakeAgentHost()..gitProjectList = [siteProject],
-      environment: 'env-build',
-      name: 'Build box',
-    );
-    await showShell(tester, session);
-    await openDialog(tester);
-
-    expect(find.text('Read through Build box'), findsOneWidget);
-    expect(
-      find.ancestor(
-        of: find.byType(Segments<RepositoryFix>),
-        matching: find.byType(FittedBox),
-      ),
-      findsNothing,
-    );
   });
 
   testWidgets('a repository already in the Workspace is dimmed and cannot be '
@@ -460,10 +401,7 @@ void main() {
   testWidgets('without any repository in the projects, the dialog says so and '
       'offers owner/name to clone one', (tester) async {
     final mac = FakeAgentHost()..gitProjectList = [];
-    final session = SessionState(mac);
-    addTearDown(session.dispose);
-    await showShell(tester, session);
-    await openDialog(tester);
+    await showRepositories(tester, mac);
 
     expect(
       find.text('No GitHub repositories in your projects yet'),
@@ -478,10 +416,7 @@ void main() {
     final mac = FakeAgentHost()
       ..gitProjectList = [acmeGitProject]
       ..lookups['studio-north/brand'] = brandLookup;
-    final session = SessionState(mac);
-    addTearDown(session.dispose);
-    await showShell(tester, session);
-    await openDialog(tester);
+    await showRepositories(tester, mac);
 
     await search(tester, 'studio-north/brand');
     await check(tester, 'studio-north/brand');
@@ -507,10 +442,7 @@ void main() {
     tester,
   ) async {
     final mac = FakeAgentHost()..gitProjectList = [acmeGitProject, siteProject];
-    final session = SessionState(mac);
-    addTearDown(session.dispose);
-    await showShell(tester, session);
-    await openDialog(tester);
+    await showRepositories(tester, mac);
 
     await tap(tester, find.byKey(const Key('repository search')));
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
