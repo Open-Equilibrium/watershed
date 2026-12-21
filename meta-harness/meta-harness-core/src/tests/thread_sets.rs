@@ -559,6 +559,9 @@ async fn a_thread_never_turns_on_what_a_person_added_to_t3_or_switched_off_there
 #[test]
 fn a_moved_thread_keeps_a_set_its_new_host_knows_and_otherwise_says_that_it_has_none() {
     let (_dir, store) = opened();
+    let stopped = "CREATE TRIGGER stopped BEFORE UPDATE ON thread_set
+         BEGIN SELECT RAISE(ABORT, 'the host stops after its first write'); END";
+    store.db().execute_batch(stopped).unwrap();
     let carried = |workspace: &str, set: Option<&str>| CarriedTools {
         workspace: workspace.to_owned(),
         set: set.map(str::to_owned),

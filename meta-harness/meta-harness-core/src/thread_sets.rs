@@ -226,10 +226,21 @@ fn read((set, changes): (Option<String>, String)) -> Result<Binding, String> {
     Ok(Binding { set, changes })
 }
 
-fn bind(db: &Connection, thread: &str, binding: &Binding) -> Result<(), String> {
+fn bind(
+    db: &Connection,
+    thread: &str,
+    binding: &Binding,
+    notice: Option<u64>,
+) -> Result<(), String> {
     db.execute(
-        "INSERT OR REPLACE INTO thread_set (thread, set_id, changes) VALUES (?1, ?2, ?3)",
-        params![thread, binding.set, text_of(&binding.changes)],
+        "INSERT OR REPLACE INTO thread_set (thread, set_id, changes, notice)
+         VALUES (?1, ?2, ?3, ?4)",
+        params![
+            thread,
+            binding.set,
+            text_of(&binding.changes),
+            notice.map(crate::store::sql)
+        ],
     )
     .map_err(failed)
     .map(|_| ())
@@ -237,7 +248,7 @@ fn bind(db: &Connection, thread: &str, binding: &Binding) -> Result<(), String> 
 
 pub(crate) fn set(db: &Connection, thread: &str, binding: Option<&Binding>) -> Result<(), String> {
     match binding {
-        Some(binding) => bind(db, thread, binding),
+        Some(binding) => bind(db, thread, binding, None),
         None => forget(db, thread),
     }
 }
@@ -291,18 +302,11 @@ pub(crate) fn arrive(
     let CarriedTools { set, changes, .. } = carried;
     let binding = Binding { set, changes };
     if here && (binding.set.is_none() || offered.set(&binding).is_some()) {
-        return bind(db, thread, &binding);
+        return bind(db, thread, &binding, None);
     }
-    bind(db, thread, &Binding::default())?;
-    if binding == Binding::default() {
-        return Ok(());
-    }
-    db.execute(
-        "UPDATE thread_set SET notice = ?2 WHERE thread = ?1",
-        params![thread, crate::store::sql(turn)],
-    )
-    .map_err(failed)
-    .map(|_| ())
+    let nothing = Binding::default();
+    let notice = (binding != nothing).then_some(turn);
+    bind(db, thread, &nothing, notice)
 }
 
 pub(crate) fn notice(db: &Connection, thread: &str) -> Result<Option<u64>, String> {
