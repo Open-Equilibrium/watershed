@@ -20,7 +20,7 @@ const _columnWidth = 224.0;
 const _cardsShown = 50;
 
 class BoardLayout extends CardLayout {
-  BoardLayout({
+  const BoardLayout({
     super.key,
     required super.data,
     required super.tab,

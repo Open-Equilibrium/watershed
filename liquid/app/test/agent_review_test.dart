@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/history.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/theme/theme.dart';
+import 'package:liquid/src/theme/tokens.g.dart';
 import 'package:liquid/src/workspace/windowed_list.dart' show windowItems;
 
 import 'history_test.dart' show entry, inHistory, you;
@@ -111,15 +113,18 @@ void main() {
       'the review bar and kept', (tester) async {
     final (kit, view) = await reviewedPage(tester, removed: true);
     final text = view.block;
-    for (final n in [1, 2]) {
-      expect(
-        find.descendant(
-          of: find.byKey(ValueKey('review number $n')),
-          matching: find.text('$n'),
-        ),
-        findsOneWidget,
-      );
-    }
+    TextStyle number(int n) => tester
+        .widget<Text>(
+          find.descendant(
+            of: find.byKey(ValueKey('review number $n')),
+            matching: find.text('$n'),
+          ),
+        )
+        .style!;
+    final tide = tester.element(find.byKey(Key('review mark $text'))).ws.tide;
+    expect([number(1).color, number(2).color], [tide, tide]);
+    expect(number(1).fontWeight, WsMetrics.fwBold);
+    expect(number(2).fontWeight, isNot(WsMetrics.fwBold));
     expect(find.byKey(Key('review mark $text')), findsOneWidget);
     expect(find.byKey(const Key('review cell r1 amount')), findsOneWidget);
     expect(find.text('1 row removed by Tide'), findsOneWidget);
@@ -129,6 +134,8 @@ void main() {
     await tester.tap(find.byKey(const Key('review next')));
     await tester.pumpAndSettle();
     expect(find.text('2 of 2'), findsOneWidget);
+    expect(number(1).fontWeight, isNot(WsMetrics.fwBold));
+    expect(number(2).fontWeight, WsMetrics.fwBold);
     expect(find.byTooltip('Added a Text Block'), findsOneWidget);
 
     kit.fake.pending.insert(0, pendingOf(kit, 'a3', 'Added a row'));

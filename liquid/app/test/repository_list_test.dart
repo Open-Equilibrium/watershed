@@ -125,11 +125,8 @@ void main() {
     Future<void> Function(WidgetTester tester, _Harness h) run,
   ) => testWidgets(name, (tester) async {
     final h = _Harness(tester, git, reads);
-    try {
-      await run(tester, h);
-    } finally {
-      await h.unmount();
-    }
+    await run(tester, h);
+    await h.unmount();
   });
 
   listTest('a View tab’s filters are the query the checkout receives', (

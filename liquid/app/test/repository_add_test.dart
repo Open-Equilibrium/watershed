@@ -8,6 +8,7 @@ import 'package:liquid/src/rust/api/github.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/source.dart';
 import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/workspace/repository_add_model.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_backend.dart';
@@ -310,6 +311,14 @@ void main() {
       tester.widget<PrimaryButton>(add()).onPressed,
       isNotNull,
       reason: 'Add stays available',
+    );
+    expect(
+      find.ancestor(
+        of: find.byType(Segments<RepositoryFix>),
+        matching: find.byType(FittedBox),
+      ),
+      findsNothing,
+      reason: 'the fixes wrap instead of shrinking',
     );
     await tap(tester, find.text('Read through Build box'));
     await tap(tester, add());

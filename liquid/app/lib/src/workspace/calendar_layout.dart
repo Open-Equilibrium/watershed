@@ -34,7 +34,7 @@ String weekLabel(DateTime day, String locale) {
 }
 
 class CalendarLayout extends CardLayout {
-  CalendarLayout({
+  const CalendarLayout({
     super.key,
     required super.data,
     required super.tab,

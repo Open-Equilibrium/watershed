@@ -10,7 +10,7 @@ import 'table_data.dart';
 import 'table_groups.dart';
 
 abstract class CardLayout extends StatefulWidget {
-  CardLayout({
+  const CardLayout({
     super.key,
     required this.data,
     required this.tab,
@@ -25,7 +25,8 @@ abstract class CardLayout extends StatefulWidget {
   final Listenable inputs;
   final double? height;
   BridgeField? get field;
-  late final cardFields = cardFieldsOf(tab, data.database.fields, field?.id);
+  List<BridgeField> get cardFields =>
+      cardFieldsOf(tab, data.database.fields, field?.id);
 }
 
 abstract class CardLayoutState<T extends CardLayout> extends State<T> {
