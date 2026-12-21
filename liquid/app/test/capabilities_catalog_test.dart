@@ -80,6 +80,20 @@ void main() {
     expectOne(inSidebar('no skill'));
   });
 
+  testWidgets('the skills are read for the names of CLIs only when there are '
+      'any', (tester) async {
+    await kit.show(tester);
+    expect(kit.api.exports, 0);
+    await kit.api.capabilitiesNewCli(
+      name: 'gh',
+      command: 'gh',
+      description: '',
+    );
+    await kit.caps.load();
+    await tester.pumpAndSettle();
+    expect(kit.api.exports, 1);
+  });
+
   testWidgets('folders hold entries of one section and keep them when they '
       'go', (tester) async {
     await kit.show(tester, arrange: catalog);

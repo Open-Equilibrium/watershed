@@ -110,6 +110,7 @@ class FakeCapabilities implements LiquidWorkspace {
   final placed = <String, String>{};
   String? defaultSet;
   Object? writeError;
+  int exports = 0;
   final code = <String, String>{};
   final codePaths = <String, String>{};
   final liquid = <BridgeSkill>[
@@ -535,7 +536,12 @@ class FakeCapabilities implements LiquidWorkspace {
   }
 
   @override
-  Future<BridgeCapabilities> capabilitiesExport() async => BridgeCapabilities(
+  Future<BridgeCapabilities> capabilitiesExport() async {
+    exports++;
+    return _exported();
+  }
+
+  BridgeCapabilities _exported() => BridgeCapabilities(
     instructions: [
       for (final page in _pages)
         if (page.parent == null && !skills.containsKey(page.id))
