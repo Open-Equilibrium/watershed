@@ -202,8 +202,12 @@ void main() {
       await showFocused(tester);
       final board = kit.boardOf(tester);
       unawaited(board.pasteFiles(const Offset(100, 100)));
-      await tester.pump();
-      await decoded(tester);
+      for (var wait = 0; stored().isEmpty && wait < 200; wait++) {
+        await tester.pump();
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+      }
       await tester.pumpAndSettle();
       final pasted = stored().single;
       expect(kit.fake.attachments[pasted.media!.attachment], image);
