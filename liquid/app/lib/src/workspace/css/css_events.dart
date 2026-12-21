@@ -27,6 +27,7 @@ final class CssEvents {
   final _waiting = <int, Settled>{};
   final answered = ValueNotifier(0);
   int version = 0;
+  int life = 0;
 
   static const _always = {'onInput', 'onEnter', 'onStep', 'onEscape'};
 
@@ -98,6 +99,7 @@ final class CssEvents {
   }
 
   void release() {
+    life++;
     answered.value = app.events;
     final waiting = _waiting.values.toList();
     _waiting.clear();

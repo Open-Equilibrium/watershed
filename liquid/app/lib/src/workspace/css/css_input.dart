@@ -4,6 +4,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../app_address.dart' show pressLife;
 import 'css_box.dart';
 import 'css_control.dart';
 import 'css_events.dart';
@@ -39,6 +40,7 @@ final class CssInput {
     required this.events,
     required this.scrolls,
     required this.restyle,
+    required this.visit,
   }) {
     FocusManager.instance.addListener(_refocused);
     GestureBinding.instance.pointerRouter.addGlobalRoute(_touched);
@@ -48,6 +50,7 @@ final class CssInput {
   final CssEvents events;
   final CssScroll scrolls;
   final void Function() restyle;
+  final void Function(String href) visit;
   final texts = <Object, CssTextControl>{};
   final openers = <Object, VoidCallback?>{};
   final note = ValueNotifier<Note?>(null);
@@ -359,12 +362,17 @@ final class CssInput {
     final details =
         value ?? {...heldKeys(), 'clientX': at.dx, 'clientY': at.dy};
     final field = _labelled(box);
+    final href = box.address;
+    final (life, since) = (events.life, DateTime.now());
     events.send(
       [CssStep('onClick', box, at: at, value: details)],
-      then: field == null
+      then: field == null && href == null
           ? null
           : ({required refused}) {
-              if (!refused) focusOf(now(field)).requestFocus();
+              if (refused) return;
+              if (field != null) focusOf(now(field)).requestFocus();
+              if (href == null || events.life != life) return;
+              if (DateTime.now().difference(since) < pressLife) visit(href);
             },
     );
   }

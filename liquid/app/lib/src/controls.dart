@@ -458,6 +458,7 @@ class ActionDialog extends StatelessWidget {
     this.dismiss,
     this.dismissible = true,
     this.dismissReason,
+    this.dismissFocus,
   });
 
   final String title;
@@ -469,8 +470,10 @@ class ActionDialog extends StatelessWidget {
 
   final bool dismissible;
   final String? dismissReason;
+  final FocusNode? dismissFocus;
 
   VoidCallback? get _main => switch (actions.firstOrNull) {
+    _ when dismissFocus != null => null,
     PrimaryButton(:final onPressed) ||
     DangerButton(:final onPressed) => onPressed,
     _ => null,
@@ -500,7 +503,7 @@ class ActionDialog extends StatelessWidget {
     child: PopScope(
       canPop: dismissible,
       child: Focus(
-        autofocus: true,
+        autofocus: dismissFocus == null,
         onKeyEvent: (_, event) => _enter(event),
         child: Dialog(
           backgroundColor: Colors.transparent,
@@ -544,6 +547,7 @@ class ActionDialog extends StatelessWidget {
                             ? () => Navigator.of(context).pop(cancelled)
                             : null,
                         disabledReason: dismissReason,
+                        focusNode: dismissFocus,
                       ),
                       for (final action in actions.reversed)
                         ShortcutReveal.shown(context) &&

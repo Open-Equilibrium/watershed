@@ -81,6 +81,19 @@ extension BoxKinds on Box {
 
   bool get links => tag == 'a' && props['href'] != null;
 
+  String? get address {
+    if (chain.any((up) => up.inert)) return null;
+    final first = chain
+        .where(
+          (up) =>
+              up.links ||
+              up.acts ||
+              const {'label', 'summary'}.contains(up.tag),
+        )
+        .firstOrNull;
+    return first != null && first.links ? '${first.props['href']}' : null;
+  }
+
   bool get presses => switch (tag) {
     'button' => true,
     'summary' => parent?.tag == 'details',

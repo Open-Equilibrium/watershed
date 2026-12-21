@@ -197,7 +197,7 @@ impl AppCheck {
         json!({
             "built": self.built,
             "errors": self.errors,
-            "notes": self.notes.iter().cloned().chain(astray(&self.tree)).collect::<Vec<_>>(),
+            "notes": self.notes.iter().cloned().chain(dead_link_note(&self.tree)).collect::<Vec<_>>(),
             "declaration": self.declaration,
             "ui": text_list(&self.tree),
             "presses": self.presses,
@@ -362,19 +362,26 @@ fn refs(node: &Value) -> Vec<u64> {
         .collect()
 }
 
-fn addresses(node: &Value) -> Vec<&str> {
+const LONGEST_ADDRESS: usize = 2048;
+
+fn dead_links(node: &Value) -> Vec<&str> {
+    let opens = |address: &str| {
+        let scheme = address.trim_start().to_ascii_lowercase();
+        let web = scheme.starts_with("https://") || scheme.starts_with("http://");
+        address.starts_with('#') || web && address.len() <= LONGEST_ADDRESS
+    };
     let own = node["props"]["href"].as_str();
     own.into_iter()
-        .filter(|address| node["type"] == "a" && !address.starts_with('#'))
-        .chain(children(node).flat_map(addresses))
+        .filter(|address| node["type"] == "a" && !opens(address))
+        .chain(children(node).flat_map(dead_links))
         .collect()
 }
 
-fn astray(tree: &Value) -> Option<String> {
-    let found = addresses(tree);
+fn dead_link_note(tree: &Value) -> Option<String> {
+    let found = dead_links(tree);
     let first = found.first()?.chars().take(80).collect::<String>();
     Some(format!(
-        "{} <a href> of this App open nothing, for example {first}; an App opens no address, only \"#id\" goes to a place in it",
+        "{} <a href> of this App open nothing, for example {first}; use a whole address with https:// of at most {LONGEST_ADDRESS} characters, or \"#id\" for a place in the App",
         found.len()
     ))
 }

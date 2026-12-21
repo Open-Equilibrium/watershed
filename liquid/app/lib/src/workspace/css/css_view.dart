@@ -7,6 +7,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
 import '../../theme/theme.dart';
+import '../app_address.dart';
 import '../app_view.dart';
 import 'css_asks.dart';
 import 'css_assets.dart';
@@ -53,6 +54,10 @@ class CssViewState extends State<CssView> with SingleTickerProviderStateMixin {
     events: _events,
     scrolls: _scrolls,
     restyle: _restyle,
+    visit: (href) {
+      if (!mounted) return;
+      unawaited(AppLinks.visit(context, href, refused: widget.app.refused));
+    },
   );
   late final _asks = CssAsks(
     app: widget.app,

@@ -289,22 +289,34 @@ fn the_check_names_the_line_of_a_font_it_refuses_and_of_a_feature_it_drops() {
 }
 
 #[test]
-fn the_check_says_that_a_web_address_opens_nothing() {
+fn the_check_names_links_that_open_nothing() {
     let mut s = Session::new();
     let links = |rest: &str| {
-        format!("export default () => <main><a href=\"#end\">down</a>{rest}<p id=\"end\">x</p></main>;")
+        format!(
+            "export default () => <main><a href=\"#end\">down</a>{rest}<p id=\"end\">x</p></main>;"
+        )
     };
     s.write("ui.tsx", &links("")).unwrap();
     let near = s.run("app check", json!({})).unwrap();
     assert_eq!((&near["errors"], &near["notes"]), (&json!([]), &json!([])));
-    s.write("ui.tsx", &links("<a href=\"https://example.com/a\">web</a>"))
-        .unwrap();
+    s.write(
+        "ui.tsx",
+        &links("<a href=\"https://example.com/a\">web</a>"),
+    )
+    .unwrap();
     let far = s.run("app check", json!({})).unwrap();
     assert_eq!(far["errors"], json!([]), "{far}");
-    let note = far["notes"][0].as_str().unwrap();
-    assert!(note.contains("https://example.com/a") && note.contains("opens no address"));
+    assert_eq!(far["notes"], json!([]));
     let shown = far["ui"].as_str().unwrap();
     assert!(shown.contains("a -> https://example.com/a"), "{shown}");
+    let long = format!("https://a.com/{}", "x".repeat(2048));
+    for dead in ["mailto:a@b.c", "/a", "file:///a", &long] {
+        s.write("ui.tsx", &links(&format!("<a href=\"{dead}\">x</a>")))
+            .unwrap();
+        let check = s.run("app check", json!({})).unwrap();
+        let note = check["notes"][0].as_str().unwrap();
+        assert!(note.contains(&dead[..dead.len().min(80)]) && note.contains("open nothing"));
+    }
 }
 
 #[test]
