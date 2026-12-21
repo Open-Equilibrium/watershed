@@ -4,8 +4,9 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
 
 use crate::config::json as text_of;
+use crate::config::tools::skill_names;
 use crate::store::failed;
-use crate::{CapabilitySet, SetChoice, Sets, ThreadSet, ThreadTools, ToolChanges};
+use crate::{CapabilitySet, Current, SetChoice, Sets, ThreadSet, ThreadTools, ToolChanges};
 
 pub(crate) const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS thread_set (
@@ -50,80 +51,99 @@ pub(crate) fn from_t3(overrides: &Value) -> ToolChanges {
     }
 }
 
-pub(crate) fn chosen(sets: Option<&Sets>, choice: &SetChoice) -> Option<String> {
-    match choice {
-        SetChoice::Default => sets.and_then(|sets| sets.default.clone()),
-        SetChoice::None => None,
-        SetChoice::Id(id) => Some(id.clone()),
+#[derive(Debug, Default)]
+pub(crate) struct Offered {
+    pub sets: Option<Sets>,
+    named: BTreeMap<String, String>,
+}
+
+impl From<Current> for Offered {
+    fn from(current: Current) -> Self {
+        let mut named = BTreeMap::new();
+        for (folder, files) in &current.blocks.skills {
+            let name = skill_names(folder, files).find(|name| name != folder);
+            named.extend(name.map(|name| (folder.clone(), name.to_owned())));
+        }
+        Self {
+            sets: current.sets,
+            named,
+        }
     }
 }
 
-impl Binding {
-    pub(crate) fn chosen(
-        sets: Option<&Sets>,
-        choice: &SetChoice,
-        changes: ToolChanges,
-    ) -> Option<Self> {
-        if sets.is_none() && *choice == SetChoice::Default && changes.is_empty() {
+impl Offered {
+    pub(crate) fn chosen(&self, choice: &SetChoice, changes: ToolChanges) -> Option<Binding> {
+        if self.sets.is_none() && *choice == SetChoice::Default && changes.is_empty() {
             return None;
         }
-        Some(Self {
-            set: chosen(sets, choice),
-            changes,
-        })
+        let set = match choice {
+            SetChoice::Default => self.sets.as_ref().and_then(|sets| sets.default.clone()),
+            SetChoice::None => None,
+            SetChoice::Id(id) => Some(id.clone()),
+        };
+        Some(Binding { set, changes })
     }
 
-    pub(crate) fn known<'a>(&self, sets: Option<&'a Sets>) -> Option<&'a CapabilitySet> {
-        let id = self.set.as_ref()?;
-        sets?.sets.iter().find(|set| set.id == *id)
+    pub(crate) fn set(&self, bound: &Binding) -> Option<&CapabilitySet> {
+        let id = bound.set.as_ref()?;
+        self.sets.as_ref()?.sets.iter().find(|set| set.id == *id)
     }
 
-    pub(crate) fn tools(&self, sets: Option<&Sets>) -> ToolChanges {
-        let set = self.known(sets);
+    pub(crate) fn tools(&self, bound: &Binding) -> ToolChanges {
+        let set = self.set(bound);
         let on = |named: Option<&BTreeSet<String>>, changes: &BTreeMap<String, bool>| {
-            let mut on: BTreeMap<String, bool> = named
-                .into_iter()
-                .flatten()
-                .map(|name| (name.clone(), true))
-                .collect();
+            let named = named.into_iter().flatten();
+            let mut on: BTreeMap<_, _> = named.map(|name| (name.clone(), true)).collect();
             on.extend(changes.clone());
             on.retain(|_, on| *on);
             on
         };
+        let mut skills = on(set.map(|set| &set.skills), &bound.changes.skills);
+        let named = self.named.iter();
+        let named = named.filter(|(folder, _)| skills.contains_key(*folder));
+        let named: Vec<_> = named.map(|(_, name)| (name.clone(), true)).collect();
+        skills.extend(named);
         ToolChanges {
-            skills: on(set.map(|set| &set.skills), &self.changes.skills),
-            servers: on(set.map(|set| &set.servers), &self.changes.servers),
+            skills,
+            servers: on(set.map(|set| &set.servers), &bound.changes.servers),
         }
     }
 
-    pub(crate) fn shown(&self, sets: &Sets, actual: &ToolChanges) -> ThreadTools {
-        let set = self.known(Some(sets));
+    pub(crate) fn shown(
+        &self,
+        bound: Option<&Binding>,
+        actual: &ToolChanges,
+    ) -> Option<ThreadTools> {
+        self.sets.as_ref()?;
+        if bound.is_none() && !actual.is_empty() {
+            let mut changes = actual.clone();
+            for (folder, name) in &self.named {
+                if changes.skills.contains_key(folder) {
+                    changes.skills.remove(name);
+                }
+            }
+            return Some(ThreadTools {
+                set: ThreadSet::Custom,
+                changes,
+                pending: false,
+            });
+        }
+        let nothing = Binding::default();
+        let bound = bound.unwrap_or(&nothing);
+        let set = self.set(bound);
         let deviating = |named: Option<&BTreeSet<String>>, changes: &BTreeMap<String, bool>| {
-            let differs =
-                |name: &String, on: &bool| named.is_some_and(|named| named.contains(name)) != *on;
-            let changes = changes.iter().filter(|(name, on)| differs(name, on));
+            let has = |name: &String| named.is_some_and(|named| named.contains(name));
+            let changes = changes.iter().filter(|(name, on)| has(name) != **on);
             changes.map(|(name, on)| (name.clone(), *on)).collect()
         };
-        ThreadTools {
+        Some(ThreadTools {
             set: set.map_or(ThreadSet::None, |set| ThreadSet::Id(set.id.clone())),
             changes: ToolChanges {
-                skills: deviating(set.map(|set| &set.skills), &self.changes.skills),
-                servers: deviating(set.map(|set| &set.servers), &self.changes.servers),
+                skills: deviating(set.map(|set| &set.skills), &bound.changes.skills),
+                servers: deviating(set.map(|set| &set.servers), &bound.changes.servers),
             },
-            pending: self.tools(Some(sets)) != *actual,
-        }
-    }
-}
-
-pub(crate) fn shown(sets: &Sets, bound: Option<&Binding>, actual: &ToolChanges) -> ThreadTools {
-    match bound {
-        Some(bound) => bound.shown(sets, actual),
-        None if actual.is_empty() => Binding::default().shown(sets, actual),
-        None => ThreadTools {
-            set: ThreadSet::Custom,
-            changes: actual.clone(),
-            pending: false,
-        },
+            pending: self.tools(bound) != *actual,
+        })
     }
 }
 

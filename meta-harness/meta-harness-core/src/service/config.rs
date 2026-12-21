@@ -127,9 +127,12 @@ impl Outcome {
 
 impl Shared {
     async fn push_tools(&self) -> Outcome {
-        self.tools
+        let outcome = self
+            .tools
             .push(&self.store, &self.homes, &self.host.client)
-            .await
+            .await;
+        self.thread_sets.wake();
+        outcome
     }
 
     pub(super) async fn retry_tools(&self) {

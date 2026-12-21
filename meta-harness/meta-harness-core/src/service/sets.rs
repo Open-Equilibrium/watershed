@@ -8,8 +8,8 @@ use super::{Shared, agents, to};
 use crate::api::ThreadCall;
 use crate::store::Store;
 use crate::t3::Client;
-use crate::thread_sets::{self, Binding};
-use crate::{Project, Sets, Snapshot, StartThread, Thread, ToolChanges};
+use crate::thread_sets::{self, Binding, Offered};
+use crate::{Project, Snapshot, StartThread, Thread, ToolChanges};
 
 #[derive(Default)]
 pub(crate) struct ThreadSets {
@@ -26,12 +26,14 @@ impl ThreadSets {
         &self,
         client: &Client,
         store: &Store,
-        sets: Option<&Sets>,
+        offered: &Offered,
         thread: &str,
         binding: Option<&Binding>,
     ) -> Result<(), String> {
         let _serial = self.serial.lock().await;
-        let tools = binding.map(|bound| bound.tools(sets)).unwrap_or_default();
+        let tools = binding
+            .map(|bound| offered.tools(bound))
+            .unwrap_or_default();
         thread_sets::push(client, thread, &tools).await?;
         let db = store.db();
         match binding {
@@ -46,14 +48,13 @@ impl ThreadSets {
         &self,
         client: &Client,
         store: &Store,
-        sets: impl Fn() -> Result<Option<Sets>, String>,
         changed: impl Fn(),
     ) -> Result<(), String> {
         let mut shell = client
             .stream("orchestration.subscribeShell", json!({}))
             .await?;
         let mut rows = None;
-        let mut known = Known::default();
+        let (mut offered, mut bound) = (Offered::default(), BTreeMap::new());
         let (mut stale, mut waiting) = (true, false);
         loop {
             tokio::select! {
@@ -65,13 +66,15 @@ impl ThreadSets {
             }
             let Some(rows) = &mut rows else { continue };
             if stale {
-                known.sets = sets()?;
-                if let Some(sets) = &known.sets {
+                offered = store.current()?.into();
+                if let Some(sets) = &offered.sets {
                     thread_sets::bind_existing(&mut store.db(), sets, plain(rows))?;
                 }
-                known.bound = thread_sets::all(&store.db())?;
+                bound = thread_sets::all(&store.db())?;
             }
-            waiting = self.reconcile(client, store, &known, rows).await?;
+            waiting = self
+                .reconcile(client, store, &offered, &bound, rows)
+                .await?;
             if std::mem::take(&mut stale) {
                 changed();
             }
@@ -82,21 +85,21 @@ impl ThreadSets {
         &self,
         client: &Client,
         store: &Store,
-        known: &Known,
+        offered: &Offered,
+        bound: &BTreeMap<String, Binding>,
         rows: &mut BTreeMap<String, Row>,
     ) -> Result<bool, String> {
-        let sets = known.sets.as_ref();
         let mut waiting = false;
         for (thread, row) in rows.iter_mut().filter(|(_, row)| row.idle) {
-            let differs = |bound: &Binding| bound.tools(sets) != row.tools;
-            if !known.bound.get(thread).is_some_and(differs) {
+            let differs = |bound: &Binding| offered.tools(bound) != row.tools;
+            if !bound.get(thread).is_some_and(differs) {
                 continue;
             }
             let _serial = self.serial.lock().await;
             let Some(bound) = thread_sets::bound(&store.db(), thread)? else {
                 continue;
             };
-            let wanted = bound.tools(sets);
+            let wanted = offered.tools(&bound);
             match thread_sets::push(client, thread, &wanted).await {
                 Ok(()) => row.tools = wanted,
                 Err(_) => waiting = true,
@@ -104,12 +107,6 @@ impl ThreadSets {
         }
         Ok(waiting)
     }
-}
-
-#[derive(Default)]
-struct Known {
-    sets: Option<Sets>,
-    bound: BTreeMap<String, Binding>,
 }
 
 struct Row {
@@ -153,19 +150,18 @@ fn plain(rows: &BTreeMap<String, Row>) -> impl Iterator<Item = &str> {
     plain.map(|(thread, _)| thread.as_str())
 }
 
-pub(super) fn sets(shared: &Shared) -> Result<Option<Sets>, String> {
-    Ok(shared.store.current()?.sets)
+pub(super) fn offered(shared: &Shared) -> Result<Offered, String> {
+    Ok(shared.store.current()?.into())
 }
 
 pub(super) async fn keep(shared: Arc<Shared>) {
     let mut stopping = shared.stopping.clone();
     loop {
-        let following = shared.thread_sets.follow(
-            &shared.host.client,
-            &shared.store,
-            || sets(&shared),
-            || agents::announce(&shared),
-        );
+        let following = shared
+            .thread_sets
+            .follow(&shared.host.client, &shared.store, || {
+                agents::announce(&shared)
+            });
         tokio::select! {
             Err(error) = following => {
                 eprintln!("meta: the threads' capability sets wait: {error}");
@@ -187,9 +183,9 @@ pub(super) async fn call(
     match call {
         ThreadCall::Snapshot => described(shared, thread, thread.snapshot()),
         ThreadCall::SetTools { set, changes } => {
-            let sets = sets(shared)?;
-            let binding = Binding::chosen(sets.as_ref(), &set, changes);
-            to(switch(shared, thread, sets.as_ref(), binding.as_ref()).await?)
+            let offered = offered(shared)?;
+            let binding = offered.chosen(&set, changes);
+            to(switch(shared, thread, &offered, binding.as_ref()).await?)
         }
         ThreadCall::Fork { turn, thread: id } => {
             let id = thread.fork(turn, id).await?;
@@ -207,13 +203,13 @@ pub(super) async fn call(
 pub(super) async fn switch(
     shared: &Shared,
     thread: &Thread,
-    sets: Option<&Sets>,
+    offered: &Offered,
     binding: Option<&Binding>,
 ) -> Result<(), String> {
     let (client, store) = (&shared.host.client, &shared.store);
     let tools = &shared.thread_sets;
     tools
-        .switch(client, store, sets, thread.id(), binding)
+        .switch(client, store, offered, thread.id(), binding)
         .await
 }
 
@@ -223,16 +219,16 @@ pub(super) async fn start(
     mut start: StartThread,
 ) -> Result<Thread, String> {
     let (id, left) = project.place(start.thread.as_deref()).await?;
-    let sets = sets(shared)?;
+    let offered = offered(shared)?;
     let changes = std::mem::take(&mut start.changes);
-    let binding = Binding::chosen(sets.as_ref(), &start.set, changes);
-    let tools = bind(shared, sets.as_ref(), &id, binding)?;
+    let binding = offered.chosen(&start.set, changes);
+    let tools = bind(shared, &offered, &id, binding)?;
     project.launch_as(id, left, start, &tools).await
 }
 
 pub(super) fn bind(
     shared: &Shared,
-    sets: Option<&Sets>,
+    offered: &Offered,
     thread: &str,
     binding: Option<Binding>,
 ) -> Result<ToolChanges, String> {
@@ -241,7 +237,7 @@ pub(super) fn bind(
     };
     thread_sets::bind(&shared.store.db(), thread, &binding)?;
     shared.thread_sets.wake();
-    Ok(binding.tools(sets))
+    Ok(offered.tools(&binding))
 }
 
 pub(super) fn described(
@@ -250,7 +246,6 @@ pub(super) fn described(
     mut snapshot: Snapshot,
 ) -> Result<Value, String> {
     let bound = thread_sets::bound(&shared.store.db(), thread.id())?;
-    snapshot.tools =
-        sets(shared)?.map(|sets| thread_sets::shown(&sets, bound.as_ref(), &thread.tools()));
+    snapshot.tools = offered(shared)?.shown(bound.as_ref(), &thread.tools());
     to(snapshot)
 }

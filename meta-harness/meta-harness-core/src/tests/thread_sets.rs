@@ -1,4 +1,4 @@
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use serde_json::{Value, json};
 use tokio_tungstenite::tungstenite::Message;
@@ -7,8 +7,10 @@ use super::fake_t3::{Fake, chunk, fail, ok};
 use super::{Dir, until};
 use crate::service::sets::ThreadSets;
 use crate::store::Store;
-use crate::thread_sets::{self, Binding};
-use crate::{CapabilitySet, SetChoice, Sets, ThreadSet, ThreadTools, ToolChanges};
+use crate::thread_sets::{self, Binding, Offered};
+use crate::{
+    Blocks, CapabilitySet, Current, Follows, SetChoice, Sets, ThreadSet, ThreadTools, ToolChanges,
+};
 
 const SHELL: &str = "orchestration.subscribeShell";
 const COMMAND: &str = "orchestration.dispatchCommand";
@@ -61,59 +63,80 @@ fn updated(thread: Value) -> Value {
     json!({"kind": "thread.updated", "location": "active", "thread": thread})
 }
 
+fn offered(sets: Option<Sets>) -> Offered {
+    let named = [("SKILL.md".to_owned(), "---\nname: Sketch\n---\n".to_owned())];
+    Offered::from(Current {
+        revision: 1,
+        blocks: Blocks {
+            skills: [("draw".to_owned(), named.into())].into(),
+            ..Default::default()
+        },
+        values: Default::default(),
+        sets,
+        versions: Default::default(),
+    })
+}
+
 #[test]
 fn a_thread_gets_its_set_with_its_own_changes_and_an_unknown_set_gives_nothing() {
-    let sets = sets(
+    let everyday = sets(
         Some("everyday"),
         &[("everyday", &["notes"], &["mail", "wiki"])],
     );
+    let offers = offered(Some(everyday));
     let bound = Binding {
         set: Some("everyday".to_owned()),
         changes: changes(&[("draw", true)], &[("mail", false), ("wiki", true)]),
     };
-    let tools = bound.tools(Some(&sets));
-    assert_eq!(
-        tools,
-        changes(&[("draw", true), ("notes", true)], &[("wiki", true)])
-    );
-    let shown =
-        |bound: Option<&Binding>, actual: &ToolChanges| thread_sets::shown(&sets, bound, actual);
-    assert_eq!(
-        shown(Some(&bound), &tools),
-        ThreadTools {
-            set: ThreadSet::Id("everyday".to_owned()),
-            changes: changes(&[("draw", true)], &[("mail", false)]),
-            pending: false,
-        }
-    );
-    assert!(shown(Some(&bound), &ToolChanges::default()).pending);
+    let tools = offers.tools(&bound);
+    let on = [("Sketch", true), ("draw", true), ("notes", true)];
+    assert_eq!(tools, changes(&on, &[("wiki", true)]));
+    let shown = |bound: Option<&Binding>, actual: &ToolChanges| offers.shown(bound, actual);
+    let own = ThreadTools {
+        set: ThreadSet::Id("everyday".to_owned()),
+        changes: changes(&[("draw", true)], &[("mail", false)]),
+        pending: false,
+    };
+    assert_eq!(shown(Some(&bound), &tools), Some(own.clone()));
+    let pending = ThreadTools {
+        pending: true,
+        ..own
+    };
+    assert_eq!(shown(Some(&bound), &ToolChanges::default()), Some(pending));
 
     let nothing = ToolChanges::default();
     let gone = to("deleted");
-    assert_eq!(gone.tools(Some(&sets)), nothing);
+    assert_eq!(offers.tools(&gone), nothing);
     for bound in [Some(&gone), None] {
-        assert_eq!(shown(bound, &nothing).set, ThreadSet::None);
+        assert_eq!(shown(bound, &nothing).unwrap().set, ThreadSet::None);
     }
-    let copied = shown(None, &tools);
-    assert_eq!((copied.set, copied.changes), (ThreadSet::Custom, tools));
+    let copied = shown(None, &tools).unwrap();
+    assert_eq!(copied.set, ThreadSet::Custom);
+    let seen = changes(&[("draw", true), ("notes", true)], &[("wiki", true)]);
+    assert_eq!(copied.changes, seen);
 
-    let chosen = |sets, choice| Binding::chosen(sets, &choice, ToolChanges::default());
-    assert_eq!(
-        chosen(Some(&sets), SetChoice::Default),
-        Some(to("everyday"))
-    );
-    assert_eq!(
-        chosen(Some(&sets), SetChoice::None),
-        Some(Binding::default())
-    );
-    assert_eq!(chosen(None, SetChoice::Default), None);
+    let chosen = |choice| offers.chosen(&choice, ToolChanges::default());
+    assert_eq!(chosen(SetChoice::Default), Some(to("everyday")));
+    assert_eq!(chosen(SetChoice::None), Some(Binding::default()));
+    let before = offered(None);
+    assert_eq!(before.chosen(&SetChoice::Default, nothing.clone()), None);
+    assert_eq!(before.shown(None, &tools), None);
+}
+
+fn apply(store: &Store, sets: &Sets) {
+    let follows = Follows {
+        workspace: "w1".to_owned(),
+        name: "North".to_owned(),
+    };
+    store
+        .apply(&follows, &Blocks::default(), Some(sets), &[], |_| Ok(()))
+        .unwrap();
 }
 
 struct Following {
     _dir: Dir,
     store: Arc<Store>,
     tools: Arc<ThreadSets>,
-    sets: Arc<Mutex<Option<Sets>>>,
     task: tokio::task::JoinHandle<Result<(), String>>,
 }
 
@@ -124,27 +147,25 @@ impl Following {
         for (thread, set) in bound {
             thread_sets::bind(&store.db(), thread, &to(set)).unwrap();
         }
+        if let Some(sets) = &first {
+            apply(&store, sets);
+        }
         let tools = Arc::new(ThreadSets::default());
-        let sets = Arc::new(Mutex::new(first));
         let task = tokio::spawn({
             let (client, store) = (fake.client().await, store.clone());
-            let (tools, sets) = (tools.clone(), sets.clone());
-            async move {
-                let read = || Ok(sets.lock().unwrap().clone());
-                tools.follow(&client, &store, read, || {}).await
-            }
+            let tools = tools.clone();
+            async move { tools.follow(&client, &store, || {}).await }
         });
         Self {
             _dir: dir,
             store,
             tools,
-            sets,
             task,
         }
     }
 
     fn apply(&self, sets: Sets) {
-        *self.sets.lock().unwrap() = Some(sets);
+        apply(&self.store, &sets);
         self.tools.wake();
     }
 }
@@ -224,7 +245,7 @@ async fn a_refused_switch_returns_t3_s_words_and_keeps_the_set() {
         .switch(
             &fake.client().await,
             &store,
-            Some(&sets),
+            &offered(Some(sets)),
             "thread-1",
             Some(&to("hiring")),
         )
