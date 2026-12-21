@@ -245,8 +245,14 @@ void main() {
       expectOne(find.textContaining('Fixed at 1.4.2.'));
     });
 
-    testWidgets('stays open while no host answers', (tester) async {
-      await start(tester, () => kit.links.fixes.clear());
+    testWidgets('is asked of one host only, and stays open when that fails', (
+      tester,
+    ) async {
+      await start(tester, () {
+        kit.links.fixes.clear();
+        kit.links.following[build] = mine;
+      });
+      expect(kit.connected.sync.followers, [null, build]);
       await type(tester, 'npx -y @acme/github');
       expect(kit.links.asked, [(null, typed)]);
       expect(saved(), typed);

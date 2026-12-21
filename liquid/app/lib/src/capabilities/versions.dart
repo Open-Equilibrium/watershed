@@ -96,7 +96,7 @@ class ServerVersions extends ChangeNotifier {
       try {
         return await sync.hosts.links.fixVersion(address, server);
       } on Object {
-        continue;
+        return null;
       }
     }
     return null;
