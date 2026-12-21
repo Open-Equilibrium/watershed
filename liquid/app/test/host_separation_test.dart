@@ -66,13 +66,21 @@ class _TwoHosts {
 typedef _Fill = void Function(FakeAgentHost host, String place);
 
 class _Action {
-  const _Action(this.name, this.fill, this.sent, this.button, {this.open});
+  const _Action(
+    this.name,
+    this.fill,
+    this.sent,
+    this.button, {
+    this.open,
+    this.inThread = true,
+  });
 
   final String name;
   final _Fill fill;
   final String sent;
   final Finder button;
   final Future<void> Function(ChatBench chat)? open;
+  final bool inThread;
 
   Future<void> show(ChatBench chat) async {
     await chat.tester.pumpAndSettle();
@@ -302,6 +310,7 @@ void main() {
         await tap(chat.tester, find.text('Delete…'));
         await tap(chat.tester, find.text('Also delete the worktree'));
       },
+      inThread: false,
     ),
     _Action(
       'the agent’s Permissions',
@@ -522,6 +531,7 @@ void main() {
           repainted: repainted,
         );
         expect(action.reached(chat.host), 0, reason: 'switched before');
+        if (action.inThread) expectNone(find.byType(Dialog));
       }
 
       final (switched, there) = await show();
