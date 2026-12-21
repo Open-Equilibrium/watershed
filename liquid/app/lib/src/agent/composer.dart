@@ -168,7 +168,6 @@ class _ComposerState extends State<Composer> with Listening {
     _draftKey = key;
     _mentions.reset();
     _stash.close();
-    _history.reset();
     _rebuild();
   }
 

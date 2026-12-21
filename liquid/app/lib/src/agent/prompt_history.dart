@@ -7,8 +7,6 @@ import 'composer_attachments.dart';
 class PromptHistory {
   ({int item, String prompt})? _at;
 
-  void reset() => _at = null;
-
   String? step(
     List<ItemView> items, {
     required bool back,
