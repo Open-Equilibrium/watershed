@@ -49,42 +49,49 @@ impl ThreadSets {
         let mut shell = client
             .stream("orchestration.subscribeShell", json!({}))
             .await?;
-        let mut rows = None;
-        let (mut offered, mut bound) = (Offered::default(), BTreeMap::new());
+        let mut threads = Threads::default();
         let (mut stale, mut waiting) = (true, false);
         loop {
             tokio::select! {
                 item = shell.recv() => {
-                    merge(&mut rows, &item.ok_or("T3 ended the list of threads")?);
+                    threads.merge(&item.ok_or("T3 ended the list of threads")?);
                 }
                 () = self.wake.notified() => stale = true,
                 () = tokio::time::sleep(agents::RETRY), if waiting => {}
             }
-            let Some(rows) = &mut rows else { continue };
-            if stale {
-                offered = store.current()?.into();
-                if let Some(sets) = &offered.sets {
-                    thread_sets::bind_existing(&mut store.db(), sets, plain(rows))?;
-                }
-                bound = thread_sets::all(&store.db())?;
+            if !threads.listed {
+                continue;
             }
-            waiting = self
-                .reconcile(client, store, &offered, &bound, rows)
-                .await?;
+            if stale {
+                threads.renew(store)?;
+            }
+            waiting = self.reconcile(client, store, &mut threads).await?;
             if std::mem::take(&mut stale) {
                 changed();
             }
         }
     }
 
+    pub(crate) async fn settle(&self, client: &Client, store: &Store) -> Result<(), String> {
+        let mut threads = Threads::default();
+        threads.merge(&crate::host::shell_snapshot(client).await?);
+        threads.renew(store)?;
+        self.reconcile(client, store, &mut threads).await?;
+        Ok(())
+    }
+
     async fn reconcile(
         &self,
         client: &Client,
         store: &Store,
-        offered: &Offered,
-        bound: &BTreeMap<String, Binding>,
-        rows: &mut BTreeMap<String, Row>,
+        threads: &mut Threads,
     ) -> Result<bool, String> {
+        let Threads {
+            rows,
+            offered,
+            bound,
+            ..
+        } = threads;
         let mut waiting = false;
         for (thread, row) in rows.iter_mut().filter(|(_, row)| row.idle) {
             let differs = |bound: &Binding| offered.tools(bound) != row.tools;
@@ -102,6 +109,43 @@ impl ThreadSets {
             }
         }
         Ok(waiting)
+    }
+}
+
+#[derive(Default)]
+struct Threads {
+    listed: bool,
+    rows: BTreeMap<String, Row>,
+    offered: Offered,
+    bound: BTreeMap<String, Binding>,
+}
+
+impl Threads {
+    fn renew(&mut self, store: &Store) -> Result<(), String> {
+        self.offered = store.current()?.into();
+        if let Some(sets) = &self.offered.sets {
+            let plain = self.rows.iter().filter(|(_, row)| row.tools.is_empty());
+            let plain = plain.map(|(thread, _)| thread.as_str());
+            thread_sets::bind_existing(&mut store.db(), sets, plain)?;
+        }
+        self.bound = thread_sets::all(&store.db())?;
+        Ok(())
+    }
+
+    fn merge(&mut self, item: &Value) {
+        let id = |thread: &Value| thread["id"].as_str().unwrap_or_default().to_owned();
+        let (thread, active) = (&item["thread"], item["location"] != "archive");
+        if item["snapshot"].is_object() {
+            let threads = crate::host::each(&item["snapshot"]["threads"]);
+            self.rows = threads.map(|thread| (id(thread), row(thread))).collect();
+            self.listed = true;
+        } else if thread.is_object() && active {
+            self.rows.insert(id(thread), row(thread));
+        } else if thread.is_object() {
+            self.rows.remove(&id(thread));
+        } else if active && let Some(removed) = item["threadId"].as_str() {
+            self.rows.remove(removed);
+        }
     }
 }
 
@@ -123,27 +167,6 @@ fn row(thread: &Value) -> Row {
         .into_iter()
         .all(free),
     }
-}
-
-fn merge(rows: &mut Option<BTreeMap<String, Row>>, item: &Value) {
-    let id = |thread: &Value| thread["id"].as_str().unwrap_or_default().to_owned();
-    if item["snapshot"].is_object() {
-        let threads = crate::host::each(&item["snapshot"]["threads"]);
-        *rows = Some(threads.map(|thread| (id(thread), row(thread))).collect());
-    }
-    let Some(rows) = rows else { return };
-    if item["thread"].is_object() && item["location"] == "active" {
-        rows.insert(id(&item["thread"]), row(&item["thread"]));
-    } else if item["thread"].is_object() {
-        rows.remove(&id(&item["thread"]));
-    } else if item["location"] != "archive" {
-        rows.remove(item["threadId"].as_str().unwrap_or_default());
-    }
-}
-
-fn plain(rows: &BTreeMap<String, Row>) -> impl Iterator<Item = &str> {
-    let plain = rows.iter().filter(|(_, row)| row.tools.is_empty());
-    plain.map(|(thread, _)| thread.as_str())
 }
 
 pub(super) fn offered(shared: &Shared) -> Result<Offered, String> {

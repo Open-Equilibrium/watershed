@@ -287,3 +287,16 @@ async fn the_first_sets_bind_existing_threads_and_agents_to_the_default_once() {
     until("the edited set".to_owned(), || pushed(&fake).len() == 2).await;
     assert_eq!(bound("later"), None, "T3's own new threads get no set");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_apply_switches_idle_threads_on_before_it_returns() {
+    let idle = row("idle", json!({}), Value::Null);
+    let fake = Fake::start(answering(vec![idle])).await;
+    let dir = Dir::new();
+    let store = Store::open(&dir.join("meta-harness.sqlite")).unwrap();
+    let everyday: &[(&str, &[&str], &[&str])] = &[("everyday", &[], &["mail"])];
+    apply(&store, &sets(Some("everyday"), everyday));
+    let (threads, client) = (ThreadSets::default(), fake.client().await);
+    threads.settle(&client, &store).await.unwrap();
+    assert_eq!(pushed(&fake), [("idle".to_owned(), json!({"mail": true}))]);
+}

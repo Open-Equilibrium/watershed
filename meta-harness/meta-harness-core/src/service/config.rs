@@ -190,6 +190,11 @@ pub(super) async fn call(shared: &Shared, client: &str, call: ConfigCall) -> Res
             overwrite,
         } => {
             let report = store.apply(&workspace, &blocks, sets.as_ref(), &overwrite, write)?;
+            if sets.is_some()
+                && let Err(error) = shared.thread_sets.settle(&shared.host.client, store).await
+            {
+                eprintln!("meta: the threads' capability sets wait: {error}");
+            }
             let outcome = shared.push_tools().await;
             to(outcome.mark(report, store.takes_sets()?))
         }
