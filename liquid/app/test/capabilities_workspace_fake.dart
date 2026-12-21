@@ -187,7 +187,7 @@ class FakeCapabilities implements LiquidWorkspace {
       edited: edited[id],
       folder: placed[id],
       fixedVersion: mcp.containsKey(id)
-          ? _pinned.firstMatch(code[id]!)?.group(1)
+          ? _pinned.firstMatch(code[id] ?? '')?.group(1)
           : null,
       skippedVersion: skipped[id],
     );
