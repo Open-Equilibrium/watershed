@@ -19,58 +19,27 @@ class WorktreesPane extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SettingsSectionTitle('Creation'),
-        SettingRow.text(
+        textSetting(
           worktreeLocationText,
-          control: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SizedBox(
-                width: 240,
-                child: CommitTextField(
-                  key: const Key('worktree-location'),
-                  value: settings.worktreesDirectory,
-                  hint: 'Default',
-                  onCommit: (directory) => save(
-                    BridgeHostSettingsPatch(
-                      worktreesDirectory: directory,
-                      settleAfterOff: false,
-                    ),
-                  ),
-                ),
-              ),
-              if (settings.worktreesDirectory.isNotEmpty)
-                SettingResetIcon(
-                  label: 'Reset worktree location to default',
-                  onPressed: () => save(
-                    const BridgeHostSettingsPatch(
-                      worktreesDirectory: '',
-                      settleAfterOff: false,
-                    ),
-                  ),
-                ),
-            ],
+          fieldKey: const Key('worktree-location'),
+          value: settings.worktreesDirectory,
+          hint: 'Default',
+          resetLabel: 'Reset worktree location to default',
+          onCommit: (value) => save(
+            BridgeHostSettingsPatch(
+              settleAfterOff: false,
+              worktreesDirectory: value,
+            ),
           ),
         ),
-        SettingRow.text(
+        switchSetting(
           startFromRemoteText,
-          control: SettingSwitch(
-            key: const Key('start-from-remote'),
-            resetLabel: 'Reset new worktrees start from remote to default',
-            onReset: settings.startFromRemote
-                ? null
-                : () => save(
-                    const BridgeHostSettingsPatch(
-                      startFromRemote: true,
-                      settleAfterOff: false,
-                    ),
-                  ),
-            value: settings.startFromRemote,
-            onChanged: (on) => save(
-              BridgeHostSettingsPatch(
-                startFromRemote: on,
-                settleAfterOff: false,
-              ),
-            ),
+          key: const Key('start-from-remote'),
+          resetLabel: 'Reset new worktrees start from remote to default',
+          defaultValue: true,
+          value: settings.startFromRemote,
+          onChanged: (on) => save(
+            BridgeHostSettingsPatch(startFromRemote: on, settleAfterOff: false),
           ),
         ),
         AdvancedFold(
@@ -155,199 +124,167 @@ class WorktreesPane extends StatelessWidget {
           ),
         ),
         if (settings.branchNamingMode == BridgeBranchNamingMode.static_)
-          SettingRow.text(
+          textSetting(
             branchPrefixText,
-            control: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                SizedBox(
-                  width: 240,
-                  child: CommitTextField(
-                    key: const Key('branch-prefix'),
-                    value: settings.branchNamePrefix,
-                    hint: 'No prefix',
-                    onCommit: (prefix) => save(
-                      BridgeHostSettingsPatch(
-                        branchNamePrefix: prefix,
-                        settleAfterOff: false,
-                      ),
-                    ),
-                  ),
-                ),
-                if (settings.branchNamePrefix != 't3')
-                  SettingResetIcon(
-                    label: 'Reset branch prefix to default',
-                    onPressed: () => save(
-                      const BridgeHostSettingsPatch(
-                        branchNamePrefix: 't3',
-                        settleAfterOff: false,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        if (settings.branchNamingMode == BridgeBranchNamingMode.custom)
-          SettingRow.text(
-            branchNamingInstructionsText,
-            control: settings.branchNameInstructions.isEmpty
-                ? null
-                : SettingResetIcon(
-                    label: 'Reset branch naming instructions to default',
-                    onPressed: () => save(
-                      const BridgeHostSettingsPatch(
-                        branchNameInstructions: '',
-                        settleAfterOff: false,
-                      ),
-                    ),
-                  ),
-            below: CommitTextField(
-              key: const Key('branch-naming-instructions'),
-              value: settings.branchNameInstructions,
-              hint: 'Use julius/ followed by the issue ID and a short description.',
-              minLines: 4,
-              maxLines: 4,
-              onCommit: (instructions) => save(
-                BridgeHostSettingsPatch(
-                  branchNameInstructions: instructions,
-                  settleAfterOff: false,
-                ),
+            fieldKey: const Key('branch-prefix'),
+            value: settings.branchNamePrefix,
+            hint: 'No prefix',
+            resetLabel: 'Reset branch prefix to default',
+            defaultValue: 't3',
+            onCommit: (value) => save(
+              BridgeHostSettingsPatch(
+                settleAfterOff: false,
+                branchNamePrefix: value,
               ),
             ),
           ),
-        const SettingsSectionTitle('Cleanup'),
-        if (settings.worktreePolicyOverrides)
-          const WarningNotice(worktreeCleanupPolicyText),
-        SettingRow.text(
-          deleteWorktreesWithDeletedThreadsText,
-          control: settings.worktreePolicyOverrides
-              ? _ReadOnlyValue(
-                  onOff(settings.worktreeOnDelete),
-                  key: const Key('delete-deleted-worktrees'),
-                )
-              : SettingSwitch(
-                  key: const Key('delete-deleted-worktrees'),
-                  value: settings.worktreeOnDelete,
-                  onChanged: (on) => save(
-                    BridgeHostSettingsPatch(
-                      worktreeOnDelete: on,
-                      settleAfterOff: false,
-                    ),
-                  ),
-                ),
-        ),
-        SettingRow.text(
-          deleteMergedWorktreesText,
-          control: settings.worktreePolicyOverrides
-              ? _ReadOnlyValue(
-                  onOff(settings.worktreeOnMerge),
-                  key: const Key('delete-merged-worktrees'),
-                )
-              : SettingSwitch(
-                  key: const Key('delete-merged-worktrees'),
-                  value: settings.worktreeOnMerge,
-                  onChanged: (on) => save(
-                    BridgeHostSettingsPatch(
-                      worktreeOnMerge: on,
-                      settleAfterOff: false,
-                    ),
-                  ),
-                ),
-        ),
-        SettingRow.text(
-          deleteInactiveWorktreesText,
-          control: settings.worktreePolicyOverrides
-              ? _ReadOnlyValue(
-                  retentionText(settings.worktreeAfter),
-                  key: const Key('delete-inactive-worktrees'),
-                )
-              : RetentionField(
-                  switchKey: const Key('delete-inactive-worktrees'),
-                  fieldKey: const Key('inactive-worktree-days'),
-                  retention: settings.worktreeAfter,
-                  minimum: 1,
-                  onChanged: (retention) => save(
-                    BridgeHostSettingsPatch(
-                      worktreeAfter: retention,
-                      settleAfterOff: false,
-                    ),
-                  ),
-                ),
-        ),
-        AdvancedFold(
-          children: [
-            SettingRow.text(
-              deleteSettledWorktreesText,
-              control: settings.worktreePolicyOverrides
-                  ? _ReadOnlyValue(
-                      retentionText(settings.worktreeSettledAfter),
-                      key: const Key('delete-settled-worktrees'),
-                    )
-                  : RetentionField(
-                      switchKey: const Key('delete-settled-worktrees'),
-                      fieldKey: const Key('settled-worktree-days'),
-                      retention: settings.worktreeSettledAfter,
-                      minimum: 0,
-                      onChanged: (retention) => save(
-                        BridgeHostSettingsPatch(
-                          worktreeSettledAfter: retention,
-                          settleAfterOff: false,
-                        ),
-                      ),
-                    ),
+        if (settings.branchNamingMode == BridgeBranchNamingMode.custom)
+          textSetting(
+            branchNamingInstructionsText,
+            fieldKey: const Key('branch-naming-instructions'),
+            value: settings.branchNameInstructions,
+            hint:
+                'Use julius/ followed by the issue ID and a short description.',
+            resetLabel: 'Reset branch naming instructions to default',
+            multiline: true,
+            onCommit: (value) => save(
+              BridgeHostSettingsPatch(
+                settleAfterOff: false,
+                branchNameInstructions: value,
+              ),
             ),
-            SettingRow.text(
-              deleteUnchangedWorktreesText,
-              control: settings.worktreePolicyOverrides
-                  ? _ReadOnlyValue(
-                      onOff(settings.worktreeUnchanged),
-                      key: const Key('delete-unchanged-worktrees'),
-                    )
-                  : SettingSwitch(
-                      key: const Key('delete-unchanged-worktrees'),
-                      value: settings.worktreeUnchanged,
-                      onChanged: (on) => save(
-                        BridgeHostSettingsPatch(
-                          worktreeUnchanged: on,
-                          settleAfterOff: false,
-                        ),
-                      ),
-                    ),
-            ),
-            SettingRow(
-              title: 'Keep worktrees with local changes',
-              description: switch (settings.worktreeKeepWhen) {
-                BridgeKeepWhen.anyLocalFiles =>
-                  'Includes ignored files, except node_modules.',
-                BridgeKeepWhen.trackedChanges =>
-                  'Deletes untracked and ignored files, including .env.',
-                BridgeKeepWhen.uncommittedChanges => 'Keeps edits and untracked files. Deletes ignored files, including .env.',
-              },
-              below: settings.worktreePolicyOverrides
-                  ? _ReadOnlyValue(
-                      keepWhenOptions
-                          .firstWhere(
-                            (option) => option.$1 == settings.worktreeKeepWhen,
-                          )
-                          .$2,
-                    )
-                  : Segments<BridgeKeepWhen>(
-                      dense: true,
-                      options: keepWhenOptions,
-                      selected: settings.worktreeKeepWhen,
-                      onSelect: (keep) => save(
-                        BridgeHostSettingsPatch(
-                          worktreeKeepWhen: keep,
-                          settleAfterOff: false,
-                        ),
-                      ),
-                    ),
-            ),
-          ],
-        ),
+          ),
+        ..._cleanup(settings, save),
       ],
     ),
   );
+
+  List<Widget> _cleanup(
+    BridgeHostSettings settings,
+    ValueChanged<BridgeHostSettingsPatch> save,
+  ) {
+    Widget cleanupSwitch(
+      SettingText text,
+      Key key,
+      bool value,
+      BridgeHostSettingsPatch Function(bool) patch,
+    ) => SettingRow.text(
+      text,
+      control: settings.worktreePolicyOverrides
+          ? _ReadOnlyValue(onOff(value), key: key)
+          : SettingSwitch(
+              key: key,
+              value: value,
+              onChanged: (on) => save(patch(on)),
+            ),
+    );
+
+    Widget retentionRow(
+      SettingText text,
+      String state,
+      BridgeRetention value,
+      int minimum,
+      BridgeHostSettingsPatch Function(BridgeRetention) patch,
+    ) {
+      final key = Key('delete-$state-worktrees');
+      return SettingRow.text(
+        text,
+        control: settings.worktreePolicyOverrides
+            ? _ReadOnlyValue(retentionText(value), key: key)
+            : RetentionField(
+                switchKey: key,
+                fieldKey: Key('$state-worktree-days'),
+                retention: value,
+                minimum: minimum,
+                onChanged: (next) => save(patch(next)),
+              ),
+      );
+    }
+
+    return [
+      const SettingsSectionTitle('Cleanup'),
+      if (settings.worktreePolicyOverrides)
+        const WarningNotice(worktreeCleanupPolicyText),
+      cleanupSwitch(
+        deleteWorktreesWithDeletedThreadsText,
+        const Key('delete-deleted-worktrees'),
+        settings.worktreeOnDelete,
+        (on) => BridgeHostSettingsPatch(
+          worktreeOnDelete: on,
+          settleAfterOff: false,
+        ),
+      ),
+      cleanupSwitch(
+        deleteMergedWorktreesText,
+        const Key('delete-merged-worktrees'),
+        settings.worktreeOnMerge,
+        (on) =>
+            BridgeHostSettingsPatch(worktreeOnMerge: on, settleAfterOff: false),
+      ),
+      retentionRow(
+        deleteInactiveWorktreesText,
+        'inactive',
+        settings.worktreeAfter,
+        1,
+        (value) => BridgeHostSettingsPatch(
+          worktreeAfter: value,
+          settleAfterOff: false,
+        ),
+      ),
+      AdvancedFold(
+        children: [
+          retentionRow(
+            deleteSettledWorktreesText,
+            'settled',
+            settings.worktreeSettledAfter,
+            0,
+            (value) => BridgeHostSettingsPatch(
+              worktreeSettledAfter: value,
+              settleAfterOff: false,
+            ),
+          ),
+          cleanupSwitch(
+            deleteUnchangedWorktreesText,
+            const Key('delete-unchanged-worktrees'),
+            settings.worktreeUnchanged,
+            (on) => BridgeHostSettingsPatch(
+              worktreeUnchanged: on,
+              settleAfterOff: false,
+            ),
+          ),
+          SettingRow(
+            title: 'Keep worktrees with local changes',
+            description: switch (settings.worktreeKeepWhen) {
+              BridgeKeepWhen.anyLocalFiles =>
+                'Includes ignored files, except node_modules.',
+              BridgeKeepWhen.trackedChanges =>
+                'Deletes untracked and ignored files, including .env.',
+              BridgeKeepWhen.uncommittedChanges => 'Keeps edits and untracked files. Deletes ignored files, including .env.',
+            },
+            below: settings.worktreePolicyOverrides
+                ? _ReadOnlyValue(
+                    keepWhenOptions
+                        .firstWhere(
+                          (option) => option.$1 == settings.worktreeKeepWhen,
+                        )
+                        .$2,
+                  )
+                : Segments<BridgeKeepWhen>(
+                    dense: true,
+                    options: keepWhenOptions,
+                    selected: settings.worktreeKeepWhen,
+                    onSelect: (keep) => save(
+                      BridgeHostSettingsPatch(
+                        worktreeKeepWhen: keep,
+                        settleAfterOff: false,
+                      ),
+                    ),
+                  ),
+          ),
+        ],
+      ),
+    ];
+  }
 }
 
 class RetentionField extends StatelessWidget {

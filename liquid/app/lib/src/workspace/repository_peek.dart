@@ -142,7 +142,13 @@ class _RepositoryPeekState extends State<RepositoryPeek> {
                     PullRequestView(
                       state: widget.state,
                       git: opened.checkout.git,
-                      project: opened.checkout.root,
+                      environment: widget.state.environmentOf(
+                        opened.checkout.address,
+                      ),
+                      project: (
+                        address: opened.checkout.address,
+                        root: opened.checkout.root,
+                      ),
                       pr: BridgeBranchPullRequest(
                         number: summary.number,
                         title: summary.title,
@@ -157,6 +163,9 @@ class _RepositoryPeekState extends State<RepositoryPeek> {
                   (IssueRow(), BridgeIssueDetail detail) => IssueDetailView(
                     state: widget.state,
                     git: opened.checkout.git,
+                    environment: widget.state.environmentOf(
+                      opened.checkout.address,
+                    ),
                     detail: detail,
                     reads: _reads,
                     onChanged: () => unawaited(_refresh()),
@@ -191,13 +200,7 @@ class _RepositoryPeekState extends State<RepositoryPeek> {
         spacing: WsMetrics.space2,
         children: [
           Icon(icon, size: WsMetrics.iconSm, color: ws.textMuted),
-          Text(
-            label,
-            style: TextStyle(
-              color: ws.textMuted,
-              fontSize: WsMetrics.fsCompact,
-            ),
-          ),
+          Text(label, style: compactStyle(ws.textMuted)),
           _state(ws),
           const Spacer(),
           LiquidIconButton(
@@ -226,10 +229,7 @@ class _RepositoryPeekState extends State<RepositoryPeek> {
   Widget _state(WsPalette ws) {
     final row = widget.row;
     if (row case IssueRow(:final summary)) {
-      return Text(
-        summary.stateName,
-        style: TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsCompact),
-      );
+      return Text(summary.stateName, style: compactStyle(ws.textMuted));
     }
     if (row case PullRequestRow(:final summary)) {
       final presentation = pullRequestPresentation(
@@ -245,13 +245,7 @@ class _RepositoryPeekState extends State<RepositoryPeek> {
             size: WsMetrics.iconSm,
             color: presentation.tone,
           ),
-          Text(
-            presentation.label,
-            style: TextStyle(
-              color: presentation.tone,
-              fontSize: WsMetrics.fsCompact,
-            ),
-          ),
+          Text(presentation.label, style: compactStyle(presentation.tone)),
         ],
       );
     }

@@ -26,6 +26,10 @@ Follow ADR-0350 for Liquid's agent surface.
 - **Pairing (ADR-0325).** Make `meta host add ADDRESS` read the code at a prompt or from stdin and remove the code argument. See the [implementation gap](SECURITY.md#pairing-and-revocation).
 - **Meta-Harness.** Distinguish a failed follow from a failed launch.
 - **Liquid.** Report failed WAL truncation on purge. Preserve depth limits across charts over calculations, recover interrupted first opens between key and database creation, avoid overwriting unreadable `threads.json` and preserve linked rows on filter or Automation resave.
+- Agent grants and Proposals name the agent host of their thread, so a card shows only on the thread that asked; today only the thread ID is compared.
+- Read a Table cell again before a Link change writes it; today a Link added elsewhere in between is lost.
+- Capabilities find their agent host by address alone (`launch.dart`); pass its environment too, so a replaced host never gets a change meant for the old one.
+- Keep a prompt from a repository menu or an open pull request page, and the drafts of a repository peek, with the thread and host they were started on; today they can end up in the composer or draft open afterwards. Nothing is sent.
 
 ## Milestones
 

@@ -15,9 +15,11 @@ import '../theme/tokens.g.dart';
 import 'block_title_field.dart';
 import 'explorer.dart' show untitled;
 import 'follow.dart';
-import 'page_views.dart';
+import 'choice_anchor.dart';
+import 'lookup.dart';
+import 'page_block.dart';
+import 'pending_setup.dart';
 import 'source_kind.dart';
-import 'stored_name.dart';
 import '../rust/api/source.dart';
 import 'workspace_state.dart';
 
@@ -58,17 +60,16 @@ class ChartUser {
   final bool table;
 }
 
-class ChartBlock extends StatefulWidget {
-  const ChartBlock({super.key, required this.views, required this.view});
-
-  final PageViews views;
-  final BridgeView view;
+class ChartBlock extends PageBlock {
+  const ChartBlock({super.key, required super.views, required super.view});
 
   @override
   State<ChartBlock> createState() => _ChartBlockState();
 }
 
-class _ChartBlockState extends State<ChartBlock> {
+class _ChartBlockState extends NamedBlockState<ChartBlock> {
+  _ChartBlockState() : super('Chart title');
+
   BridgeChart? _chart;
   BridgeDatabase? _database;
   List<BridgeColumn> _columns = const [];
@@ -78,7 +79,7 @@ class _ChartBlockState extends State<ChartBlock> {
   List<ChartSourceChoice> _sources = const [];
   List<ChartUser> _users = const [];
   int _reads = 0;
-  StreamSubscription<BridgeChange>? _followed;
+  late final BlockWatch _changes;
   StreamSubscription<String>? _located;
   late final FollowedSources _sourcesFollowed = FollowedSources(
     _state.workspace,
@@ -86,46 +87,21 @@ class _ChartBlockState extends State<ChartBlock> {
     failed: _report,
   );
   final _panel = OverlayPortalController();
-  final _kinds = OverlayPortalController();
 
   WorkspaceState get _state => widget.views.state;
   String get _page => widget.views.page;
   String get _block => widget.view.block;
 
-  late final _name = StoredName(
-    widget.view.title,
-    rename: (title) => widget.views.write(
-      mutation(
-        BridgeMutationKind.renameView,
-        page: _page,
-        view: widget.view.id,
-        text: title,
-      ),
-      [widget.view.id],
-    ),
-    restore: () async => mounted ? widget.view.title : null,
-    quitting: () => _state.quitting,
-    replaced: () {
-      if (mounted) setState(() {});
-    },
-  );
-  final _nameFocus = FocusNode(debugLabel: 'Chart title');
-
   @override
   void initState() {
     super.initState();
-    _state.finishing.add(_name.typed);
-    _nameFocus.addListener(() {
-      if (!_nameFocus.hasFocus) _name.write();
-    });
-    _followed = follow(
-      _state.workspace,
-      BridgeResource(
-        kind: BridgeResourceKind.block,
-        page: _page,
-        block: _block,
-      ),
-    ).listen((_) => unawaited(_read()), onError: _report);
+    _changes = BlockWatch(
+      widget.views,
+      widget.view.block,
+      _read,
+      _report,
+      settled: false,
+    );
     _located = _state.located.listen((source) {
       if (source != _watched) return;
       _follow(source, again: true);
@@ -134,25 +110,12 @@ class _ChartBlockState extends State<ChartBlock> {
   }
 
   @override
-  void didUpdateWidget(ChartBlock old) {
-    super.didUpdateWidget(old);
-    if (widget.view.title != old.view.title &&
-        !_nameFocus.hasFocus &&
-        widget.views.pending(widget.view.id) == 0) {
-      _name.show(widget.view.title);
-    }
-  }
-
-  @override
   void dispose() {
-    _state.finishing.remove(_name.typed);
-    unawaited(_followed?.cancel());
+    _changes.dispose();
     unawaited(_watch?.cancel());
     unawaited(_located?.cancel());
     _settle?.cancel();
     _sourcesFollowed.dispose();
-    _name.dispose();
-    _nameFocus.dispose();
     super.dispose();
   }
 
@@ -211,9 +174,7 @@ class _ChartBlockState extends State<ChartBlock> {
       final view = views.where((known) => known.block == reader.block);
       users.add(
         ChartUser(
-          view.isEmpty || view.first.title.isEmpty
-              ? untitled
-              : view.first.title,
+          titled(view.firstOrNull?.title),
           'Calculation · ${_state.titleOf(reader.page!)}',
         ),
       );
@@ -248,7 +209,7 @@ class _ChartBlockState extends State<ChartBlock> {
           for (final (page, view) in views)
             if (view.kind == BridgeBlockKind.calculation)
               ChartSourceChoice(
-                view.title.isEmpty ? untitled : view.title,
+                titled(view.title),
                 page == _page
                     ? 'Calculation'
                     : 'Calculation · ${_state.titleOf(page)}',
@@ -266,32 +227,40 @@ class _ChartBlockState extends State<ChartBlock> {
     }
   }
 
-  Future<void> _writes = Future.value();
-
-  void _set(BridgeChartSetup Function(BridgeChartSetup stored) edit) {
-    final run = _writes.then((_) async {
-      final stored = await _state
-          .read(query(BridgeQueryKind.chart, page: _page, block: _block))
-          .then((read) => read.chart, onError: (Object _) => _chart);
-      await widget.views.write(
-        mutation(
-          BridgeMutationKind.setChart,
-          page: _page,
-          block: _block,
-          chart: edit(stored?.setup ?? _defaultSetup),
-        ),
-        [_block],
+  PendingSetup<BridgeChartSetup> get _pending {
+    final (state, page, block) = (_state, _page, _block);
+    final setup = _chart?.setup ?? _defaultSetup;
+    return PendingSetup(state, 'chart/$block', setup, setup, () async {
+      final stored = await state.read(
+        query(BridgeQueryKind.chart, page: page, block: block),
       );
+      return stored.chart?.setup ?? _defaultSetup;
     });
-    _writes = run.then<void>((_) {}, onError: (Object _) {});
   }
+
+  void _set(BridgeChartSetup Function(BridgeChartSetup now) edit) => _pending
+      .edit(
+        edit,
+        (next) => widget.views.write(
+          mutation(
+            BridgeMutationKind.setChart,
+            page: _page,
+            block: _block,
+            chart: next,
+          ),
+          [_block],
+          shouldReport: unreported,
+        ),
+      )
+      .onError((Object _, _) {})
+      .whenComplete(() => mounted ? setState(() {}) : null);
 
   static const _defaultSetup = BridgeChartSetup(
     kind: BridgeChartKind.bar,
     value: BridgeChartValue.count,
   );
 
-  BridgeChartSetup get _setup => _chart?.setup ?? _defaultSetup;
+  BridgeChartSetup get _setup => _pending.value;
 
   BridgeChartSetup Function(BridgeChartSetup) _with({
     BridgeChartKind? kind,
@@ -299,8 +268,9 @@ class _ChartBlockState extends State<ChartBlock> {
     (String?,)? group,
     (BridgeChartValue, String?)? value,
   }) => (setup) {
-    final (table, page, block, file) =
-        source ?? (setup.table, setup.page, setup.block, setup.source);
+    final kept = (setup.table, setup.page, setup.block, setup.source);
+    if (source == kept) return setup;
+    final (table, page, block, file) = source ?? kept;
     final (measure, field) = value ?? (setup.value, setup.field);
     return BridgeChartSetup(
       kind: kind ?? setup.kind,
@@ -328,7 +298,7 @@ class _ChartBlockState extends State<ChartBlock> {
     final ws = context.ws;
     final chart = _chart;
     final numbers = NumberFormat.decimalPattern()..maximumFractionDigits = 2;
-    final faint = TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textFaint);
+    final faint = smallStyle(ws.textFaint);
     return AnchoredMenu(
       controller: _panel,
       group: _panel,
@@ -374,28 +344,24 @@ class _ChartBlockState extends State<ChartBlock> {
                 const SizedBox(width: WsMetrics.space3),
                 Expanded(
                   child: BlockTitleField(
-                    controller: _name.controller,
-                    focusNode: _nameFocus,
+                    controller: name.controller,
+                    focusNode: nameFocus,
                   ),
                 ),
-                AnchoredMenu(
-                  controller: _kinds,
-                  onTapOutside: (_) => setState(_kinds.hide),
-                  menu: (_) => choiceMenu([
+                QueryAnchor(
+                  height: null,
+                  menu: choosing([
                     for (final kind in BridgeChartKind.values)
                       (
                         chartKindName(kind),
                         kind == _setup.kind,
-                        () {
-                          setState(_kinds.hide);
-                          _set(_with(kind: kind));
-                        },
+                        () => _set(_with(kind: kind)),
                       ),
                   ]),
-                  child: _Chip(
+                  anchor: (toggle, _) => _Chip(
                     key: const Key('chart kind'),
                     label: chartKindName(_setup.kind),
-                    onTap: () => setState(_kinds.toggle),
+                    onTap: toggle,
                   ),
                 ),
                 const SizedBox(width: WsMetrics.space3),
@@ -404,8 +370,7 @@ class _ChartBlockState extends State<ChartBlock> {
                   behavior: HitTestBehavior.opaque,
                   onTap: _togglePanel,
                   child: Text(switch (chart?.source) {
-                    final source? =>
-                      'from ${source.isEmpty ? untitled : source}',
+                    final source? => 'from ${titled(source)}',
                     null => 'Choose data',
                   }, style: faint),
                 ),
@@ -472,20 +437,11 @@ class _Chip extends StatelessWidget {
       child: Container(
         height: 24,
         padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
-        decoration: BoxDecoration(
-          color: ws.subtle,
-          borderRadius: BorderRadius.circular(WsMetrics.radius),
-        ),
+        decoration: roundedBox(ws.subtle),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: WsMetrics.fsCompact,
-                color: ws.textMuted,
-              ),
-            ),
+            Text(label, style: compactStyle(ws.textMuted)),
             const SizedBox(width: WsMetrics.space1),
             Icon(LucideIcons.chevronDown, size: 12, color: ws.textFaint),
           ],
@@ -533,7 +489,7 @@ class ChartPanel extends StatelessWidget {
     final setup = chart?.setup;
     final fields = database?.fields ?? const <BridgeField>[];
     String? nameOf(String? field) =>
-        fields.where((known) => known.id == field).firstOrNull?.name ??
+        fields.byId(field)?.name ??
         columns.where((known) => known.id == field).firstOrNull?.name;
     final groups = <({String id, String name})>[
       for (final field in fields)
@@ -556,12 +512,8 @@ class ChartPanel extends StatelessWidget {
       BridgeChartValue.sum => 'Sum of ${nameOf(field) ?? '…'}',
       BridgeChartValue.average => 'Average of ${nameOf(field) ?? '…'}',
     };
-    final heading = TextStyle(
-      fontSize: WsMetrics.fsSmall,
-      fontWeight: WsMetrics.fwMedium,
-      color: ws.textFaint,
-    );
-    final caption = TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textFaint);
+    final heading = smallStyle(ws.textFaint, WsMetrics.fwMedium);
+    final caption = smallStyle(ws.textFaint);
     final table = setup?.table != null;
     final file = setup?.source != null;
     return FloatingPanel(
@@ -572,7 +524,7 @@ class ChartPanel extends StatelessWidget {
         vertical: WsMetrics.space4,
       ),
       child: DefaultTextStyle.merge(
-        style: TextStyle(fontSize: WsMetrics.fsCompact, color: ws.text),
+        style: compactStyle(ws.text),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -585,7 +537,7 @@ class ChartPanel extends StatelessWidget {
                   const SizedBox(width: WsMetrics.space3),
                   Expanded(
                     child: Text(
-                      title.isEmpty ? untitled : title,
+                      titled(title),
                       style: const TextStyle(
                         fontSize: WsMetrics.fsUi,
                         fontWeight: WsMetrics.fwSemibold,
@@ -687,10 +639,7 @@ class ChartPanel extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(
                     horizontal: WsMetrics.space3,
                   ),
-                  decoration: BoxDecoration(
-                    color: ws.subtle,
-                    borderRadius: BorderRadius.circular(WsMetrics.radius),
-                  ),
+                  decoration: roundedBox(ws.subtle),
                   child: Row(
                     children: [
                       Icon(
@@ -756,7 +705,7 @@ class ChartPanel extends StatelessWidget {
   }
 }
 
-class _Field extends StatefulWidget {
+class _Field extends StatelessWidget {
   const _Field({
     required this.group,
     required this.label,
@@ -767,14 +716,7 @@ class _Field extends StatefulWidget {
   final Object group;
   final String label;
   final String value;
-  final List<(String, bool, VoidCallback)> choices;
-
-  @override
-  State<_Field> createState() => _FieldState();
-}
-
-class _FieldState extends State<_Field> {
-  final _menu = OverlayPortalController();
+  final List<Choice> choices;
 
   @override
   Widget build(BuildContext context) {
@@ -783,44 +725,27 @@ class _FieldState extends State<_Field> {
       children: [
         SizedBox(
           width: 88,
-          child: Text(widget.label, style: TextStyle(color: ws.textMuted)),
+          child: Text(label, style: TextStyle(color: ws.textMuted)),
         ),
         Expanded(
-          child: AnchoredMenu(
-            controller: _menu,
-            group: widget.group,
-            onTapOutside: (_) => setState(_menu.hide),
-            menu: (_) => choiceMenu([
-              for (final (label, chosen, onTap) in widget.choices)
-                (
-                  label,
-                  chosen,
-                  () {
-                    setState(_menu.hide);
-                    onTap();
-                  },
-                ),
-            ]),
-            child: GestureDetector(
-              key: Key('chart ${widget.label}'),
+          child: QueryAnchor(
+            height: null,
+            group: group,
+            menu: choosing(choices),
+            anchor: (toggle, _) => GestureDetector(
+              key: Key('chart $label'),
               behavior: HitTestBehavior.opaque,
-              onTap: () => setState(_menu.toggle),
+              onTap: toggle,
               child: Container(
                 height: 28,
                 padding: const EdgeInsets.symmetric(
                   horizontal: WsMetrics.space3,
                 ),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(WsMetrics.radius),
-                  border: Border.all(color: ws.borderStrong),
-                ),
+                decoration: roundedBox(null, border: ws.borderStrong),
                 child: Row(
                   children: [
                     Expanded(
-                      child: Text(
-                        widget.value,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+                      child: Text(value, overflow: TextOverflow.ellipsis),
                     ),
                     Icon(
                       LucideIcons.chevronDown,

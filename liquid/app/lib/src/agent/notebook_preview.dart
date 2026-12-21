@@ -215,7 +215,7 @@ class _NotebookPreviewState extends State<NotebookPreview> {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final muted = TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textMuted);
+    final muted = smallStyle(ws.textMuted);
     final read = _read;
     if (read is NotebookError) {
       return Center(child: Text(read.message, style: muted));
@@ -231,9 +231,7 @@ class _NotebookPreviewState extends State<NotebookPreview> {
             horizontal: WsMetrics.space3,
             vertical: WsMetrics.space2,
           ),
-          decoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: ws.border)),
-          ),
+          decoration: ruledBox(ws),
           child: Text(
             '${plural(cells.length, 'cell')} · ${notebook.language} · '
             '${widget.size == 0 ? '0 bytes' : formatBytes(widget.size)}',
@@ -299,10 +297,7 @@ class _Cell extends StatelessWidget {
     final divider = BorderSide(color: ws.border);
     return Container(
       margin: const EdgeInsets.only(bottom: WsMetrics.space5),
-      decoration: BoxDecoration(
-        border: Border.all(color: ws.border),
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
-      ),
+      decoration: roundedBox(null, border: ws.border),
       clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -315,10 +310,7 @@ class _Cell extends StatelessWidget {
             color: ws.subtle,
             child: Text(
               '${cell.kind == 'code' ? language : cell.kind} · $number',
-              style: TextStyle(
-                fontSize: WsMetrics.fsSmall,
-                color: ws.textMuted,
-              ),
+              style: smallStyle(ws.textMuted),
             ),
           ),
           if (cell.kind == 'markdown')

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../theme/text_figures.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/row_menu.dart';
@@ -37,9 +38,7 @@ class StatisticsTable extends StatelessWidget {
     }) {
       final content = Container(
         padding: const EdgeInsets.symmetric(vertical: 7),
-        decoration: BoxDecoration(
-          border: Border(bottom: BorderSide(color: ws.border)),
-        ),
+        decoration: ruledBox(ws),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -55,13 +54,7 @@ class StatisticsTable extends StatelessWidget {
       children: [
         row([
           for (final label in headers)
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: WsMetrics.fsSmall,
-                color: ws.textFaint,
-              ),
-            ),
+            Text(label, style: smallStyle(ws.textFaint)),
         ], header: true),
         for (final (index, cells) in rows.indexed)
           row(
@@ -92,22 +85,9 @@ class StatisticsLegend extends StatelessWidget {
             spacing: 5,
             children: [
               ColourDot(colour, size: 8, radius: 2),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: WsMetrics.fsSmall,
-                  color: ws.textFaint,
-                ),
-              ),
+              Text(label, style: smallStyle(ws.textFaint)),
               if (value.isNotEmpty)
-                Text(
-                  value,
-                  style: TextStyle(
-                    fontSize: WsMetrics.fsSmall,
-                    color: ws.text,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
+                Text(value, style: smallStyle(ws.text).tabular),
             ],
           ),
       ],

@@ -10,6 +10,7 @@ import 'package:liquid/src/workspace/table_block.dart';
 import 'package:liquid/src/workspace/whiteboard_block.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
+import 'focus_kit.dart';
 import 'page_kit.dart';
 
 void main() {
@@ -49,13 +50,10 @@ void main() {
   }
 
   final menu = find.byKey(const Key('slash commands'));
-  Finder item(String label) => find.descendant(
-    of: menu,
-    matching: find.byKey(ValueKey('choice $label')),
-  );
+  Finder item(String label) =>
+      inside(menu, find.byKey(ValueKey('choice $label')));
 
-  Finder inTable(Finder matching) =>
-      find.descendant(of: find.byType(TableBlock), matching: matching);
+  Finder inTable(Finder matching) => inside(find.byType(TableBlock), matching);
 
   BridgeView viewAt(int index) => kit.fake.views[kit.page]![index];
 
@@ -84,11 +82,10 @@ void main() {
     await show(tester, ['']);
     await addTable(tester, 0);
     await rename(tester, 'Trips');
-    await tester.tap(section(0));
-    await tester.pumpAndSettle();
-    expect(inTable(find.text('Trips')), findsOneWidget);
+    await tap(tester, section(0));
+    expectOne(inTable(find.text('Trips')));
     await rename(tester, 'Hotels');
-    expect(inTable(find.text('Hotels')), findsOneWidget);
+    expectOne(inTable(find.text('Hotels')));
   });
 
   testWidgets('a Table\'s name is written once a composition ends', (
@@ -113,8 +110,8 @@ void main() {
     await tester.pump();
     await typeIn(tester, '/');
     await typeIn(tester, 'dr');
-    expect(item('Draw'), findsOneWidget);
-    expect(item('Whiteboard'), findsNothing);
+    expectOne(item('Draw'));
+    expectNone(item('Whiteboard'));
     await key(tester, LogicalKeyboardKey.enter);
     expect(
       kit.fake.views[kit.page]!.map((view) => view.kind),
@@ -132,8 +129,8 @@ void main() {
     await tester.pump();
     await typeIn(tester, '/');
     await typeIn(tester, 'calc');
-    expect(item('Calculation'), findsOneWidget);
-    expect(item('Inline calculation'), findsOneWidget);
+    expectOne(item('Calculation'));
+    expectOne(item('Inline calculation'));
   });
 
   testWidgets('the inline calculation opens a formula where the slash was', (
@@ -145,8 +142,8 @@ void main() {
     await typeIn(tester, '/');
     await typeIn(tester, 'inline');
     await key(tester, LogicalKeyboardKey.enter);
-    expect(find.byType(FormulaField), findsOneWidget);
-    expect(sectionText('/inline'), findsNothing);
+    expectOne(find.byType(FormulaField));
+    expectNone(sectionText('/inline'));
   });
 
   testWidgets(
@@ -165,7 +162,7 @@ void main() {
       kit.workspace.dropPendingPlacements();
       await tester.pump();
       await tester.pump();
-      expect(find.byType(DrawingFrame), findsOneWidget);
+      expectOne(find.byType(DrawingFrame));
       expect(FocusManager.instance.primaryFocus?.debugLabel, isNot('Drawing'));
       kit.fake.gate = null;
       kit.fake.gatedKinds = null;
@@ -180,8 +177,7 @@ void main() {
       await tester.pump();
       await typeIn(tester, '/');
       await typeIn(tester, 'inline');
-      kit.fake.deferredKinds = {BridgeQueryKind.tables};
-      kit.fake.deferred = [];
+      kit.fake.deferReads(BridgeQueryKind.tables);
       await key(tester, LogicalKeyboardKey.enter);
       await tester.runAsync(() => Future<void>.delayed(Duration.zero));
       expect(kit.fake.deferred, isNotEmpty);
@@ -193,7 +189,7 @@ void main() {
       await tester.runAsync(() => Future<void>.delayed(Duration.zero));
       await tester.pump();
       await tester.pump();
-      expect(find.byType(FormulaField), findsNothing);
+      expectNone(find.byType(FormulaField));
     },
   );
 }

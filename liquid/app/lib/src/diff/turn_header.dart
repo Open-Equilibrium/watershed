@@ -8,6 +8,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../session/turn_scope.dart';
+import 'menu_trigger.dart';
 
 class TurnHeader extends StatelessWidget {
   const TurnHeader({
@@ -64,7 +65,7 @@ class TurnHeader extends StatelessWidget {
   Widget _menu(BuildContext context, String label) {
     final ws = context.ws;
     final ended = finished(turns);
-    final small = TextStyle(color: ws.textFaint, fontSize: WsMetrics.fsSmall);
+    final small = smallStyle(ws.textFaint);
     List<MenuEntry> entries(ValueChanged<DiffScope> choose) {
       MenuRow item(DiffScope value, String name, String detail) => MenuRow(
         label: name,
@@ -100,30 +101,7 @@ class TurnHeader extends StatelessWidget {
       tooltip: 'Choose the turn',
       onSelected: onSelect,
       entries: entries,
-      child: Container(
-        height: 28,
-        padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
-        decoration: BoxDecoration(
-          border: Border.all(color: ws.borderStrong),
-          borderRadius: BorderRadius.circular(WsMetrics.radius),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Flexible(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.labelMedium
-                    ?.copyWith(fontWeight: WsMetrics.fwSemibold),
-              ),
-            ),
-            const SizedBox(width: WsMetrics.space2),
-            Icon(LucideIcons.chevronDown, size: 13, color: ws.textFaint),
-          ],
-        ),
-      ),
+      child: MenuTrigger(label, weight: WsMetrics.fwSemibold),
     );
   }
 }

@@ -14,6 +14,7 @@ import 'package:liquid/src/workspace/workspace_state.dart';
 import 'capabilities_host_fake.dart';
 import 'fake_backend.dart';
 import 'fake_workspace.dart';
+import 'focus_kit.dart';
 import 'repository_kit.dart';
 
 FakeWorkspace _workspace() => repositoryWorkspace(
@@ -88,8 +89,7 @@ void main() {
       buttons: kSecondaryMouseButton,
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Copy link'));
-    await tester.pumpAndSettle();
+    await tap(tester, find.text('Copy link'));
 
     expect(copied, '[Reviewing](liquid://source/source-1/pulls/reviewing)');
   });
@@ -100,10 +100,7 @@ void main() {
     await _mount(tester, workspace, tab: 'closed');
 
     final closed = tester.widget<Text>(
-      find.descendant(
-        of: find.byKey(const Key('view closed')),
-        matching: find.text('Closed'),
-      ),
+      inside(find.byKey(const Key('view closed')), find.text('Closed')),
     );
     expect(closed.style?.fontWeight, WsMetrics.fwMedium);
   });
@@ -118,12 +115,7 @@ void main() {
     await _mount(tester, workspace, tab: 'closed');
 
     FontWeight? weight(String key, String name) => tester
-        .widget<Text>(
-          find.descendant(
-            of: find.byKey(Key('view $key')),
-            matching: find.text(name),
-          ),
-        )
+        .widget<Text>(inside(find.byKey(Key('view $key')), find.text(name)))
         .style
         ?.fontWeight;
     expect(weight('closed', 'Closed'), WsMetrics.fwMedium);
@@ -186,18 +178,16 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(
+    expectOne(
       find.text(
         'Build box can’t read GitHub links: Install the GitHub CLI (gh) on Build box.',
       ),
-      findsOneWidget,
     );
-    expect(
+    expectOne(
       find.text(
         'Laptop can’t read GitHub links: Sign in with gh auth login on Laptop.',
       ),
-      findsOneWidget,
     );
-    expect(find.textContaining('This Mac'), findsNothing);
+    expectNone(find.textContaining('This Mac'));
   });
 }

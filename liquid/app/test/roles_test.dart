@@ -66,18 +66,14 @@ void main() {
     kit.workspace.openTable(table);
     await tester.pumpAndSettle();
     await tap(tester, find.byKey(const Key('table actions')));
-    kit.fake.deferred = [];
-    kit.fake.deferredKinds = {BridgeQueryKind.allows};
+    kit.fake.deferReads(BridgeQueryKind.allows);
     await tester.tap(find.text('Protect…'));
     await tester.pump();
-    expect(find.text('Protect “Expenses”?'), findsOneWidget);
-    expect(find.byKey(const Key('keep $canEdit')), findsNothing);
-    kit.fake.deferredKinds = {};
-    for (final release in [...kit.fake.deferred!]) {
-      release.complete();
-    }
+    expectOne(find.text('Protect “Expenses”?'));
+    expectNone(find.byKey(const Key('keep $canEdit')));
+    kit.fake.resumeReads();
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('keep $canEdit')), findsOneWidget);
+    expectOne(find.byKey(const Key('keep $canEdit')));
   });
 
   testWidgets('a Table is protected for the Roles chosen for it and shows a '
@@ -88,8 +84,8 @@ void main() {
     await tester.pumpAndSettle();
     await tap(tester, find.byKey(const Key('table actions')));
     await tap(tester, find.text('Protect…'));
-    expect(find.text('Protect “Expenses”?'), findsOneWidget);
-    expect(find.text('always'), findsOneWidget);
+    expectOne(find.text('Protect “Expenses”?'));
+    expectOne(find.text('always'));
     await tap(tester, find.byKey(const Key('keep $canEdit')));
     await tap(tester, find.text('Protect'));
     final protect = kit.applied(BridgeMutationKind.protectTable).single;
@@ -100,7 +96,7 @@ void main() {
     await tap(tester, find.byKey(const Key('table actions')));
     await tap(tester, find.text('Stop protecting'));
     expect(kit.applied(BridgeMutationKind.unprotectTable), hasLength(1));
-    expect(find.text('Protected'), findsNothing);
+    expectNone(find.text('Protected'));
   });
 
   testWidgets('an App is a Role target: Apply runs the Actions ticked, and '
@@ -126,7 +122,7 @@ void main() {
       (BridgeTargetKind.app, true, false),
     );
     expect(grant.actions, isNull);
-    expect(find.text('Actions'), findsNothing);
+    expectNone(find.text('Actions'));
     expect(
       find.byTooltip('An App takes only Read and Apply'),
       findsNWidgets(3),
@@ -140,7 +136,7 @@ void main() {
 
     await tap(tester, find.byKey(const Key('allow Apply 0')));
     expect(lastRole(kit).grants.single.allows.apply, isTrue);
-    expect(find.text('Adds a workout'), findsOneWidget);
+    expectOne(find.text('Adds a workout'));
     await tap(tester, find.byKey(const Key('action 0 hello')));
     expect(lastRole(kit).grants.single.actions, ['addWorkout']);
     await tap(tester, find.byKey(const Key('action 0 addWorkout')));
@@ -169,15 +165,15 @@ void main() {
       mutation(BridgeMutationKind.setAutomationOn, automation: 'a1', on: true),
     );
     await tap(tester, find.byKey(const Key('sidebar automations')));
-    expect(find.text('Can edit'), findsOneWidget);
+    expectOne(find.text('Can edit'));
     await tap(tester, find.text('Flag large expenses'));
-    expect(find.text('allows every step'), findsOneWidget);
+    expectOne(find.text('allows every step'));
 
     await tap(tester, find.byKey(const Key('token runs as')));
     await tap(tester, find.text('Can view').last);
     final assigned = kit.applied(BridgeMutationKind.setAutomationRole).single;
     expect((assigned.automation, assigned.role), ('a1', canView));
-    expect(find.text('allows no Read on Expenses'), findsOneWidget);
+    expectOne(find.text('allows no Read on Expenses'));
   });
 
   testWidgets('Pages and Sources are Role targets, and a Source takes only '
@@ -217,10 +213,9 @@ void main() {
     await tap(tester, find.byTooltip('Settings'));
     await tap(tester, find.text('Roles'));
     await tap(tester, find.text('New Role'));
-    expect(find.text('Sensitive changes'), findsOneWidget);
-    expect(
+    expectOne(find.text('Sensitive changes'));
+    expectOne(
       find.text('An agent’s sensitive change waits for your approval.'),
-      findsOneWidget,
     );
     await tap(tester, find.byKey(const Key('sensitive deletion')));
     expect(lastRole(kit).sensitive, [
@@ -239,7 +234,7 @@ void main() {
       await showBudget(tester, kit);
       await tap(tester, find.byTooltip('Settings'));
       await tap(tester, find.text('Roles'));
-      expect(find.text('Other agents'), findsOneWidget);
+      expectOne(find.text('Other agents'));
       await tap(tester, find.byKey(const Key('token agent role')).last);
       await tap(tester, find.text('Can view').last);
       final assigned = kit.applied(BridgeMutationKind.setAgentRole).single;

@@ -211,43 +211,31 @@ void main() {
     expect(failures, [captureFailed]);
   });
 
-  test('a capture that fails after its pick was cancelled says '
-      'nothing', () async {
-    final failures = <String>[];
-    page.failures.listen(failures.add);
-    engine
-      ..snapshotGate = Completer()
-      ..snapshotError = StateError('off screen');
-    await page.startPick(testPalette);
-    engine.postPick(pickSelection());
-    await pumpEventQueue();
-    final submitting = page.submitPick(comment: '', send: false);
-    await page.cancelPick();
-    engine.snapshotGate!.complete();
-    await submitting;
-    await pumpEventQueue();
-    expect(failures, isEmpty);
-  });
-
-  test(
-    'a pick cancelled while its screenshot is taken attaches nothing',
-    () async {
-      engine.snapshotGate = Completer();
-      await page.startPick(testPalette);
-      engine.postPick(pickSelection());
-      await pumpEventQueue();
-      final submitting = page.submitPick(comment: '', send: false);
-      expect(page.capturingPick, isTrue);
-      page.submitPick(comment: 'Twice.', send: false);
-      await page.cancelPick();
-      engine.snapshotGate!.complete();
-      await submitting;
-      await pumpEventQueue();
-      expect(annotated, isEmpty);
-      expect(engine.crops, hasLength(1));
-      expect(page.capturingPick, isFalse);
-    },
-  );
+  for (final fails in [false, true]) {
+    test(
+      'a cancelled capture is silent and attaches nothing (fails=$fails)',
+      () async {
+        final failures = <String>[];
+        page.failures.listen(failures.add);
+        engine.snapshotGate = Completer();
+        if (fails) engine.snapshotError = StateError('off screen');
+        await page.startPick(testPalette);
+        engine.postPick(pickSelection());
+        await pumpEventQueue();
+        final submitting = page.submitPick(comment: '', send: false);
+        expect(page.capturingPick, isTrue);
+        page.submitPick(comment: 'Twice.', send: false);
+        await page.cancelPick();
+        engine.snapshotGate!.complete();
+        await submitting;
+        await pumpEventQueue();
+        expect(annotated, isEmpty);
+        expect(engine.crops, hasLength(1));
+        expect(page.capturingPick, isFalse);
+        expect(failures, isEmpty);
+      },
+    );
+  }
 
   test('a style change names its element and selector, and the page '
       'is asked for a change only while picking', () async {
@@ -371,31 +359,17 @@ void main() {
     expect(page.picking, isFalse);
   });
 
-  test('a chip is labelled with the collapsed comment, else the page title, else Preview annotation', () {
-    expect(
-      browserAnnotationLabel(
-        annotationOf(comment: '  Make\n this   larger. ', title: 'Docs'),
-      ),
-      'Make this larger.',
-    );
-    expect(
-      browserAnnotationLabel(
-        annotationOf(comment: '[Fix] 🚀 this', title: 'Docs'),
-      ),
-      '[Fix] 🚀 this',
-    );
-    expect(
-      browserAnnotationLabel(annotationOf(comment: 'x' * 60, title: 'Docs')),
-      'x' * 60,
-    );
-    expect(
-      browserAnnotationLabel(annotationOf(comment: '', title: 'Docs')),
-      'Docs',
-    );
-    expect(
-      browserAnnotationLabel(annotationOf(comment: '', title: null)),
-      'Preview annotation',
-    );
+  test('a chip uses the collapsed comment, page title or fallback', () {
+    for (final (comment, title, label) in [
+      ('  Make\n this   larger. ', 'Docs', 'Make this larger.'),
+      ('[Fix] 🚀 this', 'Docs', '[Fix] 🚀 this'),
+      ('x' * 60, 'Docs', 'x' * 60),
+      ('', 'Docs', 'Docs'),
+      ('', null, 'Preview annotation'),
+    ]) {
+      final annotation = annotationOf(comment: comment, title: title);
+      expect(browserAnnotationLabel(annotation), label);
+    }
   });
 
   testWidgets(

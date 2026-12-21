@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
+import '../after_build.dart';
 import '../controls.dart';
 import '../menu.dart';
 import '../rust/api/history.dart';
@@ -12,7 +13,8 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'automations.dart' show DialogHeader;
 import '../session/agents_state.dart' show HostAgent;
-import 'explorer.dart' show untitled;
+import 'confirm_danger.dart';
+import 'lookup.dart';
 import 'page_icon.dart';
 import 'workspace_state.dart';
 
@@ -118,9 +120,7 @@ class _HistoryDialogState extends State<HistoryDialog> {
   void initState() {
     super.initState();
     unawaited(_read(fresh: true));
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _root.requestFocus();
-    });
+    afterBuild(_root.requestFocus);
   }
 
   @override
@@ -217,33 +217,26 @@ class _HistoryDialogState extends State<HistoryDialog> {
     final page = entry.deletedPage;
     final source = entry.deletedSource;
     if (table == null && page == null && source == null) return;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (_) => DangerDialog(
-        title: 'Delete it for good?',
-        action: 'Delete for good',
-        children: [
-          Text(
-            table != null
-                ? 'The deleted Table’s rows and every earlier version of it '
-                      'leave this device for good. Its deletion can no longer '
-                      'be reverted, and History keeps its entries as “a deleted '
-                      'Table”.'
-                : source != null
-                ? 'The removed Source’s name and its path on this device leave '
-                      'this device for good. Its removal can no longer be '
-                      'reverted, and History keeps its entries without the '
-                      'name.'
-                : 'The deleted Page’s versions and everything only they still '
-                      'hold leave this device for good. Its deletion can no '
-                      'longer be reverted, and History keeps its entries as “a '
-                      'deleted Page”.',
-            style: DangerDialog.text(context),
-          ),
-        ],
-      ),
+    final confirmed = await confirmDanger(
+      context,
+      title: 'Delete it for good?',
+      action: 'Delete for good',
+      text: table != null
+          ? 'The deleted Table’s rows and every earlier version of it '
+                'leave this device for good. Its deletion can no longer '
+                'be reverted, and History keeps its entries as “a deleted '
+                'Table”.'
+          : source != null
+          ? 'The removed Source’s name and its path on this device leave '
+                'this device for good. Its removal can no longer be '
+                'reverted, and History keeps its entries without the '
+                'name.'
+          : 'The deleted Page’s versions and everything only they still '
+                'hold leave this device for good. Its deletion can no '
+                'longer be reverted, and History keeps its entries as “a '
+                'deleted Page”.',
     );
-    if (confirmed != true || !mounted) return;
+    if (!confirmed || !mounted) return;
     try {
       await _state.workspace.purge(page: page, table: table, source: source);
     } on Object catch (error) {
@@ -325,13 +318,12 @@ class _HistoryDialogState extends State<HistoryDialog> {
         ),
       ),
     );
-    String titled(String title) => title.isEmpty ? untitled : title;
     return Wrap(
       spacing: WsMetrics.space2,
       children: [
         filter(
           'page',
-          switch (pages.where((page) => page.id == _page).firstOrNull) {
+          switch (pages.byId(_page)) {
             final page? => titled(page.title),
             null => 'All Pages',
           },
@@ -433,13 +425,7 @@ class _HistoryDialogState extends State<HistoryDialog> {
               WsMetrics.space4,
               WsMetrics.space1,
             ),
-            child: Text(
-              shown,
-              style: TextStyle(
-                fontSize: WsMetrics.fsSmall,
-                color: ws.textFaint,
-              ),
-            ),
+            child: Text(shown, style: smallStyle(ws.textFaint)),
           ),
         );
       }
@@ -523,7 +509,7 @@ class _HistoryDialogState extends State<HistoryDialog> {
         '${dayOf(at, DateTime.now())} ${DateFormat.Hm('en_US').format(at)}',
       ),
       ('Allowed by', entry.allowedBy),
-      if (pageTitle != null) ('On', pageTitle.isEmpty ? untitled : pageTitle),
+      if (pageTitle != null) ('On', titled(pageTitle)),
       if (_review(entry) case final review?) ('Review', review),
     ];
     return ListView(
@@ -592,10 +578,7 @@ class _HistoryDialogState extends State<HistoryDialog> {
               entry.purged
                   ? 'Its content was deleted for good, so it cannot be reverted.'
                   : 'This entry cannot be reverted.',
-              style: TextStyle(
-                fontSize: WsMetrics.fsSmall,
-                color: ws.textFaint,
-              ),
+              style: smallStyle(ws.textFaint),
             ),
           ),
         if (entry.undone)
@@ -603,10 +586,7 @@ class _HistoryDialogState extends State<HistoryDialog> {
             padding: const EdgeInsets.only(top: WsMetrics.space4),
             child: Text(
               'Undone by a later entry.',
-              style: TextStyle(
-                fontSize: WsMetrics.fsSmall,
-                color: ws.textFaint,
-              ),
+              style: smallStyle(ws.textFaint),
             ),
           ),
       ],
@@ -632,7 +612,7 @@ class _EntryRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final faint = TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textFaint);
+    final faint = smallStyle(ws.textFaint);
     return InkWell(
       onTap: onTap,
       child: Container(
@@ -642,10 +622,7 @@ class _EntryRow extends StatelessWidget {
           WsMetrics.space3,
           WsMetrics.space2,
         ),
-        decoration: BoxDecoration(
-          color: chosen ? ws.selected : null,
-          border: Border(bottom: BorderSide(color: ws.border)),
-        ),
+        decoration: ruledBox(ws, chosen ? ws.selected : null),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -686,17 +663,13 @@ class _EntryRow extends StatelessWidget {
                       if (review case final review?)
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 6),
-                          decoration: BoxDecoration(
-                            color: entry.toReview ? ws.accentSubtle : ws.subtle,
-                            borderRadius: BorderRadius.circular(
-                              WsMetrics.radius,
-                            ),
+                          decoration: roundedBox(
+                            entry.toReview ? ws.accentSubtle : ws.subtle,
                           ),
                           child: Text(
                             review,
-                            style: TextStyle(
-                              fontSize: WsMetrics.fsSmall,
-                              color: entry.toReview ? ws.accent : ws.textMuted,
+                            style: smallStyle(
+                              entry.toReview ? ws.accent : ws.textMuted,
                             ),
                           ),
                         ),
@@ -732,10 +705,7 @@ Widget changeRow(
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          change.kind,
-          style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textMuted),
-        ),
+        Text(change.kind, style: smallStyle(ws.textMuted)),
         if (!back) Text(change.after ?? 'Deleted'),
         Text(
           before == null
@@ -743,7 +713,7 @@ Widget changeRow(
               : back
               ? 'Comes back: $before'
               : 'Was: $before',
-          style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textFaint),
+          style: smallStyle(ws.textFaint),
         ),
       ],
     ),

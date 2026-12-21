@@ -25,6 +25,7 @@ class HandoffNotice extends StatelessWidget {
   Widget build(BuildContext context) {
     final ws = context.ws;
     final machine = handoff.label;
+    final thread = state.thread;
     final String title;
     String? description;
     String? actionLabel;
@@ -34,7 +35,7 @@ class HandoffNotice extends StatelessWidget {
         title = 'Moving to $machine when this turn ends';
         description = 'Sending a message keeps it here instead.';
         actionLabel = 'Keep it here';
-        action = () => unawaited(state.thread.cancelHandoff());
+        action = () => unawaited(thread.cancelHandoff());
       case BridgeHandoffState.departing:
         title = 'Moving to $machine…';
       case BridgeHandoffState.departed:
@@ -51,10 +52,7 @@ class HandoffNotice extends StatelessWidget {
     final failed = handoff.state == BridgeHandoffState.failed;
     return Container(
       padding: const EdgeInsets.all(WsMetrics.space3),
-      decoration: BoxDecoration(
-        color: ws.subtle,
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
-      ),
+      decoration: roundedBox(ws.subtle),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -68,22 +66,9 @@ class HandoffNotice extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  title,
-                  style: TextStyle(
-                    color: ws.text,
-                    fontSize: WsMetrics.fsCompact,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
+                Text(title, style: compactStyle(ws.text, FontWeight.w600)),
                 if (description case final text?)
-                  Text(
-                    text,
-                    style: TextStyle(
-                      color: ws.textMuted,
-                      fontSize: WsMetrics.fsSmall,
-                    ),
-                  ),
+                  Text(text, style: smallStyle(ws.textMuted)),
               ],
             ),
           ),

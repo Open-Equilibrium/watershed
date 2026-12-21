@@ -25,7 +25,7 @@ class ComposerAttachment {
     required this.mimeType,
     required this.size,
     required this.kind,
-    required this.address,
+    required this.environment,
     required this.state,
     this.uploaded,
     this.reason,
@@ -37,7 +37,7 @@ class ComposerAttachment {
   final int size;
   final BridgeAttachmentKind kind;
 
-  final String? address;
+  final String? environment;
   final ComposerAttachmentState state;
   final BridgeAttachment? uploaded;
   final String? reason;
@@ -54,7 +54,7 @@ class ComposerAttachment {
     mimeType: mimeType,
     size: size,
     kind: kind,
-    address: address,
+    environment: environment,
     state: state ?? this.state,
     uploaded: uploaded ?? this.uploaded,
     reason: reason,
@@ -62,13 +62,16 @@ class ComposerAttachment {
 }
 
 typedef AttachmentUpload = Future<BridgeAttachment> Function(
-  String? address,
+  String? environment,
   BridgeAttachmentKind kind,
   String name,
   String mimeType,
   Uint8List bytes,
 );
-typedef AttachmentDiscard = Future<void> Function(String? address, String id);
+typedef AttachmentDiscard = Future<void> Function(
+  String? environment,
+  String id,
+);
 
 class ComposerAttachments extends ChangeNotifier {
   ComposerAttachments({required this.upload, required this.discard});
@@ -104,17 +107,20 @@ class ComposerAttachments extends ChangeNotifier {
 
   bool get idle => _items.isEmpty && _adding == 0;
 
-  bool elsewhere(String? address) =>
-      _items.any((item) => item.address != address);
+  bool elsewhere(String? environment) =>
+      _items.any((item) => item.environment != environment);
 
-  Future<List<String>> add(Future<List<MediaSource>> sources, String? address) {
+  Future<List<String>> add(
+    Future<List<MediaSource>> sources,
+    String? environment,
+  ) {
     _adding++;
-    return _add(sources, address).whenComplete(() => _adding--);
+    return _add(sources, environment).whenComplete(() => _adding--);
   }
 
   Future<List<String>> _add(
     Future<List<MediaSource>> sources,
-    String? address,
+    String? environment,
   ) async {
     final refused = <String>[];
     for (final source in await sources) {
@@ -137,7 +143,7 @@ class ComposerAttachments extends ChangeNotifier {
           mimeType: mimeType,
           size: bytes.length,
           kind: kind,
-          address: address,
+          environment: environment,
           state: ComposerAttachmentState.uploading,
         ),
       );
@@ -160,9 +166,15 @@ class ComposerAttachments extends ChangeNotifier {
     notifyListeners();
     if (item.uploaded case final uploaded?) {
       await discard(
-        item.address,
+        item.environment,
         uploaded.id,
       ).then((_) {}, onError: (Object _) {});
+    }
+  }
+
+  void clear() {
+    for (final item in items) {
+      unawaited(remove(item.key));
     }
   }
 
@@ -178,14 +190,14 @@ class ComposerAttachments extends ChangeNotifier {
     if (item == null || bytes == null) return;
     try {
       final uploaded = await upload(
-        item.address,
+        item.environment,
         item.kind,
         item.name,
         item.mimeType,
         bytes,
       );
       if (_find(key) == null) {
-        unawaited(discard(item.address, uploaded.id).catchError((_) {}));
+        unawaited(discard(item.environment, uploaded.id).catchError((_) {}));
         return;
       }
       _bytes.remove(key);

@@ -1,16 +1,16 @@
 import 'dart:async';
 
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../controls.dart';
+import '../after_build.dart';
 import '../menu.dart';
 import '../rust/api/database.dart';
 import '../text.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'confirm_danger.dart';
 import 'field_panel.dart';
 import 'formula_field.dart';
 import 'formula_text.dart';
@@ -70,9 +70,7 @@ class _FieldMenuState extends State<FieldMenu> {
   void initState() {
     super.initState();
     widget.name.addListener(_typed);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _focus.requestFocus();
-    });
+    afterBuild(_focus.requestFocus);
   }
 
   void _typed() {
@@ -105,10 +103,7 @@ class _FieldMenuState extends State<FieldMenu> {
       leading: Container(
         width: WsMetrics.iconMd,
         height: WsMetrics.iconMd,
-        decoration: BoxDecoration(
-          color: _tones(ws)[option.color % 10],
-          borderRadius: BorderRadius.circular(WsMetrics.radius),
-        ),
+        decoration: roundedBox(_tones(ws)[option.color % 10]),
       ),
       onTap: () => _edit(option),
     );
@@ -219,16 +214,16 @@ class _FieldMenuState extends State<FieldMenu> {
             height: WsMetrics.rowMenu,
             padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
             alignment: Alignment.centerLeft,
-            decoration: BoxDecoration(
-              color: ws.card,
-              borderRadius: BorderRadius.circular(WsMetrics.radius),
-              border: Border.all(color: ws.focus, width: WsMetrics.focusWidth),
+            decoration: roundedBox(
+              ws.card,
+              border: ws.focus,
+              width: WsMetrics.focusWidth,
             ),
             child: TextField(
               key: const Key('option name'),
               controller: _optionName,
               selectAllOnFocus: false,
-              style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
+              style: uiStyle(ws.text),
               decoration: const InputDecoration.collapsed(hintText: null),
               onSubmitted: (name) => widget.onOption(
                 option,
@@ -303,16 +298,16 @@ class _FieldMenuState extends State<FieldMenu> {
           margin: const EdgeInsets.all(WsMetrics.space1),
           padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
           alignment: Alignment.centerLeft,
-          decoration: BoxDecoration(
-            color: ws.card,
-            borderRadius: BorderRadius.circular(WsMetrics.radius),
-            border: Border.all(color: ws.focus, width: WsMetrics.focusWidth),
+          decoration: roundedBox(
+            ws.card,
+            border: ws.focus,
+            width: WsMetrics.focusWidth,
           ),
           child: TextField(
             controller: widget.name,
             focusNode: _focus,
             selectAllOnFocus: false,
-            style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
+            style: uiStyle(ws.text),
             decoration: const InputDecoration.collapsed(hintText: null),
           ),
         ),
@@ -412,16 +407,8 @@ class _FieldMenuState extends State<FieldMenu> {
             size: WsMetrics.iconMd,
             color: ws.textMuted,
           ),
-          Expanded(
-            child: Text(
-              fieldKindName(kind),
-              style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
-            ),
-          ),
-          Text(
-            'kind',
-            style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textFaint),
-          ),
+          Expanded(child: Text(fieldKindName(kind), style: uiStyle(ws.text))),
+          Text('kind', style: smallStyle(ws.textFaint)),
         ],
       ),
     );
@@ -431,43 +418,29 @@ class _FieldMenuState extends State<FieldMenu> {
 Future<bool> confirmRemoveOption(
   BuildContext context,
   BridgeOption option,
-) async =>
-    await showDialog<bool>(
-      context: context,
-      builder: (context) => DangerDialog(
-        title: 'Remove the option “${option.name}”?',
-        action: 'Remove option',
-        children: [
-          Text(
-            'Its values go empty in all rows, and Automations that use it turn off.',
-            style: DangerDialog.text(context),
-          ),
-        ],
-      ),
-    ) ??
-    false;
+) => confirmDanger(
+  context,
+  title: 'Remove the option “${option.name}”?',
+  action: 'Remove option',
+  text:
+      'Its values go empty in all rows, and Automations that use it turn off.',
+);
 
 Future<bool> confirmDeleteField(
   BuildContext context,
   BridgeField field,
   int? rows,
-) async =>
-    await showDialog<bool>(
-      context: context,
-      builder: (context) => DangerDialog(
-        title: 'Delete the field “${field.name}”?',
-        action: 'Delete field',
-        children: [
-          Text(switch (rows) {
-            null => 'Its values in all rows go with it.',
-            0 => 'It holds no values yet.',
-            1 => 'Its value in 1 row goes with it.',
-            _ => 'Its values in all $rows rows go with it.',
-          }, style: DangerDialog.text(context)),
-        ],
-      ),
-    ) ??
-    false;
+) => confirmDanger(
+  context,
+  title: 'Delete the field “${field.name}”?',
+  action: 'Delete field',
+  text: switch (rows) {
+    null => 'Its values in all rows go with it.',
+    0 => 'It holds no values yet.',
+    1 => 'Its value in 1 row goes with it.',
+    _ => 'Its values in all $rows rows go with it.',
+  },
+);
 
 class FieldFormula {
   const FieldFormula({

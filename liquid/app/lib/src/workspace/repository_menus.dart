@@ -94,7 +94,7 @@ class RepositoryActions {
                         timeline,
                         inThisThread: inThisThread,
                       ),
-                      project: checkout.root,
+                      project: (address: checkout.address, root: checkout.root),
                     );
                   }),
                 ),

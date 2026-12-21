@@ -47,7 +47,7 @@ BridgeEntry entry(
 );
 
 Finder inHistory(Finder finder) =>
-    find.descendant(of: find.byKey(const Key('history')), matching: finder);
+    inside(find.byKey(const Key('history')), finder);
 
 void withVersions(PageKit kit) {
   final now = DateTime.now().millisecondsSinceEpoch;
@@ -127,10 +127,7 @@ void main() {
       );
       await tap(tester, find.byKey(const Key('sidebar history')));
 
-      expect(
-        inHistory(find.text('Tide for you, approved by you · App')),
-        findsOneWidget,
-      );
+      expectOne(inHistory(find.text('Tide for you, approved by you · App')));
     },
   );
 
@@ -151,24 +148,22 @@ void main() {
     ];
     await tap(tester, find.byKey(const Key('sidebar history')));
     await tap(tester, inHistory(find.text('Edited text on “Budget”')).first);
-    expect(inHistory(find.text('Was: Rent')), findsOneWidget);
+    expectOne(inHistory(find.text('Was: Rent')));
     expect(inHistory(find.text('Rent due')), findsWidgets);
 
     kit.fake.revertOutcome = refused;
     await tap(tester, find.text('Revert…'));
-    expect(find.text('Comes back: Rent'), findsOneWidget);
+    expectOne(find.text('Comes back: Rent'));
     await tap(tester, find.text('Revert'));
-    expect(
+    expectOne(
       find.textContaining('“Changed a cell of “Expenses”” changed it later'),
-      findsOneWidget,
     );
     await tap(tester, find.text('Show the later change'));
-    expect(
-      find.descendant(
-        of: find.byKey(const Key('history detail')),
-        matching: find.text('Changed a cell of “Expenses”'),
+    expectOne(
+      inside(
+        find.byKey(const Key('history detail')),
+        find.text('Changed a cell of “Expenses”'),
       ),
-      findsOneWidget,
     );
   });
 
@@ -177,12 +172,12 @@ void main() {
     final kit = await revertDialog(tester, outcome: refused, gated: true);
     await tester.tap(find.text('Revert'));
     await tester.pump();
-    expect(find.text('Show the later change'), findsNothing);
+    expectNone(find.text('Show the later change'));
     kit.fake.revertGate!.complete();
     await tester.pumpAndSettle();
-    expect(find.text('Show the later change'), findsOneWidget);
+    expectOne(find.text('Show the later change'));
     await tap(tester, find.text('Restore version…'));
-    expect(find.text('Show the later change'), findsNothing);
+    expectNone(find.text('Show the later change'));
     expect(kit.workspace.pageHistory.value, kit.page);
   });
 
@@ -194,9 +189,8 @@ void main() {
     kit.workspace.notify = (level, text, {undo, open}) => notices.add(text);
     await tester.tap(find.text('Revert'));
     await tester.pump();
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pumpAndSettle();
-    expect(find.text('Revert “Edited text on “Budget””?'), findsNothing);
+    await key(tester, LogicalKeyboardKey.escape);
+    expectNone(find.text('Revert “Edited text on “Budget””?'));
     kit.fake.entries.insert(
       0,
       entry('r1', 'Reverted “Edited text on “Budget””', page: kit.page),
@@ -220,14 +214,13 @@ void main() {
     kit.workspace.notify = (level, text, {undo, open}) => notices.add(text);
     await tester.tap(find.text('Revert'));
     await tester.pump();
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pumpAndSettle();
+    await key(tester, LogicalKeyboardKey.escape);
     kit.fake.revertGate!.complete();
     await tester.pumpAndSettle();
     expect(kit.fake.reverted, [
       ['a1'],
     ]);
-    expect(find.text('Show the later change'), findsNothing);
+    expectNone(find.text('Show the later change'));
     expect(notices, [
       'It cannot be reverted cleanly: “Changed a cell of “Expenses”” changed '
           'it later. History can restore a version of the Page.',
@@ -242,7 +235,7 @@ void main() {
       expect(kit.fake.reverted, [
         ['a1'],
       ]);
-      expect(find.text('Revert “Edited text on “Budget””?'), findsNothing);
+      expectNone(find.text('Revert “Edited text on “Budget””?'));
     },
   );
 
@@ -280,18 +273,20 @@ void main() {
 
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
-    expect(
-      find.descendant(
-        of: find.byKey(const Key('page history')),
-        matching: sectionText('May'),
-      ),
-      findsOneWidget,
+    expectOne(
+      inside(find.byKey(const Key('page history')), sectionText('May')),
     );
     await tester.tap(find.text('Restore version'));
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
     expect(kit.fake.restored.single, (kit.page, 'v1'));
   });
+
+  Future<void> askToPurge(WidgetTester tester, Finder menu) async {
+    await tap(tester, menu);
+    await tap(tester, find.text('Delete earlier versions…'));
+    expectOne(find.textContaining('Delete the earlier versions'));
+  }
 
   testWidgets('a deleted Table\'s entry deletes it for good after asking, and '
       'a Table\'s menu deletes its earlier versions', (tester) async {
@@ -304,16 +299,39 @@ void main() {
     await tap(tester, find.byKey(const Key('sidebar history')));
     await tap(tester, inHistory(find.text('Deleted the Table “Bills”')).first);
     await tap(tester, find.text('Delete for good…'));
+    await tap(tester, find.text('Cancel'));
+    expect(kit.fake.purged, isEmpty);
+    await tap(tester, find.text('Delete for good…'));
     await tap(tester, find.text('Delete for good'));
     expect(kit.fake.purged.single, (null, 'bills', null));
 
     await tap(tester, find.byTooltip('Close'));
     kit.workspace.openTable(table);
     await tester.pumpAndSettle();
-    await tap(tester, find.byKey(const Key('table actions')));
-    await tap(tester, find.text('Delete earlier versions…'));
+    await askToPurge(tester, find.byKey(const Key('table actions')));
+    await tap(tester, find.text('Cancel'));
+    expect(kit.fake.purged, hasLength(1));
+    await askToPurge(tester, find.byKey(const Key('table actions')));
     await tap(tester, find.text('Delete earlier versions'));
     expect(kit.fake.purged.last, (null, table, null));
+  });
+
+  testWidgets('a Page\'s history deletes its earlier versions after asking', (
+    tester,
+  ) async {
+    final kit = PageKit();
+    await kit.show(tester, const [TextPart('October')]);
+    withVersions(kit);
+    await tap(tester, find.byTooltip('Page history'));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    final menu = find.byKey(const Key('page history actions'));
+    await askToPurge(tester, menu);
+    await tap(tester, find.text('Cancel'));
+    expect(kit.fake.purged, isEmpty);
+    await askToPurge(tester, menu);
+    await tap(tester, find.text('Delete earlier versions'));
+    expect(kit.fake.purged.single, (kit.page, null, null));
   });
 
   testWidgets('a closed shell stops following Workspace History', (
@@ -321,11 +339,8 @@ void main() {
   ) async {
     final kit = PageKit();
     await kit.show(tester, const [TextPart('October')]);
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
-    await tester.sendKeyEvent(LogicalKeyboardKey.comma);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
-    await tester.pumpAndSettle();
-    expect(find.byType(SettingsPage), findsOneWidget);
+    await chord(tester, LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.comma);
+    expectOne(find.byType(SettingsPage));
 
     await tester.pumpWidget(const SizedBox());
     kit.workspace.history.value = (block: null, name: '', page: null);

@@ -67,7 +67,7 @@ class PrimaryActionState extends State<PrimaryAction> {
         widget.turn != null &&
         oldWidget.turn != null &&
         widget.turn != oldWidget.turn;
-    if (next || !identical(widget.thread, oldWidget.thread)) {
+    if (next) {
       _enter(null);
     } else if (_stopping && !widget.running) {
       _enter(_clicked ? _Stop.landed : null);

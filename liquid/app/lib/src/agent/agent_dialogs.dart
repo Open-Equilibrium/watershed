@@ -6,6 +6,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
     show Int64List;
 
 import '../controls.dart';
+import '../owned_subtree.dart';
 import '../workspace/page_icon.dart';
 import '../rust/api/details.dart';
 import '../session/agents_state.dart';
@@ -14,13 +15,11 @@ import '../theme/tokens.g.dart';
 
 Future<void> showRenameAgent(
   BuildContext context,
-  AgentsState agents, [
-  HostAgent? target,
-]) async {
-  final hosted = target ?? agents.open.value;
-  if (hosted == null) return;
+  AgentsState agents,
+  HostAgent hosted,
+) async {
   final name = hosted.agent.title;
-  final typed = await showDialog<String>(
+  final typed = await showOwnedDialog<String>(
     context: context,
     builder: (_) => _TextDialog(
       title: 'Rename agent',
@@ -31,7 +30,7 @@ Future<void> showRenameAgent(
   );
   final chosen = typed?.trim();
   if (chosen != null && chosen.isNotEmpty && chosen != name) {
-    await agents.renameOf(hosted, chosen);
+    await agents.update(hosted, 'rename the agent', rename: chosen);
   }
 }
 
@@ -40,7 +39,7 @@ Future<void> showAgentIcon(
   AgentsState agents,
   HostAgent hosted,
 ) async {
-  final icon = await showDialog<String>(
+  final icon = await showOwnedDialog<String>(
     context: context,
     builder: (dialog) => Dialog(
       child: SizedBox(
@@ -54,20 +53,20 @@ Future<void> showAgentIcon(
     ),
   );
   if (icon != null && icon != hosted.agent.icon) {
-    await agents.setIconOf(hosted, icon);
+    await agents.update(hosted, 'change the icon', icon: icon);
   }
 }
 
-void showEditInstructions(BuildContext context, AgentsState agents) {
-  final hosted = agents.open.value;
-  if (hosted == null) return;
-  unawaited(
-    showDialog<void>(
-      context: context,
-      builder: (_) => _InstructionsDialog(agents: agents, hosted: hosted),
-    ),
-  );
-}
+void showEditInstructions(
+  BuildContext context,
+  AgentsState agents,
+  HostAgent hosted,
+) => unawaited(
+  showOwnedDialog<void>(
+    context: context,
+    builder: (_) => _InstructionsDialog(agents: agents, hosted: hosted),
+  ),
+);
 
 class _InstructionsDialog extends StatefulWidget {
   const _InstructionsDialog({required this.agents, required this.hosted});
@@ -166,16 +165,24 @@ enum Runs { every, atTime, once, webhook }
 
 const _days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
-Future<void> showAddRoutine(BuildContext context, AgentsState agents) =>
-    showDialog<void>(
-      context: context,
-      builder: (_) => AddRoutineDialog(agents: agents),
-    );
+Future<void> showAddRoutine(
+  BuildContext context,
+  AgentsState agents,
+  HostAgent hosted,
+) => showOwnedDialog<void>(
+  context: context,
+  builder: (_) => AddRoutineDialog(agents: agents, hosted: hosted),
+);
 
 class AddRoutineDialog extends StatefulWidget {
-  const AddRoutineDialog({super.key, required this.agents});
+  const AddRoutineDialog({
+    super.key,
+    required this.agents,
+    required this.hosted,
+  });
 
   final AgentsState agents;
+  final HostAgent hosted;
 
   @override
   State<AddRoutineDialog> createState() => _AddRoutineDialogState();
@@ -263,6 +270,7 @@ class _AddRoutineDialogState extends State<AddRoutineDialog> {
     final title = _title.text.trim();
     setState(() => _saving = true);
     final added = await widget.agents.addRoutine(
+      widget.hosted,
       title.isEmpty ? prompt.split('\n').first : title,
       prompt,
       schedule,
@@ -280,8 +288,8 @@ class _AddRoutineDialogState extends State<AddRoutineDialog> {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final name = widget.agents.open.value?.name ?? '';
-    final label = TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsCompact);
+    final name = widget.hosted.name;
+    final label = compactStyle(ws.textMuted);
     Widget field(String text, Widget child) => Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [

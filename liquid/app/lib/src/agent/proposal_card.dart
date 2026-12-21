@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../owned_subtree.dart';
 import '../rust/api/role.dart';
 import '../rust/api/workspace.dart';
 import 'agent_card_frame.dart';
@@ -37,7 +38,7 @@ class ProposalCard extends StatelessWidget {
     final kind = proposal.sensitive;
     if (kind == BridgeSensitive.deletion ||
         kind == BridgeSensitive.permission) {
-      final allow = await showDialog<bool>(
+      final allow = await showOwnedDialog<bool>(
         context: context,
         builder: (context) => DangerDialog(
           title: kind == BridgeSensitive.deletion

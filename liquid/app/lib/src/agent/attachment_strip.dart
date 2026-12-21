@@ -52,10 +52,7 @@ class _Chip extends StatelessWidget {
         left: WsMetrics.space3,
         right: WsMetrics.space2,
       ),
-      decoration: BoxDecoration(
-        color: ws.subtle,
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
-      ),
+      decoration: roundedBox(ws.subtle),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [

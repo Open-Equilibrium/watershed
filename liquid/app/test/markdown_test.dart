@@ -36,13 +36,13 @@ void main() {
     };
     await tester.tap(find.byTooltip('New Page or Source').first);
     await settle(tester);
-    expect(find.text('Add Source'), findsOneWidget);
+    expectOne(find.text('Add Source'));
     await tester.tap(find.byKey(const Key('import markdown')));
     await settle(tester);
     expect(kit.fake.imported, [
       ['/notes/Trip.md'],
     ]);
-    expect(find.text('Imported “Trip.md”.'), findsOneWidget);
+    expectOne(find.text('Imported “Trip.md”.'));
     await tester.tap(find.byKey(const Key('status open')));
     await settle(tester);
     final opened = kit.workspace.open.value!.page;
@@ -77,12 +77,12 @@ void main() {
     final title = kit.workspace.titleOf(kit.page).isEmpty
         ? untitled
         : kit.workspace.titleOf(kit.page);
-    expect(find.text('Exports “$title” as one .md file.'), findsOneWidget);
-    expect(find.text('Whiteboard “Old town route”'), findsOneWidget);
+    expectOne(find.text('Exports “$title” as one .md file.'));
+    expectOne(find.text('Whiteboard “Old town route”'));
 
     await tester.tap(find.byKey(const Key('include subpages')));
     await settle(tester);
-    expect(find.textContaining('and its subpages'), findsOneWidget);
+    expectOne(find.textContaining('and its subpages'));
     await tester.tap(find.byKey(const Key('include subpages')));
     await settle(tester);
     await tester.tap(find.text('Export…'));
@@ -92,7 +92,7 @@ void main() {
       '${folder.path}/$title.md':
           '# ${kit.workspace.titleOf(kit.page)}\n\nFive days\n',
     });
-    expect(find.text('Exported “$title” as Markdown.'), findsOneWidget);
+    expectOne(find.text('Exported “$title” as Markdown.'));
     await tester.pump(noticeFade);
   });
 
@@ -165,7 +165,7 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.meta);
     await settle(tester);
-    expect(find.byType(CodeBlock), findsOneWidget);
+    expectOne(find.byType(CodeBlock));
     final code = kit.fake.views[kit.page]!
         .firstWhere((view) => view.kind == BridgeBlockKind.code)
         .block;

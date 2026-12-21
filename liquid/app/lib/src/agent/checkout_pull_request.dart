@@ -3,18 +3,26 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../owned_subtree.dart';
 import '../rust/api/git.dart';
 import '../session/backend.dart';
 import '../session/session_state.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'failures.dart';
 
 final _command = RegExp(r'^gh\s+pr\s+checkout\s+(\S+)$');
 final _number = RegExp(r'^#?(\d+)$');
 const stopFirstNotice = 'Stop the current turn to switch worktrees.';
 
-bool refusedWhileRunning(SessionState state) {
-  if (state.thread.status.value == RunStatus.idle) return false;
+typedef StartPlace = ({String? address, String? root});
+
+StartPlace startOf(ThreadSession thread) => thread.draft
+    ? (address: thread.startAddress, root: thread.startRoot.value)
+    : (address: thread.address, root: thread.root);
+
+bool refusedWhileRunning(SessionState state, ThreadSession thread) {
+  if (thread.status.value == RunStatus.idle) return false;
   state.notify(NoticeLevel.warning, stopFirstNotice);
   return true;
 }
@@ -32,33 +40,48 @@ Future<void> showCheckoutPullRequestDialog(
   SessionState state,
   BridgeGitStatus? status, {
   String? reference,
+  ThreadSession? thread,
   GitBackend? git,
-  ({String? address, String? root})? start,
-}) => showDialog<void>(
-  context: context,
-  builder: (_) => _CheckoutPullRequest(
-    state: state,
-    status: status,
-    reference: reference,
-    git: git,
-    start: start,
-  ),
-);
+  StartPlace? start,
+}) {
+  final shown = thread ?? state.thread;
+  final checkout = git ?? shown.git.value.backend;
+  final place = start ?? startOf(shown);
+  final environment = start == null
+      ? shown.environment
+      : state.environmentOf(start.address);
+  return showOwnedDialog<void>(
+    context: context,
+    builder: (_) => _CheckoutPullRequest(
+      state: state,
+      thread: shown,
+      status: status,
+      reference: reference,
+      git: checkout,
+      start: place,
+      environment: environment,
+    ),
+  );
+}
 
 class _CheckoutPullRequest extends StatefulWidget {
   const _CheckoutPullRequest({
     required this.state,
+    required this.thread,
     required this.status,
-    this.reference,
-    this.git,
-    this.start,
+    required this.reference,
+    required this.git,
+    required this.start,
+    required this.environment,
   });
 
   final SessionState state;
+  final ThreadSession thread;
   final BridgeGitStatus? status;
   final String? reference;
-  final GitBackend? git;
-  final ({String? address, String? root})? start;
+  final GitBackend git;
+  final StartPlace start;
+  final String? environment;
 
   @override
   State<_CheckoutPullRequest> createState() => _CheckoutPullRequestState();
@@ -120,7 +143,7 @@ class _CheckoutPullRequestState extends State<_CheckoutPullRequest> {
     final attempt = ++_attempt;
     setState(() => _resolving = true);
     try {
-      final pr = await _backend.resolvePullRequest(reference);
+      final pr = await widget.git.resolvePullRequest(reference);
       if (!mounted || attempt != _attempt) return;
       setState(() {
         _pr = pr;
@@ -136,16 +159,13 @@ class _CheckoutPullRequestState extends State<_CheckoutPullRequest> {
     }
   }
 
-  GitBackend get _backend =>
-      widget.git ?? widget.state.thread.git.value.backend;
-
   bool get _ready => _pr != null && !_resolving && _preparing == null;
 
   Future<void> _checkOut({required bool worktree}) async {
     final reference = _reference;
     if (reference == null || !_ready) return;
     final state = widget.state;
-    if (refusedWhileRunning(state)) {
+    if (refusedWhileRunning(state, widget.thread)) {
       if (mounted) Navigator.of(context).pop();
       return;
     }
@@ -154,21 +174,20 @@ class _CheckoutPullRequestState extends State<_CheckoutPullRequest> {
       _preparing = worktree ? 'worktree' : 'local';
       _prepareError = null;
     });
-    final backend = _backend;
-    state.newSession(start: widget.start);
-    final draft = state.thread;
     try {
-      final checked = await backend.checkOutPullRequest(
+      final checked = await widget.git.checkOutPullRequest(
         reference,
         worktree: worktree,
       );
-      state.draftFor(draft, checked);
       if (mounted) Navigator.of(context).pop();
+      state.newSession(start: widget.start, environment: widget.environment);
+      state.draftFor(state.thread, checked);
     } on Object catch (error) {
-      if (!mounted) return;
+      final failure = 'Failed to prepare $singular thread';
+      if (!mounted) return state.failed(failure, error);
       setState(() {
         _preparing = null;
-        _prepareError = 'Failed to prepare $singular thread. $error';
+        _prepareError = '$failure. $error';
       });
     }
   }
@@ -218,11 +237,7 @@ class _CheckoutPullRequestState extends State<_CheckoutPullRequest> {
         ),
         Text(
           _capital(terms.singular),
-          style: TextStyle(
-            fontSize: WsMetrics.fsCompact,
-            fontWeight: WsMetrics.fwMedium,
-            color: ws.text,
-          ),
+          style: compactStyle(ws.text, WsMetrics.fwMedium),
         ),
         TextField(
           controller: _input,
@@ -267,10 +282,7 @@ class _Resolved extends StatelessWidget {
     final ws = context.ws;
     return Container(
       padding: const EdgeInsets.all(WsMetrics.space4),
-      decoration: BoxDecoration(
-        color: ws.subtle,
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
-      ),
+      decoration: roundedBox(ws.subtle),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -282,20 +294,13 @@ class _Resolved extends StatelessWidget {
                   pr.title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: WsMetrics.fsCompact,
-                    fontWeight: WsMetrics.fwMedium,
-                    color: ws.text,
-                  ),
+                  style: compactStyle(ws.text, WsMetrics.fwMedium),
                 ),
                 Text(
                   '#${pr.number} · ${pr.head} to ${pr.base}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: WsMetrics.fsSmall,
-                    color: ws.textMuted,
-                  ),
+                  style: smallStyle(ws.textMuted),
                 ),
               ],
             ),
@@ -303,10 +308,7 @@ class _Resolved extends StatelessWidget {
           const SizedBox(width: WsMetrics.space3),
           Text(
             _capital(pr.state),
-            style: TextStyle(
-              fontSize: WsMetrics.fsCompact,
-              color: pr.state == 'open' ? ws.success : ws.textMuted,
-            ),
+            style: compactStyle(pr.state == 'open' ? ws.success : ws.textMuted),
           ),
         ],
       ),

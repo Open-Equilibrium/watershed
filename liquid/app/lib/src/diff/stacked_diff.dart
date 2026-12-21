@@ -457,10 +457,7 @@ class _Header extends StatelessWidget {
               ),
               Text(
                 '+${change.added} −${change.removed}',
-                style: TextStyle(
-                  color: ws.textFaint,
-                  fontSize: WsMetrics.fsSmall,
-                ),
+                style: smallStyle(ws.textFaint),
               ),
               ?trailing,
             ],
@@ -509,10 +506,9 @@ class DiffToggle extends StatelessWidget {
               widthFactor: 1,
               child: Text(
                 label,
-                style: TextStyle(
-                  fontSize: WsMetrics.fsCompact,
-                  color: on ? ws.accent : ws.textMuted,
-                  fontWeight: on ? WsMetrics.fwMedium : WsMetrics.fwRegular,
+                style: compactStyle(
+                  on ? ws.accent : ws.textMuted,
+                  on ? WsMetrics.fwMedium : WsMetrics.fwRegular,
                 ),
               ),
             ),

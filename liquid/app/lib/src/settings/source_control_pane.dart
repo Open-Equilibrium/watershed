@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../agent/start_page.dart';
+import '../agent/model_picker.dart';
 import '../controls.dart';
 import '../rust/api/session.dart';
 import '../rust/api/host_settings.dart';
@@ -54,7 +54,13 @@ class SourceControlPane extends StatelessWidget {
         if (settings.writingMode == BridgeWritingMode.custom)
           Padding(
             padding: const EdgeInsets.only(bottom: WsMetrics.space5),
-            child: _InstructionsField(
+            child: CommitTextField(
+              key: const Key('source-control-instructions'),
+              hint: 'Keep commit subjects under 60 characters. Keep pull request descriptions short and plain.',
+              dense: false,
+              keepsEntry: true,
+              minLines: 3,
+              maxLines: 6,
               value: settings.customInstructions,
               onCommit: (text) => save(
                 BridgeHostSettingsPatch(
@@ -64,26 +70,14 @@ class SourceControlPane extends StatelessWidget {
               ),
             ),
           ),
-        SettingRow.text(
+        switchSetting(
           followPullRequestTemplatesText,
-          control: SettingSwitch(
-            key: const Key('follow-templates'),
-            resetLabel: 'Reset pull request templates to default',
-            onReset: settings.followTemplates
-                ? null
-                : () => save(
-                    const BridgeHostSettingsPatch(
-                      followTemplates: true,
-                      settleAfterOff: false,
-                    ),
-                  ),
-            value: settings.followTemplates,
-            onChanged: (on) => save(
-              BridgeHostSettingsPatch(
-                followTemplates: on,
-                settleAfterOff: false,
-              ),
-            ),
+          key: const Key('follow-templates'),
+          resetLabel: 'Reset pull request templates to default',
+          defaultValue: true,
+          value: settings.followTemplates,
+          onChanged: (on) => save(
+            BridgeHostSettingsPatch(followTemplates: on, settleAfterOff: false),
           ),
         ),
         _WriterModelRow(host: host),
@@ -98,78 +92,22 @@ String _writingDescription(BridgeWritingMode mode) => switch (mode) {
   BridgeWritingMode.custom => 'Your instructions shape commit messages and pull request titles and descriptions.',
 };
 
-class _InstructionsField extends StatefulWidget {
-  const _InstructionsField({required this.value, required this.onCommit});
-
-  final String value;
-  final ValueChanged<String> onCommit;
-
-  @override
-  State<_InstructionsField> createState() => _InstructionsFieldState();
-}
-
-class _InstructionsFieldState extends State<_InstructionsField> {
-  late final _text = TextEditingController(text: widget.value);
-  final _focus = FocusNode();
-
-  @override
-  void initState() {
-    super.initState();
-    _focus.addListener(_saveOnBlur);
-  }
-
-  @override
-  void dispose() {
-    _focus
-      ..removeListener(_saveOnBlur)
-      ..dispose();
-    _text.dispose();
-    super.dispose();
-  }
-
-  void _saveOnBlur() {
-    if (_focus.hasFocus) return;
-    final text = _text.text.trim();
-    if (text != widget.value) widget.onCommit(text);
-  }
-
-  @override
-  Widget build(BuildContext context) => TextField(
-    key: const Key('source-control-instructions'),
-    controller: _text,
-    focusNode: _focus,
-    minLines: 3,
-    maxLines: 6,
-    decoration: const InputDecoration(
-      hintText: 'Keep commit subjects under 60 characters. Keep pull request descriptions short and plain.',
-    ),
-  );
-}
-
-class _WriterModelRow extends StatefulWidget {
-  const _WriterModelRow({required this.host});
-
-  final HostBackend host;
+class _WriterModelRow extends HostPane {
+  const _WriterModelRow({required super.host});
 
   @override
   State<_WriterModelRow> createState() => _WriterModelRowState();
 }
 
-class _WriterModelRowState extends State<_WriterModelRow> {
+class _WriterModelRowState extends HostPaneState<_WriterModelRow> {
   List<BridgeProvider>? _providers;
   List<BridgeModelFavorite> _favorites = const [];
   BridgeModelChoice? _writer;
   BridgeModelChoice? _textGeneration;
   String? _problem;
-  Future<void> _saves = Future.value();
 
   @override
-  void initState() {
-    super.initState();
-    unawaited(_read());
-  }
-
-  Future<void> _read() async {
+  Future<void> read() async {
     try {
       final providers = await widget.host.providers();
       final writer = await widget.host.sourceControlWriterModel();
@@ -177,13 +115,14 @@ class _WriterModelRowState extends State<_WriterModelRow> {
       final favorites = await widget.host.favorites();
       if (!mounted) return;
       setState(() {
+        if (_providers == null) _problem = null;
         _providers = providers;
         _writer = writer;
         _textGeneration = textGeneration;
         _favorites = favorites;
       });
     } on Object catch (error) {
-      if (mounted) {
+      if (mounted && _providers == null) {
         setState(
           () => _problem =
               'Could not read the source control writer model: $error',
@@ -197,12 +136,8 @@ class _WriterModelRowState extends State<_WriterModelRow> {
       _writer = next;
       _problem = null;
     });
-    final save = _saves.then(
-      (_) => widget.host.setSourceControlWriterModel(next),
-    );
-    _saves = save.catchError((_) {});
     try {
-      await save;
+      await queue((host) => host.setSourceControlWriterModel(next));
     } on Object catch (error) {
       if (mounted) {
         setState(
@@ -217,7 +152,7 @@ class _WriterModelRowState extends State<_WriterModelRow> {
     final next = toggleModelFavorite(_favorites, model);
     setState(() => _favorites = next);
     try {
-      await widget.host.setFavorites(next);
+      await queue((host) => host.setFavorites(next));
     } on Object catch (error) {
       if (mounted) {
         setState(() => _problem = 'Could not save the favorite models: $error');
@@ -233,15 +168,13 @@ class _WriterModelRowState extends State<_WriterModelRow> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SettingRow.text(
+        switchSetting(
           sourceControlWriterModelText,
-          control: SettingSwitch(
-            key: const Key('source-control-writer-switch'),
-            value: writer != null,
-            onChanged: textGeneration == null && writer == null
-                ? null
-                : (on) => unawaited(_set(on ? textGeneration : null)),
-          ),
+          key: const Key('source-control-writer-switch'),
+          value: writer != null,
+          onChanged: textGeneration == null && writer == null
+              ? null
+              : (on) => unawaited(_set(on ? textGeneration : null)),
         ),
         if (providers != null && writer != null)
           Padding(

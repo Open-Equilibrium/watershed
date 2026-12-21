@@ -49,11 +49,7 @@ class _StatisticsRowState extends State<StatisticsRow> {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final small = TextStyle(
-      fontSize: WsMetrics.fsSmall,
-      fontWeight: WsMetrics.fwRegular,
-      color: ws.text,
-    );
+    final small = smallStyle(ws.text, WsMetrics.fwRegular);
     final value = DefaultTextStyle.merge(
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
@@ -73,9 +69,8 @@ class _StatisticsRowState extends State<StatisticsRow> {
       child: Container(
         height: 24,
         padding: const EdgeInsets.symmetric(horizontal: 10),
-        decoration: BoxDecoration(
-          color: (_hovered || _focused) && tip != null ? ws.hover : null,
-          borderRadius: BorderRadius.circular(WsMetrics.radius),
+        decoration: roundedBox(
+          (_hovered || _focused) && tip != null ? ws.hover : null,
         ),
         child: Row(
           spacing: 10,

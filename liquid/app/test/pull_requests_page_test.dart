@@ -48,6 +48,13 @@ void main() {
 
   late SessionState state;
 
+  Future<void> show(WidgetTester tester) => pumpApp(
+    tester,
+    Scaffold(
+      body: PullRequestsPage(state: state, onClose: () {}),
+    ),
+  );
+
   Future<FakeGit> pumpPage(
     WidgetTester tester, {
     List<BridgePullRequestSummary> listed = const [],
@@ -68,12 +75,7 @@ void main() {
       ..projectGits.addAll(projectGits);
     state = SessionState(host)..chooseStartRoot(acmeRoot);
     addTearDown(state.dispose);
-    await pumpApp(
-      tester,
-      Scaffold(
-        body: PullRequestsPage(state: state, onClose: () {}),
-      ),
-    );
+    await show(tester);
     return git;
   }
 
@@ -123,29 +125,45 @@ void main() {
     ]);
   });
 
-  testWidgets('the page skips the Git projects on GitHub, whose pull requests '
-      'come from their GitHub repository Sources', (tester) async {
-    final outside = await pumpPage(
+  testWidgets('a listed pull request never opens on another agent host at its '
+      'address', (tester) async {
+    await pumpPage(
       tester,
       repository: false,
-      gitProjects: const [acmeGitProject, siteGitProject],
+      projectGits: {
+        acmeRoot: FakeGit()
+          ..listed = [
+            summaryOf(number: 7, title: 'Add a feature', project: acmeRoot),
+          ],
+      },
     );
-    expect(outside.pullRequestProjects, [
-      [siteRoot],
-    ]);
+    final there = FakeGit();
+    final other = FakeAgentHost()
+      ..environment = 'other-env'
+      ..gitProjectList = const [acmeGitLabProject]
+      ..projectGits[acmeRoot] = there;
+    await state.addHost(null, other);
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Add a feature'));
+    expectOne(find.text('Could not read this pull request.'));
   });
 
-  testWidgets('a Git thread on GitHub lists its host’s projects outside '
-      'GitHub instead of its own', (tester) async {
-    final onGitHub = await pumpPage(
-      tester,
-      provider: 'github',
-      gitProjects: const [acmeGitProject, siteGitProject],
+  for (final githubThread in [false, true]) {
+    testWidgets(
+      'GitHub Sources stay out of project listings (GitHub thread: $githubThread)',
+      (tester) async {
+        final git = await pumpPage(
+          tester,
+          repository: githubThread,
+          provider: githubThread ? 'github' : null,
+          gitProjects: const [acmeGitProject, siteGitProject],
+        );
+        expect(git.pullRequestProjects, [
+          [siteRoot],
+        ]);
+      },
     );
-    expect(onGitHub.pullRequestProjects, [
-      [siteRoot],
-    ]);
-  });
+  }
 
   testWidgets('opening the page reads the host\'s Git projects again, so a '
       'project added meanwhile is listed', (tester) async {
@@ -155,12 +173,7 @@ void main() {
     addTearDown(state.dispose);
     await state.loadStart();
     host.gitProjectList = [acmeGitLabProject, siteGitProject];
-    await pumpApp(
-      tester,
-      Scaffold(
-        body: PullRequestsPage(state: state, onClose: () {}),
-      ),
-    );
+    await show(tester);
     expect(git.pullRequestProjects, [
       [acmeRoot, siteRoot],
     ]);
@@ -172,12 +185,7 @@ void main() {
       ..gates['watch'] = Completer();
     state = SessionState(FakeAgentHost(git: git))..chooseStartRoot(acmeRoot);
     addTearDown(state.dispose);
-    await pumpApp(
-      tester,
-      Scaffold(
-        body: PullRequestsPage(state: state, onClose: () {}),
-      ),
-    );
+    await show(tester);
     expect(git.pullRequestProjects, [<String>[]]);
     expectOne(find.text('No pull requests yet.'));
   });
@@ -302,12 +310,7 @@ void main() {
       ..projectGits[siteRoot] = site;
     state = SessionState(host)..chooseStartRoot(acmeRoot);
     addTearDown(state.dispose);
-    await pumpApp(
-      tester,
-      Scaffold(
-        body: PullRequestsPage(state: state, onClose: () {}),
-      ),
-    );
+    await show(tester);
     await tap(tester, find.text('Acme five'));
     final late = acme.gates['pullRequest'] = Completer<void>();
     await tap(tester, find.byKey(const Key('pull request menu')));
@@ -348,8 +351,8 @@ void main() {
     expectNone(find.text('Could not read this pull request.'));
   });
 
-  testWidgets('a workspace without a Git project says so instead of an empty '
-      'list', (tester) async {
+  testWidgets('the empty workspace explains missing Git projects and an offline '
+      'host', (tester) async {
     await pumpPage(tester, repository: false, gitProjects: const []);
     expectOne(find.text('No Git projects in this workspace'));
     expectOne(
@@ -358,11 +361,6 @@ void main() {
       ),
     );
     expectNone(find.text('No pull requests yet.'));
-  });
-
-  testWidgets('a host that goes offline is named with its problem once the '
-      'list reads again', (tester) async {
-    await pumpPage(tester, repository: false, gitProjects: const []);
     state.failHost(null, _problem);
     await tester.enterText(find.byKey(const Key('pull requests search')), 'a');
     await tester.pumpAndSettle();
@@ -390,6 +388,17 @@ void main() {
     expectOne(find.text('After'));
   });
 
+  testWidgets('a pull request listed for the open project opens after its '
+      'agent host reconnected', (tester) async {
+    final listed = [summaryOf(number: 1, title: 'Before')];
+    await pumpPage(tester, listed: listed);
+    final fresh = FakeGit()
+      ..detail = pullRequestDetailOf(number: 1, title: 'After');
+    await state.addHost(null, FakeAgentHost(git: fresh));
+    await tap(tester, find.text('Before'));
+    expectOne(find.text('After'));
+  });
+
   testWidgets('a failed read of the host’s Git projects keeps the host '
       'connected and the page readable', (tester) async {
     final git = FakeGit(status: gitStatusOf(repository: false));
@@ -397,12 +406,7 @@ void main() {
       ..gitProjectsError = StateError('offline');
     state = SessionState(host)..chooseStartRoot(acmeRoot);
     addTearDown(state.dispose);
-    await pumpApp(
-      tester,
-      Scaffold(
-        body: PullRequestsPage(state: state, onClose: () {}),
-      ),
-    );
+    await show(tester);
     expectNone(find.text("Can’t reach This Mac"));
     expectNone(find.text('No Git projects in this workspace'));
     expectOne(find.text('Could not list pull requests.'));
@@ -416,37 +420,32 @@ void main() {
     addTearDown(state.dispose);
     await state.loadStart();
     host.gitProjectsError = StateError('offline');
-    await pumpApp(
-      tester,
-      Scaffold(
-        body: PullRequestsPage(state: state, onClose: () {}),
-      ),
-    );
+    await show(tester);
     expect(git.pullRequestProjects, [
       [acmeRoot],
     ]);
     expectNone(find.text('Could not list pull requests.'));
   });
 
-  testWidgets('a project T3 could not list is named above the pull requests '
-      'of the others', (tester) async {
-    await pumpPage(
+  for (final hasResults in [true, false]) {
+    testWidgets('a listing error stays visible (other results: $hasResults)', (
       tester,
-      listed: [summaryOf(number: 7, title: 'Add a feature')],
-      problems: const ['Could not read the pull requests of site: No token.'],
-    );
-    expectOne(find.text('Add a feature'));
-    expectOne(find.text('Could not read the pull requests of site: No token.'));
-    expectNone(find.text('No pull requests yet.'));
-  });
-
-  testWidgets('a project T3 could not list leaves the page saying so when no '
-      'other project has a pull request', (tester) async {
-    await pumpPage(
-      tester,
-      problems: const ['Could not read the pull requests of site: No token.'],
-    );
-    expectOne(find.text('Could not read the pull requests of site: No token.'));
-    expectOne(find.text('No pull requests yet.'));
-  });
+    ) async {
+      const problem = 'Could not read the pull requests of site: No token.';
+      await pumpPage(
+        tester,
+        listed: [if (hasResults) summaryOf(number: 7, title: 'Add a feature')],
+        problems: const [problem],
+      );
+      expectOne(find.text(problem));
+      expect(
+        find.text('Add a feature'),
+        hasResults ? findsOneWidget : findsNothing,
+      );
+      expect(
+        find.text('No pull requests yet.'),
+        hasResults ? findsNothing : findsOneWidget,
+      );
+    });
+  }
 }

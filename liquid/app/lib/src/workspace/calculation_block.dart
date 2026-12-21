@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../after_build.dart';
 import '../text.dart';
 import '../rust/api/calculation.dart';
 import '../rust/api/workspace.dart';
@@ -13,29 +14,31 @@ import 'follow.dart';
 import 'formula_field.dart';
 import 'formula_references.dart';
 import 'formula_text.dart';
-import 'page_views.dart';
-import 'stored_name.dart';
+import 'page_block.dart';
+import 'pending_setup.dart';
 import 'table_view_parts.dart' show MoreMenu, touchFirst;
 import 'workspace_state.dart';
 
 const lineHeight = 30.0;
 const valueWidth = 120.0;
 
-class CalculationBlock extends StatefulWidget {
-  const CalculationBlock({super.key, required this.views, required this.view});
-
-  final PageViews views;
-  final BridgeView view;
+class CalculationBlock extends PageBlock {
+  const CalculationBlock({
+    super.key,
+    required super.views,
+    required super.view,
+  });
 
   @override
   State<CalculationBlock> createState() => _CalculationBlockState();
 }
 
-class _CalculationBlockState extends State<CalculationBlock> {
+class _CalculationBlockState extends NamedBlockState<CalculationBlock> {
+  _CalculationBlockState() : super('Calculation title');
+
   List<BridgeLine>? _lines;
   int _reads = 0;
-  StreamSubscription<BridgeChange>? _followed;
-  StreamSubscription<String>? _settled;
+  late final BlockWatch _changes;
   String? _editing;
   String? _labelled;
   Object? _adding;
@@ -51,70 +54,19 @@ class _CalculationBlockState extends State<CalculationBlock> {
   String get _page => widget.views.page;
   String get _block => widget.view.block;
 
-  late final _name = StoredName(
-    widget.view.title,
-    rename: (title) => widget.views.write(
-      mutation(
-        BridgeMutationKind.renameView,
-        page: _page,
-        view: widget.view.id,
-        text: title,
-      ),
-      [widget.view.id],
-    ),
-    restore: () async => mounted ? widget.view.title : null,
-    quitting: () => _state.quitting,
-    replaced: () {
-      if (mounted) setState(() {});
-    },
-  );
-  final _nameFocus = FocusNode(debugLabel: 'Calculation title');
-  Future<void> _writes = Future.value();
-
   @override
   void initState() {
     super.initState();
-    _state.finishing.add(_name.typed);
     _state.pendingPlacementsDropped.addListener(_forgetAdd);
-    _nameFocus.addListener(_leftName);
-    _followed = follow(
-      _state.workspace,
-      BridgeResource(
-        kind: BridgeResourceKind.block,
-        page: _page,
-        block: _block,
-      ),
-    ).listen((_) => unawaited(_read()), onError: _report);
-    _settled = widget.views.settled
-        .where((settled) => settled == _block)
-        .listen((_) => unawaited(_read()));
-  }
-
-  @override
-  void didUpdateWidget(CalculationBlock old) {
-    super.didUpdateWidget(old);
-    if (widget.view.title != old.view.title &&
-        !_nameFocus.hasFocus &&
-        widget.views.pending(widget.view.id) == 0) {
-      _name.show(widget.view.title);
-    }
+    _changes = BlockWatch(widget.views, widget.view.block, _read, _report);
   }
 
   @override
   void dispose() {
     _state.pendingPlacementsDropped.removeListener(_forgetAdd);
-    _state.finishing.remove(_name.typed);
-    unawaited(_followed?.cancel());
-    unawaited(_settled?.cancel());
+    _changes.dispose();
     _sourcesFollowed.dispose();
-    _name.dispose();
-    _nameFocus.dispose();
     super.dispose();
-  }
-
-  void _leftName() {
-    if (_nameFocus.hasFocus) return;
-    _name.write();
   }
 
   void _report(Object error) {
@@ -140,38 +92,33 @@ class _CalculationBlockState extends State<CalculationBlock> {
   Future<BridgeApplied> _write(BridgeMutation change) =>
       widget.views.write(change, [_block]);
 
-  Future<void> _set(
-    BridgeLine line, {
-    String? label,
-    String? formula,
-    BridgeLineStyle? style,
-  }) {
-    final run = _writes.then((_) async {
-      final current = await _state
-          .read(query(BridgeQueryKind.calculation, page: _page, block: _block))
-          .then(
-            (stored) =>
-                stored.lines.where((kept) => kept.id == line.id).firstOrNull ??
-                line,
-            onError: (Object _) => line,
-          );
-      await _write(
-        mutation(
-          BridgeMutationKind.setLine,
-          page: _page,
-          block: _block,
-          line: line.id,
-          lineSetup: BridgeLineSetup(
-            label: label ?? current.label,
-            formula: formula ?? current.formula,
-            style: style ?? current.style,
-          ),
-        ),
-      );
-    });
-    _writes = run.then<void>((_) {}, onError: (Object _) {});
-    return run;
+  PendingSetup<BridgeLineSetup> _pending(BridgeLine line) {
+    final (state, page, block, id) = (_state, _page, _block, line.id);
+    return PendingSetup(
+      state,
+      'line/$block/$id',
+      _setupOf(line),
+      line,
+      () async {
+        final stored = await state.read(
+          query(BridgeQueryKind.calculation, page: page, block: block),
+        );
+        return _setupOf(stored.lines.firstWhere((kept) => kept.id == id));
+      },
+    );
   }
+
+  Future<void> _set(String line, BridgeLineSetup setup) => widget.views.write(
+    mutation(
+      BridgeMutationKind.setLine,
+      page: _page,
+      block: _block,
+      line: line,
+      lineSetup: setup,
+    ),
+    [_block],
+    shouldReport: unreported,
+  );
 
   void _forgetAdd() => _adding = null;
 
@@ -248,8 +195,8 @@ class _CalculationBlockState extends State<CalculationBlock> {
               const SizedBox(width: WsMetrics.space3),
               Expanded(
                 child: BlockTitleField(
-                  controller: _name.controller,
-                  focusNode: _nameFocus,
+                  controller: name.controller,
+                  focusNode: nameFocus,
                 ),
               ),
             ],
@@ -261,6 +208,7 @@ class _CalculationBlockState extends State<CalculationBlock> {
               key: ValueKey(line.id),
               line: line,
               finishing: _state.finishing,
+              pending: _pending(line),
               editing: _editing == line.id,
               focusLabel: _labelled == line.id,
               known: () => _known(line),
@@ -273,8 +221,10 @@ class _CalculationBlockState extends State<CalculationBlock> {
                 if (_editing == line.id) _editing = null;
               }),
               onLabelled: () => _labelled = null,
-              set: ({label, formula, style}) =>
-                  _set(line, label: label, formula: formula, style: style),
+              set: (setup) => _set(line.id, setup),
+              onSettled: () {
+                if (mounted) setState(() {});
+              },
               remove: () => unawaited(_remove(line)),
             ),
           _AddLine(onAdd: () => unawaited(_add())),
@@ -284,17 +234,18 @@ class _CalculationBlockState extends State<CalculationBlock> {
   }
 }
 
-typedef _SetLine = Future<void> Function({
-  String? label,
-  String? formula,
-  BridgeLineStyle? style,
-});
+BridgeLineSetup _setupOf(BridgeLine line) => BridgeLineSetup(
+  label: line.label,
+  formula: line.formula,
+  style: line.style,
+);
 
 class _Line extends StatefulWidget {
   const _Line({
     super.key,
     required this.line,
     required this.finishing,
+    required this.pending,
     required this.editing,
     required this.focusLabel,
     required this.known,
@@ -303,11 +254,13 @@ class _Line extends StatefulWidget {
     required this.onDone,
     required this.onLabelled,
     required this.set,
+    required this.onSettled,
     required this.remove,
   });
 
   final BridgeLine line;
   final Set<VoidCallback> finishing;
+  final PendingSetup<BridgeLineSetup> pending;
   final bool editing;
   final bool focusLabel;
   final List<Suggestion> Function() known;
@@ -315,7 +268,8 @@ class _Line extends StatefulWidget {
   final VoidCallback onEdit;
   final VoidCallback onDone;
   final VoidCallback onLabelled;
-  final _SetLine set;
+  final Future<void> Function(BridgeLineSetup setup) set;
+  final VoidCallback onSettled;
   final VoidCallback remove;
 
   @override
@@ -329,6 +283,20 @@ class _LineState extends State<_Line> {
 
   BridgeLine get _line => widget.line;
 
+  BridgeLineSetup get _setup => widget.pending.value;
+
+  Future<void> _set({String? label, String? formula, BridgeLineStyle? style}) =>
+      widget.pending
+          .edit(
+            (now) => BridgeLineSetup(
+              label: label ?? now.label,
+              formula: formula ?? now.formula,
+              style: style ?? now.style,
+            ),
+            widget.set,
+          )
+          .whenComplete(widget.onSettled);
+
   @override
   void initState() {
     super.initState();
@@ -340,8 +308,9 @@ class _LineState extends State<_Line> {
   @override
   void didUpdateWidget(_Line old) {
     super.didUpdateWidget(old);
-    if (!_labelFocus.hasFocus && _label.text != _line.label) {
-      writeText(_label, TextEditingValue(text: _line.label));
+    final label = _setup.label;
+    if (!_labelFocus.hasFocus && _label.text != label) {
+      writeText(_label, TextEditingValue(text: label));
     }
     _takeLabel();
   }
@@ -358,9 +327,7 @@ class _LineState extends State<_Line> {
   void _takeLabel() {
     if (!widget.focusLabel) return;
     widget.onLabelled();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _labelFocus.requestFocus();
-    });
+    afterBuild(_labelFocus.requestFocus);
   }
 
   void _leftLabel() {
@@ -368,15 +335,9 @@ class _LineState extends State<_Line> {
     _saveLabel();
   }
 
-  void _saveLabel() {
-    if (_label.text == _line.label) return;
-    unawaited(widget.set(label: _label.text).then((_) {}, onError: (_) {}));
-  }
+  void _saveLabel() => _set(label: _label.text).ignore();
 
-  void _restyle(BridgeLineStyle style) {
-    if (style == _line.style) return;
-    unawaited(widget.set(style: style).then((_) {}, onError: (_) {}));
-  }
+  void _restyle(BridgeLineStyle style) => _set(style: style).ignore();
 
   @override
   Widget build(BuildContext context) {
@@ -455,7 +416,7 @@ class _LineState extends State<_Line> {
                     names: _line.references,
                     known: widget.known,
                     linked: widget.linked,
-                    onCommit: (formula) => widget.set(formula: formula),
+                    onCommit: (formula) => _set(formula: formula),
                     onDone: widget.onDone,
                   ),
                 )
@@ -529,13 +490,7 @@ class _AddLine extends StatelessWidget {
               const SizedBox(width: WsMetrics.space3),
               Icon(LucideIcons.plus, size: 14, color: ws.textFaint),
               const SizedBox(width: WsMetrics.space2),
-              Text(
-                'Add a line',
-                style: TextStyle(
-                  fontSize: WsMetrics.fsCompact,
-                  color: ws.textFaint,
-                ),
-              ),
+              Text('Add a line', style: compactStyle(ws.textFaint)),
             ],
           ),
         ),

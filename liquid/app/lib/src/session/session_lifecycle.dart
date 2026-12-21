@@ -3,19 +3,20 @@ part of 'session_state.dart';
 extension SessionLifecycle on SessionState {
   ThreadSession _newDraft({
     required String? address,
+    required String? environment,
     required String? root,
     String? base,
     bool newWorktree = true,
   }) {
-    final host = root == null ? null : address;
     final next = ThreadSession._(
       this,
-      (environment: environmentOf(host), thread: _newThreadId()),
+      (environment: root == null ? null : environment, thread: _newThreadId()),
       null,
       null,
       draft: true,
     );
     next.startAddress = address;
+    next.startEnvironment = environment;
     next.startRoot.value = root;
     next.base.value = base;
     next.newWorktree.value = newWorktree;
@@ -28,10 +29,12 @@ extension SessionLifecycle on SessionState {
     _drafts.remove(started);
   }
 
-  void _rekeyDraft(ThreadSession draft, String? address) {
-    final from = draftOfThread(draft.key);
-    draft.key = (environment: environmentOf(address), thread: draft.key.thread);
-    composerDrafts.rekey(from, draftOfThread(draft.key));
+  void _rekeyDraft(ThreadSession draft, String? environment) {
+    final from = draft.key;
+    draft.key = (environment: environment, thread: from.thread);
+    if (draft.key == from) return;
+    composerDrafts.rekey(draftOfThread(from), draftOfThread(draft.key));
+    _moveKept(from, draft.key);
     open.value = thread.key;
   }
 
@@ -39,6 +42,7 @@ extension SessionLifecycle on SessionState {
     bool builtIn = false,
     bool agent = false,
     ({String? address, String? root})? start,
+    String? environment,
   }) {
     agents.composing.value = false;
     final previous = thread;
@@ -50,7 +54,19 @@ extension SessionLifecycle on SessionState {
         ? null
         : chosen;
     final address = start == null ? source.startAddress : start.address;
-    final unsent = _unsentDraft(address, root, agent: agent, builtIn: builtIn);
+    final home = root == null
+        ? environmentOf(null)
+        : environment ??
+              (start == null
+                  ? source.startEnvironment
+                  : environmentOf(address));
+    final unsent = _unsentDraft(
+      address,
+      home,
+      root,
+      agent: agent,
+      builtIn: builtIn,
+    );
     if (unsent != null) {
       _adopt(unsent);
     } else {
@@ -59,6 +75,7 @@ extension SessionLifecycle on SessionState {
       final kept = previous.permissions.value;
       final next = _newDraft(
         address: address,
+        environment: home,
         root: root,
         base: start == null ? source.base.value : null,
         newWorktree: source.newWorktree.value,
@@ -83,6 +100,7 @@ extension SessionLifecycle on SessionState {
 
   ThreadSession? _unsentDraft(
     String? address,
+    String? environment,
     String? root, {
     required bool agent,
     required bool builtIn,
@@ -91,7 +109,7 @@ extension SessionLifecycle on SessionState {
       if (!draft.starting.value &&
           (agent || !draft.newAgent) &&
           draft.builtIn == builtIn &&
-          draft.hasStart(address, root)) {
+          draft.hasStart(address, environment, root)) {
         return draft;
       }
     }
@@ -104,16 +122,20 @@ extension SessionLifecycle on SessionState {
     required String root,
     String draft = '',
     bool renameOnAttach = false,
+    HostBackend? host,
   }) async {
     agents.composing.value = false;
     final ThreadKey key;
+    final HostBackend on;
     try {
-      key = (environment: _environmentFor(address), thread: id);
+      final answering = _connected(address);
+      on = host ?? answering;
+      key = _keyOn(on, id);
     } on Object catch (error) {
       notify(NoticeLevel.error, '$openFailure: $error');
       return false;
     }
-    final session = _select(key, address: address, root: root);
+    final session = _select(key, on, address: address, root: root);
     session.renameOnAttach = renameOnAttach;
     if (draft.isNotEmpty) {
       composerDrafts.merge(draftOfThread(session.key), draft);
@@ -121,18 +143,28 @@ extension SessionLifecycle on SessionState {
     return _load(session);
   }
 
-  ThreadSession _select(ThreadKey key, {String? address, String? root}) {
-    final session = ThreadSession._(this, key, address, root);
+  ThreadKey _keyOn(HostBackend host, String thread) => (
+    environment:
+        _agents.environmentAt(host) ??
+        (throw StateError('This agent host connection has ended.')),
+    thread: thread,
+  );
+
+  ThreadSession _select(
+    ThreadKey key,
+    HostBackend host, {
+    String? address,
+    String? root,
+  }) {
+    final session = ThreadSession._(this, key, address, root, host: host);
     _adopt(session);
     return session;
   }
 
   Future<bool> _load(ThreadSession session) async {
     try {
-      final host = _connected(session.address);
       return await session.attach(
-        await host.open(session.root!, session.key.thread),
-        host,
+        await session.host!.open(session.root!, session.key.thread),
       );
     } on Object catch (error) {
       session._failOpen(error);
@@ -156,33 +188,25 @@ extension SessionLifecycle on SessionState {
     _updateSessionProblem();
   }
 
+  Future<bool> openListed(HostThread listed, {bool renameOnAttach = false}) =>
+      openThread(
+        listed.thread.id,
+        host: listed.host,
+        address: listed.address,
+        root: listed.root,
+        renameOnAttach: renameOnAttach,
+      );
+
   bool isOpenThread(HostThread listed) {
     final key = open.value;
     return key.thread == listed.thread.id &&
-        key.environment == environmentOf(listed.address);
+        key.environment == _agents.environmentAt(listed.host);
   }
 
   bool isNoProject(HostThread listed) => isNoProjectRoot(listed.root);
 
   bool isNoProjectRoot(String root) =>
       (folders?.holds(root) ?? false) || ThreadFolders.isNoProjectFolder(root);
-
-  Future<void> openRelated(String id) async {
-    final root =
-        recent.value
-            .where(
-              (listed) =>
-                  listed.thread.id == id && listed.address == thread.address,
-            )
-            .firstOrNull
-            ?.root ??
-        thread.root;
-    if (root == null) {
-      notify(NoticeLevel.error, '$openFailure: its folder is unknown.');
-      return;
-    }
-    await openThread(id, address: thread.address, root: root);
-  }
 
   Future<void> openSource(String id, {required String environment}) async {
     final current = thread;
@@ -202,13 +226,13 @@ extension SessionLifecycle on SessionState {
     _adopt(session);
     try {
       for (final address in hosts) {
-        final host = _agents[address];
+        final host = _agents.at(address, environment);
         if (host == null) continue;
         final listed = await _listedThread(host, id);
         if (session._left) return;
         if (listed == null) continue;
-        session.locate(address, listed.root);
-        await session.attach(await host.open(listed.root, id), host);
+        session.locate(host, address, listed.root);
+        await session.attach(await host.open(listed.root, id));
         return;
       }
       session._failOpen('its folder is unknown.');

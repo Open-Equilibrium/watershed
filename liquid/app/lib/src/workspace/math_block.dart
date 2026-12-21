@@ -1,185 +1,60 @@
-import 'history_dialog.dart' show LiveFocusNode;
-
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_math_fork/flutter_math.dart';
 
-import '../text.dart';
+import '../after_build.dart';
 import '../rust/api/workspace.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'follow.dart';
-import 'text_edit.dart';
-import 'page_views.dart';
-import 'workspace_state.dart';
+import 'text_block.dart';
+import 'page_block.dart';
 
 const mathSize = 20.0;
 
-class MathBlock extends StatefulWidget {
-  const MathBlock({super.key, required this.views, required this.view});
-
-  final PageViews views;
-  final BridgeView view;
+class MathBlock extends PageBlock {
+  const MathBlock({super.key, required super.views, required super.view});
 
   @override
   State<MathBlock> createState() => _MathBlockState();
 }
 
-class _MathBlockState extends State<MathBlock> implements CaretRect {
-  late TextEditingController _text = TextEditingController();
-  final _source = GlobalKey();
-  late final _focus = LiveFocusNode(
-    debugLabel: 'Math Block',
-    onKeyEvent: (_, event) => _key(event),
-  );
-  String? _stored;
-  int _reads = 0;
-  var _edits = EditChain();
-  final _loads = ValueNotifier<int>(0);
-  StreamSubscription<BridgeChange>? _followed;
-  StreamSubscription<String>? _settled;
+class _MathBlockState extends TextBlockState<MathBlock> {
+  _MathBlockState() : super(BridgeQueryKind.math, 'Math Block');
 
-  WorkspaceState get _state => widget.views.state;
-  String get _page => widget.views.page;
-  String get _block => widget.view.block;
   bool _editing = false;
-
   @override
   void initState() {
     super.initState();
-    _text.addListener(_typed);
-    _focus.addListener(_left);
-    widget.views.caret.addListener(_takeCaret);
-    _loads.addListener(_takeCaret);
+    focus.addListener(_left);
     widget.views.state.pendingPlacementsDropped.addListener(_forgetOpen);
-    _followed = follow(
-      _state.workspace,
-      BridgeResource(
-        kind: BridgeResourceKind.block,
-        page: _page,
-        block: _block,
-      ),
-    ).listen((_) => unawaited(_read()), onError: _report);
-    _settled = widget.views.settled
-        .where((settled) => settled == _block)
-        .listen((_) => unawaited(_read()));
   }
 
   @override
   void dispose() {
-    if (_stored != null && _text.text != _stored) _send(_text.text);
-    widget.views.caret.removeListener(_takeCaret);
-    _loads.removeListener(_takeCaret);
     widget.views.state.pendingPlacementsDropped.removeListener(_forgetOpen);
-    _loads.dispose();
-    unawaited(_followed?.cancel());
-    unawaited(_settled?.cancel());
-    _text.dispose();
-    _focus.dispose();
     super.dispose();
   }
 
   void _left() {
-    if (_focus.hasFocus) return;
+    if (focus.hasFocus) return;
     if (_editing && mounted) setState(() => _editing = false);
   }
 
   @override
-  Rect? caretRect() => editableCaretRect(_source, _text);
-
-  void _report(Object error) {
-    if (mounted) _state.readFailed(error);
+  void typed() {
+    if (loaded) setState(() {});
+    super.typed();
   }
 
-  Future<void> _read() async {
-    final read = ++_reads;
-    final views = widget.views;
-    final clean = views.pending(_block) == 0;
-    final sent = views.sent(_block);
-    final BridgeAnswer answer;
-    try {
-      answer = await _state.read(
-        query(BridgeQueryKind.math, page: _page, block: _block),
-      );
-    } on Object catch (error) {
-      _report(error);
-      return;
-    }
-    final text = answer.text;
-    if (!mounted || read != _reads || text == null) return;
-    final first = _stored == null;
-    if (!first &&
-        (!clean || views.pending(_block) > 0 || sent != views.sent(_block))) {
-      return;
-    }
-    final stored = _stored;
-    _stored = text;
-    _edits = EditChain();
-    if (stored != null && _composing) {
-      final composing = _text.value.composing;
-      final typed = _text.value.text.substring(composing.start, composing.end);
-      final at = rebased(composing.start, stored, text);
-      _show(
-        TextEditingValue(
-          text: text.replaceRange(at, at, typed),
-          selection: TextSelection.collapsed(offset: at + typed.length),
-          composing: TextRange(start: at, end: at + typed.length),
-        ),
-      );
-    } else if (_text.text != text) {
-      _show(
-        TextEditingValue(
-          text: text,
-          selection: TextSelection.collapsed(
-            offset: _text.selection.baseOffset.clamp(0, text.length),
-          ),
-        ),
-      );
-    }
-    setState(() {});
-    if (first) _loads.value++;
-  }
-
-  void _show(TextEditingValue value) {
-    _text = adoptController(
-      _text,
-      listener: _typed,
-      create: (_) => TextEditingController.fromValue(value),
-    );
-  }
-
-  bool get _composing => !_text.value.composing.isCollapsed;
-
-  void _typed() {
-    if (_stored == null) return;
-    setState(() {});
-    if (_composing && !_state.quitting) return;
-    _send(_text.text);
-  }
-
-  void _send(String text) {
-    final stored = _stored!;
-    if (_edits.refused != null) {
-      unawaited(_read());
-      return;
-    }
-    if (text == stored) return;
-    _stored = text;
-    unawaited(
-      widget.views
-          .write(textEdit(_page, _block, stored, text), [_block], chain: _edits)
-          .then<void>((_) {}, onError: (Object _) {}),
-    );
-  }
-
-  void _takeCaret() {
+  @override
+  void takeCaret() {
     final caret = widget.views.caret.value;
     if (caret == null ||
         caret.view != widget.view.id ||
         caret.kind != BridgeBlockKind.math ||
-        _stored == null) {
+        !loaded) {
       return;
     }
     widget.views.caret.value = null;
@@ -195,69 +70,47 @@ class _MathBlockState extends State<MathBlock> implements CaretRect {
   }
 
   void _open(int? offset) {
-    if (_stored == null) return;
+    if (!loaded) return;
     setState(() => _editing = true);
     _opening = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_opening) return;
+    afterBuild(() {
+      if (!_opening) return;
       _opening = false;
-      _focus.requestFocus();
-      _text.selection = TextSelection.collapsed(
-        offset: (offset ?? _text.text.length).clamp(0, _text.text.length),
+      focus.requestFocus();
+      controller.selection = TextSelection.collapsed(
+        offset: (offset ?? controller.text.length).clamp(
+          0,
+          controller.text.length,
+        ),
       );
     });
   }
 
-  bool _move(int by, {bool below = false}) {
-    final index = widget.views.indexOf(widget.view.id);
-    if (index == null) return false;
-    return widget.views.stepCaret(
-      index,
-      by,
-      below: below,
-      beforeMove: _focus.unfocus,
-    );
-  }
-
-  KeyEventResult _key(KeyEvent event) {
-    if (event is KeyUpEvent || _composing || _stored == null) {
+  @override
+  KeyEventResult onKey(KeyEvent event) {
+    if (event is KeyUpEvent || composing || !loaded) {
       return KeyEventResult.ignored;
     }
     final keys = HardwareKeyboard.instance;
-    final selection = _text.selection;
-    final text = _text.text;
-    final at = selection.baseOffset;
-    final edge =
-        selection.isValid &&
-        selection.isCollapsed &&
-        !keys.isShiftPressed &&
-        !keys.isMetaPressed &&
-        !keys.isAltPressed;
     switch (event.logicalKey) {
-      case LogicalKeyboardKey.arrowUp
-          when edge && !text.substring(0, at).contains('\n'):
-      case LogicalKeyboardKey.arrowLeft when edge && at == 0:
-        return _move(-1) ? KeyEventResult.handled : KeyEventResult.ignored;
-      case LogicalKeyboardKey.arrowDown
-          when edge && !text.substring(at).contains('\n'):
-        return _move(1, below: true)
-            ? KeyEventResult.handled
-            : KeyEventResult.ignored;
-      case LogicalKeyboardKey.arrowRight when edge && at == text.length:
-        return _move(1) ? KeyEventResult.handled : KeyEventResult.ignored;
       case LogicalKeyboardKey.escape:
-        _focus.unfocus();
-      case LogicalKeyboardKey.backspace when _text.text.isEmpty:
-        unawaited(
-          widget.views
-              .turnIntoSection(
-                widget.view,
-                widget.views.indexOf(widget.view.id) ?? 0,
-              )
-              .then<void>((_) {}, onError: (Object _) {}),
-        );
+        focus.unfocus();
+      case LogicalKeyboardKey.backspace when controller.text.isEmpty:
+        widget.views
+            .turnIntoSection(
+              widget.view,
+              widget.views.indexOf(widget.view.id) ?? 0,
+            )
+            .ignore();
       default:
-        return KeyEventResult.ignored;
+        if (keys.isShiftPressed || keys.isMetaPressed || keys.isAltPressed) {
+          return KeyEventResult.ignored;
+        }
+        return moveAtEdge(
+          event.logicalKey,
+          widget.views.indexOf(widget.view.id),
+          beforeMove: focus.unfocus,
+        );
     }
     return KeyEventResult.handled;
   }
@@ -265,7 +118,7 @@ class _MathBlockState extends State<MathBlock> implements CaretRect {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final source = _text.text;
+    final source = controller.text;
     final mono = TextStyle(
       fontFamily: WsMetrics.fontMono.first,
       fontSize: WsMetrics.fsMono,
@@ -273,10 +126,7 @@ class _MathBlockState extends State<MathBlock> implements CaretRect {
       color: ws.text,
     );
     final formula = source.trim().isEmpty
-        ? Text(
-            'An empty formula',
-            style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.textFaint),
-          )
+        ? Text('An empty formula', style: uiStyle(ws.textFaint))
         : Math.tex(
             source,
             mathStyle: MathStyle.display,
@@ -286,13 +136,7 @@ class _MathBlockState extends State<MathBlock> implements CaretRect {
               children: [
                 Text(source, style: mono.copyWith(color: ws.textFaint)),
                 const SizedBox(height: WsMetrics.space1),
-                Text(
-                  error.messageWithType,
-                  style: TextStyle(
-                    fontSize: WsMetrics.fsSmall,
-                    color: ws.danger,
-                  ),
-                ),
+                Text(error.messageWithType, style: smallStyle(ws.danger)),
               ],
             ),
           );
@@ -304,12 +148,10 @@ class _MathBlockState extends State<MathBlock> implements CaretRect {
           horizontal: WsMetrics.space5,
           vertical: WsMetrics.space4,
         ),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(WsMetrics.radius),
-          border: Border.all(
-            color: _editing ? ws.accent : Colors.transparent,
-            width: 1.5,
-          ),
+        decoration: roundedBox(
+          null,
+          border: _editing ? ws.accent : Colors.transparent,
+          width: 1.5,
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -327,20 +169,20 @@ class _MathBlockState extends State<MathBlock> implements CaretRect {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Container(
-                      key: _source,
+                      key: fieldKey,
                       padding: const EdgeInsets.symmetric(
                         horizontal: WsMetrics.space4,
                         vertical: WsMetrics.space3,
                       ),
-                      decoration: BoxDecoration(
-                        color: ws.recess,
-                        borderRadius: BorderRadius.circular(WsMetrics.radius),
-                        border: Border.all(color: ws.accent, width: 1.5),
+                      decoration: roundedBox(
+                        ws.recess,
+                        border: ws.accent,
+                        width: 1.5,
                       ),
                       child: TextField(
                         key: const Key('math source'),
-                        controller: _text,
-                        focusNode: _focus,
+                        controller: controller,
+                        focusNode: focus,
                         maxLines: null,
                         keyboardType: TextInputType.multiline,
                         style: mono,
@@ -355,10 +197,7 @@ class _MathBlockState extends State<MathBlock> implements CaretRect {
                       'The formula follows as you type · esc or a click '
                       'outside closes',
                       textAlign: TextAlign.right,
-                      style: TextStyle(
-                        fontSize: WsMetrics.fsSmall,
-                        color: ws.textFaint,
-                      ),
+                      style: smallStyle(ws.textFaint),
                     ),
                   ],
                 ),

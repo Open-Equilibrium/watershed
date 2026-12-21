@@ -5,6 +5,7 @@ import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/moved_rows_notice.dart';
 
 import 'fake_backend.dart';
+import 'focus_kit.dart';
 import 'page_kit.dart';
 
 const _notice =
@@ -27,10 +28,9 @@ void main() {
     await kit.show(tester, const [], session: SessionState(first));
     await tester.pumpAndSettle();
 
-    expect(find.text(_notice), findsOneWidget);
-    await tester.tap(find.byKey(const Key('status open')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('add repository dialog')), findsOneWidget);
+    expectOne(find.text(_notice));
+    await tap(tester, find.byKey(const Key('status open')));
+    expectOne(find.byKey(const Key('add repository dialog')));
     expect(
       tester.getSemantics(find.byKey(const Key('repository acme/api'))),
       isSemantics(label: 'acme/api, on This Mac', isChecked: true),
@@ -43,7 +43,7 @@ void main() {
     final again = FakeAgentHost()..gitProjectList = [acmeGitProject];
     await kit.show(tester, const [], session: SessionState(again));
     await tester.pumpAndSettle();
-    expect(find.text(_notice), findsNothing);
+    expectNone(find.text(_notice));
   });
 
   testWidgets('the notice and the dialog agree on which remotes are GitHub '
@@ -69,11 +69,10 @@ void main() {
     await kit.show(tester, const [], session: SessionState(host));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const Key('status open')));
-    await tester.pumpAndSettle();
-    expect(find.text('mona_corp/tools'), findsOneWidget);
-    expect(find.text('acme/web'), findsOneWidget);
-    expect(find.text('acme/mirror'), findsNothing);
+    await tap(tester, find.byKey(const Key('status open')));
+    expectOne(find.text('mona_corp/tools'));
+    expectOne(find.text('acme/web'));
+    expectNone(find.text('acme/mirror'));
   });
 
   testWidgets('a remote on another host that only names github.com in its '
@@ -88,7 +87,7 @@ void main() {
       ];
     await kit.show(tester, const [], session: SessionState(host));
     await tester.pumpAndSettle();
-    expect(find.text(_notice), findsNothing);
+    expectNone(find.text(_notice));
   });
 
   testWidgets('without a GitHub project the notice is not offered', (
@@ -97,6 +96,6 @@ void main() {
     final host = FakeAgentHost()..gitProjectList = [acmeGitLabProject];
     await kit.show(tester, const [], session: SessionState(host));
     await tester.pumpAndSettle();
-    expect(find.text(_notice), findsNothing);
+    expectNone(find.text(_notice));
   });
 }

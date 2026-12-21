@@ -7,6 +7,7 @@ import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/theme/icons.dart';
 
 import 'agent_review_test.dart' show announce, liquidAi;
+import 'focus_kit.dart';
 import 'history_test.dart' show entry;
 import 'page_kit.dart';
 
@@ -23,7 +24,7 @@ void main() {
   ) async {
     await kit.show(tester, const [TextPart('Groceries')]);
     final first = find.byKey(ValueKey(kit.fake.views[kit.page]![0].id));
-    expect(find.textContaining('Edited'), findsNothing);
+    expectNone(find.textContaining('Edited'));
     expect(fromHeader(tester, first), 128);
 
     final today = DateTime.now();
@@ -46,10 +47,7 @@ void main() {
     await announce(tester, kit);
     await tester.pump(const Duration(seconds: 1));
 
-    expect(
-      find.text('Edited 09:05 by Tide', findRichText: true),
-      findsOneWidget,
-    );
+    expectOne(find.text('Edited 09:05 by Tide', findRichText: true));
     expect(tester.getSize(find.byKey(const Key('page-header'))).height, 44);
     expect(fromHeader(tester, find.byKey(const Key('page-title'))), 78);
     expect(fromHeader(tester, first), 148);
@@ -57,23 +55,22 @@ void main() {
     kit.fake.entries.insert(0, entry('e2', 'Edited text', page: kit.page));
     await announce(tester, kit);
     await tester.pump(const Duration(seconds: 1));
-    expect(find.textContaining('by you', findRichText: true), findsOneWidget);
+    expectOne(find.textContaining('by you', findRichText: true));
   });
 
   testWidgets('a Table cell edit updates the Edited line once the write '
       'settles', (tester) async {
     await kit.show(tester, [const TextPart('Groceries'), TablePart(expenses)]);
     await tester.pump(const Duration(seconds: 2));
-    expect(find.textContaining('Edited'), findsNothing);
+    expectNone(find.textContaining('Edited'));
     kit.fake.entries.insert(
       0,
       entry('e2', 'Ticked a box', page: kit.page, actor: liquidAi(kit)),
     );
-    await tester.tap(kit.inTable(find.byKey(const ValueKey('cell r2 paid'))));
-    await tester.pumpAndSettle();
+    await tap(tester, kit.inTable(find.byKey(const ValueKey('cell r2 paid'))));
     await key(tester, LogicalKeyboardKey.space);
     await tester.pump(const Duration(seconds: 1));
-    expect(find.textContaining('by Tide', findRichText: true), findsOneWidget);
+    expectOne(find.textContaining('by Tide', findRichText: true));
   });
 
   testWidgets('a Block change and a rename each update the Edited line once '
@@ -86,7 +83,7 @@ void main() {
       BridgeResource(kind: BridgeResourceKind.views, page: kit.page),
     );
     await tester.pump(const Duration(seconds: 1));
-    expect(find.textContaining('by you', findRichText: true), findsOneWidget);
+    expectOne(find.textContaining('by you', findRichText: true));
 
     kit.fake.entries.insert(
       0,
@@ -100,7 +97,7 @@ void main() {
       ),
     );
     await tester.pump(const Duration(seconds: 1));
-    expect(find.textContaining('by Tide', findRichText: true), findsOneWidget);
+    expectOne(find.textContaining('by Tide', findRichText: true));
   });
 
   testWidgets('opening a Page reads its history at once, without waiting '
@@ -134,9 +131,7 @@ void main() {
     final add = find.byKey(const Key('add page icon'));
     expect(tester.getRect(add).bottom, lessThanOrEqualTo(title.top));
     expect(
-      tester
-          .widget<Icon>(find.descendant(of: add, matching: find.byType(Icon)))
-          .icon,
+      tester.widget<Icon>(inside(add, find.byType(Icon))).icon,
       isNot(LucideIcons.sparkles),
     );
     double shown() => tester

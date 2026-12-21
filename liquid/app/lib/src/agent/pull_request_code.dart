@@ -17,11 +17,15 @@ import '../rust/api/events.dart';
 import '../rust/api/git.dart';
 import '../rust/api/session.dart';
 import '../session/backend.dart';
+import '../session/review_drafts.dart';
 import '../session/session_state.dart';
 import '../controls.dart';
+import '../listening.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'checkout_pull_request.dart';
+import 'failures.dart';
 import 'pull_request_thread.dart';
 
 const pendingReviewNote = 'Pending. Sent when you submit the review';
@@ -90,7 +94,7 @@ class PullRequestCode extends StatefulWidget {
     required this.git,
     this.project,
     required this.number,
-    required this.url,
+    required this.place,
     required this.detail,
     required this.files,
     this.more = false,
@@ -107,9 +111,9 @@ class PullRequestCode extends StatefulWidget {
 
   final SessionState state;
   final GitBackend git;
-  final String? project;
+  final StartPlace? project;
   final int number;
-  final String url;
+  final PullRequestPlace place;
   final BridgePullRequestDetail? detail;
   final List<BridgePullRequestFile> files;
   final bool more;
@@ -127,7 +131,7 @@ class PullRequestCode extends StatefulWidget {
   State<PullRequestCode> createState() => _PullRequestCodeState();
 }
 
-class _PullRequestCodeState extends State<PullRequestCode> {
+class _PullRequestCodeState extends State<PullRequestCode> with Listening {
   final _keys = <String, GlobalKey>{};
   final _scroll = ScrollController();
   final _collapsed = <String>{};
@@ -152,7 +156,7 @@ class _PullRequestCodeState extends State<PullRequestCode> {
   bool get _wrap => _wrapChoice ?? widget.settings.value.wordWrap;
 
   List<PendingLineComment> get _pending =>
-      _drafts.value[widget.url] ?? const [];
+      _drafts.value[widget.place] ?? const [];
 
   int _at(String key, BridgeReviewPosition? position) => position == null
       ? -1
@@ -179,7 +183,7 @@ class _PullRequestCodeState extends State<PullRequestCode> {
   }
 
   void _discard(PendingLineComment removed) =>
-      widget.state.reviewDrafts.set(widget.url, [
+      widget.state.reviewDrafts.set(widget.place, [
         for (final entry in _pending)
           if (!identical(entry, removed)) entry,
       ]);
@@ -187,8 +191,8 @@ class _PullRequestCodeState extends State<PullRequestCode> {
   @override
   void initState() {
     super.initState();
-    _drafts.addListener(_redraw);
-    widget.settings.addListener(_settingsChanged);
+    listen(_drafts, () => setState(() {}));
+    listen(widget.settings, _settingsChanged);
     if (widget.settings.value.filesCollapsed) {
       _collapsed.addAll(widget.files.map((file) => file.key));
     }
@@ -197,7 +201,7 @@ class _PullRequestCodeState extends State<PullRequestCode> {
   }
 
   void _settingsChanged() {
-    if (_hideWhitespace != _readHidden && mounted) setState(_read);
+    if (_hideWhitespace != _readHidden) setState(_read);
   }
 
   void _seed() {
@@ -231,14 +235,8 @@ class _PullRequestCodeState extends State<PullRequestCode> {
 
   late final _drafts = widget.state.reviewDrafts;
 
-  void _redraw() {
-    if (mounted) setState(() {});
-  }
-
   @override
   void dispose() {
-    _drafts.removeListener(_redraw);
-    widget.settings.removeListener(_settingsChanged);
     _commitsShown.dispose();
     _scroll.dispose();
     _draftText.dispose();
@@ -329,10 +327,7 @@ class _PullRequestCodeState extends State<PullRequestCode> {
         _ticked[path] = DateTime.now();
       }
     } on Object catch (error) {
-      widget.state.notify(
-        NoticeLevel.error,
-        'Your ticks could not be saved. $error',
-      );
+      widget.state.failed('Your ticks could not be saved', error);
       if (!mounted) return;
       setState(() {
         for (final MapEntry(key: path, value: state) in before.entries) {
@@ -396,7 +391,7 @@ class _PullRequestCodeState extends State<PullRequestCode> {
           range: detail.rangeComment,
         );
         if (sent == null) return;
-        widget.state.reviewDrafts.set(widget.url, [
+        widget.state.reviewDrafts.set(widget.place, [
           ..._pending,
           (path: _shownPath(shown.filePath), shown: shown, sent: sent),
         ]);
@@ -415,10 +410,7 @@ class _PullRequestCodeState extends State<PullRequestCode> {
     final changed = state == 'dismissed';
     final label = Text(
       changed ? 'Changed' : 'Viewed',
-      style: TextStyle(
-        fontSize: WsMetrics.fsSmall,
-        color: changed ? ws.warning : ws.textMuted,
-      ),
+      style: smallStyle(changed ? ws.warning : ws.textMuted),
     );
     return Padding(
       padding: const EdgeInsets.only(left: WsMetrics.space3),
@@ -456,7 +448,7 @@ class _PullRequestCodeState extends State<PullRequestCode> {
         git: widget.git,
         project: widget.project,
         number: widget.number,
-        url: widget.url,
+        place: widget.place,
         thread: thread,
         detail: widget.detail,
         onChanged: widget.onThreadsChanged,
@@ -520,14 +512,7 @@ class _PullRequestCodeState extends State<PullRequestCode> {
     final ws = context.ws;
     Widget heading(String text) => Padding(
       padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
-      child: Text(
-        text,
-        style: TextStyle(
-          fontSize: WsMetrics.fsCompact,
-          fontWeight: WsMetrics.fwMedium,
-          color: ws.text,
-        ),
-      ),
+      child: Text(text, style: compactStyle(ws.text, WsMetrics.fwMedium)),
     );
     Widget place(String path, int? line) => Padding(
       padding: const EdgeInsets.fromLTRB(
@@ -569,39 +554,6 @@ class _PullRequestCodeState extends State<PullRequestCode> {
             place(thread.path, thread.line),
             _thread(thread),
           ],
-        ],
-      ),
-    );
-  }
-
-  Widget _tree() {
-    final rows = fileTree(_changes);
-    bool hidden(FileRow row) => _folded.any(
-      (folder) =>
-          row.folder.startsWith('$folder/') ||
-          (row.change != null && row.folder == folder),
-    );
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        border: Border(left: BorderSide(color: context.ws.border)),
-      ),
-      child: ListView(
-        padding: const EdgeInsets.all(WsMetrics.space3),
-        children: [
-          for (final row in rows)
-            if (!hidden(row))
-              FileTile(
-                row: row,
-                selected: row.change?.path == _selected,
-                folded: _folded.contains(row.folder),
-                onTap: (change) {
-                  setState(() => _selected = change.path);
-                  scrollToFile(this, _scroll, _keys, change.path);
-                },
-                onFold: (folder) => setState(() {
-                  if (!_folded.remove(folder)) _folded.add(folder);
-                }),
-              ),
         ],
       ),
     );
@@ -681,7 +633,7 @@ class _PullRequestCodeState extends State<PullRequestCode> {
         .where((change) => _viewed[change.path] == 'viewed')
         .length;
     final environment = widget.detail?.viewedFiles == 'environment';
-    final muted = TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textMuted);
+    final muted = smallStyle(ws.textMuted);
     final count = Text(
       '$viewedCount / ${_changes.length} viewed',
       style: muted,
@@ -834,15 +786,19 @@ class _PullRequestCodeState extends State<PullRequestCode> {
       children: [
         _toolbar(),
         Expanded(
-          child: LayoutBuilder(
-            builder: (context, box) => _treeShown
-                ? Row(
-                    children: [
-                      Expanded(child: stack),
-                      SizedBox(width: box.maxWidth * 0.4, child: _tree()),
-                    ],
-                  )
-                : stack,
+          child: diffWithTree(
+            stack: stack,
+            showTree: _treeShown,
+            files: () => _changes,
+            selected: _selected,
+            folded: _folded,
+            onTap: (change) {
+              setState(() => _selected = change.path);
+              scrollToFile(this, _scroll, _keys, change.path);
+            },
+            onFold: (folder) => setState(() {
+              if (!_folded.remove(folder)) _folded.add(folder);
+            }),
           ),
         ),
       ],
