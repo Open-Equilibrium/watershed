@@ -12,7 +12,10 @@ mod automation;
 mod calculation;
 mod capability;
 mod capability_edit;
+mod capability_folder;
+mod capability_named;
 mod capability_rules;
+mod capability_set;
 mod capability_text;
 mod capability_title;
 mod capability_transfer;
@@ -93,6 +96,8 @@ pub use capability::{
     CapabilityEdit, CapabilityRef, CapabilityTree, InstructionEntry, McpConnects, McpServerEntry,
     SkillEntry, SkillFile,
 };
+pub use capability_folder::{CapabilityFolder, CliEntry, FolderItem, FolderKind};
+pub use capability_set::{CapabilitySet, ExportedSet};
 pub use capability_transfer::CapabilityExport;
 pub use chart::{
     Chart, ChartKind, ChartPoint, ChartSetup, ChartSource, ChartValue, MAX_CHART_POINTS,
@@ -113,8 +118,9 @@ pub use formula::{
 };
 pub use history::{Action, Document, Operation, Permission, Purge, RevertKind};
 pub use id::{
-    ActionId, AgentProfileId, AreaId, AutomationId, BlockId, ElementId, FieldId, LineId, OptionId,
-    PageId, ParagraphId, PersonId, ProposalId, RoleId, RowId, SourceId, SourceTabId, TabId, ViewId,
+    ActionId, AgentProfileId, AreaId, AutomationId, BlockId, CliId, ElementId, FieldId, FolderId,
+    LineId, OptionId, PageId, ParagraphId, PersonId, ProposalId, RoleId, RowId, SetId, SourceId,
+    SourceTabId, TabId, ViewId,
 };
 pub use markdown::{
     Item as MarkdownItem, Line as MarkdownLine, chat_task_markers, copy as markdown_of,

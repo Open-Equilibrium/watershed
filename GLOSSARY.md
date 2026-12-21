@@ -20,7 +20,7 @@ Use these names consistently. For behavior see the [topic index](README.md#topic
 - **Adapter** — T3 provider or local ACP integration normalizing harness commands and events. **Agent event** — translated T3 thread event retaining its sequence number. **Partial output** — running tool's complete output so far, replacing the previous report.
 - **Sandbox** — OS, container or VM enforcement of specified restrictions. Qualify the mechanism and scope. **Access-control list (ACL)** — OS entries granting or denying named users or groups rights beyond file modes.
 - **AgentPulse** — planned Meta-Harness metrics for rework, first-attempt success and cost per productive outcome. Liquid displays them.
-- **Agent profile** — persistent identity, project, model, private memory, threads and routines on one host. **Agent display name** — editable title distinct from the stable mention slug.
+- **Agent profile** — persistent identity, project, model, capability set, private memory, threads and routines on one host. **Agent display name** — editable title distinct from the stable mention slug.
 - **Routine** — scheduled or webhook-triggered T3 task waking a profile's current thread. **Subagent** — delegated thread reporting to its parent within the parent's authority.
 - **Session record** — exported T3 thread record, turn metadata and omissions. **Turn** — one T3 run, numbered with its checkpoint and diff.
 
@@ -55,7 +55,7 @@ Use these names consistently. For behavior see the [topic index](README.md#topic
 - **Arrange mode** — responsive grid editing. **Tile** — Section or other Block View placed by column and span on the 12-column grid. **Block handle** — ⋮⋮ grip for moving a Block or opening its menu.
 - **Page template** — reusable composition of Blocks, Views, Connections and Automations saved from Arrange mode.
 - **Section** — rich-text Block containing Paragraphs up to a separator, different Block or Page edge. **Paragraph** — body text, heading, list item, to-do or quote. **Section outline** — heading navigation at the right edge.
-- **Code Block** — syntax-highlighted source displayed without execution. **Capabilities** — fixed Area for agent configuration. **Code document** — named script or MCP server document containing one Code Block.
+- **Code Block** — syntax-highlighted source displayed without execution. **Capabilities** — fixed Area for agent configuration. **Capability set** — named selection of Skills and MCP servers from Capabilities that a thread starts with. **Default set** — set for new threads without an agent. **Code document** — named script or MCP server document containing one Code Block.
 - **Math Block** — typeset LaTeX without evaluation. **Section value** — inline chip with a formula's latest result.
 - **Table** — typed fields and rows in an independent document (Database Block in core). **Table picker** — searchable Table chooser.
 - **Formula field** — computed row values. **Link field** — references to rows in a designated Table. **Button field** — Automation trigger without a stored value.

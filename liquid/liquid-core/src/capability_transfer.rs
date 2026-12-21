@@ -5,10 +5,11 @@ use crate::capability_rules::{
     SKILL_FILE, check_description, check_host_name, check_instruction, check_path, check_text,
     refused,
 };
+use crate::capability_set::{ExportedSet, default_set, exported_sets};
 use crate::skill_file;
 use crate::store::Store;
 use crate::workspace::{Loaded, Workspace, Written};
-use crate::{Changed, Created, Document, Error, mcp_value};
+use crate::{Created, Document, Error, mcp_value};
 
 const MAX_TOTAL: usize = 8 * 1024 * 1024;
 
@@ -20,6 +21,8 @@ pub struct CapabilityExport {
     pub instructions: BTreeMap<String, String>,
     pub skills: BTreeMap<String, BTreeMap<String, String>>,
     pub mcp_servers: BTreeMap<String, String>,
+    pub sets: Vec<ExportedSet>,
+    pub default_set: Option<String>,
 }
 
 fn given<T>(items: &BTreeMap<String, Option<T>>) -> impl Iterator<Item = (&str, &T)> {
@@ -94,10 +97,12 @@ impl<S: Store> Workspace<S> {
             export.skills.insert(held.name.clone(), files);
         }
         for held in content.of_kind(Kind::McpServer) {
-            let name = held.name.strip_suffix(".json").unwrap_or(&held.name);
-            let text = self.exported(&held.id)?;
-            export.mcp_servers.insert(name.to_string(), text);
+            let name = held.kind.shown_name(&held.name).to_owned();
+            export.mcp_servers.insert(name, self.exported(&held.id)?);
         }
+        let doc = self.doc(&Document::Area(content.area.clone()))?;
+        export.sets = exported_sets(doc, &content);
+        export.default_set = default_set(doc).map(|set| set.to_string());
         let texts = (export.instructions.values())
             .chain(export.skills.values().flat_map(BTreeMap::values))
             .chain(export.mcp_servers.values());
@@ -119,8 +124,8 @@ impl<S: Store> Workspace<S> {
         mcp: &Items,
     ) -> Result<Written, Error> {
         check_take_over(instructions, skills, mcp)?;
-        let area = self.capabilities_area()?.ok_or(Error::NotFound)?;
-        let mut written = Written::new(Document::Area(area), Changed::Capabilities);
+        let first = self.never_had_a_set()?;
+        let (_, mut written) = self.catalog_doc()?;
         self.write_removed(Kind::Instruction, instructions, &mut written)?;
         for (name, text) in given(instructions) {
             let item = match self.content()?.named(Kind::Instruction, name) {
@@ -174,6 +179,9 @@ impl<S: Store> Workspace<S> {
                     self.keep_new(made, &mut written)?;
                 }
             }
+        }
+        if first {
+            self.write_everyday()?;
         }
         written.touched.sort_by_key(Document::key);
         written.touched.dedup();
