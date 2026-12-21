@@ -206,6 +206,44 @@ void main() {
     expect(kit.caps.selected.value, kit.api.idOf('sync-invoices'));
   });
 
+  testWidgets('“prompt” and “command” find every skill in the Command Center, '
+      'the ones called by name first', (tester) async {
+    await kit.show(tester, arrange: catalog);
+    final bar = find.byKey(const Key('command center'));
+    Finder inBar(String text) =>
+        find.descendant(of: bar, matching: find.text(text));
+    Future<void> type(String text) async {
+      await tester.enterText(
+        find.descendant(of: bar, matching: find.byType(TextField)),
+        text,
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
+    }
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await tester.pumpAndSettle();
+    for (final word in ['command', 'Prompt']) {
+      await type(word);
+      final tops = [
+        for (final text in [
+          'Skills',
+          '/release-notes',
+          'budget-check',
+          'liquid-apps',
+          'New skill…',
+        ])
+          tester.getTopLeft(inBar(text)).dy,
+      ];
+      expect(tops, [...tops]..sort());
+      expect(inBar('Flags a milestone over budget.'), findsOneWidget);
+    }
+    await _tap(tester, inBar('/release-notes'));
+    expect(kit.caps.selected.value, kit.api.idOf('release-notes'));
+  });
+
   testWidgets('a folder of MCP servers groups them on a set’s page too', (
     tester,
   ) async {

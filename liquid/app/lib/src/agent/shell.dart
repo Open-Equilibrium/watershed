@@ -16,6 +16,8 @@ import '../browser/browser_webkit.dart';
 import '../browser/server_tabs.dart';
 import '../capabilities/area_state.dart';
 import '../capabilities/area_view.dart';
+import '../capabilities/command_finds.dart';
+import '../capabilities/dialogs.dart' show newSkillAsked;
 import '../capabilities/glyphs.dart';
 import '../capabilities/sidebar.dart';
 import '../capabilities/sync_report.dart' show serverName;
@@ -917,6 +919,19 @@ class _AgentShellState extends State<AgentShell> {
     _pickSection(RailItem.capabilities);
   }
 
+  List<CommandFind> _skillFinds(String typed) => switch (widget.capabilities) {
+    final caps? => skillFinds(
+      caps,
+      typed,
+      open: _openCapability,
+      newSkill: () {
+        _pickSection(RailItem.capabilities);
+        unawaited(newSkillAsked(context, caps));
+      },
+    ),
+    null => const [],
+  };
+
   List<CommandOpen> _capabilityOpens() {
     final caps = widget.capabilities;
     final tree = caps?.tree.value;
@@ -1436,6 +1451,7 @@ class _AgentShellState extends State<AgentShell> {
                 onAutomations: _showAutomations,
                 actions: _doActions,
                 opens: _capabilityOpens,
+                finds: _skillFinds,
                 threads: () => [
                   if (widget.state case final state?)
                     for (final listed in sidebarThreads(state))
