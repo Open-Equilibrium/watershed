@@ -30,7 +30,7 @@ cargo nextest run --config 'target."cfg(all())".runner = ["node", "../../scripts
 
 Build Flutter desktops on their [target OS](PLATFORMS.md). macOS needs full Xcode (free Apple ID) except for Rust core tests, Flutter tests and analysis. Windows needs Visual Studio's Desktop development with C++. Linux needs clang, CMake, Ninja, pkg-config and GTK 3 headers. Android needs its SDK on any of these systems. SQLCipher uses CommonCrypto on macOS and builds OpenSSL elsewhere with Perl and make (Windows nmake). After key storage changes run `cargo --config .cargo/test-isolation.toml test -p liquid_bridge -- --ignored keychain` on each desktop target. CI lacks a keychain.
 
-Flutter builds including tests compile the bridge via native_toolchain_rust and rustup, hence the duplicate [Rust pin](liquid/liquid-bridge/rust-toolchain.toml). Hooks record forwarded variables in `.dart_tool/hooks_runner` and verbose output. Keep `PATH`, `HOME`, proxy settings and `CCACHE_`, `DOTNET_`, `NIX_`, `NUGET_` and `CONAN_` variables credential-free. Check flutter_rust_bridge maintenance (one main maintainer, releases and issues) on each Rust or Flutter pin change.
+Flutter builds including tests compile the bridge via native_toolchain_rust and rustup, hence the duplicate [Rust pin](liquid/liquid-bridge/rust-toolchain.toml). The hook builds into the root `target`, which the macOS app's worker build shares. Hooks record forwarded variables in `.dart_tool/hooks_runner` and verbose output. Keep `PATH`, `HOME`, proxy settings and `CCACHE_`, `DOTNET_`, `NIX_`, `NUGET_` and `CONAN_` variables credential-free. Check flutter_rust_bridge maintenance (one main maintainer, releases and issues) on each Rust or Flutter pin change.
 
 ## CI
 

@@ -209,7 +209,7 @@ fn denied_edits_name_only_targets_inside_the_current_grant() {
             "Expenses",
         ),
     ] {
-        for (area, disclosed) in [(None, name), (Some(other.clone()), "")] {
+        for (area, disclosed) in [(Some(other.clone()), ""), (None, name)] {
             allow_grant(&mut office.w, "t", Template::CanView, area, None);
             assert_eq!(
                 office.act(&actor, mutation.clone()).unwrap_err(),
