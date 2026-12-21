@@ -67,6 +67,10 @@ mixin CallHooks {
 
   Future<void> hook(String call) async {
     if (refuses) throw StateError('refused after close: $call');
+    await _gated(call);
+  }
+
+  Future<void> _gated(String call) async {
     final gate = gates.remove(call);
     if (gate != null) await gate.future;
     if (failures.remove(call) case final error?) throw error;
@@ -1546,8 +1550,11 @@ class FakeGit with CallHooks implements GitBackend {
   Future<BridgeGitStatus> status() async => current;
 
   @override
-  Stream<BridgeGitStatus> watch() async* {
-    await hook('watch');
+  Stream<BridgeGitStatus> watch() =>
+      refuses ? throw StateError('refused after close: watch') : _watched();
+
+  Stream<BridgeGitStatus> _watched() async* {
+    await _gated('watch');
     yield current;
     yield* statuses.stream;
   }

@@ -1314,7 +1314,8 @@ void main() {
     final other = FakeGit(status: gitStatusOf(pullRequest: _pr))
       ..detail = mergeable();
     final next = GitState(other, onError: (_, _) {});
-    next.pullRequest.addListener(() {});
+    void loaded() {}
+    next.pullRequest.addListener(loaded);
     await tester.pumpAndSettle();
     expect(next.pullRequest.value, isNotNull);
 
@@ -1324,6 +1325,7 @@ void main() {
     state.thread.git.value = next;
     before.dispose();
     await tester.pumpAndSettle();
+    next.pullRequest.removeListener(loaded);
     await tap(tester, find.text('Squash and merge'));
     expect([...git.calls, ...other.calls], isEmpty);
     expectOne(find.text('Confirm merge?'));
