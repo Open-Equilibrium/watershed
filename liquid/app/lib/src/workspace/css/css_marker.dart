@@ -92,8 +92,5 @@ void paintOutsideMarker(
   }
   final style = markerStyle(item.style);
   final text = shaper.shape(markerText(item), style);
-  canvas.drawParagraph(
-    text.paragraph,
-    baseline - Offset(text.width, text.baseline),
-  );
+  text.paint(canvas, baseline - Offset(text.width, 0));
 }

@@ -961,3 +961,267 @@ div.page 0 0 400 200
 1x fff*22 f00*4 -*2 fff*26 -
 1x fff*22 f00*2 -*2
 1x fff*22 -*2
+=== text-baselines e91b974d
+# 400
+div.page 0 0 400 120
+ svg 0 0 240 120
+:
+2x fff
+1x -*4 fff*28 f00*4
+1x f00*4 fff*28 f00*4
+1x f00*4 fff*4 -*4 fff*20 f00*4 fff*4 f00*4
+1x f00*4 fff*4 f00*4 fff*4 -*4 fff*12 f00*12
+1x f00*12 fff*4 f00*4 fff*4 f00*4 fff*12 f00*4
+1x fff*8 f00*4 -*4 f00*4 fff*4 f00*4 fff*12 f00*8
+1x fff*8 -*8 f00*4 -*4 f00*4
+1x fff*16 -*8 f00*8
+4x fff
+2x fff*8 00f*4
+1x -*4 fff*4 00f*4
+1x 00f*4 fff*4 00f*8
+1x 00f*4
+1x 00f*4 -*4
+1x -*8
+# 400 2x
+div.page 0 0 400 120
+ svg 0 0 240 120
+:
+2x fff
+1x fff*32 f00*4
+1x f00*4 fff*28 f00*4
+1x f00*4 fff*4 f00*4 fff*20 f00*4 fff*4 f00*4
+1x f00*4 fff*4 f00*4 fff*4 f00*4 fff*12 f00*12
+1x f00*12 fff*4 f00*4 fff*4 f00*4 fff*12 f00*4
+1x fff*8 f00*4 -*4 f00*4 fff*4 f00*4 fff*12 f00*8
+1x fff*16 f00*4 -*4 f00*4
+1x fff*24 f00*8
+4x fff
+2x fff*8 00f*4
+1x 00f*4 fff*4 00f*4
+1x 00f*4 fff*4 00f*8
+1x 00f*4
+1x 00f*4 -*4
+=== text-places c911ca66
+# 400
+div.page 0 0 400 160
+ svg 0 0 240 160
+:
+1x fff
+1x -*8
+3x f00*8
+1x f00*8 fff*20 -*16
+3x f00*8 fff*20 f00*16
+1x -*8 fff*8 -*16 f00*12
+2x fff*16 00f*16 f00*12
+1x fff*12 f00*4 00f*16 f00*12
+1x fff*12 -*4 00f*16 -*12
+3x fff*16 00f*16
+1x fff*16 -*16
+7x fff
+1x fff*6 -*8 fff*3 -*9 fff*3 -*18
+6x fff*6 080*8 fff*3 - 080*7 - fff*3 080*8 -*2 080*8
+# 400 2x
+div.page 0 0 400 160
+ svg 0 0 240 160
+:
+1x fff
+1x -*8
+3x f00*8
+1x f00*8 fff*20 -*16
+3x f00*8 fff*20 f00*16
+1x -*8 fff*8 -*16 f00*12
+2x fff*16 00f*16 f00*12
+1x fff*12 f00*4 00f*16 f00*12
+1x fff*12 -*4 00f*16 -*12
+3x fff*16 00f*16
+1x fff*16 -*16
+7x fff
+1x fff*6 -*8 fff*3 -*9 fff*3 -*8 fff*2 -*8
+6x fff*6 080*8 fff*3 - 080*7 - fff*3 080*8 fff*2 080*8
+=== text-paint eded4c47
+# 400
+div.page 0 0 400 160
+ svg 0 0 240 160
+:
+1x fff
+1x -*24
+1x f90005 ef0010 e4001a da0025 cf002f c4003a b90045 af004f a4005a 9a0065 8f006f 85007a 7a0084 6f008f 64009a 5a00a4 4f00af 4500ba 3a00c4 3000cf 2500d9 1a00e4 0f00ef 0500f9
+1x fa0005 ef0010 e4001b da0025 cf0030 c5003b ba0045 b00050 a5005a 9a0065 8f0070 85007a 7a0085 700090 65009a 5b00a5 5000af 4500ba 3a00c5 3000cf 2500da 1b00e5 1000ef 0600fa
+1x f90005 ef0010 e4001a da0025 cf0030 c5003a ba0045 af0050 a4005a 9a0065 8f006f 85007a 7a0085 70008f 65009a 5a00a5 4f00af 4500ba 3a00c4 3000cf 2500da 1b00e4 1000ef 0500fa
+1x fa0006 f00010 e5001b da0026 cf0030 c5003b ba0045 b00050 a5005b 9b0065 900070 85007b 7a0085 700090 65009a 5b00a5 5000b0 4600ba 3b00c5 3000d0 2500da 1b00e5 1000ef 0600fa
+1x f90005 ef0010 e4001a da0025 cf002f c4003a b90045 af004f a4005a 9a0065 8f006f 85007a 7a0084 6f008f 64009a 5a00a4 4f00af 4500ba 3a00c4 3000cf 2500d9 1a00e4 0f00ef 0500f9
+1x fa0005 ef0010 e4001b da0025 cf0030 c5003b ba0045 b00050 a5005a 9a0065 8f0070 85007a 7a0085 700090 65009a 5b00a5 5000af 4500ba 3a00c5 3000cf 2500da 1b00e5 1000ef 0600fa
+1x f90005 ef0010 e4001a da0025 cf0030 c5003a ba0045 af0050 a4005a 9a0065 8f006f 85007a 7a0085 70008f 65009a 5a00a5 4f00af 4500ba 3a00c4 3000cf 2500da 1b00e4 1000ef 0500fa
+1x -*24
+3x fff
+1x fff*3 - 00f*16 - fff*6 -*18
+7x fff*3 -*2 ff0*6 -*2 ff0*6 -*2 fff*6 - ff0*16 -
+1x fff*3 - 00f*16 - fff*6 -*18
+1x fff
+1x fff*3 - 080*16 -
+7x fff*3 -*2 fff*6 -*2 fff*6 -*2
+1x fff*3 - 080*16 -
+# 400 2x
+div.page 0 0 400 160
+ svg 0 0 240 160
+:
+1x fff
+1x -*24
+1x f90006 ef0011 e4001b da0026 cf0031 c4003b ba0046 af0051 a4005b 9a0066 8f0070 85007b 7a0086 6f0090 65009b 5a00a6 4f00b0 4500bb 3a00c5 3000d0 2500db 1a00e5 1000f0 0500fb
+1x fa0006 ef0011 e4001b da0026 cf0031 c4003b ba0046 af0051 a5005b 9a0066 8f0070 85007b 7a0086 6f0090 65009b 5a00a6 5000b0 4500bb 3a00c5 3000d0 2500db 1a00e5 1000f0 0500fb
+1x f90006 ef0011 e4001b da0026 cf0031 c4003b ba0046 af0051 a4005b 9a0066 8f0070 85007b 7a0086 6f0090 65009b 5a00a6 4f00b0 4500bb 3a00c5 3000d0 2500db 1a00e5 1000f0 0500fb
+1x fa0006 ef0011 e4001c da0026 cf0031 c5003b ba0046 af0051 a5005b 9a0066 8f0071 85007b 7a0086 700090 65009b 5a00a6 5000b0 4500bb 3a00c6 3000d0 2500db 1b00e5 1000f0 0500fb
+1x f90006 ef0011 e4001b da0026 cf0031 c4003b ba0046 af0051 a4005b 9a0066 8f0070 85007b 7a0086 6f0090 65009b 5a00a6 4f00b0 4500bb 3a00c5 3000d0 2500db 1a00e5 1000f0 0500fb
+1x fa0006 ef0011 e4001b da0026 cf0031 c4003b ba0046 af0051 a5005b 9a0066 8f0070 85007b 7a0086 6f0090 65009b 5a00a6 5000b0 4500bb 3a00c5 3000d0 2500db 1a00e5 1000f0 0500fb
+1x f90006 ef0011 e4001b da0026 cf0031 c4003b ba0046 af0051 a4005b 9a0066 8f0070 85007b 7a0086 6f0090 65009b 5a00a6 4f00b0 4500bb 3a00c5 3000d0 2500db 1a00e5 1000f0 0500fb
+1x -*24
+3x fff
+1x fff*3 - 00f*16 - fff*6 -*18
+7x fff*3 -*2 ff0*6 -*2 ff0*6 -*2 fff*6 - ff0*16 -
+1x fff*3 - 00f*16 - fff*6 -*18
+1x fff
+1x fff*3 - 080*16
+7x fff*3 - fff*7 -*2 fff*6 -
+1x fff*3 - 080*16
+=== gradient-focus bc7a5825
+# 400
+div.page 0 0 400 80
+ svg 0 0 240 80
+:
+1x 00f*2 -*2 3400cc 1300ed 00f*2 -*16
+1x 00f -*2 a4005c 780088 4b00b5 1d00e3 00f -*16
+1x -*2 e2001d bd0042 92006e 65009b 3700c9 0900f7 -*16
+1x - a4005c bd0042 ae0052 8e0072 670098 3e00c2 1300ed -*5 0300fd -*10
+1x 3400cc 780088 92006e 8e0072 790087 5b00a5 3700c8 1100ef -*16
+1x 1300ed 4b00b5 65009b 670098 5b00a5 4400bc 2700d9 0500fb -*3 0300fd -*12
+1x 00f 1d00e3 3700c9 3e00c2 3700c8 2700d9 0f00f1 00f -*16
+1x 00f*2 0900f7 1300ed 1100ef 0500fb 00f*2 -*16
+# 400 2x
+div.page 0 0 400 80
+ svg 0 0 240 80
+:
+1x 00f*2 2900d6 4300bc 3200cd 1100ed 00f*2 1200ec 50a a3005b ce0031 cd0032 a0005f 5000ae 1800e7 bc0043 3c00c2 bc0043 3c00c2 bc0043 3c00c2 bc0043 3c00c2
+1x 00f - c2003c a3005c 770087 4a00b4 1c00e2 00f 50a cf0030 c03 92006c 94006a d0002e c90035 4e00b0 bc0043 3c00c2 bc0043 3c00c2 bc0043 3c00c2 bc0043 3c00c2
+1x 2900d6 c2003c e3001b be0041 92006c 65009a 3700c8 0900f6 a3005b c03 4d00b1 0800f7 0500f9 5300ac d3002c 9c0063 bc0043 3c00c2 bc0043 3c00c2 bc0043 3c00c2 bc0043 3c00c2
+1x 4300bc a3005c be0041 ae0050 8e0070 680097 3e00c0 1300eb ce0031 92006c 0800f7 94006b 8e0071 0000fe 9a0064 c60039 bc0043 3c00c2 bc0043 3c00c2 bc0043 3c00c2 bc0043 3c00c2
+1x 3200cd 770087 92006c 8e0070 790085 5b00a3 3800c7 1100ed cd0032 94006a 0500f9 8e0071 880076 0200fd 9c0063 c5003a bc0043 3c00c2 bc0043 3c00c2 bc0043 3c00c2 bc0043 3c00c2
+1x 1100ed 4a00b4 65009a 680097 5b00a3 4500ba 2700d7 0600f9 a0005f d0002e 5300ac 0000fe 0200fd 5800a6 d70028 906 bc0043 3c00c2 bc0043 3c00c2 bc0043 3c00c2 bc0043 3c00c2
+1x 00f 1c00e2 3700c8 3e00c0 3800c7 2700d7 1000ef 00f 5000ae c90035 d3002c 9a0064 9c0063 d70028 c4003b 4a00b5 bc0043 3c00c2 bc0043 3c00c2 bc0043 3c00c2 bc0043 3c00c2
+1x 00f*2 0900f6 1300eb 1100ed 0600f9 00f*2 1800e7 4e00b0 9c0063 c60039 c5003a 906 4a00b5 1d00e1 bc0043 3c00c2 bc0043 3c00c2 bc0043 3c00c2 bc0043 3c00c2
+=== stroke-details 3848e5c3
+# 400
+div.page 0 0 400 120
+ svg 0 0 240 120
+:
+1x fff
+2x fff*2 -*44
+2x fff
+2x fff*2 -*4 fff -*6 fff -*4 fff -*6 fff -*4 fff -*6 fff -*4 fff -*3
+3x fff
+1x fff*23 -*2
+1x fff*7 -*2 fff*14 080*2 fff*10 f0f*10
+1x fff*6 - 080*2 - fff*12 - 080*2 - fff*9 f0f ff0*8 f0f
+1x fff*6 080*4 fff*12 080*4 fff*9 f0f ff0*8 f0f
+1x fff*5 - 080*4 - fff*10 - 080*4 - fff*8 f0f ff0*8 f0f
+1x fff*5 080*2 -*2 080*2 fff*10 080*2 -*2 080*2 fff*8 f0f ff0*8 f0f
+1x fff*4 - 080*2 fff*2 080*2 - fff*8 - 080*2 fff*2 080*2 - fff*7 f0f ff0*8 f0f
+1x fff*4 080*2 - fff*2 - 080*2 fff*8 080*2 - fff*2 - 080*2 fff*7 f0f ff0*8 f0f
+1x fff*3 - 080*2 fff*4 080*2 - fff*6 - 080*2 fff*4 080*2 - fff*6 f0f ff0*8 f0f
+1x fff*3 - 080 - fff*4 - 080 - fff*6 - 080 - fff*4 - 080 - fff*6 f0f ff0*8 f0f
+1x fff*4 - fff*6 - fff*8 - fff*6 - fff*7 f0f*10
+# 400 2x
+div.page 0 0 400 120
+ svg 0 0 240 120
+:
+1x fff
+1x fff*2 -*44
+3x fff
+1x fff*2 -*4 fff - fff -*4 fff -*4 fff - fff -*4 fff -*4 fff - fff -*4 fff -*4 fff - fff -
+4x fff
+1x fff*23 -*2
+1x fff*7 -*2 fff*14 080*2 fff*10 f0f*10
+1x fff*6 - 080*2 - fff*12 - 080*2 - fff*9 f0f ff0*8 f0f
+1x fff*6 080*4 fff*12 080*4 fff*9 f0f ff0*8 f0f
+1x fff*5 - 080*4 - fff*10 - 080*4 - fff*8 f0f ff0*8 f0f
+1x fff*5 080*2 -*2 080*2 fff*10 080*2 -*2 080*2 fff*8 f0f ff0*8 f0f
+1x fff*4 - 080*2 fff*2 080*2 - fff*8 - 080*2 fff*2 080*2 - fff*7 f0f ff0*8 f0f
+1x fff*4 080*2 - fff*2 - 080*2 fff*8 080*2 - fff*2 - 080*2 fff*7 f0f ff0*8 f0f
+1x fff*3 - 080*2 fff*4 080*2 - fff*6 - 080*2 fff*4 080*2 - fff*6 f0f ff0*8 f0f
+1x fff*3 080*2 - fff*4 - 080 - fff*6 080*2 - fff*4 - 080 - fff*6 f0f ff0*8 f0f
+1x fff*35 f0f*10
+=== geometry becfc42c
+# 400
+div.page 0 0 400 120
+ svg 0 0 240 120
+:
+2x fff
+1x fff*3 -*2 f00*2 -*2 fff*3 - 00f*10 -
+2x fff*2 - f00*6 - fff*2 00f*12
+2x fff*2 f00*8 fff*2 00f*12
+1x fff*2 - f00*6 - fff*2 00f*12
+1x fff*2 - f00*6 - fff*2 00f*12 fff*10 -*4
+1x fff*3 -*2 f00*2 -*2 fff*3 - 00f*10 - fff*9 - f0f*4 -
+2x fff*32 - f0f*6 -
+1x fff*29 - 0ff*2 - f0f*6 -
+1x fff*28 - 0ff*4 - f0f*5 -
+1x fff*4 -*2 080*6 fff*16 - 0ff*4 - f0f*4 -
+1x fff*6 -*2 080*4 fff*16 0ff*6 -*4
+1x fff*8 -*2 080*2 fff*16 0ff*6
+1x fff*10 -*2 fff*16 0ff*6
+1x fff*28 0ff*6
+1x fff*20 -*4 fff*4 - 0ff*4 -
+1x fff*15 -*5 fff*8 - 0ff*4 -
+1x fff*10 -*5 fff*14 - 0ff*2 -
+1x fff*5 -*5
+1x -*5
+# 400 2x
+div.page 0 0 400 120
+ svg 0 0 240 120
+:
+2x fff
+1x fff*4 f00*4 fff*4 - 00f*10 -
+1x fff*3 f00*6 fff*3 00f*12
+1x fff*2 f00*7 - fff*2 00f*12
+2x fff*2 f00*8 fff*2 00f*12
+1x fff*2 f00*7 - fff*2 00f*12
+1x fff*3 f00*6 fff*3 00f*12 fff*10 - f0f*2 -
+1x fff*4 - f00*2 - fff*4 - 00f*10 fff*10 f0f*6
+1x fff*32 - f0f*6 -
+1x fff*32 f0f*8
+1x fff*29 - 0ff*2 - f0f*7
+1x fff*29 0ff*4 f0f*6 -
+1x fff*5 080*7 fff*16 - 0ff*4 - f0f*5
+1x fff*7 080*5 fff*16 0ff*6 - f0f*2 -
+1x fff*9 080*3 fff*16 0ff*6
+1x fff*11 080 fff*16 0ff*6
+1x fff*28 0ff*6
+1x fff*20 -*4 fff*4 - 0ff*4 -
+1x fff*15 -*4 fff*10 0ff*4
+1x fff*10 -*4 fff*15 - 0ff*2
+1x fff*5 -*4
+1x -*4
+=== crisp 4512f951
+# 400
+div.page 0 0 400 60
+ svg 0 0 60 60
+:
+4x fff
+2x fff*4 -*22
+18x fff*4 -*2 f00*18 -*2
+2x fff*4 -*22
+3x fff
+3x fff*29 -*23
+17x fff*29 -*3 00f*17 -*3
+3x fff*29 -*23
+# 400 2x
+div.page 0 0 400 60
+ svg 0 0 60 60
+:
+5x fff
+1x fff*5 -*21
+19x fff*5 - f00*19 -
+1x fff*5 -*21
+4x fff
+1x fff*30 -*21
+19x fff*30 - 00f*19 -
+1x fff*30 -*21

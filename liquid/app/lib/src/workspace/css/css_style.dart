@@ -283,7 +283,9 @@ final class CssStyle {
     double spread = 0,
     double? height,
     bool stroked = false,
+    Paint? brush,
     int code = 0x20,
+    double drift = 0,
   }) {
     final (:families, :face, :wish) = fonts.pick(faces, code);
     final size = fontSize / zoom;
@@ -293,17 +295,19 @@ final class CssStyle {
         face.weight ?? (wish.bold ? 700 : 400),
         face.italic || wish.leaning,
       ),
-      _ => (weight, n('font-style') != 0),
+      _ => (weight, slant == FontStyle.italic),
     };
     return TextStyle(
       inherit: false,
-      color: stroked ? null : ink ?? inked,
-      foreground: stroked
-          ? (Paint()
-              ..color = ink ?? strokeColour
-              ..style = PaintingStyle.stroke
-              ..strokeWidth = strokeWidth)
-          : null,
+      color: stroked || brush != null ? null : ink ?? inked,
+      foreground:
+          brush ??
+          (stroked
+              ? (Paint()
+                  ..color = ink ?? strokeColour
+                  ..style = PaintingStyle.stroke
+                  ..strokeWidth = strokeWidth)
+              : null),
       fontSize: fontSize * (face?.adjust ?? 1),
       fontFamily: families.first,
       fontFamilyFallback: families.sublist(1),
@@ -311,7 +315,8 @@ final class CssStyle {
       fontStyle: leaning ? FontStyle.italic : FontStyle.normal,
       height: height,
       leadingDistribution: TextLeadingDistribution.even,
-      letterSpacing: tracking + fonts.track(families.first, size) * fontSize,
+      letterSpacing:
+          tracking + (fonts.track(families.first, size) + drift) * fontSize,
       wordSpacing: resolve(map['word-spacing'], fontSize) + spread,
       textBaseline: TextBaseline.alphabetic,
       fontFeatures: [
@@ -324,7 +329,7 @@ final class CssStyle {
       fontVariations: [
         FontVariation('wght', weight),
         if (families.first == CssFonts.system)
-          FontVariation('opsz', size.clamp(17, 96)),
+          FontVariation('opsz', CssFonts.opticalSize(size)),
         if (wish != null) ...[
           FontVariation('wdth', wish.stretch),
           FontVariation('slnt', -wish.lean),
@@ -335,19 +340,27 @@ final class CssStyle {
     );
   }
 
+  late final FontStyle slant = n('font-style') != 0
+      ? FontStyle.italic
+      : FontStyle.normal;
+
   Iterable<(String, TextStyle)> spans(
     String text,
     CssFonts fonts, {
     Color? ink,
     double spread = 0,
     bool stroked = false,
+    Paint? brush,
+    double drift = 0,
   }) sync* {
     TextStyle at(int code) => this.text(
       fonts,
       ink: ink,
       spread: spread,
       stroked: stroked,
+      brush: brush,
       code: code,
+      drift: drift,
     );
     if (!fonts.varies(faces)) {
       yield (text, at(0x20));

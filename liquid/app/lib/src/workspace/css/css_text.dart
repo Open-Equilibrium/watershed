@@ -199,14 +199,7 @@ final class TextInk {
         colour: colour,
         stroked: stroked,
       );
-      canvas.drawParagraph(
-        shaped.paragraph,
-        at +
-            Offset(
-              part.rect.left - style.tracking / 2,
-              part.baseline - shaped.baseline,
-            ),
-      );
+      shaped.paint(canvas, at + Offset(part.rect.left, part.baseline));
     }
 
     if (style.strokeWidth <= 0) return draw(stroked: false);
@@ -218,7 +211,7 @@ final class TextInk {
   List<Rect> _glyphs(TextPart part, List<Piece> pieces, CssStyle style) {
     final words = part.text(pieces);
     final shaped = shaper.shape(words, style, spread: part.spread);
-    final from = part.rect.left - style.tracking / 2;
+    final from = part.rect.left - shaped.lead;
     final (reach, y) = (style.fontSize * 2, part.baseline);
     final found = <Rect>[];
     for (var at = 0; at < words.length;) {

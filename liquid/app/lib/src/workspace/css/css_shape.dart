@@ -15,8 +15,9 @@ double snapped(double px) => (px * 64 - 1e-3).ceilToDouble() / 64;
 typedef Metrics = ({double ascent, double descent, double gap, bool raised});
 
 final class Shaped {
-  Shaped(this.text, this.paragraph, Metrics font, double size)
+  Shaped(this.text, this.paragraph, Metrics font, double size, {this.lead = 0})
     : exactAscent = font.ascent * size,
+      exactDescent = font.descent * size,
       descent = (font.descent * size).roundToDouble(),
       gap = font.gap * size,
       baseline = paragraph.alphabeticBaseline {
@@ -36,7 +37,9 @@ final class Shaped {
 
   final String text;
   final ui.Paragraph paragraph;
+  final double lead;
   final double exactAscent;
+  final double exactDescent;
   late double ascent;
   final double descent;
   final double gap;
@@ -46,6 +49,9 @@ final class Shaped {
   bool mixed = false;
 
   double get tall => ascent + descent + gap.roundToDouble();
+
+  void paint(ui.Canvas canvas, ui.Offset start) =>
+      canvas.drawParagraph(paragraph, start - ui.Offset(lead, baseline));
 
   double get width => between(0, text.length);
 
@@ -66,9 +72,11 @@ final class TextShaper {
   final _shapes = <(String, CssStyle, double, ui.Color?, bool), Shaped>{};
 
   final _metrics = <(String?, ui.FontWeight?, ui.FontStyle?), Metrics>{};
+  final _drifts = <(double, double, ui.FontStyle?, int), double>{};
 
   void clear() {
     _shapes.clear();
+    _drifts.clear();
     _metrics.clear();
   }
 
@@ -127,28 +135,65 @@ final class TextShaper {
     );
   }
 
+  double _drift(String text, CssStyle style) {
+    if (text.isEmpty || !ink.fonts.isSystem(style.faces)) return 0;
+    if (_drifts.length > maxShapes) _drifts.clear();
+    final weight = style.n('font-weight', 400);
+    final size = CssFonts.opticalSize(style.fontSize / style.zoom);
+    TextStyle? font;
+    var (all, count) = (0.0, 0);
+    for (final code in text.runes) {
+      count++;
+      if (code <= 0x20 || code > 0x2100) continue;
+      all += _drifts[(weight, size, style.slant, code)] ??= () {
+        font ??= style
+            .text(ink.fonts)
+            .copyWith(
+              fontSize: CssFonts.systemUnits,
+              letterSpacing: 0,
+              wordSpacing: 0,
+            );
+        final units = _set([(String.fromCharCode(code), font!)])
+            .getBoxesForRange(0, 1)
+            .fold(0.0, (sum, box) => sum + box.right - box.left);
+        return (units.roundToDouble() - units) / CssFonts.systemUnits;
+      }();
+    }
+    return all / count;
+  }
+
   Shaped shape(
     String text,
     CssStyle style, {
     double spread = 0,
     ui.Color? colour,
     bool stroked = false,
+    ui.Paint? brush,
   }) {
-    if (_shapes.length > maxShapes) _shapes.clear();
-    return _shapes[(text, style, spread, colour, stroked)] ??= Shaped(
-      text,
-      _set(
-        style.spans(
+    Shaped made() {
+      final spans = [
+        ...style.spans(
           text,
           ink.fonts,
           ink: colour,
           spread: spread,
           stroked: stroked,
+          brush: brush,
+          drift: _drift(text, style),
         ),
-      ),
-      _metricsOf(style),
-      style.fontSize,
-    );
+      ];
+      return Shaped(
+        text,
+        _set(spans),
+        _metricsOf(style),
+        style.fontSize,
+        lead: spans.first.$2.letterSpacing! / 2,
+      );
+    }
+
+    if (brush != null) return made();
+    if (_shapes.length > maxShapes) _shapes.clear();
+    return _shapes[(text, style, spread, colour, stroked)] ??= made();
   }
 
   Shaped strut(CssStyle style) => shape('x', style);

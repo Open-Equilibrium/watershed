@@ -29,7 +29,7 @@ const PROPS = {
   textarea: words("autoFocus value placeholder rows disabled name"), select: words("autoFocus value disabled name"),
   button: words("autoFocus disabled type name value"), progress: words("value max"), meter: words("value max min"), ol: words("start"),
 };
-const SHAPE = words("d x y x1 y1 x2 y2 cx cy r rx ry width height viewBox preserveAspectRatio points transform fill stroke strokeWidth strokeLinecap strokeLinejoin strokeDasharray strokeDashoffset strokeMiterlimit fillOpacity strokeOpacity fillRule clipRule opacity textAnchor dominantBaseline fontSize fontWeight fontFamily letterSpacing offset stopColor stopOpacity gradientUnits gradientTransform spreadMethod fx fy dx dy pathLength vectorEffect xmlns markerStart markerMid markerEnd markerWidth markerHeight markerUnits refX refY orient");
+const SHAPE = words("d x y x1 y1 x2 y2 cx cy r rx ry width height viewBox preserveAspectRatio points transform fill stroke strokeWidth strokeLinecap strokeLinejoin strokeDasharray strokeDashoffset strokeMiterlimit fillOpacity strokeOpacity fillRule clipRule opacity textAnchor dominantBaseline fontSize fontWeight fontFamily letterSpacing offset stopColor stopOpacity gradientUnits gradientTransform spreadMethod fx fy dx dy pathLength vectorEffect xmlns markerStart markerMid markerEnd markerWidth markerHeight markerUnits refX refY orient paintOrder shapeRendering");
 const PROP_HINTS = {
   class: "use className", for: "use htmlFor", onclick: "use onClick", href: "Apps cannot open addresses; use onClick",
   dangerouslySetInnerHTML: "write the elements as TSX", autofocus: "use autoFocus",
@@ -39,7 +39,7 @@ const PROP_HINTS = {
 };
 const INPUTS = words("text number password search email tel checkbox radio range");
 const UNITLESS = words("opacity zIndex flex flexGrow flexShrink order fontWeight lineHeight lineClamp WebkitLineClamp gridRow gridColumn gridRowStart gridRowEnd gridColumnStart gridColumnEnd gridArea aspectRatio scale strokeWidth fillOpacity strokeOpacity animationIterationCount strokeDashoffset strokeDasharray");
-const PAINT = words("fill stroke strokeWidth strokeLinecap strokeLinejoin strokeDasharray strokeDashoffset fillOpacity strokeOpacity fillRule opacity textAnchor fontSize fontWeight fontFamily stopColor stopOpacity markerStart markerMid markerEnd");
+const PAINT = words("fill stroke strokeWidth strokeLinecap strokeLinejoin strokeDasharray strokeDashoffset fillOpacity strokeOpacity fillRule opacity textAnchor fontSize fontWeight fontFamily stopColor stopOpacity markerStart markerMid markerEnd strokeMiterlimit clipRule vectorEffect dominantBaseline letterSpacing paintOrder shapeRendering");
 const checked = new Map();
 
 const kebab = (name) => name.startsWith("--") ? name
@@ -69,7 +69,7 @@ function verify(tag, key, text) {
 }
 
 function painted(type, name, value) {
-  const text = name === "fontSize" && !Number.isNaN(Number(value)) ? `${value}px` : `${value}`;
+  const text = (name === "fontSize" || name === "letterSpacing") && !Number.isNaN(Number(value)) ? `${value}px` : `${value}`;
   verify(type, kebab(name), text);
   return text;
 }

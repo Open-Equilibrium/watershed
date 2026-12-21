@@ -1,5 +1,6 @@
 import 'css_box.dart';
 import 'css_motion.dart';
+import 'css_svg_shape.dart';
 import 'css_value.dart';
 
 void adopt(Box old, Box next, double now) {
@@ -11,7 +12,7 @@ void adopt(Box old, Box next, double now) {
     ..motion = old.motion
     ..drawing = old.drawing
     ..child = old.child;
-  if (next.shape && same(old.props, next.props)) {
+  if (next.shape && same(old.props, next.props) && sameOutline(old, next)) {
     next.shapeCache = old.shapeCache;
   }
   if (old.motion == null && next.base.list('transition-property').isNotEmpty) {

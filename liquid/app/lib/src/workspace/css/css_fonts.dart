@@ -49,6 +49,9 @@ final class CssFonts {
   final Map<int, CssFace> _own;
 
   static const system = '.AppleSystemUIFont';
+  static const systemUnits = 2048.0;
+
+  static double opticalSize(double size) => size.clamp(17, 96);
 
   static const _generic = {
     'system-ui': system,
@@ -138,6 +141,9 @@ final class CssFonts {
           (index) => _own[index]?.ranges.isNotEmpty ?? false,
         ),
   );
+
+  bool isSystem(List<Object?> faces) =>
+      pick(faces, 0x20).families.first == system;
 
   FontPick pick(List<Object?> faces, int code) {
     final families = <String>[];

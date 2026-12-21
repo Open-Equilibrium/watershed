@@ -50,7 +50,10 @@ final class ContentPainter {
     final space = box.contentRect.shift(at);
     switch (box.tag) {
       case 'svg':
-        SvgPainter(box, ink).paint(canvas, space, clipped: box.clips);
+        SvgPainter(
+          box,
+          measure.shaper,
+        ).paint(canvas, space, clipped: box.clips);
       case 'img':
         _image(canvas, _snapped(at, box, box.contentRect), at, box);
       case 'canvas':
@@ -90,9 +93,7 @@ final class ContentPainter {
       'right' || 'end' => spare,
       _ => 0.0,
     };
-    final top =
-        controlBaseline(box, Control.menu, measure.shaper)! - text.baseline;
-    final base = box.global.dy + top + text.baseline;
+    final base = controlBaseline(box, Control.menu, measure.shaper)!;
     canvas
       ..save()
       ..clipRect(
@@ -102,12 +103,15 @@ final class ContentPainter {
           start + math.max(0, room),
           space.bottom,
         ),
-      )
-      ..drawParagraph(
-        text.paragraph,
-        Offset(start + left, space.top - box.contentRect.top + top + level(base)),
-      )
-      ..restore();
+      );
+    text.paint(
+      canvas,
+      Offset(
+        start + left,
+        space.top - box.contentRect.top + base + level(box.global.dy + base),
+      ),
+    );
+    canvas.restore();
   }
 
   void _image(Canvas canvas, Rect space, Offset at, Box box) {
@@ -118,7 +122,7 @@ final class ContentPainter {
     if (box.children.firstOrNull case final drawing?) {
       final size = concrete(measure.natural(drawing)!, space.size);
       final placed = fitted(space, size, fit, box);
-      SvgPainter(drawing, ink).paint(canvas, placed);
+      SvgPainter(drawing, measure.shaper).paint(canvas, placed);
     } else if (ink.images('${box.props['src']}') case final image?) {
       final size = Size(image.width.toDouble(), image.height.toDouble());
       canvas.drawImageRect(

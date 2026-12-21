@@ -41,6 +41,13 @@ const ATTRIBUTES: &[&str] = &[
     "marker-start",
     "marker-mid",
     "marker-end",
+    "stroke-miterlimit",
+    "clip-rule",
+    "vector-effect",
+    "dominant-baseline",
+    "letter-spacing",
+    "paint-order",
+    "shape-rendering",
 ];
 const ZOOMED: [&str; 12] = [
     "font-size",
@@ -598,6 +605,9 @@ impl Pass<'_, '_> {
             && *thick == "from-font"
         {
             *thick = json!(made.face.underline * made.size);
+        }
+        if self.elements.nodes[self.at].tag == "text" {
+            values.insert("x-height", json!(context.own.ex));
         }
         if let Some(faces) = made.own_faces.take() {
             values.insert("font-faces", faces);

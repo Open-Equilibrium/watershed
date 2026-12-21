@@ -17,6 +17,7 @@ const maxDrawCommands = 20000;
 const maxDashes = 100000;
 const maxMarks = 20000;
 const maxGlows = 400;
+const maxSvgPlaces = 1000;
 const maxTileSide = 4096;
 const maxTilePixels = 16777216.0;
 const maxImagePixels = 16777216;
