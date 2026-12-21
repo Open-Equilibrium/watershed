@@ -20,7 +20,8 @@ fn the_area_lists_liquids_skills_locked_and_exports_what_was_written() {
         .collect();
     assert_eq!(locked, ["liquid-apps", "liquid-tables", "liquid-workspace"]);
     assert!(tree.skills.is_empty());
-    let skill = |name: &str| space.capabilities_new_skill(name.into(), "Checks.".into(), None);
+    let skill =
+        |name: &str| space.capabilities_new_skill(name.into(), "Checks.".into(), false, None);
     assert!(skill("liquid-apps").is_err());
 
     let page = space.capabilities_new_instruction(None).unwrap();
@@ -38,6 +39,24 @@ fn the_area_lists_liquids_skills_locked_and_exports_what_was_written() {
         .unwrap();
     let server = space.capabilities_new_mcp_server("github".into(), false, None);
     let server = server.unwrap();
+    let fixed = || {
+        let servers = space.capabilities().unwrap().mcp_servers;
+        servers[0].fixed_version.clone()
+    };
+    assert_eq!(fixed(), None);
+    for (text, version) in [
+        (
+            r#"{"command": "npx", "args": ["demo@1.2.3"], "env": {}}"#,
+            Some("1.2.3"),
+        ),
+        (r#"{"command": "npx", "args": ["demo"], "env": {}}"#, None),
+        ("{ broken", None),
+    ] {
+        space
+            .capabilities_set_code_text(server.clone(), text.into())
+            .unwrap();
+        assert_eq!(fixed().as_deref(), version);
+    }
     let rename = |item: &String, name: &str| space.capabilities_rename(item.clone(), name.into());
     rename(&page, "liquid-apps").unwrap();
     rename(&server, "liquid-tables").unwrap();

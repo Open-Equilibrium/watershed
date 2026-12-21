@@ -493,6 +493,7 @@ void main() {
         providerOf(models: [modelOf('claude-1', 'Claude 1')]),
         BridgeProvider(
           instance: 'codex',
+          driver: 'codex',
           name: 'Codex',
           available: true,
           models: [modelOf('gpt-6', 'GPT-6')],
@@ -530,6 +531,7 @@ void main() {
         providerOf(models: [modelOf('claude-1', 'Claude 1')]),
         BridgeProvider(
           instance: 'codex',
+          driver: 'codex',
           name: 'Codex',
           available: false,
           models: [modelOf('gpt-6', 'GPT-6')],
@@ -559,6 +561,7 @@ void main() {
         ),
         BridgeProvider(
           instance: 'codex',
+          driver: 'codex',
           name: 'Codex',
           available: true,
           models: [modelOf('gpt-6', 'GPT-6')],
@@ -596,6 +599,7 @@ void main() {
         providerOf(),
         BridgeProvider(
           instance: 'codex',
+          driver: 'codex',
           name: 'Codex',
           available: true,
           models: [modelOf('gpt-6', 'GPT-6')],
@@ -658,6 +662,7 @@ void main() {
       providers: [
         BridgeProvider(
           instance: 'codexAgent',
+          driver: 'codex',
           name: 'Codex',
           available: true,
           models: [modelOf('gpt-5', 'GPT-5')],

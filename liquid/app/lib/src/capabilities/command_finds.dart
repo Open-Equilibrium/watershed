@@ -13,11 +13,10 @@ List<CommandFind> skillFinds(
 }) {
   final tree = caps.tree.value;
   if (tree == null || !_word.hasMatch(typed.trim())) return const [];
-  final notes = caps.notes.value;
   final own = [
     for (final called in [true, false])
       for (final skill in tree.skills)
-        if (notes.called.contains(skill.name) == called) skill,
+        if (skill.byName == called) skill,
   ];
   CommandFind find(String id, String label, String? detail) => (
     group: 'Skills',
@@ -27,8 +26,7 @@ List<CommandFind> skillFinds(
     run: () async => open(id),
   );
   return [
-    for (final skill in own)
-      find(skill.id, notes.shown(skill.name), skill.description),
+    for (final skill in own) find(skill.id, skill.shown, skill.description),
     for (final skill in tree.liquidSkills)
       find(liquidId(skill.name), skill.name, liquidDescription(skill)),
     (

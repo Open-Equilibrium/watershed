@@ -42,17 +42,23 @@ class BridgeHostSets {
   final List<BridgeHostSet> sets;
   final List<BridgeSetEntry> skills;
   final List<BridgeSetEntry> servers;
+  final List<String> liquidSkills;
 
   const BridgeHostSets({
     this.defaultSet,
     required this.sets,
     required this.skills,
     required this.servers,
+    required this.liquidSkills,
   });
 
   @override
   int get hashCode =>
-      defaultSet.hashCode ^ sets.hashCode ^ skills.hashCode ^ servers.hashCode;
+      defaultSet.hashCode ^
+      sets.hashCode ^
+      skills.hashCode ^
+      servers.hashCode ^
+      liquidSkills.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -62,7 +68,8 @@ class BridgeHostSets {
           defaultSet == other.defaultSet &&
           sets == other.sets &&
           skills == other.skills &&
-          servers == other.servers;
+          servers == other.servers &&
+          liquidSkills == other.liquidSkills;
 }
 
 enum BridgeInstructionOrigin { everyAgent, project, agent }
@@ -96,6 +103,7 @@ class BridgeServerVersion {
   final String package;
   final String current;
   final String? latest;
+  final bool newer;
   final PlatformInt64? releasedMs;
   final PlatformInt64? checkedMs;
   final String? error;
@@ -105,6 +113,7 @@ class BridgeServerVersion {
     required this.package,
     required this.current,
     this.latest,
+    required this.newer,
     this.releasedMs,
     this.checkedMs,
     this.error,
@@ -116,6 +125,7 @@ class BridgeServerVersion {
       package.hashCode ^
       current.hashCode ^
       latest.hashCode ^
+      newer.hashCode ^
       releasedMs.hashCode ^
       checkedMs.hashCode ^
       error.hashCode;
@@ -129,6 +139,7 @@ class BridgeServerVersion {
           package == other.package &&
           current == other.current &&
           latest == other.latest &&
+          newer == other.newer &&
           releasedMs == other.releasedMs &&
           checkedMs == other.checkedMs &&
           error == other.error;

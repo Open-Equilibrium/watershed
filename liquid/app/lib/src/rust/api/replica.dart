@@ -147,6 +147,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   Future<String> capabilitiesNewSkill({
     required String name,
     required String description,
+    required bool byName,
     String? id,
   });
 
@@ -160,6 +161,11 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   Future<void> capabilitiesRenameSet({
     required String setId,
     required String name,
+  });
+
+  Future<void> capabilitiesSetByName({
+    required String skill,
+    required bool byName,
   });
 
   Future<void> capabilitiesSetCodeText({

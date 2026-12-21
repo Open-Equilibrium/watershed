@@ -23,6 +23,10 @@ List<String> _noHosts() => const [];
 
 List<AreaItem> _noItems() => const [];
 
+int _noChanges(String _) => 0;
+
+Future<int?> _noThreads(String _) async => null;
+
 class Quiet implements Listenable {
   const Quiet();
 
@@ -38,6 +42,8 @@ class CapabilitySeams {
     this.hostPart = _noPart,
     this.githubNotice = _noPart,
     this.rowMark = _noMark,
+    this.changeCount = _noChanges,
+    this.threadsWith = _noThreads,
     this.sidebarFoot = _nothing,
     this.firstOpen = _nothing,
     this.codeEditor,
@@ -50,6 +56,8 @@ class CapabilitySeams {
   final Widget? Function(String itemId) hostPart;
   final Widget? Function(String itemId) githubNotice;
   final String? Function(String itemId) rowMark;
+  final int Function(String itemId) changeCount;
+  final Future<int?> Function(String setId) threadsWith;
   final Widget? Function() sidebarFoot;
   final Widget? Function() firstOpen;
   final Widget Function(String codeId, String fileName)? codeEditor;
@@ -80,6 +88,7 @@ class CapabilitiesState {
   final notes = ValueNotifier(const SkillNotes());
   final expanded = ValueNotifier<Set<String>>(const {});
   final folded = ValueNotifier<Set<String>>(const {});
+  final asJson = ValueNotifier<String?>(null);
   final titleRefusal = ValueNotifier<({String item, String text})?>(null);
   String? fresh;
 
@@ -153,7 +162,10 @@ class CapabilitiesState {
           tree.value?.cliOf(id) != null);
 
   void select(String id) {
-    if (id != selected.value) titleRefusal.value = null;
+    if (id != selected.value) {
+      titleRefusal.value = null;
+      asJson.value = null;
+    }
     final item = find(id);
     if (item?.skill case final skill?
         when item!.kind != BridgeCapabilityKind.skill) {
@@ -206,14 +218,27 @@ class CapabilitiesState {
     select(id);
   }
 
-  Future<String?> newSkill(String name, String description) async {
+  Future<String?> newSkill(
+    String name,
+    String description, {
+    bool byName = false,
+  }) async {
     final id = await create(
-      () => api.capabilitiesNewSkill(name: name, description: description),
+      () => api.capabilitiesNewSkill(
+        name: name,
+        description: description,
+        byName: byName,
+      ),
       'skill',
     );
     if (id != null) select(id);
     return id;
   }
+
+  Future<bool> setByName(String skill, bool byName) => change(
+    () => api.capabilitiesSetByName(skill: skill, byName: byName),
+    'change how this skill is used',
+  );
 
   Future<String?> addFile(String skill, String path) async {
     final id = await create(
@@ -284,6 +309,7 @@ class CapabilitiesState {
     expanded.dispose();
     folded.dispose();
     notes.dispose();
+    asJson.dispose();
     titleRefusal.dispose();
   }
 }

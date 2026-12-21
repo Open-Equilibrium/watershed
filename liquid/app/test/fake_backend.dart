@@ -693,6 +693,12 @@ class FakeAgentHost with CallHooks implements HostBackend {
   }
 
   @override
+  Future<List<String>> capabilitiesFixVersion(String server) async => const [];
+
+  @override
+  Future<Map<String, int>> capabilitiesSetThreads() async => const {};
+
+  @override
   Future<BridgeCheck> capabilitiesCheck(
     String file,
     String text, {
@@ -2074,6 +2080,7 @@ class FakeGit with CallHooks implements GitBackend {
 
 BridgeProvider providerOf({List<BridgeModel>? models}) => BridgeProvider(
   instance: 'claudeAgent',
+  driver: 'claudeAgent',
   name: 'Claude',
   available: true,
   models: models ?? [modelOf('claude-opus-5-5', 'Claude Opus 5.5')],

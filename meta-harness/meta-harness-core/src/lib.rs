@@ -40,6 +40,7 @@ pub use config::{
     CarriedTools, Change, Current, Diagnostic, Difference, Direction, Follows, InstructionOrigin,
     InstructionSource, LogEntry, McpServer, Proposal, Proposed, ServerVersion, SetChoice, Sets,
     SyntaxCheck, ThreadSet, ThreadTools, ToolChanges, ValueKeys, ValueKind, Versions, diff_blocks,
+    fixed_version,
 };
 pub use context::Context;
 pub use event::{

@@ -5,6 +5,7 @@ import '../rust/api/capabilities_area.dart';
 import '../rust/api/capability_sets.dart';
 import '../rust/api/handoff.dart' show BridgeConfigKind;
 import '../theme/icons.dart';
+import 'area_meta.dart' show changesToReview;
 import 'area_state.dart';
 import 'glyphs.dart';
 import 'sync_report.dart';
@@ -22,6 +23,7 @@ class CapabilityRow {
     this.parent,
     this.note,
     this.mark,
+    this.changes = 0,
     this.pale = false,
   });
 
@@ -36,6 +38,7 @@ class CapabilityRow {
   final String? parent;
   final String? note;
   final String? mark;
+  final int changes;
   final bool pale;
 }
 
@@ -124,10 +127,14 @@ class CapabilityRows {
     ...clis,
   ];
 
-  String _marked(String id, String label) => switch (caps.seams.rowMark(id)) {
-    final mark? => '$label, ${mark.toLowerCase()}',
-    null => label,
-  };
+  String _marked(String id, String label) => [
+    label,
+    ?caps.seams.rowMark(id)?.toLowerCase(),
+    ?_toReview(caps.seams.changeCount(id)),
+  ].join(', ');
+
+  String? _toReview(int changes) =>
+      changes == 0 ? null : changesToReview(changes);
 
   String _state(bool open) => open ? 'expanded' : 'collapsed';
 
@@ -137,17 +144,21 @@ class CapabilityRows {
     Iterable<String> held = const [],
   ]) {
     final open = caps.isOpen(id, folder: true);
-    final mark = open
-        ? null
-        : held.map(caps.seams.rowMark).nonNulls.firstOrNull;
+    final hidden = open ? const <String>[] : held;
+    final mark = hidden.map(caps.seams.rowMark).nonNulls.firstOrNull;
+    final changes = hidden
+        .map(caps.seams.changeCount)
+        .fold(0, (sum, count) => sum + count);
     return CapabilityRow(
       id: id,
       name: name,
       label: [
         '$name, folder, ${_state(open)}',
         ?mark?.toLowerCase(),
+        ?_toReview(changes),
       ].join(', '),
       mark: mark,
+      changes: changes,
       unfolds: true,
       folder: true,
       open: open,
@@ -182,6 +193,7 @@ class CapabilityRows {
       id: entry.id,
       name: name,
       label: _marked(entry.id, name),
+      changes: caps.seams.changeCount(entry.id),
       icon: icon,
       depth: depth,
       parent: parent,
@@ -194,7 +206,7 @@ class CapabilityRows {
     String? folder,
   ) {
     final open = caps.isOpen(skill.id);
-    final name = _notes.shown(skill.name);
+    final name = skill.shown;
     return [
       CapabilityRow(
         id: skill.id,
@@ -211,6 +223,7 @@ class CapabilityRows {
             id: file.id,
             name: file.name.split('/').last,
             label: _marked(file.id, '${file.name} in ${skill.name}'),
+            changes: caps.seams.changeCount(file.id),
             depth: depth + 1,
             parent: skill.id,
             icon: file.kind == BridgeCapabilityKind.skillPage

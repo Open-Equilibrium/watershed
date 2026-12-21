@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/entry_switch.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/thread_tools.dart';
@@ -20,7 +21,7 @@ Future<void> _adjust(WidgetTester tester) async {
 }
 
 bool _on(WidgetTester tester, String name) =>
-    tester.widget<Switch>(toolSwitch(name)).value;
+    tester.widget<EntrySwitch>(toolSwitch(name)).on;
 
 List<(String, bool)> _switches(List<BridgeToolSwitch> switches) => [
   for (final tool in switches) (tool.name, tool.enabled),
@@ -68,6 +69,7 @@ void main() {
     await showThread(tester, host, open: null);
     await _adjust(tester);
     expectOne(find.text('Always on'));
+    expectOne(find.text('liquid-workspace, liquid-tables, liquid-apps'));
     expect([
       for (final name in setSkills) _on(tester, name),
     ], everyElement(false));
@@ -131,7 +133,20 @@ void main() {
     host.session.turnList = [runningTurn()];
     host.session.emit(event(BridgeEventKind.turnStarted, 1, turn: 1));
     await tester.pumpAndSettle();
-    expect(tester.widget<Switch>(toolSwitch('github')).onChanged, isNull);
+    final semantics = tester.ensureSemantics();
+    expect(
+      tester.getSemantics(toolSwitch('github')),
+      isSemantics(
+        label: 'github in this thread',
+        hasToggledState: true,
+        isEnabled: false,
+        isFocusable: false,
+        hasTapAction: false,
+      ),
+    );
+    await tap(tester, toolSwitch('github'));
+    expect(_on(tester, 'github'), isFalse);
+    semantics.dispose();
     expectOne(
       find.textContaining('The set can change once the current work finishes.'),
     );

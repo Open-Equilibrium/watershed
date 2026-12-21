@@ -4,6 +4,7 @@ use meta_harness_core::{
 };
 
 use super::{Mirror, fitting, mirrors, same_fields, same_kinds};
+use crate::api::skills::names;
 use crate::api::thread_tools::{
     BridgeHostSet, BridgeHostSets, BridgeInstructionOrigin, BridgeInstructionSource,
     BridgeServerVersion, BridgeSetChoice, BridgeSetChoiceKind, BridgeSetEntry, BridgeThreadSetKind,
@@ -34,6 +35,7 @@ mirrors! {
         default_set: sets.default, sets,
         skills: sets.skill_ids.mirror(),
         servers: sets.server_ids.mirror(),
+        liquid_skills: names().map(str::to_owned).collect(),
     }
     (sets: BridgeHostSets) -> Sets {
         default: sets.default_set, sets,
@@ -48,6 +50,7 @@ mirrors! {
         package: found.1.package,
         current: found.1.current,
         latest: found.1.latest,
+        newer: found.1.newer,
         released_ms: fitting(found.1.released_ms),
         checked_ms: fitting(found.1.checked_ms),
         error: found.1.error,

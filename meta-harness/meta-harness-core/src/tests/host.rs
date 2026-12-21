@@ -75,6 +75,7 @@ fn a_model_carries_every_option_t3_offers_with_its_role_marks_and_state() {
         }],
     }]});
     let providers = providers_of(&config);
+    assert_eq!(providers[0].driver, "claudeAgent");
     let model = &providers[0].models[0];
     assert!(model.is_new);
     assert!(!model.is_legacy);

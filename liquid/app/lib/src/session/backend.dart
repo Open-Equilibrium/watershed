@@ -172,6 +172,8 @@ abstract interface class HostBackend {
   Future<BridgeHostSets?> capabilitiesSets();
   Future<BridgeVersions> capabilitiesVersions();
   Future<void> capabilitiesSetVersionCheck(bool enabled);
+  Future<List<String>> capabilitiesFixVersion(String server);
+  Future<Map<String, int>> capabilitiesSetThreads();
   Future<BridgeCheck> capabilitiesCheck(
     String file,
     String text, {
@@ -604,6 +606,17 @@ class RustHostBackend implements HostBackend {
   @override
   Future<void> capabilitiesSetVersionCheck(bool enabled) =>
       _host.capabilitiesSetVersionCheck(enabled: enabled);
+
+  @override
+  Future<List<String>> capabilitiesFixVersion(String server) =>
+      _host.capabilitiesFixVersion(server: server);
+
+  @override
+  Future<Map<String, int>> capabilitiesSetThreads() async => {
+    for (final MapEntry(:key, :value)
+        in (await _host.capabilitiesSetThreads()).entries)
+      key: value.toInt(),
+  };
 
   @override
   Future<BridgeCheck> capabilitiesCheck(

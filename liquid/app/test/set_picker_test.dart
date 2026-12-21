@@ -257,15 +257,21 @@ void main() {
     expectOne(inPicker('Recruiting'));
   });
 
-  for (final (instance, note) in const [
-    ('claudeAgent', null),
-    ('cursor', 'Cursor doesn’t get these skills; Claude Code and Codex do.'),
+  for (final (instance, driver, note) in const [
+    ('claudeAgent', 'claudeAgent', null),
+    ('work', 'codex', null),
     (
+      'cursor',
+      'cursor',
+      'Cursor doesn’t get these skills; Claude Code and Codex do.',
+    ),
+    (
+      'local',
       'opencode',
       'OpenCode doesn’t get these skills; Claude Code and Codex do. '
           'An OpenCode server set by URL gets no MCP servers either.',
     ),
-    ('pi', 'Pi gets no skills or MCP servers from a set.'),
+    ('pi', 'pi', 'Pi gets no skills or MCP servers from a set.'),
   ]) {
     testWidgets('the menu says what $instance gets, and the sets stay '
         'choosable', (tester) async {
@@ -273,7 +279,8 @@ void main() {
         ..providerList = [
           BridgeProvider(
             instance: instance,
-            name: switch (instance) {
+            driver: driver,
+            name: switch (driver) {
               'cursor' => 'Cursor',
               'opencode' => 'OpenCode',
               'pi' => 'Pi',

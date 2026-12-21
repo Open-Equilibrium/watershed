@@ -270,6 +270,7 @@ impl Drop for Host {
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct Provider {
     pub instance: String,
+    pub driver: String,
     pub name: String,
     pub available: bool,
     pub models: Vec<Model>,
@@ -280,6 +281,7 @@ pub fn providers_of(config: &Value) -> Vec<Provider> {
         .filter(|p| p["enabled"].as_bool().unwrap_or(true))
         .map(|p| Provider {
             instance: text(&p["instanceId"]),
+            driver: text(&p["driver"]),
             name: p["displayName"]
                 .as_str()
                 .map_or_else(|| text(&p["instanceId"]), str::to_owned),

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../controls.dart';
+import '../entry_switch.dart';
 import '../menu.dart';
 import '../rust/api/capabilities_area.dart';
 import '../rust/api/capability_sets.dart';
@@ -14,7 +15,6 @@ import 'area_page.dart';
 import 'area_state.dart';
 import 'catalog_changes.dart';
 import 'catalog_dialogs.dart';
-import 'entry_switch.dart';
 import 'glyphs.dart';
 
 const _width = 324.0;

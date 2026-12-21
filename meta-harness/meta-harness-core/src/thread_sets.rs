@@ -177,6 +177,14 @@ pub(crate) fn all(db: &Connection) -> Result<BTreeMap<String, Binding>, String> 
     .collect()
 }
 
+pub(crate) fn counted(db: &Connection) -> Result<BTreeMap<String, u64>, String> {
+    let mut threads = BTreeMap::new();
+    for set in all(db)?.into_values().filter_map(|bound| bound.set) {
+        *threads.entry(set).or_default() += 1;
+    }
+    Ok(threads)
+}
+
 fn read((set, changes): (Option<String>, String)) -> Result<Binding, String> {
     let changes = serde_json::from_str(&changes).map_err(|e| e.to_string())?;
     Ok(Binding { set, changes })

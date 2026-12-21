@@ -12,6 +12,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/formula_text.dart' show chipMark;
 import '../workspace/paste.dart' show writeClipboard;
+import 'sync_report.dart' show listed;
 
 enum ValueSection { env, headers }
 
@@ -84,6 +85,12 @@ int _nestedEnd(String text, int at) {
   return line < 0 ? text.length : line;
 }
 
+int jsonEnd(String text, int at) => switch (text[at]) {
+  '{' || '[' => _nestedEnd(text, at),
+  '"' => _stringEnd(text, at),
+  _ => _wordEnd(text, at),
+};
+
 List<ValueSlot> valueSlots(String text) {
   final slots = <ValueSlot>[];
   final stack = <_Frame>[];
@@ -97,11 +104,7 @@ List<ValueSlot> valueSlots(String text) {
     final frame = stack.lastOrNull;
     final value = frame != null && frame.object && frame.afterColon;
     if (value && frame.section != null && !'}]:,'.contains(char)) {
-      final end = switch (char) {
-        '{' || '[' => _nestedEnd(text, at),
-        '"' => _stringEnd(text, at),
-        _ => _wordEnd(text, at),
-      };
+      final end = jsonEnd(text, at);
       slots.add(
         ValueSlot(
           section: frame.section!,
@@ -312,10 +315,6 @@ class ChipStatus {
   bool get opens => notSet || unset.isNotEmpty;
 }
 
-String _names(List<String> names) => names.length < 2
-    ? names.join()
-    : '${names.sublist(0, names.length - 1).join(', ')} and ${names.last}';
-
 ChipStatus chipStatus(
   List<HostValueKeys> hosts, {
   required String server,
@@ -344,15 +343,15 @@ ChipStatus chipStatus(
   if (unset.isEmpty) {
     return ChipStatus(
       label: 'on host',
-      tooltip: 'Set on ${_names(set)}',
-      semantics: 'value on host, set on ${_names(set)}',
+      tooltip: 'Set on ${listed(set)}',
+      semantics: 'value on host, set on ${listed(set)}',
     );
   }
   final count = '${set.length} of ${hosts.length}';
   return ChipStatus(
     label: 'on $count hosts',
-    tooltip: 'Set on ${_names(set)} · not set on ${_names(unset)}',
-    semantics: 'value on $count agent hosts, not set on ${_names(unset)}',
+    tooltip: 'Set on ${listed(set)} · not set on ${listed(unset)}',
+    semantics: 'value on $count agent hosts, not set on ${listed(unset)}',
     warning: true,
     unset: unset,
   );
@@ -465,7 +464,7 @@ class ValueChipState extends State<ValueChip> {
         bindings: {const SingleActivator(LogicalKeyboardKey.escape): _close},
         child: NotSetPopup(
           keyName: widget.slot.key,
-          lacking: notSet ? null : _names(unset),
+          lacking: notSet ? null : listed(unset),
           command: setCommand(
             widget.server,
             widget.slot.section,
@@ -498,23 +497,28 @@ class NotSetPopup extends StatelessWidget {
     required this.keyName,
     required this.command,
     this.lacking,
+    this.set = false,
     this.copyFocus,
   });
 
   final String keyName;
   final String command;
   final String? lacking;
+  final bool set;
   final FocusNode? copyFocus;
 
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final title = '$keyName has no value on ${lacking ?? 'any agent host'}';
+    final title = set
+        ? 'Change $keyName'
+        : '$keyName has no value on ${lacking ?? 'any agent host'}';
     return Semantics(
       scopesRoute: true,
       namesRoute: true,
       explicitChildNodes: true,
       label: switch (lacking) {
+        _ when set => title,
         final hosts? => '$keyName is not set on $hosts',
         null => '$keyName is not set',
       },
@@ -533,7 +537,7 @@ class NotSetPopup extends StatelessWidget {
                 Icon(
                   LucideIcons.server,
                   size: WsMetrics.iconSm,
-                  color: ws.warning,
+                  color: set ? ws.textMuted : ws.warning,
                 ),
                 Expanded(
                   child: Text(

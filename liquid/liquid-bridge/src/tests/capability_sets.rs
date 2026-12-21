@@ -144,6 +144,8 @@ fn a_renamed_entry_its_set_and_a_threads_own_change_to_it_reach_the_host_in_one_
     let (service, host) = start(&shared.home.0);
     assert_eq!(host.capabilities_sets().unwrap(), None);
     let sets = shared.apply(&host);
+    let shipped = ["liquid-workspace", "liquid-tables", "liquid-apps"];
+    assert_eq!(sets.liquid_skills, shipped);
     assert_eq!(sets.default_set.as_ref(), Some(&shared.set));
     assert_eq!(sets.sets[0].name, "Hiring");
     assert_eq!(sets.sets[0].servers, ["mail"]);
@@ -286,9 +288,21 @@ fn a_thread_and_an_agent_take_the_chosen_set_and_a_host_reports_its_versions() {
     let mentions = host.agent_mentions(session.id()).unwrap();
     assert_eq!(mentions[0].icon, "🦊");
 
+    let threads = host.capabilities_set_threads().unwrap();
+    assert_eq!(threads, [(shared.set.clone(), 1)].into());
+    let provider = host.providers().unwrap().remove(0);
+    assert!(!provider.driver.is_empty());
+    let own = |server: &str| host.capabilities_fix_version(server.into());
+    let docs = r#"{"command": "docs", "args": ["--stdio"], "env": {}}"#;
+    assert_eq!(own(docs).unwrap(), ["--stdio"]);
+    let npx = r#"{"command": "npx", "args": ["docs-mcp"], "env": {}}"#;
+    assert!(own(r#"{"url": "https://mcp.example.com/", "headers": {}}"#).is_err());
+    assert!(own("{ broken").is_err());
+
     assert!(host.capabilities_versions().unwrap().check);
     host.capabilities_set_version_check(false).unwrap();
     assert!(!host.capabilities_versions().unwrap().check);
+    assert!(own(npx).unwrap_err().starts_with("Couldn't check"));
     stop(service);
 }
 
@@ -302,7 +316,7 @@ fn sets_clis_and_folders_are_edited_through_the_bridge_and_each_edit_is_heard() 
         edit();
         assert!(changes.lock().unwrap().len() > before);
     };
-    let skill = space.capabilities_new_skill("review".into(), "Checks.".into(), None);
+    let skill = space.capabilities_new_skill("review".into(), "Checks.".into(), false, None);
     let skill = skill.unwrap();
     let server = space.capabilities_new_mcp_server("mail".into(), false, None);
     let server = server.unwrap();
@@ -344,10 +358,13 @@ fn sets_clis_and_folders_are_edited_through_the_bridge_and_each_edit_is_heard() 
             .capabilities_skip_version(skill.clone(), "1.2.3".into())
             .is_err()
     );
+    space.capabilities_set_by_name(skill.clone(), true).unwrap();
 
     let tree = space.capabilities().unwrap();
     assert_eq!(tree.default_set, None);
     assert_eq!(tree.sets[0].name, "Recruiting");
+    assert!(tree.sets[0].edited.is_some() && tree.clis[0].edited.is_some());
+    assert!(tree.skills[0].by_name);
     assert_eq!(tree.sets[0].skill_ids, [skill]);
     assert!(tree.sets[0].server_ids.is_empty());
     assert_eq!(tree.skills[0].folder.as_ref(), Some(&skills));

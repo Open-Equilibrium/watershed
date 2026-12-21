@@ -69,6 +69,14 @@ fn title(label: Option<(Kind, String)>, mutation: &Mutation) -> String {
             None => "Edited a file".into(),
         },
         Mutation::SetSkillDescription { .. } => labelled("Described"),
+        Mutation::SetSkillByName { by_name, .. } => {
+            let caller = if *by_name {
+                "only the person"
+            } else {
+                "agents"
+            };
+            format!("{} for {caller} to use", labelled("Set"))
+        }
         Mutation::TakeOver {
             host,
             instructions,
@@ -85,7 +93,9 @@ fn item_of(mutation: &Mutation) -> Option<CapabilityRef> {
             Some(item.clone())
         }
         Mutation::SetCodeText { code, .. } => Some(CapabilityRef::Code(code.clone())),
-        Mutation::SetSkillDescription { skill, .. } => Some(CapabilityRef::Page(skill.clone())),
+        Mutation::SetSkillDescription { skill, .. } | Mutation::SetSkillByName { skill, .. } => {
+            Some(CapabilityRef::Page(skill.clone()))
+        }
         _ => None,
     }
 }

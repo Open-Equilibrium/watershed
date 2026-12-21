@@ -7,6 +7,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge.dart';
 import '../rust/api/capabilities.dart';
 import '../rust/api/github.dart';
 import '../rust/api/hosts.dart';
+import '../rust/api/thread_tools.dart';
 import '../settings_file.dart';
 import '../workspace/workspace_switcher.dart' show unnamedWorkspace;
 import '../workspace/workspaces.dart';
@@ -248,6 +249,14 @@ abstract interface class AgentHostLinks {
     String text, {
     required bool mcpServer,
   });
+
+  Future<BridgeVersions> versions(String? address);
+
+  Future<void> setVersionCheck(String? address, {required bool on});
+
+  Future<List<String>> fixVersion(String? address, String server);
+
+  Future<Map<String, int>> setThreads(String? address);
 
   void disconnect(String address);
 

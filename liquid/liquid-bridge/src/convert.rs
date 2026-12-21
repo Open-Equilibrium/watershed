@@ -449,6 +449,7 @@ pub(crate) fn context(context: Context) -> BridgeContext {
 pub(crate) fn provider(provider: Provider) -> BridgeProvider {
     BridgeProvider {
         instance: provider.instance,
+        driver: provider.driver,
         name: visible_name(&provider.name),
         available: provider.available,
         models: provider

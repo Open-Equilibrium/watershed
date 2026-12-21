@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
 import '../rust/api/capabilities_area.dart';
 import '../session/agents_state.dart' show HostAgent;
 import '../theme/theme.dart';
@@ -13,9 +14,11 @@ import 'area_meta.dart';
 import 'area_page.dart';
 import 'area_state.dart';
 import 'cli_page.dart';
+import 'how_used.dart';
 import 'set_page.dart';
 import 'sets_popover.dart';
 
+const _propertyName = 88.0;
 const _settle = Duration(milliseconds: 600);
 
 class CapabilitiesContent extends StatelessWidget {
@@ -50,7 +53,12 @@ class CapabilitiesContent extends StatelessWidget {
         );
       }
       if (tree.cliOf(open) case final cli?) {
-        return CliPage(key: ValueKey(open), caps: caps, cli: cli);
+        return CliPage(
+          key: ValueKey(open),
+          caps: caps,
+          cli: cli,
+          agents: agents,
+        );
       }
       final item = caps.find(open ?? '');
       if (item == null) return const SizedBox.shrink();
@@ -73,12 +81,14 @@ class CapabilitiesContent extends StatelessWidget {
             if (item.kind != BridgeCapabilityKind.skillPage)
               SetsBar(caps: caps, item: item),
             ?caps.seams.githubNotice(item.id),
-            if (item.kind == BridgeCapabilityKind.skill)
+            if (item.kind == BridgeCapabilityKind.skill) ...[
               _Description(
                 key: ValueKey('description ${item.id}'),
                 caps: caps,
                 skill: item.skill!,
               ),
+              _Use(caps: caps, skill: item.skill!),
+            ],
           ],
         ),
         rename: (name) => caps.retitle(item.id, name),
@@ -125,6 +135,12 @@ class _Description extends StatefulWidget {
   State<_Description> createState() => _DescriptionState();
 }
 
+TextStyle _propertyStyle(WsPalette ws) => TextStyle(
+  fontSize: WsMetrics.fsCompact,
+  height: WsMetrics.lhCompact / WsMetrics.fsCompact,
+  color: ws.textMuted,
+);
+
 class _DescriptionState extends State<_Description> {
   late final _text = TextEditingController(text: widget.skill.description);
   late String _saved = widget.skill.description;
@@ -153,17 +169,17 @@ class _DescriptionState extends State<_Description> {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final style = TextStyle(
-      fontSize: WsMetrics.fsCompact,
-      height: WsMetrics.lhCompact / WsMetrics.fsCompact,
-    );
+    final style = _propertyStyle(ws);
     return Padding(
       padding: const EdgeInsets.only(top: WsMetrics.space3),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: WsMetrics.space3,
         children: [
-          Text('Description', style: style.copyWith(color: ws.textMuted)),
+          SizedBox(
+            width: _propertyName,
+            child: Text('Description', style: style),
+          ),
           Expanded(
             child: TextField(
               key: const Key('skill description'),
@@ -175,13 +191,47 @@ class _DescriptionState extends State<_Description> {
               decoration: InputDecoration.collapsed(
                 hintText: 'What it does and when to use it',
                 hintStyle: TextStyle(color: ws.textFaint),
-              ),
+              ).copyWith(isDense: true),
             ),
           ),
         ],
       ),
     );
   }
+}
+
+class _Use extends StatelessWidget {
+  const _Use({required this.caps, required this.skill});
+
+  final CapabilitiesState caps;
+  final BridgeSkillEntry skill;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: WsMetrics.space2),
+    child: Row(
+      spacing: WsMetrics.space3,
+      children: [
+        SizedBox(
+          width: _propertyName,
+          child: Text('How it’s used', style: _propertyStyle(context.ws)),
+        ),
+        Flexible(
+          child: Segments<bool>(
+            wrap: true,
+            dense: true,
+            options: [(false, whenNeeded), (true, calledWith(skill.name))],
+            selected: skill.byName,
+            onSelect: (byName) {
+              if (byName != skill.byName) {
+                unawaited(caps.setByName(skill.id, byName));
+              }
+            },
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 class _CodeSurface extends StatelessWidget {

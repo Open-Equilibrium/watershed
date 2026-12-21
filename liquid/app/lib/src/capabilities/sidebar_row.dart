@@ -6,10 +6,13 @@ import '../menu.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../workspace/agent_review.dart' show ReviewCount;
+import 'area_meta.dart' show changesToReview;
 import 'entry_menus.dart';
 import 'sidebar_rows.dart';
 
 const _step = 18.0;
+const _count = 18 + WsMetrics.space2;
 
 class CapabilitySideRow extends StatefulWidget {
   const CapabilitySideRow({
@@ -134,6 +137,7 @@ class _CapabilitySideRowState extends State<CapabilitySideRow> {
     final menu = widget.menu;
     final shown = menu != null && (_hovered || _focused);
     final noted = widget.mark != null || _row.note != null;
+    final changes = _row.changes;
     return Container(
       height: WsMetrics.rowSide,
       padding: EdgeInsetsDirectional.only(
@@ -160,15 +164,22 @@ class _CapabilitySideRowState extends State<CapabilitySideRow> {
                               room.maxWidth -
                               (shown
                                   ? WsMetrics.sizeButton
-                                  : noted
-                                  ? WsMetrics.space2
-                                  : 0),
+                                  : (noted ? WsMetrics.space2 : 0) +
+                                        (changes > 0 ? _count : 0)),
                         ),
                         child: _name(ws),
                       ),
                       if (noted && !shown) ...[
                         const SizedBox(width: WsMetrics.space2),
                         Expanded(child: _note(ws)),
+                      ] else if (changes > 0 && !shown)
+                        const Spacer(),
+                      if (changes > 0 && !shown) ...[
+                        const SizedBox(width: WsMetrics.space2),
+                        ReviewCount(
+                          count: changes,
+                          label: changesToReview(changes),
+                        ),
                       ],
                     ],
                   ),

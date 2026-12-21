@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../format.dart' show plural;
 import '../rust/api/capability_sets.dart';
 import '../session/agents_state.dart' show HostAgent;
 import 'area_state.dart';
 import 'catalog_changes.dart';
 import 'dialog_form.dart';
 import 'dialogs.dart';
+import 'sync_report.dart' show listed;
 
 List<HostAgent> agentsWith(BridgeCapabilitySet set, List<HostAgent> agents) => [
   for (final agent in agents)
@@ -52,15 +54,24 @@ Future<void> deleteSetAsked(
   List<HostAgent> agents,
 ) async {
   final names = {for (final agent in agentsWith(set, agents)) agent.title};
+  final threads = await caps.seams.threadsWith(set.id);
+  if (!context.mounted) return;
+  final affected = [
+    ...names,
+    if (threads == null)
+      names.isEmpty ? 'Threads that use it' : 'the threads that use it'
+    else if (threads > 0)
+      plural(threads, 'thread'),
+  ];
+  final one = names.length + (threads ?? 2) == 1;
   final confirmed = await deletionConfirmed(
     context,
     title: 'Delete the capability set “${set.name}”?',
     lines: [
-      if (names.isEmpty)
-        'Threads that use it continue with No set.'
+      if (affected.isEmpty)
+        'No thread on a connected agent host uses it.'
       else
-        '${listed([...names, 'the threads that use it'])} continue with '
-            'No set.',
+        '${listed(affected)} ${one ? 'continues' : 'continue'} with No set.',
       if (caps.tree.value?.defaultSet == set.id)
         'New threads without an agent start with No set.',
     ],

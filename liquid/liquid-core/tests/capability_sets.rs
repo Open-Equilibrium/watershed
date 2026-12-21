@@ -23,6 +23,7 @@ fn skill(w: &mut Workspace, name: &str) -> PageId {
     let new = Mutation::NewSkill {
         name: name.into(),
         description: "Checks.".into(),
+        by_name: false,
         id: None,
     };
     let Created::Page(page) = created(w, new) else {
@@ -400,6 +401,65 @@ fn a_cli_is_edited_and_deleted_and_an_mcp_server_skips_a_version() {
     assert_eq!(newest(&mut w), "Skipped version 0.0.88 of “github.json”");
     let skipped = tree(&mut w).mcp_servers.remove(0).skipped_version;
     assert_eq!(skipped.as_deref(), Some("0.0.88"));
+}
+
+#[test]
+fn a_set_and_a_cli_say_who_edited_them_last_and_when() {
+    let mut w = capabilities();
+    let lint = skill(&mut w, "lint");
+    let everyday = set(&mut w, "Everyday");
+    let review = set(&mut w, "Review");
+    let Created::Cli(gh) = created(&mut w, new_cli("gh")) else {
+        panic!("a CLI")
+    };
+    let known = |w: &mut Workspace| {
+        let newest = w.history(None, 1).unwrap().remove(0);
+        (newest.actor, newest.at)
+    };
+    let edits = |w: &mut Workspace| {
+        let tree = tree(w);
+        let sets = tree.sets.into_iter().map(|set| (set.name, set.edited));
+        let clis = tree.clis.into_iter().map(|cli| (cli.name, cli.edited));
+        let edits = sets.chain(clis).map(|(name, edited)| {
+            let edited = edited.unwrap();
+            (name, (edited.actor, edited.at))
+        });
+        edits.collect::<BTreeMap<_, _>>()
+    };
+    let before = edits(&mut w);
+    assert_eq!(before["gh"], known(&mut w));
+
+    apply(&mut w, switch(&everyday, &lint, true)).unwrap();
+    let switched = known(&mut w);
+    let after = edits(&mut w);
+    assert_eq!(after["Everyday"], switched);
+    assert_eq!(after["Review"], before["Review"]);
+
+    let rename = Mutation::RenameSet {
+        set: review,
+        name: "Code review".into(),
+    };
+    apply(&mut w, rename).unwrap();
+    let renamed = known(&mut w);
+    let edit = Mutation::EditCli {
+        cli: gh,
+        name: "GitHub".into(),
+        command: "gh".into(),
+        description: "Issues.".into(),
+    };
+    apply(&mut w, edit).unwrap();
+    let edited = known(&mut w);
+    apply(
+        &mut w,
+        Mutation::SetDefaultSet {
+            set: Some(everyday),
+        },
+    )
+    .unwrap();
+    let last = edits(&mut w);
+    assert_eq!(last["Code review"], renamed);
+    assert_eq!(last["GitHub"], edited);
+    assert_eq!(last["Everyday"], switched);
 }
 
 #[test]

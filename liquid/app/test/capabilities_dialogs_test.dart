@@ -55,6 +55,37 @@ void main() {
     expect(_inSidebar('cost-check'), findsOneWidget);
   });
 
+  testWidgets('a skill can be made for only the person to call, and its page '
+      'changes that', (tester) async {
+    await kit.show(tester);
+    await tester.tap(find.byTooltip('New skill or folder'));
+    await tester.pumpAndSettle();
+    await _pick(tester, 'New skill…');
+    expect(find.text('I call it with /name'), findsOneWidget);
+    expect(
+      tester.getSemantics(find.byKey(const Key('how used false'))),
+      isSemantics(isInMutuallyExclusiveGroup: true, isChecked: true),
+    );
+    await tester.enterText(_field('Name'), 'ship');
+    await tester.enterText(_field('Description'), 'Ships it.');
+    await tester.pumpAndSettle();
+    await _pick(tester, 'I call it with /ship');
+    expect(
+      tester.widget<TextField>(_field('Name')).decoration!.prefixText,
+      '/',
+    );
+    await tester.tap(find.widgetWithText(PrimaryButton, 'Create skill'));
+    await tester.pumpAndSettle();
+    expect(kit.caps.tree.value!.skills.last.byName, isTrue);
+    expect(_inSidebar('/ship'), findsOneWidget);
+
+    await _pick(tester, 'I call it with /ship');
+    expect(kit.api.calls, ['new skill ship: Ships it.']);
+    await _pick(tester, 'Agent uses it when needed');
+    expect(kit.api.calls.last, 'ship when needed');
+    expect(_inSidebar('ship'), findsOneWidget);
+  });
+
   testWidgets('New MCP server… takes a name and Command or URL', (
     tester,
   ) async {

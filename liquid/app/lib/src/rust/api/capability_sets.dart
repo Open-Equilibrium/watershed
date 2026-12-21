@@ -4,6 +4,8 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import 'capabilities_area.dart';
+import 'history.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
@@ -38,17 +40,23 @@ class BridgeCapabilitySet {
   final String name;
   final List<String> skillIds;
   final List<String> serverIds;
+  final BridgeCapabilityEdit? edited;
 
   const BridgeCapabilitySet({
     required this.id,
     required this.name,
     required this.skillIds,
     required this.serverIds,
+    this.edited,
   });
 
   @override
   int get hashCode =>
-      id.hashCode ^ name.hashCode ^ skillIds.hashCode ^ serverIds.hashCode;
+      id.hashCode ^
+      name.hashCode ^
+      skillIds.hashCode ^
+      serverIds.hashCode ^
+      edited.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -58,7 +66,8 @@ class BridgeCapabilitySet {
           id == other.id &&
           name == other.name &&
           skillIds == other.skillIds &&
-          serverIds == other.serverIds;
+          serverIds == other.serverIds &&
+          edited == other.edited;
 }
 
 class BridgeCliEntry {
@@ -67,6 +76,7 @@ class BridgeCliEntry {
   final String command;
   final String description;
   final String? folder;
+  final BridgeCapabilityEdit? edited;
 
   const BridgeCliEntry({
     required this.id,
@@ -74,6 +84,7 @@ class BridgeCliEntry {
     required this.command,
     required this.description,
     this.folder,
+    this.edited,
   });
 
   @override
@@ -82,7 +93,8 @@ class BridgeCliEntry {
       name.hashCode ^
       command.hashCode ^
       description.hashCode ^
-      folder.hashCode;
+      folder.hashCode ^
+      edited.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -93,7 +105,8 @@ class BridgeCliEntry {
           name == other.name &&
           command == other.command &&
           description == other.description &&
-          folder == other.folder;
+          folder == other.folder &&
+          edited == other.edited;
 }
 
 enum BridgeFolderKind { skill, mcpServer, cli }

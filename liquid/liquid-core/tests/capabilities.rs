@@ -40,6 +40,7 @@ fn new_skill(name: &str) -> Mutation {
     Mutation::NewSkill {
         name: name.into(),
         description: "Checks a budget.".into(),
+        by_name: false,
         id: None,
     }
 }
@@ -437,6 +438,70 @@ fn a_taken_over_skill_keeps_its_front_matter_and_reads_its_description_as_yaml()
         w.export_capabilities().unwrap().skills["review"]["SKILL.md"],
         skill_md(&format!("name: review\ndescription: Reviews code.\n{kept}"))
     );
+}
+
+#[test]
+fn a_skill_called_by_name_says_so_in_its_file_and_the_choice_can_change() {
+    let (mut w, _) = capabilities();
+    let skill = |by_name| Mutation::NewSkill {
+        name: "ship".into(),
+        description: "Ships it.".into(),
+        by_name,
+        id: None,
+    };
+    made(&mut w, skill(true)).unwrap();
+    let file = |w: &mut Workspace| {
+        let skills = w.export_capabilities().unwrap().skills;
+        skills["ship"]["SKILL.md"].trim_end().to_owned()
+            + "
+"
+    };
+    let head = "---\nname: ship\ndescription: Ships it.\n";
+    assert!(tree(&mut w).skills[0].by_name);
+    assert_eq!(
+        file(&mut w),
+        format!("{head}disable-model-invocation: true\n---\n")
+    );
+
+    let page = tree(&mut w).skills[0].page.clone();
+    let choose = |by_name| Mutation::SetSkillByName {
+        skill: page.clone(),
+        by_name,
+    };
+    apply(&mut w, choose(false)).unwrap();
+    assert!(!tree(&mut w).skills[0].by_name);
+    assert_eq!(file(&mut w), format!("{head}---\n"));
+    let title = |w: &mut Workspace| entries(w)[0].title.clone();
+    assert_eq!(title(&mut w), "Set the skill “ship” for agents to use");
+
+    let written =
+        |value: &str| format!("{head}disable-model-invocation: {value}\nlicense: MIT\n---\n");
+    for (value, by_name) in [("'yes' # mine", true), ("false", false), ("1", true)] {
+        let given = written(value);
+        let skills: Skills = &[("ship", &[("SKILL.md", &given)])];
+        apply(&mut w, take_over("This Mac", &[], skills, &[])).unwrap();
+        assert_eq!(tree(&mut w).skills[0].by_name, by_name, "{value}");
+        let same = apply(&mut w, choose(by_name));
+        assert!(matches!(same, Err(Error::NoChange)), "{value}");
+        assert_eq!(file(&mut w), given);
+        apply(&mut w, choose(!by_name)).unwrap();
+        let line = if by_name {
+            ""
+        } else {
+            "disable-model-invocation: true\n"
+        };
+        assert_eq!(file(&mut w), format!("{head}license: MIT\n{line}---\n"));
+    }
+
+    let instruction = instruction(&mut w);
+    let refused = apply(
+        &mut w,
+        Mutation::SetSkillByName {
+            skill: page_of(&instruction),
+            by_name: true,
+        },
+    );
+    assert!(matches!(refused, Err(Error::WrongKind)));
 }
 
 #[test]

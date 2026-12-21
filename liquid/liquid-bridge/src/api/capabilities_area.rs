@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 
 use liquid_core::{Applied, CapabilityRef, Created, Error, McpConnects, Mutation, PageId};
+use meta_harness_core::{McpServer, fixed_version};
 
 use super::capabilities::{
     BridgeBlockReport, BridgeBlockState, BridgeCapabilities, BridgeCapabilityText, BridgeSkill,
@@ -38,6 +39,7 @@ pub struct BridgeCapabilityEntry {
     pub edited: Option<BridgeCapabilityEdit>,
     pub folder: Option<String>,
     pub skipped_version: Option<String>,
+    pub fixed_version: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -45,6 +47,7 @@ pub struct BridgeSkillEntry {
     pub id: String,
     pub name: String,
     pub description: String,
+    pub by_name: bool,
     pub edited: Option<BridgeCapabilityEdit>,
     pub files: Vec<BridgeCapabilityEntry>,
     pub folder: Option<String>,
@@ -127,7 +130,7 @@ impl LiquidWorkspace {
                 return Err(error);
             }
         }
-        let (tree, github_links) = self.ask(|workspace| {
+        let (tree, github_links, texts) = self.ask(|workspace| {
             let Some(tree) = workspace.capabilities()? else {
                 return Err(Error::Refused("Capabilities are missing".into()));
             };
@@ -149,13 +152,22 @@ impl LiquidWorkspace {
                     linked.push(page.clone());
                 }
             }
-            Ok((tree, linked))
+            let servers = tree.mcp_servers.iter();
+            let texts: Result<Vec<_>, Error> = servers
+                .map(|server| workspace.code_text(&server.code))
+                .collect();
+            Ok((tree, linked, texts?))
         })?;
+        let mut mcp_servers: Vec<BridgeCapabilityEntry> = tree.mcp_servers.mirror();
+        for (server, text) in mcp_servers.iter_mut().zip(texts) {
+            let held = serde_json::from_str::<McpServer>(&text).ok();
+            server.fixed_version = held.as_ref().and_then(fixed_version);
+        }
         Ok(BridgeCapabilityTree {
             area: tree.area.mirror(),
             instructions: tree.instructions.mirror(),
             skills: tree.skills.mirror(),
-            mcp_servers: tree.mcp_servers.mirror(),
+            mcp_servers,
             liquid_skills: liquid_skills()?,
             sets: tree.sets.mirror(),
             default_set: tree.default_set.mirror(),
@@ -174,12 +186,14 @@ impl LiquidWorkspace {
         &self,
         name: String,
         description: String,
+        by_name: bool,
         id: Option<String>,
     ) -> Result<String, String> {
         not_ours(&name)?;
         created(self.done(Mutation::NewSkill {
             name,
             description,
+            by_name,
             id: new_page(id)?,
         })?)
     }
@@ -259,6 +273,12 @@ impl LiquidWorkspace {
     ) -> Result<(), String> {
         let skill = given(&skill, "skill")?;
         self.done(Mutation::SetSkillDescription { skill, description })
+            .map(drop)
+    }
+
+    pub fn capabilities_set_by_name(&self, skill: String, by_name: bool) -> Result<(), String> {
+        let skill = given(&skill, "skill")?;
+        self.done(Mutation::SetSkillByName { skill, by_name })
             .map(drop)
     }
 

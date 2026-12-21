@@ -678,6 +678,7 @@ impl<S: Store> Workspace<S> {
                 | Mutation::DeleteCapability { .. }
                 | Mutation::SetCodeText { .. }
                 | Mutation::SetSkillDescription { .. }
+                | Mutation::SetSkillByName { .. }
                 | Mutation::CreateSet { .. }
                 | Mutation::RenameSet { .. }
                 | Mutation::DeleteSet { .. }

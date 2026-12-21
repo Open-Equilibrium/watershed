@@ -111,7 +111,7 @@ class _Button extends StatelessWidget {
         fill: background == null || enabled ? background : ws.hoverCard,
         child: Container(
           height: WsMetrics.sizeButton,
-          padding: const EdgeInsets.symmetric(horizontal: _buttonPadding),
+          padding: const EdgeInsets.symmetric(horizontal: buttonPadding),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             mainAxisAlignment: MainAxisAlignment.center,
@@ -349,7 +349,7 @@ class DisabledAction extends StatelessWidget {
 }
 
 const _buttonLabel = TextStyle(fontSize: WsMetrics.fsCompact);
-const _buttonPadding = 10.0;
+const buttonPadding = 10.0;
 
 class PrimaryButton extends StatelessWidget {
   const PrimaryButton({

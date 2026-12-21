@@ -14,6 +14,7 @@ import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/capabilities.dart';
 import 'package:liquid/src/rust/api/github.dart';
 import 'package:liquid/src/rust/api/hosts.dart';
+import 'package:liquid/src/rust/api/thread_tools.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/shortcuts/keymap.dart';
 import 'package:liquid/src/shortcuts/shortcut_store.dart';
@@ -106,6 +107,29 @@ class FakeLinks implements AgentHostLinks {
     followed.add((address, follows));
     hostFollows[address] = follows;
   }
+
+  final versionChecks = <String?, bool>{};
+  Object? versionCheckError;
+
+  @override
+  Future<BridgeVersions> versions(String? address) async => BridgeVersions(
+    check: versionChecks[address] ?? (throw StateError('no answer')),
+    servers: const [],
+  );
+
+  @override
+  Future<void> setVersionCheck(String? address, {required bool on}) async {
+    if (versionCheckError case final error?) throw error;
+    versionChecks[address] = on;
+  }
+
+  @override
+  Future<List<String>> fixVersion(String? address, String server) =>
+      throw UnimplementedError();
+
+  @override
+  Future<Map<String, int>> setThreads(String? address) =>
+      throw UnimplementedError();
 
   final Future<String?> Function(String? address)? starting;
 
@@ -615,6 +639,48 @@ void main() {
     await tap(tester, follows(remote));
     expectNone(find.text('Follow the Capabilities of'));
     expect(followed, isEmpty);
+    semantics.dispose();
+  });
+
+  testWidgets('each connected host has its own switch for the daily version '
+      'check, and one it refuses goes back', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final hosts = controller(settings: const AgentHostsSettings([mini]));
+    final links = hosts.links as FakeLinks
+      ..versionChecks.addAll({null: true, remote: false});
+    await show(tester, hosts);
+    Matcher on(bool on) =>
+        isSemantics(hasToggledState: true, isToggled: on, isEnabled: true);
+    Finder check(String host) =>
+        find.bySemanticsLabel('Check for new versions on $host');
+
+    expectOne(
+      find.textContaining(
+        'It sends only the package names, to the registry this host uses.',
+      ),
+    );
+    expect(tester.getSemantics(check('This Mac')), on(true));
+    expect(tester.getSemantics(check('Studio mini')), on(false));
+    await tap(tester, check('Studio mini'));
+    expect(links.versionChecks, {null: true, remote: true});
+    expect(tester.getSemantics(check('Studio mini')), on(true));
+
+    links.versionCheckError = StateError('locked');
+    await tap(tester, check('This Mac'));
+    expect(tester.getSemantics(check('This Mac')), on(true));
+    expectOne(
+      find.textContaining(
+        'Liquid did not change the version check on This Mac',
+      ),
+    );
+
+    bridge.reaches[remote] = BridgeReach.offline;
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getSemantics(check('Studio mini')),
+      isSemantics(isToggled: true, isEnabled: false),
+    );
     semantics.dispose();
   });
 

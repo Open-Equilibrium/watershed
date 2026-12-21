@@ -11,6 +11,7 @@ import 'rust/api/github.dart';
 import 'rust/api/replica.dart';
 import 'settings_file.dart';
 import 'rust/api/session.dart';
+import 'rust/api/thread_tools.dart';
 import 'session/backend.dart';
 import 'session/other_git_hosts.dart';
 import 'session/projects.dart';
@@ -213,6 +214,22 @@ class RustAgentHostLinks implements AgentHostLinks {
   @override
   Future<BridgeGitHubStatus> githubStatus(String? address) async =>
       _connected(address).githubStatus();
+
+  @override
+  Future<BridgeVersions> versions(String? address) async =>
+      _connected(address).capabilitiesVersions();
+
+  @override
+  Future<void> setVersionCheck(String? address, {required bool on}) async =>
+      _connected(address).capabilitiesSetVersionCheck(on);
+
+  @override
+  Future<List<String>> fixVersion(String? address, String server) async =>
+      _connected(address).capabilitiesFixVersion(server);
+
+  @override
+  Future<Map<String, int>> setThreads(String? address) async =>
+      _connected(address).capabilitiesSetThreads();
 
   @override
   Future<BridgeCheck> check(
