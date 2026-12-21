@@ -177,7 +177,7 @@ final class ContentPainter {
   }
 
   void _marker(Canvas canvas, Offset at, Box box) {
-    if (marksInside(box)) return;
+    if (!marksOutside(box)) return;
     final shaper = measure.shaper;
     final inner = box.contentRect;
     final empty =
