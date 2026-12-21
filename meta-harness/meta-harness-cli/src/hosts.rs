@@ -143,13 +143,24 @@ mod tests {
         );
         let host = invite_request(&["--host", "--access", "read-only"]);
         assert_eq!(host, Ok((ClientKind::Host, Access::ReadOnly)));
-        for wrong in [
-            &["--device", "--access", "auto"][..],
-            &["--device", "x"],
-            &[],
+        for (wrong, diagnostic) in [
+            (
+                &["--device", "--access", "auto"][..],
+                "--access goes only with --host.",
+            ),
+            (
+                &["--device", "x"],
+                "meta invite does not take x after --device",
+            ),
+            (&["--bogus"], "meta invite needs --device or --host"),
+            (&[], "meta invite needs --device or --host"),
         ] {
-            assert!(invite_request(wrong).is_err(), "{wrong:?}");
+            assert_eq!(invite_request(wrong), Err(diagnostic.to_owned()));
         }
-        assert!(access("meta host add", &["--access", "root"]).is_err());
+        let unknown = access("meta host add", &["--access", "root"]).unwrap_err();
+        assert!(
+            unknown.starts_with("\"root\" is not an access level"),
+            "{unknown}"
+        );
     }
 }

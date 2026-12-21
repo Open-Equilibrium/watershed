@@ -550,6 +550,8 @@ mod tests {
             settled(None, "mine", &mut seen, false),
             Some(Settled::Over)
         ));
+        let replaced = settled(Some(&handoff("pending", "retry")), "mine", &mut false, true);
+        assert!(matches!(replaced, Some(Settled::Over)));
     }
 
     #[test]

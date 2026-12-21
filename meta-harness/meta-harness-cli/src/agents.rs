@@ -306,6 +306,34 @@ mod tests {
         ] {
             assert!(new_agent("bot", wrong).is_err(), "{wrong:?}");
         }
+        for (flag, diagnostic) in [
+            (
+                "--project",
+                "meta agent create misses a value after --project",
+            ),
+            ("--bogus", "meta agent create does not take --bogus"),
+        ] {
+            let error = new_agent("bot", &[flag]).unwrap_err();
+            assert!(error.starts_with(diagnostic), "{error}");
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_project_whose_real_path_is_not_utf8_is_refused() {
+        let dir = crate::testing::Dir::new();
+        let odd = <std::ffi::OsStr as std::os::unix::ffi::OsStrExt>::from_bytes(b"odd-\xff");
+        std::fs::create_dir(dir.join(odd)).unwrap();
+        let link = dir.join("link");
+        std::os::unix::fs::symlink(dir.join(odd), &link).unwrap();
+        let args = [
+            "--project",
+            link.to_str().unwrap(),
+            "--model",
+            "codex/gpt-6.1",
+        ];
+        let error = new_agent("bot", &args).unwrap_err();
+        assert!(error.contains("UTF-8"), "{error}");
     }
 
     #[test]

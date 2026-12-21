@@ -22,6 +22,10 @@ impl Fixture {
         Store::open(&self.dir.join("meta-harness.sqlite")).unwrap()
     }
 
+    pub(super) fn dir(&self) -> &std::path::Path {
+        &self.dir
+    }
+
     pub(super) fn raw(&self) -> rusqlite::Connection {
         rusqlite::Connection::open(self.dir.join("meta-harness.sqlite")).unwrap()
     }

@@ -1,6 +1,10 @@
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use serde_json::json;
 
-use crate::host::usage::{TokenSplit, host_limits, report, window};
+use super::fake_t3::{Fake, ok};
+use crate::host::usage::{TokenSplit, read_limits, report, window};
 
 const NOW: u64 = 1_796_644_800_000;
 
@@ -63,15 +67,33 @@ fn a_summary_adds_each_provider_model_and_day_and_names_failed_sources() {
     assert_eq!(report.problems, ["Could not read the Codex folder."]);
 }
 
-#[test]
-fn the_host_lists_every_provider_that_reports_limits() {
-    let config = json!({"providers": [
-        {"instanceId": "claudeAgent", "displayName": "Claude", "usageLimits": {"windows": [
-            {"label": "5-hour", "usedPercent": 40, "windowDurationMins": 300,
-                "resetsAt": "2026-12-08T17:00:00.000Z"}]}},
-        {"instanceId": "codex", "displayName": "Codex", "usageLimits": null},
-    ]});
-    let limits = host_limits(&config, NOW);
-    assert_eq!(limits.len(), 1);
-    assert_eq!(limits[0].limits.windows[0].remaining_percent, 60);
+#[tokio::test(flavor = "multi_thread")]
+async fn the_limits_are_refreshed_before_they_are_read_and_name_missing_usage_access() {
+    let refreshes = Arc::new(AtomicU64::new(0));
+    let fake = Fake::start(move |tag, _, id| {
+        let used = refreshes.fetch_add(u64::from(tag == "server.refreshProviders"), Ordering::SeqCst);
+        vec![ok(id, json!({"providers": [
+            {"instanceId": "claudeAgent", "displayName": "Claude", "usageLimits": {"windows": [
+                {"label": "5-hour", "usedPercent": used, "windowDurationMins": 300,
+                    "resetsAt": "2026-12-08T17:00:00.000Z"}]}},
+            {"instanceId": "codex", "displayName": "Codex", "usageLimits": null},
+            {"instanceId": "antigravity", "displayName": "Antigravity", "usageLimits": {
+                "checkedAt": "2026-12-08T10:00:00.000Z", "windows": [], "needsUsageAccess": true}},
+        ]}))]
+    })
+    .await;
+    let client = fake.client().await;
+    for (fresh, remaining) in [(false, 99), (true, 98)] {
+        let limits = read_limits(&client, fresh, NOW).await.unwrap();
+        assert_eq!(limits.len(), 2);
+        assert_eq!(limits[0].limits.windows[0].remaining_percent, remaining);
+        assert_eq!(
+            limits[1].limits.notice.as_deref(),
+            Some("Allow usage access to show this agent's limits.")
+        );
+    }
+    assert_eq!(
+        fake.payloads("server.refreshProviders"),
+        [false, true].map(|fresh| json!({"limitsOnly": true, "fresh": fresh}))
+    );
 }

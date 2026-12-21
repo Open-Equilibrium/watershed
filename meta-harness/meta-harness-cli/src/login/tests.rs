@@ -61,7 +61,7 @@ fn the_service_gets_absolute_folders_and_the_person_s_harness_logins() {
 #[test]
 fn every_service_file_names_its_data_folder_and_one_that_does_not_is_refused() {
     let dir = Dir::new();
-    for (manager, home) in [
+    for (manager, odd) in [
         (Manager::launchd(&dir, 501), "data $ \"q\" 100% & <x>"),
         (
             Manager::systemd(&dir.join("config")),
@@ -69,7 +69,14 @@ fn every_service_file_names_its_data_folder_and_one_that_does_not_is_refused() {
         ),
         (Manager::task_scheduler(&dir), "data 100% & <x>\\"),
     ] {
-        let plan = plan(&dir, home);
+        let escaped = plan(&dir, odd);
+        assert_eq!(
+            (manager.home_of)(&(manager.render)(&escaped)).map(PathBuf::from),
+            Some(escaped.home),
+            "{:?}",
+            manager.file
+        );
+        let plan = plan(&dir, "data $ 100% & x");
         manager
             .install(&plan, |step| match step.args[0].as_str() {
                 "print" => Err("Could not find service".to_owned()),

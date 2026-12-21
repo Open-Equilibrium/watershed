@@ -291,17 +291,28 @@ impl Host {
 mod tests {
     use std::collections::HashSet;
 
-    use super::{ProjectFileStatus, ProjectScriptConfig, next_script_id, parse_file, with_ids};
+    use serde_json::json;
+
+    use super::{
+        ProjectFileStatus, ProjectScriptConfig, next_script_id, parse_file, read_file, with_ids,
+    };
 
     #[test]
     fn a_project_file_holds_scripts_that_survive_their_trip_to_t3() {
         assert_eq!(parse_file(None).status, ProjectFileStatus::Missing);
-        for contents in ["not json", r#"{"scripts":[{"name":"","command":"make"}]}"#] {
-            assert_eq!(
-                parse_file(Some(contents)).status,
-                ProjectFileStatus::Invalid
-            );
+        for contents in [
+            "not json",
+            "[]",
+            r#"{"scripts":{}}"#,
+            r#"{"scripts":[{"name":"","command":"make"}]}"#,
+            r#"{"scripts":[{"name":"Run","command":"make","icon":7}]}"#,
+            r#"{"scripts":[{"name":"Run","command":"make","icon":"rocket"}]}"#,
+        ] {
+            let status = parse_file(Some(contents)).status;
+            assert_eq!(status, ProjectFileStatus::Invalid, "{contents}");
         }
+        let cut = json!({"exists": true, "truncated": true, "contents": "{}"});
+        assert_eq!(read_file(&cut).status, ProjectFileStatus::Invalid);
         let valid = parse_file(Some(
             r#"{"scripts":[{"id":"build","name":"Build","command":"make","icon":"build","runOnWorktreeCreate":true,"async":false,"previewUrl":"http://localhost:3000"}]}"#,
         ));

@@ -23,13 +23,11 @@ fn a_pairing_code_pairs_once_within_five_minutes_and_at_most_five_are_live() {
     let typed = code.replace('-', "").to_lowercase();
     assert!(hosts::pair(&db, &typed, "phone", MINUTE).is_ok());
     assert!(hosts::pair(&db, &code, "tablet", MINUTE).is_err(), "used");
-    let expired = hosts::invite(&db, ClientKind::Device, Access::Auto, 10 * MINUTE).unwrap();
-    assert!(hosts::pair(&db, &expired, "tablet", 15 * MINUTE).is_err());
-    for _ in 0..4 {
-        hosts::invite(&db, ClientKind::Host, Access::Auto, 10 * MINUTE).unwrap();
-    }
-    assert!(hosts::invite(&db, ClientKind::Host, Access::Auto, 10 * MINUTE).is_err());
-    assert!(hosts::invite(&db, ClientKind::Host, Access::Auto, 15 * MINUTE).is_ok());
+    let invite = |at| hosts::invite(&db, ClientKind::Host, Access::Auto, at);
+    let codes = [(); 5].map(|()| invite(10 * MINUTE).unwrap());
+    assert!(invite(10 * MINUTE).is_err());
+    assert!(hosts::pair(&db, &codes[0], "tablet", 15 * MINUTE).is_err());
+    assert!(invite(15 * MINUTE).is_ok());
 }
 
 #[test]
@@ -112,7 +110,12 @@ fn a_store_with_duplicate_labels_is_made_unique_once_on_open() {
     drop(store);
     let store = Store::open(&path).unwrap();
     assert_eq!(labels(&store), expected);
+    assert_eq!(
+        hosts::pin_t3_label(&store.db(), "beta", "Work").unwrap(),
+        "Work 3"
+    );
     hosts::revoke(&store.db(), "alpha").unwrap();
+    assert_eq!(labels(&store), expected[1..]);
     assert_eq!(
         hosts::pin_t3_label(&store.db(), "omega", "Work").unwrap(),
         "Work 4"

@@ -100,7 +100,19 @@ async fn a_worktree_is_removed_only_if_no_other_thread_joined_it_while_its_threa
         crate::host::delete_thread(&fake.client().await, "/repo", &thread, true)
             .await
             .unwrap();
-        let removals = fake.payloads("vcs.removeWorktree");
-        assert_eq!(removals.len(), usize::from(removed), "{removed}");
+        let deleted: Vec<_> = fake
+            .payloads("orchestration.dispatchCommand")
+            .into_iter()
+            .filter(|p| p["type"] == "thread.delete")
+            .map(|p| p["threadId"].clone())
+            .collect();
+        assert_eq!(deleted, ["thread-1"]);
+        let removals: Vec<_> = fake
+            .payloads("vcs.removeWorktree")
+            .into_iter()
+            .map(|p| (p["cwd"].clone(), p["path"].clone()))
+            .collect();
+        let expected = (json!("/repo"), json!("/repo-worktree"));
+        assert_eq!(removals, vec![expected; usize::from(removed)]);
     }
 }

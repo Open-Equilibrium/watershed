@@ -5,7 +5,7 @@ use crate::{AgentEvent, ModelChoice, Permissions, ThreadEvent};
 use base64::Engine as _;
 use futures_util::StreamExt as _;
 
-fn new_agent(permissions: Permissions) -> NewAgent {
+pub(super) fn new_agent(permissions: Permissions) -> NewAgent {
     NewAgent {
         name: Some("news-bot".to_owned()),
         root: "/repo".to_owned(),
@@ -30,6 +30,53 @@ fn file(path: &str, text: &str) -> CarriedFile {
 
 fn text(path: std::path::PathBuf) -> String {
     std::fs::read_to_string(path).unwrap()
+}
+
+#[cfg(unix)]
+fn assert_private(path: &std::path::Path) {
+    use std::os::unix::fs::PermissionsExt;
+    let mode = path.metadata().unwrap().permissions().mode() & 0o777;
+    let expected = if path.is_dir() { 0o700 } else { 0o600 };
+    assert_eq!(mode, expected, "{}", path.display());
+}
+
+#[cfg(windows)]
+fn assert_private(path: &std::path::Path) {
+    let script = "$a = Get-Acl -LiteralPath $env:CHECKED; \
+        $me = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value; \
+        $r = @($a.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])); \
+        \"$($a.AreAccessRulesProtected) $($r.Count) $($r[0].IsInherited) \
+        $($r[0].IdentityReference.Value -eq $me)\"";
+    let output = std::process::Command::new("powershell")
+        .args(["-NoProfile", "-NonInteractive", "-Command", script])
+        .env("CHECKED", path)
+        .output()
+        .unwrap();
+    let found = String::from_utf8_lossy(&output.stdout);
+    let found: Vec<_> = found.split_whitespace().collect();
+    assert_eq!(found, ["True", "1", "False", "True"], "{}", path.display());
+}
+
+#[test]
+fn an_agent_s_instructions_are_kept_private_whole_and_apart_from_its_other_files() {
+    let home = Dir::new();
+    let store = Store::open(&home.join("meta-harness.sqlite")).unwrap();
+    let new = NewAgent {
+        name: None,
+        ..new_agent(Permissions::Auto)
+    };
+    let agent = agents::create(&store.db(), &home, &new, "thread-1").unwrap();
+    assert!(!agent.named);
+    assert_eq!(agents::instructions(&agent).unwrap(), new.instructions);
+    let seen = agents::seen(&store.db(), &agent.id).unwrap();
+    assert_eq!(seen.instructions, new.instructions);
+    assert_private(&agent.memory);
+    let kept = agent.memory.join("instructions.tmp");
+    std::fs::write(&kept, "kept").unwrap();
+    agents::write_instructions(&agent, "Rewritten.").unwrap();
+    assert_eq!(text(kept), "kept");
+    assert_eq!(agents::instructions(&agent).unwrap(), "Rewritten.");
+    assert_private(&agents::instructions_file(&agent));
 }
 
 #[test]
@@ -65,6 +112,29 @@ fn routine_changes_are_found_by_what_the_person_sees() {
 }
 
 #[test]
+fn an_adopted_routine_keeps_only_its_own_fields_and_at_most_the_link_s_access() {
+    let carried = |mode: &str| {
+        serde_json::json!({"id": "foreign", "threadId": "other", "projectId": "other",
+            "title": "Poll", "prompt": "Check.", "enabled": true, "runtimeMode": mode,
+            "schedule": {"type": "webhook"}, "modelSelection": {"model": "m1"},
+            "interactionMode": "default", "workspaceStrategy": {"type": "worktree"}})
+    };
+    for (asked, given) in [
+        ("full-access", "auto"),
+        ("approval-required", "approval-required"),
+        ("unknown", "approval-required"),
+    ] {
+        let mut expected = carried(given);
+        for foreign in ["id", "threadId", "projectId"] {
+            expected.as_object_mut().unwrap().remove(foreign);
+        }
+        expected["workspaceStrategy"] = serde_json::json!({"type": "root"});
+        let adopted = agents::adopted_routine(&carried(asked), Permissions::Auto);
+        assert_eq!(adopted, expected, "{asked}");
+    }
+}
+
+#[test]
 fn a_carry_moves_memory_whole_and_refuses_unsafe_paths_and_sizes() {
     let home = Dir::new();
     let store = Store::open(&home.join("meta-harness.sqlite")).unwrap();
@@ -96,19 +166,33 @@ fn a_carry_moves_memory_whole_and_refuses_unsafe_paths_and_sizes() {
     }
     let twice = [file("a.md", "1"), file("a.md", "2")];
     assert!(agents::unpack(&target, &twice).is_err());
-    assert!(agents::stage(&home.join("fits"), &[file("a.md", "0123456789")], 10).is_ok());
-    assert!(agents::stage(&home.join("over"), &[file("a.md", "0123456789")], 9).is_err());
+    std::fs::write(home.join("probe"), "").unwrap();
+    let aliased = [file("a.md", "1"), file("A.md", "2")];
+    let refused = agents::unpack(&home.join("aliased"), &aliased).is_err();
+    assert_eq!(refused, home.join("PROBE").exists());
+    let two = [file("a.md", "0123456789"), file("b.md", "0123456789")];
+    assert!(agents::stage(&home.join("fits"), &two, 20).is_ok());
+    assert!(agents::stage(&home.join("over"), &two, 19).is_err());
 
     agents::unpack(&target, &carry.files).unwrap();
     assert_eq!(text(target.join("days/raw.md")), "raw");
     assert!(!target.join("notes.md").exists());
-    #[cfg(unix)]
-    assert_eq!(
-        std::os::unix::fs::PermissionsExt::mode(
-            &target.join("days/raw.md").metadata().unwrap().permissions()
-        ) & 0o777,
-        0o600
-    );
+    assert_private(&target.join("days/raw.md"));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_replacement_that_cannot_be_made_durable_leaves_the_previous_memory_active() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = Dir::new();
+    let folder = home.join("arrived");
+    agents::unpack(&folder, &[file("notes.md", "old")]).unwrap();
+    let mode = |mode| std::fs::set_permissions(&*home, std::fs::Permissions::from_mode(mode));
+    mode(0o300).unwrap();
+    let outcome = agents::unpack(&folder, &[file("notes.md", "new")]);
+    mode(0o700).unwrap();
+    assert!(outcome.is_err());
+    assert_eq!(text(folder.join("notes.md")), "old");
 }
 
 #[cfg(unix)]
@@ -125,6 +209,10 @@ fn packing_reads_only_plain_files_inside_the_memory_within_the_budget() {
     assert!(agents::read_within(&root, &grown, agents::MAX_MEMORY_BYTES - 10).is_ok());
     assert!(agents::read_within(&root, &grown, agents::MAX_MEMORY_BYTES - 9).is_err());
 
+    let link = home.join("link.md");
+    std::os::unix::fs::symlink(&grown, &link).unwrap();
+    assert!(agents::read_within(&root, &link, 0).is_err());
+
     let memory = home.join("memory");
     std::fs::create_dir_all(memory.join("days")).unwrap();
     std::fs::write(memory.join("days/raw.md"), "inside").unwrap();
@@ -140,6 +228,12 @@ fn packing_reads_only_plain_files_inside_the_memory_within_the_budget() {
     let (sent, outcome) = std::sync::mpsc::channel();
     std::thread::spawn(move || sent.send(agents::read_within(&memory_root, &pipe, 0).is_err()));
     assert_eq!(outcome.recv_timeout(WAIT), Ok(true));
+    #[cfg(target_os = "linux")]
+    {
+        let odd = <std::ffi::OsStr as std::os::unix::ffi::OsStrExt>::from_bytes(b"caf\xe9.md");
+        std::fs::write(root.join(odd), "text").unwrap();
+        assert!(agents::memory_files(&root).is_err());
+    }
 }
 
 #[test]
@@ -188,17 +282,12 @@ async fn an_agent_never_records_narrower_access_than_its_thread_or_routines_keep
     use super::thread::{follow_answering, projection};
     use Permissions::{FullAccess, Supervised};
     let cases = [
-        (
-            FullAccess,
-            Supervised,
-            "thread.runtime-mode.set",
-            FullAccess,
-        ),
-        (FullAccess, Supervised, "scheduledTasks.upsert", FullAccess),
-        (Supervised, FullAccess, "scheduledTasks.upsert", FullAccess),
-        (FullAccess, Supervised, "nothing", Supervised),
+        (FullAccess, Supervised, "thread.runtime-mode.set", "thread"),
+        (FullAccess, Supervised, "scheduledTasks.upsert", "routines"),
+        (Supervised, FullAccess, "scheduledTasks.upsert", "routines"),
+        (FullAccess, Supervised, "nothing", ""),
     ];
-    for (before, after, refused, recorded) in cases {
+    for (before, after, refused, kept) in cases {
         let home = Dir::new();
         let store = Store::open(&home.join("meta-harness.sqlite")).unwrap();
         let agent = agents::create(&store.db(), &home, &new_agent(before), "thread-1").unwrap();
@@ -224,11 +313,27 @@ async fn an_agent_never_records_narrower_access_than_its_thread_or_routines_keep
         let stored = agents::get(&store.db(), &home, "news-bot")
             .unwrap()
             .unwrap();
-        assert_eq!(stored.permissions, recorded, "{refused}");
-        assert_eq!(result.is_ok(), refused == "nothing", "{result:?}");
-        if refused == "nothing" {
+        if kept.is_empty() {
+            result.unwrap();
+            assert_eq!(stored.permissions, after);
+            let commands = fake.payloads("orchestration.dispatchCommand");
+            let modes: Vec<_> = commands
+                .iter()
+                .filter(|p| p["type"] == "thread.runtime-mode.set")
+                .map(|p| (p["threadId"].as_str(), p["runtimeMode"].as_str()))
+                .collect();
+            assert_eq!(modes, [(Some("thread-1"), Some(after.mode()))]);
             let upserts = fake.payloads("scheduledTasks.upsert");
-            assert_eq!(upserts[0]["runtimeMode"], after.mode());
+            let upserts: Vec<_> = upserts
+                .iter()
+                .map(|p| (p["id"].as_str(), p["runtimeMode"].as_str()))
+                .collect();
+            assert_eq!(upserts, [(Some("task-1"), Some(after.mode()))]);
+        } else {
+            assert_eq!(stored.permissions, FullAccess, "{refused}");
+            let error = result.unwrap_err();
+            let named = error.contains(kept) && error.contains(before.mode());
+            assert!(named, "{error}");
         }
     }
 }

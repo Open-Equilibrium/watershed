@@ -121,7 +121,7 @@ async fn linked_as(home: &Path) -> remote::Host {
         .unwrap()
 }
 
-fn carried(instructions: &str) -> AgentCarry {
+pub(crate) fn carried(instructions: &str) -> AgentCarry {
     let permissions = Permissions::Auto;
     AgentCarry {
         name: "news-bot".into(),

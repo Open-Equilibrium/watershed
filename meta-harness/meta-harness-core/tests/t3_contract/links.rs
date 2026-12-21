@@ -43,6 +43,21 @@ async fn a_host_links_another_hosts_t3_through_t3s_peer_link_and_removing_it_unl
         "is linked already",
     );
     assert_eq!(t3_environments(&home_a).len(), 1);
+    let code = invite(&c, ClientKind::Host, Access::ReadOnly).await;
+    let reader = remote::pair(&address_c, &code, "reader").await.unwrap();
+    let reader = remote::Host::connect_to(&address_c, &reader.token, "reader")
+        .await
+        .unwrap();
+    assert_refused(
+        reader.adopt_agent("thread", handoff::carried("")).await,
+        "may not make that call",
+    );
+    let code = invite(&c, ClientKind::Host, Access::ReadOnly).await;
+    assert_refused(
+        b.host_add(&address_c, &code, Some(Access::Auto)).await,
+        "invited this host at read-only",
+    );
+    assert!(b.hosts().await.unwrap().hosts.is_empty());
 
     let label = a.environment_name().await.unwrap();
     assert_eq!(label, c.environment_name().await.unwrap());
