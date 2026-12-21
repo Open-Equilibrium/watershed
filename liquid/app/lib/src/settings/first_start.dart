@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../controls.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'keymap.dart';
+import '../shortcuts/keymap.dart';
 
 Future<Profile?> askProfile(BuildContext context) => showDialog<Profile>(
   context: context,

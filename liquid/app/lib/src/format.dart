@@ -1,8 +1,3 @@
-import 'rust/api/events.dart';
-
-int promptTokens(BridgeUsage usage) =>
-    usage.input + usage.cacheRead + usage.cacheWrite;
-
 String formatDuration(int ms) {
   if (ms < 1000) return '$ms ms';
   if (ms < 59950) return '${(ms / 1000).toStringAsFixed(1)} s';
