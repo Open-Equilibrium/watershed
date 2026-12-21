@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -20,18 +19,15 @@ import '../session/session_state.dart';
 import '../shortcuts/keymap.dart';
 import '../text.dart';
 import '../theme/glass.dart';
-import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import '../workspace/media_block.dart';
-import '../workspace/paste.dart';
-import '../workspace/workspace_state.dart' show SourcePlatform;
 import 'approval_card.dart';
 import 'attachment_strip.dart';
 import 'chat_settings.dart';
 import 'citation_text.dart';
 import 'composer_attachments.dart';
 import 'composer_commands.dart';
+import 'composer_intake.dart';
 import 'composer_queue.dart';
 import 'composer_stash.dart';
 import 'files_panel.dart';
@@ -80,6 +76,12 @@ class _ComposerState extends State<Composer> with Listening {
     onModel: () => _menus.model.currentState?.show(),
   );
   late final _stash = ComposerStash(widget.state, write: _mentions.write);
+  late final _intake = ComposerIntake(
+    widget.state,
+    focus: widget.focusNode,
+    draft: () => mounted ? widget.controller : null,
+    insert: _insert,
+  );
   final _history = PromptHistory();
   late DraftKey _draftKey;
   ComposerAttachments get _attachments =>
@@ -109,11 +111,11 @@ class _ComposerState extends State<Composer> with Listening {
     listen(widget.state.agents.list, _offer);
     listen(widget.state.toolsChanged, _toolsChanged);
     listen(widget.state.annotationSend, _sendAnnotated);
-    listen(widget.state.attachPaths, _attachRequested);
+    listen(widget.state.attachPaths, _intake.takeRequested);
     listen(widget.state.lastCitation, _citeAdded);
     listen(widget.state.composerMenu, _toggleMenu);
     widget.focusNode?.onKeyEvent = _keyEvent;
-    HardwareKeyboard.instance.addHandler(_watchPaste);
+    HardwareKeyboard.instance.addHandler(_intake.watchPaste);
   }
 
   void _toggleMenu() {
@@ -140,87 +142,6 @@ class _ComposerState extends State<Composer> with Listening {
     widget.focusNode?.requestFocus();
   }
 
-  bool get _onThisComputer => widget.state.viewAddress == null;
-
-  void _mentionFolders(List<String> folders) {
-    if (folders.isEmpty) return;
-    if (!_onThisComputer) {
-      widget.state.notify(
-        NoticeLevel.error,
-        'Folders can only be referenced on a server running on this computer',
-      );
-      return;
-    }
-    for (final folder in folders) {
-      final value = widget.controller.value;
-      final caret = value.selection.isValid
-          ? value.selection.start
-          : value.text.length;
-      final apart = caret == 0 || value.text[caret - 1].trim().isEmpty;
-      _insert('${apart ? '' : ' '}${fileMention(folder)} ');
-    }
-  }
-
-  Future<void> _pickFolder() async {
-    final drafts = widget.state.composerDrafts;
-    final key = drafts.key;
-    final String? folder;
-    try {
-      folder = await SourcePlatform.pickFolder();
-    } on Object {
-      widget.state.notify(NoticeLevel.error, 'Couldn’t open the folder picker');
-      return;
-    }
-    if (mounted && folder != null && drafts.key == key) {
-      _mentionFolders([folder]);
-    }
-  }
-
-  bool _watchPaste(KeyEvent event) {
-    if (event is KeyDownEvent &&
-        isPaste(event) &&
-        (widget.focusNode?.hasFocus ?? false)) {
-      unawaited(_pasteFiles());
-    }
-    return false;
-  }
-
-  Future<void> _pasteFiles() => _addFiles(_clipboardFiles());
-
-  Future<List<MediaSource>> _clipboardFiles() async {
-    final Pasted pasted;
-    try {
-      pasted = await readClipboard();
-    } on Object {
-      return const [];
-    }
-    return [
-      if (pasted.image case final image?)
-        MediaSource.bytes('Pasted image.png', image),
-      for (final path in _withoutFolders(pasted.files)) await _fileSource(path),
-    ];
-  }
-
-  Future<void> _pickFiles() => _addFiles(MediaPlatform.pickFiles());
-
-  void _attachRequested() {
-    final paths = widget.state.attachPaths.value;
-    if (paths.isEmpty) return;
-    widget.state.attachPaths.value = const [];
-    final files = _withoutFolders(paths);
-    if (files.isNotEmpty) {
-      unawaited(_addFiles(Future.wait(files.map(_fileSource))));
-    }
-  }
-
-  List<String> _withoutFolders(List<String> paths) {
-    _mentionFolders(paths.where(FileSystemEntity.isDirectorySync).toList());
-    return [
-      for (final path in paths)
-        if (!FileSystemEntity.isDirectorySync(path)) path,
-    ];
-  }
-
   bool _attachmentsCanSend() {
     if (_attachments.elsewhere(widget.state.composerEnvironment)) {
       widget.state.notify(
@@ -230,16 +151,6 @@ class _ComposerState extends State<Composer> with Listening {
       return false;
     }
     return _attachments.canSend;
-  }
-
-  Future<void> _addFiles(Future<List<MediaSource>> sources) async {
-    final refused = await _attachments.add(
-      sources,
-      widget.state.composerEnvironment,
-    );
-    for (final reason in refused) {
-      widget.state.notify(NoticeLevel.error, reason);
-    }
   }
 
   @override
@@ -267,7 +178,7 @@ class _ComposerState extends State<Composer> with Listening {
     if (widget.focusNode?.onKeyEvent == _keyEvent) {
       widget.focusNode?.onKeyEvent = null;
     }
-    HardwareKeyboard.instance.removeHandler(_watchPaste);
+    HardwareKeyboard.instance.removeHandler(_intake.watchPaste);
     _mentions.dispose();
     _stash.dispose();
     super.dispose();
@@ -788,31 +699,7 @@ class _ComposerState extends State<Composer> with Listening {
                 ),
                 Row(
                   children: [
-                    if (_onThisComputer)
-                      MenuButton<VoidCallback>(
-                        icon: LucideIcons.paperclip,
-                        tooltip: 'Attach files or a folder',
-                        above: true,
-                        onSelected: (pick) => pick(),
-                        entries: (choose) => [
-                          MenuRow(
-                            label: 'Files…',
-                            icon: LucideIcons.file,
-                            onTap: () => choose(() => unawaited(_pickFiles())),
-                          ),
-                          MenuRow(
-                            label: 'Folder…',
-                            icon: LucideIcons.folder,
-                            onTap: () => choose(() => unawaited(_pickFolder())),
-                          ),
-                        ],
-                      )
-                    else
-                      LiquidIconButton(
-                        icon: LucideIcons.paperclip,
-                        tooltip: 'Attach files',
-                        onPressed: () => unawaited(_pickFiles()),
-                      ),
+                    AttachButton(intake: _intake),
                     const SizedBox(width: WsMetrics.space2),
                     Expanded(
                       child: ComposerChips(state: state, menus: _menus),
@@ -881,12 +768,6 @@ class _ComposerState extends State<Composer> with Listening {
     );
   }
 }
-
-Future<MediaSource> _fileSource(String path) async => MediaSource.file(
-  path.split(RegExp(r'[/\\]')).last,
-  path,
-  await MediaPlatform.fileSize(path),
-);
 
 class _Chips<T extends Object> extends StatelessWidget {
   const _Chips({
