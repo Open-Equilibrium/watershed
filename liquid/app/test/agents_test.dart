@@ -19,11 +19,16 @@ import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/theme/theme.dart';
+import 'package:liquid/src/theme/tokens.g.dart';
 
 import 'package:liquid/src/workspace/markdown_view.dart';
 import 'package:liquid/src/workspace/section/section_editor.dart';
+import 'package:liquid/src/workspace/workspace_state.dart';
+import 'package:liquid/src/workspace/workspace_switcher.dart';
 
 import 'fake_backend.dart';
+import 'fake_workspace.dart';
 import 'focus_kit.dart';
 
 BridgeAgentChange changeOf(
@@ -70,6 +75,21 @@ String composerText(WidgetTester tester) => tester
     .controller!
     .text;
 
+Rect iconRect(WidgetTester tester, Finder glyph) => tester.getRect(
+  find.ancestor(of: glyph, matching: find.byType(Container)).first,
+);
+
+Color? circleColor(WidgetTester tester, Finder glyph) =>
+    (tester
+                .widget<Container>(
+                  find
+                      .ancestor(of: glyph, matching: find.byType(Container))
+                      .first,
+                )
+                .decoration!
+            as BoxDecoration)
+        .color;
+
 Future<void> pressMetaOption(
   WidgetTester tester,
   LogicalKeyboardKey key,
@@ -100,6 +120,7 @@ void main() {
     List<BridgeMention> mentions = const [],
     List<BridgeAutomation> automations = const [],
     String? open = 'thread-1',
+    WorkspaceState? workspace,
   }) async {
     await tester.binding.setSurfaceSize(const Size(1600, 900));
     project = FakeAgentHost()
@@ -116,7 +137,10 @@ void main() {
     final state = SessionState(project)..chooseStartRoot(acmeRoot);
     await state.loadStart();
     if (open != null) await state.openThread(open, root: acmeRoot);
-    await pumpApp(tester, AgentShell(state: state, parseDiff: parsePatch));
+    await pumpApp(
+      tester,
+      AgentShell(state: state, workspace: workspace, parseDiff: parsePatch),
+    );
     return state;
   }
 
@@ -157,6 +181,142 @@ void main() {
     expectOne(find.text('🗞️'));
     expectNone(find.text('A'));
   });
+
+  testWidgets('an agent with an emoji shows it at 12 px on the accent-subtle '
+      'circle in the agent list', (tester) async {
+    await show(
+      tester,
+      open: null,
+      agents: [agentOf('news-bot', title: 'Avalon', icon: '🗞️')],
+    );
+    final glyph = find.text('🗞️');
+    expectOne(glyph);
+    expect(tester.widget<Text>(glyph).style!.fontSize, WsMetrics.fsSmall);
+    expect(circleColor(tester, glyph), tester.element(glyph).ws.accentSubtle);
+  });
+
+  testWidgets('an agent without an emoji shows its initial in white on the '
+      'accent circle, semibold at 11 px', (tester) async {
+    await show(
+      tester,
+      open: null,
+      agents: [agentOf('news-bot', title: 'Avalon', thread: 'thread-2')],
+    );
+    final glyph = find.text('A');
+    expectOne(glyph);
+    final ws = tester.element(glyph).ws;
+    final style = tester.widget<Text>(glyph).style!;
+    expect(style.color, ws.onAccent);
+    expect(style.fontWeight, WsMetrics.fwSemibold);
+    expect(style.fontSize, WsMetrics.fsCaption);
+    expect(circleColor(tester, glyph), ws.accent);
+  });
+
+  testWidgets('an agent without a name shows ? on the accent circle', (
+    tester,
+  ) async {
+    await show(
+      tester,
+      open: null,
+      agents: [agentOf('news-bot', named: false, thread: 'thread-2')],
+    );
+    final glyph = find.text('?');
+    expectOne(glyph);
+    expect(circleColor(tester, glyph), tester.element(glyph).ws.accent);
+  });
+
+  testWidgets('the @ menu shows an agent’s emoji on the accent-subtle circle', (
+    tester,
+  ) async {
+    await show(
+      tester,
+      agents: [
+        agentOf('news-bot', title: 'Avalon', icon: '🗞️', thread: 'thread-2'),
+      ],
+    );
+    await typeInComposer(tester, '@Avalon');
+    final glyph = find.descendant(
+      of: find.byType(MentionMenu),
+      matching: find.text('🗞️'),
+    );
+    expectOne(glyph);
+    expect(circleColor(tester, glyph), tester.element(glyph).ws.accentSubtle);
+  });
+
+  testWidgets('a mention answer shows the agent’s emoji on the accent-subtle '
+      'circle', (tester) async {
+    await show(
+      tester,
+      agents: [
+        agentOf(
+          'news-bot',
+          title: 'Morning Desk',
+          icon: '🗞️',
+          thread: 'thread-7',
+        ),
+      ],
+      transcript: [
+        chatItem(
+          item(1, BridgeItemKind.userMessage, ended: true),
+          1,
+          'Fix the move dialog.',
+        ),
+      ],
+      turns: [turnOf(1, startedMs: 1000)],
+      mentions: [
+        BridgeMention(
+          agent: 'agent-news-bot',
+          name: 'news-bot',
+          title: 'Morning Desk',
+          thread: 'thread-7',
+          message: 'msg-1',
+          text: 'is main green?',
+          createdMs: 2000,
+          answered: true,
+          answer: 'Yes, CI passed at 10:12.',
+        ),
+      ],
+    );
+    final glyph = find.descendant(
+      of: find.byType(MentionBlock),
+      matching: find.text('🗞️'),
+    );
+    expectOne(glyph);
+    expect(circleColor(tester, glyph), tester.element(glyph).ws.accentSubtle);
+  });
+
+  testWidgets(
+    'a 20 px agent icon and the 22 px Workspace icon share one center '
+    'axis',
+    (tester) async {
+      final workspace = WorkspaceState(FakeWorkspace());
+      addTearDown(workspace.dispose);
+      workspace.open.value = await workspace.start(show: true);
+      await show(
+        tester,
+        open: null,
+        workspace: workspace,
+        agents: [agentOf('news-bot', title: 'Avalon', thread: 'thread-2')],
+      );
+      await tap(tester, find.bySemanticsLabel('Messages'));
+      final workspaceGlyph = find.descendant(
+        of: find.byType(WorkspaceIcon),
+        matching: find.byType(Text),
+      );
+      final agentGlyph = find.descendant(
+        of: find.byKey(const Key('agent-agent-news-bot')),
+        matching: find.text('A'),
+      );
+      expectOne(find.byType(WorkspaceIcon));
+      expectOne(agentGlyph);
+      expect(iconRect(tester, workspaceGlyph).size, const Size.square(22));
+      expect(iconRect(tester, agentGlyph).size, const Size.square(20));
+      expect(
+        iconRect(tester, agentGlyph).center.dx,
+        iconRect(tester, workspaceGlyph).center.dx,
+      );
+    },
+  );
 
   testWidgets("the card's Name row picks the agent's icon", (tester) async {
     await show(tester, agents: [agentOf('news-bot', thread: 'thread-1')]);
@@ -321,7 +481,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Cancel'), findsOneWidget);
     expect(find.byType(LoadingRow), findsNothing);
-    expect(find.textContaining('Could not read the instructions'), findsOneWidget);
+    expect(
+      find.textContaining('Could not read the instructions'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('a thread opened from its agent shows the agent’s permissions', (

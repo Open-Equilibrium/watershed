@@ -469,6 +469,7 @@ class _ComposerState extends State<Composer> {
                           ? 'Agent'
                           : hosted.name,
                       kind: MentionKind.agent,
+                      icon: hosted.agent.icon,
                     ),
               ],
             ),
@@ -498,6 +499,7 @@ class _ComposerState extends State<Composer> {
                   detail: entry.directory ? 'Folder' : 'File',
                   label: null,
                   kind: MentionKind.file,
+                  icon: '',
                 ),
             ]
           : await _catalogChoices(trigger, query);
@@ -527,6 +529,7 @@ class _ComposerState extends State<Composer> {
                   detail: skill.description,
                   label: null,
                   kind: MentionKind.skill,
+                  icon: '',
                 ),
           ]
         : [
@@ -537,6 +540,7 @@ class _ComposerState extends State<Composer> {
                   detail: command.description,
                   label: null,
                   kind: MentionKind.command,
+                  icon: '',
                 ),
           ];
   }

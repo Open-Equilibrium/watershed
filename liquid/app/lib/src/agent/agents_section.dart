@@ -143,8 +143,7 @@ class _AgentRow extends StatelessWidget {
     if (composing) {
       return _Row(
         selected: true,
-        initial: '?',
-        empty: true,
+        leading: const AgentIcon(),
         name: 'New agent',
         trailing: const SizedBox.shrink(),
       );
@@ -202,12 +201,11 @@ class _AgentRow extends StatelessWidget {
             customBorder: sideRowShape,
             child: _Row(
               selected: selected,
-              initial: agent.named
-                  ? agent.title.characters.first.toUpperCase()
-                  : '?',
-              empty: !agent.named,
+              leading: AgentIcon(
+                title: agent.named ? agent.title : null,
+                icon: agent.named ? agent.icon : '',
+              ),
               name: agent.named ? agent.title : 'New agent',
-              icon: agent.named ? agent.icon : '',
               trailing: Stack(
                 alignment: Alignment.centerRight,
                 children: [
@@ -245,18 +243,14 @@ class _AgentRow extends StatelessWidget {
 class _Row extends StatelessWidget {
   const _Row({
     required this.selected,
-    required this.initial,
-    required this.empty,
+    required this.leading,
     required this.name,
     required this.trailing,
-    this.icon = '',
   });
 
   final bool selected;
-  final String initial;
-  final bool empty;
+  final Widget leading;
   final String name;
-  final String icon;
   final Widget trailing;
 
   @override
@@ -271,8 +265,11 @@ class _Row extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: sideInset),
       child: Row(
         children: [
-          AgentInitial(initial, empty: empty, icon: icon),
-          const SizedBox(width: sideInset),
+          SizedBox.square(
+            dimension: sideIcon,
+            child: Center(child: leading),
+          ),
+          const SizedBox(width: WsMetrics.space3),
           Expanded(
             child: Text(
               name,
@@ -288,40 +285,39 @@ class _Row extends StatelessWidget {
   }
 }
 
-class AgentInitial extends StatelessWidget {
-  const AgentInitial(
-    this.initial, {
-    super.key,
-    this.empty = false,
-    this.icon = '',
-  });
+class AgentIcon extends StatelessWidget {
+  const AgentIcon({super.key, this.title, this.icon = ''});
 
-  final String initial;
-  final bool empty;
+  final String? title;
   final String icon;
 
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
+    final emoji = icon.isNotEmpty;
     return Container(
-      width: 18,
-      height: 18,
+      width: 20,
+      height: 20,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: empty ? ws.subtle : ws.accent,
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
-        border: empty ? Border.all(color: ws.borderStrong) : null,
+        color: emoji ? ws.accentSubtle : ws.accent,
+        shape: BoxShape.circle,
       ),
-      child: icon.isEmpty
-          ? Text(
-              initial,
+      child: emoji
+          ? PageIcon(icon, size: WsMetrics.fsSmall)
+          : Text(
+              switch (title) {
+                final name? when name.isNotEmpty =>
+                  name.characters.first.toUpperCase(),
+                _ => '?',
+              },
               style: TextStyle(
-                color: empty ? ws.textFaint : ws.onAccent,
-                fontSize: WsMetrics.fsSmall,
-                fontWeight: FontWeight.w600,
+                color: ws.onAccent,
+                fontSize: WsMetrics.fsCaption,
+                fontWeight: WsMetrics.fwSemibold,
+                height: 1,
               ),
-            )
-          : PageIcon(icon, size: WsMetrics.fsSmall),
+            ),
     );
   }
 }
