@@ -10,7 +10,7 @@ use common::*;
 use liquid_core::{
     BlockId, CapabilityRef, CapabilitySet, CapabilityTree, CliId, Created, Document, Error,
     FolderId, FolderItem, FolderKind, McpConnects, MemoryStore, Mutation, Origin, PageId, Request,
-    SetId, Store, Template, Write,
+    SetId, Store, TakenSet, TakenSets, Template, Write,
 };
 
 fn done(w: &mut Workspace, mutation: Mutation) {
@@ -118,11 +118,32 @@ impl From<&BlockId> for Entry {
 }
 
 fn take_over(server: &str) -> Mutation {
+    take_over_with(server, TakenSets::default())
+}
+
+fn take_over_with(server: &str, sets: TakenSets) -> Mutation {
+    let review = "---\nname: review\ndescription: Checks.\n---\n\nRun.\n";
+    let skill = [("SKILL.md".to_owned(), review.to_owned())].into();
     Mutation::TakeOver {
         host: "This Mac".into(),
         instructions: BTreeMap::new(),
-        skills: BTreeMap::new(),
+        skills: if sets.sets.is_empty() {
+            BTreeMap::new()
+        } else {
+            [("review".into(), Some(skill))].into()
+        },
         mcp_servers: [(server.into(), Some("{\"command\": \"gh\"}".into()))].into(),
+        sets,
+    }
+}
+
+fn taken(id: &SetId, name: &str, skills: &[&str], servers: &[&str]) -> TakenSet {
+    let names = |names: &[&str]| names.iter().map(|name| (*name).to_owned()).collect();
+    TakenSet {
+        id: id.clone(),
+        name: name.into(),
+        skills: names(skills),
+        servers: names(servers),
     }
 }
 
@@ -553,6 +574,120 @@ fn what_a_host_already_uses_stays_on_when_a_new_workspace_takes_it_over() {
     assert_eq!(tree(&mut w).default_set, Some(everyday.id));
     done(&mut w, take_over("linear"));
     assert_eq!(only_set(&mut w).servers.len(), 1);
+}
+
+#[test]
+fn a_new_workspace_takes_over_a_hosts_sets_with_its_ids_as_one_step_that_undo_takes_back() {
+    let mut w = capabilities();
+    let (hiring, review) = (SetId::new().unwrap(), SetId::new().unwrap());
+    let (skill, server) = (PageId::new().unwrap(), BlockId::new().unwrap());
+    let sets = TakenSets {
+        default: Some(review.clone()),
+        sets: vec![
+            taken(&hiring, "Hiring", &["review"], &["github", "gone"]),
+            taken(&review, "Review", &[], &[]),
+        ],
+        skill_ids: [("review".into(), skill.clone())].into(),
+        server_ids: [("github".into(), server.clone())].into(),
+    };
+    done(&mut w, take_over_with("github", sets));
+    let title = "Took over 1 skill, 1 MCP server and 2 capability sets from This Mac";
+    assert_eq!(newest(&mut w), title);
+    let held = tree(&mut w);
+    assert_eq!(held.default_set, Some(review.clone()));
+    let shown = |set: &CapabilitySet| {
+        assert!(set.edited.is_some());
+        (
+            set.id.clone(),
+            set.name.clone(),
+            set.skills.clone(),
+            set.servers.clone(),
+        )
+    };
+    assert_eq!(
+        held.sets.iter().map(shown).collect::<Vec<_>>(),
+        [
+            (hiring, "Hiring".into(), vec![skill], vec![server]),
+            (review, "Review".into(), vec![], vec![]),
+        ]
+    );
+    let exported = w.export_capabilities().unwrap();
+    w.undo(&owner()).unwrap();
+    let left = tree(&mut w);
+    assert!(left.sets.is_empty() && left.skills.is_empty() && left.mcp_servers.is_empty());
+    assert_eq!(left.default_set, None);
+    w.redo(&owner()).unwrap();
+    assert_eq!(w.export_capabilities().unwrap(), exported);
+}
+
+#[test]
+fn capabilities_are_untouched_only_until_something_was_ever_in_them() {
+    let untouched = |w: Workspace| {
+        let mut w = Workspace::open(w.into_store()).unwrap();
+        w.capabilities_untouched().unwrap()
+    };
+    assert!(untouched(capabilities()));
+
+    let mut held = capabilities();
+    set(&mut held, "Hiring");
+    assert!(!untouched(held));
+
+    let mut deleted = capabilities();
+    let hiring = set(&mut deleted, "Hiring");
+    done(&mut deleted, Mutation::DeleteSet { set: hiring });
+    assert!(!untouched(deleted));
+
+    let mut undone = capabilities();
+    done(&mut undone, take_over("github"));
+    undone.undo(&owner()).unwrap();
+    assert!(!untouched(undone));
+}
+
+#[test]
+fn sets_taken_over_pass_the_checks_of_created_ones_and_keep_what_the_workspace_has() {
+    let mut w = capabilities();
+    let deleted = server(&mut w, "github");
+    done(
+        &mut w,
+        Mutation::DeleteCapability {
+            item: CapabilityRef::Code(deleted.clone()),
+        },
+    );
+    let own = set(&mut w, "Hiring");
+    let gone = set(&mut w, "Old");
+    done(&mut w, Mutation::DeleteSet { set: gone.clone() });
+    let foreign = SetId::new().unwrap();
+    let asked = [&own, &gone, &foreign].map(SetId::to_string);
+    assert_eq!(
+        w.unknown_sets(&asked).unwrap(),
+        [foreign.to_string()],
+        "a deleted set is still known"
+    );
+    let mut sets = vec![
+        taken(&foreign, "hiring", &[], &["github"]),
+        taken(&own, "Renamed", &[], &["github"]),
+        taken(&gone, "Back", &[], &["github"]),
+        taken(&SetId::new().unwrap(), "two\nlines", &[], &["github"]),
+    ];
+    sets.extend((0..70).map(|at| taken(&SetId::new().unwrap(), &format!("Set {at}"), &[], &[])));
+    let sets = TakenSets {
+        default: Some(foreign.clone()),
+        sets,
+        skill_ids: BTreeMap::new(),
+        server_ids: [("github".into(), deleted.clone())].into(),
+    };
+    done(&mut w, take_over_with("github", sets));
+    let held = tree(&mut w);
+    assert_eq!(held.default_set, Some(foreign));
+    assert_eq!(held.sets.len(), 64);
+    let github = held.mcp_servers[0].code.clone();
+    assert_ne!(github, deleted, "a used id is not taken again");
+    let mut named: Vec<_> = held.sets.iter().map(|set| set.name.as_str()).collect();
+    named.truncate(3);
+    assert_eq!(named, ["Hiring", "hiring 2", "Back"]);
+    for set in &held.sets[..3] {
+        assert_eq!(set.servers, std::slice::from_ref(&github));
+    }
 }
 
 #[test]

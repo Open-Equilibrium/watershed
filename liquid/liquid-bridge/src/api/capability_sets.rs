@@ -39,7 +39,21 @@ pub struct BridgeCapabilityFolder {
     pub name: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeSetLeft {
+    pub name: String,
+    pub entry: Option<String>,
+}
+
 impl LiquidWorkspace {
+    pub fn capabilities_untouched(&self) -> Result<bool, String> {
+        self.ask(|workspace| workspace.capabilities_untouched())
+    }
+
+    pub fn capabilities_unknown_sets(&self, set_ids: Vec<String>) -> Result<Vec<String>, String> {
+        self.ask(|workspace| workspace.unknown_sets(&set_ids))
+    }
+
     pub fn capabilities_new_set(&self, name: String) -> Result<String, String> {
         let id = SetId::new().map_err(message)?;
         created(self.done(Mutation::CreateSet { name, id })?)

@@ -583,7 +583,11 @@ class FakeCapabilities implements LiquidWorkspace {
   }
 
   @override
-  Future<void> capabilitiesImport({
+  Future<bool> capabilitiesUntouched() async =>
+      _pages.isEmpty && skills.isEmpty && mcp.isEmpty;
+
+  @override
+  Future<List<BridgeSetLeft>> capabilitiesImport({
     required String host,
     required BridgeCapabilities desired,
   }) async {
@@ -601,6 +605,7 @@ class FakeCapabilities implements LiquidWorkspace {
         const BridgeResource(kind: BridgeResourceKind.capabilities),
       ),
     );
+    return const [];
   }
 
   @override
