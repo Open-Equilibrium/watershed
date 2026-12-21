@@ -2658,31 +2658,54 @@ fn a_create_under_a_given_id_makes_that_id_once_and_otherwise_changes_nothing() 
 }
 
 #[test]
-fn a_duplicate_that_fails_before_or_after_copying_leaves_no_page_behind() {
+fn a_duplicate_or_import_that_fails_leaves_no_page_behind() {
     let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
     let (area, page) = new_page(&mut workspace);
     add_text(&mut workspace, &page, None, "Five days");
     let mut store = workspace.into_store();
     store.unreadable = Some(Document::Page(page.clone()));
     let mut workspace = Workspace::open(store).unwrap();
-    let copy = PageId::parse("0123456789abcdef0123456789abcdef").unwrap();
     let duplicate = Mutation::DuplicatePage {
         page,
         template: false,
-        id: Some(copy.clone()),
+        id: None,
+    };
+    let import = Mutation::ImportMarkdown {
+        area: area.clone(),
+        parent: None,
+        files: vec![crate::MarkdownFile {
+            path: "Trip.md".into(),
+            text: "Five days\n\n| City |\n| --- |\n| Lisbon |\n".into(),
+        }],
+        images: Vec::new(),
     };
     let pages = workspace.pages(&area).unwrap();
-    for (unreadable, indexed_failing) in [(true, false), (false, true)] {
-        if !unreadable {
+    for (indexed_failing, mutation) in [(false, &duplicate), (true, &import), (true, &duplicate)] {
+        if indexed_failing {
             workspace.store.unreadable = None;
         }
         workspace.store.indexed_failing = indexed_failing;
-        assert!(apply(&mut workspace, duplicate.clone()).is_err());
         assert!(matches!(
-            workspace.views(&copy, 0, 10),
-            Err(Error::NotFound)
+            apply(&mut workspace, mutation.clone()),
+            Err(Error::Storage(_))
         ));
         assert_eq!(workspace.pages(&area).unwrap(), pages);
+        let mut loaded = Vec::new();
+        workspace.retain_loaded(|document| {
+            loaded.push(document.clone());
+            true
+        });
+        for document in loaded {
+            if let Document::Page(id) = document
+                && pages.iter().all(|page| page.id != id)
+            {
+                assert_eq!(
+                    workspace.views(&id, 0, 10),
+                    Err(Error::NotFound),
+                    "{mutation:?}"
+                );
+            }
+        }
     }
 }
 
