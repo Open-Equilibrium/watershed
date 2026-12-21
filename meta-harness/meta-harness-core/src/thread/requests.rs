@@ -91,6 +91,7 @@ fn secret(item: &Value) -> SecretRequest {
                 label: text(&f["label"]),
                 placeholder: optional(&f["placeholder"]),
                 secret: f["secret"] != false,
+                optional: f["optional"] == true,
             })
             .collect(),
         None => vec![SecretField {
@@ -98,6 +99,7 @@ fn secret(item: &Value) -> SecretRequest {
             label: text(&item["label"]),
             placeholder: optional(&item["placeholder"]),
             secret: true,
+            optional: false,
         }],
     };
     SecretRequest {
@@ -162,17 +164,25 @@ impl Thread {
             .turn_items
             .iter()
             .find(|item| item["id"] == request.0 && item["type"] == "secret_request")
-            .map(|item| item["fields"].is_array())
+            .map(|item| item["fields"].as_array().cloned())
             .ok_or("This secret request no longer exists.")?;
         let values: Vec<(&str, &str)> = values
             .iter()
             .map(|(name, value)| (name.as_str(), value.trimmed()))
+            .filter(|(_, value)| !value.is_empty())
             .collect();
-        if values.iter().any(|(_, value)| value.is_empty()) {
+        let missing = fields
+            .iter()
+            .flatten()
+            .any(|f| f["optional"] != true && values.iter().all(|(name, _)| f["name"] != *name));
+        if missing {
             return Err("Enter every value.".to_owned());
         }
+        if values.is_empty() {
+            return Err("Enter at least one value.".to_owned());
+        }
         let answer = match values.as_slice() {
-            _ if fields => {
+            _ if fields.is_some() => {
                 json!({"type": "save", "values": values.iter().copied().collect::<HashMap<_, _>>()})
             }
             [(_, secret)] => json!({"type": "save", "secret": secret}),

@@ -276,16 +276,24 @@ async fn issue_thread(project: &remote::Project) -> remote::Thread {
         Some(Permissions::Supervised)
     );
 
+    wait(&thread, completed(1)).await;
     thread
-        .set_permissions(Permissions::FullAccess)
+        .send_with("wait", false, Default::default())
         .await
         .unwrap();
-
+    until_running(&thread).await;
+    let during_turn = thread.set_permissions(Permissions::FullAccess).await;
+    assert_refused(during_turn, "Stop the current turn");
+    until_running(&thread).await;
+    thread.stop().await.unwrap();
+    settle("a permission change after the stop", async || {
+        thread.set_permissions(Permissions::FullAccess).await.ok()
+    })
+    .await;
     settle("full access", async || {
         (thread.permissions().await.unwrap() == Some(Permissions::FullAccess)).then_some(())
     })
     .await;
-    wait(&thread, completed(1)).await;
     let summary = listed(project, id).await;
     assert_eq!(
         (summary.title.as_str(), summary.branch.as_deref()),

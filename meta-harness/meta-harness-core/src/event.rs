@@ -101,6 +101,8 @@ pub struct SecretField {
     pub label: String,
     pub placeholder: Option<String>,
     pub secret: bool,
+    #[serde(default)]
+    pub optional: bool,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Clone)]

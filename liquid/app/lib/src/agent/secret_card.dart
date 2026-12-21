@@ -44,7 +44,10 @@ class _SecretCardState extends State<SecretCard> {
 
   bool get _pending => _thread.secretRequest.value?.id == widget.request.id;
 
-  bool get _ready => _inputs.every((input) => !input.empty);
+  bool get _missing =>
+      _inputs.any((input) => input.empty && !input.field.optional);
+
+  bool get _ready => !_missing && _inputs.any((input) => !input.empty);
 
   @override
   void initState() {
@@ -170,7 +173,7 @@ class _SecretCardState extends State<SecretCard> {
                         spacing: WsMetrics.space1,
                         children: [
                           Text(
-                            input.field.label,
+                            input.label,
                             style: TextStyle(
                               color: ws.textMuted,
                               fontSize: WsMetrics.fsSmall,
@@ -309,7 +312,7 @@ class _SecretCardState extends State<SecretCard> {
                     : WsMetrics.space2,
               ),
               child: Semantics(
-                label: field.label,
+                label: input.label,
                 child: TextField(
                   controller: input.controller,
                   focusNode: input.focus,
@@ -356,7 +359,11 @@ class _SecretCardState extends State<SecretCard> {
       label: 'Save securely',
       focusNode: _save,
       onPressed: _ready && !_saving ? () => unawaited(_answer()) : null,
-      disabledReason: _saving ? 'Saving…' : 'Enter every value',
+      disabledReason: _saving
+          ? 'Saving…'
+          : _missing
+          ? 'Enter every value'
+          : 'Enter at least one value',
     ),
     GhostButton(
       label: 'Decline',
@@ -402,6 +409,9 @@ class _Input {
   bool shown = false;
 
   bool get empty => controller.text.trim().isEmpty;
+
+  String get label =>
+      field.optional ? '${field.label} (optional)' : field.label;
 
   void dispose() {
     controller.dispose();

@@ -138,6 +138,7 @@ pub struct BridgeSecretField {
     pub label: String,
     pub placeholder: Option<String>,
     pub secret: bool,
+    pub optional: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

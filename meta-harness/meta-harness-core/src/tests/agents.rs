@@ -133,6 +133,33 @@ fn an_adopted_routine_keeps_only_its_own_fields_and_at_most_the_link_s_access() 
 }
 
 #[test]
+fn a_moving_routine_keeps_how_it_sends_and_a_gate_script_turns_it_off_below_full_access() {
+    use Permissions::{Auto, FullAccess, Supervised};
+    for (send, gate, enabled, cap, on) in [
+        (true, false, true, Auto, true),
+        (false, false, true, Supervised, true),
+        (false, true, true, FullAccess, true),
+        (false, true, true, Auto, false),
+        (true, true, false, FullAccess, false),
+    ] {
+        let mut task = serde_json::json!({
+            "title": "Morning", "runtimeMode": "full-access", "enabled": enabled,
+        });
+        if send {
+            task["sendMode"] = "auto".into();
+        }
+        if gate {
+            task["gateScript"] = "test -f news".into();
+        }
+        let moved = agents::adopted_routine(&agents::routine_copy(&task), cap);
+        for key in ["sendMode", "gateScript"] {
+            assert_eq!(moved.get(key), task.get(key), "{task}");
+        }
+        assert_eq!(moved["enabled"], on, "{task}");
+    }
+}
+
+#[test]
 fn a_carry_moves_memory_whole_and_refuses_unsafe_paths_and_sizes() {
     let home = Dir::new();
     let store = Store::open(&home.join("meta-harness.sqlite")).unwrap();
@@ -283,6 +310,13 @@ async fn an_agent_never_records_narrower_access_than_its_thread_or_routines_keep
         (FullAccess, Supervised, "thread.runtime-mode.set", "thread"),
         (FullAccess, Supervised, "scheduledTasks.upsert", "routines"),
         (Supervised, FullAccess, "scheduledTasks.upsert", "routines"),
+        (
+            FullAccess,
+            Supervised,
+            "thread.model-selection.set",
+            "model",
+        ),
+        (FullAccess, FullAccess, "thread.runtime-mode.set", ""),
         (FullAccess, Supervised, "nothing", ""),
     ];
     for (before, after, refused, kept) in cases {
@@ -306,21 +340,29 @@ async fn an_agent_never_records_narrower_access_than_its_thread_or_routines_keep
             },
         )
         .await;
-        let result =
-            crate::service::agents::retune(&store, &agent, &[thread], &agent.model, after).await;
+        let mut model = agent.model.clone();
+        model.model = "another-model".to_owned();
+        let result = crate::service::agents::retune(&store, &agent, &[thread], &model, after).await;
         let stored = agents::get(&store.db(), &home, "news-bot")
             .unwrap()
             .unwrap();
+        let commands = fake.payloads("orchestration.dispatchCommand");
+        let set_model = |p: &serde_json::Value| p["type"] == "thread.model-selection.set";
+        assert_eq!(
+            commands.iter().any(set_model),
+            kept != "thread",
+            "{refused}"
+        );
         if kept.is_empty() {
             result.unwrap();
-            assert_eq!(stored.permissions, after);
-            let commands = fake.payloads("orchestration.dispatchCommand");
+            assert_eq!((stored.permissions, stored.model), (after, model));
             let modes: Vec<_> = commands
                 .iter()
                 .filter(|p| p["type"] == "thread.runtime-mode.set")
                 .map(|p| (p["threadId"].as_str(), p["runtimeMode"].as_str()))
                 .collect();
-            assert_eq!(modes, [(Some("thread-1"), Some(after.mode()))]);
+            let changed = [(Some("thread-1"), Some(after.mode()))];
+            assert_eq!(modes, changed[usize::from(before == after)..]);
             let upserts = fake.payloads("scheduledTasks.upsert");
             let upserts: Vec<_> = upserts
                 .iter()
@@ -330,8 +372,10 @@ async fn an_agent_never_records_narrower_access_than_its_thread_or_routines_keep
         } else {
             assert_eq!(stored.permissions, FullAccess, "{refused}");
             let error = result.unwrap_err();
-            let named = error.contains(kept) && error.contains(before.mode());
-            assert!(named, "{error}");
+            let names_before = error.contains(before.mode());
+            assert!(error.contains(kept), "{error}");
+            assert_eq!(names_before, kept != "model", "{error}");
+            assert!(names_before || error.contains(after.mode()), "{error}");
         }
     }
 }
