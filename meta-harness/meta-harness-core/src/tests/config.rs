@@ -1,5 +1,4 @@
 use std::cell::{Cell, RefCell};
-use std::collections::BTreeMap;
 
 use super::Dir;
 use crate::config::{
@@ -21,6 +20,10 @@ impl Fixture {
 
     pub(super) fn reopen(&self) -> Store {
         Store::open(&self.dir.join("meta-harness.sqlite")).unwrap()
+    }
+
+    pub(super) fn dir(&self) -> &std::path::Path {
+        &self.dir
     }
 
     pub(super) fn raw(&self) -> rusqlite::Connection {
@@ -121,15 +124,8 @@ fn a_proposal_takes_effect_only_once_approved_and_every_step_is_logged() {
         ]
     );
     assert_eq!(fixture.reopen().current().unwrap(), current);
-}
-
-#[test]
-fn a_decided_or_unknown_proposal_cannot_be_decided_again() {
-    let fixture = Fixture::new();
-    let store = &fixture.store;
-    let approved = propose(store, vec![instruction("a", "x")]);
+    let approved = number;
     let rejected = propose(store, vec![instruction("b", "y")]);
-    store.approve("cli", approved, |_, _| Ok(())).unwrap();
     store.reject("cli", rejected).unwrap();
     for number in [approved, rejected, 99] {
         assert!(
@@ -141,14 +137,6 @@ fn a_decided_or_unknown_proposal_cannot_be_decided_again() {
     let current = store.current().unwrap();
     assert_eq!(current.revision, 1);
     assert!(!current.blocks.instructions.contains_key("b"));
-}
-
-#[test]
-fn the_log_and_revisions_refuse_changes_in_place() {
-    let fixture = Fixture::new();
-    let number = propose(&fixture.store, vec![instruction("a", "x")]);
-    fixture.store.approve("cli", number, |_, _| Ok(())).unwrap();
-    drop(fixture.store.log());
     let raw = fixture.raw();
     for statement in [
         "DELETE FROM log",
@@ -166,6 +154,8 @@ fn the_log_and_revisions_refuse_changes_in_place() {
 fn an_invalid_change_is_refused_with_its_reason() {
     let fixture = Fixture::new();
     let big = "x".repeat(300 * 1024);
+    let file = |path| skill_files("s", &[("SKILL.md", "x"), (path, "x")]);
+    let clash = |a, b| skill_files("s", &[("SKILL.md", "x"), (a, "x"), (b, "x")]);
     let cases = [
         (instruction("", "x"), "name"),
         (instruction(" a", "x"), "name"),
@@ -179,26 +169,11 @@ fn an_invalid_change_is_refused_with_its_reason() {
         (skill("a b"), "name"),
         (instruction("a", &big), "too large"),
         (skill_files("s", &[("README.md", "x")]), "SKILL.md"),
-        (
-            skill_files("s", &[("SKILL.md", "x"), ("notes.md.", "x")]),
-            "must be relative",
-        ),
-        (
-            skill_files("s", &[("SKILL.md", "x"), ("../escape", "x")]),
-            "path",
-        ),
-        (
-            skill_files("s", &[("SKILL.md", "x"), ("/etc/x", "x")]),
-            "path",
-        ),
-        (
-            skill_files("s", &[("SKILL.md", "x"), ("x", "x"), ("x/y", "x")]),
-            "clash",
-        ),
-        (
-            skill_files("s", &[("SKILL.md", "x"), ("A/b", "x"), ("a", "x")]),
-            "clash",
-        ),
+        (file("notes.md."), "must be relative"),
+        (file("../escape"), "path"),
+        (file("/etc/x"), "path"),
+        (clash("x", "x/y"), "clash"),
+        (clash("A/b", "a"), "clash"),
         (command_server("m", "", &[]), "command"),
         (command_server("m", "x", &["BAD KEY"]), "variable"),
         (url_server("file:///etc/passwd", &[]), "http"),
@@ -311,14 +286,6 @@ fn a_failed_rollback_leaves_the_homes_unreconciled_until_an_approval_writes_them
     assert!(written[0].instructions.contains_key("more"));
     assert!(store.reconciled());
     assert_eq!(store.current().unwrap().revision, 1);
-}
-
-#[test]
-fn a_revert_is_approved_while_the_homes_refuse_the_current_revision() {
-    let fixture = Fixture::new();
-    let store = &fixture.store;
-    let rules = propose(store, vec![instruction("rules", "x")]);
-    store.approve("cli", rules, |_, _| Ok(())).unwrap();
     store.set_reconciled(false);
     let revert = store
         .propose("cli", "back to the start", Proposed::Restore(0))
@@ -341,61 +308,46 @@ fn a_revert_is_approved_while_the_homes_refuse_the_current_revision() {
 
 #[test]
 fn a_diff_names_each_change_with_its_direction_and_identical_blocks_need_none() {
-    let files = BTreeMap::from([("SKILL.md".to_owned(), "review".to_owned())]);
-    let docs = McpServer::Url {
-        url: "https://docs".to_owned(),
-        headers: Default::default(),
+    use Direction::*;
+    let blocks = |changes: Vec<Change>| {
+        let mut blocks = Blocks::default();
+        for change in changes {
+            crate::config::apply(&mut blocks, change);
+        }
+        blocks
     };
-    let mut from = Blocks::default();
-    from.instructions.insert("AGENTS.md".into(), "rules".into());
-    from.skills.insert("review".into(), files.clone());
-    from.mcp_servers.insert("docs".into(), docs.clone());
-    let mut to = Blocks::default();
-    to.instructions
-        .insert("AGENTS.md".into(), "old rules".into());
-    to.instructions
-        .insert("notes.md".into(), "kept elsewhere".into());
-    to.mcp_servers.insert("docs".into(), docs.clone());
-    to.mcp_servers.insert(
-        "old".into(),
-        McpServer::Url {
-            url: "https://old".to_owned(),
-            headers: Default::default(),
-        },
-    );
-
-    assert!(diff_blocks(&from, &from.clone()).is_empty());
+    let from = blocks(vec![
+        instruction("rules", "x"),
+        skill("review"),
+        server("docs"),
+    ]);
+    let to = blocks(vec![
+        instruction("rules", "y"),
+        instruction("notes", "z"),
+        server("docs"),
+        server("old"),
+    ]);
+    let change = |direction, change| Difference { direction, change };
+    assert!(diff_blocks(&from, &from).is_empty());
     assert_eq!(
         diff_blocks(&from, &to),
         vec![
-            Difference {
-                direction: Direction::Replace,
-                change: Change::Instruction {
-                    name: "AGENTS.md".into(),
-                    text: Some("rules".into()),
-                },
-            },
-            Difference {
-                direction: Direction::Remove,
-                change: Change::Instruction {
-                    name: "notes.md".into(),
-                    text: None,
-                },
-            },
-            Difference {
-                direction: Direction::Add,
-                change: Change::Skill {
-                    name: "review".into(),
-                    files: Some(files),
-                },
-            },
-            Difference {
-                direction: Direction::Remove,
-                change: Change::McpServer {
+            change(Replace, instruction("rules", "x")),
+            change(
+                Remove,
+                Change::Instruction {
+                    name: "notes".into(),
+                    text: None
+                }
+            ),
+            change(Add, skill("review")),
+            change(
+                Remove,
+                Change::McpServer {
                     name: "old".into(),
-                    server: None,
-                },
-            },
+                    server: None
+                }
+            ),
         ]
     );
 }
@@ -446,6 +398,7 @@ fn a_change_with_an_unknown_field_is_refused_instead_of_read_as_a_removal() {
         r#"{"mcp_server":{"name":"docs","server":{"command":"x","headers":{"A":null}}}}"#,
         r#"{"mcp_server":{"name":"docs","server":{"args":[]}}}"#,
         r#"{"extra":1}"#,
+        r#"{"mcp_server":{"name":"docs","server":{"command":"a","command":"b"}}}"#,
     ] {
         assert!(serde_json::from_str::<Change>(text).is_err(), "{text}");
     }

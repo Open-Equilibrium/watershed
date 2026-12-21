@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::Host;
+use super::{Host, each};
 use crate::git::text;
 use crate::t3::Client;
 
@@ -168,10 +168,7 @@ fn question_of(value: &Value) -> WorkflowQuestion {
         title: request["title"]
             .as_str()
             .map_or_else(|| text(&value["name"]), str::to_owned),
-        choices: request["choices"]
-            .as_array()
-            .into_iter()
-            .flatten()
+        choices: each(&request["choices"])
             .filter_map(|choice| {
                 Some(WorkflowChoice {
                     value: choice["value"].as_str()?.to_owned(),
@@ -185,19 +182,11 @@ fn question_of(value: &Value) -> WorkflowQuestion {
 }
 
 fn questions_of(value: &Value) -> Vec<WorkflowQuestion> {
-    value
-        .as_array()
-        .into_iter()
-        .flatten()
-        .map(question_of)
-        .collect()
+    each(value).map(question_of).collect()
 }
 
 fn problems_of(value: &Value) -> Vec<WorkflowProblem> {
-    value
-        .as_array()
-        .into_iter()
-        .flatten()
+    each(value)
         .map(|problem| WorkflowProblem {
             message: text(&problem["message"]),
             line: problem["line"].as_u64().and_then(|n| u32::try_from(n).ok()),
@@ -211,12 +200,7 @@ pub(crate) async fn inbox(client: &Client) -> Result<WorkflowInbox, String> {
         .await?
         .ok_or("T3 sent no workflows.")?;
     Ok(WorkflowInbox {
-        runs: snapshot["runs"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .map(run_of)
-            .collect(),
+        runs: each(&snapshot["runs"]).map(run_of).collect(),
         questions: questions_of(&snapshot["questions"]),
     })
 }
@@ -254,17 +238,11 @@ pub(crate) async fn definitions(client: &Client) -> Result<WorkflowDefinitions, 
     Ok(WorkflowDefinitions {
         directory: text(&read["directory"]),
         single: read["single"] == true,
-        files: read["files"]
-            .as_array()
-            .into_iter()
-            .flatten()
+        files: each(&read["files"])
             .map(|file| WorkflowFile {
                 name: text(&file["name"]),
                 source: text(&file["source"]),
-                workflows: file["workflows"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
+                workflows: each(&file["workflows"])
                     .filter_map(Value::as_str)
                     .map(str::to_owned)
                     .collect(),
@@ -312,12 +290,7 @@ pub(crate) async fn run(client: &Client, run_id: &str) -> Result<WorkflowRunDeta
         .await?;
     Ok(WorkflowRunDetail {
         run: run_of(&detail["run"]),
-        steps: detail["steps"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .map(step_of)
-            .collect(),
+        steps: each(&detail["steps"]).map(step_of).collect(),
         questions: questions_of(&detail["questions"]),
         resumes_at: optional(&detail["run"]["resumesAt"]),
         retired: detail["run"]["retired"] == true,

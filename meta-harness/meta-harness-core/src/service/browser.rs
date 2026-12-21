@@ -5,16 +5,16 @@ use base64::Engine as _;
 use futures_util::{SinkExt, StreamExt};
 use serde_json::Value;
 use tokio::sync::mpsc;
-use tokio::task::JoinHandle;
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
 
+use super::Credited;
 use crate::BrowserViewItem;
 use crate::t3::Socket;
 use crate::util::lock;
 
 const MAX_VIEWERS: usize = 16;
-pub(super) const QUEUED: usize = 16;
+const QUEUED: usize = 16;
 const INPUT_MAX: usize = 64 * 1024;
 const MESSAGE_MAX: usize = 64 * 1024;
 const ACK: &str = r#"{"type":"ack"}"#;
@@ -118,25 +118,7 @@ impl Drop for Admitted {
     }
 }
 
-pub(super) struct Relay(JoinHandle<()>);
-
-impl Relay {
-    pub(super) fn start(
-        socket: Socket,
-        admitted: Admitted,
-        items: mpsc::Sender<Result<Value, String>>,
-    ) -> Self {
-        Self(tokio::spawn(pump(socket, admitted, items)))
-    }
-}
-
-impl Drop for Relay {
-    fn drop(&mut self) {
-        self.0.abort();
-    }
-}
-
-async fn pump(socket: Socket, mut admitted: Admitted, items: mpsc::Sender<Result<Value, String>>) {
+pub(super) async fn pump(socket: Socket, mut admitted: Admitted, items: Credited) {
     let (mut sink, mut stream) = socket.split();
     let (acks, mut acked) = mpsc::channel(1);
     let write = async {
@@ -160,7 +142,7 @@ async fn pump(socket: Socket, mut admitted: Admitted, items: mpsc::Sender<Result
 
 async fn read(
     stream: &mut futures_util::stream::SplitStream<Socket>,
-    items: &mpsc::Sender<Result<Value, String>>,
+    items: &Credited,
     acks: &mpsc::Sender<()>,
 ) {
     loop {
@@ -233,6 +215,8 @@ mod tests {
     use tokio_tungstenite::tungstenite::protocol::CloseFrame;
 
     use super::*;
+    use crate::api::PREVIEW_QUEUE;
+    use crate::service::Credit;
 
     #[tokio::test(flavor = "multi_thread")]
     async fn a_view_relays_frames_and_t3_messages_acks_each_frame_and_forwards_only_page_input() {
@@ -268,8 +252,9 @@ mod tests {
         let (socket, _) = tokio_tungstenite::connect_async(url).await.unwrap();
         let viewers = Viewers::default();
         let admitted = viewers.admit("/repo", "thread", "v1").unwrap();
-        let (items, mut received) = mpsc::channel(QUEUED);
-        let _relay = Relay::start(socket, admitted, items);
+        assert!(viewers.admit("/repo", "thread", "v1").is_err());
+        let (items, mut received) = Credited::new(Credit::new());
+        let _relay = crate::service::Relay::start(pump(socket, admitted, items));
         let input = viewers.input("/repo", "thread", "v1").unwrap();
 
         let refused = input.send(&json!({"type": "evaluate"})).await.unwrap_err();
@@ -280,7 +265,7 @@ mod tests {
 
         let mut relayed = Vec::new();
         while let Ok(Some(item)) =
-            tokio::time::timeout(Duration::from_secs(5), received.recv()).await
+            tokio::time::timeout(Duration::from_secs(5), received.next()).await
         {
             relayed.push(serde_json::from_value::<BrowserViewItem>(item.unwrap()).unwrap());
         }
@@ -308,45 +293,56 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread")]
-    async fn page_input_reaches_t3_while_frames_wait_for_the_client() {
+    async fn page_input_passes_waiting_frames_and_a_dropped_relay_frees_its_view() {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("ws://{}", listener.local_addr().unwrap());
         let host = tokio::spawn(async move {
             let (socket, _) = listener.accept().await.unwrap();
             let mut socket = tokio_tungstenite::accept_async(socket).await.unwrap();
-            for _ in 0..8 {
+            for _ in 0..PREVIEW_QUEUE + 8 {
                 socket.send(Message::Binary(vec![1].into())).await.unwrap();
             }
             loop {
                 if let Some(Ok(Message::Text(text))) = socket.next().await
                     && text.as_str() != ACK
                 {
-                    return text.to_string();
+                    return (text.to_string(), socket);
                 }
             }
         });
         let (socket, _) = tokio_tungstenite::connect_async(url).await.unwrap();
         let viewers = Viewers::default();
         let admitted = viewers.admit("/repo", "thread", "v1").unwrap();
-        let (items, _unread) = mpsc::channel(1);
-        let _relay = Relay::start(socket, admitted, items);
+        let credit = Credit::new();
+        let (items, mut unread) = Credited::new(credit.clone());
+        credit.give_back();
+        let relay = crate::service::Relay::start(pump(socket, admitted, items));
         let input = viewers.input("/repo", "thread", "v1").unwrap();
         tokio::time::sleep(Duration::from_millis(100)).await;
         input.send(&json!({"type": "takeControl"})).await.unwrap();
-        let heard = tokio::time::timeout(Duration::from_secs(5), host)
+        let (heard, _socket) = tokio::time::timeout(Duration::from_secs(5), host)
             .await
             .expect("input waited behind unread frames")
             .unwrap();
         assert_eq!(heard, r#"{"type":"takeControl"}"#);
-    }
+        credit.give_back();
+        assert_eq!(crate::tests::relayed(&mut unread).await, 16);
+        credit.give_back();
+        assert_eq!(crate::tests::relayed(&mut unread).await, 1);
 
-    #[test]
-    fn a_connection_shows_one_view_and_frees_it_when_the_view_ends() {
-        let viewers = Viewers::default();
-        let admitted = viewers.admit("/repo", "thread", "v1").unwrap();
-        assert!(viewers.admit("/repo", "thread", "v1").is_err());
-        drop(admitted);
-        assert!(viewers.input("/repo", "thread", "v1").is_err());
-        assert!(viewers.admit("/repo", "thread", "v1").is_ok());
+        let others: Vec<_> = (1..MAX_VIEWERS)
+            .map(|n| viewers.admit("/repo", "other", &n.to_string()).unwrap())
+            .collect();
+        assert!(viewers.admit("/repo", "thread", "v2").is_err());
+        drop(relay);
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while viewers.input("/repo", "thread", "v1").is_ok() {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        })
+        .await
+        .expect("the dropped relay releases its view");
+        let _again = viewers.admit("/repo", "thread", "v1").unwrap();
+        drop(others);
     }
 }

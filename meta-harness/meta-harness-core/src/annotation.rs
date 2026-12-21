@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::context_record::{self, LABEL_MAX, SHORT_MAX};
 use crate::util::{TRUNCATED, clamp, collapse, prefix, truncated, units};
 use crate::{Attachment, AttachmentKind};
 
@@ -51,8 +52,6 @@ pub struct PreviewRect {
 }
 
 const LABEL_COMMENT_MAX: usize = 48;
-const LABEL_MAX: usize = 200;
-const SHORT_MAX: usize = 2_048;
 const TAG_MAX: usize = 255;
 const COMMENT_MAX: usize = 8_000;
 const HTML_MAX: usize = 4_000;
@@ -87,22 +86,18 @@ pub(crate) fn screenshot(
 pub(crate) fn entry(annotation: &PreviewAnnotation, screenshot: Option<&Value>) -> (String, Value) {
     let id = crate::t3::fresh_id("preview-annotation");
     let label = label(annotation);
-    let reference = format!("[{label}](t3-context://v1/preview-annotation/{id})");
-    let kept: Vec<(&PreviewElement, Value)> = annotation
+    let (ids, kept): (Vec<Value>, Vec<Value>) = annotation
         .elements
         .iter()
         .filter_map(|element| {
-            element_details(element, annotation).map(|details| (element, details))
+            element_details(element, annotation)
+                .map(|details| (Value::String(clamp(&element.id, SHORT_MAX)), details))
         })
         .take(ELEMENTS_MAX)
-        .collect();
+        .unzip();
     let changes =
         &annotation.style_changes[..annotation.style_changes.len().min(STYLE_CHANGES_MAX)];
     let mut record = json!({
-        "version": 1,
-        "contextId": id,
-        "kind": "preview-annotation",
-        "label": label,
         "annotationId": id,
         "pageUrl": clamp(&annotation.page_url, SHORT_MAX),
         "pageTitle": annotation.page_title.as_deref().map(|title| clamp(title, SHORT_MAX)),
@@ -132,13 +127,10 @@ pub(crate) fn entry(annotation: &PreviewAnnotation, screenshot: Option<&Value>) 
         record["strokeCount"] = annotation.stroke_count.into();
     }
     if !kept.is_empty() {
-        record["elements"] = kept.iter().map(|(_, details)| details.clone()).collect();
-        record["elementIds"] = kept
-            .iter()
-            .map(|(element, _)| clamp(&element.id, SHORT_MAX))
-            .collect();
+        record["elements"] = Value::Array(kept);
+        record["elementIds"] = Value::Array(ids);
     }
-    (reference, record)
+    context_record::entry("preview-annotation", id, label, record)
 }
 
 fn label(annotation: &PreviewAnnotation) -> String {
@@ -156,12 +148,11 @@ fn label(annotation: &PreviewAnnotation) -> String {
     } else {
         format!("{}…", prefix(&comment, LABEL_COMMENT_MAX - 1).trim_end())
     };
-    let cleaned = collapse(&raw.replace(['[', ']', '\\', '\r', '\n'], " "));
-    let label = prefix(&cleaned, LABEL_MAX);
+    let label = context_record::label(&raw);
     if label.is_empty() {
         "preview-annotation".to_owned()
     } else {
-        label.to_owned()
+        label
     }
 }
 

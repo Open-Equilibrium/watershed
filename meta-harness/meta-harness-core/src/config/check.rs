@@ -179,14 +179,10 @@ impl Checker {
     }
 
     fn find(&self, program: &str) -> Option<PathBuf> {
-        let names = if cfg!(windows) {
-            vec![format!("{program}.exe")]
-        } else {
-            vec![program.to_owned()]
-        };
+        let name = format!("{program}{}", std::env::consts::EXE_SUFFIX);
         std::env::split_paths(self.path.as_ref()?)
             .filter(|dir| dir.is_absolute())
-            .flat_map(|dir| names.iter().map(move |name| dir.join(name)))
+            .map(|dir| dir.join(&name))
             .find(|candidate| candidate.is_file())
     }
 
@@ -217,19 +213,18 @@ impl Checker {
         else {
             return Err(format!("Could not talk to {program}."));
         };
-        let text = text.as_bytes().to_vec();
+        let text = text.as_bytes();
         let finished = tokio::time::timeout(self.timeout, async move {
             let feed = async move {
-                let _ = stdin.write_all(&text).await;
+                let _ = stdin.write_all(text).await;
                 drop(stdin);
             };
-            let read = |stream: Box<dyn tokio::io::AsyncRead + Unpin + Send>| async move {
+            async fn read(stream: impl tokio::io::AsyncRead + Unpin) -> String {
                 let mut bytes = Vec::new();
                 let _ = stream.take(OUTPUT).read_to_end(&mut bytes).await;
                 String::from_utf8_lossy(&bytes).into_owned()
-            };
-            let ((), stdout, stderr) =
-                tokio::join!(feed, read(Box::new(stdout)), read(Box::new(stderr)));
+            }
+            let ((), stdout, stderr) = tokio::join!(feed, read(stdout), read(stderr));
             let success = child.wait().await.is_ok_and(|status| status.success());
             Ran {
                 success,

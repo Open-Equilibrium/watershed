@@ -15,23 +15,13 @@ pub(crate) fn owner_only(path: &Path, folder: bool) -> Result<(), String> {
 }
 
 #[cfg(unix)]
-fn signal(pid: u32, signal: rustix::process::Signal) {
+fn signal_tree(pid: u32, how: rustix::process::Signal) {
     if let Some(pid) = i32::try_from(pid)
         .ok()
         .and_then(rustix::process::Pid::from_raw)
+        && rustix::process::kill_process_group(pid, how).is_err()
     {
-        let _ = rustix::process::kill_process(pid, signal);
-    }
-}
-
-#[cfg(unix)]
-fn signal_tree(pid: u32, how: rustix::process::Signal) {
-    match i32::try_from(pid)
-        .ok()
-        .and_then(rustix::process::Pid::from_raw)
-    {
-        Some(group) if rustix::process::kill_process_group(group, how).is_ok() => {}
-        _ => signal(pid, how),
+        let _ = rustix::process::kill_process(pid, how);
     }
 }
 
@@ -51,9 +41,7 @@ pub(crate) fn kill(pid: u32) {
 }
 
 #[cfg(windows)]
-pub(crate) fn kill(pid: u32) {
-    windows::terminate(pid);
-}
+pub(crate) use terminate as kill;
 
 #[cfg(unix)]
 pub(crate) fn runs(

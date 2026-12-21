@@ -9,8 +9,8 @@ use crate::config::{Blocks, Homes, HostValues, McpServer, ValueKind, provider_in
 fn blocks() -> Blocks {
     Blocks {
         instructions: BTreeMap::from([
-            ("b-style".to_owned(), "Write short sentences.".to_owned()),
-            ("a-tests".to_owned(), "Run the tests.".to_owned()),
+            ("Code style".to_owned(), "Write short sentences.".to_owned()),
+            ("Code review".to_owned(), "Run the tests.".to_owned()),
         ]),
         skills: BTreeMap::from([(
             "review".to_owned(),
@@ -75,6 +75,11 @@ fn each_mcp_key_gets_this_hosts_value_and_a_key_without_one_is_left_out() {
     homes
         .write(&blocks(), &values(), &dir.join("person"))
         .unwrap();
+    assert_eq!(
+        read(&homes.claude.join("CLAUDE.md")),
+        "Run the tests.\n\nWrite short sentences.\n"
+    );
+    assert!(!homes.claude.join("Code review").exists());
     let claude: serde_json::Value =
         serde_json::from_str(&read(&homes.claude.join("mcp.json"))).unwrap();
     assert_eq!(
@@ -133,26 +138,6 @@ fn t3_runs_claude_code_and_codex_in_the_homes_and_keeps_its_other_settings() {
     for stored in [json!({"codex": false}), json!({"claudeAgent": "on"})] {
         assert!(provider_instances(&stored, &Homes::under(Path::new("/m")), None).is_err());
     }
-}
-
-#[test]
-fn instructions_join_in_name_order_and_their_names_never_become_paths() {
-    let dir = Dir::new();
-    let homes = Homes::under(&dir.join("meta"));
-    let instructions = Blocks {
-        instructions: BTreeMap::from([
-            ("Untitled 2".to_owned(), "Two.".to_owned()),
-            ("Code review".to_owned(), "Review.".to_owned()),
-            ("Untitled".to_owned(), "One.".to_owned()),
-        ]),
-        ..Blocks::default()
-    };
-    write(&homes, &instructions, &dir);
-    assert_eq!(
-        std::fs::read_to_string(homes.claude.join("CLAUDE.md")).unwrap(),
-        "Review.\n\nOne.\n\nTwo.\n"
-    );
-    assert!(!homes.claude.join("Code review").exists());
 }
 
 #[test]

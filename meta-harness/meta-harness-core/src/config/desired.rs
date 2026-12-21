@@ -105,41 +105,19 @@ pub(crate) fn plan(
         verdicts: Vec::new(),
     };
     let overwrite: BTreeSet<&Block> = overwrite.iter().collect();
-    plan_map(
-        BlockKind::Instruction,
-        [
-            &host.instructions,
-            &baseline.instructions,
-            &desired.instructions,
-        ],
-        &overwrite,
-        [
-            &mut plan.target.instructions,
-            &mut plan.baseline.instructions,
-        ],
-        &mut plan.verdicts,
-        |name, text| Change::Instruction { name, text },
-    );
-    plan_map(
-        BlockKind::Skill,
-        [&host.skills, &baseline.skills, &desired.skills],
-        &overwrite,
-        [&mut plan.target.skills, &mut plan.baseline.skills],
-        &mut plan.verdicts,
-        |name, files| Change::Skill { name, files },
-    );
-    plan_map(
-        BlockKind::McpServer,
-        [
-            &host.mcp_servers,
-            &baseline.mcp_servers,
-            &desired.mcp_servers,
-        ],
-        &overwrite,
-        [&mut plan.target.mcp_servers, &mut plan.baseline.mcp_servers],
-        &mut plan.verdicts,
-        |name, server| Change::McpServer { name, server },
-    );
+    macro_rules! reconcile {
+        ($field:ident, $kind:ident, $value:ident) => {
+            plan_map(
+                BlockKind::$kind,
+                [&host.$field, &baseline.$field, &desired.$field],
+                &overwrite,
+                [&mut plan.target.$field, &mut plan.baseline.$field],
+                &mut plan.verdicts,
+                |name, $value| Change::$kind { name, $value },
+            )
+        };
+    }
+    for_kinds!(reconcile);
     plan
 }
 

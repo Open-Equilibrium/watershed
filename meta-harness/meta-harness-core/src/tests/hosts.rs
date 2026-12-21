@@ -17,31 +17,17 @@ fn kind_of(db: &Connection, token: &str) -> Option<ClientKind> {
 }
 
 #[test]
-fn a_pairing_code_pairs_once_within_five_minutes_however_it_is_typed() {
+fn a_pairing_code_pairs_once_within_five_minutes_and_at_most_five_are_live() {
     let db = store();
     let code = hosts::invite(&db, ClientKind::Device, Access::Auto, 0).unwrap();
     let typed = code.replace('-', "").to_lowercase();
     assert!(hosts::pair(&db, &typed, "phone", MINUTE).is_ok());
-    assert!(hosts::pair(&db, &code, "phone", MINUTE).is_err(), "used");
-
-    let expired = hosts::invite(&db, ClientKind::Device, Access::Auto, 10 * MINUTE).unwrap();
-    assert!(
-        hosts::pair(&db, &expired, "tablet", 15 * MINUTE).is_err(),
-        "expired"
-    );
-}
-
-#[test]
-fn at_most_five_pairing_codes_are_live_at_once() {
-    let db = store();
-    for _ in 0..5 {
-        hosts::invite(&db, ClientKind::Host, Access::Auto, 0).unwrap();
-    }
-    assert!(hosts::invite(&db, ClientKind::Host, Access::Auto, 0).is_err());
-    assert!(
-        hosts::invite(&db, ClientKind::Host, Access::Auto, 5 * MINUTE).is_ok(),
-        "expired codes do not count"
-    );
+    assert!(hosts::pair(&db, &code, "tablet", MINUTE).is_err(), "used");
+    let invite = |at| hosts::invite(&db, ClientKind::Host, Access::Auto, at);
+    let codes = [(); 5].map(|()| invite(10 * MINUTE).unwrap());
+    assert!(invite(10 * MINUTE).is_err());
+    assert!(hosts::pair(&db, &codes[0], "tablet", 15 * MINUTE).is_err());
+    assert!(invite(15 * MINUTE).is_ok());
 }
 
 #[test]
@@ -51,21 +37,17 @@ fn a_token_admits_the_kind_of_client_that_paired_with_it_until_revoked() {
     let host = hosts::invite(&db, ClientKind::Host, Access::Auto, 0).unwrap();
     let device_token = hosts::pair(&db, &device, "phone", 0).unwrap().0;
     let host_token = hosts::pair(&db, &host, "other", 0).unwrap().0;
-    assert_eq!(device_token.len(), 64, "256 bits in hex");
+    assert_eq!(device_token.len(), 64);
     assert_eq!(kind_of(&db, &device_token), Some(ClientKind::Device));
     assert_eq!(kind_of(&db, &host_token), Some(ClientKind::Host));
     assert_eq!(kind_of(&db, &device_token[..63]), None);
-
-    assert!(hosts::revoke(&db, "phone").unwrap(), "a client was revoked");
+    assert!(hosts::revoke(&db, "phone").unwrap());
     assert_eq!(kind_of(&db, &device_token), None);
-    assert!(
-        !hosts::revoke(&db, "phone").unwrap(),
-        "nothing left to revoke"
-    );
+    assert!(!hosts::revoke(&db, "phone").unwrap());
 }
 
 #[test]
-fn a_label_another_paired_host_holds_gets_the_next_suffix() {
+fn each_paired_host_gets_its_own_t3_label_and_holds_only_the_others() {
     let db = store();
     assert_eq!(
         hosts::pin_t3_label(&db, "alpha", "Laptop").unwrap(),
@@ -77,46 +59,18 @@ fn a_label_another_paired_host_holds_gets_the_next_suffix() {
     );
     assert_eq!(
         hosts::pin_t3_label(&db, "beta", "Laptop ").unwrap(),
-        "Laptop 2",
-        "the same host keeps its label under the same name"
+        "Laptop 2"
     );
     assert!(hosts::pin_t3_label(&db, "beta", "Desk").is_err());
-}
-
-#[test]
-fn a_suffixed_label_stays_distinct_at_the_t3_name_limit() {
-    let db = store();
-    let long = "L".repeat(120);
-    let first = hosts::pin_t3_label(&db, "alpha", &long).unwrap();
-    let second = hosts::pin_t3_label(&db, "beta", &long).unwrap();
-    assert_ne!(
-        hosts::link_session_label(&first),
-        hosts::link_session_label(&second)
+    let label = hosts::link_session_label;
+    assert_eq!(
+        hosts::held_t3_labels(&db, "beta").unwrap(),
+        [label("Laptop")]
     );
-}
-
-fn host_labels(store: &Store) -> Vec<(String, String, Option<String>)> {
-    let db = store.db();
-    let mut query = db
-        .prepare("SELECT client, label, migrated_from FROM host_label ORDER BY rowid")
-        .unwrap();
-    query
-        .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
-        .unwrap()
-        .collect::<Result<_, _>>()
-        .unwrap()
-}
-
-fn expected_labels(rows: &[(&str, &str, Option<&str>)]) -> Vec<(String, String, Option<String>)> {
-    rows.iter()
-        .map(|(client, label, from)| {
-            (
-                client.to_string(),
-                label.to_string(),
-                from.map(str::to_owned),
-            )
-        })
-        .collect()
+    let long = "L".repeat(120);
+    let first = hosts::pin_t3_label(&db, "gamma", &long).unwrap();
+    let second = hosts::pin_t3_label(&db, "delta", &long).unwrap();
+    assert_ne!(label(&first), label(&second));
 }
 
 #[test]
@@ -128,95 +82,42 @@ fn a_store_with_duplicate_labels_is_made_unique_once_on_open() {
         .db()
         .execute_batch(
             "ALTER TABLE host_label DROP COLUMN requested;
-             INSERT INTO host_label (client, label)
-                 VALUES ('alpha', 'Laptop'), ('beta', 'Laptop'), ('gamma', 'Desk');",
+             INSERT INTO host_label (client, label) VALUES
+                 ('alpha', 'Work'), ('beta', 'Work'), ('gamma', 'Work 2');",
         )
         .unwrap();
     drop(store);
-
+    let labels = |store: &Store| -> Vec<(String, String, Option<String>)> {
+        let db = store.db();
+        let mut query = db
+            .prepare("SELECT client, label, migrated_from FROM host_label ORDER BY rowid")
+            .unwrap();
+        let rows = query.query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)));
+        rows.unwrap().collect::<Result<_, _>>().unwrap()
+    };
+    let row = |client: &str, label: &str, from: Option<&str>| {
+        (client.to_owned(), label.to_owned(), from.map(str::to_owned))
+    };
+    let expected = vec![
+        row("alpha", "Work", None),
+        row("beta", "Work 3", Some("Work")),
+        row("gamma", "Work 2", None),
+    ];
     let store = Store::open(&path).unwrap();
-    let expected = expected_labels(&[
-        ("alpha", "Laptop", None),
-        ("beta", "Laptop 2", Some("Laptop")),
-        ("gamma", "Desk", None),
-    ]);
-    assert_eq!(host_labels(&store), expected);
+    assert_eq!(labels(&store), expected);
+    let held = hosts::held_t3_labels(&store.db(), "beta").unwrap();
+    assert!(!held.contains(&hosts::link_session_label("Work")));
     drop(store);
-
     let store = Store::open(&path).unwrap();
-    assert_eq!(host_labels(&store), expected);
-}
-
-fn migrated(home: &Dir, rows: &str) -> Store {
-    let path = home.join("meta-harness.sqlite");
-    let store = Store::open(&path).unwrap();
-    store
-        .db()
-        .execute_batch(&format!(
-            "ALTER TABLE host_label DROP COLUMN requested;
-             INSERT INTO host_label (client, label) VALUES {rows};"
-        ))
-        .unwrap();
-    drop(store);
-    Store::open(&path).unwrap()
-}
-
-#[test]
-fn a_renamed_host_keeps_none_of_its_old_label_when_another_host_holds_it() {
-    let home = Dir::new();
-    let store = migrated(&home, "('alpha', 'Laptop'), ('beta', 'Laptop')");
-    assert!(
-        !hosts::held_t3_labels(&store.db(), "beta")
-            .unwrap()
-            .contains(&hosts::link_session_label("Laptop")),
-        "beta's sessions under its old label end when beta is revoked"
+    assert_eq!(labels(&store), expected);
+    assert_eq!(
+        hosts::pin_t3_label(&store.db(), "beta", "Work").unwrap(),
+        "Work 3"
     );
-}
-
-#[test]
-fn a_new_host_never_takes_a_label_a_renamed_host_still_carries() {
-    let home = Dir::new();
-    let store = migrated(&home, "('alpha', 'Laptop'), ('beta', 'Laptop')");
     hosts::revoke(&store.db(), "alpha").unwrap();
+    assert_eq!(labels(&store), expected[1..]);
     assert_eq!(
-        hosts::requested_t3_label(&store.db(), "alpha").unwrap(),
-        None,
-        "alpha's label row is gone"
-    );
-    assert_eq!(
-        hosts::pin_t3_label(&store.db(), "gamma", "Laptop").unwrap(),
-        "Laptop 3"
-    );
-}
-
-#[test]
-fn a_renamed_duplicate_avoids_every_label_the_store_already_holds() {
-    let home = Dir::new();
-    let store = migrated(
-        &home,
-        "('alpha', 'Work'), ('beta', 'Work'), ('gamma', 'Work 2')",
-    );
-    assert_eq!(
-        host_labels(&store),
-        expected_labels(&[
-            ("alpha", "Work", None),
-            ("beta", "Work 3", Some("Work")),
-            ("gamma", "Work 2", None),
-        ])
-    );
-}
-
-#[test]
-fn a_host_paired_under_a_taken_name_keeps_only_the_other_hosts_labels() {
-    let db = store();
-    hosts::pin_t3_label(&db, "alpha", "Laptop").unwrap();
-    hosts::pin_t3_label(&db, "beta", "Laptop").unwrap();
-    assert_eq!(
-        hosts::held_t3_labels(&db, "beta").unwrap(),
-        [hosts::link_session_label("Laptop")]
-    );
-    assert_eq!(
-        hosts::held_t3_labels(&db, "alpha").unwrap(),
-        [hosts::link_session_label("Laptop 2")]
+        hosts::pin_t3_label(&store.db(), "omega", "Work").unwrap(),
+        "Work 4"
     );
 }

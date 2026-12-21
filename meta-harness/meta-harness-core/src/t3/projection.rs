@@ -2,7 +2,8 @@ use std::collections::HashMap;
 
 use serde_json::Value;
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, serde::Deserialize, serde::Serialize)]
+#[serde(default, rename_all = "camelCase")]
 pub(crate) struct Projection {
     pub thread: Value,
     pub runs: Vec<Value>,
@@ -13,137 +14,133 @@ pub(crate) struct Projection {
     pub messages: Vec<Value>,
     pub turn_items: Vec<Value>,
     pub checkpoints: Vec<Value>,
+    #[serde(skip_serializing, rename = "checkpointScopes")]
     pub scopes: Vec<Value>,
+    #[serde(skip_serializing)]
     pub subagents: Vec<Value>,
+    #[serde(skip_serializing)]
     pub provider_sessions: Vec<Value>,
+    #[serde(skip_serializing)]
     pub context_transfers: Vec<Value>,
+    #[serde(skip_serializing, rename = "visibleTurnItems")]
     pub inherited: Vec<Value>,
+}
+
+#[derive(Debug)]
+pub(crate) struct Update {
+    pub index: usize,
+    pub before: Option<Value>,
 }
 
 #[derive(Debug)]
 pub(crate) enum Change {
     Thread,
-    Run(Option<Value>),
-    TurnItem(Option<Value>),
-    ProviderTurn,
-    RuntimeRequest(bool),
+    Run(Update),
+    TurnItem(Update),
+    ProviderTurn(usize),
+    RuntimeRequest(Update),
     Checkpoint,
     Message(bool),
     Other,
 }
 
+fn take(value: &mut Value, key: &str) -> Value {
+    value.get_mut(key).map(Value::take).unwrap_or_default()
+}
+
 impl Projection {
-    pub fn from_snapshot(projection: &Value) -> Self {
-        let list = |key: &str| projection[key].as_array().cloned().unwrap_or_default();
-        Self {
-            thread: projection["thread"].clone(),
-            runs: list("runs"),
-            attempts: list("attempts"),
-            provider_threads: list("providerThreads"),
-            provider_turns: list("providerTurns"),
-            runtime_requests: list("runtimeRequests"),
-            messages: list("messages"),
-            turn_items: list("turnItems"),
-            checkpoints: list("checkpoints"),
-            scopes: list("checkpointScopes"),
-            subagents: list("subagents"),
-            provider_sessions: list("providerSessions"),
-            context_transfers: list("contextTransfers"),
-            inherited: list("visibleTurnItems")
-                .into_iter()
-                .filter(|row| row["visibility"] != "local")
-                .map(|row| row["item"].clone())
-                .collect(),
-        }
+    pub fn from_snapshot(mut snapshot: Value) -> Self {
+        let Some(fields) = snapshot.as_object_mut() else {
+            return Self::default();
+        };
+        fields.retain(|name, value| name == "thread" || value.is_array());
+        let mut projection: Self =
+            serde_json::from_value(snapshot).expect("projection lists contain JSON values");
+        projection.inherited.retain_mut(|row| {
+            if row["visibility"] == "local" {
+                return false;
+            }
+            *row = take(row, "item");
+            true
+        });
+        projection
     }
 
-    pub fn apply(&mut self, event: &Value) -> Change {
-        let payload = event["payload"].clone();
+    pub fn apply(&mut self, mut event: Value) -> Change {
+        let payload = take(&mut event, "payload");
         let kind = event["type"].as_str().unwrap_or_default();
-        match kind {
-            "run.created" | "run.updated" => Change::Run(upsert(&mut self.runs, payload)),
-            "run-attempt.created" | "run-attempt.updated" => {
-                upsert(&mut self.attempts, payload);
-                Change::Other
-            }
-            "provider-thread.updated" => {
-                upsert(&mut self.provider_threads, payload);
-                Change::Other
-            }
-            "provider-turn.updated" => {
-                let mut payload = payload;
-                if payload.get("tokenUsage").is_none_or(Value::is_null)
-                    && let Some(before) = find(&self.provider_turns, &payload["id"])
-                {
-                    payload["tokenUsage"] = before["tokenUsage"].clone();
-                }
-                upsert(&mut self.provider_turns, payload);
-                Change::ProviderTurn
-            }
+        let list = match kind {
+            "run.created" | "run.updated" => return Change::Run(upsert(&mut self.runs, payload)),
+            "turn-item.updated" => return Change::TurnItem(upsert(&mut self.turn_items, payload)),
             "runtime-request.updated" => {
-                let before = upsert(&mut self.runtime_requests, payload);
-                Change::RuntimeRequest(before.is_some_and(|r| r["status"] == "pending"))
+                return Change::RuntimeRequest(upsert(&mut self.runtime_requests, payload));
             }
             "message.updated" => {
-                let text = payload["text"].clone();
-                let before = upsert(&mut self.messages, payload);
-                Change::Message(before.is_none_or(|m| m["text"] != text))
+                let update = upsert(&mut self.messages, payload);
+                return Change::Message(
+                    update
+                        .before
+                        .is_none_or(|m| m["text"] != self.messages[update.index]["text"]),
+                );
             }
-            "turn-item.updated" => Change::TurnItem(upsert(&mut self.turn_items, payload)),
-            "checkpoint.captured" => {
-                upsert(&mut self.checkpoints, payload);
-                Change::Checkpoint
-            }
-            "checkpoint-scope.created" => {
-                upsert(&mut self.scopes, payload);
-                Change::Other
+            "provider-turn.updated" => {
+                let update = upsert(&mut self.provider_turns, payload);
+                let turn = &mut self.provider_turns[update.index];
+                if turn["tokenUsage"].is_null()
+                    && let Some(mut before) = update.before
+                {
+                    turn["tokenUsage"] = take(&mut before, "tokenUsage");
+                }
+                return Change::ProviderTurn(update.index);
             }
             "subagent.updated" => {
-                let mut payload = payload;
-                let before = find(&self.subagents, &payload["id"]).cloned();
-                if let Some(before) = before {
+                let update = upsert(&mut self.subagents, payload);
+                if let Some(mut before) = update.before {
+                    let agent = &mut self.subagents[update.index];
                     for (omitted, body) in
                         [("promptOmitted", "prompt"), ("resultOmitted", "result")]
                     {
-                        if payload[omitted] == true && before[omitted] != true {
-                            payload[body] = before[body].clone();
-                            if let Some(fields) = payload.as_object_mut() {
+                        if agent[omitted] == true && before[omitted] != true {
+                            agent[body] = take(&mut before, body);
+                            if let Some(fields) = agent.as_object_mut() {
                                 fields.remove(omitted);
                             }
                         }
                     }
                 }
-                upsert(&mut self.subagents, payload);
-                Change::Other
+                return Change::Other;
             }
-            "provider-session.attached" | "provider-session.updated" => {
-                upsert(&mut self.provider_sessions, payload);
-                Change::Other
+            "checkpoint.captured" => {
+                upsert(&mut self.checkpoints, payload);
+                return Change::Checkpoint;
             }
             "provider-session.detached" => {
                 self.provider_sessions
                     .retain(|session| session["id"] != payload["providerSessionId"]);
-                Change::Other
-            }
-            "context-transfer.created" | "context-transfer.updated" => {
-                upsert(&mut self.context_transfers, payload);
-                Change::Other
+                return Change::Other;
             }
             "thread.pull-request-link-updated" => {
-                self.link_pull_request(&payload);
-                Change::Thread
+                self.link_pull_request(payload);
+                return Change::Thread;
             }
             _ if kind.starts_with("thread.") => {
                 self.thread = payload;
-                Change::Thread
+                return Change::Thread;
             }
-            _ => Change::Other,
-        }
+            "run-attempt.created" | "run-attempt.updated" => &mut self.attempts,
+            "provider-thread.updated" => &mut self.provider_threads,
+            "checkpoint-scope.created" => &mut self.scopes,
+            "provider-session.attached" | "provider-session.updated" => &mut self.provider_sessions,
+            "context-transfer.created" | "context-transfer.updated" => &mut self.context_transfers,
+            _ => return Change::Other,
+        };
+        upsert(list, payload);
+        Change::Other
     }
 
-    fn link_pull_request(&mut self, link: &Value) {
+    fn link_pull_request(&mut self, link: Value) {
         let Some(list) = self.thread["pullRequests"].as_array_mut() else {
-            self.thread["pullRequests"] = Value::Array(vec![link.clone()]);
+            self.thread["pullRequests"] = Value::Array(vec![link]);
             return;
         };
         let same = |other: &Value| {
@@ -152,23 +149,9 @@ impl Projection {
                 .all(|key| other[key] == link[key])
         };
         match list.iter_mut().find(|other| same(other)) {
-            Some(other) => *other = link.clone(),
-            None => list.push(link.clone()),
+            Some(other) => *other = link,
+            None => list.push(link),
         }
-    }
-
-    pub fn to_json(&self) -> Value {
-        serde_json::json!({
-            "thread": self.thread,
-            "runs": self.runs,
-            "attempts": self.attempts,
-            "providerThreads": self.provider_threads,
-            "providerTurns": self.provider_turns,
-            "runtimeRequests": self.runtime_requests,
-            "messages": self.messages,
-            "turnItems": self.turn_items,
-            "checkpoints": self.checkpoints,
-        })
     }
 
     pub fn prompts(&self) -> HashMap<&str, &str> {
@@ -206,12 +189,18 @@ fn find<'a>(list: &'a [Value], id: &Value) -> Option<&'a Value> {
     list.iter().rev().find(|record| &record["id"] == id)
 }
 
-fn upsert(list: &mut Vec<Value>, value: Value) -> Option<Value> {
-    match list.iter().rposition(|record| record["id"] == value["id"]) {
-        Some(index) => Some(std::mem::replace(&mut list[index], value)),
-        None => {
-            list.push(value);
-            None
+fn upsert(list: &mut Vec<Value>, value: Value) -> Update {
+    if let Some(index) = list.iter().rposition(|record| record["id"] == value["id"]) {
+        Update {
+            index,
+            before: Some(std::mem::replace(&mut list[index], value)),
+        }
+    } else {
+        let index = list.len();
+        list.push(value);
+        Update {
+            index,
+            before: None,
         }
     }
 }
