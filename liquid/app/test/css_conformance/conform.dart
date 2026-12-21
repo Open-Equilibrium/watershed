@@ -21,7 +21,7 @@ void conform(List<String> topics) {
         if (reason != null && found.isEmpty) {
           fail('It matches Chromium now; take it out of $folder/known.txt.');
         }
-      });
+      }, skip: !onScreen && item.options.containsKey('screen'));
     }
   }
 }

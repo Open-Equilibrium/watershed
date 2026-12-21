@@ -1,5 +1,3 @@
-import 'dart:ui' as ui;
-
 import 'package:flutter/rendering.dart';
 
 import 'css_border.dart';
@@ -24,9 +22,11 @@ final class ScenePainter {
   final ContentPainter content;
 
   AppInk get ink => content.ink;
+  late Box _root;
 
   void paint(PaintingContext context, Offset offset, Box root) {
     ink.renew();
+    _root = root;
     final grouped = root.layers.any((layer) => layer.style.blend != null);
     _group(context, offset, root, grouped);
   }
@@ -137,7 +137,7 @@ final class ScenePainter {
   bool _folded(CssStyle style) =>
       style.opacity < 1 &&
       style.mask is! Map &&
-      imageFilter(style.filters) != null &&
+      changes(style.filters) &&
       !style.filters.any((filter) => (filter! as List).first == 'drop-shadow');
 
   double _veil(CssStyle style) => _folded(style) ? 1 : style.opacity;
@@ -146,53 +146,59 @@ final class ScenePainter {
     final style = box.style;
     final filters = style.filters;
     if (filters.isEmpty) return _backed(context, at, box);
+    final space = ink.upright(placeOf(_root, box).storage);
     final filter = imageFilter([
       ...filters,
       if (_folded(style)) ['opacity', style.opacity],
-    ]);
+    ], space);
     if (box.heavy) {
       if (filter == null) return _backed(context, at, box);
-      context.pushLayer(
-        ImageFilterLayer(imageFilter: filter),
-        (context, at) => _backed(context, at, box),
-        at,
-      );
-      return;
+      void turned(
+        PaintingContext context,
+        Matrix4? by,
+        void Function(PaintingContext context) paint,
+      ) => by == null
+          ? paint(context)
+          : context.pushTransform(true, Offset.zero, by, (c, _) => paint(c));
+      return turned(context, space.undo, (context) {
+        context.pushLayer(
+          ImageFilterLayer(imageFilter: filter),
+          (context, at) =>
+              turned(context, space.redo, (c) => _backed(c, at, box)),
+          at,
+        );
+      });
     }
     final canvas = context.canvas;
     for (final raw in filters) {
       if (raw case ['drop-shadow', num x, num y, num blur, final colour]) {
         canvas
           ..save()
-          ..translate(x.toDouble(), y.toDouble())
-          ..saveLayer(
-            null,
-            Paint()
-              ..imageFilter = ui.ImageFilter.blur(
-                sigmaX: soft(blur),
-                sigmaY: soft(blur),
-                tileMode: TileMode.decal,
-              )
-              ..colorFilter = ColorFilter.mode(
-                colourOf(colour) ?? const Color(0x00000000),
-                BlendMode.srcIn,
-              ),
-          );
-        _content(context, at, box);
-        canvas
-          ..restore()
-          ..restore();
+          ..translate(x.toDouble(), y.toDouble());
+        space.layer(
+          canvas,
+          Paint()
+            ..imageFilter = blurred(blur, space)
+            ..colorFilter = ColorFilter.mode(
+              colourOf(colour) ?? const Color(0x00000000),
+              BlendMode.srcIn,
+            ),
+          () => _content(context, at, box),
+        );
+        canvas.restore();
       }
     }
     if (filter == null) return _content(context, at, box);
-    canvas.saveLayer(null, Paint()..imageFilter = filter);
-    _content(context, at, box);
-    canvas.restore();
+    space.layer(
+      canvas,
+      Paint()..imageFilter = filter,
+      () => _content(context, at, box),
+    );
   }
 
   void _backed(PaintingContext context, Offset at, Box box) {
     final filters = box.style.backdrop;
-    if (imageFilter(filters) == null) {
+    if (!changes(filters)) {
       final grouped = box.layers.any((layer) => layer.style.blend != null);
       return _group(context, at, box, grouped);
     }
@@ -210,8 +216,18 @@ final class ScenePainter {
     _content(context, at, box);
   }
 
+  Record _recorded(Box box) {
+    final held = box.record;
+    if (held != null && held.space == null) return held;
+    final place = placeOf(_root, box);
+    if (held != null && ink.upright(place.storage).matches(held.space!)) {
+      return held;
+    }
+    return box.record = recordOf(box, content, place);
+  }
+
   void _content(PaintingContext context, Offset at, Box box) {
-    final record = box.record ??= recordOf(box, content);
+    final record = _recorded(box);
     final layers = box.style.deepens
         ? box.layers.where((layer) => !identical(layer.parent, box))
         : box.layers;

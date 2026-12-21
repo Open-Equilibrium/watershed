@@ -5,6 +5,7 @@ import 'package:flutter/painting.dart';
 import 'css_border.dart';
 import 'css_box.dart';
 import 'css_filter.dart';
+import 'css_shaders.dart';
 import 'css_style.dart';
 import 'css_value.dart';
 
@@ -33,14 +34,17 @@ void drawOuterShadows(Canvas canvas, CssStyle style, RRect shape) {
   }
   for (final (offset, blur, spread, colour) in list) {
     if (colour == null || colour.a == 0) continue;
+    final moved = shape.shift(offset);
+    final far = spread == 0 ? moved : _spread(moved, spread.toDouble());
+    if (far.width <= 0 || far.height <= 0) continue;
     final paint = Paint()..color = colour;
-    if (blur > 0) {
-      paint.maskFilter = MaskFilter.blur(BlurStyle.normal, sigma(blur));
+    if (blur <= 0) {
+      canvas.drawRRect(far, paint);
+      continue;
     }
-    final far = shape.shift(offset);
-    canvas.drawRRect(
-      spread == 0 ? far : _spread(far, spread.toDouble()),
-      paint,
+    canvas.drawRect(
+      far.outerRect.inflate(blurOf(blur) * 1.6),
+      Paint()..shader = CssShaders.shadow(far, sigma(blur), colour),
     );
   }
   if (!solid) canvas.restore();
@@ -56,24 +60,30 @@ void drawInsetShadows(Canvas canvas, Box box, RRect shape) {
       );
       final paint = Paint()
         ..color = colourOf(colour) ?? const Color(0x00000000);
-      if (blur > 0) {
-        paint.maskFilter = MaskFilter.blur(BlurStyle.normal, soft(blur) / 2);
-      }
       canvas
         ..save()
-        ..clipRRect(inner)
-        ..drawPath(
-          Path()
-            ..fillType = PathFillType.evenOdd
-            ..addRect(
-              inner.outerRect.inflate(
-                blurOf(blur) * 2 + 50 + x.abs() + y.abs(),
-              ),
-            )
-            ..addRRect(hole),
+        ..clipRRect(inner);
+      if (hole.width <= 0 || hole.height <= 0) {
+        canvas.drawRect(inner.outerRect, paint);
+      } else if (blur > 0) {
+        final shader = CssShaders.shadow(
+          hole,
+          sigma(blur),
+          paint.color,
+          inset: true,
+        );
+        canvas.drawRect(inner.outerRect, Paint()..shader = shader);
+      } else {
+        canvas.drawDRRect(
+          RRect.fromRectAndRadius(
+            inner.outerRect.expandToInclude(hole.outerRect).inflate(1),
+            Radius.zero,
+          ),
+          hole,
           paint,
-        )
-        ..restore();
+        );
+      }
+      canvas.restore();
     }
   }
 }

@@ -1,10 +1,12 @@
 import 'dart:ui' as ui;
 
 import 'package:flutter/painting.dart';
+import 'package:vector_math/vector_math_64.dart' show Matrix4;
 
 import 'css_border.dart';
 import 'css_box.dart';
 import 'css_content.dart';
+import 'css_upright.dart';
 
 typedef BoxClip = (Box, Offset);
 
@@ -26,12 +28,13 @@ final class Live extends Entry {
   final bool front;
 }
 
-typedef Record = ({List<Entry> self, List<Entry> flow});
+typedef Record = ({List<Entry> self, List<Entry> flow, Upright? space});
 
-Record recordOf(Box box, ContentPainter content) {
+Record recordOf(Box box, ContentPainter content, Matrix4 place) {
+  final ink = content.ink..under = place;
   final self = _Recorder(content).._back(Offset.zero, box);
   final flow = _Recorder(content).._whole(Offset.zero, box);
-  return (self: self._ended(), flow: flow._ended());
+  return (self: self._ended(), flow: flow._ended(), space: ink.leave());
 }
 
 final class _Recorder {

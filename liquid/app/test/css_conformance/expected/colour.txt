@@ -39,15 +39,16 @@ div.page 0 0 400 300
 2x f80*4
 2x ffc37f*4
 4x ff8000*4
-4x ffbf7f*4
+2x ffbf7f*4
+2x ffbf80*4
 2x 1481b8*4
-2x 89c0db*4
-2x 3388b3*4
+2x 8ac0db*4
+2x 3388b2*4
 2x d9725e*4
 2x b08a35*4
 2x e57f4e*4
 2x 4cb86a*4
-2x a5dbb4*4
+2x a6dbb5*4
 2x 396*4
 2x 7ccbaa*4
 2x 009c61*4
@@ -100,15 +101,16 @@ div.page 0 0 400 300
 2x f80*4
 2x ffc37f*4
 4x ff8000*4
-4x ffbf7f*4
+2x ffbf7f*4
+2x ffbf80*4
 2x 1481b8*4
-2x 89c0db*4
-2x 3388b3*4
+2x 8ac0db*4
+2x 3388b2*4
 2x d9725e*4
 2x b08a35*4
 2x e57f4e*4
 2x 4cb86a*4
-2x a5dbb4*4
+2x a6dbb5*4
 2x 396*4
 2x 7ccbaa*4
 2x 009c61*4
@@ -144,4 +146,4 @@ div.page 0 0 400 40
  div.a 0 0 400 40 | 0 0 40 40
   span.b 40 0 40 40 | 40 0 40 40
 :
-4x f00*4 7f7fff*4
+4x f00*4 8080ff*4

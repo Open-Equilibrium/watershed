@@ -260,9 +260,10 @@ div.page 0 0 120 60
  div.b 10 10 40 20
 :
 8x fff
-1x fff*12 -*36
+1x fff*11 -*38
 1x fff*10 -*40
-2x fff*9 -*42
+1x fff*9 -*42
+1x fff*8 -*44
 1x fff*8 -*8 fff*28 -*8
 1x fff*8 -*6 fff*32 -*6
 2x fff*8 -*5 fff*34 -*5
@@ -274,7 +275,7 @@ div.page 0 0 120 60
 1x fff*8 -*44
 1x fff*9 -*42
 1x fff*10 -*40
-1x fff*12 -*36
+1x fff*11 -*38
 === ring-plain 6f9f1e21
 # 400
 div.page 0 0 120 60

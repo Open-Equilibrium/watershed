@@ -50,6 +50,9 @@ flutter:
     - assets/fonts/LICENSE-liquid-serif
     - assets/licenses/LICENSE-roughjs
     - assets/licenses/LICENSE-ghostty
+  shaders:
+    - shaders/mirror.frag
+    - shaders/shadow.frag
   fonts:
     - family: Lucide
       fonts:

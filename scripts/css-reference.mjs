@@ -7,6 +7,7 @@ const folder = new URL("liquid/app/test/css_conformance/", root);
 const ORIGIN = "http://case.test/";
 const HEIGHT = 600;
 const PAGES = 3;
+const OWN_SPREAD = 2;
 const TYPES = { ttf: "font/ttf", png: "image/png", svg: "image/svg+xml" };
 const SHARED = readFileSync(new URL("base.css", folder), "utf8");
 const BASE = `:root { color-scheme: light dark; } body { margin: 0; }
@@ -115,13 +116,27 @@ async function sample({ png, step }) {
       const values = near.map(colour => colour[channel]);
       return Math.max(...values) - Math.min(...values) <= 24;
     });
-    const hex = pixel(x, y).map(value => value.toString(16).padStart(2, "0")).join("");
-    return steady ? hex.replace(/^(.)\1(.)\2(.)\3$/, "$1$2$3") : "-";
+    return steady ? pixel(x, y) : null;
   };
   const rows = [];
   for (let y = step / 2; y < height; y += step) {
     const row = [];
     for (let x = step / 2; x < width; x += step) row.push(read(x | 0, y | 0));
+    rows.push(row);
+  }
+  return rows;
+}
+
+function agreed(gpu, software) {
+  const point = (colour, y, x) => {
+    const other = software[y]?.[x];
+    if (!colour || !other || colour.some((value, at) => Math.abs(value - other[at]) > OWN_SPREAD)) return "-";
+    const hex = colour.map(value => value.toString(16).padStart(2, "0")).join("");
+    return hex.replace(/^(.)\1(.)\2(.)\3$/, "$1$2$3");
+  };
+  const rows = [];
+  for (const [y, colours] of gpu.entries()) {
+    const row = colours.map((colour, x) => point(colour, y, x));
     while (row.at(-1) === "fff") row.pop();
     const runs = [];
     for (const colour of row) {
@@ -181,7 +196,7 @@ async function snapshots(page, tools, item) {
         if (!options.paint) continue;
         const height = await page.evaluate(() => Math.max(1, Math.ceil(document.documentElement.getBoundingClientRect().height)));
         const png = (await page.screenshot({ fullPage: true, clip: { x: 0, y: 0, width, height } })).toString("base64");
-        out.push(":", ...await tools.evaluate(sample, { png, step: Number(options.paint) }));
+        out.push(await tools.evaluate(sample, { png, step: Number(options.paint) }));
       }
       if (options.active) await page.mouse.up();
     }
@@ -193,23 +208,42 @@ const only = process.argv.slice(2).filter(word => !word.startsWith("--"));
 const check = process.argv.includes("--check");
 const files = readdirSync(new URL("cases/", folder)).filter(name => only.length === 0 || only.includes(name.replace(".txt", ""))).sort();
 const cases = files.flatMap(file => parse(readFileSync(new URL(`cases/${file}`, folder), "utf8")).map(item => ({ ...item, file })));
-const waiting = [...cases];
-const browser = await chromium.launch({ args: ["--force-color-profile=srgb", "--font-render-hinting=none", "--disable-lcd-text"] });
-await Promise.all(Array.from({ length: PAGES }, async () => {
-  const context = await browser.newContext({ deviceScaleFactor: 1 });
-  await context.route("**/*", route => {
-    const url = new URL(route.request().url());
-    if (url.pathname === "/nothing.eot") return route.abort();
-    if (url.pathname === "/") return route.fulfill({ contentType: "text/html", body: "<!doctype html><title>Case</title>" });
-    return route.fulfill({ contentType: TYPES[url.pathname.split(".").pop()], body: asset(url) });
+const COMMON = ["--force-color-profile=srgb", "--font-render-hinting=none", "--disable-lcd-text"];
+const GPU = ["--enable-gpu", "--ignore-gpu-blocklist", "--enable-gpu-rasterization"];
+
+async function drawn(options) {
+  const [waiting, found] = [[...cases], new Map()];
+  const browser = await chromium.launch(options);
+  await Promise.all(Array.from({ length: PAGES }, async () => {
+    const context = await browser.newContext({ deviceScaleFactor: 1 });
+    await context.route("**/*", route => {
+      const url = new URL(route.request().url());
+      if (url.pathname === "/nothing.eot") return route.abort();
+      if (url.pathname === "/") return route.fulfill({ contentType: "text/html", body: "<!doctype html><title>Case</title>" });
+      return route.fulfill({ contentType: TYPES[url.pathname.split(".").pop()], body: asset(url) });
+    });
+    const [page, tools] = [await context.newPage(), await context.newPage()];
+    while (waiting.length > 0) {
+      const item = waiting.shift();
+      found.set(item, await snapshots(page, tools, item).catch(error => { throw new Error(`${item.file} ${item.name}: ${error.message}`); }));
+    }
+  }));
+  await browser.close();
+  return found;
+}
+
+const [gpu, software] = await Promise.all([
+  drawn({ channel: "chromium", args: [...COMMON, ...GPU] }),
+  drawn({ args: COMMON }),
+]);
+for (const item of cases) {
+  const other = software.get(item);
+  item.expected = gpu.get(item).flatMap((line, at) => {
+    if (Array.isArray(line)) return [":", ...agreed(line, other[at])];
+    if (line !== other[at]) throw new Error(`${item.file} ${item.name}: ${line} is ${other[at]} in software`);
+    return [line];
   });
-  const [page, tools] = [await context.newPage(), await context.newPage()];
-  while (waiting.length > 0) {
-    const item = waiting.shift();
-    item.expected = await snapshots(page, tools, item).catch(error => { throw new Error(`${item.file} ${item.name}: ${error.message}`); });
-  }
-}));
-await browser.close();
+}
 mkdirSync(new URL("expected/", folder), { recursive: true });
 const stale = files.filter(file => {
   const path = new URL(`expected/${file}`, folder);

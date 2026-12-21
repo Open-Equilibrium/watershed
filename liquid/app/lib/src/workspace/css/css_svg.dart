@@ -43,46 +43,51 @@ final class SvgPainter {
     final style = box.style;
     if (undrawnShapes.contains(box.tag) || style.display == 'none') return;
     final matrix = shapeMatrix(box, view);
-    final filter = imageFilter(style.filters);
+    final filters = changes(style.filters);
     final grouped =
         style.opacity < 1 &&
             (box.children.isNotEmpty ||
                 strokes(box) && fills(box) ||
                 marked(box)) ||
-        filter != null ||
+        filters ||
         style.blend != null;
     if (matrix != null) {
       canvas
         ..save()
         ..transform(matrix.storage);
     }
+    void draw() {
+      final alpha = grouped ? 1.0 : style.opacity;
+      if (style.visible) {
+        switch (box.tag) {
+          case 'g' || 'svg':
+            break;
+          case 'text':
+            _text(canvas, box, alpha);
+          case '#text':
+            break;
+          default:
+            _path(canvas, box, pathOf(box), alpha);
+            if (marked(box)) _marks(canvas, box);
+        }
+      }
+      if (box.tag != 'text') {
+        for (final child in box.children) {
+          _shape(canvas, child);
+        }
+      }
+    }
+
     if (grouped) {
+      final space = ink.upright(canvas.getTransform());
       final paint = Paint()
         ..color = Color.fromRGBO(0, 0, 0, style.opacity)
         ..blendMode = style.blend ?? BlendMode.srcOver;
-      if (filter != null) paint.imageFilter = filter;
-      canvas.saveLayer(null, paint);
+      if (filters) paint.imageFilter = imageFilter(style.filters, space);
+      space.layer(canvas, paint, draw);
+    } else {
+      draw();
     }
-    final alpha = grouped ? 1.0 : style.opacity;
-    if (style.visible) {
-      switch (box.tag) {
-        case 'g' || 'svg':
-          break;
-        case 'text':
-          _text(canvas, box, alpha);
-        case '#text':
-          break;
-        default:
-          _path(canvas, box, pathOf(box), alpha);
-          if (marked(box)) _marks(canvas, box);
-      }
-    }
-    if (box.tag != 'text') {
-      for (final child in box.children) {
-        _shape(canvas, child);
-      }
-    }
-    if (grouped) canvas.restore();
     if (matrix != null) canvas.restore();
   }
 

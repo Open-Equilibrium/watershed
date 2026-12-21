@@ -5,7 +5,7 @@ import 'cases.dart';
 
 const _most = 0.1;
 final onScreen = ImageFilter.isShaderFilterSupported;
-final _colour = onScreen ? 12 : 5;
+final _colour = onScreen ? 7 : 5;
 const _white = 0xffffff;
 
 List<String> differences(List<Snapshot> wanted, List<Snapshot> drawn) => [

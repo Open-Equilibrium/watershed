@@ -1,4 +1,3 @@
-import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:flutter/painting.dart' show TextLeadingDistribution, TextStyle;
@@ -236,13 +235,13 @@ final class CssStyle {
     _ => null,
   };
 
-  late final List<Shadow> textShadows = [
+  late final List<(Offset, num, Color)> textShadows = [
     for (final raw in list('text-shadow'))
       if (raw case [num x, num y, num blur, _, final colour, ...])
-        Shadow(
-          offset: Offset(x.toDouble(), y.toDouble()),
-          blurRadius: math.max(0, blur / 2 - 0.5) * math.sqrt(3),
-          color: colourOf(colour) ?? const Color(0xff000000),
+        (
+          Offset(x.toDouble(), y.toDouble()),
+          blur,
+          colourOf(colour) ?? const Color(0xff000000),
         ),
   ];
 
@@ -290,7 +289,6 @@ final class CssStyle {
       letterSpacing: n('letter-spacing'),
       wordSpacing: n('word-spacing') + spread,
       textBaseline: TextBaseline.alphabetic,
-      shadows: ink == null ? textShadows : null,
       fontFeatures: [
         for (final word in str('font-variant-numeric').split(' '))
           if (_numerics[word] case final tag?) FontFeature(tag),

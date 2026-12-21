@@ -10,6 +10,7 @@ import 'package:flutter/widgets.dart';
 import 'css_box.dart';
 import 'css_input.dart';
 import 'css_scene.dart';
+import 'css_upright.dart';
 
 typedef Guard = bool Function(void Function() act);
 
@@ -202,7 +203,10 @@ class RenderScene extends RenderBox
       offset,
       Offset.zero & size,
       (context, offset) {
-        if (!scene.relayout) guard(() => scene.paint(context, offset));
+        if (scene.relayout) return;
+        final whole = Upright(getTransformTo(null).storage);
+        scene.ink.scale = whole.scale * whole.grow;
+        guard(() => scene.paint(context, offset));
       },
       oldLayer: _clip.layer,
     );

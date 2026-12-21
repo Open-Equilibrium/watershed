@@ -6,6 +6,7 @@ import 'package:flutter/painting.dart';
 import 'css_background.dart';
 import 'css_box.dart';
 import 'css_decor.dart';
+import 'css_filter.dart';
 import 'css_ink.dart';
 import 'css_line.dart';
 import 'css_lines.dart';
@@ -144,7 +145,14 @@ final class TextInk {
       if (!host.style.visible || within != null && !host.within(within)) {
         continue;
       }
-      _words(canvas, at, part, pieces, host.style, black: true);
+      _words(
+        canvas,
+        at,
+        part,
+        pieces,
+        host.style,
+        colour: const Color(0xff000000),
+      );
     }
   }
 
@@ -154,13 +162,36 @@ final class TextInk {
     TextPart part,
     List<Piece> pieces,
     CssStyle style, {
-    bool black = false,
+    Color? colour,
   }) {
+    if (colour == null) {
+      for (final (offset, blur, shade) in style.textShadows.reversed) {
+        if (shade.a == 0) continue;
+        void draw(Color colour) =>
+            _words(canvas, at + offset, part, pieces, style, colour: colour);
+        if (blur <= 0) {
+          draw(shade);
+          continue;
+        }
+        const solid = Color(0xff000000);
+        final space = ink.upright(canvas.getTransform());
+        space.layer(
+          canvas,
+          Paint()
+            ..imageFilter = shaded(blur, space)
+            ..colorFilter = ColorFilter.mode(shade, BlendMode.srcIn),
+          () {
+            draw(solid);
+            draw(solid);
+          },
+        );
+      }
+    }
     final shaped = shaper.shape(
       part.text(pieces),
       style,
       spread: part.spread,
-      colour: black ? const Color(0xff000000) : null,
+      colour: colour,
     );
     canvas.drawParagraph(
       shaped.paragraph,
@@ -320,7 +351,14 @@ final class TextInk {
       ..clipRect(band);
     final pieces = text.pieces!;
     final host = part.ellipsis ? text.parent! : pieces[part.piece].host;
-    _words(canvas, at, part, pieces, host.style, black: true);
+    _words(
+      canvas,
+      at,
+      part,
+      pieces,
+      host.style,
+      colour: const Color(0xff000000),
+    );
     canvas
       ..restore()
       ..restore();

@@ -243,7 +243,7 @@ div.page 0 0 400 20
 div.page 0 0 400 20
  div.a 0 0 40 20
 :
-2x bf7fbf*4
+2x bf80bf*4
 # 400 at=1000
 div.page 0 0 400 20
  div.a 0 0 40 20

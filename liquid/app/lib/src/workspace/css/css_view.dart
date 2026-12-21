@@ -21,6 +21,7 @@ import 'css_parts.dart';
 import 'css_render.dart';
 import 'css_scene.dart';
 import 'css_scroll.dart';
+import 'css_shaders.dart';
 import 'css_timers.dart';
 import 'css_value.dart';
 
@@ -94,6 +95,7 @@ class CssViewState extends State<CssView> with SingleTickerProviderStateMixin {
       ..onFrame = ((frame) => _guarded(() => _framed(frame)))
       ..addListener(_listened);
     HardwareKeyboard.instance.addHandler(input.keyed);
+    if (!CssShaders.ready) CssShaders.load().then((_) => _inked());
   }
 
   @override
@@ -172,6 +174,10 @@ class CssViewState extends State<CssView> with SingleTickerProviderStateMixin {
   void _loaded(CssFonts fonts) {
     scene.ink.fonts = fonts;
     scene.forget();
+  }
+
+  void _inked() {
+    if (mounted) scene.forget();
   }
 
   Json get _css => _tree!['css']! as Json;
