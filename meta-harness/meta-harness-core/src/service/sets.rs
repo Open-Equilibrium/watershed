@@ -281,9 +281,13 @@ pub(super) fn carried(shared: &Shared, thread: &str) -> Result<Option<CarriedToo
 pub(super) fn arrive(
     shared: &Shared,
     thread: &Thread,
-    carried: CarriedTools,
+    mut carried: CarriedTools,
 ) -> Result<Option<String>, String> {
-    let (offered, follows) = (offered(shared)?, shared.store.follows()?);
+    let (current, follows) = (shared.store.current()?, shared.store.follows()?);
+    let ToolChanges { skills, servers } = &mut carried.changes;
+    skills.retain(|name, _| current.blocks.skills.contains_key(name));
+    servers.retain(|name, _| current.blocks.mcp_servers.contains_key(name));
+    let offered = Offered::from(current);
     let workspace = follows.as_ref().map(|follows| follows.workspace.as_str());
     let (id, turn) = (thread.id(), thread.snapshot().turns.len() as u64);
     begun(shared, thread, id)?;

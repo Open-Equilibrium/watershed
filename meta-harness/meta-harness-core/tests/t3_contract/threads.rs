@@ -328,7 +328,7 @@ async fn listed(project: &remote::Project, id: &str) -> ThreadSummary {
         .unwrap()
 }
 
-fn servers(switches: &[(&str, bool)]) -> ToolChanges {
+pub(super) fn servers(switches: &[(&str, bool)]) -> ToolChanges {
     ToolChanges {
         servers: switches
             .iter()

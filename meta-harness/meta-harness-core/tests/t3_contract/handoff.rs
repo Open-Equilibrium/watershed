@@ -259,6 +259,7 @@ fn hiring() -> ThreadSet {
 async fn hiring_thread(project: &remote::Project) -> remote::Thread {
     let begun = StartThread {
         set: SetChoice::Id("hiring".to_owned()),
+        changes: threads::servers(&[("only-here", true)]),
         ..start("Go", worktree(), Permissions::FullAccess)
     };
     let thread = project.start(begun).await.unwrap();
