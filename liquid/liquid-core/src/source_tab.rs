@@ -135,15 +135,10 @@ fn insert(
     place: Place<&str>,
 ) -> Result<SourceTabId, Error> {
     let id = SourceTabId::new()?;
-    let sort = model::sort_at(&of_list(content, tabs, list), place)?;
     let setup = encode(setup)?;
-    let fields = [
-        (SORT, sort.as_str()),
-        (NAME, name),
-        (LIST, list.key()),
-        (SETUP, setup.as_str()),
-    ];
-    model::insert_in(content, tabs, id.as_str(), &fields)?;
+    let fields = [(NAME, name), (LIST, list.key()), (SETUP, setup.as_str())];
+    let siblings = of_list(content, tabs, list);
+    model::insert_at(content, tabs, &siblings, place, id.as_str(), &fields)?;
     Ok(id)
 }
 

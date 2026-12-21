@@ -365,7 +365,7 @@ impl<S: Store> Workspace<S> {
         name: &str,
     ) -> Result<Written, Error> {
         let area = self.area_of_source(source)?;
-        if self.repository_of(source).is_ok() {
+        if let (_, SourceKind::Repository { .. }) = self.source_content(source)? {
             return Err(Error::WrongKind);
         }
         let content = self.doc(&Document::Source(source.clone()))?;

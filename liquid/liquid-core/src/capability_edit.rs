@@ -9,7 +9,7 @@ use crate::capability_rules::{
     check_description, check_host_name, check_instruction, check_path, check_skill, check_text,
     is_page_path, refused,
 };
-use crate::model::{self, AREAS, KIND, NAME, PAGES, TEXT};
+use crate::model::{self, AREAS, KIND, NAME, PAGES, PARENT, TEXT};
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
 use crate::{AreaId, BlockId, Changed, Created, Document, Error, PageId, Place, mcp_value};
@@ -30,12 +30,23 @@ fn refuse_taken(
     name: &str,
     except: Option<&CapabilityRef>,
 ) -> Result<(), Error> {
-    let holder = content.named(kind, name);
-    if holder.is_some() && holder != except {
+    let mut others = (content.items.iter()).filter(|held| Some(&held.id) != except);
+    let stored = kind.stored_name(name);
+    if kind != Kind::File && others.any(|held| held.kind == kind && held.name == stored) {
         let word = kind.word();
         return Err(refused(&format!("Another {word} has that name.")));
     }
     Ok(())
+}
+
+fn untitled(content: &Content) -> Result<String, Error> {
+    let mut names = (1..=MAX_ENTRIES).map(|n| match n {
+        1 => UNTITLED.to_owned(),
+        n => format!("{UNTITLED} {n}"),
+    });
+    names
+        .find(|name| content.named(Kind::Instruction, name).is_none())
+        .ok_or(Error::TooMany)
 }
 
 fn check_new(content: &Content, kind: Kind, name: &str) -> Result<(), Error> {
@@ -71,14 +82,7 @@ impl<S: Store> Workspace<S> {
         id: Option<&PageId>,
     ) -> Result<Written, Error> {
         let content = self.content()?;
-        let untitled = (1..=MAX_ENTRIES)
-            .map(|n| match n {
-                1 => UNTITLED.to_string(),
-                n => format!("{UNTITLED} {n}"),
-            })
-            .find(|name| content.named(Kind::Instruction, name).is_none());
-        let title = title.map(str::to_owned).or(untitled);
-        let title = title.ok_or(Error::TooMany)?;
+        let title = title.map_or_else(|| untitled(&content), |title| Ok(title.to_owned()))?;
         check_instruction(&title)?;
         check_new(&content, Kind::Instruction, &title)?;
         let fields = [(CAPABILITY, INSTRUCTION)];
@@ -185,8 +189,11 @@ impl<S: Store> Workspace<S> {
         let id = self.fresh_id(id, Document::Code, BlockId::new)?;
         let doc = self.doc(&Document::Area(area.clone()))?;
         let map = model::ensure_map(doc, CODES)?;
-        let parent = parent.map(PageId::as_str);
-        model::insert_under(doc, &map, id.as_str(), parent, Place::Last, &[])?;
+        let held = model::sorted_in(doc, &map);
+        let entry = model::insert_at(doc, &map, &held, Place::Last, id.as_str(), &[])?;
+        if let Some(parent) = parent {
+            doc.put(&entry, PARENT, parent.as_str())?;
+        }
         let mut content = model::document(&self.device);
         content.put(ROOT, NAME, name)?;
         let body = content.put_object(ROOT, TEXT, ObjType::Text)?;
@@ -279,7 +286,8 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Written, Error> {
         check_description(description)?;
         let content = self.content()?;
-        if content.find(&CapabilityRef::Page(skill.clone()))?.kind != Kind::Skill {
+        let held = content.find(&CapabilityRef::Page(skill.clone()));
+        if !held.is_ok_and(|held| held.kind == Kind::Skill) {
             return Err(Error::WrongKind);
         }
         self.write_page_field(skill, DESCRIPTION, description)

@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::Capability::{Apply, Read};
 use crate::database_query;
-use crate::model::{self};
+use crate::model;
 use crate::role::Scope;
 use crate::store::Store;
 use crate::workspace::Written;
@@ -436,12 +436,13 @@ impl<S: Store> Workspace<S> {
         let setup = encode(setup)?;
         let doc = self.doc(&Document::Workspace)?;
         let map = model::ensure_map(doc, AUTOMATIONS)?;
-        if model::sorted_in(doc, &map).len() >= MAX_AUTOMATIONS {
+        let held = model::sorted_in(doc, &map);
+        if held.len() >= MAX_AUTOMATIONS {
             return Err(Error::TooMany);
         }
         let id = AutomationId::new()?;
         let fields = [(SETUP, setup.as_str())];
-        let entry = model::insert_under(doc, &map, id.as_str(), None, Place::Last, &fields)?;
+        let entry = model::insert_at(doc, &map, &held, Place::Last, id.as_str(), &fields)?;
         doc.put(&entry, ON, true)?;
         let mut written = written();
         written.created = Some(crate::Created::Automation(id));

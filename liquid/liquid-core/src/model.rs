@@ -350,6 +350,20 @@ pub(crate) fn live_parent<'a>(
     }
 }
 
+pub(crate) fn insert_at(
+    doc: &mut AutoCommit,
+    map: &ObjId,
+    siblings: &[Entry],
+    place: Place<&str>,
+    id: &str,
+    fields: &[(&str, &str)],
+) -> Result<ObjId, Error> {
+    let sort = sort_at(siblings, place)?;
+    let entry = insert_in(doc, map, id, fields)?;
+    doc.put(&entry, SORT, sort)?;
+    Ok(entry)
+}
+
 pub(crate) fn insert_under(
     doc: &mut AutoCommit,
     map: &ObjId,
@@ -358,11 +372,11 @@ pub(crate) fn insert_under(
     place: Place<&str>,
     fields: &[(&str, &str)],
 ) -> Result<ObjId, Error> {
-    let sort = sort_at(&siblings(doc, map, parent), place)?;
-    let mut all = vec![(SORT, sort.as_str())];
-    all.extend(parent.map(|parent| (PARENT, parent)));
-    all.extend_from_slice(fields);
-    insert_in(doc, map, id, &all)
+    let entry = insert_at(doc, map, &siblings(doc, map, parent), place, id, fields)?;
+    if let Some(parent) = parent {
+        doc.put(&entry, PARENT, parent)?;
+    }
+    Ok(entry)
 }
 
 pub(crate) fn move_under(

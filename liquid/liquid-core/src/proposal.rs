@@ -6,7 +6,7 @@ use automerge::{AutoCommit, ObjId, ROOT};
 use serde::{Deserialize, Serialize};
 
 use crate::agent::{scope_of, sensitive_kind};
-use crate::model::{self};
+use crate::model;
 use crate::role::Scope;
 use crate::store::Store;
 use crate::workspace::Written;
@@ -72,19 +72,20 @@ fn read(doc: &AutoCommit) -> Vec<Proposal> {
 
 fn put(doc: &mut AutoCommit, proposal: &Proposal) -> Result<(), Error> {
     let map = model::ensure_map(doc, PROPOSALS)?;
-    if model::sorted_in(doc, &map).len() >= MAX_PROPOSALS {
+    let held = model::sorted_in(doc, &map);
+    if held.len() >= MAX_PROPOSALS {
         return Err(Error::TooMany);
     }
     let actor = serde_json::to_string(&proposal.actor).map_err(|_| Error::WrongKind)?;
     let steps = serde_json::to_string(&proposal.steps).map_err(|_| Error::WrongKind)?;
     let run = serde_json::to_string(&proposal.run).map_err(|_| Error::WrongKind)?;
     let at = proposal.at.to_string();
-    model::insert_under(
+    model::insert_at(
         doc,
         &map,
-        proposal.id.as_str(),
-        None,
+        &held,
         Place::Last,
+        proposal.id.as_str(),
         &[
             (ACTOR, actor.as_str()),
             (AT, at.as_str()),

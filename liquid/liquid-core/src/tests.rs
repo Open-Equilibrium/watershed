@@ -82,13 +82,15 @@ struct Flaky {
     indexed_failing: bool,
     history_failing: bool,
     unreadable: Option<Document>,
+    unreadable_once: Option<Document>,
     discarded: Vec<String>,
     written_index: Vec<crate::IndexWrite>,
 }
 
 impl Store for Flaky {
     fn chunks(&mut self, document: &Document) -> Result<Vec<Vec<u8>>, Error> {
-        if self.unreadable.as_ref() == Some(document) {
+        let once = self.unreadable_once.take_if(|known| known == document);
+        if once.is_some() || self.unreadable.as_ref() == Some(document) {
             return Err(Error::Storage("unreadable".into()));
         }
         self.inner.chunks(document)
@@ -2923,4 +2925,32 @@ fn view_tab_edits_made_on_two_replicas_both_survive_the_merge() {
     assert!(names.contains(&(crate::SourceList::PullRequests, "Open PRs".into())));
     assert!(names.contains(&(crate::SourceList::Issues, "Mine".into())));
     assert_eq!(names.len(), 12);
+}
+
+#[test]
+fn a_source_that_cannot_be_read_is_not_renamed_as_if_it_were_no_repository() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
+    let (area, _) = new_page(&mut workspace);
+    let add = Mutation::AddRepositories {
+        area: area.clone(),
+        parent: None,
+        repositories: vec![crate::Repository {
+            owner: "owner".into(),
+            name: "repo".into(),
+        }],
+    };
+    let Created::Sources(sources) = created(&mut workspace, add) else {
+        panic!("a Source")
+    };
+    let source = sources[0].clone();
+    let mut store = workspace.into_store();
+    store.unreadable_once = Some(Document::Source(source.clone()));
+    let mut workspace = Workspace::open(store).unwrap();
+    let rename = Mutation::RenameSource {
+        source,
+        name: "renamed".into(),
+    };
+    let refused = apply(&mut workspace, rename);
+    assert_eq!(refused, Err(Error::Storage("unreadable".into())));
+    assert_eq!(workspace.sources(&area).unwrap()[0].name, "repo");
 }

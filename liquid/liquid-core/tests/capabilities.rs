@@ -172,11 +172,19 @@ fn the_capabilities_area_is_one_fixed_area_outside_the_library() {
         },
         Mutation::DeletePage { page: page.clone() },
         Mutation::RenamePage {
-            page,
+            page: page.clone(),
             title: "Elsewhere".into(),
         },
     ] {
         assert_eq!(apply(&mut w, refused), Err(Error::NotAllowed));
+    }
+    let loose = common::page(&mut w, &listed[0], "Loose");
+    for skill in [page, loose] {
+        let describe = Mutation::SetSkillDescription {
+            skill,
+            description: "Loose.".into(),
+        };
+        assert_eq!(apply(&mut w, describe), Err(Error::WrongKind));
     }
 }
 
@@ -252,6 +260,55 @@ fn names_and_paths_follow_the_agent_hosts_rules() {
     assert_eq!(w.pages(&found.area).unwrap().len(), 2);
     assert!(w.code_text(&code_of(&script)).is_err());
     assert_eq!(entries(&mut w)[0].title, "Deleted the skill “budget-check”");
+}
+
+#[test]
+fn a_file_name_is_unique_in_its_skill_and_a_skill_name_among_all_skills() {
+    let (mut w, first, code) = script();
+    let second = made(&mut w, new_skill("report")).unwrap();
+    let file = made(&mut w, add_file(&second, "check.py")).unwrap();
+    apply(&mut w, rename(&file, "budget_check.py")).unwrap();
+    let found = tree(&mut w).skills;
+    assert!(
+        found
+            .iter()
+            .all(|skill| skill.files[0].path == "budget_check.py")
+    );
+
+    let deletion = apply(
+        &mut w,
+        Mutation::DeleteCapability {
+            item: first.clone(),
+        },
+    )
+    .unwrap();
+    let twin = made(&mut w, new_skill("budget")).unwrap();
+    w.revert(&owner(), &[deletion.action]).unwrap();
+    assert_eq!(w.code_text(&code).unwrap(), ORIGINAL);
+    let taken = Error::Refused("Another skill has that name.".into());
+    for skill in [&first, &twin] {
+        assert_eq!(apply(&mut w, rename(skill, "budget")), Err(taken.clone()));
+    }
+}
+
+#[test]
+fn files_of_one_name_are_told_apart_in_the_order_they_were_made() {
+    let (mut w, _) = capabilities();
+    let ids = ["f", "8", "0"].map(|digit| digit.repeat(32));
+    for (skill, id) in ["one", "two", "three"].iter().zip(&ids) {
+        let skill = made(&mut w, new_skill(skill)).unwrap();
+        let add = Mutation::AddSkillFile {
+            skill: page_of(&skill),
+            path: "same.py".into(),
+            page: None,
+            code: BlockId::parse(id),
+        };
+        apply(&mut w, add).unwrap();
+    }
+    let reader = scribe(&mut w, Template::CanView);
+    let failure = code_cli(&mut w, &reader, "same.py", None).unwrap_err();
+    assert_eq!(failure.code, "ambiguous");
+    assert!(failure.error.contains(&ids.join(", ")), "{}", failure.error);
 }
 
 #[test]
@@ -443,6 +500,8 @@ fn a_take_over_removes_before_it_adds_and_refuses_large_texts_and_outside_paths(
         .map(|name| (name.as_str(), Some("Text.\n")))
         .collect();
     apply(&mut w, take_over("This Mac", &full, &[], &[])).unwrap();
+    let one_more = take_over("This Mac", &[("added", Some("New.\n"))], &[], &[]);
+    assert_eq!(apply(&mut w, one_more), Err(Error::TooMany));
     let swap = [("added", Some("New.\n")), ("rule-255", None)];
     apply(&mut w, take_over("This Mac", &swap, &[], &[])).unwrap();
     let held = names(&mut w);
