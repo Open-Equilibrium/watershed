@@ -21,6 +21,7 @@ class CapabilityRow {
     this.open = false,
     this.parent,
     this.note,
+    this.mark,
     this.pale = false,
   });
 
@@ -34,6 +35,7 @@ class CapabilityRow {
   final bool open;
   final String? parent;
   final String? note;
+  final String? mark;
   final bool pale;
 }
 
@@ -85,6 +87,7 @@ class CapabilityRows {
       tree.skills,
       (skill) => skill.folder,
       _skill,
+      (skill) => skill.id,
     ),
     ..._hostOnly(BridgeConfigKind.skill, null),
   ];
@@ -97,13 +100,20 @@ class CapabilityRows {
       (entry, depth, parent) => [
         _entry(entry, CapabilityGlyphs.server, depth, parent),
       ],
+      (entry) => entry.id,
     ),
     ..._hostOnly(BridgeConfigKind.mcpServer, CapabilityGlyphs.server),
   ];
 
   late final List<CapabilityRow> clis = [
     ..._cli(liqCli, 0, null),
-    ..._grouped(BridgeFolderKind.cli, tree.clis, (cli) => cli.folder, _cli),
+    ..._grouped(
+      BridgeFolderKind.cli,
+      tree.clis,
+      (cli) => cli.folder,
+      _cli,
+      (cli) => cli.id,
+    ),
   ];
 
   List<CapabilityRow> get all => [
@@ -121,12 +131,23 @@ class CapabilityRows {
 
   String _state(bool open) => open ? 'expanded' : 'collapsed';
 
-  CapabilityRow _folder(String id, String name) {
+  CapabilityRow _folder(
+    String id,
+    String name, [
+    Iterable<String> held = const [],
+  ]) {
     final open = caps.isOpen(id, folder: true);
+    final mark = open
+        ? null
+        : held.map(caps.seams.rowMark).nonNulls.firstOrNull;
     return CapabilityRow(
       id: id,
       name: name,
-      label: '$name, folder, ${_state(open)}',
+      label: [
+        '$name, folder, ${_state(open)}',
+        ?mark?.toLowerCase(),
+      ].join(', '),
+      mark: mark,
       unfolds: true,
       folder: true,
       open: open,
@@ -138,9 +159,10 @@ class CapabilityRows {
     List<T> entries,
     String? Function(T entry) folderOf,
     List<CapabilityRow> Function(T entry, int depth, String? parent) rows,
+    String Function(T entry) idOf,
   ) => [
     for (final (folder, held) in tree.grouped(kind, entries, folderOf)) ...[
-      if (folder != null) _folder(folder.id, folder.name),
+      if (folder != null) _folder(folder.id, folder.name, held.map(idOf)),
       if (folder == null || caps.isOpen(folder.id, folder: true))
         for (final entry in held)
           ...rows(entry, folder == null ? 0 : 1, folder?.id),

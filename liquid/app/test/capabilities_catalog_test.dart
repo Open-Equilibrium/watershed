@@ -2,6 +2,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/capabilities/area_state.dart';
 import 'package:liquid/src/capabilities/sidebar.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/capability_sets.dart';
@@ -119,6 +120,40 @@ void main() {
     await _tap(tester, find.widgetWithText(DangerButton, 'Delete'));
     expect(_inSidebar('budget-check'), findsOneWidget);
     expect(kit.api.folders, isEmpty);
+  });
+
+  testWidgets('a closed folder says that an entry in it differs', (
+    tester,
+  ) async {
+    late final String folder;
+    late final String calendar;
+    await kit.show(
+      tester,
+      seams: CapabilitySeams(
+        rowMark: (id) => id == calendar ? 'Differs' : null,
+      ),
+      arrange: (api) async {
+        calendar = api.idOf('calendar.json');
+        folder = await api.capabilitiesNewFolder(
+          kind: BridgeFolderKind.mcpServer,
+          name: 'Office',
+        );
+        await api.capabilitiesMoveToFolder(
+          item: calendar,
+          kind: BridgeFolderKind.mcpServer,
+          folder: folder,
+        );
+      },
+    );
+    double markTop() => tester.getCenter(_inSidebar('Differs')).dy;
+    double rowTop(String row) => tester.getCenter(_inSidebar(row)).dy;
+    expect(markTop(), rowTop('calendar'));
+    await _tap(tester, _inSidebar('Office'));
+    expect(markTop(), rowTop('Office'));
+    expect(
+      find.bySemanticsLabel('Office, folder, collapsed, differs'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('Liquid’s own entries offer no edits', (tester) async {

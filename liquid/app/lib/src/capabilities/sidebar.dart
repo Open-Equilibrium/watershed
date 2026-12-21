@@ -160,7 +160,7 @@ class _CapabilitiesSidebarState extends State<CapabilitiesSidebar> {
       row: row,
       node: _node(row.id),
       selected: selected,
-      mark: selected ? null : _caps.seams.rowMark(row.id),
+      mark: selected ? null : row.mark ?? _caps.seams.rowMark(row.id),
       menu: _menu(tree, row),
       onOpen: () => _open(row),
       onToggle: row.unfolds ? () => _toggle(row) : null,
