@@ -92,6 +92,7 @@ final class ContentPainter {
     };
     final top =
         controlBaseline(box, Control.menu, measure.shaper)! - text.baseline;
+    final base = box.global.dy + top + text.baseline;
     canvas
       ..save()
       ..clipRect(
@@ -104,7 +105,7 @@ final class ContentPainter {
       )
       ..drawParagraph(
         text.paragraph,
-        Offset(start + left, space.top - box.contentRect.top + top),
+        Offset(start + left, space.top - box.contentRect.top + top + level(base)),
       )
       ..restore();
   }
@@ -152,7 +153,8 @@ final class ContentPainter {
         inner.top +
         textBaseline(shaper.lineHeight(box.style), shaper.strut(box.style));
     final down = baselineOf(box, shaper, last: false) ?? empty;
-    paintOutsideMarker(canvas, at + Offset(0, down), box, shaper);
+    final y = down + level(box.global.dy + down);
+    paintOutsideMarker(canvas, at + Offset(0, y), box, shaper);
   }
 
   void bars(Canvas canvas, Offset at, Box box) {

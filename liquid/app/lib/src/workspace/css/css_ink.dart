@@ -17,6 +17,8 @@ abstract interface class Drawing {
   void paint(Canvas canvas, Rect rect, double zoom);
 }
 
+double level(double place) => place.roundToDouble() - place;
+
 final class AppInk {
   AppInk({required this.fonts, required this.images});
 

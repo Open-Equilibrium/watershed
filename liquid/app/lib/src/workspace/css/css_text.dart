@@ -45,7 +45,7 @@ final class TextInk {
           if (!host.style.visible) continue;
           final rules = [..._rules(host, text), ...base];
           _ruled(canvas, at, text, part, rules, open, through: false);
-          _words(canvas, at, part, pieces, host.style);
+          _words(canvas, at + _level(text, part), part, pieces, host.style);
           _ruled(canvas, at, text, part, rules, open, through: true);
         case AtomicPart():
           break;
@@ -147,7 +147,7 @@ final class TextInk {
       }
       _words(
         canvas,
-        at,
+        at + _level(text, part),
         part,
         pieces,
         host.style,
@@ -155,6 +155,9 @@ final class TextInk {
       );
     }
   }
+
+  Offset _level(Box text, TextPart part) =>
+      Offset(0, level(text.global.dy + part.baseline));
 
   void _words(
     Canvas canvas,
