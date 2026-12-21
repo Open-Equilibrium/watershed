@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use crate::api::{
     self, AgentsCall, Call, ConfigCall, HostCall, HostsCall, RemoteCall, RemoteStatus, T3Pairing,
 };
@@ -127,6 +129,7 @@ impl Host {
         versions() -> Versions => Call::Config(ConfigCall::Versions);
         set_version_check(on: bool) -> () => Call::Config(ConfigCall::SetVersionCheck(on));
         fix_version(server: McpServer) -> McpServer => Call::Config(ConfigCall::FixVersion(server));
+        set_threads() -> BTreeMap<String, u64> => Call::Config(ConfigCall::SetThreads);
         check(file: &str, text: &str, mcp_server: bool) -> SyntaxCheck =>
             Call::Config(ConfigCall::Check {
                 file: file.to_owned(),

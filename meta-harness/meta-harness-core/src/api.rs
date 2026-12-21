@@ -581,6 +581,7 @@ pub(crate) enum ConfigCall {
     Versions,
     SetVersionCheck(bool),
     FixVersion(McpServer),
+    SetThreads,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]

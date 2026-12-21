@@ -10,6 +10,7 @@ use crate::config::versions::Registry;
 use crate::config::{ApplyReport, BlockKind, BlockState, Blocks, Homes, Proposed};
 use crate::store::Store;
 use crate::t3::Client;
+use crate::thread_sets;
 use crate::util::lock;
 
 const RETRY: Duration = Duration::from_secs(30);
@@ -210,6 +211,7 @@ pub(super) async fn call(shared: &Shared, client: &str, call: ConfigCall) -> Res
         ConfigCall::Versions => to(store.versions()?),
         ConfigCall::SetVersionCheck(on) => to(store.check_versions(on)?),
         ConfigCall::FixVersion(server) => to(Registry::of(&shared.home).fix(store, server).await?),
+        ConfigCall::SetThreads => to(thread_sets::counted(&store.db())?),
         ConfigCall::Compare { workspace, blocks } => {
             let report = store.compare(&workspace, &blocks)?;
             to(shared.tools.outcome().mark(report, store.takes_sets()?))

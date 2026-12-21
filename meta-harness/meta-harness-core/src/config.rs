@@ -10,6 +10,7 @@ macro_rules! for_kinds {
     };
 }
 
+mod by_name;
 mod check;
 pub(crate) mod desired;
 mod homes;
@@ -17,6 +18,7 @@ mod keys;
 pub(crate) mod sets;
 pub(crate) mod tools;
 pub(crate) mod values;
+mod version_order;
 pub(crate) mod versions;
 
 pub(crate) use check::Checker;
@@ -30,6 +32,7 @@ pub use sets::{
 pub(crate) use tools::{Catalog, Managed};
 pub(crate) use values::HostValues;
 pub use values::{ValueKeys, ValueKind};
+pub use versions::fixed_version;
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
 pub struct Blocks {

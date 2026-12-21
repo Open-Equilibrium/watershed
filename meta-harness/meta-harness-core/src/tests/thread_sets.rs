@@ -233,6 +233,20 @@ async fn an_edited_set_reaches_an_idle_thread_now_and_a_busy_one_when_its_turn_e
 }
 
 #[test]
+fn a_host_counts_the_threads_that_use_each_set() {
+    let dir = Dir::new();
+    let store = Store::open(&dir.join("meta-harness.sqlite")).unwrap();
+    let db = store.db();
+    for (thread, set) in [("a", "s1"), ("b", "s1"), ("c", "s2"), ("d", "s2")] {
+        thread_sets::set(&db, thread, Some(&to(set))).unwrap();
+    }
+    thread_sets::set(&db, "e", Some(&Binding::default())).unwrap();
+    thread_sets::forget(&db, "d").unwrap();
+    let counted = thread_sets::counted(&db).unwrap();
+    assert_eq!(counted, [("s1".to_owned(), 2), ("s2".to_owned(), 1)].into());
+}
+
+#[test]
 fn a_renamed_entry_keeps_a_threads_own_change_and_a_removed_one_drops_it() {
     let dir = Dir::new();
     let store = Store::open(&dir.join("meta-harness.sqlite")).unwrap();

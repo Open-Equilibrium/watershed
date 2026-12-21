@@ -138,6 +138,73 @@ fn t3_runs_claude_code_and_codex_in_the_homes_and_keeps_its_other_settings() {
 }
 
 #[test]
+fn only_codex_gets_a_file_that_keeps_a_skill_called_by_name_from_being_loaded() {
+    let dir = Dir::new();
+    let homes = Homes::under(&dir.join("meta"));
+    let by_name = "---\nname: ship\ndisable-model-invocation: true # mine\n---\n";
+    let file = |home: &Path| home.join("skills/ship/agents/openai.yaml");
+    let held = |own: Option<&str>| {
+        let mut files = vec![("SKILL.md", by_name)];
+        files.extend(own.map(|text| ("agents/openai.yaml", text)));
+        write(&homes, &skill("ship", &files), &dir);
+        let claude = std::fs::read_to_string(file(&homes.claude)).ok();
+        assert_eq!(claude.as_deref(), own);
+        read(&file(&homes.codex))
+    };
+    let alone = "policy:\n  allow_implicit_invocation: false\n";
+    assert_eq!(held(None), alone);
+    for (own, merged) in [
+        ("", alone.to_owned()),
+        (
+            "interface:\n  display_name: Ship\n",
+            format!("interface:\n  display_name: Ship\n{alone}"),
+        ),
+        (
+            "policy: # mine\n    # why\n    products: [chat]\n\nother: 1\n",
+            "policy: # mine\n    allow_implicit_invocation: false\n    # why\n    products: [chat]\n\nother: 1\n"
+                .to_owned(),
+        ),
+        (
+            "policy:\n  products: [chat]\n  allow_implicit_invocation: true\nother: 1\n",
+            "policy:\n  products: [chat]\n  allow_implicit_invocation: false\nother: 1\n".to_owned(),
+        ),
+        ("policy: null\n", alone.to_owned()),
+        (
+            "policy: {}\n",
+            "policy: {allow_implicit_invocation: false}\n".to_owned(),
+        ),
+        (
+            "policy: { products: [chat] }\n",
+            "policy: {allow_implicit_invocation: false, products: [chat] }\n".to_owned(),
+        ),
+        (
+            "policy: {\"allow_implicit_invocation\": true, a: 1}\n",
+            "policy: {\"allow_implicit_invocation\": false, a: 1}\n".to_owned(),
+        ),
+        ("{ broken", "{ broken".to_owned()),
+    ] {
+        assert_eq!(held(Some(own)), merged, "{own}");
+    }
+    let json: serde_json::Value =
+        serde_json::from_str(&held(Some("{\"interface\": {\"display_name\": \"Ship\"}}"))).unwrap();
+    assert_eq!(
+        json,
+        json!({"interface": {"display_name": "Ship"},
+               "policy": {"allow_implicit_invocation": false}})
+    );
+
+    let agent = "---\nname: ship\ndisable-model-invocation: false\n---\n";
+    write(&homes, &skill("ship", &[("SKILL.md", agent)]), &dir);
+    assert!(!file(&homes.codex).exists());
+    write(
+        &homes,
+        &skill("ship", &[("SKILL.md", by_name), ("agents", "a file")]),
+        &dir,
+    );
+    assert_eq!(read(&homes.codex.join("skills/ship/agents")), "a file");
+}
+
+#[test]
 fn a_tampered_skill_list_never_removes_folders_outside_the_skills() {
     let dir = Dir::new();
     let homes = Homes::under(&dir.join("meta"));

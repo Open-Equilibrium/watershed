@@ -394,6 +394,34 @@ async fn t3_holds_the_catalogs_servers_and_skills_next_to_the_persons_own() {
     assert_eq!(saved["mcpServers"], json!({"own": own, "taken": own}));
     assert_eq!(saved["disabledSkills"], json!(["mine"]));
 
+    let ship = |by_name: bool| Blocks {
+        skills: [(
+            "ship".to_owned(),
+            [(
+                "SKILL.md".to_owned(),
+                format!("---\nname: ship\ndisable-model-invocation: {by_name}\n---\n"),
+            )]
+            .into(),
+        )]
+        .into(),
+        ..Blocks::default()
+    };
+    let policy = |home_of: &str| {
+        let file = format!("harness/{home_of}/skills/ship/agents/openai.yaml");
+        std::fs::read_to_string(home.join(file)).ok()
+    };
+    assert!(apply(&ship(true), None).await.is_empty());
+    assert_eq!(policy("claude"), None);
+    assert_eq!(
+        policy("codex").as_deref(),
+        Some("policy:\n  allow_implicit_invocation: false\n")
+    );
+    assert!(apply(&ship(false), None).await.is_empty());
+    assert_eq!((policy("claude"), policy("codex")), (None, None));
+    assert!(host.set_threads().await.unwrap().is_empty());
+    let nothing = apply(&Blocks::default(), Some(Sets::default())).await;
+    assert!(nothing.is_empty());
+
     let change = Change::McpServer {
         name: "Upper".to_owned(),
         server: Some(command(&[])),

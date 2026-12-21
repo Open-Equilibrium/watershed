@@ -196,6 +196,7 @@ async fn a_check_sends_only_the_package_name_and_reads_no_project_configuration(
         (py.latest.as_deref(), py.released_ms),
         (Some("2.0.0"), None)
     );
+    assert!(web.newer && py.newer);
 }
 
 #[tokio::test]

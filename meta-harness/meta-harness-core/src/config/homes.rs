@@ -40,6 +40,11 @@ impl Homes {
             }
             write_skills(home, &blocks.skills)?;
         }
+        for (name, files) in &blocks.skills {
+            if let Some((path, text)) = super::by_name::codex_file(files) {
+                write(&self.codex.join("skills").join(name).join(path), &text)?;
+            }
+        }
         for name in CODEX_LOGIN {
             link(&self.codex.join(name), &person_codex.join(name))?;
         }

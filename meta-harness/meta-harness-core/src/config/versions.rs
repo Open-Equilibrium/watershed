@@ -5,7 +5,7 @@ use std::time::Duration;
 use rusqlite::{Connection, params};
 use serde_json::Value;
 
-use super::{Blocks, Checker, McpServer, ServerVersion, Versions};
+use super::{Blocks, Checker, McpServer, ServerVersion, Versions, version_order};
 use crate::store::{Store, count, failed, now_ms, sql};
 
 pub(crate) const SCHEMA: &str = "
@@ -54,7 +54,7 @@ const CHECK_OFF: &str = "Couldn't check: this agent host does not look for versi
 static LOOKUP: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum Manager {
+pub(super) enum Manager {
     Npm,
     Uv,
 }
@@ -178,6 +178,10 @@ fn pinned(server: &McpServer) -> Option<Pinned<'_>> {
     })
 }
 
+pub fn fixed_version(server: &McpServer) -> Option<String> {
+    pinned(server).map(|pin| pin.version.to_owned())
+}
+
 pub(crate) fn only_the_version_moves(from: &McpServer, to: &McpServer) -> bool {
     let without_version = |server: &McpServer| {
         let pin = pinned(server)?;
@@ -226,10 +230,14 @@ pub(crate) fn report(db: &Connection, blocks: &Blocks) -> Result<Versions, Strin
             checked_ms: None,
             error: None,
             package: pin.package.name.clone(),
+            newer: false,
         };
         if sets_own_options(server, pin.package.manager) {
             version.error = Some(OWN_REGISTRY.to_owned());
         } else if let Some(found) = find(db, &pin.package)? {
+            version.newer = found.latest.as_ref().is_some_and(|latest| {
+                version_order::newer(pin.package.manager, latest, pin.version)
+            });
             version.latest = found.latest;
             version.released_ms = found.released_ms;
             version.checked_ms = Some(found.checked_ms);

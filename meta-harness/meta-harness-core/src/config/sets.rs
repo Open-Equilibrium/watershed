@@ -94,6 +94,7 @@ pub struct InstructionSource {
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct ServerVersion {
     pub package: String,
+    pub newer: bool,
     pub current: String,
     pub latest: Option<String>,
     pub released_ms: Option<u64>,
