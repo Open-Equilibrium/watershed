@@ -224,8 +224,7 @@ impl Threads {
             .map(id_of)
             .collect();
         for thread in self.removed.difference(&kept) {
-            instruction_sources::forget(&store.db(), thread)?;
-            thread_sets::drop_removed(&store.db(), thread)?;
+            removed(store, thread)?;
         }
         self.removed.clear();
         Ok(())
@@ -417,6 +416,11 @@ pub(super) async fn counted(shared: &Shared) -> Result<BTreeMap<String, u64>, St
     let listed = shared.host.threads().await?;
     let listed = listed.into_iter().map(|listed| listed.thread.id).collect();
     thread_sets::counted(&shared.store.db(), &listed)
+}
+
+pub(super) fn removed(store: &Store, thread: &str) -> Result<(), String> {
+    instruction_sources::forget(&store.db(), thread)?;
+    thread_sets::drop_removed(&store.db(), thread)
 }
 
 pub(super) fn forget(shared: &Shared, thread: &str) -> Result<(), String> {
