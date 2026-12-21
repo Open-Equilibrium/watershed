@@ -11,6 +11,7 @@ import 'package:liquid/src/rust/api/github.dart';
 import 'package:liquid/src/rust/api/source.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
+import 'package:liquid/src/workspace/repository_columns.dart';
 import 'package:liquid/src/workspace/repository_rows.dart';
 import 'package:liquid/src/workspace/table_query.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
@@ -412,6 +413,67 @@ void main() {
     },
   );
 
+  RepositoryList boundList() {
+    final list = RepositoryList();
+    addTearDown(list.dispose);
+    return list..bind(
+      reads: reads,
+      repository: watershedRepository,
+      environment: 'env-mac',
+      onNotFound: () {},
+    );
+  }
+
+  List<String> keysOf(RepositoryList list) => [
+    for (final row in list.rows) row.key,
+  ];
+
+  test('a row closed while a new one arrives leaves the list', () async {
+    git.listed = [prOf(1, 'A'), prOf(2, 'B'), prOf(3, 'C')];
+    final list = boundList();
+    const query = RepositoryQuery(list: BridgeSourceList.pullRequests);
+    await list.refresh(query);
+    git.listed = [prOf(4, 'D'), prOf(1, 'A'), prOf(2, 'B')];
+    await list.refresh(query);
+    list.showWaiting();
+    await list.refresh(query);
+    expect(keysOf(list), ['4', '1', '2']);
+  });
+
+  test('a row that a new one pushes past the first page stays in the list once '
+      'Load more read the pages after it', () async {
+    git
+      ..listed = [prOf(1, 'A'), prOf(2, 'B')]
+      ..listNext = [const BridgeListCursor(key: 'page', cursor: 'next')]
+      ..listedNext = [prOf(3, 'C')];
+    final list = boundList();
+    const query = RepositoryQuery(list: BridgeSourceList.pullRequests);
+    await list.refresh(query);
+    await list.loadMore();
+    git.listed = [prOf(4, 'D'), prOf(1, 'A')];
+    await list.refresh(query);
+    list.showWaiting();
+    await list.refresh(query);
+    expect(keysOf(list), ['4', '1', '2', '3']);
+  });
+
+  test('a row Load more read leaves the list once it was on the first page '
+      'and closed', () async {
+    git
+      ..listed = [prOf(1, 'A'), prOf(2, 'B')]
+      ..listNext = [const BridgeListCursor(key: 'page', cursor: 'next')]
+      ..listedNext = [prOf(3, 'C'), prOf(5, 'E')];
+    final list = boundList();
+    const query = RepositoryQuery(list: BridgeSourceList.pullRequests);
+    await list.refresh(query);
+    await list.loadMore();
+    git.listed = [prOf(3, 'C'), prOf(1, 'A'), prOf(2, 'B')];
+    await list.refresh(query);
+    git.listed = [prOf(1, 'A'), prOf(2, 'B')];
+    await list.refresh(query);
+    expect(keysOf(list), ['1', '2', '5']);
+  });
+
   test('a Source pointed at another repository shows only that '
       'repository’s rows', () async {
     final list = RepositoryList();
@@ -543,6 +605,61 @@ void main() {
     await h.unmount();
   });
 
+  testWidgets('a failed read of the host’s threads still shows the rows', (
+    tester,
+  ) async {
+    reads.threadsError = StateError('The host closed the connection');
+    final h = harness(tester);
+    await h.mount();
+    expect(find.text('Fix login timeout'), findsOneWidget);
+    await h.unmount();
+  });
+
+  testWidgets('the rows are read while the host’s threads are still read', (
+    tester,
+  ) async {
+    reads.threadsGate = Completer<void>();
+    final h = harness(tester);
+    await h.mount();
+    expect(find.text('Fix login timeout'), findsOneWidget);
+    reads.threadsGate!.complete();
+    await h.unmount();
+  });
+
+  testWidgets('Refresh in the sidebar keeps the View tab and the open peek', (
+    tester,
+  ) async {
+    final h = harness(tester);
+    await h.mount();
+    await tester.tap(find.text('Closed'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Fix login timeout'));
+    await tester.pumpAndSettle();
+    final calls = git.calls.length;
+    h.workspace.reread(repositorySource);
+    await tester.pumpAndSettle();
+    expect(git.calls.skip(calls), contains('list closed all'));
+    expect(git.calls.skip(calls), isNot(contains('list open all')));
+    expect(find.byKey(const Key('repository peek')), findsOneWidget);
+    await h.unmount();
+  });
+
+  testWidgets('another Read through host keeps the View tab and closes the '
+      'peek read through the old one', (tester) async {
+    final h = harness(tester);
+    await h.mount();
+    await tester.tap(find.text('Closed'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Fix login timeout'));
+    await tester.pumpAndSettle();
+    await h.workspace.setReadThrough(repositorySource, 'env-build');
+    await tester.pumpAndSettle();
+    expect(reads.checkedAt.last, 'env-build');
+    expect(git.calls.last, 'list closed all');
+    expect(find.byKey(const Key('repository peek')), findsNothing);
+    await h.unmount();
+  });
+
   testWidgets('a repository GitHub did not rename is not followed', (
     tester,
   ) async {
@@ -599,6 +716,13 @@ void main() {
 
     expect(h.fake.tabUpdates.single.$3.sort, 'title');
     await h.unmount();
+  });
+
+  test('issues sorted by number count up', () {
+    final rows = [
+      for (final number in [100, 9, 10]) IssueRow(_issue(number, 'Issue')),
+    ]..sort((a, b) => compareRows('number', a, b));
+    expect([for (final row in rows) row.key], ['9', '10', '100']);
   });
 
   testWidgets('a column hidden on a View tab is saved on that tab', (

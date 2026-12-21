@@ -10,15 +10,6 @@ typedef RepositoryFind = ({
 });
 
 final _numbered = RegExp(r'^#(\d+)$');
-final _trailingNumber = RegExp(r'(\d+)$');
-
-int? _numberOf(RepositoryRow row) => switch (row) {
-  PullRequestRow(:final summary) => summary.number,
-  IssueRow(:final summary) => int.tryParse(
-    _trailingNumber.firstMatch(summary.displayKey)?.group(1) ?? '',
-  ),
-  _ => null,
-};
 
 BridgeSourceList? _listOf(RepositoryRow row) => switch (row) {
   PullRequestRow() => BridgeSourceList.pullRequests,
@@ -80,7 +71,7 @@ Future<List<RepositoryFind>> findNumberedRows({
             search: '$number',
           ),
         );
-        hit.addAll(rows.rows.where((row) => _numberOf(row) == number));
+        hit.addAll(rows.rows.where((row) => numberOf(row) == number));
       } finally {
         rows.dispose();
       }

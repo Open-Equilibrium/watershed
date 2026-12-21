@@ -66,6 +66,16 @@ final class RemoteBranchRow extends RepositoryRow {
   String get url => branch.pullRequest?.url ?? '';
 }
 
+final _trailingNumber = RegExp(r'(\d+)$');
+
+int? numberOf(RepositoryRow row) => switch (row) {
+  PullRequestRow(:final summary) => summary.number,
+  IssueRow(:final summary) => int.tryParse(
+    _trailingNumber.firstMatch(summary.displayKey)?.group(1) ?? '',
+  ),
+  RemoteBranchRow() => null,
+};
+
 class RepositoryQuery {
   const RepositoryQuery({
     required this.list,
@@ -122,7 +132,7 @@ class RepositoryList extends ChangeNotifier {
   RepositoryQuery? _query;
   List<RepositoryRow> _rows = const [];
   List<RepositoryRow>? _waiting;
-  Set<String> _firstPage = const {};
+  final _later = <String>{};
   Object? _next;
   int _generation = 0;
   Timer? _timer;
@@ -247,6 +257,7 @@ class RepositoryList extends ChangeNotifier {
         for (final row in read.rows)
           if (known.add(row.key)) row,
       ];
+      _later.addAll([for (final row in read.rows) row.key]);
       _next = read.next;
     }
     notifyListeners();
@@ -434,6 +445,7 @@ class RepositoryList extends ChangeNotifier {
     final fresh = {for (final row in read.rows) row.key: row};
     if (!same || _rows.isEmpty) {
       _rows = read.rows;
+      _later.clear();
       _waiting = null;
       _next = read.next;
     } else {
@@ -442,18 +454,22 @@ class RepositoryList extends ChangeNotifier {
         for (final row in read.rows)
           if (!known.contains(row.key)) row,
       ];
-      final loadedMore = _rows.any((row) => !_firstPage.contains(row.key));
+      final pushed =
+          _later.isNotEmpty &&
+          read.next != null &&
+          (arrived.isNotEmpty || _later.any(fresh.containsKey));
+      if (pushed) _later.addAll(known);
+      _later.removeWhere(fresh.containsKey);
       _rows = [
         for (final row in _rows)
           if (fresh[row.key] case final update?)
             update
-          else if (arrived.isNotEmpty || !_firstPage.contains(row.key))
+          else if (_later.contains(row.key))
             row,
       ];
       _waiting = arrived.isEmpty ? null : arrived;
-      if (!loadedMore) _next = read.next;
+      if (_later.isEmpty) _next = read.next;
     }
-    _firstPage = fresh.keys.toSet();
     refreshedAt = DateTime.now();
   }
 

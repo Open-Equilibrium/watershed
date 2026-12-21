@@ -55,6 +55,39 @@ void main() {
     expect(macGit.calls, isEmpty);
   });
 
+  testWidgets('the Thread column names only threads of the Source’s own '
+      'repository', (tester) async {
+    final git = FakeGit()
+      ..listed = [prOf(12, 'Fix login'), prOf(13, 'Add export')];
+    final mac = FakeAgentHost(git: git)
+      ..gitProjectList = const [
+        _watershedProject,
+        BridgeHostProject(
+          root: '/work/watershed-two',
+          title: 'watershed-two',
+          remoteUrl: 'git@github.com:open-equilibrium/Watershed.git',
+        ),
+        BridgeHostProject(
+          root: '/work/api',
+          title: 'api',
+          remoteUrl: 'https://github.com/acme/api.git',
+        ),
+      ]
+      ..threadList = [
+        threadOf('other', title: 'Another repository', branch: 'branch-12'),
+        threadOf('same', title: 'A second checkout', branch: 'branch-13'),
+      ]
+      ..threadRoots = {'other': '/work/api', 'same': '/work/watershed-two'};
+    final session = SessionState(mac);
+    addTearDown(session.dispose);
+    final workspace = WorkspaceState(repositoryWorkspace());
+    addTearDown(workspace.dispose);
+    await mountRepositoryList(tester, workspace, session: session);
+
+    expect(find.text('A second checkout'), findsOneWidget);
+    expect(find.text('Another repository'), findsNothing);
+  });
+
   testWidgets('a Read through host without a checkout offers to read through '
       'a host that has one', (tester) async {
     final macGit = FakeGit()..listed = [prOf(212, 'Mac pull request')];

@@ -26,7 +26,10 @@ abstract interface class RepositoryReads {
 
   Future<BridgeGitHubStatus> githubStatus(String? environment);
 
-  Future<List<BridgeHostThread>> threads(String? environment);
+  Future<List<BridgeHostThread>> threads(
+    BridgeSourceRepository repository,
+    String? environment,
+  );
 }
 
 class SessionRepositoryReads implements RepositoryReads {
@@ -105,8 +108,20 @@ class SessionRepositoryReads implements RepositoryReads {
   }
 
   @override
-  Future<List<BridgeHostThread>> threads(String? environment) async {
+  Future<List<BridgeHostThread>> threads(
+    BridgeSourceRepository repository,
+    String? environment,
+  ) async {
     final host = _host(environment);
-    return host == null ? const [] : _session.hostThreadsOf(host.address);
+    if (host == null) return const [];
+    final roots = await _session.repositoryPages.rootsOf(
+      repository,
+      host.address,
+    );
+    if (roots.isEmpty) return const [];
+    return [
+      for (final listed in await _session.hostThreadsOf(host.address))
+        if (roots.contains(listed.root)) listed,
+    ];
   }
 }

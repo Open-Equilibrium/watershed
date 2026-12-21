@@ -145,17 +145,41 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
       sourceId: widget.open.source!,
     );
     final environment = readThrough ?? _reads.threadsEnvironment;
-    final threads = await _reads.threads(environment);
     if (!mounted) return;
+    final shown = _tab?.id;
+    if (environment != _environment ||
+        source?.repository != _source?.repository) {
+      _setPeek(null);
+      _threads = const [];
+    }
     setState(() {
       _source = source;
       _environment = environment;
-      _threads = threads;
       _checkoutHosts = null;
     });
+    unawaited(_readThreads());
     unawaited(_followRename());
-    await _reloadTabs(null);
-    if (widget.open.peek case final row? when mounted) _showFound(row);
+    await _reloadTabs(shown);
+    if (widget.open.peek case final row? when mounted && shown == null) {
+      _showFound(row);
+    }
+  }
+
+  Future<void> _readThreads() async {
+    final repository = _source?.repository;
+    final environment = _environment;
+    if (repository == null) return;
+    final List<BridgeHostThread> threads;
+    try {
+      threads = await _reads.threads(repository, environment);
+    } on Object {
+      return;
+    }
+    if (mounted &&
+        repository == _source?.repository &&
+        environment == _environment) {
+      setState(() => _threads = threads);
+    }
   }
 
   @override
@@ -197,6 +221,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     }
     widget.state.inform('Followed GitHub’s rename of the repository.');
     await _reloadSource();
+    unawaited(_readThreads());
     final list = _list;
     final renamed = _source;
     if (list == null || renamed == null || !mounted) return;
@@ -255,12 +280,10 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     _bind(list, source);
     list.addListener(_changed);
     list.watch(true);
+    if (tab.id != _tab?.id) _setPeek(null);
     setState(() {
       _tab = tab;
       _list = list;
-      _peek = null;
-      _peekCheckout = null;
-      _expanded = false;
     });
     _refresh();
   }
@@ -450,8 +473,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     if (row != null && _peek != null) _setPeek(row);
   }
 
-  void _focusedRow(RepositoryList? list, void Function(RepositoryRow) act) {
-    if (!_grid.hasPrimaryFocus || list == null) return;
+  void _focusedRow(RepositoryList list, void Function(RepositoryRow) act) {
     for (final row in _visible(list)) {
       if (row.key == _focusKey) act(row);
     }
@@ -511,8 +533,30 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     }
   }
 
-  void _openMenu() {
-    if (_grid.hasPrimaryFocus) _menu.currentState?.show();
+  void _openMenu() => _menu.currentState?.show();
+
+  KeyEventResult _gridKey(KeyEvent event) {
+    final list = _list;
+    if (!_grid.hasPrimaryFocus || list == null) return KeyEventResult.ignored;
+    final keys = <SingleActivator, VoidCallback>{
+      const SingleActivator(LogicalKeyboardKey.arrowDown): () => _move(1, list),
+      const SingleActivator(LogicalKeyboardKey.arrowUp): () => _move(-1, list),
+      const SingleActivator(LogicalKeyboardKey.enter): () =>
+          _focusedRow(list, _open),
+      const SingleActivator(LogicalKeyboardKey.enter, meta: true): () =>
+          _focusedRow(list, _openOnGitHub),
+      if (_peek != null)
+        const SingleActivator(LogicalKeyboardKey.escape): _closePeek,
+      const SingleActivator(LogicalKeyboardKey.f10, shift: true): _openMenu,
+      const SingleActivator(LogicalKeyboardKey.contextMenu): _openMenu,
+    };
+    for (final MapEntry(key: activator, value: run) in keys.entries) {
+      if (activator.accepts(event, HardwareKeyboard.instance)) {
+        run();
+        return KeyEventResult.handled;
+      }
+    }
+    return KeyEventResult.ignored;
   }
 
   Widget _peekPanel(
@@ -521,17 +565,15 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     Future<RepositoryCheckout?> checkout, {
     required bool expanded,
   }) {
-    final panel = Focus(
+    final panel = RepositoryPeek(
+      key: ValueKey('peek ${row.key}'),
       focusNode: _peekFocus,
-      child: RepositoryPeek(
-        key: ValueKey('peek ${row.key}'),
-        state: session,
-        row: row,
-        checkout: checkout,
-        expanded: expanded,
-        onExpand: () => setState(() => _expanded = !_expanded),
-        onClose: _closePeek,
-      ),
+      state: session,
+      row: row,
+      checkout: checkout,
+      expanded: expanded,
+      onExpand: () => setState(() => _expanded = !_expanded),
+      onClose: _closePeek,
     );
     return expanded
         ? Expanded(child: panel)
@@ -614,25 +656,11 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.keyR, meta: true): _askRefresh,
-        const SingleActivator(LogicalKeyboardKey.arrowDown): () {
-          if (_grid.hasPrimaryFocus && list != null) _move(1, list);
-        },
-        const SingleActivator(LogicalKeyboardKey.arrowUp): () {
-          if (_grid.hasPrimaryFocus && list != null) _move(-1, list);
-        },
-        const SingleActivator(LogicalKeyboardKey.enter): () =>
-            _focusedRow(list, _open),
-        const SingleActivator(LogicalKeyboardKey.enter, meta: true): () =>
-            _focusedRow(list, _openOnGitHub),
-        const SingleActivator(LogicalKeyboardKey.escape): () {
-          if (_peek != null) _closePeek();
-        },
         const SingleActivator(LogicalKeyboardKey.f6): _toggleFocus,
-        const SingleActivator(LogicalKeyboardKey.f10, shift: true): _openMenu,
-        const SingleActivator(LogicalKeyboardKey.contextMenu): _openMenu,
       },
       child: Focus(
         focusNode: _grid,
+        onKeyEvent: (_, event) => _gridKey(event),
         child: ColoredBox(
           color: ws.card,
           child: Column(
@@ -996,45 +1024,9 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
               right: 0,
               child: FocusTraversalOrder(
                 order: const NumericFocusOrder(0),
-                child: Center(
-                  child: Semantics(
-                    sortKey: const OrdinalSortKey(0),
-                    liveRegion: true,
-                    button: true,
-                    label: plural(
-                      list.waitingCount,
-                      'new $_noun',
-                      'new $_nouns',
-                    ),
-                    excludeSemantics: true,
-                    onTap: list.showWaiting,
-                    child: InkWell(
-                      key: const Key('new rows'),
-                      onTap: list.showWaiting,
-                      borderRadius: BorderRadius.circular(WsMetrics.radius),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: WsMetrics.space3,
-                          vertical: WsMetrics.space1,
-                        ),
-                        decoration: BoxDecoration(
-                          color: ws.accent,
-                          borderRadius: BorderRadius.circular(WsMetrics.radius),
-                        ),
-                        child: Text(
-                          plural(
-                            list.waitingCount,
-                            'new $_noun',
-                            'new $_nouns',
-                          ),
-                          style: TextStyle(
-                            color: ws.onAccent,
-                            fontSize: WsMetrics.fsCompact,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
+                child: NewRowsNotice(
+                  text: plural(list.waitingCount, 'new $_noun', 'new $_nouns'),
+                  onShow: list.showWaiting,
                 ),
               ),
             ),

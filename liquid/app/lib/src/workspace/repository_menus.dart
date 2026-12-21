@@ -136,7 +136,7 @@ class RepositoryActions {
       MenuRow(
         label: 'Start thread on this branch',
         icon: LucideIcons.messagesSquare,
-        onTap: () => choose(() => unawaited(_startOnBranch(branch.name))),
+        onTap: () => choose(() => unawaited(_startOnBranch(branch))),
       ),
       const MenuDivider(),
       MenuRow(
@@ -202,13 +202,14 @@ class RepositoryActions {
         await state.thread.pickIssue(issue);
       });
 
-  Future<void> _startOnBranch(String name) =>
+  Future<void> _startOnBranch(BridgeRemoteBranch branch) =>
       _guard('start the thread', () async {
         final checkout = await _checkout();
         state.newSession(
           start: (address: reads.addressOf(environment), root: checkout.root),
         );
-        state.thread.base.value = name;
+        state.thread.newWorktree.value = true;
+        state.thread.base.value = '${branch.remote}/${branch.name}';
       });
 
   Future<void> _copy(String text, String what) => _guard(

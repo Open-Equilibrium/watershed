@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 
 import '../controls.dart';
+import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'repository_rows.dart';
 import 'repository_source_actions.dart';
@@ -76,4 +78,48 @@ Widget? repositoryNoticeOf(
       [retry],
     ),
   };
+}
+
+class NewRowsNotice extends StatelessWidget {
+  const NewRowsNotice({super.key, required this.text, required this.onShow});
+
+  final String text;
+  final VoidCallback onShow;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    return Center(
+      child: Semantics(
+        sortKey: const OrdinalSortKey(0),
+        liveRegion: true,
+        button: true,
+        label: text,
+        excludeSemantics: true,
+        onTap: onShow,
+        child: InkWell(
+          key: const Key('new rows'),
+          onTap: onShow,
+          borderRadius: BorderRadius.circular(WsMetrics.radius),
+          child: Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: WsMetrics.space3,
+              vertical: WsMetrics.space1,
+            ),
+            decoration: BoxDecoration(
+              color: ws.accent,
+              borderRadius: BorderRadius.circular(WsMetrics.radius),
+            ),
+            child: Text(
+              text,
+              style: TextStyle(
+                color: ws.onAccent,
+                fontSize: WsMetrics.fsCompact,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

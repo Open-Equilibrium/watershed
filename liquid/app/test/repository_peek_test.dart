@@ -1,13 +1,16 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/pull_request_tab.dart' show PullRequestView;
 import 'package:liquid/src/agent/session_menus.dart' show runOpener;
 import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/source.dart';
 import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/workspace/markdown_view.dart';
 import 'package:liquid/src/workspace/repository_list.dart';
 import 'package:liquid/src/workspace/repository_rows.dart';
 import 'package:liquid/src/workspace/table_query.dart' show ChoiceMenu;
@@ -54,6 +57,7 @@ void main() {
     hostGit = FakeGit();
     reads = FakeReads(git);
     opened.clear();
+    ChatMarkdown.read = (text) => plainMarkdown(text, true);
     runOpener = (program, arguments) async {
       opened.add(arguments.single);
       return ProcessResult(0, 0, '', '');
@@ -128,6 +132,16 @@ void main() {
   ) async {
     await pump(tester, peek: PullRequestRow(prOf(218, 'Rate limit headers')));
     expect(_peekHeader('#218'), findsOne);
+  });
+
+  testWidgets('a closed peek stays closed when the sidebar refreshes a list '
+      'opened for that row', (tester) async {
+    await pump(tester, peek: PullRequestRow(prOf(218, 'Rate limit headers')));
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
+    workspace.reread(repositorySource);
+    await tester.pumpAndSettle();
+    expect(_peek, findsNothing);
   });
 
   testWidgets('a GitLab thread open beside the list still says pull request '
@@ -234,6 +248,105 @@ void main() {
     expect(_peekHeader('#218'), findsOne);
   });
 
+  testWidgets('a comment typed in the peek gets ⏎, the arrows and esc', (
+    tester,
+  ) async {
+    final csv = issueOf(number: 97, title: 'CSV export breaks on commas');
+    git
+      ..issueListing = BridgeIssueListing(
+        issues: [csv],
+        problems: const [],
+        projects: const [],
+        scopes: const [],
+        trackers: const [],
+        nextCursors: const [],
+      )
+      ..issueDetails['97'] = detailOf(summary: csv);
+    await pump(
+      tester,
+      list: BridgeSourceList.issues,
+      tabs: [sourceTabOf('all', BridgeSourceList.issues, 'All')],
+    );
+    await tester.tap(find.text('CSV export breaks on commas'));
+    await tester.pumpAndSettle();
+    final field = find.byKey(const Key('issue comment'));
+    await tester.ensureVisible(field);
+    await tester.enterText(field, 'one\ntwo');
+    await tester.pumpAndSettle();
+    final typed = tester.widget<TextField>(field).controller!;
+    expect(await tester.sendKeyEvent(LogicalKeyboardKey.enter), isFalse);
+    await press(tester, LogicalKeyboardKey.arrowUp);
+    expect(typed.selection.extentOffset, lessThan(4));
+    await press(tester, LogicalKeyboardKey.arrowDown);
+    expect(typed.selection.extentOffset, greaterThan(3));
+    await press(tester, LogicalKeyboardKey.escape);
+    expect(_peek, findsOne);
+    expect(typed.text, 'one\ntwo');
+  });
+
+  testWidgets('⏎ activates a focused toolbar button beside an open peek', (
+    tester,
+  ) async {
+    await pump(tester);
+    await tester.tap(find.text('Fix login timeout'));
+    await tester.pumpAndSettle();
+    await tabTo(tester, find.byKey(const Key('refresh')));
+    final calls = git.calls.length;
+    await press(tester, LogicalKeyboardKey.enter);
+    expect(git.calls.skip(calls), contains('list open all'));
+  });
+
+  testWidgets('esc closes the peek while the peek has focus', (tester) async {
+    await pump(tester);
+    await tester.tap(find.text('Fix login timeout'));
+    await tester.pumpAndSettle();
+    await press(tester, LogicalKeyboardKey.f6);
+    await press(tester, LogicalKeyboardKey.tab);
+    expect(_focusLabel, isNot('repository grid'));
+    await press(tester, LogicalKeyboardKey.escape);
+    expect(_peek, findsNothing);
+    expect(_focusLabel, 'repository grid');
+  });
+
+  testWidgets('a refresh keeps the pull request and its tab on screen until '
+      'the new read arrives', (tester) async {
+    await pump(tester);
+    await tester.tap(find.text('Fix login timeout'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Timeline'));
+    await tester.pumpAndSettle();
+    final view = tester.state(find.byType(PullRequestView));
+    final read = git.gates['pullRequest'] = Completer<void>();
+    git.detail = pullRequestDetailOf(number: 212, title: 'Fix login timeouts');
+    await tester.tap(find.byKey(const Key('pull request menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Refresh'));
+    await tester.pumpAndSettle();
+    expect(tester.state(find.byType(PullRequestView)), same(view));
+    read.complete();
+    await tester.pumpAndSettle();
+    expect(tester.state(find.byType(PullRequestView)), same(view));
+    expect(
+      tester.widget<PullRequestView>(find.byType(PullRequestView)).detail,
+      git.detail,
+    );
+  });
+
+  testWidgets('a refresh that fails keeps the pull request and says why', (
+    tester,
+  ) async {
+    await pump(tester);
+    await tester.tap(find.text('Fix login timeout'));
+    await tester.pumpAndSettle();
+    git.failures['pullRequest'] = StateError('GitHub is down');
+    await tester.tap(find.byKey(const Key('pull request menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Refresh'));
+    await tester.pumpAndSettle();
+    expect(find.byType(PullRequestView), findsOne);
+    expect(session.notices.value.last.text, contains('GitHub is down'));
+  });
+
   testWidgets('F6 moves focus between the list and the peek', (tester) async {
     await pump(tester);
     await tester.tap(find.text('Fix login timeout'));
@@ -326,6 +439,31 @@ void main() {
     expect(session.thread.draft, isTrue);
     expect(session.thread.startRoot.value, _root);
     expect(session.thread.issue.value?.detail.summary.reference.key, '97');
+  });
+
+  testWidgets('Start thread on a branch starts a new worktree from the listed '
+      'remote branch', (tester) async {
+    git.remoteBranchList = const [
+      BridgeRemoteBranch(
+        name: 'feature',
+        shown: 'feature',
+        remote: 'upstream',
+        default_: false,
+      ),
+    ];
+    await pump(
+      tester,
+      list: BridgeSourceList.branches,
+      tabs: [sourceTabOf('all', BridgeSourceList.branches, 'All')],
+    );
+    session.thread.newWorktree.value = false;
+    await tester.tap(find.text('feature'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Start thread on this branch'));
+    await tester.pumpAndSettle();
+    expect(session.thread.startRoot.value, _root);
+    expect(session.thread.newWorktree.value, isTrue);
+    expect(session.thread.base.value, 'upstream/feature');
   });
 
   testWidgets('Checkout… on a pull request uses the reading host’s checkout', (
