@@ -44,19 +44,23 @@ class PageReview extends ChangeNotifier {
       .where((pending) => pending.action == marks.created)
       .firstOrNull;
 
-  int get current {
-    final steps = this.steps;
+  int get current => _index(steps);
+
+  int _index(List<BridgePending> steps) {
     if (steps.isEmpty) return 0;
     final found = steps.indexWhere((step) => step.action == _shown);
     return found >= 0 ? found : _at.clamp(0, steps.length - 1);
   }
 
-  BridgePending? get shown => steps.elementAtOrNull(current);
+  BridgePending? get shown {
+    final steps = this.steps;
+    return steps.elementAtOrNull(_index(steps));
+  }
 
   void step(int by) {
     final steps = this.steps;
     if (steps.isEmpty) return;
-    _at = (current + by) % steps.length;
+    _at = (_index(steps) + by) % steps.length;
     _shown = steps[_at].action;
     notifyListeners();
   }
@@ -125,8 +129,6 @@ class PageReview extends ChangeNotifier {
     return '$what by ${byOf(mark.action)}$at';
   }
 
-  bool isShown(BridgeReviewMark mark) => shown?.action == mark.action;
-
   final link = LayerLink();
   final target = ValueNotifier<BuildContext?>(null);
   String? _anchorView;
@@ -149,9 +151,7 @@ class PageReview extends ChangeNotifier {
 
   BridgeReviewMark? get _anchor {
     final action = shown?.action;
-    return marks.marks
-        .where((mark) => mark.action == action && _pending(mark.action) != null)
-        .firstOrNull;
+    return marks.marks.where((mark) => mark.action == action).firstOrNull;
   }
 
   bool anchorsBlock(String view, String block) =>
@@ -270,18 +270,11 @@ class ReviewRemoved extends StatelessWidget {
           key: ValueKey('review removed $table'),
           margin: const EdgeInsets.only(top: WsMetrics.space2),
           padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-          decoration: BoxDecoration(
-            color: ws.recess,
-            borderRadius: BorderRadius.circular(WsMetrics.radius),
-            border: Border.all(color: ws.border),
-          ),
+          decoration: roundedBox(ws.recess, border: ws.border),
           child: Text(
             '$count ${count == 1 ? 'row' : 'rows'} removed by '
             '${by.length == 1 ? by.single : 'agents'}',
-            style: TextStyle(
-              fontSize: WsMetrics.fsCompact,
-              color: ws.textMuted,
-            ),
+            style: compactStyle(ws.textMuted),
           ),
         ),
       ),
@@ -398,7 +391,7 @@ class ReviewBanner extends StatelessWidget {
                     ),
                   ],
                 ),
-                style: TextStyle(fontSize: WsMetrics.fsCompact, color: ws.text),
+                style: compactStyle(ws.text),
               ),
             ),
             SecondaryButton(
@@ -587,8 +580,9 @@ class ReviewBar extends StatelessWidget {
     listenable: Listenable.merge([review, review.state.reviews]),
     builder: (context, _) {
       final steps = review.steps;
-      final shown = review.shown;
-      if (shown == null) return const SizedBox.shrink();
+      if (steps.isEmpty) return const SizedBox.shrink();
+      final index = review._index(steps);
+      final shown = steps[index];
       final ws = context.ws;
       final names = {for (final step in steps) review.nameOf(step.actor)};
       final count = steps.length;
@@ -596,7 +590,7 @@ class ReviewBar extends StatelessWidget {
       return ReviewFrame(
         title: names.length == 1 ? names.single : 'Agents',
         what: shown.title,
-        at: review.current + 1,
+        at: index + 1,
         count: count,
         rim: GlassRim.tide,
         color: ws.tide,

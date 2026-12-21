@@ -125,41 +125,31 @@ class WorkspaceGeneralPane extends StatefulWidget {
   State<WorkspaceGeneralPane> createState() => _WorkspaceGeneralPaneState();
 }
 
-class _WorkspaceGeneralPaneState extends State<WorkspaceGeneralPane> {
+class _WorkspaceGeneralPaneState extends State<WorkspaceGeneralPane>
+    with NamedState<WorkspaceGeneralPane> {
   WorkspaceState get _state => widget.state;
 
-  late final _name = StoredName(
-    _state.named.value.name,
-    rename: _state.renameWorkspace,
-    restore: () async => mounted ? _state.named.value.name : null,
-    quitting: () => _state.quitting,
-    replaced: () {
-      if (mounted) setState(() {});
-    },
-  );
-  final _focus = FocusNode(debugLabel: 'Workspace name');
+  @override
+  WorkspaceState get nameOwner => _state;
+
+  @override
+  String get nameLabel => 'Workspace name';
+
+  @override
+  String get storedName => _state.named.value.name;
+
+  @override
+  Future<void> rename(String name) => _state.renameWorkspace(name);
 
   @override
   void initState() {
     super.initState();
-    _state.finishing.add(_name.typed);
-    _state.named.addListener(_named);
-    _focus.addListener(() {
-      if (!_focus.hasFocus) _name.write();
-    });
-  }
-
-  void _named() {
-    if (!_focus.hasFocus) _name.show(_state.named.value.name);
+    _state.named.addListener(showName);
   }
 
   @override
   void dispose() {
-    _state.finishing.remove(_name.typed);
-    _state.named.removeListener(_named);
-    _name.write();
-    _name.dispose();
-    _focus.dispose();
+    _state.named.removeListener(showName);
     super.dispose();
   }
 
@@ -183,7 +173,7 @@ class _WorkspaceGeneralPaneState extends State<WorkspaceGeneralPane> {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final label = TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsCompact);
+    final label = compactStyle(ws.textMuted);
     return ListView(
       padding: const EdgeInsets.all(WsMetrics.space6),
       children: [
@@ -201,9 +191,9 @@ class _WorkspaceGeneralPaneState extends State<WorkspaceGeneralPane> {
               width: 320,
               child: TextField(
                 key: const Key('settings workspace name'),
-                controller: _name.controller,
-                focusNode: _focus,
-                onSubmitted: (_) => _name.write(),
+                controller: name.controller,
+                focusNode: nameFocus,
+                onSubmitted: (_) => name.write(),
               ),
             ),
           ],
@@ -221,9 +211,7 @@ class _WorkspaceGeneralPaneState extends State<WorkspaceGeneralPane> {
                   dir: widget.dir,
                   name: named.name,
                   icon: named.icon,
-                  onPick: (icon) => unawaited(
-                    _state.setWorkspaceIcon(icon).catchError((_) {}),
-                  ),
+                  onPick: (icon) => _state.setWorkspaceIcon(icon).ignore(),
                 ),
               ),
             ),
@@ -283,19 +271,14 @@ class _AreaRow extends StatelessWidget {
       ]),
       builder: (context, _) => Container(
         height: 40,
-        decoration: BoxDecoration(
-          border: Border(bottom: BorderSide(color: ws.border)),
-        ),
+        decoration: ruledBox(ws),
         child: Row(
           children: [
             Expanded(child: Text(area.name)),
             Text(
               '${_count(state.pages(area.id).value.length, 'Page')}, '
               '${_count(state.sources(area.id).value.length, 'Source')}',
-              style: TextStyle(
-                color: ws.textMuted,
-                fontSize: WsMetrics.fsCompact,
-              ),
+              style: compactStyle(ws.textMuted),
             ),
             MenuButton<VoidCallback>(
               key: Key('area menu ${area.id}'),

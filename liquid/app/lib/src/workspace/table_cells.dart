@@ -122,10 +122,7 @@ class CellButton extends StatelessWidget {
       child: Container(
         height: 22,
         padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(WsMetrics.radius),
-          border: Border.all(color: ws.borderStrong),
-        ),
+        decoration: roundedBox(null, border: ws.borderStrong),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -134,10 +131,7 @@ class CellButton extends StatelessWidget {
             Flexible(
               child: cellText(
                 label.isEmpty ? 'Button' : label,
-                style: TextStyle(
-                  fontSize: WsMetrics.fsCompact,
-                  color: ws.textMuted,
-                ),
+                style: compactStyle(ws.textMuted),
               ),
             ),
           ],
@@ -224,10 +218,7 @@ class OptionTag extends StatelessWidget {
     ];
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
-      decoration: BoxDecoration(
-        color: colors[option.color % colors.length],
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
-      ),
+      decoration: roundedBox(colors[option.color % colors.length]),
       child: Text(
         option.name,
         maxLines: 1,
@@ -255,12 +246,10 @@ class CellCheckbox extends StatelessWidget {
       child: Container(
         width: 14,
         height: 14,
-        decoration: BoxDecoration(
-          color: checked ? ws.accent : null,
-          borderRadius: BorderRadius.circular(WsMetrics.radius),
-          border: checked
-              ? null
-              : Border.all(color: ws.borderStrong, width: 1.5),
+        decoration: roundedBox(
+          checked ? ws.accent : null,
+          border: checked ? null : ws.borderStrong,
+          width: 1.5,
         ),
         child: checked
             ? Icon(LucideIcons.check, size: 10, color: ws.onAccent)

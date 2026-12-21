@@ -47,11 +47,6 @@ void main() {
     );
   }
 
-  Future<void> tap(WidgetTester tester, Finder finder) async {
-    await tester.tap(finder);
-    await tester.pumpAndSettle();
-  }
-
   Future<void> search(WidgetTester tester, String text) async {
     await tester.enterText(find.byKey(const Key('branch-search')), text);
     await tester.pumpAndSettle();
@@ -109,6 +104,32 @@ void main() {
     await tap(tester, find.text('main'));
     await tap(tester, find.widgetWithText(PrimaryButton, 'Switch branch'));
     expect(git.calls, ['switch main']);
+  });
+
+  testWidgets('a turn that starts before a ref is chosen or its switch is '
+      'confirmed keeps the branch', (tester) async {
+    await pump(tester);
+    await openPicker(tester);
+    state.thread.status.value = RunStatus.running;
+    await tap(tester, find.text('fix'));
+    expect(session.calls, isEmpty);
+
+    for (final query in ['main', 'new']) {
+      await pump(
+        tester,
+        checkout: FakeGit(
+          status: gitStatusOf(branch: 'feature', changes: [fileOf('a.dart')]),
+        ),
+      );
+      await openPicker(tester);
+      await search(tester, query);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expectOne(find.text('Switch to $query?'));
+      state.thread.status.value = RunStatus.running;
+      await tap(tester, find.widgetWithText(PrimaryButton, 'Switch branch'));
+      expect(git.calls, isEmpty, reason: query);
+    }
   });
 
   testWidgets('a new name creates and checks out a ref, its spaces made '

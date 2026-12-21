@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/media_block.dart';
 
+import 'focus_kit.dart';
 import 'page_kit.dart';
 
 void main() {
@@ -54,14 +55,14 @@ void main() {
     await key(tester, LogicalKeyboardKey.enter);
     await tester.pump();
     await tester.pump();
-    expect(find.text('Tram ride.mov'), findsOneWidget);
-    expect(find.text('2.1 MB of 3.1 MB'), findsOneWidget);
-    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    expectOne(find.text('Tram ride.mov'));
+    expectOne(find.text('2.1 MB of 3.1 MB'));
+    expectOne(find.byType(LinearProgressIndicator));
 
     kit.fake.uploadGate!.complete();
     await tester.pumpAndSettle();
-    expect(find.byType(LinearProgressIndicator), findsNothing);
-    expect(find.text('3.1 MB · MOV'), findsOneWidget);
+    expectNone(find.byType(LinearProgressIndicator));
+    expectOne(find.text('3.1 MB · MOV'));
   });
 
   testWidgets(
@@ -74,14 +75,11 @@ void main() {
       ]);
       await hover(tester, find.text('Lisbon trip budget.pdf'));
       saveTo = '/Users/me/Desktop/budget.pdf';
-      await tester.tap(find.byKey(const Key('media save')));
-      await tester.pumpAndSettle();
+      await tap(tester, find.byKey(const Key('media save')));
       expect(kit.fake.saved['/Users/me/Desktop/budget.pdf'], [1, 2, 3]);
 
-      await tester.tap(find.byKey(const Key('media more')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('media Delete')));
-      await tester.pumpAndSettle();
+      await tap(tester, find.byKey(const Key('media more')));
+      await tap(tester, find.byKey(const ValueKey('media Delete')));
       expect(kinds(), [BridgeBlockKind.section, BridgeBlockKind.section]);
     },
   );

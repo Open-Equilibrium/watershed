@@ -105,8 +105,7 @@ void main() {
     matching: finder,
   );
 
-  void expectInPanel(String text) =>
-      expect(inPanel(find.text(text)), findsOneWidget);
+  void expectInPanel(String text) => expectOne(inPanel(find.text(text)));
 
   testWidgets('turns are listed; a tap or Enter opens one', (tester) async {
     await show(tester);
@@ -117,7 +116,7 @@ void main() {
     expectInPanel('2 failed');
 
     await tap(tester, inPanel(find.text('Cover the limiter with tests')));
-    expect(find.byKey(const Key('statistics-panel')), findsNothing);
+    expectNone(find.byKey(const Key('statistics-panel')));
     expect(scrolls, contains(2));
 
     await openPanel(tester);
@@ -129,7 +128,7 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const Key('statistics-panel')), findsNothing);
+    expectNone(find.byKey(const Key('statistics-panel')));
     expect(scrolls, contains(2));
   });
 
@@ -141,6 +140,6 @@ void main() {
     await tap(tester, inPanel(find.text('Tokens')));
 
     expectInPanel('86%');
-    expect(inPanel(find.text('88%')), findsNothing);
+    expectNone(inPanel(find.text('88%')));
   });
 }

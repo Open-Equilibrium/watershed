@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../after_build.dart';
 import '../../controls.dart';
 import '../../rust/api/source.dart';
 import '../../theme/icons.dart';
@@ -147,9 +148,7 @@ class _LinkDialogState extends State<_LinkDialog> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _addressFocus.requestFocus();
-    });
+    afterBuild(_addressFocus.requestFocus);
   }
 
   @override
@@ -253,10 +252,7 @@ class LinkCard extends StatelessWidget {
                 url,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: ws.textMuted,
-                  fontSize: WsMetrics.fsCompact,
-                ),
+                style: compactStyle(ws.textMuted),
               ),
             ),
             const SizedBox(width: WsMetrics.space2),

@@ -8,17 +8,19 @@ import 'git_state.dart';
 
 const _savedBytes = 60 * 1024;
 
+typedef PullRequestPlace = ({String? environment, String url});
+
 class ReviewDrafts
-    extends ValueNotifier<Map<String, List<PendingLineComment>>> {
+    extends ValueNotifier<Map<PullRequestPlace, List<PendingLineComment>>> {
   ReviewDrafts() : super(const {});
 
   Future<void> Function(Map<String, Object?> json)? saveTo;
 
-  void set(String url, List<PendingLineComment> drafts) {
+  void set(PullRequestPlace place, List<PendingLineComment> drafts) {
     value = {
       for (final MapEntry(:key, :value) in value.entries)
-        if (key != url) key: value,
-      if (drafts.isNotEmpty) url: drafts,
+        if (key != place) key: value,
+      if (drafts.isNotEmpty) place: drafts,
     };
     saveTo?.call(toJson());
   }
@@ -26,7 +28,11 @@ class ReviewDrafts
   Map<String, Object?> toJson() {
     final saved = [
       for (final MapEntry(:key, :value) in value.entries)
-        {'url': key, 'comments': value.map(_comment).toList()},
+        {
+          'environment': key.environment,
+          'url': key.url,
+          'comments': value.map(_comment).toList(),
+        },
     ];
     while (saved.isNotEmpty &&
         utf8.encode(jsonEncode(saved)).length > _savedBytes) {
@@ -40,11 +46,12 @@ class ReviewDrafts
     if (saved is! List) return;
     value = {
       for (final entry in saved.whereType<Map<String, Object?>>())
-        if ((entry['url'], entry['comments']) case (
-          final String url,
-          final List<Object?> comments,
-        ))
-          url: [
+        if (entry case {
+          'environment': final String environment,
+          'url': final String url,
+          'comments': final List<Object?> comments,
+        })
+          (environment: environment, url: url): [
             for (final comment in comments.whereType<Map<String, Object?>>())
               ?_pending(comment),
           ],

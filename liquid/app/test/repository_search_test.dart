@@ -10,6 +10,7 @@ import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_backend.dart';
 import 'fake_workspace.dart';
+import 'focus_kit.dart';
 import 'repository_kit.dart';
 
 BridgeSource _sourceOf(String id) => BridgeSource(
@@ -74,10 +75,9 @@ void main() {
     await type(tester, '#218');
     await tester.pumpAndSettle();
 
-    expect(find.text('watershed'), findsOneWidget);
-    expect(find.text('Fix login timeout'), findsNothing);
-    await tester.tap(find.text('Rate limit headers'));
-    await tester.pumpAndSettle();
+    expectOne(find.text('watershed'));
+    expectNone(find.text('Fix login timeout'));
+    await tap(tester, find.text('Rate limit headers'));
 
     final open = workspace.open.value;
     expect(open?.source, repositorySource);
@@ -93,8 +93,7 @@ void main() {
     await type(tester, 'watershed');
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('watershed').last);
-    await tester.pumpAndSettle();
+    await tap(tester, find.text('watershed').last);
 
     final open = workspace.open.value;
     expect(open?.source, repositorySource);
@@ -119,7 +118,7 @@ void main() {
     await type(tester, 'rate limit');
     await tester.pumpAndSettle();
 
-    expect(find.text('Rate limit headers'), findsOneWidget);
+    expectOne(find.text('Rate limit headers'));
     expect(listed(), isEmpty);
   });
 

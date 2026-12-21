@@ -150,11 +150,9 @@ class PageViews extends ChangeNotifier {
     for (final MapEntry(key: view, :value) in _floors.entries) {
       if (_floorsKept[view] == value) continue;
       _floorsKept[view] = value;
-      unawaited(
-        state.workspace
-            .remember(key: 'flow height/$view', value: value.round().toString())
-            .then((_) {}, onError: (Object _) {}),
-      );
+      state.workspace
+          .remember(key: 'flow height/$view', value: value.round().toString())
+          .ignore();
     }
   }
 
@@ -489,18 +487,16 @@ class PageViews extends ChangeNotifier {
       final id = newId();
       seekTo(Caret(id, 0));
       _adding = true;
-      _unawaitedWrite(
-        write(
-          mutation(
-            BridgeMutationKind.addSection,
-            page: page,
-            after: last.id,
-            id: id,
-            text: '',
-          ),
-          const [],
-        ).whenComplete(() => _adding = false).then((_) => viewAt(count)),
-      );
+      write(
+        mutation(
+          BridgeMutationKind.addSection,
+          page: page,
+          after: last.id,
+          id: id,
+          text: '',
+        ),
+        const [],
+      ).whenComplete(() => _adding = false).then((_) => viewAt(count)).ignore();
       return;
     }
     if (keyFor(last.id).currentState case final ParagraphTail section
@@ -508,11 +504,8 @@ class PageViews extends ChangeNotifier {
       return;
     }
     seekTo(Caret(last.id, caretEnd));
-    _unawaitedWrite(_tail(last.block));
+    _tail(last.block).ignore();
   }
-
-  void _unawaitedWrite(Future<Object?> work) =>
-      unawaited(work.then<void>((_) {}, onError: (Object _) {}));
 
   Future<void> _tail(String block) async {
     await settle(block);
@@ -570,6 +563,11 @@ class PageViews extends ChangeNotifier {
   void reread(String block) {
     if (!_disposed) _settled.add(block);
   }
+
+  Future<void> removeBlock(BridgeView view) => write(
+    mutation(BridgeMutationKind.removeView, page: page, view: view.id),
+    [view.block],
+  ).then((_) {}, onError: (Object _) {});
 
   Future<void> duplicateBlock(BridgeView view) => write(
     mutation(
@@ -644,13 +642,18 @@ class PageViews extends ChangeNotifier {
     BridgeMutation change,
     List<String> blocks, {
     EditChain? chain,
+    bool Function(Object error)? shouldReport,
   }) async {
     for (final block in blocks) {
       _pending[block] = pending(block) + 1;
       _sent[block] = sent(block) + 1;
     }
     try {
-      return await state.apply(change, chain: chain);
+      return await state.apply(
+        change,
+        chain: chain,
+        shouldReport: shouldReport,
+      );
     } finally {
       for (final block in blocks) {
         final left = _pending[block] = pending(block) - 1;

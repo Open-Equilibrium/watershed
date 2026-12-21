@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../after_build.dart';
 import '../controls.dart';
 import '../text.dart';
 import '../rust/api/events.dart';
@@ -16,10 +17,10 @@ import 'read_delay.dart';
 const _advanceDelay = Duration(milliseconds: 200);
 
 class QuestionCard extends StatefulWidget {
-  const QuestionCard({super.key, required this.request, required this.state});
+  const QuestionCard({super.key, required this.request, required this.thread});
 
   final BridgeRequest request;
-  final SessionState state;
+  final ThreadSession thread;
 
   @override
   State<QuestionCard> createState() => _QuestionCardState();
@@ -53,9 +54,7 @@ class _QuestionCardState extends State<QuestionCard> with ReadDelay {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _card.requestFocus();
-    });
+    afterBuild(_card.requestFocus);
   }
 
   @override
@@ -107,7 +106,7 @@ class _QuestionCardState extends State<QuestionCard> with ReadDelay {
   void _send() {
     _advance?.cancel();
     decided(
-      () => widget.state.thread.answer(widget.request, [
+      () => widget.thread.answer(widget.request, [
         for (final question in _questions)
           BridgeQuestionAnswer(
             question: question.id,
@@ -120,7 +119,7 @@ class _QuestionCardState extends State<QuestionCard> with ReadDelay {
 
   void _dismiss() {
     _advance?.cancel();
-    decided(() => widget.state.thread.dismiss(widget.request));
+    decided(() => widget.thread.dismiss(widget.request));
   }
 
   @override
@@ -163,10 +162,7 @@ class _QuestionCardState extends State<QuestionCard> with ReadDelay {
                   if (count > 1)
                     Text(
                       '${_index + 1}/$count',
-                      style: TextStyle(
-                        color: ws.textFaint,
-                        fontSize: WsMetrics.fsSmall,
-                      ),
+                      style: smallStyle(ws.textFaint),
                     ),
                   const SizedBox(width: WsMetrics.space3),
                   LiquidIconButton(
@@ -272,10 +268,7 @@ class _Option extends StatelessWidget {
           horizontal: WsMetrics.space2,
           vertical: WsMetrics.space1,
         ),
-        decoration: BoxDecoration(
-          color: chosen ? ws.selected : null,
-          borderRadius: BorderRadius.circular(WsMetrics.radius),
-        ),
+        decoration: roundedBox(chosen ? ws.selected : null),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -314,13 +307,7 @@ class _Option extends StatelessWidget {
                     style: const TextStyle(fontWeight: WsMetrics.fwMedium),
                   ),
                   if (text != null && text.isNotEmpty && text != label)
-                    Text(
-                      text,
-                      style: TextStyle(
-                        color: ws.textMuted,
-                        fontSize: WsMetrics.fsSmall,
-                      ),
-                    ),
+                    Text(text, style: smallStyle(ws.textMuted)),
                 ],
               ),
             ),

@@ -53,6 +53,8 @@ enum NoticeLevel { info, warning, error }
 
 typedef ThreadKey = ({String? environment, String thread});
 
+typedef ThreadMove = ({ThreadKey from, ThreadKey? to});
+
 DraftKey draftOfThread(ThreadKey key) =>
     (environment: key.environment, thread: key.thread, newAgent: false);
 
@@ -84,12 +86,14 @@ const noticeLimit = 50;
 @immutable
 class HostThread {
   const HostThread({
+    required this.host,
     required this.address,
     required this.root,
     required this.thread,
     this.machine,
   });
 
+  final HostBackend host;
   final String? address;
   final String root;
   final BridgeThreadSummary thread;
@@ -109,7 +113,7 @@ class SessionState {
   }) : projects = projects ?? ProjectList(),
        reviewDrafts = reviewDrafts ?? ReviewDrafts(),
        otherGitHosts = otherGitHosts ?? OtherGitHosts() {
-    _current = _newDraft(address: startsOn, root: null);
+    _current = _newDraft(address: startsOn, environment: null, root: null);
     _lastDraft = _current;
     if (thisMac != null) {
       unawaited(addHost(null, thisMac).catchError((Object _) {}));
@@ -161,10 +165,6 @@ class SessionState {
   HostOpener? openHost;
 
   DateTime Function() clock = DateTime.now;
-
-  final moveWaits = ValueNotifier<({String transfer, String? waitingFor})?>(
-    null,
-  );
 
   Timer? _recoveryTimer;
 
@@ -237,9 +237,24 @@ class SessionState {
 
   ThreadSession get thread => _current;
 
-  HostBackend? get startHost => _agents[_startDraft.startHostAddress];
+  String? get startHostAddress => _startDraft.startHostAddress;
 
-  HostBackend? hostOf(String? address) => _agents[address];
+  HostBackend? get startHost => _agents[startHostAddress];
+
+  HostBackend? hostOf(String? address, [String? environment]) =>
+      _agents.at(address, environment);
+
+  HostBackend liveHost(
+    String? address,
+    String? environment, [
+    String advice = '',
+  ]) =>
+      hostOf(address, environment) ??
+      (throw StateError(
+        answers(address)
+            ? 'Another agent host answers at this address now.$advice'
+            : _unanswered(address),
+      ));
 
   List<String?> get hostAddresses => _agents.addresses;
 
@@ -251,23 +266,23 @@ class SessionState {
   final lastCitation = ValueNotifier<AssistantCitation?>(null);
   final ReviewDrafts reviewDrafts;
 
-  final replyDrafts = <String, String>{};
+  final replyDrafts = <(PullRequestPlace, String), String>{};
 
   final annotationSend = ValueNotifier<int>(0);
   final toolsChanged = ValueNotifier<int>(0);
   final attachPaths = ValueNotifier<List<String>>(const []);
   final statisticsOpen = ValueNotifier(false);
   final annotations = ValueNotifier<List<BridgePreviewAnnotation>>(const []);
-  final _pending = <String, List<BridgePreviewAnnotation>>{};
+  final _pending = <ThreadKey, List<BridgePreviewAnnotation>>{};
+  final _sending = <ThreadKey, Object>{};
   final _shots = Expando<Uint8List>();
 
   final scrollChatTo = ValueNotifier<int?>(null);
   final scrollChatToEnd = ValueNotifier<int>(0);
 
   final recent = ValueNotifier<List<HostThread>>(const []);
-  final threadDeleted = ValueNotifier<String?>(null);
-  final _archived = StreamController<String>.broadcast(sync: true);
-  Stream<String> get threadArchived => _archived.stream;
+  final _moves = StreamController<ThreadMove>.broadcast(sync: true);
+  Stream<ThreadMove> get threadMoves => _moves.stream;
   final snoozePresets = ValueNotifier<List<BridgeSnoozePreset>?>(null);
 
   int _listings = 0;
@@ -294,28 +309,27 @@ class SessionState {
 
   void dismissNotice() => notice.value = null;
 
-  void _showPending() =>
-      annotations.value = _pending[thread.key.thread] ?? const [];
+  void _showPending() => annotations.value = _pending[thread.key] ?? const [];
 
   void addCitation(AssistantCitation cite) => lastCitation.value = cite;
 
-  void _setPending(String thread, List<BridgePreviewAnnotation> next) {
+  void _setPending(ThreadKey key, List<BridgePreviewAnnotation> next) {
     if (next.isEmpty) {
-      _pending.remove(thread);
+      _pending.remove(key);
     } else {
-      _pending[thread] = next;
+      _pending[key] = next;
     }
-    if (thread == this.thread.key.thread) annotations.value = next;
+    _showPending();
   }
 
-  void removeAnnotations(List<BridgePreviewAnnotation> gone) =>
-      _setPending(thread.key.thread, [
-        for (final annotation in annotations.value)
-          if (!gone.any((sent) => identical(sent, annotation))) annotation,
-      ]);
-
-  void restoreAnnotations(String thread, List<BridgePreviewAnnotation> back) =>
-      _setPending(thread, [...back, ...?_pending[thread]]);
+  void _moveKept(ThreadKey from, ThreadKey? to) {
+    final kept = _pending.remove(from);
+    final sending = _sending.remove(from);
+    if (kept != null && to != null) _pending[to] = kept;
+    if (sending != null && to != null) _sending[to] = sending;
+    _showPending();
+    _moves.add((from: from, to: to));
+  }
 
   void clearNotices() {
     notice.value = null;
@@ -325,7 +339,7 @@ class SessionState {
   Future<void> dispose() async {
     chatSettings?.removeListener(_chatDefaultsChanged);
     _recoveryTimer?.cancel();
-    unawaited(_archived.close());
+    unawaited(_moves.close());
     _current.leave();
     repositoryPages.close();
     _agents.closeAll();

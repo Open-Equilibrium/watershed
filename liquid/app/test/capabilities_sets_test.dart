@@ -44,6 +44,7 @@ Future<void> _more(WidgetTester tester, String label) async {
 HostAgent _hiringScout(String set) {
   final agent = agentOf('hiring-scout', title: 'Hiring Scout');
   return HostAgent(
+    host: FakeAgentHost(),
     address: null,
     agent: BridgeAgent(
       id: agent.id,

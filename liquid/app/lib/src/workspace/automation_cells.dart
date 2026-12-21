@@ -49,41 +49,17 @@ List<_Test> _tests(BridgeFieldKind kind) => switch (kind) {
   ],
 };
 
-BridgeCell _cell(
-  BridgeCellKind kind, {
-  String? text,
-  double number = 0,
-  bool checked = false,
-}) => BridgeCell(
-  links: const [],
-  kind: kind,
-  text: text,
-  number: number,
-  checked: checked,
-  files: const [],
-);
-
-const _empty = BridgeCell(
-  links: [],
-  kind: BridgeCellKind.empty,
-  number: 0,
-  checked: false,
-  files: [],
-);
-
-final _day = DateFormat('yyyy-MM-dd', 'en_US');
-
 BridgeCell? _firstValue(BridgeField field) => switch (field.kind) {
-  BridgeFieldKind.number => _cell(BridgeCellKind.number),
-  BridgeFieldKind.date => _cell(
+  BridgeFieldKind.number => numberValue(0),
+  BridgeFieldKind.date => textValue(
     BridgeCellKind.date,
-    text: _day.format(DateTime.now()),
+    storedDays.format(DateTime.now()),
   ),
   BridgeFieldKind.select => switch (field.options.firstOrNull) {
-    final option? => _cell(BridgeCellKind.select, text: option.id),
+    final option? => textValue(BridgeCellKind.select, option.id),
     null => null,
   },
-  _ => _cell(BridgeCellKind.text, text: ''),
+  _ => textValue(BridgeCellKind.text, ''),
 };
 
 BridgeFilter _firstCondition(BridgeField field) =>
@@ -91,7 +67,7 @@ BridgeFilter _firstCondition(BridgeField field) =>
     ? BridgeFilter(
         field: field.id,
         matches: BridgeMatch.is_,
-        value: _cell(BridgeCellKind.checkbox, checked: true),
+        value: checkedValue(true),
       )
     : BridgeFilter(field: field.id, matches: BridgeMatch.notEmpty);
 
@@ -104,6 +80,12 @@ bool _conditionable(BridgeField field) => field.kind != BridgeFieldKind.button;
 
 bool _copyable(BridgeFieldKind kind) =>
     kind != BridgeFieldKind.select && _settable.contains(kind);
+
+Iterable<BridgeField> _copyableOf(BridgeDatabase? target) =>
+    target?.fields.where((field) => _copyable(field.kind)) ?? const [];
+
+BridgeStepCell _firstCell(BridgeField field) =>
+    BridgeStepCell(field: field.id, value: _firstValue(field) ?? emptyValue);
 
 BridgeField? _comparable(BridgeField? field, BridgeComputed? last) =>
     field == null || field.kind != BridgeFieldKind.formula
@@ -124,9 +106,7 @@ final _braced = RegExp(r'\{([^{}]+)\}');
 
 String shownMessage(String stored, BridgeDatabase? database) =>
     stored.replaceAllMapped(_braced, (match) {
-      final field = database?.fields
-          .where((known) => known.id == match[1])
-          .firstOrNull;
+      final field = database?.fields.byId(match[1]);
       return field == null ? match[0]! : '{${field.name}}';
     });
 

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'controls.dart';
+import 'owned_subtree.dart';
 import 'shortcuts/keymap.dart';
 import 'theme/icons.dart';
 import 'theme/theme.dart';
@@ -550,9 +551,18 @@ Future<T?> showContextMenu<T>(
   List<MenuEntry> Function(ValueChanged<T> choose) entries, {
   double width = WsMetrics.widthMenu,
   Listenable? listenable,
-}) => Navigator.of(context).push<T>(
-  _MenuRoute<T>(at: at, width: width, entries: entries, listenable: listenable),
-);
+}) {
+  final chosen = Navigator.of(context).push<T>(
+    _MenuRoute<T>(
+      at: at,
+      width: width,
+      entries: entries,
+      listenable: listenable,
+    ),
+  );
+  ownTopRoute(context);
+  return chosen;
+}
 
 class _MenuRoute<T> extends PopupRoute<T> {
   _MenuRoute({

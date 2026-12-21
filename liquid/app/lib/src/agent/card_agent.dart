@@ -3,9 +3,9 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import '../listening.dart';
 import '../menu.dart';
 import '../theme/icons.dart';
-import '../rust/api/agents.dart';
 import '../rust/api/session.dart';
 import '../rust/api/workspace.dart';
 import '../session/agents_state.dart';
@@ -18,8 +18,8 @@ import 'agent_dialogs.dart';
 import 'agents_section.dart' show AgentIcon;
 import 'instruction_list.dart';
 import 'session_card_rows.dart';
+import 'permissions_menu.dart' show permissionsText;
 import 'set_picker.dart';
-import 'start_page.dart' show permissionsText;
 
 class AgentSection extends StatefulWidget {
   const AgentSection({
@@ -41,54 +41,18 @@ class AgentSection extends StatefulWidget {
   State<AgentSection> createState() => _AgentSectionState();
 }
 
-class _AgentSectionState extends State<AgentSection> {
+class _AgentSectionState extends State<AgentSection> with Listening {
   String? _instructions;
   int _reads = 0;
 
   AgentsState get agents => widget.state.agents;
 
-  ValueNotifier<List<BridgeAgentChange>>? _changes;
-
   @override
   void initState() {
     super.initState();
-    _attach(widget.state);
+    listen(agents.open, _read);
+    listen(agents.changes, _read);
     _read();
-  }
-
-  @override
-  void didUpdateWidget(AgentSection old) {
-    super.didUpdateWidget(old);
-    final switched = old.state != widget.state;
-    if (switched) {
-      _detach(old.state);
-      _attach(widget.state);
-    }
-    if (switched || old.hosted.agent.id != widget.hosted.agent.id) _read();
-  }
-
-  @override
-  void dispose() {
-    _detach(widget.state);
-    super.dispose();
-  }
-
-  void _attach(SessionState state) {
-    state.current.addListener(_bind);
-    state.agents.open.addListener(_read);
-    _bind();
-  }
-
-  void _detach(SessionState state) {
-    state.current.removeListener(_bind);
-    state.agents.open.removeListener(_read);
-    _changes?.removeListener(_read);
-    _changes = null;
-  }
-
-  void _bind() {
-    _changes?.removeListener(_read);
-    _changes = agents.changes..addListener(_read);
   }
 
   void _read() {
@@ -112,8 +76,8 @@ class _AgentSectionState extends State<AgentSection> {
   Widget build(BuildContext context) {
     final ws = context.ws;
     final agent = widget.hosted.agent;
-    final faint = TextStyle(color: ws.textFaint, fontSize: WsMetrics.fsSmall);
-    final link = TextStyle(color: ws.accent, fontSize: WsMetrics.fsSmall);
+    final faint = smallStyle(ws.textFaint);
+    final link = smallStyle(ws.accent);
     final earlier = [
       for (final thread in agent.threads)
         if (thread != agent.thread) thread,
@@ -121,7 +85,7 @@ class _AgentSectionState extends State<AgentSection> {
     final local = widget.hosted.address == null && Platform.isMacOS;
     final grouped = widget.state.thread.tools.sets != null;
     final instructionsRow = CardRow(
-      onTap: () => showEditInstructions(context, agents),
+      onTap: () => showEditInstructions(context, agents, widget.hosted),
       children: [
         Expanded(
           child: Text(
@@ -200,7 +164,9 @@ class _AgentSectionState extends State<AgentSection> {
                     '${provider.name} · ${model.name}',
                   ),
           ],
-          onSelect: (model) => unawaited(agents.setModel(model)),
+          onSelect: (model) => unawaited(
+            agents.update(widget.hosted, 'change the model', model: model),
+          ),
         ),
         if (widget.workspace case final workspace?)
           ListenableBuilder(
@@ -235,8 +201,13 @@ class _AgentSectionState extends State<AgentSection> {
             for (final mode in BridgePermissions.values)
               (mode, permissionsText(mode).$1),
           ],
-          onSelect: (permissions) =>
-              unawaited(agents.setPermissions(permissions)),
+          onSelect: (permissions) => unawaited(
+            agents.update(
+              widget.hosted,
+              'change the permissions',
+              permissions: permissions,
+            ),
+          ),
         ),
         if (grouped) AgentSetRow(state: widget.state, hosted: widget.hosted),
         if (!grouped) ...[instructionsRow, instructionsText],
@@ -305,16 +276,9 @@ class _Earlier extends StatelessWidget {
   Widget build(BuildContext context) {
     final ws = context.ws;
     String title(String id) =>
-        state.recent.value
-            .where((listed) => listed.thread.id == id)
-            .firstOrNull
-            ?.thread
-            .title ??
-        id;
+        state.listedThread(id, hosted.host)?.thread.title ?? id;
     return MenuButton<String>(
-      onSelected: (id) => unawaited(
-        state.openThread(id, address: hosted.address, root: hosted.agent.root),
-      ),
+      onSelected: (id) => unawaited(state.agents.show(hosted, id)),
       entries: (choose) => [
         for (final id in earlier)
           MenuRow(label: title(id), onTap: () => choose(id)),
@@ -329,10 +293,7 @@ class _Earlier extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
             ),
           ),
-          Text(
-            '${earlier.length}',
-            style: TextStyle(color: ws.accent, fontSize: WsMetrics.fsSmall),
-          ),
+          Text('${earlier.length}', style: smallStyle(ws.accent)),
           Icon(
             LucideIcons.chevronRight,
             size: WsMetrics.iconSm,

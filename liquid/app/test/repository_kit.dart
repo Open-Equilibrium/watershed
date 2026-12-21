@@ -31,6 +31,19 @@ const watershedSource = BridgeSource(
   protected: false,
 );
 
+BridgeIssueListing issuesOf(
+  List<BridgeIssueSummary> issues, {
+  BridgeReadProblem? reason,
+}) => BridgeIssueListing(
+  issues: issues,
+  reason: reason,
+  problems: const [],
+  projects: const [],
+  scopes: const [],
+  trackers: const [],
+  nextCursors: const [],
+);
+
 BridgeSourceTab sourceTabOf(
   String id,
   BridgeSourceList list,
@@ -171,7 +184,9 @@ class FakeReads implements RepositoryReads {
     checkedAt.add(environment);
     checkedNames.add(repository.name);
     await checkoutGate?.future;
-    return hasCheckout ? (git: git, root: '/work/watershed') : null;
+    return hasCheckout
+        ? (git: git, address: addressOf(environment), root: '/work/watershed')
+        : null;
   }
 
   @override

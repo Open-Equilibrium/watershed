@@ -300,10 +300,7 @@ class FormulaChip extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 2),
       padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
-      decoration: BoxDecoration(
-        color: ws.accentSubtle,
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
-      ),
+      decoration: roundedBox(ws.accentSubtle),
       child: Text(
         name,
         style: TextStyle(

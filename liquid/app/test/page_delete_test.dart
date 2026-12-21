@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/sidebar.dart';
 
+import 'focus_kit.dart';
 import 'page_kit.dart';
 
 void main() {
@@ -18,7 +19,7 @@ void main() {
   ];
 
   Finder inSidebar(String text) =>
-      find.descendant(of: find.byType(Sidebar), matching: find.text(text));
+      inside(find.byType(Sidebar), find.text(text));
 
   Future<void> rowMenu(WidgetTester tester, String row, String action) async {
     await tester.tapAt(
@@ -26,8 +27,7 @@ void main() {
       buttons: kSecondaryButton,
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text(action).last);
-    await tester.pumpAndSettle();
+    await tap(tester, find.text(action).last);
   }
 
   Future<void> named(WidgetTester tester, String title) async {
@@ -44,17 +44,12 @@ void main() {
     await tester.pumpAndSettle();
 
     await rowMenu(tester, 'Trip', 'Delete');
-    expect(
-      find.text('Its 2 subpages go with it. Undo brings them back.'),
-      findsOneWidget,
-    );
-    await tester.tap(find.text('Cancel'));
-    await tester.pumpAndSettle();
+    expectOne(find.text('Its 2 subpages go with it. Undo brings them back.'));
+    await tap(tester, find.text('Cancel'));
     expect(titles(), ['Trip', '', '']);
 
     await rowMenu(tester, 'Trip', 'Delete');
-    await tester.tap(find.text('Delete Page'));
-    await tester.pumpAndSettle();
+    await tap(tester, find.text('Delete Page'));
     expect(titles(), isEmpty);
   });
 
@@ -63,10 +58,8 @@ void main() {
   ) async {
     await show(tester);
     await named(tester, 'Trip');
-    await tester.tap(find.byKey(const Key('page menu')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('delete page')));
-    await tester.pumpAndSettle();
+    await tap(tester, find.byKey(const Key('page menu')));
+    await tap(tester, find.byKey(const Key('delete page')));
     expect(titles(), isEmpty);
     expect(kit.workspace.open.value, isNull);
   });

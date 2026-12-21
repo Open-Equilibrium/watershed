@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 
 import '../agent/citation_text.dart';
 import '../agent/composer_attachments.dart';
+import '../rust/api/session.dart';
 import '../text.dart';
 
 typedef DraftKey = ({String? environment, String? thread, bool newAgent});
@@ -26,6 +27,8 @@ class ComposerDrafts extends ChangeNotifier {
   var _composer = TextEditingController();
   final _stored = <DraftKey, TextEditingValue>{};
   final _storedFiles = <DraftKey, ComposerAttachments>{};
+  final _reviews = <DraftKey, ValueNotifier<List<BridgeReviewComment>>>{};
+  final _dropped = <DraftKey>{};
   DraftKey _key;
   late var _files = _newFiles();
 
@@ -34,6 +37,9 @@ class ComposerDrafts extends ChangeNotifier {
   ComposerAttachments get attachments => _files;
 
   DraftKey get key => _key;
+
+  ValueNotifier<List<BridgeReviewComment>> reviewsOf(DraftKey key) =>
+      _reviews.putIfAbsent(key, () => ValueNotifier(const []));
 
   void createWith(
     TextEditingController Function(TextEditingValue value) create,
@@ -60,15 +66,23 @@ class ComposerDrafts extends ChangeNotifier {
       ComposerAttachments(upload: upload, discard: discard);
 
   void _keepFiles(DraftKey target, ComposerAttachments files) {
-    if (files.idle) {
+    if (files.idle || _dropped.contains(target)) {
       _storedFiles.remove(target);
     } else {
       _storedFiles[target] = files;
     }
   }
 
+  void drop(DraftKey key) {
+    _dropped.add(key);
+    _stored.remove(key);
+    _storedFiles.remove(key)?.clear();
+    _reviews.remove(key);
+  }
+
   void rekey(DraftKey from, DraftKey to) {
     if (from == to) return;
+    if (_reviews.remove(from) case final reviews?) _reviews[to] = reviews;
     if (_key == from) {
       _stored.remove(to);
       _storedFiles.remove(to);
@@ -92,12 +106,7 @@ class ComposerDrafts extends ChangeNotifier {
 
   void write(TextEditingValue value) => _write(value);
 
-  void replace(String text) => _write(
-    TextEditingValue(
-      text: text,
-      selection: TextSelection.collapsed(offset: text.length),
-    ),
-  );
+  void replace(String text) => _write(textAtEnd(text));
 
   ({DraftKey key, String text}) takeSent() {
     final taken = (key: _key, text: _composer.text);
@@ -106,7 +115,7 @@ class ComposerDrafts extends ChangeNotifier {
   }
 
   void _keep(DraftKey target, TextEditingValue value) {
-    if (value.text.isEmpty) {
+    if (value.text.isEmpty || _dropped.contains(target)) {
       _stored.remove(target);
     } else {
       _stored[target] = value;
@@ -125,9 +134,6 @@ class ComposerDrafts extends ChangeNotifier {
         : bare == draft.trim()
         ? typed.text
         : '$draft\n\n${typed.text}';
-    return TextEditingValue(
-      text: text,
-      selection: TextSelection.collapsed(offset: text.length),
-    );
+    return textAtEnd(text);
   }
 }

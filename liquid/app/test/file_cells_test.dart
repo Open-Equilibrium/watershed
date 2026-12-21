@@ -93,11 +93,6 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Future<void> press(WidgetTester tester, LogicalKeyboardKey key) async {
-    await tester.sendKeyEvent(key);
-    await tester.pumpAndSettle();
-  }
-
   Future<void> paste(WidgetTester tester, String name) async {
     readClipboard = () async => Pasted(files: ['/Users/me/$name']);
     await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
@@ -125,9 +120,9 @@ void main() {
       ],
     );
     await tap(tester, fileCell('r1'));
-    await press(tester, LogicalKeyboardKey.enter);
-    expect(find.text('2 files'), findsOneWidget);
-    expect(find.text('Hotel booking.eml · 48 KB'), findsOneWidget);
+    await key(tester, LogicalKeyboardKey.enter);
+    expectOne(find.text('2 files'));
+    expectOne(find.text('Hotel booking.eml · 48 KB'));
 
     saveTo = '/Users/me/Desktop/booking.eml';
     await tap(
@@ -145,8 +140,8 @@ void main() {
     );
 
     await tap(tester, fileCell('r1'));
-    await press(tester, LogicalKeyboardKey.enter);
-    await press(tester, LogicalKeyboardKey.backspace);
+    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, LogicalKeyboardKey.backspace);
     expect(lastWrite(), 'r1: Invoice.pdf, CP ticket.pdf');
   });
 
@@ -170,7 +165,7 @@ void main() {
     final at = tester.getCenter(fileCell('r2'));
     await native('entered', [at.dx, at.dy]);
     await native('updated', [at.dx, at.dy]);
-    expect(find.byKey(const Key('drop line')), findsNothing);
+    expectNone(find.byKey(const Key('drop line')));
     await native('performOperation', [path]);
     await tester.pumpAndSettle();
 

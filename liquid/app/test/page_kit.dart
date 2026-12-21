@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/layout_settings.dart';
 import 'package:liquid/src/agent/shell.dart';
@@ -26,6 +25,8 @@ import 'package:liquid/src/workspace/whiteboard_block.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_workspace.dart';
+
+export 'focus_kit.dart' show key;
 
 sealed class Part {
   const Part();
@@ -493,11 +494,6 @@ Future<void> typeIn(WidgetTester tester, String typed) async {
       selection: TextSelection.collapsed(offset: at + typed.length),
     ),
   );
-  await tester.pumpAndSettle();
-}
-
-Future<void> key(WidgetTester tester, LogicalKeyboardKey key) async {
-  await tester.sendKeyEvent(key);
   await tester.pumpAndSettle();
 }
 

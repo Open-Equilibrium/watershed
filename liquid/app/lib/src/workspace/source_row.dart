@@ -87,10 +87,7 @@ class _SourceRow extends StatelessWidget {
                 note,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: ws.warning,
-                  fontSize: WsMetrics.fsCompact,
-                ),
+                style: compactStyle(ws.warning),
               ),
             ),
           ),

@@ -101,11 +101,7 @@ class _BrowserAnnotationBoxState extends State<BrowserAnnotationBox> {
         key: const Key('browser annotation box'),
         width: _boxWidth,
         padding: const EdgeInsets.all(WsMetrics.space3),
-        decoration: BoxDecoration(
-          color: ws.surface,
-          border: Border.all(color: ws.border),
-          borderRadius: BorderRadius.circular(WsMetrics.radius),
-        ),
+        decoration: roundedBox(ws.surface, border: ws.border),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,

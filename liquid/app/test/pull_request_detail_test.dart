@@ -14,6 +14,7 @@ import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
 
 import 'fake_backend.dart';
+import 'file_clipboard.dart';
 import 'focus_kit.dart';
 
 const _pr = BridgeBranchPullRequest(
@@ -95,6 +96,11 @@ void main() {
   Future<void> openMore(WidgetTester tester) =>
       tap(tester, find.byKey(const Key('pull request menu')));
 
+  Future<void> chooseMore(WidgetTester tester, String label) async {
+    await openMore(tester);
+    await tap(tester, find.text(label));
+  }
+
   Future<FakeGit> pump(
     WidgetTester tester, {
     List<BridgePullRequestFile> files = const [],
@@ -125,6 +131,8 @@ void main() {
           key: ObjectKey(git),
           state: state,
           git: git,
+          environment: fakeEnvironment,
+          onRefresh: () async {},
           pr: _pr,
           detail: detail ?? pullRequestDetailOf(),
           diffSettings: DiffSettingsController(diff),
@@ -360,16 +368,13 @@ void main() {
       inThread: true,
     );
     final chips = shown.thread.diff.comments;
-    await openMore(tester);
-    await tap(tester, find.text('Ask a question'));
+    await chooseMore(tester, 'Ask a question');
     expect(chips.value.single.text, endsWith('unless asked to.'));
     expect(shown.composerDrafts.composer.text, isEmpty);
-    await openMore(tester);
-    await tap(tester, find.text('Explain this PR'));
+    await chooseMore(tester, 'Explain this PR');
     expect(shown.composerDrafts.composer.text, 'Explain this pull request.');
     chips.value = const [];
-    await openMore(tester);
-    await tap(tester, find.text('Fix findings in this thread'));
+    await chooseMore(tester, 'Fix findings in this thread');
     expect(
       shown.composerDrafts.composer.text,
       contains('verify each valid finding'),
@@ -382,8 +387,7 @@ void main() {
         checks: const [BridgePullRequestCheck(name: 'lint', status: 'failure')],
       ),
     );
-    await openMore(tester);
-    await tap(tester, find.text('Fix findings in a thread'));
+    await chooseMore(tester, 'Fix findings in a thread');
     expect(git.calls, ['pr worktree https://github.com/o/r/pull/7']);
     expect(
       shown.composerDrafts.composer.text,
@@ -609,7 +613,6 @@ void main() {
   testWidgets('a line comment waits as pending and goes with the review', (
     tester,
   ) async {
-    final semantics = tester.ensureSemantics();
     final git = await pump(tester, files: [aFile]);
     await tester.tap(find.bySemanticsLabel('Comment on line 2'));
     await tester.pumpAndSettle();
@@ -631,7 +634,6 @@ void main() {
       ('src/a.rs', BridgeLineSide.added, 2, 'Rename'),
     );
     expectNone(find.text('Pending. Sent when you submit the review'));
-    semantics.dispose();
   });
 
   testWidgets('the Timeline tab lists commits, comments and reviews in order', (
@@ -683,7 +685,7 @@ void main() {
   );
 
   testWidgets('passing checks merge with the method on a second click, which '
-      'Escape or three seconds disarm', (tester) async {
+      'Escape, three seconds or a window out of focus disarm', (tester) async {
     final git = await pump(
       tester,
       detail: pullRequestDetailOf(actions: ['merge'], checksState: 'passing'),
@@ -695,8 +697,28 @@ void main() {
     await tap(tester, find.text('Squash and merge'));
     await tester.pump(closeConfirmWindow);
     await tap(tester, find.text('Squash and merge'));
+    tester.binding
+      ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+      ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    await tap(tester, find.text('Squash and merge'));
     await tap(tester, find.text('Confirm merge?'));
     expect(git.calls, ['pr 7 merge merge=squash head=abc1234']);
+  });
+
+  testWidgets('a merge is pinned to the head that was shown when it was '
+      'chosen', (tester) async {
+    final git = await pump(tester);
+    await runPullRequestActionFor(
+      shown,
+      git,
+      pullRequestDetailOf(),
+      'merge',
+      mergeMethod: 'squash',
+      shownHead: 'seen123',
+      refresh: () async {},
+    );
+    expect(git.calls, contains('pr 7 merge merge=squash head=seen123'));
   });
 
   testWidgets('pending checks arm auto-merge, Merge now merges anyway, and an '
@@ -712,8 +734,7 @@ void main() {
     await tap(tester, find.text('Auto-merge (squash and merge)'));
     await tap(tester, find.text('Confirm auto-merge?'));
     expect(git.calls, ['pr 7 enable-auto-merge merge=squash head=abc1234']);
-    await openMore(tester);
-    await tap(tester, find.text('Merge now'));
+    await chooseMore(tester, 'Merge now');
     await tap(tester, find.text('Confirm merge?'));
     expect(git.calls.last, 'pr 7 merge merge=squash head=abc1234');
 
@@ -732,8 +753,7 @@ void main() {
         'once its requirements are met',
       ),
     );
-    await openMore(tester);
-    await tap(tester, find.text('Disable auto-merge'));
+    await chooseMore(tester, 'Disable auto-merge');
     expect(git.calls, ['pr 7 disable-auto-merge merge=null']);
   });
 
@@ -746,8 +766,7 @@ void main() {
         mergeMethods: ['squash', 'rebase'],
       ),
     );
-    await openMore(tester);
-    await tap(tester, find.text('Rebase and merge'));
+    await chooseMore(tester, 'Rebase and merge');
     await tap(tester, find.text('Rebase and merge'));
     await tap(tester, find.text('Confirm merge?'));
     expect(git.calls, ['pr 7 merge merge=rebase head=abc1234']);
@@ -756,8 +775,7 @@ void main() {
       tester,
       detail: pullRequestDetailOf(state: 'merged', actions: ['revert']),
     );
-    await openMore(tester);
-    await tap(tester, find.text('Revert changes'));
+    await chooseMore(tester, 'Revert changes');
     expect(git.calls, isEmpty);
     await tap(tester, find.text('Confirm revert?'));
     expect(git.calls, ['pr 7 revert merge=null']);
@@ -765,16 +783,7 @@ void main() {
 
   testWidgets('a draft offers Ready for review; the … menu converts an open '
       'one to a draft and copies its link and number', (tester) async {
-    final copied = <String>[];
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-      SystemChannels.platform,
-      (call) async {
-        if (call.method == 'Clipboard.setData') {
-          copied.add((call.arguments as Map)['text'] as String);
-        }
-        return null;
-      },
-    );
+    final copied = recordClipboard(tester);
     var git = await pump(
       tester,
       detail: pullRequestDetailOf(draft: true, actions: ['ready', 'draft']),
@@ -783,13 +792,10 @@ void main() {
     expect(git.calls, contains('pr 7 ready merge=null'));
 
     git = await pump(tester, detail: pullRequestDetailOf(actions: ['draft']));
-    await openMore(tester);
-    await tap(tester, find.text('Convert to draft'));
+    await chooseMore(tester, 'Convert to draft');
     expect(git.calls, contains('pr 7 draft merge=null'));
-    await openMore(tester);
-    await tap(tester, find.text('Copy link'));
-    await openMore(tester);
-    await tap(tester, find.text('Copy PR number'));
+    await chooseMore(tester, 'Copy link');
+    await chooseMore(tester, 'Copy PR number');
     expect(copied, ['https://github.com/o/r/pull/7', '#7']);
   });
 
@@ -799,8 +805,7 @@ void main() {
       tester,
       detail: pullRequestDetailOf(actions: ['close']),
     );
-    await openMore(tester);
-    await tap(tester, find.text('Close pull request'));
+    await chooseMore(tester, 'Close pull request');
     expect(git.calls, isEmpty);
     await tap(tester, find.text('Confirm close?'));
     expect(git.calls, contains('pr 7 close merge=null'));
@@ -822,10 +827,11 @@ void main() {
       tester,
       detail: pullRequestDetailOf(state: 'merged', actions: ['delete-branch']),
     );
-    await openMore(tester);
-    await tap(tester, find.text('Delete branch'));
+    await chooseMore(tester, 'Delete branch');
     expectOne(find.text('Delete branch feature?'));
+    await tap(tester, find.text('Cancel'));
     expect(git.calls, isEmpty);
+    await chooseMore(tester, 'Delete branch');
     await tap(
       tester,
       find.descendant(
@@ -862,7 +868,14 @@ void main() {
     Future<void> show(BridgePullRequestDetail? detail) => pumpApp(
       tester,
       Scaffold(
-        body: PullRequestView(state: state, git: git, pr: _pr, detail: detail),
+        body: PullRequestView(
+          state: state,
+          git: git,
+          environment: fakeEnvironment,
+          onRefresh: () async {},
+          pr: _pr,
+          detail: detail,
+        ),
       ),
       size: const Size(800, 900),
     );
@@ -893,8 +906,7 @@ void main() {
       ..changedFiles = [fileOf('src/a.rs'), fileOf('src/b.rs')]
       ..viewed = const [BridgeFileViewed(key: 'src/b.rs', state: 'viewed')]
       ..threads = [threadOf('t1', path: 'src/a.rs', line: 1)];
-    await openMore(tester);
-    await tap(tester, find.text('Refresh'));
+    await chooseMore(tester, 'Refresh');
     expectOne(find.text('src/b.rs'));
     expectOne(find.text('line of src/a.rs'));
     expectNone(find.text('old'));
@@ -934,7 +946,6 @@ void main() {
   testWidgets('pending line comments outlive opening another thread', (
     tester,
   ) async {
-    final semantics = tester.ensureSemantics();
     final (state, git) = await pumpTab(tester);
     await writeComment(tester, 'Rename');
     expectOne(find.text('Submit review (1)'));
@@ -949,7 +960,6 @@ void main() {
     await tester.pumpAndSettle();
     expectOne(find.text('Submit review (1)'));
     expectOne(find.text('Pending. Sent when you submit the review'));
-    semantics.dispose();
   });
 
   testWidgets('a branch that moves to another pull request shows its files', (
@@ -995,7 +1005,6 @@ void main() {
 
   testWidgets('after a refresh a pending comment stands on the line it is '
       'sent to, or apart when the diff lost that line', (tester) async {
-    final semantics = tester.ensureSemantics();
     final git = await pump(tester, files: [aFile]);
     await writeComment(tester, 'Rename');
     final pending = find.text('Pending. Sent when you submit the review');
@@ -1014,21 +1023,18 @@ void main() {
     git.changedFiles = [
       patched('@@ -0,0 +1,4 @@\n+first\n+second\n+third\n+fourth\n'),
     ];
-    await openMore(tester);
-    await tap(tester, find.text('Refresh'));
+    await chooseMore(tester, 'Refresh');
     final at = tester.getTopLeft(pending).dy;
     expect(at, greaterThan(tester.getTopLeft(find.text('second')).dy));
     expect(at, lessThan(tester.getTopLeft(find.text('third')).dy));
 
     git.changedFiles = [patched('@@ -0,0 +9 @@\n+ninth\n')];
-    await openMore(tester);
-    await tap(tester, find.text('Refresh'));
+    await chooseMore(tester, 'Refresh');
     expectOne(find.text('Pending comments not on the current diff'));
     expectOne(find.text('src/a.rs:2'));
     await tap(tester, find.byTooltip('Discard this comment'));
     expectNone(pending);
     expectNone(find.text('Submit review (1)'));
-    semantics.dispose();
   });
 
   testWidgets('a reply and an action that end after the view closed are not '
@@ -1045,6 +1051,8 @@ void main() {
         body: PullRequestView(
           state: state,
           git: git,
+          environment: fakeEnvironment,
+          onRefresh: () async {},
           pr: _pr,
           detail: pullRequestDetailOf(draft: true, actions: ['ready']),
         ),
@@ -1072,19 +1080,18 @@ void main() {
   testWidgets('a line comment written while a review is sent stays pending', (
     tester,
   ) async {
-    final semantics = tester.ensureSemantics();
     final git = await pump(tester, files: [aFile]);
     await writeComment(tester, 'Rename');
     final sending = git.gates['submitPullRequestReview'] = Completer<void>();
     await tap(tester, find.text('Submit review (1)'));
     await writeComment(tester, 'And document it');
+    await tap(tester, find.text('Submit review (2)'));
     sending.complete();
     await tester.pumpAndSettle();
     expect(git.reviewed.single.single.body, 'Rename');
     expectNone(find.text('Rename'));
     expectOne(find.text('And document it'));
     expectOne(find.text('Submit review (1)'));
-    semantics.dispose();
   });
 
   testWidgets('conversations that cannot be read again stay and are reported', (
@@ -1110,7 +1117,6 @@ void main() {
 
   testWidgets('a reply and a line comment being typed stay through a refresh '
       'and a folded file', (tester) async {
-    final semantics = tester.ensureSemantics();
     final git = await pump(
       tester,
       files: [aFile],
@@ -1123,8 +1129,7 @@ void main() {
     await tester.enterText(comment, 'Rename it here');
     await tester.enterText(reply, 'Done in the next push');
     git.changedFiles = [aFile];
-    await openMore(tester);
-    await tap(tester, find.text('Refresh'));
+    await chooseMore(tester, 'Refresh');
     expectOne(find.text('Rename it here'));
     expectOne(find.text('Done in the next push'));
     await tap(tester, find.text('src/a.rs'));
@@ -1134,7 +1139,6 @@ void main() {
     expectOne(find.text('Done in the next push'));
     await tap(tester, find.byKey(const Key('thread send t1')));
     expectNone(find.text('Done in the next push'));
-    semantics.dispose();
   });
 
   testWidgets('a Viewed tick stays when the marks cannot be read again or were '
@@ -1144,29 +1148,25 @@ void main() {
       detail: pullRequestDetailOf(viewedFiles: 'host'),
     );
     final late = git.gates['pullRequestViewed'] = Completer<void>();
-    await openMore(tester);
-    await tap(tester, find.text('Refresh'));
+    await chooseMore(tester, 'Refresh');
     await tap(tester, find.byKey(const Key('viewed src/a.rs')));
     late.complete();
     await tester.pumpAndSettle();
     expectOne(find.text('1 / 1 viewed'));
     git.failures['pullRequestViewed'] = StateError('offline');
-    await openMore(tester);
-    await tap(tester, find.text('Refresh'));
+    await chooseMore(tester, 'Refresh');
     expectOne(find.text('1 / 1 viewed'));
     expect(
       state.notices.value.map((notice) => notice.text),
       contains(startsWith('Could not load which files you viewed.')),
     );
     git.viewed = const [BridgeFileViewed(key: 'src/a.rs', state: 'dismissed')];
-    await openMore(tester);
-    await tap(tester, find.text('Refresh'));
+    await chooseMore(tester, 'Refresh');
     expectOne(find.text('0 / 1 viewed'));
   });
 
   testWidgets('a refresh that cannot read the files keeps the diff and the '
       'comment being typed', (tester) async {
-    final semantics = tester.ensureSemantics();
     final (state, git) = await pumpTab(tester, detail: pullRequestDetailOf());
     await tester.tap(find.bySemanticsLabel('Comment on line 2'));
     await tester.pumpAndSettle();
@@ -1175,18 +1175,15 @@ void main() {
       'Rename it here',
     );
     git.failures['pullRequestFiles'] = StateError('offline');
-    await openMore(tester);
-    await tap(tester, find.text('Refresh'));
+    await chooseMore(tester, 'Refresh');
     expectOne(find.text('Rename it here'));
     expect(
       state.notices.value.map((notice) => notice.text),
       contains(startsWith('Could not load the changed files.')),
     );
-    semantics.dispose();
   });
 
   testWidgets('a range of lines stays within one hunk', (tester) async {
-    final semantics = tester.ensureSemantics();
     final git = await pump(
       tester,
       files: const [
@@ -1226,7 +1223,6 @@ void main() {
     final [both, last] = git.reviewed.single;
     expect((both.start?.newLine, both.position.newLine), (1, 2));
     expect((last.start, last.position.newLine), (null, 20));
-    semantics.dispose();
   });
 
   testWidgets('what is typed while a reply is being sent stays', (
@@ -1245,5 +1241,94 @@ void main() {
     sending.complete();
     await tester.pumpAndSettle();
     expectOne(find.text('One more thing'));
+  });
+
+  testWidgets('what is typed while a comment is being sent stays', (
+    tester,
+  ) async {
+    final git = await pump(tester);
+    final composer = find.byKey(const Key('pull request composer'));
+    final sending = git.gates['commentOnPullRequest'] = Completer<void>();
+    await tester.enterText(composer, 'Looks good');
+    await tap(tester, find.text('Send'));
+    await tester.enterText(composer, 'One more thing');
+    sending.complete();
+    await tester.pumpAndSettle();
+    expect(git.calls, contains('pr 7 comment Looks good'));
+    expectOne(find.text('One more thing'));
+    await tap(tester, find.text('Send'));
+    expectNone(find.text('One more thing'));
+  });
+
+  testWidgets('a pending line comment and a reply being typed stay with the '
+      'host they were written on', (tester) async {
+    FakeGit checkout() => FakeGit(status: gitStatusOf(pullRequest: _pr))
+      ..detail = pullRequestDetailOf()
+      ..changedFiles = [aFile]
+      ..threads = [threadOf('t1', path: 'src/a.rs', line: 2)];
+    final here = FakeAgentHost()..session.gitBackend = checkout();
+    final there = FakeAgentHost()
+      ..environment = 'env-remote'
+      ..session.gitBackend = checkout();
+    final state = SessionState(here);
+    addTearDown(state.dispose);
+    await state.addHost('remote', there);
+    await state.openThread('thread-1', root: acmeRoot);
+    await pumpApp(
+      tester,
+      Scaffold(
+        body: ListenableBuilder(
+          listenable: state.current,
+          builder: (context, _) => PullRequestTab(state: state),
+        ),
+      ),
+      size: const Size(800, 900),
+    );
+    await writeComment(tester, 'Drop it');
+    await tester.enterText(find.byKey(const Key('thread reply t1')), 'Done');
+    expectOne(find.text('Submit review (1)'));
+
+    await state.openThread('thread-1', address: 'remote', root: acmeRoot);
+    await tester.pumpAndSettle();
+    expectNone(find.text('Done'));
+    expectNone(find.text('Submit review (1)'));
+    await tester.enterText(
+      find.byKey(const Key('pull request composer')),
+      'Fine',
+    );
+    await tap(tester, find.text('Send'));
+    expect(there.session.gitBackend.calls, ['pr 7 comment Fine']);
+    expect(there.session.gitBackend.reviewed, isEmpty);
+
+    await state.openThread('thread-1', root: acmeRoot);
+    await tester.pumpAndSettle();
+    expectOne(find.text('Done'));
+    expectOne(find.text('Submit review (1)'));
+  });
+
+  testWidgets('a merge armed on one checkout is not armed on the next one that '
+      'already shows the same pull request', (tester) async {
+    BridgePullRequestDetail mergeable() =>
+        pullRequestDetailOf(actions: const ['merge']);
+    final (state, git) = await pumpTab(tester, detail: mergeable());
+    final other = FakeGit(status: gitStatusOf(pullRequest: _pr))
+      ..detail = mergeable();
+    final next = GitState(other, onError: (_, _) {});
+    void loaded() {}
+    next.pullRequest.addListener(loaded);
+    await tester.pumpAndSettle();
+    expect(next.pullRequest.value, isNotNull);
+
+    await tap(tester, find.text('Squash and merge'));
+    expectOne(find.text('Confirm merge?'));
+    final before = state.thread.git.value;
+    state.thread.git.value = next;
+    before.dispose();
+    await tester.pumpAndSettle();
+    next.pullRequest.removeListener(loaded);
+    await tap(tester, find.text('Squash and merge'));
+    expect([...git.calls, ...other.calls], isEmpty);
+    expectOne(find.text('Confirm merge?'));
+    await tester.pump(closeConfirmWindow);
   });
 }

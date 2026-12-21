@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../after_build.dart';
 import '../controls.dart';
 import '../menu.dart';
 import '../rust/api/drawing.dart';
@@ -243,18 +244,7 @@ class _DrawingFrameState extends State<DrawingFrame> implements CellDrop {
 
   void _delete() {
     _more.hide();
-    unawaited(
-      widget.views
-          .write(
-            mutation(
-              BridgeMutationKind.removeView,
-              page: widget.views.page,
-              view: widget.view.id,
-            ),
-            [widget.view.block],
-          )
-          .then<void>((_) {}, onError: (Object _) {}),
-    );
+    unawaited(widget.views.removeBlock(widget.view));
   }
 
   @override
@@ -281,13 +271,10 @@ class _DrawingFrameState extends State<DrawingFrame> implements CellDrop {
                 ? const EdgeInsets.symmetric(vertical: WsMetrics.space1)
                 : null,
             decoration: widget.framed
-                ? BoxDecoration(
-                    color: _board.paged ? ws.subtle : ws.card,
-                    borderRadius: BorderRadius.circular(WsMetrics.radius),
-                    border: Border.all(
-                      color: focused ? ws.accent : ws.border,
-                      width: focused ? 1.5 : 1,
-                    ),
+                ? roundedBox(
+                    _board.paged ? ws.subtle : ws.card,
+                    border: focused ? ws.accent : ws.border,
+                    width: focused ? 1.5 : 1,
                   )
                 : BoxDecoration(
                     border: focused
@@ -314,19 +301,7 @@ class _DrawingFrameState extends State<DrawingFrame> implements CellDrop {
                     bottom: 12,
                     child: PageCounter(board: _board, size: _size),
                   ),
-                if (focused && widget.framed) ...[
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: 12,
-                    child: Center(child: BoardToolBars(board: _board)),
-                  ),
-                  Positioned(
-                    right: 10,
-                    bottom: 12,
-                    child: ZoomBar(board: _board, size: _size),
-                  ),
-                ],
+                if (focused && widget.framed) ..._boardTools(_board, _size),
                 if (widget.bar)
                   Positioned(
                     key: ValueKey('$name bar'),
@@ -385,6 +360,20 @@ class _DrawingFrameState extends State<DrawingFrame> implements CellDrop {
   }
 }
 
+List<Widget> _boardTools(BoardController board, Size Function() size) => [
+  Positioned(
+    left: 0,
+    right: 0,
+    bottom: 12,
+    child: Center(child: BoardToolBars(board: board)),
+  ),
+  Positioned(
+    right: 10,
+    bottom: 12,
+    child: ZoomBar(board: board, size: size),
+  ),
+];
+
 void followPages(BoardController board, Size size) {
   final view = Rect.fromLTWH(
     board.origin.dx,
@@ -420,7 +409,7 @@ class PageCounter extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
           child: Text(
             '${page + 1} / ${board.sheets.length}',
-            style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textMuted),
+            style: smallStyle(ws.textMuted),
           ),
         );
       },
@@ -429,11 +418,7 @@ class PageCounter extends StatelessWidget {
 }
 
 class DrawingFullScreen extends StatefulWidget {
-  const DrawingFullScreen({
-    super.key,
-    required this.views,
-    required this.view,
-  });
+  const DrawingFullScreen({super.key, required this.views, required this.view});
 
   final PageViews views;
   final BridgeView view;
@@ -453,9 +438,7 @@ class _DrawingFullScreenState extends State<DrawingFullScreen> {
     super.initState();
     _board.addListener(_followPages);
     _board.addListener(_closeIfRemoved);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _focus.requestFocus();
-    });
+    afterBuild(_focus.requestFocus);
   }
 
   void _followPages() {
@@ -537,10 +520,7 @@ class _DrawingFullScreenState extends State<DrawingFullScreen> {
                 left: WsMetrics.space6,
                 right: WsMetrics.space4,
               ),
-              decoration: BoxDecoration(
-                color: ws.card,
-                border: Border(bottom: BorderSide(color: ws.border)),
-              ),
+              decoration: ruledBox(ws, ws.card),
               child: Row(
                 children: [
                   Icon(
@@ -554,11 +534,7 @@ class _DrawingFullScreenState extends State<DrawingFullScreen> {
                       _board.title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: WsMetrics.fsCompact,
-                        color: ws.text,
-                        fontWeight: WsMetrics.fwMedium,
-                      ),
+                      style: compactStyle(ws.text, WsMetrics.fwMedium),
                     ),
                   ),
                   const Spacer(),
@@ -595,17 +571,7 @@ class _DrawingFullScreenState extends State<DrawingFullScreen> {
                       onLeave: _done,
                     ),
                   ),
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: 12,
-                    child: Center(child: BoardToolBars(board: _board)),
-                  ),
-                  Positioned(
-                    right: 10,
-                    bottom: 12,
-                    child: ZoomBar(board: _board, size: _size),
-                  ),
+                  ..._boardTools(_board, _size),
                 ],
               ),
             ),

@@ -22,7 +22,12 @@ const devicePresets = <DevicePreset>[
   DevicePreset('iPhone 14 Pro Max', 430, 932, 'iphone-14-pro-max'),
   DevicePreset('Pixel 7', 412, 915, 'pixel-7'),
   DevicePreset('Samsung Galaxy S8+', 360, 740, 'samsung-galaxy-s8-plus'),
-  DevicePreset('Samsung Galaxy S20 Ultra', 412, 915, 'samsung-galaxy-s20-ultra'),
+  DevicePreset(
+    'Samsung Galaxy S20 Ultra',
+    412,
+    915,
+    'samsung-galaxy-s20-ultra',
+  ),
   DevicePreset('iPad Mini', 768, 1024, 'ipad-mini'),
   DevicePreset('iPad Air', 820, 1180, 'ipad-air'),
   DevicePreset('iPad Pro', 1024, 1366, 'ipad-pro'),

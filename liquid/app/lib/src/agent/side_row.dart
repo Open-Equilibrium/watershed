@@ -12,6 +12,36 @@ const double sideIcon = 22;
 
 const sideRowShape = _InsetRow();
 
+class SideTap extends StatelessWidget {
+  const SideTap({super.key, required this.onTap, required this.child});
+
+  final VoidCallback onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Shortcuts(
+    shortcuts: activateKeys,
+    child: InkWell(onTap: onTap, customBorder: sideRowShape, child: child),
+  );
+}
+
+class SideLine extends StatelessWidget {
+  const SideLine({super.key, required this.onTap, required this.children});
+
+  final VoidCallback onTap;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => SideTap(
+    onTap: onTap,
+    child: Container(
+      height: WsMetrics.rowSide,
+      padding: const EdgeInsets.symmetric(horizontal: sideInset),
+      child: Row(children: children),
+    ),
+  );
+}
+
 class _InsetRow extends ShapeBorder {
   const _InsetRow();
 

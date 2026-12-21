@@ -5,6 +5,7 @@ import 'package:liquid/src/workspace/repository_reads.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_backend.dart';
+import 'focus_kit.dart';
 import 'repository_kit.dart';
 
 const _watershedProject = BridgeHostProject(
@@ -50,8 +51,8 @@ void main() {
     addTearDown(workspace.dispose);
     await mountRepositoryList(tester, workspace, session: session);
 
-    expect(find.text('Build pull request'), findsOneWidget);
-    expect(find.text('Mac pull request'), findsNothing);
+    expectOne(find.text('Build pull request'));
+    expectNone(find.text('Mac pull request'));
     expect(macGit.calls, isEmpty);
   });
 
@@ -84,8 +85,8 @@ void main() {
     addTearDown(workspace.dispose);
     await mountRepositoryList(tester, workspace, session: session);
 
-    expect(find.text('A second checkout'), findsOneWidget);
-    expect(find.text('Another repository'), findsNothing);
+    expectOne(find.text('A second checkout'));
+    expectNone(find.text('Another repository'));
   });
 
   testWidgets('a Read through host without a checkout offers to read through '
@@ -105,13 +106,12 @@ void main() {
     addTearDown(workspace.dispose);
     await mountRepositoryList(tester, workspace, session: session);
 
-    expect(find.textContaining('No checkout here'), findsOneWidget);
-    expect(find.text('Retry'), findsOneWidget);
-    await tester.tap(find.text('Read through This Mac'));
-    await tester.pumpAndSettle();
+    expectOne(find.textContaining('No checkout here'));
+    expectOne(find.text('Retry'));
+    await tap(tester, find.text('Read through This Mac'));
 
     expect(fake.readThroughs[repositorySource], 'env-fake');
-    expect(find.text('Mac pull request'), findsOneWidget);
-    expect(find.textContaining('No checkout here'), findsNothing);
+    expectOne(find.text('Mac pull request'));
+    expectNone(find.textContaining('No checkout here'));
   });
 }

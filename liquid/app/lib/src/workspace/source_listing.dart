@@ -21,7 +21,7 @@ class SourceListing extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final faint = TextStyle(fontSize: WsMetrics.fsCompact, color: ws.textFaint);
+    final faint = compactStyle(ws.textFaint);
     final day = DateFormat.MMMd('en_US');
     Widget row(List<Widget> cells, {VoidCallback? onTap, Key? key}) => InkWell(
       key: key,
@@ -29,19 +29,14 @@ class SourceListing extends StatelessWidget {
       child: Container(
         height: WsMetrics.rowTable,
         padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
-        decoration: BoxDecoration(
-          border: Border(bottom: BorderSide(color: ws.border)),
-        ),
+        decoration: ruledBox(ws),
         child: Row(children: cells),
       ),
     );
     return Container(
       key: const Key('source listing'),
       clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
-        border: Border.all(color: ws.border),
-      ),
+      decoration: roundedBox(null, border: ws.border),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

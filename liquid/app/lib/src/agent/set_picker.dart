@@ -13,7 +13,7 @@ import '../theme/tokens.g.dart';
 import 'adjust_tools.dart';
 import 'session_card_layout.dart';
 import 'session_card_rows.dart';
-import 'start_page.dart' show StartChip;
+import 'permissions_menu.dart' show StartChip;
 
 const setClosed = 'The set can change once the current work finishes.';
 const customTools = 'This thread has its own tools and follows no set.';
@@ -361,7 +361,15 @@ class AgentSetRow extends StatelessWidget {
       listenable: Listenable.merge([thread.tools, thread.status]),
       onOpen: () => unawaited(thread.tools.read()),
       onSelected: (set) {
-        if (set != agent.setId) unawaited(state.agents.setSetOf(hosted, set));
+        if (set != agent.setId) {
+          unawaited(
+            state.agents.update(
+              hosted,
+              'change the capability set',
+              choice: choiceOfSet(set),
+            ),
+          );
+        }
       },
       entries: (choose) {
         final closed = thread.tools.closed && thread.key.thread == agent.thread;

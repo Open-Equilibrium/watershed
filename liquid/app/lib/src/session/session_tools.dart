@@ -184,7 +184,7 @@ class ThreadTools extends ChangeNotifier {
     var sent = true;
     while (_wanted != null) {
       final next = _wanted!;
-      sent = await _state._act(() async {
+      sent = await _state.act(() async {
         final session = _thread._session;
         if (session == null) throw StateError(_notOpen);
         await session.setTools(next.choice, next.changes);

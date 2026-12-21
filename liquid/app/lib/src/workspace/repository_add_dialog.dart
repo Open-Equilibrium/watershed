@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../after_build.dart';
 import '../controls.dart';
 import '../menu.dart';
 import '../rust/api/git.dart';
@@ -59,9 +60,7 @@ class _RepositoryAddDialogState extends State<RepositoryAddDialog> {
   void initState() {
     super.initState();
     widget.model.addListener(_closeWhenDone);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _search.requestFocus();
-    });
+    afterBuild(_search.requestFocus);
   }
 
   @override
@@ -182,8 +181,7 @@ class _RepositoryAddDialogState extends State<RepositoryAddDialog> {
     );
   }
 
-  TextStyle _muted(WsPalette ws) =>
-      TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsCompact);
+  TextStyle _muted(WsPalette ws) => compactStyle(ws.textMuted);
 
   Widget _readThrough(
     BuildContext context,
@@ -193,10 +191,7 @@ class _RepositoryAddDialogState extends State<RepositoryAddDialog> {
     final ws = context.ws;
     return Row(
       children: [
-        Text(
-          'Read through',
-          style: TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsSmall),
-        ),
+        Text('Read through', style: smallStyle(ws.textMuted)),
         const SizedBox(width: WsMetrics.space3),
         MenuButton<String>(
           key: const Key('read through'),
@@ -221,10 +216,7 @@ class _RepositoryAddDialogState extends State<RepositoryAddDialog> {
                 color: ws.textMuted,
               ),
               const SizedBox(width: WsMetrics.space2),
-              Text(
-                host?.name ?? '',
-                style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
-              ),
+              Text(host?.name ?? '', style: uiStyle(ws.text)),
               Icon(
                 LucideIcons.chevronDown,
                 size: WsMetrics.iconSm,
@@ -260,7 +252,7 @@ class _RepositoryAddDialogState extends State<RepositoryAddDialog> {
             const SizedBox(width: WsMetrics.space2),
             Text(
               'Signed in to GitHub as ${host.status?.login ?? ''}',
-              style: TextStyle(fontSize: WsMetrics.fsCompact, color: ws.text),
+              style: compactStyle(ws.text),
             ),
           ],
         )
@@ -296,11 +288,7 @@ class _RepositoryAddDialogState extends State<RepositoryAddDialog> {
     List<String> order,
   ) {
     final ws = context.ws;
-    final heading = TextStyle(
-      color: ws.textMuted,
-      fontSize: WsMetrics.fsSmall,
-      fontWeight: WsMetrics.fwSemibold,
-    );
+    final heading = smallStyle(ws.textMuted, WsMetrics.fwSemibold);
     if (!model.loaded) {
       out.add(const LoadingRow());
       return;
@@ -417,12 +405,7 @@ class _RepositoryAddDialogState extends State<RepositoryAddDialog> {
       focus: node,
       label: label,
       note: note,
-      spoken: [
-        label,
-        note,
-        if (cloningNow) 'cloning',
-        ?failure,
-      ].join(', '),
+      spoken: [label, note, if (cloningNow) 'cloning', ?failure].join(', '),
       checked: disabled ? false : checked,
       disabled: disabled,
       busy: cloningNow,
@@ -440,13 +423,7 @@ class _RepositoryAddDialogState extends State<RepositoryAddDialog> {
       children: [
         Row(
           children: [
-            Text(
-              'Clone into',
-              style: TextStyle(
-                color: ws.textMuted,
-                fontSize: WsMetrics.fsSmall,
-              ),
-            ),
+            Text('Clone into', style: smallStyle(ws.textMuted)),
             const SizedBox(width: WsMetrics.space3),
             Expanded(
               child: Text(
@@ -454,7 +431,7 @@ class _RepositoryAddDialogState extends State<RepositoryAddDialog> {
                 key: const Key('clone folder'),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
+                style: uiStyle(ws.text),
               ),
             ),
             GhostButton(
@@ -528,10 +505,7 @@ class _RepositoryOption extends StatelessWidget {
                 horizontal: WsMetrics.space2,
                 vertical: WsMetrics.space2,
               ),
-              decoration: BoxDecoration(
-                color: focus.hasFocus ? ws.subtle : null,
-                borderRadius: BorderRadius.circular(WsMetrics.radius),
-              ),
+              decoration: roundedBox(focus.hasFocus ? ws.subtle : null),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -555,28 +529,16 @@ class _RepositoryOption extends StatelessWidget {
                           label,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: WsMetrics.fsUi,
-                            color: faint ? ws.textFaint : ws.text,
-                          ),
+                          style: uiStyle(faint ? ws.textFaint : ws.text),
                         ),
                         Text(
                           note,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: WsMetrics.fsSmall,
-                            color: ws.textFaint,
-                          ),
+                          style: smallStyle(ws.textFaint),
                         ),
                         if (error case final error?)
-                          Text(
-                            error,
-                            style: TextStyle(
-                              fontSize: WsMetrics.fsSmall,
-                              color: ws.danger,
-                            ),
-                          ),
+                          Text(error, style: smallStyle(ws.danger)),
                       ],
                     ),
                   ),

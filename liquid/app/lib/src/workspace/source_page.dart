@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import 'confirm_danger.dart';
 import 'explorer.dart' show untitled;
 import '../controls.dart';
 import '../menu.dart';
@@ -13,6 +14,7 @@ import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'lookup.dart';
 import 'source_cards.dart';
 import 'markdown_view.dart';
 import 'source_kind.dart';
@@ -38,7 +40,7 @@ class SourcePage extends StatefulWidget {
   State<SourcePage> createState() => _SourcePageState();
 }
 
-class _SourcePageState extends State<SourcePage> {
+class _SourcePageState extends State<SourcePage> with NamedState<SourcePage> {
   BridgeFolder? _folder;
   BridgeSourceFile? _file;
   List<(String, String, String)> _users = const [];
@@ -49,35 +51,29 @@ class _SourcePageState extends State<SourcePage> {
   Timer? _settle;
   int _reads = 0;
   int _generation = 0;
-  late final _name = StoredName(
-    _entry?.name ?? '',
-    rename: (name) =>
-        _state.workspace.renameSource(sourceId: _source, name: name),
-    restore: () async => mounted ? _entry?.name : null,
-    quitting: () => _state.quitting,
-    replaced: () {
-      if (mounted) setState(() {});
-    },
-  );
-  final _nameFocus = FocusNode(debugLabel: 'Source name');
+  @override
+  WorkspaceState get nameOwner => _state;
+
+  @override
+  String get nameLabel => 'Source name';
+
+  @override
+  String? get storedName => _entry?.name;
+
+  @override
+  Future<void> rename(String name) =>
+      _state.workspace.renameSource(sourceId: _source, name: name);
 
   WorkspaceState get _state => widget.state;
   String get _source => widget.open.source!;
   String get _inside => widget.open.inside;
 
-  BridgeSource? get _entry => _state
-      .sources(widget.open.area)
-      .value
-      .where((source) => source.id == _source)
-      .firstOrNull;
+  BridgeSource? get _entry =>
+      _state.sources(widget.open.area).value.byId(_source);
 
   @override
   void initState() {
     super.initState();
-    _state.finishing.add(_name.typed);
-    _nameFocus.addListener(() {
-      if (!_nameFocus.hasFocus) _name.write();
-    });
     _state.sources(widget.open.area).addListener(_renamed);
     _rewatch();
     _located = _state.located.listen((source) {
@@ -99,13 +95,10 @@ class _SourcePageState extends State<SourcePage> {
 
   @override
   void dispose() {
-    _state.finishing.remove(_name.typed);
     _state.sources(widget.open.area).removeListener(_renamed);
     unawaited(_watch?.cancel());
     unawaited(_located?.cancel());
     _settle?.cancel();
-    _name.dispose();
-    _nameFocus.dispose();
     super.dispose();
   }
 
@@ -113,7 +106,7 @@ class _SourcePageState extends State<SourcePage> {
 
   void _renamed() {
     final entry = _entry;
-    if (entry != null && !_nameFocus.hasFocus) _name.show(entry.name);
+    showName();
     if (entry != null && entry.kind != _kind) unawaited(_read());
     if (mounted) setState(() {});
   }
@@ -207,21 +200,15 @@ class _SourcePageState extends State<SourcePage> {
   );
 
   Future<void> _remove() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (_) => DangerDialog(
-        title: 'Remove the Source “${_entry?.name ?? ''}”?',
-        action: 'Remove Source',
-        children: [
-          Text(
-            'Liquid stops reading it. The file stays where it is, and History '
-            'can bring the Source back.',
-            style: DangerDialog.text(context),
-          ),
-        ],
-      ),
+    final confirmed = await confirmDanger(
+      context,
+      title: 'Remove the Source “${_entry?.name ?? ''}”?',
+      action: 'Remove Source',
+      text:
+          'Liquid stops reading it. The file stays where it is, and History '
+          'can bring the Source back.',
     );
-    if (confirmed == true) await _state.removeSource(_source);
+    if (confirmed) await _state.removeSource(_source);
   }
 
   void _openPage(String page) => _state.openPageById(page);
@@ -292,9 +279,7 @@ class _SourcePageState extends State<SourcePage> {
 
   Widget _header(BuildContext context, BridgeSource? entry) {
     final ws = context.ws;
-    final area = _state.areas.value
-        .where((area) => area.id == widget.open.area)
-        .firstOrNull;
+    final area = _state.areas.value.byId(widget.open.area);
     final parts = _inside.isEmpty ? const <String>[] : _inside.split('/');
     final crumbs = <(String, String?)>[
       (area?.name ?? '', null),
@@ -416,10 +401,7 @@ class _SourcePageState extends State<SourcePage> {
     final reading = folder == null && file == null;
     final missing =
         folder?.read == BridgeRead.missing || file?.read == BridgeRead.missing;
-    final caption = TextStyle(
-      fontSize: WsMetrics.fsCompact,
-      color: ws.textFaint,
-    );
+    final caption = compactStyle(ws.textFaint);
     final read = _readAt == null ? '' : ' · read at ${_clock(_readAt!)}';
     final title = _inside.isEmpty ? entry.name : _inside.split('/').last;
     final info = switch ((folder, file)) {
@@ -459,9 +441,9 @@ class _SourcePageState extends State<SourcePage> {
             child: _inside.isEmpty
                 ? TextField(
                     key: const Key('source name'),
-                    controller: _name.controller,
-                    focusNode: _nameFocus,
-                    onSubmitted: (_) => _nameFocus.unfocus(),
+                    controller: name.controller,
+                    focusNode: nameFocus,
+                    onSubmitted: (_) => nameFocus.unfocus(),
                     style: Theme.of(context).textTheme.displaySmall,
                     decoration: InputDecoration.collapsed(
                       hintText: untitled,
@@ -540,10 +522,7 @@ class _SourcePageState extends State<SourcePage> {
           Container(
             key: const Key('source text'),
             padding: const EdgeInsets.all(WsMetrics.space4),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(WsMetrics.radius),
-              border: Border.all(color: ws.border),
-            ),
+            decoration: roundedBox(null, border: ws.border),
             child: kindOf(shown.path) == 'Markdown'
                 ? MarkdownView(text: shown.text ?? '')
                 : SelectableText(shown.text ?? ''),
@@ -611,10 +590,7 @@ class _SourcePageState extends State<SourcePage> {
     return Container(
       key: const Key('source missing'),
       padding: const EdgeInsets.all(WsMetrics.space4),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
-        border: Border.all(color: ws.border),
-      ),
+      decoration: roundedBox(null, border: ws.border),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: WsMetrics.space3,
@@ -626,10 +602,7 @@ class _SourcePageState extends State<SourcePage> {
           Text(
             'It may have been moved, renamed or deleted. Blocks that use it '
             'show nothing until it is back.',
-            style: TextStyle(
-              fontSize: WsMetrics.fsCompact,
-              color: ws.textMuted,
-            ),
+            style: compactStyle(ws.textMuted),
           ),
           if (_inside.isEmpty)
             Row(

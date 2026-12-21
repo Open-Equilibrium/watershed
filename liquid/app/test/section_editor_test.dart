@@ -10,6 +10,8 @@ import 'package:liquid/src/workspace/section/section_editor.dart';
 import 'package:liquid/src/workspace/section/section_model.dart';
 import 'package:liquid/src/workspace/section/section_paragraph.dart';
 
+import 'focus_kit.dart';
+
 BridgeParagraph paragraph(
   String text, {
   BridgeTextStyle style = BridgeTextStyle.paragraph,
@@ -111,7 +113,7 @@ void main() {
       paragraph('x', style: BridgeTextStyle.bullet, indent: 1),
       paragraph('b', style: BridgeTextStyle.numbered),
     ]).pump(tester);
-    expect(find.text('2.'), findsOneWidget);
+    expectOne(find.text('2.'));
   });
 
   testWidgets('↑ into an empty Paragraph lands at its start and types there', (
@@ -250,14 +252,10 @@ void main() {
     final section = Section([paragraph('Read the plan')]);
     final editor = await section.pump(tester);
     editor.select((para: 0, offset: 9), (para: 0, offset: 13));
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.meta);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.meta);
-    await tester.pumpAndSettle();
+    await chord(tester, LogicalKeyboardKey.meta, LogicalKeyboardKey.keyK);
     expect(find.text('Add link'), findsWidgets);
     await tester.enterText(find.byKey(const Key('link address')), 'plan.dev');
-    await tester.tap(find.text('Add link').last);
-    await tester.pumpAndSettle();
+    await tap(tester, find.text('Add link').last);
     expect(linkAt(section, 9)?.url, 'https://plan.dev');
     expect(section.texts, ['Read the plan']);
     await tester.tap(find.textContaining('plan', findRichText: true));
@@ -293,29 +291,24 @@ void main() {
     await mouse.addPointer(location: Offset.zero);
     await mouse.moveTo(tester.getCenter(find.byType(RichText).first));
     await tester.pumpAndSettle();
-    expect(find.text('https://a.dev'), findsOneWidget);
-    await tester.tap(find.byTooltip('Copy link'));
-    await tester.pumpAndSettle();
+    expectOne(find.text('https://a.dev'));
+    await tap(tester, find.byTooltip('Copy link'));
     expect(written, ['https://a.dev']);
     await mouse.moveTo(tester.getCenter(find.byType(RichText).first));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Edit'));
-    await tester.pumpAndSettle();
+    await tap(tester, find.text('Edit'));
     await tester.enterText(find.byKey(const Key('link title')), 'Guide');
     await tester.enterText(
       find.byKey(const Key('link address')),
       'https://b.dev',
     );
-    await tester.tap(find.text('Save'));
-    await tester.pumpAndSettle();
+    await tap(tester, find.text('Save'));
     expect(section.texts, ['Guide']);
     expect(linkAt(section, 0)?.url, 'https://b.dev');
     await mouse.moveTo(tester.getCenter(find.byType(RichText).first));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Edit'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Remove link'));
-    await tester.pumpAndSettle();
+    await tap(tester, find.text('Edit'));
+    await tap(tester, find.text('Remove link'));
     expect(section.texts, ['Guide']);
     expect(linkAt(section, 0), isNull);
     await mouse.removePointer();
@@ -334,9 +327,8 @@ void main() {
       buttons: kSecondaryMouseButton,
     );
     await tester.pumpAndSettle();
-    expect(find.text('Add link…'), findsOneWidget);
-    await tester.tap(find.text('Clear formatting'));
-    await tester.pumpAndSettle();
+    expectOne(find.text('Add link…'));
+    await tap(tester, find.text('Clear formatting'));
     expect(section.model.paras[0].marksAt(0), isEmpty);
   });
 
@@ -371,12 +363,12 @@ void main() {
           paragraph('Monday', indent: 1),
         ]);
         await section.pump(tester);
-        expect(find.text('▾'), findsOneWidget);
+        expectOne(find.text('▾'));
         await tester.tap(find.byKey(const Key('toggle')));
         await tester.pump();
         expect(section.model.paras[0].style, BridgeTextStyle.folded);
-        expect(find.byType(ParagraphView), findsOneWidget);
-        expect(find.text('▸'), findsOneWidget);
+        expectOne(find.byType(ParagraphView));
+        expectOne(find.text('▸'));
         await tester.tap(find.byKey(const Key('toggle')));
         await tester.pump();
         expect(section.model.paras[0].style, BridgeTextStyle.toggle);

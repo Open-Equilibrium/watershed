@@ -14,10 +14,6 @@ String totalName(BridgeTotal total) => switch (total) {
   BridgeTotal.formula => 'Formula',
 };
 
-bool sameTotals(List<BridgeFieldTotal> a, List<BridgeFieldTotal> b) =>
-    a.length == b.length &&
-    [for (final (at, total) in a.indexed) total == b[at]].every((same) => same);
-
 class TotalMenu extends StatelessWidget {
   const TotalMenu({
     super.key,

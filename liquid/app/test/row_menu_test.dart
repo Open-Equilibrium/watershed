@@ -15,8 +15,7 @@ void main() {
   final grip = find.byKey(const Key('row menu button'));
   final menu = find.byKey(const Key('row menu'));
   const away = Offset(1300, 850);
-  Finder inMenu(String text) =>
-      find.descendant(of: menu, matching: find.text(text));
+  Finder inMenu(String text) => inside(menu, find.text(text));
 
   late TestGesture mouse;
 
@@ -76,7 +75,7 @@ void main() {
     await show(tester);
     await openMenu(tester, 'r2');
     await tap(tester, inMenu('Insert above'));
-    expect(menu, findsNothing);
+    expectNone(menu);
     await openMenu(tester, 'r2');
     await tap(tester, inMenu('Insert below'));
     expect(added(), ['r1', 'r2']);
@@ -87,11 +86,11 @@ void main() {
     await show(tester);
     await openMenu(tester, 'r1');
     await tap(tester, inMenu('Delete row'));
-    expect(menu, findsNothing);
-    expect(find.byType(Dialog), findsNothing);
+    expectNone(menu);
+    expectNone(find.byType(Dialog));
     expect(kit.applied(BridgeMutationKind.removeRow).single.row, 'r1');
-    expect(cell('r1', 'name'), findsNothing);
-    expect(kit.inTable(find.text('1 row')), findsOneWidget);
+    expectNone(cell('r1', 'name'));
+    expectOne(kit.inTable(find.text('1 row')));
   });
 
   testWidgets('a row removed or added elsewhere closes its menu', (
@@ -100,9 +99,9 @@ void main() {
     await show(tester);
     await openMenu(tester, 'r1');
     await elsewhere(tester, BridgeMutationKind.removeRow, row: 'r1');
-    expect(menu, findsNothing);
+    expectNone(menu);
     await openMenu(tester, 'r2');
     await elsewhere(tester, BridgeMutationKind.addRow);
-    expect(menu, findsNothing);
+    expectNone(menu);
   });
 }

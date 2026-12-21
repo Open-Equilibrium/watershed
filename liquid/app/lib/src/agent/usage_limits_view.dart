@@ -49,11 +49,7 @@ class UsageLimitsView extends StatelessWidget {
               children: [
                 Text(
                   provider.provider,
-                  style: TextStyle(
-                    fontSize: WsMetrics.fsCompact,
-                    fontWeight: WsMetrics.fwMedium,
-                    color: ws.text,
-                  ),
+                  style: compactStyle(ws.text, WsMetrics.fwMedium),
                 ),
                 if (provider.limits.notice case final reason?)
                   _Unavailable(reason: reason),
@@ -75,7 +71,7 @@ class _Unavailable extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final muted = TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textMuted);
+    final muted = smallStyle(ws.textMuted);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: WsMetrics.space1,
@@ -109,7 +105,7 @@ class _WindowRow extends StatelessWidget {
     final resetsAt = window.resetsAtMs;
     final windowLeft = window.windowLeftPercent;
     final pace = window.pace;
-    final muted = TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textMuted);
+    final muted = smallStyle(ws.textMuted);
     final resets = formatUntil(resetsAt);
     return Tooltip(
       message: [

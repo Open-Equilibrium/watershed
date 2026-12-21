@@ -6,11 +6,15 @@ import '../controls.dart';
 import '../diff/diff_settings.dart';
 import '../rust/api/git.dart';
 import '../session/backend.dart';
+import '../session/review_drafts.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/markdown_view.dart';
+import 'checkout_pull_request.dart';
+import 'failures.dart';
+import 'page_notice.dart';
 import 'pull_request_actions.dart';
 import 'pull_request_checks.dart';
 import 'pull_request_code.dart';
@@ -33,38 +37,25 @@ class PullRequestTab extends StatelessWidget {
       builder: (context, status, _) {
         final pr = status?.pullRequest;
         if (pr == null) {
-          return const _Notice('This thread’s branch has no pull request yet.');
+          return const PageNotice(
+            'This thread’s branch has no pull request yet.',
+            align: TextAlign.center,
+          );
         }
         return ValueListenableBuilder<BridgePullRequestDetail?>(
           valueListenable: git.pullRequest,
           builder: (context, detail, _) => PullRequestView(
-            key: ValueKey(pr.url),
+            key: ValueKey((git, pr.url)),
             state: state,
             git: git.backend,
+            environment: state.thread.key.environment,
             pr: pr,
             detail: detail,
+            onRefresh: git.readPullRequest,
             diffSettings: diffSettings,
           ),
         );
       },
-    ),
-  );
-}
-
-class _Notice extends StatelessWidget {
-  const _Notice(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(WsMetrics.space4),
-      child: Text(
-        text,
-        textAlign: TextAlign.center,
-        style: TextStyle(color: context.ws.textMuted),
-      ),
     ),
   );
 }
@@ -83,19 +74,21 @@ class PullRequestView extends StatefulWidget {
     super.key,
     required this.state,
     required this.git,
+    required this.environment,
     this.project,
     required this.pr,
     required this.detail,
-    this.onRefresh,
+    required this.onRefresh,
     this.diffSettings,
   });
 
   final SessionState state;
   final GitBackend git;
-  final String? project;
+  final String? environment;
+  final StartPlace? project;
   final BridgeBranchPullRequest pr;
   final BridgePullRequestDetail? detail;
-  final Future<void> Function()? onRefresh;
+  final Future<void> Function() onRefresh;
   final DiffSettingsController? diffSettings;
 
   @override
@@ -116,6 +109,9 @@ class _PullRequestViewState extends State<PullRequestView> {
   var _guideWatch = 0;
   String? _commit;
   DiffSettingsController? _ownSettings;
+
+  PullRequestPlace get _place =>
+      (environment: widget.environment, url: widget.pr.url);
 
   DiffSettingsController get _diffSettings =>
       widget.diffSettings ?? (_ownSettings ??= DiffSettingsController());
@@ -155,16 +151,11 @@ class _PullRequestViewState extends State<PullRequestView> {
 
   Future<void> _writeGuide() async {
     final before = _guide;
-    try {
-      await widget.git.generateReviewGuide(widget.pr.number);
-    } on Object catch (error) {
-      widget.state.notify(
-        NoticeLevel.error,
-        'Could not start a review guide. $error',
-      );
-      return;
-    }
-    if (!mounted) return;
+    final started = await widget.state.reported(
+      'Could not start a review guide',
+      () => widget.git.generateReviewGuide(widget.pr.number),
+    );
+    if (!started || !mounted) return;
     setState(
       () => _guide = BridgeReviewGuide(
         guide: before?.guide,
@@ -228,10 +219,7 @@ class _PullRequestViewState extends State<PullRequestView> {
       if (mounted && read == _threadReads) setState(() => _threads = threads);
     } on Object catch (error) {
       if (!mounted || read != _threadReads) return;
-      state.notify(
-        NoticeLevel.error,
-        'Could not load the conversations of #${pr.number}. $error',
-      );
+      state.failed('Could not load the conversations of #${pr.number}', error);
     }
   }
 
@@ -244,7 +232,7 @@ class _PullRequestViewState extends State<PullRequestView> {
       _guideFiles = _wholeOf(_files);
       _timeline = _readTimeline()..ignore();
     });
-    await (widget.onRefresh ?? widget.state.thread.git.value.readPullRequest)();
+    await widget.onRefresh();
   }
 
   _ReadFiles? _lastFiles;
@@ -264,10 +252,7 @@ class _PullRequestViewState extends State<PullRequestView> {
           (read) => read,
           onError: (Object error) {
             if (mounted && widget.detail?.viewedFiles != null) {
-              state.notify(
-                NoticeLevel.error,
-                'Could not load which files you viewed. $error',
-              );
+              state.failed('Could not load which files you viewed', error);
             }
             return null;
           },
@@ -283,10 +268,7 @@ class _PullRequestViewState extends State<PullRequestView> {
       final last = _lastFiles;
       if (last == null || _lastCommit != commit) rethrow;
       if (mounted) {
-        state.notify(
-          NoticeLevel.error,
-          'Could not load the changed files. $error',
-        );
+        state.failed('Could not load the changed files', error);
       }
       return last;
     }
@@ -318,7 +300,7 @@ class _PullRequestViewState extends State<PullRequestView> {
       detail?.draft ?? pr.draft,
       ws,
     );
-    final muted = TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textMuted);
+    final muted = smallStyle(ws.textMuted);
     final numbers = monoStyle(context)
         .copyWith(fontSize: WsMetrics.fsSmall, fontWeight: WsMetrics.fwRegular);
     return Column(
@@ -350,11 +332,7 @@ class _PullRequestViewState extends State<PullRequestView> {
                   Expanded(
                     child: Text(
                       detail?.title ?? pr.title,
-                      style: TextStyle(
-                        fontSize: WsMetrics.fsCompact,
-                        fontWeight: WsMetrics.fwMedium,
-                        color: ws.text,
-                      ),
+                      style: compactStyle(ws.text, WsMetrics.fwMedium),
                     ),
                   ),
                   LiquidIconButton(
@@ -459,7 +437,7 @@ class _PullRequestViewState extends State<PullRequestView> {
                       git: widget.git,
                       project: widget.project,
                       number: pr.number,
-                      url: pr.url,
+                      place: _place,
                       detail: detail,
                       files: read.files,
                       more: read.more,
@@ -513,7 +491,7 @@ class _PullRequestViewState extends State<PullRequestView> {
           state: widget.state,
           git: widget.git,
           number: pr.number,
-          url: pr.url,
+          place: _place,
           onSent: () {
             _reloadTimeline();
             unawaited(_readThreads());
@@ -541,11 +519,7 @@ class _PullRequestViewState extends State<PullRequestView> {
           if (detail.checksState != 'none')
             Text(
               rollupLabel(detail.checksState),
-              style: TextStyle(
-                fontSize: WsMetrics.fsCompact,
-                fontWeight: WsMetrics.fwMedium,
-                color: context.ws.text,
-              ),
+              style: compactStyle(context.ws.text, WsMetrics.fwMedium),
             ),
           if (detail.checksSummary.isNotEmpty)
             Text(detail.checksSummary, style: muted),
@@ -568,10 +542,7 @@ class _Loaded<T> extends StatelessWidget {
     future: future,
     builder: (context, snapshot) {
       if (snapshot.hasData) return builder(snapshot.requireData);
-      final muted = TextStyle(
-        fontSize: WsMetrics.fsSmall,
-        color: context.ws.textMuted,
-      );
+      final muted = smallStyle(context.ws.textMuted);
       return Text(
         snapshot.hasError ? 'Could not load this tab.' : 'Loading…',
         style: muted,

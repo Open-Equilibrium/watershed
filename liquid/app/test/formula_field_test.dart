@@ -5,7 +5,9 @@ import 'package:liquid/src/rust/api/calculation.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/formula_field.dart';
+import 'package:liquid/src/workspace/formula_text.dart';
 
+import 'focus_kit.dart';
 import 'page_kit.dart';
 
 const amount = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
@@ -24,10 +26,13 @@ BridgeField fieldOf(
   formula: formula,
 );
 
+const line =
+    '{aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.cccccccccccccccccccccccccccccccc}';
+
 void main() {
   final kit = PageKit();
   final menu = find.byKey(const Key('field menu'));
-  Finder inMenu(Finder finder) => find.descendant(of: menu, matching: finder);
+  Finder inMenu(Finder finder) => inside(menu, finder);
 
   final table = TablePart(
     [
@@ -60,19 +65,6 @@ void main() {
     ],
   );
 
-  testWidgets('a field menu formula editor takes focus when the menu opens', (
-    tester,
-  ) async {
-    await kit.show(tester, [table]);
-    await tester.tap(kit.inTable(find.text('Half')), buttons: 2);
-    await tester.pumpAndSettle();
-    expect(
-      FocusManager.instance.primaryFocus?.context
-          ?.findAncestorWidgetOfExactType<FormulaField>(),
-      isNotNull,
-    );
-  });
-
   testWidgets('the field menu edits the formula with chips for fields', (
     tester,
   ) async {
@@ -80,14 +72,16 @@ void main() {
     final header = kit.inTable(find.text('Half'));
     await tester.tap(header, buttons: 2);
     await tester.pumpAndSettle();
-    expect(inMenu(find.text('Formula')), findsOneWidget);
+    expect(
+      FocusManager.instance.primaryFocus?.context
+          ?.findAncestorWidgetOfExactType<FormulaField>(),
+      isNotNull,
+    );
+    expectOne(inMenu(find.text('Formula')));
     expect(inMenu(find.text('Amount')), findsOneWidget, reason: 'a chip');
 
     final editor = inMenu(
-      find.descendant(
-        of: find.byType(FormulaField),
-        matching: find.byType(TextField),
-      ),
+      inside(find.byType(FormulaField), find.byType(TextField)),
     );
     await tester.tap(editor);
     await tester.pump();
@@ -98,8 +92,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-    await tester.pumpAndSettle();
+    await key(tester, LogicalKeyboardKey.tab);
     final chipped = tester.widget<TextField>(editor).controller!.text;
     tester.testTextInput.updateEditingValue(
       TextEditingValue(
@@ -108,12 +101,37 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pumpAndSettle();
+    await key(tester, LogicalKeyboardKey.enter);
 
     expect(
       kit.applied(BridgeMutationKind.setFieldFormula).map((set) => set.text),
       ['{$amount} * 2'],
     );
+  });
+
+  test('a value or formula keeps its chips through the editor', () {
+    for (final (stored, names, shown, chips) in [
+      ('', <String?>[], '', 0),
+      ('420', <String?>[], '420', 0),
+      ('"to pay"', <String?>[], 'to pay', 0),
+      ('"{1a}" & $line', ['Flights'], '="{1a}" & ￼', 1),
+      ('$line * 2', [null], '=￼ * 2', 1),
+    ]) {
+      final (text, held) = editable(stored, names);
+      expect((text, held.length), (shown, chips), reason: stored);
+      expect(storedFormula(text, held), stored, reason: stored);
+    }
+    expect(namedFormula('"{1a}" & $line', ['Flights']), '"{1a}" & Flights');
+    expect(tokenNames('"{1a}" & $line', (ids, _) => ids.join('/')), [
+      'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/cccccccccccccccccccccccccccccccc',
+    ]);
+    expect(
+      tokenNames(
+        '{1a}.{2b} + {3c}',
+        (ids, link) => '${link?.join('/')}|${ids.join('/')}',
+      ),
+      ['null|1a', '1a|2b', 'null|3c'],
+    );
+    expect(storedFormula('to "pay"', const []), '"to ""pay"""');
   });
 }

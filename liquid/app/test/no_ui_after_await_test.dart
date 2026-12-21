@@ -273,9 +273,7 @@ List<Statement>? _jumps(Statement statement) => switch (statement) {
     statements.last,
   ),
   IfStatement(:final thenStatement, :final elseStatement) =>
-    elseStatement == null
-        ? null
-        : _allJumps([thenStatement, elseStatement]),
+    elseStatement == null ? null : _allJumps([thenStatement, elseStatement]),
   TryStatement(:final body, :final catchClauses) => _allJumps([
     body,
     for (final clause in catchClauses) clause.body,
@@ -627,449 +625,138 @@ void main() {
   });
 
   group('grammar', () {
-    List<String> flagged(String source) => [
-      for (final hit in _flagged(source, 'fixture.dart'))
-        '${hit.line} ${hit.sink}',
+    const flagged = {
+      'a write after an await is flagged': (
+        'Future<void> f() async { await load(); open.value = page; }',
+        'write open.value',
+      ),
+      'a write in a then closure is flagged': (
+        'void f() { load().then((_) { open.value = page; }); }',
+        'write open.value',
+      ),
+      'a post-frame callback registered after an await is flagged': (
+        'Future<void> f() async { await load(); WidgetsBinding.instance.addPostFrameCallback((_) { open.value = page; }); }',
+        'write open.value',
+      ),
+      'an await inside such a closure starts its own taint': (
+        'Future<void> f() async { await load(); items.forEach((item) async { await save(item); open.value = item; }); }',
+        'write open.value',
+      ),
+      'a loop with an await taints its earlier statements': (
+        'Future<void> f() async { for (final x in xs) { open.value = x; await g(x); } }',
+        'write open.value',
+      ),
+      'a write whose value awaits is flagged': (
+        'Future<void> f() async { open.value = await load(); }',
+        'write open.value',
+      ),
+      'a read after an await is flagged': (
+        'Future<void> f() async { await load(); print(open.value); }',
+        'read open.value',
+      ),
+      'a draft controller text write after an await is flagged': (
+        'Future<void> f() async { await load(); _name.text = t; }',
+        'write _name.text',
+      ),
+      'a writeText call after an await is flagged': (
+        'Future<void> f() async { await load(); writeText(_name, v); }',
+        'call writeText',
+      ),
+      'a focus call after an await is flagged': (
+        'Future<void> f() async { await load(); focus.requestFocus(); }',
+        'call requestFocus',
+      ),
+      'a stream listen callback is flagged': (
+        'void f() { stream.listen((event) { open.value = event; }); }',
+        'write open.value',
+      ),
+      'a call to a same-file method reaching a sink after an await is flagged':
+          (
+            'void _publish() { caret.value = c; } void _seekTo() { _publish(); } Future<void> f() async { await load(); _seekTo(); }',
+            'call _seekTo -> write caret.value',
+          ),
+      'a sink in a closure passed positionally to a same-file method is flagged':
+          (
+            'void _publish() { items.forEach((x) { caret.value = x; }); } Future<void> f() async { await load(); _publish(); }',
+            'call _publish -> write caret.value',
+          ),
+      'a call through this to a same-file method reaching a sink is flagged': (
+        'class C { void _publish() { caret.value = c; } Future<void> f() async { await load(); this._publish(); } }',
+        'call _publish -> write caret.value',
+      ),
+      'a write after an if whose then branch awaits is flagged': (
+        'Future<void> f(bool c) async { if (c) { await load(); } open.value = page; }',
+        'write open.value',
+      ),
+      'a write before the return of an awaiting branch is flagged': (
+        'Future<void> f(bool c) async { if (c) { await load(); open.value = page; return; } }',
+        'write open.value',
+      ),
+      'a write after a switch whose case awaits and breaks is flagged': (
+        'Future<void> f(int k) async { switch (k) { case 1: await load(); break; } open.value = page; }',
+        'write open.value',
+      ),
+      'a write after a loop left by an awaiting break is flagged': (
+        'Future<void> f(bool c) async { for (final x in xs) { if (c) { await g(x); break; } } open.value = page; }',
+        'write open.value',
+      ),
+      'a write later in a loop after an awaiting continue is flagged': (
+        'Future<void> f(bool c) async { for (final x in xs) { if (c) { await g(x); continue; } open.value = x; } }',
+        'write open.value',
+      ),
+      'a catch clause after an awaiting throw in a try body is flagged': (
+        'Future<void> f(bool c) async { try { if (c) { await load(); throw page; } } catch (e) { open.value = page; } }',
+        'write open.value',
+      ),
+      'a finally clause after an awaiting return in a try body is flagged': (
+        'Future<void> f(bool c) async { try { if (c) { await load(); return; } } finally { open.value = page; } }',
+        'write open.value',
+      ),
+      'a write after a try body whose catch completes normally is flagged': (
+        'Future<void> f() async { try { await load(); return; } catch (e) { log(e); } open.value = page; }',
+        'write open.value',
+      ),
+      'a catch clause after an awaiting try block is flagged': (
+        'Future<void> f() async { try { await load(); } catch (e) { open.value = page; } }',
+        'write open.value',
+      ),
+    };
+    const allowed = {
+      'a write before the first await is not flagged':
+          'Future<void> f() async { open.value = page; await load(); }',
+      'a post-frame callback registered before an await is not flagged': 'Future<void> f() async { WidgetsBinding.instance.addPostFrameCallback((_) { open.value = page; }); await load(); }',
+      'a write after an await of a modal is not flagged': 'Future<void> f() async { await showDialog<void>(context: c, builder: (_) => w); open.value = page; }',
+      'a closure after an await that is no async helper is its own body': 'Future<void> f() async { await load(); items.forEach((item) { open.value = item; }); }',
+      'a controller outside the closed list is not flagged':
+          'Future<void> f() async { await load(); _nameController.text = t; }',
+      'an item text notifier and a host name are not flagged': 'Future<void> f(ItemView item) async { await load(); item.text.value = t; hostName.value = h; }',
+      'an addListener callback is not flagged':
+          'void f() { controller.addListener(() { open.value = page; }); }',
+      'a call to such a method before any await is not flagged': 'void _publish() { caret.value = c; } Future<void> f() async { _publish(); await load(); }',
+      'a method named like a modal exemption is not a sink': 'Future<void> pickColor() async { caret.value = c; } Future<void> f() async { await load(); pickColor(); }',
+      'a sink in a closure passed as a named argument is not a sink of the method': 'void _publish() { button(onTap: () { caret.value = c; }); } Future<void> f() async { await load(); _publish(); }',
+      'a sink in a closure stored in a variable is not a sink of the method': 'void _publish() { final cb = () { caret.value = c; }; } Future<void> f() async { await load(); _publish(); }',
+      'a call on another receiver with a same-file method name is not flagged': 'void start() { caret.value = c; } Future<void> f() async { await load(); agentWork.start(); }',
+      'an await in an if branch does not taint the else branch': 'Future<void> f(bool c) async { if (c) { await load(); } else { open.value = page; } }',
+      'an await in a ternary branch does not taint the other branch': 'Future<void> f(bool c) async { c ? await load() : print(open.value); }',
+      'an await in a switch case does not taint another case': 'Future<void> f(int k) async { switch (k) { case 1: await load(); break; case 2: open.value = page; } }',
+      'a write after an awaiting branch that returns is not flagged': 'Future<void> f(bool c) async { if (c) { await load(); return; } open.value = page; }',
+      'a write after an awaiting branch that throws is not flagged': 'Future<void> f(bool c) async { if (c) { await load(); throw page; } open.value = page; }',
+      'a write after an awaiting branch that rethrows is not flagged': 'Future<void> f(bool c) async { if (c) { await load(); rethrow; } open.value = page; }',
+      'a write after a switch case that returns is not flagged': 'Future<void> f(int k) async { switch (k) { case 1: await load(); return; } open.value = page; }',
+      'a write later in a loop after an awaiting break is not flagged': 'Future<void> f(bool c) async { for (final x in xs) { if (c) { await g(x); break; } open.value = x; } }',
+      'an earlier loop write before an awaiting return is not flagged': 'Future<void> f(bool c) async { for (final x in xs) { open.value = x; if (c) { await g(x); return; } } }',
+      'a write after a try body whose catch also returns is not flagged': 'Future<void> f(bool c) async { if (c) { try { await load(); return; } catch (e) { return; } } open.value = page; }',
+    };
+    List<(int, String)> hits(String source) => [
+      for (final hit in _flagged(source, 'fixture.dart')) (hit.line, hit.sink),
     ];
 
-    test('a write after an await is flagged', () {
-      expect(
-        flagged('Future<void> f() async { await load(); open.value = page; }'),
-        ['1 write open.value'],
-      );
-    });
-
-    test('a write before the first await is not flagged', () {
-      expect(
-        flagged('Future<void> f() async { open.value = page; await load(); }'),
-        isEmpty,
-      );
-    });
-
-    test('a write in a then closure is flagged', () {
-      expect(flagged('void f() { load().then((_) { open.value = page; }); }'), [
-        '1 write open.value',
-      ]);
-    });
-
-    test('a post-frame callback registered before an await is not flagged', () {
-      expect(
-        flagged(
-          'Future<void> f() async { '
-          'WidgetsBinding.instance.addPostFrameCallback((_) { open.value = page; }); '
-          'await load(); }',
-        ),
-        isEmpty,
-      );
-    });
-
-    test('a post-frame callback registered after an await is flagged', () {
-      expect(
-        flagged(
-          'Future<void> f() async { await load(); '
-          'WidgetsBinding.instance.addPostFrameCallback((_) { open.value = page; }); }',
-        ),
-        ['1 write open.value'],
-      );
-    });
-
-    test('a write after an await of a modal is not flagged', () {
-      expect(
-        flagged(
-          'Future<void> f() async { '
-          'await showDialog<void>(context: c, builder: (_) => w); '
-          'open.value = page; }',
-        ),
-        isEmpty,
-      );
-    });
-
-    test(
-      'a closure after an await that is no async helper is its own body',
-      () {
-        expect(
-          flagged(
-            'Future<void> f() async { await load(); '
-            'items.forEach((item) { open.value = item; }); }',
-          ),
-          isEmpty,
-        );
-      },
-    );
-
-    test('an await inside such a closure starts its own taint', () {
-      expect(
-        flagged(
-          'Future<void> f() async { await load(); '
-          'items.forEach((item) async { await save(item); open.value = item; }); }',
-        ),
-        ['1 write open.value'],
-      );
-    });
-
-    test('a loop with an await taints its earlier statements', () {
-      expect(
-        flagged(
-          'Future<void> f() async { '
-          'for (final x in xs) { open.value = x; await g(x); } }',
-        ),
-        ['1 write open.value'],
-      );
-    });
-
-    test('a write whose value awaits is flagged', () {
-      expect(flagged('Future<void> f() async { open.value = await load(); }'), [
-        '1 write open.value',
-      ]);
-    });
-
-    test('a read after an await is flagged', () {
-      expect(
-        flagged('Future<void> f() async { await load(); print(open.value); }'),
-        ['1 read open.value'],
-      );
-    });
-
-    test('a draft controller text write after an await is flagged', () {
-      expect(
-        flagged('Future<void> f() async { await load(); _name.text = t; }'),
-        ['1 write _name.text'],
-      );
-    });
-
-    test('a controller outside the closed list is not flagged', () {
-      expect(
-        flagged(
-          'Future<void> f() async { await load(); _nameController.text = t; }',
-        ),
-        isEmpty,
-      );
-    });
-
-    test('an item text notifier and a host name are not flagged', () {
-      expect(
-        flagged(
-          'Future<void> f(ItemView item) async { await load(); '
-          'item.text.value = t; hostName.value = h; }',
-        ),
-        isEmpty,
-      );
-    });
-
-    test('a writeText call after an await is flagged', () {
-      expect(
-        flagged('Future<void> f() async { await load(); writeText(_name, v); }'),
-        ['1 call writeText'],
-      );
-    });
-
-    test('a focus call after an await is flagged', () {
-      expect(
-        flagged(
-          'Future<void> f() async { await load(); focus.requestFocus(); }',
-        ),
-        ['1 call requestFocus'],
-      );
-    });
-
-    test('a stream listen callback is flagged', () {
-      expect(
-        flagged('void f() { stream.listen((event) { open.value = event; }); }'),
-        ['1 write open.value'],
-      );
-    });
-
-    test('an addListener callback is not flagged', () {
-      expect(
-        flagged(
-          'void f() { controller.addListener(() { open.value = page; }); }',
-        ),
-        isEmpty,
-      );
-    });
-
-    test(
-      'a call to a same-file method reaching a sink after an await is flagged',
-      () {
-        expect(
-          flagged(
-            'void _publish() { caret.value = c; } '
-            'void _seekTo() { _publish(); } '
-            'Future<void> f() async { await load(); _seekTo(); }',
-          ),
-          ['1 call _seekTo -> write caret.value'],
-        );
-      },
-    );
-
-    test('a call to such a method before any await is not flagged', () {
-      expect(
-        flagged(
-          'void _publish() { caret.value = c; } '
-          'Future<void> f() async { _publish(); await load(); }',
-        ),
-        isEmpty,
-      );
-    });
-
-    test('a method named like a modal exemption is not a sink', () {
-      expect(
-        flagged(
-          'Future<void> pickColor() async { caret.value = c; } '
-          'Future<void> f() async { await load(); pickColor(); }',
-        ),
-        isEmpty,
-      );
-    });
-
-    test('a sink in a closure passed positionally to a same-file method is flagged', () {
-      expect(
-        flagged(
-          'void _publish() { items.forEach((x) { caret.value = x; }); } '
-          'Future<void> f() async { await load(); _publish(); }',
-        ),
-        ['1 call _publish -> write caret.value'],
-      );
-    });
-
-    test('a sink in a closure passed as a named argument is not a sink of the method', () {
-      expect(
-        flagged(
-          'void _publish() { button(onTap: () { caret.value = c; }); } '
-          'Future<void> f() async { await load(); _publish(); }',
-        ),
-        isEmpty,
-      );
-    });
-
-    test(
-      'a sink in a closure stored in a variable is not a sink of the method',
-      () {
-        expect(
-          flagged(
-            'void _publish() { final cb = () { caret.value = c; }; } '
-            'Future<void> f() async { await load(); _publish(); }',
-          ),
-          isEmpty,
-        );
-      },
-    );
-
-    test(
-      'a call through this to a same-file method reaching a sink is flagged',
-      () {
-        expect(
-          flagged(
-            'class C { void _publish() { caret.value = c; } '
-            'Future<void> f() async { await load(); this._publish(); } }',
-          ),
-          ['1 call _publish -> write caret.value'],
-        );
-      },
-    );
-
-    test(
-      'a call on another receiver with a same-file method name is not flagged',
-      () {
-        expect(
-          flagged(
-            'void start() { caret.value = c; } '
-            'Future<void> f() async { await load(); agentWork.start(); }',
-          ),
-          isEmpty,
-        );
-      },
-    );
-
-    test('an await in an if branch does not taint the else branch', () {
-      expect(
-        flagged(
-          'Future<void> f(bool c) async { '
-          'if (c) { await load(); } else { open.value = page; } }',
-        ),
-        isEmpty,
-      );
-    });
-
-    test('a write after an if whose then branch awaits is flagged', () {
-      expect(
-        flagged(
-          'Future<void> f(bool c) async { '
-          'if (c) { await load(); } open.value = page; }',
-        ),
-        ['1 write open.value'],
-      );
-    });
-
-    test('an await in a ternary branch does not taint the other branch', () {
-      expect(
-        flagged(
-          'Future<void> f(bool c) async { '
-          'c ? await load() : print(open.value); }',
-        ),
-        isEmpty,
-      );
-    });
-
-    test('an await in a switch case does not taint another case', () {
-      expect(
-        flagged(
-          'Future<void> f(int k) async { '
-          'switch (k) { case 1: await load(); break; case 2: open.value = page; } }',
-        ),
-        isEmpty,
-      );
-    });
-
-    test('a write after an awaiting branch that returns is not flagged', () {
-      expect(
-        flagged(
-          'Future<void> f(bool c) async { '
-          'if (c) { await load(); return; } open.value = page; }',
-        ),
-        isEmpty,
-      );
-    });
-
-    test('a write before the return of an awaiting branch is flagged', () {
-      expect(
-        flagged(
-          'Future<void> f(bool c) async { '
-          'if (c) { await load(); open.value = page; return; } }',
-        ),
-        ['1 write open.value'],
-      );
-    });
-
-    test('a write after an awaiting branch that throws or rethrows is not flagged', () {
-      expect(
-        flagged(
-          'Future<void> f(bool c) async { '
-          'if (c) { await load(); throw page; } open.value = page; }',
-        ),
-        isEmpty,
-      );
-      expect(
-        flagged(
-          'Future<void> f(bool c) async { '
-          'if (c) { await load(); rethrow; } open.value = page; }',
-        ),
-        isEmpty,
-      );
-    });
-
-    test('a write after a switch case that returns is not flagged', () {
-      expect(
-        flagged(
-          'Future<void> f(int k) async { '
-          'switch (k) { case 1: await load(); return; } open.value = page; }',
-        ),
-        isEmpty,
-      );
-    });
-
-    test('a write after a switch whose case awaits and breaks is flagged', () {
-      expect(
-        flagged(
-          'Future<void> f(int k) async { '
-          'switch (k) { case 1: await load(); break; } open.value = page; }',
-        ),
-        ['1 write open.value'],
-      );
-    });
-
-    test('a write later in a loop after an awaiting break is not flagged', () {
-      expect(
-        flagged(
-          'Future<void> f(bool c) async { '
-          'for (final x in xs) { if (c) { await g(x); break; } open.value = x; } }',
-        ),
-        isEmpty,
-      );
-    });
-
-    test('a write after a loop left by an awaiting break is flagged', () {
-      expect(
-        flagged(
-          'Future<void> f(bool c) async { '
-          'for (final x in xs) { if (c) { await g(x); break; } } open.value = page; }',
-        ),
-        ['1 write open.value'],
-      );
-    });
-
-    test('a write later in a loop after an awaiting continue is flagged', () {
-      expect(
-        flagged(
-          'Future<void> f(bool c) async { '
-          'for (final x in xs) { if (c) { await g(x); continue; } open.value = x; } }',
-        ),
-        ['1 write open.value'],
-      );
-    });
-
-    test('an earlier loop write before an awaiting return is not flagged', () {
-      expect(
-        flagged(
-          'Future<void> f(bool c) async { '
-          'for (final x in xs) { open.value = x; if (c) { await g(x); return; } } }',
-        ),
-        isEmpty,
-      );
-    });
-
-    test('a catch clause after an awaiting throw in a try body is flagged', () {
-      expect(
-        flagged(
-          'Future<void> f(bool c) async { '
-          'try { if (c) { await load(); throw page; } } '
-          'catch (e) { open.value = page; } }',
-        ),
-        ['1 write open.value'],
-      );
-    });
-
-    test('a finally clause after an awaiting return in a try body is flagged', () {
-      expect(
-        flagged(
-          'Future<void> f(bool c) async { '
-          'try { if (c) { await load(); return; } } '
-          'finally { open.value = page; } }',
-        ),
-        ['1 write open.value'],
-      );
-    });
-
-    test('a write after a try body whose catch also returns is not flagged', () {
-      expect(
-        flagged(
-          'Future<void> f(bool c) async { if (c) { '
-          'try { await load(); return; } catch (e) { return; } } '
-          'open.value = page; }',
-        ),
-        isEmpty,
-      );
-    });
-
-    test('a write after a try body whose catch completes normally is flagged', () {
-      expect(
-        flagged(
-          'Future<void> f() async { '
-          'try { await load(); return; } catch (e) { log(e); } '
-          'open.value = page; }',
-        ),
-        ['1 write open.value'],
-      );
-    });
-
-    test('a catch clause after an awaiting try block is flagged', () {
-      expect(
-        flagged(
-          'Future<void> f() async { '
-          'try { await load(); } catch (e) { open.value = page; } }',
-        ),
-        ['1 write open.value'],
-      );
-    });
+    for (final MapEntry(key: name, value: (source, sink)) in flagged.entries) {
+      test(name, () => expect(hits(source), [(1, sink)]));
+    }
+    for (final MapEntry(key: name, value: source) in allowed.entries) {
+      test(name, () => expect(hits(source), isEmpty));
+    }
   });
 }

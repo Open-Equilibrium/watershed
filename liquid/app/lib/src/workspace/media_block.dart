@@ -17,7 +17,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'block_bar.dart';
 import 'document_block.dart';
-import 'follow.dart';
+import 'page_block.dart';
 import 'page_views.dart';
 import 'workspace_state.dart';
 
@@ -289,10 +289,7 @@ class UploadRow extends StatelessWidget {
             valueListenable: upload.written,
             builder: (context, written, _) => Text(
               '${sizeLabel(written)} of ${sizeLabel(upload.size)}',
-              style: TextStyle(
-                fontSize: WsMetrics.fsSmall,
-                color: ws.textFaint,
-              ),
+              style: smallStyle(ws.textFaint),
             ),
           ),
           const SizedBox(width: WsMetrics.space2),
@@ -320,20 +317,14 @@ class _FileLine extends StatelessWidget {
         WsMetrics.space3,
         WsMetrics.space2,
       ),
-      decoration: BoxDecoration(
-        border: Border.all(color: ws.border),
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
-      ),
+      decoration: roundedBox(null, border: ws.border),
       child: Row(
         children: [
           Container(
             width: 24,
             height: 24,
             alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: ws.subtle,
-              borderRadius: BorderRadius.circular(WsMetrics.radius),
-            ),
+            decoration: roundedBox(ws.subtle),
             child: Icon(LucideIcons.file, size: 14, color: ws.textMuted),
           ),
           const SizedBox(width: WsMetrics.space3),
@@ -342,7 +333,7 @@ class _FileLine extends StatelessWidget {
               name,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
+              style: uiStyle(ws.text),
             ),
           ),
           const SizedBox(width: WsMetrics.space3),
@@ -353,16 +344,14 @@ class _FileLine extends StatelessWidget {
   }
 }
 
-class MediaBlock extends StatefulWidget {
+class MediaBlock extends PageBlock {
   const MediaBlock({
     super.key,
-    required this.views,
-    required this.view,
+    required super.views,
+    required super.view,
     this.readsFiles = true,
   });
 
-  final PageViews views;
-  final BridgeView view;
   final bool readsFiles;
 
   @override
@@ -373,7 +362,7 @@ class _MediaBlockState extends State<MediaBlock> {
   BridgeMedia? _media;
 
   (Uint8List, Size)? _image;
-  StreamSubscription<BridgeChange>? _followed;
+  late final BlockWatch _changes;
   bool _hovered = false;
   final _more = OverlayPortalController();
 
@@ -384,20 +373,19 @@ class _MediaBlockState extends State<MediaBlock> {
   @override
   void initState() {
     super.initState();
-    _followed = follow(
-      _state.workspace,
-      BridgeResource(
-        kind: BridgeResourceKind.block,
-        page: widget.views.page,
-        block: widget.view.block,
-      ),
-    ).listen((_) => unawaited(_read()), onError: _report);
+    _changes = BlockWatch(
+      widget.views,
+      widget.view.block,
+      _read,
+      _report,
+      settled: false,
+    );
     widget.views.blockRows[widget.view.id] = _rows;
   }
 
   @override
   void dispose() {
-    unawaited(_followed?.cancel());
+    _changes.dispose();
     if (widget.views.blockRows[widget.view.id] == _rows) {
       widget.views.blockRows.remove(widget.view.id);
     }
@@ -461,18 +449,7 @@ class _MediaBlockState extends State<MediaBlock> {
 
   void _delete() {
     _more.hide();
-    unawaited(
-      widget.views
-          .write(
-            mutation(
-              BridgeMutationKind.removeView,
-              page: widget.views.page,
-              view: widget.view.id,
-            ),
-            [widget.view.block],
-          )
-          .then<void>((_) {}, onError: (Object _) {}),
-    );
+    unawaited(widget.views.removeBlock(widget.view));
   }
 
   List<MenuEntry> _rows() => [
@@ -546,7 +523,7 @@ class _MediaBlockState extends State<MediaBlock> {
         name: media.name,
         trailing: Text(
           '${sizeLabel(media.size)} · ${kindLabel(media.name, media.mediaType)}',
-          style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textFaint),
+          style: smallStyle(ws.textFaint),
         ),
       );
     }

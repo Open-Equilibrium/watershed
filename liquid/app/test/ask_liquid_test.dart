@@ -4,6 +4,7 @@ import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/session/thread_folders.dart';
 
 import 'fake_backend.dart';
+import 'focus_kit.dart';
 import 'page_kit.dart';
 
 class _Folders extends ThreadFolders {
@@ -37,7 +38,7 @@ void main() {
     await kit.workspace.askTide!('budget_check.py line 3');
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const Key('project picker')), findsNothing);
+    expectNone(find.byKey(const Key('project picker')));
     expect(session.thread.builtIn, isTrue);
     expect(session.thread.draft, isFalse);
     expect(

@@ -1,0 +1,69 @@
+import '../rust/api/database.dart';
+import '../rust/api/workspace.dart';
+import 'page_views.dart';
+import 'workspace_state.dart';
+
+typedef TableChoice = ({BridgeTable? table, List<BridgeTab> tabs});
+
+const addedBlocks = {
+  BridgeBlockKind.whiteboard: BridgeMutationKind.addWhiteboardBlock,
+  BridgeBlockKind.chart: BridgeMutationKind.addChartBlock,
+  BridgeBlockKind.calculation: BridgeMutationKind.addCalculationBlock,
+};
+
+extension BlockInsertion on PageViews {
+  Future<BridgeApplied> addBlock(
+    BridgeMutationKind kind,
+    String? after, {
+    String? id,
+    String? text,
+  }) => write(
+    mutation(kind, page: page, after: after, id: id, text: text),
+    const [],
+  );
+
+  Future<void> insertTemplate(String template, String? after) => write(
+    mutation(
+      BridgeMutationKind.insertTemplate,
+      page: page,
+      after: after,
+      template: template,
+    ),
+    const [],
+  );
+
+  Future<void> addAppView(BridgeAppEntry app, String? after) => write(
+    mutation(
+      BridgeMutationKind.addAppView,
+      page: page,
+      after: after,
+      block: app.id,
+      text: app.name,
+    ),
+    const [],
+  );
+
+  Future<BridgeApplied> addTable(
+    TableChoice? picked,
+    BridgeLayout layout,
+    String? after, {
+    String? id,
+  }) => write(switch (picked) {
+    (table: final table?, :final tabs) => mutation(
+      BridgeMutationKind.addTableView,
+      page: page,
+      after: after,
+      block: table.id,
+      text: table.name,
+      tabs: tabs,
+    ),
+    _ => mutation(
+      BridgeMutationKind.addDatabaseBlock,
+      page: page,
+      after: after,
+      text: '',
+      layout: layout,
+      id: id,
+    ),
+  }, const []);
+}

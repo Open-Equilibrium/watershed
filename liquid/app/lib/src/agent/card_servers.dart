@@ -49,6 +49,7 @@ class _ServerRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
+    final thread = state.thread;
     final who = server.terminal ? 'Terminal' : 'Agent';
     final process = server.process;
     final pid = server.pid;
@@ -88,8 +89,7 @@ class _ServerRow extends StatelessWidget {
               icon: LucideIcons.square,
               tooltip: 'Stop server',
               semanticsLabel: 'Stop localhost:${server.port}',
-              onPressed: () =>
-                  unawaited(state.thread.stopServer(pid, server.port)),
+              onPressed: () => unawaited(thread.stopServer(pid, server.port)),
             ),
         ],
       ),

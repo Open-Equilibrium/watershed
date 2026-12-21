@@ -11,11 +11,7 @@ import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_backend.dart';
 import 'fake_workspace.dart';
-
-Future<void> key(WidgetTester tester, LogicalKeyboardKey key) async {
-  await tester.sendKeyEvent(key);
-  await tester.pumpAndSettle();
-}
+import 'focus_kit.dart';
 
 void main() {
   late FakeAgentHost project;
@@ -80,11 +76,11 @@ void main() {
     expect(workspace.open.value, isNotNull);
     workspace.history.value = (block: null, name: '', page: null);
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('history')), findsOneWidget);
+    expectOne(find.byKey(const Key('history')));
 
     await ask(tester, 'q1', 'Your name');
     expect(workspace.open.value, isNotNull);
     expect(workspace.history.value, isNotNull);
-    expect(find.byKey(const Key('history')), findsOneWidget);
+    expectOne(find.byKey(const Key('history')));
   });
 }

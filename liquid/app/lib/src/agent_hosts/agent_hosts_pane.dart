@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../after_build.dart';
 import '../agent/session_menus.dart';
 import '../controls.dart';
 import '../entry_switch.dart';
@@ -274,14 +275,7 @@ class _AgentHostsPaneState extends State<AgentHostsPane> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    name,
-                    style: TextStyle(
-                      color: ws.text,
-                      fontSize: WsMetrics.fsCompact,
-                      fontWeight: WsMetrics.fwMedium,
-                    ),
-                  ),
+                  Text(name, style: compactStyle(ws.text, WsMetrics.fwMedium)),
                   _statusLine(context, address, failed),
                 ],
               ),
@@ -293,17 +287,8 @@ class _AgentHostsPaneState extends State<AgentHostsPane> {
                   horizontal: WsMetrics.space2,
                   vertical: WsMetrics.space1,
                 ),
-                decoration: BoxDecoration(
-                  color: ws.accentSubtle,
-                  borderRadius: BorderRadius.circular(WsMetrics.radius),
-                ),
-                child: Text(
-                  'Used for threads',
-                  style: TextStyle(
-                    color: ws.accent,
-                    fontSize: WsMetrics.fsSmall,
-                  ),
-                ),
+                decoration: roundedBox(ws.accentSubtle),
+                child: Text('Used for threads', style: smallStyle(ws.accent)),
               ),
             ?_retry(address),
             ?_follows(address, name),
@@ -318,10 +303,7 @@ class _AgentHostsPaneState extends State<AgentHostsPane> {
   Widget _statusLine(BuildContext context, String? address, bool failed) {
     final ws = context.ws;
     final result = widget.hosts.capabilitiesResults.value[address];
-    final style = TextStyle(
-      color: failed ? ws.danger : ws.textMuted,
-      fontSize: WsMetrics.fsSmall,
-    );
+    final style = smallStyle(failed ? ws.danger : ws.textMuted);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -339,10 +321,7 @@ class _AgentHostsPaneState extends State<AgentHostsPane> {
           style: style,
         ),
         if (result?.message case final message?)
-          Text(
-            message,
-            style: TextStyle(color: ws.danger, fontSize: WsMetrics.fsSmall),
-          ),
+          Text(message, style: smallStyle(ws.danger)),
       ],
     );
   }
@@ -469,10 +448,7 @@ class _FollowsButtonState extends State<_FollowsButton> {
       spacing: WsMetrics.space2,
       children: [
         ExcludeSemantics(
-          child: Text(
-            'Follows',
-            style: TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsSmall),
-          ),
+          child: Text('Follows', style: smallStyle(ws.textMuted)),
         ),
         MenuButton<BridgeFollows>(
           enabled: enabled,
@@ -522,9 +498,7 @@ class _FollowDialogState extends State<_FollowDialog> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _main.requestFocus();
-    });
+    afterBuild(_main.requestFocus);
   }
 
   @override

@@ -1,7 +1,41 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/browser/browser_address.dart';
+import 'package:liquid/src/browser/browser_webkit.dart';
+import 'package:webview_flutter/webview_flutter.dart';
 
 void main() {
+  test('the relay recognizes loopback aliases without taking other hosts', () {
+    for (final host in [
+      'app.localhost',
+      '127.1',
+      '0177.0.0.1',
+      '0x7f000001',
+      '0.0.0.0',
+      '[::1]',
+      '[::]',
+      '[::ffff:127.0.0.1]',
+    ]) {
+      expect(
+        browserIsLoopback(Uri.parse('http://$host:3000')),
+        isTrue,
+        reason: host,
+      );
+    }
+    for (final host in [
+      'localhost.example.com',
+      '127.0.0.1.example.com',
+      '128.0.0.1',
+      '[2001:db8::1]',
+      '[::ffff:192.0.2.1]',
+    ]) {
+      expect(
+        browserIsLoopback(Uri.parse('http://$host:3000')),
+        isFalse,
+        reason: host,
+      );
+    }
+  });
+
   test('a page with a scheme other than http or https is refused', () {
     expect(
       () => browserAddressOf('javascript:alert(1)'),
@@ -16,5 +50,27 @@ void main() {
     expect(browserMayShow(Uri.parse('about:blank')), isTrue);
     expect(browserMayShow(Uri.parse('file:///etc/hosts')), isFalse);
     expect(browserMayShow(Uri.parse('mailto:a@example.com')), isFalse);
+  });
+
+  test('the browser navigates a page and its frames to web pages only', () {
+    for (final isMainFrame in [true, false]) {
+      for (final (url, decision) in [
+        ('https://example.com/docs', NavigationDecision.navigate),
+        ('http://localhost:5173/', NavigationDecision.navigate),
+        ('about:blank', NavigationDecision.navigate),
+        ('file:///etc/hosts', NavigationDecision.prevent),
+        ('data:text/html,hi', NavigationDecision.prevent),
+        ('javascript:alert(1)', NavigationDecision.prevent),
+        ('http://[broken', NavigationDecision.prevent),
+      ]) {
+        expect(
+          browserNavigation(
+            NavigationRequest(url: url, isMainFrame: isMainFrame),
+          ),
+          decision,
+          reason: '$url main frame: $isMainFrame',
+        );
+      }
+    }
   });
 }

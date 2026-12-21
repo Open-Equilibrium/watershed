@@ -31,15 +31,12 @@ class LinkChips extends StatelessWidget {
         for (final link in links)
           Container(
             padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
-            decoration: BoxDecoration(
-              color: ws.subtle,
-              borderRadius: BorderRadius.circular(WsMetrics.radius),
-            ),
+            decoration: roundedBox(ws.subtle),
             child: Text(
               link.name,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: WsMetrics.fsCompact, color: ws.text),
+              style: compactStyle(ws.text),
             ),
           ),
       ],

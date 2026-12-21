@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../after_build.dart';
+
 mixin ReadDelay<T extends StatefulWidget> on State<T> {
   bool _armed = false;
   Timer? _arming;
@@ -27,9 +29,7 @@ mixin ReadDelay<T extends StatefulWidget> on State<T> {
   void initState() {
     super.initState();
     _front = AppLifecycleListener(onStateChange: (_) => _arm());
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _arm();
-    });
+    afterBuild(_arm);
   }
 
   void _arm() {

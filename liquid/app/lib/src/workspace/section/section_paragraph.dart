@@ -480,10 +480,9 @@ class ParagraphViewState extends State<ParagraphView> {
                     key: const Key('to-do'),
                     width: 16,
                     height: 16,
-                    decoration: BoxDecoration(
-                      color: done ? ws.accent : null,
-                      borderRadius: BorderRadius.circular(WsMetrics.radius),
-                      border: done ? null : Border.all(color: ws.borderStrong),
+                    decoration: roundedBox(
+                      done ? ws.accent : null,
+                      border: done ? null : ws.borderStrong,
                     ),
                     child: done
                         ? Icon(LucideIcons.check, size: 12, color: ws.onAccent)

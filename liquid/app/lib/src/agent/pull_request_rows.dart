@@ -3,13 +3,16 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../controls.dart';
 import '../menu.dart';
 import '../rust/api/git.dart';
 import '../session/session_state.dart';
+import '../theme/text_figures.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'confirm_action.dart';
+import 'checkout_pull_request.dart';
 import 'pull_request_actions.dart';
+import 'pull_request_prompts.dart';
 import 'pull_request_checks.dart';
 import 'session_card_rows.dart';
 import 'session_menus.dart';
@@ -19,27 +22,13 @@ Future<bool> confirmMerge(
   BridgePullRequestDetail detail,
   String method,
   String singular,
-) async {
-  final merge = await showDialog<bool>(
-    context: context,
-    builder: (context) => ActionDialog(
-      title: 'Merge $singular?',
-      actions: [
-        PrimaryButton(
-          label: 'Merge',
-          onPressed: () => Navigator.of(context).pop(true),
-        ),
-      ],
-      children: [
-        Text(
-          'This merges #${detail.number} with ${mergeMethodLabels[method] ?? method}.',
-          style: DangerDialog.text(context),
-        ),
-      ],
-    ),
-  );
-  return merge == true;
-}
+) => confirmAction(
+  context,
+  title: 'Merge $singular?',
+  action: 'Merge',
+  text:
+      'This merges #${detail.number} with ${mergeMethodLabels[method] ?? method}.',
+);
 
 class PullRequestRows extends StatelessWidget {
   const PullRequestRows({super.key, required this.state, required this.onOpen});
@@ -109,7 +98,7 @@ class _PullRequestRowState extends State<_PullRequestRow> {
     String? mergeMethod,
   }) async {
     if (_busy) return;
-    setState(() => _busy = true);
+    if (mounted) setState(() => _busy = true);
     await runPullRequestActionFor(
       widget.state,
       widget.git.backend,
@@ -126,26 +115,21 @@ class _PullRequestRowState extends State<_PullRequestRow> {
   Future<void> _checkOut(String prompt) async {
     if (_busy) return;
     setState(() => _busy = true);
-    final backend = widget.git.backend;
-    widget.state.newSession();
-    final draft = widget.state.thread;
-    try {
-      final checked = await backend.pullRequestWorktree(widget.pr.url);
-      widget.state.draftFor(draft, checked);
-      widget.state.composerDrafts.merge(draftOfThread(draft.key), prompt);
-    } on Object catch (error) {
-      widget.state.notify(
-        NoticeLevel.error,
-        'Could not prepare the pull request checkout. $error',
-      );
-    }
+    final state = widget.state;
+    await draftFromPullRequest(
+      state,
+      widget.git.backend,
+      widget.pr.url,
+      start: startOf(state.thread),
+      fill: (draft) =>
+          state.composerDrafts.merge(draftOfThread(draft.key), prompt),
+    );
     if (mounted) setState(() => _busy = false);
   }
 
   Future<void> _confirmMerge(BridgePullRequestDetail detail) async {
     final method = mergeMethodPicks.of(detail);
-    if (await confirmMerge(context, detail, method, widget.terms.singular) &&
-        mounted) {
+    if (await confirmMerge(context, detail, method, widget.terms.singular)) {
       await _act(detail, 'merge', mergeMethod: method);
     }
   }
@@ -258,11 +242,7 @@ class _PullRequestRowState extends State<_PullRequestRow> {
                       detail?.title ?? pr.title,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: WsMetrics.fsCompact,
-                        fontWeight: WsMetrics.fwMedium,
-                        color: ws.text,
-                      ),
+                      style: compactStyle(ws.text, WsMetrics.fwMedium),
                     ),
                   ),
                 ],
@@ -275,14 +255,7 @@ class _PullRequestRowState extends State<_PullRequestRow> {
           child: Row(
             spacing: 4,
             children: [
-              Text(
-                '#${pr.number}',
-                style: TextStyle(
-                  fontSize: WsMetrics.fsSmall,
-                  color: ws.textMuted,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
+              Text('#${pr.number}', style: smallStyle(ws.textMuted).tabular),
               if (detail case final detail? when showChecks)
                 _ChecksBadge(state: widget.state, detail: detail),
               const Spacer(),
@@ -323,11 +296,7 @@ class _TrailingButton extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
           child: Text(
             busy ? action.pending : action.label,
-            style: TextStyle(
-              fontSize: WsMetrics.fsSmall,
-              fontWeight: WsMetrics.fwMedium,
-              color: busy ? ws.textFaint : tone,
-            ),
+            style: smallStyle(busy ? ws.textFaint : tone, WsMetrics.fwMedium),
           ),
         ),
       ),
@@ -378,14 +347,7 @@ class _ChecksBadge extends StatelessWidget {
             children: [
               Icon(icon, size: 14, color: tone),
               if (count case final count?)
-                Text(
-                  count,
-                  style: TextStyle(
-                    fontSize: WsMetrics.fsSmall,
-                    color: ws.textMuted,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
+                Text(count, style: smallStyle(ws.textMuted).tabular),
             ],
           ),
         ),
@@ -432,20 +394,10 @@ class _ChecksBodyState extends State<_ChecksBody> {
         children: [
           Text(
             rollupLabel(detail.checksState),
-            style: TextStyle(
-              fontSize: WsMetrics.fsCompact,
-              fontWeight: WsMetrics.fwMedium,
-              color: ws.text,
-            ),
+            style: compactStyle(ws.text, WsMetrics.fwMedium),
           ),
           if (detail.checksSummary.isNotEmpty)
-            Text(
-              detail.checksSummary,
-              style: TextStyle(
-                fontSize: WsMetrics.fsSmall,
-                color: ws.textMuted,
-              ),
-            ),
+            Text(detail.checksSummary, style: smallStyle(ws.textMuted)),
           const SizedBox(height: WsMetrics.space2),
           for (final check in [
             ...unfinished,
@@ -460,11 +412,7 @@ class _ChecksBodyState extends State<_ChecksBody> {
                 padding: const EdgeInsets.symmetric(vertical: WsMetrics.space2),
                 child: Text(
                   _showAll ? 'Show less' : 'Show all',
-                  style: TextStyle(
-                    fontSize: WsMetrics.fsSmall,
-                    fontWeight: WsMetrics.fwMedium,
-                    color: ws.accent,
-                  ),
+                  style: smallStyle(ws.accent, WsMetrics.fwMedium),
                 ),
               ),
             ),

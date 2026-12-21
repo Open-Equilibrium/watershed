@@ -76,10 +76,7 @@ class DiffPanel extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(
                       horizontal: WsMetrics.space3,
                     ),
-                    decoration: BoxDecoration(
-                      color: ws.hover,
-                      borderRadius: BorderRadius.circular(WsMetrics.radius),
-                    ),
+                    decoration: roundedBox(ws.hover),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       spacing: WsMetrics.space2,
@@ -91,11 +88,7 @@ class DiffPanel extends StatelessWidget {
                         ),
                         Text(
                           'Diff',
-                          style: TextStyle(
-                            color: ws.text,
-                            fontSize: WsMetrics.fsCompact,
-                            fontWeight: WsMetrics.fwMedium,
-                          ),
+                          style: compactStyle(ws.text, WsMetrics.fwMedium),
                         ),
                         LiquidIconButton(
                           key: const Key('diff-panel-close'),

@@ -46,8 +46,7 @@ void main() {
     expectNone(cite());
     await selectAll(tester);
     expectOne(cite());
-    await tester.tap(cite());
-    await tester.pumpAndSettle();
+    await tap(tester, cite());
     expect(cited, ['Use the cache first.']);
     expectNone(cite());
   });
@@ -62,15 +61,12 @@ void main() {
     );
     await show(tester, 'Use the cache first.');
     await selectAll(tester);
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pumpAndSettle();
+    await key(tester, LogicalKeyboardKey.escape);
     expectNone(cite());
 
     await selectAll(tester);
-    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-    await tester.pumpAndSettle();
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pumpAndSettle();
+    await key(tester, LogicalKeyboardKey.tab);
+    await key(tester, LogicalKeyboardKey.enter);
     expect(cited, ['Use the cache first.']);
   });
 
@@ -78,8 +74,7 @@ void main() {
       'without separators', (tester) async {
     await show(tester, '| Name | Use |\n| Cache | fast |');
     await selectAll(tester);
-    await tester.tap(cite());
-    await tester.pumpAndSettle();
+    await tap(tester, cite());
     expect(cited, ['NameUseCachefast']);
   });
 

@@ -267,7 +267,7 @@ class RustAgentHostLinks implements AgentHostLinks {
     final host = address == null
         ? await AgentHost.connect(home: home)
         : await AgentHost.connectRemote(address: address);
-    return RustHostBackend(host);
+    return HostBackend(host);
   }
 }
 

@@ -173,6 +173,18 @@ class FakeWorkspace implements LiquidWorkspace {
   final _seqs = <BridgeResource, int>{};
   int _ids = 0;
 
+  void deferReads(BridgeQueryKind kind) {
+    deferredKinds = {kind};
+    deferred = [];
+  }
+
+  void resumeReads() {
+    deferredKinds = {};
+    for (final read in [...deferred!]) {
+      read.complete();
+    }
+  }
+
   Set<BridgeResource> get followed => {
     for (final (resource, _) in _followers.values) resource,
   };

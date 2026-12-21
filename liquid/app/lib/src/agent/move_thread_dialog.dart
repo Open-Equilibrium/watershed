@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../owned_subtree.dart';
 import '../rust/api/handoff.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
@@ -33,7 +34,7 @@ Future<void> moveThreadToProject(
           return const <BridgeHostProject>[];
         },
       );
-  final target = await showDialog<String>(
+  final target = await showOwnedDialog<String>(
     context: context,
     builder: (context) => _MoveThreadDialog(
       current: listed.thread.worktree ?? listed.root,
@@ -42,12 +43,7 @@ Future<void> moveThreadToProject(
     ),
   );
   if (target == null) return;
-  await state.moveThread(
-    address: listed.address,
-    root: listed.root,
-    id: listed.thread.id,
-    target: target == _noProject ? null : target,
-  );
+  await state.moveThread(listed, target == _noProject ? null : target);
 }
 
 class _MoveThreadDialog extends StatefulWidget {
@@ -89,7 +85,7 @@ class _MoveThreadDialogState extends State<_MoveThreadDialog> {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final muted = TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsCompact);
+    final muted = compactStyle(ws.textMuted);
     final needle = _search.text.trim().toLowerCase();
     final projects = _projects;
     final shown = [
@@ -113,10 +109,7 @@ class _MoveThreadDialogState extends State<_MoveThreadDialog> {
                 horizontal: WsMetrics.space3,
                 vertical: WsMetrics.space2,
               ),
-              decoration: BoxDecoration(
-                color: picked ? ws.selected : null,
-                borderRadius: BorderRadius.circular(WsMetrics.radius),
-              ),
+              decoration: roundedBox(picked ? ws.selected : null),
               child: Row(
                 spacing: WsMetrics.space3,
                 children: [
@@ -131,10 +124,7 @@ class _MoveThreadDialogState extends State<_MoveThreadDialog> {
                             detail,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: ws.textFaint,
-                              fontSize: WsMetrics.fsSmall,
-                            ),
+                            style: smallStyle(ws.textFaint),
                           ),
                       ],
                     ),

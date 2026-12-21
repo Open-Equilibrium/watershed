@@ -39,6 +39,7 @@ class FakeBrowserEngine implements BrowserEngine {
   var snapshots = 0;
   final crops = <({Rect crop, bool picking})>[];
   Completer<void>? snapshotGate;
+  Completer<void>? cacheGate;
 
   @override
   Widget get view => const SizedBox.expand(key: Key('browser view'));
@@ -80,7 +81,10 @@ class FakeBrowserEngine implements BrowserEngine {
   Future<void> clearFind() async => clears++;
 
   @override
-  Future<void> clearCache() async => cacheClears++;
+  Future<void> clearCache() async {
+    cacheClears++;
+    await cacheGate?.future;
+  }
 
   @override
   Future<void> clearCookies() async => cookieClears++;

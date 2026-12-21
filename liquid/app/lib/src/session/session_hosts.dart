@@ -1,7 +1,10 @@
 part of 'session_state.dart';
 
+const _notConnected = 'Liquid is not connected to the agent host.';
+
 typedef GitScope = ({
   String? address,
+  String? environment,
   String? project,
   List<String> projects,
   GitBackend? own,
@@ -21,10 +24,10 @@ class GitPages {
   }
 
   GitBackend checkout(GitScope scope, [String? root]) {
-    if (scope.own case final own?) return own;
-    final at = root ?? scope.projects.first;
-    final host = _state._agents[scope.address];
-    if (host == null) return const NoCheckout();
+    if (scope.own case final own? when own.open) return own;
+    final at = root ?? scope.project ?? scope.projects.first;
+    final host = _state._agents.at(scope.address, scope.environment);
+    if (host == null) return GitBackend.unanswered();
     final key = (scope.address, at);
     if (_opened[key] case (final from, final git) when identical(from, host)) {
       return git;
@@ -54,15 +57,17 @@ class GitPages {
     BridgeSourceRepository repository,
     String? address,
   ) async {
+    final environment = _state.environmentOf(address);
     final root = (await rootsOf(repository, address)).firstOrNull;
     if (root == null) return null;
     final git = checkout((
       address: address,
+      environment: environment,
       project: root,
       projects: [root],
       own: null,
     ), root);
-    return (git: git, root: root);
+    return (git: git, address: address, root: root);
   }
 
   void close() {
@@ -109,19 +114,16 @@ extension SessionHosts on SessionState {
   String? get viewAddress =>
       thread.draft ? thread.startHostAddress : thread.address;
 
-  HostBackend? get _viewProject => _agents[viewAddress];
-
   HostBackend _connected(String? address) =>
       _agents[address] ?? (throw StateError(_unanswered(address)));
 
+  HostBackend _in(String? environment) =>
+      _agents.inEnvironment(environment) ?? (throw StateError(_notConnected));
+
   String? environmentOf(String? address) => _agents.environmentOf(address);
 
-  String _environmentFor(String? address) =>
-      environmentOf(address) ?? (throw StateError(_unanswered(address)));
-
   String _unanswered(String? address) =>
-      hostProblems.value[address] ??
-      'Liquid is not connected to the agent host.';
+      hostProblems.value[address] ?? _notConnected;
 
   Future<void> readSnoozePresets() async {
     final host = startHost;
@@ -159,7 +161,7 @@ extension SessionHosts on SessionState {
     final draft = thread;
     if (draft.draft) unawaited(draft.tools.read());
     try {
-      final view = _viewProject;
+      final view = draft.viewHost;
       if (view != null) {
         final listed = await view.providers();
         final starred = await view.favorites();
@@ -191,6 +193,7 @@ extension SessionHosts on SessionState {
       return [
         for (final listed in await host.threads())
           HostThread(
+            host: host,
             address: address,
             root: listed.root,
             thread: listed.thread,
@@ -218,15 +221,23 @@ extension SessionHosts on SessionState {
       rethrow;
     }
     _agents.put(address, host, machine, environment);
+    for (final draft in _drafts) {
+      if (draft.startHostAddress == address) {
+        draft.startEnvironment ??= environment;
+      }
+    }
     _setProblem(address, null);
     _checkoutIfIdle(address);
     final current = thread;
-    if (current._lost &&
-        current.session != null &&
-        address == current.address) {
-      unawaited(
-        openThread(current.key.thread, address: address, root: current.root!),
-      );
+    if (current.session != null && address == current.address) {
+      if (environment == current.key.environment) {
+        final ThreadSession(:key, :root) = current;
+        unawaited(
+          openThread(key.thread, host: host, address: address, root: root!),
+        );
+      } else {
+        current._end('Another agent host answers at this address now.');
+      }
     }
     await loadStart();
   }
@@ -266,22 +277,30 @@ extension SessionHosts on SessionState {
     final git = thread.git.value;
     final root = composerRoot;
     final address = viewAddress;
+    final host = thread.viewHost;
+    if (host == null) return null;
+    final environment = _agents.environmentAt(host);
     if (root != null && await inGitRepository(git) && !await _onGitHub(git)) {
       return (
         address: address,
+        environment: environment,
         project: root,
         projects: const <String>[],
         own: git.backend,
       );
     }
-    final host = _agents[address];
-    if (host == null) return null;
     final known = _gitProjects[address];
     final roots = fresh || known == null
         ? await _readGitProjects(address, host)
         : known;
     if (roots.isEmpty) return null;
-    return (address: address, project: null, projects: roots, own: null);
+    return (
+      address: address,
+      environment: environment,
+      project: null,
+      projects: roots,
+      own: null,
+    );
   }
 
   Future<bool> _onGitHub(GitState git) async {
@@ -316,10 +335,13 @@ extension SessionHosts on SessionState {
 
   Future<void> startOn(String? address) async {
     final draft = _startDraft;
-    if (address != draft.startAddress && draft.startRoot.value != null) {
+    if (draft.startRoot.value case final root?
+        when !draft.hasStart(address, environmentOf(address), root)) {
       chooseStartRoot(null);
     }
     draft.startAddress = address;
+    draft.startEnvironment =
+        environmentOf(draft.startHostAddress) ?? draft.startEnvironment;
     draft.worktree.value = null;
     draft.base.value = null;
     draft.issue.value = null;
@@ -341,9 +363,9 @@ extension SessionHosts on SessionState {
 
   void _showStartCheckout() {
     final root = thread.startRoot.value;
-    final host = _agents[thread.startHostAddress];
+    final host = thread.viewHost;
     thread._setGit(
-      root == null || host == null ? const NoCheckout() : host.git(root),
+      root == null || host == null ? GitBackend.unanswered() : host.git(root),
     );
   }
 

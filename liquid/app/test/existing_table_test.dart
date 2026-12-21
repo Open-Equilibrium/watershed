@@ -73,7 +73,7 @@ void main() {
     await slash(tester, 'table');
     await key(tester, LogicalKeyboardKey.arrowDown);
     await key(tester, LogicalKeyboardKey.enter);
-    expect(find.text('Add a View of “Expenses”'), findsOneWidget);
+    expectOne(find.text('Add a View of “Expenses”'));
     await key(tester, LogicalKeyboardKey.arrowDown);
     await key(tester, LogicalKeyboardKey.enter);
     final added = kit.applied(BridgeMutationKind.addTableView).last;
@@ -90,16 +90,15 @@ void main() {
   ) async {
     await kit.show(tester, [const TextPart('')]);
     await addTable(tester, 'Expenses');
-    kit.fake.deferred = [];
-    kit.fake.deferredKinds = {BridgeQueryKind.tableViews};
+    kit.fake.deferReads(BridgeQueryKind.tableViews);
     await slash(tester, 'table');
     await key(tester, LogicalKeyboardKey.arrowDown);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pump();
-    expect(find.text('Add a View of “Expenses”'), findsOneWidget);
+    expectOne(find.text('Add a View of “Expenses”'));
     kit.fake.deferred!.single.complete();
     await tester.pumpAndSettle();
-    expect(find.text('Add a View of “Expenses”'), findsNothing);
+    expectNone(find.text('Add a View of “Expenses”'));
     expect(kit.applied(BridgeMutationKind.addTableView), hasLength(1));
     expect(FocusManager.instance.primaryFocus?.debugLabel, 'View title');
   });
@@ -118,19 +117,15 @@ void main() {
         tabs: [tabOf(BridgeLayout.table, name: 'By amount')],
       ),
     );
-    kit.fake.deferred = [];
-    kit.fake.deferredKinds = {BridgeQueryKind.tableViews};
+    kit.fake.deferReads(BridgeQueryKind.tableViews);
     await slash(tester, 'table');
     await key(tester, LogicalKeyboardKey.arrowDown);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pump();
-    expect(find.text('Or copy the tabs of'), findsNothing);
-    kit.fake.deferredKinds = {};
-    for (final release in [...kit.fake.deferred!]) {
-      release.complete();
-    }
+    expectNone(find.text('Or copy the tabs of'));
+    kit.fake.resumeReads();
     await tester.pumpAndSettle();
-    expect(find.text('Or copy the tabs of'), findsOneWidget);
+    expectOne(find.text('Or copy the tabs of'));
     await key(tester, LogicalKeyboardKey.enter);
     expect(kit.applied(BridgeMutationKind.addTableView), hasLength(2));
   });
@@ -143,14 +138,10 @@ void main() {
     final trips = kit.fake.tables.last.id;
     await tap(tester, find.byKey(const Key('view actions')));
     await tap(tester, find.text('Change Table…'));
-    expect(picker, findsOneWidget);
-    expect(find.byKey(const Key('new table')), findsNothing);
-    expect(
-      find.descendant(
-        of: find.byKey(Key('table $table')),
-        matching: find.byIcon(LucideIcons.check),
-      ),
-      findsOneWidget,
+    expectOne(picker);
+    expectNone(find.byKey(const Key('new table')));
+    expectOne(
+      inside(find.byKey(Key('table $table')), find.byIcon(LucideIcons.check)),
     );
     await tap(tester, find.byKey(Key('table $trips')));
     final changed = kit.applied(BridgeMutationKind.setViewTable).single;
@@ -160,7 +151,7 @@ void main() {
       hasLength(1),
     );
     await tester.pumpAndSettle();
-    expect(find.textContaining('Table: Trips'), findsOneWidget);
+    expectOne(find.textContaining('Table: Trips'));
   });
 
   testWidgets('/app opens the App picker, and ⏎ there adds the App as a View '
@@ -171,8 +162,8 @@ void main() {
     ]);
     final app = kit.fake.apps.single.id;
     await slash(tester, 'app');
-    expect(find.byKey(const Key('app picker')), findsOneWidget);
-    expect(find.text('New App'), findsNothing);
+    expectOne(find.byKey(const Key('app picker')));
+    expectNone(find.text('New App'));
     await key(tester, LogicalKeyboardKey.enter);
     final added = kit.applied(BridgeMutationKind.addAppView).single;
     expect(
