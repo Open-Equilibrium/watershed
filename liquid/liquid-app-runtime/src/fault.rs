@@ -46,7 +46,6 @@ const ABSENT: &[(&str, &str)] = &[
         "getComputedStyle",
         "use style.getPropertyValue in <canvas draw>",
     ),
-    ("FormData", "keep the values of the fields in state"),
     ("MutationObserver", "use useEffect"),
     (
         "Image",

@@ -7,6 +7,7 @@ import '../../menu.dart';
 import 'css_box.dart';
 import 'css_control.dart';
 import 'css_input.dart';
+import 'css_kinds.dart';
 import 'css_shape.dart';
 import 'css_value.dart';
 
@@ -25,7 +26,7 @@ class CssField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (box.tag == 'select') return _select();
-    return switch (box.props['type']) {
+    return switch (box.kind) {
       'checkbox' || 'radio' => _Tick(box: box, input: input),
       'range' => _Range(box: box, input: input),
       _ => _Text(box: box, input: input, shaper: shaper),
@@ -45,7 +46,7 @@ class CssField extends StatelessWidget {
             onTap: () => choose(option),
           ),
       ],
-      onSelected: (choice) => input.changed(box, choice),
+      onSelected: (choice) => input.changed(box, {'value': choice}),
       trigger: (open) {
         input.openers[box.token] = open;
         return Semantics(
@@ -90,7 +91,7 @@ class _TextState extends State<_Text> implements CssTextControl {
 
   String get _value {
     final props = _input.now(widget.box).props;
-    return '${props['value'] ?? props['defaultValue'] ?? ''}';
+    return '${props['value'] ?? ''}';
   }
 
   @override
@@ -105,9 +106,7 @@ class _TextState extends State<_Text> implements CssTextControl {
 
   void _follow() {
     final value = _value;
-    if (_input.events.answered.value < _sent ||
-        _input.now(widget.box).props['value'] == null ||
-        _text.text == value) {
+    if (_input.events.answered.value < _sent || _text.text == value) {
       return;
     }
     final after = _text.text.length - math.max<int>(0, _text.selection.end);
@@ -119,7 +118,27 @@ class _TextState extends State<_Text> implements CssTextControl {
     );
   }
 
-  void _changed(String value) => _sent = _input.changed(widget.box, value);
+  void _changed(String value) =>
+      _sent = _input.changed(widget.box, {'value': value});
+
+  @override
+  Json get marks => {
+    'from': math.max(0, _text.selection.start),
+    'to': math.max(0, _text.selection.end),
+  };
+
+  @override
+  bool takes(String key) =>
+      widget.box.kind == 'number' && (key == 'ArrowUp' || key == 'ArrowDown');
+
+  @override
+  void select(int from, int to) {
+    final length = _text.text.length;
+    _text.selection = TextSelection(
+      baseOffset: from.clamp(0, length),
+      extentOffset: to.clamp(0, length),
+    );
+  }
 
   @override
   bool get composing => _text.value.isComposingRangeValid;
@@ -143,6 +162,8 @@ class _TextState extends State<_Text> implements CssTextControl {
         _input.leave(widget.box, back: shift);
       case 'Escape':
         Actions.maybeInvoke(context, const DismissIntent());
+      case 'ArrowUp' || 'ArrowDown' when widget.box.kind == 'number':
+        _input.step(widget.box, key == 'ArrowUp' ? 1 : -1);
       case 'ArrowUp' || 'ArrowDown':
         final to = key == 'ArrowUp' ? 0 : _text.text.length;
         _text.selection = TextSelection(
@@ -178,7 +199,8 @@ class _TextState extends State<_Text> implements CssTextControl {
       controller: _text,
       focusNode: _focus,
       enabled: !box.disabled,
-      obscureText: box.props['type'] == 'password',
+      readOnly: box.props['readOnly'] == true,
+      obscureText: box.kind == 'password',
       maxLines: long ? null : 1,
       expands: long && box.size.height > 0,
       textAlignVertical: long ? TextAlignVertical.top : null,
@@ -190,14 +212,21 @@ class _TextState extends State<_Text> implements CssTextControl {
       style: style,
       cursorColor: colourOf(box.style.map['caret-color']) ?? box.style.colour,
       inputFormatters: [
-        if (box.props['type'] == 'number')
-          FilteringTextInputFormatter.allow(RegExp('[-0-9.,eE]')),
+        if (box.kind == 'number')
+          FilteringTextInputFormatter.allow(RegExp('[-+0-9.eE]')),
+        if (box.props['maxLength'] case final num most when most >= 0)
+          TextInputFormatter.withFunction(
+            (old, next) => _fit(old, next, most.toInt()),
+          ),
       ],
       decoration: InputDecoration.collapsed(
         hintText: box.word('placeholder'),
         hintStyle: hint,
       ),
       onChanged: _changed,
+      onTapOutside: (event) {
+        if (!_input.owns(event)) _focus.unfocus();
+      },
       onEditingComplete: long ? null : _text.clearComposing,
       onSubmitted: long ? null : (_) => _input.submitted(box),
     );
@@ -230,6 +259,17 @@ class _TextState extends State<_Text> implements CssTextControl {
   }
 }
 
+TextEditingValue _fit(TextEditingValue old, TextEditingValue next, int most) {
+  final over = next.text.length - math.max<int>(most, old.text.length);
+  if (over <= 0) return next;
+  final end = next.selection.end;
+  if (end < over) return old;
+  return TextEditingValue(
+    text: next.text.replaceRange(end - over, end, ''),
+    selection: TextSelection.collapsed(offset: end - over),
+  );
+}
+
 class _Tick extends StatelessWidget {
   const _Tick({required this.box, required this.input});
 
@@ -238,13 +278,13 @@ class _Tick extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final round = box.props['type'] == 'radio';
+    final round = box.kind == 'radio';
     final on = box.props['checked'] == true;
     return Semantics(
       checked: on,
       inMutuallyExclusiveGroup: round,
       label: box.word('aria-label'),
-      onTap: box.disabled ? null : () => input.toggle(box),
+      onTap: box.disabled ? null : () => input.press(box),
       child: Focus(
         focusNode: input.focusOf(box),
         onFocusChange: (on) => input.focused(box, on: on),
@@ -301,7 +341,7 @@ class _Range extends StatelessWidget {
         semanticFormatterCallback: text,
         onChanged: box.disabled
             ? null
-            : (value) => input.changed(box, text(value)),
+            : (value) => input.changed(box, {'value': text(value)}),
       ),
     );
   }

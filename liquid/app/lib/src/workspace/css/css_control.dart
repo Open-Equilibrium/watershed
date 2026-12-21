@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/painting.dart';
 
 import 'css_box.dart';
+import 'css_kinds.dart';
 import 'css_shape.dart';
 import 'css_style.dart';
 import 'css_value.dart';
@@ -10,11 +11,11 @@ import 'css_value.dart';
 enum Control { push, text, area, menu, tick, range, bar }
 
 Control? controlOf(Box box) => switch (box.tag) {
-  'button' => Control.push,
+  _ when box.presses && box.tag != 'summary' => Control.push,
   'textarea' => Control.area,
-  'select' => Control.menu,
+  'select' when !box.lists => Control.menu,
   'progress' || 'meter' => Control.bar,
-  'input' => switch (box.props['type']) {
+  'input' when box.isField => switch (box.kind) {
     'checkbox' || 'radio' => Control.tick,
     'range' => Control.range,
     _ => Control.text,

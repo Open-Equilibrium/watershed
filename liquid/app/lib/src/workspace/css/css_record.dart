@@ -4,6 +4,7 @@ import 'package:flutter/painting.dart';
 
 import 'css_border.dart';
 import 'css_box.dart';
+import 'css_kinds.dart';
 import 'css_content.dart';
 
 typedef BoxClip = (Box, Offset);

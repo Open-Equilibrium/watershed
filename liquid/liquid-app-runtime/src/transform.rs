@@ -19,8 +19,15 @@ pub const SDK_SOURCE: &str = concat!(
     include_str!("sdk/markup.js"),
     include_str!("sdk/data.js"),
     include_str!("sdk/view.js"),
+    include_str!("sdk/hooks.js"),
     include_str!("sdk/timers.js"),
+    include_str!("sdk/values.js"),
+    include_str!("sdk/fields.js"),
+    include_str!("sdk/forms.js"),
+    include_str!("sdk/layers.js"),
+    include_str!("sdk/events.js"),
     include_str!("sdk/elements.js"),
+    include_str!("sdk/states.js"),
     include_str!("sdk/canvas.js"),
 );
 

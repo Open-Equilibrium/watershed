@@ -3,6 +3,10 @@ use super::selector::Element;
 use serde_json::Value as Json;
 use std::collections::BTreeSet;
 
+const FIELDS: [&str; 7] = [
+    "button", "input", "select", "textarea", "optgroup", "option", "fieldset",
+];
+
 pub struct Node<'t> {
     pub json: &'t Json,
     pub tag: &'t str,
@@ -43,11 +47,43 @@ impl Element for At<'_, '_> {
     }
 
     fn attribute(self, name: &str) -> Option<String> {
-        match &self.node().json["props"][name] {
-            Json::String(text) => Some(text.clone()),
-            Json::Number(number) => Some(number.to_string()),
-            Json::Bool(true) => Some(String::new()),
+        let json = self.node().json;
+        let name = match name {
+            "class" => "className",
+            "for" => "htmlFor",
+            "open" if json["now"]["open"] == true => return Some(String::new()),
+            "open" if json["now"]["open"] == false => return None,
+            name => name,
+        };
+        let props = json["props"].as_object()?;
+        let same = |(held, _): &(&String, &Json)| held.eq_ignore_ascii_case(name);
+        match props
+            .get_key_value(name)
+            .or_else(|| props.iter().find(same))?
+        {
+            (_, Json::String(text)) => Some(text.clone()),
+            (_, Json::Number(number)) => Some(number.to_string()),
+            (held, Json::Bool(set)) if held.starts_with("aria-") => Some(set.to_string()),
+            (_, Json::Bool(true)) => Some(String::new()),
             _ => None,
+        }
+    }
+
+    fn flag(self, name: &str) -> bool {
+        let json = self.node().json;
+        let Some(flags) = json["now"]["is"].as_str() else {
+            let off = self.attribute("disabled").is_some();
+            return match name {
+                "disabled" => off,
+                "enabled" => !off && FIELDS.contains(&self.node().tag),
+                "checked" => self.attribute("checked").is_some(),
+                "read-only" => true,
+                _ => false,
+            };
+        };
+        match name {
+            "read-only" => !flags.split(' ').any(|flag| flag == "read-write"),
+            name => flags.split(' ').any(|flag| flag == name),
         }
     }
 

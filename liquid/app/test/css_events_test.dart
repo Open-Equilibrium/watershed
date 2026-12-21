@@ -21,7 +21,7 @@ Map<String, Object?> _sent(Map<String, Object?> event) =>
     event['sent']! as Map<String, Object?>;
 
 void main() {
-  testWidgets('a press climbs to every listener and submits its form last', (
+  testWidgets('a press climbs to every listener with its place in each', (
     tester,
   ) async {
     final kit = CssKit(tester);
@@ -29,7 +29,7 @@ void main() {
       el('html', 0, 0, [
         el('form', 1, 1, [
           el('button', 2, 1, ['Go'], _on({'onClick': 7})),
-        ], _on({'onClick': 8, 'onSubmit': 9})),
+        ], _on({'onClick': 8})),
       ]),
       [
         _block,
@@ -43,11 +43,7 @@ void main() {
     expect(_sent(press)['path'], [
       [8, 25, 5, 200, 20],
     ]);
-    final then = (_sent(press)['then']! as List).single as Map;
-    expect(
-      (then['on'], then['default'], (then['path'] as List).single[0]),
-      ('onSubmit', true, 9),
-    );
+    expect(_sent(press)['then'], isEmpty);
   });
 
   testWidgets('keys reach the focused element one by one and climb from it', (
@@ -128,7 +124,8 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     kit.tell({'heard': _sent(kit.events('onKeyDown').last)['seq']});
     expect(text().text, 'a\nb');
-    expect(kit.events('onChange').single['value'], 'a\nb');
+    final typed = kit.events('onInput').single;
+    expect((typed['value'], typed['from'], typed['to']), ('a\nb', 2, 2));
   });
 
   testWidgets('a click works every form field once', (tester) async {
@@ -159,19 +156,67 @@ void main() {
     await tester.pump();
     expect(text.focusNode!.hasFocus, isFalse);
     final ticked = kit.events('onClick').last;
-    expect((ticked['checked'], ticked['x'], ticked['y']), (true, 5, 5));
+    expect((ticked['x'], ticked['y'], _sent(ticked)['target']), (5, 5, 2));
     expect(kit.events('onClick'), hasLength(2));
-    expect((_sent(ticked)['then']! as List).single, {
-      'on': 'onChange',
-      'target': 2,
-      'path': [
-        [21],
-      ],
-      'value': isA<Map<String, Object?>>(),
-      'default': true,
-    });
     await click(100, 50);
-    expect(kit.events('onChange').single['value'], '50');
+    expect(kit.events('onInput').single['value'], '50');
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+  testWidgets('fields without a listener still tell the App what happened', (
+    tester,
+  ) async {
+    final kit = CssKit(tester);
+    final field = {..._block, 'height': 20, 'width': 100};
+    Map<String, Object?> input(int id, Map<String, Object?> props) =>
+        el('input', id, 1, [], props);
+    await kit.show(
+      el('html', 0, 0, [
+        el('form', 1, 0, [
+          input(2, {'type': 'number', 'value': '1', 'maxLength': 3}),
+          input(3, {'type': 'radio', 'name': 'a', 'checked': true}),
+          input(4, {'type': 'radio', 'name': 'a', 'disabled': true}),
+          input(5, {'type': 'radio', 'name': 'a'}),
+          el('label', 6, 1, ['Name'], {'htmlFor': 'name'}),
+          input(7, {'id': 'name', 'value': 'abc', 'maxLength': 4}),
+        ]),
+      ]),
+      [_block, field],
+    );
+    Future<void> click(double y) =>
+        tester.tapAt(_at(tester, 5, y), kind: PointerDeviceKind.mouse);
+    Future<void> press(LogicalKeyboardKey key) async {
+      await tester.sendKeyEvent(key);
+      for (final (_, value) in kit.workspace.sent.reversed.take(3)) {
+        if (value case {'sent': {'seq': final int seq}}) {
+          kit.tell({'heard': seq});
+          break;
+        }
+      }
+      await tester.pump();
+    }
+
+    List<(Object?, Object?)> told(String on) => [
+      for (final event in kit.events(on))
+        (_sent(event)['target'], event['count'] ?? event['value']),
+    ];
+    await click(5);
+    await tester.pump();
+    await press(LogicalKeyboardKey.arrowUp);
+    await press(LogicalKeyboardKey.arrowDown);
+    expect(told('onStep'), [(2, 1), (2, -1)]);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    expect(told('onEnter'), [(2, null)]);
+    await click(25);
+    await tester.pump();
+    await press(LogicalKeyboardKey.arrowDown);
+    expect(told('onClick').skip(1), [(3, null), (5, null)]);
+    await click(85);
+    kit.tell({'heard': _sent(kit.events('onClick').last)['seq']});
+    await tester.pump();
+    final name = tester.widgetList<TextField>(find.byType(TextField)).last;
+    expect(name.focusNode!.hasFocus, isTrue);
+    await tester.enterText(find.byWidget(name), 'abcdef');
+    expect(told('onInput').last, (7, 'abcd'));
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
   testWidgets('a press between a new tree and its layout is not lost', (
@@ -213,7 +258,7 @@ void main() {
     await tester.enterText(find.byType(TextField), 'abcd');
     await tester.pump();
     expect(find.text('abcd'), findsOneWidget);
-    kit.tell({'heard': _sent(kit.events('onChange').single)['seq']});
+    kit.tell({'heard': _sent(kit.events('onInput').single)['seq']});
     await tester.pump();
     expect(find.text('abc'), findsOneWidget);
   });
@@ -242,7 +287,7 @@ void main() {
         .widgetList<TextField>(find.byType(TextField))
         .where((field) => field.focusNode!.hasFocus);
     expect(focused.single.controller!.text, 'one!');
-    expect(_sent(kit.events('onChange').single)['target'], 2);
+    expect(_sent(kit.events('onInput').single)['target'], 2);
   });
 
   testWidgets('a mouse press is held only while an element captures it', (

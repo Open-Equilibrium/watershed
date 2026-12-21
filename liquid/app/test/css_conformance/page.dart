@@ -46,7 +46,9 @@ Map<String, String> filesOf(Case item) {
     'ui.tsx':
         'import "./styles.css";\n'
         'export default function View() { return (${item.view}); }',
-    'styles.css': '${text('$folder/base.css')}\n${item.css}',
+    'styles.css':
+        '${text('$folder/base.css')}\n${item.css}\n'
+        '* { caret-color: transparent !important; }',
   };
 }
 

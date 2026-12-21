@@ -40,12 +40,16 @@ async function mount({ css, view }) {
   if (problem) throw new Error(problem.textContent);
   const SVG = "http://www.w3.org/2000/svg";
   const camel = /^(viewBox|preserveAspectRatio|gradient\w+|marker(Width|Height|Units)|ref[XY]|tabIndex)$/;
-  const names = { className: "class", htmlFor: "for" };
+  const names = { className: "class", htmlFor: "for", defaultValue: "value", defaultChecked: "checked" };
+  const attribute = (name, drawn) => {
+    if (names[name] || !drawn) return names[name] ?? name.toLowerCase();
+    return camel.test(name) ? name : name.replace(/[A-Z]/g, c => `-${c.toLowerCase()}`);
+  };
   const make = (node, inside) => {
     const drawn = inside || node.localName === "svg";
     const made = drawn ? document.createElementNS(SVG, node.localName) : document.createElement(node.localName);
     for (const { name, value } of node.attributes) {
-      made.setAttribute(names[name] ?? (camel.test(name) ? name : name.replace(/[A-Z]/g, c => `-${c.toLowerCase()}`)), value);
+      made.setAttribute(attribute(name, drawn), value);
     }
     if (made.matches("textarea[value]")) made.append(made.getAttribute("value"));
     for (const child of node.childNodes) {
@@ -57,6 +61,10 @@ async function mount({ css, view }) {
         return at < lines.length - 1 ? start.trimEnd() : start;
       }).filter(Boolean).join(" ").replace(/\ue000/g, " ").replace(/\ue001/g, "\n").replace(/\ue002/g, "\t");
       if (text) made.append(text);
+    }
+    if (made.matches("select[value]")) {
+      const chosen = made.getAttribute("value").replace(/[[\]"]/g, "").split(",");
+      for (const option of made.options) option.selected = chosen.includes(option.value);
     }
     return made;
   };

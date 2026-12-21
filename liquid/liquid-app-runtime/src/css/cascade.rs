@@ -127,10 +127,10 @@ impl Pass<'_, '_> {
                 .collect();
             self.canvases.push(json!(variables));
         }
-        let props: Map<String, Json> = props
-            .into_iter()
-            .flatten()
+        let now = node.json["now"].as_object();
+        let props: Map<String, Json> = (props.into_iter().flatten())
             .filter(|(name, _)| !matches!(name.as_str(), "className" | "style"))
+            .chain(now.into_iter().flatten().filter(|(name, _)| *name != "is"))
             .map(|(name, value)| (name.clone(), value.clone()))
             .collect();
         let mut children = Vec::new();

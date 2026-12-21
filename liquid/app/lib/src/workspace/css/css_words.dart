@@ -1,4 +1,5 @@
 import 'css_box.dart';
+import 'css_kinds.dart';
 
 String labelOf(Box box) {
   for (final name in ['aria-label', 'alt', 'title', 'placeholder']) {
@@ -28,4 +29,4 @@ bool unspoken(Box box) {
   return false;
 }
 
-bool isRegion(Box box) => box.tag != 'button' && box.handler('onClick') == null;
+bool isRegion(Box box) => !box.acts && box.handler('onClick') == null;

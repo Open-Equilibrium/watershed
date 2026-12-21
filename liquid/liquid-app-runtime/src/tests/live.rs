@@ -12,7 +12,7 @@ fn dispatch(handler: u64, value: Value) -> Value {
     json!({"op": "render", "view": 1, "method": "dispatch", "args": [handler, value]})
 }
 
-fn control(message: Value) -> Value {
+pub fn control(message: Value) -> Value {
     dispatch(0, message)
 }
 
@@ -29,7 +29,7 @@ fn event(first: &Value, then: &[Value]) -> Value {
     dispatch(first["path"][0][0].as_u64().expect("a handler"), value)
 }
 
-fn run(ui: &str, messages: &[Value]) -> Vec<Value> {
+pub fn run(ui: &str, messages: &[Value]) -> Vec<Value> {
     let mut requests = opened(ui);
     requests.extend_from_slice(messages);
     let mut seen = exchange_values(&requests);
@@ -50,7 +50,7 @@ fn words(node: &Value) -> String {
     }
 }
 
-fn shown(answer: &Value) -> String {
+pub fn shown(answer: &Value) -> String {
     let value = &answer["value"];
     let tree = if value["type"] == "frame" {
         &value["tree"]
@@ -65,8 +65,17 @@ fn shown(answer: &Value) -> String {
     }
 }
 
-fn css(answer: &Value) -> &Value {
+pub fn css(answer: &Value) -> &Value {
     &answer["value"]["css"]
+}
+
+pub fn find<'t>(node: &'t Value, id: &str) -> &'t Value {
+    if node["props"]["id"] == id {
+        return node;
+    }
+    let children = node["children"].as_array().into_iter().flatten();
+    let mut found = children.map(|child| find(child, id));
+    found.find(|found| !found.is_null()).unwrap_or(&Value::Null)
 }
 
 const COUNT: &str = r#"import { useState } from "liquid:app";

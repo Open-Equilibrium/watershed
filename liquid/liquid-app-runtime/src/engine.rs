@@ -17,6 +17,7 @@ use std::{cell::RefCell, rc::Rc};
 
 const HOST_GLOBAL: &str = "__liquid_host";
 const CSS_GLOBAL: &str = "__liquid_css";
+const COLOUR_GLOBAL: &str = "__liquid_colour";
 
 #[derive(Clone)]
 struct AppModules(Rc<Modules>);
@@ -87,12 +88,17 @@ impl Engine {
                     css::inline(&name, &value).err()
                 })?;
                 ctx.globals().set(CSS_GLOBAL, check)?;
+                let named = Function::new(ctx.clone(), |text: String| {
+                    css::colour(&text, false).map(|argb| format!("#{:06x}", argb & 0xff_ffff))
+                })?;
+                ctx.globals().set(COLOUR_GLOBAL, named)?;
                 let (module, promise) =
                     Module::declare(ctx.clone(), entry, code.code.as_str())?.eval()?;
                 promise.finish::<()>()?;
                 let namespace = module.namespace()?;
                 ctx.globals().remove(HOST_GLOBAL)?;
                 ctx.globals().remove(CSS_GLOBAL)?;
+                ctx.globals().remove(COLOUR_GLOBAL)?;
                 let declaration = default_export(&namespace)?.get::<_, Value>("declaration")?;
                 Ok((
                     Persistent::save(&ctx, namespace),

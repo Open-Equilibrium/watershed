@@ -7,19 +7,23 @@ import 'package:flutter/widgets.dart';
 import 'css_box.dart';
 import 'css_control.dart';
 import 'css_events.dart';
+import 'css_keyboard.dart';
 import 'css_keys.dart';
+import 'css_kinds.dart';
 import 'css_scene.dart';
 import 'css_scroll.dart';
 import 'css_value.dart';
 
 const _hover = 1;
 const _active = 2;
-const _writable = {Control.text, Control.area};
 const _focus = 4 | 8 | 16;
 
 abstract interface class CssTextControl {
   bool get composing;
+  Json get marks;
+  bool takes(String key);
   void act(String key, {required bool shift});
+  void select(int from, int to);
 }
 
 final class CssInput {
@@ -87,7 +91,7 @@ final class CssInput {
     });
   }
 
-  bool keyed(KeyEvent event) {
+  bool pressedKey(KeyEvent event) {
     _keyboard = event is KeyDownEvent || _keyboard;
     return false;
   }
@@ -107,15 +111,13 @@ final class CssInput {
     _used = _nodes.containsValue(now);
   }
 
+  bool owns(PointerEvent event) => event.pointer == _pointer;
+
   void _touched(PointerEvent event) {
-    if (event is PointerDownEvent) _used = event.pointer == _pointer;
+    if (event is PointerDownEvent) _used = owns(event);
   }
 
-  Iterable<Box> _chain(Box? box) sync* {
-    for (var up = box; up != null; up = up.parent) {
-      yield up;
-    }
-  }
+  Iterable<Box> _chain(Box? box) => box?.chain ?? const [];
 
   Json _pointed(PointerEvent event, [int? button]) => {
     ...heldKeys(),
@@ -207,7 +209,8 @@ final class CssInput {
     _pressed = hit;
     _captured = event.kind == PointerDeviceKind.mouse ? null : hit;
     final target = _chain(hit).where(focusable).firstOrNull;
-    if (target != null && (target.ticks || !target.isWidget)) {
+    final touched = event.kind != PointerDeviceKind.mouse;
+    if (target != null && target.kit == null && !(touched && target.writes)) {
       focusOf(target).requestFocus();
     } else if (target == null && _focused != null) {
       focusOf(_focused!).unfocus();
@@ -264,6 +267,7 @@ final class CssInput {
     final released = _chain(scene.hit(at)).toSet();
     final common = _chain(pressed).where(released.contains).firstOrNull;
     if (common == null) return;
+    if (common.writes && focusable(common)) focusOf(common).requestFocus();
     click(common, at, _pointed(event, 0));
     final now = DateTime.now();
     final (before, place) = _clicked;
@@ -281,86 +285,74 @@ final class CssInput {
     _changed(_chain(pressed), const [], _active);
   }
 
-  Box? _form(Box box) =>
-      _chain(box).where((up) => up.tag == 'form').firstOrNull;
-
   void click(Box box, Offset at, [Json? value]) {
     final details =
         value ?? {...heldKeys(), 'clientX': at.dx, 'clientY': at.dy};
-    final clicked = CssStep('onClick', box, at: at, value: details);
-    final label = _chain(box).where((up) => up.tag == 'label').firstOrNull;
-    if (box.ticks) {
-      events.send(_ticked(box, clicked));
-      return;
-    }
-    final field = label == null || box.isWidget ? null : _field(label);
-    if (field != null && field.ticks) {
-      events.send([clicked, ..._ticked(field)]);
-      return;
-    }
-    if (field != null) focusOf(field).requestFocus();
-    events.send([clicked, ?_submit(box, at)]);
+    final field = _labelled(box);
+    events.send(
+      [CssStep('onClick', box, at: at, value: details)],
+      then: field == null
+          ? null
+          : ({required refused}) {
+              if (!refused) focusOf(now(field)).requestFocus();
+            },
+    );
   }
 
-  CssStep? _submit(Box box, Offset at) {
-    final button = _chain(box).where((up) => up.tag == 'button').firstOrNull;
-    if (button == null || button.disabled) return null;
-    if (button.props['type'] == 'button') return null;
-    return CssStep('onSubmit', _form(button), at: at);
-  }
-
-  Box? _field(Box label) {
+  Box? _labelled(Box box) {
+    final label = box.chain.where((up) => up.tag == 'label').firstOrNull;
+    if (label == null || box.chain.any((up) => up.acts && up.within(label))) {
+      return null;
+    }
     final target = label.props['htmlFor'];
-    return scene.widgetBoxes
+    return scene.root!.all
         .where(
-          (field) => target == null
-              ? field.within(label)
-              : field.props['id'] == target,
+          (field) =>
+              field.acts &&
+              (target == null
+                  ? field.within(label)
+                  : field.props['id'] == target) &&
+              focusable(field),
         )
         .firstOrNull;
   }
 
-  List<CssStep> _ticked(Box field, [CssStep? clicked]) {
-    final on = field.props['checked'] == true;
-    final radio = field.props['type'] == 'radio';
-    final value = {
-      ...clicked?.value ?? heldKeys(),
-      'checked': radio || !on,
-      'value': field.props['value'],
-    };
-    return [
-      CssStep('onClick', field, at: clicked?.at, value: value),
-      if (!radio || !on) ...[
-        CssStep('onInput', field, value: value),
-        CssStep('onChange', field, value: value),
-      ],
-    ];
+  Json marks(Box box) => texts[box.token]?.marks ?? const {};
+
+  void press(Box given) {
+    final box = now(given);
+    final middle = box.global + box.size.center(Offset.zero);
+    events.send([CssStep('onClick', box, at: middle, value: heldKeys())]);
   }
 
-  void toggle(Box field) => events.send(_ticked(now(field)));
-
-  int changed(Box field, String value) {
+  int changed(Box field, Json value) {
     final box = now(field);
     return events.send([
-      CssStep('onInput', box, value: {'value': value}),
-      CssStep('onChange', box, value: {'value': value}),
-    ], reply: box.props['value'] != null);
+      CssStep('onInput', box, value: {...value, ...marks(box)}),
+    ], reply: true);
   }
 
-  void submitted(Box field) =>
-      events.send([CssStep('onSubmit', _form(now(field)))]);
+  void step(Box field, int count) => events.send([
+    CssStep('onStep', now(field), value: {'count': count}),
+  ], reply: true);
+
+  void submitted(Box field) => events.send([CssStep('onEnter', now(field))]);
 
   bool focusable(Box box) =>
-      !box.disabled &&
+      !box.inert &&
       box.id != null &&
-      (widgets.contains(box.tag) ||
-          box.tag == 'button' ||
+      box.style.visible &&
+      (box.isField ||
+          box.isMoment ||
+          box.presses ||
+          box.kind == 'color' ||
+          box.kind == 'list' ||
           box.props['tabIndex'] != null ||
           box.handler('onClick') != null ||
           box.handler('onKeyDown') != null);
 
-  void focus(Box box) {
-    if (_used && focusable(box)) focusOf(box).requestFocus();
+  void focus(Box box, {bool always = false}) {
+    if ((_used || always) && focusable(box)) focusOf(box).requestFocus();
   }
 
   void blur(Box box) => _nodes[box.token]?.unfocus();
@@ -369,73 +361,13 @@ final class CssInput {
     final box = now(given);
     if (on) {
       _focused = box;
-      if (_writable.contains(controlOf(box))) _keyboard = true;
+      if (box.writes || box.isMoment) _keyboard = true;
       events.send([CssStep('onFocus', box)]);
     } else if (_focused?.token == box.token) {
       _focused = null;
-      events.send([CssStep('onBlur', box)]);
+      events.send([CssStep('onBlur', box, value: marks(box))]);
     }
     if (_chain(box).any((up) => up.sensitive & _focus != 0)) restyle();
-  }
-
-  KeyEventResult key(Box box, KeyEvent event) {
-    _flushMove();
-    final up = event is KeyUpEvent;
-    final on = up ? 'onKeyUp' : 'onKeyDown';
-    final name = keyName(event);
-    final value = {
-      ...heldKeys(),
-      'key': name,
-      'code': keyCode(event),
-      'repeat': event is KeyRepeatEvent,
-    };
-    if (texts[box.token] case final text?) {
-      return _typed(box, text, CssStep(on, box, value: value), name);
-    }
-    final pressed = CssStep(on, box, value: value);
-    final presses =
-        event is KeyDownEvent &&
-        (name == ' ' || name == 'Enter' && !box.ticks) &&
-        (box.ticks || !widgets.contains(box.tag));
-    final middle = box.global + box.size.center(Offset.zero);
-    final heard = events.hears(box, on);
-    if (presses && box.ticks) {
-      events.send([pressed, ..._ticked(box)]);
-      return KeyEventResult.handled;
-    }
-    if (presses && (events.hears(box, 'onClick') || box.tag == 'button')) {
-      events.send([
-        pressed,
-        CssStep('onClick', box, at: middle, value: heldKeys()),
-        ?_submit(box, middle),
-      ]);
-      return KeyEventResult.handled;
-    }
-    if (name == 'Tab' && heard && !up) {
-      final back = HardwareKeyboard.instance.isShiftPressed;
-      events.send(
-        [pressed],
-        then: ({required refused}) {
-          if (!refused) leave(box, back: back);
-        },
-      );
-      return KeyEventResult.handled;
-    }
-    if (box.tag == 'select' &&
-        event is KeyDownEvent &&
-        (name == ' ' || name == 'Enter' || name == 'ArrowDown')) {
-      events.send(
-        [pressed],
-        then: ({required refused}) {
-          if (!refused) openers[box.token]?.call();
-        },
-      );
-      return KeyEventResult.handled;
-    }
-    events.send([pressed]);
-    if (widgets.contains(box.tag)) return KeyEventResult.ignored;
-    final typed = name.length == 1 || name.startsWith('Arrow');
-    return heard && typed ? KeyEventResult.handled : KeyEventResult.ignored;
   }
 
   void leave(Box box, {required bool back}) {
@@ -447,33 +379,9 @@ final class CssInput {
     }
   }
 
-  KeyEventResult _typed(
-    Box box,
-    CssTextControl text,
-    CssStep step,
-    String name,
-  ) {
-    final long = box.tag == 'textarea';
-    final refusable =
-        name == 'Enter' ||
-        name == 'Tab' ||
-        name == 'Escape' ||
-        !long && (name == 'ArrowUp' || name == 'ArrowDown');
-    if (!events.hears(box, step.on)) return KeyEventResult.ignored;
-    if (text.composing) return KeyEventResult.ignored;
-    if (step.on == 'onKeyUp' || !refusable) {
-      final value = {...step.value, 'fixed': step.on == 'onKeyDown'};
-      events.send([CssStep(step.on, box, value: value)]);
-      return KeyEventResult.ignored;
-    }
-    final shift = HardwareKeyboard.instance.isShiftPressed;
-    events.send(
-      [step],
-      then: ({required refused}) {
-        if (!refused) text.act(name, shift: shift);
-      },
-    );
-    return KeyEventResult.handled;
+  KeyEventResult key(Box box, KeyEvent event) {
+    _flushMove();
+    return keyed(this, box, event);
   }
 
   bool wheels(Offset at) => events.hears(scene.hit(at), 'onWheel');

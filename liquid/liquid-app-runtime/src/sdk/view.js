@@ -1,5 +1,6 @@
 const LIST = Symbol("list");
 const ORDERS = 8, WATCHED = 500;
+const HANDLES = 0, LAYOUT = 1, LATE = 2;
 let view = null;
 let owner = null;
 
@@ -7,7 +8,8 @@ class Node {
   constructor(type, parent) {
     Object.assign(this, {
       type, parent, props: null, kids: null, seen: 0, turn: 0, order: -1, cells: null, at: 0,
-      ids: null, id: 0, key: "", ref: null, element: null, box: null, typed: null, held: null,
+      ids: null, id: 0, key: "", ref: null, element: null, box: null, held: null, given: null,
+      host: null, form: null, pick: null, options: [], legend: null, out: null, own: null, shown: "",
     });
   }
 }
@@ -55,7 +57,8 @@ function follow(node) {
 function track(node) {
   if (node.id === 0 && node.order >= 0) {
     follow(node);
-    view.dirty = true;
+    node.out.props.ref = node.id;
+    view.stale = view.told = true;
   }
   return node;
 }
@@ -65,7 +68,8 @@ function component(child, node, out) {
   const own = view.effects = [];
   owner = node;
   node.at = 0;
-  const made = child.type({ ...child.props, children: child.children });
+  node.given = child.props;
+  const made = child.type(child.props);
   owner = null;
   const inner = view.effects = [];
   encode([made], node, out);
@@ -91,11 +95,15 @@ function hosted(child, node, key) {
   if (node.id !== 0) props.ref = node.id;
   if (key) props.key = key;
   if (props.autoFocus && node.props === null) view.first = node;
-  if (child.props.value !== undefined || child.props.checked !== undefined) node.typed = null;
   node.props = child.props;
+  dwell(node, view.host);
+  if (OWNED.has(type)) begin(node);
+  const outer = view.host;
+  view.host = node;
   const children = encode(child.children, node, []);
+  view.host = outer;
   sweep(node);
-  return { type, props, children };
+  return node.out = { type, props, children };
 }
 
 function encode(children, parent, out) {
@@ -158,9 +166,10 @@ function refer(node, ref) {
   else if (ref) ref.current = handle(node);
 }
 
-function flush(turn) {
-  const due = view.pending.filter((effect) => effect.turn <= turn && !effect.held.gone);
-  view.pending = view.pending.filter((effect) => effect.turn > turn);
+function flush(turn, rank = LATE) {
+  const ready = (effect) => effect.turn <= turn && effect.held.rank <= rank;
+  const due = view.pending.filter((effect) => ready(effect) && !effect.held.gone);
+  view.pending = view.pending.filter((effect) => !ready(effect));
   for (const { held } of due) {
     held.clean?.();
     held.clean = null;
@@ -181,95 +190,26 @@ function commit() {
     held.deps = deps ?? null;
     view.pending.push({ held, run, turn: view.turn });
   }
-  if (view.first) ask(track(view.first), "focus");
+  view.pending.sort((one, other) => one.turn - other.turn || one.held.rank - other.held.rank);
+  if (view.first) ask(view.first, "focus");
   view.first = null;
   view.orders = [...view.orders, [view.turn, view.order]].slice(-ORDERS);
-  if (view.follows === 0) flush(view.turn);
+  flush(view.turn, view.follows === 0 ? LATE : HANDLES);
 }
 
 function render() {
   for (let turn = 0; ; turn++) {
     if (turn > 25) throw new Error("an effect sets state on every render; give useEffect its dependencies");
-    Object.assign(view, { dirty: false, canvases: [], order: [], refs: [], effects: [] });
+    Object.assign(view, { dirty: false, host: null, canvases: [], order: [], refs: [], effects: [] });
     view.turn++;
     view.top.seen = 0;
     const root = encode([{ type: view.component, props: {}, children: [] }], view.top, []);
     sweep(view.top);
     if (root.length !== 1 || typeof root[0] !== "object") throw new Error("a view renders exactly one root element");
+    present();
     commit();
     if (!view.dirty) return root[0];
   }
-}
-
-function cell(make) {
-  if (owner === null) throw new Error("hooks run only while an App view renders");
-  owner.cells ??= [];
-  const at = owner.at++;
-  if (at === owner.cells.length) owner.cells.push(make(view.cells++));
-  return owner.cells[at];
-}
-
-const same = (a, b) => Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((value, at) => Object.is(value, b[at]));
-
-export function useState(initial) {
-  const held = cell(() => {
-    const made = { value: typeof initial === "function" ? initial() : initial };
-    made.set = (next) => {
-      const value = typeof next === "function" ? next(made.value) : next;
-      if (Object.is(value, made.value)) return;
-      made.value = value;
-      view.dirty = true;
-    };
-    return made;
-  });
-  return [held.value, held.set];
-}
-
-export const useRef = (initial) => cell(() => ({ current: initial }));
-
-export function useMemo(make, deps) {
-  const held = cell(() => ({ deps: null, value: null }));
-  if (!same(held.deps, deps)) Object.assign(held, { value: make(), deps });
-  return held.value;
-}
-
-export function useEffect(run, deps) {
-  const held = cell(() => ({ deps: null, clean: null }));
-  if (!same(held.deps, deps)) view.effects.push([held, run, deps]);
-}
-
-export function useInterval(run, ms) {
-  const held = cell(() => ({ timer: 0, ms: 0, run: null }));
-  const paused = run === null || run === false || ms === null;
-  if (!paused && (typeof run !== "function" || typeof ms !== "number" || !(ms >= LEAST))) {
-    throw new Error("useInterval takes 50 milliseconds or more, or null to stop; for motion use @keyframes or <canvas draw>");
-  }
-  held.run = run;
-  if (held.timer && (paused || held.ms !== ms)) {
-    view.timers.delete(held.timer);
-    held.timer = 0;
-  }
-  if (!paused && !held.timer) held.timer = start(() => held.run(), held.ms = ms, true);
-}
-
-export function useQuery(name, args) {
-  const held = cell((slot) => {
-    const made = { slot: view.spare.pop() ?? slot, key: null, value: undefined, error: null };
-    view.slots.set(made.slot, made);
-    return made;
-  });
-  const key = JSON.stringify([name, args ?? null]);
-  if (held.key !== key) {
-    const answer = request({ op: "watch", slot: held.slot, name, args: args ?? null });
-    Object.assign(held, { key, value: answer.pending ? undefined : answer.value, error: null });
-  }
-  if (held.error !== null) throw new Error(held.error);
-  return held.value;
-}
-
-export function useAction(name) {
-  if (owner === null) throw new Error("hooks run only while an App view renders");
-  return async (args) => request({ op: "action", name, args: args ?? {} });
 }
 
 function answered(slot, change) {
@@ -285,6 +225,7 @@ globalThis.__liquid_view = {
     view = {
       component, top: new Node(null, null), turn: 0, dirty: true, fault: null, moved: true, handlers: 0, tracked: 0, follows: 0,
       cells: 0, first: null, look: false, tree: null, themes: [], asks: [], gone: [], pending: [], orders: [], spare: [],
+      host: null, last: null, stale: false, told: false, restore: new Set(), queue: [], layers: [],
       canvases: [], order: [], refs: [], effects: [], referred: new Set(), listeners: new Map(), slots: new Map(),
       timers: new Map(), observers: new Set(),
     };
@@ -296,10 +237,23 @@ globalThis.__liquid_view = {
   },
   settle() {
     if (view.fault && !view.dirty) throw view.fault.error;
-    if (!view.dirty) return false;
+    if (!view.dirty) {
+      restore();
+      const next = view.queue.shift();
+      if (next) {
+        next();
+        return true;
+      }
+      if (!view.stale || !present() && !view.told) return false;
+      view.tree = view.last;
+      view.told = false;
+      return true;
+    }
     owner = null;
     try {
-      view.tree = render();
+      view.tree = view.last = render();
+      view.restore.clear();
+      view.told = false;
       view.fault = null;
     } catch (error) {
       view.fault = { error };
@@ -320,9 +274,9 @@ globalThis.__liquid_view = {
     const held = view.listeners.get(id);
     if (!held) return fire(id);
     if (KIT.has(held.node.type)) return void held.node.props[held.name](value);
-    const path = [];
-    for (let node = held.node; node; node = node.parent) if (node.ids?.[held.name]) path.push([node.ids[held.name]]);
-    return happen({ on: held.name, path, value: value !== null && typeof value === "object" ? value : { value } }, held.node);
+    const on = held.name === "onChange" ? "onInput" : held.name;
+    const path = climb(on, held.node).map(([node]) => [node.ids[on]]);
+    return happen({ on, path, value: value !== null && typeof value === "object" ? value : { value } }, held.node);
   },
   step(step, turn) {
     const order = view.orders.find(([held]) => held === turn)?.[1];

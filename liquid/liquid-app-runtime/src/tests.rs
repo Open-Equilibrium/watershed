@@ -5,6 +5,7 @@ use crate::{
 };
 use serde_json::{Value, json};
 
+mod fields;
 mod live;
 
 const APP: &str = r#"import { add } from "./math";

@@ -5,6 +5,7 @@ import 'package:flutter/painting.dart';
 import 'package:flutter/rendering.dart' show RenderBox;
 
 import 'css_flow.dart';
+import 'css_kinds.dart';
 import 'css_layout.dart';
 import 'css_lines.dart';
 import 'css_motion.dart';
@@ -86,7 +87,7 @@ final class Box {
 
   Rect get contentRect => padding.deflateRect(inner);
 
-  Size get scrollRange => replaced.contains(tag)
+  Size get scrollRange => replaced
       ? Size.zero
       : Size(
           math.max(0, content.width - (size.width - border.right)),
@@ -137,12 +138,6 @@ final class Box {
 
   bool get stacks => style.stacks || z != null;
 
-  bool get isWidget => kit != null || widgets.contains(tag);
-
-  bool get ticks =>
-      tag == 'input' &&
-      (props['type'] == 'checkbox' || props['type'] == 'radio');
-
   bool get heading => _heading.hasMatch(tag);
 
   String? word(String name) =>
@@ -161,6 +156,4 @@ final class Box {
 
 final _heading = RegExp(r'^h[1-6]$');
 
-const widgets = {'input', 'textarea', 'select'};
 const markerTag = '::marker';
-const replaced = {'img', 'canvas', 'svg', markerTag, ...widgets};

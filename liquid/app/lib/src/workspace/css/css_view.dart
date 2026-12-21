@@ -93,7 +93,7 @@ class CssViewState extends State<CssView> with SingleTickerProviderStateMixin {
     widget.app
       ..onFrame = ((frame) => _guarded(() => _framed(frame)))
       ..addListener(_listened);
-    HardwareKeyboard.instance.addHandler(input.keyed);
+    HardwareKeyboard.instance.addHandler(input.pressedKey);
   }
 
   @override
@@ -139,7 +139,7 @@ class CssViewState extends State<CssView> with SingleTickerProviderStateMixin {
     widget.app
       ..onFrame = null
       ..removeListener(_listened);
-    HardwareKeyboard.instance.removeHandler(input.keyed);
+    HardwareKeyboard.instance.removeHandler(input.pressedKey);
     _page?.removeListener(_look);
     _ticker.dispose();
     _timers.clear();

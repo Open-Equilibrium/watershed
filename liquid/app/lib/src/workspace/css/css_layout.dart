@@ -4,6 +4,7 @@ import 'package:flutter/painting.dart';
 
 import 'css_box.dart';
 import 'css_control.dart';
+import 'css_kinds.dart';
 import 'css_layout_native.dart';
 import 'css_replaced.dart';
 import 'css_value.dart';
@@ -32,7 +33,7 @@ final class BoxLayout {
   var _stale = true;
 
   static bool _measured(Box box) =>
-      box.isText || box.kit != null || replaced.contains(box.tag);
+      box.isText || box.kit != null || box.replaced;
 
   static Iterable<Box> _inside(Box box) =>
       _measured(box) ? const [] : box.children;
@@ -48,7 +49,7 @@ final class BoxLayout {
   Json _style(Box box) {
     if (box.isText) return const {};
     if (controlOf(box) case final control?) return controlStyle(box, control);
-    return replaced.contains(box.tag) || box.isWidget
+    return box.replaced || box.isWidget
         ? replacedStyle(box, host.natural(box))
         : box.style.layout;
   }

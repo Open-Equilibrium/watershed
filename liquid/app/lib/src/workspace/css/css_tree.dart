@@ -1,4 +1,5 @@
 import 'css_box.dart';
+import 'css_kinds.dart';
 import 'css_marker.dart';
 import 'css_style.dart';
 import 'css_value.dart';
@@ -35,7 +36,7 @@ final class _Builder {
       }
       return box;
     }
-    if (replaced.contains(tag)) {
+    if (box.replaced) {
       if (tag == 'select') box.kit = node;
       return box;
     }
@@ -192,7 +193,7 @@ final class _Run {
     }
     final whole =
         style.display != 'inline' ||
-        replaced.contains(tag) ||
+        _whole.contains(tag) ||
         _isKit(tag) ||
         style.positioned ||
         style.stacks;
@@ -260,5 +261,7 @@ final class _Run {
 }
 
 final _blank = CssStyle(const {'display': 'inline-block'});
+
+const _whole = {'img', 'canvas', 'svg', 'input', 'textarea', 'select'};
 
 bool _isKit(String tag) => tag.startsWith(RegExp('[A-Z]'));

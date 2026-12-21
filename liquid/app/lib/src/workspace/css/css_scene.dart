@@ -5,6 +5,7 @@ import 'package:flutter/rendering.dart';
 
 import 'css_adopt.dart';
 import 'css_box.dart';
+import 'css_kinds.dart';
 import 'css_content.dart';
 import 'css_geometry.dart';
 import 'css_hit.dart';

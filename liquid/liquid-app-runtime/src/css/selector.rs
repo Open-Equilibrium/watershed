@@ -36,8 +36,7 @@ enum Test {
     },
     Root,
     Empty,
-    Disabled(bool),
-    Checked,
+    Flag(&'static str),
     Any(Vec<Selector>, bool),
 }
 
@@ -57,9 +56,30 @@ pub trait Element: Copy {
     fn previous(self) -> Option<Self>;
     fn place(self, end: bool, typed: bool) -> i64;
     fn is_empty(self) -> bool;
+    fn flag(self, name: &str) -> bool;
 }
 
-const STATES: &str = ":hover, :active, :focus, :focus-visible, :focus-within, :first-child, :last-child, :only-child, :nth-child(), :nth-last-child(), :nth-of-type(), :first-of-type, :last-of-type, :not(), :is(), :where(), :root, :empty, :disabled, :enabled, :checked";
+const STATES: &str = ":hover, :active, :focus, :focus-visible, :focus-within, :first-child, :last-child, :only-child, :nth-child(), :nth-last-child(), :nth-of-type(), :first-of-type, :last-of-type, :not(), :is(), :where(), :root, :empty, :disabled, :enabled, :checked, :indeterminate, :required, :optional, :valid, :invalid, :user-valid, :user-invalid, :in-range, :out-of-range, :placeholder-shown, :read-only, :read-write, :default, :open, :modal";
+const FLAGS: [&str; 18] = [
+    "disabled",
+    "enabled",
+    "checked",
+    "indeterminate",
+    "required",
+    "optional",
+    "valid",
+    "invalid",
+    "user-valid",
+    "user-invalid",
+    "in-range",
+    "out-of-range",
+    "placeholder-shown",
+    "read-only",
+    "read-write",
+    "open",
+    "modal",
+    "default",
+];
 
 impl Selector {
     pub fn list(tokens: &[Token]) -> Result<Vec<Self>, String> {
@@ -251,8 +271,7 @@ impl Test {
             }
             Self::Root => element.is("html"),
             Self::Empty => element.is_empty(),
-            Self::Disabled(wanted) => element.attribute("disabled").is_some() == *wanted,
-            Self::Checked => element.attribute("checked").is_some(),
+            Self::Flag(name) => element.flag(name),
             Self::Any(inner, wanted) => {
                 (lenient && self.states() != 0)
                     || inner
@@ -328,10 +347,10 @@ fn pseudo_class(token: &Token) -> Result<(Test, u32), String> {
             }
             "root" => Test::Root,
             "empty" => Test::Empty,
-            "disabled" => Test::Disabled(true),
-            "enabled" => Test::Disabled(false),
-            "checked" => Test::Checked,
-            _ => return unknown(),
+            name => match FLAGS.iter().find(|flag| **flag == name) {
+                Some(flag) => Test::Flag(flag),
+                None => return unknown(),
+            },
         },
         Token::Function(name, args) => match name.as_str() {
             "nth-child" | "nth-last-child" | "nth-of-type" | "nth-last-of-type" => {

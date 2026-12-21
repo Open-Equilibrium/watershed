@@ -49,7 +49,11 @@ final class CssAsks {
           scrolls.revealPage(place, block, smooth: smooth);
         }
       case ('focus', _):
-        input.focus(box);
+        input.focus(box, always: rest.firstOrNull == true);
+      case ('select', [final int from, final int to]):
+        input.texts[box.token]?.select(from, to);
+      case ('picker', _):
+        input.openers[box.token]?.call();
       case ('blur', _):
         input.blur(box);
       case ('capture', _):
