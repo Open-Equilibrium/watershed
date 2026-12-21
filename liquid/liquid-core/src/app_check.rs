@@ -30,6 +30,7 @@ pub(crate) struct AppCheck {
     presses: usize,
     actions: usize,
     errors: Vec<String>,
+    notes: Vec<String>,
     heard: u64,
 }
 
@@ -58,6 +59,7 @@ impl AppCheck {
             presses: 0,
             actions: 0,
             errors: Vec::new(),
+            notes: Vec::new(),
             heard: 0,
         };
         if let Err(message) = check.start() {
@@ -69,13 +71,18 @@ impl AppCheck {
     fn start(&mut self) -> Result<(), String> {
         let runtime = self.fork.app_runtime().map_err(error_text)?;
         let app = self.fork.app(&self.page, &self.block).map_err(error_text)?;
-        let (mut worker, raw) = runtime.load(&app.entry, app.files).map_err(error_text)?;
+        let (mut worker, raw) = runtime
+            .load(&app.entry, app.files.clone())
+            .map_err(error_text)?;
         self.built = true;
         self.declaration = raw;
         self.reconcile().map_err(error_text)?;
         let tree = worker.open_view(VIEW, self);
         self.worker = Some(worker);
         self.tree = tree.map_err(|error| error.message().to_owned())?;
+        let fonts = runtime.font_report(&app, &self.tree["css"]["fonts"]);
+        self.errors.extend(fonts.errors);
+        self.notes = fonts.notes;
         self.exercise();
         self.rehearse();
         Ok(())
@@ -190,6 +197,7 @@ impl AppCheck {
         json!({
             "built": self.built,
             "errors": self.errors,
+            "notes": self.notes,
             "declaration": self.declaration,
             "ui": text_list(&self.tree),
             "presses": self.presses,

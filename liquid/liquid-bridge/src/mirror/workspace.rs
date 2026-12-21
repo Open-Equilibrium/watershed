@@ -1,17 +1,17 @@
 use liquid_core::{
-    Actor, AgentGrant, AgentProfileId, AppAction, AppConnection, AppDraft, AppEntry, AppSummary,
-    AppVersion, Applied, Area, BlockKind, ChangeKind, Created, Dependent, DraftChange, Found,
-    GrantState, Hit, PageEntry, Proposal, RoleId, TableEntry, TextStyle, Tile, View,
+    Actor, AgentGrant, AgentProfileId, AppAction, AppConnection, AppDraft, AppEntry, AppFontFamily,
+    AppSummary, AppVersion, Applied, Area, BlockKind, ChangeKind, Created, Dependent, DraftChange,
+    Found, GrantState, Hit, PageEntry, Proposal, RoleId, TableEntry, TextStyle, Tile, View,
 };
 
 use super::{Mirror, mirrors, same_fields, same_kinds};
 use crate::api::role::BridgeAgentRole;
 use crate::api::workspace::{
     BridgeAgentGrant, BridgeApp, BridgeAppAction, BridgeAppChange, BridgeAppChangeKind,
-    BridgeAppConnection, BridgeAppDraft, BridgeAppEntry, BridgeAppFile, BridgeAppVersion,
-    BridgeAppView, BridgeAppViewKind, BridgeApplied, BridgeArea, BridgeBlockKind, BridgeDependent,
-    BridgeDependentKind, BridgeDraftConnection, BridgeFound, BridgeGrantState, BridgeHit,
-    BridgePage, BridgeProposal, BridgeTable, BridgeTextStyle, BridgeTile, BridgeView,
+    BridgeAppConnection, BridgeAppDraft, BridgeAppEntry, BridgeAppFile, BridgeAppFonts,
+    BridgeAppVersion, BridgeAppView, BridgeAppViewKind, BridgeApplied, BridgeArea, BridgeBlockKind,
+    BridgeDependent, BridgeDependentKind, BridgeDraftConnection, BridgeFound, BridgeGrantState,
+    BridgeHit, BridgePage, BridgeProposal, BridgeTable, BridgeTextStyle, BridgeTile, BridgeView,
 };
 use crate::subscriptions::ViewOutcome;
 
@@ -55,6 +55,7 @@ mirrors! {
     }
     (hit: Hit) -> BridgeHit { found, id, page, text }
     (app: AppEntry) -> BridgeAppEntry { id, page, name }
+    (family: AppFontFamily) -> BridgeAppFonts { key, fonts }
     (summary: AppSummary) -> BridgeApp { actions, connections, draft, versions }
     (action: AppAction) -> BridgeAppAction { name, description }
     (connection: AppConnection) -> BridgeAppConnection { alias, table }

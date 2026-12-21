@@ -21,15 +21,17 @@ final class CssAssets {
   late final _files = _app.files();
   var _declared = false;
   var _pixels = 0;
+  var _ownBytes = 0;
   var _disposed = false;
 
-  static final _loaded = <String, String>{};
+  static final _loaded = <String, String?>{};
+  static final _loading = <String, Future<void>>{};
   static var _fontBytes = 0;
 
   ui.Image? image(String name) {
     if (name.endsWith('.svg')) return null;
     final held = _images[name];
-    if (held == null && _asked.add(name)) unawaited(_kept(_load(name)));
+    if (held == null && _asked.add(name)) unawaited(_kept(_picture(name)));
     return held;
   }
 
@@ -50,7 +52,7 @@ final class CssAssets {
   Uint8List _bytes(String text) =>
       base64Decode(text.replaceAll(RegExp(r'\s'), ''));
 
-  Future<void> _load(String name) async {
+  Future<void> _picture(String name) async {
     final text = await _text(name);
     if (text == null || _disposed) return;
     final buffer = await ui.ImmutableBuffer.fromUint8List(_bytes(text));
@@ -75,39 +77,51 @@ final class CssAssets {
     if (faces.isEmpty || _declared) return;
     _declared = true;
     final families = <String, List<String>>{};
-    for (final face in faces.cast<Json>()) {
+    for (final face in faces.take(maxAppFonts).cast<Json>()) {
       families
           .putIfAbsent('${face['family']}', () => [])
           .add('${face['file']}');
     }
-    for (final MapEntry(key: family, value: names) in families.entries) {
-      unawaited(_kept(_register(family, names)));
+    unawaited(_registered(families));
+  }
+
+  Future<void> _registered(Map<String, List<String>> families) async {
+    for (final MapEntry(key: family, value: files) in families.entries) {
+      if (_disposed) return;
+      await _kept(_register(family, files));
     }
   }
 
-  Future<void> _register(String family, List<String> names) async {
-    final texts = [for (final name in names) ?await _text(name)];
-    final key = [
-      _app.block,
-      family,
-      for (final text in texts) '${text.length}-${text.hashCode}',
-    ].join('/');
-    if (_loaded[key] case final known?) {
-      _families[family] = known;
-      return;
+  Future<void> _register(String family, List<String> files) async {
+    final checked = await _app.fonts(files, [..._loaded.keys]);
+    final key = checked.key;
+    if (!_loaded.containsKey(key)) {
+      final loading = _loading[key] ??= _load(key, checked.fonts);
+      try {
+        await loading;
+      } finally {
+        _loading.removeWhere((_, held) => identical(held, loading));
+      }
     }
-    final files = texts.map(_bytes).toList();
-    final size = files.fold(0, (sum, file) => sum + file.length);
-    if (_fontBytes + size > maxFontBytes) return;
+    if (_loaded[key] case final name?) _families[family] = name;
+  }
+
+  Future<void> _load(String key, List<Uint8List> fonts) async {
+    final size = fonts.fold(0, (sum, font) => sum + font.length);
+    final fits =
+        _ownBytes + size <= maxAppFontBytes &&
+        _fontBytes + size <= maxFontBytes;
+    if (size == 0) _loaded[key] = null;
+    if (size == 0 || !fits) return;
+    _ownBytes += size;
     _fontBytes += size;
-    final name = 'app-font-${_loaded.length}';
-    _loaded[key] = name;
+    final name = 'app-font-$key';
     final loader = FontLoader(name);
-    for (final file in files) {
-      loader.addFont(Future.value(ByteData.sublistView(file)));
+    for (final font in fonts) {
+      loader.addFont(Future.value(ByteData.sublistView(font)));
     }
     await loader.load();
-    _families[family] = name;
+    _loaded[key] = name;
   }
 
   void dispose() {

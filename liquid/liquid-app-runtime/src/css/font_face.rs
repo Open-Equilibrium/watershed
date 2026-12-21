@@ -3,40 +3,28 @@ use super::sheet::Parser;
 use super::tokens::{Failure, Token, failure, print, trimmed, words};
 use serde_json::json;
 
-const APP_FONTS_ALLOWED: bool = true;
-
-fn app_fonts() -> Result<(), String> {
-    match APP_FONTS_ALLOWED {
-        true => Ok(()),
-        false => Err(
-            "@font-face is not supported; use a font installed on this computer, for example font-family: Georgia, serif"
-                .into(),
-        ),
-    }
-}
-
 fn source(value: &[Token], folder: &str) -> Result<String, String> {
-    let url = words(value).into_iter().find_map(|token| match token {
+    let words = words(value);
+    let urls = words.iter().filter_map(|token| match token {
         Token::Url(url) => Some(url),
         _ => None,
     });
-    let url = url.ok_or(
+    let font = urls.clone().find(|url| assets::is_font(url));
+    let url = font.or(urls.clone().next()).ok_or(
         "src needs url(\"./font.ttf\"); fonts installed on this computer need no @font-face",
     )?;
     let path = assets::locate(url, folder)?;
-    let lower = path.to_ascii_lowercase();
-    match lower.ends_with(".ttf") || lower.ends_with(".otf") {
+    match assets::is_font(&path) {
         true => Ok(path),
         false => Err(format!(
-            "{path}: fonts are .ttf or .otf files; convert .woff and .woff2 first"
+            "{path}: fonts are .woff2, .woff, .ttf or .otf files"
         )),
     }
 }
 
 impl Parser<'_> {
     pub(super) fn font_face(&mut self, start: usize) -> Result<(), Failure> {
-        app_fonts().or_else(|message| failure(start, message))?;
-        let (mut family, mut file, mut weight, mut style) =
+        let (mut family, mut source_at, mut weight, mut style) =
             (None, None, json!(null), json!("normal"));
         loop {
             self.scanner.skip_space()?;
@@ -64,8 +52,8 @@ impl Parser<'_> {
                     let path = source(value, &self.folder);
                     let path = path.or_else(|message| failure(at, message))?;
                     let place = self.place(at);
-                    self.sheet.urls.push((path.clone(), place));
-                    file = Some(path);
+                    self.sheet.urls.push((path.clone(), place.clone()));
+                    source_at = Some((path, place));
                 }
                 "font-weight" => weight = json!(print(value)),
                 "font-style" => style = json!(print(value)),
@@ -80,12 +68,12 @@ impl Parser<'_> {
                 }
             }
         }
-        let (Some(family), Some(file)) = (family, file) else {
+        let (Some(family), Some((file, place))) = (family, source_at) else {
             return failure(start, "@font-face needs font-family and src");
         };
-        self.sheet
-            .fonts
-            .push(json!({"family": family, "file": file, "weight": weight, "style": style}));
+        self.sheet.fonts.push(json!({
+            "family": family, "file": file, "weight": weight, "style": style, "place": place,
+        }));
         Ok(())
     }
 }

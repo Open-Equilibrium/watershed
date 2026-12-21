@@ -266,7 +266,7 @@ fn hostile_files_are_refused() {
     assert!(png(4_097, 4_096).unwrap_err().contains("pixels"));
     assert!(png(u32::MAX, u32::MAX).unwrap_err().contains("pixels"));
     assert!(
-        check_asset("x.ttf", &encoded(b"wOFF"))
+        check_asset("x.ttf", &encoded(b"%PDF"))
             .unwrap_err()
             .contains("font")
     );
