@@ -29,9 +29,11 @@ extension SessionLifecycle on SessionState {
   }
 
   void _rekeyDraft(ThreadSession draft, String? address) {
-    final from = draftOfThread(draft.key);
-    draft.key = (environment: environmentOf(address), thread: draft.key.thread);
-    composerDrafts.rekey(from, draftOfThread(draft.key));
+    final from = draft.key;
+    draft.key = (environment: environmentOf(address), thread: from.thread);
+    if (draft.key == from) return;
+    composerDrafts.rekey(draftOfThread(from), draftOfThread(draft.key));
+    _moveKept(from, draft.key);
     open.value = thread.key;
   }
 
@@ -156,6 +158,14 @@ extension SessionLifecycle on SessionState {
     _updateSessionProblem();
   }
 
+  Future<bool> openListed(HostThread listed, {bool renameOnAttach = false}) =>
+      openThread(
+        listed.thread.id,
+        address: listed.address,
+        root: listed.root,
+        renameOnAttach: renameOnAttach,
+      );
+
   bool isOpenThread(HostThread listed) {
     final key = open.value;
     return key.thread == listed.thread.id &&
@@ -168,15 +178,7 @@ extension SessionLifecycle on SessionState {
       (folders?.holds(root) ?? false) || ThreadFolders.isNoProjectFolder(root);
 
   Future<void> openRelated(String id) async {
-    final root =
-        recent.value
-            .where(
-              (listed) =>
-                  listed.thread.id == id && listed.address == thread.address,
-            )
-            .firstOrNull
-            ?.root ??
-        thread.root;
+    final root = listedThread(id, thread.address)?.root ?? thread.root;
     if (root == null) {
       notify(NoticeLevel.error, '$openFailure: its folder is unknown.');
       return;

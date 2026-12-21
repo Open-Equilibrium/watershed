@@ -67,10 +67,7 @@ class ArchivedThreadsPane extends StatelessWidget {
                           ].join(' · '),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: ws.textMuted,
-                            fontSize: WsMetrics.fsSmall,
-                          ),
+                          style: smallStyle(ws.textMuted),
                         ),
                       ],
                     ),

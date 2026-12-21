@@ -17,9 +17,7 @@ typedef ProposalDecision = ({String thread, String description, bool allowed});
 class AgentCards {
   AgentCards({required this.state, required this.workspace}) {
     _seen = _pending().keys.toSet();
-    workspace.agentWork.grants.addListener(_announce);
-    workspace.agentWork.proposals.addListener(_announce);
-    workspace.agentWork.drafts.addListener(_announce);
+    _work.addListener(_announce);
   }
 
   final SessionState state;
@@ -29,18 +27,16 @@ class AgentCards {
 
   Set<String> _seen = const {};
 
-  Listenable get changes => Listenable.merge([
+  late final _work = Listenable.merge([
     workspace.agentWork.grants,
     workspace.agentWork.proposals,
     workspace.agentWork.drafts,
-    workspace.apps,
-    decided,
   ]);
 
+  late final changes = Listenable.merge([_work, workspace.apps, decided]);
+
   void dispose() {
-    workspace.agentWork.grants.removeListener(_announce);
-    workspace.agentWork.proposals.removeListener(_announce);
-    workspace.agentWork.drafts.removeListener(_announce);
+    _work.removeListener(_announce);
     decided.dispose();
   }
 

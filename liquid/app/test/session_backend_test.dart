@@ -89,7 +89,7 @@ class _Session implements AgentSession {
 void main() {
   test('cancelling a browser-tabs stream stops the session stream', () async {
     final session = _Session();
-    final backend = await RustSessionBackend.of(session);
+    final backend = await SessionBackend.of(session);
     final subscription = backend.browserTabChanges().listen((_) {});
     await subscription.cancel();
     expect(session.stops, 1);
@@ -98,7 +98,7 @@ void main() {
   test('cancelling any session stream after its session was closed does not '
       'stop the disposed session', () async {
     final session = _Session();
-    final backend = await RustSessionBackend.of(session);
+    final backend = await SessionBackend.of(session);
     final subscriptions = [
       backend.events(1).listen((_) {}),
       backend.serverChanges().listen((_) {}),

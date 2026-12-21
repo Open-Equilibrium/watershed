@@ -92,12 +92,7 @@ class ComposerDrafts extends ChangeNotifier {
 
   void write(TextEditingValue value) => _write(value);
 
-  void replace(String text) => _write(
-    TextEditingValue(
-      text: text,
-      selection: TextSelection.collapsed(offset: text.length),
-    ),
-  );
+  void replace(String text) => _write(textAtEnd(text));
 
   ({DraftKey key, String text}) takeSent() {
     final taken = (key: _key, text: _composer.text);
@@ -125,9 +120,6 @@ class ComposerDrafts extends ChangeNotifier {
         : bare == draft.trim()
         ? typed.text
         : '$draft\n\n${typed.text}';
-    return TextEditingValue(
-      text: text,
-      selection: TextSelection.collapsed(offset: text.length),
-    );
+    return textAtEnd(text);
   }
 }

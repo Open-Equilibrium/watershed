@@ -43,28 +43,23 @@ class AgentsState {
     return agent != null && _state.thread.key.thread != agent.thread;
   }
 
-  Set<String> get threads => {
-    for (final hosted in list.value) ...hosted.agent.threads,
-  };
+  HostAgent? _find(String? address, bool Function(BridgeAgent agent) match) =>
+      list.value
+          .where((hosted) => hosted.address == address && match(hosted.agent))
+          .firstOrNull;
 
-  HostAgent? ofThread(String? id, String? address) {
-    for (final hosted in list.value) {
-      if (hosted.address == address && hosted.agent.threads.contains(id)) {
-        return hosted;
-      }
-    }
-    return null;
-  }
+  HostAgent? ofThread(String? id, String? address) =>
+      _find(address, (agent) => agent.threads.contains(id));
 
   HostAgent? hostedOf(ThreadSession thread) =>
       ofThread(thread.key.thread, thread.address);
 
-  HostAgent? named(String name, String? address) {
-    for (final hosted in list.value) {
-      if (hosted.address == address && hosted.name == name) return hosted;
-    }
-    return null;
-  }
+  bool isOpen(HostAgent hosted) =>
+      open.value?.agent.id == hosted.agent.id &&
+      open.value?.address == hosted.address;
+
+  HostAgent? named(String name, String? address) =>
+      _find(address, (agent) => agent.name == name);
 
   Future<void> load() async {
     final loading = ++_loads;
@@ -121,8 +116,7 @@ class AgentsState {
     }
   }
 
-  Future<bool> start(String request) async {
-    final draft = _state.thread;
+  Future<bool> start(ThreadSession draft, String request) async {
     final model = draft.model.value;
     if (model == null) {
       _state.notify(NoticeLevel.error, 'No model is available.');
@@ -200,49 +194,42 @@ class AgentsState {
     await thread.readAgentChanges();
   }
 
-  Future<bool> mention(String text) async {
-    final found = _mentioned(text);
-    final thread = _state.thread;
+  Future<bool> mention(ThreadSession thread, String text) async {
+    final found = _mentioned(thread, text);
     final id = thread.session?.id;
     final root = thread.root;
     if (found == null || id == null || root == null) return false;
     final (hosted, said) = found;
-    try {
-      await _host(hosted).agentMention(root, hosted.agent.id, id, said);
+    return _state.act(() async {
+      await hostFor(hosted).agentMention(root, hosted.agent.id, id, said);
       await thread.readAgentMentions();
-      return true;
-    } on Object catch (error) {
-      _state.notify(
-        NoticeLevel.error,
-        'Could not send the message to ${hosted.name}: $error',
-      );
-      return false;
-    }
+    }, 'send the message to ${hosted.name}');
   }
 
-  (HostAgent, String)? _mentioned(String text) {
+  (HostAgent, String)? _mentioned(ThreadSession thread, String text) {
     final match = RegExp(r'^@([a-z][a-z0-9-]*)\s+(\S[\s\S]*)$')
         .firstMatch(text);
     if (match == null) return null;
-    final hosted = named(match.group(1)!, _state.thread.address);
-    if (hosted == null ||
-        hosted.agent.threads.contains(_state.thread.session?.id)) {
+    final hosted = named(match.group(1)!, thread.address);
+    if (hosted == null || hosted.agent.threads.contains(thread.session?.id)) {
       return null;
     }
     return (hosted, match.group(2)!.trim());
   }
 
-  bool isMention(String text) => _mentioned(text) != null;
+  bool isMention(ThreadSession thread, String text) =>
+      _mentioned(thread, text) != null;
 
-  Future<void> apply(BridgeAgentChange change) =>
-      _change('apply the change', (host, id) => host.agentApply(id, change.id));
+  Future<void> apply(HostAgent hosted, BridgeAgentChange change) => _changeOf(
+    hosted,
+    'apply the change',
+    (host, id) => host.agentApply(id, change.id),
+  );
 
-  Future<void> undo(BridgeAgentChange change) =>
-      _change('undo the change', (host, id) => host.agentUndo(id, change.id));
-
-  Future<void> rename(String name) => _change(
-    'rename the agent',
-    (host, id) => host.agentUpdate(id, rename: name),
+  Future<void> undo(HostAgent hosted, BridgeAgentChange change) => _changeOf(
+    hosted,
+    'undo the change',
+    (host, id) => host.agentUndo(id, change.id),
   );
 
   Future<void> renameOf(HostAgent hosted, String title) => _changeOf(
@@ -257,27 +244,25 @@ class AgentsState {
     (host, id) => host.agentUpdate(id, icon: icon),
   );
 
-  Future<void> setModel(BridgeModelChoice model) => _change(
+  Future<void> setModel(HostAgent hosted, BridgeModelChoice model) => _changeOf(
+    hosted,
     'change the model',
     (host, id) => host.agentUpdate(id, model: model),
   );
 
-  Future<void> setPermissions(BridgePermissions permissions) => _change(
+  Future<void> setPermissions(
+    HostAgent hosted,
+    BridgePermissions permissions,
+  ) => _changeOf(
+    hosted,
     'change the permissions',
     (host, id) => host.agentUpdate(id, permissions: permissions),
   );
 
-  Future<String?> instructions(HostAgent hosted) async {
-    try {
-      return await _host(hosted).agentInstructions(hosted.agent.id);
-    } on Object catch (error) {
-      _state.notify(
-        NoticeLevel.error,
-        'Could not read the instructions: $error',
-      );
-      return null;
-    }
-  }
+  Future<String?> instructions(HostAgent hosted) => _state.attempt(
+    () => hostFor(hosted).agentInstructions(hosted.agent.id),
+    'read the instructions',
+  );
 
   Future<void> setInstructions(HostAgent hosted, String text) => _changeOf(
     hosted,
@@ -286,44 +271,27 @@ class AgentsState {
   );
 
   Future<BridgeAddedRoutine?> addRoutine(
+    HostAgent hosted,
     String title,
     String prompt,
     BridgeSchedule schedule,
-  ) async {
-    final hosted = open.value;
-    if (hosted == null) return null;
-    try {
-      final added = await _host(hosted)
-          .agentRoutineAdd(hosted.agent.id, title, prompt, schedule);
-      await load();
-      return added;
-    } on Object catch (error) {
-      _state.notify(NoticeLevel.error, 'Could not add the routine: $error');
-      return null;
-    }
-  }
+  ) => _state.attempt(() async {
+    final added = await hostFor(hosted)
+        .agentRoutineAdd(hosted.agent.id, title, prompt, schedule);
+    await load();
+    return added;
+  }, 'add the routine');
 
   Future<void> remove(HostAgent hosted) async {
-    if (open.value?.agent.id == hosted.agent.id) _state.newSession();
-    try {
-      final memory = await _host(hosted).agentRemove(hosted.agent.id);
+    if (isOpen(hosted)) _state.newSession();
+    await _state.act(() async {
+      final memory = await hostFor(hosted).agentRemove(hosted.agent.id);
       await load();
       _state.notify(
         NoticeLevel.info,
         'Removed ${hosted.name}; its memory stays in $memory.',
       );
-    } on Object catch (error) {
-      _state.notify(NoticeLevel.error, 'Could not remove the agent: $error');
-    }
-  }
-
-  Future<void> _change(
-    String what,
-    Future<Object?> Function(HostBackend host, String id) action,
-  ) async {
-    final hosted = open.value;
-    if (hosted == null) return;
-    await _changeOf(hosted, what, action);
+    }, 'remove the agent');
   }
 
   Future<void> _changeOf(
@@ -332,16 +300,14 @@ class AgentsState {
     Future<Object?> Function(HostBackend host, String id) action,
   ) async {
     final thread = _state.thread;
-    try {
-      await action(_host(hosted), hosted.agent.id);
+    await _state.act(() async {
+      await action(hostFor(hosted), hosted.agent.id);
       await load();
       await thread.readAgentChanges();
-    } on Object catch (error) {
-      _state.notify(NoticeLevel.error, 'Could not $what: $error');
-    }
+    }, what);
   }
 
-  HostBackend _host(HostAgent hosted) =>
+  HostBackend hostFor(HostAgent hosted) =>
       _state.hostOf(hosted.address) ??
       (throw StateError('Liquid is not connected to the agent host.'));
 }

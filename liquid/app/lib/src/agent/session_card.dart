@@ -140,9 +140,10 @@ class _SessionCardState extends State<SessionCard> {
     final git = state.thread.git.value;
     final problem = git.problem.value;
     final repository = git.gitThread;
-    final listed = state.recent.value
-        .where((entry) => entry.thread.id == state.thread.session?.id)
-        .firstOrNull;
+    final listed = state.listedThread(
+      state.thread.session?.id,
+      state.thread.address,
+    );
     final host = state.thread.hostName.value;
     final hasWorkspace =
         shown.shows(CardItem.workspace) &&
@@ -304,7 +305,7 @@ class _SessionCardState extends State<SessionCard> {
           divided: divided,
           onAdd: agent == null || state.agents.earlier
               ? null
-              : () => unawaited(showAddRoutine(context, state.agents)),
+              : () => unawaited(showAddRoutine(context, state.agents, agent)),
         ),
       if (full && lineage != null && hasLineage)
         'lineage': (divided) =>

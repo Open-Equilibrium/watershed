@@ -1,17 +1,15 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/composer_attachments.dart';
-import 'package:liquid/src/agent/shell.dart';
-import 'package:liquid/src/diff/diff_model.dart';
 import 'package:liquid/src/rust/api/attachments.dart';
 import 'package:liquid/src/session/composer_drafts.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/media_block.dart';
 
+import 'chat_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 
@@ -109,8 +107,6 @@ void main() {
   });
 
   group('composer', () {
-    late FakeAgentHost project;
-    late SessionState state;
     final pickFiles = MediaPlatform.pickFiles;
 
     setUp(() {
@@ -121,27 +117,30 @@ void main() {
       MediaPlatform.pickFiles = pickFiles;
     });
 
-    Future<void> show(WidgetTester tester) async {
-      await tester.binding.setSurfaceSize(const Size(1600, 900));
-      project = FakeAgentHost();
-      project.session
-        ..current = snapshotOf()
-        ..chosen = choiceOf('claude-opus-5-5');
-      state = SessionState(project);
-      await tester.pump();
-      await state.openThread('thread-1', root: acmeRoot);
-      await pumpApp(tester, AgentShell(state: state, parseDiff: parsePatch));
+    final attach = find.byTooltip('Attach files');
+    final notes = find.text('notes.txt');
+
+    Iterable<String> sends(ChatBench chat) =>
+        chat.actions.where((call) => call.startsWith('send '));
+
+    Future<ChatBench> showAttached(WidgetTester tester) async {
+      final chat = await showChat(tester);
+      await tap(tester, attach);
+      return chat;
+    }
+
+    Future<void> open(ChatBench chat, String thread) async {
+      await chat.state.openThread(thread, root: acmeRoot);
+      await chat.tester.pumpAndSettle();
     }
 
     testWidgets('a message with only files sends T3’s prompt for files alone', (
       tester,
     ) async {
-      await show(tester);
-      await tap(tester, find.byTooltip('Attach files'));
-      await tester.pumpAndSettle();
-      await tap(tester, find.byTooltip('Submit message'));
+      final chat = await showAttached(tester);
+      await chat.submit();
       expect(
-        project.session.calls,
+        chat.session.calls,
         contains(
           'send [User attached one or more files without additional text. '
           'Respond using the conversation context and the attached files.] '
@@ -152,167 +151,123 @@ void main() {
 
     testWidgets('a send removes only the files it sent, keeping a file added '
         'while it was pending', (tester) async {
-      await show(tester);
-      await tap(tester, find.byTooltip('Attach files'));
-      await tester.pumpAndSettle();
+      final chat = await showAttached(tester);
       final sending = Completer<void>();
-      project.session.gates['send'] = sending;
-      await tap(tester, find.byTooltip('Submit message'));
+      chat.session.gates['send'] = sending;
+      await chat.submit();
       MediaPlatform.pickFiles = () async => [file('later.txt', 3)];
-      await tap(tester, find.byTooltip('Attach files'));
-      await tester.pumpAndSettle();
+      await tap(tester, attach);
       sending.complete();
       await tester.pumpAndSettle();
-      expect(project.session.calls.last, endsWith('attachments=att-1'));
-      expect(find.text('later.txt'), findsOneWidget);
+      expect(chat.session.calls.last, endsWith('attachments=att-1'));
+      expectOne(find.text('later.txt'));
     });
 
     testWidgets('files attached to one thread stay with it when the composer '
         'moves to another', (tester) async {
-      await show(tester);
-      await tap(tester, find.byTooltip('Attach files'));
-      await tester.pumpAndSettle();
-      expect(find.text('notes.txt'), findsOneWidget);
+      final chat = await showAttached(tester);
+      expectOne(notes);
 
-      await state.openThread('thread-2', root: acmeRoot);
-      await tester.pumpAndSettle();
-      expect(find.text('notes.txt'), findsNothing);
-      await tester.enterText(find.byKey(const Key('composer')), 'Hello');
-      await tester.pumpAndSettle();
-      await tap(tester, find.byTooltip('Submit message'));
-      expect(project.session.calls, contains('send Hello'));
+      await open(chat, 'thread-2');
+      expectNone(notes);
+      await chat.submit('Hello');
+      expect(chat.session.calls, contains('send Hello'));
 
-      await state.openThread('thread-1', root: acmeRoot);
-      await tester.pumpAndSettle();
-      expect(find.text('notes.txt'), findsOneWidget);
+      await open(chat, 'thread-1');
+      expectOne(notes);
     });
 
     testWidgets('a send that fails after the composer moved returns its text '
         'and files to the thread it was sent from', (tester) async {
-      await show(tester);
-      await tap(tester, find.byTooltip('Attach files'));
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byKey(const Key('composer')), 'Hello');
-      await tester.pumpAndSettle();
+      final chat = await showAttached(tester);
+      await chat.type('Hello');
       final sending = Completer<void>();
-      project.session
+      chat.session
         ..gates['send'] = sending
         ..sendError = StateError('offline');
-      await tap(tester, find.byTooltip('Submit message'));
+      await chat.submit();
 
-      await state.openThread('thread-2', root: acmeRoot);
-      await tester.pumpAndSettle();
+      await open(chat, 'thread-2');
       sending.complete();
       await tester.pumpAndSettle();
-      expect(find.text('notes.txt'), findsNothing);
-      expect(state.composerDrafts.composer.text, isEmpty);
+      expectNone(notes);
+      expect(chat.draft.text, isEmpty);
 
-      await state.openThread('thread-1', root: acmeRoot);
-      await tester.pumpAndSettle();
-      expect(find.text('notes.txt'), findsOneWidget);
-      expect(state.composerDrafts.composer.text, 'Hello');
+      await open(chat, 'thread-1');
+      expectOne(notes);
+      expect(chat.draft.text, 'Hello');
     });
 
     testWidgets('files picked for a thread stay with it when the picker '
         'returns after the composer moved', (tester) async {
-      await show(tester);
+      final chat = await showChat(tester);
       final picked = Completer<List<MediaSource>>();
       MediaPlatform.pickFiles = () => picked.future;
-      await tap(tester, find.byTooltip('Attach files'));
+      await tap(tester, attach);
 
-      await state.openThread('thread-2', root: acmeRoot);
-      await tester.pumpAndSettle();
+      await open(chat, 'thread-2');
       picked.complete([file('notes.txt', 3)]);
       await tester.pumpAndSettle();
-      expect(find.text('notes.txt'), findsNothing);
+      expectNone(notes);
 
-      await state.openThread('thread-1', root: acmeRoot);
-      await tester.pumpAndSettle();
-      expect(find.text('notes.txt'), findsOneWidget);
+      await open(chat, 'thread-1');
+      expectOne(notes);
     });
 
-    testWidgets('a send through a composer that a thread switch has replaced '
-        'does nothing and leaves the new thread’s draft', (tester) async {
-      await show(tester);
-      await state.openThread('thread-2', root: acmeRoot);
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byKey(const Key('composer')), 'Second draft');
-      await tester.pumpAndSettle();
-      await state.openThread('thread-1', root: acmeRoot);
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byKey(const Key('composer')), 'Plan notes.');
-      await tester.pumpAndSettle();
+    testWidgets('a send, also one into a new thread, through a composer that a '
+        'thread switch has replaced does nothing', (tester) async {
+      for (final elsewhere in [false, true]) {
+        final chat = await showChat(tester);
+        await open(chat, 'thread-2');
+        await chat.type('Second draft');
+        await open(chat, 'thread-1');
+        await chat.type('Plan notes.');
 
-      await state.openThread('thread-2', root: acmeRoot);
-      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
-      await tester.tap(find.byTooltip('Submit message'));
-      expect(
-        project.session.calls.where((call) => call.startsWith('send ')),
-        isEmpty,
-      );
-
-      await tester.pumpAndSettle();
-      expect(state.composerDrafts.composer.text, 'Second draft');
-    });
-
-    testWidgets('a send in a new thread through a composer that a thread '
-        'switch has replaced does nothing', (tester) async {
-      await show(tester);
-      await state.openThread('thread-2', root: acmeRoot);
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byKey(const Key('composer')), 'Second draft');
-      await tester.pumpAndSettle();
-      await state.openThread('thread-1', root: acmeRoot);
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byKey(const Key('composer')), 'Plan notes.');
-      await tester.pumpAndSettle();
-
-      await state.openThread('thread-2', root: acmeRoot);
-      await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
-      await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-      await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
-      await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
-      await tester.pumpAndSettle();
-
-      expect(state.open.value.thread, 'thread-2');
-      expect(state.composerDrafts.composer.text, 'Second draft');
-      expect(
-        project.session.calls.where((call) => call.startsWith('send ')),
-        isEmpty,
-      );
+        await chat.state.openThread('thread-2', root: acmeRoot);
+        if (elsewhere) {
+          await chat.press(LogicalKeyboardKey.enter, option: true);
+        } else {
+          await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+          await tester.tap(find.byTooltip('Submit message'));
+        }
+        expect(sends(chat), isEmpty);
+        await tester.pumpAndSettle();
+        expect(chat.state.open.value.thread, 'thread-2');
+        expect(chat.draft.text, 'Second draft');
+        expect(sends(chat), isEmpty);
+      }
     });
 
     testWidgets('files added while a new thread’s send waits stay in that '
         'thread’s draft, and only the sent file leaves it', (tester) async {
-      await show(tester);
-      state.newSession();
+      final chat = await showChat(tester);
+      chat.state.newSession();
       await tester.pumpAndSettle();
-      state.chooseStartRoot(acmeRoot);
-      await tap(tester, find.byTooltip('Attach files'));
+      chat.state.chooseStartRoot(acmeRoot);
+      await tap(tester, attach);
       final attaching = Completer<void>();
-      project.session = FakeSession(id: 'thread-3')
+      chat.host.session = FakeSession(id: 'thread-3')
         ..gates['subscribe'] = attaching;
-      await tap(tester, find.byTooltip('Submit message'));
+      await chat.submit();
 
       MediaPlatform.pickFiles = () async => [file('extra.txt', 3)];
-      await tap(tester, find.byTooltip('Attach files'));
-      expect(find.text('extra.txt'), findsOneWidget);
+      await tap(tester, attach);
+      expectOne(find.text('extra.txt'));
       attaching.complete();
       await tester.pumpAndSettle();
 
-      final start = project.calls.singleWhere(
+      final start = chat.host.calls.singleWhere(
         (call) => call.startsWith('start '),
       );
       expect(start, endsWith('attachments=att-1'));
-      final id = state.open.value.thread;
-      state.newSession();
+      final id = chat.state.open.value.thread;
+      chat.state.newSession();
       await tester.pumpAndSettle();
-      expect(find.text('extra.txt'), findsNothing);
-      await state.openThread(id, root: acmeRoot);
+      expectNone(find.text('extra.txt'));
+      await chat.state.openThread(id, root: acmeRoot);
       await tester.pumpAndSettle();
-      expect(find.text('extra.txt'), findsOneWidget);
-      expect(find.text('notes.txt'), findsNothing);
+      expectOne(find.text('extra.txt'));
+      expectNone(notes);
     });
   });
 }

@@ -57,11 +57,7 @@ class ChangesRow extends StatelessWidget {
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: WsMetrics.fsSmall,
-                    fontWeight: WsMetrics.fwRegular,
-                    color: ws.textMuted,
-                  ),
+                  style: smallStyle(ws.textMuted, WsMetrics.fwRegular),
                 ),
               ),
             ),

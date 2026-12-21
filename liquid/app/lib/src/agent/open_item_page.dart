@@ -1,0 +1,80 @@
+import 'package:flutter/material.dart';
+
+import '../session/agents_state.dart';
+import '../session/session_state.dart';
+import '../workspace/app_page.dart';
+import '../workspace/page_view.dart';
+import '../workspace/repository_list.dart';
+import '../workspace/repository_source_actions.dart';
+import '../workspace/source_page.dart';
+import '../workspace/table_page.dart';
+import '../workspace/workspace_state.dart';
+
+class OpenItemPage extends StatelessWidget {
+  const OpenItemPage({
+    super.key,
+    required this.open,
+    required this.workspace,
+    required this.sessions,
+  });
+
+  final OpenPage? open;
+  final WorkspaceState? workspace;
+  final SessionState? sessions;
+
+  @override
+  Widget build(BuildContext context) {
+    final open = this.open;
+    final workspace = this.workspace;
+    if (open == null || workspace == null) return const SizedBox.shrink();
+    final agents = sessions?.agents.list.value ?? const <HostAgent>[];
+    if (open.table case final table?) {
+      return TablePage(
+        key: ValueKey((table, open.row)),
+        state: workspace,
+        table: table,
+        row: open.row,
+        rowReveal: open.rowReveal,
+      );
+    }
+    if (open.app case final app?) {
+      return AppPage(
+        key: ValueKey((open.page, app, open.review)),
+        state: workspace,
+        agents: agents,
+        page: open.page,
+        block: app,
+        title: open.title,
+        review: open.review,
+      );
+    }
+    if (open.list case final list?) {
+      return RepositoryListPage(
+        key: ValueKey((open.source, list)),
+        state: workspace,
+        open: open,
+        session: sessions!,
+        onChangeRepository: () => changeRepositoryOf(
+          context,
+          sessions: sessions!,
+          workspace: workspace,
+          open: open,
+        ),
+        onRemoveSource: () => removeRepositorySource(context, workspace, open),
+      );
+    }
+    if (open.source case final source?) {
+      return SourcePage(
+        key: ValueKey((source, open.inside)),
+        state: workspace,
+        open: open,
+      );
+    }
+    return WorkspacePage(
+      key: ValueKey(open.page),
+      state: workspace,
+      open: open,
+      agents: agents,
+    );
+  }
+}

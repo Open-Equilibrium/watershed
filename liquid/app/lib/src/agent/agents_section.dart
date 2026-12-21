@@ -12,7 +12,7 @@ import '../workspace/page_icon.dart';
 import 'agent_dialogs.dart';
 import 'session_menus.dart';
 import 'side_row.dart';
-import 'sidebar.dart';
+import 'thread_card.dart';
 
 class AgentsSection extends StatefulWidget {
   const AgentsSection({
@@ -108,13 +108,7 @@ class _AgentRow extends StatelessWidget {
     final state = this.state!;
     final agent = hosted!.agent;
     final ws = context.ws;
-    final listed = state.recent.value
-        .where(
-          (listed) =>
-              listed.thread.id == agent.thread &&
-              listed.address == hosted!.address,
-        )
-        .firstOrNull;
+    final listed = state.listedThread(agent.thread, hosted!.address);
     final status = selected
         ? state.thread.status.value
         : listed?.thread.running == true
@@ -129,9 +123,7 @@ class _AgentRow extends StatelessWidget {
 
   bool _unread(SessionState state, bool selected) {
     if (selected) return false;
-    final listed = state.recent.value
-        .where((listed) => listed.thread.id == hosted!.agent.thread)
-        .firstOrNull;
+    final listed = state.listedThread(hosted!.agent.thread, hosted!.address);
     final updated = listed?.thread.updatedMs;
     final visited = listed?.thread.visitedMs;
     return updated != null && (visited == null || updated > visited);
@@ -153,17 +145,10 @@ class _AgentRow extends StatelessWidget {
     final hosted = this.hosted!;
     final agent = hosted.agent;
     final selected =
-        state.agents.open.value?.agent.id == agent.id &&
-        !state.agents.composing.value;
+        state.agents.isOpen(hosted) && !state.agents.composing.value;
     final label = _label(context, selected);
     final unread = _unread(state, selected);
-    final listed = state.recent.value
-        .where(
-          (listed) =>
-              listed.thread.id == agent.thread &&
-              listed.address == hosted.address,
-        )
-        .firstOrNull;
+    final listed = state.listedThread(agent.thread, hosted.address);
     return RowMenu(
       actions: [
         RowAction(
@@ -189,51 +174,45 @@ class _AgentRow extends StatelessWidget {
       ],
       builder: (context, menu, shown) => Semantics(
         selected: selected,
-        child: Shortcuts(
-          shortcuts: activateKeys,
-          child: InkWell(
-            key: Key('agent-${agent.id}'),
-            onTap: () {
-              if (state.thread.session?.id != agent.thread) {
-                unawaited(state.agents.show(hosted));
-              }
-              onShow?.call();
-            },
-            customBorder: sideRowShape,
-            child: _Row(
-              selected: selected,
-              initial: agent.named
-                  ? agent.title.characters.first.toUpperCase()
-                  : '?',
-              empty: !agent.named,
-              name: agent.named ? agent.title : 'New agent',
-              icon: agent.named ? agent.icon : '',
-              trailing: Stack(
-                alignment: Alignment.centerRight,
-                children: [
-                  Opacity(
-                    opacity: shown ? 0 : 1,
-                    child: unread
-                        ? Container(
-                            key: const Key('agent-unread'),
-                            width: 7,
-                            height: 7,
-                            decoration: BoxDecoration(
-                              color: ws.accent,
-                              shape: BoxShape.circle,
-                            ),
-                          )
-                        : Text(
-                            label?.$1 ?? '',
-                            style: TextStyle(
-                              color: label?.$2 ?? ws.textFaint,
-                              fontSize: WsMetrics.fsSmall,
-                            ),
+        child: SideTap(
+          key: Key('agent-${agent.id}'),
+          onTap: () {
+            if (!state.agents.isOpen(hosted) ||
+                state.thread.session?.id != agent.thread) {
+              unawaited(state.agents.show(hosted));
+            }
+            onShow?.call();
+          },
+          child: _Row(
+            selected: selected,
+            initial: agent.named
+                ? agent.title.characters.first.toUpperCase()
+                : '?',
+            empty: !agent.named,
+            name: agent.named ? agent.title : 'New agent',
+            icon: agent.named ? agent.icon : '',
+            trailing: Stack(
+              alignment: Alignment.centerRight,
+              children: [
+                Opacity(
+                  opacity: shown ? 0 : 1,
+                  child: unread
+                      ? Container(
+                          key: const Key('agent-unread'),
+                          width: 7,
+                          height: 7,
+                          decoration: BoxDecoration(
+                            color: ws.accent,
+                            shape: BoxShape.circle,
                           ),
-                  ),
-                  menu,
-                ],
-              ),
+                        )
+                      : Text(
+                          label?.$1 ?? '',
+                          style: smallStyle(label?.$2 ?? ws.textFaint),
+                        ),
+                ),
+                menu,
+              ],
             ),
           ),
         ),
@@ -315,10 +294,9 @@ class AgentInitial extends StatelessWidget {
       child: icon.isEmpty
           ? Text(
               initial,
-              style: TextStyle(
-                color: empty ? ws.textFaint : ws.onAccent,
-                fontSize: WsMetrics.fsSmall,
-                fontWeight: FontWeight.w600,
+              style: smallStyle(
+                empty ? ws.textFaint : ws.onAccent,
+                FontWeight.w600,
               ),
             )
           : PageIcon(icon, size: WsMetrics.fsSmall),

@@ -1,0 +1,733 @@
+import 'dart:async';
+
+import 'package:desktop_drop/desktop_drop.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../browser/browser_pick.dart';
+import '../controls.dart';
+import '../diff/review_comments.dart';
+import '../listening.dart';
+import '../menu.dart';
+import '../rust/api/attachments.dart';
+import '../rust/api/events.dart';
+import '../rust/api/session.dart';
+import '../rust/api/thread.dart';
+import '../session/assistant_citation.dart';
+import '../session/composer_drafts.dart';
+import '../session/session_state.dart';
+import '../shortcuts/keymap.dart';
+import '../text.dart';
+import '../theme/glass.dart';
+import '../theme/icons.dart';
+import '../theme/theme.dart';
+import '../theme/tokens.g.dart';
+import '../workspace/media_block.dart';
+import '../workspace/paste.dart';
+import 'approval_card.dart';
+import 'attachment_strip.dart';
+import 'chat_settings.dart';
+import 'citation_text.dart';
+import 'composer_attachments.dart';
+import 'composer_queue.dart';
+import 'files_panel.dart';
+import 'issue_picker.dart';
+import 'mention_menu.dart';
+import 'mention_offers.dart';
+import 'primary_action.dart';
+import 'start_page.dart';
+
+const double actionAreaHeight = 150;
+
+const double composerFieldMaxHeight = 208;
+
+const browserAnnotationsWhileEditing =
+    'Finish editing the queued message before sending a Browser annotation.';
+
+class Composer extends StatefulWidget {
+  const Composer({
+    super.key,
+    required this.state,
+    required this.controller,
+    this.focusNode,
+    this.chatSettings,
+  });
+
+  final SessionState state;
+  final TextEditingController controller;
+  final FocusNode? focusNode;
+
+  final ChatSettingsController? chatSettings;
+
+  @override
+  State<Composer> createState() => _ComposerState();
+}
+
+class _ComposerState extends State<Composer> with Listening {
+  late final ThreadSession _thread;
+  BridgeTurn? _editing;
+  final _primary = GlobalKey<PrimaryActionState>();
+  final _submitting = <ThreadSession>[];
+  late final _mentions = MentionOffers(widget.state);
+  late DraftKey _draftKey;
+  ComposerAttachments get _attachments =>
+      widget.state.composerDrafts.attachments;
+
+  List<BridgeRequest> get _waitingApprovals => [
+    for (final request in _thread.requests.value)
+      if (request.approval != null) request,
+  ];
+
+  bool get steerFirst =>
+      _waitingApprovals.isNotEmpty ||
+      (widget.chatSettings?.value.followUp ?? FollowUp.steer) == FollowUp.steer;
+
+  void _rebuild() => setState(() {});
+
+  @override
+  void initState() {
+    super.initState();
+    _thread = widget.state.thread;
+    _draftKey = widget.state.composerDrafts.key;
+    listen(widget.state.composerDrafts, _draftsChanged);
+    listen(widget.chatSettings, _rebuild);
+    listen(_mentions, _rebuild);
+    widget.controller.addListener(_offer);
+    listen(widget.state.agents.list, _offer);
+    listen(widget.state.annotationSend, _sendAnnotated);
+    listen(widget.state.attachPaths, _attachRequested);
+    listen(widget.state.lastCitation, _citeAdded);
+    widget.focusNode?.onKeyEvent = _keyEvent;
+    HardwareKeyboard.instance.addHandler(_watchPaste);
+  }
+
+  void _citeAdded() {
+    final cite = widget.state.lastCitation.value;
+    if (cite == null) return;
+    final value = widget.controller.value;
+    final at = value.selection.isValid
+        ? value.selection
+        : TextSelection.collapsed(offset: value.text.length);
+    final token = assistantCitationLink(cite);
+    widget.controller.value = TextEditingValue(
+      text: value.text.replaceRange(at.start, at.end, token),
+      selection: TextSelection.collapsed(offset: at.start + token.length),
+    );
+    widget.focusNode?.requestFocus();
+  }
+
+  bool _watchPaste(KeyEvent event) {
+    if (event is KeyDownEvent &&
+        isPaste(event) &&
+        (widget.focusNode?.hasFocus ?? false)) {
+      unawaited(_pasteFiles());
+    }
+    return false;
+  }
+
+  Future<void> _pasteFiles() => _addFiles(_clipboardFiles());
+
+  Future<List<MediaSource>> _clipboardFiles() async {
+    final Pasted pasted;
+    try {
+      pasted = await readClipboard();
+    } on Object {
+      return const [];
+    }
+    return [
+      if (pasted.image case final image?)
+        MediaSource.bytes('Pasted image.png', image),
+      for (final path in pasted.files) await _fileSource(path),
+    ];
+  }
+
+  Future<void> _pickFiles() => _addFiles(MediaPlatform.pickFiles());
+
+  void _attachRequested() {
+    final paths = widget.state.attachPaths.value;
+    if (paths.isEmpty) return;
+    widget.state.attachPaths.value = const [];
+    unawaited(_addFiles(Future.wait(paths.map(_fileSource))));
+  }
+
+  bool _attachmentsCanSend() {
+    if (_attachments.elsewhere(widget.state.composerAddress)) {
+      widget.state.notify(
+        NoticeLevel.error,
+        'These files are on another agent host. Remove them to send.',
+      );
+      return false;
+    }
+    return _attachments.canSend;
+  }
+
+  Future<void> _dropped(DropDoneDetails details) =>
+      _addFiles(_droppedFiles(details));
+
+  Future<List<MediaSource>> _droppedFiles(DropDoneDetails details) async => [
+    for (final item in details.files)
+      if (item is! DropItemDirectory) await _fileSource(item.path),
+  ];
+
+  Future<void> _addFiles(Future<List<MediaSource>> sources) async {
+    final refused = await _attachments.add(
+      sources,
+      widget.state.composerAddress,
+    );
+    for (final reason in refused) {
+      widget.state.notify(NoticeLevel.error, reason);
+    }
+  }
+
+  @override
+  void didUpdateWidget(Composer old) {
+    super.didUpdateWidget(old);
+    if (old.controller != widget.controller) {
+      old.controller.removeListener(_offer);
+      widget.controller.addListener(_offer);
+    }
+    if (old.focusNode != widget.focusNode) {
+      _releaseKeys(old.focusNode);
+      widget.focusNode?.onKeyEvent = _keyEvent;
+    }
+  }
+
+  void _draftsChanged() {
+    final key = widget.state.composerDrafts.key;
+    if (key == _draftKey) return;
+    _draftKey = key;
+    _mentions.reset();
+    _rebuild();
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_offer);
+    _releaseKeys(widget.focusNode);
+    HardwareKeyboard.instance.removeHandler(_watchPaste);
+    _mentions.dispose();
+    super.dispose();
+  }
+
+  void _releaseKeys(FocusNode? node) {
+    if (node?.onKeyEvent == _keyEvent) node?.onKeyEvent = null;
+  }
+
+  KeyEventResult _keyEvent(FocusNode node, KeyEvent event) {
+    final latest = _thread.queued.value.lastOrNull;
+    final selection = widget.controller.selection;
+    final atStart =
+        selection.isValid && selection.isCollapsed && selection.baseOffset == 0;
+    final pressed = Keymap.of(context)
+        .bindings(Command.editQueued)
+        .any(
+          (keys) => keys.activator.accepts(event, HardwareKeyboard.instance),
+        );
+    if (latest == null || !atStart || !pressed) {
+      return KeyEventResult.ignored;
+    }
+    _edit(latest);
+    return KeyEventResult.handled;
+  }
+
+  void _offer() {
+    if (identical(widget.controller, widget.state.composerDrafts.composer)) {
+      _mentions.offer();
+    }
+  }
+
+  void _sendAnnotated() {
+    if (_editing != null) {
+      widget.state.notify(NoticeLevel.error, browserAnnotationsWhileEditing);
+      return;
+    }
+    _send(steer: _thread.status.value != RunStatus.idle && steerFirst);
+  }
+
+  void _send({required bool steer}) {
+    final drafts = widget.state.composerDrafts;
+    if (!identical(widget.controller, drafts.composer)) return;
+    final typed = drafts.composer.text.trim();
+    final files = _attachments.ready;
+    final reviews = _thread.diff.comments.value;
+    final annotations = widget.state.annotations.value;
+    final issued = _thread.issue.value != null;
+    if ((typed.isEmpty &&
+            files.isEmpty &&
+            reviews.isEmpty &&
+            annotations.isEmpty &&
+            !issued) ||
+        !_attachmentsCanSend()) {
+      return;
+    }
+    final text = typed.isEmpty && !issued ? attachmentOnlyPrompt : typed;
+    final from = _attachments;
+    final taken = drafts.takeSent();
+    final target = _editing;
+    final editing = _thread.queued.value
+        .where((turn) => turn.number == target?.number)
+        .firstOrNull;
+    if (target != null) setState(() => _editing = null);
+    if (editing != null) {
+      unawaited(_thread.editQueued(editing, text));
+    } else {
+      if (steer || _thread.status.value == RunStatus.idle) {
+        widget.state.scrollChatToEnd.value++;
+      }
+      unawaited(
+        _deliver(
+          _thread,
+          text,
+          steer: steer,
+          decline: _waitingApprovals,
+          taken: taken,
+          from: from,
+          attachments: files,
+          reviewComments: reviews,
+          previewAnnotations: annotations,
+        ),
+      );
+    }
+  }
+
+  void _keepReviews(
+    ThreadSession thread,
+    List<BridgeReviewComment> comments, {
+    BridgeReviewComment? removing,
+    List<BridgeReviewComment> sent = const [],
+  }) {
+    thread.diff.comments.value = [
+      for (final comment in comments)
+        if (!identical(comment, removing) &&
+            !sent.any((gone) => identical(gone, comment)))
+          comment,
+    ];
+  }
+
+  Future<void> _deliver(
+    ThreadSession owner,
+    String text, {
+    required bool steer,
+    List<BridgeRequest> decline = const [],
+    required ({DraftKey key, String text}) taken,
+    required ComposerAttachments from,
+    List<BridgeAttachment> attachments = const [],
+    List<BridgeReviewComment> reviewComments = const [],
+    List<BridgePreviewAnnotation> previewAnnotations = const [],
+  }) async {
+    final typedIn = taken.key == draftOfThread(owner.key);
+    widget.state.removeAnnotations(owner.key, previewAnnotations);
+    _keepReviews(owner, owner.diff.comments.value, sent: reviewComments);
+    setState(() => _submitting.add(owner));
+    final sent = await owner.send(
+      text,
+      steer: steer,
+      attachments: attachments,
+      reviewComments: reviewComments,
+      previewAnnotations: previewAnnotations,
+      decline: decline,
+    );
+    _submitting.remove(owner);
+    if (mounted) setState(() {});
+    if (sent) {
+      from.forget(attachments);
+      return;
+    }
+    if (reviewComments.isNotEmpty) {
+      owner.diff.comments.value = [
+        ...reviewComments,
+        ...owner.diff.comments.value,
+      ];
+    }
+    if (previewAnnotations.isNotEmpty) {
+      widget.state.restoreAnnotations(owner.key, previewAnnotations);
+    }
+    widget.state.composerDrafts.merge(
+      typedIn ? draftOfThread(owner.key) : taken.key,
+      taken.text,
+    );
+  }
+
+  void _sendInNewThread(SessionState state) {
+    final drafts = state.composerDrafts;
+    if (!identical(widget.controller, drafts.composer)) return;
+    final typed = drafts.composer.text.trim();
+    final files = _attachments.ready;
+    final root = _thread.root;
+    if ((typed.isEmpty && files.isEmpty) ||
+        !_attachments.canSend ||
+        _attachments.elsewhere(state.composerAddress) ||
+        _thread.session == null ||
+        root == null) {
+      return;
+    }
+    final text = typed.isEmpty ? attachmentOnlyPrompt : typed;
+    final from = _attachments;
+    final taken = drafts.takeSent();
+    state.newSession(start: (address: _thread.address, root: root));
+    unawaited(
+      _deliver(
+        state.thread,
+        text,
+        steer: false,
+        taken: taken,
+        from: from,
+        attachments: files,
+      ),
+    );
+  }
+
+  void _sendQueuedNow(SessionState state) {
+    final first = _thread.queued.value.firstOrNull;
+    if (first != null) unawaited(_thread.sendQueuedNow(first));
+  }
+
+  void _edit(BridgeTurn turn) {
+    setState(() => _editing = turn);
+    replaceDraft(widget.controller, textAtEnd(turn.prompt));
+    widget.focusNode?.requestFocus();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    final state = widget.state;
+    final controller = widget.controller;
+    final keys = Keymap.of(context);
+    Widget card(bool tide) => DragTarget<FileMention>(
+      onWillAcceptWithDetails: (_) => !state.agents.earlier,
+      onAcceptWithDetails: (details) {
+        final text = withMention(controller.text, details.data.text);
+        replaceDraft(controller, textAtEnd(text));
+      },
+      builder: (context, hovering, _) => DropTarget(
+        onDragDone: (details) => unawaited(_dropped(details)),
+        child: InputCard(
+          ring: hovering.isEmpty ? null : ws.accent,
+          rim: tide ? GlassRim.tide : GlassRim.neutral,
+          composer: true,
+          padding: const EdgeInsets.fromLTRB(
+            WsMetrics.space4,
+            10,
+            WsMetrics.space2,
+            WsMetrics.space2,
+          ),
+          child: ListenableBuilder(
+            listenable: Listenable.merge([
+              _thread.status,
+              _thread.items,
+              _thread.queued,
+              _thread.turns,
+              _thread.request,
+              state.agents.open,
+              state.open,
+              state.annotations,
+              _thread.diff.comments,
+              _thread.starting,
+              _thread.openFailed,
+              _thread.issue,
+              controller,
+              _attachments,
+            ]),
+            builder: (context, _) {
+              if (state.agents.earlier) {
+                return Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'An earlier thread of ${state.agents.open.value?.title}. '
+                        'It stays as it was.',
+                        style: TextStyle(color: ws.textMuted),
+                      ),
+                    ),
+                    GhostButton(
+                      label: 'Open current thread',
+                      onPressed: () => unawaited(
+                        state.agents.show(state.agents.open.value!),
+                      ),
+                    ),
+                  ],
+                );
+              }
+              final busy = _thread.status.value != RunStatus.idle;
+              final attaching =
+                  _thread.session == null &&
+                  (_thread.starting.value || !_thread.draft);
+              final sendable =
+                  (controller.text.trim().isNotEmpty ||
+                      _attachments.ready.isNotEmpty ||
+                      _thread.diff.comments.value.isNotEmpty ||
+                      state.annotations.value.isNotEmpty ||
+                      _thread.issue.value != null) &&
+                  _attachments.canSend &&
+                  !attaching;
+              final submitting = !sendable && _submitting.contains(_thread);
+              final blocked = _attachments.uploading
+                  ? 'Wait for the uploads to finish'
+                  : _attachments.failed
+                  ? 'Retry or remove the failed uploads to send'
+                  : _thread.starting.value
+                  ? 'Sending when ready'
+                  : _thread.openFailed.value
+                  ? openFailure
+                  : attaching
+                  ? 'Loading the thread…'
+                  : submitting
+                  ? 'Submitting message'
+                  : 'Type a message first';
+              final pending = _thread.request.value;
+              final approval = pending?.approval;
+              final approving = approval != null;
+              final queued = _thread.queued.value;
+              final editing = queued
+                  .where((turn) => turn.number == _editing?.number)
+                  .firstOrNull;
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (queued.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: WsMetrics.space2),
+                      child: ComposerQueue(
+                        thread: _thread,
+                        turns: queued,
+                        editing: editing,
+                        onEdit: _edit,
+                        onCancelEdit: () => setState(() => _editing = null),
+                      ),
+                    ),
+                  if (pending != null && approval != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: WsMetrics.space2),
+                      child: ApprovalRow(
+                        key: ValueKey(pending.id),
+                        thread: _thread,
+                        request: pending,
+                        approval: approval,
+                      ),
+                    ),
+                  Flexible(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (editing == null)
+                          ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxHeight: actionAreaHeight / 2,
+                            ),
+                            child: SingleChildScrollView(
+                              child: Column(
+                                children: [
+                                  StartIssueChip(thread: _thread),
+                                  _Chips(
+                                    items: _thread.diff.comments,
+                                    label: reviewCommentLabel,
+                                    removeTooltip: 'Remove review comment',
+                                    maxWidth: double.infinity,
+                                    onRemove: (comment) => _keepReviews(
+                                      _thread,
+                                      _thread.diff.comments.value,
+                                      removing: comment,
+                                    ),
+                                  ),
+                                  _Chips(
+                                    items: state.annotations,
+                                    label: browserAnnotationLabel,
+                                    removeTooltip: 'Remove annotation',
+                                    onRemove: (annotation) =>
+                                        state.removeAnnotations(_thread.key, [
+                                          annotation,
+                                        ]),
+                                  ),
+                                  AttachmentStrip(attachments: _attachments),
+                                ],
+                              ),
+                            ),
+                          ),
+                        Flexible(
+                          child: CallbackShortcuts(
+                            bindings: keys.bind({
+                              Command.send: () =>
+                                  _send(steer: busy && steerFirst),
+                              Command.queue: () =>
+                                  _send(steer: busy && !steerFirst),
+                              Command.steerQueued: () => _sendQueuedNow(state),
+                              Command.sendInNewThread: () =>
+                                  _sendInNewThread(state),
+                              if (busy)
+                                Command.stop: () =>
+                                    _primary.currentState?.requestStop(),
+                            }),
+                            child: Focus(
+                              canRequestFocus: false,
+                              skipTraversal: true,
+                              onKeyEvent: (node, event) =>
+                                  _mentions.key(event) == KeyEventResult.handled
+                                  ? KeyEventResult.handled
+                                  : event is KeyRepeatEvent &&
+                                        [
+                                              Command.send,
+                                              Command.queue,
+                                              Command.stop,
+                                            ]
+                                            .expand(keys.bindings)
+                                            .any(
+                                              (held) => held.repeating.accepts(
+                                                event,
+                                                HardwareKeyboard.instance,
+                                              ),
+                                            )
+                                  ? KeyEventResult.handled
+                                  : KeyEventResult.ignored,
+                              child: AnchoredMenu(
+                                controller: _mentions.menu,
+                                height: MentionMenu.heightFor(
+                                  _mentions.choices,
+                                ),
+                                menu: (context) => MentionMenu(
+                                  choices: _mentions.choices,
+                                  chosen: _mentions.chosen,
+                                  onChoose: _mentions.take,
+                                  onHover: _mentions.choose,
+                                ),
+                                child: composingField(
+                                  controller,
+                                  ConstrainedBox(
+                                    constraints: const BoxConstraints(
+                                      maxHeight: composerFieldMaxHeight,
+                                    ),
+                                    child: TextField(
+                                      key: const Key('composer'),
+                                      controller: controller,
+                                      focusNode: widget.focusNode,
+                                      minLines: 2,
+                                      maxLines: null,
+                                      style: TextStyle(
+                                        fontSize: WsMetrics.fsUi,
+                                        height:
+                                            WsMetrics.lhComposer /
+                                            WsMetrics.fsUi,
+                                        color: ws.text,
+                                      ),
+                                      decoration: InputDecoration.collapsed(
+                                        hintText: approving
+                                            ? 'Send a message to decline and redirect the agent'
+                                            : state.agents.composing.value
+                                            ? 'Describe the agent’s job…'
+                                            : tide
+                                            ? 'Ask Tide. @ mention, / commands'
+                                            : 'Ask anything. @ files, \$ skills, / commands',
+                                        hintStyle: TextStyle(
+                                          color: ws.textPlaceholder,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Row(
+                    children: [
+                      LiquidIconButton(
+                        icon: LucideIcons.paperclip,
+                        tooltip: 'Attach files',
+                        onPressed: () => unawaited(_pickFiles()),
+                      ),
+                      const SizedBox(width: WsMetrics.space2),
+                      Expanded(child: ComposerChips(state: state)),
+                      const SizedBox(width: WsMetrics.space3),
+                      PrimaryAction(
+                        key: _primary,
+                        thread: _thread,
+                        running: busy,
+                        turn: _thread.turns.value
+                            .where(
+                              (turn) => turn.status == BridgeTurnStatus.running,
+                            )
+                            .firstOrNull
+                            ?.number,
+                        sendable: sendable,
+                        editing: editing != null,
+                        sending: _thread.starting.value || submitting,
+                        steerFirst: steerFirst,
+                        blocked: blocked,
+                        onSend: _send,
+                        onStop: () => unawaited(_thread.stop()),
+                      ),
+                    ],
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Flexible(
+          child: ValueListenableBuilder(
+            valueListenable: _thread.sessionBuiltIn,
+            builder: (context, opened, _) => card(opened || _thread.builtIn),
+          ),
+        ),
+        ListenableBuilder(
+          listenable: _thread.items,
+          builder: (context, _) => _thread.items.value.isEmpty
+              ? Padding(
+                  padding: const EdgeInsets.only(top: WsMetrics.space2),
+                  child: StartStrip(state: state),
+                )
+              : const SizedBox.shrink(),
+        ),
+      ],
+    );
+  }
+}
+
+Future<MediaSource> _fileSource(String path) async => MediaSource.file(
+  path.split(RegExp(r'[/\\]')).last,
+  path,
+  await MediaPlatform.fileSize(path),
+);
+
+class _Chips<T extends Object> extends StatelessWidget {
+  const _Chips({
+    required this.items,
+    required this.label,
+    required this.removeTooltip,
+    required this.onRemove,
+    this.maxWidth = 240,
+  });
+
+  final ValueListenable<List<T>> items;
+  final String Function(T item) label;
+  final String removeTooltip;
+  final ValueChanged<T> onRemove;
+  final double maxWidth;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: items,
+    builder: (context, shown, _) => shown.isEmpty
+        ? const SizedBox.shrink()
+        : Padding(
+            padding: const EdgeInsets.only(bottom: WsMetrics.space2),
+            child: ChipRow(
+              items: shown,
+              label: label,
+              removeTooltip: removeTooltip,
+              maxWidth: maxWidth,
+              onRemove: onRemove,
+            ),
+          ),
+  );
+}

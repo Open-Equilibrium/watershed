@@ -51,6 +51,8 @@ enum NoticeLevel { info, warning, error }
 
 typedef ThreadKey = ({String? environment, String thread});
 
+typedef ThreadMove = ({ThreadKey from, ThreadKey? to});
+
 DraftKey draftOfThread(ThreadKey key) =>
     (environment: key.environment, thread: key.thread, newAgent: false);
 
@@ -255,16 +257,15 @@ class SessionState {
   final attachPaths = ValueNotifier<List<String>>(const []);
   final statisticsOpen = ValueNotifier(false);
   final annotations = ValueNotifier<List<BridgePreviewAnnotation>>(const []);
-  final _pending = <String, List<BridgePreviewAnnotation>>{};
+  final _pending = <ThreadKey, List<BridgePreviewAnnotation>>{};
   final _shots = Expando<Uint8List>();
 
   final scrollChatTo = ValueNotifier<int?>(null);
   final scrollChatToEnd = ValueNotifier<int>(0);
 
   final recent = ValueNotifier<List<HostThread>>(const []);
-  final threadDeleted = ValueNotifier<String?>(null);
-  final _archived = StreamController<String>.broadcast(sync: true);
-  Stream<String> get threadArchived => _archived.stream;
+  final _moves = StreamController<ThreadMove>.broadcast(sync: true);
+  Stream<ThreadMove> get threadMoves => _moves.stream;
   final snoozePresets = ValueNotifier<List<BridgeSnoozePreset>?>(null);
 
   int _listings = 0;
@@ -291,28 +292,34 @@ class SessionState {
 
   void dismissNotice() => notice.value = null;
 
-  void _showPending() =>
-      annotations.value = _pending[thread.key.thread] ?? const [];
+  void _showPending() => annotations.value = _pending[thread.key] ?? const [];
 
   void addCitation(AssistantCitation cite) => lastCitation.value = cite;
 
-  void _setPending(String thread, List<BridgePreviewAnnotation> next) {
+  void _setPending(ThreadKey key, List<BridgePreviewAnnotation> next) {
     if (next.isEmpty) {
-      _pending.remove(thread);
+      _pending.remove(key);
     } else {
-      _pending[thread] = next;
+      _pending[key] = next;
     }
-    if (thread == this.thread.key.thread) annotations.value = next;
+    _showPending();
   }
 
-  void removeAnnotations(List<BridgePreviewAnnotation> gone) =>
-      _setPending(thread.key.thread, [
-        for (final annotation in annotations.value)
+  void _moveKept(ThreadKey from, ThreadKey? to) {
+    final kept = _pending.remove(from);
+    if (kept != null && to != null) _pending[to] = kept;
+    _showPending();
+    _moves.add((from: from, to: to));
+  }
+
+  void removeAnnotations(ThreadKey key, List<BridgePreviewAnnotation> gone) =>
+      _setPending(key, [
+        for (final annotation in _pending[key] ?? const [])
           if (!gone.any((sent) => identical(sent, annotation))) annotation,
       ]);
 
-  void restoreAnnotations(String thread, List<BridgePreviewAnnotation> back) =>
-      _setPending(thread, [...back, ...?_pending[thread]]);
+  void restoreAnnotations(ThreadKey key, List<BridgePreviewAnnotation> back) =>
+      _setPending(key, [...back, ...?_pending[key]]);
 
   void clearNotices() {
     notice.value = null;
@@ -322,7 +329,7 @@ class SessionState {
   Future<void> dispose() async {
     chatSettings?.removeListener(_chatDefaultsChanged);
     _recoveryTimer?.cancel();
-    unawaited(_archived.close());
+    unawaited(_moves.close());
     _current.leave();
     repositoryPages.close();
     _agents.closeAll();

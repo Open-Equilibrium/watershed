@@ -15,7 +15,7 @@ import '../theme/tokens.g.dart';
 import 'git_actions.dart';
 import 'session_card_area.dart';
 import 'session_card_layout.dart';
-import 'sidebar.dart';
+import 'session_title.dart';
 
 class SessionHeader extends StatelessWidget {
   const SessionHeader({
@@ -44,15 +44,12 @@ class SessionHeader extends StatelessWidget {
     Widget chip(String text) => Container(
       margin: const EdgeInsets.only(left: WsMetrics.space3),
       padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
-        border: Border.all(color: ws.borderStrong),
-      ),
+      decoration: roundedBox(null, border: ws.borderStrong),
       child: Text(
         text,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsSmall),
+        style: smallStyle(ws.textMuted),
       ),
     );
     return Container(
@@ -77,10 +74,7 @@ class SessionHeader extends StatelessWidget {
                       _project,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: ws.textMuted,
-                        fontSize: WsMetrics.fsSmall,
-                      ),
+                      style: smallStyle(ws.textMuted),
                     ),
                   ),
                 ),
@@ -130,6 +124,7 @@ class _ThreadMenu extends StatelessWidget {
     builder: (git) => ListenableBuilder(
       listenable: Listenable.merge([git.running, state.thread.status]),
       builder: (context, _) {
+        final thread = state.thread;
         final initialize = gitInitOffer(state, git);
         return MenuButton<VoidCallback>(
           icon: LucideIcons.chevronDown,
@@ -137,7 +132,7 @@ class _ThreadMenu extends StatelessWidget {
           entries: (choose) => [
             MenuRow(
               label: 'Rename thread',
-              onTap: () => choose(() => state.thread.renaming.value = true),
+              onTap: () => choose(() => thread.renaming.value = true),
             ),
             MenuRow(
               label: 'Copy thread ID',

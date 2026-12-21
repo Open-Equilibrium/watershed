@@ -3,7 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../agent/chat_settings.dart';
-import '../agent/start_page.dart' show ModelMenu, permissionsText;
+import '../agent/model_picker.dart' show ModelMenu;
+import '../agent/permissions_menu.dart' show permissionsText;
 import '../controls.dart';
 import '../diff/diff_settings.dart';
 import '../rust/api/session.dart';

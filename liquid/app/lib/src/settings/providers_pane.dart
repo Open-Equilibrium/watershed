@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../agent/start_page.dart';
+import '../agent/model_picker.dart';
 import '../controls.dart';
 import '../rust/api/session.dart';
 import '../session/backend.dart';

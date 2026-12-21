@@ -9,7 +9,7 @@ import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'start_page.dart' show StartChip;
+import 'permissions_menu.dart' show StartChip;
 
 const _width = 340.0;
 const _height = 360.0;

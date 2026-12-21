@@ -10,21 +10,22 @@ class AgentCardFrame extends StatelessWidget {
     required this.title,
     required this.children,
     required this.actions,
+    this.spacing = WsMetrics.space2,
+    this.iconSize = WsMetrics.iconSm,
   });
 
   final String title;
   final List<Widget> children;
   final List<Widget> actions;
+  final double spacing;
+  final double iconSize;
 
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return Container(
       padding: const EdgeInsets.all(WsMetrics.space4),
-      decoration: BoxDecoration(
-        color: ws.subtle,
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
-      ),
+      decoration: roundedBox(ws.subtle),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: WsMetrics.space2,
@@ -32,20 +33,10 @@ class AgentCardFrame extends StatelessWidget {
           Text(title, style: Theme.of(context).textTheme.labelMedium),
           ...children,
           Row(
-            spacing: WsMetrics.space2,
+            spacing: spacing,
             children: [
-              Icon(
-                LucideIcons.shield,
-                size: WsMetrics.iconSm,
-                color: ws.warning,
-              ),
-              Text(
-                'Waiting for approval',
-                style: TextStyle(
-                  color: ws.warning,
-                  fontSize: WsMetrics.fsCompact,
-                ),
-              ),
+              Icon(LucideIcons.shield, size: iconSize, color: ws.warning),
+              Text('Waiting for approval', style: compactStyle(ws.warning)),
               const Spacer(),
               ...actions,
             ],
@@ -65,15 +56,7 @@ class CardLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Row(
     children: [
-      Expanded(
-        child: Text(
-          text,
-          style: TextStyle(
-            color: context.ws.textMuted,
-            fontSize: WsMetrics.fsCompact,
-          ),
-        ),
-      ),
+      Expanded(child: Text(text, style: compactStyle(context.ws.textMuted))),
       ?action,
     ],
   );

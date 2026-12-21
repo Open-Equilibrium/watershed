@@ -265,7 +265,11 @@ void main() {
     await pumpApp(tester, const Scaffold());
     Future<void> ask(int turn) async {
       unawaited(
-        confirmRevert(tester.element(find.byType(Scaffold)), state, turn),
+        confirmRevert(
+          tester.element(find.byType(Scaffold)),
+          state.thread,
+          turn,
+        ),
       );
       await tester.pumpAndSettle();
     }

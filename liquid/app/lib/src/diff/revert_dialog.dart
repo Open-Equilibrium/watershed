@@ -6,11 +6,11 @@ import '../theme/theme.dart';
 
 Future<void> confirmRevert(
   BuildContext context,
-  SessionState state,
+  ThreadSession thread,
   int turn,
 ) async {
-  if (state.thread.status.value != RunStatus.idle) return;
-  final restorable = state.thread.turns.value.any(
+  if (thread.status.value != RunStatus.idle) return;
+  final restorable = thread.turns.value.any(
     (t) => t.number == turn && t.checkpoint,
   );
   final restoreFiles = await showDialog<bool>(
@@ -39,6 +39,6 @@ Future<void> confirmRevert(
     ),
   );
   if (restoreFiles != null && context.mounted) {
-    await state.thread.revert(turn, restoreFiles: restoreFiles);
+    await thread.revert(turn, restoreFiles: restoreFiles);
   }
 }

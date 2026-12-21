@@ -14,11 +14,9 @@ import '../theme/tokens.g.dart';
 
 Future<void> showRenameAgent(
   BuildContext context,
-  AgentsState agents, [
-  HostAgent? target,
-]) async {
-  final hosted = target ?? agents.open.value;
-  if (hosted == null) return;
+  AgentsState agents,
+  HostAgent hosted,
+) async {
   final name = hosted.agent.title;
   final typed = await showDialog<String>(
     context: context,
@@ -58,16 +56,16 @@ Future<void> showAgentIcon(
   }
 }
 
-void showEditInstructions(BuildContext context, AgentsState agents) {
-  final hosted = agents.open.value;
-  if (hosted == null) return;
-  unawaited(
-    showDialog<void>(
-      context: context,
-      builder: (_) => _InstructionsDialog(agents: agents, hosted: hosted),
-    ),
-  );
-}
+void showEditInstructions(
+  BuildContext context,
+  AgentsState agents,
+  HostAgent hosted,
+) => unawaited(
+  showDialog<void>(
+    context: context,
+    builder: (_) => _InstructionsDialog(agents: agents, hosted: hosted),
+  ),
+);
 
 class _InstructionsDialog extends StatefulWidget {
   const _InstructionsDialog({required this.agents, required this.hosted});
@@ -166,16 +164,24 @@ enum Runs { every, atTime, once, webhook }
 
 const _days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
-Future<void> showAddRoutine(BuildContext context, AgentsState agents) =>
-    showDialog<void>(
-      context: context,
-      builder: (_) => AddRoutineDialog(agents: agents),
-    );
+Future<void> showAddRoutine(
+  BuildContext context,
+  AgentsState agents,
+  HostAgent hosted,
+) => showDialog<void>(
+  context: context,
+  builder: (_) => AddRoutineDialog(agents: agents, hosted: hosted),
+);
 
 class AddRoutineDialog extends StatefulWidget {
-  const AddRoutineDialog({super.key, required this.agents});
+  const AddRoutineDialog({
+    super.key,
+    required this.agents,
+    required this.hosted,
+  });
 
   final AgentsState agents;
+  final HostAgent hosted;
 
   @override
   State<AddRoutineDialog> createState() => _AddRoutineDialogState();
@@ -263,6 +269,7 @@ class _AddRoutineDialogState extends State<AddRoutineDialog> {
     final title = _title.text.trim();
     setState(() => _saving = true);
     final added = await widget.agents.addRoutine(
+      widget.hosted,
       title.isEmpty ? prompt.split('\n').first : title,
       prompt,
       schedule,
@@ -280,8 +287,8 @@ class _AddRoutineDialogState extends State<AddRoutineDialog> {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final name = widget.agents.open.value?.name ?? '';
-    final label = TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsCompact);
+    final name = widget.hosted.name;
+    final label = compactStyle(ws.textMuted);
     Widget field(String text, Widget child) => Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [

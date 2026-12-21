@@ -6,19 +6,19 @@ import '../controls.dart';
 import '../menu.dart';
 import '../rust/api/events.dart';
 import '../session/session_state.dart';
-import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'agent_card_frame.dart';
 
 class ApprovalRow extends StatelessWidget {
   const ApprovalRow({
     super.key,
-    required this.state,
+    required this.thread,
     required this.request,
     required this.approval,
   });
 
-  final SessionState state;
+  final ThreadSession thread;
   final BridgeRequest request;
   final BridgeApproval approval;
 
@@ -37,61 +37,37 @@ class ApprovalRow extends StatelessWidget {
         if (option.decision != 'decline' && option.decision != 'accept') option,
     ];
     void answer(BridgeApprovalOption option) =>
-        unawaited(state.thread.respond(request, option.decision));
-    final small = TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsCompact);
-    return Container(
-      padding: const EdgeInsets.all(WsMetrics.space4),
-      decoration: BoxDecoration(
-        color: ws.subtle,
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: WsMetrics.space2,
-        children: [
-          Text(
-            _approvalTitle(approval.kind),
-            style: Theme.of(context).textTheme.labelMedium,
-          ),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxHeight: 160),
-            child: SingleChildScrollView(
-              child: SelectableText(approval.prompt, style: monoStyle(context)),
+        unawaited(thread.respond(request, option.decision));
+    final small = compactStyle(ws.textMuted);
+    return AgentCardFrame(
+      title: _approvalTitle(approval.kind),
+      spacing: WsMetrics.space3,
+      iconSize: 12,
+      actions: [
+        for (final option in primary) _answerButton(option, answer),
+        if (more.isNotEmpty)
+          MenuButton<BridgeApprovalOption>(
+            tooltip: 'More approval options',
+            onSelected: answer,
+            entries: (choose) => [
+              for (final option in more)
+                MenuRow(label: option.label, onTap: () => choose(option)),
+            ],
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
+              child: Text('More', style: small),
             ),
           ),
-          if (approval.reason case final reason?) Text(reason, style: small),
-          Row(
-            spacing: WsMetrics.space3,
-            children: [
-              Icon(LucideIcons.shield, size: 12, color: ws.warning),
-              Text(
-                'Waiting for approval',
-                style: TextStyle(
-                  color: ws.warning,
-                  fontSize: WsMetrics.fsCompact,
-                ),
-              ),
-              const Spacer(),
-              for (final option in primary) _answerButton(option, answer),
-              if (more.isNotEmpty)
-                MenuButton<BridgeApprovalOption>(
-                  tooltip: 'More approval options',
-                  onSelected: answer,
-                  entries: (choose) => [
-                    for (final option in more)
-                      MenuRow(label: option.label, onTap: () => choose(option)),
-                  ],
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: WsMetrics.space3,
-                    ),
-                    child: Text('More', style: small),
-                  ),
-                ),
-            ],
+      ],
+      children: [
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: 160),
+          child: SingleChildScrollView(
+            child: SelectableText(approval.prompt, style: monoStyle(context)),
           ),
-        ],
-      ),
+        ),
+        if (approval.reason case final reason?) Text(reason, style: small),
+      ],
     );
   }
 

@@ -141,10 +141,7 @@ class CitationChip extends StatelessWidget {
           horizontal: WsMetrics.space3,
           vertical: WsMetrics.space1,
         ),
-        decoration: BoxDecoration(
-          color: ws.subtle,
-          borderRadius: BorderRadius.circular(WsMetrics.radius),
-        ),
+        decoration: roundedBox(ws.subtle),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -167,10 +164,7 @@ class CitationChip extends StatelessWidget {
                             cite.label,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: ws.textMuted,
-                              fontSize: WsMetrics.fsSmall,
-                            ),
+                            style: smallStyle(ws.textMuted),
                           ),
                         ),
                       ],

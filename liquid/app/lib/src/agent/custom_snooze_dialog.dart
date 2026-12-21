@@ -82,7 +82,7 @@ class _CustomSnoozeDialogState extends State<_CustomSnoozeDialog> {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final muted = TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsCompact);
+    final muted = compactStyle(ws.textMuted);
     return ActionDialog(
       title: 'Custom snooze',
       actions: [PrimaryButton(label: 'Snooze', onPressed: _snooze)],
