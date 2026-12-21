@@ -4,7 +4,8 @@ use std::time::{Duration, Instant};
 use liquid_core::{BlockId, Mutation, PageId};
 use serde_json::{Value, json};
 
-use super::role::{app_on_new_page, every_kind, test_app_runtime};
+use super::access::every_kind;
+use super::app::{app_on_new_page, test_app_runtime};
 use super::workspace::{Folder, mutation, open};
 use crate::api::replica::LiquidWorkspace;
 use crate::api::role::{BridgeAllows, BridgeGrant, BridgeRoleSetup, BridgeTargetKind};

@@ -9,7 +9,7 @@ use crate::api::session::{RUNTIME, run};
 
 use super::skills::{Home, start};
 
-fn text(name: &str, text: &str) -> BridgeCapabilityText {
+pub(super) fn text(name: &str, text: &str) -> BridgeCapabilityText {
     BridgeCapabilityText {
         name: name.to_owned(),
         text: text.to_owned(),

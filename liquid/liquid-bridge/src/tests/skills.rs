@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use meta_harness_core::{Service, ServiceConfig};
+use meta_harness_core::{AcpAgent, Service, ServiceConfig};
 
 use crate::api::session::{AgentHost, RUNTIME};
 use crate::api::skills::skills;
@@ -26,11 +26,18 @@ impl Drop for Home {
 
 pub(super) fn start(home: &Path) -> (Service, AgentHost) {
     let t3 = std::env::var_os("META_HARNESS_T3").expect("META_HARNESS_T3 names the pinned t3");
+    let script = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../meta-harness/meta-harness-core/tests/fixtures/scripted_acp_agent.py");
     let service = RUNTIME
         .block_on(Service::start(ServiceConfig {
             home: home.to_path_buf(),
             t3: t3.into(),
-            acp_agents: Vec::new(),
+            acp_agents: vec![AcpAgent {
+                id: "scripted".into(),
+                command: "/usr/bin/python3".into(),
+                args: vec![script.to_string_lossy().into_owned()],
+                models: vec!["scripted".into()],
+            }],
         }))
         .expect("the service starts");
     let host = AgentHost::connect(Some(home.to_string_lossy().into_owned())).unwrap();

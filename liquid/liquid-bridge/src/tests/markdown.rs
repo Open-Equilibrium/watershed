@@ -1,216 +1,115 @@
-use crate::api::markdown::{BridgePastedKind, chat_markdown, markdown_of, pasted_markdown};
+use super::space::{Space, query};
+use crate::api::markdown::{
+    BridgePastedKind, chat_markdown, chat_markdown_tasks, markdown_of, pasted_markdown,
+};
 use crate::api::section::{BridgeMark, BridgeMarkKind, BridgeParagraph, BridgeRun};
-use crate::api::workspace::BridgeTextStyle;
-use crate::api::workspace::{BridgeBlockKind, BridgeMutation, BridgeMutationKind, BridgeQueryKind};
+use crate::api::workspace::{BridgeBlockKind, BridgeTextStyle};
 
-use super::workspace::{mutation, open, query, query_on, views};
+fn import(space: &Space, path: String) -> Result<String, String> {
+    space.import_markdown(space.area.clone(), None, vec![path])
+}
 
 #[test]
 fn a_chosen_folder_imports_with_its_images_and_leaves_out_ones_outside_it() {
-    let (folder, workspace) = open("markdown");
-    let area = workspace
-        .apply(BridgeMutation {
-            text: Some("Notes".into()),
-            ..mutation(BridgeMutationKind::CreateArea)
-        })
-        .unwrap()
-        .area
-        .unwrap();
-    let chosen = folder.0.join("Trip");
-    std::fs::create_dir_all(chosen.join("img")).unwrap();
-    std::fs::create_dir_all(chosen.join(".git")).unwrap();
-    std::fs::write(chosen.join("img/map.png"), b"png bytes").unwrap();
-    std::fs::write(folder.0.join("secret.png"), b"not chosen").unwrap();
-    std::fs::write(chosen.join(".git/HEAD.md"), b"hidden").unwrap();
-    std::fs::write(
-        chosen.join("Lisbon.md"),
-        "# Lisbon\n\n![Map](img/map.png)\n\n![Out](../secret.png)\n",
-    )
-    .unwrap();
-    std::fs::write(chosen.join("notes.txt"), b"not Markdown").unwrap();
-
-    let page = workspace
-        .import_markdown(area.clone(), None, vec![chosen.to_string_lossy().into()])
-        .unwrap();
-    let pages = workspace
-        .query(crate::api::workspace::BridgeQuery {
-            area: Some(area),
-            ..query(BridgeQueryKind::Pages)
-        })
-        .unwrap()
-        .pages;
-    let titles: Vec<_> = pages.iter().map(|page| page.title.as_str()).collect();
-    assert_eq!(titles, ["Trip", "Lisbon"]);
-    assert_eq!(page, pages[0].id);
-    let lisbon = &pages[1].id;
-    let shown = views(&workspace, lisbon);
-    let kinds: Vec<_> = shown.iter().map(|view| view.kind).collect();
+    let space = Space::new("markdown");
+    space.file("secret.png", "not chosen");
+    space.file("Trip/img/map.png", "png bytes");
+    space.file("Trip/.git/HEAD.md", "hidden");
+    space.file("Trip/notes.txt", "not Markdown");
+    let text = "# Porto\n\n![Map](img/map.png)\n\n![Out](../secret.png)\n";
+    space.file("Trip/Porto.md", text);
+    let chosen = space.folder.0.join("files/Trip");
+    let trip = import(&space, chosen.to_string_lossy().into()).unwrap();
+    let pages = space.pages();
+    let porto = pages.iter().find(|page| page.title == "Porto").unwrap();
+    assert_eq!((pages.len(), porto.parent.as_ref()), (3, Some(&trip)));
+    let porto = &porto.id;
+    let views = space.find(query!(Views, page = porto)).views;
+    let kinds: Vec<_> = views.iter().map(|view| view.kind).collect();
     assert_eq!(kinds, [BridgeBlockKind::Media, BridgeBlockKind::Section]);
-    let media = workspace
-        .query(query_on(lisbon, &shown[0].block, BridgeQueryKind::Media))
-        .unwrap()
-        .media
-        .unwrap();
-    assert_eq!(
-        workspace.read_attachment(media.attachment).unwrap(),
-        b"png bytes"
-    );
-    let section = workspace
-        .query(query_on(lisbon, &shown[1].block, BridgeQueryKind::Section))
-        .unwrap()
-        .section;
-    assert_eq!(section[0].runs[0].text, "![Out](../secret.png)");
+    let media = space.find(query!(Media, page = porto, block = &views[0].block));
+    let image = space.read_attachment(media.media.unwrap().attachment);
+    assert_eq!(image.unwrap(), b"png bytes");
 
-    let export = workspace.export_markdown(lisbon.clone(), false).unwrap();
-    assert_eq!(export.files[0].path, "Lisbon.md");
-    assert_eq!(export.left_out[0].kind, BridgeBlockKind::Media);
-    assert_eq!(export.left_out[0].name, "Map");
+    let escaped = r"!\[Out\](../secret.png)";
+    let (first, last) = (views[1].id.clone(), views[1].id.clone());
+    let copied = space.markdown_of_views(porto.clone(), first, last).unwrap();
+    assert_eq!(copied.trim(), escaped);
+    let export = space.export_markdown(trip, true).unwrap();
+    let paths: Vec<_> = export.files.iter().map(|file| &*file.path).collect();
+    assert_eq!(paths.len(), 2);
+    assert!(export.files.iter().any(|file| file.text.contains(escaped)));
+    let left = &export.left_out[0];
+    assert_eq!((left.kind, &*left.name), (BridgeBlockKind::Media, "Map"));
 }
 
 #[test]
-fn copied_paragraphs_come_back_as_markdown_and_pasted_code_as_code() {
-    let pasted = pasted_markdown("**Plan**\n\n```sh\nmeta serve\n```".into(), true);
+fn an_import_over_a_limit_or_refused_by_the_workspace_keeps_no_image() {
+    let space = Space::new("markdown-refused");
+    let sized = |name: &str, size| {
+        let path = space.file(name, "");
+        let file = std::fs::File::create(&path).unwrap();
+        file.set_len(size).unwrap();
+        path
+    };
+    let huge = import(&space, sized("Huge.md", 65 << 20)).unwrap_err();
+    let refusal = "Liquid imports at most 64 MiB of Markdown at once (MAX_IMPORT_TEXT).";
+    assert_eq!(huge, refusal);
+
+    space.file("small.png", "small image");
+    let probe = Space::new("markdown-probe");
+    let small = probe.add_bytes(b"small image".to_vec()).unwrap();
+    let mut text = String::from("![Small](small.png)\n");
+    let trip = space.file("Trip.md", &text);
+    let nowhere = space.import_markdown(space.area.clone(), Some(space.area.clone()), vec![trip]);
+    assert!(nowhere.is_err());
+    assert!(space.read_attachment(small.clone()).is_err());
+    for number in 1..=4 {
+        sized(&format!("big{number}.png"), 256 << 20);
+        text.push_str(&format!("\n![Big](big{number}.png)\n"));
+    }
+    let refusal = "Liquid copies at most 1 GiB of images in one import (MAX_IMPORT_IMAGES).";
+    let trip = space.file("Trip.md", &text);
+    assert_eq!(import(&space, trip).unwrap_err(), refusal);
+    assert!(space.read_attachment(small).is_err());
+}
+
+#[test]
+fn copied_text_comes_back_as_markdown_and_pasted_text_as_its_kinds() {
+    let pasted = pasted_markdown(
+        "**Plan**\n\n```sh\nmeta serve\n```\n\n$$\nx^2\n$$".into(),
+        true,
+    );
     assert_eq!(pasted[0].kind, BridgePastedKind::Paragraph);
-    assert_eq!(
-        markdown_of(vec![pasted[0].paragraph.clone()]).unwrap(),
-        "**Plan**\n"
-    );
-    assert_eq!(
-        (
-            pasted[1].kind,
-            pasted[1].language.as_str(),
-            pasted[1].text.as_str()
-        ),
-        (BridgePastedKind::Code, "sh", "meta serve")
-    );
-}
+    let copied = markdown_of(vec![pasted[0].paragraph.clone()]);
+    assert_eq!(copied.unwrap(), "**Plan**\n");
+    let code = (pasted[1].kind, &*pasted[1].language, &*pasted[1].text);
+    assert_eq!(code, (BridgePastedKind::Code, "sh", "meta serve"));
+    assert_eq!(pasted[2].kind, BridgePastedKind::Math);
 
-#[test]
-fn a_value_copies_as_its_result() {
+    let table = "| Item | Qty |\n| --- | --- |\n| Apples | 3 |";
+    let chat = chat_markdown(table.into());
+    assert_eq!((chat.len(), chat[0].kind), (1, BridgePastedKind::Table));
+    assert_eq!(chat[0].text, "Item\tQty\nApples\t3");
+    let ours = pasted_markdown(table.into(), true);
+    assert!(ours.iter().all(|item| item.kind != BridgePastedKind::Table));
+    assert_eq!(chat_markdown_tasks("- [ ] a\n- [x] b".into()).len(), 2);
+
+    let run = |text: &str, marks| BridgeRun {
+        text: text.into(),
+        marks,
+    };
     let value = BridgeMark {
         kind: BridgeMarkKind::Value,
         url: None,
         formula: Some("SUM(x)".into()),
         shown: Some("1284.5".into()),
     };
-    let paragraph = BridgeParagraph {
+    let spent = BridgeParagraph {
         id: "budget".into(),
         style: BridgeTextStyle::Paragraph,
         indent: 0,
-        runs: vec![
-            BridgeRun {
-                text: "Spent: ".into(),
-                marks: Vec::new(),
-            },
-            BridgeRun {
-                text: "\u{fffc}".into(),
-                marks: vec![value],
-            },
-        ],
+        runs: vec![run("Spent: ", vec![]), run("\u{fffc}", vec![value])],
     };
-    assert_eq!(markdown_of(vec![paragraph]).unwrap(), "Spent: 1284.5\n");
-}
-
-#[test]
-fn markdown_over_the_import_cap_is_refused_before_it_is_read() {
-    let (folder, workspace) = open("markdown-cap");
-    let area = workspace
-        .apply(BridgeMutation {
-            text: Some("Notes".into()),
-            ..mutation(BridgeMutationKind::CreateArea)
-        })
-        .unwrap()
-        .area
-        .unwrap();
-    std::fs::create_dir_all(&folder.0).unwrap();
-    let huge = folder.0.join("Huge.md");
-    std::fs::File::create(&huge)
-        .unwrap()
-        .set_len(65 << 20)
-        .unwrap();
-    assert_eq!(
-        workspace
-            .import_markdown(area, None, vec![huge.to_string_lossy().into()])
-            .unwrap_err(),
-        "Liquid imports at most 64 MiB of Markdown at once (MAX_IMPORT_TEXT)."
-    );
-}
-
-#[test]
-fn an_import_that_fails_forgets_the_images_it_copied() {
-    let (folder, workspace) = open("markdown-failed");
-    let area = workspace
-        .apply(BridgeMutation {
-            text: Some("Notes".into()),
-            ..mutation(BridgeMutationKind::CreateArea)
-        })
-        .unwrap()
-        .area
-        .unwrap();
-    std::fs::write(folder.0.join("map.png"), b"map bytes").unwrap();
-    std::fs::write(folder.0.join("Trip.md"), "![Map](map.png)\n").unwrap();
-    let copied = workspace.add_bytes(b"map bytes".to_vec()).unwrap();
-    assert!(
-        workspace
-            .import_markdown(
-                area.clone(),
-                Some(area),
-                vec![folder.0.join("Trip.md").to_string_lossy().into()],
-            )
-            .is_err()
-    );
-    assert!(workspace.read_attachment(copied).is_err());
-}
-
-#[test]
-fn an_import_over_the_image_budget_copies_no_image() {
-    let (folder, workspace) = open("markdown-budget");
-    let area = workspace
-        .apply(BridgeMutation {
-            text: Some("Notes".into()),
-            ..mutation(BridgeMutationKind::CreateArea)
-        })
-        .unwrap()
-        .area
-        .unwrap();
-    std::fs::write(folder.0.join("small.png"), b"small image").unwrap();
-    let mut markdown = String::from("![Small](small.png)\n");
-    for number in 1..=4 {
-        let name = format!("big{number}.png");
-        std::fs::File::create(folder.0.join(&name))
-            .unwrap()
-            .set_len(256 << 20)
-            .unwrap();
-        markdown.push_str(&format!("\n![Big]({name})\n"));
-    }
-    std::fs::write(folder.0.join("Trip.md"), markdown).unwrap();
-    let (_probe, probe) = open("markdown-budget-probe");
-    let small = probe.add_bytes(b"small image".to_vec()).unwrap();
-
-    assert_eq!(
-        workspace
-            .import_markdown(
-                area,
-                None,
-                vec![folder.0.join("Trip.md").to_string_lossy().into()],
-            )
-            .unwrap_err(),
-        "Liquid copies at most 1 GiB of images in one import (MAX_IMPORT_IMAGES)."
-    );
-    assert!(workspace.read_attachment(small).is_err());
-}
-
-#[test]
-fn a_reply_keeps_each_table_whole_as_tab_split_rows() {
-    let table = "| Item | Qty |\n| --- | --- |\n| Apples | 3 |";
-    let chat = chat_markdown(table.into());
-    assert_eq!(chat.len(), 1);
-    assert_eq!(chat[0].kind, BridgePastedKind::Table);
-    assert_eq!(chat[0].text, "Item\tQty\nApples\t3");
-    let pasted = pasted_markdown(table.into(), true);
-    assert!(
-        pasted
-            .iter()
-            .all(|item| item.kind != BridgePastedKind::Table)
-    );
+    assert_eq!(markdown_of(vec![spent]).unwrap(), "Spent: 1284.5\n");
 }

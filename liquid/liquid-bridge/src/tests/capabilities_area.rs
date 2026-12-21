@@ -1,285 +1,137 @@
-use std::sync::{Arc, Mutex};
-
-use super::workspace::{open, resource};
+use super::capabilities::text;
+use super::space::{Space, all_of, every_entry};
 use crate::api::capabilities::{
-    BridgeBlockReport, BridgeBlockState, BridgeCapabilities, BridgeCapabilityText, BridgeSkill,
+    BridgeBlockReport, BridgeBlockState, BridgeCapabilities, BridgeSkill,
 };
 use crate::api::capabilities_area::BridgeCapabilityKind;
 use crate::api::handoff::BridgeConfigKind;
-use crate::api::history::BridgeEntryQuery;
+use crate::api::source::{BridgeSourceList, BridgeSourceRepository};
 use crate::api::workspace::BridgeResourceKind;
 
-const LIQUID_SKILLS: [&str; 3] = ["liquid-apps", "liquid-tables", "liquid-workspace"];
-
-fn text(name: &str, text: &str) -> BridgeCapabilityText {
-    BridgeCapabilityText {
-        name: name.into(),
-        text: text.into(),
-    }
-}
-
-fn newest_title(workspace: &crate::api::replica::LiquidWorkspace) -> String {
-    workspace
-        .history(BridgeEntryQuery {
-            page: None,
-            automation: None,
-            origin: None,
-            before: None,
-            block: None,
-            agents: false,
-            to_review: false,
-            limit: 1,
-        })
-        .unwrap()
-        .entries
-        .remove(0)
-        .title
-}
-
 #[test]
-fn the_area_lists_liquids_skills_locked_and_exports_them_without_storing_them() {
-    let (_folder, workspace) = open("capabilities-area");
-    let tree = workspace.capabilities().unwrap();
-    assert_eq!(workspace.capabilities().unwrap().area, tree.area);
-    let locked: Vec<&str> = tree
+fn the_area_lists_liquids_skills_locked_and_exports_what_was_written() {
+    let space = Space::new("capabilities-area");
+    let tree = space.capabilities().unwrap();
+    assert_eq!(space.capabilities().unwrap().area, tree.area);
+    let locked: Vec<_> = tree
         .liquid_skills
         .iter()
-        .map(|skill| skill.name.as_str())
+        .map(|skill| &*skill.name)
         .collect();
-    assert_eq!(locked, LIQUID_SKILLS);
+    assert_eq!(locked, ["liquid-apps", "liquid-tables", "liquid-workspace"]);
     assert!(tree.skills.is_empty());
-    assert!(
-        workspace
-            .capabilities_new_skill("liquid-apps".into(), "Mine.".into(), None)
-            .is_err()
-    );
+    let skill = |name: &str| space.capabilities_new_skill(name.into(), "Checks.".into(), None);
+    assert!(skill("liquid-apps").is_err());
 
-    let page = workspace.capabilities_new_instruction(None).unwrap();
-    let script_skill = workspace
-        .capabilities_new_skill("budget-check".into(), "Checks budgets.".into(), None)
-        .unwrap();
-    let script = workspace
-        .capabilities_add_skill_file(script_skill.clone(), "check.py".into(), None)
-        .unwrap();
-    workspace
+    let page = space.capabilities_new_instruction(None).unwrap();
+    let budget = skill("budget-check").unwrap();
+    let script = space.capabilities_add_skill_file(budget.clone(), "check.py".into(), None);
+    let script = script.unwrap();
+    space
         .capabilities_set_code_text(script.clone(), "print(1)\n".into())
         .unwrap();
+    space
+        .capabilities_set_description(budget.clone(), "Checks budgets.".into())
+        .unwrap();
+    let server = space.capabilities_new_mcp_server("github".into(), false, None);
+    let server = server.unwrap();
+    let rename = |item: &String, name: &str| space.capabilities_rename(item.clone(), name.into());
+    rename(&page, "liquid-apps").unwrap();
+    rename(&server, "liquid-tables").unwrap();
+    assert!(rename(&budget, "liquid-apps").is_err(), "only a Skill");
 
-    let tree = workspace.capabilities().unwrap();
-    assert_eq!(tree.instructions[0].id, page);
-    assert_eq!(tree.instructions[0].kind, BridgeCapabilityKind::Instruction);
-    assert!(tree.instructions[0].edited.is_some());
-    assert_eq!(
-        tree.skills[0].files[0].kind,
-        BridgeCapabilityKind::SkillCode
-    );
-    assert_eq!(tree.skills[0].files[0].name, "check.py");
-
-    let exported = workspace.capabilities_export().unwrap();
-    let skills: Vec<&str> = exported
-        .skills
-        .iter()
-        .map(|skill| skill.name.as_str())
-        .collect();
-    assert_eq!(
-        skills,
-        [
-            "budget-check",
-            "liquid-apps",
-            "liquid-tables",
-            "liquid-workspace"
-        ]
-    );
-    assert_eq!(exported.instructions[0].name, "Untitled");
-    assert!(
-        exported.skills[0]
-            .files
-            .contains(&text("check.py", "print(1)\n"))
-    );
+    let tree = space.capabilities().unwrap();
+    let instruction = &tree.instructions[0];
+    assert_eq!(instruction.id, page);
+    assert_eq!(instruction.kind, BridgeCapabilityKind::Instruction);
+    let file = &tree.skills[0].files[0];
+    assert_eq!(file.kind, BridgeCapabilityKind::SkillCode);
+    let exported = space.capabilities_export().unwrap();
+    assert_eq!(exported.instructions[0].name, "liquid-apps");
+    assert_eq!(exported.skills.len(), 4);
+    let written = &exported.skills[0];
+    assert_eq!(written.name, "budget-check");
+    assert!(written.files.contains(&text("check.py", "print(1)\n")));
+    let described = |file: &crate::api::capabilities::BridgeCapabilityText| {
+        file.name == "SKILL.md" && file.text.contains("Checks budgets.")
+    };
+    assert!(written.files.iter().any(described));
+    space.capabilities_delete(server).unwrap();
+    assert!(space.capabilities().unwrap().mcp_servers.is_empty());
 }
 
 #[test]
-fn a_host_version_is_imported_once_and_taken_over_by_item() {
-    let (_folder, workspace) = open("capabilities-take-over");
-    let changes = Arc::new(Mutex::new(0));
-    let counted = changes.clone();
-    workspace
-        .watch(1, resource(BridgeResourceKind::Capabilities), move |_| {
-            *counted.lock().unwrap() += 1;
-            true
-        })
-        .unwrap();
-    workspace.capabilities().unwrap();
-    let desired = BridgeCapabilities {
-        instructions: vec![text("General", "Be brief.\n")],
-        skills: vec![
-            BridgeSkill {
-                name: "liquid-apps".into(),
-                files: vec![text(
-                    "SKILL.md",
-                    "---\nname: liquid-apps\ndescription: x\n---\n",
-                )],
-            },
-            BridgeSkill {
-                name: "notes".into(),
-                files: vec![text(
-                    "SKILL.md",
-                    "---\nname: notes\ndescription: Notes.\n---\n\nBody.\n",
-                )],
-            },
-        ],
-        mcp_servers: vec![text(
-            "github",
-            "{\"command\": \"gh\", \"args\": [], \"env\": {}}",
+fn a_host_version_is_imported_once_and_only_a_differing_one_is_taken_over() {
+    let space = Space::new("capabilities-take-over");
+    let changes = space.hear(1, all_of(BridgeResourceKind::Capabilities));
+    let skill = |name: &str| BridgeSkill {
+        name: name.into(),
+        files: vec![text(
+            "SKILL.md",
+            &format!("---\nname: {name}\ndescription: Notes.\n---\n\nBody.\n"),
         )],
     };
-    workspace
-        .capabilities_import("This Mac".into(), desired.clone())
-        .unwrap();
-    assert_eq!(
-        newest_title(&workspace),
-        "Took over 1 instruction, 1 skill and 1 MCP server from This Mac"
-    );
-    assert!(
-        workspace
-            .capabilities_import("This Mac".into(), desired)
-            .is_err()
-    );
+    let repository = BridgeSourceRepository {
+        owner: "Open-Equilibrium".into(),
+        name: "watershed".into(),
+    };
+    let source = space.add_repositories(space.area.clone(), None, vec![repository]);
+    let source = source.unwrap().remove(0);
+    let mut tabs = space.source_tabs(source.clone()).unwrap().into_iter();
+    let tab = tabs.find(|tab| tab.list == BridgeSourceList::PullRequests);
+    let link = format!("liquid://source/{source}/pulls/{}", tab.unwrap().id);
+    let server = "{\"command\": \"gh\", \"args\": [], \"env\": {}}";
+    let desired = BridgeCapabilities {
+        instructions: vec![text("Triage", &format!("Read [Open]({link}).\n"))],
+        skills: vec![skill("liquid-apps"), skill("notes")],
+        mcp_servers: vec![text("github", server)],
+    };
+    space.capabilities().unwrap();
+    let import = || space.capabilities_import("This Mac".into(), desired.clone());
+    import().unwrap();
+    let newest = || space.entries(every_entry()).remove(0).title;
+    let imported = "Took over 1 instruction, 1 skill and 1 MCP server from This Mac";
+    assert_eq!(newest(), imported);
+    assert!(import().is_err());
 
-    let before = *changes.lock().unwrap();
-    workspace
-        .capabilities_take_over(
-            "Build server".into(),
-            BridgeBlockReport {
-                kind: BridgeConfigKind::McpServer,
-                name: "github".into(),
-                state: BridgeBlockState::Differs,
-                error: None,
-                host_text: Some(
-                    "{\"command\": \"gh\", \"args\": [], \"env\": {\"GITHUB_TOKEN\": null}}".into(),
-                ),
-                host_files: None,
-            },
-        )
-        .unwrap();
-    assert!(*changes.lock().unwrap() > before);
-    assert_eq!(
-        newest_title(&workspace),
-        "Took over github.json from Build server"
-    );
-    let tree = workspace.capabilities().unwrap();
-    let github = workspace
-        .capabilities_code_text(tree.mcp_servers[0].id.clone())
-        .unwrap();
-    assert!(github.contains("GITHUB_TOKEN"));
-    assert_eq!(tree.skills.len(), 1);
-}
-
-#[test]
-fn only_a_skill_cannot_take_the_name_of_liquids_own_skill() {
-    let (_folder, workspace) = open("capabilities-rename");
-    workspace.capabilities().unwrap();
-    let page = workspace.capabilities_new_instruction(None).unwrap();
-    let server = workspace
-        .capabilities_new_mcp_server("github".into(), false, None)
-        .unwrap();
-    let skill = workspace
-        .capabilities_new_skill("notes".into(), "Notes.".into(), None)
-        .unwrap();
-    workspace
-        .capabilities_rename(page, "liquid-apps".into())
-        .unwrap();
-    workspace
-        .capabilities_rename(server, "liquid-tables".into())
-        .unwrap();
-    assert!(
-        workspace
-            .capabilities_rename(skill, "liquid-apps".into())
-            .is_err()
-    );
-}
-
-#[test]
-fn only_a_differing_host_version_is_taken_over() {
-    let (_folder, workspace) = open("capabilities-take-over-state");
-    workspace.capabilities().unwrap();
-    workspace.capabilities_new_instruction(None).unwrap();
+    let report = |state, host_text: Option<&str>| BridgeBlockReport {
+        kind: BridgeConfigKind::McpServer,
+        name: "github".into(),
+        state,
+        error: None,
+        host_text: host_text.map(Into::into),
+        host_files: None,
+    };
+    let take = |report| space.capabilities_take_over("Build server".into(), report);
     for state in [BridgeBlockState::Failed, BridgeBlockState::Pending] {
-        let taken = workspace.capabilities_take_over(
-            "Build server".into(),
-            BridgeBlockReport {
-                kind: BridgeConfigKind::Instruction,
-                name: "Untitled".into(),
-                state,
-                error: Some("unreachable".into()),
-                host_text: None,
-                host_files: None,
-            },
-        );
-        assert!(taken.is_err());
+        assert!(take(report(state, None)).is_err());
     }
-    assert_eq!(workspace.capabilities().unwrap().instructions.len(), 1);
+    let before = changes.lock().unwrap().len();
+    let host = server.replace("{}", "{\"GITHUB_TOKEN\": null}");
+    take(report(BridgeBlockState::Differs, Some(&host))).unwrap();
+    assert!(changes.lock().unwrap().len() > before);
+    assert_eq!(newest(), "Took over github.json from Build server");
+    let tree = space.capabilities().unwrap();
+    let github = space.capabilities_code_text(tree.mcp_servers[0].id.clone());
+    assert!(github.unwrap().contains("GITHUB_TOKEN"));
+    assert_eq!(tree.skills.len(), 1);
+    assert_eq!(tree.github_links, [tree.instructions[0].id.clone()]);
 }
 
 #[test]
 fn simultaneous_first_opens_all_read_the_one_capabilities_area() {
     for round in 0..25 {
-        let (_folder, workspace) = open(&format!("capabilities-first-open-{round}"));
+        let space = Space::new(&format!("capabilities-first-open-{round}"));
         let start = std::sync::Barrier::new(4);
-        let areas: Vec<Result<String, String>> = std::thread::scope(|scope| {
-            let opens: Vec<_> = (0..4)
-                .map(|_| {
-                    scope.spawn(|| {
-                        start.wait();
-                        workspace.capabilities().map(|tree| tree.area)
-                    })
-                })
-                .collect();
+        let open = || {
+            start.wait();
+            space.capabilities().map(|tree| tree.area)
+        };
+        let areas: Vec<_> = std::thread::scope(|scope| {
+            let opens: Vec<_> = (0..4).map(|_| scope.spawn(open)).collect();
             opens.into_iter().map(|open| open.join().unwrap()).collect()
         });
-        assert!(
-            areas.iter().all(|area| area.is_ok() && *area == areas[0]),
-            "{areas:?}"
-        );
+        let same = areas.iter().all(|area| area.is_ok() && *area == areas[0]);
+        assert!(same, "{areas:?}");
     }
-}
-
-#[test]
-fn a_view_tab_link_flags_its_instruction() {
-    use crate::api::source::{BridgeSourceList, BridgeSourceRepository};
-
-    let (_folder, workspace) = open("capabilities-github-link");
-    let (area, ..) = super::workspace::lisbon(&workspace);
-    let source = workspace
-        .add_repositories(
-            area,
-            None,
-            vec![BridgeSourceRepository {
-                owner: "Open-Equilibrium".into(),
-                name: "watershed".into(),
-            }],
-        )
-        .unwrap()
-        .remove(0);
-    let open_tab = workspace
-        .source_tabs(source.clone())
-        .unwrap()
-        .into_iter()
-        .find(|tab| tab.list == BridgeSourceList::PullRequests && tab.name == "Open")
-        .unwrap()
-        .id;
-    let link = format!("liquid://source/{source}/pulls/{open_tab}");
-    workspace
-        .capabilities_import(
-            "This Mac".into(),
-            BridgeCapabilities {
-                instructions: vec![text("Triage", &format!("Read [Open]({link}).\n"))],
-                skills: Vec::new(),
-                mcp_servers: Vec::new(),
-            },
-        )
-        .unwrap();
-
-    let tree = workspace.capabilities().unwrap();
-    assert_eq!(tree.github_links, [tree.instructions[0].id.clone()]);
 }

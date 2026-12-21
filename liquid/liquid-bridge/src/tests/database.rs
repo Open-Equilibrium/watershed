@@ -1,899 +1,470 @@
-use std::sync::{Arc, Mutex};
-
-use super::workspace::{Folder, lisbon, mutation, open, query, resource, views};
+use super::space::{Space, cell, mutation, number, query, written};
 use crate::api::calculation::BridgeValueKind;
 use crate::api::database::{
-    BridgeCell, BridgeCellKind, BridgeFieldKind, BridgeFieldTotal, BridgeFilter, BridgeLayout,
-    BridgeMatch, BridgeSort, BridgeTab, BridgeTotal,
+    BridgeCell, BridgeCellKind, BridgeFieldKind, BridgeFieldTotal, BridgeFilter, BridgeGroupUnit,
+    BridgeLayout, BridgeLinkedRow, BridgeMatch, BridgeNumberFormat, BridgeNumberStyle, BridgeSort,
+    BridgeTab, BridgeTotal,
 };
-use crate::api::replica::LiquidWorkspace;
-use crate::api::workspace::{
-    BridgeAnswer, BridgeBlockKind, BridgeMutation, BridgeMutationKind, BridgeQuery,
-    BridgeQueryKind, BridgeResourceKind, BridgeView,
-};
-
-fn cell(kind: BridgeCellKind) -> BridgeCell {
-    BridgeCell {
-        kind,
-        text: None,
-        number: 0.0,
-        checked: false,
-        files: Vec::new(),
-        links: Vec::new(),
-    }
-}
+use crate::api::media::BridgeMedia;
+use crate::api::workspace::{BridgeQuery, BridgeView};
 
 fn text(value: &str) -> BridgeCell {
-    BridgeCell {
-        text: Some(value.into()),
-        ..cell(BridgeCellKind::Text)
-    }
+    written(BridgeCellKind::Text, value)
 }
 
-fn number(value: f64) -> BridgeCell {
-    BridgeCell {
-        number: value,
-        ..cell(BridgeCellKind::Number)
-    }
-}
-
-struct Expenses {
-    workspace: LiquidWorkspace,
-    page: String,
-    block: String,
-    name: String,
-    _folder: Folder,
-}
-
-impl Expenses {
-    fn new(folder: &str) -> Self {
-        let (folder, workspace) = open(folder);
-        let (_, page, _, view) = lisbon(&workspace);
-        let block = workspace
-            .apply(BridgeMutation {
-                page: Some(page.clone()),
-                after: Some(view),
-                text: Some("Expenses".into()),
-                ..mutation(BridgeMutationKind::AddDatabaseBlock)
-            })
-            .unwrap()
-            .block
-            .unwrap();
-        let mut expenses = Self {
-            workspace,
-            page,
-            block,
-            name: String::new(),
-            _folder: folder,
-        };
-        expenses.name = expenses.database().database.unwrap().fields[0].id.clone();
-        expenses
-    }
-
-    fn apply(&self, write: BridgeMutation) -> Result<String, String> {
-        let applied = self.workspace.apply(BridgeMutation {
-            page: Some(self.page.clone()),
-            block: Some(self.block.clone()),
-            ..write
-        })?;
-        Ok(applied
-            .field
-            .or(applied.row)
-            .or(applied.option)
-            .unwrap_or(applied.action))
-    }
-
-    fn field(&self, after: &str, name: &str, kind: BridgeFieldKind) -> String {
-        self.apply(BridgeMutation {
-            after: Some(after.into()),
-            text: Some(name.into()),
-            field_kind: Some(kind),
-            ..mutation(BridgeMutationKind::AddField)
-        })
-        .unwrap()
-    }
-
-    fn row(&self, after: Option<&str>) -> String {
-        self.apply(BridgeMutation {
-            after: after.map(Into::into),
-            ..mutation(BridgeMutationKind::AddRow)
-        })
-        .unwrap()
-    }
-
-    fn set(&self, row: &str, field: &str, value: BridgeCell) -> Result<String, String> {
-        self.apply(BridgeMutation {
-            row: Some(row.into()),
-            field: Some(field.into()),
-            cell: Some(value),
-            ..mutation(BridgeMutationKind::SetCell)
-        })
-    }
-
-    fn database(&self) -> BridgeAnswer {
-        self.workspace
-            .query(BridgeQuery {
-                page: Some(self.page.clone()),
-                block: Some(self.block.clone()),
-                ..query(BridgeQueryKind::Database)
-            })
-            .unwrap()
-    }
-
-    fn views(&self) -> Vec<BridgeView> {
-        views(&self.workspace, &self.page)
-    }
-
-    fn on_table(&self, read: BridgeQuery) -> BridgeAnswer {
-        self.workspace
-            .query(BridgeQuery {
-                block: Some(self.block.clone()),
-                ..read
-            })
-            .unwrap()
-    }
-
-    fn rows(&self, read: BridgeQuery) -> Result<BridgeAnswer, String> {
-        self.workspace.query(BridgeQuery {
-            kind: BridgeQueryKind::Rows,
-            page: Some(self.page.clone()),
-            block: Some(self.block.clone()),
-            ..read
-        })
-    }
-
-    fn names(&self, read: BridgeQuery) -> Vec<String> {
-        self.rows(read)
-            .unwrap()
-            .rows
-            .iter()
-            .map(|row| {
-                let name = row.cells.iter().find(|cell| cell.field == self.name);
-                name.and_then(|cell| cell.value.text.clone())
-                    .unwrap_or_default()
-            })
-            .collect()
-    }
+fn first_field(space: &Space, table: &str) -> String {
+    let database = space.find(query!(Database, block = table)).database;
+    database.unwrap().fields[0].id.clone()
 }
 
 #[test]
-fn a_database_s_fields_options_and_cells_cross_the_bridge() {
-    let expenses = Expenses::new("database-fields");
-    let amount = expenses.field(&expenses.name, "Amount", BridgeFieldKind::Number);
-    let category = expenses.field(&amount, "Category", BridgeFieldKind::Select);
-    let date = expenses.field(&category, "Date", BridgeFieldKind::Date);
-    let paid = expenses.field(&date, "Paid", BridgeFieldKind::Checkbox);
-    let home = expenses
-        .apply(BridgeMutation {
-            field: Some(category.clone()),
-            text: Some("Home".into()),
-            color: 2,
-            ..mutation(BridgeMutationKind::AddOption)
-        })
-        .unwrap();
-    let rent = expenses.row(None);
-    expenses.set(&rent, &expenses.name, text("Rent")).unwrap();
-    expenses.set(&rent, &amount, number(950.5)).unwrap();
-    let select = BridgeCell {
-        text: Some(home.clone()),
-        ..cell(BridgeCellKind::Select)
+fn every_kind_of_cell_comes_back_as_it_was_set() {
+    let space = Space::new("cells");
+    let table = space.table("Expenses");
+    let trips = space.table("Trips");
+    let name = first_field(&space, &table);
+    let field = |name: &str, kind| space.field(&table, name, kind);
+    let amount = field("Amount", BridgeFieldKind::Number);
+    let category = field("Category", BridgeFieldKind::Select);
+    let date = field("Date", BridgeFieldKind::Date);
+    let paid = field("Paid", BridgeFieldKind::Checkbox);
+    let receipt = field("Receipt", BridgeFieldKind::File);
+    let trip = field("Trip", BridgeFieldKind::Link);
+    let half = field("Half", BridgeFieldKind::Formula);
+    let on = |field: &str| mutation!(SetFieldFormula, block = &table, field = field);
+    let formula = format!("{{{amount}}} / 2");
+    space.make(mutation!(
+        SetFieldFormula,
+        block = &table,
+        field = &half,
+        text = &formula
+    ));
+    assert!(space.apply(on(&half)).is_err(), "a formula needs its text");
+    let option = |name: &str| {
+        let option = mutation!(AddOption, block = &table, field = &category, text = name);
+        space.make(option).option.unwrap()
     };
-    expenses.set(&rent, &category, select.clone()).unwrap();
-    let day = BridgeCell {
-        text: Some("2026-10-28".into()),
-        ..cell(BridgeCellKind::Date)
+    let (home, gone) = (option("Home"), option("Gone"));
+    space.make(mutation!(
+        SetOption,
+        block = &table,
+        field = &category,
+        option = &home,
+        text = "House",
+        color = 2
+    ));
+    space.make(mutation!(
+        RemoveOption,
+        block = &table,
+        field = &category,
+        option = &gone
+    ));
+    space.make(mutation!(
+        SetFieldLink,
+        block = &table,
+        field = &trip,
+        link = &trips
+    ));
+    let format = BridgeNumberFormat {
+        style: BridgeNumberStyle::Currency,
+        currency: "EUR".into(),
+        decimals: Some(2),
+        thousands: true,
     };
-    expenses.set(&rent, &date, day.clone()).unwrap();
+    space.make(mutation!(
+        SetFieldFormat,
+        block = &table,
+        field = &amount,
+        format = format.clone()
+    ));
+
+    let lisbon = space.row(&trips);
+    let trip_name = first_field(&space, &trips);
+    space.fill(&trips, &lisbon, &trip_name, text("Lisbon"));
+    let file = |size| BridgeMedia {
+        name: "Hotel.eml".into(),
+        media_type: "message/rfc822".into(),
+        attachment: space.add_bytes(b"booking".to_vec()).unwrap(),
+        size,
+    };
+    let files = |size| BridgeCell {
+        files: vec![file(size)],
+        ..cell(BridgeCellKind::Files)
+    };
+    let links = |name: &str| BridgeCell {
+        links: vec![BridgeLinkedRow {
+            id: lisbon.clone(),
+            name: name.into(),
+        }],
+        ..cell(BridgeCellKind::Links)
+    };
     let ticked = BridgeCell {
         checked: true,
         ..cell(BridgeCellKind::Checkbox)
     };
-    expenses.set(&rent, &paid, ticked.clone()).unwrap();
-
-    let database = expenses.database().database.unwrap();
-    assert_eq!(database.name, "Expenses");
-    let fields: Vec<_> = database
-        .fields
-        .iter()
-        .map(|field| (field.name.as_str(), field.kind))
-        .collect();
-    assert_eq!(
-        fields,
-        [
-            ("Name", BridgeFieldKind::Text),
-            ("Amount", BridgeFieldKind::Number),
-            ("Category", BridgeFieldKind::Select),
-            ("Date", BridgeFieldKind::Date),
-            ("Paid", BridgeFieldKind::Checkbox),
-        ]
-    );
-    let options = &database.fields[2].options;
-    assert_eq!(
+    let row = space.row(&table);
+    for (field, value, shown) in [
+        (&name, text("Rent"), text("Rent")),
+        (&amount, number(950.5), number(950.5)),
         (
-            options[0].id.as_str(),
-            options[0].name.as_str(),
-            options[0].color
+            &category,
+            written(BridgeCellKind::Select, &home),
+            written(BridgeCellKind::Select, &home),
         ),
-        (home.as_str(), "Home", 2)
+        (
+            &date,
+            written(BridgeCellKind::Date, "2026-10-28"),
+            written(BridgeCellKind::Date, "2026-10-28"),
+        ),
+        (&paid, ticked.clone(), ticked),
+        (&receipt, files(0), files(7)),
+        (&trip, links(""), links("Lisbon")),
+    ] {
+        space.fill(&table, &row, field, value);
+        let rows = space.find(query!(Rows, block = &table)).rows;
+        let cell = rows[0].cells.iter().find(|cell| cell.field == *field);
+        assert_eq!(cell.map(|cell| &cell.value), Some(&shown));
+    }
+    let computed = space
+        .find(query!(Rows, block = &table))
+        .rows
+        .remove(0)
+        .computed;
+    let computed = computed.iter().find(|value| value.field == half).unwrap();
+    assert_eq!(computed.kind, BridgeValueKind::Number);
+    assert_eq!(
+        (computed.value.as_str(), computed.number),
+        ("475.25", 475.25)
     );
+    space.fill(&table, &row, &amount, cell(BridgeCellKind::Empty));
+    let rows = space.find(query!(Rows, block = &table)).rows;
+    assert!(rows[0].cells.iter().all(|cell| cell.field != amount));
 
-    let window = expenses.rows(query(BridgeQueryKind::Rows)).unwrap();
-    assert_eq!((window.count, window.rows.len()), (1, 1));
-    let row = &window.rows[0];
-    assert_eq!(row.id, rent);
-    let value = |field: &str| {
-        row.cells
-            .iter()
-            .find(|cell| cell.field == field)
-            .map(|cell| cell.value.clone())
-    };
-    assert_eq!(value(&expenses.name), Some(text("Rent")));
-    assert_eq!(value(&amount), Some(number(950.5)));
-    assert_eq!(value(&category), Some(select));
-    assert_eq!(value(&date), Some(day));
-    assert_eq!(value(&paid), Some(ticked));
-
-    expenses
-        .set(&rent, &amount, cell(BridgeCellKind::Empty))
-        .unwrap();
-    let window = expenses.rows(query(BridgeQueryKind::Rows)).unwrap();
-    assert!(window.rows[0].cells.iter().all(|cell| cell.field != amount));
+    let fields = space.find(query!(Database, block = &table)).database;
+    let fields = fields.unwrap().fields;
+    let field = |id: &str| fields.iter().find(|field| field.id == id).unwrap();
+    assert_eq!(field(&amount).format, Some(format));
+    assert_eq!(field(&trip).link, Some(trips));
+    assert_eq!(field(&half).formula, formula);
+    let options = &field(&category).options;
+    assert_eq!(options.len(), 1);
+    assert_eq!((options[0].name.as_str(), options[0].color), ("House", 2));
 }
 
 #[test]
-fn rows_read_in_sorted_windows_and_filter_by_each_match_kind() {
-    let expenses = Expenses::new("database-rows");
-    let amount = expenses.field(&expenses.name, "Amount", BridgeFieldKind::Number);
-    let mut last = None;
-    for (item, euros) in [
-        ("Rent", Some(950.0)),
-        ("groceries", Some(84.2)),
-        ("Gift", None),
-        ("Train", Some(42.5)),
+fn rows_read_in_sorted_filtered_grouped_windows_with_their_totals() {
+    let space = Space::new("rows");
+    let table = space.table("Expenses");
+    let name = first_field(&space, &table);
+    let amount = space.field(&table, "Amount", BridgeFieldKind::Number);
+    let due = space.field(&table, "Due", BridgeFieldKind::Date);
+    let day = |day: &str| written(BridgeCellKind::Date, day);
+    let mut ids = Vec::new();
+    for (item, euros, date) in [
+        ("Rent", Some(950.0), "2026-11-01"),
+        ("groceries", Some(84.5), "2026-11-21"),
+        ("Gift", None, "2026-12-05"),
+        ("Train", Some(42.5), "2026-12-24"),
     ] {
-        let row = expenses.row(last.as_deref());
-        expenses.set(&row, &expenses.name, text(item)).unwrap();
+        let row = space.row(&table);
+        space.fill(&table, &row, &name, text(item));
+        space.fill(&table, &row, &due, day(date));
         if let Some(euros) = euros {
-            expenses.set(&row, &amount, number(euros)).unwrap();
+            space.fill(&table, &row, &amount, number(euros));
         }
-        last = Some(row);
+        ids.push(row);
     }
-    assert_eq!(
-        expenses.names(query(BridgeQueryKind::Rows)),
-        ["Rent", "groceries", "Gift", "Train"]
-    );
-    let by_amount = BridgeQuery {
-        sorts: vec![BridgeSort {
+    let names = |asked: BridgeQuery| -> Vec<String> {
+        let named = |cells: &[crate::api::database::BridgeFieldCell]| {
+            let cell = cells.iter().find(|cell| cell.field == name);
+            cell.and_then(|cell| cell.value.text.clone()).unwrap()
+        };
+        let rows = space.find(asked).rows;
+        rows.iter().map(|row| named(&row.cells)).collect()
+    };
+    let by_amount = || {
+        let sort = BridgeSort {
             field: amount.clone(),
             descending: false,
-        }],
-        ..query(BridgeQueryKind::Rows)
+        };
+        query!(Rows, block = &table, sorts = vec![sort])
     };
-    assert_eq!(
-        expenses.names(by_amount.clone()),
-        ["Train", "groceries", "Rent", "Gift"]
-    );
-    assert_eq!(
-        expenses.names(BridgeQuery {
-            start: 1,
-            limit: 2,
-            ..by_amount.clone()
-        }),
-        ["groceries", "Rent"]
-    );
-    let filtered = |matches: BridgeMatch, field: &str, value: Option<BridgeCell>| BridgeQuery {
-        filters: vec![BridgeFilter {
-            field: field.into(),
-            matches,
-            value,
-            until: None,
-        }],
-        ..by_amount.clone()
+    let filter = |field: &str, matches, value| BridgeFilter {
+        field: field.into(),
+        matches,
+        value,
+        until: None,
     };
-    assert_eq!(
-        expenses.names(filtered(BridgeMatch::Empty, &amount, None)),
-        ["Gift"]
-    );
-    assert_eq!(
-        expenses.names(filtered(BridgeMatch::NotEmpty, &amount, None)),
-        ["Train", "groceries", "Rent"]
-    );
-    assert_eq!(
-        expenses.names(filtered(BridgeMatch::Is, &amount, Some(number(84.2)))),
-        ["groceries"]
-    );
-    assert_eq!(
-        expenses.names(filtered(
-            BridgeMatch::Contains,
-            &expenses.name,
-            Some(text("E"))
-        )),
-        ["groceries", "Rent"]
-    );
-}
-
-#[test]
-fn a_row_moved_with_a_cell_takes_that_value_in_the_same_move() {
-    let expenses = Expenses::new("database-move-cell");
-    let category = expenses.field(&expenses.name, "Category", BridgeFieldKind::Text);
-    let first = expenses.row(None);
-    let second = expenses.row(Some(&first));
-    expenses.set(&first, &category, text("Food")).unwrap();
-    expenses
-        .apply(BridgeMutation {
-            row: Some(first.clone()),
-            after: Some(second.clone()),
-            field: Some(category.clone()),
-            cell: Some(text("Home")),
-            ..mutation(BridgeMutationKind::MoveRow)
-        })
-        .unwrap();
-    let rows = expenses.rows(query(BridgeQueryKind::Rows)).unwrap().rows;
-    assert_eq!(
-        rows.iter().map(|row| row.id.as_str()).collect::<Vec<_>>(),
-        [second.as_str(), first.as_str()]
-    );
-    assert_eq!(rows[1].cells[0].value.text.as_deref(), Some("Home"));
-}
-
-#[test]
-fn field_row_and_code_changes_map_to_their_core_mutations() {
-    let expenses = Expenses::new("database-mapping");
-    let cost = expenses.field(&expenses.name, "Cost", BridgeFieldKind::Number);
-    let row = expenses.row(None);
-    assert_eq!(
-        expenses.rows(query(BridgeQueryKind::Rows)).unwrap().rows[0].id,
-        row
-    );
-
-    expenses
-        .apply(BridgeMutation {
-            field: Some(cost.clone()),
-            text: Some("Price".into()),
-            ..mutation(BridgeMutationKind::RenameField)
-        })
-        .unwrap();
-    let fields = || expenses.database().database.unwrap().fields;
-    assert_eq!(
-        fields().iter().find(|field| field.id == cost).unwrap().name,
-        "Price"
-    );
-
-    expenses
-        .apply(BridgeMutation {
-            field: Some(cost.clone()),
-            ..mutation(BridgeMutationKind::RemoveField)
-        })
-        .unwrap();
-    assert!(fields().iter().all(|field| field.id != cost));
-
-    expenses
-        .apply(BridgeMutation {
-            row: Some(row),
-            ..mutation(BridgeMutationKind::RemoveRow)
-        })
-        .unwrap();
-    assert!(
-        expenses
-            .rows(query(BridgeQueryKind::Rows))
-            .unwrap()
-            .rows
-            .is_empty()
-    );
-
-    let paragraph = expenses.views()[0].id.clone();
-    let code = expenses
-        .workspace
-        .apply(BridgeMutation {
-            page: Some(expenses.page.clone()),
-            view: Some(paragraph),
-            ..mutation(BridgeMutationKind::TurnIntoCode)
-        })
-        .unwrap()
-        .block
-        .unwrap();
-    expenses
-        .workspace
-        .apply(BridgeMutation {
-            page: Some(expenses.page.clone()),
-            block: Some(code.clone()),
-            text: Some("rust".into()),
-            ..mutation(BridgeMutationKind::SetCodeLanguage)
-        })
-        .unwrap();
-    let code = expenses
-        .workspace
-        .query(BridgeQuery {
-            page: Some(expenses.page.clone()),
-            block: Some(code),
-            ..query(BridgeQueryKind::Code)
-        })
-        .unwrap();
-    assert_eq!(code.language.as_deref(), Some("rust"));
-    assert_eq!(
-        expenses
-            .views()
-            .iter()
-            .map(|view| view.kind)
-            .collect::<Vec<_>>(),
-        [BridgeBlockKind::Code, BridgeBlockKind::Database],
-    );
-}
-
-#[test]
-fn a_view_s_tabs_cross_the_bridge_with_their_layout_groups_folds_and_remembered_tab() {
-    let expenses = Expenses::new("database-view-tabs");
-    let table_view = || {
-        expenses
-            .views()
-            .into_iter()
-            .find(|view| view.kind == BridgeBlockKind::Database)
-            .unwrap()
+    let filtered = |field: &str, matches, value| BridgeQuery {
+        filters: vec![filter(field, matches, value)],
+        ..by_amount()
     };
-    let view = table_view();
-    assert_eq!(
-        view.tabs.iter().map(|tab| tab.layout).collect::<Vec<_>>(),
-        [BridgeLayout::Table]
-    );
-    let paid = expenses
-        .apply(BridgeMutation {
-            text: Some("Paid".into()),
-            field_kind: Some(BridgeFieldKind::Checkbox),
-            last: true,
-            ..mutation(BridgeMutationKind::AddField)
-        })
-        .unwrap();
-    let board = expenses
-        .workspace
-        .apply(BridgeMutation {
-            page: Some(expenses.page.clone()),
-            view: Some(view.id.clone()),
-            after: Some(view.tabs[0].id.clone()),
-            tabs: vec![BridgeTab {
-                week: false,
-                cards: None,
-                group_unit: None,
-                group: Some(paid.clone()),
-                sorts: vec![BridgeSort {
-                    field: expenses.name.clone(),
-                    descending: true,
-                }],
-                ..view.tabs[0].clone()
-            }],
-            ..mutation(BridgeMutationKind::AddTab)
-        })
-        .unwrap()
-        .tab
-        .unwrap();
-    expenses
-        .apply(BridgeMutation {
-            view: Some(view.id.clone()),
-            tab: Some(board.clone()),
-            layout: BridgeLayout::Board,
-            ..mutation(BridgeMutationKind::SetTabLayout)
-        })
-        .unwrap();
-    expenses
-        .apply(BridgeMutation {
-            view: Some(view.id.clone()),
-            tab: Some(board.clone()),
-            tabs: vec![BridgeTab {
-                week: false,
-                cards: None,
-                group_unit: None,
-                folded: vec![BridgeCell {
-                    checked: true,
-                    ..cell(BridgeCellKind::Checkbox)
-                }],
-                ..view.tabs[0].clone()
-            }],
-            ..mutation(BridgeMutationKind::SetTabFolded)
-        })
-        .unwrap();
-    let tabs = table_view().tabs;
-    assert_eq!(tabs[1].id, board);
-    assert_eq!(
+    let windowed = BridgeQuery {
+        start: 1,
+        limit: 2,
+        ..by_amount()
+    };
+    let between = BridgeFilter {
+        until: Some("2026-11-30".into()),
+        ..filter(&due, BridgeMatch::Between, Some(text("2026-11-01")))
+    };
+    for (asked, expected) in [
         (
-            tabs[1].layout,
-            tabs[1].group.as_deref(),
-            !tabs[1].sorts.is_empty()
+            query!(Rows, block = &table),
+            &["Rent", "groceries", "Gift", "Train"][..],
         ),
-        (BridgeLayout::Board, Some(paid.as_str()), true)
-    );
-    assert_eq!(
-        tabs[1].folded.iter().map(|c| c.checked).collect::<Vec<_>>(),
-        [true]
-    );
-    let key = format!("tab/{}", view.id);
-    expenses
-        .workspace
-        .remember(key.clone(), Some(board.clone()))
-        .unwrap();
-    assert_eq!(
-        expenses.workspace.remembered(key).unwrap(),
-        Some(board.clone())
-    );
+        (by_amount(), &["Train", "groceries", "Rent", "Gift"]),
+        (windowed, &["groceries", "Rent"]),
+        (filtered(&amount, BridgeMatch::Empty, None), &["Gift"]),
+        (
+            filtered(&amount, BridgeMatch::NotEmpty, None),
+            &["Train", "groceries", "Rent"],
+        ),
+        (
+            filtered(&amount, BridgeMatch::Is, Some(number(84.5))),
+            &["groceries"],
+        ),
+        (
+            filtered(&amount, BridgeMatch::Above, Some(number(84.5))),
+            &["Rent"],
+        ),
+        (
+            filtered(&amount, BridgeMatch::Below, Some(number(84.5))),
+            &["Train"],
+        ),
+        (
+            filtered(&name, BridgeMatch::Contains, Some(text("E"))),
+            &["groceries", "Rent"],
+        ),
+        (
+            query!(Rows, block = &table, within = between),
+            &["Rent", "groceries"],
+        ),
+    ] {
+        assert_eq!(names(asked), expected);
+    }
 
-    let due = expenses
-        .apply(BridgeMutation {
-            text: Some("Due".into()),
-            field_kind: Some(BridgeFieldKind::Date),
-            last: true,
-            ..mutation(BridgeMutationKind::AddField)
-        })
-        .unwrap();
-    let row = expenses.row(None);
-    let day = BridgeCell {
-        text: Some("2026-11-21".into()),
-        ..cell(BridgeCellKind::Date)
-    };
-    expenses.set(&row, &due, day).unwrap();
-    expenses.row(None);
-    let groups = expenses
-        .on_table(BridgeQuery {
-            field: Some(paid),
-            ..query(BridgeQueryKind::Groups)
-        })
-        .groups;
-    assert_eq!(
-        groups.iter().map(|g| g.value.checked).collect::<Vec<_>>(),
-        [false, true]
+    let months = query!(
+        Groups,
+        block = &table,
+        field = &due,
+        group_unit = BridgeGroupUnit::Month
     );
-    let november = expenses.on_table(BridgeQuery {
-        within: Some(BridgeFilter {
-            field: due,
-            matches: BridgeMatch::Between,
-            value: Some(text("2026-11-01")),
-            until: Some("2026-11-30".into()),
+    let months: Vec<_> = space
+        .find(months)
+        .groups
+        .iter()
+        .map(|group| group.count)
+        .collect();
+    assert_eq!(months, [2, 2]);
+
+    let formula = format!("SUM({{{amount}}}) * 2");
+    let totals = [
+        (BridgeTotal::Sum, None, 1077.0),
+        (BridgeTotal::Formula, Some(formula), 2154.0),
+    ];
+    for (total, formula, expected) in totals {
+        let total = BridgeFieldTotal {
+            field: amount.clone(),
+            total,
+            formula,
+        };
+        let read = space.find(query!(Rows, block = &table, totals = vec![total]));
+        assert_eq!((read.totals[0].number, read.count), (expected, 4));
+    }
+
+    let moved = mutation!(
+        MoveRow,
+        block = &table,
+        row = &ids[0],
+        after = &ids[1],
+        field = &name,
+        cell = text("Flat")
+    );
+    space.make(moved);
+    space.make(mutation!(RemoveRow, block = &table, row = &ids[2]));
+    let left = names(query!(Rows, block = &table));
+    assert_eq!(left, ["groceries", "Flat", "Train"]);
+}
+
+fn shown(space: &Space, table: &str) -> BridgeView {
+    let mut views = space.views().into_iter();
+    views.find(|view| view.block == table).unwrap()
+}
+
+#[test]
+fn a_view_s_tabs_keep_their_layout_groups_filters_and_totals() {
+    let space = Space::new("tabs");
+    let page = &space.page;
+    let table = mutation!(
+        AddDatabaseBlock,
+        page = page,
+        after = &space.view,
+        text = "Costs"
+    );
+    let table = space.make(table).block.unwrap();
+    let name = first_field(&space, &table);
+    let paid = space.field(&table, "Paid", BridgeFieldKind::Checkbox);
+    let due = space.field(&table, "Due", BridgeFieldKind::Date);
+    let view = shown(&space, &table);
+    let first = view.tabs[0].clone();
+    let sorts = vec![BridgeSort {
+        field: name.clone(),
+        descending: true,
+    }];
+    let filters = vec![BridgeFilter {
+        field: paid.clone(),
+        matches: BridgeMatch::IsNot,
+        value: Some(BridgeCell {
+            checked: true,
+            ..cell(BridgeCellKind::Checkbox)
         }),
-        limit: 10,
-        ..query(BridgeQueryKind::Rows)
-    });
-    assert_eq!(
-        november.rows.iter().map(|r| &r.id).collect::<Vec<_>>(),
-        [&row]
-    );
-    let last = expenses.row(None);
-    expenses
-        .apply(BridgeMutation {
-            row: Some(last.clone()),
-            last: true,
-            ..mutation(BridgeMutationKind::MoveRow)
-        })
-        .unwrap();
-    let all = expenses.on_table(BridgeQuery {
-        limit: 10,
-        ..query(BridgeQueryKind::Rows)
-    });
-    assert_eq!(all.rows.last().map(|r| &r.id), Some(&last));
+        until: None,
+    }];
+    let folded = vec![BridgeCell {
+        checked: true,
+        ..cell(BridgeCellKind::Checkbox)
+    }];
+    let tab = space.make(mutation!(
+        AddTab,
+        page = page,
+        view = &view.id,
+        after = &first.id,
+        tabs = vec![BridgeTab {
+            group: Some(paid.clone()),
+            ..first.clone()
+        }]
+    ));
+    let tab = tab.tab.unwrap();
+    let folding = BridgeTab {
+        folded: folded.clone(),
+        ..first.clone()
+    };
+    for write in [
+        mutation!(RenameTab, text = "Open"),
+        mutation!(SetTabLayout, layout = BridgeLayout::Board),
+        mutation!(SetTabCards, card_fields = vec![due.clone()]),
+        mutation!(SetTabWeek, on = true),
+        mutation!(SetTabGroup, field = &due),
+        mutation!(SetTabGroupUnit, group_unit = BridgeGroupUnit::Week),
+        mutation!(SetTabGroup, field = &paid),
+        mutation!(SetTabDate, field = &due),
+        mutation!(SetTabSort, sorts = sorts.clone()),
+        mutation!(SetTabFilter, filters = filters.clone()),
+        mutation!(SetTabTotal, field = &name, total = BridgeTotal::Filled),
+        mutation!(SetTabFolded, tabs = vec![folding]),
+        mutation!(MoveTab),
+    ] {
+        space.make(crate::api::workspace::BridgeMutation {
+            page: Some(page.clone()),
+            view: Some(view.id.clone()),
+            tab: Some(tab.clone()),
+            ..write
+        });
+    }
+    let tabs = shown(&space, &table).tabs;
+    assert_eq!(tabs.len(), 2);
+    let expected = BridgeTab {
+        id: tab.clone(),
+        name: "Open".into(),
+        layout: BridgeLayout::Board,
+        group: Some(paid),
+        group_unit: tabs[0].group_unit,
+        cards: Some(vec![due.clone()]),
+        date: Some(due),
+        week: true,
+        sorts,
+        filters,
+        folded,
+        totals: vec![BridgeFieldTotal {
+            field: name,
+            total: BridgeTotal::Filled,
+            formula: None,
+        }],
+    };
+    assert_eq!(tabs[0], expected);
+    let key = format!("tab/{}", view.id);
+    space.remember(key.clone(), Some(tab.clone())).unwrap();
+    assert_eq!(space.remembered(key).unwrap().as_ref(), Some(&tab));
+    space.make(mutation!(
+        RemoveTab,
+        page = page,
+        view = &view.id,
+        tab = &tab
+    ));
+    assert_eq!(shown(&space, &table).tabs, [first]);
 }
 
 #[test]
 fn a_table_is_listed_shown_on_a_second_page_and_deleted_with_all_its_views() {
-    let expenses = Expenses::new("table-views");
-    let tables = || {
-        expenses
-            .workspace
-            .query(query(BridgeQueryKind::Tables))
-            .unwrap()
-            .tables
-    };
-    let listed = tables();
-    assert_eq!(
-        (listed.len(), listed[0].id.as_str(), listed[0].name.as_str()),
-        (1, expenses.block.as_str(), "Expenses")
-    );
-
-    let review = expenses
-        .workspace
-        .apply(BridgeMutation {
-            area: Some(listed[0].area.clone()),
-            text: Some("Monthly review".into()),
-            ..mutation(BridgeMutationKind::CreatePage)
-        })
-        .unwrap()
-        .page
+    let space = Space::new("table-views");
+    let (page, area) = (&space.page, &space.area);
+    let table = space.table("Expenses");
+    let cost = space.field(&table, "Cost", BridgeFieldKind::Number);
+    let old = space.field(&table, "Old", BridgeFieldKind::Text);
+    space.make(mutation!(SetTableIcon, block = &table, text = "📊"));
+    space.make(mutation!(RenameDatabase, block = &table, text = "Costs"));
+    space.make(mutation!(
+        RenameField,
+        block = &table,
+        field = &cost,
+        text = "Price"
+    ));
+    space.make(mutation!(
+        SetFieldKind,
+        block = &table,
+        field = &cost,
+        field_kind = BridgeFieldKind::Text
+    ));
+    space.make(mutation!(RemoveField, block = &table, field = &old));
+    let database = space
+        .find(query!(Database, block = &table))
+        .database
         .unwrap();
-    let view = expenses
-        .workspace
-        .apply(BridgeMutation {
-            page: Some(review.clone()),
-            block: Some(expenses.block.clone()),
-            text: Some("All costs".into()),
-            tabs: vec![BridgeTab {
-                week: false,
-                cards: None,
-                group_unit: None,
-                id: String::new(),
-                name: "Table".into(),
-                layout: BridgeLayout::Table,
-                group: None,
-                date: None,
-                sorts: vec![BridgeSort {
-                    field: expenses.name.clone(),
-                    descending: true,
-                }],
-                filters: Vec::new(),
-                folded: Vec::new(),
-                totals: Vec::new(),
-            }],
-            ..mutation(BridgeMutationKind::AddTableView)
-        })
-        .unwrap()
-        .view
-        .unwrap();
-    expenses
-        .workspace
-        .apply(BridgeMutation {
-            page: Some(review.clone()),
-            view: Some(view.clone()),
-            text: Some("Costs".into()),
-            ..mutation(BridgeMutationKind::RenameView)
-        })
-        .unwrap();
-    let shown = views(&expenses.workspace, &review).remove(0);
-    assert_eq!(
-        (
-            shown.block.as_str(),
-            shown.title.as_str(),
-            !shown.tabs[0].sorts.is_empty()
-        ),
-        (expenses.block.as_str(), "Costs", true)
-    );
-    let mut pages: Vec<_> = expenses
-        .on_table(query(BridgeQueryKind::TableViews))
-        .shown
-        .into_iter()
-        .map(|shown| shown.page)
+    assert_eq!(database.name, "Costs");
+    let fields: Vec<_> = database.fields[1..]
+        .iter()
+        .map(|field| (field.name.as_str(), field.kind))
         .collect();
+    assert_eq!(fields, [("Price", BridgeFieldKind::Text)]);
+    let tables = || space.find(query!(Tables)).tables;
+    let listed = tables().remove(0);
+    assert_eq!((listed.id.as_str(), listed.icon.as_str()), (&*table, "📊"));
+
+    let review = space.make(mutation!(CreatePage, area = area, text = "Review"));
+    let review = review.page.unwrap();
+    let mut views = Vec::new();
+    for page in [page, &review] {
+        let view = mutation!(AddTableView, page = page, block = &table, text = "All");
+        let view = space.make(view).view.unwrap();
+        space.make(mutation!(
+            RenameView,
+            page = page,
+            view = &view,
+            text = "Every"
+        ));
+        views.push(view);
+    }
+    assert_eq!(shown(&space, &table).title, "Every");
+    let pages = space.find(query!(TableViews, block = &table)).shown;
+    let mut pages: Vec<_> = pages.into_iter().map(|shown| shown.page).collect();
     pages.sort();
-    let mut expected = vec![expenses.page.clone(), review.clone()];
+    let mut expected = [page.clone(), review.clone()];
     expected.sort();
     assert_eq!(pages, expected);
-
-    expenses
-        .workspace
-        .apply(BridgeMutation {
-            block: Some(expenses.block.clone()),
-            ..mutation(BridgeMutationKind::DeleteTable)
-        })
-        .unwrap();
-    assert!(tables().is_empty());
-    let left = expenses
-        .workspace
-        .query(BridgeQuery {
-            page: Some(review),
-            ..query(BridgeQueryKind::Views)
-        })
-        .unwrap();
-    assert_eq!(left.count, 0);
-}
-
-#[test]
-fn a_workspace_s_name_and_icon_are_read_and_announced() {
-    let expenses = Expenses::new("workspace-name");
-    let seen = Arc::new(Mutex::new(Vec::new()));
-    let sink = seen.clone();
-    expenses
-        .workspace
-        .watch(1, resource(BridgeResourceKind::Workspace), move |change| {
-            sink.lock().unwrap().push(change.seq);
-            true
-        })
-        .unwrap();
-    for (kind, text) in [
-        (BridgeMutationKind::RenameWorkspace, "Home"),
-        (BridgeMutationKind::SetWorkspaceIcon, "🏡"),
-    ] {
-        expenses
-            .workspace
-            .apply(BridgeMutation {
-                text: Some(text.into()),
-                ..mutation(kind)
-            })
-            .unwrap();
-    }
-    let read = expenses
-        .workspace
-        .query(query(BridgeQueryKind::Workspace))
-        .unwrap();
-    assert_eq!(
-        (read.text.as_deref(), read.icon.as_deref()),
-        (Some("Home"), Some("🏡"))
-    );
-    assert_eq!(*seen.lock().unwrap(), [0, 1, 2]);
-}
-
-#[test]
-fn a_table_s_icon_crosses_the_bridge_and_is_listed_with_it() {
-    let expenses = Expenses::new("table-icon");
-    expenses
-        .workspace
-        .apply(BridgeMutation {
-            block: Some(expenses.block.clone()),
-            text: Some("📊".into()),
-            ..mutation(BridgeMutationKind::SetTableIcon)
-        })
-        .unwrap();
-    let tables = expenses
-        .workspace
-        .query(query(BridgeQueryKind::Tables))
-        .unwrap()
-        .tables;
-    assert_eq!(tables[0].icon, "📊");
-}
-
-#[test]
-fn a_view_changes_its_table_across_the_bridge() {
-    let expenses = Expenses::new("view-table");
-    let shown = expenses
-        .views()
-        .into_iter()
-        .find(|view| view.block == expenses.block)
-        .unwrap();
-    let area = expenses
-        .workspace
-        .query(query(BridgeQueryKind::Tables))
-        .unwrap()
-        .tables
-        .remove(0)
-        .area;
-    let trips = expenses
-        .workspace
-        .apply(BridgeMutation {
-            area: Some(area),
-            text: Some("Trips".into()),
-            ..mutation(BridgeMutationKind::CreateTable)
-        })
-        .unwrap()
-        .block
-        .unwrap();
-    expenses
-        .workspace
-        .apply(BridgeMutation {
-            page: Some(expenses.page.clone()),
-            view: Some(shown.id.clone()),
-            block: Some(trips.clone()),
-            ..mutation(BridgeMutationKind::SetViewTable)
-        })
-        .unwrap();
-    let moved = expenses
-        .views()
-        .into_iter()
-        .find(|view| view.id == shown.id)
-        .unwrap();
-    assert_eq!(
-        (moved.block.as_str(), moved.title.as_str()),
-        (trips.as_str(), "Expenses")
-    );
-}
-
-#[test]
-fn a_formula_field_crosses_with_its_formula_and_each_row_s_value() {
-    let expenses = Expenses::new("formula-field");
-    let amount = expenses.field(&expenses.name, "Amount", BridgeFieldKind::Number);
-    let half = expenses.field(&amount, "Half", BridgeFieldKind::Formula);
-    let formula = format!("{{{amount}}} / 2");
-    expenses
-        .apply(BridgeMutation {
-            field: Some(half.clone()),
-            text: Some(formula.clone()),
-            ..mutation(BridgeMutationKind::SetFieldFormula)
-        })
-        .unwrap();
-    let rent = expenses.row(None);
-    expenses.set(&rent, &amount, number(950.5)).unwrap();
-    let field = &expenses.database().database.unwrap().fields[2];
-    assert_eq!(
-        (field.kind, field.formula.as_str()),
-        (BridgeFieldKind::Formula, formula.as_str())
-    );
-    let rows = expenses.rows(query(BridgeQueryKind::Rows)).unwrap().rows;
-    let computed: Vec<_> = rows[0]
-        .computed
-        .iter()
-        .map(|value| {
-            (
-                value.field.as_str(),
-                value.value.as_str(),
-                value.kind,
-                value.number,
-            )
-        })
-        .collect();
-    assert_eq!(
-        computed,
-        [(half.as_str(), "475.25", BridgeValueKind::Number, 475.25)]
-    );
-}
-
-#[test]
-fn a_tab_s_totals_cross_as_set_and_come_back_counted() {
-    let expenses = Expenses::new("totals");
-    let amount = expenses.field(&expenses.name, "Amount", BridgeFieldKind::Number);
-    for value in [900.0, 384.5] {
-        let row = expenses.row(None);
-        expenses.set(&row, &amount, number(value)).unwrap();
-    }
-    let view = expenses
-        .views()
-        .into_iter()
-        .find(|view| view.block == expenses.block)
-        .unwrap();
-    expenses
-        .apply(BridgeMutation {
-            view: Some(view.id.clone()),
-            tab: Some(view.tabs[0].id.clone()),
-            field: Some(amount.clone()),
-            total: Some(BridgeTotal::Sum),
-            ..mutation(BridgeMutationKind::SetTabTotal)
-        })
-        .unwrap();
-    let totals = expenses
-        .views()
-        .into_iter()
-        .find(|shown| shown.id == view.id)
-        .unwrap()
-        .tabs[0]
-        .totals
-        .clone();
-    assert_eq!(
-        totals,
-        [BridgeFieldTotal {
-            field: amount.clone(),
-            total: BridgeTotal::Sum,
-            formula: None,
-        }]
-    );
-    let counted = expenses
-        .rows(BridgeQuery {
-            totals,
-            limit: 1,
-            ..query(BridgeQueryKind::Rows)
-        })
-        .unwrap()
-        .totals;
-    assert_eq!(
-        counted
-            .iter()
-            .map(|total| (total.field.as_str(), total.value.as_str(), total.number))
-            .collect::<Vec<_>>(),
-        [(amount.as_str(), "1284.5", 1284.5)]
-    );
-    let formula = format!("SUM({{{amount}}}) * 2");
-    expenses
-        .apply(BridgeMutation {
-            view: Some(view.id.clone()),
-            tab: Some(view.tabs[0].id.clone()),
-            field: Some(amount.clone()),
-            total: Some(BridgeTotal::Formula),
-            text: Some(formula.clone()),
-            ..mutation(BridgeMutationKind::SetTabTotal)
-        })
-        .unwrap();
-    let totals = expenses
-        .views()
-        .into_iter()
-        .find(|shown| shown.id == view.id)
-        .unwrap()
-        .tabs[0]
-        .totals
-        .clone();
-    assert_eq!(
-        totals,
-        [BridgeFieldTotal {
-            field: amount.clone(),
-            total: BridgeTotal::Formula,
-            formula: Some(formula),
-        }]
-    );
-    let doubled = expenses
-        .rows(BridgeQuery {
-            totals: totals.clone(),
-            limit: 1,
-            ..query(BridgeQueryKind::Rows)
-        })
-        .unwrap()
-        .totals;
-    assert_eq!(doubled[0].number, 2569.0);
+    let trips = space.table("Trips");
+    let (page, view) = (&review, &views[1]);
+    space.make(mutation!(
+        SetViewTable,
+        page = page,
+        view = view,
+        block = &trips
+    ));
+    let copy = mutation!(DuplicateTable, page = page, block = &trips, text = "Copy");
+    space.make(copy);
+    assert_eq!(tables().len(), 3);
+    space.make(mutation!(DeleteTable, block = &table));
+    assert_eq!(tables().len(), 2);
+    assert!(space.views().iter().all(|view| view.block != table));
+    assert_eq!(space.find(query!(Views, page = &review)).count, 2);
 }

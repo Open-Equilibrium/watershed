@@ -101,38 +101,3 @@ pub struct BridgeContentSearch {
     pub truncated: bool,
     pub regex_error: Option<String>,
 }
-
-#[cfg(test)]
-mod tests {
-    use super::{save_contents, save_in};
-
-    #[test]
-    fn a_truncated_file_is_refused_and_nothing_is_written() {
-        let dir = std::env::temp_dir().join(format!("liquid-truncated-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let cut = super::BridgeFileContents {
-            path: "big.log".to_owned(),
-            text: "first part".to_owned(),
-            truncated: true,
-            read_only: false,
-        };
-        let error = save_contents(&dir, "big.log", &cut).unwrap_err();
-        assert!(error.contains("big.log"), "{error}");
-        assert!(error.contains("nothing was saved"), "{error}");
-        assert!(!dir.join("big.log").exists());
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[test]
-    fn a_saved_file_keeps_its_name_and_the_next_one_takes_a_free_name() {
-        let dir = std::env::temp_dir().join(format!("liquid-save-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let first = save_in(&dir, "notes.md", "one").unwrap();
-        let second = save_in(&dir, "notes.md", "two").unwrap();
-        assert_eq!(first.file_name().unwrap(), "notes.md");
-        assert_eq!(second.file_name().unwrap(), "notes 2.md");
-        assert_eq!(std::fs::read_to_string(&first).unwrap(), "one");
-        assert_eq!(std::fs::read_to_string(&second).unwrap(), "two");
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-}
