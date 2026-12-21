@@ -364,7 +364,7 @@ pub(super) async fn changes(host: &remote::Host) {
 
 async fn said(thread: &remote::Thread, turns: usize) -> String {
     thread
-        .send_with("servers", false, Default::default())
+        .send_with("offered", false, Default::default())
         .await
         .unwrap();
     let snapshot = wait(thread, completed(turns)).await;
@@ -399,7 +399,7 @@ async fn threads_and_agents_follow_their_capability_set_through_every_change() {
     on_set(&first, everyday(), &["alpha"]).await;
     let bound = host.agents().await.unwrap()[0].set.clone();
     assert_eq!(bound.as_deref(), Some("everyday"));
-    assert_eq!(said(&old, 2).await, "servers: alpha");
+    assert_eq!(said(&old, 2).await, "offered: alpha");
 
     let fresh = begin("Go", SetChoice::Default).await;
     on_set(&fresh, everyday(), &["alpha"]).await;
