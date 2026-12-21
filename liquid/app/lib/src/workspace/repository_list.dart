@@ -146,16 +146,23 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     );
     final environment = readThrough ?? _reads.threadsEnvironment;
     if (!mounted) return;
+    final shown = _tab?.id;
+    if (environment != _environment ||
+        source?.repository != _source?.repository) {
+      _setPeek(null);
+      _threads = const [];
+    }
     setState(() {
       _source = source;
       _environment = environment;
-      _threads = const [];
       _checkoutHosts = null;
     });
     unawaited(_readThreads());
     unawaited(_followRename());
-    await _reloadTabs(null);
-    if (widget.open.peek case final row? when mounted) _showFound(row);
+    await _reloadTabs(shown);
+    if (widget.open.peek case final row? when mounted && shown == null) {
+      _showFound(row);
+    }
   }
 
   Future<void> _readThreads() async {
@@ -273,12 +280,10 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     _bind(list, source);
     list.addListener(_changed);
     list.watch(true);
+    if (tab.id != _tab?.id) _setPeek(null);
     setState(() {
       _tab = tab;
       _list = list;
-      _peek = null;
-      _peekCheckout = null;
-      _expanded = false;
     });
     _refresh();
   }

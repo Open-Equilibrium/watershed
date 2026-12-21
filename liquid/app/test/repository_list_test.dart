@@ -626,6 +626,40 @@ void main() {
     await h.unmount();
   });
 
+  testWidgets('Refresh in the sidebar keeps the View tab and the open peek', (
+    tester,
+  ) async {
+    final h = harness(tester);
+    await h.mount();
+    await tester.tap(find.text('Closed'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Fix login timeout'));
+    await tester.pumpAndSettle();
+    final calls = git.calls.length;
+    h.workspace.reread(repositorySource);
+    await tester.pumpAndSettle();
+    expect(git.calls.skip(calls), contains('list closed all'));
+    expect(git.calls.skip(calls), isNot(contains('list open all')));
+    expect(find.byKey(const Key('repository peek')), findsOneWidget);
+    await h.unmount();
+  });
+
+  testWidgets('another Read through host keeps the View tab and closes the '
+      'peek read through the old one', (tester) async {
+    final h = harness(tester);
+    await h.mount();
+    await tester.tap(find.text('Closed'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Fix login timeout'));
+    await tester.pumpAndSettle();
+    await h.workspace.setReadThrough(repositorySource, 'env-build');
+    await tester.pumpAndSettle();
+    expect(reads.checkedAt.last, 'env-build');
+    expect(git.calls.last, 'list closed all');
+    expect(find.byKey(const Key('repository peek')), findsNothing);
+    await h.unmount();
+  });
+
   testWidgets('a repository GitHub did not rename is not followed', (
     tester,
   ) async {

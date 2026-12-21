@@ -134,6 +134,16 @@ void main() {
     expect(_peekHeader('#218'), findsOne);
   });
 
+  testWidgets('a closed peek stays closed when the sidebar refreshes a list '
+      'opened for that row', (tester) async {
+    await pump(tester, peek: PullRequestRow(prOf(218, 'Rate limit headers')));
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
+    workspace.reread(repositorySource);
+    await tester.pumpAndSettle();
+    expect(_peek, findsNothing);
+  });
+
   testWidgets('a GitLab thread open beside the list still says pull request '
       'for the GitHub Source’s rows', (tester) async {
     hostGit = FakeGit(status: gitStatusOf(provider: 'gitlab'));
