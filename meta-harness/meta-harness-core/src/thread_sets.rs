@@ -3,11 +3,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
 
-use crate::config::json as text_of;
+use crate::config::{Managed, json as text_of};
 use crate::config::tools::skill_names;
 use crate::store::failed;
 use crate::{
-    CapabilitySet, CarriedTools, Current, SetChoice, Sets, ThreadSet, ThreadTools, ToolChanges,
+    Blocks, CapabilitySet, CarriedTools, SetChoice, Sets, ThreadSet, ThreadTools, ToolChanges,
 };
 
 pub(crate) const SCHEMA: &str = "
@@ -59,23 +59,23 @@ type Ids = BTreeMap<String, String>;
 pub(crate) struct Offered {
     pub sets: Option<Sets>,
     named: BTreeMap<String, String>,
+    managed: Managed,
 }
 
-impl From<Current> for Offered {
-    fn from(current: Current) -> Self {
+impl Offered {
+    pub(crate) fn of(sets: Option<Sets>, blocks: &Blocks, managed: Managed) -> Self {
         let mut named = BTreeMap::new();
-        for (folder, files) in &current.blocks.skills {
+        for (folder, files) in &blocks.skills {
             let name = skill_names(folder, files).find(|name| name != folder);
             named.extend(name.map(|name| (folder.clone(), name.to_owned())));
         }
         Self {
-            sets: current.sets,
+            sets,
             named,
+            managed,
         }
     }
-}
 
-impl Offered {
     pub(crate) fn chosen(&self, choice: &SetChoice, changes: ToolChanges) -> Option<Binding> {
         if self.sets.is_none() && *choice == SetChoice::Default && changes.is_empty() {
             return None;
@@ -107,10 +107,10 @@ impl Offered {
         let named = named.filter(|(folder, _)| skills.contains_key(*folder));
         let named: Vec<_> = named.map(|(_, name)| (name.clone(), true)).collect();
         skills.extend(named);
-        ToolChanges {
-            skills,
-            servers: on(set.map(|set| &set.servers), &bound.changes.servers),
-        }
+        skills.retain(|name, _| self.managed.skills.contains(name));
+        let mut servers = on(set.map(|set| &set.servers), &bound.changes.servers);
+        servers.retain(|name, _| self.managed.servers.contains(name));
+        ToolChanges { skills, servers }
     }
 
     pub(crate) fn shown(

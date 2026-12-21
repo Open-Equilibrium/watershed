@@ -3,14 +3,17 @@ use std::sync::Arc;
 use serde_json::{Value, json};
 use tokio_tungstenite::tungstenite::Message;
 
+use super::config::command_server;
 use super::fake_t3::{Fake, chunk, fail, ok};
 use super::thread::{follow_answering, projection};
 use super::{Dir, until};
+use crate::config::{Homes, Managed};
+use crate::service::config::Tools;
 use crate::service::sets::ThreadSets;
 use crate::store::Store;
 use crate::thread_sets::{self, Binding, Offered};
 use crate::{
-    Blocks, CapabilitySet, CarriedTools, Current, Follows, SetChoice, Sets, ThreadSet, ThreadTools,
+    Blocks, CapabilitySet, CarriedTools, Follows, SetChoice, Sets, ThreadSet, ThreadTools,
     ToolChanges,
 };
 
@@ -66,17 +69,25 @@ fn updated(thread: Value) -> Value {
     json!({"kind": "thread.updated", "location": "active", "thread": thread})
 }
 
+fn managed(sets: &Sets) -> Managed {
+    let every = sets.sets.iter();
+    Managed {
+        servers: every.clone().flat_map(|set| set.servers.clone()).collect(),
+        skills: every.flat_map(|set| set.skills.clone()).collect(),
+    }
+}
+
 fn offered(sets: Option<Sets>) -> Offered {
     let named = [("SKILL.md".to_owned(), "---\nname: Sketch\n---\n".to_owned())];
-    Offered::from(Current {
-        revision: 1,
-        blocks: Blocks {
-            skills: [("draw".to_owned(), named.into())].into(),
-            ..Default::default()
-        },
-        values: Default::default(),
-        sets,
-    })
+    let mut managed = managed(&sets.clone().unwrap_or_default());
+    managed
+        .skills
+        .extend(["draw".to_owned(), "Sketch".to_owned()]);
+    let blocks = Blocks {
+        skills: [("draw".to_owned(), named.into())].into(),
+        ..Default::default()
+    };
+    Offered::of(sets, &blocks, managed)
 }
 
 #[test]
@@ -125,14 +136,18 @@ fn a_thread_gets_its_set_with_its_own_changes_and_an_unknown_set_gives_nothing()
     assert_eq!(before.shown(None, &tools), None);
 }
 
-fn apply(store: &Store, sets: &Sets) {
-    let follows = Follows {
+fn north() -> Follows {
+    Follows {
         workspace: "w1".to_owned(),
         name: "North".to_owned(),
-    };
+    }
+}
+
+fn apply(store: &Store, sets: &Sets) {
     store
-        .apply(&follows, &Blocks::default(), Some(sets), &[], |_| Ok(()))
+        .apply(&north(), &Blocks::default(), Some(sets), &[], |_| Ok(()))
         .unwrap();
+    store.hold(&managed(sets)).unwrap();
 }
 
 fn opened() -> (Dir, Store) {
@@ -369,6 +384,57 @@ async fn an_apply_switches_idle_threads_on_before_it_returns() {
     let (threads, client) = (ThreadSets::default(), fake.client().await);
     threads.settle(&client, &store).await.unwrap();
     assert_eq!(pushed(&fake), [("idle".to_owned(), json!({"mail": true}))]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_thread_never_turns_on_what_a_person_added_to_t3_or_switched_off_there() {
+    let own = json!({"enabled": false, "transport": {"type": "http", "url": "https://own"}});
+    let settings = json!({"settings": {
+        "mcpServers": {"docs": own},
+        "projectSettingsOverrides": {"p": {"mcpServers": {"mail": own, "wiki": {"enabled": true}}}},
+        "disabledSkills": ["Review"],
+    }});
+    let fake = Fake::start(move |tag, _, id| match tag {
+        SHELL => vec![chunk(
+            id,
+            vec![listed(vec![row("idle", json!({}), Value::Null)])],
+        )],
+        "server.getConfig" => vec![ok(id, settings.clone())],
+        _ => vec![ok(id, json!({}))],
+    })
+    .await;
+    let (dir, store) = opened();
+    let mut blocks = Blocks::default();
+    for server in ["docs", "mail", "wiki"] {
+        crate::config::apply(&mut blocks, command_server(server, "mcp", &[]));
+    }
+    let instructions = [("SKILL.md".to_owned(), "Do it.".to_owned())];
+    for skill in ["review", "screen"] {
+        blocks
+            .skills
+            .insert(skill.to_owned(), instructions.clone().into());
+    }
+    let everyday: &[(&str, &[&str], &[&str])] =
+        &[("everyday", &["review", "screen"], &["docs", "mail", "wiki"])];
+    let sets = sets(Some("everyday"), everyday);
+    store
+        .apply(&north(), &blocks, Some(&sets), &[], |_| Ok(()))
+        .unwrap();
+    let client = fake.client().await;
+    let homes = Homes::under(&dir.join("meta"));
+    let refused = Tools::default().push(&store, &homes, &client).await.refused;
+    assert_eq!(refused.keys().collect::<Vec<_>>(), ["docs", "mail"]);
+    let own = Binding {
+        set: Some("everyday".to_owned()),
+        changes: changes(&[("foreign", true)], &[("docs", true), ("other", true)]),
+    };
+    thread_sets::set(&store.db(), "idle", Some(&own)).unwrap();
+
+    let threads = ThreadSets::default();
+    threads.settle(&client, &store).await.unwrap();
+    let sent = &fake.payloads(COMMAND)[0]["toolOverrides"];
+    let managed = json!({"mcpServers": {"wiki": true}, "skills": {"screen": true}});
+    assert_eq!(*sent, managed);
 }
 
 #[test]

@@ -11,6 +11,7 @@ use crate::config::{
     check_blocks, check_change, check_size, check_text, desired, diff_blocks, json, sets, tools,
     values, versions,
 };
+use crate::thread_sets::Offered;
 
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS revision (number INTEGER PRIMARY KEY, blocks TEXT NOT NULL);
@@ -128,6 +129,12 @@ impl Store {
             sets: sets.is_some(),
             managed: tools::load(&db)?,
         })
+    }
+
+    pub fn offered(&self) -> Result<Offered, String> {
+        let db = self.db();
+        let Current { blocks, sets, .. } = current(&db)?;
+        Ok(Offered::of(sets, &blocks, tools::load(&db)?))
     }
 
     pub fn hold(&self, managed: &Managed) -> Result<(), String> {

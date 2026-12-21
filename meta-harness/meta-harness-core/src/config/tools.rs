@@ -43,14 +43,19 @@ impl Catalog {
             managed: Managed::default(),
             refused: BTreeMap::new(),
         };
-        self.place_servers(&settings["mcpServers"], &mut placement);
+        self.place_servers(settings, &mut placement);
         self.place_skills(&settings["disabledSkills"], &mut placement);
         placement
     }
 
-    fn place_servers(&self, held: &Value, placement: &mut Placement) {
-        let foreign =
-            |name: &String| held.get(name).is_some() && !self.managed.servers.contains(name);
+    fn place_servers(&self, settings: &Value, placement: &mut Placement) {
+        let held = &settings["mcpServers"];
+        let projects = settings["projectSettingsOverrides"].as_object();
+        let foreign = |name: &String| {
+            let mut projects = projects.into_iter().flat_map(|projects| projects.values());
+            (held.get(name).is_some() && !self.managed.servers.contains(name))
+                || projects.any(|project| project["mcpServers"][name]["transport"].is_object())
+        };
         let mut patch = Map::new();
         for (name, server) in &self.blocks.mcp_servers {
             let refusal = refusal(name, server).or_else(|| {

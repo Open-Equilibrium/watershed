@@ -125,7 +125,7 @@ struct Threads {
 
 impl Threads {
     fn renew(&mut self, store: &Store) -> Result<(), String> {
-        self.offered = store.current()?.into();
+        self.offered = store.offered()?;
         if let Some(sets) = &self.offered.sets {
             let plain = self.rows.iter().filter(|(_, row)| row.tools.is_empty());
             let plain = plain.map(|(thread, _)| thread.as_str());
@@ -173,7 +173,7 @@ fn row(thread: &Value) -> Row {
 }
 
 pub(super) fn offered(shared: &Shared) -> Result<Offered, String> {
-    Ok(shared.store.current()?.into())
+    shared.store.offered()
 }
 
 pub(super) async fn keep(shared: Arc<Shared>) {
@@ -276,7 +276,7 @@ pub(super) fn arrive(
     let ToolChanges { skills, servers } = &mut carried.changes;
     skills.retain(|name, _| current.blocks.skills.contains_key(name));
     servers.retain(|name, _| current.blocks.mcp_servers.contains_key(name));
-    let offered = Offered::from(current);
+    let offered = offered(shared)?;
     let workspace = follows.as_ref().map(|follows| follows.workspace.as_str());
     let (id, turn) = (thread.id(), thread.snapshot().turns.len() as u64);
     begun(shared, thread, id)?;
