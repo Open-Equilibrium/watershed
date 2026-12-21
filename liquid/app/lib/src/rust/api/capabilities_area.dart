@@ -9,7 +9,7 @@ import 'history.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `capabilities_missing`, `created`, `edit`, `id_of`, `is_skill`, `item`, `liquid_skills`, `not_ours`, `nothing`
+// These functions are ignored because they are not marked as `pub`: `capabilities_missing`, `created`, `is_skill`, `item`, `liquid_skills`, `new_page`, `not_ours`, `nothing`, `texts`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeCapabilityEdit {

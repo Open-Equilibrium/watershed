@@ -1,0 +1,417 @@
+use std::fmt::Debug;
+
+use meta_harness_core::{
+    Agent, AgentChange, AgentChangeKind, BrowserViewport, ChatItem, ChecksState, GitHubStatus,
+    Group, HostResources, IssueLinkedPullRequest, ItemDetail, ItemId, ItemKind, Lineage,
+    LineageRow, ModelChoice, Pace, Permissions, Placement, PreviewAnnotation, ProjectScript,
+    PullRequestState, Refs, Relation, RemoteBranches, Repository, ServerBrowserTab,
+    ServerBrowserTabState, ThreadPullRequest, ThreadState, ThreadSummary, TokenSplit, TurnId,
+    UsageLimits, UsageModel, UsagePoint, UsageProvider, UsageReport, UsageWindow,
+    WorkflowStepEntry,
+};
+
+use crate::api::agents::{BridgeAgent, BridgeAgentChange};
+use crate::api::browser::{BridgeServerBrowserTab, BridgeServerBrowserTabState};
+use crate::api::git::{BridgeIssueLinkedPullRequest, BridgeRefs, BridgeRemoteBranches};
+use crate::api::github::BridgeGitHubStatus;
+use crate::api::session::{
+    BridgePreviewAnnotation, BridgePreviewElement, BridgePreviewRect, BridgeStyleChange,
+    BridgeThreadChange,
+};
+use crate::api::usage::BridgeUsageReport;
+use crate::api::workflows::BridgeWorkflowStep;
+use crate::convert;
+use crate::mirror::Mirror;
+
+fn same(bridge: impl Debug, core: impl Debug) {
+    let plain = |shown: String| {
+        ["Bridge", "Lineage", "Preview", "Thread"]
+            .iter()
+            .fold(shown, |shown, prefix| shown.replace(prefix, ""))
+    };
+    assert_eq!(plain(format!("{bridge:?}")), plain(format!("{core:?}")));
+}
+
+#[test]
+fn a_thread_keeps_its_place_and_each_of_its_states() {
+    let pulls = [
+        (PullRequestState::Open, ChecksState::Passing),
+        (PullRequestState::Draft, ChecksState::Failing),
+        (PullRequestState::Merged, ChecksState::Running),
+        (PullRequestState::Closed, ChecksState::None),
+    ];
+    let states = [
+        ThreadState::PendingApproval,
+        ThreadState::AwaitingInput,
+        ThreadState::Working,
+        ThreadState::Connecting,
+        ThreadState::Waiting,
+        ThreadState::Failed,
+        ThreadState::Completed,
+    ];
+    for (at, state) in states.into_iter().enumerate() {
+        let (pull, checks) = pulls[at % pulls.len()];
+        let summary = ThreadSummary {
+            id: "t".into(),
+            title: "Title".into(),
+            updated_ms: Some(1),
+            branch: Some("main".into()),
+            worktree: Some("/work/app".into()),
+            running: true,
+            archived: false,
+            visited_ms: Some(2),
+            state: Some(state),
+            placement: Placement {
+                created_ms: Some(3),
+                inbox_ms: Some(4),
+                sent_ms: Some(5),
+                working_since_ms: Some(6),
+                settled_ms: Some(7),
+                snoozed_until_ms: Some(8),
+                raised_hand: true,
+                active_order_key: "a1".into(),
+                ..Placement::default()
+            },
+            regenerating_title: true,
+            pull_request: Some(ThreadPullRequest {
+                number: 9,
+                state: pull,
+                checks,
+            }),
+        };
+        same(convert::thread_summary(summary.clone()), summary);
+    }
+    for change in [
+        BridgeThreadChange::Pin,
+        BridgeThreadChange::Unpin,
+        BridgeThreadChange::Settle,
+        BridgeThreadChange::Unsettle,
+        BridgeThreadChange::Unsnooze,
+        BridgeThreadChange::MarkUnread,
+        BridgeThreadChange::RegenerateTitle,
+    ] {
+        same(change, convert::thread_change(change));
+    }
+    for kind in [
+        ItemKind::UserMessage,
+        ItemKind::AssistantMessage,
+        ItemKind::Reasoning,
+        ItemKind::CommandExecution,
+        ItemKind::FileChange,
+        ItemKind::DynamicToolCall,
+        ItemKind::Error,
+        ItemKind::TaskList,
+        ItemKind::ProposedPlan,
+    ] {
+        let shown = convert::transcript_item(ChatItem {
+            id: ItemId(1),
+            turn: TurnId(1),
+            kind,
+            detail: ItemDetail::None,
+            text: String::new(),
+            status: None,
+            duration_ms: None,
+        });
+        same(shown.item.kind, kind);
+    }
+}
+
+#[test]
+fn a_lineage_keeps_each_relation_group_and_count() {
+    let row = |relation, group| LineageRow {
+        thread: "t".into(),
+        relation,
+        group,
+        title: "Run tests".into(),
+        status: Some("running".into()),
+        status_label: "Running".into(),
+        failed: false,
+        started_ms: Some(5),
+        ended_ms: None,
+        merge_target: false,
+        stop_subagent: Some("sub-1".into()),
+    };
+    let lineage = Lineage {
+        rows: vec![
+            row(Relation::ContextTransfer, Group::Related),
+            row(Relation::Subagent, Group::Active),
+            row(Relation::ParentAgent, Group::Previous),
+            row(Relation::Fork, Group::SideChats),
+            row(Relation::ParentThread, Group::Related),
+            row(Relation::SideChat, Group::SideChats),
+        ],
+        running: 2,
+        side_chats_running: 1,
+        can_disconnect: true,
+        merge_target_title: Some("Main".into()),
+        merge_ready: false,
+        can_merge: true,
+    };
+    let shown = convert::lineage(lineage.clone());
+    assert_eq!(shown.rows[0].thread_id, "t");
+    let shown = format!("{shown:?}").replace("thread_id", "thread");
+    let kept = format!("{lineage:?}");
+    assert_eq!(
+        shown.replace("BridgeLineageRow", "LineageRow"),
+        kept.replace("Lineage {", "BridgeLineage {")
+    );
+}
+
+#[test]
+fn a_host_keeps_its_repositories_scripts_load_and_usage_limits() {
+    let repository = Repository {
+        name: "app".into(),
+        repository_path: "/work/app".into(),
+        cwd: "/work/app/src".into(),
+        branch: Some("main".into()),
+        is_repository: true,
+        changed_files: 3,
+        insertions: 10,
+        deletions: 2,
+        pull_request: Some(42),
+    };
+    let repositories = vec![repository];
+    same(convert::repositories(repositories.clone()), repositories);
+    let scripts = vec![ProjectScript {
+        id: "dev".into(),
+        name: "Dev".into(),
+        icon: "play".into(),
+        command: "npm run dev".into(),
+    }];
+    same(convert::project_scripts(scripts.clone()), scripts);
+    let load = HostResources {
+        cpu_utilization: Some(0.5),
+        cpu_count: 8,
+        available_memory_bytes: 1024,
+        total_memory_bytes: 4096,
+        disk_free_bytes: None,
+        disk_total_bytes: Some(9),
+    };
+    same(convert::host_resources(load.clone()), load);
+    let window = |pace| UsageWindow {
+        label: "5h".into(),
+        remaining_percent: 60,
+        resets_at_ms: Some(2_000),
+        pace: Some(pace),
+        window_left_percent: Some(40),
+    };
+    let limits = UsageLimits {
+        notice: None,
+        windows: [Pace::Ahead, Pace::On, Pace::Under].map(window).to_vec(),
+    };
+    same(convert::usage_limits(limits.clone()), limits);
+    for status in [
+        GitHubStatus::SignedOut,
+        GitHubStatus::CliMissing,
+        GitHubStatus::Unknown,
+    ] {
+        let shown: BridgeGitHubStatus = status.clone().mirror();
+        same(shown.state, status);
+        assert_eq!(shown.login, None);
+    }
+}
+
+#[test]
+fn a_usage_report_keeps_its_counts_and_writes_out_hidden_characters() {
+    let report = |provider: &str, model: &str, problem: &str| {
+        let split = TokenSplit {
+            uncached: 10,
+            cached: 20,
+            cache_creation: 5,
+            output: 100,
+        };
+        let model = UsageModel {
+            model: model.into(),
+            cost_usd: 1.5,
+            total_tokens: 101,
+            unpriced: true,
+            records: 3,
+            unpriced_records: 4,
+            split: split.clone(),
+        };
+        UsageReport {
+            cost_usd: 2.5,
+            total_tokens: 135,
+            providers: vec![UsageProvider {
+                provider: provider.into(),
+                cost_usd: 2.0,
+                total_tokens: 120,
+                models: vec![model],
+                sessions: 2,
+            }],
+            problems: vec![problem.into()],
+            sessions: 6,
+            records: 7,
+            unpriced_records: 8,
+            split,
+            cache_savings_usd: 0.25,
+            points: vec![UsagePoint {
+                at: "2026-12-08".into(),
+                provider: provider.into(),
+                cost_usd: 1.0,
+                total_tokens: 50,
+            }],
+            pricing_source: Some("LiteLLM".into()),
+            priced_at_ms: Some(1_000),
+        }
+    };
+    let shown: BridgeUsageReport =
+        report("cl\u{200b}i", "op\u{202e}us", "No\u{202e} file").mirror();
+    let step = |name: &str| WorkflowStepEntry {
+        name: name.into(),
+        kind: "ask".into(),
+        status: "queued".into(),
+        attempts: 2,
+        detail: None,
+        ahead: Some(3),
+    };
+    let queued: BridgeWorkflowStep = step("re\u{200b}view").mirror();
+    let written = format!("{:?}", step("re<U+200B>view"));
+    assert_eq!(
+        format!("{queued:?}"),
+        written.replace("WorkflowStepEntry", "BridgeWorkflowStep")
+    );
+    same(
+        shown,
+        report("cl<U+200B>i", "op<U+202E>us", "No<U+202E> file"),
+    );
+}
+
+#[test]
+fn an_annotation_reaches_the_host_with_its_whole_payload() {
+    let annotation = BridgePreviewAnnotation {
+        page_url: "http://localhost:3000/".into(),
+        page_title: Some("Home".into()),
+        comment: "Make this larger.".into(),
+        elements: vec![BridgePreviewElement {
+            id: "element-1".into(),
+            selector: Some("h1".into()),
+            tag_name: "h1".into(),
+            html_preview: "<h1>Hi</h1>".into(),
+            styles: "color: red".into(),
+            rect: BridgePreviewRect {
+                x: 1.0,
+                y: 2.0,
+                width: 100.0,
+                height: 40.0,
+            },
+        }],
+        region_count: 2,
+        stroke_count: 3,
+        screenshot: Some("annotation-1.png".into()),
+        style_changes: vec![BridgeStyleChange {
+            target_id: "element-1".into(),
+            selector: Some("h1".into()),
+            property: "color".into(),
+            previous_value: "red".into(),
+            value: "blue".into(),
+        }],
+    };
+    same(annotation.clone(), PreviewAnnotation::from(annotation));
+}
+
+#[test]
+fn a_failed_browser_tab_keeps_its_failure_history_and_size() {
+    let size = BrowserViewport::Preset {
+        width: 390,
+        height: 844,
+        preset: "iphone-12-pro".into(),
+    };
+    let tab: BridgeServerBrowserTab = Mirror::mirror(ServerBrowserTab {
+        tab: "tab-1".into(),
+        url: Some("http://localhost:3000/".into()),
+        title: Some("Dev".into()),
+        state: ServerBrowserTabState::Failed {
+            code: -105,
+            description: "Name not resolved".into(),
+        },
+        can_go_back: true,
+        can_go_forward: false,
+        agent: true,
+        reveal: Some("reveal-1".into()),
+        reveal_force: true,
+        hidden: false,
+        viewport: Some(size.clone()),
+        color_scheme: Some("dark".into()),
+        zoom_factor: Some(1.5),
+    });
+    assert_eq!(tab.state, BridgeServerBrowserTabState::Failed);
+    let failure = (tab.failure_code, tab.failure.as_deref());
+    assert_eq!(failure, (Some(-105), Some("Name not resolved")));
+    assert_eq!(
+        [
+            tab.can_go_back,
+            tab.can_go_forward,
+            tab.agent,
+            tab.reveal_force,
+            tab.hidden
+        ],
+        [true, false, true, true, false]
+    );
+    assert_eq!(tab.reveal.as_deref(), Some("reveal-1"));
+    assert_eq!(tab.viewport.unwrap().to_core(), Ok(size));
+    let look = (tab.color_scheme.as_deref(), tab.zoom_factor);
+    assert_eq!(look, (Some("dark"), Some(1.5)));
+}
+
+#[test]
+fn a_count_dart_cannot_hold_stays_absent() {
+    let over = Some(u64::MAX);
+    let refs: BridgeRefs = Mirror::mirror(Refs {
+        refs: Vec::new(),
+        next: over,
+        total: 1,
+    });
+    let branches: BridgeRemoteBranches = Mirror::mirror(RemoteBranches {
+        branches: Vec::new(),
+        next: over,
+        total: 1,
+        problems: Vec::new(),
+        reason: None,
+    });
+    assert_eq!((refs.next, branches.next), (None, None));
+    let linked: BridgeIssueLinkedPullRequest = Mirror::mirror(IssueLinkedPullRequest {
+        repository: "o/r".into(),
+        number: u64::MAX,
+        title: "Fix".into(),
+        url: String::new(),
+        state: "open".into(),
+        draft: false,
+        closes: true,
+    });
+    assert_eq!(linked.number, 0);
+    let change: BridgeAgentChange = Mirror::mirror(AgentChange {
+        id: 1,
+        thread: "t".into(),
+        turn: over,
+        kind: AgentChangeKind::Name,
+        before: None,
+        after: None,
+        routine: None,
+        created_ms: 1,
+        undone: false,
+        held: false,
+    });
+    let agent: BridgeAgent = Mirror::mirror(Agent {
+        id: "scribe".into(),
+        name: "scribe".into(),
+        title: "Scribe".into(),
+        icon: String::new(),
+        named: true,
+        root: "/work".into(),
+        model: ModelChoice {
+            instance: "i".into(),
+            model: "m".into(),
+            options: Vec::new(),
+        },
+        permissions: Permissions::FullAccess,
+        memory: "/memory".into(),
+        request: None,
+        thread: "t".into(),
+        previous: None,
+        generation: 1,
+        next_run_ms: over,
+        threads: Vec::new(),
+    });
+    assert_eq!((change.turn, agent.next_run_ms), (None, None));
+}

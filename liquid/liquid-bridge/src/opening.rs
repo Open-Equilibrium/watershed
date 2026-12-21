@@ -1,0 +1,244 @@
+use std::fs::{File, TryLockError};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use liquid_app_runtime::Confinement;
+use liquid_core::{AppRuntime, Document, Error, MemoryStore, PersonId, Workspace};
+use liquid_storage::Sqlite;
+
+use crate::api::replica::LiquidWorkspace;
+use crate::keys::{DATABASE_FILE, Keys, held_key, random_hex, replica_key};
+use crate::message::message;
+use crate::replica_store::Replica;
+use crate::state::Inner;
+
+const LOCK_PATIENCE: Duration = Duration::from_millis(500);
+const CHOSEN: &str = ".chosen-";
+
+pub(crate) struct ReplicaLock(File);
+
+impl ReplicaLock {
+    fn take(dir: &Path) -> Result<Self, String> {
+        let lock = open_lock(&dir.join("replica.lock"))?;
+        let since = Instant::now();
+        loop {
+            match lock.try_lock() {
+                Ok(()) => return Ok(Self(lock)),
+                Err(TryLockError::WouldBlock) if since.elapsed() < LOCK_PATIENCE => {
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                Err(TryLockError::WouldBlock) => {
+                    return Err("another Liquid session holds this replica".into());
+                }
+                Err(TryLockError::Error(error)) => return Err(error.to_string()),
+            }
+        }
+    }
+}
+
+impl Drop for ReplicaLock {
+    fn drop(&mut self) {
+        let _ = self.0.unlock();
+    }
+}
+
+fn open_lock(path: &Path) -> Result<File, String> {
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true).write(true).create(true).truncate(false);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::custom_flags(
+        &mut options,
+        rustix::fs::OFlags::NOFOLLOW.bits() as i32,
+    );
+    #[cfg(windows)]
+    std::os::windows::fs::OpenOptionsExt::custom_flags(&mut options, 0x0020_0000);
+    let lock = options
+        .open(path)
+        .map_err(|error| format!("the replica lock {}: {error}", path.display()))?;
+    let plain = lock
+        .metadata()
+        .map_err(|error| error.to_string())?
+        .is_file();
+    if !plain {
+        return Err(format!(
+            "the replica lock {} is no plain file",
+            path.display()
+        ));
+    }
+    Ok(lock)
+}
+
+fn has_data(path: &Path) -> bool {
+    std::fs::metadata(path).is_ok_and(|metadata| metadata.len() > 0)
+}
+
+fn sidecar(path: &Path, suffix: &str) -> PathBuf {
+    let mut name = path.as_os_str().to_owned();
+    name.push(suffix);
+    name.into()
+}
+
+fn sweep_staging(dir: &Path, keep: Option<&Path>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let keep = keep.and_then(|file| std::fs::canonicalize(file).ok());
+    let prefix = format!("{DATABASE_FILE}{CHOSEN}");
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let staged = name
+            .to_str()
+            .and_then(|name| name.strip_prefix(prefix.as_str()))
+            .is_some_and(|hex| {
+                hex.len() == 32 && hex.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+            });
+        let kept = keep.as_deref().is_some_and(|file| {
+            std::fs::canonicalize(entry.path()).is_ok_and(|folder| file.starts_with(folder))
+        });
+        if staged && !kept && entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+            let _ = std::fs::remove_dir_all(entry.path());
+        }
+    }
+}
+
+fn installed_app_runtime() -> Result<AppRuntime, Error> {
+    let executable = std::env::current_exe().map_err(|error| Error::App(error.to_string()))?;
+    app_runtime_beside(&executable)
+}
+
+pub(crate) fn app_runtime_beside(executable: &Path) -> Result<AppRuntime, Error> {
+    if !cfg!(target_os = "macos") {
+        return Err(Error::App("Apps need macOS for now".into()));
+    }
+    let program = liquid_app_runtime::worker_program(executable)
+        .ok()
+        .filter(|program| program.is_file())
+        .ok_or_else(|| Error::App("the App worker is missing from the app".into()))?;
+    Ok(AppRuntime {
+        program,
+        confinement: Confinement::Seatbelt,
+    })
+}
+
+fn stage(staging: &Path, file: &Path, key: &[u8; 32], path: &Path) -> Result<(), String> {
+    let staged = staging.join(DATABASE_FILE);
+    Sqlite::snapshot(file, key, &staged)
+        .map_err(|error| format!("the chosen file {}: {}", file.display(), message(error)))?;
+    Sqlite::open(&staged, key)
+        .and_then(|disk| Workspace::open(Replica::Disk(disk)).map(drop))
+        .map_err(|error| {
+            format!(
+                "the chosen file is not this Workspace's: {}",
+                message(error)
+            )
+        })?;
+    let _ = std::fs::remove_file(sidecar(path, "-wal"));
+    let _ = std::fs::remove_file(sidecar(path, "-shm"));
+    std::fs::rename(&staged, path).map_err(|error| error.to_string())
+}
+
+impl LiquidWorkspace {
+    pub(crate) fn missing_with(dir: &Path, keys: &dyn Keys) -> Result<Option<String>, String> {
+        let path = dir.join(DATABASE_FILE);
+        if has_data(&path) || held_key(dir, keys)?.is_none() {
+            return Ok(None);
+        }
+        Ok(Some(path.display().to_string()))
+    }
+
+    pub(crate) fn adopt_with(dir: &Path, file: &Path, keys: &dyn Keys) -> Result<(), String> {
+        let _lock = ReplicaLock::take(dir)?;
+        sweep_staging(dir, Some(file));
+        let path = dir.join(DATABASE_FILE);
+        if has_data(&path) {
+            return Err(format!("the Workspace file {} is present", path.display()));
+        }
+        let key = held_key(dir, keys)?
+            .ok_or_else(|| "the keychain holds no key for this Workspace".to_string())?;
+        let staging = dir.join(format!("{DATABASE_FILE}{CHOSEN}{}", random_hex()?));
+        std::fs::create_dir(&staging).map_err(|error| error.to_string())?;
+        let adopted = stage(&staging, file, &key, &path);
+        let _ = std::fs::remove_dir_all(&staging);
+        adopted
+    }
+
+    pub(crate) fn open_with(dir: &Path, keys: &dyn Keys) -> Result<LiquidWorkspace, String> {
+        Self::open_at(dir, keys, installed_app_runtime)
+    }
+
+    pub(crate) fn open_at(
+        dir: &Path,
+        keys: &dyn Keys,
+        runtime: impl Fn() -> Result<AppRuntime, Error> + Send + Sync + 'static,
+    ) -> Result<LiquidWorkspace, String> {
+        std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;
+        let lock = ReplicaLock::take(dir)?;
+        sweep_staging(dir, None);
+        let path = dir.join(DATABASE_FILE);
+        let key = replica_key(dir, keys, has_data(&path))?;
+        let disk = || Sqlite::open(&path, &key).map(Replica::Disk);
+        let opened = match disk().and_then(Workspace::open) {
+            Err(Error::NotFound) => {
+                let owner = PersonId::new(random_hex()?);
+                disk().and_then(|disk| Workspace::create(owner, disk))
+            }
+            opened => opened,
+        };
+        let mut workspace = opened.map_err(message)?;
+        workspace.set_app_runtime_source(runtime);
+        Ok(Self::around(Inner::new(workspace, Some(lock)), false))
+    }
+
+    pub(crate) fn version(documents: Vec<(Document, Vec<u8>)>) -> Result<LiquidWorkspace, String> {
+        let store = Replica::Version(Box::new(MemoryStore::holding(documents)));
+        let mut workspace = Workspace::open(store).map_err(message)?;
+        workspace.set_app_runtime_source(installed_app_runtime);
+        Ok(Self::around(Inner::new(workspace, None), true))
+    }
+
+    fn around(inner: Inner, read_only: bool) -> Self {
+        let mut workspace = Self::shared(Arc::new(Mutex::new(inner)));
+        workspace.read_only = read_only;
+        workspace.owns_threads = true;
+        workspace
+    }
+
+    pub(crate) fn shared(inner: Arc<Mutex<Inner>>) -> Self {
+        Self {
+            inner,
+            read_only: false,
+            channel: None,
+            channel_notice: None,
+            liq_notice: None,
+            registry: None,
+            owns_threads: false,
+        }
+    }
+
+    pub(crate) fn serve_or_note(&mut self, path: Result<PathBuf, String>) {
+        let reason = match path {
+            Ok(path) => match self.serve(&path) {
+                Ok(()) => return,
+                Err(reason) => {
+                    let _ = std::fs::write(liquid_channel::off_path(&path), &reason);
+                    reason
+                }
+            },
+            Err(reason) => reason,
+        };
+        self.channel_notice = Some(reason);
+    }
+
+    pub(crate) fn point_liq(&mut self) {
+        self.liq_notice = match liquid_channel::liq_link() {
+            Ok(link) => match std::env::current_exe() {
+                Ok(executable) => {
+                    crate::channel::link_liq(&link, &executable.with_file_name("liq"))
+                }
+                Err(error) => Some(format!("Liquid could not link liq: {error}")),
+            },
+            Err(reason) => Some(format!("Liquid could not link liq: {reason}")),
+        };
+    }
+}

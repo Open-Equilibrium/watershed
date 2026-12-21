@@ -7,11 +7,11 @@ test-threads = 4
 slow-timeout = "60s"
 
 [[profile.local.overrides]]
-filter = 'binary(t3_contract) | (package(liquid_bridge) & test(/^tests::agent::/))'
+filter = 'binary(t3_contract) | (package(liquid_bridge) & test(/^tests::(agent|service|capabilities)::/))'
 test-group = 'local-t3'
 
 [[profile.default.overrides]]
-filter = 'binary(t3_contract) | (package(liquid_bridge) & test(/^tests::agent::/))'
+filter = 'binary(t3_contract) | (package(liquid_bridge) & test(/^tests::(agent|service|capabilities)::/))'
 test-group = 't3-server'
 priority = 100
 

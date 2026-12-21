@@ -1,0 +1,155 @@
+use liquid_core::{
+    ActionId, Actor, BlockId, Entry, EntryQuery, ObjectChange, Origin, Pending, Permission,
+    ReviewMarks, ReviewState, Role, RoleId, Version, VersionMarks,
+};
+
+use super::{Mirror, mirrors};
+use crate::api::history::{
+    BridgeActor, BridgeActorKind, BridgeEntry, BridgeEntryQuery, BridgeObjectChange, BridgeOrigin,
+    BridgePending, BridgeReviewMark, BridgeReviewMarkKind, BridgeReviewMarks, BridgeVersion,
+    BridgeVersionMarks,
+};
+use crate::given::given;
+
+mirrors! {
+    (change: ObjectChange) -> BridgeObjectChange { kind, name, before, after }
+    (pending: Pending) -> BridgePending { action, at, actor, title, pages }
+    (version: Version) -> BridgeVersion { after, at, actor, save_point }
+    (marks: VersionMarks) -> BridgeVersionMarks { returning, changing, leaving }
+    (found: ReviewMarks) -> BridgeReviewMarks {
+        marks: found
+            .blocks
+            .into_iter()
+            .map(|(block, action)| mark(BridgeReviewMarkKind::Block, action, block))
+            .chain(found.rows.into_iter().map(|(block, row, action)| BridgeReviewMark {
+                row: Some(row.mirror()),
+                ..mark(BridgeReviewMarkKind::Row, action, block)
+            }))
+            .chain(found.cells.into_iter().map(|(block, row, field, action)| BridgeReviewMark {
+                row: Some(row.mirror()),
+                field: Some(field.mirror()),
+                ..mark(BridgeReviewMarkKind::Cell, action, block)
+            }))
+            .chain(
+                found
+                    .removed
+                    .into_iter()
+                    .map(|(block, action)| mark(BridgeReviewMarkKind::Removed, action, block)),
+            )
+            .collect(),
+        created,
+    }
+}
+
+fn mark(kind: BridgeReviewMarkKind, action: ActionId, block: BlockId) -> BridgeReviewMark {
+    BridgeReviewMark {
+        kind,
+        action: action.mirror(),
+        block: block.mirror(),
+        row: None,
+        field: None,
+    }
+}
+
+impl Mirror<BridgeActor> for Actor {
+    fn mirror(self) -> BridgeActor {
+        let (kind, id, person) = match self {
+            Self::Person(person) => (BridgeActorKind::Person, person.mirror(), None),
+            Self::Automation(automation) => {
+                (BridgeActorKind::Automation, automation.mirror(), None)
+            }
+            Self::Agent {
+                profile,
+                for_person,
+                ..
+            } => (
+                BridgeActorKind::Agent,
+                profile.mirror(),
+                Some(for_person.mirror()),
+            ),
+            Self::App { caller, .. } => return caller.mirror(),
+        };
+        BridgeActor { kind, id, person }
+    }
+}
+
+impl Mirror<BridgeOrigin> for Origin {
+    fn mirror(self) -> BridgeOrigin {
+        match self {
+            Self::Ui => BridgeOrigin::App,
+            Self::Api => BridgeOrigin::Api,
+            Self::Automation => BridgeOrigin::Automation,
+            Self::Cli => BridgeOrigin::Cli,
+        }
+    }
+}
+
+impl Mirror<Origin> for BridgeOrigin {
+    fn mirror(self) -> Origin {
+        match self {
+            Self::App => Origin::Ui,
+            Self::Api => Origin::Api,
+            Self::Automation => Origin::Automation,
+            Self::Cli => Origin::Cli,
+        }
+    }
+}
+
+impl BridgeEntryQuery {
+    pub(crate) fn to_core(&self) -> Result<EntryQuery, String> {
+        let automation = given::<Option<_>>(&self.automation, "automation")?;
+        Ok(EntryQuery {
+            page: given(&self.page, "page")?,
+            actor: automation.map(Actor::Automation),
+            origin: self.origin.mirror(),
+            before: given(&self.before, "before")?,
+            block: given(&self.block, "block")?,
+            agents: self.agents,
+            to_review: self.to_review,
+            limit: usize::try_from(self.limit.clamp(1, 500)).unwrap_or(1),
+        })
+    }
+}
+
+fn role_name(roles: &[Role], role: &RoleId) -> String {
+    roles
+        .iter()
+        .find(|kept| kept.id == *role)
+        .map_or_else(|| "a deleted Role".into(), |kept| kept.setup.name.clone())
+}
+
+impl BridgeEntry {
+    pub(crate) fn of(entry: Entry, roles: &[Role]) -> Self {
+        Self {
+            actions: entry.actions.mirror(),
+            at: entry.at,
+            actor: entry.actor.mirror(),
+            approver: entry.approver.mirror(),
+            origin: entry.origin.mirror(),
+            allowed_by: match &entry.permission {
+                Permission::Owner => "Can manage".into(),
+                Permission::Role(role) => role_name(roles, role),
+                Permission::Agent {
+                    role, grant_role, ..
+                } => format!(
+                    "{} and {}",
+                    role_name(roles, role),
+                    role_name(roles, grant_role)
+                ),
+            },
+            title: entry.title,
+            page: entry.page.mirror(),
+            undone: entry.undone,
+            revertable: entry.revertable,
+            purged: entry.purged,
+            deleted_table: entry.deleted_table.mirror(),
+            deleted_page: entry.deleted_page.mirror(),
+            deleted_source: entry.deleted_source.mirror(),
+            to_review: entry.review == Some(ReviewState::ToReview),
+            kept_by: match entry.review {
+                Some(ReviewState::Kept(actor)) => Some(actor.mirror()),
+                _ => None,
+            },
+        }
+    }
+}

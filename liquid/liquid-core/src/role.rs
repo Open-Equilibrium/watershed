@@ -1,15 +1,16 @@
 use std::fmt;
 
 use automerge::transaction::Transactable;
-use automerge::{AutoCommit, ObjId, ObjType, ROOT, ReadDoc};
+use automerge::{AutoCommit, ObjId, ROOT, ReadDoc};
 use serde::{Deserialize, Serialize};
 
-use crate::model::{self, AREA, NAME, PAGES, SORT, TABLES};
+use crate::model::{self, AREA, NAME, PAGES, TABLES};
 use crate::source::SOURCES;
 use crate::store::Store;
 use crate::workspace::Written;
 use crate::{
-    AreaId, BlockId, Changed, Document, Error, PageId, Permission, RoleId, SourceId, Workspace,
+    AreaId, BlockId, Changed, Document, Error, PageId, Permission, Place, RoleId, SourceId,
+    Workspace,
 };
 
 const ROLES: &str = "roles";
@@ -241,25 +242,13 @@ pub(crate) fn read(doc: &AutoCommit) -> Vec<Role> {
         .collect()
 }
 
-fn top(doc: &mut AutoCommit) -> Result<ObjId, Error> {
-    match model::child(doc, &ROOT, ROLES) {
-        Some(map) => Ok(map),
-        None => Ok(doc.put_object(ROOT, ROLES, ObjType::Map)?),
-    }
-}
-
 fn put(doc: &mut AutoCommit, role: &RoleId, setup: &RoleSetup) -> Result<(), Error> {
-    let map = top(doc)?;
+    let map = model::ensure_map(doc, ROLES)?;
     let grants = serde_json::to_string(&setup.grants).map_err(|_| Error::WrongKind)?;
     let sensitive = serde_json::to_string(&setup.sensitive).map_err(|_| Error::WrongKind)?;
     let entry = match model::live_in(doc, &map, role.as_str()) {
         Some(entry) => entry,
-        None => {
-            let siblings = model::sorted_in(doc, &map);
-            let last = siblings.last().map(|entry| entry.id.as_str());
-            let sort = model::sort_after(&siblings, last)?;
-            model::insert_in(doc, &map, role.as_str(), &[(SORT, &sort)])?
-        }
+        None => model::insert_under(doc, &map, role.as_str(), None, Place::Last, &[])?,
     };
     doc.put(&entry, NAME, setup.name.as_str())?;
     doc.put(&entry, GRANTS, grants)?;
@@ -518,7 +507,7 @@ impl<S: Store> Workspace<S> {
         }
         self.role(role)?;
         let doc = self.doc(&Document::Workspace)?;
-        let map = top(doc)?;
+        let map = model::ensure_map(doc, ROLES)?;
         let entry = model::live_in(doc, &map, role.as_str()).ok_or(Error::NotFound)?;
         model::mark_deleted(doc, &entry)?;
         Ok(written())

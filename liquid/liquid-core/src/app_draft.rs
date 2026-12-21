@@ -621,10 +621,7 @@ impl<S: Store> Workspace<S> {
         summary: &str,
     ) -> Result<(), Error> {
         let doc = self.app_doc(block)?;
-        let versions = match model::child(doc, &ROOT, VERSIONS) {
-            Some(versions) => versions,
-            None => doc.put_object(ROOT, VERSIONS, ObjType::Map)?,
-        };
+        let versions = model::ensure_map(doc, VERSIONS)?;
         let version = doc.put_object(&versions, action.to_string(), ObjType::Map)?;
         doc.put(&version, SUMMARY, summary)?;
         doc.put(ROOT, IN_USE, action.to_string())?;
