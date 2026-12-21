@@ -1,0 +1,367 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../controls.dart';
+import '../diff/revert_dialog.dart';
+import '../format.dart';
+import '../rust/api/events.dart';
+import '../session/assistant_citation.dart';
+import '../session/session_state.dart';
+import '../theme/icons.dart';
+import '../theme/theme.dart';
+import '../theme/tokens.g.dart';
+import '../workspace/markdown_view.dart';
+import '../workspace/section/section_links.dart';
+import '../workspace/workspace_state.dart';
+import 'app_embed.dart';
+import 'work_rows.dart';
+import 'citation_text.dart';
+import 'html_render.dart';
+import 'html_render_webkit.dart';
+import 'agent_chat.dart';
+import 'plan_card.dart';
+import 'sent_text.dart';
+import 'task_list_row.dart';
+
+class ItemTile extends StatelessWidget {
+  const ItemTile({
+    super.key,
+    required this.item,
+    required this.state,
+    this.workspace,
+    this.openCode,
+    this.replyPlace,
+    this.continuesSteer = false,
+  });
+
+  final ItemView item;
+  final SessionState state;
+  final WorkspaceState? workspace;
+  final ValueChanged<String>? openCode;
+  final ({bool last, bool alwaysVisible})? replyPlace;
+  final bool continuesSteer;
+
+  static HtmlRenderView renderView = webKitHtmlRenderView;
+
+  void _cite(String selected) {
+    final thread = state.thread.session?.id;
+    final environment = state.environmentOf(state.thread.address);
+    final message = item.messageId;
+    if (thread == null || environment == null) return;
+    final cite = message == null
+        ? null
+        : citationOf(
+            environmentId: environment,
+            threadId: thread,
+            messageId: message,
+            source: chatMarkdownPlainText(item.text.value),
+            selected: selected,
+          );
+    if (cite == null) {
+      state.notify(NoticeLevel.info, 'That selection cannot be cited.');
+      return;
+    }
+    state.addCitation(cite);
+  }
+
+  Widget _sentText(String text, TextStyle? prose) {
+    final split = splitAssistantCitations(text);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: WsMetrics.space2,
+      children: [
+        for (final cite in split.citations)
+          CitationChip(
+            cite,
+            onOpen: () => unawaited(
+              state.openSource(cite.threadId, environment: cite.environmentId),
+            ),
+          ),
+        if (split.body.isNotEmpty)
+          SentText(
+            split.body,
+            style: prose,
+            openPage: _openPage,
+            openCode: openCode,
+            openSource: _openSource,
+          ),
+      ],
+    );
+  }
+
+  void Function(String page)? get _openPage {
+    final workspace = this.workspace;
+    if (workspace == null) return null;
+    return (page) {
+      if (!workspace.openPageById(page)) {
+        workspace.report('This Page is no longer in the Workspace.');
+      }
+    };
+  }
+
+  OpenSourceTab? get _openSource {
+    final workspace = this.workspace;
+    if (workspace == null) return null;
+    return (source, list, tab) {
+      if (!workspace.openSourceTab(source, list, tab)) {
+        workspace.report('This Source is no longer in the Workspace.');
+      }
+    };
+  }
+
+  Widget _markdown(String text, {ValueChanged<String>? onCite}) {
+    final workspace = this.workspace;
+    return MarkdownView(
+      text: text,
+      chat: true,
+      onCite: onCite,
+      embed: workspace == null
+          ? null
+          : (page, block, link) => AppEmbed(
+              state: workspace,
+              page: page,
+              block: block,
+              link: link,
+            ),
+      openPage: _openPage,
+      openCode: openCode,
+      openSource: _openSource,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    final thread = state.thread;
+    final prose = Theme.of(context).textTheme.bodyLarge;
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        item.text,
+        item.outcome,
+        item.render,
+        item.sent,
+        item.steer,
+      ]),
+      builder: (context, _) {
+        final text = item.text.value;
+        if (item.sent.value case final sent?) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: WsMetrics.space1,
+            children: [
+              Text(
+                'T3 Code',
+                style: smallStyle(ws.textMuted, WsMetrics.fwMedium),
+              ),
+              _markdown(sent),
+            ],
+          );
+        }
+        if (item.render.value case final render?) {
+          return HtmlRenderRow(
+            key: ValueKey(render.attachmentId),
+            render: render,
+            load: () async {
+              final session = thread.session;
+              if (session == null) throw StateError('No thread is open.');
+              return session.htmlRenderPage(render.attachmentId, render.title);
+            },
+            view: renderView,
+          );
+        }
+        if (item.opening != BridgeOpening.none && text.isEmpty) {
+          return OpeningLine(state: state, item: item);
+        }
+        return switch (item.kind) {
+          BridgeItemKind.userMessage => _HoverActions(
+            end: true,
+            message: Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                if (!continuesSteer)
+                  if (item.steer.value case final steer?) _SteerMarker(steer),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: Container(
+                    constraints: const BoxConstraints(
+                      maxWidth: readingWidth * 0.8,
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: WsMetrics.space5,
+                      vertical: WsMetrics.space4,
+                    ),
+                    decoration: roundedBox(ws.hover),
+                    child: _sentText(text, prose),
+                  ),
+                ),
+              ],
+            ),
+            actions: [
+              GhostButton(
+                label: 'Edit from here',
+                onPressed: () =>
+                    unawaited(confirmRevert(context, thread, item.turn)),
+              ),
+              GhostButton(
+                label: 'Copy message',
+                onPressed: () =>
+                    unawaited(Clipboard.setData(ClipboardData(text: text))),
+              ),
+            ],
+          ),
+          BridgeItemKind.assistantMessage => switch (replyPlace) {
+            null => _markdown(text, onCite: _cite),
+            final place => _HoverActions(
+              end: false,
+              alwaysVisible: place.alwaysVisible,
+              message: _markdown(text, onCite: _cite),
+              actions: [
+                LiquidIconButton(
+                  icon: LucideIcons.copy,
+                  tooltip: 'Copy message',
+                  onPressed: () =>
+                      unawaited(Clipboard.setData(ClipboardData(text: text))),
+                ),
+                if (item.outcome.value != null) ...[
+                  LiquidIconButton(
+                    icon: LucideIcons.reply,
+                    tooltip: 'Reply to this response',
+                    onPressed: () =>
+                        state.composerDrafts.replace(_quoted(text)),
+                  ),
+                  LiquidIconButton(
+                    icon: LucideIcons.gitFork,
+                    tooltip: 'Fork from this response',
+                    onPressed: () => unawaited(thread.fork(item.turn)),
+                  ),
+                ],
+                if (place.last)
+                  if (_endedAt(state, item.turn) case final ended?)
+                    Text(formatClockMs(ended), style: smallStyle(ws.textMuted)),
+              ],
+            ),
+          },
+          BridgeItemKind.reasoning => ReasoningRow(item: item),
+          BridgeItemKind.systemNotice => WarningNotice(
+            text,
+            info: !item.warning,
+          ),
+          BridgeItemKind.error => _ErrorRow(text: text),
+          BridgeItemKind.taskList => TaskListRow(item: item),
+          BridgeItemKind.proposedPlan => PlanCard(text: text),
+          _ => ToolRow(item: item),
+        };
+      },
+    );
+  }
+}
+
+class _SteerMarker extends StatelessWidget {
+  const _SteerMarker(this.steer);
+
+  final BridgeSteer steer;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    final waiting = steer.waiting;
+    return Tooltip(
+      message: waiting
+          ? 'Waiting for the agent to read this. It reads steers between steps, after a running command finishes.'
+          : steer.promoted
+          ? 'Originally queued, then promoted to steer the active turn'
+          : 'Steered the active turn',
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: WsMetrics.space1),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: WsMetrics.space1,
+          children: [
+            Icon(LucideIcons.redo2, size: 12, color: ws.textMuted),
+            Text(
+              waiting ? 'Steer · waiting to be read' : 'Steer',
+              style: smallStyle(ws.textMuted),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+String _quoted(String text) =>
+    '${text.trimRight().split('\n').map((line) => line.isEmpty ? '>' : '> $line').join('\n')}\n\n';
+
+int? _endedAt(SessionState state, int turn) => state.thread.turns.value
+    .where((item) => item.number.toInt() == turn)
+    .firstOrNull
+    ?.endedMs
+    ?.toInt();
+
+class _HoverActions extends StatefulWidget {
+  const _HoverActions({
+    required this.end,
+    required this.message,
+    required this.actions,
+    this.alwaysVisible = false,
+  });
+
+  final bool end;
+  final Widget message;
+  final List<Widget> actions;
+  final bool alwaysVisible;
+
+  @override
+  State<_HoverActions> createState() => _HoverActionsState();
+}
+
+class _HoverActionsState extends State<_HoverActions> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) => MouseRegion(
+    onEnter: (_) => setState(() => _hovered = true),
+    onExit: (_) => setState(() => _hovered = false),
+    child: Column(
+      crossAxisAlignment: widget.end
+          ? CrossAxisAlignment.end
+          : CrossAxisAlignment.start,
+      children: [
+        widget.message,
+        Opacity(
+          opacity: _hovered || widget.alwaysVisible ? 1 : 0,
+          child: IgnorePointer(
+            ignoring: !_hovered && !widget.alwaysVisible,
+            child: Wrap(
+              alignment: widget.end ? WrapAlignment.end : WrapAlignment.start,
+              children: widget.actions,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _ErrorRow extends StatelessWidget {
+  const _ErrorRow({required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) =>
+      WarningNotice(_errorMessage(text), danger: true);
+
+  static String _errorMessage(String text) {
+    try {
+      if (jsonDecode(text) case {'error': {'message': final String message}}
+          when message.trim().isNotEmpty) {
+        return message;
+      }
+    } on FormatException catch (_) {}
+    return text;
+  }
+}

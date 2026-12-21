@@ -253,10 +253,7 @@ void main() {
       await ask(tester, kit, '>ask mu');
       await key(tester, LogicalKeyboardKey.enter);
 
-      host
-        ..openError = null
-        ..environment = 'env-other';
-      await session.addHost(null, host);
+      await session.addHost(null, FakeAgentHost()..environment = 'env-other');
       await session.openThread('thread-muse', root: acmeRoot);
       await tester.pumpAndSettle();
       expect(session.composerDrafts.composer.text, isEmpty);

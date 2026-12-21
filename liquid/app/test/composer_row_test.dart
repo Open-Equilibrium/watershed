@@ -4,8 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
+import 'package:liquid/src/agent/permissions_menu.dart';
 import 'package:liquid/src/agent/primary_action.dart';
-import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/agent/start_page.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/session.dart';
@@ -13,6 +13,7 @@ import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/theme/icons.dart';
 
+import 'chat_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 
@@ -107,61 +108,66 @@ final severalOptions = [
   toggleOf('share', 'Share'),
 ];
 
-BridgeProvider providerNamed(
-  String instance,
-  String name,
-  List<BridgeModel> models, {
-  bool available = true,
-}) => BridgeProvider(
-  instance: instance,
-  name: name,
-  available: available,
-  models: models,
+final codex = providerOf(
+  instance: 'codex',
+  name: 'Codex',
+  models: const [
+    BridgeModel(
+      id: 'gpt-6-2-sol',
+      name: 'GPT-6.2-Sol',
+      shortName: '6.2 Sol',
+      isNew: true,
+      options: [codexReasoning, codexSpeed],
+    ),
+    BridgeModel(id: 'gpt-6-1', name: 'GPT-6.1', options: [codexReasoning]),
+    BridgeModel(id: 'gpt-5', name: 'GPT-5', isLegacy: true, options: []),
+  ],
 );
 
-final codex = providerNamed('codex', 'Codex', const [
-  BridgeModel(
-    id: 'gpt-6-2-sol',
-    name: 'GPT-6.2-Sol',
-    shortName: '6.2 Sol',
-    isNew: true,
-    options: [codexReasoning, codexSpeed],
-  ),
-  BridgeModel(id: 'gpt-6-1', name: 'GPT-6.1', options: [codexReasoning]),
-  BridgeModel(id: 'gpt-5', name: 'GPT-5', isLegacy: true, options: []),
-]);
+final claude = providerOf(
+  instance: 'claudeAgent',
+  name: 'Claude',
+  models: [
+    BridgeModel(
+      id: 'claude-opus-5-5',
+      name: 'Claude Opus 5.5',
+      shortName: 'Opus 5.5',
+      options: claudeOptions,
+    ),
+    const BridgeModel(
+      id: 'claude-haiku-5-5',
+      name: 'Claude Haiku 5.5',
+      shortName: 'Haiku 5.5',
+      options: [],
+    ),
+  ],
+);
 
-final claude = providerNamed('claudeAgent', 'Claude', [
-  BridgeModel(
-    id: 'claude-opus-5-5',
-    name: 'Claude Opus 5.5',
-    shortName: 'Opus 5.5',
-    options: claudeOptions,
-  ),
-  const BridgeModel(
-    id: 'claude-haiku-5-5',
-    name: 'Claude Haiku 5.5',
-    shortName: 'Haiku 5.5',
-    options: [],
-  ),
-]);
+final acp = providerOf(
+  instance: 'acme',
+  name: 'Acme',
+  models: [
+    BridgeModel(
+      id: 'acme-1',
+      name: 'Acme One',
+      subProvider: 'Acme Cloud',
+      options: severalOptions,
+    ),
+  ],
+);
 
-final acp = providerNamed('acme', 'Acme', [
-  BridgeModel(
-    id: 'acme-1',
-    name: 'Acme One',
-    subProvider: 'Acme Cloud',
-    options: severalOptions,
-  ),
-]);
+final plain = providerOf(
+  instance: 'pi',
+  name: 'Pi',
+  models: const [BridgeModel(id: 'pi-1', name: 'Pi One', options: [])],
+);
 
-final plain = providerNamed('pi', 'Pi', const [
-  BridgeModel(id: 'pi-1', name: 'Pi One', options: []),
-]);
-
-final offline = providerNamed('cursor', 'Grok Build', const [
-  BridgeModel(id: 'composer', name: 'Composer 2', options: []),
-], available: false);
+final offline = providerOf(
+  instance: 'cursor',
+  name: 'Grok Build',
+  models: const [BridgeModel(id: 'composer', name: 'Composer 2', options: [])],
+  available: false,
+);
 
 Finder get panel => find.byKey(const Key('model picker'));
 
@@ -234,42 +240,35 @@ void main() {
   late FakeAgentHost host;
   late SessionState state;
 
-  Future<void> show(
+  Future<ChatBench> show(
     WidgetTester tester, {
     List<BridgeProvider>? providers,
     List<BridgeModelFavorite> favorites = const [],
     List<BridgeTurn>? turns,
-    BridgeModelChoice? choice,
     Size size = const Size(1600, 900),
     ChatSettingsController? chat,
   }) async {
-    await tester.binding.setSurfaceSize(size);
     tester.view
       ..physicalSize = size
       ..devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    chat ??= ChatSettingsController();
-    host = FakeAgentHost()
-      ..providerList = providers ?? [codex, claude, acp, plain, offline]
-      ..favoriteList = favorites;
-    state = SessionState(host, chatSettings: chat);
-    await tester.pump();
-    if (turns == null) {
-      state.chooseStartRoot(acmeRoot);
-      await state.loadStart();
-    } else {
-      host.session
-        ..current = snapshotOf(
-          transcript: [userMessage(1, 'Run it')],
-          turns: turns,
-        )
-        ..turnList = turns
-        ..chosen = choice ?? choiceOf('claude-opus-5-5')
-        ..mode = BridgePermissions.fullAccess
-        ..sessionTitle = 'Login work';
-      await state.openThread('thread-1', root: acmeRoot);
-    }
-    await pumpApp(tester, AgentShell(state: state, chatSettings: chat));
+    final bench = await showChat(
+      tester,
+      open: turns == null ? null : 'thread-1',
+      size: size,
+      transcript: [if (turns != null) userMessage(1, 'Run it')],
+      turns: turns ?? const [],
+      chat: chat ?? ChatSettingsController(),
+      prepare: (host) {
+        host
+          ..providerList = providers ?? [codex, claude, acp, plain, offline]
+          ..favoriteList = favorites;
+        host.session.mode = BridgePermissions.fullAccess;
+      },
+    );
+    host = bench.host;
+    state = bench.state;
+    return bench;
   }
 
   Future<void> openPicker(WidgetTester tester) => tap(
@@ -280,21 +279,10 @@ void main() {
     ),
   );
 
-  Future<void> type(WidgetTester tester, String text) async {
-    await tester.enterText(find.byKey(const Key('composer')), text);
-    await tester.pumpAndSettle();
-  }
-
   Future<void> press(WidgetTester tester, LogicalKeyboardKey key) async {
     await tester.sendKeyEvent(key);
     await tester.pumpAndSettle();
   }
-
-  BridgeTurn running(int number) =>
-      turnOf(number, status: BridgeTurnStatus.running);
-
-  SendButton sendButton(WidgetTester tester) =>
-      tester.widget<SendButton>(find.byType(SendButton));
 
   List<String> sent() => [
     for (final call in host.session.calls)
@@ -348,22 +336,26 @@ void main() {
       await show(
         tester,
         providers: [
-          providerNamed('acme', 'Acme', const [
-            BridgeModel(
-              id: 'one',
-              name: 'One',
-              options: [
-                BridgeModelOption(
-                  id: 'depth',
-                  label: 'Depth',
-                  role: 'reasoning',
-                  choices: ['shallow', 'deep'],
-                  labels: ['shallow', 'deep'],
-                  default_: 'deep',
-                ),
-              ],
-            ),
-          ]),
+          providerOf(
+            instance: 'acme',
+            name: 'Acme',
+            models: const [
+              BridgeModel(
+                id: 'one',
+                name: 'One',
+                options: [
+                  BridgeModelOption(
+                    id: 'depth',
+                    label: 'Depth',
+                    role: 'reasoning',
+                    choices: ['shallow', 'deep'],
+                    labels: ['shallow', 'deep'],
+                    default_: 'deep',
+                  ),
+                ],
+              ),
+            ],
+          ),
         ],
       );
       await openPicker(tester);
@@ -575,16 +567,16 @@ void main() {
 
   group('the primary button', () {
     testWidgets('is an arrow while nothing runs', (tester) async {
-      await show(tester, turns: [turnOf(1)]);
-      expect(sendButton(tester).icon, LucideIcons.arrowUp);
-      expect(sendButton(tester).label, 'Submit message');
-      expect(sendButton(tester).onPressed, isNull);
+      final chat = await show(tester, turns: [turnOf(1)]);
+      expect(chat.submitButton.icon, LucideIcons.arrowUp);
+      expect(chat.submitButton.label, 'Submit message');
+      expect(chat.submitButton.onPressed, isNull);
       expectNone(find.byType(StopButton));
     });
 
     testWidgets('is a round Stop while a turn runs and nothing is typed, and '
         'stops once', (tester) async {
-      await show(tester, turns: [running(1)]);
+      await show(tester, turns: [runningTurn(1)]);
       expectNone(find.byType(SendButton));
       expectNone(find.text('Stop generation'));
       expect(tester.getSize(find.byType(StopButton)), const Size(32, 32));
@@ -604,7 +596,7 @@ void main() {
 
     testWidgets('keeps Stop in place while it stops, and the action that '
         'follows ignores a repeated click', (tester) async {
-      await show(tester, turns: [running(1)]);
+      await show(tester, turns: [runningTurn(1)]);
       final at = tester.getCenter(find.byType(StopButton));
       await tester.tap(find.byType(StopButton));
       await tester.pump();
@@ -642,59 +634,55 @@ void main() {
           'Click to queue, ⌘-click or ⌘⏎ to steer',
         ),
       ]) {
-        await show(
+        final chat = await show(
           tester,
-          turns: [running(1)],
+          turns: [runningTurn(1)],
           chat: ChatSettingsController(ChatSettings(followUp: follow)),
         );
-        await type(tester, 'A');
-        expect(sendButton(tester).icon, plain.$1);
-        expect(sendButton(tester).label, plain.$2);
+        await chat.type('A');
+        expect(chat.submitButton.icon, plain.$1);
+        expect(chat.submitButton.label, plain.$2);
         expectOne(find.byTooltip(tooltip));
 
         await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
         await tester.pump();
-        expect(sendButton(tester).icon, other.$1);
-        expect(sendButton(tester).label, other.$2);
+        expect(chat.submitButton.icon, other.$1);
+        expect(chat.submitButton.label, other.$2);
         await tester.tap(find.byType(SendButton));
         await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
         await tester.pumpAndSettle();
         expect(sent(), [other.$3]);
 
-        await type(tester, 'A');
-        expect(sendButton(tester).icon, plain.$1);
+        await chat.type('A');
+        expect(chat.submitButton.icon, plain.$1);
         await tap(tester, find.byType(SendButton));
         expect(sent(), [other.$3, plain.$3]);
-        await tester.pumpWidget(const SizedBox());
       }
     }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
     testWidgets('is a check while a queued message is edited', (tester) async {
-      await show(
+      final chat = await show(
         tester,
-        turns: [
-          running(1),
-          turnOf(2, status: BridgeTurnStatus.queued, prompt: 'Add a test'),
-        ],
+        turns: [runningTurn(1), queuedTurn(2, 'Add a test')],
       );
       await tap(tester, find.byTooltip('Edit in the composer'));
-      expect(sendButton(tester).icon, LucideIcons.check);
-      expect(sendButton(tester).label, 'Update queued message');
+      expect(chat.submitButton.icon, LucideIcons.check);
+      expect(chat.submitButton.label, 'Update queued message');
       expectNone(find.byType(StopButton));
     });
 
     testWidgets('spins while a message is on its way', (tester) async {
-      await show(tester, turns: [turnOf(1)]);
+      final chat = await show(tester, turns: [turnOf(1)]);
       final sending = Completer<void>();
       host.session.gates['send'] = sending;
-      await type(tester, 'Hello');
+      await chat.type('Hello');
       await tester.tap(find.byType(SendButton));
       await tester.pump();
-      expect(sendButton(tester).busy, isTrue);
-      expect(sendButton(tester).disabledReason, 'Submitting message');
+      expect(chat.submitButton.busy, isTrue);
+      expect(chat.submitButton.disabledReason, 'Submitting message');
       sending.complete();
       await tester.pumpAndSettle();
-      expect(sendButton(tester).busy, isFalse);
+      expect(chat.submitButton.busy, isFalse);
     });
   });
 }

@@ -1,19 +1,20 @@
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../owned_subtree.dart';
 import '../session/session_state.dart';
 import '../theme/theme.dart';
 
 Future<void> confirmRevert(
   BuildContext context,
-  SessionState state,
+  ThreadSession thread,
   int turn,
 ) async {
-  if (state.thread.status.value != RunStatus.idle) return;
-  final restorable = state.thread.turns.value.any(
+  if (thread.status.value != RunStatus.idle) return;
+  final restorable = thread.turns.value.any(
     (t) => t.number == turn && t.checkpoint,
   );
-  final restoreFiles = await showDialog<bool>(
+  final restoreFiles = await showOwnedDialog<bool>(
     context: context,
     builder: (context) => ActionDialog(
       title: 'Edit from here?',
@@ -39,6 +40,6 @@ Future<void> confirmRevert(
     ),
   );
   if (restoreFiles != null && context.mounted) {
-    await state.thread.revert(turn, restoreFiles: restoreFiles);
+    await thread.revert(turn, restoreFiles: restoreFiles);
   }
 }

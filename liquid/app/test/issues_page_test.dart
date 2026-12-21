@@ -744,11 +744,13 @@ void main() {
       ];
     state.recent.value = [
       HostThread(
+        host: state.hostOf(null)!,
         address: null,
         root: acmeRoot,
         thread: threadOf('thread-1', title: 'Fix login'),
       ),
       HostThread(
+        host: state.hostOf(null)!,
         address: null,
         root: acmeRoot,
         thread: threadOf('thread-2', title: 'Older try'),

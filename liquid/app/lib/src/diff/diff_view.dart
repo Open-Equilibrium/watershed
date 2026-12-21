@@ -298,6 +298,7 @@ class _DiffViewState extends State<DiffView> {
   }
 
   Widget? _header(bool repository) {
+    final thread = widget.state.thread;
     final shown = widget.state.thread.diff.shown.value;
     final scope = widget.state.thread.diff.shownScope.value;
     if (shown == null && !repository) return null;
@@ -320,7 +321,7 @@ class _DiffViewState extends State<DiffView> {
       onSelect: (scope) => unawaited(widget.state.thread.showTurns(scope)),
       onRevert: switch ((scope, shown)) {
         (OneTurn() || LatestTurn(), final shown?) => () => unawaited(
-          confirmRevert(context, widget.state, shown.to.number),
+          confirmRevert(context, thread, shown.to.number),
         ),
         _ => null,
       },

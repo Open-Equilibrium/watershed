@@ -14,6 +14,7 @@ class ThreadSession {
     this.key,
     this.address,
     this.root, {
+    this.host,
     this.draft = false,
   }) : diff = DiffState(hideWhitespace: _state.hideWhitespace),
        permissions = ValueNotifier(_state.defaultPermissionsFor(null));
@@ -30,6 +31,7 @@ class ThreadSession {
   bool renameOnAttach = false;
   final starting = ValueNotifier(false);
   final openFailed = ValueNotifier(false);
+  HostBackend? host;
   String? address;
   String? root;
 
@@ -69,13 +71,12 @@ class ThreadSession {
   final providers = ValueNotifier<List<BridgeProvider>>(const []);
   final favorites = ValueNotifier<List<BridgeModelFavorite>>(const []);
   final lastVisit = ValueNotifier<int?>(null);
-  late final git = ValueNotifier<GitState>(_gitFor(const NoCheckout()));
+  late final git = ValueNotifier<GitState>(_gitFor(GitBackend.unanswered()));
   final changes = ValueNotifier<List<BridgeAgentChange>>(const []);
   final mentions = ValueNotifier<List<BridgeMention>>(const []);
 
   SessionBackend? _session;
   bool _left = false;
-  bool _lost = false;
   StreamSubscription<BridgeEvent>? _subscription;
   final _follows = <StreamSubscription<dynamic>>[];
   Timer? _mentionPoll;
@@ -91,6 +92,9 @@ class ThreadSession {
   int _reloads = 0;
 
   SessionBackend? get session => _session;
+
+  HostThread? get listed =>
+      _session == null ? null : _state.listedThread(key.thread, host);
 
   String? get startHostAddress => startRoot.value == null ? null : startAddress;
 
@@ -108,7 +112,14 @@ class ThreadSession {
     _state.notify(NoticeLevel.error, '$openFailure: $error');
   }
 
-  void locate(String? address, String root) {
+  void _end(Object error) {
+    _release();
+    _clear();
+    _failOpen(error);
+  }
+
+  void locate(HostBackend host, String? address, String root) {
+    this.host = host;
     this.address = address;
     this.root = root;
   }
@@ -121,9 +132,9 @@ class ThreadSession {
       unawaited(follow.cancel());
     }
     _follows.clear();
+    _setGit(GitBackend.unanswered());
     _session?.close();
     _session = null;
-    _setGit(const NoCheckout());
   }
 
   Future<_Opened?> _readOpened(SessionBackend next) async {
@@ -142,9 +153,8 @@ class ThreadSession {
     }
   }
 
-  bool _activate(SessionBackend next, _Opened opened, HostBackend host) {
+  bool _activate(SessionBackend next, _Opened opened) {
     _session = next;
-    _lost = false;
     if (opened.mode case final mode?) permissions.value = mode;
     if (_state.agents.hostedOf(this) case final hosted?) {
       permissions.value = hosted.agent.permissions;
@@ -154,11 +164,7 @@ class ThreadSession {
     }
     _state._updateSessionProblem();
     readingChat.value = true;
-    lastVisit.value = _state.recent.value
-        .where((listed) => listed.thread.id == next.id)
-        .firstOrNull
-        ?.thread
-        .visitedMs;
+    lastVisit.value = listed?.thread.visitedMs;
     sessionTitle.value = opened.title;
     sessionBuiltIn.value = opened.builtIn;
     if (renameOnAttach) renaming.value = true;
@@ -172,25 +178,22 @@ class ThreadSession {
             _receive,
             onError: (Object error) {
               if (_left) return;
-              _lost = true;
               _state.failHost(address, hostProblem(address, error));
             },
           );
     } on Object catch (error) {
-      _release();
-      _clear();
-      _failOpen(error);
+      _end(error);
       return false;
     }
     unawaited(readStatistics());
     unawaited(readChanges());
-    unawaited(_follow(next, host));
+    unawaited(_follow(next));
     unawaited(_readAgent());
     unawaited(next.visit().catchError((Object _) {}));
     return true;
   }
 
-  Future<bool> attach(SessionBackend next, HostBackend host) async {
+  Future<bool> attach(SessionBackend next) async {
     if (_left) {
       next.close();
       return false;
@@ -201,7 +204,7 @@ class ThreadSession {
       next.close();
       return false;
     }
-    return _activate(next, opened, host);
+    return _activate(next, opened);
   }
 
   Future<void> _readAgent() async {
@@ -211,15 +214,11 @@ class ThreadSession {
     await readAgentMentions();
   }
 
-  HostBackend _agentHost(HostAgent hosted) =>
-      _state.hostOf(hosted.address) ??
-      (throw StateError('Liquid is not connected to the agent host.'));
-
   Future<void> readAgentChanges() async {
     final hosted = _state.agents.hostedOf(this);
     if (hosted == null) return;
     try {
-      changes.value = await _agentHost(hosted).agentChanges(hosted.agent.id);
+      changes.value = await hosted.host.agentChanges(hosted.agent.id);
     } on Object catch (error) {
       _state.notify(NoticeLevel.warning, 'Could not read the agent: $error');
     }
@@ -227,21 +226,18 @@ class ThreadSession {
 
   Future<void> readAgentMentions() async {
     final id = session?.id;
-    final host = _state.hostOf(address);
+    final host = this.host;
     if (id == null || host == null) return;
     try {
       final read = await host.agentMentions(id);
       if (_left) return;
       mentions.value = read;
-      _mentionPoll?.cancel();
-      if (read.any((mention) => !mention.answered)) {
-        _mentionPoll = Timer(mentionPoll, () => unawaited(readAgentMentions()));
-      }
     } on Object catch (_) {
-      if (!_left && mentions.value.any((m) => !m.answered)) {
-        _mentionPoll?.cancel();
-        _mentionPoll = Timer(mentionPoll, () => unawaited(readAgentMentions()));
-      }
+      if (_left) return;
+    }
+    _mentionPoll?.cancel();
+    if (mentions.value.any((mention) => !mention.answered)) {
+      _mentionPoll = Timer(mentionPoll, () => unawaited(readAgentMentions()));
     }
   }
 
@@ -255,45 +251,22 @@ class ThreadSession {
     status.value = RunStatus.idle;
   }
 
-  Future<void> _follow(SessionBackend next, HostBackend host) async {
+  Future<void> _follow(SessionBackend next) async {
+    final host = this.host!;
     await Future.wait([
-      _watch(
-        'the servers',
-        next.servers,
-        next.serverChanges,
-        (value) => servers.value = value,
-      ),
-      _read(
-        'the repositories',
-        next.repositories,
-        (value) => repositories.value = value,
-      ),
-      _read(
-        'the project scripts',
-        next.projectScripts,
-        (value) => projectScripts.value = value,
-      ),
+      _watch('the servers', next.servers, next.serverChanges, servers),
+      _fill('the repositories', next.repositories, repositories),
+      _fill('the project scripts', next.projectScripts, projectScripts),
       _watch(
         'the scheduled tasks',
         next.automations,
         next.automationChanges,
-        (value) => automations.value = value,
+        automations,
       ),
-      _watch(
-        'the related threads',
-        next.lineage,
-        next.lineageChanges,
-        (value) => lineage.value = value,
-      ),
-      _read('the models', host.providers, (value) => providers.value = value),
-      _read(
-        'the favorite models',
-        host.favorites,
-        (value) => favorites.value = value,
-      ),
-      _read('the host name', host.environmentName, (value) {
-        hostName.value = value;
-      }),
+      _watch('the related threads', next.lineage, next.lineageChanges, lineage),
+      _fill('the models', host.providers, providers),
+      _fill('the favorite models', host.favorites, favorites),
+      _fill('the host name', host.environmentName, hostName),
     ]);
   }
 
@@ -301,23 +274,26 @@ class ThreadSession {
     String what,
     Future<T> Function() read,
     Stream<T> Function() changes,
-    void Function(T value) set,
+    ValueNotifier<T> into,
   ) => _read(what, read, (value) {
-    set(value);
+    into.value = value;
     _follows.add(
       changes().listen(
-        set,
-        onError: (Object error) {
-          if (!_left) {
-            _state.notify(
-              NoticeLevel.warning,
-              'Could not follow $what: $error',
-            );
-          }
-        },
+        (next) => into.value = next,
+        onError: (Object error) => _warn('Could not follow $what: $error'),
       ),
     );
   });
+
+  void _warn(String text) {
+    if (!_left) _state.notify(NoticeLevel.warning, text);
+  }
+
+  Future<void> _fill<T>(
+    String what,
+    Future<T> Function() read,
+    ValueNotifier<T> into,
+  ) => _read(what, read, (value) => into.value = value);
 
   Future<void> _read<T>(
     String what,
@@ -328,9 +304,7 @@ class ThreadSession {
       final value = await read();
       if (!_left) set(value);
     } on Object catch (error) {
-      if (!_left) {
-        _state.notify(NoticeLevel.warning, 'Could not read $what: $error');
-      }
+      _warn('Could not read $what: $error');
     }
   }
 

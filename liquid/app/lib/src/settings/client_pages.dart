@@ -3,7 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../agent/chat_settings.dart';
-import '../agent/start_page.dart' show ModelMenu, permissionsText;
+import '../agent/model_picker.dart' show ModelMenu;
+import '../agent/permissions_menu.dart' show permissionsText;
 import '../controls.dart';
 import '../diff/diff_settings.dart';
 import '../rust/api/session.dart';
@@ -51,7 +52,7 @@ class ChatPane extends StatelessWidget {
                     chat.copyWith(newThreadModel: () => next),
                   ),
                   onFavorite: (model) =>
-                      unawaited(threads.toggleFavorite(model)),
+                      unawaited(threads.thread.toggleFavorite(model)),
                 ),
               ),
             ),

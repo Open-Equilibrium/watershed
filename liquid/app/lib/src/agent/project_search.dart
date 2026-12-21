@@ -147,10 +147,7 @@ class _ProjectSearchState extends State<ProjectSearch> {
           width: WsMetrics.rowMenu,
           height: WsMetrics.rowMenu,
           alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: on ? ws.accentSubtle : null,
-            borderRadius: BorderRadius.circular(WsMetrics.radius),
-          ),
+          decoration: roundedBox(on ? ws.accentSubtle : null),
           child: Text(
             label,
             style: monoStyle(context, color: on ? ws.accent : ws.textMuted),
@@ -186,9 +183,8 @@ class _ProjectSearchState extends State<ProjectSearch> {
       ),
       child: Text(
         message,
-        style: TextStyle(
-          fontSize: WsMetrics.fsSmall,
-          color: result?.regexError != null ? ws.danger : ws.textMuted,
+        style: smallStyle(
+          result?.regexError != null ? ws.danger : ws.textMuted,
         ),
       ),
     );
@@ -226,9 +222,7 @@ class _ProjectSearchState extends State<ProjectSearch> {
                     padding: const EdgeInsets.symmetric(
                       horizontal: WsMetrics.space3,
                     ),
-                    decoration: BoxDecoration(
-                      border: Border(bottom: BorderSide(color: ws.border)),
-                    ),
+                    decoration: ruledBox(ws),
                     child: Row(
                       children: [
                         Icon(
