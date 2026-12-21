@@ -66,14 +66,13 @@ FIXTURE = {
     "scripts/module_cycles.txt": "liquid-app: one -> two\nliquid-app: gone -> away\n",
 }
 
-URI = "URI must be one plain string of [A-Za-z0-9_./:-]"
+URI = module_boundaries.URI_RULE
 EXPECTED = [
     "liquid/app/lib/src/five/main.dart:1: part ../six/p.dart lies outside the five area",
-    f"liquid/app/lib/src/five/main.dart:2: a import {URI}",
-    f"liquid/app/lib/src/five/main.dart:3: a import {URI}",
-    f"liquid/app/lib/src/five/main.dart:3: a import {URI}",
-    f"liquid/app/lib/src/format.dart:2: a export {URI}",
-    f"liquid/app/lib/src/format.dart:3: a export {URI}",
+    f"liquid/app/lib/src/five/main.dart:2: {URI.format('import')}",
+    "liquid/app/lib/src/five/main.dart:3: import URI must be a single string",
+    f"liquid/app/lib/src/format.dart:2: {URI.format('export')}",
+    f"liquid/app/lib/src/format.dart:3: {URI.format('export')}",
     "liquid/app/lib/src/seven.dart:2: only annotations and directives may precede the first declaration",
     "docs/architecture.md:7: write one 'A[crate] --> B[crate]' edge per line",
     "docs/architecture.md:8: write one 'A[crate] --> B[crate]' edge per line",
@@ -90,22 +89,66 @@ EXPECTED = [
 ]
 SHARED_BINDINGS = [
     ("export 'rust/api.dart';", None),
+    ("export'rust/api.dart';", None),
+    ('import"rust/api.dart" as api;', None),
     ("export 'package:liquid/src/rust/api.dart';", None),
     ("export r'./rust/../rust/api.dart';", None),
-    ("﻿export 'rust/api.dart';", None),
+    ("\ufeffexport 'rust/api.dart';", None),
     ("#!/usr/bin/env dart\nexport 'rust/api.dart';", None),
-    ("@A(b: ')')\n@x.y\nlibrary z;\n/* a */ // b\nimport 'dart:io';\nexport 'rust/api.dart';", None),
+    ("@A(b: ')')\n@x.y\nlibrary z;\n/* a */ // b\nimport 'package:flutter/widgets.dart';\nexport 'rust/api.dart';", None),
     ("export 'dart:io' if (dart.library.io) 'rust/api.dart';", None),
     ("export 'r\\u0075st/api.dart';", 1),
     ("export '%72ust/api.dart';", 1),
     ("export 'package:liq\\u0075id/src/rust/api.dart';", 1),
     ("export 'package:%6ciquid/src/rust/api.dart';", 1),
+    ("export 'package:./liquid/src/rust/api.dart';", 1),
+    ("export 'package:liquid/../liquid/src/rust/api.dart';", 1),
+    ("export 'package:liquid/src/./rust/api.dart';", 1),
+    ("export 'package:liquid//src/rust/api.dart';", 1),
+    ("export 'package:liq-uid/src/rust/api.dart';", 1),
+    ("export 'RUST/api.dart';", 1),
+    ("export 'package:liquid/src/Rust/api.dart';", 1),
+    ("export 'PACKAGE:liquid/src/rust/api.dart';", 1),
+    ("export 'file:///liquid/app/lib/src/rust/api.dart';", 1),
     ("export 'package:liquid/src/' 'rust/api.dart';", 1),
     ("export 'rust/${x}.dart';", 1),
     ('export """rust/api.dart""";', 1),
-    ("﻿﻿export 'rust/api.dart';", 1),
+    ("\ufeff\ufeffexport 'rust/api.dart';", 1),
     ("library;\n; export 'rust/api.dart';", 2),
     ("#!x\n#!y\nexport 'rust/api.dart';", 2),
+]
+EXTERNAL = ["dart:io", "dart:_internal", "package:flutter/widgets.dart", "package:flutter_rust_bridge/flutter_rust_bridge.dart"]
+GRAMMAR = [
+    ("library;", []),
+    ("library a.b;", []),
+    ("@a @b.c @d.e(1, ')') import 'x';", [("import", "x")]),
+    ("import 'x';", [("import", "x")]),
+    ("import'x';", [("import", "x")]),
+    ('import"x" as a;', [("import", "x")]),
+    ("import r'x' deferred as a show b, c hide d;", [("import", "x")]),
+    ("import 'x' if (a.b) 'y' if (c == 'z') 'w';", [("import", "x"), ("import", "y"), ("import", "w")]),
+    ("export'x' show a;", [("export", "x")]),
+    ("part 'x';", [("part", "x")]),
+    ("part of a.b;", []),
+    ("part of 'x';", []),
+    ("import 'x'; class A {}", [("import", "x")]),
+    ("import 'x'; (int, int) r = (1, 2);", [("import", "x")]),
+    ("import 'x'; void main() { import; }", [("import", "x")]),
+    ("import;", [("error", "import needs a string URI here")]),
+    ("export a;", [("error", "export needs a string URI here")]),
+    ("part ;", [("error", "part needs a string URI here")]),
+    ("import 'x' if (a) ;", [("import", "x"), ("error", "import needs a string URI here")]),
+    ("import 'x' if a 'y';", [("import", "x"), ("error", "expected '('")]),
+    ("import 'x' if (a == b) 'y';", [("import", "x"), ("error", "expected a string after '=='")]),
+    ("import 'x' 'y';", [("error", "import URI must be a single string")]),
+    ("import 'x' as;", [("import", "x"), ("error", "expected a name")]),
+    ("export 'x' as a;", [("export", "x"), ("error", "expected ';'")]),
+    ("import 'x'", [("import", "x"), ("error", "expected ';'")]),
+    ("library a.;", [("error", "expected a name")]),
+    ("@a(", [("error", "an annotation is not closed")]),
+    ("@;", [("error", "expected a name")]),
+    ("; import 'x';", [("error", "only annotations and directives may precede the first declaration")]),
+    ("'x'; import 'y';", [("error", "only annotations and directives may precede the first declaration")]),
 ]
 ADVERSARIAL = ["'${", "'${'", "\"${ {", "/*", "/* /*", "'\\", "r'''", "@", "@a(", "@a.", "import", "import '", "x(", "int f() =>"]
 
@@ -195,6 +238,17 @@ class ModuleBoundariesTest(unittest.TestCase):
                     self.assertTrue(problems)
                     for problem in problems:
                         self.assertTrue(problem.startswith(f"liquid/app/lib/src/format.dart:{error_line}: "))
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "liquid/app/lib/src").mkdir(parents=True)
+            text = "".join(f"import '{uri}';\n" for uri in EXTERNAL)
+            (root / "liquid/app/lib/src/format.dart").write_text(text, encoding="utf-8")
+            self.assertEqual(module_boundaries.dart_area_edges(root), (set(), []))
+
+    def test_the_directive_grammar_consumes_every_uri_or_names_the_error(self) -> None:
+        for text, expected in GRAMMAR:
+            with self.subTest(text):
+                self.assertEqual([entry[:2] for entry in module_boundaries.dart_directives(text)], expected)
 
     def test_reading_unterminated_dart_always_finishes(self) -> None:
         program = (

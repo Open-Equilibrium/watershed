@@ -29,7 +29,10 @@ SHARED_UI = {
     "controls", "format", "highlight", "menu", "random_hex", "settings_file", "shortcuts", "text", "theme"
 }
 FORBIDDEN_DART_EDGES = ((SHARED_UI, {"rust"}, "shared UI does not use the generated bindings"),)
-CANONICAL_URI = re.compile(r"(?:(dart|package):)?([A-Za-z0-9_./-]+)")
+DART_URI = re.compile(r"dart:[a-z_][a-z0-9_]*")
+PACKAGE_URI = re.compile(r"package:([a-z_][a-z0-9_]*)/([A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*)")
+LOCAL_PATH = re.compile(r"[a-z0-9_./-]+")
+URI_RULE = "{} URI must be dart:<name>, package:<name>/<path> without . or .. segments, or a relative path; local paths use only [a-z0-9_./-]"
 DIRECTIVES = {"library", "import", "export", "part"}
 FILE_LINES = 1000
 FUNCTION_LINES = 100
@@ -39,8 +42,8 @@ NOT_DECLARATIONS = {
 }
 DART_TOKEN = re.compile(
     r"(?P<space>\s+)|(?P<line>//[^\n]*)|(?P<block>/\*)"
-    r"|(?P<string>(?<![\w$])r?(?:'''|\"\"\"|'|\"))|(?P<ident>[A-Za-z_$][\w$]*)"
-    r"|(?P<number>\d\w*)|(?P<punct>\S)",
+    r"|(?P<string>(?:r(?=['\"]))?(?:'''|\"\"\"|'|\"))|(?P<ident>[A-Za-z_$][\w$]*)"
+    r"|(?P<number>\d\w*)|(?P<punct>==|\S)",
     re.S,
 )
 
@@ -110,8 +113,12 @@ def blank(text: str) -> str:
     return "".join(parts) + text[last:]
 
 
-def dart_directives(text: str) -> list[tuple[str | None, str | None, int]]:
-    text = text.removeprefix("\ufeff")
+class Unreadable(Exception):
+    pass
+
+
+def dart_directives(text: str) -> list[tuple[str, str | None, int]]:
+    text = text.removeprefix("﻿")
     if text.startswith("#!"):
         tag, newline, rest = text.partition("\n")
         text = " " * len(tag) + newline + rest
@@ -122,42 +129,82 @@ def dart_directives(text: str) -> list[tuple[str | None, str | None, int]]:
         if kind not in {"space", "line", "block"}
     )
     tokens: list[tuple[str, str, int]] = []
+    found: list[tuple[str, str | None, int]] = []
 
     def at(index: int) -> tuple[str, str, int]:
         while len(tokens) <= index:
-            tokens.append(next(stream, ("end", "", 0)))
+            tokens.append(next(stream, ("end", "", len(breaks) + 1)))
         return tokens[index]
 
-    found, index = [], 0
-    while True:
+    def expect(index: int, value: str) -> int:
+        if at(index)[0] not in {"ident", "punct"} or at(index)[1] != value:
+            raise Unreadable(f"expected '{value}'", at(index)[2])
+        return index + 1
+
+    def name(index: int) -> int:
+        if at(index)[0] != "ident":
+            raise Unreadable("expected a name", at(index)[2])
+        return index + 1
+
+    def dotted(index: int) -> int:
+        index = name(index)
+        while at(index)[1] == ".":
+            index = name(index + 1)
+        return index
+
+    def uri(index: int, directive: str) -> int:
         kind, value, line = at(index)
-        if value == "@":
-            index += 2
-            while at(index)[1] == ".":
-                index += 2
-            if at(index)[1] == "(":
-                depth = 0
-                while at(index)[0] != "end":
-                    depth += {"(": 1, ")": -1}.get(at(index)[1], 0)
-                    index += 1
-                    if depth == 0:
-                        break
-            continue
-        if kind == "end" or (kind == "ident" and value not in DIRECTIVES) or value == "(":
-            return found
-        if value not in DIRECTIVES:
-            return [*found, (None, value, line)]
-        directive = "part of" if value == "part" and at(index + 1)[1] == "of" else value
-        depth, index = 0, index + 1
-        while at(index)[1] != ";" and at(index)[0] != "end":
-            depth += {"(": 1, ")": -1}.get(at(index)[1], 0)
-            if at(index)[0] == "string" and depth == 0 and directive != "part of":
-                literal = re.fullmatch(r"r?('|\")(.*)\1", at(index)[1], re.S)
-                adjacent = "string" in {at(index - 1)[0], at(index + 1)[0]}
-                uri = literal[2] if literal and not adjacent else None
-                found.append((directive, uri, line))
-            index += 1
-        index += 1
+        if kind != "string":
+            raise Unreadable(f"{directive} needs a string URI here", line)
+        if at(index + 1)[0] == "string":
+            raise Unreadable(f"{directive} URI must be a single string", line)
+        literal = re.fullmatch(r"r?('|\")(.*)\1", value, re.S)
+        found.append((directive, literal[2] if literal else None, line))
+        return index + 1
+
+    index = 0
+    try:
+        while True:
+            while at(index)[1] == "@":
+                index = dotted(index + 1)
+                if at(index)[1] == "(":
+                    depth = 0
+                    while True:
+                        if at(index)[0] == "end":
+                            raise Unreadable("an annotation is not closed", at(index)[2])
+                        depth += {"(": 1, ")": -1}.get(at(index)[1], 0)
+                        index += 1
+                        if depth == 0:
+                            break
+            kind, value, line = at(index)
+            if kind != "ident" or value not in DIRECTIVES:
+                if kind in {"end", "ident"} or value == "(":
+                    return found
+                raise Unreadable("only annotations and directives may precede the first declaration", line)
+            if value == "library":
+                index = index + 1 if at(index + 1)[1] == ";" else dotted(index + 1)
+            elif value == "part" and at(index + 1)[1] == "of":
+                index = index + 3 if at(index + 2)[0] == "string" else dotted(index + 2)
+            elif value == "part":
+                index = uri(index + 1, value)
+            else:
+                index = uri(index + 1, value)
+                while at(index)[1] == "if":
+                    index = dotted(expect(index + 1, "("))
+                    if at(index)[1] == "==":
+                        if at(index + 1)[0] != "string":
+                            raise Unreadable("expected a string after '=='", at(index + 1)[2])
+                        index += 2
+                    index = uri(expect(index, ")"), value)
+                if value == "import" and at(index)[1] in {"deferred", "as"}:
+                    index = name(expect(index + (at(index)[1] == "deferred"), "as"))
+                while at(index)[1] in {"show", "hide"}:
+                    index = name(index + 1)
+                    while at(index)[1] == ",":
+                        index = name(index + 1)
+            index = expect(index, ";")
+    except Unreadable as error:
+        return [*found, ("error", *error.args)]
 
 
 def _dart_area(relative: Path) -> str:
@@ -173,18 +220,19 @@ def dart_area_edges(root: Path) -> tuple[set[tuple[str, str]], list[str]]:
             continue
         me, where = _dart_area(relative), file.relative_to(root).as_posix()
         for directive, uri, line in dart_directives(file.read_text(encoding="utf-8")):
-            if directive is None:
-                problems.append(f"{where}:{line}: only annotations and directives may precede the first declaration")
+            if directive == "error":
+                problems.append(f"{where}:{line}: {uri}")
                 continue
-            match = CANONICAL_URI.fullmatch(uri) if uri is not None else None
-            if match is None:
-                problems.append(f"{where}:{line}: a {directive} URI must be one plain string of [A-Za-z0-9_./:-]")
+            package = PACKAGE_URI.fullmatch(uri or "")
+            if package and {".", ".."} & set(package[2].split("/")):
+                package = None
+            if DART_URI.fullmatch(uri or "") or (package and package[1] != "liquid"):
                 continue
-            scheme, path = match[1], match[2]
-            if scheme == "dart" or (scheme == "package" and not path.startswith("liquid/")):
+            base, path = (root / "liquid/app/lib", package[2]) if package else (file.parent, uri or "")
+            if not LOCAL_PATH.fullmatch(path):
+                problems.append(f"{where}:{line}: {URI_RULE.format(directive)}")
                 continue
-            local = root / "liquid/app/lib" / path.removeprefix("liquid/") if scheme else file.parent / path
-            target = Path(os.path.normpath(local))
+            target = Path(os.path.normpath(base / path))
             if not target.is_relative_to(source):
                 continue
             area = _dart_area(target.relative_to(source))
