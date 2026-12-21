@@ -132,9 +132,7 @@ List<ItemView> shownItems(
   ],
   ToolCallVisibility.zen => [
     for (final item in items)
-      if (!isWork(item) &&
-          item.facts.value.event?.kind != BridgeChatEventKind.subagent)
-        item,
+      if (!isWork(item) && !_isSubagent(item)) item,
   ],
 };
 
@@ -189,6 +187,38 @@ int subagentsAtTail(List<ItemView> items) => items.reversed
     .takeWhile((event) => event?.kind == BridgeChatEventKind.subagent)
     .where((event) => !eventRests(event!))
     .length;
+
+bool _isSubagent(ItemView item) =>
+    item.facts.value.event?.kind == BridgeChatEventKind.subagent;
+
+int? activeAgents(List<ItemView> items, int turn) {
+  final agents = [
+    for (final item in items)
+      if (item.turn == turn && _isSubagent(item)) item.facts.value.event!,
+  ];
+  return agents.isEmpty
+      ? null
+      : agents.where((event) => !eventRests(event)).length;
+}
+
+bool foldsWithAgents(ItemView item) =>
+    isWork(item) ||
+    (_isSubagent(item) &&
+        !const {
+          BridgeChatEventState.failed,
+          BridgeChatEventState.waiting,
+        }.contains(item.facts.value.event!.state));
+
+bool onlyCompacts(List<ItemView> items, int turn) {
+  final work = [
+    for (final item in items)
+      if (item.turn == turn &&
+          item.turnEnd == null &&
+          item.kind != BridgeItemKind.userMessage)
+        item,
+  ];
+  return work.isNotEmpty && work.every(isCompacting);
+}
 
 bool isCompacting(ItemView item) => switch (item.facts.value.event) {
   final event? =>

@@ -15,6 +15,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'agent_cards.dart';
+import 'background_work.dart';
 import 'chat_settings.dart';
 import 'chat_minimap.dart';
 import 'chat_rows.dart';
@@ -71,6 +72,8 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
   final _secrets = <BridgeRequest>[];
 
   final _unfolded = <int>{};
+
+  final _agentsFolded = <int>{};
 
   var _query = '';
   var _hits = const <ItemView>[];
@@ -206,6 +209,7 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
           state.agents.mentions,
           state.agents.composing,
           thread.turns,
+          thread.activity,
           ?widget.cards?.changes,
           ?widget.chatSettings,
         ]),
@@ -240,7 +244,7 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
             for (final turn in thread.turns.value)
               if (turn.status == BridgeTurnStatus.running) turn.number.toInt(),
           });
-          final (:rows, :folds) = foldTurns(
+          final (rows: unfolded, :folds) = foldTurns(
             groupRows(items, extras),
             extras,
             thread.turns.value,
@@ -249,6 +253,24 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
           final working = thread.turns.value
               .where((turn) => turn.status == BridgeTurnStatus.running)
               .lastOrNull;
+          final workingTurn = working?.number.toInt();
+          final activity = thread.activity.value;
+          final phase = items.any(isCompacting) ? null : activity.phase;
+          final agents = workingTurn == null
+              ? null
+              : activeAgents(items, workingTurn);
+          final agentsFolded =
+              agents != null && _agentsFolded.contains(workingTurn);
+          final rows = agentsFolded
+              ? [
+                  for (final row in unfolded)
+                    if (row.first.turn != workingTurn ||
+                        !foldsWithAgents(row.first) ||
+                        (extras.mentionsAfter[row.last.id]?.isNotEmpty ??
+                            false))
+                      row,
+                ]
+              : unfolded;
           final waiting =
               thread.request.value != null ||
               thread.secretRequest.value != null;
@@ -256,7 +278,7 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
             (item) => item.turnEnd == null,
             orElse: () => items.last,
           );
-          final live = working != null && working.number.toInt() == last.turn;
+          final live = workingTurn == last.turn;
           WorkGroup group(List<ItemView> row) => WorkGroup(
             items: row,
             root: thread.root,
@@ -265,6 +287,8 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
           );
           final thinking =
               working != null &&
+              phase == null &&
+              !agentsFolded &&
               !waiting &&
               !(live && (isWork(last) || isCompacting(last))) &&
               !(last.kind == BridgeItemKind.assistantMessage &&
@@ -283,9 +307,20 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
                     ),
                 ],
               ),
-            if (working != null)
+            if (activity.background.isNotEmpty)
+              BackgroundWork(tasks: activity.background, onStop: thread.stop),
+            if (phase != null ||
+                (workingTurn != null && !onlyCompacts(items, workingTurn)))
               WorkingRow(
-                startedMs: working.startedMs?.toInt(),
+                startedMs: working?.startedMs?.toInt(),
+                phase: phase,
+                agents: agents,
+                open: !agentsFolded,
+                onToggle: () => setState(
+                  () => agentsFolded
+                      ? _agentsFolded.remove(workingTurn)
+                      : _agentsFolded.add(workingTurn!),
+                ),
                 awaiting: switch (thread.request.value ??
                     thread.secretRequest.value) {
                   null => null,
