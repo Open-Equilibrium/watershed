@@ -227,19 +227,20 @@ class _ChartBlockState extends NamedBlockState<ChartBlock> {
     }
   }
 
-  late final PendingSetup<BridgeChartSetup> _pending = _state.pending(
-    'chart/$_block',
-    () async {
-      final stored = await _state.read(
-        query(BridgeQueryKind.chart, page: _page, block: _block),
+  PendingSetup<BridgeChartSetup> get _pending {
+    final (state, page, block) = (_state, _page, _block);
+    final setup = _chart?.setup ?? _defaultSetup;
+    return PendingSetup(state, 'chart/$block', setup, setup, () async {
+      final stored = await state.read(
+        query(BridgeQueryKind.chart, page: page, block: block),
       );
       return stored.chart?.setup ?? _defaultSetup;
-    },
-  );
+    });
+  }
 
-  void _set(BridgeChartSetup Function(BridgeChartSetup stored) edit) => _pending
+  void _set(BridgeChartSetup Function(BridgeChartSetup now) edit) => _pending
       .edit(
-        (now, _) => edit(now),
+        edit,
         (next) => widget.views.write(
           mutation(
             BridgeMutationKind.setChart,
@@ -248,16 +249,18 @@ class _ChartBlockState extends NamedBlockState<ChartBlock> {
             chart: next,
           ),
           [_block],
+          shouldReport: unreported,
         ),
       )
-      .ignore();
+      .onError((Object _, _) {})
+      .whenComplete(() => mounted ? setState(() {}) : null);
 
   static const _defaultSetup = BridgeChartSetup(
     kind: BridgeChartKind.bar,
     value: BridgeChartValue.count,
   );
 
-  BridgeChartSetup get _setup => _chart?.setup ?? _defaultSetup;
+  BridgeChartSetup get _setup => _pending.value;
 
   BridgeChartSetup Function(BridgeChartSetup) _with({
     BridgeChartKind? kind,

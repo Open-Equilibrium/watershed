@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../rust/api/database.dart';
@@ -9,6 +8,7 @@ import '../menu.dart';
 import 'choice_anchor.dart';
 import 'lookup.dart';
 import 'tab_name.dart';
+import 'same_content.dart';
 import 'table_query.dart';
 
 const layouts = [
@@ -64,18 +64,10 @@ BridgeTab copiedTab(
 bool sameGroup(BridgeCell a, BridgeCell b) =>
     a.kind == b.kind && a.text == b.text && a.checked == b.checked;
 
-bool sameSetup(BridgeTab a, BridgeTab b) =>
-    a.id == b.id &&
-    a.layout == b.layout &&
-    a.group == b.group &&
-    a.date == b.date &&
-    a.week == b.week &&
-    a.groupUnit == b.groupUnit &&
-    listEquals(a.sorts, b.sorts) &&
-    sameFilters(a.filters, b.filters) &&
-    a.folded.length == b.folded.length &&
-    [for (final (at, cell) in a.folded.indexed) sameGroup(cell, b.folded[at])]
-        .every((same) => same);
+bool sameSetup(BridgeTab a, BridgeTab b) => sameContent(
+  copiedTab(a, name: '', cards: (null,)),
+  copiedTab(b, name: '', cards: (null,)),
+);
 
 class TabStrip extends StatefulWidget {
   const TabStrip({

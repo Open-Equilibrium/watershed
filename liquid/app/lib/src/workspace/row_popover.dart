@@ -16,6 +16,7 @@ import 'cell_pickers.dart';
 import 'field_panel.dart' show fieldKindIcon;
 import 'link_cells.dart';
 import 'lookup.dart';
+import 'pending_setup.dart';
 import 'table_cells.dart';
 import 'table_data.dart';
 import 'table_view_parts.dart';
@@ -71,16 +72,20 @@ class _RowPopoverState extends State<RowPopover> {
 
   TableData get _data => widget.data;
 
-  BridgeCell? _held(BridgeField field) => _data.held(widget.row, field.id);
+  BridgeCell? _held(BridgeField field) =>
+      _data.cell(widget.row, field.id).value;
 
   void _write(BridgeField field, BridgeCell cell) {
-    final row = widget.row.id;
-    _held(field);
-    _data
+    final (data, row) = (_data, widget.row);
+    data
         .cell(row, field.id)
         .edit(
-          (_, _) => cell.kind == BridgeCellKind.empty ? null : cell,
-          (next) => _data.typeCell(row, field, next ?? emptyValue),
+          (_) => cell.kind == BridgeCellKind.empty ? null : cell,
+          (next) async => data.views.write(
+            await data.typedCell(row.id, field, next ?? emptyValue),
+            const [],
+            shouldReport: unreported,
+          ),
         )
         .then((_) => _changed(), onError: (Object _) => _refused(field.id));
     _changed();
@@ -429,8 +434,9 @@ class _LinkMenuState extends State<LinkMenu> {
   late String? _table = widget.field.link;
   final _names = <String, String>{};
 
-  List<BridgeLinkedRow> get _links =>
-      widget.data.held(widget.row, widget.field.id)?.links ?? const [];
+  PendingSetup<BridgeCell?> get _cell =>
+      widget.data.cell(widget.row, widget.field.id);
+  List<BridgeLinkedRow> get _links => _cell.value?.links ?? const [];
   List<LinkChoice>? _choices;
 
   @override
@@ -493,23 +499,28 @@ class _LinkMenuState extends State<LinkMenu> {
   }
 
   void _toggle(String id) {
-    final (row, field) = (widget.row.id, widget.field.id);
-    final on = _links.every((link) => link.id != id);
-    widget.data
-        .cell(row, field)
+    final (data, links) = (widget.data, _links);
+    final others = links.where((link) => link.id != id).toList();
+    final change = data.change(
+      BridgeMutationKind.setCell,
+      row: widget.row.id,
+      field: widget.field.id,
+      cell: BridgeCell(
+        kind: BridgeCellKind.links,
+        number: 0,
+        checked: false,
+        files: const [],
+        links: [
+          ...others,
+          if (others.length == links.length)
+            BridgeLinkedRow(id: id, name: _names[id] ?? ''),
+        ],
+      ),
+    );
+    _cell
         .edit(
-          (now, _) => BridgeCell(
-            kind: BridgeCellKind.links,
-            number: 0,
-            checked: false,
-            files: const [],
-            links: [
-              for (final link in now?.links ?? const <BridgeLinkedRow>[])
-                if (link.id != id) link,
-              if (on) BridgeLinkedRow(id: id, name: _names[id] ?? ''),
-            ],
-          ),
-          (next) => widget.data.setCell(row, field, next!),
+          (_) => change.cell,
+          (_) => data.views.write(change, const [], shouldReport: unreported),
         )
         .onError((Object _, _) {})
         .whenComplete(_changed);

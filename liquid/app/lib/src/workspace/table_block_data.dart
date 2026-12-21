@@ -65,13 +65,10 @@ extension _TableBlockData on _TableBlockState {
     BridgeField field,
     BridgeCell cell,
   ) async {
-    final database = _database;
-    if (database == null) return;
-    await _data(
-      database,
-      _cells.numbers,
-      _cells.days,
-    ).typeCell(row.id, field, cell);
+    if (_database case final database?) {
+      final data = _data(database, _cells.numbers, _cells.days);
+      await data.write(await data.typedCell(row.id, field, cell));
+    }
   }
 
   void _report(Object error) {

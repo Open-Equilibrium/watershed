@@ -34,7 +34,7 @@ extension _SentenceEditing on _AutomationEditorState {
     _stored = trigger;
     final fields = _databases[left];
     _write(
-      (now, _) => _with(
+      (now) => _with(
         now,
         trigger: trigger,
         conditions: moved ? const [] : null,
@@ -86,42 +86,26 @@ extension _SentenceEditing on _AutomationEditorState {
   _Edit<BridgeFilter> _editCondition(int index) {
     final of = _setup.conditions.length;
     return (change) => _write(
-      (now, path) =>
-          _with(now, conditions: changed(now.conditions, path.single, change)),
-      path: [(list: 'if', at: index, of: of)],
-      removes: change == null,
+      (now) =>
+          _with(now, conditions: changed(now.conditions, of, index, change)),
     );
   }
 
   _Edit<BridgeStep> _editStep(int index) {
     final of = _setup.steps.length;
     return (change) => _write(
-      (now, path) => _with(now, steps: changed(now.steps, path.single, change)),
-      path: [(list: 'then', at: index, of: of)],
-      removes: change == null,
+      (now) => _with(now, steps: changed(now.steps, of, index, change)),
     );
   }
 
   _Edit<BridgeStepCell> _editCell(int index, BridgeStep step, int at) {
-    final of = _setup.steps.length;
-    return (change) => _write(
-      (now, path) => _with(
-        now,
-        steps: changed(
-          now.steps,
-          path.first,
-          (step) => BridgeStep(
-            kind: step!.kind,
-            table: step.table,
-            cells: changed(step.cells, path.last, change),
-          ),
-        ),
+    final edit = _editStep(index);
+    return (change) => edit(
+      (now) => BridgeStep(
+        kind: now!.kind,
+        table: now.table,
+        cells: changed(now.cells, step.cells.length, at, change),
       ),
-      path: [
-        (list: 'then', at: index, of: of),
-        (list: 'with', at: at, of: step.cells.length),
-      ],
-      removes: change == null,
     );
   }
 

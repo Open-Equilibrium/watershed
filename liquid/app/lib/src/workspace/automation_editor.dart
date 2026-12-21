@@ -54,13 +54,6 @@ class _AutomationEditorState extends State<AutomationEditor> {
   final _follows = <String, StreamSubscription<BridgeChange>>{};
   final _texts = <String, TextEditingController>{};
   var _name = TextEditingController();
-  late final PendingSetup<BridgeAutomationSetup> _pending = _state.pending(
-    'automation/${widget.automation}',
-    () async =>
-        (await _state.read(query(BridgeQueryKind.automations))).automations
-            .firstWhere((kept) => kept.id == widget.automation)
-            .setup,
-  );
   BridgeTriggerKind? _kind;
   String? _table;
   String? _field;
@@ -72,8 +65,16 @@ class _AutomationEditorState extends State<AutomationEditor> {
       .where((kept) => kept.id == widget.automation)
       .firstOrNull;
 
-  BridgeAutomationSetup get _setup =>
-      _pending.value(_automation?.setup ?? newAutomation);
+  PendingSetup<BridgeAutomationSetup> get _pending {
+    final (state, id) = (_state, widget.automation);
+    final setup = _automation?.setup ?? newAutomation;
+    return PendingSetup(state, 'automation/$id', setup, setup, () async {
+      final read = await state.read(query(BridgeQueryKind.automations));
+      return read.automations.firstWhere((kept) => kept.id == id).setup;
+    });
+  }
+
+  BridgeAutomationSetup get _setup => _pending.value;
 
   BridgeDatabase? get _database => _databases[_table];
 
@@ -181,9 +182,7 @@ class _AutomationEditorState extends State<AutomationEditor> {
   void _mutate(BridgeMutation change) => _state.apply(change).ignore();
 
   void _write(
-    Change<BridgeAutomationSetup> change, {
-    List<Place> path = const [],
-    bool removes = false,
+    BridgeAutomationSetup Function(BridgeAutomationSetup now) change, {
     VoidCallback? refused,
   }) {
     _pending
@@ -195,9 +194,8 @@ class _AutomationEditorState extends State<AutomationEditor> {
               automation: widget.automation,
               automationSetup: next,
             ),
+            shouldReport: unreported,
           ),
-          path: path,
-          removes: removes,
         )
         .onError((Object _, _) => refused?.call())
         .whenComplete(() {
@@ -207,9 +205,8 @@ class _AutomationEditorState extends State<AutomationEditor> {
   }
 
   void _rename(String name) {
-    if (name == _setup.name) return;
     _write(
-      (now, _) => _with(now, name: name),
+      (now) => _with(now, name: name),
       refused: () {
         if (!mounted || _name.text != name) return;
         _name = adoptController(

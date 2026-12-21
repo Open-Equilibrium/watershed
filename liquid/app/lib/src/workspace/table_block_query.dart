@@ -33,7 +33,7 @@ extension _TableBlockQuery on _TableBlockState {
     }
     _edit(
       BridgeMutationKind.setTabSort,
-      (now, _) => copiedTab(now, sorts: change(_live(now.sorts, _sortField))),
+      (now) => copiedTab(now, sorts: change(_live(now.sorts, _sortField))),
     );
   }
 
@@ -51,21 +51,20 @@ extension _TableBlockQuery on _TableBlockState {
 
   void _setFilter(int of, int at, BridgeFilter? filter) => _edit(
     BridgeMutationKind.setTabFilter,
-    (now, path) => copiedTab(
+    (now) => copiedTab(
       now,
       filters: changed(
         _live(now.filters, _filterField),
-        path.single,
+        of,
+        at,
         filter == null ? null : (_) => filter,
       ),
     ),
-    path: [(list: 'filters', at: at, of: of)],
-    removes: filter == null,
   );
 
   void _setGroup(String? field) => _edit(
     BridgeMutationKind.setTabGroup,
-    (now, _) => field == now.group ? now : copiedTab(now, group: (field,)),
+    (now) => copiedTab(now, group: (field,)),
   );
 
   void _setCard(
@@ -73,7 +72,7 @@ extension _TableBlockQuery on _TableBlockState {
     String? excluded,
     String? field,
     bool on,
-  ) => _edit(BridgeMutationKind.setTabCards, (now, _) {
+  ) => _edit(BridgeMutationKind.setTabCards, (now) {
     final shown = cardFieldsOf(now, database.fields, excluded);
     final cards = [
       for (final each in database.fields.skip(1))
@@ -82,20 +81,17 @@ extension _TableBlockQuery on _TableBlockState {
     return copiedTab(now, cards: (field == null ? null : cards,));
   });
 
-  void _setWeek(bool week) => _edit(
-    BridgeMutationKind.setTabWeek,
-    (now, _) => week == now.week ? now : copiedTab(now, week: week),
-  );
+  void _setWeek(bool week) =>
+      _edit(BridgeMutationKind.setTabWeek, (now) => copiedTab(now, week: week));
 
   void _setGroupUnit(BridgeGroupUnit unit) => _edit(
     BridgeMutationKind.setTabGroupUnit,
-    (now, _) =>
-        unit == groupUnitOf(now) ? now : copiedTab(now, groupUnit: unit),
+    (now) => unit == groupUnitOf(now) ? now : copiedTab(now, groupUnit: unit),
   );
 
   void _setDate(String? field) => _edit(
     BridgeMutationKind.setTabDate,
-    (now, _) => field == now.date ? now : copiedTab(now, date: (field,)),
+    (now) => copiedTab(now, date: (field,)),
   );
 
   bool _isField(String id) =>
