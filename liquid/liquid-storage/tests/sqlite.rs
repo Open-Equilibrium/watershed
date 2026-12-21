@@ -237,6 +237,7 @@ fn pending_reviews_survive_reopen_and_migration() {
     let thread = "thread-scribe";
     let profile = AgentProfileId::new("scribe");
     let grant = Mutation::AllowAgentGrant {
+        host: "desk".into(),
         thread: thread.into(),
         profile: profile.clone(),
         role: Template::CanManage.id(),
@@ -245,7 +246,7 @@ fn pending_reviews_survive_reopen_and_migration() {
     };
     apply(&mut db, grant);
     let actor = db
-        .agent_actor(thread, Some(&profile), &mut Vec::new())
+        .agent_actor("desk", thread, Some(&profile), &mut Vec::new())
         .unwrap();
     let [kept, left, reverted, restored] = ["A", "B", "C", "D"].map(|text| {
         let block = section(&mut db, &p);

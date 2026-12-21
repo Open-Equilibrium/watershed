@@ -15,6 +15,8 @@ use crate::api::workspace::BridgeResourceKind;
 use crate::channel::{answer, link_liq};
 use crate::threads;
 
+const DESK: &str = "desk";
+
 struct Served {
     workspace: LiquidWorkspace,
     path: PathBuf,
@@ -38,6 +40,7 @@ impl Served {
         let path = liquid_channel::socket_path_in(&folder.0);
         let mut workspace = unserved(&folder, "replica");
         workspace.serve(&path).unwrap();
+        threads::set_host(DESK.into());
         Self {
             workspace,
             path,
@@ -64,7 +67,14 @@ impl Served {
     fn allow(&self, thread: &str, profile: &str, expires: Option<i64>) {
         let role = Template::CanView.id().to_string();
         self.workspace
-            .allow_agent_grant(thread.into(), profile.into(), role, None, expires)
+            .allow_agent_grant(
+                DESK.into(),
+                thread.into(),
+                profile.into(),
+                role,
+                None,
+                expires,
+            )
             .unwrap();
     }
 
@@ -140,6 +150,10 @@ fn a_thread_asks_once_and_acts_under_its_registered_profile_once_allowed() {
     served.remember("early", LIQUID_AI);
     let requested = served.workspace.find(query!(AgentGrants)).agent_grants;
     assert_eq!(requested[0].profile, LIQUID_AI);
+    assert_eq!(
+        requested[0].host, DESK,
+        "it names the host of this computer"
+    );
     let expires = Some(threads::now_ms() + 3_600_000);
     served.allow("early", OTHER_AGENTS, expires);
     assert_eq!(served.status("early").unwrap()["agent"], LIQUID_AI);
@@ -174,7 +188,11 @@ fn a_grant_ends_and_is_announced_when_a_later_host_listing_lacks_its_thread() {
     }
     let heard = served.heard();
     let before = heard();
-    threads::observe(threads::now_ms() + 1_000, vec!["kept".into()]);
+    threads::observe(threads::Listing {
+        at: threads::now_ms() + 1_000,
+        host: DESK.into(),
+        live: vec!["kept".into()],
+    });
     assert!(served.status("kept").is_ok());
     assert!(heard() > before);
     assert_eq!(served.status("gone").unwrap_err().code, "no_grant");

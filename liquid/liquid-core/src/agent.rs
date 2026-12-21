@@ -11,7 +11,7 @@ use crate::workspace::Written;
 use crate::{
     Actor, AgentProfileId, AreaId, BlockId, Capability, Changed, ChartSetup, ChartSource,
     ChartValue, Document, Error, FieldId, FieldKind, Mutation, PageId, Permission, RoleId,
-    Sensitive, SourceId, Template, Workspace, calculation, chart,
+    Sensitive, SourceId, Template, Workspace, agent_grant, calculation, chart,
 };
 
 const AGENTS: &str = "agents";
@@ -460,9 +460,12 @@ impl<S: Store> Workspace<S> {
             Actor::Agent {
                 profile,
                 for_person,
+                host,
                 thread,
             } if *for_person == *self.owner() => {
-                let grant = self.live_agent_grant(thread)?.ok_or(Error::NoGrant)?;
+                let grant = self
+                    .live_agent_grant(&agent_grant::key(host, thread))?
+                    .ok_or(Error::NoGrant)?;
                 if grant.profile != *profile {
                     return Err(Error::NotAllowed);
                 }

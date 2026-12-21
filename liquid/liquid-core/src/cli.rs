@@ -4,7 +4,7 @@ use liquid_channel::{Failure, HISTORY_DEFAULT, HISTORY_MAX};
 use serde_json::{Value, json};
 
 use crate::agent::OTHER_AGENTS;
-use crate::agent_grant::GrantState;
+use crate::agent_grant::{self, GrantState};
 use crate::role::Scope;
 use crate::store::Store;
 use crate::workspace::Written;
@@ -171,6 +171,7 @@ pub(crate) fn answer(applied: &Applied) -> Value {
 impl<S: Store> Workspace<S> {
     pub fn agent_actor(
         &mut self,
+        host: &str,
         thread: &str,
         profile: Option<&AgentProfileId>,
         changed: &mut Vec<Changed>,
@@ -181,6 +182,7 @@ impl<S: Store> Workspace<S> {
         let actor = Actor::Agent {
             profile,
             for_person: self.owner().clone(),
+            host: host.to_owned(),
             thread: thread.to_owned(),
         };
         match self.authority(&actor) {
@@ -197,12 +199,22 @@ impl<S: Store> Workspace<S> {
 
     fn request_agent_grant(&mut self, actor: &Actor) -> Result<bool, Failure> {
         let Actor::Agent {
-            profile, thread, ..
+            profile,
+            host,
+            thread,
+            ..
         } = actor
         else {
             return Ok(false);
         };
-        match self.agent_grant(thread)?.map(|grant| grant.state) {
+        let known = match self.agent_grant(&agent_grant::key(host, thread))? {
+            Some(grant) => Some(grant.state),
+            None => self
+                .agent_grant(thread)?
+                .map(|grant| grant.state)
+                .filter(|state| *state == GrantState::Denied),
+        };
+        match known {
             Some(GrantState::Requested) => return Ok(false),
             Some(GrantState::Denied) => {
                 return Err(Failure::new("denied", "The person denied this thread."));
@@ -211,6 +223,7 @@ impl<S: Store> Workspace<S> {
         }
         let permission = Permission::Role(self.agent_role(profile)?);
         let mutation = Mutation::RequestAgentGrant {
+            host: host.clone(),
             thread: thread.clone(),
             profile: profile.clone(),
         };
@@ -327,12 +340,15 @@ impl<S: Store> Workspace<S> {
         let Actor::Agent {
             profile,
             for_person,
+            host,
             thread,
         } = call.actor
         else {
             return Err(Failure::new("not_allowed", "Liquid does not allow that."));
         };
-        let grant = self.live_agent_grant(thread)?.ok_or_else(no_grant)?;
+        let grant = self
+            .live_agent_grant(&agent_grant::key(host, thread))?
+            .ok_or_else(no_grant)?;
         let role = match &grant.role {
             Some(role) => self.role(role)?.setup.name,
             None => String::new(),

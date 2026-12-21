@@ -108,6 +108,7 @@ impl LiquidWorkspace {
 
     pub fn allow_agent_grant(
         &self,
+        host: String,
         thread: String,
         profile: String,
         role: String,
@@ -119,6 +120,7 @@ impl LiquidWorkspace {
             .as_deref()
             .and_then(|registry| threads::profile_of(registry, &thread));
         self.done(Mutation::AllowAgentGrant {
+            host,
             thread,
             profile: registered.unwrap_or_else(|| AgentProfileId::new(profile)),
             role: given(&role, "role")?,
@@ -128,12 +130,14 @@ impl LiquidWorkspace {
         .map(acted)
     }
 
-    pub fn deny_agent_grant(&self, thread: String) -> Result<String, String> {
-        self.done(Mutation::DenyAgentGrant { thread }).map(acted)
+    pub fn deny_agent_grant(&self, host: String, thread: String) -> Result<String, String> {
+        self.done(Mutation::DenyAgentGrant { host, thread })
+            .map(acted)
     }
 
-    pub fn revoke_agent_grant(&self, thread: String) -> Result<String, String> {
-        self.done(Mutation::RevokeAgentGrant { thread }).map(acted)
+    pub fn revoke_agent_grant(&self, host: String, thread: String) -> Result<String, String> {
+        self.done(Mutation::RevokeAgentGrant { host, thread })
+            .map(acted)
     }
 
     pub fn remembered(&self, key: String) -> Result<Option<String>, String> {

@@ -293,6 +293,7 @@ pub struct BridgePage {
 pub struct BridgeProposal {
     pub id: String,
     pub actor: BridgeActor,
+    pub host: Option<String>,
     pub thread: Option<String>,
     pub sensitive: Option<BridgeSensitive>,
     pub at: i64,
@@ -309,6 +310,7 @@ pub enum BridgeGrantState {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeAgentGrant {
+    pub host: String,
     pub thread: String,
     pub profile: String,
     pub role: Option<String>,
@@ -397,6 +399,7 @@ pub struct BridgeAppDraft {
     pub files: Vec<BridgeAppFile>,
     pub check: Option<String>,
     pub author: Option<BridgeActor>,
+    pub host: Option<String>,
     pub thread: Option<String>,
     pub changes: Vec<BridgeAppChange>,
     pub connections: Vec<BridgeDraftConnection>,

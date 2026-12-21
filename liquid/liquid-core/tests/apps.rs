@@ -389,6 +389,7 @@ fn agent_call(w: &mut Workspace, sensitive: Vec<Sensitive>, app: &BlockId) -> Ap
         actor: Actor::Agent {
             profile: AgentProfileId::new("scribe"),
             for_person: PersonId::new("benni"),
+            host: "desk".into(),
             thread: "thread-scribe".into(),
         },
         permission: Permission::Agent {
