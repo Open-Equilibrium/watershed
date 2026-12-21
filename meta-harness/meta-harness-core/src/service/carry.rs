@@ -288,14 +288,21 @@ async fn carry(
             () = tokio::time::sleep(wait) => {}
             _ = stopping.wait_for(|stop| *stop) => return Ok(()),
         }
-        let current = thread.snapshot().handoff;
-        if current.is_none_or(|current| current.handoff_id() != handoff.handoff_id()) {
+        if superseded(thread.snapshot().handoff.as_ref(), handoff) {
             return Ok(());
         }
         wait = (wait * 2).min(LAST_RETRY);
     }
-    retry_until_resumed(&mut stopping, agents::RETRY, || moved_away(shared, thread)).await;
+    retry_until_resumed(&mut stopping, agents::RETRY, || {
+        moved_away(shared, thread, handoff)
+    })
+    .await;
     Ok(())
+}
+
+fn superseded(current: Option<&Handoff>, handoff: &Handoff) -> bool {
+    !matches!(current, Some(Handoff::Departed { handoff_id, .. })
+        if handoff_id == handoff.handoff_id())
 }
 
 async fn deliver(
@@ -520,8 +527,11 @@ pub(super) fn retried(shared: &Shared, thread: &str) {
     crate::util::lock(&shared.agents.retrying).remove(thread);
 }
 
-pub(super) async fn moved_away(shared: &Shared, thread: &Thread) -> Result<(), String> {
+async fn moved_away(shared: &Shared, thread: &Thread, handoff: &Handoff) -> Result<(), String> {
     let _serial = shared.agents.serial.lock().await;
+    if superseded(thread.snapshot().handoff.as_ref(), handoff) {
+        return Ok(());
+    }
     let agent = crate::agents::of_thread(&shared.store.db(), &shared.home, thread.id())?;
     let Some(agent) = agent else {
         return sets::forget(shared, thread.id());
@@ -575,6 +585,20 @@ mod tests {
         ));
         let replaced = settled(Some(&handoff("pending", "retry")), "mine", &mut false, true);
         assert!(matches!(replaced, Some(Settled::Over)));
+    }
+
+    #[test]
+    fn a_move_retires_its_agent_only_while_the_thread_is_still_departed_by_it() {
+        let mine = handoff("pending", "mine");
+        assert!(!superseded(Some(&handoff("departed", "mine")), &mine));
+        for current in [
+            handoff("departed", "later"),
+            handoff("pending", "later"),
+            handoff("failed", "mine"),
+        ] {
+            assert!(superseded(Some(&current), &mine), "{current:?}");
+        }
+        assert!(superseded(None, &mine));
     }
 
     #[test]
