@@ -96,7 +96,7 @@ void main() {
         final chat = await show(tester);
         final listed = chat.state.thread.listed!;
         chat.host.failures['upload notes.txt'] = 'the host is busy';
-        await tap(tester, find.byTooltip('Attach files'));
+        await chat.attachFiles();
         await chat.type(_feedsDraft);
         await chat.state.thread.setPermissions(BridgePermissions.fullAccess);
         if (left) await tap(tester, thread('Ops'));

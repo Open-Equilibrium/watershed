@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -24,6 +25,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/media_block.dart';
 import '../workspace/paste.dart';
+import '../workspace/workspace_state.dart' show SourcePlatform;
 import 'approval_card.dart';
 import 'attachment_strip.dart';
 import 'chat_settings.dart';
@@ -120,16 +122,55 @@ class _ComposerState extends State<Composer> with Listening {
   void _citeAdded() {
     final cite = widget.state.lastCitation.value;
     if (cite == null) return;
+    _insert(assistantCitationLink(cite));
+  }
+
+  void _insert(String token) {
     final value = widget.controller.value;
     final at = value.selection.isValid
         ? value.selection
         : TextSelection.collapsed(offset: value.text.length);
-    final token = assistantCitationLink(cite);
     widget.controller.value = TextEditingValue(
       text: value.text.replaceRange(at.start, at.end, token),
       selection: TextSelection.collapsed(offset: at.start + token.length),
     );
     widget.focusNode?.requestFocus();
+  }
+
+  bool get _onThisComputer => widget.state.viewAddress == null;
+
+  void _mentionFolders(List<String> folders) {
+    if (folders.isEmpty) return;
+    if (!_onThisComputer) {
+      widget.state.notify(
+        NoticeLevel.error,
+        'Folders can only be referenced on a server running on this computer',
+      );
+      return;
+    }
+    for (final folder in folders) {
+      final value = widget.controller.value;
+      final caret = value.selection.isValid
+          ? value.selection.start
+          : value.text.length;
+      final apart = caret == 0 || value.text[caret - 1].trim().isEmpty;
+      _insert('${apart ? '' : ' '}${fileMention(folder)} ');
+    }
+  }
+
+  Future<void> _pickFolder() async {
+    final drafts = widget.state.composerDrafts;
+    final key = drafts.key;
+    final String? folder;
+    try {
+      folder = await SourcePlatform.pickFolder();
+    } on Object {
+      widget.state.notify(NoticeLevel.error, 'Couldn’t open the folder picker');
+      return;
+    }
+    if (mounted && folder != null && drafts.key == key) {
+      _mentionFolders([folder]);
+    }
   }
 
   bool _watchPaste(KeyEvent event) {
@@ -153,7 +194,7 @@ class _ComposerState extends State<Composer> with Listening {
     return [
       if (pasted.image case final image?)
         MediaSource.bytes('Pasted image.png', image),
-      for (final path in pasted.files) await _fileSource(path),
+      for (final path in _withoutFolders(pasted.files)) await _fileSource(path),
     ];
   }
 
@@ -163,7 +204,18 @@ class _ComposerState extends State<Composer> with Listening {
     final paths = widget.state.attachPaths.value;
     if (paths.isEmpty) return;
     widget.state.attachPaths.value = const [];
-    unawaited(_addFiles(Future.wait(paths.map(_fileSource))));
+    final files = _withoutFolders(paths);
+    if (files.isNotEmpty) {
+      unawaited(_addFiles(Future.wait(files.map(_fileSource))));
+    }
+  }
+
+  List<String> _withoutFolders(List<String> paths) {
+    _mentionFolders(paths.where(FileSystemEntity.isDirectorySync).toList());
+    return [
+      for (final path in paths)
+        if (!FileSystemEntity.isDirectorySync(path)) path,
+    ];
   }
 
   bool _attachmentsCanSend() {
@@ -523,6 +575,7 @@ class _ComposerState extends State<Composer> with Listening {
             _thread.starting,
             _thread.openFailed,
             _thread.issue,
+            state.startRoot,
             controller,
             _attachments,
           ]),
@@ -724,11 +777,31 @@ class _ComposerState extends State<Composer> with Listening {
                 ),
                 Row(
                   children: [
-                    LiquidIconButton(
-                      icon: LucideIcons.paperclip,
-                      tooltip: 'Attach files',
-                      onPressed: () => unawaited(_pickFiles()),
-                    ),
+                    if (_onThisComputer)
+                      MenuButton<VoidCallback>(
+                        icon: LucideIcons.paperclip,
+                        tooltip: 'Attach files or a folder',
+                        above: true,
+                        onSelected: (pick) => pick(),
+                        entries: (choose) => [
+                          MenuRow(
+                            label: 'Files…',
+                            icon: LucideIcons.file,
+                            onTap: () => choose(() => unawaited(_pickFiles())),
+                          ),
+                          MenuRow(
+                            label: 'Folder…',
+                            icon: LucideIcons.folder,
+                            onTap: () => choose(() => unawaited(_pickFolder())),
+                          ),
+                        ],
+                      )
+                    else
+                      LiquidIconButton(
+                        icon: LucideIcons.paperclip,
+                        tooltip: 'Attach files',
+                        onPressed: () => unawaited(_pickFiles()),
+                      ),
                     const SizedBox(width: WsMetrics.space2),
                     Expanded(
                       child: ComposerChips(state: state, menus: _menus),

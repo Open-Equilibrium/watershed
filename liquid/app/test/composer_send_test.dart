@@ -270,7 +270,7 @@ void main() {
     final chat = await showApprovals(tester);
     final origin = chat.session;
     final declined = origin.gates['respond a1'] = Completer<void>();
-    await tap(tester, find.byTooltip('Attach files'));
+    await chat.attachFiles();
     await chat.type('Use the other flag');
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pump();
@@ -304,7 +304,7 @@ void main() {
       await chat.type(
         [for (var line = 0; line < 30; line++) 'line'].join('\n'),
       );
-      await tap(tester, find.byTooltip('Attach files'));
+      await chat.attachFiles();
       expectOne(find.text('notes.txt'));
       expect(tester.takeException(), isNull);
       expect(tester.getSize(chat.composer).height, lessThanOrEqualTo(208));
