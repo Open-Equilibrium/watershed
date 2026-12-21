@@ -15,6 +15,7 @@ import 'formula_field.dart';
 import 'formula_references.dart';
 import 'formula_text.dart';
 import 'page_block.dart';
+import 'pending_setup.dart';
 import 'table_view_parts.dart' show MoreMenu, touchFirst;
 import 'workspace_state.dart';
 
@@ -52,8 +53,6 @@ class _CalculationBlockState extends NamedBlockState<CalculationBlock> {
   WorkspaceState get _state => widget.views.state;
   String get _page => widget.views.page;
   String get _block => widget.view.block;
-
-  Future<void> _writes = Future.value();
 
   @override
   void initState() {
@@ -93,38 +92,25 @@ class _CalculationBlockState extends NamedBlockState<CalculationBlock> {
   Future<BridgeApplied> _write(BridgeMutation change) =>
       widget.views.write(change, [_block]);
 
-  Future<void> _set(
-    BridgeLine line, {
-    String? label,
-    String? formula,
-    BridgeLineStyle? style,
-  }) {
-    final run = _writes.then((_) async {
-      final current = await _state
-          .read(query(BridgeQueryKind.calculation, page: _page, block: _block))
-          .then(
-            (stored) =>
-                stored.lines.where((kept) => kept.id == line.id).firstOrNull ??
-                line,
-            onError: (Object _) => line,
-          );
-      await _write(
-        mutation(
-          BridgeMutationKind.setLine,
-          page: _page,
-          block: _block,
-          line: line.id,
-          lineSetup: BridgeLineSetup(
-            label: label ?? current.label,
-            formula: formula ?? current.formula,
-            style: style ?? current.style,
-          ),
-        ),
+  Future<BridgeLineSetup?> _stored(String line) => _state
+      .read(query(BridgeQueryKind.calculation, page: _page, block: _block))
+      .then(
+        (stored) => stored.lines
+            .where((kept) => kept.id == line)
+            .map(_setupOf)
+            .firstOrNull,
+        onError: (Object _) => null,
       );
-    });
-    _writes = run.then<void>((_) {}, onError: (Object _) {});
-    return run;
-  }
+
+  Future<void> _set(String line, BridgeLineSetup setup) => _write(
+    mutation(
+      BridgeMutationKind.setLine,
+      page: _page,
+      block: _block,
+      line: line,
+      lineSetup: setup,
+    ),
+  );
 
   void _forgetAdd() => _adding = null;
 
@@ -213,7 +199,7 @@ class _CalculationBlockState extends NamedBlockState<CalculationBlock> {
             _Line(
               key: ValueKey(line.id),
               line: line,
-              finishing: _state.finishing,
+              state: _state,
               editing: _editing == line.id,
               focusLabel: _labelled == line.id,
               known: () => _known(line),
@@ -226,8 +212,11 @@ class _CalculationBlockState extends NamedBlockState<CalculationBlock> {
                 if (_editing == line.id) _editing = null;
               }),
               onLabelled: () => _labelled = null,
-              set: ({label, formula, style}) =>
-                  _set(line, label: label, formula: formula, style: style),
+              stored: () => _stored(line.id),
+              set: (setup) => _set(line.id, setup),
+              onRefused: () {
+                if (mounted) setState(() {});
+              },
               remove: () => unawaited(_remove(line)),
             ),
           _AddLine(onAdd: () => unawaited(_add())),
@@ -237,17 +226,17 @@ class _CalculationBlockState extends NamedBlockState<CalculationBlock> {
   }
 }
 
-typedef _SetLine = Future<void> Function({
-  String? label,
-  String? formula,
-  BridgeLineStyle? style,
-});
+BridgeLineSetup _setupOf(BridgeLine line) => BridgeLineSetup(
+  label: line.label,
+  formula: line.formula,
+  style: line.style,
+);
 
 class _Line extends StatefulWidget {
   const _Line({
     super.key,
     required this.line,
-    required this.finishing,
+    required this.state,
     required this.editing,
     required this.focusLabel,
     required this.known,
@@ -255,12 +244,14 @@ class _Line extends StatefulWidget {
     required this.onEdit,
     required this.onDone,
     required this.onLabelled,
+    required this.stored,
     required this.set,
+    required this.onRefused,
     required this.remove,
   });
 
   final BridgeLine line;
-  final Set<VoidCallback> finishing;
+  final WorkspaceState state;
   final bool editing;
   final bool focusLabel;
   final List<Suggestion> Function() known;
@@ -268,7 +259,9 @@ class _Line extends StatefulWidget {
   final VoidCallback onEdit;
   final VoidCallback onDone;
   final VoidCallback onLabelled;
-  final _SetLine set;
+  final Future<BridgeLineSetup?> Function() stored;
+  final Future<void> Function(BridgeLineSetup setup) set;
+  final VoidCallback onRefused;
   final VoidCallback remove;
 
   @override
@@ -280,28 +273,47 @@ class _LineState extends State<_Line> {
   final _labelFocus = FocusNode(debugLabel: 'Line label');
   bool _hovered = false;
 
+  late final _setup = PendingSetup<BridgeLineSetup>(
+    widget.state,
+    accepted: () => _setupOf(widget.line),
+    refused: () => widget.onRefused(),
+    read: () => widget.stored(),
+  );
+
   BridgeLine get _line => widget.line;
+
+  Future<void> _set({String? label, String? formula, BridgeLineStyle? style}) =>
+      _setup.edit(
+        (now) => BridgeLineSetup(
+          label: label ?? now.label,
+          formula: formula ?? now.formula,
+          style: style ?? now.style,
+        ),
+        widget.set,
+      );
 
   @override
   void initState() {
     super.initState();
     _labelFocus.addListener(_leftLabel);
-    widget.finishing.add(_saveLabel);
+    widget.state.finishing.add(_saveLabel);
     _takeLabel();
   }
 
   @override
   void didUpdateWidget(_Line old) {
     super.didUpdateWidget(old);
-    if (!_labelFocus.hasFocus && _label.text != _line.label) {
-      writeText(_label, TextEditingValue(text: _line.label));
+    if (!identical(_line, old.line)) _setup.accept();
+    final label = _setup.value.label;
+    if (!_labelFocus.hasFocus && _label.text != label) {
+      writeText(_label, TextEditingValue(text: label));
     }
     _takeLabel();
   }
 
   @override
   void dispose() {
-    widget.finishing.remove(_saveLabel);
+    widget.state.finishing.remove(_saveLabel);
     _saveLabel();
     _label.dispose();
     _labelFocus.dispose();
@@ -320,14 +332,11 @@ class _LineState extends State<_Line> {
   }
 
   void _saveLabel() {
-    if (_label.text == _line.label) return;
-    widget.set(label: _label.text).ignore();
+    if (_label.text == _setup.value.label) return;
+    _set(label: _label.text).ignore();
   }
 
-  void _restyle(BridgeLineStyle style) {
-    if (style == _line.style) return;
-    widget.set(style: style).ignore();
-  }
+  void _restyle(BridgeLineStyle style) => _set(style: style).ignore();
 
   @override
   Widget build(BuildContext context) {
@@ -406,7 +415,7 @@ class _LineState extends State<_Line> {
                     names: _line.references,
                     known: widget.known,
                     linked: widget.linked,
-                    onCommit: (formula) => widget.set(formula: formula),
+                    onCommit: (formula) => _set(formula: formula),
                     onDone: widget.onDone,
                   ),
                 )

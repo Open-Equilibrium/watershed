@@ -138,4 +138,31 @@ void main() {
       'Side project',
     ]);
   });
+
+  testWidgets('a label typed back while its save waits ends as it was', (
+    tester,
+  ) async {
+    await kit.show(tester, [
+      CalculationPart([setup('Rent', '900')]),
+    ]);
+    Future<void> relabel(String text) async {
+      await tester.enterText(field('Label'), text);
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+    }
+
+    kit.fake.gate = Completer<void>();
+    await relabel('Food');
+    await relabel('Rent');
+    kit.fake.gate!.complete();
+    kit.fake.gate = null;
+    await tester.pumpAndSettle();
+    expect(linesOf(0).single.label, 'Rent');
+    expectOne(inBlock(find.text('Rent')));
+
+    kit.fake.refuseNext = 1;
+    await relabel('Food');
+    expect(linesOf(0).single.label, 'Rent');
+    expectOne(inBlock(find.text('Rent')));
+  });
 }
