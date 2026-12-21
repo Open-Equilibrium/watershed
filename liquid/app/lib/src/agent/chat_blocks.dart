@@ -33,6 +33,10 @@ class ChatBlocks {
   final VoidCallback onHosts;
 
   final _held = <(String, String), ChatBlockSession>{};
+  Future<bool>? _listing;
+
+  Future<bool> _list() =>
+      _listing ??= main.loadThreads().whenComplete(() => _listing = null);
 
   ChatBlockSession of(WorkspaceState workspace, String page, String block) =>
       _held[(page, block)] ??= ChatBlockSession._(
@@ -40,6 +44,7 @@ class ChatBlocks {
         workspace,
         page,
         block,
+        _list,
         () => _held.remove((page, block))?._close(),
       );
 
@@ -57,6 +62,7 @@ class ChatBlockSession extends ChangeNotifier {
     this.workspace,
     this.page,
     this.block,
+    this._list,
     this._done,
   ) {
     main.recent.addListener(_sync);
@@ -70,6 +76,7 @@ class ChatBlockSession extends ChangeNotifier {
   final WorkspaceState workspace;
   final String page;
   final String block;
+  final Future<bool> Function() _list;
   final VoidCallback _done;
   late final StreamSubscription<ThreadMove> _moves;
 
@@ -184,8 +191,10 @@ class ChatBlockSession extends ChangeNotifier {
   Future<void> _keep(BridgeChatThread next) async {
     _fresh = false;
     _reads++;
+    final known = _record?.thread == next;
     _record = BridgeChat(thread: next, height: _record?.height);
     _sync();
+    if (known) return;
     try {
       await workspace.apply(
         mutation(
@@ -208,6 +217,7 @@ class ChatBlockSession extends ChangeNotifier {
   bool get _unsent => switch (_session) {
     final session? =>
       session.thread.starting.value ||
+          session.thread.sending.value > 0 ||
           session.thread.draft && !session.composerDrafts.idle,
     null => false,
   };
@@ -217,6 +227,7 @@ class ChatBlockSession extends ChangeNotifier {
     if (!_visible) {
       if (_unsent) return;
       _drop();
+      _place = ChatPlace.loading;
       if (_viewers.isEmpty) _done();
       return;
     }
@@ -281,7 +292,7 @@ class ChatBlockSession extends ChangeNotifier {
 
   Future<void> _recheck() async {
     _checking = true;
-    _checked = await main.loadThreads();
+    _checked = await _list();
     _checking = false;
     _sync();
   }
@@ -317,6 +328,7 @@ class ChatBlockSession extends ChangeNotifier {
     thread?.sessionTitle.addListener(_titled);
     thread?.openFailed.addListener(_sync);
     thread?.starting.addListener(_startedOrNot);
+    thread?.sending.addListener(_sent);
   }
 
   void _rebound() {
@@ -330,6 +342,11 @@ class ChatBlockSession extends ChangeNotifier {
     thread?.sessionTitle.removeListener(_titled);
     thread?.openFailed.removeListener(_sync);
     thread?.starting.removeListener(_startedOrNot);
+    thread?.sending.removeListener(_sent);
+  }
+
+  void _sent() {
+    if (!_visible && !_unsent) Timer.run(_sync);
   }
 
   void _startedOrNot() {

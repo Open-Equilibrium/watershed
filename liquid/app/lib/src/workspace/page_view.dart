@@ -507,7 +507,7 @@ class _WorkspacePageState extends State<WorkspacePage> {
               agents: widget.agents,
             ),
             BridgeBlockKind.chat =>
-              widget.chat?.call(_views, view) ??
+              (widget.version ? null : widget.chat)?.call(_views, view) ??
                   ChatReference(views: _views, view: view),
             _ => BlockPlaceholder(kind: view.kindName),
           },

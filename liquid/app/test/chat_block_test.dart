@@ -7,16 +7,20 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/chat_block.dart';
 import 'package:liquid/src/agent/chat_blocks.dart';
 import 'package:liquid/src/agent/held_list.dart';
+import 'package:liquid/src/agent/rail.dart';
 import 'package:liquid/src/agent/shell.dart';
+import 'package:liquid/src/capabilities/area_state.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/chat.dart';
 import 'package:liquid/src/rust/api/events.dart';
+import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/page_view.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
+import 'capabilities_workspace_fake.dart' show FakeCapabilities;
 import 'chat_kit.dart';
 import 'fake_backend.dart';
 import 'fake_workspace.dart';
@@ -35,16 +39,28 @@ BridgeChatThread chatAt(
   title: title,
 );
 
-class _Kit {
-  _Kit(this.tester);
+class _SlowHost extends FakeAgentHost {
+  var listings = 0;
 
-  final WidgetTester tester;
-  final host = FakeAgentHost()
-    ..threadList = [
+  @override
+  Future<List<BridgeHostThread>> threads() async {
+    listings++;
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    return super.threads();
+  }
+}
+
+class _Kit {
+  _Kit(this.tester, {FakeAgentHost? host}) : host = host ?? FakeAgentHost() {
+    this.host.threadList = [
       threadOf('thread-1', title: 'Fix login'),
       threadOf('thread-2', title: 'Add tests'),
       threadOf('thread-3', title: 'Old work', archived: true),
     ];
+  }
+
+  final WidgetTester tester;
+  final FakeAgentHost host;
   final fake = FakeWorkspace();
   late final SessionState session;
   late final WorkspaceState workspace;
@@ -70,6 +86,7 @@ class _Kit {
     List<BridgeChatThread?> chats, {
     bool connected = true,
     String? text,
+    bool capabilities = false,
   }) async {
     readPlainMarkdown();
     await tester.binding.setSurfaceSize(const Size(1400, 900));
@@ -100,7 +117,13 @@ class _Kit {
     await tester.pumpWidget(
       MaterialApp(
         theme: liquidTheme(Brightness.light),
-        home: AgentShell(state: session, workspace: workspace),
+        home: AgentShell(
+          state: session,
+          workspace: workspace,
+          capabilities: capabilities
+              ? CapabilitiesState(FakeCapabilities(fake), workspace)
+              : null,
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -189,6 +212,42 @@ void main() {
     expect(kit.session.thread.draft, isTrue);
   });
 
+  testWidgets('a message sent just before the Page is left still arrives', (
+    tester,
+  ) async {
+    final kit = _Kit(tester);
+    final login = kit.on('thread-1', title: 'Fix login', messages: 1);
+    await kit.show([chatAt('thread-1', 'Fix login')]);
+    final gate = login.gates['permissions'] = Completer();
+    await tester.enterText(composerIn(tiles), 'Go on');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    kit.workspace.open.value = null;
+    await tester.pumpAndSettle();
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(login.calls, contains('send Go on'));
+    expect(login.closed, isTrue);
+  });
+
+  testWidgets(
+    'a message for a new thread goes there and not to the chat it was '
+    'typed in',
+    (tester) async {
+      final kit = _Kit(tester);
+      final login = kit.on('thread-1', title: 'Fix login', messages: 1);
+      await kit.show([chatAt('thread-1', 'Fix login')]);
+      await tester.enterText(composerIn(tiles), 'Something else');
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.meta);
+      await chord(tester, LogicalKeyboardKey.alt, LogicalKeyboardKey.enter);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.meta);
+      expect(login.calls, isNot(contains('send Something else')));
+      expect(kit.host.calls, contains(startsWith('start Something else ')));
+      expect(kit.session.thread.key.thread, kit.host.startThreads.single);
+      expect(kit.chatOn(0).thread!.thread, 'thread-1');
+    },
+  );
+
   testWidgets('unsent text of a new chat outlives leaving the Page', (
     tester,
   ) async {
@@ -219,6 +278,28 @@ void main() {
     expect(kit.kinds, [BridgeMutationKind.setChat]);
     expect(find.text('Line 0 of thread-2'), findsOneWidget);
     expect(find.text('Look here first'), findsOneWidget);
+  });
+
+  testWidgets('choosing the thread already shown changes nothing', (
+    tester,
+  ) async {
+    final kit = _Kit(tester);
+    kit.on('thread-1', title: 'Fix login', messages: 1);
+    await kit.show([chatAt('thread-1', 'Fix login')]);
+    final views = kit.workspace.currentPage.value!;
+    Future<void> choose(String row) async {
+      final rows = views.blockRows[views.at(0)!.id]!().whereType<MenuRow>();
+      rows.first.onTap!();
+      await tester.pumpAndSettle();
+      await tap(tester, find.byKey(ValueKey('chat $row')));
+    }
+
+    await choose('thread-1');
+    await choose('new');
+    expect(find.text('Line 0 of thread-1'), findsNothing);
+    await choose('thread-1');
+    expect(find.text('Line 0 of thread-1'), findsOneWidget);
+    expect(kit.fake.applied, isEmpty);
   });
 
   testWidgets('a deleted, an archived and a restored thread say so', (
@@ -287,6 +368,36 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('The host is asleep.'), findsWidgets);
     expect(composerIn(tiles), findsNothing);
+  });
+
+  testWidgets('several chats waiting for one agent host all open when it '
+      'answers', (tester) async {
+    final host = _SlowHost();
+    final kit = _Kit(tester, host: host);
+    kit.on('thread-1', title: 'Fix login', messages: 1);
+    kit.on('thread-2', title: 'Add tests', messages: 1);
+    await kit.show([
+      chatAt('thread-1', 'Fix login'),
+      chatAt('thread-2', 'Add tests'),
+    ], connected: false);
+    unawaited(kit.session.addHost(null, host));
+    for (var step = 0; step < 20; step++) {
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    expect(find.text('Line 0 of thread-1'), findsOneWidget);
+    expect(find.text('Line 0 of thread-2'), findsOneWidget);
+    expect(host.listings, lessThan(5));
+  });
+
+  testWidgets('a chat comes back after a look at Capabilities', (tester) async {
+    final kit = _Kit(tester);
+    final login = kit.on('thread-1', title: 'Fix login', messages: 1);
+    await kit.show([chatAt('thread-1', 'Fix login')], capabilities: true);
+    await tap(tester, find.byTooltip('Capabilities'));
+    expect(login.closed, isTrue);
+    await tap(tester, inside(find.byType(Rail), find.text('Library')));
+    expect(tester.takeException(), isNull);
+    expect(find.text('Line 0 of thread-1'), findsOneWidget);
   });
 
   testWidgets('the same thread twice on a Page stays one chat', (tester) async {
@@ -440,26 +551,32 @@ void main() {
   testWidgets('the height is kept on the Page', (tester) async {
     final kit = _Kit(tester);
     kit.on('thread-1', title: 'Fix login', messages: 1);
-    await kit.show([chatAt('thread-1', 'Fix login')]);
-    final view = kit.fake.views[kit.page]!.single.id;
-    double height() => tester.getSize(find.byKey(Key('chat $view'))).height;
-    final before = height();
+    kit.on('thread-2', title: 'Add tests');
+    await kit.show([
+      chatAt('thread-1', 'Fix login'),
+      chatAt('thread-2', 'Add tests'),
+    ]);
+    double below() =>
+        tester.getTopLeft(tiles.at(1)).dy - tester.getTopLeft(tiles.first).dy;
+    final before = below();
     await tester.drag(
-      find.byKey(const Key('chat height')),
+      find.byKey(const Key('chat height')).first,
       const Offset(0, 100),
       touchSlopY: 0,
+      kind: PointerDeviceKind.mouse,
     );
     await tester.pumpAndSettle();
-    expect(height(), before + 100);
+    expect(below(), before + 100);
     expect(kit.chatOn(0).height, defaultChatHeight + 100);
     await tester.drag(
-      find.byKey(const Key('chat height')),
+      find.byKey(const Key('chat height')).first,
       const Offset(0, -900),
       touchSlopY: 0,
+      kind: PointerDeviceKind.mouse,
     );
     await tester.pumpAndSettle();
     expect(kit.chatOn(0).height, minChatHeight);
-    expect(tester.getSize(tiles).height, height());
+    expect(below(), before - defaultChatHeight + minChatHeight);
   });
 
   testWidgets('a renamed thread renames the Block once', (tester) async {
@@ -520,6 +637,15 @@ void main() {
             state: kit.workspace,
             open: OpenPage(kit.area, kit.page),
             version: true,
+            chat: (views, view) => ChatBlock(
+              views: views,
+              view: view,
+              chats: ChatBlocks(
+                main: kit.session,
+                onDiff: (_) {},
+                onHosts: () {},
+              ),
+            ),
           ),
         ),
       ),
