@@ -4,11 +4,11 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use tokio_tungstenite::tungstenite::Message;
 
-use super::fake_t3::{Fake, fail, ok};
+use super::fake_t3::{Fake, chunk, fail, ok};
 use super::within;
 use crate::git::{
     BranchChanges, BranchPullRequest, ChangedFile, FileEntry, Git, GitAction, GitActionRequest,
-    GitProgress, GitStatus, LineCount, ResolvedPullRequest,
+    GitProgress, GitStatus, LineCount, ReadProblem, ResolvedPullRequest,
 };
 
 const CWD: &str = "/repo";
@@ -53,6 +53,183 @@ fn merged(mut local: Value, remote: Value) -> Value {
         .unwrap()
         .extend(remote.as_object().unwrap().clone());
     local
+}
+
+fn github_shell() -> Value {
+    json!({"snapshot": {
+        "projects": [{"id": "project-1", "workspaceRoot": CWD, "deletedAt": null,
+            "repositoryIdentity": {"canonicalKey": "github.com/owner/repo", "provider": "github",
+                "owner": "owner", "name": "repo"}}],
+        "threads": [],
+    }})
+}
+
+fn remote_ref(name: &str) -> Value {
+    let remote = name.split('/').next().unwrap_or_default();
+    json!({"name": name, "isRemote": true, "remoteName": remote, "current": false,
+        "isDefault": name == "origin/main", "worktreePath": null, "upstreamRef": null})
+}
+
+fn refs_page(names: &[&str]) -> Value {
+    json!({"refs": names.iter().map(|name| remote_ref(name)).collect::<Vec<_>>(),
+        "nextCursor": null, "totalCount": names.len(), "isRepo": true,
+        "hasPrimaryRemote": true, "isAtRepositoryRoot": true})
+}
+
+fn pull_request_entry(number: u64, head: &str, checks: &str) -> Value {
+    json!({"projectId": "project-1", "repository": "owner/repo", "number": number,
+        "title": "Change it", "url": format!("https://github.com/owner/repo/pull/{number}"),
+        "state": "open", "isDraft": false, "headBranch": head, "baseBranch": "main",
+        "author": null, "createdAt": "2026-11-15T10:00:00.000Z",
+        "updatedAt": "2026-11-16T10:00:00.000Z", "checksState": checks, "reviewDecision": null,
+        "labels": [], "viewerReviewRequested": false})
+}
+
+fn pull_requests_page(entries: Vec<Value>, next: Value) -> Value {
+    json!({"viewers": {}, "providers": [], "errors": [], "truncated": false,
+        "nextCursors": next, "entries": entries})
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn remote_branches_are_the_refs_of_the_projects_remote_with_their_default() {
+    let mut shell = github_shell();
+    shell["snapshot"]["projects"][0]["repositoryIdentity"]["locator"] = json!({"source": "git-remote", "remoteName": "origin",
+            "remoteUrl": "https://github.com/owner/repo.git"});
+    let (fake, git) = checkout(move |tag, _, id| match tag {
+        "orchestration.subscribeShell" => vec![chunk(id, vec![shell.clone()])],
+        "vcs.listRefs" => vec![ok(
+            id,
+            refs_page(&["origin/main", "origin/feature", "fork/feature"]),
+        )],
+        other => panic!("the branches page asked T3 for {other}"),
+    })
+    .await;
+    let listed = git.remote_branches("", 0, 50).await.unwrap();
+    let names: Vec<(&str, &str, bool)> = listed
+        .branches
+        .iter()
+        .map(|branch| (branch.name.as_str(), branch.remote.as_str(), branch.default))
+        .collect();
+    assert_eq!(
+        names,
+        [("main", "origin", true), ("feature", "origin", false)]
+    );
+    assert_eq!(fake.payloads("vcs.listRefs")[0]["refKind"], "remote");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn branch_pull_requests_are_read_across_pages_with_one_project_lookup() {
+    let (fake, git) = checkout(move |tag, payload, id| match tag {
+        "orchestration.subscribeShell" => vec![chunk(id, vec![github_shell()])],
+        "pullRequests.list" => {
+            if payload["cursors"] == json!({"project-1": "page-2"}) {
+                vec![ok(
+                    id,
+                    pull_requests_page(
+                        vec![pull_request_entry(42, "feature", "failing")],
+                        json!({}),
+                    ),
+                )]
+            } else {
+                assert!(payload.get("cursors").is_none(), "{payload}");
+                vec![ok(
+                    id,
+                    pull_requests_page(
+                        vec![pull_request_entry(7, "other", "passing")],
+                        json!({"project-1": "page-2"}),
+                    ),
+                )]
+            }
+        }
+        other => panic!("the branches page asked T3 for {other}"),
+    })
+    .await;
+    let read = git.branch_pull_requests().await.unwrap();
+    let heads: Vec<(&str, u64, Option<&str>)> = read
+        .pull_requests
+        .iter()
+        .map(|pull| {
+            (
+                pull.head.as_str(),
+                pull.number,
+                pull.checks_state.as_deref(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        heads,
+        [
+            ("other", 7, Some("passing")),
+            ("feature", 42, Some("failing"))
+        ]
+    );
+    assert_eq!(fake.payloads("pullRequests.list").len(), 2);
+    assert_eq!(fake.payloads("orchestration.subscribeShell").len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_open_pull_request_on_a_branch_wins_over_a_closed_or_merged_one_in_any_order() {
+    let mut closed = pull_request_entry(5, "feature", "passing");
+    closed["state"] = json!("closed");
+    let mut merged = pull_request_entry(9, "other", "passing");
+    merged["state"] = json!("merged");
+    let mut late_closed = pull_request_entry(3, "feature", "passing");
+    late_closed["state"] = json!("closed");
+    let (_, git) = checkout(move |tag, payload, id| match tag {
+        "orchestration.subscribeShell" => vec![chunk(id, vec![github_shell()])],
+        "pullRequests.list" => {
+            if payload["cursors"] == json!({"project-1": "page-2"}) {
+                vec![ok(
+                    id,
+                    pull_requests_page(
+                        vec![
+                            pull_request_entry(42, "feature", "failing"),
+                            pull_request_entry(10, "other", "passing"),
+                            late_closed.clone(),
+                        ],
+                        json!({}),
+                    ),
+                )]
+            } else {
+                vec![ok(
+                    id,
+                    pull_requests_page(
+                        vec![closed.clone(), merged.clone()],
+                        json!({"project-1": "page-2"}),
+                    ),
+                )]
+            }
+        }
+        other => panic!("the branches page asked T3 for {other}"),
+    })
+    .await;
+    let read = git.branch_pull_requests().await.unwrap();
+    let found: Vec<(&str, u64, &str)> = read
+        .pull_requests
+        .iter()
+        .map(|pull| (pull.head.as_str(), pull.number, pull.state.as_str()))
+        .collect();
+    assert_eq!(found, [("feature", 42, "open"), ("other", 10, "open")]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn branch_pull_requests_say_why_github_cannot_list_them() {
+    let cause = json!([{"_tag": "Fail", "error": {
+        "_tag": "PullRequestUnavailableError", "reason": "cli-missing",
+        "provider": "github", "requirement": "Install the GitHub CLI.",
+        "listResult": {"viewers": {}, "providers": [], "truncated": false, "nextCursors": {},
+            "entries": [], "errors": []},
+    }}]);
+    let (_fake, git) = checkout(move |tag, _, id| match tag {
+        "orchestration.subscribeShell" => vec![chunk(id, vec![github_shell()])],
+        "pullRequests.list" => vec![fail(id, cause.clone())],
+        other => panic!("the branches page asked T3 for {other}"),
+    })
+    .await;
+    let read = git.branch_pull_requests().await.unwrap();
+    assert!(read.pull_requests.is_empty());
+    assert_eq!(read.reason, Some(ReadProblem::CliMissing));
+    assert_eq!(read.problems, ["Install the GitHub CLI."]);
 }
 
 #[tokio::test(flavor = "multi_thread")]

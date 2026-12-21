@@ -4,7 +4,7 @@ mod common;
 use common::{KEY, Replica, apply, create, edit, owner, page, section};
 use liquid_core::{
     AgentProfileId, AttachmentId, Created, Document, Error, Found, Mutation, Operation, Origin,
-    Purge, Request, Store, Template,
+    Purge, Request, SourceId, Store, Template,
 };
 use liquid_storage::Sqlite;
 use rusqlite::Connection;
@@ -274,4 +274,17 @@ fn pending_reviews_survive_reopen_and_migration() {
         assert_eq!(pending[0].action, restored);
         assert_eq!(pending[1].action, left);
     }
+}
+
+#[test]
+fn a_read_through_host_survives_a_reopen_until_it_is_cleared() {
+    let source = SourceId::parse(&"c".repeat(32)).unwrap();
+    assert_eq!(store().read_through(&source).unwrap(), None);
+    store()
+        .set_read_through(&source, Some("build-box"))
+        .unwrap();
+    let kept = store().read_through(&source).unwrap();
+    assert_eq!(kept.as_deref(), Some("build-box"));
+    store().set_read_through(&source, None).unwrap();
+    assert_eq!(store().read_through(&source).unwrap(), None);
 }

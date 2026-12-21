@@ -4,9 +4,10 @@ use std::path::PathBuf;
 
 use liquid_app_runtime::Confinement;
 use liquid_core::{
-    Actor, AppRuntime, Applied, AreaId, BlockId, Cell, Created, Error, FieldId, FieldKind,
-    GroupUnit, Layout, MemoryStore, Mutation, OptionId, Origin, PageId, PersonId, Place, Request,
-    RowId, RowQuery, SectionEdit, Store, ViewId,
+    Actor, AgentProfileId, Allows, AppRuntime, Applied, AreaId, BlockId, Cell, ChartSetup,
+    ChartSource, ChartValue, Created, Error, FieldId, FieldKind, Grant, GroupUnit, Layout, LineId,
+    MemoryStore, Mutation, OptionId, Origin, PageId, PersonId, Place, Request, RoleId, RoleSetup,
+    RowId, RowQuery, SectionEdit, Sensitive, Store, Template, ViewId,
 };
 
 pub type Workspace = liquid_core::Workspace<MemoryStore>;
@@ -237,4 +238,180 @@ pub fn set_cell(
         },
     )
     .unwrap();
+}
+
+pub fn create_app(w: &mut Workspace, page: &PageId, source: &str) -> (BlockId, ViewId) {
+    block(
+        w,
+        Mutation::CreateApp {
+            page: page.clone(),
+            after: None,
+            name: String::new(),
+            entry: "app.ts".into(),
+            files: std::collections::BTreeMap::from([("app.ts".into(), source.into())]),
+        },
+    )
+}
+
+pub struct Folder(pub PathBuf);
+
+impl Folder {
+    pub fn new(name: &str) -> Self {
+        let name = format!("liquid-core-{name}-{}", std::process::id());
+        let dir = std::env::temp_dir().join(name);
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        Self(dir)
+    }
+}
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+pub fn table_in_area(workspace: &mut Workspace, area: &AreaId, name: &str) -> BlockId {
+    let Created::Table(table) = created(
+        workspace,
+        Mutation::CreateTable {
+            id: None,
+            area: area.clone(),
+            name: name.into(),
+        },
+    ) else {
+        panic!("a Table")
+    };
+    table
+}
+
+pub fn role(w: &mut Workspace, grants: Vec<Grant>, sensitive: Vec<Sensitive>) -> RoleId {
+    let setup = RoleSetup {
+        name: "Narrow".into(),
+        grants,
+        sensitive,
+    };
+    let Created::Role(role) = created(w, Mutation::CreateRole { setup }) else {
+        panic!()
+    };
+    role
+}
+
+pub fn set_agent_role(w: &mut Workspace, role: RoleId) {
+    apply(
+        w,
+        Mutation::SetAgentRole {
+            agent: AgentProfileId::new("scribe"),
+            role,
+        },
+    )
+    .unwrap();
+}
+
+pub fn allow_grant(
+    w: &mut Workspace,
+    thread: &str,
+    template: Template,
+    area: Option<AreaId>,
+    expires: Option<i64>,
+) {
+    apply(
+        w,
+        Mutation::AllowAgentGrant {
+            thread: thread.into(),
+            profile: AgentProfileId::new("scribe"),
+            role: template.id(),
+            area,
+            expires,
+        },
+    )
+    .unwrap();
+}
+
+pub fn scribe(w: &mut Workspace, template: Template) -> Actor {
+    allow_grant(w, "t", template, None, None);
+    w.agent_actor("t", Some(&AgentProfileId::new("scribe")), &mut vec![])
+        .unwrap()
+}
+
+pub fn chart_block(w: &mut Workspace, page: &PageId) -> BlockId {
+    block(
+        w,
+        Mutation::AddChartBlock {
+            id: None,
+            page: page.clone(),
+            after: None,
+        },
+    )
+    .0
+}
+
+pub fn chart(w: &mut Workspace, page: &PageId, source: ChartSource, value: ChartValue) -> BlockId {
+    let id = chart_block(w, page);
+    apply(w, set_chart(page, &id, source, value)).unwrap();
+    id
+}
+
+pub fn set_chart(
+    page: &PageId,
+    block: &BlockId,
+    source: ChartSource,
+    value: ChartValue,
+) -> Mutation {
+    Mutation::SetChart {
+        page: page.clone(),
+        block: block.clone(),
+        setup: ChartSetup {
+            kind: liquid_core::ChartKind::Bar,
+            source: Some(source),
+            group: None,
+            value,
+        },
+    }
+}
+
+pub fn calculation(w: &mut Workspace, page: &PageId) -> (BlockId, LineId) {
+    let block = block(
+        w,
+        Mutation::AddCalculationBlock {
+            id: None,
+            page: page.clone(),
+            after: None,
+        },
+    )
+    .0;
+    let lines = w.calculation(page, &block).unwrap().unwrap().lines;
+    assert_eq!(lines.len(), 1);
+    let id = lines[0].id.clone();
+    (block, id)
+}
+
+pub const READ: Allows = Allows {
+    read: true,
+    propose: false,
+    apply: false,
+    approve: false,
+    manage: false,
+};
+
+pub const EDIT: Allows = Allows {
+    apply: true,
+    ..READ
+};
+
+pub const SUGGEST: Allows = Allows {
+    propose: true,
+    ..READ
+};
+
+pub fn table_id(w: &mut Workspace, name: &str) -> BlockId {
+    table_id_of(w, name).expect("a Table with that name")
+}
+
+pub fn table_id_of(w: &mut Workspace, name: &str) -> Option<BlockId> {
+    w.tables()
+        .unwrap()
+        .into_iter()
+        .find(|table| table.name == name)
+        .map(|table| table.id)
 }

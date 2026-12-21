@@ -394,17 +394,23 @@ class BridgeSecretField {
   final String label;
   final String? placeholder;
   final bool secret;
+  final bool optional;
 
   const BridgeSecretField({
     required this.name,
     required this.label,
     this.placeholder,
     required this.secret,
+    required this.optional,
   });
 
   @override
   int get hashCode =>
-      name.hashCode ^ label.hashCode ^ placeholder.hashCode ^ secret.hashCode;
+      name.hashCode ^
+      label.hashCode ^
+      placeholder.hashCode ^
+      secret.hashCode ^
+      optional.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -414,7 +420,8 @@ class BridgeSecretField {
           name == other.name &&
           label == other.label &&
           placeholder == other.placeholder &&
-          secret == other.secret;
+          secret == other.secret &&
+          optional == other.optional;
 }
 
 class BridgeSecretRequest {

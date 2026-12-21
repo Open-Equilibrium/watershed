@@ -14,12 +14,12 @@ pub struct Outgoing {
     pub preview_annotations: Vec<PreviewAnnotation>,
 }
 
-pub(crate) fn message(
-    text: &str,
-    comments: &[ReviewComment],
-    annotations: &[PreviewAnnotation],
-    attachments: &[Attachment],
-) -> Result<(String, Option<Value>), String> {
+pub(crate) fn message(text: &str, outgoing: &Outgoing) -> Result<(String, Option<Value>), String> {
+    let Outgoing {
+        review_comments: comments,
+        preview_annotations: annotations,
+        attachments,
+    } = outgoing;
     let too_many = || format!("A message carries at most {RECORDS_MAX} context records.");
     if comments.len() + annotations.len() > RECORDS_MAX {
         return Err(too_many());
@@ -48,8 +48,9 @@ pub(crate) fn message(
     if records.is_empty() {
         return Ok((text.to_owned(), None));
     }
-    let context = json!({"version": 1, "records": records});
-    if context.to_string().len() > SERIALIZED_MAX {
+    let mut context = json!({"version": 1, "records": []});
+    context["records"] = Value::Array(records);
+    if !crate::util::json_fits(&context, SERIALIZED_MAX) {
         return Err("The context records of a message are too large.".to_owned());
     }
     let body = format!("{} {}", references.join(" "), text.trim());

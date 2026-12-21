@@ -653,6 +653,125 @@ class FakeWorkspace implements LiquidWorkspace {
   Future<String?> sourcePath({required String sourceId}) async =>
       sourcePaths[sourceId];
 
+  final sourceTabList = <String, List<BridgeSourceTab>>{};
+  final readThroughs = <String, String?>{};
+  final renames = <(String, BridgeSourceRepository)>[];
+  final tabUpdates = <(String, String, BridgeSourceTabSetup)>[];
+
+  @override
+  Future<void> updateSourceTab({
+    required String sourceId,
+    required String tabId,
+    required String name,
+    required BridgeSourceTabSetup tabSetup,
+  }) async {
+    tabUpdates.add((sourceId, tabId, tabSetup));
+    sourceTabList[sourceId] = [
+      for (final tab in sourceTabList[sourceId] ?? const <BridgeSourceTab>[])
+        if (tab.id == tabId)
+          BridgeSourceTab(
+            id: tab.id,
+            list: tab.list,
+            name: name,
+            setup: tabSetup,
+          )
+        else
+          tab,
+    ];
+  }
+
+  @override
+  Future<void> removeSourceTab({
+    required String sourceId,
+    required String tabId,
+  }) async {
+    sourceTabList[sourceId] = [
+      for (final tab in sourceTabList[sourceId] ?? const <BridgeSourceTab>[])
+        if (tab.id != tabId) tab,
+    ];
+  }
+
+  @override
+  Future<void> moveSourceTab({
+    required String sourceId,
+    required String tabId,
+    String? after,
+  }) async {
+    final tabs = [...?sourceTabList[sourceId]];
+    final moved = tabs.firstWhere((tab) => tab.id == tabId);
+    tabs.remove(moved);
+    tabs.insert(
+      after == null ? 0 : tabs.indexWhere((tab) => tab.id == after) + 1,
+      moved,
+    );
+    sourceTabList[sourceId] = tabs;
+  }
+
+  final repositoryChanges = <(String, BridgeSourceRepository)>[];
+
+  @override
+  Future<List<BridgeSourceTab>> sourceTabs({required String sourceId}) async =>
+      sourceTabList[sourceId] ?? const [];
+
+  @override
+  Future<String?> readThrough({required String sourceId}) async =>
+      readThroughs[sourceId];
+
+  @override
+  Future<void> followRepositoryRename({
+    required String sourceId,
+    required BridgeSourceRepository repositoryTo,
+  }) async {
+    renames.add((sourceId, repositoryTo));
+    for (final MapEntry(:key, :value) in sourceList.entries.toList()) {
+      sourceList[key] = [
+        for (final source in value)
+          source.id == sourceId
+              ? BridgeSource(
+                  id: source.id,
+                  parent: source.parent,
+                  name: source.name,
+                  kind: source.kind,
+                  repository: repositoryTo,
+                  protected: source.protected,
+                )
+              : source,
+      ];
+    }
+  }
+
+  final addedTabs = <BridgeSourceTab>[];
+
+  @override
+  Future<String> addSourceTab({
+    required String sourceId,
+    String? after,
+    required BridgeSourceList list,
+    required String name,
+    required BridgeSourceTabSetup tabSetup,
+  }) async {
+    final tab = BridgeSourceTab(
+      id: 'added-${addedTabs.length}',
+      list: list,
+      name: name,
+      setup: tabSetup,
+    );
+    addedTabs.add(tab);
+    sourceTabList[sourceId] = [...?sourceTabList[sourceId], tab];
+    return tab.id;
+  }
+
+  @override
+  Future<void> changeRepository({
+    required String sourceId,
+    required BridgeSourceRepository repositoryTo,
+  }) async {
+    if (refuseRepositoryChange case final refused?) throw refused;
+    repositoryChanges.add((sourceId, repositoryTo));
+  }
+
+  Object? refuseRepositoryChange;
+
   final imported = <List<String>>[];
 
   @override
@@ -717,6 +836,41 @@ class FakeWorkspace implements LiquidWorkspace {
             BridgeLeftOut(kind: view.kind, name: view.title),
       ],
     );
+  }
+
+  final repositoryAdds = <List<BridgeSourceRepository>>[];
+
+  @override
+  Future<List<String>> addRepositories({
+    required String area,
+    String? parent,
+    required List<BridgeSourceRepository> repositories,
+  }) async {
+    repositoryAdds.add(repositories);
+    final ids = [for (final _ in repositories) _id()];
+    sourceList[area] = [
+      ...?sourceList[area],
+      for (final (index, repository) in repositories.indexed)
+        BridgeSource(
+          id: ids[index],
+          parent: parent,
+          name: repository.name,
+          kind: BridgeSourceKind.repository,
+          repository: repository,
+          protected: false,
+        ),
+    ];
+    _sourcesChanged(area);
+    return ids;
+  }
+
+  @override
+  Future<void> setReadThrough({required String sourceId, String? host}) async {
+    if (host == null) {
+      readThroughs.remove(sourceId);
+    } else {
+      readThroughs[sourceId] = host;
+    }
   }
 
   @override

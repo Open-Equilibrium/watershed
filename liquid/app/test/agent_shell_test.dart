@@ -29,6 +29,7 @@ import 'package:liquid/src/rust/api/browser.dart';
 import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/git.dart';
+import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/markdown.dart';
 import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/rust/api/workspace.dart' show BridgeTextStyle;
@@ -81,10 +82,13 @@ void main() {
     ChatSettingsController? chat,
     BrowserEngineFactory? browser,
     String root = acmeRoot,
+    List<BridgeHostProject> gitProjects = const [acmeGitProject],
   }) async {
     await tester.binding.setSurfaceSize(size);
     sequence = 0;
-    project = FakeAgentHost()..threadList = threads;
+    project = FakeAgentHost()
+      ..threadList = threads
+      ..gitProjectList = gitProjects;
     project.session
       ..current = snapshotOf(
         transcript: transcript,
@@ -1660,20 +1664,25 @@ void main() {
     expect(project.session.gitBackend.calls, contains('init'));
   });
 
-  testWidgets('the permission menu of a running thread says a change '
-      'applies from the next message', (tester) async {
+  testWidgets('the permission menu of a running thread says when a change '
+      'applies and that some providers must stop first', (tester) async {
     await show(tester);
     state.thread.permissions.value = BridgePermissions.autoAcceptEdits;
     await tester.pumpAndSettle();
     await tap(tester, find.text('Auto-accept edits'));
-    expectNone(find.text('Applies from your next message'));
+    expectNone(find.textContaining('Applies from your next message'));
     await tester.tapAt(Offset.zero);
     await tester.pumpAndSettle();
 
     state.thread.status.value = RunStatus.running;
     await tester.pumpAndSettle();
     await tap(tester, find.text('Auto-accept edits'));
-    expectOne(find.text('Applies from your next message'));
+    expectOne(
+      find.text(
+        'Applies from your next message. '
+        'Some providers need the turn stopped first.',
+      ),
+    );
   });
 
   testWidgets('Initialize Git does nothing while the thread runs', (
@@ -1827,7 +1836,7 @@ void main() {
 
   testWidgets('opening a side page closes the one shown before it, and Close '
       'or Escape leaves it', (tester) async {
-    await show(tester);
+    await show(tester, gitProjects: const [acmeGitLabProject]);
     await tap(tester, find.byKey(const Key('sidebar usage')));
     expectOne(find.byType(UsagePage));
     await tap(tester, find.byKey(const Key('sidebar issues')));

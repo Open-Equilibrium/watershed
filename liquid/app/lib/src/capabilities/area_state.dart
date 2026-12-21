@@ -35,6 +35,7 @@ class Quiet implements Listenable {
 class CapabilitySeams {
   const CapabilitySeams({
     this.hostPart = _noPart,
+    this.githubNotice = _noPart,
     this.rowMark = _noMark,
     this.sidebarFoot = _nothing,
     this.firstOpen = _nothing,
@@ -46,6 +47,7 @@ class CapabilitySeams {
   });
 
   final Widget? Function(String itemId) hostPart;
+  final Widget? Function(String itemId) githubNotice;
   final String? Function(String itemId) rowMark;
   final Widget? Function() sidebarFoot;
   final Widget? Function() firstOpen;

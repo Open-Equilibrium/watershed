@@ -12,6 +12,7 @@ pub mod drawing;
 pub mod events;
 pub mod files;
 pub mod git;
+pub mod github;
 pub mod handoff;
 pub mod history;
 pub mod host_settings;

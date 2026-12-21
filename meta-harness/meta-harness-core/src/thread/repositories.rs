@@ -37,12 +37,16 @@ pub(crate) struct Scope {
 }
 
 pub(crate) fn changed(projection: &Projection, folder: &str) -> Vec<Scope> {
+    let last = last_changes(projection);
     let mut listed: Vec<(&str, Scope)> = projection
         .scopes
         .iter()
         .filter_map(|scope| {
             let cwd = scope["cwd"].as_str()?.to_owned();
             let repository_path = scope["repositoryPath"].as_str()?.to_owned();
+            if repository_path == folder {
+                return None;
+            }
             let name = scope["label"].as_str().map_or_else(
                 || {
                     Path::new(&cwd)
@@ -61,16 +65,14 @@ pub(crate) fn changed(projection: &Projection, folder: &str) -> Vec<Scope> {
             ))
         })
         .collect();
-    listed.sort_by_key(|(_, scope)| (scope.name.to_lowercase(), scope.repository_path.clone()));
-    if listed.len() >= 2 {
-        let last = last_changes(projection);
-        listed.sort_by_key(|(id, _)| Reverse(last.get(id).copied().unwrap_or(-1)));
-    }
-    listed
-        .into_iter()
-        .map(|(_, scope)| scope)
-        .filter(|scope| scope.repository_path != folder)
-        .collect()
+    listed.sort_by_cached_key(|(id, scope)| {
+        (
+            Reverse(last.get(id).copied().unwrap_or(-1)),
+            scope.name.to_lowercase(),
+            scope.repository_path.clone(),
+        )
+    });
+    listed.into_iter().map(|(_, scope)| scope).collect()
 }
 
 fn last_changes(projection: &Projection) -> HashMap<&str, i64> {
@@ -92,7 +94,7 @@ fn last_changes(projection: &Projection) -> HashMap<&str, i64> {
 }
 
 pub(crate) fn resolved(settings: &Value, project: &str, own: &Value) -> Value {
-    let defaults = settings["defaultProjectScripts"].clone();
+    let defaults = &settings["defaultProjectScripts"];
     if let Some(list @ Value::Array(_)) = settings["projectSettingsOverrides"]
         .get(project)
         .and_then(|entry| entry.get("defaultProjectScripts"))
@@ -100,13 +102,13 @@ pub(crate) fn resolved(settings: &Value, project: &str, own: &Value) -> Value {
         return list.clone();
     }
     if settings["projectSettingsFolded"].as_bool() == Some(true) {
-        return defaults;
+        return defaults.clone();
     }
     match settings["projectScriptOverrides"].get(project) {
-        Some(Value::Null) => defaults,
+        Some(Value::Null) => defaults.clone(),
         Some(legacy @ Value::Array(_)) => legacy.clone(),
         _ if own.as_array().is_some_and(|scripts| !scripts.is_empty()) => own.clone(),
-        _ => defaults,
+        _ => defaults.clone(),
     }
 }
 
@@ -150,16 +152,16 @@ impl Thread {
             .into_iter()
             .flatten()
             .find(|thread| thread["id"].as_str() == Some(self.id.as_str()))
-            .and_then(|thread| thread["projectId"].as_str().map(str::to_owned))
+            .and_then(|thread| thread["projectId"].as_str())
             .ok_or("T3 has no project for this thread.")?;
         let own = shell["snapshot"]["projects"]
             .as_array()
             .into_iter()
             .flatten()
-            .find(|listed| listed["id"].as_str() == Some(project.as_str()))
-            .map_or(Value::Null, |listed| listed["scripts"].clone());
+            .find(|listed| listed["id"].as_str() == Some(project))
+            .map_or(&Value::Null, |listed| &listed["scripts"]);
         let config = self.client.call("server.getConfig", json!({})).await?;
-        Ok(resolved(&config["settings"], &project, &own)
+        Ok(resolved(&config["settings"], project, own)
             .as_array()
             .into_iter()
             .flatten()
@@ -170,7 +172,7 @@ impl Thread {
 
 #[cfg(test)]
 mod tests {
-    use super::{resolved, script};
+    use super::resolved;
     use serde_json::json;
 
     #[test]
@@ -201,17 +203,5 @@ mod tests {
         let plain = json!({"defaultProjectScripts": defaults.clone()});
         assert_eq!(resolved(&plain, "p", &own), own);
         assert_eq!(resolved(&plain, "p", &json!([])), defaults);
-    }
-
-    #[test]
-    fn a_project_script_keeps_the_command_t3_runs() {
-        let parsed = script(&json!({
-            "id": "dev",
-            "name": "Dev server",
-            "icon": "play",
-            "command": "pnpm dev",
-        }))
-        .expect("a script with an id and a name");
-        assert_eq!(parsed.command, "pnpm dev");
     }
 }

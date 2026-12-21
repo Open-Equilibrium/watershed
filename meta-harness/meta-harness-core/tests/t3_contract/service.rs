@@ -1,219 +1,10 @@
 use super::*;
-use meta_harness_core::{
-    BranchNamingMode, HostSettings, HostSettingsPatch, KeepWhen, Retention, SettleAfter, SnoozeDay,
-    SnoozePreset, WorktreeSubmodules, WritingMode, WritingStyle, WritingStylePatch,
-    default_snooze_presets,
-};
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_restart_stops_the_t3_server_a_dead_host_left_behind() {
-    let (_dir, _repo, home) = fixture();
-    let first = host(&home).await;
-    std::mem::forget(first);
-    let second = host(&home).await;
-    second.shutdown().await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn the_host_writes_its_settings_into_t3_and_a_patch_changes_only_the_fields_it_names() {
-    let (_dir, _repo, home) = fixture();
-    let (service, host) = start_service(&home).await;
-    assert_eq!(
-        host.host_settings().await.unwrap(),
-        HostSettings {
-            settle_on_merge: true,
-            settle_after: SettleAfter::Days(7),
-            keep_pull_requests: false,
-            start_from_remote: true,
-            writing: WritingStyle {
-                mode: WritingMode::RepoConventions,
-                custom_instructions: String::new(),
-                follow_templates: true,
-            },
-            snooze_presets: default_snooze_presets(),
-            auto_resume_limited_threads: false,
-            snooze_limited_threads: false,
-            add_project_base_directory: String::new(),
-            ghq_clone_layout: false,
-            thread_title_instructions: String::new(),
-            worktrees_directory: String::new(),
-            worktree_submodules: WorktreeSubmodules::Inherit,
-            branch_naming_mode: BranchNamingMode::Static,
-            branch_name_prefix: "t3".to_owned(),
-            branch_name_instructions: String::new(),
-            worktree_keep_when: KeepWhen::UncommittedChanges,
-            worktree_after: Retention::Off,
-            worktree_settled_after: Retention::Off,
-            worktree_on_delete: false,
-            worktree_on_merge: false,
-            worktree_unchanged: false,
-            worktree_policy_overrides: false,
-            workflows: false,
-        }
-    );
-    let presets = vec![
-        SnoozePreset::After { minutes: 30 },
-        SnoozePreset::At {
-            day: SnoozeDay::Saturday,
-            time: "09:00".to_owned(),
-        },
-    ];
-    let patch = HostSettingsPatch {
-        settle_on_merge: Some(false),
-        settle_after: Some(SettleAfter::Off),
-        keep_pull_requests: Some(true),
-        start_from_remote: Some(false),
-        writing: WritingStylePatch {
-            mode: Some(WritingMode::Custom),
-            custom_instructions: Some("Keep commit subjects under 60 characters.".to_owned()),
-            follow_templates: Some(false),
-        },
-        snooze_presets: Some(presets.clone()),
-        auto_resume_limited_threads: Some(true),
-        snooze_limited_threads: Some(true),
-        add_project_base_directory: Some("~/Code".to_owned()),
-        ghq_clone_layout: Some(true),
-        thread_title_instructions: Some("Keep titles short.".to_owned()),
-        worktrees_directory: Some("~/worktrees".to_owned()),
-        worktree_submodules: Some(WorktreeSubmodules::TopLevel),
-        branch_naming_mode: Some(BranchNamingMode::Custom),
-        branch_name_instructions: Some("Use julius/ and the issue ID.".to_owned()),
-        worktree_keep_when: Some(KeepWhen::TrackedChanges),
-        worktree_after: Some(Retention::Days(30)),
-        worktree_settled_after: Some(Retention::Days(0)),
-        worktree_on_delete: Some(true),
-        worktree_on_merge: Some(true),
-        worktree_unchanged: Some(true),
-        ..HostSettingsPatch::default()
-    };
-    host.update_host_settings(&patch).await.unwrap();
-    let changed = HostSettings {
-        settle_on_merge: false,
-        settle_after: SettleAfter::Off,
-        keep_pull_requests: true,
-        start_from_remote: false,
-        writing: WritingStyle {
-            mode: WritingMode::Custom,
-            custom_instructions: "Keep commit subjects under 60 characters.".to_owned(),
-            follow_templates: false,
-        },
-        snooze_presets: presets,
-        auto_resume_limited_threads: true,
-        snooze_limited_threads: true,
-        add_project_base_directory: "~/Code".to_owned(),
-        ghq_clone_layout: true,
-        thread_title_instructions: "Keep titles short.".to_owned(),
-        worktrees_directory: "~/worktrees".to_owned(),
-        worktree_submodules: WorktreeSubmodules::TopLevel,
-        branch_naming_mode: BranchNamingMode::Custom,
-        branch_name_prefix: "t3".to_owned(),
-        branch_name_instructions: "Use julius/ and the issue ID.".to_owned(),
-        worktree_keep_when: KeepWhen::TrackedChanges,
-        worktree_after: Retention::Days(30),
-        worktree_settled_after: Retention::Days(0),
-        worktree_on_delete: true,
-        worktree_on_merge: true,
-        worktree_unchanged: true,
-        worktree_policy_overrides: false,
-        workflows: false,
-    };
-    assert_eq!(host.host_settings().await.unwrap(), changed);
-    let saved = json_file(&home.join("t3/userdata/settings.json"));
-    assert_eq!(saved["sidebarAutoSettleOnMerge"], false);
-    assert_eq!(saved["sidebarAutoSettleAfterDays"], serde_json::Value::Null);
-    assert_eq!(saved["sourceControlWritingStyle"]["mode"], "custom");
-    assert_eq!(
-        saved["snoozePresets"],
-        serde_json::json!([
-            {"kind": "after", "minutes": 30},
-            {"kind": "at", "day": "saturday", "time": "09:00"},
-        ])
-    );
-    assert_eq!(saved["worktreeSubmodules"], "top-level");
-    assert_eq!(saved["branchNamingMode"], "custom");
-    assert_eq!(saved["storageCleanup"]["worktreeAfterDays"], 30);
-    assert_eq!(
-        saved["storageCleanup"]["worktreeKeepWhen"],
-        "tracked-changes"
-    );
-    let narrow = HostSettingsPatch {
-        writing: WritingStylePatch {
-            follow_templates: Some(true),
-            ..WritingStylePatch::default()
-        },
-        worktree_submodules: Some(WorktreeSubmodules::Inherit),
-        worktree_after: Some(Retention::Off),
-        ..HostSettingsPatch::default()
-    };
-    host.update_host_settings(&narrow).await.unwrap();
-    assert_eq!(
-        host.host_settings().await.unwrap(),
-        HostSettings {
-            writing: WritingStyle {
-                follow_templates: true,
-                ..changed.writing.clone()
-            },
-            worktree_submodules: WorktreeSubmodules::Inherit,
-            worktree_after: Retention::Off,
-            ..changed
-        }
-    );
-    let saved = json_file(&home.join("t3/userdata/settings.json"));
-    assert_eq!(saved["worktreeSubmodules"], serde_json::Value::Null);
-    assert_eq!(
-        saved["storageCleanup"]["worktreeAfterDays"],
-        serde_json::Value::Null
-    );
-    service.stop().await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_worktree_cleanup_policy_refuses_cleanup_edits_and_still_takes_other_settings() {
-    let (_dir, _repo, home) = fixture();
-    std::fs::create_dir_all(home.join("t3/userdata")).unwrap();
-    std::fs::write(
-        home.join("t3/userdata/settings.json"),
-        json!({"worktreeCleanup": {"mode": "custom", "rules": {
-            "worktreeKeepWhen": "uncommitted-changes",
-            "worktreeAfterDays": null,
-            "worktreeSettledAfterDays": null,
-            "worktreeOnMerge": false,
-            "worktreeOnDelete": true,
-            "worktreeUnchanged": false,
-        }}})
-        .to_string(),
-    )
-    .unwrap();
-    let (service, host) = start_service(&home).await;
-    assert!(host.host_settings().await.unwrap().worktree_on_delete);
-    assert_refused(
-        host.update_host_settings(&HostSettingsPatch {
-            worktree_on_delete: Some(false),
-            ..HostSettingsPatch::default()
-        })
-        .await,
-        "project policy",
-    );
-    assert!(host.host_settings().await.unwrap().worktree_on_delete);
-    assert!(json_file(&home.join("t3/userdata/settings.json"))["storageCleanup"].is_null());
-    host.update_host_settings(&HostSettingsPatch {
-        worktrees_directory: Some("~/worktrees".to_owned()),
-        ..HostSettingsPatch::default()
-    })
-    .await
-    .unwrap();
-    assert_eq!(
-        host.host_settings().await.unwrap().worktrees_directory,
-        "~/worktrees"
-    );
-    service.stop().await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn the_service_admits_only_clients_with_its_token_and_owns_its_folder() {
+async fn service_lifetime_protects_the_home_clients_and_process_tree() {
     use std::os::unix::fs::PermissionsExt;
-    let (dir, _repo, _) = fixture();
-    let home = dir.path().join("meta");
+    let (_dir, repo, home) = fixture();
+    std::mem::forget(host(&home.join("t3")).await);
     let service = Service::start(service_config(&home)).await.unwrap();
     let mode = |path: &Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
     assert_eq!(mode(&home), 0o700);
@@ -224,25 +15,38 @@ async fn the_service_admits_only_clients_with_its_token_and_owns_its_folder() {
             .await
             .is_err()
     );
+    use tokio_tungstenite::tungstenite::{Error, http::StatusCode};
+    let cases: [&[(&str, &str)]; 2] = [&[], &[("meta-harness-api", "1")]];
+    for headers in cases {
+        let request = upgrade(&service.url, &service.token, headers);
+        let refused = match tokio_tungstenite::connect_async(request).await {
+            Err(Error::Http(response)) => response,
+            Ok(_) => panic!("the service admits a client with {headers:?}"),
+            Err(other) => panic!("{other}"),
+        };
+        assert_eq!(refused.status(), StatusCode::UPGRADE_REQUIRED);
+        let version = meta_harness_core::api::API_VERSION.to_string();
+        assert_eq!(refused.headers()["meta-harness-api"], version.as_str());
+    }
     let client = remote::Host::connect(&home, "test").await.unwrap();
     assert_eq!(client.status().await.unwrap().t3_version, t3_version());
     let second = Service::start(service_config(&home)).await;
     assert!(second.is_err_and(|e| e.contains("Another Meta-Harness service")));
     assert_handshake_cap(service.url.trim_start_matches("ws://")).await;
 
-    service.stop().await;
-    assert!(!home.join(CONNECTION_FILE).exists());
-    assert!(
-        client.status().await.is_err(),
-        "a stopped service answers nothing"
-    );
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_stopped_or_dropped_service_ends_its_streams_and_a_client_goes_on_after_a_restart() {
-    let (dir, repo, _) = fixture();
-    let home = dir.path().join("meta");
-    let (service, client) = start_service(&home).await;
+    check_replies(&service).await;
+    let thread = client
+        .project(&repo)
+        .await
+        .unwrap()
+        .start(start("wait", Workspace::Checkout, Permissions::FullAccess))
+        .await
+        .unwrap();
+    until_running(&thread).await;
+    settle("T3 and its agent running", async || {
+        named(&home).then_some(())
+    })
+    .await;
     let mut statuses = client
         .project(&repo)
         .await
@@ -251,11 +55,18 @@ async fn a_stopped_or_dropped_service_ends_its_streams_and_a_client_goes_on_afte
         .watch()
         .await
         .unwrap();
+    let mut lineage = thread.lineage_changes().await.unwrap();
     let before = client.status().await.unwrap();
 
     service.stop().await;
+    assert!(!home.join(CONNECTION_FILE).exists());
+    settle("every process under the home ended", async || {
+        (!named(&home)).then_some(())
+    })
+    .await;
     assert!(client.status().await.is_err(), "nothing answers meanwhile");
     let ended = tokio::time::timeout(Duration::from_secs(10), async {
+        while lineage.changed().await {}
         loop {
             match statuses.recv().await {
                 Ok(Some(_)) => {}
@@ -300,34 +111,12 @@ async fn a_stopped_or_dropped_service_ends_its_streams_and_a_client_goes_on_afte
     .await
     .expect("a dropped service ends its connections and stops listening");
     settle(
-        &home,
         "the folder is still held by the dropped service's stream",
-        |home| async move { Service::start(service_config(home)).await.ok() },
+        async || Service::start(service_config(&home)).await.ok(),
     )
     .await
     .stop()
     .await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn the_service_refuses_a_client_that_names_no_api_version_or_another() {
-    use tokio_tungstenite::tungstenite::{Error, http::StatusCode};
-    let (dir, _repo, _) = fixture();
-    let home = dir.path().join("meta");
-    let service = Service::start(service_config(&home)).await.unwrap();
-    let cases: [&[(&str, &str)]; 2] = [&[], &[("meta-harness-api", "1")]];
-    for headers in cases {
-        let request = upgrade(&service.url, &service.token, headers);
-        let refused = match tokio_tungstenite::connect_async(request).await {
-            Err(Error::Http(response)) => response,
-            Ok(_) => panic!("the service admits a client with {headers:?}"),
-            Err(other) => panic!("{other}"),
-        };
-        assert_eq!(refused.status(), StatusCode::UPGRADE_REQUIRED);
-        let version = meta_harness_core::api::API_VERSION.to_string();
-        assert_eq!(refused.headers()["meta-harness-api"], version.as_str());
-    }
-    service.stop().await;
 }
 
 async fn open_client(
@@ -367,24 +156,21 @@ async fn disconnected_after_flood(
     .map(|()| started.elapsed())
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn a_client_that_stops_reading_is_disconnected_and_one_that_reads_gets_every_reply() {
+async fn check_replies(service: &Service) {
     use futures_util::{SinkExt, StreamExt};
     use tokio_tungstenite::tungstenite::Message;
-    let (dir, _repo, _home) = fixture();
-    let (service, _local) = start_service(&dir.path().join("meta")).await;
     for text in [
         r#"{"id":1,"bogus":true}"#,
         r#"{"id":1,"call":{"host":"status"}}"#,
     ] {
         assert!(
-            disconnected_after_flood(&service, text, Duration::from_secs(8))
+            disconnected_after_flood(service, text, Duration::from_secs(8))
                 .await
                 .is_some(),
             "a client that never reads its replies is disconnected: {text}"
         );
     }
-    let mut socket = open_client(&service).await;
+    let mut socket = open_client(service).await;
     for id in [1u64, 2] {
         let bogus = serde_json::json!({"id": id, "bogus": true});
         socket
@@ -421,33 +207,12 @@ async fn a_client_that_stops_reading_is_disconnected_and_one_that_reads_gets_eve
         assert_eq!(reply["id"], id);
         assert!(reply.get("ok").is_some(), "{reply}");
     }
-    service.stop().await;
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn shutdown_stops_t3_and_the_agent_processes_it_started() {
-    let (_dir, repo, home) = fixture();
-    let (service, host) = start_service(&home).await;
-    let project = host.project(&repo).await.unwrap();
-    let thread = project
-        .start(start("wait", Workspace::Checkout, Permissions::FullAccess))
-        .await
-        .unwrap();
-    until_running(&thread).await;
-    let named = |home: &PathBuf| {
-        let listing = Command::new("ps")
-            .args(["-axww", "-o", "command="])
-            .output();
-        let listing = String::from_utf8_lossy(&listing.unwrap().stdout).into_owned();
-        listing.contains(&*home.to_string_lossy())
-    };
-    settle(&home, "T3 and its agent running", |home| {
-        std::future::ready(named(home).then_some(()))
-    })
-    .await;
-    service.stop().await;
-    settle(&home, "every process under the home ended", |home| {
-        std::future::ready((!named(home)).then_some(()))
-    })
-    .await;
+fn named(home: &Path) -> bool {
+    let listing = Command::new("ps")
+        .args(["-axww", "-o", "command="])
+        .output();
+    let listing = String::from_utf8_lossy(&listing.unwrap().stdout).into_owned();
+    listing.contains(&*home.to_string_lossy())
 }

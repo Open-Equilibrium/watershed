@@ -33,6 +33,7 @@ const MIGRATIONS: [&str; VERSION as usize] = [
 const DEVICE: &str = "
     CREATE TABLE IF NOT EXISTS device (key TEXT PRIMARY KEY, value TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS source_paths (source TEXT PRIMARY KEY, path TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS source_hosts (source TEXT PRIMARY KEY, host TEXT NOT NULL);
     CREATE VIRTUAL TABLE IF NOT EXISTS search USING fts5(
         found UNINDEXED, id UNINDEXED, page UNINDEXED, text, tokenize = 'unicode61 remove_diacritics 2'
     );
@@ -539,6 +540,29 @@ impl Store for Sqlite {
             None => execute(
                 db,
                 "DELETE FROM source_paths WHERE source = ?1",
+                [source.as_str()],
+            ),
+        }
+        .map(drop)
+    }
+
+    fn read_through(&mut self, source: &SourceId) -> Result<Option<String>, Error> {
+        let sql = "SELECT host FROM source_hosts WHERE source = ?1";
+        lookup(&self.connection, sql, [source.as_str()])
+    }
+
+    fn set_read_through(&mut self, source: &SourceId, host: Option<&str>) -> Result<(), Error> {
+        let db = &self.connection;
+        match host {
+            Some(host) => execute(
+                db,
+                "INSERT INTO source_hosts (source, host) VALUES (?1, ?2)
+                 ON CONFLICT (source) DO UPDATE SET host = excluded.host",
+                [source.as_str(), host],
+            ),
+            None => execute(
+                db,
+                "DELETE FROM source_hosts WHERE source = ?1",
                 [source.as_str()],
             ),
         }

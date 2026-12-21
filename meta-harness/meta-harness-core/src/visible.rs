@@ -26,8 +26,10 @@ pub fn from_visible(shown: &str) -> String {
     while let Some(at) = rest.find("<U+") {
         text.push_str(&rest[..at]);
         rest = &rest[at..];
-        let written = rest[3..]
-            .find('>')
+        let written = rest.as_bytes()[3..]
+            .iter()
+            .take(7)
+            .position(|&b| b == b'>')
             .filter(|end| (4..=6).contains(end))
             .and_then(|end| {
                 let digits = &rest[3..3 + end];
@@ -66,7 +68,8 @@ fn push_written_out(shown: &mut String, text: &str, marked: impl Fn(char) -> boo
     for (at, character) in text.char_indices() {
         let marker = character == '<' && text[at + 1..].starts_with("U+");
         if marked(character) || marker {
-            shown.push_str(&format!("<U+{:04X}>", u32::from(character)));
+            use std::fmt::Write;
+            let _ = write!(shown, "<U+{:04X}>", u32::from(character));
         } else {
             shown.push(character);
         }

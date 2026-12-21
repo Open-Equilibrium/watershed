@@ -4,11 +4,14 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use serde_json::Value;
 use tokio::sync::watch;
 
 use super::{Shared, agents};
+use crate::Permissions;
+use crate::agents::{Agent, Snapshot};
 use crate::handoff::Handoff;
-use crate::hosts;
+use crate::hosts::{self, Access};
 use crate::remote;
 use crate::thread::Thread;
 
@@ -30,7 +33,7 @@ pub(super) fn once_departed(
         async move {
             let departed = depart(&shared, &thread, &handoff, started, tries).await;
             if tries == Tries::Once {
-                agents::retried(&shared, thread.id());
+                retried(&shared, thread.id());
             }
             if let Err(error) = departed {
                 eprintln!(
@@ -90,9 +93,13 @@ async fn rearm_agent(shared: &Arc<Shared>, agent: &crate::agents::Agent) -> Resu
         .handoff
         .filter(|handoff| moving(Some(handoff), None).is_some());
     if let Some(handoff) = resume {
-        let failed = crate::agents::move_failed(&shared.store.db(), &agent.id)?;
+        let failed = crate::agents::mark_of(
+            &shared.store.db(),
+            &agent.id,
+            crate::agents::Mark::MoveFailed,
+        )?;
         let tries = if failed.as_deref() == Some(handoff.handoff_id()) {
-            agents::retry_move(shared, &agent.thread).await;
+            retry_move(shared, &agent.thread).await;
             Tries::Once
         } else {
             Tries::UntilArrived
@@ -229,7 +236,7 @@ async fn carry(
         match deliver(shared, thread, handoff, departed_as, tries).await {
             Ok(()) => break,
             Err(Failure::Lasting(error)) => {
-                return match agents::stay(shared, thread, handoff.handoff_id()).await {
+                return match mark_failed(shared, thread, Some(handoff.handoff_id())).await {
                     Ok(()) => Err(error),
                     Err(kept) => Err(format!("{error}; {kept}")),
                 };
@@ -237,7 +244,7 @@ async fn carry(
             Err(Failure::Passing(error)) => {
                 if tries == Tries::Once {
                     tries = Tries::UntilArrived;
-                    if let Err(kept) = agents::answer_lost(shared, thread).await {
+                    if let Err(kept) = mark_failed(shared, thread, None).await {
                         eprintln!(
                             "meta: the agent of thread {} keeps its failed move: {kept}",
                             thread.id()
@@ -260,10 +267,7 @@ async fn carry(
         }
         wait = (wait * 2).min(LAST_RETRY);
     }
-    retry_until_resumed(&mut stopping, agents::RETRY, || {
-        agents::moved_away(shared, thread)
-    })
-    .await;
+    retry_until_resumed(&mut stopping, agents::RETRY, || moved_away(shared, thread)).await;
     Ok(())
 }
 
@@ -274,10 +278,7 @@ async fn deliver(
     departed_as: &str,
     tries: Tries,
 ) -> Result<(), Failure> {
-    let Some(mut carried) = agents::carry(shared, thread)
-        .await
-        .map_err(Failure::Lasting)?
-    else {
+    let Some(mut carried) = pack_agent(shared, thread).await.map_err(Failure::Lasting)? else {
         return Ok(());
     };
     carried.handoff = handoff.handoff_id().to_owned();
@@ -301,106 +302,272 @@ async fn deliver(
         .map_err(answered)
 }
 
+pub(super) async fn pack_agent(
+    shared: &Shared,
+    thread: &Thread,
+) -> Result<Option<crate::agents::AgentCarry>, String> {
+    let _serial = shared.agents.serial.lock().await;
+    let agent = crate::agents::of_thread(&shared.store.db(), &shared.home, thread.id())?;
+    match agent {
+        Some(agent) => {
+            let routines = thread.routine_tasks().await?;
+            Ok(Some(
+                agents::blocking(move || crate::agents::pack(&agent, routines)).await?,
+            ))
+        }
+        None => Ok(None),
+    }
+}
+
+pub(super) async fn adopt(
+    shared: &Arc<Shared>,
+    root: &str,
+    thread: &Thread,
+    carry: crate::agents::AgentCarry,
+    caller: Access,
+) -> Result<(), String> {
+    let _serial = shared.agents.serial.lock().await;
+    let existing = crate::agents::of_thread(&shared.store.db(), &shared.home, thread.id())?;
+    if let Some(existing) = existing {
+        let replayed = !carry.handoff.is_empty()
+            && crate::agents::mark_of(
+                &shared.store.db(),
+                &existing.id,
+                crate::agents::Mark::Carried,
+            )?
+            .as_deref()
+                == Some(carry.handoff.as_str());
+        return if replayed {
+            Ok(())
+        } else {
+            Err("This thread already has an agent.".to_owned())
+        };
+    }
+    if carry.named && !carry.title.is_empty() {
+        crate::agents::check_title(&carry.title)?;
+    }
+    crate::agents::check_icon(&carry.icon)?;
+    let permissions = carry.permissions.min(caller.permissions());
+    let name = if carry.named {
+        Some(crate::agents::free_name(
+            &shared.store.db(),
+            &shared.home,
+            &carry.name,
+        )?)
+    } else {
+        None
+    };
+    let agent = crate::agents::create(
+        &shared.store.db(),
+        &shared.home,
+        &crate::agents::NewAgent {
+            name,
+            root: root.to_owned(),
+            model: carry.model.clone(),
+            permissions,
+            instructions: String::new(),
+            request: None,
+            thread: None,
+        },
+        thread.id(),
+    )?;
+    let mut routines = Vec::new();
+    match place(shared, thread, &agent, carry, permissions, &mut routines).await {
+        Ok(()) => {
+            shared.agents.start(shared, &agent.id);
+            agents::announce(shared);
+            Ok(())
+        }
+        Err(error) => {
+            if let Err(cleanup) = discard(shared, thread, &agent, &routines).await {
+                eprintln!(
+                    "meta: the refused carry of {} was not cleaned up: {cleanup}",
+                    agent.name
+                );
+            }
+            Err(error)
+        }
+    }
+}
+
+async fn place(
+    shared: &Shared,
+    thread: &Thread,
+    agent: &Agent,
+    mut carry: crate::agents::AgentCarry,
+    permissions: Permissions,
+    routines: &mut Vec<Value>,
+) -> Result<(), String> {
+    if carry.named && !carry.title.is_empty() {
+        crate::agents::rename(&shared.store.db(), &agent.id, &carry.title)?;
+    }
+    crate::agents::set_icon(&shared.store.db(), &agent.id, &carry.icon)?;
+    let (memory, files) = (agent.memory.clone(), std::mem::take(&mut carry.files));
+    agents::blocking(move || crate::agents::unpack(&memory, &files)).await?;
+    if carry.named && !carry.title.is_empty() {
+        let text = crate::agents::instructions(agent)?;
+        if crate::agents::heading(&text).is_some_and(|heading| heading != carry.title.as_str()) {
+            crate::agents::write_instructions(
+                agent,
+                &crate::agents::with_heading(&text, &carry.title),
+            )?;
+        }
+    }
+    for routine in &carry.routines {
+        let copy = crate::agents::adopted_routine(routine, permissions);
+        routines.push(thread.save_routine(&copy, false).await?);
+    }
+    crate::agents::set_seen(
+        &shared.store.db(),
+        &agent.id,
+        &Snapshot {
+            instructions: crate::agents::instructions(agent)?,
+            routines: routines.clone(),
+            fresh: false,
+        },
+    )?;
+    let adopted = crate::agents::get(&shared.store.db(), &shared.home, &agent.id)?
+        .ok_or("The adopted agent is missing.")?;
+    let opening = crate::agents::opening(&adopted, &crate::agents::instructions(&adopted)?, None);
+    thread
+        .send_once(
+            &crate::agents::message_id(&agent.id, agent.generation),
+            &opening,
+            false,
+        )
+        .await?;
+    crate::agents::set_mark(
+        &shared.store.db(),
+        &agent.id,
+        crate::agents::Mark::Carried,
+        Some(&carry.handoff),
+    )
+}
+
+async fn discard(
+    shared: &Shared,
+    thread: &Thread,
+    agent: &Agent,
+    routines: &[Value],
+) -> Result<(), String> {
+    let mut failures = Vec::new();
+    failures.extend(crate::agents::remove(&shared.store.db(), &agent.id).err());
+    for routine in routines {
+        let id = routine["id"].as_str().unwrap_or_default();
+        failures.extend(thread.remove_routine(id).await.err());
+    }
+    if let Some(folder) = agent.memory.parent() {
+        failures.extend(
+            std::fs::remove_dir_all(folder)
+                .err()
+                .map(|e| format!("Could not remove {}: {e}", folder.display())),
+        );
+    }
+    if failures.is_empty() {
+        Ok(())
+    } else {
+        Err(failures.join("; "))
+    }
+}
+
+async fn mark_failed(
+    shared: &Shared,
+    thread: &Thread,
+    handoff: Option<&str>,
+) -> Result<(), String> {
+    let _serial = shared.agents.serial.lock().await;
+    let agent = crate::agents::of_thread(&shared.store.db(), &shared.home, thread.id())?;
+    match agent {
+        Some(agent) => crate::agents::set_mark(
+            &shared.store.db(),
+            &agent.id,
+            crate::agents::Mark::MoveFailed,
+            handoff,
+        ),
+        None => Ok(()),
+    }
+}
+
+pub(super) async fn retry_move(shared: &Shared, thread: &str) {
+    let _serial = shared.agents.serial.lock().await;
+    crate::util::lock(&shared.agents.retrying).insert(thread.to_owned());
+}
+
+pub(super) fn retried(shared: &Shared, thread: &str) {
+    crate::util::lock(&shared.agents.retrying).remove(thread);
+}
+
+pub(super) async fn moved_away(shared: &Shared, thread: &Thread) -> Result<(), String> {
+    let _serial = shared.agents.serial.lock().await;
+    let agent = crate::agents::of_thread(&shared.store.db(), &shared.home, thread.id())?;
+    let Some(agent) = agent else {
+        return Ok(());
+    };
+    for routine in thread.routine_tasks().await? {
+        thread
+            .remove_routine(routine["id"].as_str().unwrap_or_default())
+            .await?;
+    }
+    crate::agents::remove(&shared.store.db(), &agent.id)?;
+    shared.agents.stop(&agent.id);
+    agents::announce(shared);
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn pending(id: &str) -> Handoff {
-        Handoff::Pending {
-            handoff_id: id.to_owned(),
-            environment_id: "env-b".to_owned(),
-            label: "B".to_owned(),
-            project_id: None,
-            accepted_at: None,
-        }
-    }
-
-    fn departed(id: &str, thread: &str) -> Handoff {
-        Handoff::Departed {
-            handoff_id: id.to_owned(),
-            environment_id: "env-b".to_owned(),
-            label: "B".to_owned(),
-            thread_id: thread.to_owned(),
-        }
-    }
-
-    fn failed() -> Handoff {
-        Handoff::Failed {
-            handoff_id: "mine".to_owned(),
-            environment_id: "env-b".to_owned(),
-            label: "B".to_owned(),
-            last_error: "refused".to_owned(),
-        }
+    fn handoff(state: &str, id: &str) -> Handoff {
+        serde_json::from_value(serde_json::json!({"state": state, "handoffId": id,
+            "environmentId": "env-b", "label": "B", "threadId": "thread:import:1",
+            "lastError": "refused"}))
+        .unwrap()
     }
 
     #[test]
-    fn another_moves_outcome_is_ignored_while_this_move_is_pending() {
+    fn a_watch_settles_only_on_this_moves_outcome() {
         let mut seen = false;
-        assert!(settled(Some(&departed("other", "t")), "mine", &mut seen, false).is_none());
-        assert!(settled(None, "mine", &mut seen, false).is_none());
-        assert!(!seen);
-        assert!(settled(Some(&pending("mine")), "mine", &mut seen, false).is_none());
-        assert!(seen);
-    }
-
-    #[test]
-    fn this_move_departed_names_the_thread_it_departed_as() {
-        let mut seen = true;
-        let outcome = settled(
-            Some(&departed("mine", "thread:import:1")),
-            "mine",
-            &mut seen,
-            false,
+        assert!(
+            settled(
+                Some(&handoff("departed", "other")),
+                "mine",
+                &mut seen,
+                false
+            )
+            .is_none()
         );
-        assert!(matches!(outcome, Some(Settled::Departed(thread)) if thread == "thread:import:1"));
-    }
-
-    #[test]
-    fn a_failed_move_ends_its_watch_without_a_carry() {
-        let mut seen = false;
-        assert!(matches!(
-            settled(Some(&failed()), "mine", &mut seen, false),
-            Some(Settled::Failed)
-        ));
-    }
-
-    #[test]
-    fn a_later_or_cancelled_move_supersedes_this_watch() {
-        let mut seen = true;
-        assert!(matches!(
-            settled(Some(&pending("retry")), "mine", &mut seen, false),
-            Some(Settled::Over)
-        ));
+        assert!(settled(None, "mine", &mut seen, false).is_none());
+        assert!(settled(Some(&handoff("pending", "mine")), "mine", &mut seen, false).is_none());
+        assert!(seen);
+        let outcome = settled(Some(&handoff("departed", "mine")), "mine", &mut seen, false);
+        assert!(matches!(outcome, Some(Settled::Departed(t)) if t == "thread:import:1"));
+        let failed = settled(Some(&handoff("failed", "mine")), "mine", &mut seen, false);
+        assert!(matches!(failed, Some(Settled::Failed)));
+        let later = settled(Some(&handoff("pending", "retry")), "mine", &mut seen, false);
+        assert!(matches!(later, Some(Settled::Over)));
         assert!(matches!(
             settled(None, "mine", &mut seen, false),
             Some(Settled::Over)
         ));
-        assert!(matches!(
-            settled(Some(&pending("retry")), "mine", &mut false, true),
-            Some(Settled::Over)
-        ));
+        let replaced = settled(Some(&handoff("pending", "retry")), "mine", &mut false, true);
+        assert!(matches!(replaced, Some(Settled::Over)));
     }
 
     #[test]
     fn an_agent_is_moving_while_its_move_is_pending_departing_or_departed_and_its_carry_not_failed()
     {
-        let departing = Handoff::Departing {
-            handoff_id: "mine".to_owned(),
-            environment_id: "env-b".to_owned(),
-            label: "B".to_owned(),
-            project_id: None,
-        };
-        let departed = departed("mine", "thread:import:1");
-        assert_eq!(moving(Some(&pending("mine")), None), Some("B"));
-        assert_eq!(moving(Some(&departing), None), Some("B"));
-        assert_eq!(moving(Some(&departed), None), Some("B"));
+        for state in ["pending", "departing", "departed"] {
+            assert_eq!(
+                moving(Some(&handoff(state, "mine")), None),
+                Some("B"),
+                "{state}"
+            );
+        }
+        let departed = handoff("departed", "mine");
         assert_eq!(moving(Some(&departed), Some("other".to_owned())), Some("B"));
         assert_eq!(moving(Some(&departed), Some("mine".to_owned())), None);
-        assert_eq!(moving(Some(&failed()), None), None);
-        assert_eq!(
-            moving(None, None),
-            None,
-            "a cancelled move leaves no handoff"
-        );
+        assert_eq!(moving(Some(&handoff("failed", "mine")), None), None);
+        assert_eq!(moving(None, None), None);
     }
 }

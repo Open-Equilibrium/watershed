@@ -15,13 +15,11 @@ pub(crate) fn row_fields(
             withheld.push(field.name.clone());
             Value::Null
         } else {
-            match row.computed.iter().find(|(id, _)| *id == field.id) {
-                Some((_, value)) => value_json(value),
+            match row.computed(&field.id) {
+                Some(value) => value_json(value),
                 None => row
-                    .cells
-                    .iter()
-                    .find(|(id, _)| *id == field.id)
-                    .map_or(Value::Null, |(_, cell)| cell_json(field, cell)),
+                    .cell(&field.id)
+                    .map_or(Value::Null, |cell| cell_json(field, cell)),
             }
         };
         fields.insert(field.name.clone(), value);

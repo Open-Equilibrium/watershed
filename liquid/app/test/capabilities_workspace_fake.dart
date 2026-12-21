@@ -56,6 +56,7 @@ class FakeCapabilities implements LiquidWorkspace {
   final edited = <String, BridgeCapabilityEdit>{};
   final skills = <String, _Skill>{};
   final mcp = <String, String>{};
+  final githubLinks = <String>[];
   final code = <String, String>{};
   final codePaths = <String, String>{};
   final liquid = <BridgeSkill>[
@@ -168,6 +169,7 @@ class FakeCapabilities implements LiquidWorkspace {
       skills: skillList,
       mcpServers: servers,
       liquidSkills: liquid,
+      githubLinks: githubLinks,
     );
   }
 

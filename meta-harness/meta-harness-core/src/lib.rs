@@ -5,8 +5,8 @@ mod attachments;
 mod composer;
 mod config;
 mod context;
+mod context_record;
 mod event;
-mod files;
 mod git;
 mod handoff;
 mod host;
@@ -44,21 +44,20 @@ pub use event::{
     PendingRequest, Question, Request, RequestId, Secret, SecretField, SecretRequest, StepStatus,
     TaskStep, TurnId, Usage,
 };
-pub use files::{
-    ContentMatch, ContentQuery, ContentSearch, FileAsset, FileContents, Listing, Span,
-};
 pub use git::{
-    BranchChanges, BranchPullRequest, ChangedFile, FileEntry, Git, GitAction, GitActionRequest,
-    GitProgress, GitStatus, LineCount, Ref, Refs, ResolvedPullRequest,
+    BranchChanges, BranchPullRequest, BranchPullRequests, ChangedFile, FileEntry, Git, GitAction,
+    GitActionRequest, GitProgress, GitStatus, LineCount, Ref, Refs, RemoteBranch, RemoteBranches,
+    ResolvedPullRequest,
 };
 pub use git::{
     ChecksState, FileViewed, IssueAbilities, IssueCandidates, IssueComment, IssueDetail, IssueEdit,
     IssueEvent, IssueLinkedPullRequest, IssueListing, IssueQuery, IssueReaction, IssueRef,
     IssueScope, IssueSummary, IssueThread, IssueTracker, LineComment, PullRequestAbilities,
     PullRequestCheck, PullRequestDetail, PullRequestDiff, PullRequestFile, PullRequestListing,
-    PullRequestQuery, PullRequestState, PullRequestSummary, ReviewPosition, ReviewThread,
-    ReviewVerdict, ThreadComment, ThreadPullRequest, TimelineEvent,
+    PullRequestQuery, PullRequestState, PullRequestSummary, ReadProblem, ReviewPosition,
+    ReviewThread, ReviewVerdict, ThreadComment, ThreadPullRequest, TimelineEvent,
 };
+pub use git::{GitHubRepository, GitHubRepositoryLookup, GitHubStatus};
 pub use git::{
     GuideAttention, GuideExcerpt, GuideFile, GuideNote, GuideRun, GuideStop, ReviewGuide,
     ReviewGuideState,
@@ -88,16 +87,22 @@ pub use host_settings::{
 };
 pub use hosts::{Access, ClientInfo, ClientKind, DEFAULT_REMOTE_PORT, HostList, LinkedHostInfo};
 pub use platform::write_atomic;
+pub use remote::LineageChanges;
 pub use review::ReviewComment;
 pub use service::{CONNECTION_FILE, Service, ServiceConfig, default_home};
 pub use statistics::{ModelUsage, Statistics, ToolCalls, TurnStatistics};
 pub use t3::{Watch, t3_version};
+pub(crate) use thread::Thread;
+pub(crate) use thread::files;
+pub use thread::files::{
+    ContentMatch, ContentQuery, ContentSearch, FileAsset, FileContents, Listing, Span,
+};
 pub use thread::{
     Automation, BrowserAdjust, BrowserViewItem, BrowserViewport, ChatItem, FileShell, Group,
-    HostResources, Lineage, LineageChanges, LineageRow, LocalServer, Pace, ProjectScript, Relation,
+    HostResources, Lineage, LineageRow, LocalServer, Pace, ProjectScript, Relation,
     RemoteOpenTarget, Repository, RunStatus, Schedule, ScheduleKind, ServerBrowserTab,
-    ServerBrowserTabState, Snapshot, TerminalEvent, Thread, ThreadEvent, Turn, TurnFile,
-    TurnStatus, UsageLimits, UsageWindow,
+    ServerBrowserTabState, Snapshot, TerminalEvent, ThreadEvent, Turn, TurnFile, TurnStatus,
+    UsageLimits, UsageWindow,
 };
 pub use thread_placement::Placement;
 pub use thread_state::ThreadState;

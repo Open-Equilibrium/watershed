@@ -45,12 +45,19 @@ pub(crate) fn scope_of(mutation: &Mutation) -> Option<Scope> {
         | Mutation::CreatePage { area, .. }
         | Mutation::CreatePageFrom { area, .. }
         | Mutation::ImportMarkdown { area, .. }
-        | Mutation::CreateTable { area, .. } => Scope::Area(area.clone()),
+        | Mutation::CreateTable { area, .. }
+        | Mutation::AddRepositories { area, .. } => Scope::Area(area.clone()),
         Mutation::RenameSource { source, .. }
         | Mutation::RemoveSource { source }
         | Mutation::MoveSource { source, .. }
         | Mutation::ProtectSource { source, .. }
-        | Mutation::UnprotectSource { source } => Scope::Source(source.clone()),
+        | Mutation::UnprotectSource { source }
+        | Mutation::ChangeRepository { source, .. }
+        | Mutation::FollowRepositoryRename { source, .. }
+        | Mutation::AddSourceTab { source, .. }
+        | Mutation::UpdateSourceTab { source, .. }
+        | Mutation::MoveSourceTab { source, .. }
+        | Mutation::RemoveSourceTab { source, .. } => Scope::Source(source.clone()),
         Mutation::DeleteTable { block: table }
         | Mutation::RenameDatabase { block: table, .. }
         | Mutation::SetTableIcon { block: table, .. }
@@ -72,86 +79,10 @@ pub(crate) fn scope_of(mutation: &Mutation) -> Option<Scope> {
         | Mutation::SetFirstCell { block: table, .. }
         | Mutation::ProtectTable { table, .. }
         | Mutation::UnprotectTable { table } => Scope::Table(table.clone()),
-        Mutation::RenamePage { page, .. }
-        | Mutation::SetPageIcon { page, .. }
-        | Mutation::DuplicatePage { page, .. }
-        | Mutation::DeletePage { page }
-        | Mutation::MovePage { page, .. }
-        | Mutation::AddSection { page, .. }
-        | Mutation::EditSection { page, .. }
-        | Mutation::BreakSection { page, .. }
-        | Mutation::JoinSection { page, .. }
-        | Mutation::EditText { page, .. }
-        | Mutation::RemoveView { page, .. }
-        | Mutation::RemoveViews { page, .. }
-        | Mutation::SetTile { page, .. }
-        | Mutation::MoveViews { page, .. }
-        | Mutation::AddTab { page, .. }
-        | Mutation::RenameTab { page, .. }
-        | Mutation::SetTabLayout { page, .. }
-        | Mutation::SetTabGroup { page, .. }
-        | Mutation::SetTabGroupUnit { page, .. }
-        | Mutation::SetTabWeek { page, .. }
-        | Mutation::SetTabCards { page, .. }
-        | Mutation::SetTabDate { page, .. }
-        | Mutation::SetTabSort { page, .. }
-        | Mutation::SetTabFilter { page, .. }
-        | Mutation::SetTabTotal { page, .. }
-        | Mutation::SetTabFolded { page, .. }
-        | Mutation::MoveTab { page, .. }
-        | Mutation::RemoveTab { page, .. }
-        | Mutation::TurnIntoCode { page, .. }
-        | Mutation::TurnIntoText { page, .. }
-        | Mutation::TurnIntoMath { page, .. }
-        | Mutation::InsertTemplate { page, .. }
-        | Mutation::CopyBlock { page, .. }
-        | Mutation::PasteMarkdown { page, .. }
-        | Mutation::SetCodeLanguage { page, .. }
-        | Mutation::AddMediaBlock { page, .. }
-        | Mutation::AddWhiteboardBlock { page, .. }
-        | Mutation::AddCalculationBlock { page, .. }
-        | Mutation::AddChartBlock { page, .. }
-        | Mutation::SetChart { page, .. }
-        | Mutation::AddLine { page, .. }
-        | Mutation::SetLine { page, .. }
-        | Mutation::RemoveLine { page, .. }
-        | Mutation::SetDrawingStyle { page, .. }
-        | Mutation::EditDrawing { page, .. }
-        | Mutation::AddAppView { page, .. }
-        | Mutation::AddDatabaseBlock { page, .. }
-        | Mutation::DuplicateTable { page, .. }
-        | Mutation::AddTableView { page, .. }
-        | Mutation::RenameView { page, .. }
-        | Mutation::SetViewTable { page, .. }
+        Mutation::AddAppView { page, .. }
         | Mutation::ProtectPage { page, .. }
         | Mutation::UnprotectPage { page } => Scope::Page(page.clone()),
-        Mutation::AddSource { .. }
-        | Mutation::CreateApp { .. }
-        | Mutation::SetAppDraftFile { .. }
-        | Mutation::RemoveAppDraftFile { .. }
-        | Mutation::SetAppDraftCheck { .. }
-        | Mutation::SetAppDraftSummary { .. }
-        | Mutation::DiscardAppDraft { .. }
-        | Mutation::ApplyAppDraft { .. }
-        | Mutation::RestoreAppVersion { .. }
-        | Mutation::BindAppConnection { .. }
-        | Mutation::UnbindAppConnection { .. }
-        | Mutation::SetAppDraftConnection { .. }
-        | Mutation::RemoveAppDraftConnection { .. }
-        | Mutation::RequestAgentGrant { .. }
-        | Mutation::AllowAgentGrant { .. }
-        | Mutation::DenyAgentGrant { .. }
-        | Mutation::RevokeAgentGrant { .. }
-        | Mutation::CreateCapabilities { .. }
-        | Mutation::NewInstruction { .. }
-        | Mutation::NewSkill { .. }
-        | Mutation::AddSkillFile { .. }
-        | Mutation::NewMcpServer { .. }
-        | Mutation::RenameCapability { .. }
-        | Mutation::DeleteCapability { .. }
-        | Mutation::SetCodeText { .. }
-        | Mutation::SetSkillDescription { .. }
-        | Mutation::TakeOver { .. } => return None,
+        _ => return mutation.page().cloned().map(Scope::Page),
     })
 }
 
@@ -180,7 +111,8 @@ pub fn sensitive_kind(mutation: &Mutation) -> Option<Sensitive> {
         | Mutation::RemoveField { .. }
         | Mutation::RemoveOption { .. }
         | Mutation::RemoveRow { .. }
-        | Mutation::RemoveSource { .. } => Sensitive::Deletion,
+        | Mutation::RemoveSource { .. }
+        | Mutation::RemoveSourceTab { .. } => Sensitive::Deletion,
         Mutation::RemoveRole { .. }
         | Mutation::SetAgentRole { .. }
         | Mutation::SetAutomationRole { .. }
@@ -267,15 +199,15 @@ impl<S: Store> Workspace<S> {
             }
             Mutation::AddLine {
                 page, block, line, ..
+            }
+            | Mutation::SetLine {
+                page,
+                block,
+                setup: line,
+                ..
             } => Root::Formula(
                 Context::Line(page.clone(), block.clone()),
                 line.formula.clone(),
-            ),
-            Mutation::SetLine {
-                page, block, setup, ..
-            } => Root::Formula(
-                Context::Line(page.clone(), block.clone()),
-                setup.formula.clone(),
             ),
             Mutation::SetChart { setup, .. } => Root::Chart(setup.clone()),
             Mutation::BindAppConnection { table, .. }
@@ -357,16 +289,16 @@ impl<S: Store> Workspace<S> {
         let Ok(formula) = Formula::parse(text) else {
             return Ok(());
         };
-        let refs: Vec<Vec<String>> = formula
+        let refs: Vec<_> = formula
             .references()
-            .map(|reference| reference.ids().to_vec())
+            .map(|reference| reference.ids())
             .collect();
         let targets: HashSet<usize> = formula.links().iter().map(|(_, target)| *target).collect();
         for (holder_at, target_at) in formula.links() {
-            let holder = match refs[*holder_at].as_slice() {
-                [table, link] => BlockId::parse(table).map(|table| (table, link.clone())),
+            let holder = match refs[*holder_at] {
+                [table, link] => BlockId::parse(table).map(|table| (table, link.as_str())),
                 [link] => match context {
-                    Context::Row(table) => Some((table.clone(), link.clone())),
+                    Context::Row(table) => Some((table.clone(), link.as_str())),
                     Context::Line(..) => None,
                 },
                 _ => None,
@@ -383,16 +315,16 @@ impl<S: Store> Workspace<S> {
                 .find(|known| known.id.as_str() == link)
                 .filter(|known| known.kind == FieldKind::Link)
                 .and_then(|known| known.link.clone());
-            if let (Some(target), [field]) = (target, refs[*target_at].as_slice()) {
+            if let (Some(target), [field]) = (target, refs[*target_at]) {
                 walk.pending
                     .push(Root::Field(target, FieldId::stored(field)));
             }
         }
-        for (at, ids) in refs.iter().enumerate() {
+        for (at, ids) in refs.into_iter().enumerate() {
             if targets.contains(&at) {
                 continue;
             }
-            match ids.as_slice() {
+            match ids {
                 [field] => {
                     if let Context::Row(table) = context {
                         walk.pending
@@ -491,16 +423,13 @@ fn top(doc: &mut AutoCommit) -> Result<ObjId, Error> {
 impl<S: Store> Workspace<S> {
     pub fn agent_roles(&mut self) -> Result<Vec<(AgentProfileId, RoleId)>, Error> {
         let doc = self.doc(&Document::Workspace)?;
-        let mut listed: Vec<(AgentProfileId, RoleId)> = model::child(doc, &ROOT, AGENTS)
-            .map_or_else(Vec::new, |map| {
-                model::sorted_in(doc, &map)
-                    .into_iter()
-                    .filter_map(|entry| {
-                        let role = RoleId::stored(entry.get(ROLE)?);
-                        Some((AgentProfileId::new(entry.id), role))
-                    })
-                    .collect()
-            });
+        let mut listed: Vec<_> = model::sorted(doc, AGENTS)
+            .into_iter()
+            .filter_map(|entry| {
+                let role = RoleId::stored(entry.get(ROLE)?);
+                Some((AgentProfileId::new(entry.id), role))
+            })
+            .collect();
         for profile in [LIQUID_AI, OTHER_AGENTS].map(AgentProfileId::new) {
             if !listed.iter().any(|(known, _)| *known == profile) {
                 let role = self.agent_role(&profile)?;
@@ -512,8 +441,7 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn agent_role(&mut self, profile: &AgentProfileId) -> Result<RoleId, Error> {
         let doc = self.doc(&Document::Workspace)?;
-        let role = model::child(doc, &ROOT, AGENTS)
-            .and_then(|map| model::live_in(doc, &map, profile.as_str()))
+        let role = model::live(doc, AGENTS, profile.as_str())
             .and_then(|entry| model::string(doc, &entry, ROLE));
         Ok(role.map_or_else(|| Template::CanEdit.id(), |role| RoleId::stored(&role)))
     }
@@ -602,19 +530,14 @@ impl<S: Store> Workspace<S> {
         permission: &Permission,
         kind: Sensitive,
     ) -> Result<bool, Error> {
-        let roles: Vec<&RoleId> = match permission {
-            Permission::Owner => return Ok(false),
-            Permission::Role(role) => vec![role],
+        let mut sensitive = |role| Ok::<_, Error>(self.role(role)?.setup.sensitive.contains(&kind));
+        match permission {
+            Permission::Owner => Ok(false),
+            Permission::Role(role) => sensitive(role),
             Permission::Agent {
                 role, grant_role, ..
-            } => vec![role, grant_role],
-        };
-        for role in roles {
-            if self.role(role)?.setup.sensitive.contains(&kind) {
-                return Ok(true);
-            }
+            } => Ok(sensitive(role)? || sensitive(grant_role)?),
         }
-        Ok(false)
     }
 
     pub(crate) fn gate(
@@ -631,7 +554,11 @@ impl<S: Store> Workspace<S> {
         if !allows.apply && !allows.propose {
             return Err(Error::Denied {
                 capability: Capability::Apply,
-                table: self.denied_name(permission, &scope)?,
+                table: if allows.read {
+                    self.scope_name(&scope)?
+                } else {
+                    String::new()
+                },
             });
         }
         if let Some(copied) = copied_scope(mutation)
@@ -669,14 +596,6 @@ impl<S: Store> Workspace<S> {
             }
         }
         Ok(())
-    }
-
-    fn denied_name(&mut self, permission: &Permission, scope: &Scope) -> Result<String, Error> {
-        Ok(if self.permission_allows(permission, scope)?.read {
-            self.scope_name(scope)?
-        } else {
-            String::new()
-        })
     }
 
     fn app_gate(&mut self, permission: &Permission, mutation: &Mutation) -> Result<Gate, Error> {

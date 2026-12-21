@@ -37,9 +37,12 @@ pub(crate) struct Server {
 impl Server {
     pub async fn start(binary: &Path, home: &Path) -> Result<Self, String> {
         let runtime = home.join("userdata").join("server-runtime.json");
-        stop_left_behind(binary, home).await;
+        let (image, base) = (binary.to_owned(), home.to_owned());
+        tokio::task::spawn_blocking(move || stop_left_behind(&image, &base))
+            .await
+            .map_err(|e| e.to_string())?;
         for attempt in 1..=START_ATTEMPTS {
-            let _ = std::fs::remove_file(&runtime);
+            let _ = tokio::fs::remove_file(&runtime).await;
             let mut command = tokio::process::Command::new(binary);
             command
                 .args(serve_args())
@@ -90,7 +93,7 @@ impl Server {
         &self,
     ) -> impl Fn() -> BoxFuture<'static, Result<String, String>> + Send + Sync + 'static {
         let (binary, home) = (self.binary.clone(), self.home.clone());
-        move || Box::pin(issue(binary.clone(), home.clone(), ISSUE_WAIT))
+        move || Box::pin(super::cli::issue(binary.clone(), home.clone()))
     }
 
     pub async fn stop(&mut self) {
@@ -110,48 +113,7 @@ impl Server {
     }
 }
 
-const OWNER_TTL: &str = "24h";
-
-const ISSUE_WAIT: Duration = Duration::from_secs(30);
-
-pub(crate) async fn issue(
-    binary: PathBuf,
-    home: PathBuf,
-    wait: Duration,
-) -> Result<String, String> {
-    let child = tokio::process::Command::new(&binary)
-        .args([
-            "auth",
-            "session",
-            "issue",
-            "--label",
-            "meta-harness",
-            "--ttl",
-            OWNER_TTL,
-            "--token-only",
-        ])
-        .env("T3CODE_HOME", &home)
-        .envs(QUIET_ENV)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true)
-        .spawn()
-        .map_err(|e| format!("Could not run T3: {e}"))?;
-    let output = tokio::time::timeout(wait, child.wait_with_output())
-        .await
-        .map_err(|_| format!("T3 issued no session within {wait:?}"))?
-        .map_err(|e| format!("Could not run T3: {e}"))?;
-    if !output.status.success() {
-        return Err(format!(
-            "T3 issued no session: {}",
-            String::from_utf8_lossy(&output.stderr).trim()
-        ));
-    }
-    Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
-}
-
-async fn stop_left_behind(binary: &Path, home: &Path) {
+fn stop_left_behind(binary: &Path, home: &Path) {
     let runtime = home.join("userdata").join("server-runtime.json");
     let written = std::fs::metadata(&runtime)
         .and_then(|meta| meta.modified())
@@ -176,7 +138,7 @@ async fn stop_left_behind(binary: &Path, home: &Path) {
         if !runs_t3() {
             return;
         }
-        tokio::time::sleep(Duration::from_millis(100)).await;
+        std::thread::sleep(Duration::from_millis(100));
     }
     if runs_t3() {
         crate::platform::kill(pid);
@@ -191,7 +153,7 @@ async fn wait_for_origin(
 ) -> Result<Option<String>, String> {
     let pid = child.id();
     for _ in 0..300 {
-        if let Ok(text) = std::fs::read_to_string(runtime)
+        if let Ok(text) = tokio::fs::read_to_string(runtime).await
             && let Some(origin) = listening_origin(&text, pid)?
         {
             return Ok(Some(origin));

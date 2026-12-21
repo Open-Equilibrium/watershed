@@ -3,7 +3,6 @@ use std::collections::{HashMap, HashSet};
 use crate::database_query;
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
-use crate::workspace_markdown::cell_text;
 use crate::{
     BlockId, BlockKind, Cell, Changed, Created, Document, Error, Field, FieldId, Found, Hit,
     INDEX_VERSION, IndexEntry, IndexWrite, Mutation, PageId, RowId, database, model, search_words,
@@ -26,7 +25,7 @@ fn row_text(fields: &[Field], row: &database::Row) -> String {
                 None => row
                     .cell(&field.id)
                     .filter(|cell| !matches!(cell, Cell::Checkbox(_)))
-                    .map(|cell| cell_text(field, cell))
+                    .map(|cell| cell.text(field))
                     .unwrap_or_default(),
             };
             (!shown.is_empty()).then_some(shown)
@@ -394,6 +393,20 @@ impl<S: Store> Workspace<S> {
             (Mutation::RemoveSource { source }, _) => {
                 writes.push(crate::source::source_entry(source, None));
             }
+            (Mutation::AddRepositories { .. }, Some(Created::Sources(sources))) => {
+                for source in sources {
+                    writes.push(self.source_index(source));
+                }
+            }
+            (
+                Mutation::ChangeRepository { source, .. }
+                | Mutation::FollowRepositoryRename { source, .. }
+                | Mutation::AddSourceTab { source, .. }
+                | Mutation::UpdateSourceTab { source, .. }
+                | Mutation::MoveSourceTab { source, .. }
+                | Mutation::RemoveSourceTab { source, .. },
+                _,
+            ) => writes.push(self.source_index(source)),
             (
                 Mutation::AddSection { page, .. }
                 | Mutation::BreakSection { page, .. }

@@ -243,3 +243,43 @@ fn simultaneous_first_opens_all_read_the_one_capabilities_area() {
         );
     }
 }
+
+#[test]
+fn a_view_tab_link_flags_its_instruction() {
+    use crate::api::source::{BridgeSourceList, BridgeSourceRepository};
+
+    let (_folder, workspace) = open("capabilities-github-link");
+    let (area, ..) = super::workspace::lisbon(&workspace);
+    let source = workspace
+        .add_repositories(
+            area,
+            None,
+            vec![BridgeSourceRepository {
+                owner: "Open-Equilibrium".into(),
+                name: "watershed".into(),
+            }],
+        )
+        .unwrap()
+        .remove(0);
+    let open_tab = workspace
+        .source_tabs(source.clone())
+        .unwrap()
+        .into_iter()
+        .find(|tab| tab.list == BridgeSourceList::PullRequests && tab.name == "Open")
+        .unwrap()
+        .id;
+    let link = format!("liquid://source/{source}/pulls/{open_tab}");
+    workspace
+        .capabilities_import(
+            "This Mac".into(),
+            BridgeCapabilities {
+                instructions: vec![text("Triage", &format!("Read [Open]({link}).\n"))],
+                skills: Vec::new(),
+                mcp_servers: Vec::new(),
+            },
+        )
+        .unwrap();
+
+    let tree = workspace.capabilities().unwrap();
+    assert_eq!(tree.github_links, [tree.instructions[0].id.clone()]);
+}

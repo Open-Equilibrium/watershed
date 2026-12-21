@@ -12,6 +12,7 @@ import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/launch.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/capabilities.dart';
+import 'package:liquid/src/rust/api/github.dart';
 import 'package:liquid/src/rust/api/hosts.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/shortcuts/keymap.dart';
@@ -135,6 +136,13 @@ class FakeLinks implements AgentHostLinks {
     String workspace,
     BridgeCapabilities desired,
   ) async => const BridgeApplyReport(blocks: [], values: []);
+
+  @override
+  Future<BridgeGitHubStatus> githubStatus(String? address) async =>
+      const BridgeGitHubStatus(
+        state: BridgeGitHubState.signedIn,
+        login: 'akim',
+      );
 
   @override
   Future<BridgeCapabilities> current(String? address) async =>

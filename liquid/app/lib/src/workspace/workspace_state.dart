@@ -22,6 +22,7 @@ import '../session/session_state.dart';
 import 'agent_work.dart';
 import 'follow.dart';
 import 'page_views.dart';
+import 'repository_rows.dart';
 
 const window = 500;
 
@@ -196,9 +197,12 @@ class OpenPage {
       rowReveal = null,
       source = null,
       inside = '',
+      list = null,
+      tab = null,
       app = null,
       title = '',
-      review = false;
+      review = false,
+      peek = null;
 
   const OpenPage.table(String this.table, {this.row, this.rowReveal})
     : area = '',
@@ -206,9 +210,12 @@ class OpenPage {
       fresh = false,
       source = null,
       inside = '',
+      list = null,
+      tab = null,
       app = null,
       title = '',
-      review = false;
+      review = false,
+      peek = null;
 
   const OpenPage.source(this.area, String this.source, {this.inside = ''})
     : page = '',
@@ -216,9 +223,28 @@ class OpenPage {
       table = null,
       row = null,
       rowReveal = null,
+      list = null,
+      tab = null,
       app = null,
       title = '',
-      review = false;
+      review = false,
+      peek = null;
+
+  const OpenPage.repository(
+    this.area,
+    String this.source,
+    BridgeSourceList this.list, {
+    this.peek,
+    this.tab,
+  }) : page = '',
+       fresh = false,
+       table = null,
+       row = null,
+       rowReveal = null,
+       inside = '',
+       app = null,
+       title = '',
+       review = false;
 
   const OpenPage.app(this.page, this.app, this.title, {this.review = false})
     : area = '',
@@ -227,7 +253,18 @@ class OpenPage {
       row = null,
       rowReveal = null,
       source = null,
-      inside = '';
+      inside = '',
+      list = null,
+      peek = null,
+      tab = null;
+
+  factory OpenPage.ofSource(
+    String area,
+    String source,
+    BridgeSourceKind kind,
+  ) => kind == BridgeSourceKind.repository
+      ? OpenPage.repository(area, source, BridgeSourceList.pullRequests)
+      : OpenPage.source(area, source);
 
   final String area;
   final String page;
@@ -245,6 +282,12 @@ class OpenPage {
   final String? source;
 
   final String inside;
+
+  final BridgeSourceList? list;
+
+  final RepositoryRow? peek;
+
+  final String? tab;
 
   final String? app;
 
@@ -484,6 +527,8 @@ class WorkspaceState {
 
   final open = ValueNotifier<OpenPage?>(null);
 
+  final repositoryLists = RepositoryCache();
+
   final currentPage = ValueNotifier<PageViews?>(null);
 
   final reveal = ValueNotifier<Reveal?>(null);
@@ -591,6 +636,39 @@ class WorkspaceState {
     }
   }
 
+  Future<void> addRepositories(
+    String area, {
+    required List<BridgeSourceRepository> repositories,
+    required List<String> hosts,
+  }) async {
+    try {
+      final added = await track(
+        workspace.addRepositories(area: area, repositories: repositories),
+      );
+      for (final (at, source) in added.indexed) {
+        await workspace.setReadThrough(sourceId: source, host: hosts[at]);
+      }
+      final names = [
+        for (final repository in repositories)
+          '${repository.owner}/${repository.name}',
+      ];
+      final first = added.first;
+      _notify(
+        NoticeLevel.info,
+        names.length == 1
+            ? 'Added “${names.single}”.'
+            : 'Added ${names.length} repositories.',
+        open: () => open.value = OpenPage.ofSource(
+          area,
+          first,
+          BridgeSourceKind.repository,
+        ),
+      );
+    } on Object catch (error) {
+      report('Liquid did not add these repositories: $error');
+    }
+  }
+
   String? areaOfPage(String page) {
     for (final area in areas.value) {
       if (pages(area.id).value.any((known) => known.id == page)) return area.id;
@@ -601,6 +679,23 @@ class WorkspaceState {
   bool openPageById(String page) {
     final area = areaOfPage(page);
     if (area != null) open.value = OpenPage(area, page);
+    return area != null;
+  }
+
+  String? areaOfSource(String source) {
+    for (final area in areas.value) {
+      if (sources(area.id).value.any((known) => known.id == source)) {
+        return area.id;
+      }
+    }
+    return null;
+  }
+
+  bool openSourceTab(String source, BridgeSourceList list, String tab) {
+    final area = areaOfSource(source);
+    if (area != null) {
+      open.value = OpenPage.repository(area, source, list, tab: tab);
+    }
     return area != null;
   }
 
@@ -643,11 +738,48 @@ class WorkspaceState {
 
   Future<void> removeSource(String source) async {
     if (open.value?.source == source) open.value = null;
+    repositoryLists.drop(source);
     try {
       await workspace.removeSource(sourceId: source);
     } on Object catch (error) {
       report('Liquid did not remove this Source: $error');
     }
+  }
+
+  Future<void> setReadThrough(String source, String host) async {
+    try {
+      await workspace.setReadThrough(sourceId: source, host: host);
+    } on Object catch (error) {
+      report('Liquid did not change where this Source reads through: $error');
+      return;
+    }
+    repositoryLists.drop(source);
+    reread(source);
+  }
+
+  final _rereads = StreamController<String>.broadcast();
+
+  Stream<String> get rereads => _rereads.stream;
+
+  void reread(String source) {
+    if (!_disposed) _rereads.add(source);
+  }
+
+  Future<bool> changeRepository(
+    String source,
+    BridgeSourceRepository repository,
+  ) async {
+    try {
+      await workspace.changeRepository(
+        sourceId: source,
+        repositoryTo: repository,
+      );
+    } on Object catch (error) {
+      report('Liquid did not change this Source’s repository: $error');
+      return false;
+    }
+    repositoryLists.drop(source);
+    return true;
   }
 
   Future<void> moveSource(
@@ -1285,6 +1417,7 @@ class WorkspaceState {
     _followed.clear();
     await Future.wait(followed.map((subscription) => subscription.cancel()));
     areas.dispose();
+    repositoryLists.dispose();
     pendingPlacementsDropped.dispose();
     tables.dispose();
     automations.dispose();
@@ -1306,5 +1439,6 @@ class WorkspaceState {
     }
     agentWork.dispose();
     await _located.close();
+    await _rereads.close();
   }
 }

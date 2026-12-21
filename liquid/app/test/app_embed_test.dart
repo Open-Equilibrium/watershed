@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/history.dart';
+import 'package:liquid/src/rust/api/source.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
@@ -20,11 +21,17 @@ const _draft = BridgeAppDraft(
 void main() {
   setUp(() => ChatMarkdown.read = (text) => plainMarkdown(text, true));
 
-  Future<PageKit> show(WidgetTester tester, String text) async {
+  Future<PageKit> show(
+    WidgetTester tester,
+    String text, {
+    bool sent = false,
+  }) async {
     final kit = PageKit();
     final host = FakeAgentHost()
       ..threadList = [threadOf('thread-1', title: 'Habits')];
-    host.session.current = snapshotOf(transcript: [reply(1, text)]);
+    host.session.current = snapshotOf(
+      transcript: [sent ? userMessage(1, text) : reply(1, text)],
+    );
     final session = SessionState(host);
     await session.loadStart();
     await session.openThread('thread-1', root: acmeRoot);
@@ -53,6 +60,18 @@ void main() {
           draft: _draft,
           versions: [],
         );
+        kit.fake.sourceList['a1'] = const [
+          BridgeSource(
+            id: 's1',
+            name: 'watershed',
+            kind: BridgeSourceKind.repository,
+            repository: BridgeSourceRepository(
+              owner: 'Open-Equilibrium',
+              name: 'watershed',
+            ),
+            protected: false,
+          ),
+        ];
       },
     );
     return kit;
@@ -140,4 +159,30 @@ void main() {
       lessThan(WsMetrics.space3),
     );
   });
+
+  for (final sent in [false, true]) {
+    testWidgets('a ${sent ? 'sent message' : 'reply'}’s link to a View tab '
+        'opens that Source list on the tab', (tester) async {
+      final kit = await show(
+        tester,
+        '[Reviewing](liquid://source/s1/pulls/reviewing)',
+        sent: sent,
+      );
+
+      final link = find.text('Reviewing', findRichText: true);
+      expect(link, findsOneWidget);
+      expect(
+        find.textContaining('liquid://', findRichText: true),
+        findsNothing,
+      );
+      await tester.tapAt(tester.getTopLeft(link) + const Offset(4, 6));
+      await tester.pumpAndSettle();
+
+      final open = kit.workspace.open.value;
+      expect(
+        (open?.source, open?.list, open?.tab),
+        ('s1', BridgeSourceList.pullRequests, 'reviewing'),
+      );
+    });
+  }
 }

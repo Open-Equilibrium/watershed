@@ -107,19 +107,19 @@ impl<S: Store> Workspace<S> {
             return Ok(set);
         };
         for page in content.instructions() {
-            let text = self.page_markdown(&page.id)?;
+            let text = self.capability_text(&page.id)?.text;
             set.instructions.insert(page.title.clone(), text);
         }
         for page in content.skills() {
             let mut files = BTreeMap::new();
-            let body = self.page_markdown(&page.id)?;
+            let body = self.capability_text(&page.id)?.text;
             files.insert(
                 SKILL_FILE.to_string(),
                 skill_file::render(&page.title, &page.description, &page.front_matter, &body),
             );
             for (item, path) in content.files(&page.id) {
                 let text = match &item {
-                    CapabilityRef::Page(id) => self.page_markdown(id)?,
+                    CapabilityRef::Page(id) => self.capability_text(id)?.text,
                     CapabilityRef::Code(id) => self.stored_code_text(id)?,
                 };
                 files.insert(path.to_string(), text);

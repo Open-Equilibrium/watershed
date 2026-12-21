@@ -9,8 +9,8 @@ import 'backend.dart';
 
 typedef Terminology = ({String singular, String short});
 
-Terminology terminologyFor(BridgeGitStatus status) =>
-    status.provider?.toLowerCase() == 'gitlab'
+Terminology terminologyFor(BridgeGitStatus? status) =>
+    status?.provider?.toLowerCase() == 'gitlab'
     ? (singular: 'merge request', short: 'MR')
     : (singular: 'pull request', short: 'PR');
 
@@ -499,6 +499,13 @@ class NoCheckout implements GitBackend {
   Stream<BridgeGitStatus> watch() => Stream.error(_error);
   @override
   Future<BridgeRefs> refs(
+    String query, {
+    int cursor = 0,
+    int limit = 50,
+  }) async => _unanswered();
+
+  @override
+  Future<BridgeRemoteBranches> remoteBranches(
     String query, {
     int cursor = 0,
     int limit = 50,

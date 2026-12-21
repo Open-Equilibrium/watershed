@@ -53,6 +53,7 @@ class CapabilitiesContent extends StatelessWidget {
           children: [
             _TitleRefusal(caps: caps, item: item),
             AreaMeta(caps: caps, item: item, agents: agents),
+            ?caps.seams.githubNotice(item.id),
             if (item.kind == BridgeCapabilityKind.skill)
               _Description(
                 key: ValueKey('description ${item.id}'),

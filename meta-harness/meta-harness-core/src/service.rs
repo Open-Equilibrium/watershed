@@ -2,9 +2,10 @@ use std::collections::HashMap;
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use base64::Engine as _;
-use futures_util::stream::unfold;
+use futures_util::stream::{BoxStream, unfold};
 use futures_util::{SinkExt, StreamExt};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -17,15 +18,15 @@ use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, 
 mod admit;
 pub(crate) mod agents;
 mod browser;
+mod calls;
 pub(crate) mod carry;
 pub(crate) mod listener;
 mod preview;
 
 use crate::api::{
-    self, Call, Checkout, ConfigCall, GitCall, HostCall, HostsCall, ProjectCall, Reply, Stream,
-    ThreadCall,
+    self, Call, Checkout, ConfigCall, HostCall, HostsCall, ProjectCall, Reply, Stream, ThreadCall,
 };
-use crate::config::{Homes, Proposed, provider_instances};
+use crate::config::{Blocks, Homes, HostValues, Proposed, provider_instances};
 use crate::hosts::{self, Access, Links};
 use crate::store::{Store, now_ms};
 
@@ -109,7 +110,7 @@ impl Service {
         config: ServiceConfig,
         remote_bind: Option<Vec<IpAddr>>,
     ) -> Result<Self, String> {
-        create_private_dir(&config.home)?;
+        crate::store::create_private_dir(&config.home)?;
         let lock = take_lock(&config.home)?;
         let store = Store::open(&config.home.join("meta-harness.sqlite"))?;
         let homes = Homes::under(&config.home);
@@ -148,7 +149,7 @@ impl Service {
         let url = format!("ws://{}", listener.local_addr().map_err(|e| e.to_string())?);
         let token = hosts::new_token();
         let connection_file = config.home.join(CONNECTION_FILE);
-        write_private(
+        crate::store::write_private(
             &connection_file,
             &json!({"url": url, "token": token, "pid": std::process::id()}).to_string(),
         )?;
@@ -224,10 +225,18 @@ impl Drop for Service {
     }
 }
 
-pub(crate) fn create_private_dir(path: &Path) -> Result<(), String> {
-    std::fs::create_dir_all(path)
-        .map_err(|e| format!("Could not create {}: {e}", path.display()))?;
-    crate::platform::owner_only(path, true)
+pub(crate) struct Relay(JoinHandle<()>);
+
+impl Relay {
+    pub(crate) fn start(task: impl Future<Output = ()> + Send + 'static) -> Self {
+        Self(tokio::spawn(task))
+    }
+}
+
+impl Drop for Relay {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
 }
 
 fn take_lock(home: &Path) -> Result<std::fs::File, String> {
@@ -241,11 +250,6 @@ fn take_lock(home: &Path) -> Result<std::fs::File, String> {
     file.try_lock()
         .map_err(|_| format!("Another Meta-Harness service runs on {}.", home.display()))?;
     Ok(file)
-}
-
-pub(crate) fn write_private(path: &Path, text: &str) -> Result<(), String> {
-    crate::platform::write_atomic(path, text.as_bytes(), true)
-        .map_err(|e| format!("Could not write {}: {e}", path.display()))
 }
 
 async fn accept(
@@ -340,7 +344,7 @@ async fn converse(
         }
     });
     let mut streams: HashMap<u64, AbortHandle> = HashMap::new();
-    let mut credits: HashMap<u64, Arc<Semaphore>> = HashMap::new();
+    let mut credits: HashMap<u64, Arc<Credit>> = HashMap::new();
     let requests = Arc::new(tokio::sync::Semaphore::new(REQUESTS));
     let mut ping = crate::util::pings();
     let mut heard = tokio::time::Instant::now();
@@ -404,7 +408,7 @@ async fn converse(
                     break;
                 };
                 let (session, out) = (session.clone(), out.clone());
-                let credit = Arc::new(Semaphore::new(api::PREVIEW_QUEUE));
+                let credit = Credit::new();
                 credits.insert(id, credit.clone());
                 let task = tasks.spawn(async move {
                     let _permit = permit;
@@ -423,7 +427,7 @@ async fn converse(
             }
             api::Request::Credit { credit: id } => {
                 if let Some(credit) = credits.get(&id) {
-                    credit.add_permits(1);
+                    credit.give_back();
                 }
             }
         }
@@ -572,7 +576,9 @@ impl Session {
             Call::Host(call) => self.host_call(call).await,
             Call::Project { root, call } => self.project_call(&root, call).await,
             Call::Thread { root, id, call } => self.thread_request(&root, &id, call).await,
-            Call::Git { checkout, call } => git_call(&self.git(&checkout).await?, call).await,
+            Call::Git { checkout, call } => {
+                calls::git_call(&self.git(&checkout).await?, call).await
+            }
             Call::Config(call) => self.config_call(call).await,
             Call::Agents(call) => agents::call(&self.shared, call).await,
             Call::Remote(call) => listener::call(&self.shared, call).await,
@@ -643,7 +649,7 @@ impl Session {
                         "This thread did not arrive through this host's own T3 session.".to_owned(),
                     );
                 }
-                agents::adopt(shared, &root, &handle, carry, self.caller.access()).await?;
+                carry::adopt(shared, &root, &handle, carry, self.caller.access()).await?;
                 to(())
             }
             HostsCall::Revoke(name) => {
@@ -687,6 +693,10 @@ impl Session {
             HostCall::EnvironmentId => to(host.environment_id().await?),
             HostCall::Projects => to(host.projects().await?),
             HostCall::GitProjects => to(host.git_projects().await?),
+            HostCall::GitHubStatus => to(host.github_status().await?),
+            HostCall::LookupRepository { repository } => {
+                to(host.lookup_repository(&repository).await?)
+            }
             HostCall::Threads => to(host.threads().await?),
             HostCall::CloneProject { remote_url, path } => {
                 to(host.clone_project(&remote_url, &path).await?)
@@ -782,7 +792,11 @@ impl Session {
     }
 
     async fn config_call(&self, call: ConfigCall) -> Result<Value, String> {
-        let (store, client) = (&self.shared.store, self.client.as_str());
+        let (shared, client) = (&self.shared, self.client.as_str());
+        let store = &shared.store;
+        let write = |blocks: &Blocks, values: &HostValues| {
+            shared.homes.write(blocks, values, &shared.person_codex)
+        };
         match call {
             ConfigCall::Current => to(store.current()?),
             ConfigCall::Propose { summary, changes } => {
@@ -794,12 +808,7 @@ impl Session {
                 Proposed::Restore(revision),
             )?),
             ConfigCall::Pending => to(store.pending()?),
-            ConfigCall::Approve(number) => {
-                let shared = &self.shared;
-                to(store.approve(client, number, |blocks, values| {
-                    shared.homes.write(blocks, values, &shared.person_codex)
-                })?)
-            }
+            ConfigCall::Approve(number) => to(store.approve(client, number, write)?),
             ConfigCall::Reject(number) => to(store.reject(client, number)?),
             ConfigCall::Log => to(store.log()?),
             ConfigCall::SetValue {
@@ -807,28 +816,14 @@ impl Session {
                 kind,
                 key,
                 value,
-            } => {
-                let shared = &self.shared;
-                to(
-                    store.set_value(&server, kind, &key, value.text(), |blocks, values| {
-                        shared.homes.write(blocks, values, &shared.person_codex)
-                    })?,
-                )
-            }
+            } => to(store.set_value(&server, kind, &key, value.text(), write)?),
             ConfigCall::Follows => to(store.follows()?),
             ConfigCall::Follow(follows) => to(store.follow(&follows)?),
             ConfigCall::Apply {
                 workspace,
                 blocks,
                 overwrite,
-            } => {
-                let shared = &self.shared;
-                to(
-                    store.apply(&workspace, &blocks, &overwrite, |blocks, values| {
-                        shared.homes.write(blocks, values, &shared.person_codex)
-                    })?,
-                )
-            }
+            } => to(store.apply(&workspace, &blocks, &overwrite, write)?),
             ConfigCall::Compare { workspace, blocks } => to(store.compare(&workspace, &blocks)?),
             ConfigCall::Check {
                 file,
@@ -892,7 +887,7 @@ impl Session {
                 .input(root, id, &connection)?
                 .send(&message)
                 .await?),
-            call => thread_call(&thread, call).await,
+            call => calls::thread_call(&thread, call).await,
         }
     }
 
@@ -901,7 +896,7 @@ impl Session {
         id: u64,
         stream: Stream,
         out: &mpsc::Sender<Message>,
-        credit: Arc<Semaphore>,
+        credit: Arc<Credit>,
     ) -> Result<(), String> {
         if !self.caller.streams() {
             return Err(REFUSED_CALL.to_owned());
@@ -927,13 +922,7 @@ impl Session {
             }
             Stream::LineageChanges { root, id: thread } => {
                 let changes = self.thread(&root, &thread).await?.lineage_changes().await?;
-                let items = unfold(changes, |changes| async move {
-                    changes
-                        .changed()
-                        .await
-                        .then_some((Ok(Value::Null), changes))
-                });
-                answer(out, id, Value::Null, items).await;
+                answer(out, id, Value::Null, watch_items(changes)).await;
             }
             Stream::GitWatch(checkout) => {
                 let statuses = self.git(&checkout).await?.watch().await?;
@@ -961,9 +950,9 @@ impl Session {
                     .await?
                     .preview_tunnel(port)
                     .await?;
-                let (items, received) = mpsc::channel(preview::QUEUED);
-                let _relay = preview::Relay::start(socket, admitted, items);
-                answer(out, id, Value::Null, credited(received, credit)).await;
+                let (items, relayed) = Credited::new(credit);
+                let _relay = Relay::start(preview::pump(socket, admitted, items));
+                answer(out, id, Value::Null, relayed).await;
             }
             Stream::BrowserTabs { root, id: thread } => {
                 let watch = self.thread(&root, &thread).await?.browser_tabs().await?;
@@ -983,9 +972,9 @@ impl Session {
                     .await?
                     .browser_view(&tab, width, height)
                     .await?;
-                let (items, received) = mpsc::channel(browser::QUEUED);
-                let _relay = browser::Relay::start(socket, admitted, items);
-                answer(out, id, Value::Null, credited(received, credit)).await;
+                let (items, relayed) = Credited::new(credit);
+                let _relay = Relay::start(browser::pump(socket, admitted, items));
+                answer(out, id, Value::Null, relayed).await;
             }
             Stream::Terminal {
                 root,
@@ -1013,250 +1002,54 @@ impl Session {
     }
 }
 
-async fn thread_call(thread: &Thread, call: ThreadCall) -> Result<Value, String> {
-    use crate::RequestId;
-    match call {
-        ThreadCall::Title => to(thread.title()),
-        ThreadCall::Worktree => to(thread.worktree()),
-        ThreadCall::Ended => to(thread.ended()),
-        ThreadCall::Snapshot => to(thread.snapshot()),
-        ThreadCall::Turns => to(thread.turns()),
-        ThreadCall::Statistics => to(thread.statistics()),
-        ThreadCall::Context => to(thread.context()),
-        ThreadCall::Model => to(thread.model()),
-        ThreadCall::Permissions => to(thread.permissions()),
-        ThreadCall::Record => to(thread.record()),
-        ThreadCall::Send {
-            text,
-            steer,
-            outgoing,
-        } => to(thread.send_with(&text, steer, outgoing).await?),
-        ThreadCall::Stop => to(thread.stop().await?),
-        ThreadCall::Diff {
-            from,
-            to: until,
-            ignore_whitespace,
-        } => to(thread.diff(from, until, ignore_whitespace).await?),
-        ThreadCall::Revert {
-            turn,
-            restore_files,
-        } => to(thread.revert(turn, restore_files).await?),
-        ThreadCall::Fork { turn, thread: id } => to(thread.fork(turn, id).await?),
-        ThreadCall::SetPermissions(permissions) => to(thread.set_permissions(permissions).await?),
-        ThreadCall::SetModel(model) => to(thread.set_model(&model).await?),
-        ThreadCall::SendQueuedNow(turn) => to(thread.send_queued_now(turn).await?),
-        ThreadCall::EditQueued { turn, text } => to(thread.edit_queued(turn, &text).await?),
-        ThreadCall::CancelQueued(turn) => to(thread.cancel_queued(turn).await?),
-        ThreadCall::Respond { request, decision } => {
-            to(thread.respond(&RequestId(request), &decision).await?)
-        }
-        ThreadCall::Answer { request, answers } => {
-            to(thread.answer(&RequestId(request), &answers).await?)
-        }
-        ThreadCall::Dismiss(request) => to(thread.dismiss(&RequestId(request)).await?),
-        ThreadCall::AnswerSecret { request, values } => {
-            to(thread.answer_secret(&RequestId(request), values).await?)
-        }
-        ThreadCall::DeclineSecret(request) => {
-            to(thread.decline_secret(&RequestId(request)).await?)
-        }
-        ThreadCall::SetBranch { branch, worktree } => to(thread
-            .set_branch(&branch, worktree.as_deref().map(Path::new))
-            .await?),
-        ThreadCall::StopServer { pid, port } => to(thread.stop_server(pid, port).await?),
-        ThreadCall::TerminalOpen {
-            terminal,
-            cols,
-            rows,
-        } => to(thread.terminal_open(&terminal, cols, rows).await?),
-        ThreadCall::TerminalWrite { terminal, data } => {
-            to(thread.terminal_write(&terminal, &data).await?)
-        }
-        ThreadCall::TerminalResize {
-            terminal,
-            cols,
-            rows,
-        } => to(thread.terminal_resize(&terminal, cols, rows).await?),
-        ThreadCall::TerminalClear(terminal) => to(thread.terminal_clear(&terminal).await?),
-        ThreadCall::TerminalClose(terminal) => to(thread.terminal_close(&terminal).await?),
-        ThreadCall::BrowserOpen { url, viewport } => to(thread
-            .browser_open(url.as_deref(), viewport.as_ref())
-            .await?),
-        ThreadCall::BrowserClose(tab) => to(thread.browser_close(&tab).await?),
-        ThreadCall::BrowserAdjust { tab, adjust } => {
-            to(thread.browser_adjust(&tab, &adjust).await?)
-        }
-        ThreadCall::BrowserResize { tab, viewport } => {
-            to(thread.browser_resize(&tab, &viewport).await?)
-        }
-        ThreadCall::PreviewOpen(_)
-        | ThreadCall::PreviewWrite { .. }
-        | ThreadCall::PreviewClose
-        | ThreadCall::BrowserInput { .. } => Err("The service relays previews itself.".to_owned()),
-        ThreadCall::ListFiles(directory) => to(thread.files().list(directory.as_deref()).await?),
-        ThreadCall::ReadFile(path) => to(thread.files().read(&path).await?),
-        ThreadCall::WriteFile { path, contents } => {
-            to(thread.files().write(&path, &contents).await?)
-        }
-        ThreadCall::FileShell => to(thread.file_shell().await?),
-        ThreadCall::HtmlRenderPage { attachment, title } => {
-            to(thread.html_render_page(&attachment, &title).await?)
-        }
-        ThreadCall::OpenPath {
-            path,
-            editor,
-            reveal,
-        } => to(thread.open_path(&path, &editor, reveal).await?),
-        ThreadCall::ReadAsset(path) => to(thread.files().asset(&path).await?),
-        ThreadCall::SearchFiles(query) => to(thread.files().search(&query).await?),
-        ThreadCall::SetAutomationEnabled { id, enabled } => {
-            to(thread.set_automation_enabled(&id, enabled).await?)
-        }
-        ThreadCall::RunAutomationNow(id) => to(thread.run_automation_now(&id).await?),
-        ThreadCall::Visit => to(thread.visit().await?),
-        ThreadCall::UsageLimits => to(thread.usage_limits().await?),
-        ThreadCall::Editors => to(thread.editors().await?),
-        ThreadCall::OpenInEditor(editor) => to(thread.open_in_editor(&editor).await?),
-        ThreadCall::HostResources => to(thread.host_resources().await?),
-        ThreadCall::Repositories => to(thread.repositories().await?),
-        ThreadCall::ProjectScripts => to(thread.project_scripts().await?),
-        ThreadCall::Lineage => to(thread.lineage().await?),
-        ThreadCall::MergeBack => to(thread.merge_back().await?),
-        ThreadCall::Disconnect => to(thread.disconnect().await?),
-        ThreadCall::StopSubagent(id) => to(thread.stop_subagent(&id).await?),
-        ThreadCall::HandoffOptions => to(thread.handoff_options().await?),
-        ThreadCall::HandoffStart { .. } => Err("The service starts a handoff itself.".to_owned()),
-        ThreadCall::HandoffCancel => to(thread.handoff_cancel().await?),
-        ThreadCall::HandoffAdopt => to(thread.handoff_adopt().await?),
-    }
+type Item = Result<Value, String>;
+
+pub(crate) struct Credit {
+    free: Semaphore,
+    delivered: AtomicUsize,
 }
 
-async fn git_call(git: &crate::Git, call: GitCall) -> Result<Value, String> {
-    match call {
-        GitCall::Status => to(git.status().await?),
-        GitCall::Refs {
-            query,
-            cursor,
-            limit,
-        } => to(git.refs(&query, cursor, limit).await?),
-        GitCall::SearchEntries { query, limit } => to(git.search_entries(&query, limit).await?),
-        GitCall::Switch(name) => to(git.switch(&name).await?),
-        GitCall::CreateBranch(name) => to(git.create_branch(&name).await?),
-        GitCall::Init => to(git.init().await?),
-        GitCall::Pull => to(git.pull().await?),
-        GitCall::BranchDiff(ignore, base) => to(git.branch_diff(ignore, base.as_deref()).await?),
-        GitCall::UncommittedDiff(ignore) => to(git.uncommitted_diff(ignore).await?),
-        GitCall::ResolvePullRequest(reference) => to(git.resolve_pull_request(&reference).await?),
-        GitCall::CheckOutPullRequest {
-            reference,
-            worktree,
-        } => to(git.check_out_pull_request(&reference, worktree).await?),
-        GitCall::Publish {
-            provider,
-            repository,
-            public,
-        } => to(git.publish(&provider, &repository, public).await?),
-        GitCall::PullRequests(query) => to(git.pull_requests(&query).await?),
-        GitCall::PullRequest(number) => to(git.pull_request(number).await?),
-        GitCall::RunPullRequestAction {
-            number,
-            action,
-            merge_method,
-            update_method,
-            expected_head_sha,
-        } => to(git
-            .run_pull_request_action(
-                number,
-                &action,
-                merge_method.as_deref(),
-                update_method.as_deref(),
-                expected_head_sha.as_deref(),
-            )
-            .await?),
-        GitCall::PullRequestFiles { number, commit } => {
-            to(git.pull_request_files(number, commit.as_deref()).await?)
-        }
-        GitCall::PullRequestTimeline(number) => to(git.pull_request_timeline(number).await?),
-        GitCall::SubmitReview {
-            number,
-            verdict,
-            body,
-            comments,
-        } => to(git
-            .submit_review(number, verdict, &body, comments.as_slice())
-            .await?),
-        GitCall::PullRequestThreads(number) => to(git.pull_request_threads(number).await?),
-        GitCall::PullRequestThreadComments {
-            number,
-            thread,
-            cursor,
-        } => to(git
-            .pull_request_thread_comments(number, &thread, &cursor)
-            .await?),
-        GitCall::ReplyToThread {
-            number,
-            thread,
-            body,
-        } => to(git.reply_to_thread(number, &thread, &body).await?),
-        GitCall::ResolveThread {
-            number,
-            thread,
-            resolved,
-        } => to(git.resolve_thread(number, &thread, resolved).await?),
-        GitCall::UpdateComment {
-            number,
-            comment,
-            body,
-        } => to(git.update_comment(number, &comment, &body).await?),
-        GitCall::ReviewGuide(number) => to(git.review_guide(number).await?),
-        GitCall::GenerateReviewGuide(number) => to(git.generate_review_guide(number).await?),
-        GitCall::PullRequestViewed(number) => to(git.pull_request_viewed(number).await?),
-        GitCall::SetPullRequestViewed { number, files } => {
-            to(git.set_pull_request_viewed(number, files).await?)
-        }
-        GitCall::CommentOnPullRequest { number, body } => {
-            to(git.comment_on_pull_request(number, &body).await?)
-        }
-        GitCall::PullRequestWorktree(reference) => {
-            to(git.pull_request_worktree(&reference).await?)
-        }
-        GitCall::Issues(query) => to(git.issues(&query).await?),
-        GitCall::Issue(reference) => to(git.issue(&reference).await?),
-        GitCall::IssueComments { reference, cursor } => {
-            to(git.issue_comments(&reference, &cursor).await?)
-        }
-        GitCall::CommentOnIssue {
-            reference,
-            body,
-            audience,
-        } => to(git
-            .comment_on_issue(&reference, &body, audience.as_deref())
-            .await?),
-        GitCall::ReactToIssue {
-            reference,
-            subject,
-            content,
-            reacted,
-        } => to(git
-            .react_to_issue(&reference, subject.as_deref(), &content, reacted)
-            .await?),
-        GitCall::IssueThreads(reference) => to(git.issue_threads(&reference).await?),
-        GitCall::UpdateIssue { reference, edit } => to(git.update_issue(&reference, &edit).await?),
-        GitCall::SetIssueState { reference, state } => {
-            to(git.set_issue_state(&reference, &state).await?)
-        }
-        GitCall::IssueCandidates { scope, query } => {
-            to(git.issue_candidates(&scope, query.as_deref()).await?)
+impl Credit {
+    pub(crate) fn new() -> Arc<Self> {
+        Arc::new(Self {
+            free: Semaphore::new(api::PREVIEW_QUEUE),
+            delivered: AtomicUsize::new(0),
+        })
+    }
+
+    pub(crate) fn give_back(&self) {
+        let returned = self
+            .delivered
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |count| {
+                count.checked_sub(1)
+            });
+        if returned.is_ok() {
+            self.free.add_permits(1);
         }
     }
 }
 
-fn credited<T>(
-    received: mpsc::Receiver<T>,
-    credit: Arc<Semaphore>,
-) -> impl futures_util::Stream<Item = T> {
-    unfold((received, credit), |(mut received, credit)| async move {
-        credit.acquire().await.ok()?.forget();
-        Some((received.recv().await?, (received, credit)))
-    })
+pub(crate) struct Credited {
+    items: mpsc::Sender<Item>,
+    credit: Arc<Credit>,
+}
+
+impl Credited {
+    pub(crate) fn new(credit: Arc<Credit>) -> (Self, BoxStream<'static, Item>) {
+        let (items, queued) = mpsc::channel(api::PREVIEW_QUEUE);
+        let relayed = unfold(
+            (queued, credit.clone()),
+            |(mut queued, credit)| async move {
+                let item = queued.recv().await?;
+                credit.delivered.fetch_add(1, Ordering::Relaxed);
+                Some((item, (queued, credit)))
+            },
+        );
+        (Self { items, credit }, relayed.boxed())
+    }
+
+    async fn send(&self, item: Item) -> Result<(), ()> {
+        self.credit.free.acquire().await.map_err(|_| ())?.forget();
+        self.items.send(item).await.map_err(|_| ())
+    }
 }

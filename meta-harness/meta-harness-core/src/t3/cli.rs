@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
 use serde_json::Value;
@@ -70,6 +70,36 @@ async fn run_with_input(
     }
 }
 
+pub(super) async fn issue(binary: PathBuf, home: PathBuf) -> Result<String, String> {
+    run(
+        &binary,
+        &home,
+        "issue a session",
+        &[
+            "auth",
+            "session",
+            "issue",
+            "--label",
+            LINK_PAIRING_LABEL,
+            "--ttl",
+            "24h",
+            "--token-only",
+        ],
+    )
+    .await
+    .map(|token| token.trim().to_owned())
+}
+
+async fn list<T: serde::de::DeserializeOwned>(
+    binary: &Path,
+    home: &Path,
+    what: &str,
+    args: &[&str],
+) -> Result<Vec<T>, String> {
+    let text = run(binary, home, &format!("list the {what}"), args).await?;
+    serde_json::from_str(&text).map_err(|e| format!("T3 listed its {what} unexpectedly: {e}"))
+}
+
 pub(crate) const LINK_PAIRING_LABEL: &str = "meta-harness";
 
 pub(crate) async fn pairing_code(
@@ -104,15 +134,13 @@ pub(crate) struct PairingCode {
 }
 
 pub(crate) async fn pairing_codes(binary: &Path, home: &Path) -> Result<Vec<PairingCode>, String> {
-    let text = run(
+    list(
         binary,
         home,
-        "list the pairing codes",
+        "pairing codes",
         &["auth", "pairing", "list", "--json"],
     )
-    .await?;
-    serde_json::from_str(&text)
-        .map_err(|e| format!("T3 listed its pairing codes unexpectedly: {e}"))
+    .await
 }
 
 pub(crate) async fn revoke_pairing_code(
@@ -138,14 +166,13 @@ pub(crate) struct Linked {
 }
 
 pub(crate) async fn links(binary: &Path, home: &Path) -> Result<Vec<Linked>, String> {
-    let text = run(
+    list(
         binary,
         home,
-        "list the linked environments",
+        "linked environments",
         &["environment", "list", "--json"],
     )
-    .await?;
-    serde_json::from_str(&text).map_err(|e| format!("T3 listed its links unexpectedly: {e}"))
+    .await
 }
 
 pub(crate) async fn link(
@@ -182,14 +209,13 @@ pub(crate) struct SessionClient {
 }
 
 pub(crate) async fn sessions(binary: &Path, home: &Path) -> Result<Vec<Session>, String> {
-    let text = run(
+    list(
         binary,
         home,
-        "list the sessions",
+        "sessions",
         &["auth", "session", "list", "--json"],
     )
-    .await?;
-    serde_json::from_str(&text).map_err(|e| format!("T3 listed its sessions unexpectedly: {e}"))
+    .await
 }
 
 pub(crate) async fn end_session(binary: &Path, home: &Path, id: &str) -> Result<(), String> {

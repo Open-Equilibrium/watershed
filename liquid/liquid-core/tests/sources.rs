@@ -109,7 +109,11 @@ fn a_file_source_lists_beside_the_pages_and_keeps_its_path_on_this_device() {
     let listed = private.workspace.sources(&private.area).unwrap();
     assert_eq!(listed.len(), 1);
     assert_eq!(
-        (&listed[0].id, listed[0].name.as_str(), listed[0].kind),
+        (
+            &listed[0].id,
+            listed[0].name.as_str(),
+            listed[0].kind.clone()
+        ),
         (&source, "bank-export.csv", SourceKind::File)
     );
     assert_eq!(
@@ -252,25 +256,46 @@ fn deleting_a_deleted_page_for_good_deletes_the_sources_under_it_too() {
     let mut private = Private::new();
     let area = private.area.clone();
     let page = private.page.clone();
-    let added = private
-        .workspace
-        .add_source(&owner(), &area, Some(&page), path.to_str().unwrap())
-        .unwrap();
-    let Some(Created::Source(source)) = added.created else {
-        panic!("a Source")
+    let nest = |private: &mut Private, parent: &PageId| {
+        let nested = Mutation::CreatePage {
+            id: None,
+            area: area.clone(),
+            parent: Some(parent.clone()),
+            title: "Statements".into(),
+        };
+        let Some(Created::Page(nested)) = private.edit(nested).unwrap().created else {
+            panic!("a Page")
+        };
+        nested
     };
+    let child = nest(&mut private, &page);
+    let grandchild = nest(&mut private, &child);
+    let sources = [&page, &child, &grandchild].map(|parent| {
+        let added = private
+            .workspace
+            .add_source(&owner(), &area, Some(parent), path.to_str().unwrap())
+            .unwrap();
+        let Some(Created::Source(source)) = added.created else {
+            panic!("a Source")
+        };
+        source
+    });
     private
         .edit(Mutation::DeletePage { page: page.clone() })
         .unwrap();
-    assert!(private.workspace.source_path(&source).unwrap().is_some());
+    for source in &sources {
+        assert!(private.workspace.source_path(source).unwrap().is_some());
+    }
 
     private
         .workspace
         .purge(&owner(), &Purge::Page(page.clone()))
         .unwrap();
 
-    assert_eq!(private.workspace.source_path(&source).unwrap(), None);
-    let (bytes, _) = replica(private.workspace, &[Document::Source(source)]);
+    for source in &sources {
+        assert_eq!(private.workspace.source_path(source).unwrap(), None);
+    }
+    let (bytes, _) = replica(private.workspace, &sources.map(Document::Source));
     assert!(bytes.is_empty());
 }
 

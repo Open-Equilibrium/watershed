@@ -52,7 +52,8 @@ impl<S: Store> Workspace<S> {
         query: &str,
         args: Value,
     ) -> Result<QueryRun, Error> {
-        let mut lease = self.lease_query(page, block, call, query, args.clone())?;
+        let mut lease = self.lease_query(page, block, call, query, args)?;
+        let args = lease.args.take();
         let mut worker = lease.prepare()?;
         let outcome = {
             let mut host = Leased {
@@ -72,8 +73,7 @@ impl<S: Store> Workspace<S> {
     ) -> Result<(), Error> {
         self.check_call(call)?;
         self.app_on(page, block)?;
-        let area = self.app_area(block)?;
-        if self.app_allows(&call.permission, &area, block, None)?.read {
+        if self.app_readable(&call.permission, block)? {
             Ok(())
         } else {
             Err(Error::App(
@@ -98,9 +98,11 @@ impl<S: Store> Workspace<S> {
                 "the caller's Role does not allow reading the App for {query}"
             )));
         }
-        let (worker, declaration, runtime) = match self.app_hosts.remove(block) {
-            Some(hosted) => (Some(hosted.worker), Some(hosted.declaration), None),
-            None => (None, None, Some(self.app_runtime()?)),
+        let cached = self.app_hosts.remove(block);
+        let runtime = if cached.is_none() {
+            Some(self.app_runtime()?)
+        } else {
+            None
         };
         Ok(QueryLease {
             block: block.clone(),
@@ -110,8 +112,8 @@ impl<S: Store> Workspace<S> {
             area,
             app,
             runtime,
-            worker,
-            declaration,
+            cached,
+            declaration: None,
             reads: Vec::new(),
             epoch: self.host_epoch,
         })
@@ -125,14 +127,15 @@ impl<S: Store> Workspace<S> {
         let declaration = lease
             .declaration
             .as_ref()
+            .or_else(|| lease.cached.as_ref().map(|host| &host.declaration))
             .ok_or_else(|| AppError::new(AppErrorKind::Worker, "the App query is not prepared"))?;
-        let connections = connections_of(declaration, &lease.app);
         let mut access = Access::new(
             self,
             &lease.call,
-            lease.area.clone(),
+            &lease.area,
             &lease.block,
-            connections,
+            declaration,
+            &lease.app,
             None,
         )
         .map_err(|error| AppError::new(AppErrorKind::Run, refusal(error)))?;
@@ -200,16 +203,17 @@ impl<S: Store> Workspace<S> {
             let mut access = Access::new(
                 workspace,
                 call,
-                area,
+                &area,
                 block,
-                connections_of(&hosted.declaration, &app),
-                Some(action.to_owned()),
+                &hosted.declaration,
+                &app,
+                Some(action),
             )?;
             let outcome =
                 hosted
                     .worker
                     .call_with(&format!("actions.{action}"), &[args], &mut access);
-            let pending = access.into_pending();
+            let pending = access.pending;
             match outcome {
                 Ok(value) => Ok((value, pending)),
                 Err(error) => {
@@ -362,7 +366,7 @@ pub struct QueryLease {
     area: AreaId,
     app: AppBlock,
     runtime: Option<AppRuntime>,
-    worker: Option<AppWorker>,
+    cached: Option<Hosted>,
     declaration: Option<Declaration>,
     reads: Vec<BlockId>,
     epoch: u64,
@@ -378,30 +382,20 @@ impl QueryLease {
     }
 
     pub fn prepare(&mut self) -> Result<AppWorker, Error> {
-        let mut worker = match self.worker.take() {
-            Some(worker) => worker,
-            None => {
-                let runtime = self.runtime.take().ok_or(Error::NotFound)?;
-                AppWorker::spawn(&runtime.program, runtime.confinement).map_err(app_error)?
-            }
-        };
-        if self.declaration.is_none() || !worker.loads(&self.app.entry, &self.app.files) {
-            let report = worker
-                .load(&self.app.entry, self.app.files.clone())
-                .map_err(app_error)?;
-            self.declaration = Some(Declaration::read(report.declaration)?);
-        }
-        let declared = self
-            .declaration
-            .as_ref()
-            .is_some_and(|declaration| declaration.queries.contains(&self.query));
+        let hosted = Hosted::ready(
+            self.cached.take(),
+            || self.runtime.take().ok_or(Error::NotFound),
+            &self.app,
+        )?;
+        let declared = hosted.declaration.queries.contains(&self.query);
+        self.declaration = Some(hosted.declaration);
         if !declared {
             return Err(Error::App(format!(
                 "the App has no query named {}",
                 self.query
             )));
         }
-        Ok(worker)
+        Ok(hosted.worker)
     }
 }
 
@@ -433,7 +427,7 @@ fn track<S: Store>(
 ) -> Result<Option<Created>, Error> {
     let written = workspace.write(mutation)?;
     let index = workspace.index_writes(mutation, &written, None)?;
-    let created = written.created.clone();
+    let created = written.created;
     pending.fired.extend(trigger(mutation, created.as_ref()));
     pending.touched.extend(written.touched);
     pending.changed.extend(written.changed);
@@ -469,21 +463,14 @@ fn renamed(mutation: &mut Mutation, from: &RowId, to: &RowId) {
     }
 }
 
-fn connections_of(declaration: &Declaration, app: &AppBlock) -> Vec<(String, Option<BlockId>)> {
-    declaration
-        .connections
-        .iter()
-        .map(|alias| (alias.clone(), app.connections.get(alias).cloned()))
-        .collect()
-}
-
 pub(crate) struct Access<'a, S: Store> {
     workspace: &'a mut Workspace<S>,
-    permission: Permission,
+    permission: &'a Permission,
     owned: Vec<(BlockId, String)>,
-    connections: Vec<(String, Option<BlockId>)>,
+    declared: &'a Declaration,
+    app: &'a AppBlock,
     read: bool,
-    action: Option<String>,
+    action: bool,
     reads: Vec<BlockId>,
     pending: Pending,
 }
@@ -491,50 +478,49 @@ pub(crate) struct Access<'a, S: Store> {
 impl<'a, S: Store> Access<'a, S> {
     fn new(
         workspace: &'a mut Workspace<S>,
-        call: &AppCall,
-        area: AreaId,
-        app: &BlockId,
-        connections: Vec<(String, Option<BlockId>)>,
-        action: Option<String>,
+        call: &'a AppCall,
+        area: &AreaId,
+        block: &BlockId,
+        declared: &'a Declaration,
+        app: &'a AppBlock,
+        action: Option<&str>,
     ) -> Result<Self, Error> {
-        let owned = workspace.owned_tables(app)?;
+        let owned = workspace.owned_tables(block)?;
         let read = workspace
-            .app_allows(&call.permission, &area, app, action.as_deref())?
+            .app_allows(&call.permission, area, block, action)?
             .read;
         Ok(Self {
             workspace,
-            permission: call.permission.clone(),
+            permission: &call.permission,
             owned,
-            connections,
+            declared,
+            app,
             read,
-            action,
+            action: action.is_some(),
             reads: Vec::new(),
             pending: Pending::default(),
         })
-    }
-
-    fn into_pending(self) -> Pending {
-        self.pending
     }
 
     fn resolve(&self, name: &str) -> Result<(BlockId, bool), Error> {
         if let Some((table, _)) = self.owned.iter().find(|(_, known)| known == name) {
             return Ok((table.clone(), true));
         }
-        match self.connections.iter().find(|(alias, _)| alias == name) {
-            Some((_, Some(table))) => Ok((table.clone(), false)),
-            Some((alias, None)) => Err(Error::App(format!(
-                "the connection {alias} is not bound to a Table"
-            ))),
-            None => Err(Error::App(format!(
+        if !self.declared.connections.iter().any(|alias| alias == name) {
+            return Err(Error::App(format!(
                 "the App is not connected to a Table named {name}"
-            ))),
+            )));
         }
+        let table =
+            self.app.connections.get(name).ok_or_else(|| {
+                Error::App(format!("the connection {name} is not bound to a Table"))
+            })?;
+        Ok((table.clone(), false))
     }
 
     fn table_allows(&mut self, table: &BlockId) -> Result<Allows, Error> {
         self.workspace
-            .permission_allows(&self.permission, &Scope::Table(table.clone()))
+            .permission_allows(self.permission, &Scope::Table(table.clone()))
     }
 
     fn may_read(&mut self, table: &BlockId, owned: bool, alias: &str) -> Result<(), Error> {
@@ -553,7 +539,7 @@ impl<'a, S: Store> Access<'a, S> {
     }
 
     fn may_write(&mut self, table: &BlockId, owned: bool, alias: &str) -> Result<(), Error> {
-        if self.action.is_none() {
+        if !self.action {
             return Err(Error::App(
                 "a query cannot write; only an action can".into(),
             ));
@@ -607,9 +593,8 @@ impl<'a, S: Store> Access<'a, S> {
     fn get(&mut self, table: &BlockId, request: &Value) -> Result<Value, Error> {
         let database = self.database(table)?;
         let row = RowId::stored(text_of(request, "id")?);
-        let (_, index) = self.workspace.table_index(table)?;
-        let cells = index.cells(&row).ok_or(Error::NotFound)?.clone();
-        let shown = self.workspace.shown(table, &row, &cells)?;
+        self.workspace.table_doc(table)?;
+        let shown = self.workspace.calculated_row(table, &row)?;
         let hidden = self.hidden(table, &database)?;
         Ok(json!({"rows": [row_json_of(&database, &shown, &hidden)]}))
     }
@@ -617,7 +602,7 @@ impl<'a, S: Store> Access<'a, S> {
     fn hidden(&mut self, table: &BlockId, database: &Database) -> Result<Vec<FieldId>, Error> {
         let owned: Vec<BlockId> = self.owned.iter().map(|(known, _)| known.clone()).collect();
         self.workspace
-            .hidden_fields(&self.permission, table, database, &owned)
+            .hidden_fields(self.permission, table, database, &owned)
     }
 
     fn list(&mut self, table: &BlockId, request: &Value) -> Result<Value, Error> {
@@ -719,11 +704,11 @@ impl<'a, S: Store> Access<'a, S> {
         );
         if owned_table {
             return Ok(match sensitive_kind(mutation) {
-                Some(kind) => self.workspace.sensitive_in(&self.permission, kind)?,
+                Some(kind) => self.workspace.sensitive_in(self.permission, kind)?,
                 None => false,
             });
         }
-        Ok(self.workspace.gate(&self.permission, mutation)? == Gate::Propose)
+        Ok(self.workspace.gate(self.permission, mutation)? == Gate::Propose)
     }
 
     fn database(&mut self, table: &BlockId) -> Result<Database, Error> {

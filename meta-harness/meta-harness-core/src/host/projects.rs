@@ -1,3 +1,4 @@
+use crate::host::each;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -102,10 +103,7 @@ async fn read_projects(client: &Client) -> Result<Vec<HostProject>, String> {
         .first("orchestration.subscribeShell")
         .await?
         .ok_or("T3 sent no projects")?;
-    Ok(snapshot["snapshot"]["projects"]
-        .as_array()
-        .into_iter()
-        .flatten()
+    Ok(each(&snapshot["snapshot"]["projects"])
         .filter(|project| project["deletedAt"].is_null())
         .map(|project| HostProject {
             root: text(&project["workspaceRoot"]),

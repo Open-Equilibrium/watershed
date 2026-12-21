@@ -16,12 +16,28 @@ use crate::api::{self, Call, Reply};
 use crate::util::{IDLE, TIMEOUT, lock};
 
 pub(crate) mod account;
+macro_rules! calls {
+    ($($method:ident($($arg:ident: $ty:ty),*) -> $out:ty => $call:expr;)*) => {
+        $(pub async fn $method(&self, $($arg: $ty),*) -> Result<$out, String> {
+            self.call($call).await
+        })*
+    };
+}
+
 mod calls;
 mod handles;
 mod preview;
 
 pub use handles::{Git, Project, Thread};
 pub use preview::Preview;
+
+pub struct LineageChanges(crate::Watch<()>);
+
+impl LineageChanges {
+    pub async fn changed(&mut self) -> bool {
+        self.0.changed().await.is_some()
+    }
+}
 
 const BACKLOG: usize = 4096;
 
@@ -65,15 +81,19 @@ enum Endpoint {
 }
 
 impl Endpoint {
-    fn resolve(&self) -> Result<(String, String), String> {
+    async fn resolve(&self) -> Result<(String, String), String> {
         match self {
             Self::Fixed { url, token } => Ok((url.clone(), token.clone())),
             Self::File(path) => {
-                let text = std::fs::read_to_string(path).map_err(|_| {
+                let file = path.clone();
+                let read = tokio::task::spawn_blocking(move || std::fs::read_to_string(file))
+                    .await
+                    .map_err(|_| "Could not read the Meta-Harness connection file.")?;
+                let text = read.map_err(|_| {
                     format!(
                         "Meta-Harness is not running: {} is missing. Start it with \"meta serve\", \
-                         or with \"meta service install\" for the login service, whose log is \
-                         service.log in the data folder.",
+                     or with \"meta service install\" for the login service, whose log is \
+                     service.log in the data folder.",
                         path.display()
                     )
                 })?;
@@ -95,6 +115,20 @@ enum Waiter {
         items: mpsc::Sender<Value>,
         failed: oneshot::Sender<String>,
     },
+}
+
+impl Waiter {
+    fn fail(self, reason: Option<String>) {
+        match self {
+            Self::Call(reply)
+            | Self::Stream {
+                first: Some(reply), ..
+            } => drop(reply.send(Err(reason.unwrap_or_else(|| LOST_CALL.to_owned())))),
+            Self::Stream { failed, .. } => {
+                drop(failed.send(reason.unwrap_or_else(|| LOST_STREAM.to_owned())))
+            }
+        }
+    }
 }
 
 struct Link {
@@ -154,7 +188,7 @@ impl Host {
         {
             return Ok(link.clone());
         }
-        let (url, token) = self.inner.endpoint.resolve()?;
+        let (url, token) = self.inner.endpoint.resolve().await?;
         let bearer = format!("Bearer {token}");
         let request = handshake(
             &url,
@@ -163,17 +197,7 @@ impl Host {
                 (api::CLIENT_HEADER, self.inner.client.as_str()),
             ],
         )?;
-        let (socket, _) = tokio::time::timeout(
-            TIMEOUT,
-            tokio_tungstenite::connect_async_with_config(
-                request,
-                Some(crate::api::socket_config()),
-                false,
-            ),
-        )
-        .await
-        .map_err(|_| format!("Could not reach Meta-Harness at {url}: it did not answer in time."))?
-        .map_err(|e| match e {
+        let socket = dial(request).await.map_err(|_|format!("Could not reach Meta-Harness at {url}: it did not answer in time."))?.map_err(|e| match e {
             tokio_tungstenite::tungstenite::Error::Io(io)
                 if io.kind() == std::io::ErrorKind::ConnectionRefused =>
             {
@@ -228,15 +252,7 @@ impl Host {
             }
             writer.abort();
             for (_, waiter) in lock(&read).take().into_iter().flatten() {
-                match waiter {
-                    Waiter::Call(answer) => drop(answer.send(Err(LOST_CALL.to_owned()))),
-                    Waiter::Stream {
-                        first: Some(first), ..
-                    } => {
-                        drop(first.send(Err(LOST_CALL.to_owned())));
-                    }
-                    Waiter::Stream { failed, .. } => drop(failed.send(LOST_STREAM.to_owned())),
-                }
+                waiter.fail(None);
             }
         });
         let link = Arc::new(Link { out, waiters });
@@ -257,13 +273,25 @@ impl Host {
                 call: Box::new(call),
             },
         )?;
-        let _waiter = WaiterGuard {
-            link: link.clone(),
-            id,
-        };
-        let value = answered.await.map_err(|_| LOST_CALL.to_owned())??;
-        serde_json::from_value(value)
-            .map_err(|e| format!("Meta-Harness answered unexpectedly: {e}"))
+        let _waiter = WaiterGuard { link, id };
+        answer_value(answered).await
+    }
+
+    async fn items<T: DeserializeOwned>(&self, stream: api::Stream) -> Result<Stream<T>, String> {
+        let ((), items) = self.stream(stream).await?;
+        Ok(items)
+    }
+
+    async fn changes(&self, stream: api::Stream) -> Result<LineageChanges, String> {
+        self.watch(stream).await.map(LineageChanges)
+    }
+
+    async fn watch<T: DeserializeOwned + Send + Sync + 'static>(
+        &self,
+        stream: api::Stream,
+    ) -> Result<crate::Watch<T>, String> {
+        let (first, items) = self.stream(stream).await?;
+        Ok(crate::Watch::from_stream(first, items))
     }
 
     async fn stream<F: DeserializeOwned, T: DeserializeOwned>(
@@ -293,15 +321,19 @@ impl Host {
             receiver,
             failure,
             id,
-            link: link.clone(),
+            link,
             credited,
             items: std::marker::PhantomData,
         };
-        let value = answered.await.map_err(|_| LOST_CALL.to_owned())??;
-        let first = serde_json::from_value(value)
-            .map_err(|e| format!("Meta-Harness answered unexpectedly: {e}"))?;
-        Ok((first, stream))
+        Ok((answer_value(answered).await?, stream))
     }
+}
+
+async fn answer_value<T: DeserializeOwned>(
+    answered: oneshot::Receiver<Result<Value, String>>,
+) -> Result<T, String> {
+    serde_json::from_value(answered.await.map_err(|_| LOST_CALL.to_owned())??)
+        .map_err(|e| format!("Meta-Harness answered unexpectedly: {e}"))
 }
 
 #[cfg(test)]
@@ -339,26 +371,31 @@ pub fn check_address(address: &str) -> Result<(), String> {
     }
 }
 
+async fn dial(
+    request: Request,
+) -> Result<tokio_tungstenite::tungstenite::Result<crate::util::Socket>, tokio::time::error::Elapsed>
+{
+    tokio::time::timeout(
+        TIMEOUT,
+        tokio_tungstenite::connect_async_with_config(request, Some(api::socket_config()), false),
+    )
+    .await
+    .map(|result| result.map(|(socket, _)| socket))
+}
+
 pub async fn pair(address: &str, code: &str, client: &str) -> Result<api::Pairing, String> {
     check_address(address)?;
     let request = handshake(
         address,
         &[(api::PAIRING_HEADER, code), (api::CLIENT_HEADER, client)],
     )?;
-    let (mut socket, _) = tokio::time::timeout(
-        TIMEOUT,
-        tokio_tungstenite::connect_async_with_config(
-            request,
-            Some(crate::api::socket_config()),
-            false,
-        ),
-    )
-    .await
-    .map_err(|_| format!("Meta-Harness at {address} did not answer in time."))?
-    .map_err(|e| match e {
-        tokio_tungstenite::tungstenite::Error::Http(response) => refusal(&response),
-        e => format!("Could not reach Meta-Harness at {address}: {e}"),
-    })?;
+    let mut socket = dial(request)
+        .await
+        .map_err(|_| format!("Meta-Harness at {address} did not answer in time."))?
+        .map_err(|e| match e {
+            tokio_tungstenite::tungstenite::Error::Http(response) => refusal(&response),
+            e => format!("Could not reach Meta-Harness at {address}: {e}"),
+        })?;
     let answer = tokio::time::timeout(TIMEOUT, async {
         loop {
             match socket.next().await {
@@ -395,12 +432,13 @@ fn frame(request: &api::Request) -> Message {
 }
 
 fn send(link: &Link, id: u64, waiter: Waiter, request: &api::Request) -> Result<(), String> {
+    let message = frame(request);
     let mut waiters = lock(&link.waiters);
     let waiters = waiters
         .as_mut()
         .ok_or("Meta-Harness closed the connection")?;
     waiters.insert(id, waiter);
-    link.out.send(frame(request)).map_err(|_| {
+    link.out.send(message).map_err(|_| {
         waiters.remove(&id);
         "Meta-Harness closed the connection".to_owned()
     })
@@ -429,14 +467,11 @@ fn deliver(
             }
             None => {}
         },
-        Reply::Error { id, error } => match waiters.remove(&id) {
-            Some(Waiter::Call(answer)) => drop(answer.send(Err(error))),
-            Some(Waiter::Stream {
-                first: Some(first), ..
-            }) => drop(first.send(Err(error))),
-            Some(Waiter::Stream { failed, .. }) => drop(failed.send(error)),
-            _ => {}
-        },
+        Reply::Error { id, error } => {
+            if let Some(waiter) = waiters.remove(&id) {
+                waiter.fail(Some(error));
+            }
+        }
         Reply::Item { id, item } => {
             let full = match waiters.get(&id) {
                 Some(Waiter::Stream { items, .. }) => items.try_send(item).is_err(),

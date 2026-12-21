@@ -6,7 +6,7 @@ use liquid_storage::Sqlite;
 
 pub(crate) enum Replica {
     Disk(Sqlite),
-    Version(MemoryStore),
+    Version(Box<MemoryStore>),
     Closed,
 }
 
@@ -119,6 +119,14 @@ impl Store for Replica {
 
     fn locate(&mut self, source: &SourceId, path: Option<&str>) -> Result<(), Error> {
         each!(self, store => store.locate(source, path))
+    }
+
+    fn read_through(&mut self, source: &SourceId) -> Result<Option<String>, Error> {
+        each!(self, store => store.read_through(source))
+    }
+
+    fn set_read_through(&mut self, source: &SourceId, host: Option<&str>) -> Result<(), Error> {
+        each!(self, store => store.set_read_through(source, host))
     }
 
     fn index(&mut self, writes: &[IndexWrite], version: Option<u32>) -> Result<(), Error> {

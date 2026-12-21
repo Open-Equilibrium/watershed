@@ -66,6 +66,35 @@ pub enum Cell {
     Links(Vec<crate::RowId>),
 }
 
+impl Cell {
+    pub(crate) fn text(&self, field: &crate::Field) -> String {
+        match self {
+            Cell::Empty => String::new(),
+            Cell::Text(text) | Cell::Date(text) => text.clone(),
+            Cell::Number(number) => number.to_string(),
+            Cell::Select(option) => field
+                .options
+                .iter()
+                .find(|shown| &shown.id == option)
+                .map(|shown| shown.name.clone())
+                .unwrap_or_default(),
+            Cell::Checkbox(done) => {
+                if *done {
+                    "x".into()
+                } else {
+                    String::new()
+                }
+            }
+            Cell::Files(files) => files
+                .iter()
+                .map(|file| file.name.as_str())
+                .collect::<Vec<_>>()
+                .join(", "),
+            Cell::Links(_) => String::new(),
+        }
+    }
+}
+
 impl PartialEq for Cell {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
@@ -174,6 +203,41 @@ pub enum Mutation {
         source: crate::SourceId,
         parent: Option<PageId>,
         place: Place<crate::SourceId>,
+    },
+    AddRepositories {
+        area: AreaId,
+        parent: Option<PageId>,
+        repositories: Vec<crate::Repository>,
+    },
+    ChangeRepository {
+        source: crate::SourceId,
+        repository: crate::Repository,
+    },
+    FollowRepositoryRename {
+        source: crate::SourceId,
+        repository: crate::Repository,
+    },
+    AddSourceTab {
+        source: crate::SourceId,
+        after: Option<crate::SourceTabId>,
+        list: crate::SourceList,
+        name: String,
+        setup: crate::SourceTabSetup,
+    },
+    UpdateSourceTab {
+        source: crate::SourceId,
+        tab: crate::SourceTabId,
+        name: String,
+        setup: crate::SourceTabSetup,
+    },
+    MoveSourceTab {
+        source: crate::SourceId,
+        tab: crate::SourceTabId,
+        place: Place<crate::SourceTabId>,
+    },
+    RemoveSourceTab {
+        source: crate::SourceId,
+        tab: crate::SourceTabId,
     },
     ImportMarkdown {
         area: AreaId,
@@ -948,6 +1012,8 @@ pub enum Created {
     Automation(AutomationId),
     Role(crate::RoleId),
     Source(crate::SourceId),
+    Sources(Vec<crate::SourceId>),
+    SourceTab(crate::SourceTabId),
     Proposal(crate::ProposalId),
     Code(BlockId),
 }

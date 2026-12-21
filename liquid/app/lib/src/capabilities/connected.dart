@@ -13,6 +13,7 @@ import 'check.dart';
 import 'code_editor.dart';
 import 'first_open.dart';
 import 'foot.dart';
+import 'github_notice.dart';
 import 'host_part.dart';
 import 'sync.dart';
 import 'tide_fix.dart';
@@ -52,6 +53,17 @@ class ConnectedCapabilities {
             openAgentHosts: openAgentHosts,
           ),
         ),
+        githubNotice: (id) =>
+            (state.tree.value?.githubLinks.contains(id) ?? false)
+            ? GithubNotice(
+                links: hosts.links,
+                hosts: [
+                  for (final address in sync.followers)
+                    if (sync.online(address))
+                      (address: address, name: sync.nameOf(address)),
+                ],
+              )
+            : null,
         rowMark: sync.rowMark,
         sidebarFoot: () =>
             CapabilitiesFoot(sync: sync, openAgentHosts: openAgentHosts),

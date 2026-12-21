@@ -88,6 +88,8 @@ Future<void> settle(WidgetTester tester) async {
 Future<void> addFrom(WidgetTester tester, String key) async {
   await tester.tap(find.byTooltip('New Page or Source').first);
   await settle(tester);
+  await tester.tap(find.byKey(const Key('add source')));
+  await settle(tester);
   await tester.tap(find.byKey(Key(key)));
   await settle(tester);
 }
@@ -121,7 +123,7 @@ void main() {
     kit.fake.sourceFiles[(path, '')] = csv([
       ['2026-11-01', '-84.20'],
     ]);
-    await addFrom(tester, 'add source');
+    await addFrom(tester, 'add file source');
     await tester.tap(inSidebar('bank-export.csv'));
     await settle(tester);
 
@@ -174,7 +176,7 @@ void main() {
     );
     kit.fake.sourceFiles[(path, 'drafts/idea.md')] = text('idea.md', 'Later');
     kit.fake.sourcesDelay = const Duration(milliseconds: 300);
-    await addFrom(tester, 'add source');
+    await addFrom(tester, 'add file source');
     await tester.pump(const Duration(milliseconds: 400));
     await settle(tester);
     await tester.tap(inSidebar('docs'));
@@ -251,7 +253,7 @@ void main() {
     SourcePlatform.pick = ({bool multiple = false}) async => [path];
     await kit.show(tester, const [TextPart('October')]);
     kit.fake.sourceFolders[(path, '')] = [entry('packing-list.md')];
-    await addFrom(tester, 'add source');
+    await addFrom(tester, 'add file source');
     await tester.tap(inSidebar('docs'));
     await settle(tester);
     await tester.tap(find.byKey(const Key('source disclosure')).first);
@@ -282,7 +284,7 @@ void main() {
       return ProcessResult(0, 0, '', '');
     };
     await kit.show(tester, const [TextPart('October')]);
-    await addFrom(tester, 'add source');
+    await addFrom(tester, 'add file source');
     await tester.tap(inSidebar('gone.csv'));
     await settle(tester);
     expect(find.byKey(const Key('source missing')), findsOneWidget);
@@ -336,7 +338,7 @@ void main() {
       path,
       Uint8List.fromList('%PDF-1.4 long'.codeUnits),
     );
-    await addFrom(tester, 'add source');
+    await addFrom(tester, 'add file source');
     await tester.tap(inSidebar('long.pdf'));
     await settle(tester);
     await settle(tester);

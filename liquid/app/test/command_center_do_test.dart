@@ -78,10 +78,18 @@ void main() {
     expectOne(find.byType(WorkflowsPage));
   });
 
-  testWidgets('with a Git project Do opens the Pull requests page', (
-    tester,
-  ) async {
-    await show(tester);
+  testWidgets('with only GitHub projects Do lists Workflows but not Pull '
+      'requests or Issues', (tester) async {
+    await show(tester, gitProjects: const [acmeGitProject]);
+    await actions(tester);
+    expectNone(inBar('Pull requests'));
+    expectNone(inBar('Issues'));
+    expectOne(inBar('Workflows'));
+  });
+
+  testWidgets('with a Git project outside GitHub Do opens the Pull requests '
+      'page', (tester) async {
+    await show(tester, gitProjects: const [acmeGitLabProject]);
     await actions(tester, 'pull');
     await tap(tester, inBar('Pull requests'));
     expectOne(find.byType(PullRequestsPage));

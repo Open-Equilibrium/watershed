@@ -169,7 +169,7 @@ class _StatusBarState extends State<StatusBar> {
                   key: const Key('status open'),
                   onTap: open,
                   child: Text(
-                    'Open',
+                    notice?.openLabel ?? 'Open',
                     style: text.copyWith(color: context.ws.accent),
                   ),
                 ),

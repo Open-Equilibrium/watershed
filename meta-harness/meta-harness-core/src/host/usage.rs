@@ -1,3 +1,4 @@
+use crate::host::each;
 use jiff::tz::TimeZone;
 use jiff::{Span, Timestamp};
 use serde::{Deserialize, Serialize};
@@ -96,10 +97,7 @@ pub(crate) async fn read_limits(
 }
 
 pub(crate) fn host_limits(config: &Value, now_ms: u64) -> Vec<ProviderLimits> {
-    config["providers"]
-        .as_array()
-        .into_iter()
-        .flatten()
+    each(&config["providers"])
         .filter(|provider| !provider["usageLimits"].is_null())
         .filter_map(|provider| {
             let instance = provider["instanceId"].as_str()?;
@@ -194,7 +192,7 @@ pub(crate) fn report(summary: &Value) -> UsageReport {
     let mut split = TokenSplit::default();
     let (mut cost_usd, mut cache_savings_usd) = (0.0, 0.0);
     let (mut records, mut unpriced_records) = (0, 0);
-    for bucket in summary["buckets"].as_array().into_iter().flatten() {
+    for bucket in each(&summary["buckets"]) {
         let provider = text(&bucket["provider"]);
         let model = text(&bucket["model"]);
         let tokens = split_of(&bucket["totals"]);
@@ -265,10 +263,7 @@ pub(crate) fn report(summary: &Value) -> UsageReport {
         model.unpriced = model.records > 0 && model.unpriced_records >= model.records;
     }
     points.sort_by(|a, b| a.at.cmp(&b.at).then_with(|| a.provider.cmp(&b.provider)));
-    let problems = summary["sources"]
-        .as_array()
-        .into_iter()
-        .flatten()
+    let problems = each(&summary["sources"])
         .filter(|source| source["status"] != "ok")
         .filter_map(|source| source["message"].as_str().map(str::to_owned))
         .collect();
@@ -290,10 +285,7 @@ pub(crate) fn report(summary: &Value) -> UsageReport {
 }
 
 fn sessions_of(summary: &Value, provider: Option<&str>) -> u64 {
-    summary["sources"]
-        .as_array()
-        .into_iter()
-        .flatten()
+    each(&summary["sources"])
         .filter(|source| provider.is_none_or(|p| source["fingerprint"]["provider"] == p))
         .map(|source| source["distinctSessions"].as_u64().unwrap_or_default())
         .sum()

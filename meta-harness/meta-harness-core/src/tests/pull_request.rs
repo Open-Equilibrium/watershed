@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use serde_json::{Value, json};
@@ -9,8 +10,8 @@ use crate::git::pull_request::{files_of, read_diff, timeline_of};
 use crate::git::{
     FileViewed, Git, GuideAttention, GuideExcerpt, GuideFile, GuideNote, GuideRun, GuideStop,
     LineComment, LineCount, PullRequestAbilities, PullRequestCheck, PullRequestDetail,
-    PullRequestQuery, PullRequestSummary, ReviewGuide, ReviewGuideState, ReviewPosition,
-    ReviewThread, ReviewVerdict, ThreadComment,
+    PullRequestQuery, PullRequestSummary, ReadProblem, ReviewGuide, ReviewGuideState,
+    ReviewPosition, ReviewThread, ReviewVerdict, ThreadComment,
 };
 
 const CWD: &str = "/repo";
@@ -335,6 +336,7 @@ async fn the_pull_requests_page_lists_the_project_with_its_state_involvement_and
         checks: Some("failing".to_owned()),
         query: Some("add".to_owned()),
         projects: Vec::new(),
+        cursors: BTreeMap::new(),
     };
     assert_eq!(
         git.pull_requests(&query).await.unwrap().pull_requests,
@@ -351,6 +353,10 @@ async fn the_pull_requests_page_lists_the_project_with_its_state_involvement_and
             checks_state: Some("failing".to_owned()),
             review_decision: Some("approved".to_owned()),
             project: Some(CWD.to_owned()),
+            repository: String::new(),
+            created: String::new(),
+            labels: Vec::new(),
+            review_requested: false,
         }]
     );
     let across = PullRequestQuery {
@@ -614,6 +620,169 @@ async fn a_requirement_that_blocks_every_batch_is_listed_once() {
     assert!(listed.pull_requests.is_empty());
     assert_eq!(listed.problems, [requirement]);
     assert_eq!(fake.payloads("pullRequests.list").len(), 2);
+}
+
+fn listed_entry(number: u64, extra: Value) -> Value {
+    let mut entry = json!({
+        "provider": "github", "host": "github.com", "projectId": "project-1",
+        "projectTitle": "repo", "repository": "owner/repo", "number": number,
+        "title": "Add it", "url": URL, "state": "open", "isDraft": false,
+        "headBranch": "feature", "baseBranch": "main", "author": null,
+        "createdAt": "2026-11-15T10:00:00.000Z", "updatedAt": "2026-11-16T10:00:00.000Z",
+        "mergeability": "mergeable", "additions": 1, "deletions": 0,
+        "viewerReviewRequested": false, "labels": [], "checksState": null, "reviewDecision": null,
+    });
+    for (key, value) in extra.as_object().into_iter().flatten() {
+        entry[key] = value.clone();
+    }
+    entry
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pull_request_row_keeps_its_repository_creation_labels_and_review_request() {
+    let entry = listed_entry(
+        42,
+        json!({"viewerReviewRequested": true, "labels": [{"name": "bug", "color": "d73a4a",
+            "description": null}]}),
+    );
+    let (_fake, git) = checkout_in(
+        move |tag, _, id| match tag {
+            "orchestration.subscribeShell" => vec![chunk(id, vec![shell(github())])],
+            "pullRequests.list" => vec![ok(
+                id,
+                json!({"viewers": {}, "providers": [], "errors": [], "truncated": false,
+                    "nextCursors": {}, "entries": [entry.clone()]}),
+            )],
+            other => panic!("the pull requests page asked T3 for {other}"),
+        },
+        None,
+    )
+    .await;
+    let listed = git
+        .pull_requests(&PullRequestQuery {
+            state: "open".to_owned(),
+            involvement: "all".to_owned(),
+            projects: vec![CWD.to_owned()],
+            ..PullRequestQuery::default()
+        })
+        .await
+        .unwrap();
+    let pull = &listed.pull_requests[0];
+    assert_eq!(pull.repository, "owner/repo");
+    assert_eq!(pull.created, "2026-11-15T10:00:00.000Z");
+    assert_eq!(pull.labels, ["bug".to_owned()]);
+    assert!(pull.review_requested);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn load_more_asks_t3_for_the_next_page_with_its_cursors_and_repeats_no_row() {
+    let (fake, git) = checkout_in(
+        move |tag, payload, id| match tag {
+            "orchestration.subscribeShell" => vec![chunk(id, vec![shell(github())])],
+            "pullRequests.list" => {
+                let (number, next) = if payload.get("cursors").is_some() {
+                    (41, json!({}))
+                } else {
+                    (42, json!({"project-1": "page-2"}))
+                };
+                vec![ok(
+                    id,
+                    json!({"viewers": {}, "providers": [], "errors": [], "truncated": false,
+                        "nextCursors": next, "entries": [listed_entry(number, json!({}))]}),
+                )]
+            }
+            other => panic!("the pull requests page asked T3 for {other}"),
+        },
+        None,
+    )
+    .await;
+    let query = PullRequestQuery {
+        state: "open".to_owned(),
+        involvement: "all".to_owned(),
+        projects: vec![CWD.to_owned()],
+        ..PullRequestQuery::default()
+    };
+    let first = git.pull_requests(&query).await.unwrap();
+    assert_eq!(
+        first.next_cursors,
+        BTreeMap::from([("project-1".to_owned(), "page-2".to_owned())])
+    );
+    let second = git
+        .pull_requests(&PullRequestQuery {
+            cursors: first.next_cursors.clone(),
+            ..query
+        })
+        .await
+        .unwrap();
+    assert_eq!(second.pull_requests[0].number, 41);
+    assert!(second.next_cursors.is_empty());
+    let sent = fake.payloads("pullRequests.list");
+    assert!(sent[0].get("cursors").is_none(), "{sent:?}");
+    assert_eq!(sent[1]["cursors"], json!({"project-1": "page-2"}));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_listing_names_why_github_could_not_be_read_for_each_failure() {
+    let cases = [
+        ("rate-limited", ReadProblem::RateLimited),
+        ("not-found", ReadProblem::NotFound),
+        ("forbidden", ReadProblem::NoAccess),
+        ("unauthenticated", ReadProblem::SignedOut),
+        ("missing-tool", ReadProblem::CliMissing),
+        ("unreachable", ReadProblem::Unreachable),
+    ];
+    for (reason, expected) in cases {
+        let listing = json!({
+            "viewers": {}, "providers": [], "truncated": false, "nextCursors": {},
+            "entries": [],
+            "errors": [{"projectId": "project-1", "projectTitle": "repo",
+                "message": "owner/repo could not be read.", "reason": reason}],
+        });
+        let (_fake, git) = checkout_in(
+            move |tag, _, id| match tag {
+                "orchestration.subscribeShell" => vec![chunk(id, vec![shell(github())])],
+                "pullRequests.list" => vec![ok(id, listing.clone())],
+                other => panic!("the pull requests page asked T3 for {other}"),
+            },
+            None,
+        )
+        .await;
+        let listed = git
+            .pull_requests(&PullRequestQuery {
+                state: "open".to_owned(),
+                involvement: "all".to_owned(),
+                projects: vec![CWD.to_owned()],
+                ..PullRequestQuery::default()
+            })
+            .await
+            .unwrap();
+        assert_eq!(listed.reason, Some(expected), "{reason}");
+    }
+    let unavailable = json!([{"_tag": "Fail", "error": {
+        "_tag": "PullRequestUnavailableError", "reason": "cli-missing",
+        "provider": "github", "requirement": "Install the GitHub CLI.",
+        "listResult": {"viewers": {}, "providers": [], "truncated": false, "nextCursors": {},
+            "entries": [], "errors": []},
+    }}]);
+    let (_fake, git) = checkout_in(
+        move |tag, _, id| match tag {
+            "orchestration.subscribeShell" => vec![chunk(id, vec![shell(github())])],
+            "pullRequests.list" => vec![fail(id, unavailable.clone())],
+            other => panic!("the pull requests page asked T3 for {other}"),
+        },
+        None,
+    )
+    .await;
+    let listed = git
+        .pull_requests(&PullRequestQuery {
+            state: "open".to_owned(),
+            involvement: "all".to_owned(),
+            projects: vec![CWD.to_owned()],
+            ..PullRequestQuery::default()
+        })
+        .await
+        .unwrap();
+    assert_eq!(listed.reason, Some(ReadProblem::CliMissing));
 }
 
 #[test]

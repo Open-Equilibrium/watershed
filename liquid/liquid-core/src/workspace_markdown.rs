@@ -8,7 +8,8 @@ use crate::store::Store;
 use crate::workspace::{Loaded, Workspace, Written};
 use crate::{
     AreaId, BlockId, BlockKind, Cell, Changed, Created, Document, Error, FieldKind, Layout, Media,
-    Mutation, PageId, Permission, Place, TextMark, View, ViewId, section,
+    Mutation, PageId, Permission, Place, SourceId, SourceList, SourceTabId, TextMark, View, ViewId,
+    section,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -52,33 +53,6 @@ fn relative(from: &str, to: &str) -> String {
     parts.join("/")
 }
 
-pub(crate) fn cell_text(field: &crate::Field, cell: &Cell) -> String {
-    match cell {
-        Cell::Empty => String::new(),
-        Cell::Text(text) | Cell::Date(text) => text.clone(),
-        Cell::Number(number) => number.to_string(),
-        Cell::Select(option) => field
-            .options
-            .iter()
-            .find(|shown| &shown.id == option)
-            .map(|shown| shown.name.clone())
-            .unwrap_or_default(),
-        Cell::Checkbox(done) => {
-            if *done {
-                "x".into()
-            } else {
-                String::new()
-            }
-        }
-        Cell::Files(files) => files
-            .iter()
-            .map(|file| file.name.as_str())
-            .collect::<Vec<_>>()
-            .join(", "),
-        Cell::Links(_) => String::new(),
-    }
-}
-
 fn value_text(value: &crate::Value) -> String {
     match value {
         crate::Value::Blank | crate::Value::Error(_) => String::new(),
@@ -98,6 +72,31 @@ pub const PAGE_LINK: &str = "liquid://page/";
 
 pub fn block_link(page: &crate::PageId, block: &crate::BlockId) -> String {
     format!("{PAGE_LINK}{page}/{block}")
+}
+
+pub const SOURCE_LINK: &str = "liquid://source/";
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SourceLink {
+    pub source: SourceId,
+    pub list: SourceList,
+    pub tab: SourceTabId,
+}
+
+pub fn source_link(source: &SourceId, list: SourceList, tab: &SourceTabId) -> String {
+    format!("{SOURCE_LINK}{source}/{}/{tab}", list.key())
+}
+
+pub fn source_reference(url: &str) -> Option<SourceLink> {
+    let parts: Vec<&str> = url.strip_prefix(SOURCE_LINK)?.split('/').collect();
+    let [source, list, tab] = parts[..] else {
+        return None;
+    };
+    Some(SourceLink {
+        source: SourceId::parse(source)?,
+        list: SourceList::parse(list)?,
+        tab: SourceTabId::parse(tab)?,
+    })
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -273,10 +272,7 @@ impl<S: Store> Workspace<S> {
         for (page, index, items) in contents {
             self.fill_page(&page, &files[index].path, None, items, &mut import)?;
         }
-        let mut written = import.written;
-        written.touched.sort_by_key(Document::key);
-        written.touched.dedup();
-        Ok(written)
+        Ok(import.written)
     }
 
     pub(crate) fn write_paste_markdown(
@@ -308,6 +304,11 @@ impl<S: Store> Workspace<S> {
                 .ok_or(Error::NotFound)?
                 .block
                 .clone();
+            let doc = self.page_doc(page)?;
+            let text = crate::model::section_object(doc, block.as_str()).ok_or(Error::NotFound)?;
+            if !section::is_marker(doc, &text, at) {
+                return Err(Error::OutOfRange);
+            }
             self.step(
                 &Mutation::EditSection {
                     page: page.clone(),
@@ -335,8 +336,6 @@ impl<S: Store> Workspace<S> {
         self.fill_page(page, "", after, markdown::paste(text, false), &mut import)?;
         let mut written = import.written;
         written.created = Some(tail);
-        written.touched.sort_by_key(Document::key);
-        written.touched.dedup();
         Ok(written)
     }
 
@@ -558,11 +557,6 @@ impl<S: Store> Workspace<S> {
 }
 
 impl<S: Store> Workspace<S> {
-    pub(crate) fn page_markdown(&mut self, page: &PageId) -> Result<String, Error> {
-        let items = self.page_items(page, &Permission::Owner, &mut Vec::new())?;
-        Ok(markdown::write(None, &items, &|url| url.to_string()))
-    }
-
     pub(crate) fn write_markdown_body(
         &mut self,
         page: &PageId,
@@ -686,7 +680,7 @@ impl<S: Store> Workspace<S> {
         Ok(markdown::write(None, &items, &|url| url.to_string()))
     }
 
-    fn page_items(
+    pub(crate) fn page_items(
         &mut self,
         page: &PageId,
         by: &Permission,
@@ -840,7 +834,7 @@ impl<S: Store> Workspace<S> {
                                 row.cells
                                     .iter()
                                     .find(|(id, _)| id == &field.id)
-                                    .map(|(_, cell)| cell_text(field, cell))
+                                    .map(|(_, cell)| cell.text(field))
                             })
                             .unwrap_or_default()
                     })
