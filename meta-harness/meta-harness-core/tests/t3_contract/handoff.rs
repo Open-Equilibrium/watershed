@@ -496,18 +496,7 @@ async fn an_agent_refuses_every_change_on_the_host_it_leaves_until_its_carry_fin
     );
     assert_refused(a.agent_apply("news-bot", held).await, MOVING);
     assert_refused(a.agent_undo("news-bot", held).await, MOVING);
-    assert_refused(
-        a.agent_update(
-            "news-bot",
-            Some("Avalon".to_owned()),
-            None,
-            None,
-            None,
-            None,
-        )
-        .await,
-        MOVING,
-    );
+    assert_refused(rename(a, "Avalon").await, MOVING);
     assert_refused(
         a.agent_routine_add("news-bot", every_hour("Morning", "Check the feeds."))
             .await,

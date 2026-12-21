@@ -169,11 +169,9 @@ fn a_host_takes_the_workspaces_sets_with_an_apply_and_keeps_them_until_the_next_
         ],
     );
     let refused = store.apply(&north(), &rules("y"), Some(&hiring), &[], |blocks| {
-        if *blocks == rules("y") {
-            Err("full".to_owned())
-        } else {
-            Ok(())
-        }
+        (*blocks != rules("y"))
+            .then_some(())
+            .ok_or("full".to_owned())
     });
     assert_eq!(
         state(&refused.unwrap(), BlockKind::Instruction, "rules"),
@@ -198,6 +196,8 @@ fn a_host_takes_the_workspaces_sets_with_an_apply_and_keeps_them_until_the_next_
 #[test]
 fn sets_a_host_cannot_hold_are_refused_with_their_reason() {
     let fixture = Fixture::new();
+    let store = &fixture.store;
+    let take = |sets: &Sets| store.apply(&north(), &rules("x"), Some(sets), &[], ok);
     let many = |count: usize| -> Vec<CapabilitySet> {
         (0..count)
             .map(|n| set(&format!("s{n}"), &format!("Set {n}"), &[], &[]))
@@ -205,46 +205,29 @@ fn sets_a_host_cannot_hold_are_refused_with_their_reason() {
     };
     let entries: Vec<String> = (0..257).map(|n| format!("e{n}")).collect();
     let entries: Vec<&str> = entries.iter().map(String::as_str).collect();
+    let one = |id: &str, name: &str, skills: &[&str], servers: &[&str]| {
+        sets(None, vec![set(id, name, skills, servers)])
+    };
+    let two = |named: [(&str, &str); 2]| {
+        let empty = named.map(|(id, name)| set(id, name, &[], &[]));
+        sets(None, empty.into())
+    };
     for (wanted, reason) in [
         (sets(None, many(65)), "64 capability sets"),
-        (sets(None, vec![set("s", "Hiring", &entries, &[])]), "256"),
-        (sets(None, vec![set("s", "Hiring", &[], &entries)]), "256"),
-        (sets(None, vec![set("", "Hiring", &[], &[])]), "id"),
-        (sets(None, vec![set("s", " ", &[], &[])]), "name"),
-        (
-            sets(None, vec![set("s", &"n".repeat(65), &[], &[])]),
-            "name",
-        ),
-        (
-            sets(None, vec![set("s", "Hir\u{202E}ing", &[], &[])]),
-            "name",
-        ),
-        (sets(None, vec![set("s", "Hiring", &["../x"], &[])]), "name"),
-        (
-            sets(
-                None,
-                vec![set("a", "Hiring", &[], &[]), set("b", "hiring", &[], &[])],
-            ),
-            "share",
-        ),
-        (
-            sets(
-                None,
-                vec![set("a", "One", &[], &[]), set("a", "Two", &[], &[])],
-            ),
-            "share",
-        ),
+        (one("s", "Hiring", &entries, &[]), "256"),
+        (one("s", "Hiring", &[], &entries), "256"),
+        (one("", "Hiring", &[], &[]), "id"),
+        (one("s", " ", &[], &[]), "name"),
+        (one("s", &"n".repeat(65), &[], &[]), "name"),
+        (one("s", "Hir\u{202E}ing", &[], &[]), "name"),
+        (one("s", "Hiring", &["../x"], &[]), "name"),
+        (two([("a", "Hiring"), ("b", "hiring")]), "share"),
+        (two([("a", "One"), ("a", "Two")]), "share"),
         (sets(Some("gone"), many(1)), "default"),
     ] {
-        let error = fixture
-            .store
-            .apply(&north(), &rules("x"), Some(&wanted), &[], ok)
-            .unwrap_err();
+        let error = take(&wanted).unwrap_err();
         assert!(error.contains(reason), "{error} lacks {reason}");
     }
     assert_eq!(fixture.store.follows().unwrap(), None);
-    fixture
-        .store
-        .apply(&north(), &rules("x"), Some(&sets(None, many(64))), &[], ok)
-        .unwrap();
+    take(&sets(None, many(64))).unwrap();
 }

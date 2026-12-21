@@ -58,6 +58,10 @@ impl T3 {
         }
     }
 
+    async fn empty() -> Self {
+        Self::start(json!({"mcpServers": {}, "disabledSkills": []})).await
+    }
+
     fn refuse(&self, refuses: bool) {
         self.refuses.store(refuses, Ordering::SeqCst);
     }
@@ -71,6 +75,14 @@ fn homes(fixture: &Fixture) -> Homes {
     Homes::under(&fixture.dir().join("meta"))
 }
 
+fn blocks(changes: Vec<Change>) -> Blocks {
+    let mut blocks = Blocks::default();
+    for change in changes {
+        crate::config::apply(&mut blocks, change);
+    }
+    blocks
+}
+
 fn take(fixture: &Fixture, blocks: &Blocks, sets: Option<&Sets>) -> crate::config::ApplyReport {
     let north = Follows {
         workspace: "w1".to_owned(),
@@ -82,6 +94,13 @@ fn take(fixture: &Fixture, blocks: &Blocks, sets: Option<&Sets>) -> crate::confi
 fn state(report: &crate::config::ApplyReport, name: &str) -> BlockState {
     let named = |entry: &&crate::config::BlockReport| entry.block.name == name;
     report.blocks.iter().find(named).unwrap().state.clone()
+}
+
+fn refusal(report: &crate::config::ApplyReport, name: &str) -> String {
+    match state(report, name) {
+        BlockState::Failed(reason) => reason,
+        _ => panic!("{name} is not refused: {report:?}"),
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -144,7 +163,7 @@ async fn t3_keeps_a_stored_value_for_a_new_version_of_the_same_package_only() {
             env: keys(&["TOKEN"]),
         }),
     };
-    let t3 = T3::start(json!({"mcpServers": {}, "disabledSkills": []})).await;
+    let t3 = T3::empty().await;
     let (client, homes, tools) = (t3.fake.client().await, homes(&fixture), Tools::default());
     approve(store, vec![pinned("docs-mcp@1.2.3")]);
     store
@@ -167,21 +186,16 @@ async fn a_persons_own_server_and_disabled_skill_survive_every_apply_and_removal
     let settings = json!({"mcpServers": {"docs": own}, "disabledSkills": ["Review", "mine"]});
     let t3 = T3::start(settings.clone()).await;
     let (client, homes, tools) = (t3.fake.client().await, homes(&fixture), Tools::default());
-    let mut blocks = Blocks::default();
-    for change in [
+    let wanted = blocks(vec![
         command_server("docs", "docs-mcp", &[]),
         command_server("wiki", "wiki-mcp", &[]),
         skill("review"),
         skill("screen"),
-    ] {
-        crate::config::apply(&mut blocks, change);
-    }
-    let report = take(&fixture, &blocks, Some(&Sets::default()));
+    ]);
+    let report = take(&fixture, &wanted, Some(&Sets::default()));
     let outcome = tools.push(&fixture.store, &homes, &client).await;
     let report = outcome.mark(report, true);
-    let BlockState::Failed(reason) = state(&report, "docs") else {
-        panic!("{report:?}");
-    };
+    let reason = refusal(&report, "docs");
     assert!(
         reason.contains("docs") && reason.contains("already"),
         "{reason}"
@@ -205,12 +219,12 @@ async fn a_server_name_t3_refuses_fails_alone_with_its_reason() {
     let fixture = Fixture::new();
     let long = "a".repeat(49);
     let bad = ["Docs", "3d", "t3-code", "t3-code-direct", &long, "blank"];
-    let mut blocks = Blocks::default();
-    for name in bad.iter().chain(&["docs"]) {
+    let named = bad.iter().chain(&["docs"]).map(|name| {
         let command = if *name == "blank" { " " } else { "docs-mcp" };
-        crate::config::apply(&mut blocks, command_server(name, command, &[]));
-    }
-    let t3 = T3::start(json!({"mcpServers": {}, "disabledSkills": []})).await;
+        command_server(name, command, &[])
+    });
+    let blocks = blocks(named.collect());
+    let t3 = T3::empty().await;
     let (client, tools) = (t3.fake.client().await, Tools::default());
     let report = take(&fixture, &blocks, None);
     let outcome = tools.push(&fixture.store, &homes(&fixture), &client).await;
@@ -218,9 +232,7 @@ async fn a_server_name_t3_refuses_fails_alone_with_its_reason() {
     let report = outcome.mark(report, false);
     assert_eq!(state(&report, "docs"), BlockState::Applied);
     for name in bad {
-        let BlockState::Failed(reason) = state(&report, name) else {
-            panic!("{name} is not refused");
-        };
+        let reason = refusal(&report, name);
         assert!(reason.contains(name), "{reason}");
     }
     let held: BTreeMap<String, Value> =
@@ -235,18 +247,13 @@ async fn a_push_t3_refuses_reports_failed_without_a_value_and_is_tried_again() {
     let homes = homes(&fixture);
     let old = homes.claude.join("mcp.json");
     put(&old, "{}");
-    let mut blocks = Blocks::default();
-    for change in [
-        command_server("docs", "docs-mcp", &["TOKEN"]),
-        skill("review"),
-    ] {
-        crate::config::apply(&mut blocks, change);
-    }
+    let docs = command_server("docs", "docs-mcp", &["TOKEN"]);
+    let blocks = blocks(vec![docs, skill("review")]);
     let report = take(&fixture, &blocks, Some(&Sets::default()));
     store
         .set_value("docs", ValueKind::Env, "TOKEN", SECRET)
         .unwrap();
-    let t3 = T3::start(json!({"mcpServers": {}, "disabledSkills": []})).await;
+    let t3 = T3::empty().await;
     t3.refuse(true);
     let (client, tools) = (t3.fake.client().await, Tools::default());
 
@@ -255,9 +262,7 @@ async fn a_push_t3_refuses_reports_failed_without_a_value_and_is_tried_again() {
         .await
         .mark(report.clone(), true);
     for name in ["docs", "review"] {
-        let BlockState::Failed(reason) = state(&marked, name) else {
-            panic!("{marked:?}");
-        };
+        let reason = refusal(&marked, name);
         assert!(!reason.contains("s3cret"), "{reason}");
     }
     assert!(tools.outcome().failure.is_some() && old.exists());

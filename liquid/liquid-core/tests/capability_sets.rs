@@ -13,6 +13,10 @@ use liquid_core::{
     SetId, Store, Template, Write,
 };
 
+fn done(w: &mut Workspace, mutation: Mutation) {
+    apply(w, mutation).unwrap();
+}
+
 fn capabilities() -> Workspace {
     let mut w = workspace();
     created(&mut w, Mutation::CreateCapabilities { id: None });
@@ -70,6 +74,13 @@ fn new_cli(name: &str) -> Mutation {
     }
 }
 
+fn cli(w: &mut Workspace, name: &str) -> CliId {
+    let Created::Cli(cli) = created(w, new_cli(name)) else {
+        panic!("a CLI")
+    };
+    cli
+}
+
 fn new_folder(kind: FolderKind, name: &str) -> Mutation {
     Mutation::NewFolder {
         kind,
@@ -104,6 +115,15 @@ impl From<&PageId> for Entry {
 impl From<&BlockId> for Entry {
     fn from(code: &BlockId) -> Self {
         Self(CapabilityRef::Code(code.clone()))
+    }
+}
+
+fn take_over(server: &str) -> Mutation {
+    Mutation::TakeOver {
+        host: "This Mac".into(),
+        instructions: BTreeMap::new(),
+        skills: BTreeMap::new(),
+        mcp_servers: [(server.into(), Some("{\"command\": \"gh\"}".into()))].into(),
     }
 }
 
@@ -165,9 +185,9 @@ fn a_new_entry_is_in_no_set_and_a_rename_keeps_it_where_it_was_put() {
     let held = only_set(&mut w);
     assert!(held.skills.is_empty() && held.servers.is_empty());
 
-    apply(&mut w, switch(&hiring, &review, true)).unwrap();
+    done(&mut w, switch(&hiring, &review, true));
     assert_eq!(newest(&mut w), "Added “review” to “Hiring”");
-    apply(&mut w, switch(&hiring, &github, true)).unwrap();
+    done(&mut w, switch(&hiring, &github, true));
     assert_eq!(
         apply(&mut w, switch(&hiring, &github, true)),
         Err(Error::NoChange)
@@ -176,7 +196,7 @@ fn a_new_entry_is_in_no_set_and_a_rename_keeps_it_where_it_was_put() {
         item: CapabilityRef::Page(review.clone()),
         name: "review-pr".into(),
     };
-    apply(&mut w, rename).unwrap();
+    done(&mut w, rename);
     let held = only_set(&mut w);
     assert_eq!((held.skills, held.servers), (vec![review], vec![github]));
     let exported = w.export_capabilities().unwrap();
@@ -184,7 +204,7 @@ fn a_new_entry_is_in_no_set_and_a_rename_keeps_it_where_it_was_put() {
     assert_eq!(exported.sets[0].servers, names(["github"]));
 
     let github = only_set(&mut w).servers.remove(0);
-    apply(&mut w, switch(&hiring, &github, false)).unwrap();
+    done(&mut w, switch(&hiring, &github, false));
     assert_eq!(newest(&mut w), "Removed “github.json” from “Hiring”");
     assert!(only_set(&mut w).servers.is_empty());
 }
@@ -199,8 +219,8 @@ fn two_people_who_switch_different_entries_at_once_both_keep_their_switch() {
     let base = w.into_store();
     let mut one = Workspace::open(base.clone()).unwrap();
     let mut other = Workspace::open(base).unwrap();
-    apply(&mut one, switch(&hiring, &review, true)).unwrap();
-    apply(&mut other, switch(&hiring, &github, true)).unwrap();
+    done(&mut one, switch(&hiring, &review, true));
+    done(&mut other, switch(&hiring, &github, true));
     let mut both = merged(one.into_store(), other.into_store(), &area);
     let held = only_set(&mut both);
     assert_eq!((held.skills, held.servers), (vec![review], vec![github]));
@@ -213,12 +233,12 @@ fn deleting_an_entry_takes_it_out_of_every_set_and_undo_brings_it_back() {
     let review = skill(&mut w, "review");
     let github = server(&mut w, "github");
     for set in &sets {
-        apply(&mut w, switch(set, &review, true)).unwrap();
-        apply(&mut w, switch(set, &github, true)).unwrap();
+        done(&mut w, switch(set, &review, true));
+        done(&mut w, switch(set, &github, true));
     }
     let before = tree(&mut w).sets;
     for item in [CapabilityRef::Page(review), CapabilityRef::Code(github)] {
-        apply(&mut w, Mutation::DeleteCapability { item }).unwrap();
+        done(&mut w, Mutation::DeleteCapability { item });
         assert_ne!(tree(&mut w).sets, before);
         w.undo(&owner()).unwrap();
         assert_eq!(tree(&mut w).sets, before);
@@ -232,15 +252,15 @@ fn one_set_at_most_is_the_default_and_a_deleted_one_no_longer_is() {
     let everyday = set(&mut w, "Everyday");
     let default = |set: Option<&SetId>| Mutation::SetDefaultSet { set: set.cloned() };
     assert_eq!(tree(&mut w).default_set, None);
-    apply(&mut w, default(Some(&hiring))).unwrap();
-    apply(&mut w, default(Some(&everyday))).unwrap();
+    done(&mut w, default(Some(&hiring)));
+    done(&mut w, default(Some(&everyday)));
     assert_eq!(newest(&mut w), "Made “Everyday” the Default set");
     assert_eq!(tree(&mut w).default_set, Some(everyday.clone()));
 
     let delete = Mutation::DeleteSet {
         set: everyday.clone(),
     };
-    apply(&mut w, delete.clone()).unwrap();
+    done(&mut w, delete.clone());
     assert_eq!(newest(&mut w), "Deleted the capability set “Everyday”");
     let left = tree(&mut w);
     assert_eq!((left.sets.len(), left.default_set), (1, None));
@@ -251,7 +271,7 @@ fn one_set_at_most_is_the_default_and_a_deleted_one_no_longer_is() {
     );
     w.undo(&owner()).unwrap();
     assert_eq!(tree(&mut w).default_set, Some(everyday));
-    apply(&mut w, default(None)).unwrap();
+    done(&mut w, default(None));
     assert_eq!(tree(&mut w).default_set, None);
 }
 
@@ -272,19 +292,14 @@ fn a_set_holds_only_skills_and_mcp_servers_that_exist() {
     let Created::Page(rules) = created(&mut w, Mutation::NewInstruction { id: None }) else {
         panic!("an instruction")
     };
-    assert_eq!(
-        apply(&mut w, switch(&hiring, &file, true)),
-        Err(Error::WrongKind)
-    );
-    assert_eq!(
-        apply(&mut w, switch(&hiring, &rules, true)),
-        Err(Error::WrongKind)
-    );
     let unknown = PageId::parse(&"0".repeat(32)).unwrap();
-    assert_eq!(
-        apply(&mut w, switch(&hiring, &unknown, true)),
-        Err(Error::NotFound)
-    );
+    for (entry, error) in [
+        (Entry::from(&file), Error::WrongKind),
+        (Entry::from(&rules), Error::WrongKind),
+        (Entry::from(&unknown), Error::NotFound),
+    ] {
+        assert_eq!(apply(&mut w, switch(&hiring, entry, true)), Err(error));
+    }
 }
 
 #[test]
@@ -295,16 +310,16 @@ fn sets_clis_and_folders_have_unique_bounded_names_and_a_limit() {
         set: hiring.clone(),
         name: name.into(),
     };
-    apply(&mut w, rename("hiring")).unwrap();
+    done(&mut w, rename("hiring"));
     set(&mut w, "Everyday");
     assert!(apply(&mut w, rename("everyday")).is_err());
     let long = "ä".repeat(33);
     for name in ["HIRING", "", " Hiring", "Hi\nring", long.as_str()] {
         assert!(apply(&mut w, new_set(name)).is_err(), "{name:?}");
     }
-    apply(&mut w, new_cli("GitHub")).unwrap();
-    apply(&mut w, new_folder(FolderKind::Skill, "Reviews")).unwrap();
-    apply(&mut w, new_folder(FolderKind::McpServer, "Reviews")).unwrap();
+    done(&mut w, new_cli("GitHub"));
+    done(&mut w, new_folder(FolderKind::Skill, "Reviews"));
+    done(&mut w, new_folder(FolderKind::McpServer, "Reviews"));
     for taken in [
         new_cli("github"),
         new_cli(""),
@@ -314,7 +329,7 @@ fn sets_clis_and_folders_have_unique_bounded_names_and_a_limit() {
     }
     let mut fill = |held: usize, most: usize, new: &dyn Fn(&str) -> Mutation| {
         for at in held..most {
-            apply(&mut w, new(&format!("n{at}"))).unwrap();
+            done(&mut w, new(&format!("n{at}")));
         }
         assert_eq!(apply(&mut w, new("more")), Err(Error::TooMany));
     };
@@ -328,9 +343,7 @@ fn a_folder_holds_entries_of_its_kind_and_deleting_it_keeps_them() {
     let mut w = capabilities();
     let review = skill(&mut w, "review");
     let github = server(&mut w, "github");
-    let Created::Cli(cli) = created(&mut w, new_cli("gh")) else {
-        panic!("a CLI")
-    };
+    let cli = cli(&mut w, "gh");
     let skills = folder(&mut w, FolderKind::Skill, "Reviews");
     let servers = folder(&mut w, FolderKind::McpServer, "Services");
     let clis = folder(&mut w, FolderKind::Cli, "Tools");
@@ -343,10 +356,10 @@ fn a_folder_holds_entries_of_its_kind_and_deleting_it_keeps_them() {
         apply(&mut w, place(item.clone(), Some(&servers))),
         Err(Error::WrongKind)
     );
-    apply(&mut w, place(item.clone(), Some(&skills))).unwrap();
+    done(&mut w, place(item.clone(), Some(&skills)));
     assert_eq!(newest(&mut w), "Moved “review” to the folder “Reviews”");
-    apply(&mut w, place(FolderItem::Server(github), Some(&servers))).unwrap();
-    apply(&mut w, place(FolderItem::Cli(cli.clone()), Some(&clis))).unwrap();
+    done(&mut w, place(FolderItem::Server(github), Some(&servers)));
+    done(&mut w, place(FolderItem::Cli(cli.clone()), Some(&clis)));
     let held = tree(&mut w);
     assert_eq!(held.skills[0].folder, Some(skills.clone()));
     assert_eq!(held.mcp_servers[0].folder, Some(servers));
@@ -356,18 +369,18 @@ fn a_folder_holds_entries_of_its_kind_and_deleting_it_keeps_them() {
         folder: skills.clone(),
         name: "Checks".into(),
     };
-    apply(&mut w, rename).unwrap();
+    done(&mut w, rename);
     assert_eq!(tree(&mut w).folders[0].name, "Checks");
     let delete = Mutation::DeleteFolder {
         folder: skills.clone(),
     };
-    apply(&mut w, delete).unwrap();
+    done(&mut w, delete);
     let left = tree(&mut w);
     assert_eq!((left.folders.len(), left.skills.len()), (2, 1));
     assert_eq!(left.skills[0].folder, None);
     w.undo(&owner()).unwrap();
     assert_eq!(tree(&mut w).skills[0].folder, Some(skills));
-    apply(&mut w, place(item, None)).unwrap();
+    done(&mut w, place(item, None));
     assert_eq!(tree(&mut w).skills[0].folder, None);
 }
 
@@ -375,21 +388,19 @@ fn a_folder_holds_entries_of_its_kind_and_deleting_it_keeps_them() {
 fn a_cli_is_edited_and_deleted_and_an_mcp_server_skips_a_version() {
     let mut w = capabilities();
     let github = server(&mut w, "github");
-    let Created::Cli(cli) = created(&mut w, new_cli("gh")) else {
-        panic!("a CLI")
-    };
+    let cli = cli(&mut w, "gh");
     let edit = |cli: &CliId, name: &str, command: &str| Mutation::EditCli {
         cli: cli.clone(),
         name: name.into(),
         command: command.into(),
         description: "Issues.".into(),
     };
-    apply(&mut w, edit(&cli, "GitHub", "gh issue")).unwrap();
+    done(&mut w, edit(&cli, "GitHub", "gh issue"));
     assert!(apply(&mut w, edit(&cli, "GitHub", "gh\nissue")).is_err());
     let held = tree(&mut w).clis.remove(0);
     let shown = (held.name.as_str(), held.command.as_str(), held.description);
     assert_eq!(shown, ("GitHub", "gh issue", "Issues.".to_owned()));
-    apply(&mut w, Mutation::DeleteCli { cli }).unwrap();
+    done(&mut w, Mutation::DeleteCli { cli });
     assert!(tree(&mut w).clis.is_empty());
 
     let skip = |version: &str| Mutation::SkipVersion {
@@ -397,7 +408,7 @@ fn a_cli_is_edited_and_deleted_and_an_mcp_server_skips_a_version() {
         version: version.into(),
     };
     assert!(apply(&mut w, skip("")).is_err());
-    apply(&mut w, skip("0.0.88")).unwrap();
+    done(&mut w, skip("0.0.88"));
     assert_eq!(newest(&mut w), "Skipped version 0.0.88 of “github.json”");
     let skipped = tree(&mut w).mcp_servers.remove(0).skipped_version;
     assert_eq!(skipped.as_deref(), Some("0.0.88"));
@@ -409,9 +420,7 @@ fn a_set_and_a_cli_say_who_edited_them_last_and_when() {
     let lint = skill(&mut w, "lint");
     let everyday = set(&mut w, "Everyday");
     let review = set(&mut w, "Review");
-    let Created::Cli(gh) = created(&mut w, new_cli("gh")) else {
-        panic!("a CLI")
-    };
+    let gh = cli(&mut w, "gh");
     let known = |w: &mut Workspace| {
         let newest = w.history(None, 1).unwrap().remove(0);
         (newest.actor, newest.at)
@@ -429,7 +438,7 @@ fn a_set_and_a_cli_say_who_edited_them_last_and_when() {
     let before = edits(&mut w);
     assert_eq!(before["gh"], known(&mut w));
 
-    apply(&mut w, switch(&everyday, &lint, true)).unwrap();
+    done(&mut w, switch(&everyday, &lint, true));
     let switched = known(&mut w);
     let after = edits(&mut w);
     assert_eq!(after["Everyday"], switched);
@@ -439,7 +448,7 @@ fn a_set_and_a_cli_say_who_edited_them_last_and_when() {
         set: review,
         name: "Code review".into(),
     };
-    apply(&mut w, rename).unwrap();
+    done(&mut w, rename);
     let renamed = known(&mut w);
     let edit = Mutation::EditCli {
         cli: gh,
@@ -447,15 +456,14 @@ fn a_set_and_a_cli_say_who_edited_them_last_and_when() {
         command: "gh".into(),
         description: "Issues.".into(),
     };
-    apply(&mut w, edit).unwrap();
+    done(&mut w, edit);
     let edited = known(&mut w);
-    apply(
+    done(
         &mut w,
         Mutation::SetDefaultSet {
             set: Some(everyday),
         },
-    )
-    .unwrap();
+    );
     let last = edits(&mut w);
     assert_eq!(last["Code review"], renamed);
     assert_eq!(last["GitHub"], edited);
@@ -469,20 +477,14 @@ fn a_new_mcp_server_takes_a_name_every_agent_accepts_and_an_old_name_stays() {
     for name in ["GitHub", "1password", "-x", "_x", long.as_str()] {
         assert!(apply(&mut w, new_server(name)).is_err(), "{name}");
     }
-    let taken = Mutation::TakeOver {
-        host: "This Mac".into(),
-        instructions: BTreeMap::new(),
-        skills: BTreeMap::new(),
-        mcp_servers: [("GitHub".into(), Some("{\"command\": \"gh\"}".into()))].into(),
-    };
-    apply(&mut w, taken).unwrap();
+    done(&mut w, take_over("GitHub"));
     let code = tree(&mut w).mcp_servers[0].code.clone();
     let rename = |name: &str| Mutation::RenameCapability {
         item: CapabilityRef::Code(code.clone()),
         name: name.into(),
     };
     assert!(apply(&mut w, rename("GitHub-2")).is_err());
-    apply(&mut w, rename("github_2")).unwrap();
+    done(&mut w, rename("github_2"));
 }
 
 #[test]
@@ -502,13 +504,12 @@ fn a_workspace_from_before_sets_keeps_every_entry_on_through_one_default_set() {
     );
     assert_eq!(tree(&mut w).default_set, Some(everyday.id.clone()));
     skill(&mut w, "later");
-    apply(
+    done(
         &mut w,
         Mutation::DeleteSet {
             set: everyday.id.clone(),
         },
-    )
-    .unwrap();
+    );
     let mut w = Workspace::open(w.into_store()).unwrap();
     assert!(tree(&mut w).sets.is_empty(), "a migration runs once");
 
@@ -533,18 +534,12 @@ fn a_workspace_without_entries_starts_without_a_set() {
 #[test]
 fn what_a_host_already_uses_stays_on_when_a_new_workspace_takes_it_over() {
     let mut w = capabilities();
-    let take = |name: &str| Mutation::TakeOver {
-        host: "This Mac".into(),
-        instructions: BTreeMap::new(),
-        skills: BTreeMap::new(),
-        mcp_servers: [(name.into(), Some("{\"command\": \"gh\"}".into()))].into(),
-    };
-    apply(&mut w, take("github")).unwrap();
+    done(&mut w, take_over("github"));
     let everyday = only_set(&mut w);
     assert_eq!(everyday.name, "Everyday");
     assert_eq!(everyday.servers.len(), 1);
     assert_eq!(tree(&mut w).default_set, Some(everyday.id));
-    apply(&mut w, take("linear")).unwrap();
+    done(&mut w, take_over("linear"));
     assert_eq!(only_set(&mut w).servers.len(), 1);
 }
 
