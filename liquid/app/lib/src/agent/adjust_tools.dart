@@ -12,7 +12,7 @@ import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'set_picker.dart';
+import 'set_rules.dart';
 
 void showAdjustTools(BuildContext context, ThreadSession thread) => unawaited(
   showOwnedDialog<void>(

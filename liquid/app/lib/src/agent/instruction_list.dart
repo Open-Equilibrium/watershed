@@ -5,7 +5,7 @@ import '../session/session_state.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'session_card_rows.dart';
-import 'set_picker.dart' show sharesHome;
+import 'set_rules.dart';
 
 typedef SourceOpener = VoidCallback? Function(BridgeInstructionSource source);
 
