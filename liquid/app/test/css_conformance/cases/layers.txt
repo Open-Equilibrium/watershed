@@ -75,3 +75,9 @@ ol, ul { margin: 0; padding-left: 80px; }
   <ol type="A"><li>x</li></ol><ol type="i"><li>x</li></ol><ol type="I"><li>x</li></ol>
   <ul className="m"><li>x</li></ul><ol className="n"><li>x</li></ol><ol className="o"><li>x</li></ol><ul className="o"><li>x</li></ul>
 </div>
+
+=== list-letters paint=1
+.page { width: 300px; height: 120px; }
+.a { list-style-type: lower-greek; } .b { list-style-type: upper-alpha; }
+---
+<div className="page"><ol className="a" start={24}><li>x</li><li>xx</li></ol><ol className="b" start={26}><li>x</li><li>xx</li></ol></div>

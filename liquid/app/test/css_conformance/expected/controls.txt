@@ -198,7 +198,7 @@ div.page 0 0 240 238
  canvas 0 0 300 150
  canvas.a 0 159 100 50
  canvas.b 0 218 240 20
-=== inert-properties f5fde6ad
+=== inert-properties 97d7b567
 # 400
 div.page 0 0 400 40
  div.a 0 0 50 20

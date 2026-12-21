@@ -245,3 +245,9 @@ textarea { width: 80px; height: 40px; }
 progress { display: block; }
 ---
 <div className="page"><progress /><progress max={5} value={7} /></div>
+
+=== offers paint=1
+input { font-family: Ahem; }
+.page { width: 300px; height: 60px; }
+---
+<div className="page"><input list="names" defaultValue="Ada" /><datalist id="names"><option value="Ada" /><option value="Bob">Bobby</option></datalist></div>

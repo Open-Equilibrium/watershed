@@ -191,3 +191,18 @@ table { border-spacing: 0; }
   <table className="h"><tbody><tr><td><div className="full">x</div></td></tr></tbody></table>
   <table><tbody><tr><td>x<br />x</td><td><div className="full">x</div></td></tr></tbody></table>
 </div>
+
+=== own-parts paint=1
+.page { width: 380px; height: 200px; }
+.t { display: table; border-collapse: separate; border-spacing: 4px; table-layout: auto; background: #ffff00; }
+.c { display: table-caption; caption-side: top; }
+.g { display: table-column-group; } .k { display: table-column; width: 60px; background: #00ffff; }
+.f { display: table-footer-group; } .h { display: table-header-group; background: #00ff00; } .b { display: table-row-group; }
+.r { display: table-row; } .d { display: table-cell; padding: 2px; }
+---
+<div className="page"><div className="t">
+  <div className="c">xx xxx</div><div className="g"><div className="k" /><div className="k" /></div>
+  <div className="f"><div className="r"><div className="d">x</div></div></div>
+  <div className="b"><div className="r"><div className="d">xx</div><div className="d">xxxxx</div></div></div>
+  <div className="h"><div className="r"><div className="d">xxx</div><div className="d">x</div></div></div>
+</div></div>

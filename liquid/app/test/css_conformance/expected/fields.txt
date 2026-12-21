@@ -1313,3 +1313,20 @@ div.page 0 0 300 160
 div.page 0 0 400 40
  progress 0 0 200 20
  progress 0 20 200 20
+=== offers 54d0ed85
+# 400
+div.page 0 0 300 60
+ input 0 7 275 20
+ datalist -
+  option -
+  option -
+:
+6x fff
+1x -*275
+2x -*276
+3x -*2 fff -*43 fff*227 -*3
+10x -*2 fff -*2 000*11 -*3 000*10 -*3 000*11 -*3 fff*227 -*3
+2x -*2 fff -*43 fff*227 -*3
+1x -*2 fff -*42 fff*228 -*3
+2x -*276
+1x -*275
