@@ -227,6 +227,9 @@ fn an_app_view_spends_bounded_work_on_effects_variables_and_styles() {
     );
     let error = styled(".a { filter: blur(1px) }", &blurred, &around).unwrap_err();
     assert!(error.contains("at most 64"), "{error}");
+    let css = "@keyframes glow { to { filter: blur(1px) } } .a { animation: glow 1s }";
+    let error = styled(css, &blurred, &around).unwrap_err();
+    assert!(error.contains("at most 64"), "{error}");
 
     let rows = |value: &dyn Fn(usize) -> String| {
         let row =

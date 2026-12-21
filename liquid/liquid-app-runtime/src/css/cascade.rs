@@ -169,10 +169,8 @@ impl Pass<'_, '_> {
         parent: &Computed,
     ) -> Result<Rc<Computed>, AppError> {
         let computed = self.computed(index, generated, parent)?;
-        let glass = computed.filters("backdrop-filter");
-        let heavy = glass || computed.filters("filter") || computed.blends() || computed.masks();
-        self.effects += usize::from(heavy);
-        self.live += usize::from(glass);
+        self.effects += usize::from(computed.costly());
+        self.live += usize::from(computed.has_effect("backdrop-filter"));
         Ok(computed)
     }
 

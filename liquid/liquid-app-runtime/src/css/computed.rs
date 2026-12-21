@@ -45,6 +45,17 @@ pub struct Computed {
     pub id: usize,
 }
 
+const EFFECTS: [&str; 4] = ["filter", "backdrop-filter", "mix-blend-mode", "mask-image"];
+
+fn is_effect(name: &str, value: &Json) -> bool {
+    match name {
+        "filter" | "backdrop-filter" => value.as_array().is_some_and(|list| !list.is_empty()),
+        "mix-blend-mode" => value != "normal",
+        "mask-image" => value.is_object(),
+        _ => false,
+    }
+}
+
 impl Computed {
     pub fn base(variables: Variables) -> Self {
         Self {
@@ -57,17 +68,26 @@ impl Computed {
     }
 
     pub fn blends(&self) -> bool {
-        let mode = self.values.get("mix-blend-mode");
-        mode.is_some_and(|mode| mode != "normal")
+        self.has_effect("mix-blend-mode")
     }
 
     pub fn masks(&self) -> bool {
-        self.values.get("mask-image").is_some_and(Json::is_object)
+        self.has_effect("mask-image")
     }
 
-    pub fn filters(&self, name: &str) -> bool {
-        let list = self.values.get(name).and_then(Json::as_array);
-        list.is_some_and(|list| !list.is_empty())
+    pub fn has_effect(&self, name: &str) -> bool {
+        let value = self.values.get(name);
+        value.is_some_and(|value| is_effect(name, value))
+    }
+
+    pub fn costly(&self) -> bool {
+        let steps = self.values.get("animation-frames").and_then(Json::as_array);
+        let steps = steps.into_iter().flatten().filter_map(Json::as_array);
+        EFFECTS.iter().any(|name| self.has_effect(name))
+            || steps.flatten().any(|step| {
+                let values = step[1].as_object();
+                values.is_some_and(|held| held.iter().any(|(name, value)| is_effect(name, value)))
+            })
     }
 }
 
