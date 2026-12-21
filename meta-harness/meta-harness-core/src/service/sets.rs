@@ -273,7 +273,7 @@ pub(super) async fn fork(
 ) -> Result<Value, String> {
     let id = thread.fork(turn, id).await?;
     thread_sets::copy(&shared.store.db(), thread.id(), &id)?;
-    begun(shared, thread, &id).await?;
+    note_begun(shared, thread, &id).await;
     shared.thread_sets.wake();
     to(id)
 }
@@ -292,7 +292,7 @@ pub(super) async fn start(
     shared: &Shared,
     project: &Project,
     mut start: StartThread,
-) -> Result<Thread, String> {
+) -> Result<(String, Option<Thread>), String> {
     let (id, left) = project.place(start.thread.as_deref()).await?;
     let offered = offered(shared)?;
     let changes = std::mem::take(&mut start.changes);
@@ -300,13 +300,27 @@ pub(super) async fn start(
     thread_sets::set(&shared.store.db(), &id, binding.as_ref())?;
     shared.thread_sets.wake();
     let tools = tools(shared, &id)?;
-    let launched = project.launch_as(id.clone(), left, start, &tools).await;
-    if launched.is_err() {
+    if let Err(error) = project.launch(&id, left, start, &tools).await {
         let _ = forget_unlisted(shared, project, &id).await;
+        return Err(error);
     }
-    let thread = launched?;
-    begun(shared, &thread, thread.id()).await?;
-    Ok(thread)
+    let thread = match project.open_started(&id).await {
+        Ok(thread) => {
+            note_begun(shared, &thread, &id).await;
+            Some(thread)
+        }
+        Err(error) => {
+            eprintln!("meta: {error}");
+            None
+        }
+    };
+    Ok((id, thread))
+}
+
+async fn note_begun(shared: &Shared, thread: &Thread, id: &str) {
+    if let Err(error) = begun(shared, thread, id).await {
+        eprintln!("meta: the instruction sources of thread {id} are recorded later: {error}");
+    }
 }
 
 pub(super) async fn begun(shared: &Shared, thread: &Thread, id: &str) -> Result<(), String> {

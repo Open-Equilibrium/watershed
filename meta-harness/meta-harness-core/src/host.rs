@@ -827,6 +827,23 @@ impl Project {
         start: StartThread,
         tools: &ToolChanges,
     ) -> Result<Thread, String> {
+        self.launch(&thread, left, start, tools).await?;
+        self.open_started(&thread).await
+    }
+
+    pub(crate) async fn open_started(&self, thread: &str) -> Result<Thread, String> {
+        self.open(thread).await.map_err(|error| {
+            format!("The thread {thread} started, but could not be followed: {error}")
+        })
+    }
+
+    pub(crate) async fn launch(
+        &self,
+        thread: &str,
+        left: Option<Thread>,
+        start: StartThread,
+        tools: &ToolChanges,
+    ) -> Result<(), String> {
         let title = start
             .title
             .clone()
@@ -851,7 +868,7 @@ impl Project {
                 "startFromOrigin": true,
             }),
         };
-        let created = self.prepare(&thread, left, &title, &start, tools).await?;
+        let created = self.prepare(thread, left, &title, &start, tools).await?;
         self.client
             .command(
                 "orchestration.launchThread",
@@ -867,8 +884,8 @@ impl Project {
                     "initialMessage": initial_message(&start, &text, context),
                 }),
             )
-            .await?;
-        self.open(&thread).await
+            .await
+            .map(|_| ())
     }
 
     pub fn git(&self) -> crate::Git {
