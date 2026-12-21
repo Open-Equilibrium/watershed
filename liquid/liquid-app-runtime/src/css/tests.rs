@@ -294,6 +294,10 @@ fn hostile_files_are_refused() {
         ("<svg a=é></svg>", "quotes"),
         ("<svg a=", "quotes"),
         ("<svg><g", "readable"),
+        (
+            "<svg><filter id='a'><feComposite operator='arithmetic'/></filter></svg>",
+            "arithmetic",
+        ),
         (&"<svg>".repeat(40), "too large"),
         (
             &format!("<svg>{}</svg>", "<g/>".repeat(MAX_VIEW_NODES)),

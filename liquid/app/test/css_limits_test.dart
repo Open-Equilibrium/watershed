@@ -149,6 +149,23 @@ void main() {
       [_block],
       null,
     ),
+    'a drawing with too many filtered shapes': (
+      el('svg', 0, 0, [
+        for (var id = 1; id <= maxEffects + 1; id++)
+          el('g', id, 0, const [], {'filter': 'url(#soft)'}),
+      ]),
+      [_block],
+      null,
+    ),
+    'a filter with too many steps': (
+      el('svg', 0, 0, [
+        el('filter', 1, 0, [
+          for (var id = 2; id < maxFilterSteps + 3; id++) el('feOffset', id, 0),
+        ]),
+      ]),
+      [_block],
+      null,
+    ),
     'a style that is not in the table': (el('p', 0, 9), [_block], null),
     'a transform of the wrong shape': (
       el('html', 0, 0, [el('p', 1, 1)]),
@@ -244,11 +261,16 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  test('dashes and tiles stop growing at the budget of one frame', () {
+  test('dashes, layers and tiles stop growing at the budget of one frame', () {
     final ink = AppInk(fonts: CssFonts(), images: (_) => null);
     final line = Path()..lineTo(1e6, 0);
     expect(ink.dashed(line, [0.01, 0.01]), same(line));
+    expect(
+      [for (var one = 0; one <= maxFilterLayers; one++) ink.spendLayer()],
+      [...List.filled(maxFilterLayers, true), false],
+    );
     ink.renew();
+    expect(ink.spendLayer(), isTrue);
     expect(
       ink.dashed(Path()..lineTo(100, 0), [6, 4]).computeMetrics(),
       hasLength(10),
