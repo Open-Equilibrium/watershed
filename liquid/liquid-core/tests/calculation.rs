@@ -230,6 +230,45 @@ fn chains_that_read_too_deep_or_too_nested_stop_with_an_error() {
 }
 
 #[test]
+fn a_chain_through_charts_counts_toward_the_same_depth() {
+    let (mut w, _, page) = private_page("Chain");
+    let last = Report::new(&mut w, &page);
+    last.set(&mut w, &last.first, line("End", "1", Plain));
+    let mut chain = vec![last];
+    for _ in 0..MAX_DEPTH {
+        let below = &chain[chain.len() - 1];
+        let plot = chart_block(&mut w, &page);
+        let setup = ChartSetup {
+            source: Some(ChartSource::Calculation {
+                page: page.clone(),
+                block: below.block.clone(),
+            }),
+            ..Default::default()
+        };
+        apply(
+            &mut w,
+            SetChart {
+                page: page.clone(),
+                block: plot.clone(),
+                setup,
+            },
+        )
+        .unwrap();
+        let above = Report::new(&mut w, &page);
+        let sum = line("Sum", &format!("SUM({{{page}.{plot}}})"), Plain);
+        above.set(&mut w, &above.first, sum);
+        chain.push(above);
+    }
+    let shown = |w: &mut Workspace, at: usize| chain[at].read(w).lines[0].value.to_string();
+    let steps_per_link = 2;
+    let deepest = (MAX_DEPTH - 1) / steps_per_link;
+    assert_eq!(shown(&mut w, deepest), "1");
+    assert_eq!(shown(&mut w, deepest + 1), "#REF!");
+    assert_eq!(shown(&mut w, MAX_DEPTH), "#REF!");
+    assert_eq!(shown(&mut w, 0), "1");
+}
+
+#[test]
 fn charts_group_table_values_and_plot_plain_lines_and_track_formula_readers() {
     let (mut w, page, other, table, amount) = budget();
     let paid = field(&mut w, &table, "Paid", FieldKind::Checkbox);
