@@ -358,5 +358,21 @@ async fn t3_holds_the_catalogs_servers_and_skills_next_to_the_persons_own() {
     let saved = json_file(&settings);
     assert_eq!(saved["mcpServers"], json!({"own": own, "taken": own}));
     assert_eq!(saved["disabledSkills"], json!(["mine"]));
+
+    let change = Change::McpServer {
+        name: "Upper".to_owned(),
+        server: Some(command(&[])),
+    };
+    let proposal = host.propose("Add Upper", vec![change]).await.unwrap();
+    let error = host.approve(proposal).await.unwrap_err();
+    assert!(
+        error.contains("is approved, but one MCP server is off") && error.contains("rename Upper"),
+        "{error}"
+    );
+    let current = host.config().await.unwrap();
+    assert!(current.blocks.mcp_servers.contains_key("Upper"));
+    let compared = host.compare("w1", current.blocks).await.unwrap();
+    assert!(matches!(compared.blocks[0].state, BlockState::Failed(_)));
+    assert!(host.status().await.unwrap().reconciled);
     service.stop().await;
 }
