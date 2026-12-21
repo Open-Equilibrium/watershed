@@ -683,6 +683,7 @@ impl<S: Store> Workspace<S> {
                 | Mutation::RenameSet { .. }
                 | Mutation::DeleteSet { .. }
                 | Mutation::SwitchSetEntry { .. }
+                | Mutation::SetTools { .. }
                 | Mutation::SetDefaultSet { .. }
                 | Mutation::NewCli { .. }
                 | Mutation::EditCli { .. }

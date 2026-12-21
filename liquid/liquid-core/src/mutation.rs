@@ -863,6 +863,11 @@ pub enum Mutation {
         entry: crate::CapabilityRef,
         on: bool,
     },
+    SetTools {
+        set: crate::SetId,
+        server: crate::BlockId,
+        tools: crate::ToolChoice,
+    },
     SetDefaultSet {
         set: Option<crate::SetId>,
     },

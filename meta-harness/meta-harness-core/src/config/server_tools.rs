@@ -64,7 +64,7 @@ impl ToolChoice {
         match tools.keys().find(|tool| !is_tool_name(tool)) {
             Some(tool) => Err(format!(
                 "The tool name {tool:?} must be 1 to {MAX_TOOL_NAME} bytes without control or \
-                 format characters."
+                 format characters or spaces at its ends."
             )),
             None => Ok(()),
         }
@@ -72,7 +72,9 @@ impl ToolChoice {
 }
 
 pub(crate) fn is_tool_name(name: &str) -> bool {
-    (1..=MAX_TOOL_NAME).contains(&name.len()) && !name.chars().any(crate::visible::hides_in_name)
+    (1..=MAX_TOOL_NAME).contains(&name.len())
+        && name.trim() == name
+        && !name.chars().any(crate::visible::hides_in_name)
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
