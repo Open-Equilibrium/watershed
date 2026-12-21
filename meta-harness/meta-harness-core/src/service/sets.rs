@@ -29,18 +29,17 @@ impl ThreadSets {
 
     pub(crate) async fn switch(
         &self,
-        client: &Client,
         store: &Store,
         offered: &Offered,
-        thread: &str,
+        thread: &Thread,
         binding: Option<&Binding>,
     ) -> Result<(), String> {
         let _serial = self.serial.lock().await;
         let tools = binding
             .map(|bound| offered.tools(bound))
             .unwrap_or_default();
-        thread_sets::push(client, thread, &tools).await?;
-        thread_sets::set(&store.db(), thread, binding)?;
+        thread.set_tools(&tools).await?;
+        thread_sets::set(&store.db(), thread.id(), binding)?;
         self.wake();
         Ok(())
     }
@@ -228,10 +227,9 @@ pub(super) async fn switch(
     offered: &Offered,
     binding: Option<&Binding>,
 ) -> Result<(), String> {
-    let (client, store) = (&shared.host.client, &shared.store);
-    let tools = &shared.thread_sets;
-    tools
-        .switch(client, store, offered, thread.id(), binding)
+    shared
+        .thread_sets
+        .switch(&shared.store, offered, thread, binding)
         .await
 }
 

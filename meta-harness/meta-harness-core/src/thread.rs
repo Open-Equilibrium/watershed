@@ -483,6 +483,12 @@ impl Thread {
         .await
     }
 
+    pub(crate) async fn set_tools(&self, tools: &crate::ToolChanges) -> Result<(), String> {
+        crate::thread_sets::push(&self.client, &self.id, tools).await?;
+        self.state().projection.thread["toolOverrides"] = crate::thread_sets::to_t3(tools);
+        Ok(())
+    }
+
     pub(crate) fn tools(&self) -> crate::ToolChanges {
         crate::thread_sets::from_t3(&self.state().projection.thread["toolOverrides"])
     }
