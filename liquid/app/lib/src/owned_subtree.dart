@@ -25,8 +25,13 @@ class OwnedSubtree<T extends Object> extends StatelessWidget {
 Future<R?> showOwnedDialog<R>({
   required BuildContext context,
   required WidgetBuilder builder,
+  Color? barrierColor,
 }) {
-  final result = showDialog<R>(context: context, builder: builder);
+  final result = showDialog<R>(
+    context: context,
+    barrierColor: barrierColor,
+    builder: builder,
+  );
   ownTopRoute(context);
   return result;
 }

@@ -184,7 +184,9 @@ class FakeReads implements RepositoryReads {
     checkedAt.add(environment);
     checkedNames.add(repository.name);
     await checkoutGate?.future;
-    return hasCheckout ? (git: git, root: '/work/watershed') : null;
+    return hasCheckout
+        ? (git: git, address: addressOf(environment), root: '/work/watershed')
+        : null;
   }
 
   @override

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../highlight.dart';
+import '../theme/text_figures.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'diff_model.dart';
@@ -29,11 +30,7 @@ import 'review_comments.dart';
       alignment: Alignment.centerRight,
       child: Text(
         value?.toString() ?? '',
-        style: TextStyle(
-          color: ws.textMuted,
-          fontSize: WsMetrics.fsSmall,
-          fontFeatures: const [FontFeature.tabularFigures()],
-        ),
+        style: smallStyle(ws.textMuted).tabular,
       ),
     ),
     sign: SizedBox(

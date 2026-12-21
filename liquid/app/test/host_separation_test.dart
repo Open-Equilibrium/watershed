@@ -14,6 +14,7 @@ import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/agents.dart';
 import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/events.dart';
+import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/session/session_state.dart';
 
 import 'card_automations_test.dart' show taskOf;
@@ -65,13 +66,21 @@ class _TwoHosts {
 typedef _Fill = void Function(FakeAgentHost host, String place);
 
 class _Action {
-  const _Action(this.name, this.fill, this.sent, this.button, {this.open});
+  const _Action(
+    this.name,
+    this.fill,
+    this.sent,
+    this.button, {
+    this.open,
+    this.inThread = true,
+  });
 
   final String name;
   final _Fill fill;
   final String sent;
   final Finder button;
   final Future<void> Function(ChatBench chat)? open;
+  final bool inThread;
 
   Future<void> show(ChatBench chat) async {
     await chat.tester.pumpAndSettle();
@@ -82,6 +91,7 @@ class _Action {
   int reached(FakeAgentHost host) => [
     ...host.calls,
     ...host.session.calls,
+    ...host.session.gitBackend.calls,
   ].where((call) => call == sent).length;
 }
 
@@ -200,6 +210,43 @@ void main() {
     ]),
   );
 
+  const pullRequest = BridgeBranchPullRequest(
+    number: 7,
+    title: 'Add a feature',
+    url: 'https://github.com/o/r/pull/7',
+    state: 'open',
+    draft: false,
+    base: 'main',
+  );
+  BridgeGitStatus onFeature({
+    List<BridgeFileChange> changes = const [],
+    BridgeBranchPullRequest? pullRequest,
+  }) => gitStatusOf(
+    branch: 'feature',
+    defaultBranch: false,
+    changes: changes,
+    pullRequest: pullRequest,
+  );
+
+  _Fill checkout(
+    BridgeGitStatus status, {
+    BridgePullRequestDetail? detail,
+    List<BridgeRef> refs = const [],
+  }) =>
+      (host, place) => host.session.gitBackend = FakeGit(status: status)
+        ..detail = detail
+        ..refList = [
+          refOf('main', isDefault: true),
+          refOf('feature', current: true),
+          ...refs,
+        ];
+
+  Future<void> openRefs(ChatBench chat, [String query = '']) async {
+    await tap(chat.tester, find.byKey(const Key('branch-chevron')));
+    await chat.tester.enterText(find.byKey(const Key('branch-search')), query);
+    await chat.tester.pumpAndSettle();
+  }
+
   for (final action in [
     _Action(
       'an approval',
@@ -263,6 +310,7 @@ void main() {
         await tap(chat.tester, find.text('Delete…'));
         await tap(chat.tester, find.text('Also delete the worktree'));
       },
+      inThread: false,
     ),
     _Action(
       'the agent’s Permissions',
@@ -331,6 +379,138 @@ void main() {
         matching: find.text('Open'),
       ),
     ),
+    _Action(
+      'Publish repository',
+      checkout(gitStatusOf(remote: false, upstream: false)),
+      'publish github owner/repo public=false',
+      find.text('Publish'),
+      open: (chat) async {
+        await tap(chat.tester, find.text('Publish repository'));
+        await chat.tester.enterText(find.byType(TextField).last, 'owner/repo');
+        await chat.tester.pumpAndSettle();
+      },
+    ),
+    _Action(
+      'a ref switch',
+      checkout(onFeature()),
+      'switch main',
+      find.text('main'),
+      open: openRefs,
+    ),
+    _Action(
+      'a switch to a ref in another worktree',
+      checkout(onFeature(), refs: [refOf('docs', worktree: '/work/docs')]),
+      'branch docs worktree=/work/docs',
+      find.text('docs'),
+      open: openRefs,
+    ),
+    _Action(
+      'a new ref',
+      checkout(onFeature()),
+      'create new',
+      find.text('Create new ref “new”'),
+      open: (chat) => openRefs(chat, 'new'),
+    ),
+    _Action(
+      'a ref switch that carries changes',
+      checkout(onFeature(changes: [fileOf('a.dart')])),
+      'switch main',
+      find.text('Switch branch'),
+      open: (chat) async {
+        await openRefs(chat);
+        await tap(chat.tester, find.text('main'));
+      },
+    ),
+    for (final (place, worktree) in [('Local', false), ('Worktree', true)])
+      _Action(
+        'a pull request checkout ($place)',
+        checkout(onFeature()),
+        'check out 42 worktree=$worktree',
+        find.text(place),
+        open: (chat) async {
+          await openRefs(chat, '42');
+          await tap(chat.tester, find.text('Checkout pull request'));
+          await chat.tester.pump(const Duration(milliseconds: 450));
+          await chat.tester.pumpAndSettle();
+        },
+      ),
+    _Action(
+      'a pull',
+      checkout(gitStatusOf(behind: 1)),
+      'pull',
+      find.text('Pull'),
+    ),
+    _Action(
+      'Push to main',
+      checkout(gitStatusOf(ahead: 1)),
+      'run commitPush message=null files=null feature=false',
+      find.text('Push to main'),
+      open: (chat) => tap(chat.tester, find.text('Push')),
+    ),
+    _Action(
+      'Commit',
+      checkout(onFeature(changes: [fileOf('a.dart')])),
+      'run commit message=null files=null feature=false',
+      find.widgetWithText(PrimaryButton, 'Commit'),
+      open: (chat) async {
+        await tap(chat.tester, find.byTooltip('Git action options'));
+        await tap(chat.tester, find.text('Commit'));
+      },
+    ),
+    _Action(
+      'Merge',
+      checkout(
+        onFeature(pullRequest: pullRequest),
+        detail: pullRequestDetailOf(action: 'merge'),
+      ),
+      'pr 7 merge merge=squash head=abc1234',
+      find.widgetWithText(PrimaryButton, 'Merge'),
+      open: (chat) => tap(chat.tester, find.text('Merge…')),
+    ),
+    _Action(
+      'a merge armed in the panel',
+      checkout(
+        onFeature(pullRequest: pullRequest),
+        detail: pullRequestDetailOf(actions: const ['merge']),
+      ),
+      'pr 7 merge merge=squash head=abc1234',
+      find.text('Confirm merge?'),
+      open: (chat) async {
+        await chat.openPanel('Pull request');
+        await tap(chat.tester, find.text('Squash and merge'));
+      },
+    ),
+    _Action(
+      'Delete branch',
+      checkout(
+        onFeature(pullRequest: pullRequest),
+        detail: pullRequestDetailOf(
+          state: 'merged',
+          actions: const ['delete-branch'],
+        ),
+      ),
+      'pr 7 delete-branch merge=null',
+      find.widgetWithText(DangerButton, 'Delete branch'),
+      open: (chat) async {
+        await chat.openPanel('Pull request');
+        await tap(chat.tester, find.byKey(const Key('pull request menu')));
+        await tap(chat.tester, find.text('Delete branch'));
+      },
+    ),
+    _Action(
+      'a pull request comment',
+      checkout(onFeature(pullRequest: pullRequest)),
+      'pr 7 comment Fine',
+      find.text('Send'),
+      open: (chat) async {
+        await chat.openPanel('Pull request');
+        await chat.tester.enterText(
+          find.byKey(const Key('pull request composer')),
+          'Fine',
+        );
+        await chat.tester.pumpAndSettle();
+      },
+    ),
   ]) {
     testWidgets('${action.name} never reaches a thread or agent host other '
         'than the one it was shown for, and works again after a reconnect', (
@@ -351,6 +531,7 @@ void main() {
           repainted: repainted,
         );
         expect(action.reached(chat.host), 0, reason: 'switched before');
+        if (action.inThread) expectNone(find.byType(Dialog));
       }
 
       final (switched, there) = await show();
@@ -391,6 +572,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 500));
         expect(action.reached(next), 1, reason: 'reconnected');
       }
+      await tester.pump(const Duration(seconds: 10));
     });
   }
 

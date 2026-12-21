@@ -142,7 +142,13 @@ class _RepositoryPeekState extends State<RepositoryPeek> {
                     PullRequestView(
                       state: widget.state,
                       git: opened.checkout.git,
-                      project: opened.checkout.root,
+                      environment: widget.state.environmentOf(
+                        opened.checkout.address,
+                      ),
+                      project: (
+                        address: opened.checkout.address,
+                        root: opened.checkout.root,
+                      ),
                       pr: BridgeBranchPullRequest(
                         number: summary.number,
                         title: summary.title,
@@ -157,6 +163,9 @@ class _RepositoryPeekState extends State<RepositoryPeek> {
                   (IssueRow(), BridgeIssueDetail detail) => IssueDetailView(
                     state: widget.state,
                     git: opened.checkout.git,
+                    environment: widget.state.environmentOf(
+                      opened.checkout.address,
+                    ),
                     detail: detail,
                     reads: _reads,
                     onChanged: () => unawaited(_refresh()),

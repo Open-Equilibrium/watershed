@@ -1,14 +1,13 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/checkout_pull_request.dart';
 import 'package:liquid/src/agent/git_actions.dart';
+import 'package:liquid/src/agent/publish_dialog.dart';
 import 'package:liquid/src/agent/pull_request_rows.dart';
-import 'package:liquid/src/agent/session_menus.dart';
 import 'package:liquid/src/controls.dart';
+import 'package:liquid/src/owned_subtree.dart';
 import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
@@ -16,114 +15,27 @@ import 'package:liquid/src/workspace/markdown_view.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 
-class _ScriptedGit extends FakeGit {
-  _ScriptedGit({super.status});
-
-  int reads = 0;
-  bool gated = false;
-  final progress = StreamController<BridgeGitProgress>();
-
-  @override
-  Stream<BridgeGitProgress> run(
-    BridgeGitAction action, {
-    String? message,
-    List<String>? files,
-    bool featureBranch = false,
-  }) => gated
-      ? progress.stream
-      : super.run(
-          action,
-          message: message,
-          files: files,
-          featureBranch: featureBranch,
-        );
-
-  @override
-  Future<BridgePullRequestDetail> pullRequest(int number) {
-    reads++;
-    return super.pullRequest(number);
-  }
-}
-
-BridgeBranchPullRequest prOf({
-  int number = 7,
-  String state = 'open',
-  bool draft = false,
-  String url = 'https://github.com/o/r/pull/7',
-}) => BridgeBranchPullRequest(
-  number: number,
-  title: 'Add a feature',
-  url: url,
-  state: state,
-  draft: draft,
-  base: 'main',
-);
-
-BridgePullRequestDetail detailOf({
-  String state = 'open',
-  bool draft = false,
-  bool conflicting = false,
+FakeGit _prGit(
+  String action, {
   List<BridgePullRequestCheck> checks = const [],
-  String checksState = 'none',
-  String checksSummary = '',
-  String? action,
-  String body = '',
-}) => BridgePullRequestDetail(
-  number: 7,
-  title: 'Add a feature',
-  body: body,
-  url: 'https://github.com/o/r/pull/7',
-  state: state,
-  draft: draft,
-  base: 'main',
-  head: 'feature',
-  conflicting: conflicting,
-  files: 1,
-  added: 1,
-  removed: 0,
-  checks: checks,
-  checksState: checksState,
-  checksSummary: checksSummary,
-  action: action,
-  mergeMethod: 'squash',
-  mergeMethods: const ['rebase', 'squash'],
-  headSha: 'abc1234',
-  editComment: false,
-  fixPrompt: 'Fix the checks',
-  resolvePrompt: 'Resolve the conflicts',
-  actions: const [],
-  updateMethods: const [],
-  inlineComment: false,
-  rangeComment: false,
-  reply: false,
-  resolve: false,
-);
-
-BridgePullRequestCheck checkOf(String name, String status, {String? url}) =>
-    BridgePullRequestCheck(name: name, status: status, url: url);
-
-_ScriptedGit _prGit(BridgePullRequestDetail detail, {bool draft = false}) =>
-    _ScriptedGit(
-      status: gitStatusOf(pullRequest: prOf(draft: draft)),
-    )..detail = detail;
-
-List<String> recordOpens() {
-  final opened = <String>[];
-  final original = runOpener;
-  runOpener = (program, arguments) async {
-    opened.add(arguments.single);
-    return ProcessResult(0, 0, '', '');
-  };
-  addTearDown(() {
-    runOpener = original;
-  });
-  return opened;
-}
-
-Future<void> press(WidgetTester tester, LogicalKeyboardKey key) async {
-  await tester.sendKeyEvent(key);
-  await tester.pumpAndSettle();
-}
+}) =>
+    FakeGit(
+        status: gitStatusOf(
+          pullRequest: const BridgeBranchPullRequest(
+            number: 7,
+            title: 'Add a feature',
+            url: 'https://github.com/o/r/pull/7',
+            state: 'open',
+            draft: false,
+            base: 'main',
+          ),
+        ),
+      )
+      ..detail = pullRequestDetailOf(
+        action: action,
+        mergeMethods: const ['rebase', 'squash'],
+        checks: checks,
+      );
 
 VoidCallback? onPressed(WidgetTester tester, Finder finder) =>
     tester.widget<PrimaryButton>(finder).onPressed;
@@ -190,8 +102,8 @@ void main() {
       final git = FakeGit(status: gitStatusOf(ahead: 1));
       final state = await pumpGit(tester, git);
       await tap(tester, find.text('Push'));
-      expect(find.text('Push to default ref?'), findsOneWidget);
-      expect(find.textContaining('on “main”'), findsOneWidget);
+      expectOne(find.text('Push to default ref?'));
+      expectOne(find.textContaining('on “main”'));
       expect(
         onPressed(
           tester,
@@ -213,6 +125,32 @@ void main() {
     },
   );
 
+  testWidgets(
+    'publishing requires a repository, defaults to private and lets a failed request retry',
+    (tester) async {
+      final git = FakeGit(status: gitStatusOf(remote: false, upstream: false));
+      await pumpGit(tester, git);
+      await tap(tester, find.text('Publish repository'));
+      expectOne(find.text('Only invited people'));
+      final field = find.byType(TextField);
+      await tester.enterText(field, 'owner/');
+      await tap(tester, find.text('Publish'));
+      expect(git.calls, isEmpty);
+      await tester.enterText(field, ' owner/repo ');
+      await tester.pumpAndSettle();
+      git.failures['publish'] = StateError('offline');
+      await tap(tester, find.text('Publish'));
+      expectOne(find.textContaining('Publish failed.'));
+      await tap(tester, find.text('Public'));
+      expectOne(find.text('Anyone on the web'));
+      await tap(tester, find.text('Publish'));
+      expect(git.calls, ['publish github owner/repo public=true']);
+      expectOne(find.text('Repository published'));
+      await tap(tester, find.text('Done'));
+      expectNone(find.text('Repository published'));
+    },
+  );
+
   testWidgets('a checkout that fails keeps the dialog open with the reason', (
     tester,
   ) async {
@@ -222,20 +160,17 @@ void main() {
       reference: '42',
     );
     await tap(tester, find.widgetWithText(SecondaryButton, 'Local'));
-    expect(
-      find.textContaining('Failed to prepare pull request thread.'),
-      findsOneWidget,
-    );
-    expect(find.text('Checkout pull request'), findsOneWidget);
+    expectOne(find.textContaining('Failed to prepare pull request thread.'));
+    expectOne(find.text('Checkout pull request'));
   });
 
   testWidgets('Merge asks first, then merges the shown head with the picked '
       'method', (tester) async {
-    final git = _prGit(detailOf(action: 'merge'));
+    final git = _prGit('merge');
     final state = await pumpGit(tester, git);
     await tap(tester, find.text('Merge…'));
-    expect(find.text('Merge pull request?'), findsOneWidget);
-    expect(find.text('This merges #7 with Rebase and merge.'), findsOneWidget);
+    expectOne(find.text('Merge pull request?'));
+    expectOne(find.text('This merges #7 with Rebase and merge.'));
     await tap(tester, find.text('Cancel'));
     expect(git.calls, isEmpty);
     await tap(tester, find.text('Merge…'));
@@ -249,12 +184,12 @@ void main() {
       state.notice.value?.text,
       'Could not merge this pull request. Exception: host refused',
     );
-    expect(find.text('Merge…'), findsOneWidget);
+    expectOne(find.text('Merge…'));
   });
 
   testWidgets('a turn that starts before a pull request checkout is chosen '
       'checks nothing out', (tester) async {
-    final git = _ScriptedGit(status: gitStatusOf());
+    final git = FakeGit();
     final state = await pumpCheckout(tester, git, reference: '42');
     state.thread.status.value = RunStatus.running;
     await tap(tester, find.widgetWithText(SecondaryButton, 'Local'));
@@ -265,11 +200,8 @@ void main() {
     'Fix checks the pull request out in a worktree and opens the start page with the fix in the composer',
     (tester) async {
       final git = _prGit(
-        detailOf(
-          action: 'fix',
-          checks: [checkOf('lint', 'failure')],
-          checksState: 'failing',
-        ),
+        'fix',
+        checks: const [BridgePullRequestCheck(name: 'lint', status: 'failure')],
       );
       final state = await pumpGit(tester, git);
       await tap(tester, find.text('Fix'));
@@ -285,4 +217,154 @@ void main() {
       );
     },
   );
+
+  group('from a thread of another host and project', () {
+    Future<(SessionState, FakeGit)> openRemote(
+      WidgetTester tester,
+      Widget Function(SessionState state) body,
+    ) async {
+      final git = _prGit(
+        'fix',
+        checks: const [BridgePullRequestCheck(name: 'lint', status: 'failure')],
+      );
+      final state = await pumpIn(
+        tester,
+        FakeGit(),
+        (state) => ListenableBuilder(
+          listenable: state.current,
+          builder: (context, _) => body(state),
+        ),
+      );
+      final remote = FakeAgentHost(git: git)
+        ..environment = 'env-remote'
+        ..session.gitBackend = git;
+      await state.addHost('remote', remote);
+      await state.openThread('thread-1', address: 'remote', root: '/work/site');
+      await tester.pumpAndSettle();
+      return (state, git);
+    }
+
+    testWidgets('Fix starts the new thread in that project on that host', (
+      tester,
+    ) async {
+      final (state, git) = await openRemote(
+        tester,
+        (state) => PullRequestRows(state: state, onOpen: () {}),
+      );
+      await tap(tester, find.text('Fix'));
+      expect(git.calls, ['pr worktree https://github.com/o/r/pull/7']);
+      expect(
+        (state.thread.startAddress, state.thread.startRoot.value),
+        ('remote', '/work/site'),
+      );
+      expect(state.thread.worktree.value, '/worktrees/pr');
+    });
+
+    testWidgets('a checkout that fails stays in the thread, and one that '
+        'works starts the new thread in that project on that host', (
+      tester,
+    ) async {
+      final (state, git) = await openRemote(
+        tester,
+        (state) => Builder(
+          builder: (context) => TextButton(
+            onPressed: () => showCheckoutPullRequestDialog(
+              context,
+              state,
+              gitStatusOf(),
+              reference: '42',
+            ),
+            child: const Text('Open'),
+          ),
+        ),
+      );
+      final thread = state.thread;
+      await tap(tester, find.text('Open'));
+      await tester.pump(const Duration(milliseconds: 450));
+      await tester.pumpAndSettle();
+      git.failures['checkOutPullRequest'] = Exception('locked');
+      final local = find.widgetWithText(SecondaryButton, 'Local');
+      await tap(tester, local);
+      expectOne(find.textContaining('Failed to prepare pull request thread.'));
+      expect(state.thread, same(thread));
+      await tap(tester, local);
+      expect(git.calls, ['resolve 42', 'check out 42 worktree=false']);
+      expect(
+        (state.thread.startAddress, state.thread.startRoot.value),
+        ('remote', '/work/site'),
+      );
+      expectNone(find.text('Checkout pull request'));
+    });
+  });
+
+  testWidgets('a publish or a checkout that fails after its thread was left '
+      'says so', (tester) async {
+    final git = FakeGit(status: gitStatusOf(remote: false, upstream: false));
+    final state = SessionState(
+      FakeAgentHost(session: FakeSession()..gitBackend = git),
+    );
+    addTearDown(state.dispose);
+    await state.loadStart();
+    await state.openThread('thread-1', root: acmeRoot);
+    await pumpApp(
+      tester,
+      Scaffold(
+        body: OwnedSubtree(
+          owner: state.current,
+          builder: (thread) => Builder(
+            builder: (context) => Column(
+              children: [
+                TextButton(
+                  onPressed: () => showPublishDialog(
+                    context,
+                    state,
+                    thread.git.value.backend,
+                  ),
+                  child: const Text('Open publish'),
+                ),
+                TextButton(
+                  onPressed: () => showCheckoutPullRequestDialog(
+                    context,
+                    state,
+                    gitStatusOf(),
+                    reference: '42',
+                  ),
+                  child: const Text('Open checkout'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    Future<void> failAfterLeaving(String call, Finder button) async {
+      final running = git.gates[call] = Completer<void>();
+      git.failures[call] = Exception('offline');
+      await tester.tap(button);
+      await tester.pump();
+      state.newSession();
+      await tester.pumpAndSettle();
+      expectNone(button);
+      running.complete();
+      await tester.pumpAndSettle();
+    }
+
+    await tap(tester, find.text('Open publish'));
+    await tester.enterText(find.byType(TextField).last, 'owner/repo');
+    await tester.pumpAndSettle();
+    await failAfterLeaving('publish', find.text('Publish'));
+    await state.openThread('thread-1', root: acmeRoot);
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Open checkout'));
+    await tester.pump(const Duration(milliseconds: 450));
+    await tester.pumpAndSettle();
+    await failAfterLeaving(
+      'checkOutPullRequest',
+      find.widgetWithText(SecondaryButton, 'Local'),
+    );
+    expect(state.notices.value.map((notice) => notice.text), [
+      'Publish failed. Exception: offline',
+      'Failed to prepare pull request thread. Exception: offline',
+    ]);
+  });
 }

@@ -69,9 +69,10 @@ void main() {
     List<BridgeSourceTab>? tabs,
     RepositoryRow? peek,
     String? threadRoot,
+    String? readThrough,
   }) async {
     await tester.binding.setSurfaceSize(const Size(1400, 900));
-    final fake = repositoryWorkspace(tabs: tabs);
+    final fake = repositoryWorkspace(tabs: tabs, readThrough: readThrough);
     workspace = WorkspaceState(fake);
     addTearDown(workspace.dispose);
     session = SessionState(FakeAgentHost(git: hostGit))
@@ -130,6 +131,48 @@ void main() {
     await tap(tester, find.text('Fix login timeout'));
     expect(find.bySemanticsLabel('More pull request actions'), findsOne);
   });
+
+  for (final (from, open) in [
+    (
+      'a row menu',
+      (WidgetTester tester) async {
+        await _hover(tester, 'Rate limit headers');
+        await tap(tester, find.byKey(const Key('row menu 218')));
+        await tap(tester, find.text('Fix findings'));
+      },
+    ),
+    (
+      'the peek',
+      (WidgetTester tester) async {
+        await tap(tester, find.text('Rate limit headers'));
+        await tap(tester, find.byKey(const Key('pull request menu')));
+        await tap(tester, find.text('Fix findings in a thread'));
+      },
+    ),
+  ]) {
+    testWidgets('Fix findings from $from starts the thread on the host the '
+        'Source is read through', (tester) async {
+      git
+        ..listed = [prOf(218, 'Rate limit headers', checksState: 'failing')]
+        ..detail = pullRequestDetailOf(
+          number: 218,
+          checks: const [
+            BridgePullRequestCheck(name: 'lint', status: 'failure'),
+          ],
+        );
+      await pump(tester, readThrough: 'env-build');
+      await session.loadStart();
+      await session.openThread('thread-1', root: _root);
+      await tester.pumpAndSettle();
+      expect(session.thread.session, isNotNull);
+      await open(tester);
+      expect(git.calls, contains('pr worktree ${git.detail!.url}'));
+      expect(
+        (session.thread.startAddress, session.thread.startRoot.value),
+        ('env-build', _root),
+      );
+    });
+  }
 
   testWidgets('Fix findings in a row menu waits for failing checks or '
       'requested changes', (tester) async {

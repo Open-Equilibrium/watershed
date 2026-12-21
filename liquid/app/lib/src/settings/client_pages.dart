@@ -9,8 +9,35 @@ import '../controls.dart';
 import '../diff/diff_settings.dart';
 import '../rust/api/session.dart';
 import '../session/session_state.dart';
-import '../theme/tokens.g.dart';
 import 'host_settings_pane.dart';
+
+SettingRow _choice<T>(
+  SettingText text, {
+  required T value,
+  required T defaultValue,
+  required String resetLabel,
+  required List<(T, String)> options,
+  required ValueChanged<T> onChanged,
+  bool inline = false,
+}) {
+  final control = Segments<T>(
+    dense: true,
+    options: options,
+    selected: value,
+    onSelect: onChanged,
+  );
+  return SettingRow.text(
+    text,
+    reset: value == defaultValue
+        ? null
+        : SettingResetIcon(
+            label: resetLabel,
+            onPressed: () => onChanged(defaultValue),
+          ),
+    control: inline ? control : null,
+    below: inline ? null : control,
+  );
+}
 
 class ChatPane extends StatelessWidget {
   const ChatPane({super.key, required this.settings, this.state});
@@ -24,7 +51,7 @@ class ChatPane extends StatelessWidget {
     builder: (context, _) {
       final chat = settings.value;
       final threads = state;
-      return ClientPage(
+      return SettingsPane(
         title: 'Chat',
         children: [
           if (threads != null) ...[
@@ -56,90 +83,58 @@ class ChatPane extends StatelessWidget {
                 ),
               ),
             ),
-            SettingRow.text(
+            _choice(
               newThreadPermissionsText,
-              reset: chat.newThreadPermissions == null
-                  ? null
-                  : SettingResetIcon(
-                      label: 'Reset permissions for new threads to default',
-                      onPressed: () => settings.change(
-                        chat.copyWith(newThreadPermissions: () => null),
-                      ),
-                    ),
-              below: Segments<BridgePermissions?>(
-                dense: true,
-                options: <(BridgePermissions?, String)>[
-                  (null, 'Default'),
-                  for (final mode in BridgePermissions.values)
-                    (mode, permissionsText(mode).$1),
-                ],
-                selected: chat.newThreadPermissions,
-                onSelect: (mode) => settings.change(
-                  chat.copyWith(newThreadPermissions: () => mode),
-                ),
+              value: chat.newThreadPermissions,
+              defaultValue: null,
+              resetLabel: 'Reset permissions for new threads to default',
+              options: <(BridgePermissions?, String)>[
+                (null, 'Default'),
+                for (final mode in BridgePermissions.values)
+                  (mode, permissionsText(mode).$1),
+              ],
+              onChanged: (mode) => settings.change(
+                chat.copyWith(newThreadPermissions: () => mode),
               ),
             ),
           ],
           const SettingsSectionTitle('Follow-ups'),
-          SettingRow.text(
+          _choice(
             followUpBehaviorText,
-            reset: chat.followUp == FollowUp.steer
-                ? null
-                : SettingResetIcon(
-                    label: 'Reset follow-up behavior to default',
-                    onPressed: () => settings.change(
-                      chat.copyWith(followUp: FollowUp.steer),
-                    ),
-                  ),
-            control: Segments<FollowUp>(
-              dense: true,
-              options: const [
-                (FollowUp.steer, 'Steer'),
-                (FollowUp.queue, 'Queue'),
-              ],
-              selected: chat.followUp,
-              onSelect: (followUp) =>
-                  settings.change(chat.copyWith(followUp: followUp)),
-            ),
+            value: chat.followUp,
+            defaultValue: FollowUp.steer,
+            resetLabel: 'Reset follow-up behavior to default',
+            options: const [
+              (FollowUp.steer, 'Steer'),
+              (FollowUp.queue, 'Queue'),
+            ],
+            onChanged: (followUp) =>
+                settings.change(chat.copyWith(followUp: followUp)),
+            inline: true,
           ),
           const SettingsSectionTitle('Activity'),
-          SettingRow.text(
+          _choice(
             toolCallsInChatText,
-            reset: chat.toolCalls == ToolCallVisibility.showAll
-                ? null
-                : SettingResetIcon(
-                    label: 'Reset tool calls in chat to default',
-                    onPressed: () => settings.change(
-                      chat.copyWith(toolCalls: ToolCallVisibility.showAll),
-                    ),
-                  ),
-            below: Segments<ToolCallVisibility>(
-              dense: true,
-              options: const [
-                (ToolCallVisibility.showAll, 'Show all'),
-                (ToolCallVisibility.hideSuccessful, 'Hide successful'),
-                (ToolCallVisibility.hideAll, 'Hide all'),
-                (ToolCallVisibility.zen, 'Zen'),
-              ],
-              selected: chat.toolCalls,
-              onSelect: (toolCalls) =>
-                  settings.change(chat.copyWith(toolCalls: toolCalls)),
-            ),
+            value: chat.toolCalls,
+            defaultValue: ToolCallVisibility.showAll,
+            resetLabel: 'Reset tool calls in chat to default',
+            options: const [
+              (ToolCallVisibility.showAll, 'Show all'),
+              (ToolCallVisibility.hideSuccessful, 'Hide successful'),
+              (ToolCallVisibility.hideAll, 'Hide all'),
+              (ToolCallVisibility.zen, 'Zen'),
+            ],
+            onChanged: (toolCalls) =>
+                settings.change(chat.copyWith(toolCalls: toolCalls)),
           ),
           const SettingsSectionTitle('Browser'),
-          SettingRow.text(
+          switchSetting(
             autoShowFloatingPreviewText,
-            control: SettingSwitch(
-              value: chat.autoShowFloatingPreview,
-              resetLabel: 'Reset auto-show floating preview to default',
-              onReset: chat.autoShowFloatingPreview
-                  ? null
-                  : () => settings.change(
-                      chat.copyWith(autoShowFloatingPreview: true),
-                    ),
-              onChanged: (on) =>
-                  settings.change(chat.copyWith(autoShowFloatingPreview: on)),
-            ),
+            value: chat.autoShowFloatingPreview,
+            resetLabel: 'Reset auto-show floating preview to default',
+            defaultValue: true,
+            onChanged: (on) =>
+                settings.change(chat.copyWith(autoShowFloatingPreview: on)),
           ),
         ],
       );
@@ -157,92 +152,42 @@ class DiffsPane extends StatelessWidget {
     listenable: settings,
     builder: (context, _) {
       final diff = settings.value;
-      return ClientPage(
+      return SettingsPane(
         title: 'Diffs',
         children: [
           const SettingsSectionTitle('Diffs'),
-          SettingRow.text(
+          _choice(
             diffLayoutText,
-            reset: diff.layout == DiffLayout.stacked
-                ? null
-                : SettingResetIcon(
-                    label: 'Reset diff layout to default',
-                    onPressed: () => settings.change(
-                      diff.copyWith(layout: DiffLayout.stacked),
-                    ),
-                  ),
-            below: Segments<DiffLayout>(
-              dense: true,
-              options: const [
-                (DiffLayout.stacked, 'Stacked'),
-                (DiffLayout.split, 'Split'),
-              ],
-              selected: diff.layout,
-              onSelect: (layout) =>
-                  settings.change(diff.copyWith(layout: layout)),
-            ),
+            value: diff.layout,
+            defaultValue: DiffLayout.stacked,
+            resetLabel: 'Reset diff layout to default',
+            options: const [
+              (DiffLayout.stacked, 'Stacked'),
+              (DiffLayout.split, 'Split'),
+            ],
+            onChanged: (layout) =>
+                settings.change(diff.copyWith(layout: layout)),
           ),
-          SettingRow.text(
+          switchSetting(
             hideWhitespaceChangesText,
-            control: SettingSwitch(
-              value: diff.hideWhitespace,
-              resetLabel: 'Reset diff whitespace changes to default',
-              onReset: diff.hideWhitespace
-                  ? () => settings.change(diff.copyWith(hideWhitespace: false))
-                  : null,
-              onChanged: (on) =>
-                  settings.change(diff.copyWith(hideWhitespace: on)),
-            ),
+            value: diff.hideWhitespace,
+            resetLabel: 'Reset diff whitespace changes to default',
+            defaultValue: false,
+            onChanged: (on) =>
+                settings.change(diff.copyWith(hideWhitespace: on)),
           ),
-          SettingRow.text(
+          _choice(
             defaultDiffFileStateText,
-            reset: diff.filesCollapsed
-                ? SettingResetIcon(
-                    label: 'Reset default diff file state to default',
-                    onPressed: () =>
-                        settings.change(diff.copyWith(filesCollapsed: false)),
-                  )
-                : null,
-            below: Segments<bool>(
-              dense: true,
-              options: const [(false, 'Expanded'), (true, 'Collapsed')],
-              selected: diff.filesCollapsed,
-              onSelect: (collapsed) =>
-                  settings.change(diff.copyWith(filesCollapsed: collapsed)),
-            ),
+            value: diff.filesCollapsed,
+            defaultValue: false,
+            resetLabel: 'Reset default diff file state to default',
+            options: const [(false, 'Expanded'), (true, 'Collapsed')],
+            onChanged: (collapsed) =>
+                settings.change(diff.copyWith(filesCollapsed: collapsed)),
           ),
         ],
       );
     },
-  );
-}
-
-class ClientPage extends StatelessWidget {
-  const ClientPage({super.key, required this.title, required this.children});
-
-  final String title;
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-    padding: const EdgeInsets.fromLTRB(
-      WsMetrics.space6,
-      WsMetrics.space5,
-      WsMetrics.space6,
-      WsMetrics.space5,
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          title,
-          style: Theme.of(context).textTheme.titleMedium
-              ?.copyWith(fontWeight: WsMetrics.fwSemibold),
-        ),
-        const SizedBox(height: WsMetrics.space5),
-        ...children,
-      ],
-    ),
   );
 }
 

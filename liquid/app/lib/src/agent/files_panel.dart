@@ -687,10 +687,7 @@ class _FilesPanelState extends State<FilesPanel> {
                       file.path,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: WsMetrics.fsSmall,
-                        color: context.ws.textMuted,
-                      ),
+                      style: smallStyle(context.ws.textMuted),
                     ),
                   ),
                   ValueListenableBuilder(
@@ -829,7 +826,7 @@ class _FilesPanelState extends State<FilesPanel> {
           ),
           Text(
             'Save it to open in an app that supports $extension files.',
-            style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textMuted),
+            style: smallStyle(ws.textMuted),
           ),
           const SizedBox(height: WsMetrics.space2),
           if (path != null)

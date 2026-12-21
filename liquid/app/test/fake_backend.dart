@@ -67,6 +67,10 @@ mixin CallHooks {
 
   Future<void> hook(String call) async {
     if (refuses) throw StateError('refused after close: $call');
+    await _gated(call);
+  }
+
+  Future<void> _gated(String call) async {
     final gate = gates.remove(call);
     if (gate != null) await gate.future;
     if (failures.remove(call) case final error?) throw error;
@@ -446,7 +450,8 @@ class FakeAgentHost with CallHooks implements HostBackend {
   final projectGits = <String, FakeGit>{};
 
   @override
-  GitBackend git(String root) => projectGits[root] ?? gitBackend;
+  GitBackend git(String root) =>
+      (projectGits[root] ?? gitBackend)._openIn(this);
 
   @override
   GitBackend listedGit(String root) => git(root);
@@ -523,6 +528,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
   @override
   Future<void> cancelWorkflow(String runId) async {
     calls.add('cancel $runId');
+    await hook('cancelWorkflow');
     if (workflowError case final error?) throw error;
   }
 
@@ -565,6 +571,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
   @override
   Future<void> updateHostSettings(BridgeHostSettingsPatch patch) async {
     calls.add('host settings');
+    await hook('updateHostSettings');
     if (hostSettingsError case final error?) throw error;
     hostSettingsValue = applyHostSettingsPatch(hostSettingsValue, patch);
   }
@@ -1123,7 +1130,7 @@ class FakeSession with CallHooks implements SessionBackend {
   Future<String?> worktree() async => null;
 
   @override
-  GitBackend git() => gitBackend;
+  GitBackend git() => gitBackend._openIn(this);
 
   @override
   Future<void> setBranch(String branch, {String? worktree}) async {
@@ -1524,6 +1531,12 @@ class FakeGit with CallHooks implements GitBackend {
   List<BridgePathEntry> pathList = [];
   BridgePullRequestDetail? detail;
   bool closed = false;
+  CallHooks? _within;
+
+  @override
+  bool get refuses => _within?.refuses ?? false;
+
+  FakeGit _openIn(CallHooks within) => this.._within = within;
 
   @override
   void close() => closed = true;
@@ -1537,8 +1550,11 @@ class FakeGit with CallHooks implements GitBackend {
   Future<BridgeGitStatus> status() async => current;
 
   @override
-  Stream<BridgeGitStatus> watch() async* {
-    await hook('watch');
+  Stream<BridgeGitStatus> watch() =>
+      refuses ? throw StateError('refused after close: watch') : _watched();
+
+  Stream<BridgeGitStatus> _watched() async* {
+    await _gated('watch');
     yield current;
     yield* statuses.stream;
   }

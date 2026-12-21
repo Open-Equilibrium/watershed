@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../rust/api/host_settings.dart';
 import '../session/backend.dart';
 import '../theme/theme.dart';
-import '../theme/tokens.g.dart';
 import 'host_settings_pane.dart';
 import 'snooze_options.dart';
 
@@ -24,57 +23,29 @@ class ThreadsPane extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const SettingsSectionTitle('New projects'),
-          SettingRow.text(
+          textSetting(
             addProjectStartsInText,
-            control: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                SizedBox(
-                  width: 240,
-                  child: CommitTextField(
-                    key: const Key('add-project-base-directory'),
-                    value: settings.addProjectBaseDirectory,
-                    hint: '~/',
-                    onCommit: (directory) => save(
-                      BridgeHostSettingsPatch(
-                        settleAfterOff: false,
-                        addProjectBaseDirectory: directory,
-                      ),
-                    ),
-                  ),
-                ),
-                if (settings.addProjectBaseDirectory.isNotEmpty)
-                  SettingResetIcon(
-                    label: 'Reset add project base directory to default',
-                    onPressed: () => save(
-                      const BridgeHostSettingsPatch(
-                        settleAfterOff: false,
-                        addProjectBaseDirectory: '',
-                      ),
-                    ),
-                  ),
-              ],
+            fieldKey: const Key('add-project-base-directory'),
+            value: settings.addProjectBaseDirectory,
+            hint: '~/',
+            resetLabel: 'Reset add project base directory to default',
+            onCommit: (value) => save(
+              BridgeHostSettingsPatch(
+                settleAfterOff: false,
+                addProjectBaseDirectory: value,
+              ),
             ),
           ),
-          SettingRow.text(
+          switchSetting(
             cloneIntoHostFoldersText,
-            control: SettingSwitch(
-              key: const Key('clone-into-host-folders'),
-              resetLabel: 'Reset clone into host folders to default',
-              onReset: settings.ghqCloneLayout
-                  ? () => save(
-                      const BridgeHostSettingsPatch(
-                        ghqCloneLayout: false,
-                        settleAfterOff: false,
-                      ),
-                    )
-                  : null,
-              value: settings.ghqCloneLayout,
-              onChanged: (on) => save(
-                BridgeHostSettingsPatch(
-                  settleAfterOff: false,
-                  ghqCloneLayout: on,
-                ),
+            key: const Key('clone-into-host-folders'),
+            resetLabel: 'Reset clone into host folders to default',
+            defaultValue: false,
+            value: settings.ghqCloneLayout,
+            onChanged: (on) => save(
+              BridgeHostSettingsPatch(
+                settleAfterOff: false,
+                ghqCloneLayout: on,
               ),
             ),
           ),
@@ -107,69 +78,46 @@ class ThreadsPane extends StatelessWidget {
             ),
           ),
           const SettingsSectionTitle('Usage limits'),
-          SettingRow.text(
+          switchSetting(
             resumeAfterUsageLimitsText,
-            control: SettingSwitch(
-              key: const Key('resume-limited-threads'),
-              value: settings.autoResumeLimitedThreads,
-              onChanged: (on) => save(
-                BridgeHostSettingsPatch(
-                  settleAfterOff: false,
-                  autoResumeLimitedThreads: on,
-                ),
+            key: const Key('resume-limited-threads'),
+            value: settings.autoResumeLimitedThreads,
+            onChanged: (on) => save(
+              BridgeHostSettingsPatch(
+                settleAfterOff: false,
+                autoResumeLimitedThreads: on,
               ),
             ),
           ),
-          SettingRow.text(
+          switchSetting(
             snoozeUntilLimitsResetText,
-            control: SettingSwitch(
-              key: const Key('snooze-limited-threads'),
-              value: settings.snoozeLimitedThreads,
-              onChanged: (on) => save(
-                BridgeHostSettingsPatch(
-                  settleAfterOff: false,
-                  snoozeLimitedThreads: on,
-                ),
+            key: const Key('snooze-limited-threads'),
+            value: settings.snoozeLimitedThreads,
+            onChanged: (on) => save(
+              BridgeHostSettingsPatch(
+                settleAfterOff: false,
+                snoozeLimitedThreads: on,
               ),
             ),
           ),
           const SettingsSectionTitle('Auto-settle'),
-          SettingRow.text(
+          switchSetting(
             autoSettleMergedThreadsText,
-            control: SettingSwitch(
-              key: const Key('auto-settle-merged'),
-              resetLabel: 'Reset auto-settle on merge to default',
-              onReset: settings.settleOnMerge
-                  ? null
-                  : () => save(
-                      const BridgeHostSettingsPatch(
-                        settleOnMerge: true,
-                        settleAfterOff: false,
-                      ),
-                    ),
-              value: settings.settleOnMerge,
-              onChanged: (on) => save(
-                BridgeHostSettingsPatch(
-                  settleOnMerge: on,
-                  settleAfterOff: false,
-                ),
-              ),
+            key: const Key('auto-settle-merged'),
+            resetLabel: 'Reset auto-settle on merge to default',
+            defaultValue: true,
+            value: settings.settleOnMerge,
+            onChanged: (on) => save(
+              BridgeHostSettingsPatch(settleOnMerge: on, settleAfterOff: false),
             ),
           ),
           SettingRow.text(
             autoSettleInactiveThreadsText,
             control: SettingSwitch(
               key: const Key('auto-settle-inactive'),
-              resetLabel: 'Reset auto-settle to default',
-              onReset: days == 7
-                  ? null
-                  : () => save(
-                      const BridgeHostSettingsPatch(
-                        settleAfterDays: 7,
-                        settleAfterOff: false,
-                      ),
-                    ),
               value: days != null,
+              resetLabel: 'Reset auto-settle to default',
+              resetTo: days == 7 ? null : true,
               onChanged: (on) => save(
                 on
                     ? const BridgeHostSettingsPatch(
@@ -194,47 +142,31 @@ class ThreadsPane extends StatelessWidget {
                 ),
               ),
             ),
-            SettingRow.text(
+            switchSetting(
               keepThreadsWithAPrText,
-              control: SettingSwitch(
-                key: const Key('keep-pull-requests'),
-                value: settings.keepPullRequests,
-                onChanged: (on) => save(
-                  BridgeHostSettingsPatch(
-                    keepPullRequests: on,
-                    settleAfterOff: false,
-                  ),
+              key: const Key('keep-pull-requests'),
+              value: settings.keepPullRequests,
+              onChanged: (on) => save(
+                BridgeHostSettingsPatch(
+                  keepPullRequests: on,
+                  settleAfterOff: false,
                 ),
               ),
             ),
           ],
           AdvancedFold(
             children: [
-              SettingRow.text(
+              textSetting(
                 threadTitleInstructionsText,
-                control: settings.threadTitleInstructions.isEmpty
-                    ? null
-                    : SettingResetIcon(
-                        label: 'Reset thread title instructions to default',
-                        onPressed: () => save(
-                          const BridgeHostSettingsPatch(
-                            settleAfterOff: false,
-                            threadTitleInstructions: '',
-                          ),
-                        ),
-                      ),
-                below: CommitTextField(
-                  key: const Key('thread-title-instructions'),
-                  value: settings.threadTitleInstructions,
-                  hint:
-                      'Keep titles to a few words. Lead with the main subject.',
-                  minLines: 4,
-                  maxLines: 4,
-                  onCommit: (text) => save(
-                    BridgeHostSettingsPatch(
-                      settleAfterOff: false,
-                      threadTitleInstructions: text,
-                    ),
+                fieldKey: const Key('thread-title-instructions'),
+                value: settings.threadTitleInstructions,
+                hint: 'Keep titles to a few words. Lead with the main subject.',
+                resetLabel: 'Reset thread title instructions to default',
+                multiline: true,
+                onCommit: (value) => save(
+                  BridgeHostSettingsPatch(
+                    settleAfterOff: false,
+                    threadTitleInstructions: value,
                   ),
                 ),
               ),
@@ -290,13 +222,7 @@ class _DaysFieldState extends State<_DaysField> {
         ),
       ),
       if (_problem case final problem?)
-        Text(
-          problem,
-          style: TextStyle(
-            color: context.ws.danger,
-            fontSize: WsMetrics.fsSmall,
-          ),
-        ),
+        Text(problem, style: smallStyle(context.ws.danger)),
     ],
   );
 }
@@ -314,14 +240,12 @@ class LabsPane extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SettingsSectionTitle('Beta'),
-        SettingRow.text(
+        switchSetting(
           workflowsText,
-          control: SettingSwitch(
-            key: const Key('workflows-enabled'),
-            value: settings.workflows,
-            onChanged: (on) => save(
-              BridgeHostSettingsPatch(settleAfterOff: false, workflows: on),
-            ),
+          key: const Key('workflows-enabled'),
+          value: settings.workflows,
+          onChanged: (on) => save(
+            BridgeHostSettingsPatch(settleAfterOff: false, workflows: on),
           ),
         ),
       ],

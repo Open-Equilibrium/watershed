@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../owned_subtree.dart';
 import '../rust/api/events.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -140,7 +141,7 @@ class _HtmlRenderRowState extends State<HtmlRenderRow> {
     if (mounted) setState(() => _content = height);
   }
 
-  Future<void> _expand(String html) => showDialog<void>(
+  Future<void> _expand(String html) => showOwnedDialog<void>(
     context: context,
     builder: (context) =>
         _HtmlRenderDialog(render: widget.render, html: html, view: widget.view),
@@ -161,10 +162,7 @@ class _HtmlRenderRowState extends State<HtmlRenderRow> {
           if (snapshot.hasError) {
             return Text(
               'Unable to load ${widget.render.title}',
-              style: TextStyle(
-                fontSize: WsMetrics.fsSmall,
-                color: ws.textMuted,
-              ),
+              style: smallStyle(ws.textMuted),
             );
           }
           final html = snapshot.data;

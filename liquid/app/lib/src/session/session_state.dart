@@ -249,7 +249,7 @@ class SessionState {
   final lastCitation = ValueNotifier<AssistantCitation?>(null);
   final ReviewDrafts reviewDrafts;
 
-  final replyDrafts = <String, String>{};
+  final replyDrafts = <(PullRequestPlace, String), String>{};
 
   final annotationSend = ValueNotifier<int>(0);
   final attachPaths = ValueNotifier<List<String>>(const []);

@@ -5,12 +5,15 @@ import 'package:flutter/services.dart';
 
 import '../controls.dart';
 import '../menu.dart';
+import '../owned_subtree.dart';
 import '../rust/api/git.dart';
 import '../session/backend.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'checkout_pull_request.dart';
+import 'failures.dart';
 import 'pull_request_prompts.dart';
 import 'session_menus.dart';
 
@@ -161,7 +164,7 @@ Future<void> runPullRequestActionFor(
 }) async {
   final singular = pullRequestTerms(state, detail.url).singular;
   final pinned = action == 'merge' || action == 'enable-auto-merge';
-  try {
+  await state.reported(pullRequestActionFailed(action, singular), () async {
     await git.runPullRequestAction(
       detail.number,
       action,
@@ -170,12 +173,7 @@ Future<void> runPullRequestActionFor(
       expectedHeadSha: pinned ? shownHead ?? detail.headSha : null,
     );
     state.notify(NoticeLevel.info, pullRequestActionDone(action, singular));
-  } on Object catch (error) {
-    state.notify(
-      NoticeLevel.error,
-      '${pullRequestActionFailed(action, singular)}. $error',
-    );
-  }
+  });
   await refresh();
 }
 
@@ -207,7 +205,7 @@ class PullRequestMoreMenu extends StatefulWidget {
 
   final SessionState state;
   final GitBackend git;
-  final String? project;
+  final StartPlace? project;
   final BridgePullRequestDetail detail;
   final Future<void> Function() refresh;
   final List<BridgeReviewThread> threads;
@@ -263,16 +261,14 @@ class _PullRequestMoreMenuState extends State<PullRequestMoreMenu> {
   }
 
   Future<void> _copy(String text, String what) async {
-    try {
+    await widget.state.reported('Failed to copy $what', () async {
       await Clipboard.setData(ClipboardData(text: text));
-    } on Object catch (error) {
-      widget.state.notify(NoticeLevel.error, 'Failed to copy $what. $error');
-    }
+    });
   }
 
   Future<void> _deleteBranch() async {
-    final detail = widget.detail;
-    final delete = await showDialog<bool>(
+    final PullRequestMoreMenu(:state, :git, :detail, :refresh) = widget;
+    final delete = await showOwnedDialog<bool>(
       context: context,
       builder: (context) => DangerDialog(
         title: 'Delete branch ${detail.head}?',
@@ -286,7 +282,14 @@ class _PullRequestMoreMenuState extends State<PullRequestMoreMenu> {
         ],
       ),
     );
-    if (delete == true && mounted) await _run('delete-branch');
+    if (delete != true) return;
+    await runPullRequestActionFor(
+      state,
+      git,
+      detail,
+      'delete-branch',
+      refresh: refresh,
+    );
   }
 
   @override
@@ -523,7 +526,7 @@ class PullRequestBehind extends StatelessWidget {
     final commits = behind == null
         ? ''
         : ' by $behind ${behind == 1 ? 'commit' : 'commits'}';
-    final muted = TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textMuted);
+    final muted = smallStyle(ws.textMuted);
     return MenuButton<String>(
       key: const Key('pull request behind'),
       icon: LucideIcons.triangleAlert,
@@ -552,7 +555,7 @@ class PullRequestBehind extends StatelessWidget {
               children: [
                 Text(
                   'This branch is out-of-date with ${detail.base}$commits.',
-                  style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.text),
+                  style: smallStyle(ws.text),
                 ),
                 Text('Changes can be cleanly merged.', style: muted),
               ],
@@ -695,19 +698,13 @@ class _AutoMergeBadge extends StatelessWidget {
           horizontal: WsMetrics.space2,
           vertical: WsMetrics.space1,
         ),
-        decoration: BoxDecoration(
-          color: ws.accentSubtle,
-          borderRadius: BorderRadius.circular(WsMetrics.radius),
-        ),
+        decoration: roundedBox(ws.accentSubtle),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           spacing: WsMetrics.space1,
           children: [
             Icon(LucideIcons.gitMerge, size: 14, color: ws.accent),
-            Text(
-              label,
-              style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.accent),
-            ),
+            Text(label, style: smallStyle(ws.accent)),
           ],
         ),
       ),

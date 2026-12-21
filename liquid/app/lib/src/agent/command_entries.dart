@@ -53,7 +53,8 @@ List<CommandAction> threadActions(
   required VoidCallback onPullRequest,
 }) {
   if (state == null) return const [];
-  final git = state.thread.git.value;
+  final thread = state.thread;
+  final git = thread.git.value;
   final status = git.status.value;
   final gitThread = git.gitThread;
   final initialize = gitInitOffer(state, git);
@@ -71,7 +72,7 @@ List<CommandAction> threadActions(
       page(LucideIcons.circleDot, 'Issues', AgentPage.issues),
     ],
     page(LucideIcons.gitBranch, 'Workflows', AgentPage.workflows),
-    if (gitThread && !state.thread.draft && status?.pullRequest != null)
+    if (gitThread && !thread.draft && status?.pullRequest != null)
       action(
         LucideIcons.gitPullRequest,
         'Pull request of this thread',
@@ -81,7 +82,12 @@ List<CommandAction> threadActions(
       action(
         LucideIcons.gitPullRequestArrow,
         'Checkout pull request…',
-        () => showCheckoutPullRequestDialog(context, state, status),
+        () => showCheckoutPullRequestDialog(
+          context,
+          state,
+          status,
+          thread: thread,
+        ),
       ),
     if (initialize.offered)
       action(

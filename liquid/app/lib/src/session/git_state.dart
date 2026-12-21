@@ -250,6 +250,7 @@ class GitState {
   void dispose() {
     _resultTimer?.cancel();
     _pullTimer?.cancel();
+    _followed = null;
     unawaited(_watch.cancel());
     _git.close();
   }

@@ -1,11 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/diff/diff_model.dart';
 import 'package:liquid/src/diff/diff_panel.dart';
 import 'package:liquid/src/diff/file_tile.dart';
+import 'package:liquid/src/diff/revert_dialog.dart';
 import 'package:liquid/src/diff/stacked_diff.dart';
 import 'package:liquid/src/diff/diff_settings.dart';
 import 'package:liquid/src/rust/api/events.dart';
@@ -78,15 +82,15 @@ void main() {
         'b.txt': '@@ -1 +1 @@\n-b\n+second file\n',
       },
     );
-    expect(find.byType(DiffPanel), findsOneWidget);
+    expectOne(find.byType(DiffPanel));
     expect(find.text('Latest turn'), findsWidgets);
-    expect(find.text('2 files · +2 −0'), findsOneWidget);
-    expect(containing('first file'), findsOneWidget);
-    expect(containing('second file'), findsOneWidget);
+    expectOne(find.text('2 files · +2 −0'));
+    expectOne(containing('first file'));
+    expectOne(containing('second file'));
 
     await tester.tap(find.byKey(const Key('diff-panel-close')));
     await tester.pumpAndSettle();
-    expect(find.byType(DiffPanel), findsNothing);
+    expectNone(find.byType(DiffPanel));
   });
 
   String bigPatch(int lines) => [
@@ -119,7 +123,7 @@ void main() {
         of: find.byType(StackedDiff),
         matching: find.text('small.txt'),
       );
-      expect(header, findsOneWidget);
+      expectOne(header);
       final list = tester.getRect(
         find.descendant(
           of: find.byType(StackedDiff),
@@ -148,7 +152,7 @@ void main() {
         );
       await chooseScope(tester, 'Latest turn', 'Changes');
       await tester.pumpAndSettle();
-      expect(find.text('origin/main'), findsOneWidget);
+      expectOne(find.text('origin/main'));
 
       await tap(tester, find.text('origin/main'));
       await tester.pumpAndSettle();
@@ -158,14 +162,41 @@ void main() {
         project.session.gitBackend.calls,
         contains('branch changes base=develop'),
       );
-      expect(find.text('develop'), findsOneWidget);
+      expectOne(find.text('develop'));
+    },
+  );
+
+  testWidgets(
+    'a split diff pairs edits, keeps extra additions and folds a folder',
+    (tester) async {
+      await show(
+        tester,
+        turns: twoTurns,
+        changes: [fileOf('src/a.txt')],
+        patches: {
+          'src/a.txt': '@@ -1,2 +1,3 @@\n-old text\n+new text\n+another line\n same line\n',
+        },
+      );
+      await tap(tester, find.text('Split'));
+      final old = tester.getCenter(containing('old text'));
+      final next = tester.getCenter(containing('new text'));
+      expect(next.dx, greaterThan(old.dx));
+      expect(next.dy, closeTo(old.dy, 1));
+      expect(
+        tester.getCenter(containing('another line')).dy,
+        greaterThan(next.dy),
+      );
+      expect(containing('same line'), findsNWidgets(2));
+      await tap(tester, find.text('src'));
+      expectNone(containing('new text'));
+      await tap(tester, find.text('src'));
+      expectOne(containing('new text'));
     },
   );
 
   testWidgets('a comment on lines goes with the next message to the agent', (
     tester,
   ) async {
-    final semantics = tester.ensureSemantics();
     await show(
       tester,
       turns: twoTurns,
@@ -209,7 +240,6 @@ void main() {
       findsNothing,
       reason: 'sent with the message',
     );
-    semantics.dispose();
   });
 
   testWidgets('reverts the shown turn, but not all turns', (tester) async {
@@ -221,6 +251,40 @@ void main() {
     expect(project.session.calls, contains('revert 2 files=false'));
 
     await chooseScope(tester, 'Latest turn', 'All turns');
-    expect(find.text('Revert files to before this turn…'), findsNothing);
+    expectNone(find.text('Revert files to before this turn…'));
+  });
+
+  testWidgets('Edit from here waits for an idle thread, offers the files only '
+      'with a checkpoint, and Cancel keeps the chat', (tester) async {
+    final session = FakeSession()
+      ..turnList = [turnOf(1), turnOf(2, checkpoint: false)];
+    final state = SessionState(FakeAgentHost(session: session));
+    addTearDown(state.dispose);
+    await tester.pump();
+    await state.openThread('thread-1', root: acmeRoot);
+    await pumpApp(tester, const Scaffold());
+    Future<void> ask(int turn) async {
+      unawaited(
+        confirmRevert(
+          tester.element(find.byType(Scaffold)),
+          state.thread,
+          turn,
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    state.thread.status.value = RunStatus.running;
+    await ask(1);
+    expectNone(find.byType(ActionDialog));
+
+    state.thread.status.value = RunStatus.idle;
+    await ask(2);
+    expectNone(find.text('Revert files too'));
+    await tap(tester, find.text('Cancel'));
+    await ask(1);
+    expectOne(find.text('Revert files too'));
+    await tap(tester, find.text('Cancel'));
+    expect(session.calls.where((call) => call.startsWith('revert')), isEmpty);
   });
 }

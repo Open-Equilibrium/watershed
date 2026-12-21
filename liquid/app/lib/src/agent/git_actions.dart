@@ -4,9 +4,11 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../menu.dart';
+import '../owned_subtree.dart';
 import '../rust/api/git.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
+import '../theme/text_figures.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'commit_dialog.dart';
@@ -29,7 +31,15 @@ class GitActionsControl extends StatelessWidget {
         }
         if (!git.gitThread) return const SizedBox.shrink();
         if (git.result.value case final result?) {
-          return _Result(result: result);
+          return _StatusRow(
+            leading: Icon(
+              LucideIcons.check,
+              size: 14,
+              color: context.ws.success,
+            ),
+            title: result.title,
+            description: result.description,
+          );
         }
         return _SplitRow(state: state, git: git);
       },
@@ -43,75 +53,44 @@ class _Progress extends StatelessWidget {
   final GitRunning running;
 
   @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: 10,
-        vertical: WsMetrics.space2,
+  Widget build(BuildContext context) => _StatusRow(
+    leading: const SizedBox.square(
+      dimension: 14,
+      child: CircularProgressIndicator(strokeWidth: 1.5),
+    ),
+    title: running.label,
+    description: running.output,
+    tooltip: running.output,
+    trailing: StreamBuilder<int>(
+      stream: Stream.periodic(const Duration(seconds: 1), (tick) => tick),
+      builder: (context, _) => Text(
+        elapsed(DateTime.now().difference(running.since)),
+        style: smallStyle(context.ws.textFaint).tabular,
       ),
-      child: Row(
-        spacing: 10,
-        children: [
-          const SizedBox.square(
-            dimension: 14,
-            child: CircularProgressIndicator(strokeWidth: 1.5),
-          ),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  running.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: WsMetrics.fsCompact,
-                    fontWeight: WsMetrics.fwMedium,
-                    color: ws.text,
-                  ),
-                ),
-                if (running.output case final output?)
-                  Tooltip(
-                    message: output,
-                    child: Text(
-                      output,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: ws.textMuted,
-                        fontSize: WsMetrics.fsSmall,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          StreamBuilder<int>(
-            stream: Stream.periodic(const Duration(seconds: 1), (tick) => tick),
-            builder: (context, _) => Text(
-              elapsed(DateTime.now().difference(running.since)),
-              style: TextStyle(
-                color: ws.textFaint,
-                fontSize: WsMetrics.fsSmall,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+    ),
+  );
 }
 
-class _Result extends StatelessWidget {
-  const _Result({required this.result});
+class _StatusRow extends StatelessWidget {
+  const _StatusRow({
+    required this.leading,
+    required this.title,
+    required this.description,
+    this.tooltip,
+    this.trailing,
+  });
 
-  final GitResult result;
+  final Widget leading;
+  final String title;
+  final String? description;
+  final String? tooltip;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
+    Text line(String text, TextStyle style) =>
+        Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: style);
     return Padding(
       padding: const EdgeInsets.symmetric(
         horizontal: 10,
@@ -120,34 +99,24 @@ class _Result extends StatelessWidget {
       child: Row(
         spacing: 10,
         children: [
-          Icon(LucideIcons.check, size: 14, color: ws.success),
+          leading,
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  result.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: WsMetrics.fsCompact,
-                    fontWeight: WsMetrics.fwMedium,
-                    color: ws.text,
-                  ),
-                ),
-                if (result.description case final description?)
-                  Text(
-                    description,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: ws.textMuted,
-                      fontSize: WsMetrics.fsSmall,
-                    ),
-                  ),
+                line(title, compactStyle(ws.text, WsMetrics.fwMedium)),
+                if (description case final description?)
+                  if (tooltip case final tooltip?)
+                    Tooltip(
+                      message: tooltip,
+                      child: line(description, smallStyle(ws.textMuted)),
+                    )
+                  else
+                    line(description, smallStyle(ws.textMuted)),
               ],
             ),
           ),
+          ?trailing,
         ],
       ),
     );
@@ -168,10 +137,10 @@ class _SplitRow extends StatelessWidget {
     final action = quick.action;
     final VoidCallback? onPressed = switch (quick.kind) {
       QuickKind.runAction =>
-        action == null ? null : () => unawaited(_run(context, state, action)),
+        action == null ? null : () => unawaited(_run(context, git, action)),
       QuickKind.runPull => () => unawaited(git.pull()),
       QuickKind.openPublish => () => unawaited(
-        showPublishDialog(context, state),
+        showPublishDialog(context, state, git.backend),
       ),
       QuickKind.showHint => null,
     };
@@ -190,7 +159,7 @@ class _SplitRow extends StatelessWidget {
     );
     final entries = status == null
         ? const <_Entry>[]
-        : _menu(context, state, status);
+        : _menu(context, state, git, status);
     return Row(
       children: [
         Expanded(
@@ -263,30 +232,30 @@ class _EntryLabel extends StatelessWidget {
 List<_Entry> _menu(
   BuildContext context,
   SessionState state,
+  GitState git,
   BridgeGitStatus status,
 ) {
   final terms = terminologyFor(status);
   return [
-    for (final (item, reason) in state.thread.git.value.menuItems())
+    for (final (item, reason) in git.menuItems())
       switch (item) {
         MenuItem.commit => _Entry(
           'Commit',
           LucideIcons.gitCommit,
-          () => unawaited(showCommitDialog(context, state)),
+          () => unawaited(showCommitDialog(context, git)),
           reason: reason,
         ),
         MenuItem.push => _Entry(
           'Push',
           LucideIcons.cloudUpload,
-          () => unawaited(_run(context, state, BridgeGitAction.push)),
+          () => unawaited(_run(context, git, BridgeGitAction.push)),
           reason: reason,
         ),
         MenuItem.createPullRequest => _Entry(
           'Create ${terms.short}',
           LucideIcons.gitPullRequest,
-          () => unawaited(
-            _run(context, state, BridgeGitAction.createPullRequest),
-          ),
+          () =>
+              unawaited(_run(context, git, BridgeGitAction.createPullRequest)),
           reason: reason,
         ),
       },
@@ -294,7 +263,7 @@ List<_Entry> _menu(
       _Entry(
         'Publish repository…',
         LucideIcons.cloudUpload,
-        () => unawaited(showPublishDialog(context, state)),
+        () => unawaited(showPublishDialog(context, state, git.backend)),
       ),
   ];
 }
@@ -369,10 +338,9 @@ IconData _quickIcon(QuickAction quick) => switch (quick.kind) {
 
 Future<void> _run(
   BuildContext context,
-  SessionState state,
+  GitState git,
   BridgeGitAction action,
 ) async {
-  final git = state.thread.git.value;
   final status = git.status.value;
   final branch = status?.branch;
   if (status == null ||
@@ -397,7 +365,7 @@ Future<void> _run(
     branch,
     changes: status.changes.isNotEmpty,
   );
-  final featureBranch = await showDialog<bool>(
+  final featureBranch = await showOwnedDialog<bool>(
     context: context,
     builder: (context) => ActionDialog(
       title: copy.title,
