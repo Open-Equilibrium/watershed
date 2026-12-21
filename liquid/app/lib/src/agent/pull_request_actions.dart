@@ -142,9 +142,9 @@ String pullRequestActionFailed(String action, String singular) =>
       _ => 'Could not do this',
     };
 
-Terminology pullRequestTerms(SessionState state) {
+Terminology pullRequestTerms(SessionState state, String url) {
   final status = state.thread.git.value.status.value;
-  return status == null
+  return status == null || Uri.tryParse(url)?.host == 'github.com'
       ? (singular: 'pull request', short: 'PR')
       : terminologyFor(status);
 }
@@ -159,7 +159,7 @@ Future<void> runPullRequestActionFor(
   String? updateMethod,
   String? shownHead,
 }) async {
-  final singular = pullRequestTerms(state).singular;
+  final singular = pullRequestTerms(state, detail.url).singular;
   final pinned = action == 'merge' || action == 'enable-auto-merge';
   try {
     await git.runPullRequestAction(
@@ -292,7 +292,7 @@ class _PullRequestMoreMenuState extends State<PullRequestMoreMenu> {
   @override
   Widget build(BuildContext context) {
     final detail = widget.detail;
-    final terms = pullRequestTerms(widget.state);
+    final terms = pullRequestTerms(widget.state, detail.url);
     final open = detail.state == 'open';
     final primary = pullRequestPrimary(detail);
     final draftToggle =

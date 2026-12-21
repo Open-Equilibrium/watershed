@@ -1,7 +1,10 @@
 use super::workspace::{lisbon, mutation, open, query};
 use crate::api::chart::{BridgeChartKind, BridgeChartSetup, BridgeChartValue};
 use crate::api::history::BridgeEntryQuery;
-use crate::api::source::{BridgeFileView, BridgeRead, BridgeSourceKind};
+use crate::api::source::{
+    BridgeFileView, BridgeRead, BridgeSourceFilter, BridgeSourceKind, BridgeSourceList,
+    BridgeSourceRepository, BridgeSourceTabSetup,
+};
 use crate::api::workspace::{
     BridgeFound, BridgeMutation, BridgeMutationKind, BridgeQuery, BridgeQueryKind,
 };
@@ -322,4 +325,83 @@ fn a_removed_source_deleted_for_good_crosses_the_bridge_without_its_name() {
         "Deleted a Source for good"
     );
     assert!(workspace.sources(area).unwrap().is_empty());
+}
+
+#[test]
+fn repository_sources_and_their_view_tabs_cross_the_bridge() {
+    let (_folder, workspace) = open("repository-source");
+    let (area, ..) = lisbon(&workspace);
+    let repository = BridgeSourceRepository {
+        owner: "Open-Equilibrium".into(),
+        name: "watershed".into(),
+    };
+    let added = workspace
+        .add_repositories(area.clone(), None, vec![repository.clone()])
+        .unwrap();
+    let source = added[0].clone();
+    let listed = workspace.sources(area).unwrap();
+    assert_eq!(
+        (listed[0].kind, listed[0].repository.clone()),
+        (BridgeSourceKind::Repository, Some(repository))
+    );
+
+    let tabs = workspace.source_tabs(source.clone()).unwrap();
+    let pulls: Vec<&str> = tabs
+        .iter()
+        .filter(|tab| tab.list == BridgeSourceList::PullRequests)
+        .map(|tab| tab.name.as_str())
+        .collect();
+    assert_eq!(pulls, ["Open", "Reviewing", "Authored", "Closed"]);
+    let open = tabs
+        .iter()
+        .find(|tab| tab.list == BridgeSourceList::PullRequests && tab.name == "Open")
+        .unwrap()
+        .id
+        .clone();
+    let mine = workspace
+        .add_source_tab(
+            source.clone(),
+            Some(open.clone()),
+            BridgeSourceList::PullRequests,
+            "Mine".into(),
+            BridgeSourceTabSetup {
+                filters: vec![BridgeSourceFilter {
+                    field: "involvement".into(),
+                    value: "authored".into(),
+                }],
+                sort: None,
+                hidden: Vec::new(),
+                order: Vec::new(),
+            },
+        )
+        .unwrap();
+    assert_eq!(workspace.source_tabs(source.clone()).unwrap().len(), 12);
+    workspace.remove_source_tab(source.clone(), mine).unwrap();
+    assert_eq!(workspace.source_tabs(source.clone()).unwrap().len(), 11);
+
+    let closed = tabs
+        .iter()
+        .find(|tab| tab.list == BridgeSourceList::PullRequests && tab.name == "Closed")
+        .unwrap()
+        .id
+        .clone();
+    workspace
+        .move_source_tab(source.clone(), closed, None)
+        .unwrap();
+    let pulls: Vec<String> = workspace
+        .source_tabs(source.clone())
+        .unwrap()
+        .into_iter()
+        .filter(|tab| tab.list == BridgeSourceList::PullRequests)
+        .map(|tab| tab.name)
+        .collect();
+    assert_eq!(pulls, ["Closed", "Open", "Reviewing", "Authored"]);
+
+    workspace
+        .set_read_through(source.clone(), Some("build-box".into()))
+        .unwrap();
+    assert_eq!(
+        workspace.read_through(source).unwrap().as_deref(),
+        Some("build-box")
+    );
 }

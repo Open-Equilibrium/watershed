@@ -7,11 +7,12 @@ import 'package:flutter/foundation.dart';
 import 'agent/chat_settings.dart';
 import 'agent_hosts/agent_hosts.dart';
 import 'rust/api/capabilities.dart';
+import 'rust/api/github.dart';
 import 'rust/api/replica.dart';
 import 'settings_file.dart';
 import 'rust/api/session.dart';
 import 'session/backend.dart';
-import 'session/git_hosts.dart';
+import 'session/other_git_hosts.dart';
 import 'session/projects.dart';
 import 'session/review_drafts.dart';
 import 'session/session_state.dart';
@@ -37,7 +38,7 @@ Launch launchFromEnvironment(
   String? startAddress,
   ProjectList? projects,
   ChatSettingsController? chatSettings,
-  GitHosts? gitHosts,
+  OtherGitHosts? otherGitHosts,
 }) {
   final named = environment['LIQUID_PROJECT'];
   final first = launchProject(environment);
@@ -49,7 +50,7 @@ Launch launchFromEnvironment(
       projects: projects ?? ProjectList(first: first),
       reviewDrafts: pullRequestDrafts,
       chatSettings: chatSettings,
-      gitHosts: gitHosts,
+      otherGitHosts: otherGitHosts,
       folders: home == null
           ? null
           : ThreadFolders('$home/Library/Application Support/Liquid/Threads'),
@@ -208,6 +209,10 @@ class RustAgentHostLinks implements AgentHostLinks {
   @override
   Future<BridgeCapabilities> current(String? address) async =>
       _connected(address).capabilitiesCurrent();
+
+  @override
+  Future<BridgeGitHubStatus> githubStatus(String? address) async =>
+      _connected(address).githubStatus();
 
   @override
   Future<BridgeCheck> check(

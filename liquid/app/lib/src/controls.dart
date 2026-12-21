@@ -656,6 +656,7 @@ class WarningNotice extends StatelessWidget {
     super.key,
     this.danger = false,
     this.info = false,
+    this.actions = const [],
   });
 
   final String text;
@@ -664,9 +665,22 @@ class WarningNotice extends StatelessWidget {
 
   final bool info;
 
+  final List<Widget> actions;
+
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
+    final shown = SelectableText(
+      text,
+      style: TextStyle(
+        color: info
+            ? ws.textMuted
+            : danger
+            ? ws.danger
+            : ws.warning,
+        fontSize: WsMetrics.fsCompact,
+      ),
+    );
     return Container(
       padding: const EdgeInsets.symmetric(
         horizontal: WsMetrics.space4,
@@ -680,17 +694,21 @@ class WarningNotice extends StatelessWidget {
             : ws.warningSubtle,
         borderRadius: BorderRadius.circular(WsMetrics.radius),
       ),
-      child: SelectableText(
-        text,
-        style: TextStyle(
-          color: info
-              ? ws.textMuted
-              : danger
-              ? ws.danger
-              : ws.warning,
-          fontSize: WsMetrics.fsCompact,
-        ),
-      ),
+      child: actions.isEmpty
+          ? shown
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: WsMetrics.space2,
+              children: [
+                shown,
+                Wrap(
+                  spacing: WsMetrics.space2,
+                  runSpacing: WsMetrics.space2,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: actions,
+                ),
+              ],
+            ),
     );
   }
 }
@@ -1007,6 +1025,7 @@ class Segments<T> extends StatelessWidget {
     required this.selected,
     required this.onSelect,
     this.dense = false,
+    this.wrap = false,
   });
 
   final List<(T, String)> options;
@@ -1015,9 +1034,20 @@ class Segments<T> extends StatelessWidget {
 
   final bool dense;
 
+  final bool wrap;
+
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
+    final segments = [
+      for (final (value, label) in options)
+        _Segment(
+          label: label,
+          selected: value == selected,
+          dense: dense,
+          onTap: () => onSelect(value),
+        ),
+    ];
     return Container(
       padding: const EdgeInsets.all(2),
       decoration: BoxDecoration(
@@ -1027,18 +1057,9 @@ class Segments<T> extends StatelessWidget {
       ),
       child: Material(
         type: MaterialType.transparency,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final (value, label) in options)
-              _Segment(
-                label: label,
-                selected: value == selected,
-                dense: dense,
-                onTap: () => onSelect(value),
-              ),
-          ],
-        ),
+        child: wrap
+            ? Wrap(children: segments)
+            : Row(mainAxisSize: MainAxisSize.min, children: segments),
       ),
     );
   }

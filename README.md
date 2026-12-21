@@ -17,7 +17,7 @@ From the repository root, build with `cargo build --locked --workspace`. See [te
 | Remote access and host links | [Pairing commands](meta-harness/README.md#remote-access-and-host-links), [orchestration](docs/concept/V-Spec_MetaHarness.html#orchestration), [service trust](SECURITY.md#meta-harness-service-and-configuration) |
 | Sessions | [Governance](SECURITY.md#meta-harness-agent-sessions), [host moves](docs/concept/V-Spec_MetaHarness.html#host-move), [durability](docs/concept/V-Spec_MetaHarness.html#durability), [record export](docs/concept/V-Spec_MetaHarness.html#boundary) |
 | Project Git and checkpoints | [MVP boundary](SECURITY.md#mvp-vcs-boundary), [target](docs/concept/V-Spec_MetaHarness.html#git-integration) |
-| Liquid | [Client architecture](docs/concept/liquid-client-architecture.md), [Pages, Blocks and Tables](docs/concept/V-Spec_Liquid.html#model), [Markdown](docs/concept/V-Spec_Liquid.html#markdown) |
+| Liquid | [Client architecture](docs/concept/liquid-client-architecture.md), [Pages, Blocks and Tables](docs/concept/V-Spec_Liquid.html#model), [Markdown](docs/concept/V-Spec_Liquid.html#markdown), [Repository Sources](docs/concept/V-Spec_Liquid.html#repository-sources) |
 | Replica topology | [Sync, areas, agent hosts and headless replicas](docs/concept/V-Spec_Liquid.html#sync) |
 | Workspace access | [Role enforcement](SECURITY.md#liquid-workspace-access--external-agent-edits), [grants](docs/concept/V-Spec_Liquid.html#agent-grants), [History and CLI/API](docs/concept/V-Spec_Liquid.html#history) |
 | Liquid agents | [Workspace channel](docs/concept/liquid-client-architecture.md#workspace-channel), [skills, liq link and built-in thread](docs/concept/liquid-client-architecture.md#agent-skills-and-the-built-in-thread) |

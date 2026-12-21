@@ -228,13 +228,7 @@ class _PullRequestsPageState extends State<PullRequestsPage> {
                     },
                   ),
                   Segments<String>(
-                    options: const [
-                      ('all', 'All'),
-                      ('approved', 'Approved'),
-                      ('changes-requested', 'Changes requested'),
-                      ('review-required', 'Review required'),
-                      ('none', 'No reviews'),
-                    ],
+                    options: const [('all', 'All'), ...reviewDecisions],
                     dense: true,
                     selected: _review,
                     onSelect: (value) {

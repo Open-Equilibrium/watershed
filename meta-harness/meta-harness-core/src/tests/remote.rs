@@ -310,3 +310,64 @@ async fn a_host_that_starts_a_requested_thread_under_another_id_is_refused() {
         "The host started the thread as thread-ffffffffffffffffffffffff, not as thread-0123456789abcdef01234567; update Meta-Harness on that host."
     );
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn branch_pull_requests_are_read_once_per_refresh_not_per_page_or_search() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("ws://{}", listener.local_addr().unwrap());
+    let (asked, mut reads) = mpsc::unbounded_channel();
+    tokio::spawn(async move {
+        let (socket, _) = listener.accept().await.unwrap();
+        let mut socket = tokio_tungstenite::accept_async(socket).await.unwrap();
+        while let Some(Ok(Message::Text(text))) = socket.next().await {
+            let api::Request::Call { id, call } = serde_json::from_str(&text).unwrap() else {
+                continue;
+            };
+            let ok = match *call {
+                api::Call::Git {
+                    call: api::GitCall::RemoteBranches { .. },
+                    ..
+                } => json!({"branches": [{"name": "feature", "remote": "origin",
+                    "default": false}], "next": 1, "total": 2}),
+                api::Call::Git {
+                    call: api::GitCall::BranchPullRequests,
+                    ..
+                } => {
+                    asked.send(()).unwrap();
+                    json!({"pull_requests": [{"number": 42, "title": "Change it",
+                        "url": "https://github.com/owner/repo/pull/42", "author": null,
+                        "head": "feature", "base": "main", "state": "open",
+                        "updated": "2026-11-16T10:00:00.000Z", "checks_state": "failing", "draft": false,
+                        "review_decision": null, "repository": "owner/repo",
+                        "created": "2026-11-15T10:00:00.000Z", "labels": [],
+                        "review_requested": false}],
+                        "problems": [], "reason": null})
+                }
+                _ => json!(null),
+            };
+            let reply = json!({"id": id, "ok": ok}).to_string();
+            socket.send(Message::Text(reply.into())).await.unwrap();
+        }
+    });
+    let host = Host::connect_to(&url, "token", "test").await.unwrap();
+    let git = host.git(Path::new("/work/app")).unwrap();
+    let mut counted = 0;
+    for (query, cursor, reads_now) in [("", 0, 1), ("", 50, 0), ("fea", 0, 0), ("fea", 0, 1)] {
+        let listed = git.remote_branches(query, cursor, 50).await.unwrap();
+        assert_eq!(
+            listed.branches[0]
+                .pull_request
+                .as_ref()
+                .map(|pull| pull.number),
+            Some(42),
+            "{query} {cursor}"
+        );
+        let mut read = 0;
+        while reads.try_recv().is_ok() {
+            read += 1;
+        }
+        assert_eq!(read, reads_now, "{query} {cursor}");
+        counted += read;
+    }
+    assert_eq!(counted, 2);
+}

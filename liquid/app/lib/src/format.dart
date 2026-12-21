@@ -92,4 +92,5 @@ String formatAgo(int ms, DateTime now) {
   };
 }
 
-String plural(int count, String noun) => '$count $noun${count == 1 ? '' : 's'}';
+String plural(int count, String noun, [String? nouns]) =>
+    '$count ${count == 1 ? noun : nouns ?? '${noun}s'}';

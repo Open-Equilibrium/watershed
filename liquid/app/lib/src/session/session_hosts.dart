@@ -35,6 +35,36 @@ class GitPages {
     return git;
   }
 
+  Future<List<String>> rootsOf(
+    BridgeSourceRepository repository,
+    String? address,
+  ) async {
+    final wanted = keyOf(repository);
+    return [
+      for (final project
+          in await _state._agents[address]?.gitProjects() ??
+              const <BridgeHostProject>[])
+        if (githubRemoteOf(project.remoteUrl) case final remote?
+            when keyOf(remote) == wanted)
+          project.root,
+    ];
+  }
+
+  Future<RepositoryCheckout?> repository(
+    BridgeSourceRepository repository,
+    String? address,
+  ) async {
+    final root = (await rootsOf(repository, address)).firstOrNull;
+    if (root == null) return null;
+    final git = checkout((
+      address: address,
+      project: root,
+      projects: [root],
+      own: null,
+    ), root);
+    return (git: git, root: root);
+  }
+
   void close() {
     for (final (_, git) in _opened.values) {
       git.close();
@@ -208,17 +238,26 @@ extension SessionHosts on SessionState {
         (_gitProjectReads[address] ?? 0) + 1;
     bool current() =>
         identical(_agents[address], host) && read == _gitProjectReads[address];
-    final List<String> roots;
+    final List<BridgeHostProject> projects;
     try {
-      roots = [for (final project in await host.gitProjects()) project.root];
+      projects = await host.gitProjects();
     } on Object {
       final known = _gitProjects[address];
       if (known == null) rethrow;
       return known;
     }
+    if (projects.any(
+      (project) => githubRemoteOf(project.remoteUrl) != null,
+    )) {
+      githubProjects.value = true;
+    }
+    final roots = [
+      for (final project in projects)
+        if (githubRemoteOf(project.remoteUrl) == null) project.root,
+    ];
     if (!current()) return roots;
     _gitProjects[address] = roots;
-    await gitHosts.mark(address, roots.isNotEmpty);
+    await otherGitHosts.mark(address, roots.isNotEmpty);
     return roots;
   }
 
@@ -228,7 +267,7 @@ extension SessionHosts on SessionState {
     final git = thread.git.value;
     final root = composerRoot;
     final address = viewAddress;
-    if (root != null && await inGitRepository(git)) {
+    if (root != null && await inGitRepository(git) && !await _onGitHub(git)) {
       return (
         address: address,
         project: root,
@@ -244,6 +283,15 @@ extension SessionHosts on SessionState {
         : known;
     if (roots.isEmpty) return null;
     return (address: address, project: null, projects: roots, own: null);
+  }
+
+  Future<bool> _onGitHub(GitState git) async {
+    try {
+      final status = git.status.value ?? await git.backend.status();
+      return status.provider?.toLowerCase() == 'github';
+    } on Object {
+      return false;
+    }
   }
 
   void failHost(String? address, String problem) {
@@ -262,7 +310,7 @@ extension SessionHosts on SessionState {
     _agents.close(address);
     _setProblem(address, null);
     _gitProjects.remove(address);
-    unawaited(gitHosts.mark(address, false));
+    unawaited(otherGitHosts.mark(address, false));
     _checkoutIfIdle(address);
     await loadStart();
   }

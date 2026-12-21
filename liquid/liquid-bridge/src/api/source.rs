@@ -1,6 +1,7 @@
 use liquid_core::{
-    AreaId, Created, Error, FileEntry, Mutation, Origin, PageId, Place, Request, Shown,
-    SourceEntry, SourceId, SourceKind,
+    AreaId, Created, Error, FileEntry, Mutation, Origin, PageId, Place, Repository, Request, Shown,
+    SourceEntry, SourceFilter, SourceId, SourceKind, SourceList, SourceTab, SourceTabId,
+    SourceTabSetup,
 };
 
 use super::replica::LiquidWorkspace;
@@ -10,6 +11,13 @@ use super::workspace::{id, message};
 pub enum BridgeSourceKind {
     File,
     Folder,
+    Repository,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeSourceRepository {
+    pub owner: String,
+    pub name: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -18,7 +26,37 @@ pub struct BridgeSource {
     pub parent: Option<String>,
     pub name: String,
     pub kind: BridgeSourceKind,
+    pub repository: Option<BridgeSourceRepository>,
     pub protected: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeSourceList {
+    PullRequests,
+    Issues,
+    Branches,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeSourceFilter {
+    pub field: String,
+    pub value: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeSourceTabSetup {
+    pub filters: Vec<BridgeSourceFilter>,
+    pub sort: Option<String>,
+    pub hidden: Vec<String>,
+    pub order: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeSourceTab {
+    pub id: String,
+    pub list: BridgeSourceList,
+    pub name: String,
+    pub setup: BridgeSourceTabSetup,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -90,17 +128,90 @@ fn read_of(error: &Error) -> Option<BridgeRead> {
 
 impl BridgeSource {
     fn of(entry: SourceEntry) -> Self {
+        let (kind, repository) = match entry.kind {
+            SourceKind::File => (BridgeSourceKind::File, None),
+            SourceKind::Folder => (BridgeSourceKind::Folder, None),
+            SourceKind::Repository { owner, name } => (
+                BridgeSourceKind::Repository,
+                Some(BridgeSourceRepository { owner, name }),
+            ),
+        };
         Self {
             id: entry.id.to_string(),
             parent: entry.parent.map(|parent| parent.to_string()),
             name: entry.name,
             protected: entry.protected,
-            kind: match entry.kind {
-                SourceKind::File => BridgeSourceKind::File,
-                SourceKind::Folder => BridgeSourceKind::Folder,
+            kind,
+            repository,
+        }
+    }
+}
+
+impl BridgeSourceTab {
+    fn of(tab: SourceTab) -> Self {
+        Self {
+            id: tab.id.to_string(),
+            list: bridge_list(tab.list),
+            name: tab.name,
+            setup: BridgeSourceTabSetup {
+                filters: tab
+                    .setup
+                    .filters
+                    .into_iter()
+                    .map(|filter| BridgeSourceFilter {
+                        field: filter.field,
+                        value: filter.value,
+                    })
+                    .collect(),
+                sort: tab.setup.sort,
+                hidden: tab.setup.hidden,
+                order: tab.setup.order,
             },
         }
     }
+}
+
+fn bridge_list(list: SourceList) -> BridgeSourceList {
+    match list {
+        SourceList::PullRequests => BridgeSourceList::PullRequests,
+        SourceList::Issues => BridgeSourceList::Issues,
+        SourceList::Branches => BridgeSourceList::Branches,
+    }
+}
+
+fn list(list: BridgeSourceList) -> SourceList {
+    match list {
+        BridgeSourceList::PullRequests => SourceList::PullRequests,
+        BridgeSourceList::Issues => SourceList::Issues,
+        BridgeSourceList::Branches => SourceList::Branches,
+    }
+}
+
+fn setup(setup: BridgeSourceTabSetup) -> SourceTabSetup {
+    SourceTabSetup {
+        filters: setup
+            .filters
+            .into_iter()
+            .map(|filter| SourceFilter {
+                field: filter.field,
+                value: filter.value,
+            })
+            .collect(),
+        sort: setup.sort,
+        hidden: setup.hidden,
+        order: setup.order,
+    }
+}
+
+fn repository(repository: BridgeSourceRepository) -> Repository {
+    Repository {
+        owner: repository.owner,
+        name: repository.name,
+    }
+}
+
+fn tab(text: String) -> Result<SourceTabId, String> {
+    id(&Some(text), SourceTabId::parse, "View tab")
 }
 
 impl BridgeFileEntry {
@@ -197,6 +308,160 @@ impl LiquidWorkspace {
         })
         .map(|_| ())
         .map_err(message)
+    }
+
+    fn created(&self, mutation: Mutation) -> Result<Created, String> {
+        let mut created = None;
+        self.change(|workspace, actor| {
+            let applied = workspace.apply(Request {
+                actor: actor.clone(),
+                origin: Origin::Ui,
+                mutation,
+            })?;
+            created = applied.created.clone();
+            Ok(applied)
+        })
+        .map_err(message)?;
+        created.ok_or_else(|| "nothing was created".into())
+    }
+
+    pub fn add_repositories(
+        &self,
+        area: String,
+        parent: Option<String>,
+        repositories: Vec<BridgeSourceRepository>,
+    ) -> Result<Vec<String>, String> {
+        let area = id(&Some(area), AreaId::parse, "area")?;
+        let parent = parent
+            .map(|parent| id(&Some(parent), PageId::parse, "page"))
+            .transpose()?;
+        match self.created(Mutation::AddRepositories {
+            area,
+            parent,
+            repositories: repositories.into_iter().map(repository).collect(),
+        })? {
+            Created::Sources(added) => Ok(added.iter().map(ToString::to_string).collect()),
+            _ => Err("no Source was added".into()),
+        }
+    }
+
+    pub fn change_repository(
+        &self,
+        source_id: String,
+        repository_to: BridgeSourceRepository,
+    ) -> Result<(), String> {
+        let source = source(source_id)?;
+        self.edit(Mutation::ChangeRepository {
+            source,
+            repository: repository(repository_to),
+        })
+    }
+
+    pub fn follow_repository_rename(
+        &self,
+        source_id: String,
+        repository_to: BridgeSourceRepository,
+    ) -> Result<(), String> {
+        let source = source(source_id)?;
+        self.edit(Mutation::FollowRepositoryRename {
+            source,
+            repository: repository(repository_to),
+        })
+    }
+
+    pub fn source_tabs(&self, source_id: String) -> Result<Vec<BridgeSourceTab>, String> {
+        let source = source(source_id)?;
+        let tabs = self
+            .state()?
+            .workspace
+            .source_tabs(&source)
+            .map_err(message)?;
+        Ok(tabs.into_iter().map(BridgeSourceTab::of).collect())
+    }
+
+    pub fn add_source_tab(
+        &self,
+        source_id: String,
+        after: Option<String>,
+        list: BridgeSourceList,
+        name: String,
+        tab_setup: BridgeSourceTabSetup,
+    ) -> Result<String, String> {
+        let source = source(source_id)?;
+        let after = after.map(tab).transpose()?;
+        match self.created(Mutation::AddSourceTab {
+            source,
+            after,
+            list: self::list(list),
+            name,
+            setup: setup(tab_setup),
+        })? {
+            Created::SourceTab(added) => Ok(added.to_string()),
+            _ => Err("no View tab was added".into()),
+        }
+    }
+
+    pub fn update_source_tab(
+        &self,
+        source_id: String,
+        tab_id: String,
+        name: String,
+        tab_setup: BridgeSourceTabSetup,
+    ) -> Result<(), String> {
+        let source = source(source_id)?;
+        self.edit(Mutation::UpdateSourceTab {
+            source,
+            tab: tab(tab_id)?,
+            name,
+            setup: setup(tab_setup),
+        })
+    }
+
+    pub fn move_source_tab(
+        &self,
+        source_id: String,
+        tab_id: String,
+        after: Option<String>,
+    ) -> Result<(), String> {
+        let source = source(source_id)?;
+        let place = match after {
+            Some(after) => Place::After(tab(after)?),
+            None => Place::First,
+        };
+        self.edit(Mutation::MoveSourceTab {
+            source,
+            tab: tab(tab_id)?,
+            place,
+        })
+    }
+
+    pub fn remove_source_tab(&self, source_id: String, tab_id: String) -> Result<(), String> {
+        let source = source(source_id)?;
+        self.edit(Mutation::RemoveSourceTab {
+            source,
+            tab: tab(tab_id)?,
+        })
+    }
+
+    pub fn read_through(&self, source_id: String) -> Result<Option<String>, String> {
+        let source = source(source_id)?;
+        self.state()?
+            .workspace
+            .read_through(&source)
+            .map_err(message)
+    }
+
+    pub fn set_read_through(&self, source_id: String, host: Option<String>) -> Result<(), String> {
+        if self.read_only {
+            return Err("a version is read-only".into());
+        }
+        let source = source(source_id)?;
+        let mut inner = self.state()?;
+        let actor = liquid_core::Actor::Person(inner.workspace.owner().clone());
+        inner
+            .workspace
+            .set_read_through(&actor, &source, host.as_deref())
+            .map_err(message)
     }
 
     pub fn locate_source(&self, source_id: String, path: String) -> Result<(), String> {

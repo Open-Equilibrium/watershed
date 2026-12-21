@@ -3,7 +3,8 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::{Git, problem_of, text};
+use super::repository::repository_lookup;
+use super::{Git, names, problem_of, text};
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Default)]
 pub struct IssueQuery {
@@ -80,7 +81,9 @@ pub struct IssueSummary {
     pub state: String,
     pub state_name: String,
     pub author: Option<String>,
+    pub created: String,
     pub updated: String,
+    pub closed: Option<String>,
     pub labels: Vec<String>,
     pub assignees: Vec<String>,
     pub comments: u32,
@@ -103,6 +106,8 @@ pub struct IssueListing {
     pub scopes: Vec<IssueScope>,
     pub trackers: Vec<IssueTracker>,
     pub next_cursors: BTreeMap<String, String>,
+    #[serde(default)]
+    pub reason: Option<super::ReadProblem>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -228,15 +233,6 @@ pub(crate) fn payload(query: &IssueQuery) -> Value {
     payload
 }
 
-fn names(value: &Value, field: &str) -> Vec<String> {
-    value
-        .as_array()
-        .into_iter()
-        .flatten()
-        .map(|item| text(&item[field]))
-        .collect()
-}
-
 fn summary_of(entry: &Value, project_id: Option<&str>) -> IssueSummary {
     IssueSummary {
         reference: IssueRef {
@@ -257,7 +253,9 @@ fn summary_of(entry: &Value, project_id: Option<&str>) -> IssueSummary {
         state: text(&entry["state"]["category"]),
         state_name: text(&entry["state"]["name"]),
         author: entry["author"]["login"].as_str().map(str::to_owned),
+        created: text(&entry["createdAt"]),
         updated: text(&entry["updatedAt"]),
+        closed: entry["closedAt"].as_str().map(str::to_owned),
         labels: names(&entry["labels"], "name"),
         assignees: names(&entry["assignees"], "login"),
         comments: u32::try_from(entry["commentCount"].as_u64().unwrap_or_default())
@@ -319,6 +317,7 @@ pub(crate) fn listing_of(result: &Value, projects: Vec<(String, String)>) -> Iss
             .flatten()
             .filter_map(|(key, cursor)| Some((key.clone(), cursor.as_str()?.to_owned())))
             .collect(),
+        reason: None,
     }
 }
 
@@ -447,12 +446,29 @@ impl Git {
             None if query.cursors.is_empty() => crate::host::shell_snapshot(&self.client).await,
             None => Ok(Value::Null),
         };
+        let project = payload["projectId"].clone();
         let result = self.client.call("issues.list", payload).await?;
         if !query.cursors.is_empty() {
             return Ok(listing_of(&result, Vec::new()));
         }
         match shell {
-            Ok(shell) => Ok(listing_of(&result, project_names(&shell))),
+            Ok(shell) => {
+                let mut listing = listing_of(&result, project_names(&shell));
+                if !project.is_null()
+                    && result["errors"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .any(|error| error["projectId"] == project)
+                    && let Some(repository) = super::github_repository_of(&shell, &project)
+                {
+                    listing.reason = repository_lookup(&self.client, &repository)
+                        .await
+                        .ok()
+                        .and_then(|lookup| lookup.reason);
+                }
+                Ok(listing)
+            }
             Err(error) => {
                 let mut listing = listing_of(&result, Vec::new());
                 listing

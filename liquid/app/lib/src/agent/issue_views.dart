@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../rust/api/git.dart';
+import '../rust/api/source.dart';
 import '../theme/theme.dart';
 
 @immutable
@@ -144,6 +145,19 @@ class IssueFilters {
 }
 
 typedef IssueView = ({String name, IssueFilters filters});
+
+BridgeSourceTabSetup sourceTabSetupOf(IssueFilters filters) =>
+    BridgeSourceTabSetup(
+      filters: [
+        BridgeSourceFilter(field: 'state', value: filters.state),
+        if (filters.involvement != 'all')
+          BridgeSourceFilter(field: 'involvement', value: filters.involvement),
+        if (filters.assignee case final assignee?)
+          BridgeSourceFilter(field: 'assignee', value: assignee),
+      ],
+      hidden: const [],
+      order: const [],
+    );
 
 IssueFilters _filtersOf(Object? json) => IssueFilters.fromJson(switch (json) {
   final Map<Object?, Object?> map => {

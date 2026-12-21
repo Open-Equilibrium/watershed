@@ -35,6 +35,7 @@ Use these names consistently. For behavior see the [topic index](README.md#topic
 - **Block** — typed, addressable content or functionality. **Block Type** — versioned state, behavior, Views, ports, actions, permissions and responsive capabilities shared by one kind.
 - **View** — placement or representation sharing a Block's state. Duplication creates a new Block. **View tab** — named Table, Board or Calendar layout with grouping, sorting and filtering within a Table View.
 - **Connection** — explicit typed, permissioned relation between stable Block or Source ports, independent of layout. **Source** — external resource such as a read-only local file or folder.
+- **Repository Source** — Source naming one GitHub repository; its pull requests, issues and branches are its three **Source lists**, each with its own View tabs (saved filters, sort and columns, not a layout). **Read through** — device-local choice of the agent host that reads a Repository Source.
 - **Automation** — Workspace rule with trigger, conditions and steps under a Role. **Needs attention** — disabled until a broken Table or field reference is repaired.
 - **Role** — reusable allow-only permissions. Can view, Can edit and Can manage are Workspace templates. Shared profiles offer Can use and Can edit. **Protected** — requires object-specific change rights on a Table, Page or Source while retaining Area read access.
 - **Grant** — thread-specific authorization naming a profile, Role, optional Area and optional expiry, bounded by the profile and person granting it.

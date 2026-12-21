@@ -5,7 +5,9 @@ use liquid_channel::{
     COMMANDS, MAX_IMPORT_FILES, MAX_REQUEST_BYTES, MAX_RESPONSE_BYTES, TOPICS, off_path,
     socket_path_in, topic_reference,
 };
-use liquid_core::{AgentProfileId, Created, FieldKind, Mutation, Place, Template};
+use liquid_core::{
+    AgentProfileId, Created, FieldKind, Mutation, Place, Repository, SourceKind, Template,
+};
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::{fs::PermissionsExt, net::UnixListener};
@@ -215,6 +217,7 @@ fn command_payloads_and_import_boundaries() -> std::io::Result<()> {
         "code read": ["C", {"code":"C"}],
         "code set": ["C", {"code":"C","text":"stdin"}],
         "tables": ["", {}],
+        "sources": ["", {}],
         "table read": ["T", {"table":"T"}],
         "table rows": ["T --where x=1 --sort y:desc --limit 3 --cursor c",
             {"table":"T","where":["x=1"],"sort":["y:desc"],"limit":3,"cursor":"c"}],
@@ -339,4 +342,65 @@ fn granted_mutations_are_attributed_reviewable_and_revocable() {
     assert_eq!(err("page import trip.md")["code"], "no_grant");
     drop(host);
     assert!(!socket.exists());
+}
+
+#[test]
+fn sources_lists_repository_sources_and_their_view_tabs_and_never_rows() {
+    let home = Home::new();
+    let host = Host::open(&home.0, &home.0.join("replica")).unwrap();
+    let area = host.apply(Mutation::CreateArea {
+        id: None,
+        name: "Private".into(),
+    });
+    let Some(Created::Area(area)) = area.unwrap().created else {
+        panic!()
+    };
+    host.apply(Mutation::AddRepositories {
+        area: area.clone(),
+        parent: None,
+        repositories: vec![Repository {
+            owner: "Open-Equilibrium".into(),
+            name: "watershed".into(),
+        }],
+    })
+    .unwrap();
+    host.apply(Mutation::AddSource {
+        area,
+        parent: None,
+        name: "bank-export.csv".into(),
+        kind: SourceKind::File,
+    })
+    .unwrap();
+    host.remember("thread", "scribe");
+    host.apply(Mutation::AllowAgentGrant {
+        thread: "thread".into(),
+        profile: AgentProfileId::new("scribe"),
+        role: Template::CanEdit.id(),
+        area: None,
+        expires: None,
+    })
+    .unwrap();
+
+    let listed = home.call("sources", "", true);
+    let [source] = listed.as_array().unwrap().as_slice() else {
+        panic!("{listed}")
+    };
+    assert_eq!(source["name"], "watershed");
+    assert_eq!(source["repository"], "Open-Equilibrium/watershed");
+    assert_eq!(source.as_object().unwrap().len(), 4);
+    let tab = |list: &str, name: &str| {
+        let mut tabs = source["tabs"].as_array().unwrap().iter();
+        tabs.find(|tab| tab["list"] == list && tab["name"] == name)
+            .unwrap()
+    };
+    let open = tab("pulls", "Open");
+    let link = open["link"].as_str().unwrap();
+    assert!(link.starts_with("liquid://source/"));
+    assert_eq!(
+        open["url"],
+        "https://github.com/Open-Equilibrium/watershed/pulls?q=is%3Apr+is%3Aopen"
+    );
+    assert_eq!(open["partly"], false);
+    assert_eq!(open.as_object().unwrap().len(), 6);
+    assert_eq!(tab("branches", "Without")["partly"], true);
 }

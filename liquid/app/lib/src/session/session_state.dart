@@ -12,9 +12,11 @@ import '../rust/api/host_settings.dart';
 import '../rust/api/details.dart';
 import '../rust/api/events.dart';
 import '../rust/api/git.dart';
+import '../rust/api/github.dart';
 import '../rust/api/handoff.dart';
 import 'host_link.dart';
 import '../rust/api/session.dart';
+import '../rust/api/source.dart';
 import '../rust/api/thread.dart';
 import 'agent_host_set.dart';
 import 'assistant_citation.dart';
@@ -26,8 +28,9 @@ import 'thread_folders.dart';
 import 'backend.dart';
 import 'chat_items.dart';
 import 'diff_state.dart';
-import 'git_hosts.dart';
+import 'other_git_hosts.dart';
 import 'git_state.dart';
+import 'github_remote.dart';
 import 'issue_branch.dart';
 import 'review_drafts.dart';
 
@@ -57,13 +60,21 @@ String _newThreadId() => 'thread-${randomHex(12)}';
 
 @immutable
 class Notice {
-  const Notice(this.level, this.text, this.at, {this.undo, this.open});
+  const Notice(
+    this.level,
+    this.text,
+    this.at, {
+    this.undo,
+    this.open,
+    this.openLabel,
+  });
 
   final NoticeLevel level;
   final String text;
   final DateTime at;
   final VoidCallback? undo;
   final VoidCallback? open;
+  final String? openLabel;
 }
 
 const noticeLimit = 50;
@@ -92,10 +103,10 @@ class SessionState {
     this.folders,
     ReviewDrafts? reviewDrafts,
     this.chatSettings,
-    GitHosts? gitHosts,
+    OtherGitHosts? otherGitHosts,
   }) : projects = projects ?? ProjectList(),
        reviewDrafts = reviewDrafts ?? ReviewDrafts(),
-       gitHosts = gitHosts ?? GitHosts() {
+       otherGitHosts = otherGitHosts ?? OtherGitHosts() {
     _current = _newDraft(address: startsOn, root: null);
     _lastDraft = _current;
     if (thisMac != null) {
@@ -128,9 +139,12 @@ class SessionState {
 
   final ChatSettingsController? chatSettings;
 
-  final GitHosts gitHosts;
+  final OtherGitHosts otherGitHosts;
+
+  final githubProjects = ValueNotifier<bool>(false);
 
   final _gitProjects = <String?, List<String>>{};
+  late final repositoryPages = GitPages(this);
   final _gitProjectReads = <String?, int>{};
 
   final _drafts = <ThreadSession>[];
@@ -259,8 +273,16 @@ class SessionState {
     String text, {
     VoidCallback? undo,
     VoidCallback? open,
+    String? openLabel,
   }) {
-    final next = Notice(level, text, DateTime.now(), undo: undo, open: open);
+    final next = Notice(
+      level,
+      text,
+      DateTime.now(),
+      undo: undo,
+      open: open,
+      openLabel: openLabel,
+    );
     notice.value = next;
     final all = [...notices.value, next];
     notices.value = all.length > noticeLimit ? all.skip(1).toList() : all;
@@ -301,6 +323,7 @@ class SessionState {
     _recoveryTimer?.cancel();
     unawaited(_archived.close());
     _current.leave();
+    repositoryPages.close();
     _agents.closeAll();
   }
 }

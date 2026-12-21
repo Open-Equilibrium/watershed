@@ -363,7 +363,12 @@ class SectionBlockState extends State<SectionBlock>
     });
   }
 
-  void _turnInto(int para, BridgeBlockKind kind, {String? code, String? language}) {
+  void _turnInto(
+    int para,
+    BridgeBlockKind kind, {
+    String? code,
+    String? language,
+  }) {
     final at = model.marker(para);
     model.cut(para);
     final id = newId();
@@ -834,9 +839,8 @@ class SectionBlockState extends State<SectionBlock>
     });
   }
 
-  void _formulaAt(Pos at, Rect rect) => unawaited(
-    _openFormula(_FormulaEdit(at: at, rect: rect)),
-  );
+  void _formulaAt(Pos at, Rect rect) =>
+      unawaited(_openFormula(_FormulaEdit(at: at, rect: rect)));
 
   void _editFormula(ValueRun run, Rect rect) => unawaited(
     _openFormula(
@@ -915,6 +919,12 @@ class SectionBlockState extends State<SectionBlock>
     if (liquidReference(url) case (:final page, block: _)) {
       if (!_state.openPageById(page)) {
         _state.report('This Page is no longer in the Workspace.');
+      }
+      return;
+    }
+    if (sourceReference(url) case (:final source, :final list, :final tab)) {
+      if (!_state.openSourceTab(source, list, tab)) {
+        _state.report('This Source is no longer in the Workspace.');
       }
       return;
     }
@@ -1020,11 +1030,7 @@ class SectionBlockState extends State<SectionBlock>
 }
 
 class _FormulaEdit {
-  const _FormulaEdit({
-    required this.at,
-    required this.rect,
-    this.run,
-  });
+  const _FormulaEdit({required this.at, required this.rect, this.run});
 
   final Pos at;
   final Rect rect;

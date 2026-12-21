@@ -16,6 +16,7 @@ mod database;
 mod details;
 mod drawing;
 mod files;
+mod github;
 mod grants;
 mod handoff;
 mod history;

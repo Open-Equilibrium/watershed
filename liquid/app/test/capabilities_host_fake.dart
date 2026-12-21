@@ -5,6 +5,7 @@ import 'package:liquid/src/agent_hosts/agent_hosts.dart';
 import 'package:liquid/src/capabilities/sync.dart';
 import 'package:liquid/src/rust/api/capabilities.dart';
 import 'package:liquid/src/rust/api/capabilities_area.dart';
+import 'package:liquid/src/rust/api/github.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/hosts.dart';
 
@@ -104,6 +105,16 @@ class FakeHostLinks implements AgentHostLinks {
 
   @override
   final ValueNotifier<int> connections = ValueNotifier(0);
+
+  final githubStatuses = <String?, BridgeGitHubStatus>{};
+
+  @override
+  Future<BridgeGitHubStatus> githubStatus(String? address) async =>
+      githubStatuses[address] ??
+      const BridgeGitHubStatus(
+        state: BridgeGitHubState.signedIn,
+        login: 'akim',
+      );
 
   void reach(String? address, {bool online = true}) {
     if (online) {

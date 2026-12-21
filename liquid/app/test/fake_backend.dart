@@ -11,6 +11,7 @@ import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/files.dart';
 import 'package:liquid/src/rust/api/git.dart';
+import 'package:liquid/src/rust/api/github.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/markdown.dart';
 import 'package:liquid/src/rust/api/project_settings.dart';
@@ -253,6 +254,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
 
   @override
   Future<BridgeHostProject> cloneProject(String remoteUrl, String path) async {
+    await hook('cloneProject');
     calls.add('clone $remoteUrl $path');
     if (cloneError case final error?) throw error;
     return BridgeHostProject(
@@ -260,6 +262,32 @@ class FakeAgentHost with CallHooks implements HostBackend {
       title: path,
       remoteUrl: remoteUrl,
     );
+  }
+
+  BridgeGitHubStatus githubStatusValue = const BridgeGitHubStatus(
+    state: BridgeGitHubState.signedIn,
+    login: 'akim',
+  );
+  final lookups = <String, BridgeGitHubRepositoryLookup>{};
+
+  @override
+  Future<BridgeGitHubStatus> githubStatus() async {
+    await hook('githubStatus');
+    calls.add('github status');
+    return githubStatusValue;
+  }
+
+  @override
+  Future<BridgeGitHubRepositoryLookup> lookupGithubRepository(
+    String repository,
+  ) async {
+    await hook('lookupGithubRepository');
+    calls.add('lookup $repository');
+    return lookups[repository] ??
+        const BridgeGitHubRepositoryLookup(
+          reason: BridgeReadProblem.notFound,
+          detail: 'HTTP 404: Not Found',
+        );
   }
 
   @override
@@ -1530,6 +1558,27 @@ class FakeGit with CallHooks implements GitBackend {
     return BridgeRefs(refs: found.take(limit).toList(), total: found.length);
   }
 
+  List<BridgeRemoteBranch> remoteBranchList = [];
+
+  @override
+  Future<BridgeRemoteBranches> remoteBranches(
+    String query, {
+    int cursor = 0,
+    int limit = 50,
+  }) async {
+    calls.add('branches $query');
+    final found = [
+      for (final branch in remoteBranchList)
+        if (branch.shown.contains(query)) branch,
+    ];
+    return BridgeRemoteBranches(
+      branches: found.skip(cursor).take(limit).toList(),
+      next: cursor + limit < found.length ? cursor + limit : null,
+      total: found.length,
+      problems: const [],
+    );
+  }
+
   @override
   Future<List<BridgePathEntry>> searchEntries(String query, int limit) async {
     final found = [
@@ -1670,11 +1719,25 @@ class FakeGit with CallHooks implements GitBackend {
         filter.query,
       ].whereType<String>().join(' '),
     );
+    if (filter.cursors case final cursors? when cursors.isNotEmpty) {
+      await hook('listMore');
+      return BridgePullRequestListing(
+        pullRequests: listedNext,
+        problems: [],
+        nextCursors: [],
+      );
+    }
     return BridgePullRequestListing(
       pullRequests: listed,
       problems: listProblems,
+      nextCursors: listNext,
+      reason: listReason,
     );
   }
+
+  List<BridgePullRequestSummary> listedNext = [];
+  List<BridgeListCursor>? listNext;
+  BridgeReadProblem? listReason;
 
   BridgeIssueListing issueListing = const BridgeIssueListing(
     issues: [],
@@ -1984,6 +2047,12 @@ const acmeGitProject = BridgeHostProject(
   root: acmeRoot,
   title: 'acme-api',
   remoteUrl: 'git@github.com:acme/api.git',
+);
+
+const acmeGitLabProject = BridgeHostProject(
+  root: acmeRoot,
+  title: 'acme-api',
+  remoteUrl: 'git@gitlab.com:acme/api.git',
 );
 
 BridgeThreadSummary threadOf(

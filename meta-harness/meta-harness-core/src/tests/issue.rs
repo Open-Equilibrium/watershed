@@ -2,6 +2,7 @@ use serde_json::{Value, json};
 
 use super::fake_t3::{chunk, fail, ok};
 use super::git::checkout_in;
+use crate::git::ReadProblem;
 use crate::git::issue::{IssueEdit, IssueQuery, IssueRef};
 
 fn shell() -> Value {
@@ -201,6 +202,44 @@ async fn the_issue_list_asks_t3_across_the_hosts_projects_with_t3s_filters() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn an_issue_row_keeps_when_it_was_opened_and_when_it_was_closed() {
+    let mut open = issue();
+    open["projectId"] = json!("project-1");
+    open["projectTitle"] = json!("repo");
+    let mut closed = open.clone();
+    closed["key"] = json!("8");
+    closed["state"] = json!({"category": "closed", "name": "Closed"});
+    closed["closedAt"] = json!("2026-11-17T08:00:00.000Z");
+    let listing = json!({
+        "viewers": {}, "trackers": [], "nextCursors": {}, "errors": [],
+        "entries": [open, closed],
+    });
+    let (_fake, git) = checkout_in(
+        move |tag, _, id| match tag {
+            "orchestration.subscribeShell" => vec![chunk(id, vec![shell()])],
+            "issues.list" => vec![ok(id, listing.clone())],
+            other => panic!("the issues page asked T3 for {other}"),
+        },
+        Some("thread-1"),
+    )
+    .await;
+    let listed = git
+        .issues(&IssueQuery {
+            state: "all".to_owned(),
+            involvement: "all".to_owned(),
+            ..IssueQuery::default()
+        })
+        .await
+        .unwrap();
+    let [still_open, done] = listed.issues.as_slice() else {
+        panic!("{listed:?}");
+    };
+    assert_eq!(still_open.created, "2026-11-15T09:00:00.000Z");
+    assert_eq!(still_open.closed, None);
+    assert_eq!(done.closed.as_deref(), Some("2026-11-17T08:00:00.000Z"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn an_issue_detail_reads_its_conversation_events_links_states_and_what_the_viewer_may_do() {
     let (fake, git) = checkout_in(
         move |tag, _, id| match tag {
@@ -336,6 +375,84 @@ async fn the_issue_list_keeps_its_issues_when_the_projects_cannot_be_read() {
     assert_eq!(listed.issues.len(), 1);
     assert!(listed.projects.is_empty());
     assert_eq!(listed.problems.len(), 1, "{:?}", listed.problems);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failed_issue_read_of_one_project_takes_its_reason_from_a_repository_lookup() {
+    let listing = json!({"viewers": {}, "trackers": [], "nextCursors": {}, "entries": [],
+        "errors": [{"projectId": "project-1", "projectTitle": "repo", "message": "HTTP 404"}],
+        "scopes": []});
+    let missing = json!([{"_tag": "Fail", "error": {"_tag": "SourceControlRepositoryError",
+        "cause": {"name": "GitHubApiNotFoundError"}, "detail": "Not found.",
+        "operation": "lookupRepository", "provider": "github"}}]);
+    let (fake, git) = checkout_in(
+        move |tag, _, id| match tag {
+            "orchestration.subscribeShell" => vec![chunk(id, vec![shell()])],
+            "issues.list" => vec![ok(id, listing.clone())],
+            "sourceControl.lookupRepository" => vec![fail(id, missing.clone())],
+            other => panic!("the issues page asked T3 for {other}"),
+        },
+        None,
+    )
+    .await;
+    let listed = git
+        .issues(&IssueQuery {
+            project: Some("/repo".into()),
+            ..IssueQuery::default()
+        })
+        .await
+        .unwrap();
+    assert_eq!(listed.reason, Some(ReadProblem::NotFound));
+    assert_eq!(
+        fake.payloads("sourceControl.lookupRepository")[0]["repository"],
+        "owner/repo"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failed_issue_read_of_a_project_off_github_is_never_looked_up_on_github() {
+    for (host, provider) in [
+        ("gitlab.example.com", "gitlab"),
+        ("github.example.com", "github"),
+        ("example.ghe.com", "github"),
+    ] {
+        never_looked_up(host, provider).await;
+    }
+}
+
+async fn never_looked_up(host: &str, provider: &str) {
+    let mut elsewhere = shell();
+    elsewhere["snapshot"]["projects"][0]["repositoryIdentity"] = json!({
+        "canonicalKey": format!("{host}/group/private-repo"), "provider": provider,
+        "owner": "group", "name": "private-repo"});
+    let listing = json!({"viewers": {}, "trackers": [], "nextCursors": {}, "entries": [],
+        "errors": [{"projectId": "project-1", "projectTitle": "repo", "message": "HTTP 404"}],
+        "scopes": []});
+    let missing = json!([{"_tag": "Fail", "error": {"_tag": "SourceControlRepositoryError",
+        "cause": {"name": "GitHubApiNotFoundError"}, "detail": "Not found.",
+        "operation": "lookupRepository", "provider": "github"}}]);
+    let (fake, git) = checkout_in(
+        move |tag, _, id| match tag {
+            "orchestration.subscribeShell" => vec![chunk(id, vec![elsewhere.clone()])],
+            "issues.list" => vec![ok(id, listing.clone())],
+            "sourceControl.lookupRepository" => vec![fail(id, missing.clone())],
+            other => panic!("the issues page asked T3 for {other}"),
+        },
+        None,
+    )
+    .await;
+    let listed = git
+        .issues(&IssueQuery {
+            project: Some("/repo".into()),
+            ..IssueQuery::default()
+        })
+        .await
+        .unwrap();
+    assert_eq!(listed.reason, None, "{host}");
+    assert!(
+        fake.payloads("sourceControl.lookupRepository").is_empty(),
+        "{host}"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]

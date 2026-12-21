@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../rust/api/git.dart';
+import '../session/backend.dart';
 import '../session/session_state.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -29,12 +30,19 @@ String? pullRequestReference(String input) {
 Future<void> showCheckoutPullRequestDialog(
   BuildContext context,
   SessionState state,
-  BridgeGitStatus status, {
+  BridgeGitStatus? status, {
   String? reference,
+  GitBackend? git,
+  ({String? address, String? root})? start,
 }) => showDialog<void>(
   context: context,
-  builder: (_) =>
-      _CheckoutPullRequest(state: state, status: status, reference: reference),
+  builder: (_) => _CheckoutPullRequest(
+    state: state,
+    status: status,
+    reference: reference,
+    git: git,
+    start: start,
+  ),
 );
 
 class _CheckoutPullRequest extends StatefulWidget {
@@ -42,11 +50,15 @@ class _CheckoutPullRequest extends StatefulWidget {
     required this.state,
     required this.status,
     this.reference,
+    this.git,
+    this.start,
   });
 
   final SessionState state;
-  final BridgeGitStatus status;
+  final BridgeGitStatus? status;
   final String? reference;
+  final GitBackend? git;
+  final ({String? address, String? root})? start;
 
   @override
   State<_CheckoutPullRequest> createState() => _CheckoutPullRequestState();
@@ -108,9 +120,7 @@ class _CheckoutPullRequestState extends State<_CheckoutPullRequest> {
     final attempt = ++_attempt;
     setState(() => _resolving = true);
     try {
-      final pr = await widget.state.thread.git.value.backend.resolvePullRequest(
-        reference,
-      );
+      final pr = await _backend.resolvePullRequest(reference);
       if (!mounted || attempt != _attempt) return;
       setState(() {
         _pr = pr;
@@ -125,6 +135,9 @@ class _CheckoutPullRequestState extends State<_CheckoutPullRequest> {
       });
     }
   }
+
+  GitBackend get _backend =>
+      widget.git ?? widget.state.thread.git.value.backend;
 
   bool get _ready => _pr != null && !_resolving && _preparing == null;
 
@@ -141,8 +154,8 @@ class _CheckoutPullRequestState extends State<_CheckoutPullRequest> {
       _preparing = worktree ? 'worktree' : 'local';
       _prepareError = null;
     });
-    final backend = state.thread.git.value.backend;
-    state.newSession();
+    final backend = _backend;
+    state.newSession(start: widget.start);
     final draft = state.thread;
     try {
       final checked = await backend.checkOutPullRequest(
@@ -164,7 +177,7 @@ class _CheckoutPullRequestState extends State<_CheckoutPullRequest> {
   Widget build(BuildContext context) {
     final ws = context.ws;
     final terms = terminologyFor(widget.status);
-    final provider = widget.status.provider;
+    final provider = widget.status?.provider;
     final text = _input.text.trim();
     final validation = !_dirty
         ? null

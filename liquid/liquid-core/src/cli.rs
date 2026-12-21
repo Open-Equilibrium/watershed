@@ -12,8 +12,8 @@ use crate::workspace::Written;
 use crate::workspace_commit::Turn;
 use crate::{
     Actor, AgentProfileId, Applied, AreaId, BlockId, CapabilityRef, Cell, Changed, Created,
-    EntryQuery, Error, FieldId, FieldKind, Mutation, Origin, PageId, Permission, Place, Request,
-    Row, RowId, Workspace,
+    EntryQuery, Error, FieldId, FieldKind, Mutation, Origin, PageId, Permission, Place, Repository,
+    Request, Row, RowId, SourceKind, Workspace, github_view, source_link,
 };
 
 const PRIVATE_AREA: &str = "Private";
@@ -260,6 +260,7 @@ impl<S: Store> Workspace<S> {
             "code read" => self.code_read(&permission, &args)?,
             "code set" => self.code_set(&actor, &permission, &args, changed)?,
             "tables" => self.tables_listed(&permission)?,
+            "sources" => self.sources_listed(&permission)?,
             "table rows" => self.table_listed_rows(&permission, &args)?,
             "table read" => self.table_read(&permission, &args)?,
             "row add" => self.row_add(&actor, &permission, &args, changed)?,
@@ -512,6 +513,43 @@ impl<S: Store> Workspace<S> {
                 }
             }
         }
+    }
+
+    fn sources_listed(&mut self, permission: &Permission) -> Result<Value, Failure> {
+        let mut listed = Vec::new();
+        for area in self.areas()? {
+            for source in self.sources(&area.id)? {
+                let SourceKind::Repository { owner, name } = source.kind else {
+                    continue;
+                };
+                if !self
+                    .permission_allows(permission, &Scope::Source(source.id.clone()))?
+                    .read
+                {
+                    continue;
+                }
+                let repository = Repository { owner, name };
+                let mut tabs = Vec::new();
+                for tab in self.source_tabs(&source.id)? {
+                    let view = github_view(&repository, tab.list, &tab.setup.filters);
+                    tabs.push(json!({
+                        "id": tab.id.to_string(),
+                        "list": tab.list.key(),
+                        "name": tab.name,
+                        "link": source_link(&source.id, tab.list, &tab.id),
+                        "url": view.url,
+                        "partly": view.partly,
+                    }));
+                }
+                listed.push(json!({
+                    "id": source.id.to_string(),
+                    "name": source.name,
+                    "repository": format!("{}/{}", repository.owner, repository.name),
+                    "tabs": tabs,
+                }));
+            }
+        }
+        Ok(Value::Array(listed))
     }
 
     fn tables_listed(&mut self, permission: &Permission) -> Result<Value, Failure> {

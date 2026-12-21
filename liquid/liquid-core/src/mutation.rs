@@ -204,6 +204,41 @@ pub enum Mutation {
         parent: Option<PageId>,
         place: Place<crate::SourceId>,
     },
+    AddRepositories {
+        area: AreaId,
+        parent: Option<PageId>,
+        repositories: Vec<crate::Repository>,
+    },
+    ChangeRepository {
+        source: crate::SourceId,
+        repository: crate::Repository,
+    },
+    FollowRepositoryRename {
+        source: crate::SourceId,
+        repository: crate::Repository,
+    },
+    AddSourceTab {
+        source: crate::SourceId,
+        after: Option<crate::SourceTabId>,
+        list: crate::SourceList,
+        name: String,
+        setup: crate::SourceTabSetup,
+    },
+    UpdateSourceTab {
+        source: crate::SourceId,
+        tab: crate::SourceTabId,
+        name: String,
+        setup: crate::SourceTabSetup,
+    },
+    MoveSourceTab {
+        source: crate::SourceId,
+        tab: crate::SourceTabId,
+        place: Place<crate::SourceTabId>,
+    },
+    RemoveSourceTab {
+        source: crate::SourceId,
+        tab: crate::SourceTabId,
+    },
     ImportMarkdown {
         area: AreaId,
         parent: Option<PageId>,
@@ -977,6 +1012,8 @@ pub enum Created {
     Automation(AutomationId),
     Role(crate::RoleId),
     Source(crate::SourceId),
+    Sources(Vec<crate::SourceId>),
+    SourceTab(crate::SourceTabId),
     Proposal(crate::ProposalId),
     Code(BlockId),
 }

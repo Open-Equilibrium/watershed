@@ -66,6 +66,7 @@ ids! {
     RoleId,
     ProposalId,
     SourceId,
+    SourceTabId,
     ParagraphId,
     #[derive(Default)]
     TabId,
