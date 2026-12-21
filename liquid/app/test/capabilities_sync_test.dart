@@ -164,6 +164,70 @@ void main() {
     expect(s.foot, isEmpty);
   });
 
+  testWidgets('a capability set change alone waits for an offline host like '
+      'any other change', (tester) async {
+    BridgeHostSets sets({
+      String? defaultSet,
+      List<String> servers = const ['github'],
+      List<BridgeHostSet> more = const [],
+      List<BridgeSetEntry> catalog = const [
+        BridgeSetEntry(name: 'github', id: 'm1'),
+        BridgeSetEntry(name: 'linear', id: 'm2'),
+      ],
+    }) => BridgeHostSets(
+      defaultSet: defaultSet,
+      sets: [
+        BridgeHostSet(id: 's1', name: 'Hiring', skills: [], servers: servers),
+        ...more,
+      ],
+      skills: [],
+      servers: catalog,
+    );
+    Future<void> change(BridgeHostSets to) async {
+      model.sets = to;
+      sync!.edited();
+      await tester.pump(const Duration(seconds: 1));
+      await settle(tester);
+    }
+
+    String? result() => hosts.capabilitiesResults.value[laptop]?.text;
+
+    model.sets = sets();
+    final s = start(saved: [saved('Laptop', laptop)]);
+    await s.start();
+    await settle(tester);
+    links.reach(laptop, online: false);
+    await settle(tester);
+    await change(sets());
+    expect(result(), 'Capabilities applied 09:10');
+
+    await change(sets(servers: ['github', 'linear']));
+    expect(result(), '1 change waits');
+    expect(s.foot.single.text, 'Offline · 1 change waits');
+
+    const release = BridgeHostSet(
+      id: 's2',
+      name: 'Release',
+      skills: [],
+      servers: [],
+    );
+    await change(sets(servers: [], more: [release], defaultSet: 's2'));
+    expect(result(), '3 changes wait');
+
+    const renamed = [BridgeSetEntry(name: 'gh', id: 'm1')];
+    await change(sets(servers: ['gh'], catalog: renamed));
+    expect(result(), 'Capabilities applied 09:10');
+    await change(sets(servers: [], catalog: []));
+    expect(result(), 'Capabilities applied 09:10');
+
+    await change(sets(servers: []));
+    links.reach(laptop);
+    await settle(tester);
+    expect(links.hosts[laptop]!.sets, model.sets);
+    expect(result(), 'Capabilities applied 09:10');
+    expect(s.foot, isEmpty);
+  });
+
   testWidgets('a change in flight is silent for 10 seconds, then waits for '
       'the host that has not answered', (tester) async {
     final s = start(saved: [saved('Laptop', laptop)]);

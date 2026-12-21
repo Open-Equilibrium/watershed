@@ -10,6 +10,7 @@ import '../rust/api/handoff.dart';
 import '../rust/api/replica.dart';
 import '../rust/api/thread_tools.dart';
 import 'check.dart';
+import 'set_changes.dart';
 import 'sync_report.dart';
 
 export 'sync_report.dart';
@@ -89,6 +90,7 @@ class LiquidCapabilities implements CapabilitiesModel {
 class _Host {
   Map<CapabilityBlock, Object>? known;
   Map<CapabilityBlock, Object>? assumed;
+  ({BridgeHostSets? sets})? held;
   final reports = <CapabilityBlock, BridgeBlockReport>{};
   final overwrite = <CapabilityBlock>{};
   String? failure;
@@ -248,6 +250,7 @@ class CapabilitiesSync extends ChangeNotifier {
         final host = _hosts.putIfAbsent(address, _Host.new);
         if (!online(address)) host.offlineSince ??= _clock();
         if (host.known == null) host.assumed ??= {...desired};
+        host.held ??= (sets: export.sets);
       }
     }
     notifyListeners();
@@ -431,7 +434,9 @@ class CapabilitiesSync extends ChangeNotifier {
         ],
       );
       _record(host, send, report);
-      host.overwrite.removeAll(overwrite);
+      host
+        ..held = (sets: sets)
+        ..overwrite.removeAll(overwrite);
     } on Object catch (error) {
       if (online(address)) {
         host
@@ -509,6 +514,12 @@ class CapabilitiesSync extends ChangeNotifier {
     if (_heldBlocks().contains(block)) return false;
     final base = host.base ?? (host.assumed = {..._desired});
     return !sameVersion(_desired[block], base[block]);
+  }
+
+  int _waitingSets(String? address) {
+    final host = _hosts.putIfAbsent(address, _Host.new);
+    final held = host.held ??= (sets: _sets);
+    return online(address) && !host.late ? 0 : setChanges(held.sets, _sets);
   }
 
   HostResult resultOf(CapabilityBlock block) => HostResult([
@@ -638,7 +649,7 @@ class CapabilitiesSync extends ChangeNotifier {
 
   FootRow? _footOf(String? address, Set<CapabilityBlock> blocks) {
     var failed = 0;
-    var waiting = 0;
+    var waiting = _waitingSets(address);
     for (final block in {...blocks, ...?_hosts[address]?.reports.keys}) {
       switch (stateOf(address, block)) {
         case Failed():
@@ -677,7 +688,7 @@ class CapabilitiesSync extends ChangeNotifier {
 
   CapabilitiesResult? _resultOf(String? address, Set<CapabilityBlock> blocks) {
     final host = _hosts[address];
-    var waiting = 0;
+    var waiting = _waitingSets(address);
     String? message;
     for (final block in {...blocks, ...?host?.reports.keys}) {
       switch (stateOf(address, block)) {
