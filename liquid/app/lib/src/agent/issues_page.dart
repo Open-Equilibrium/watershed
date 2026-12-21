@@ -369,9 +369,10 @@ class _IssuesPageState extends GitListState<IssuesPage> with Listening {
             future: _detail,
             builder: (context, snapshot) => switch (snapshot.data) {
               final detail? => IssueThreadLinks(
-                key: ValueKey(detail.summary.reference),
+                key: ValueKey((_git, detail.summary.reference)),
                 state: widget.state,
                 git: _git,
+                address: _scope?.address,
                 detail: detail,
               ),
               null => const SizedBox.shrink(),

@@ -11,17 +11,20 @@ import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'failures.dart';
 
 class IssueThreadLinks extends StatefulWidget {
   const IssueThreadLinks({
     super.key,
     required this.state,
     required this.git,
+    required this.address,
     required this.detail,
   });
 
   final SessionState state;
   final GitBackend git;
+  final String? address;
   final BridgeIssueDetail detail;
 
   @override
@@ -29,6 +32,8 @@ class IssueThreadLinks extends StatefulWidget {
 }
 
 class _IssueThreadLinksState extends State<IssueThreadLinks> {
+  late final _host = _state.hostOf(widget.address);
+  late final _environment = _state.environmentOf(widget.address);
   late Future<List<BridgeIssueThread>?> _threads = _read();
   var _busy = false;
 
@@ -42,36 +47,30 @@ class _IssueThreadLinksState extends State<IssueThreadLinks> {
         onError: (Object _) => null,
       );
 
-  Future<void> _change({
-    required String? address,
-    required String root,
-    required String thread,
+  Future<void> _change(
+    HostBackend host,
+    String root,
+    String thread, {
     required bool link,
   }) async {
     setState(() => _busy = true);
-    try {
-      final host =
-          _state.hostOf(address) ??
-          (throw StateError('Liquid is not connected to that agent host.'));
-      if (link) {
-        await host.linkIssue(
-          root,
-          thread,
-          _issue.reference,
-          url: _issue.url,
-          displayKey: _issue.displayKey,
-          title: widget.detail.rawTitle,
-        );
-      } else {
-        await host.unlinkIssue(root, thread, _issue.reference);
-      }
-    } on Object catch (error) {
-      _state.notify(
-        NoticeLevel.error,
-        '${link ? 'Could not link the issue' : 'Could not unlink the issue'}. '
-        'The server refused it. $error',
-      );
-    }
+    await _state.reported(
+      'Could not ${link ? 'link' : 'unlink'} the issue. The server refused it',
+      () async {
+        if (link) {
+          await host.linkIssue(
+            root,
+            thread,
+            _issue.reference,
+            url: _issue.url,
+            displayKey: _issue.displayKey,
+            title: widget.detail.rawTitle,
+          );
+        } else {
+          await host.unlinkIssue(root, thread, _issue.reference);
+        }
+      },
+    );
     if (!mounted) return;
     setState(() {
       _busy = false;
@@ -84,50 +83,41 @@ class _IssueThreadLinksState extends State<IssueThreadLinks> {
       context: context,
       builder: (context) => _ThreadChooser(
         state: _state,
+        host: _host,
+        address: widget.address,
         linked: {for (final thread in linked) thread.id},
       ),
     );
     if (picked == null) return;
-    await _change(
-      address: picked.address,
-      root: picked.root,
-      thread: picked.thread.id,
-      link: true,
-    );
+    await _change(picked.host, picked.root, picked.thread.id, link: true);
   }
 
   void _open(String id) {
-    final address = _state.composerAddress;
-    final listed = _state.recent.value
-        .where((l) => l.thread.id == id && l.address == address)
-        .firstOrNull;
-    unawaited(
-      listed == null
-          ? _state.thread.openRelated(id)
-          : _state.openThread(id, address: address, root: listed.root),
-    );
+    if (_state.listedThread(id, _host) case final listed?) {
+      unawaited(_state.openListed(listed));
+    } else if (_environment case final environment?) {
+      unawaited(_state.openSource(id, environment: environment));
+    }
   }
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
-    valueListenable: _state.open,
-    builder: (context, _, _) =>
-        FutureBuilder(future: _threads, builder: _links),
+    valueListenable: _state.current,
+    builder: (context, thread, _) => FutureBuilder(
+      future: _threads,
+      builder: (context, threads) => _links(thread, threads),
+    ),
   );
 
   Widget _links(
-    BuildContext context,
+    ThreadSession thread,
     AsyncSnapshot<List<BridgeIssueThread>?> snapshot,
   ) {
     {
       final done = snapshot.connectionState == ConnectionState.done;
       final threads = snapshot.data;
-      final current = _state.thread.session == null
-          ? null
-          : _state.open.value.thread;
-      final root = _state.thread.root;
-      final linked =
-          current != null && (threads?.any((t) => t.id == current) ?? false);
+      final current = thread.key.thread;
+      final linked = threads?.any((t) => t.id == current) ?? false;
       final label = threads == null
           ? 'Linked threads'
           : 'Linked from ${plural(threads.length, 'thread')}';
@@ -163,7 +153,8 @@ class _IssueThreadLinksState extends State<IssueThreadLinks> {
                     ),
               ],
             ),
-          if (current != null && root != null)
+          if ((thread.host, thread.root) case (final host?, final root?)
+              when !thread.draft && identical(host, _host))
             LiquidIconButton(
               icon: linked ? LucideIcons.unlink2 : LucideIcons.link,
               tooltip: linked
@@ -176,14 +167,8 @@ class _IssueThreadLinksState extends State<IssueThreadLinks> {
                   : 'Reading the linked threads…',
               onPressed: _busy || !done
                   ? null
-                  : () => unawaited(
-                      _change(
-                        address: _state.thread.address,
-                        root: root,
-                        thread: current,
-                        link: !linked,
-                      ),
-                    ),
+                  : () =>
+                        unawaited(_change(host, root, current, link: !linked)),
             )
           else
             LiquidIconButton(
@@ -203,9 +188,16 @@ class _IssueThreadLinksState extends State<IssueThreadLinks> {
 }
 
 class _ThreadChooser extends StatefulWidget {
-  const _ThreadChooser({required this.state, required this.linked});
+  const _ThreadChooser({
+    required this.state,
+    required this.host,
+    required this.address,
+    required this.linked,
+  });
 
   final SessionState state;
+  final HostBackend? host;
+  final String? address;
   final Set<String> linked;
 
   @override
@@ -226,14 +218,13 @@ class _ThreadChooserState extends State<_ThreadChooser> {
   Widget build(BuildContext context) {
     final ws = context.ws;
     final state = widget.state;
-    final address = state.composerAddress;
     final active = [
       for (final listed in state.recent.value)
         if (!listed.thread.archived) listed,
     ];
     final here = [
       for (final listed in active)
-        if (listed.address == address) listed,
+        if (identical(listed.host, widget.host)) listed,
     ];
     final query = _query.trim().toLowerCase();
     final shown = [
@@ -243,7 +234,7 @@ class _ThreadChooserState extends State<_ThreadChooser> {
             _project(listed).toLowerCase().contains(query))
           listed,
     ];
-    final place = state.hostNameOf(address);
+    final place = state.hostNameOf(widget.address);
     final empty = query.isNotEmpty
         ? 'No matching active threads on $place. Threads on other '
               'environments can\'t be linked here.'
@@ -333,10 +324,7 @@ class _ThreadRow extends StatelessWidget {
               ),
               Text(
                 linked ? 'Linked' : project,
-                style: TextStyle(
-                  fontSize: WsMetrics.fsSmall,
-                  color: ws.textMuted,
-                ),
+                style: smallStyle(ws.textMuted),
               ),
             ],
           ),

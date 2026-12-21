@@ -693,6 +693,67 @@ void main() {
     expectOne(find.byTooltip('Link to this thread'));
   });
 
+  testWidgets('an issue links to and opens threads of its own host only, also '
+      'beside a thread with the same id on another host', (tester) async {
+    FakeAgentHost hostOf(String environment, String title) {
+      final git = FakeGit()
+        ..issueListing = listingOf([crash])
+        ..issueDetail = detailOf()
+        ..issueThreadList = [
+          for (final id in ['thread-1', 'thread-2'])
+            BridgeIssueThread(
+              id: id,
+              projectId: 'project-1',
+              title: 'Linked $id',
+              archived: false,
+              settled: false,
+            ),
+        ];
+      return FakeAgentHost(git: git)
+        ..environment = environment
+        ..gitProjectList = [acmeGitLabProject]
+        ..threadList = [
+          threadOf('thread-1', title: title),
+          threadOf('thread-3', title: 'Other $title'),
+        ];
+    }
+
+    final here = hostOf('env-here', 'Local work');
+    final there = hostOf('env-there', 'Remote work');
+    final state = SessionState(here);
+    addTearDown(state.dispose);
+    await state.addHost('remote', there);
+    await state.openThread('thread-1', root: acmeRoot);
+    await pumpApp(
+      tester,
+      Scaffold(
+        body: IssuesPage(state: state, onClose: () {}),
+      ),
+      size: const Size(1000, 1200),
+    );
+    await tap(tester, find.text('Crash on start'));
+    expectOne(find.byTooltip('Unlink from this thread'));
+
+    await state.openThread('thread-1', address: 'remote', root: acmeRoot);
+    await tester.pumpAndSettle();
+    expectNone(find.byTooltip('Unlink from this thread'));
+    await tap(tester, find.byTooltip('Link to thread'));
+    expectNone(find.text('Other Remote work'));
+    await tap(tester, find.text('Other Local work'));
+    expect(here.calls, contains('link thread-3 7 #7 Crash on start'));
+    expect(there.calls, isNot(contains(startsWith('link '))));
+
+    here.threadList = [...here.threadList, threadOf('thread-2')];
+    for (final id in ['thread-1', 'thread-2']) {
+      await state.openThread('thread-3', address: 'remote', root: acmeRoot);
+      await tester.pumpAndSettle();
+      await tap(tester, find.byKey(const Key('issue linked threads')));
+      await tap(tester, find.text('Linked $id'));
+      expect(state.thread.key, (environment: 'env-here', thread: id));
+      expect(state.thread.session, isNotNull);
+    }
+  });
+
   testWidgets('without a thread open, an issue is linked to one chosen from '
       'the active threads of its host', (tester) async {
     final git = await pumpPage(tester, listing: listingOf([crash]));
