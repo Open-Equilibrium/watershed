@@ -18,6 +18,8 @@ mod capability_title;
 mod capability_transfer;
 mod chart;
 mod cli;
+mod cli_page;
+mod cli_table;
 mod connection;
 mod database;
 mod database_query;
