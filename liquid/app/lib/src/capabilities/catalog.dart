@@ -59,6 +59,10 @@ class CapabilityItem {
       kind == BridgeCapabilityKind.mcpServer ? serverName(name) : fileName;
 }
 
+extension CalledByName on BridgeSkillEntry {
+  String get shown => byName ? '/$name' : name;
+}
+
 extension Catalog on BridgeCapabilityTree {
   CapabilityItem? find(String id) {
     for (final entry in [...instructions, ...mcpServers]) {
@@ -189,11 +193,6 @@ String? skillText(BridgeSkill skill) =>
     skill.files.where((file) => file.name == 'SKILL.md').firstOrNull?.text;
 
 final _frontMatter = RegExp(r'^---\n([\s\S]*?)^---$', multiLine: true);
-final _calledByName = RegExp(
-  r'''^disable-model-invocation:\s*["']?true["']?\s*(#.*)?$''',
-  multiLine: true,
-  caseSensitive: false,
-);
 final _description = RegExp(r'^description:\s*(.+)$', multiLine: true);
 
 String _headOf(BridgeSkill skill) =>
@@ -203,7 +202,7 @@ String? liquidDescription(BridgeSkill skill) =>
     _description.firstMatch(_headOf(skill))?.group(1);
 
 class SkillNotes {
-  const SkillNotes({this.called = const {}, this.namedBy});
+  const SkillNotes({this.namedBy});
 
   factory SkillNotes.read(List<BridgeSkill> skills, List<BridgeCliEntry> clis) {
     final namedBy = <String, List<String>>{};
@@ -220,19 +219,10 @@ class SkillNotes {
         (namedBy[name] ??= []).add(skill.name);
       }
     }
-    return SkillNotes(
-      called: {
-        for (final skill in skills)
-          if (_calledByName.hasMatch(_headOf(skill))) skill.name,
-      },
-      namedBy: namedBy,
-    );
+    return SkillNotes(namedBy: namedBy);
   }
 
-  final Set<String> called;
   final Map<String, List<String>>? namedBy;
-
-  String shown(String skill) => called.contains(skill) ? '/$skill' : skill;
 
   List<String>? naming(BridgeCliEntry cli) => switch (namedBy) {
     final read? => read[cli.name] ?? const [],

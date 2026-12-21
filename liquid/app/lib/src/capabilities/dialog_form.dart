@@ -31,6 +31,7 @@ class DialogField extends StatelessWidget {
     this.lines = 1,
     this.autofocus = false,
     this.code = false,
+    this.prefix,
   });
 
   final String label;
@@ -41,6 +42,7 @@ class DialogField extends StatelessWidget {
   final int lines;
   final bool autofocus;
   final bool code;
+  final String? prefix;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -55,7 +57,11 @@ class DialogField extends StatelessWidget {
         minLines: lines,
         maxLines: lines,
         style: code ? codeStyle(context) : null,
-        decoration: InputDecoration(isDense: true, hintText: placeholder),
+        decoration: InputDecoration(
+          isDense: true,
+          hintText: placeholder,
+          prefixText: prefix,
+        ),
       ),
       if (hint case final hint?)
         Text(

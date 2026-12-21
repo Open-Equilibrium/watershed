@@ -7,28 +7,24 @@ import '../rust/api/capabilities_area.dart';
 import '../theme/tokens.g.dart';
 import 'area_state.dart';
 import 'dialog_form.dart';
+import 'how_used.dart';
 import 'sync_report.dart';
 
 final _skillName = RegExp(r'^[a-z0-9-]{1,64}$');
 
 const _startsOff = 'Starts off in every set.';
 
-String listed(List<String> names) => switch (names) {
-  [] => '',
-  [final one] => one,
-  [...final rest, final last] => '${rest.join(', ')} and $last',
-};
-
 String oneLine(String text) => text.trim().replaceAll(RegExp(r'\s+'), ' ');
 
 Future<void> newSkillAsked(BuildContext context, CapabilitiesState caps) async {
   final name = TextEditingController();
   final description = TextEditingController();
+  var byName = false;
   final created = await showDialog<(String, String)>(
     context: context,
     builder: (_) => DialogForm(
       fields: [name, description],
-      build: (context, _) {
+      build: (context, changed) {
         final typed = name.text;
         final fine = _skillName.hasMatch(typed);
         final said = oneLine(description.text);
@@ -52,6 +48,7 @@ Future<void> newSkillAsked(BuildContext context, CapabilitiesState caps) async {
               label: 'Name',
               controller: name,
               autofocus: true,
+              prefix: byName ? '/' : null,
               problem: typed.isNotEmpty && !fine,
               hint: 'Lowercase letters, numbers and hyphens',
             ),
@@ -63,6 +60,21 @@ Future<void> newSkillAsked(BuildContext context, CapabilitiesState caps) async {
                   'What it does and when to use it. Agents read this to '
                   'decide.',
             ),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: WsMetrics.space2,
+              children: [
+                const DialogLabel('How it’s used'),
+                HowUsed(
+                  name: fine ? typed : '',
+                  byName: byName,
+                  onChanged: (value) {
+                    byName = value;
+                    changed();
+                  },
+                ),
+              ],
+            ),
             Text(_startsOff, style: DangerDialog.text(context)),
           ],
         );
@@ -70,7 +82,7 @@ Future<void> newSkillAsked(BuildContext context, CapabilitiesState caps) async {
     ),
   );
   if (created case (final name, final description)) {
-    await caps.newSkill(name, description);
+    await caps.newSkill(name, description, byName: byName);
   }
 }
 
