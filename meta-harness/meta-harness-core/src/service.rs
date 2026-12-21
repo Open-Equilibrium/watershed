@@ -334,7 +334,7 @@ async fn serve(
         Some(Admission::Paired(token, access)) => {
             let answer = serde_json::to_string(&api::Pairing {
                 name: shared.name.clone(),
-                token,
+                token: token.into(),
                 access,
             })
             .expect("pairings serialize");
