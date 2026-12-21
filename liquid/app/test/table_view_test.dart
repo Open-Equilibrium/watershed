@@ -118,4 +118,17 @@ void main() {
       expect(kit.fake.rows[table], hasLength(2));
     },
   );
+
+  testWidgets('a Block of a kind this Liquid cannot read names that kind', (
+    tester,
+  ) async {
+    await kit.show(tester, [
+      const TextPart('Above'),
+      const UnknownPart('video'),
+    ]);
+    expect(
+      find.text('This “video” Block needs a newer version of Liquid.'),
+      findsOneWidget,
+    );
+  });
 }

@@ -12,6 +12,7 @@ import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_backend.dart';
 import 'fake_workspace.dart';
+import 'focus_kit.dart';
 import 'repository_kit.dart';
 
 const _open = OpenPage.repository(
@@ -65,8 +66,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('Change repository… finds the typed repository and points the '
-      'Source at it', (tester) async {
+  Future<void> chooseBrand(WidgetTester tester, {bool submit = true}) async {
     await mount(tester, (context) async {
       await changeRepositoryOf(
         context,
@@ -78,8 +78,12 @@ void main() {
     await tester.enterText(find.byType(TextField), 'studio-north/brand');
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Change repository'));
-    await tester.pumpAndSettle();
+    if (submit) await tap(tester, find.text('Change repository'));
+  }
+
+  testWidgets('Change repository… finds the typed repository and points the '
+      'Source at it', (tester) async {
+    await chooseBrand(tester);
 
     expect(fake.repositoryChanges, [
       (
@@ -100,19 +104,7 @@ void main() {
       );
     await session.addHost('ws://build.local:3774', build);
     fake.readThroughs[repositorySource] = 'env-build';
-    await mount(tester, (context) async {
-      await changeRepositoryOf(
-        context,
-        sessions: session,
-        workspace: workspace,
-        open: _open,
-      );
-    });
-    await tester.enterText(find.byType(TextField), 'studio-north/brand');
-    await tester.pump(const Duration(milliseconds: 500));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Change repository'));
-    await tester.pumpAndSettle();
+    await chooseBrand(tester);
 
     expect(fake.repositoryChanges, hasLength(1));
   });
@@ -133,19 +125,7 @@ void main() {
         ],
     );
     fake.readThroughs[repositorySource] = host.environment;
-    await mount(tester, (context) async {
-      await changeRepositoryOf(
-        context,
-        sessions: session,
-        workspace: workspace,
-        open: _open,
-      );
-    });
-    await tester.enterText(find.byType(TextField), 'studio-north/brand');
-    await tester.pump(const Duration(milliseconds: 500));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Change repository'));
-    await tester.pumpAndSettle();
+    await chooseBrand(tester);
 
     expect(fake.repositoryChanges, hasLength(1));
     expect(fake.readThroughs[repositorySource], 'env-build');
@@ -171,17 +151,7 @@ void main() {
         protected: false,
       ),
     ];
-    await mount(tester, (context) async {
-      await changeRepositoryOf(
-        context,
-        sessions: session,
-        workspace: workspace,
-        open: _open,
-      );
-    });
-    await tester.enterText(find.byType(TextField), 'studio-north/brand');
-    await tester.pump(const Duration(milliseconds: 500));
-    await tester.pumpAndSettle();
+    await chooseBrand(tester, submit: false);
 
     expect(find.text('Already added'), findsOneWidget);
     final change = find.widgetWithText(PrimaryButton, 'Change repository');

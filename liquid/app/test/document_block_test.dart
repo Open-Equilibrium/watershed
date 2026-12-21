@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -12,17 +11,13 @@ import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/whiteboard/board.dart';
 import 'package:liquid/src/whiteboard/board_controller.dart';
 import 'package:liquid/src/whiteboard/ink_geometry.dart';
+import 'package:liquid/src/workspace/document_find.dart';
 import 'package:liquid/src/workspace/media_block.dart';
 import 'package:liquid/src/workspace/pdf_pages.dart';
 
 import 'fake_workspace.dart';
 import 'focus_kit.dart';
 import 'page_kit.dart';
-
-final tramPng = base64Decode(
-  'iVBORw0KGgoAAAANSUhEUgAAACgAAAAeCAIAAADRv8uKAAAAK0lEQVR4nO3NMQ0AAAgDsMlBNnKQ'
-  'hQw4mvRvputExGKxWCwWi8VisVj8N158a1NqSEcsCQAAAABJRU5ErkJggg==',
-);
 
 void main() {
   final kit = PageKit(statusBar: true);
@@ -293,4 +288,24 @@ void main() {
     expect(asked, isEmpty, reason: 'no location is asked for');
     expect(find.textContaining('cannot add notes'), findsOneWidget);
   });
+
+  for (final autofocus in [true, false]) {
+    testWidgets('the find bar respects autofocus=$autofocus', (tester) async {
+      await pumpApp(
+        tester,
+        Scaffold(
+          body: DocumentFind(
+            label: '',
+            autofocus: autofocus,
+            onQuery: (_) {},
+            onStep: (_) {},
+            onClose: () {},
+          ),
+        ),
+      );
+      final bar = FocusManager.instance.primaryFocus?.context
+          ?.findAncestorWidgetOfExactType<DocumentFind>();
+      expect(bar != null, autofocus);
+    });
+  }
 }

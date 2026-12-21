@@ -11,7 +11,6 @@ import 'focus_kit.dart';
 import 'page_kit.dart';
 
 const amount = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
-const flights = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
 
 void main() {
   final kit = PageKit();

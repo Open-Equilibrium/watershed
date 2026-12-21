@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -45,11 +44,6 @@ BridgeSourceFile text(String name, String content) => BridgeSourceFile(
 
 BridgeFileEntry entry(String name, {bool folder = false}) =>
     BridgeFileEntry(name: name, folder: folder, size: BigInt.from(2048));
-
-final receiptPng = base64Decode(
-  'iVBORw0KGgoAAAANSUhEUgAAACgAAAAeCAIAAADRv8uKAAAAK0lEQVR4nO3NMQ0AAAgDsMlBNnKQ'
-  'hQw4mvRvputExGKxWCwWi8VisVj8N158a1NqSEcsCQAAAABJRU5ErkJggg==',
-);
 
 Future<ui.Image> pixel(WidgetTester tester) async => (await tester.runAsync(() {
   final drawn = Completer<ui.Image>();

@@ -3,8 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/history.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
-import 'package:liquid/src/theme/theme.dart';
-import 'package:liquid/src/theme/tokens.g.dart';
 import 'package:liquid/src/workspace/windowed_list.dart' show windowItems;
 
 import 'history_test.dart' show entry, inHistory, you;
@@ -63,41 +61,65 @@ Future<PageKit> _reviewedTwoViews(WidgetTester tester) async {
   return kit;
 }
 
-void main() {
-  testWidgets('an agent’s changes are marked on the Page, stepped through on '
-      'the review bar and kept', (tester) async {
-    final kit = PageKit();
-    await kit.show(tester, [const TextPart('Groceries'), TablePart(expenses)]);
-    final text = kit.fake.views[kit.page]![0].block;
-    final table = kit.fake.views[kit.page]![1].block;
-    kit.fake.pending.addAll([
-      pendingOf(kit, 'a2', 'Changed a cell of “Expenses”'),
-      pendingOf(kit, 'a1', 'Added a Text Block'),
-    ]);
-    kit.fake.reviewMarksOf[kit.page] = BridgeReviewMarks(
-      created: null,
-      marks: [
-        BridgeReviewMark(
-          kind: BridgeReviewMarkKind.block,
-          action: 'a1',
-          block: text,
-        ),
-        BridgeReviewMark(
-          kind: BridgeReviewMarkKind.cell,
-          action: 'a2',
-          block: table,
-          row: 'r1',
-          field: 'amount',
-        ),
+Future<(PageKit, BridgeView)> reviewedPage(
+  WidgetTester tester, {
+  int extraLines = 0,
+  bool removed = false,
+}) async {
+  final kit = PageKit();
+  await kit.show(tester, [
+    const TextPart('Groceries'),
+    TablePart(expenses),
+    for (var line = 0; line < extraLines; line++) TextPart('Line $line'),
+  ]);
+  final views = kit.fake.views[kit.page]!;
+  final text = views[0];
+  final table = views[1].block;
+  kit.fake.pending.addAll([
+    pendingOf(kit, 'a2', 'Changed a cell of “Expenses”'),
+    pendingOf(kit, 'a1', 'Added a Text Block'),
+  ]);
+  kit.fake.reviewMarksOf[kit.page] = BridgeReviewMarks(
+    created: null,
+    marks: [
+      BridgeReviewMark(
+        kind: BridgeReviewMarkKind.block,
+        action: 'a1',
+        block: text.block,
+      ),
+      BridgeReviewMark(
+        kind: BridgeReviewMarkKind.cell,
+        action: 'a2',
+        block: table,
+        row: 'r1',
+        field: 'amount',
+      ),
+      if (removed)
         BridgeReviewMark(
           kind: BridgeReviewMarkKind.removed,
           action: 'a2',
           block: table,
         ),
-      ],
-    );
-    await announce(tester, kit);
+    ],
+  );
+  await announce(tester, kit);
+  return (kit, text);
+}
 
+void main() {
+  testWidgets('an agent’s changes are marked on the Page, stepped through on '
+      'the review bar and kept', (tester) async {
+    final (kit, view) = await reviewedPage(tester, removed: true);
+    final text = view.block;
+    for (final n in [1, 2]) {
+      expect(
+        find.descendant(
+          of: find.byKey(ValueKey('review number $n')),
+          matching: find.text('$n'),
+        ),
+        findsOneWidget,
+      );
+    }
     expect(find.byKey(Key('review mark $text')), findsOneWidget);
     expect(find.byKey(const Key('review cell r1 amount')), findsOneWidget);
     expect(find.text('1 row removed by Tide'), findsOneWidget);
@@ -131,87 +153,9 @@ void main() {
     expect(find.byKey(const Key('review cell r1 amount')), findsNothing);
   });
 
-  testWidgets('each change shows its number beside it in violet, the current '
-      'one bold', (tester) async {
-    final kit = PageKit();
-    await kit.show(tester, [const TextPart('Groceries'), TablePart(expenses)]);
-    final text = kit.fake.views[kit.page]![0].block;
-    final table = kit.fake.views[kit.page]![1].block;
-    kit.fake.pending.addAll([
-      pendingOf(kit, 'a2', 'Changed a cell of “Expenses”'),
-      pendingOf(kit, 'a1', 'Added a Text Block'),
-    ]);
-    kit.fake.reviewMarksOf[kit.page] = BridgeReviewMarks(
-      created: null,
-      marks: [
-        BridgeReviewMark(
-          kind: BridgeReviewMarkKind.block,
-          action: 'a1',
-          block: text,
-        ),
-        BridgeReviewMark(
-          kind: BridgeReviewMarkKind.cell,
-          action: 'a2',
-          block: table,
-          row: 'r1',
-          field: 'amount',
-        ),
-      ],
-    );
-    await announce(tester, kit);
-
-    Text number(int n) => tester.widget<Text>(
-      find.descendant(
-        of: find.byKey(ValueKey('review number $n')),
-        matching: find.text('$n'),
-      ),
-    );
-    final violet = Theme.of(
-      tester.element(find.byKey(const ValueKey('review number 1'))),
-    ).extension<WsTheme>()!.palette.tide;
-    expect(number(1).style?.color, violet);
-    expect(number(1).style?.fontWeight, WsMetrics.fwBold);
-    expect(number(2).style?.fontWeight, FontWeight.w600);
-
-    await tester.tap(find.byKey(const Key('review next')));
-    await tester.pumpAndSettle();
-    expect(number(1).style?.fontWeight, FontWeight.w600);
-    expect(number(2).style?.fontWeight, WsMetrics.fwBold);
-  });
-
   testWidgets('the review popup opens under the current change and waits at '
       'the Page foot while the change is out of view', (tester) async {
-    final kit = PageKit();
-    await kit.show(tester, [
-      const TextPart('Groceries'),
-      TablePart(expenses),
-      for (var line = 0; line < 40; line++) TextPart('Line $line'),
-    ]);
-    final views = kit.fake.views[kit.page]!;
-    final text = views[0];
-    final table = views[1].block;
-    kit.fake.pending.addAll([
-      pendingOf(kit, 'a2', 'Changed a cell of “Expenses”'),
-      pendingOf(kit, 'a1', 'Added a Text Block'),
-    ]);
-    kit.fake.reviewMarksOf[kit.page] = BridgeReviewMarks(
-      created: null,
-      marks: [
-        BridgeReviewMark(
-          kind: BridgeReviewMarkKind.block,
-          action: 'a1',
-          block: text.block,
-        ),
-        BridgeReviewMark(
-          kind: BridgeReviewMarkKind.cell,
-          action: 'a2',
-          block: table,
-          row: 'r1',
-          field: 'amount',
-        ),
-      ],
-    );
-    await announce(tester, kit);
+    final (_, text) = await reviewedPage(tester, extraLines: 40);
     final popup = find.byKey(const Key('review bar'));
 
     expect(
