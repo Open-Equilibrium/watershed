@@ -2,7 +2,7 @@ use super::*;
 use crate::testing::{Dir, put};
 
 fn plan(dir: &Path, home: &str) -> Plan {
-    Plan::new(dir.join("A & B/bin/meta"), dir.join(home), |name| {
+    Plan::new(dir.join("A & B/$bin/meta"), dir.join(home), |name| {
         (name == "PATH").then(|| "/usr/bin:/Users/p/.local/bin".to_owned())
     })
     .unwrap()
@@ -95,6 +95,46 @@ fn every_service_file_names_its_data_folder_and_one_that_does_not_is_refused() {
     assert!(systemd.recorded_home().is_err());
 }
 
+#[test]
+fn each_login_service_starts_the_installed_program_with_its_data_folder() {
+    let dir = Dir::new();
+    let plan = plan(&dir, "data");
+    let program = dir.join("A & B/$bin/meta").display().to_string();
+    let unit = format!("\nExecStart=\"{}\" serve\n", program.replace('\\', "\\\\"));
+    assert!(unit_of(&plan).contains(&unit), "{}", unit_of(&plan));
+    let program = program.replace('&', "&amp;");
+    let arguments = format!(
+        "<key>ProgramArguments</key>\n  <array>\n    <string>{program}</string>\n    \
+         <string>serve</string>\n  </array>\n"
+    );
+    assert!(plist_of(&plan).contains(&arguments), "{}", plist_of(&plan));
+    let action = format!(
+        "<Command>conhost.exe</Command>\n      <Arguments>--headless \"{program}\" serve \
+         --home \"{}\" --log \"{}\"</Arguments>\n",
+        plan.home.display(),
+        plan.home.join("service.log").display()
+    );
+    assert!(task_of(&plan).contains(&action), "{}", task_of(&plan));
+
+    let task = Manager::task_scheduler(&dir);
+    let xml = task.file.display().to_string();
+    let mut ran = Vec::new();
+    task.install(&plan, |step| {
+        ran.push((step.program, step.args.clone()));
+        Ok(())
+    })
+    .unwrap();
+    let schtasks = |args: &[&str]| ("schtasks", args.iter().map(|a| (*a).to_owned()).collect());
+    assert_eq!(
+        ran,
+        [
+            schtasks(&["/End", "/TN", "Meta-Harness"]),
+            schtasks(&["/Create", "/TN", "Meta-Harness", "/XML", &xml, "/F"]),
+            schtasks(&["/Run", "/TN", "Meta-Harness"]),
+        ]
+    );
+}
+
 #[cfg(unix)]
 #[test]
 fn a_launch_agent_is_bootstrapped_only_once_launchd_has_released_the_old_job() {
@@ -169,6 +209,17 @@ fn uninstall_keeps_the_service_file_unless_the_service_stopped_or_was_not_loaded
     put(plan.home.join("meta-harness.sqlite"), "");
     assert!(task.uninstall(|_| Ok(())).is_ok());
     assert!(plan.home.join("meta-harness.sqlite").exists());
+    let mut ran = Vec::new();
+    Manager::systemd(&dir.join("config"))
+        .uninstall(|step| {
+            ran.push((step.program, step.args.join(" ")));
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!(
+        ran,
+        [("systemctl", "--user stop meta-harness.service".to_owned())]
+    );
     for failure in [
         "Boot-out failed: 3: No such process",
         "Boot-out failed: 113: Could not find specified service",
