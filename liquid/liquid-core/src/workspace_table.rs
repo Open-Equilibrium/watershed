@@ -354,7 +354,9 @@ impl<S: Store> Workspace<S> {
             Some(Cell::Links(rows)) => rows.clone(),
             _ => Vec::new(),
         };
-        linked.retain(|known| known != link);
+        let target = self.link_target(&block, &field)?.ok_or(Error::WrongKind)?;
+        let doc = self.table_doc(&target)?;
+        linked.retain(|known| known != link && database::row_exists(doc, &target, known).is_ok());
         if on {
             linked.push(link.clone());
         }
