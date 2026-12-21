@@ -170,18 +170,26 @@ fn only_codex_gets_a_file_that_keeps_a_skill_called_by_name_from_being_loaded() 
         ),
         ("policy: null\n", alone.to_owned()),
         (
-            "policy: {}\n",
-            "policy: {allow_implicit_invocation: false}\n".to_owned(),
+            "policy:\n  allow_implicit_invocation:\n    true\n",
+            alone.to_owned(),
+        ),
+        ("policy: {}\n", alone.to_owned()),
+        (
+            "policy: {\n  allow_implicit_invocation: true\n}\nother: 1\n",
+            format!("{alone}other: 1\n"),
         ),
         (
-            "policy: { products: [chat] }\n",
-            "policy: {allow_implicit_invocation: false, products: [chat] }\n".to_owned(),
+            "policy:\n  { allow_implicit_invocation: true }\nother: 1\n",
+            format!("{alone}other: 1\n"),
         ),
         (
-            "policy: {\"allow_implicit_invocation\": true, a: 1}\n",
-            "policy: {\"allow_implicit_invocation\": false, a: 1}\n".to_owned(),
+            "policy: &all\n  allow_implicit_invocation: true\n",
+            alone.to_owned(),
         ),
-        ("{ broken", "{ broken".to_owned()),
+        (
+            "{policy: {allow_implicit_invocation: true}}",
+            alone.to_owned(),
+        ),
     ] {
         assert_eq!(held(Some(own)), merged, "{own}");
     }

@@ -483,8 +483,13 @@ impl Thread {
     }
 
     pub(crate) async fn set_tools(&self, tools: &crate::ToolChanges) -> Result<(), String> {
+        let held = |state: &State| state.projection.thread["toolOverrides"].clone();
+        let before = held(&self.state());
         crate::thread_sets::push(&self.client, &self.id, tools).await?;
-        self.state().projection.thread["toolOverrides"] = crate::thread_sets::to_t3(tools);
+        let mut state = self.state();
+        if held(&state) == before {
+            state.projection.thread["toolOverrides"] = crate::thread_sets::to_t3(tools);
+        }
         Ok(())
     }
 

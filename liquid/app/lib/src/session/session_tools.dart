@@ -118,8 +118,7 @@ class ThreadTools extends ChangeNotifier {
     if (host == null || _tide) return;
     final reading = ++_reads;
     try {
-      final sets = await host.capabilitiesSets();
-      final followed = await host.capabilitiesFollows();
+      final held = await host.capabilitiesSets();
       if (_thread._left ||
           reading != _reads ||
           !identical(host, _thread.viewHost)) {
@@ -128,7 +127,7 @@ class ThreadTools extends ChangeNotifier {
       if (_found != null && _found!.address != address) {
         _picked = (choice: defaultSet, changes: noToolChanges);
       }
-      _found = (address: address, sets: sets, workspace: followed?.workspace);
+      _found = (address: address, sets: held.sets, workspace: held.workspace);
       _changed();
     } on Object catch (error) {
       if (_thread._left || reading != _reads) return;

@@ -161,7 +161,7 @@ impl AgentHost {
 
     fn keep_built_in_threads_without_a_set(&self, folder: &Path) -> Result<(), String> {
         let built_in = threads::threads_of(folder, LIQUID_AI);
-        if built_in.is_empty() || run(self.host.config())?.sets.is_some() {
+        if built_in.is_empty() || run(self.host.sets())?.sets.is_some() {
             return Ok(());
         }
         for listed in run(self.host.threads())? {

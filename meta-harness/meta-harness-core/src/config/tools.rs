@@ -43,14 +43,19 @@ impl Catalog {
             managed: Managed::default(),
             refused: BTreeMap::new(),
         };
-        self.place_servers(&settings["mcpServers"], &mut placement);
+        self.place_servers(settings, &mut placement);
         self.place_skills(&settings["disabledSkills"], &mut placement);
         placement
     }
 
-    fn place_servers(&self, held: &Value, placement: &mut Placement) {
-        let foreign =
-            |name: &String| held.get(name).is_some() && !self.managed.servers.contains(name);
+    fn place_servers(&self, settings: &Value, placement: &mut Placement) {
+        let held = &settings["mcpServers"];
+        let projects = settings["projectSettingsOverrides"].as_object();
+        let foreign = |name: &String| {
+            let mut projects = projects.into_iter().flat_map(|projects| projects.values());
+            (held.get(name).is_some() && !self.managed.servers.contains(name))
+                || projects.any(|project| project["mcpServers"][name]["transport"].is_object())
+        };
         let mut patch = Map::new();
         for (name, server) in &self.blocks.mcp_servers {
             let refusal = refusal(name, server).or_else(|| {
@@ -109,14 +114,18 @@ impl Catalog {
     }
 }
 
+pub(super) fn front_name(files: &BTreeMap<String, String>) -> Option<&str> {
+    let name = super::by_name::front_matter(files.get("SKILL.md")?, "name")?;
+    let name = name.split(" #").next().unwrap_or_default().trim();
+    let name = name.trim_matches(['"', '\'']).trim();
+    (!name.is_empty()).then_some(name)
+}
+
 pub(crate) fn skill_names<'a>(
     folder: &'a str,
     files: &'a BTreeMap<String, String>,
 ) -> impl Iterator<Item = &'a str> {
-    let named = files.get("SKILL.md");
-    let named = named.and_then(|text| super::by_name::front_matter(text, "name"));
-    let named = named.map(|name| name.trim().trim_matches(['"', '\'']).trim());
-    std::iter::once(folder).chain(named.filter(|name| !name.is_empty()))
+    std::iter::once(folder).chain(front_name(files))
 }
 
 fn refusal(name: &str, server: &McpServer) -> Option<String> {

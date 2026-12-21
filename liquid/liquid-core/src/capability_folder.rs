@@ -119,7 +119,7 @@ pub(crate) fn clis(doc: &AutoCommit) -> Vec<CliEntry> {
 
 fn check_cli(command: &str, description: &str) -> Result<(), Error> {
     check_line("A CLI's command", command, MAX_COMMAND)?;
-    check_description(description)
+    check_description("CLI", description)
 }
 
 impl<S: Store> Workspace<S> {
@@ -128,14 +128,13 @@ impl<S: Store> Workspace<S> {
         name: &str,
         command: &str,
         description: &str,
-        id: Option<&CliId>,
+        id: &CliId,
     ) -> Result<Written, Error> {
         check_cli(command, description)?;
-        let id = id.cloned().map_or_else(CliId::new, Ok)?;
         let (doc, mut written) = self.catalog_doc()?;
         let fields = [(COMMAND, command), (DESCRIPTION, description)];
         CLIS.add(doc, id.as_str(), name, &fields)?;
-        written.created = Some(Created::Cli(id));
+        written.created = Some(Created::Cli(id.clone()));
         Ok(written)
     }
 
@@ -164,9 +163,8 @@ impl<S: Store> Workspace<S> {
         &mut self,
         kind: FolderKind,
         name: &str,
-        id: Option<&FolderId>,
     ) -> Result<Written, Error> {
-        let id = id.cloned().map_or_else(FolderId::new, Ok)?;
+        let id = FolderId::new()?;
         let (doc, mut written) = self.catalog_doc()?;
         FOLDERS.add(doc, id.as_str(), name, &[(KIND, kind.stored())])?;
         written.created = Some(Created::Folder(id));

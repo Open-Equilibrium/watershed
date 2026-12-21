@@ -457,7 +457,7 @@ async fn place(
         routines.push(thread.save_routine(&copy, false).await?);
     }
     if let Some(tools) = carry.set.take() {
-        let set = sets::arrive(shared, thread, tools)?;
+        let set = sets::arrive(shared, thread, tools).await?;
         crate::agents::set_tools(&shared.store.db(), &agent.id, set.as_deref())?;
     }
     crate::agents::set_seen(

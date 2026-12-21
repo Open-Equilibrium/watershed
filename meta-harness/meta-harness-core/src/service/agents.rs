@@ -99,6 +99,7 @@ pub(super) async fn call(shared: &Arc<Shared>, call: AgentsCall) -> Result<Value
             };
             if let Err(error) = opened {
                 let _ = agents::remove(&shared.store.db(), &agent.id);
+                let _ = sets::forget_unlisted(shared, &project, &agent.thread).await;
                 if let Some(folder) = agent.memory.parent() {
                     let _ = std::fs::remove_dir_all(folder);
                 }
@@ -649,7 +650,7 @@ async fn open_agent(
     let thread = project
         .launch_as(agent.thread.clone(), left, start, &tools)
         .await?;
-    sets::begun(shared, &thread, thread.id())?;
+    sets::begun(shared, &thread, thread.id()).await?;
     Ok(thread)
 }
 

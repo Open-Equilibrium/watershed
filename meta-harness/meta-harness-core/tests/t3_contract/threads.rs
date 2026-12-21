@@ -348,6 +348,15 @@ pub(super) async fn tools(host: &remote::Host) {
     git(&repo, &["worktree", "add", "-q", "-b", "side", "../side"]);
     git(&repo, &["push", "-q", "origin", "main:feature"]);
     let project = host.project(&repo).await.unwrap();
+    let hold = async |held: bool| {
+        let changes = alpha_and_beta().map(|(name, server)| Change::McpServer {
+            name,
+            server: held.then_some(server),
+        });
+        let proposal = host.propose("servers", changes.into()).await.unwrap();
+        host.approve(proposal).await.unwrap();
+    };
+    hold(true).await;
     let begin = async |text: &str, workspace: Workspace| {
         let begun = StartThread {
             set: SetChoice::None,
@@ -400,4 +409,5 @@ pub(super) async fn tools(host: &remote::Host) {
     let copy = thread.fork(1, None).await.unwrap();
     let copy = project.open(&copy).await.unwrap();
     assert_eq!(overrides(&copy).await, json!({"beta": true}));
+    hold(false).await;
 }

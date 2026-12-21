@@ -849,8 +849,7 @@ pub enum Mutation {
     },
     CreateSet {
         name: String,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        id: Option<crate::SetId>,
+        id: crate::SetId,
     },
     RenameSet {
         set: crate::SetId,
@@ -871,8 +870,7 @@ pub enum Mutation {
         name: String,
         command: String,
         description: String,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        id: Option<crate::CliId>,
+        id: crate::CliId,
     },
     EditCli {
         cli: crate::CliId,
@@ -886,8 +884,6 @@ pub enum Mutation {
     NewFolder {
         kind: crate::FolderKind,
         name: String,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        id: Option<crate::FolderId>,
     },
     RenameFolder {
         folder: crate::FolderId,

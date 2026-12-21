@@ -28,6 +28,12 @@ pub struct BridgeHostSets {
     pub liquid_skills: Vec<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeFollowedSets {
+    pub workspace: Option<String>,
+    pub sets: Option<BridgeHostSets>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BridgeSetChoiceKind {
     DefaultSet,
@@ -101,8 +107,8 @@ pub struct BridgeVersions {
 }
 
 impl AgentHost {
-    pub fn capabilities_sets(&self) -> Result<Option<BridgeHostSets>, String> {
-        run(self.host.config()).map(|current| current.sets.mirror())
+    pub fn capabilities_sets(&self) -> Result<BridgeFollowedSets, String> {
+        run(self.host.sets()).map(Mirror::mirror)
     }
 
     pub fn capabilities_versions(&self) -> Result<BridgeVersions, String> {

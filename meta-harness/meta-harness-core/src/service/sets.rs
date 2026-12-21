@@ -1,9 +1,11 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde_json::{Value, json};
 use tokio::sync::{Mutex, Notify};
+use tokio::time::Instant;
 
 use super::{Shared, agents, to};
 use crate::instruction_sources::{self, Found};
@@ -17,28 +19,33 @@ use crate::{
 
 #[derive(Default)]
 pub(crate) struct ThreadSets {
-    serial: Mutex<()>,
+    threads: Mutex<Threads>,
+    renewed: AtomicBool,
     wake: Notify,
 }
 
 impl ThreadSets {
     pub(crate) fn wake(&self) {
+        self.renewed.store(false, Ordering::SeqCst);
         self.wake.notify_one();
     }
 
     pub(crate) async fn switch(
         &self,
         store: &Store,
-        offered: &Offered,
         thread: &Thread,
-        binding: Option<&Binding>,
+        choice: &SetChoice,
+        changes: ToolChanges,
     ) -> Result<(), String> {
-        let _serial = self.serial.lock().await;
-        let tools = binding
-            .map(|bound| offered.tools(bound))
-            .unwrap_or_default();
+        let mut threads = self.threads.lock().await;
+        let offered = store.offered()?;
+        let binding = offered.chosen(choice, changes);
+        let tools = offered.tools(&binding.clone().unwrap_or_default());
         thread.set_tools(&tools).await?;
-        thread_sets::set(&store.db(), thread.id(), binding)?;
+        if let Some(row) = threads.rows.get_mut(thread.id()) {
+            row.tools = tools;
+        }
+        thread_sets::set(&store.db(), thread.id(), binding.as_ref())?;
         self.wake();
         Ok(())
     }
@@ -52,33 +59,39 @@ impl ThreadSets {
         let mut shell = client
             .stream("orchestration.subscribeShell", json!({}))
             .await?;
-        let mut threads = Threads::default();
-        let (mut stale, mut waiting) = (true, false);
+        self.wake();
+        let (mut woken, mut next) = (false, None);
         loop {
-            tokio::select! {
-                item = shell.recv() => {
-                    threads.merge(&item.ok_or("T3 ended the list of threads")?);
+            let item = tokio::select! {
+                item = shell.recv() => Some(item.ok_or("T3 ended the list of threads")?),
+                () = self.wake.notified() => {
+                    woken = true;
+                    None
                 }
-                () = self.wake.notified() => stale = true,
-                () = tokio::time::sleep(agents::RETRY), if waiting => {}
+                () = tokio::time::sleep_until(next.unwrap_or_else(Instant::now)),
+                    if next.is_some() => None,
+            };
+            let mut threads = self.threads.lock().await;
+            if let Some(item) = item {
+                threads.merge(&item);
             }
             if !threads.listed {
                 continue;
             }
-            if stale {
-                threads.renew(store)?;
+            if let Err(error) = threads.drop_removed(client, store).await {
+                eprintln!("meta: the sets of removed threads stay stored: {error}");
             }
-            waiting = self.reconcile(client, store, &mut threads).await?;
-            if std::mem::take(&mut stale) {
+            next = self.reconcile(client, store, &mut threads).await?;
+            if std::mem::take(&mut woken) {
                 changed();
             }
         }
     }
 
     pub(crate) async fn settle(&self, client: &Client, store: &Store) -> Result<(), String> {
-        let mut threads = Threads::default();
+        let mut threads = self.threads.lock().await;
         threads.merge(&crate::host::shell_snapshot(client).await?);
-        threads.renew(store)?;
+        self.renewed.store(false, Ordering::SeqCst);
         self.reconcile(client, store, &mut threads).await?;
         Ok(())
     }
@@ -88,30 +101,43 @@ impl ThreadSets {
         client: &Client,
         store: &Store,
         threads: &mut Threads,
-    ) -> Result<bool, String> {
-        let Threads {
-            rows,
-            offered,
-            bound,
-            ..
-        } = threads;
-        let mut waiting = false;
-        for (thread, row) in rows.iter_mut().filter(|(_, row)| row.idle) {
-            let differs = |bound: &Binding| offered.tools(bound) != row.tools;
-            if !bound.get(thread).is_some_and(differs) {
-                continue;
+    ) -> Result<Option<Instant>, String> {
+        'renewed: loop {
+            if !self.renewed.swap(true, Ordering::SeqCst) {
+                threads
+                    .renew(store)
+                    .inspect_err(|_| self.renewed.store(false, Ordering::SeqCst))?;
             }
-            let _serial = self.serial.lock().await;
-            let Some(bound) = thread_sets::bound(&store.db(), thread)? else {
-                continue;
-            };
-            let wanted = offered.tools(&bound);
-            match thread_sets::push(client, thread, &wanted).await {
-                Ok(()) => row.tools = wanted,
-                Err(_) => waiting = true,
+            let mut next: Option<Instant> = None;
+            let (offered, bound) = (&threads.offered, &threads.bound);
+            for (thread, row) in threads.rows.iter_mut().filter(|(_, row)| row.idle) {
+                let Some(bound) = bound.get(thread) else {
+                    continue;
+                };
+                let wanted = offered.tools(bound);
+                if wanted == row.tools {
+                    row.retry = None;
+                    continue;
+                }
+                let due = row.retry.is_none_or(|at| at <= Instant::now());
+                if due {
+                    match thread_sets::push(client, thread, &wanted).await {
+                        Ok(()) => (row.tools, row.retry) = (wanted, None),
+                        Err(error) => {
+                            if row.retry.is_none() {
+                                eprintln!("meta: thread {thread} waits for its tools: {error}");
+                            }
+                            row.retry = Some(Instant::now() + agents::RETRY);
+                        }
+                    }
+                    if !self.renewed.load(Ordering::SeqCst) {
+                        continue 'renewed;
+                    }
+                }
+                next = next.into_iter().chain(row.retry).min();
             }
+            return Ok(next);
         }
-        Ok(waiting)
     }
 }
 
@@ -119,13 +145,14 @@ impl ThreadSets {
 struct Threads {
     listed: bool,
     rows: BTreeMap<String, Row>,
+    removed: BTreeSet<String>,
     offered: Offered,
     bound: BTreeMap<String, Binding>,
 }
 
 impl Threads {
     fn renew(&mut self, store: &Store) -> Result<(), String> {
-        self.offered = store.current()?.into();
+        self.offered = store.offered()?;
         if let Some(sets) = &self.offered.sets {
             let plain = self.rows.iter().filter(|(_, row)| row.tools.is_empty());
             let plain = plain.map(|(thread, _)| thread.as_str());
@@ -136,44 +163,85 @@ impl Threads {
     }
 
     fn merge(&mut self, item: &Value) {
-        let id = |thread: &Value| thread["id"].as_str().unwrap_or_default().to_owned();
         let (thread, active) = (&item["thread"], item["location"] != "archive");
         if item["snapshot"].is_object() {
-            let threads = crate::host::each(&item["snapshot"]["threads"]);
-            self.rows = threads.map(|thread| (id(thread), row(thread))).collect();
+            let mut before = std::mem::take(&mut self.rows);
+            for thread in crate::host::each(&item["snapshot"]["threads"]) {
+                let id = id_of(thread);
+                self.rows
+                    .insert(id.clone(), row(thread, before.remove(&id)));
+            }
+            self.removed.extend(before.into_keys());
             self.listed = true;
         } else if thread.is_object() && active {
-            self.rows.insert(id(thread), row(thread));
+            let id = id_of(thread);
+            let before = self.rows.remove(&id);
+            self.removed.remove(&id);
+            self.rows.insert(id, row(thread, before));
         } else if thread.is_object() {
-            self.rows.remove(&id(thread));
+            self.rows.remove(&id_of(thread));
         } else if active && let Some(removed) = item["threadId"].as_str() {
             self.rows.remove(removed);
+            self.removed.insert(removed.to_owned());
         }
+    }
+
+    async fn drop_removed(&mut self, client: &Client, store: &Store) -> Result<(), String> {
+        if self.removed.is_empty() {
+            return Ok(());
+        }
+        let archived = client
+            .call("orchestration.getArchivedShellSnapshot", json!({}))
+            .await?;
+        let listed = crate::host::shell_snapshot(client).await?;
+        let kept: BTreeSet<String> = [&archived["threads"], &listed["snapshot"]["threads"]]
+            .into_iter()
+            .flat_map(crate::host::each)
+            .map(id_of)
+            .collect();
+        for thread in self.removed.difference(&kept) {
+            instruction_sources::forget(&store.db(), thread)?;
+            thread_sets::drop_removed(&store.db(), thread)?;
+        }
+        self.removed.clear();
+        Ok(())
     }
 }
 
 struct Row {
     tools: ToolChanges,
     idle: bool,
+    retry: Option<Instant>,
 }
 
-fn row(thread: &Value) -> Row {
+fn id_of(thread: &Value) -> String {
+    thread["id"].as_str().unwrap_or_default().to_owned()
+}
+
+fn row(thread: &Value, before: Option<Row>) -> Row {
     let free = |key: &str| thread[key].is_null();
+    let tools = thread_sets::from_t3(&thread["toolOverrides"]);
+    let idle = [
+        "activeRunId",
+        "activityRunStatus",
+        "pendingRuntimeRequest",
+        "handoff",
+    ]
+    .into_iter()
+    .all(free)
+        && crate::host::each(&thread["pendingBackgroundTasks"])
+            .next()
+            .is_none();
+    let before = before.filter(|before| before.tools == tools && before.idle == idle);
     Row {
-        tools: thread_sets::from_t3(&thread["toolOverrides"]),
-        idle: [
-            "activeRunId",
-            "activityRunStatus",
-            "pendingRuntimeRequest",
-            "handoff",
-        ]
-        .into_iter()
-        .all(free),
+        retry: before.and_then(|before| before.retry),
+        tools,
+        idle,
     }
 }
 
 pub(super) fn offered(shared: &Shared) -> Result<Offered, String> {
-    Ok(shared.store.current()?.into())
+    shared.store.offered()
 }
 
 pub(super) async fn keep(shared: Arc<Shared>) {
@@ -205,7 +273,7 @@ pub(super) async fn fork(
 ) -> Result<Value, String> {
     let id = thread.fork(turn, id).await?;
     thread_sets::copy(&shared.store.db(), thread.id(), &id)?;
-    begun(shared, thread, &id)?;
+    begun(shared, thread, &id).await?;
     shared.thread_sets.wake();
     to(id)
 }
@@ -216,12 +284,8 @@ pub(super) async fn switch(
     choice: &SetChoice,
     changes: ToolChanges,
 ) -> Result<(), String> {
-    let offered = offered(shared)?;
-    let binding = offered.chosen(choice, changes);
     let threads = &shared.thread_sets;
-    threads
-        .switch(&shared.store, &offered, thread, binding.as_ref())
-        .await
+    threads.switch(&shared.store, thread, choice, changes).await
 }
 
 pub(super) async fn start(
@@ -236,22 +300,29 @@ pub(super) async fn start(
     thread_sets::set(&shared.store.db(), &id, binding.as_ref())?;
     shared.thread_sets.wake();
     let tools = tools(shared, &id)?;
-    let thread = project.launch_as(id, left, start, &tools).await?;
-    begun(shared, &thread, thread.id())?;
+    let launched = project.launch_as(id.clone(), left, start, &tools).await;
+    if launched.is_err() {
+        let _ = forget_unlisted(shared, project, &id).await;
+    }
+    let thread = launched?;
+    begun(shared, &thread, thread.id()).await?;
     Ok(thread)
 }
 
-pub(super) fn begun(shared: &Shared, thread: &Thread, id: &str) -> Result<(), String> {
-    let found = instructions(shared, thread, id)?;
+pub(super) async fn begun(shared: &Shared, thread: &Thread, id: &str) -> Result<(), String> {
+    let found = instructions(shared, thread, id).await?;
     instruction_sources::record(&shared.store.db(), id, &thread.folder(), &found)
 }
 
-fn instructions(shared: &Shared, thread: &Thread, id: &str) -> Result<Vec<Found>, String> {
+async fn instructions(shared: &Shared, thread: &Thread, id: &str) -> Result<Vec<Found>, String> {
     let blocks = shared.store.current()?.blocks;
     let agent = crate::agents::of_thread(&shared.store.db(), &shared.home, id)?;
     let folder = thread.folder();
-    let found = instruction_sources::find(&blocks, Path::new(&folder), agent.as_ref());
-    Ok(found)
+    tokio::task::spawn_blocking(move || {
+        instruction_sources::find(&blocks, Path::new(&folder), agent.as_ref())
+    })
+    .await
+    .map_err(|error| error.to_string())
 }
 
 pub(super) fn carried(shared: &Shared, thread: &str) -> Result<Option<CarriedTools>, String> {
@@ -267,7 +338,7 @@ pub(super) fn carried(shared: &Shared, thread: &str) -> Result<Option<CarriedToo
     }))
 }
 
-pub(super) fn arrive(
+pub(super) async fn arrive(
     shared: &Shared,
     thread: &Thread,
     mut carried: CarriedTools,
@@ -276,10 +347,10 @@ pub(super) fn arrive(
     let ToolChanges { skills, servers } = &mut carried.changes;
     skills.retain(|name, _| current.blocks.skills.contains_key(name));
     servers.retain(|name, _| current.blocks.mcp_servers.contains_key(name));
-    let offered = Offered::from(current);
+    let offered = offered(shared)?;
     let workspace = follows.as_ref().map(|follows| follows.workspace.as_str());
     let (id, turn) = (thread.id(), thread.snapshot().turns.len() as u64);
-    begun(shared, thread, id)?;
+    begun(shared, thread, id).await?;
     let db = shared.store.db();
     thread_sets::arrive(&db, &offered, workspace, id, turn, carried)?;
     shared.thread_sets.wake();
@@ -301,6 +372,23 @@ pub(super) fn tools(shared: &Shared, thread: &str) -> Result<ToolChanges, String
     Ok(offered(shared)?.tools(&bound))
 }
 
+pub(super) async fn forget_unlisted(
+    shared: &Shared,
+    project: &Project,
+    thread: &str,
+) -> Result<(), String> {
+    if project.is_listed(thread).await == Ok(false) {
+        forget(shared, thread)?;
+    }
+    Ok(())
+}
+
+pub(super) async fn counted(shared: &Shared) -> Result<BTreeMap<String, u64>, String> {
+    let listed = shared.host.threads().await?;
+    let listed = listed.into_iter().map(|listed| listed.thread.id).collect();
+    thread_sets::counted(&shared.store.db(), &listed)
+}
+
 pub(super) fn forget(shared: &Shared, thread: &str) -> Result<(), String> {
     instruction_sources::forget(&shared.store.db(), thread)?;
     thread_sets::forget(&shared.store.db(), thread)
@@ -319,7 +407,7 @@ fn set_missing(turn: u64) -> ChatItem {
     }
 }
 
-pub(super) fn described(
+pub(super) async fn described(
     shared: &Shared,
     thread: &Thread,
     mut snapshot: Snapshot,
@@ -333,7 +421,7 @@ pub(super) fn described(
             .transcript
             .insert(at.map_or(0, |at| at + 1), set_missing(turn));
     }
-    let found = instructions(shared, thread, thread.id())?;
+    let found = instructions(shared, thread, thread.id()).await?;
     snapshot.instructions =
         instruction_sources::since_start(&shared.store.db(), thread.id(), &thread.folder(), found)?;
     to(snapshot)

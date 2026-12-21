@@ -6,11 +6,12 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::Deserialize;
 
 use crate::config::{
-    Action, ApplyReport, Block, BlockState, Blocks, Catalog, Current, Follows, LogEntry,
+    Action, ApplyReport, Block, BlockState, Blocks, Catalog, Current, Follows, HostSets, LogEntry,
     MAX_ENTRIES, MAX_SUMMARY, Managed, Proposal, Proposed, Sets, ValueKind, Versions, apply,
     check_blocks, check_change, check_size, check_text, desired, diff_blocks, json, sets, tools,
     values, versions,
 };
+use crate::thread_sets::Offered;
 
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS revision (number INTEGER PRIMARY KEY, blocks TEXT NOT NULL);
@@ -115,8 +116,16 @@ impl Store {
         versions::switch(&self.db(), on)
     }
 
+    pub fn sets(&self) -> Result<HostSets, String> {
+        let db = self.db();
+        Ok(HostSets {
+            follows: desired::follows(&db)?,
+            sets: sets::load(&db)?,
+        })
+    }
+
     pub fn takes_sets(&self) -> Result<bool, String> {
-        Ok(sets::load(&self.db())?.is_some())
+        Ok(self.sets()?.sets.is_some())
     }
 
     pub fn catalog(&self) -> Result<Catalog, String> {
@@ -128,6 +137,12 @@ impl Store {
             sets: sets.is_some(),
             managed: tools::load(&db)?,
         })
+    }
+
+    pub fn offered(&self) -> Result<Offered, String> {
+        let db = self.db();
+        let Current { blocks, sets, .. } = current(&db)?;
+        Ok(Offered::of(sets, &blocks, tools::load(&db)?))
     }
 
     pub fn hold(&self, managed: &Managed) -> Result<(), String> {

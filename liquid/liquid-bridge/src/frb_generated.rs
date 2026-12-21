@@ -12977,7 +12977,6 @@ fn wire__crate__api__replica__LiquidWorkspace_capabilities_new_cli_impl(
             let api_name = <String>::sse_decode(&mut deserializer);
             let api_command = <String>::sse_decode(&mut deserializer);
             let api_description = <String>::sse_decode(&mut deserializer);
-            let api_id = <Option<String>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, String>((move || {
@@ -13000,7 +12999,6 @@ fn wire__crate__api__replica__LiquidWorkspace_capabilities_new_cli_impl(
                         api_name,
                         api_command,
                         api_description,
-                        api_id,
                     )?;
                     std::result::Result::Ok(output_ok)
                 })())
@@ -13036,7 +13034,6 @@ fn wire__crate__api__replica__LiquidWorkspace_capabilities_new_folder_impl(
             let api_kind =
                 <crate::api::capability_sets::BridgeFolderKind>::sse_decode(&mut deserializer);
             let api_name = <String>::sse_decode(&mut deserializer);
-            let api_id = <Option<String>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, String>((move || {
@@ -13058,7 +13055,6 @@ fn wire__crate__api__replica__LiquidWorkspace_capabilities_new_folder_impl(
                         &*api_that_guard,
                         api_kind,
                         api_name,
-                        api_id,
                     )?;
                     std::result::Result::Ok(output_ok)
                 })())
@@ -13204,7 +13200,6 @@ fn wire__crate__api__replica__LiquidWorkspace_capabilities_new_set_impl(
                 flutter_rust_bridge::for_generated::RustAutoOpaqueInner<LiquidWorkspace>,
             >>::sse_decode(&mut deserializer);
             let api_name = <String>::sse_decode(&mut deserializer);
-            let api_id = <Option<String>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, String>((move || {
@@ -13225,7 +13220,6 @@ fn wire__crate__api__replica__LiquidWorkspace_capabilities_new_set_impl(
                     let output_ok = crate::api::replica::LiquidWorkspace::capabilities_new_set(
                         &*api_that_guard,
                         api_name,
-                        api_id,
                     )?;
                     std::result::Result::Ok(output_ok)
                 })())
@@ -19565,6 +19559,19 @@ impl SseDecode for crate::api::capability_sets::BridgeFolderKind {
             1 => crate::api::capability_sets::BridgeFolderKind::McpServer,
             2 => crate::api::capability_sets::BridgeFolderKind::Cli,
             _ => unreachable!("Invalid variant for BridgeFolderKind: {}", inner),
+        };
+    }
+}
+
+impl SseDecode for crate::api::thread_tools::BridgeFollowedSets {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_workspace = <Option<String>>::sse_decode(deserializer);
+        let mut var_sets =
+            <Option<crate::api::thread_tools::BridgeHostSets>>::sse_decode(deserializer);
+        return crate::api::thread_tools::BridgeFollowedSets {
+            workspace: var_workspace,
+            sets: var_sets,
         };
     }
 }
@@ -32149,6 +32156,27 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::capability_sets::BridgeFolder
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::thread_tools::BridgeFollowedSets {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.workspace.into_into_dart().into_dart(),
+            self.sets.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::thread_tools::BridgeFollowedSets
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::thread_tools::BridgeFollowedSets>
+    for crate::api::thread_tools::BridgeFollowedSets
+{
+    fn into_into_dart(self) -> crate::api::thread_tools::BridgeFollowedSets {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::capabilities::BridgeFollows {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -40241,6 +40269,14 @@ impl SseEncode for crate::api::capability_sets::BridgeFolderKind {
             },
             serializer,
         );
+    }
+}
+
+impl SseEncode for crate::api::thread_tools::BridgeFollowedSets {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Option<String>>::sse_encode(self.workspace, serializer);
+        <Option<crate::api::thread_tools::BridgeHostSets>>::sse_encode(self.sets, serializer);
     }
 }
 

@@ -54,7 +54,7 @@ fn server(w: &mut Workspace, name: &str) -> BlockId {
 fn new_set(name: &str) -> Mutation {
     Mutation::CreateSet {
         name: name.into(),
-        id: None,
+        id: SetId::new().unwrap(),
     }
 }
 
@@ -70,7 +70,7 @@ fn new_cli(name: &str) -> Mutation {
         name: name.into(),
         command: "gh".into(),
         description: "GitHub.".into(),
-        id: None,
+        id: CliId::new().unwrap(),
     }
 }
 
@@ -85,7 +85,6 @@ fn new_folder(kind: FolderKind, name: &str) -> Mutation {
     Mutation::NewFolder {
         kind,
         name: name.into(),
-        id: None,
     }
 }
 
@@ -238,8 +237,15 @@ fn deleting_an_entry_takes_it_out_of_every_set_and_undo_brings_it_back() {
     }
     let before = tree(&mut w).sets;
     for item in [CapabilityRef::Page(review), CapabilityRef::Code(github)] {
+        let mut without = before.clone();
+        for set in &mut without {
+            match &item {
+                CapabilityRef::Page(_) => set.skills.clear(),
+                CapabilityRef::Code(_) => set.servers.clear(),
+            }
+        }
         done(&mut w, Mutation::DeleteCapability { item });
-        assert_ne!(tree(&mut w).sets, before);
+        assert_eq!(tree(&mut w).sets, without);
         w.undo(&owner()).unwrap();
         assert_eq!(tree(&mut w).sets, before);
     }
@@ -397,6 +403,12 @@ fn a_cli_is_edited_and_deleted_and_an_mcp_server_skips_a_version() {
     };
     done(&mut w, edit(&cli, "GitHub", "gh issue"));
     assert!(apply(&mut w, edit(&cli, "GitHub", "gh\nissue")).is_err());
+    let mut wordy = new_cli("wordy");
+    if let Mutation::NewCli { description, .. } = &mut wordy {
+        *description = "a".repeat(1025);
+    }
+    let refusal = "A CLI's description is one line of at most 1024 characters.";
+    assert_eq!(apply(&mut w, wordy), Err(Error::Refused(refusal.into())));
     let held = tree(&mut w).clis.remove(0);
     let shown = (held.name.as_str(), held.command.as_str(), held.description);
     assert_eq!(shown, ("GitHub", "gh issue", "Issues.".to_owned()));
@@ -552,6 +564,13 @@ fn an_agent_changes_no_set() {
     for mutation in [
         new_set("Mine"),
         switch(&hiring, &review, true),
+        Mutation::RenameSet {
+            set: hiring.clone(),
+            name: "Mine".into(),
+        },
+        Mutation::DeleteSet {
+            set: hiring.clone(),
+        },
         Mutation::SetDefaultSet { set: Some(hiring) },
         new_cli("gh"),
         new_folder(FolderKind::Skill, "Mine"),

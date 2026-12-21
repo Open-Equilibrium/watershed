@@ -857,6 +857,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeFolderKind dco_decode_bridge_folder_kind(dynamic raw);
 
   @protected
+  BridgeFollowedSets dco_decode_bridge_followed_sets(dynamic raw);
+
+  @protected
   BridgeFollows dco_decode_bridge_follows(dynamic raw);
 
   @protected
@@ -3483,6 +3486,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeFolderKind sse_decode_bridge_folder_kind(SseDeserializer deserializer);
+
+  @protected
+  BridgeFollowedSets sse_decode_bridge_followed_sets(
+    SseDeserializer deserializer,
+  );
 
   @protected
   BridgeFollows sse_decode_bridge_follows(SseDeserializer deserializer);
@@ -6977,6 +6985,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_bridge_folder_kind(
     BridgeFolderKind self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_followed_sets(
+    BridgeFollowedSets self,
     SseSerializer serializer,
   );
 

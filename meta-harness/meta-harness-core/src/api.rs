@@ -577,6 +577,7 @@ pub(crate) enum ConfigCall {
         text: String,
         mcp_server: bool,
     },
+    Sets,
     Versions,
     SetVersionCheck(bool),
     FixVersion(McpServer),

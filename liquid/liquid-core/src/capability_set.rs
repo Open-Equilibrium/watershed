@@ -190,15 +190,10 @@ impl<S: Store> Workspace<S> {
         Ok((self.doc(&document)?, written))
     }
 
-    pub(crate) fn write_create_set(
-        &mut self,
-        name: &str,
-        id: Option<&SetId>,
-    ) -> Result<Written, Error> {
-        let id = id.cloned().map_or_else(SetId::new, Ok)?;
+    pub(crate) fn write_create_set(&mut self, name: &str, id: &SetId) -> Result<Written, Error> {
         let (doc, mut written) = self.catalog_doc()?;
-        add_set(doc, &id, name)?;
-        written.created = Some(Created::Set(id));
+        add_set(doc, id, name)?;
+        written.created = Some(Created::Set(id.clone()));
         Ok(written)
     }
 

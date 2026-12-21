@@ -289,7 +289,7 @@ class FakeCapabilities implements LiquidWorkspace {
   }
 
   @override
-  Future<String> capabilitiesNewSet({required String name, String? id}) async {
+  Future<String> capabilitiesNewSet({required String name}) async {
     calls.add('new set $name');
     final set = _id();
     sets[set] = FakeSet(name);
@@ -333,7 +333,6 @@ class FakeCapabilities implements LiquidWorkspace {
     required String name,
     required String command,
     required String description,
-    String? id,
   }) async {
     calls.add('new CLI $name: $command');
     final cli = _id();
@@ -361,7 +360,6 @@ class FakeCapabilities implements LiquidWorkspace {
   Future<String> capabilitiesNewFolder({
     required BridgeFolderKind kind,
     required String name,
-    String? id,
   }) async {
     calls.add('new folder $name for ${kind.name}');
     final folder = _id();

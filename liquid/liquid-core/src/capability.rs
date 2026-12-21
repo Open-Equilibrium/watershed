@@ -314,24 +314,14 @@ impl<S: Store> Workspace<S> {
                 continue;
             };
             let edited = match mutation {
-                Mutation::CreateSet { name, id: None } => {
-                    let mut sets = tree.sets.iter_mut();
-                    sets.find(|set| set.name == *name)
-                        .map(|set| &mut set.edited)
-                }
-                Mutation::CreateSet { id: Some(set), .. }
+                Mutation::CreateSet { id: set, .. }
                 | Mutation::RenameSet { set, .. }
                 | Mutation::SwitchSetEntry { set, .. } => {
                     let mut sets = tree.sets.iter_mut();
                     sets.find(|held| held.id == *set)
                         .map(|held| &mut held.edited)
                 }
-                Mutation::NewCli { name, id: None, .. } => {
-                    let mut clis = tree.clis.iter_mut();
-                    clis.find(|cli| cli.name == *name)
-                        .map(|cli| &mut cli.edited)
-                }
-                Mutation::NewCli { id: Some(cli), .. } | Mutation::EditCli { cli, .. } => {
+                Mutation::NewCli { id: cli, .. } | Mutation::EditCli { cli, .. } => {
                     let mut clis = tree.clis.iter_mut();
                     clis.find(|held| held.id == *cli)
                         .map(|held| &mut held.edited)

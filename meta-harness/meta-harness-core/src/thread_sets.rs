@@ -1,20 +1,41 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use rusqlite::{Connection, OptionalExtension, params};
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::config::json as text_of;
 use crate::config::tools::skill_names;
+use crate::config::{Managed, json as text_of};
 use crate::store::failed;
-use crate::{
-    CapabilitySet, CarriedTools, Current, SetChoice, Sets, ThreadSet, ThreadTools, ToolChanges,
-};
+use crate::{Blocks, CapabilitySet, SetChoice, Sets, ToolChanges};
 
 pub(crate) const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS thread_set (
     thread TEXT PRIMARY KEY, set_id TEXT, changes TEXT NOT NULL, notice INTEGER);
 CREATE TABLE IF NOT EXISTS existing_bound (once INTEGER PRIMARY KEY);
 ";
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ThreadSet {
+    None,
+    Id(String),
+    Custom,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct ThreadTools {
+    pub set: ThreadSet,
+    pub changes: ToolChanges,
+    pub pending: bool,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct CarriedTools {
+    pub workspace: String,
+    pub set: Option<String>,
+    pub changes: ToolChanges,
+}
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct Binding {
@@ -59,23 +80,23 @@ type Ids = BTreeMap<String, String>;
 pub(crate) struct Offered {
     pub sets: Option<Sets>,
     named: BTreeMap<String, String>,
+    managed: Managed,
 }
 
-impl From<Current> for Offered {
-    fn from(current: Current) -> Self {
+impl Offered {
+    pub(crate) fn of(sets: Option<Sets>, blocks: &Blocks, managed: Managed) -> Self {
         let mut named = BTreeMap::new();
-        for (folder, files) in &current.blocks.skills {
+        for (folder, files) in &blocks.skills {
             let name = skill_names(folder, files).find(|name| name != folder);
             named.extend(name.map(|name| (folder.clone(), name.to_owned())));
         }
         Self {
-            sets: current.sets,
+            sets,
             named,
+            managed,
         }
     }
-}
 
-impl Offered {
     pub(crate) fn chosen(&self, choice: &SetChoice, changes: ToolChanges) -> Option<Binding> {
         if self.sets.is_none() && *choice == SetChoice::Default && changes.is_empty() {
             return None;
@@ -107,10 +128,10 @@ impl Offered {
         let named = named.filter(|(folder, _)| skills.contains_key(*folder));
         let named: Vec<_> = named.map(|(_, name)| (name.clone(), true)).collect();
         skills.extend(named);
-        ToolChanges {
-            skills,
-            servers: on(set.map(|set| &set.servers), &bound.changes.servers),
-        }
+        skills.retain(|name, _| self.managed.skills.contains(name));
+        let mut servers = on(set.map(|set| &set.servers), &bound.changes.servers);
+        servers.retain(|name, _| self.managed.servers.contains(name));
+        ToolChanges { skills, servers }
     }
 
     pub(crate) fn shown(
@@ -177,10 +198,25 @@ pub(crate) fn all(db: &Connection) -> Result<BTreeMap<String, Binding>, String> 
     .collect()
 }
 
-pub(crate) fn counted(db: &Connection) -> Result<BTreeMap<String, u64>, String> {
+pub(crate) fn counted(
+    db: &Connection,
+    listed: &BTreeSet<String>,
+) -> Result<BTreeMap<String, u64>, String> {
+    let mut query = db
+        .prepare(
+            "SELECT thread, set_id FROM thread_set WHERE set_id IS NOT NULL
+             AND thread NOT IN (SELECT thread FROM agent_profile)",
+        )
+        .map_err(failed)?;
+    let rows = query
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+        .map_err(failed)?;
     let mut threads = BTreeMap::new();
-    for set in all(db)?.into_values().filter_map(|bound| bound.set) {
-        *threads.entry(set).or_default() += 1;
+    for row in rows {
+        let (thread, set): (String, String) = row.map_err(failed)?;
+        if listed.contains(&thread) {
+            *threads.entry(set).or_default() += 1;
+        }
     }
     Ok(threads)
 }
@@ -190,10 +226,21 @@ fn read((set, changes): (Option<String>, String)) -> Result<Binding, String> {
     Ok(Binding { set, changes })
 }
 
-fn bind(db: &Connection, thread: &str, binding: &Binding) -> Result<(), String> {
+fn bind(
+    db: &Connection,
+    thread: &str,
+    binding: &Binding,
+    notice: Option<u64>,
+) -> Result<(), String> {
     db.execute(
-        "INSERT OR REPLACE INTO thread_set (thread, set_id, changes) VALUES (?1, ?2, ?3)",
-        params![thread, binding.set, text_of(&binding.changes)],
+        "INSERT OR REPLACE INTO thread_set (thread, set_id, changes, notice)
+         VALUES (?1, ?2, ?3, ?4)",
+        params![
+            thread,
+            binding.set,
+            text_of(&binding.changes),
+            notice.map(crate::store::sql)
+        ],
     )
     .map_err(failed)
     .map(|_| ())
@@ -201,7 +248,7 @@ fn bind(db: &Connection, thread: &str, binding: &Binding) -> Result<(), String> 
 
 pub(crate) fn set(db: &Connection, thread: &str, binding: Option<&Binding>) -> Result<(), String> {
     match binding {
-        Some(binding) => bind(db, thread, binding),
+        Some(binding) => bind(db, thread, binding, None),
         None => forget(db, thread),
     }
 }
@@ -255,18 +302,11 @@ pub(crate) fn arrive(
     let CarriedTools { set, changes, .. } = carried;
     let binding = Binding { set, changes };
     if here && (binding.set.is_none() || offered.set(&binding).is_some()) {
-        return bind(db, thread, &binding);
+        return bind(db, thread, &binding, None);
     }
-    bind(db, thread, &Binding::default())?;
-    if binding == Binding::default() {
-        return Ok(());
-    }
-    db.execute(
-        "UPDATE thread_set SET notice = ?2 WHERE thread = ?1",
-        params![thread, crate::store::sql(turn)],
-    )
-    .map_err(failed)
-    .map(|_| ())
+    let nothing = Binding::default();
+    let notice = (binding != nothing).then_some(turn);
+    bind(db, thread, &nothing, notice)
 }
 
 pub(crate) fn notice(db: &Connection, thread: &str) -> Result<Option<u64>, String> {
@@ -282,6 +322,16 @@ pub(crate) fn forget(db: &Connection, thread: &str) -> Result<(), String> {
     db.execute("DELETE FROM thread_set WHERE thread = ?1", [thread])
         .map_err(failed)
         .map(|_| ())
+}
+
+pub(crate) fn drop_removed(db: &Connection, thread: &str) -> Result<(), String> {
+    db.execute(
+        "DELETE FROM thread_set WHERE thread = ?1
+         AND thread NOT IN (SELECT thread FROM agent_profile)",
+        [thread],
+    )
+    .map_err(failed)
+    .map(|_| ())
 }
 
 pub(crate) fn bind_existing<'a>(

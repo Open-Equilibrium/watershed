@@ -130,7 +130,10 @@ fn an_older_store_loses_its_inline_and_unbound_values_once_and_keeps_its_agents(
            INSERT INTO revision (number, blocks) VALUES (1, '{}'), (2, '{}');
            INSERT INTO proposal (summary, proposed, client, at_ms) VALUES ('add', '{}', 'cli', 0);
            PRAGMA user_version = 0;"#,
-        docs("older-value"),
+        docs("older-value").replace(
+            r#""docs":"#,
+            r#""gone":{"command":{"command":"g","args":[],"env":{"KEY":"gone-value"}}},"docs":"#
+        ),
         docs("newest-value"),
         r#"{"changes":[{"mcp_server":{"name":"extra","server":{"command":{"command":"e","args":[],"env":{"KEY":"pending-value"}}}}}]}"#,
     ))
@@ -152,6 +155,7 @@ fn an_older_store_loses_its_inline_and_unbound_values_once_and_keeps_its_agents(
         bound(&store, "docs", "TOKEN").as_deref(),
         Some("newest-value")
     );
+    assert_eq!(bound(&store, "gone", "KEY"), None);
     let history = "SELECT (SELECT group_concat(blocks) FROM revision)
         || (SELECT group_concat(proposed) FROM proposal)";
     let history: String = raw.query_row(history, [], |row| row.get(0)).unwrap();

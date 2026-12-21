@@ -74,11 +74,11 @@ pub(crate) fn check_label(word: &str, name: &str) -> Result<(), Error> {
     check_line(&format!("A {word}'s name"), name, MAX_NAME)
 }
 
-pub(crate) fn check_description(text: &str) -> Result<(), Error> {
+pub(crate) fn check_description(word: &str, text: &str) -> Result<(), Error> {
     if text.chars().count() > MAX_DESCRIPTION || text.contains(['\n', '\r', '\0']) {
-        Err(refused(
-            "A skill's description is one line of at most 1024 characters.",
-        ))
+        Err(refused(&format!(
+            "A {word}'s description is one line of at most {MAX_DESCRIPTION} characters."
+        )))
     } else {
         Ok(())
     }

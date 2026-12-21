@@ -1,8 +1,9 @@
-use liquid_core::{CapabilityRef, FolderItem, Mutation};
+use liquid_core::{CapabilityRef, CliId, FolderItem, Mutation, SetId};
 
 use super::capabilities_area::{BridgeCapabilityEdit, created};
 use super::replica::LiquidWorkspace;
 use crate::given::given;
+use crate::message::message;
 use crate::mirror::Mirror;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -39,8 +40,8 @@ pub struct BridgeCapabilityFolder {
 }
 
 impl LiquidWorkspace {
-    pub fn capabilities_new_set(&self, name: String, id: Option<String>) -> Result<String, String> {
-        let id = given(&id, "set")?;
+    pub fn capabilities_new_set(&self, name: String) -> Result<String, String> {
+        let id = SetId::new().map_err(message)?;
         created(self.done(Mutation::CreateSet { name, id })?)
     }
 
@@ -80,13 +81,12 @@ impl LiquidWorkspace {
         name: String,
         command: String,
         description: String,
-        id: Option<String>,
     ) -> Result<String, String> {
         created(self.done(Mutation::NewCli {
             name,
             command,
             description,
-            id: given(&id, "CLI")?,
+            id: CliId::new().map_err(message)?,
         })?)
     }
 
@@ -115,12 +115,10 @@ impl LiquidWorkspace {
         &self,
         kind: BridgeFolderKind,
         name: String,
-        id: Option<String>,
     ) -> Result<String, String> {
         created(self.done(Mutation::NewFolder {
             kind: kind.mirror(),
             name,
-            id: given(&id, "folder")?,
         })?)
     }
 

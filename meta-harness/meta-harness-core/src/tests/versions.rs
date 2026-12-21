@@ -1,5 +1,5 @@
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use super::capabilities::{approve, keys};
@@ -35,7 +35,12 @@ impl Host {
         approve(&fixture.store, servers);
         let bin = fixture.dir().join("bin");
         std::fs::create_dir(&bin).unwrap();
-        let path = std::env::join_paths([bin, "/usr/bin".into(), "/bin".into()]).unwrap();
+        for program in ["cat", "ls", "pwd", "sed", "sleep", "tr"] {
+            let found = ["/usr/bin", "/bin"].map(|folder| Path::new(folder).join(program));
+            let found = found.iter().find(|path| path.exists()).unwrap();
+            std::os::unix::fs::symlink(found, bin.join(program)).unwrap();
+        }
+        let path = bin.into_os_string();
         let checker = Checker {
             path: Some(path),
             timeout: Duration::from_secs(20),

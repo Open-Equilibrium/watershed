@@ -698,7 +698,8 @@ class FakeAgentHost with CallHooks implements HostBackend {
   BridgeVersions versions = const BridgeVersions(check: true, servers: []);
 
   @override
-  Future<BridgeHostSets?> capabilitiesSets() async => hostSets;
+  Future<BridgeFollowedSets> capabilitiesSets() async =>
+      BridgeFollowedSets(workspace: follows?.workspace, sets: hostSets);
 
   @override
   Future<BridgeVersions> capabilitiesVersions() async => versions;
