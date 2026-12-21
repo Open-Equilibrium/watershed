@@ -1,9 +1,11 @@
 import '../format.dart';
 import '../rust/api/events.dart';
 import '../rust/api/thread.dart';
+import '../rust/api/timeline.dart';
 import '../session/session_state.dart';
 import 'chat_settings.dart';
 import 'agent_chat.dart';
+import 'event_rows.dart';
 
 List<List<ItemView>> groupRows(List<ItemView> items, AgentExtras extras) {
   bool plain(ItemView item) =>
@@ -50,6 +52,15 @@ typedef _Fold = ({String label, bool open});
             item.turnEnd == null)
           item.turn: item.id,
   };
+  final lastCompaction = <int, int>{
+    for (final row in rows)
+      if (row.first.facts.value.event?.kind == BridgeChatEventKind.compaction)
+        row.first.turn: row.first.id,
+  };
+  bool folds(ItemView item) => switch (item.facts.value.event) {
+    final event? => !eventStays(event) && lastCompaction[item.turn] != item.id,
+    null => false,
+  };
   bool hidden(List<ItemView> row) {
     final item = row.first;
     final last = row.last;
@@ -60,15 +71,19 @@ typedef _Fold = ({String label, bool open});
         !extras.lastOfTurn.contains(last.id) &&
         (extras.mentionsAfter[last.id]?.isEmpty ?? true) &&
         (isWork(item) ||
+            folds(item) ||
             (item.kind == BridgeItemKind.assistantMessage &&
                 lastReply[item.turn] != item.id));
   }
 
   final working = {
     for (final row in rows)
-      if (hidden(row) && row.any(isWork)) row.first.turn,
+      if (hidden(row) &&
+          row.first.kind != BridgeItemKind.assistantMessage &&
+          row.first.facts.value.event?.kind != BridgeChatEventKind.compaction)
+        row.first.turn,
   };
-  final folds = <int, _Fold>{};
+  final opened = <int, _Fold>{};
   final kept = <List<ItemView>>[];
   final started = <int>{};
   for (final row in rows) {
@@ -76,7 +91,7 @@ typedef _Fold = ({String label, bool open});
     if (!working.contains(turn) || !hidden(row)) {
       kept.add(row);
     } else if (started.add(turn)) {
-      folds[row.first.id] = (
+      opened[row.first.id] = (
         label: _foldLabel(finished[turn]!),
         open: unfolded.contains(turn),
       );
@@ -85,7 +100,7 @@ typedef _Fold = ({String label, bool open});
       kept.add(row);
     }
   }
-  return (rows: kept, folds: folds);
+  return (rows: kept, folds: opened);
 }
 
 String _foldLabel(BridgeTurn turn) {
@@ -117,7 +132,9 @@ List<ItemView> shownItems(
   ],
   ToolCallVisibility.zen => [
     for (final item in items)
-      if (!isWork(item)) item,
+      if (!isWork(item) &&
+          item.facts.value.event?.kind != BridgeChatEventKind.subagent)
+        item,
   ],
 };
 
@@ -165,3 +182,24 @@ Map<int, ({bool last, bool alwaysVisible})> replyPlaces(
   }
   return found;
 }
+
+int subagentsAtTail(List<ItemView> items) => items.reversed
+    .where((item) => item.turnEnd == null)
+    .map((item) => item.facts.value.event)
+    .takeWhile((event) => event?.kind == BridgeChatEventKind.subagent)
+    .where((event) => !eventRests(event!))
+    .length;
+
+bool isCompacting(ItemView item) => switch (item.facts.value.event) {
+  final event? =>
+    event.kind == BridgeChatEventKind.compaction && !eventRests(event),
+  null => false,
+};
+
+bool isWithdrawn(ItemView item) =>
+    item.kind == BridgeItemKind.assistantMessage &&
+    item.turnEnd == null &&
+    item.outcome.value != null &&
+    item.sent.value == null &&
+    item.opening == BridgeOpening.none &&
+    item.text.value.trim().isEmpty;

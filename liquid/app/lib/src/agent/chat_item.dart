@@ -19,6 +19,7 @@ import '../workspace/workspace_state.dart';
 import 'app_embed.dart';
 import 'work_rows.dart';
 import 'citation_text.dart';
+import 'event_rows.dart';
 import 'html_render.dart';
 import 'html_render_webkit.dart';
 import 'agent_chat.dart';
@@ -252,6 +253,10 @@ class ItemTile extends StatelessWidget {
           BridgeItemKind.error => _ErrorRow(text: text),
           BridgeItemKind.taskList => TaskListRow(item: item),
           BridgeItemKind.proposedPlan => PlanCard(text: text),
+          BridgeItemKind.event => EventRow(
+            item: item,
+            onOpenThread: (id) => unawaited(thread.openRelated(id)),
+          ),
           _ => ToolRow(item: item),
         };
       },

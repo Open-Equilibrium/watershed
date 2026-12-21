@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../controls.dart';
 import '../workspace/document_find.dart';
 import '../diff/revert_dialog.dart';
+import '../format.dart';
 import '../listening.dart';
 import '../rust/api/events.dart';
 import '../rust/api/thread.dart';
@@ -215,7 +216,9 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
               widget.chatSettings?.value.toolCalls ??
                   ToolCallVisibility.showAll,
             ))
-              if (item.kind != BridgeItemKind.approvalRequest) item,
+              if (item.kind != BridgeItemKind.approvalRequest &&
+                  !isWithdrawn(item))
+                item,
           ];
           if (state.agents.composing.value) return NewAgentPage(state: state);
           if (items.isEmpty) {
@@ -263,7 +266,7 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
           final thinking =
               working != null &&
               !waiting &&
-              !(live && isWork(last)) &&
+              !(live && (isWork(last) || isCompacting(last))) &&
               !(last.kind == BridgeItemKind.assistantMessage &&
                   last.turnEnd == null &&
                   last.outcome.value == null);
@@ -291,7 +294,14 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
                   _ => 'Waiting for input',
                 },
               ),
-            if (thinking) const ThinkingRow(),
+            if (thinking)
+              ThinkingRow(
+                label: switch (subagentsAtTail(items)) {
+                  0 => 'Thinking',
+                  1 => 'Waiting on a subagent',
+                  final count => 'Waiting on ${plural(count, 'subagent')}',
+                },
+              ),
             ...?widget.cards?.of(thread.session?.id),
           ];
           final offset = above.length;
