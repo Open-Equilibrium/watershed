@@ -41,25 +41,27 @@ class TablePage extends StatefulWidget {
 
 typedef _Shown = ({String area, String page, String pageTitle, String title});
 
-class _TablePageState extends State<TablePage> {
+class _TablePageState extends State<TablePage> with NamedState<TablePage> {
   late final _views = PageViews(widget.state, '');
   var _titleHovered = false;
-  late final _name = StoredName(
-    _table?.name ?? '',
-    rename: (name) => widget.state.apply(
-      mutation(
-        BridgeMutationKind.renameDatabase,
-        block: widget.table,
-        text: name,
-      ),
+  @override
+  WorkspaceState get nameOwner => widget.state;
+
+  @override
+  String get nameLabel => 'Table name';
+
+  @override
+  String get storedName => _table?.name ?? '';
+
+  @override
+  Future<void> rename(String name) => widget.state.apply(
+    mutation(
+      BridgeMutationKind.renameDatabase,
+      block: widget.table,
+      text: name,
     ),
-    restore: () async => mounted ? _table?.name ?? '' : null,
-    quitting: () => widget.state.quitting,
-    replaced: () {
-      if (mounted) setState(() {});
-    },
   );
-  final _nameFocus = FocusNode(debugLabel: 'Table name');
+
   final _nameHint = ValueNotifier(false);
 
   List<_Shown> _shown = const [];
@@ -72,8 +74,7 @@ class _TablePageState extends State<TablePage> {
   void initState() {
     super.initState();
     widget.state.tables.addListener(_tablesChanged);
-    widget.state.finishing.add(_name.typed);
-    _nameFocus.addListener(_focusChanged);
+    nameFocus.addListener(() => _nameHint.value = nameFocus.hasFocus);
     _followed = follow(
       widget.state.workspace,
       BridgeResource(kind: BridgeResourceKind.table, block: widget.table),
@@ -82,14 +83,8 @@ class _TablePageState extends State<TablePage> {
 
   void _tablesChanged() {
     if (!mounted) return;
-    if (!_nameFocus.hasFocus) _name.show(_table?.name ?? '');
+    showName();
     setState(() {});
-  }
-
-  void _focusChanged() {
-    _nameHint.value = _nameFocus.hasFocus;
-    if (_nameFocus.hasFocus) return;
-    _name.write();
   }
 
   Future<void> _readShown() async {
@@ -188,11 +183,7 @@ class _TablePageState extends State<TablePage> {
   @override
   void dispose() {
     widget.state.tables.removeListener(_tablesChanged);
-    widget.state.finishing.remove(_name.typed);
-    _name.write();
     unawaited(_followed?.cancel());
-    _name.dispose();
-    _nameFocus.dispose();
     _nameHint.dispose();
     _views.dispose();
     super.dispose();
@@ -234,8 +225,8 @@ class _TablePageState extends State<TablePage> {
                   children: [
                     TextField(
                       key: const Key('table page name'),
-                      controller: _name.controller,
-                      focusNode: _nameFocus,
+                      controller: name.controller,
+                      focusNode: nameFocus,
                       style: Theme.of(context).textTheme.displaySmall,
                       decoration: InputDecoration.collapsed(
                         hintText: untitled,

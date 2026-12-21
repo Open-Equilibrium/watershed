@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 import '../text.dart';
+import 'workspace_state.dart';
 
 class StoredName {
   StoredName(
@@ -67,5 +68,48 @@ class StoredName {
   void dispose() {
     write();
     _controller.dispose();
+  }
+}
+
+mixin NamedState<T extends StatefulWidget> on State<T> {
+  late final name = StoredName(
+    storedName ?? '',
+    rename: rename,
+    restore: () async => mounted ? storedName : null,
+    quitting: () => nameOwner?.quitting ?? false,
+    replaced: () {
+      if (mounted) setState(() {});
+    },
+  );
+  late final nameFocus = FocusNode(debugLabel: nameLabel);
+
+  WorkspaceState? get nameOwner;
+  String get nameLabel;
+  String? get storedName;
+  Future<void> rename(String name);
+
+  @override
+  void initState() {
+    super.initState();
+    nameOwner?.finishing.add(name.typed);
+    nameFocus.addListener(() {
+      if (!nameFocus.hasFocus) finishName();
+    });
+  }
+
+  void finishName() => name.write();
+
+  void showName() {
+    if (storedName case final stored? when !nameFocus.hasFocus) {
+      name.show(stored);
+    }
+  }
+
+  @override
+  void dispose() {
+    nameOwner?.finishing.remove(name.typed);
+    name.dispose();
+    nameFocus.dispose();
+    super.dispose();
   }
 }

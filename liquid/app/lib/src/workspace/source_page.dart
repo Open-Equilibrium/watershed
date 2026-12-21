@@ -40,7 +40,7 @@ class SourcePage extends StatefulWidget {
   State<SourcePage> createState() => _SourcePageState();
 }
 
-class _SourcePageState extends State<SourcePage> {
+class _SourcePageState extends State<SourcePage> with NamedState<SourcePage> {
   BridgeFolder? _folder;
   BridgeSourceFile? _file;
   List<(String, String, String)> _users = const [];
@@ -51,17 +51,18 @@ class _SourcePageState extends State<SourcePage> {
   Timer? _settle;
   int _reads = 0;
   int _generation = 0;
-  late final _name = StoredName(
-    _entry?.name ?? '',
-    rename: (name) =>
-        _state.workspace.renameSource(sourceId: _source, name: name),
-    restore: () async => mounted ? _entry?.name : null,
-    quitting: () => _state.quitting,
-    replaced: () {
-      if (mounted) setState(() {});
-    },
-  );
-  final _nameFocus = FocusNode(debugLabel: 'Source name');
+  @override
+  WorkspaceState get nameOwner => _state;
+
+  @override
+  String get nameLabel => 'Source name';
+
+  @override
+  String? get storedName => _entry?.name;
+
+  @override
+  Future<void> rename(String name) =>
+      _state.workspace.renameSource(sourceId: _source, name: name);
 
   WorkspaceState get _state => widget.state;
   String get _source => widget.open.source!;
@@ -73,10 +74,6 @@ class _SourcePageState extends State<SourcePage> {
   @override
   void initState() {
     super.initState();
-    _state.finishing.add(_name.typed);
-    _nameFocus.addListener(() {
-      if (!_nameFocus.hasFocus) _name.write();
-    });
     _state.sources(widget.open.area).addListener(_renamed);
     _rewatch();
     _located = _state.located.listen((source) {
@@ -98,13 +95,10 @@ class _SourcePageState extends State<SourcePage> {
 
   @override
   void dispose() {
-    _state.finishing.remove(_name.typed);
     _state.sources(widget.open.area).removeListener(_renamed);
     unawaited(_watch?.cancel());
     unawaited(_located?.cancel());
     _settle?.cancel();
-    _name.dispose();
-    _nameFocus.dispose();
     super.dispose();
   }
 
@@ -112,7 +106,7 @@ class _SourcePageState extends State<SourcePage> {
 
   void _renamed() {
     final entry = _entry;
-    if (entry != null && !_nameFocus.hasFocus) _name.show(entry.name);
+    showName();
     if (entry != null && entry.kind != _kind) unawaited(_read());
     if (mounted) setState(() {});
   }
@@ -447,9 +441,9 @@ class _SourcePageState extends State<SourcePage> {
             child: _inside.isEmpty
                 ? TextField(
                     key: const Key('source name'),
-                    controller: _name.controller,
-                    focusNode: _nameFocus,
-                    onSubmitted: (_) => _nameFocus.unfocus(),
+                    controller: name.controller,
+                    focusNode: nameFocus,
+                    onSubmitted: (_) => nameFocus.unfocus(),
                     style: Theme.of(context).textTheme.displaySmall,
                     decoration: InputDecoration.collapsed(
                       hintText: untitled,

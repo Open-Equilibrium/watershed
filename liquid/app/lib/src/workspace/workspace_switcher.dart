@@ -189,23 +189,24 @@ class _Current extends StatefulWidget {
   State<_Current> createState() => _CurrentState();
 }
 
-class _CurrentState extends State<_Current> {
+class _CurrentState extends State<_Current> with NamedState<_Current> {
   final _menu = OverlayPortalController();
-  late final _name = StoredName(
-    widget.named.name,
-    rename: (name) => widget.state?.renameWorkspace(name) ?? Future.value(),
-    restore: () async => mounted ? widget.state?.named.value.name : null,
-    quitting: () => widget.state?.quitting ?? false,
-    replaced: () {
-      if (mounted) setState(() {});
-    },
-  );
-  final _focus = FocusNode(debugLabel: 'Workspace name');
+
+  @override
+  WorkspaceState? get nameOwner => widget.state;
+
+  @override
+  String get nameLabel => 'Workspace name';
+
+  @override
+  String get storedName => (widget.state?.named.value ?? widget.named).name;
+
+  @override
+  Future<void> rename(String name) async => widget.state?.renameWorkspace(name);
 
   @override
   void initState() {
     super.initState();
-    widget.state?.finishing.add(_name.typed);
     if (widget.workspaces?.takeFresh() ?? false) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _open());
     }
@@ -215,31 +216,22 @@ class _CurrentState extends State<_Current> {
   void didUpdateWidget(_Current old) {
     super.didUpdateWidget(old);
     final unedited =
-        !_focus.hasFocus || _name.controller.text == old.named.name;
+        !nameFocus.hasFocus || name.controller.text == old.named.name;
     if (widget.named.name != old.named.name && unedited) {
-      _name.show(widget.named.name);
-      if (_focus.hasFocus) _selectAll();
+      name.show(widget.named.name);
+      if (nameFocus.hasFocus) _selectAll();
     }
-  }
-
-  @override
-  void dispose() {
-    widget.state?.finishing.remove(_name.typed);
-    _name.write();
-    _name.dispose();
-    _focus.dispose();
-    super.dispose();
   }
 
   void _open() {
     if (!mounted) return;
     setState(_menu.show);
-    _focus.requestFocus();
+    nameFocus.requestFocus();
     _selectAll();
   }
 
   void _selectAll() {
-    final text = _name.controller;
+    final text = name.controller;
     text.selection = TextSelection(
       baseOffset: 0,
       extentOffset: text.text.length,
@@ -247,7 +239,7 @@ class _CurrentState extends State<_Current> {
   }
 
   void _close() {
-    _name.write();
+    name.write();
     if (mounted && _menu.isShowing) setState(_menu.hide);
   }
 
@@ -281,8 +273,8 @@ class _CurrentState extends State<_Current> {
               ),
               child: TextField(
                 key: const Key('workspace name'),
-                controller: _name.controller,
-                focusNode: _focus,
+                controller: name.controller,
+                focusNode: nameFocus,
                 onSubmitted: (_) => _close(),
                 style: uiStyle(ws.text),
                 decoration: InputDecoration.collapsed(
