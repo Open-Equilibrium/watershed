@@ -48,6 +48,7 @@ Use these names consistently. For behavior see the [topic index](README.md#topic
 
 ## Pages and navigation
 
+- **Open tab** — one open Page, Source or thread in the bar above the content, listed per Workspace and device. **New tab** — open tab in which nothing is open yet.
 - **Rail** — column switching sidebar content. **Library** lists Areas, Tables and Templates. **Messages** lists agents and threads. **Explorer** — navigation treating Pages and Sources as peers.
 - **Command Center** — ⌘K search, navigation, actions and Tide. **Slash commands** — Block insertion choices under `/` there or in an empty Paragraph.
 - **Liquid key** — optional Caps Lock shortcut modifier and launcher. **Reveal key** — hold for contextual shortcuts, Liquid key when enabled and ⌘ otherwise.
