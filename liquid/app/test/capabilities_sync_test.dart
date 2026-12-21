@@ -145,6 +145,14 @@ void main() {
       final result = hosts.capabilitiesResults.value[laptop]!;
       expect(result.failed, isTrue);
       expect(result.message, 'Two capability sets share the name.');
+
+      model.sets = _sets(name: 'Team', defaultSet: 's1');
+      s.edited();
+      await tester.pump(const Duration(seconds: 1));
+      await settle(tester);
+      expect(s.foot.single.name, 'Laptop');
+      expect(s.foot.single.kind, FootKind.failed);
+      expect(s.foot.single.text, 'Can’t write · 2 failed');
     },
   );
 
