@@ -164,23 +164,19 @@ impl Template {
     }
 
     fn setup(self) -> RoleSetup {
-        let (name, allows) = match self {
-            Self::CanManage => ("Can manage", Allows::ALL),
-            Self::CanEdit => (
-                "Can edit",
-                Allows {
-                    read: true,
-                    apply: true,
-                    ..Allows::default()
-                },
-            ),
-            Self::CanView => (
-                "Can view",
-                Allows {
-                    read: true,
-                    ..Allows::default()
-                },
-            ),
+        let name = match self {
+            Self::CanManage => "Can manage",
+            Self::CanEdit => "Can edit",
+            Self::CanView => "Can view",
+        };
+        let allows = if self == Self::CanManage {
+            Allows::ALL
+        } else {
+            Allows {
+                read: true,
+                apply: self == Self::CanEdit,
+                ..Allows::default()
+            }
         };
         RoleSetup {
             name: name.into(),
@@ -219,40 +215,30 @@ fn stored(doc: &AutoCommit, map: &ObjId, role: &str) -> Option<(RoleSetup, bool)
     ))
 }
 
+fn read_role(doc: &AutoCommit, id: RoleId) -> Option<Role> {
+    let template = Template::of(&id);
+    let (setup, readable) = model::child(doc, &ROOT, ROLES)
+        .and_then(|map| stored(doc, &map, id.as_str()))
+        .or_else(|| Some((template?.setup(), true)))?;
+    Some(Role {
+        id,
+        setup,
+        template,
+        readable,
+    })
+}
+
 pub(crate) fn read(doc: &AutoCommit) -> Vec<Role> {
-    let map = model::child(doc, &ROOT, ROLES);
-    let mut roles: Vec<Role> = Template::ALL
+    let custom = model::sorted(doc, ROLES)
         .into_iter()
-        .map(|template| {
-            let (setup, readable) = map
-                .as_ref()
-                .and_then(|map| stored(doc, map, template.id().as_str()))
-                .unwrap_or_else(|| (template.setup(), true));
-            Role {
-                id: template.id(),
-                setup,
-                template: Some(template),
-                readable,
-            }
-        })
-        .collect();
-    if let Some(map) = map {
-        for listed in model::sorted_in(doc, &map) {
-            let id = RoleId::stored(&listed.id);
-            if Template::of(&id).is_some() {
-                continue;
-            }
-            if let Some((setup, readable)) = stored(doc, &map, &listed.id) {
-                roles.push(Role {
-                    id,
-                    setup,
-                    template: None,
-                    readable,
-                });
-            }
-        }
-    }
-    roles
+        .map(|entry| RoleId::stored(&entry.id))
+        .filter(|id| Template::of(id).is_none());
+    Template::ALL
+        .into_iter()
+        .map(Template::id)
+        .chain(custom)
+        .filter_map(|id| read_role(doc, id))
+        .collect()
 }
 
 fn top(doc: &mut AutoCommit) -> Result<ObjId, Error> {
@@ -314,23 +300,13 @@ fn protected_in(doc: &AutoCommit, map: &str, id: &str) -> bool {
     model::entry(doc, map, id).is_some_and(|entry| entry.get(PROTECTED) == Some("true"))
 }
 
-fn guarded(role: &Role, area: &AreaId, own: &Target, protected: bool) -> Allows {
-    let inherited = inherited(role, area);
-    let own = role
-        .setup
+fn direct(role: &Role, target: &Target) -> Option<Allows> {
+    role.setup
         .grants
         .iter()
-        .filter(|grant| grant.target == *own)
-        .fold(Allows::default(), |all, grant| all.with(grant.allows));
-    if protected {
-        Allows {
-            read: inherited.read,
-            ..Allows::default()
-        }
-        .with(own)
-    } else {
-        inherited.with(own)
-    }
+        .filter(|grant| grant.target == *target)
+        .map(|grant| grant.allows)
+        .reduce(Allows::with)
 }
 
 fn inherited(role: &Role, area: &AreaId) -> Allows {
@@ -351,92 +327,55 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn role(&mut self, role: &RoleId) -> Result<Role, Error> {
-        self.roles()?
-            .into_iter()
-            .find(|found| found.id == *role)
-            .ok_or(Error::NotFound)
+        read_role(self.doc(&Document::Workspace)?, role.clone()).ok_or(Error::NotFound)
     }
 
     pub fn allows(&mut self, role: &RoleId, table: &BlockId) -> Result<Allows, Error> {
-        let role = self.role(role)?;
-        if manages(&role) {
-            return Ok(Allows::ALL);
-        }
-        let doc = self.doc(&Document::Workspace)?;
-        let entry = model::live(doc, TABLES, table.as_str()).ok_or(Error::NotFound)?;
-        let area = AreaId::stored(&model::string(doc, &entry, AREA).unwrap_or_default());
-        let protected = matches!(
-            doc.get(&entry, PROTECTED)?,
-            Some((automerge::Value::Scalar(value), _))
-                if value.as_ref() == &automerge::ScalarValue::Boolean(true)
-        );
-        Ok(guarded(
-            &role,
-            &area,
-            &Target::Table(table.clone()),
-            protected,
-        ))
-    }
-
-    pub fn allows_page(&mut self, role: &RoleId, page: &PageId) -> Result<Allows, Error> {
-        let role = self.role(role)?;
-        if manages(&role) {
-            return Ok(Allows::ALL);
-        }
-        let area = self.area_of(page)?;
-        let doc = self.doc(&Document::Area(area.clone()))?;
-        let protected = protected_in(doc, PAGES, page.as_str());
-        Ok(guarded(
-            &role,
-            &area,
-            &Target::Page(page.clone()),
-            protected,
-        ))
-    }
-
-    pub fn allows_source(&mut self, role: &RoleId, source: &SourceId) -> Result<Allows, Error> {
-        let role = self.role(role)?;
-        if manages(&role) {
-            return Ok(Allows::ALL);
-        }
-        let area = self.area_of_source(source)?;
-        let doc = self.doc(&Document::Area(area.clone()))?;
-        let protected = protected_in(doc, SOURCES, source.as_str());
-        Ok(guarded(
-            &role,
-            &area,
-            &Target::Source(source.clone()),
-            protected,
-        ))
-    }
-
-    pub(crate) fn scope_allows(&mut self, role: &RoleId, scope: &Scope) -> Result<Allows, Error> {
-        match scope {
-            Scope::Workspace => {
-                let role = self.role(role)?;
-                if manages(&role) {
-                    return Ok(Allows::ALL);
-                }
-                Ok(role
-                    .setup
-                    .grants
-                    .iter()
-                    .filter(|grant| grant.target == Target::Workspace)
-                    .fold(Allows::default(), |all, grant| all.with(grant.allows)))
-            }
-            Scope::Area(area) => self.allows_area(role, area),
-            Scope::Page(page) => self.allows_page(role, page),
-            Scope::Table(table) => self.allows(role, table),
-            Scope::Source(source) => self.allows_source(role, source),
-        }
+        self.scope_allows(role, &Scope::Table(table.clone()))
     }
 
     pub fn allows_area(&mut self, role: &RoleId, area: &AreaId) -> Result<Allows, Error> {
+        self.scope_allows(role, &Scope::Area(area.clone()))
+    }
+
+    pub(crate) fn scope_allows(&mut self, role: &RoleId, scope: &Scope) -> Result<Allows, Error> {
         let role = self.role(role)?;
-        if role.template == Some(Template::CanManage) && role.readable {
+        if manages(&role) {
             return Ok(Allows::ALL);
         }
-        Ok(inherited(&role, area))
+        let (area, protected) = match scope {
+            Scope::Workspace => return Ok(direct(&role, &Target::Workspace).unwrap_or_default()),
+            Scope::Area(area) => return Ok(inherited(&role, area)),
+            Scope::Table(table) => {
+                let doc = self.doc(&Document::Workspace)?;
+                let entry = model::live(doc, TABLES, table.as_str()).ok_or(Error::NotFound)?;
+                let area = AreaId::stored(&model::string(doc, &entry, AREA).unwrap_or_default());
+                let protected = matches!(
+                    doc.get(&entry, PROTECTED)?,
+                    Some((automerge::Value::Scalar(value), _))
+                        if value.as_ref() == &automerge::ScalarValue::Boolean(true)
+                );
+                (area, protected)
+            }
+            Scope::Page(page) => {
+                let area = self.area_of(page)?;
+                let doc = self.doc(&Document::Area(area.clone()))?;
+                (area, protected_in(doc, PAGES, page.as_str()))
+            }
+            Scope::Source(source) => {
+                let area = self.area_of_source(source)?;
+                let doc = self.doc(&Document::Area(area.clone()))?;
+                (area, protected_in(doc, SOURCES, source.as_str()))
+            }
+        };
+        let mut allows = inherited(&role, &area);
+        if protected {
+            allows = Allows {
+                read: allows.read,
+                ..Allows::default()
+            };
+        }
+        Ok(allows.with(direct(&role, &scope.target()).unwrap_or_default()))
     }
 
     pub(crate) fn app_allows(
@@ -472,37 +411,32 @@ impl<S: Store> Workspace<S> {
         action: Option<&str>,
     ) -> Result<Allows, Error> {
         let role = self.role(role)?;
-        if role.template == Some(Template::CanManage) && role.readable {
+        if manages(&role) {
             return Ok(Allows::ALL);
         }
         let inherited = inherited(&role, area);
-        let own: Vec<(Allows, &Option<Vec<String>>)> = role
-            .setup
-            .grants
-            .iter()
-            .filter_map(|grant| match &grant.target {
-                Target::App {
-                    app: target,
-                    actions,
-                } if target == app => Some((grant.allows, actions)),
-                _ => None,
-            })
-            .collect();
-        let names = |actions: &Option<Vec<String>>| {
-            action.is_some_and(|name| {
-                actions
-                    .as_ref()
-                    .is_none_or(|listed| listed.iter().any(|known| known == name))
-            })
-        };
-        Ok(Allows {
-            read: inherited.read || own.iter().any(|(allows, _)| allows.read),
-            apply: inherited.apply
-                || own
-                    .iter()
-                    .any(|(allows, actions)| allows.apply && names(actions)),
+        let mut allows = Allows {
+            read: inherited.read,
+            apply: inherited.apply,
             ..Allows::default()
-        })
+        };
+        for grant in &role.setup.grants {
+            if let Target::App {
+                app: target,
+                actions,
+            } = &grant.target
+                && target == app
+            {
+                allows.read |= grant.allows.read;
+                allows.apply |= grant.allows.apply
+                    && action.is_some_and(|name| {
+                        actions
+                            .as_ref()
+                            .is_none_or(|names| names.iter().any(|known| known == name))
+                    });
+            }
+        }
+        Ok(allows)
     }
 
     fn check_role(&mut self, setup: &RoleSetup) -> Result<(), Error> {
@@ -596,7 +530,8 @@ impl<S: Store> Workspace<S> {
         kept: &[RoleId],
     ) -> Result<Written, Error> {
         let own = scope.target();
-        for role in self.roles()? {
+        let roles = self.roles()?;
+        for role in &roles {
             let others = role
                 .setup
                 .grants
@@ -612,7 +547,7 @@ impl<S: Store> Workspace<S> {
         }
         self.set_protected(scope, false)?;
         let mut snapshots = Vec::new();
-        for role in self.roles()? {
+        for role in roles {
             if role.template == Some(Template::CanManage) {
                 continue;
             }
@@ -667,14 +602,7 @@ impl<S: Store> Workspace<S> {
     ) -> Result<(), Error> {
         let doc = self.doc(&Document::Workspace)?;
         for mut role in read(doc) {
-            let Some(allows) = role
-                .setup
-                .grants
-                .iter()
-                .filter(|grant| grant.target == Target::Page(page.clone()))
-                .map(|grant| grant.allows)
-                .reduce(Allows::with)
-            else {
+            let Some(allows) = direct(&role, &Target::Page(page.clone())) else {
                 continue;
             };
             if role.setup.grants.len() >= MAX_GRANTS {
@@ -737,17 +665,13 @@ impl<S: Store> Workspace<S> {
         let doc = self.doc(&Document::Workspace)?;
         let mut touched = false;
         for mut role in read(doc) {
-            if !role
-                .setup
-                .grants
-                .iter()
-                .any(|grant| gone.contains(&grant.target))
-            {
-                continue;
-            }
+            let before = role.setup.grants.len();
             role.setup
                 .grants
                 .retain(|grant| !gone.contains(&grant.target));
+            if before == role.setup.grants.len() {
+                continue;
+            }
             put(doc, &role.id, &role.setup)?;
             touched = true;
         }

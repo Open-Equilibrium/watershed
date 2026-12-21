@@ -30,6 +30,7 @@ pub struct Workspace<S: Store> {
     pub(crate) app_hosts: HashMap<BlockId, Hosted>,
     pub(crate) host_epoch: u64,
     pub(crate) checks: HashMap<(String, BlockId), crate::app_check::AppCheck>,
+    pub(crate) page_bytes: usize,
 }
 
 pub(crate) struct Loaded {
@@ -119,21 +120,10 @@ impl<S: Store> Workspace<S> {
         if !store.chunks(&Document::Workspace)?.is_empty() {
             return Err(Error::Storage("the store already holds a Workspace".into()));
         }
-        let device = ActorId::from(&random_bytes()?[..]);
-        let mut doc = model::document(&device);
+        let mut this = Self::with(store, owner.clone())?;
+        let mut doc = model::document(&this.device);
         doc.put(ROOT, OWNER, owner.as_str())?;
         model::create_maps(&mut doc, &[AREAS, TABLES])?;
-        let mut this = Self {
-            store,
-            device,
-            owner: owner.clone(),
-            docs: HashMap::new(),
-            reading_charts: Vec::new(),
-            app_runtime: None,
-            app_hosts: HashMap::new(),
-            host_epoch: 0,
-            checks: HashMap::new(),
-        };
         let action = Action {
             id: ActionId::new()?,
             actor: Actor::Person(owner),
@@ -155,18 +145,23 @@ impl<S: Store> Workspace<S> {
         Ok(this)
     }
 
-    pub fn open(store: S) -> Result<Self, Error> {
-        let mut this = Self {
+    fn with(store: S, owner: PersonId) -> Result<Self, Error> {
+        Ok(Self {
             store,
             device: ActorId::from(&random_bytes()?[..]),
-            owner: PersonId::new(""),
+            owner,
             docs: HashMap::new(),
             reading_charts: Vec::new(),
             app_runtime: None,
             app_hosts: HashMap::new(),
             host_epoch: 0,
             checks: HashMap::new(),
-        };
+            page_bytes: crate::MAX_PAGE_BYTES,
+        })
+    }
+
+    pub fn open(store: S) -> Result<Self, Error> {
+        let mut this = Self::with(store, PersonId::new(""))?;
         let owner = model::string(this.doc(&Document::Workspace)?, &ROOT, OWNER)
             .ok_or_else(|| Error::Document("the Workspace document names no owner".into()))?;
         this.owner = PersonId::new(owner);

@@ -15,6 +15,7 @@ use crate::{
 };
 
 const PAGE: usize = 1_000;
+const IN_A_CIRCLE: &str = "This Page lies among Pages that contain each other. Undo its deletion, move it to the top of its Area and the Pages you want to keep out of it, then delete it again.";
 
 fn kind(operation: &Operation) -> String {
     match operation {
@@ -252,6 +253,15 @@ impl<S: Store> Workspace<S> {
         };
         let doc = self.doc(&Document::Area(area))?;
         let pages = model::placements(doc, PAGES);
+        let mut chain = vec![page.as_str().to_string()];
+        while let Some((_, Some(parent), _)) =
+            pages.iter().find(|(id, _, _)| chain.last() == Some(id))
+        {
+            if chain.contains(parent) {
+                return Err(Error::Refused(IN_A_CIRCLE.into()));
+            }
+            chain.push(parent.clone());
+        }
         let mut under = vec![page.as_str().to_string()];
         let mut at = 0;
         while let Some(parent) = under.get(at).cloned() {
@@ -259,7 +269,7 @@ impl<S: Store> Workspace<S> {
             under.extend(
                 pages
                     .iter()
-                    .filter(|(_, up, _)| up.as_deref() == Some(parent.as_str()))
+                    .filter(|(_, up, deleted)| *deleted && up.as_deref() == Some(parent.as_str()))
                     .map(|(id, _, _)| id.clone()),
             );
         }

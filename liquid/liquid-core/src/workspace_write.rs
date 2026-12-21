@@ -25,10 +25,6 @@ fn checked_icon(icon: &str) -> Result<&str, Error> {
 
 impl<S: Store> Workspace<S> {
     pub(crate) fn write(&mut self, mutation: &Mutation) -> Result<Written, Error> {
-        self.write_mutation(mutation)
-    }
-
-    fn write_mutation(&mut self, mutation: &Mutation) -> Result<Written, Error> {
         match mutation {
             Mutation::CreateArea { name, id } => self.write_create_area(name, id.as_ref()),
             Mutation::RenameArea { area, name } => self.write_rename_area(area, name),
@@ -118,7 +114,7 @@ impl<S: Store> Workspace<S> {
                 parent,
                 template,
                 id,
-            } => self.write_create_page_from(area, parent.as_ref(), template, id.as_ref()),
+            } => self.create_page_from(area, parent.as_ref(), template, None, id.as_ref()),
             Mutation::InsertTemplate {
                 page,
                 after,

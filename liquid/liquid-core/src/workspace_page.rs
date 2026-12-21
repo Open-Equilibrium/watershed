@@ -103,6 +103,19 @@ impl<S: Store> Workspace<S> {
         title: &str,
         id: Option<&PageId>,
     ) -> Result<Written, Error> {
+        let (id, doc, mut written) = self.new_page(area, parent, None, &[(TITLE, title)], id)?;
+        written.new.push((Document::Page(id), doc));
+        Ok(written)
+    }
+
+    pub(crate) fn new_page(
+        &mut self,
+        area: &AreaId,
+        parent: Option<&PageId>,
+        after: Option<&PageId>,
+        fields: &[(&str, &str)],
+        id: Option<&PageId>,
+    ) -> Result<(PageId, AutoCommit, Written), Error> {
         let id = self.fresh_id(id, Document::Page, PageId::new)?;
         let area_doc = self.doc(&Document::Area(area.clone()))?;
         if let Some(parent) = parent {
@@ -112,20 +125,20 @@ impl<S: Store> Workspace<S> {
             .into_iter()
             .filter(|entry| entry.get(PARENT) == parent.map(PageId::as_str))
             .collect();
-        let last = siblings.last().map(|entry| entry.id.as_str());
-        let sort = model::sort_after(&siblings, last)?;
-        let mut fields = vec![(TITLE, title), (SORT, &sort)];
-        if let Some(parent) = parent {
-            fields.push((PARENT, parent.as_str()));
-        }
-        model::insert(area_doc, PAGES, id.as_str(), &fields)?;
+        let after = after
+            .map(PageId::as_str)
+            .or_else(|| siblings.last().map(|entry| entry.id.as_str()));
+        let sort = model::sort_after(&siblings, after)?;
+        let mut all = vec![(SORT, sort.as_str())];
+        all.extend(parent.map(|parent| (PARENT, parent.as_str())));
+        all.extend_from_slice(fields);
+        model::insert(area_doc, PAGES, id.as_str(), &all)?;
         let mut doc = model::document(&self.device);
         model::create_maps(&mut doc, &[BLOCKS, VIEWS])?;
         let mut written = Written::new(Document::Area(area.clone()), Changed::Pages(area.clone()));
         written.touched.push(Document::Page(id.clone()));
         written.created = Some(Created::Page(id.clone()));
-        written.new.push((Document::Page(id), doc));
-        Ok(written)
+        Ok((id, doc, written))
     }
 
     pub(crate) fn write_rename_page(

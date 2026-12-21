@@ -42,16 +42,6 @@ impl<S: Store> Workspace<S> {
         )
     }
 
-    pub(crate) fn write_create_page_from(
-        &mut self,
-        area: &AreaId,
-        parent: Option<&PageId>,
-        template: &PageId,
-        id: Option<&PageId>,
-    ) -> Result<Written, Error> {
-        self.create_page_from(area, parent, template, None, id)
-    }
-
     pub(crate) fn create_page_from(
         &mut self,
         area: &AreaId,
@@ -78,8 +68,6 @@ impl<S: Store> Workspace<S> {
         self.area_of(template)?;
         let mut written = Written::views(page);
         self.copy_views(template, page, after.cloned(), &mut written)?;
-        written.touched.sort_by_key(Document::key);
-        written.touched.dedup();
         Ok(written)
     }
 
@@ -94,45 +82,19 @@ impl<S: Store> Workspace<S> {
         template: bool,
         id: Option<&PageId>,
     ) -> Result<Written, Error> {
-        let id = self.fresh_id(id, Document::Page, PageId::new)?;
-        let area_doc = self.doc(&Document::Area(area.clone()))?;
-        if let Some(parent) = parent {
-            model::live(area_doc, PAGES, parent.as_str()).ok_or(Error::NotFound)?;
-        }
-        let siblings: Vec<_> = model::sorted(area_doc, PAGES)
-            .into_iter()
-            .filter(|entry| entry.get(PARENT) == parent.map(PageId::as_str))
-            .collect();
-        let after = after
-            .map(PageId::as_str)
-            .or_else(|| siblings.last().map(|entry| entry.id.as_str()));
-        let sort = model::sort_after(&siblings, after)?;
-        let mut fields = vec![(TITLE, title), (SORT, &sort)];
-        if let Some(parent) = parent {
-            fields.push((PARENT, parent.as_str()));
-        }
+        let mut fields = vec![(TITLE, title)];
         if !icon.is_empty() {
             fields.push((ICON, icon));
         }
         if template {
             fields.push((TEMPLATE, "true"));
         }
-        model::insert(area_doc, PAGES, id.as_str(), &fields)?;
-        let mut doc = model::document(&self.device);
-        model::create_maps(&mut doc, &[BLOCKS, VIEWS])?;
+        let (id, doc, mut written) = self.new_page(area, parent, after, &fields, id)?;
         self.docs.insert(
             Document::Page(id.clone()),
             crate::workspace::Loaded::new(doc, 0),
         );
-        let mut written = Written::new(Document::Area(area.clone()), Changed::Pages(area.clone()));
-        written.touched.push(Document::Page(id.clone()));
-        if let Err(error) = self.copy_views(from, &id, None, &mut written) {
-            self.docs.remove(&Document::Page(id.clone()));
-            return Err(error);
-        }
-        written.created = Some(Created::Page(id));
-        written.touched.sort_by_key(Document::key);
-        written.touched.dedup();
+        self.copy_views(from, &id, None, &mut written)?;
         Ok(written)
     }
 
@@ -197,8 +159,6 @@ impl<S: Store> Workspace<S> {
             block: block.clone(),
             view: view.clone(),
         });
-        written.touched.sort_by_key(Document::key);
-        written.touched.dedup();
         Ok(written)
     }
 
