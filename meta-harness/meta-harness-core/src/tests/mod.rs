@@ -31,6 +31,8 @@ mod t3_server;
 mod thread;
 mod timeouts;
 mod usage;
+#[cfg(unix)]
+mod versions;
 mod visible;
 mod workflows;
 

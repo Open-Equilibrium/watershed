@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::process::Command;
 
 use super::{MAX_TEXT, McpServer, check_server};
 
@@ -46,9 +47,9 @@ pub(crate) struct Checker {
     pub timeout: Duration,
 }
 
-struct Ran {
-    success: bool,
-    stdout: String,
+pub(crate) struct Ran {
+    pub success: bool,
+    pub stdout: String,
     stderr: String,
 }
 
@@ -179,35 +180,57 @@ impl Checker {
     }
 
     fn find(&self, program: &str) -> Option<PathBuf> {
-        let name = format!("{program}{}", std::env::consts::EXE_SUFFIX);
+        let name = match program {
+            "npm" if cfg!(windows) => "npm.cmd".to_owned(),
+            _ => format!("{program}{}", std::env::consts::EXE_SUFFIX),
+        };
         std::env::split_paths(self.path.as_ref()?)
             .filter(|dir| dir.is_absolute())
             .map(|dir| dir.join(&name))
             .find(|candidate| candidate.is_file())
     }
 
-    async fn run(&self, program: &str, args: &[&str], text: &str) -> Result<Ran, String> {
+    pub fn command(&self, program: &str) -> Result<Command, String> {
         let binary = self
             .find(program)
             .ok_or_else(|| format!("{program} is not installed on this agent host."))?;
-        let mut command = tokio::process::Command::new(binary);
+        let mut command = Command::new(binary);
+        command.envs(self.path.as_ref().map(|path| ("PATH", path)));
+        Ok(command)
+    }
+
+    async fn run(&self, program: &str, args: &[&str], text: &str) -> Result<Ran, String> {
+        let mut command = self.command(program)?;
         command
             .args(args)
             .env_clear()
             .env("LC_ALL", "C")
-            .current_dir(std::env::temp_dir())
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .kill_on_drop(true);
+            .current_dir(std::env::temp_dir());
         for kept in ["HOME", "SYSTEMROOT"] {
             if let Some(value) = std::env::var_os(kept) {
                 command.env(kept, value);
             }
         }
+        self.finish(command, program, text, OUTPUT).await
+    }
+
+    pub async fn finish(
+        &self,
+        mut command: Command,
+        program: &str,
+        text: &str,
+        limit: u64,
+    ) -> Result<Ran, String> {
+        #[cfg(unix)]
+        command.process_group(0);
         let mut child = command
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .kill_on_drop(true)
             .spawn()
             .map_err(|e| format!("Could not start {program}: {e}"))?;
+        let mut running = Running::of(&child);
         let (Some(mut stdin), Some(stdout), Some(stderr)) =
             (child.stdin.take(), child.stdout.take(), child.stderr.take())
         else {
@@ -219,13 +242,14 @@ impl Checker {
                 let _ = stdin.write_all(text).await;
                 drop(stdin);
             };
-            async fn read(stream: impl tokio::io::AsyncRead + Unpin) -> String {
+            async fn read(stream: impl tokio::io::AsyncRead + Unpin, limit: u64) -> String {
                 let mut bytes = Vec::new();
-                let _ = stream.take(OUTPUT).read_to_end(&mut bytes).await;
+                let _ = stream.take(limit).read_to_end(&mut bytes).await;
                 String::from_utf8_lossy(&bytes).into_owned()
             }
-            let ((), stdout, stderr) = tokio::join!(feed, read(stdout), read(stderr));
+            let ((), stdout, stderr) = tokio::join!(feed, read(stdout, limit), read(stderr, limit));
             let success = child.wait().await.is_ok_and(|status| status.success());
+            running.pid = None;
             Ran {
                 success,
                 stdout,
@@ -239,6 +263,29 @@ impl Checker {
                 self.timeout.as_secs_f32()
             )
         })
+    }
+}
+
+struct Running {
+    pid: Option<u32>,
+    _tree: Option<crate::platform::Tree>,
+}
+
+impl Running {
+    fn of(child: &tokio::process::Child) -> Self {
+        let pid = child.id();
+        Self {
+            pid,
+            _tree: pid.and_then(crate::platform::hold_tree),
+        }
+    }
+}
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        if let Some(pid) = self.pid {
+            crate::platform::kill(pid);
+        }
     }
 }
 

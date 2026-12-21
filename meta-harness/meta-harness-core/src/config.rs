@@ -16,6 +16,7 @@ mod homes;
 mod keys;
 pub(crate) mod sets;
 pub(crate) mod values;
+pub(crate) mod versions;
 
 pub(crate) use check::Checker;
 pub use check::{Diagnostic, SyntaxCheck};

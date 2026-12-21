@@ -8,7 +8,7 @@ use serde::Deserialize;
 use crate::config::{
     Action, ApplyReport, Block, BlockState, Blocks, Current, Follows, HostValues, LogEntry,
     MAX_ENTRIES, MAX_SUMMARY, Proposal, Proposed, ValueKind, apply, check_blocks, check_change,
-    check_size, check_text, desired, diff_blocks, json, values,
+    check_size, check_text, desired, diff_blocks, json, values, versions,
 };
 
 const SCHEMA: &str = "
@@ -45,11 +45,12 @@ impl Store {
         }
         let tx = db.transaction().map_err(failed)?;
         tx.execute_batch(&format!(
-            "{SCHEMA} {} {} {} {}",
+            "{SCHEMA} {} {} {} {} {}",
             crate::hosts::SCHEMA,
             crate::agents::SCHEMA,
             values::SCHEMA,
-            desired::SCHEMA
+            desired::SCHEMA,
+            versions::SCHEMA
         ))
         .map_err(failed)?;
         crate::agents::migrate(&tx)?;
