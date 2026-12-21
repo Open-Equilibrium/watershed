@@ -68,10 +68,21 @@ void main() {
     'Remove option clears the option from the column once confirmed',
     (tester) async {
       await kit.show(tester, [TablePart(expenses)]);
-      await open(tester, 'Category');
-      await tap(tester, inMenu(find.text('Options')));
-      await tap(tester, inMenu(find.text('Home')));
-      await tap(tester, inMenu(find.byKey(const Key('option remove home'))));
+      Future<void> ask() async {
+        await open(tester, 'Category');
+        await tap(tester, inMenu(find.text('Options')));
+        await tap(tester, inMenu(find.text('Home')));
+        await tap(tester, inMenu(find.byKey(const Key('option remove home'))));
+        expect(find.text('Remove the option “Home”?'), findsOneWidget);
+      }
+
+      await ask();
+      await tap(tester, find.text('Cancel'));
+      expect(kit.applied(BridgeMutationKind.removeOption), isEmpty);
+      if (menu.evaluate().isNotEmpty) {
+        await key(tester, LogicalKeyboardKey.escape);
+      }
+      await ask();
       await key(tester, LogicalKeyboardKey.enter);
       final removed = kit.applied(BridgeMutationKind.removeOption).single;
       expect((removed.field, removed.option), ('category', 'home'));
@@ -110,6 +121,10 @@ void main() {
     expect(menu, findsNothing);
     expect(find.text('Delete the field “Category”?'), findsOneWidget);
     expect(find.text('Its values in all 2 rows go with it.'), findsOneWidget);
+    await tap(tester, find.text('Cancel'));
+    expect(kit.applied(BridgeMutationKind.removeField), isEmpty);
+    await open(tester, 'Category');
+    await tap(tester, inMenu(find.text('Delete field…')));
     await key(tester, LogicalKeyboardKey.enter);
     expect(dialog, findsNothing);
     final removed = kit.applied(BridgeMutationKind.removeField).single;

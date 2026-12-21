@@ -304,12 +304,15 @@ void main() {
     await settle(tester);
     expect(opened.last, [moved]);
 
-    await tester.tap(find.byKey(const Key('source actions')));
-    await settle(tester);
-    await tester.tap(find.text('Remove Source…'));
-    await settle(tester);
-    await tester.tap(find.text('Remove Source').last);
-    await settle(tester);
+    for (final answer in ['Cancel', 'Remove Source']) {
+      expect(kit.fake.sourceList.values.single, isNot(isEmpty));
+      await tester.tap(find.byKey(const Key('source actions')));
+      await settle(tester);
+      await tester.tap(find.text('Remove Source…'));
+      await settle(tester);
+      await tester.tap(find.text(answer).last);
+      await settle(tester);
+    }
     expect(kit.fake.sourceList.values.single, isEmpty);
     expect(inSidebar('gone.csv'), findsNothing);
   });

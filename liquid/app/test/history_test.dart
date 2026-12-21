@@ -293,6 +293,12 @@ void main() {
     expect(kit.fake.restored.single, (kit.page, 'v1'));
   });
 
+  Future<void> askToPurge(WidgetTester tester, Finder menu) async {
+    await tap(tester, menu);
+    await tap(tester, find.text('Delete earlier versions…'));
+    expect(find.textContaining('Delete the earlier versions'), findsOneWidget);
+  }
+
   testWidgets('a deleted Table\'s entry deletes it for good after asking, and '
       'a Table\'s menu deletes its earlier versions', (tester) async {
     final kit = PageKit();
@@ -304,16 +310,39 @@ void main() {
     await tap(tester, find.byKey(const Key('sidebar history')));
     await tap(tester, inHistory(find.text('Deleted the Table “Bills”')).first);
     await tap(tester, find.text('Delete for good…'));
+    await tap(tester, find.text('Cancel'));
+    expect(kit.fake.purged, isEmpty);
+    await tap(tester, find.text('Delete for good…'));
     await tap(tester, find.text('Delete for good'));
     expect(kit.fake.purged.single, (null, 'bills', null));
 
     await tap(tester, find.byTooltip('Close'));
     kit.workspace.openTable(table);
     await tester.pumpAndSettle();
-    await tap(tester, find.byKey(const Key('table actions')));
-    await tap(tester, find.text('Delete earlier versions…'));
+    await askToPurge(tester, find.byKey(const Key('table actions')));
+    await tap(tester, find.text('Cancel'));
+    expect(kit.fake.purged, hasLength(1));
+    await askToPurge(tester, find.byKey(const Key('table actions')));
     await tap(tester, find.text('Delete earlier versions'));
     expect(kit.fake.purged.last, (null, table, null));
+  });
+
+  testWidgets('a Page\'s history deletes its earlier versions after asking', (
+    tester,
+  ) async {
+    final kit = PageKit();
+    await kit.show(tester, const [TextPart('October')]);
+    withVersions(kit);
+    await tap(tester, find.byTooltip('Page history'));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    final menu = find.byKey(const Key('page history actions'));
+    await askToPurge(tester, menu);
+    await tap(tester, find.text('Cancel'));
+    expect(kit.fake.purged, isEmpty);
+    await askToPurge(tester, menu);
+    await tap(tester, find.text('Delete earlier versions'));
+    expect(kit.fake.purged.single, (kit.page, null, null));
   });
 
   testWidgets('a closed shell stops following Workspace History', (

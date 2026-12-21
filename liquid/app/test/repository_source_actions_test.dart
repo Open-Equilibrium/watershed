@@ -197,10 +197,16 @@ void main() {
       watershedSource,
     ];
     final before = workspace.repositoryLists.of('source-1/pulls/open');
-    await mount(tester, (context) async {
+    Future<void> ask() => mount(tester, (context) async {
       await removeRepositorySource(context, workspace, _open);
     });
 
+    await ask();
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(fake.sourceList[repositoryArea], isNot(isEmpty));
+
+    await ask();
     expect(find.textContaining('View tabs'), findsOneWidget);
     expect(find.textContaining('Nothing on GitHub changes'), findsOneWidget);
     await tester.tap(find.text('Remove Source'));

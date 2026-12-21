@@ -103,6 +103,10 @@ void main() {
       find.text('Its 3 rows go with it, and so do its 1 View on Untitled.'),
       findsOneWidget,
     );
+    await tap(tester, find.text('Cancel'));
+    expect(kit.fake.tables, hasLength(1));
+    await tap(tester, find.byKey(const Key('table actions')));
+    await tap(tester, find.text('Delete Table…'));
     await tap(tester, find.widgetWithText(InkWell, 'Delete Table'));
     expect(kit.fake.tables, isEmpty);
     expect(kit.workspace.open.value?.page, kit.page);
