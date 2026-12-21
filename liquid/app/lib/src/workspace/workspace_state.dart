@@ -258,6 +258,14 @@ class OpenPage {
       peek = null,
       tab = null;
 
+  factory OpenPage.ofSource(
+    String area,
+    String source,
+    BridgeSourceKind kind,
+  ) => kind == BridgeSourceKind.repository
+      ? OpenPage.repository(area, source, BridgeSourceList.pullRequests)
+      : OpenPage.source(area, source);
+
   final String area;
   final String page;
 
@@ -650,7 +658,11 @@ class WorkspaceState {
         names.length == 1
             ? 'Added “${names.single}”.'
             : 'Added ${names.length} repositories.',
-        open: () => open.value = OpenPage.source(area, first),
+        open: () => open.value = OpenPage.ofSource(
+          area,
+          first,
+          BridgeSourceKind.repository,
+        ),
       );
     } on Object catch (error) {
       report('Liquid did not add these repositories: $error');

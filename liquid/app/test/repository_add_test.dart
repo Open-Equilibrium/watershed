@@ -120,6 +120,7 @@ void main() {
     );
     await tap(tester, find.byKey(const Key('status open')));
     expect(kit.workspace.open.value?.source, added.first.id);
+    expect(kit.workspace.open.value?.list, BridgeSourceList.pullRequests);
     expectNone(find.byKey(const Key('add repository dialog')));
   });
 

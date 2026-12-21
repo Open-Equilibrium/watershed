@@ -731,7 +731,11 @@ class _CommandCenterState extends State<CommandCenter> {
                 keys: null,
                 run: () async {
                   if (_sourceOf(hit.id) case final found?) {
-                    _state.open.value = OpenPage.source(found.area, hit.id);
+                    _state.open.value = OpenPage.ofSource(
+                      found.area,
+                      hit.id,
+                      found.source.kind,
+                    );
                   }
                 },
               ),

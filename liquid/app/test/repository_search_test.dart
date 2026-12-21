@@ -87,6 +87,20 @@ void main() {
     expect(listed(), ['list all all 218']);
   });
 
+  testWidgets('a repository Source found by its name opens its Pull requests '
+      'list, never the local-file Source page', (tester) async {
+    await mount(tester);
+    await type(tester, 'watershed');
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('watershed').last);
+    await tester.pumpAndSettle();
+
+    final open = workspace.open.value;
+    expect(open?.source, repositorySource);
+    expect(open?.list, BridgeSourceList.pullRequests);
+  });
+
   testWidgets('a title is found among the rows already read, without asking '
       'GitHub', (tester) async {
     final list =

@@ -184,7 +184,7 @@ class _RepositorySourceRowState extends State<_RepositorySourceRow> {
     final source = widget.source;
     final repository = source.repository!;
     final sessions = widget.sessions;
-    final open = OpenPage.source(widget.area, source.id);
+    final open = OpenPage.ofSource(widget.area, source.id, source.kind);
     final hosts = _hosts;
     return [
       RowAction('Refresh', () {

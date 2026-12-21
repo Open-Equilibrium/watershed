@@ -322,6 +322,14 @@ extension _FakeQueries on FakeWorkspace {
       for (final table in tables)
         if (found(table.name))
           BridgeHit(found: BridgeFound.table, id: table.id, text: table.name),
+      for (final listed in sourceList.values)
+        for (final source in listed)
+          if (found(source.name))
+            BridgeHit(
+              found: BridgeFound.source,
+              id: source.id,
+              text: source.name,
+            ),
       for (final MapEntry(key: page, value: shown) in views.entries)
         for (final view in shown)
           if (view.kind == BridgeBlockKind.section &&
