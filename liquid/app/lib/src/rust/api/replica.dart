@@ -178,6 +178,11 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required String description,
   });
 
+  Future<void> capabilitiesSetTools({
+    required String setId,
+    required BridgeToolChoice choice,
+  });
+
   Future<void> capabilitiesSkipVersion({
     required String server,
     required String version,
