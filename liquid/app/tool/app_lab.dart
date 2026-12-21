@@ -12,6 +12,7 @@ import 'package:liquid/src/workspace/css/css_words.dart';
 
 import 'app_lab_acts.dart';
 import 'app_lab_measure.dart';
+import 'app_lab_pages.dart';
 import 'app_lab_workspace.dart';
 
 final _picture = GlobalKey();
@@ -19,7 +20,11 @@ final _page = ScrollController();
 
 Future<void> main(List<String> args) async {
   try {
-    await _run(args).timeout(const Duration(seconds: 60));
+    if (args.first == 'pages') {
+      await drawPages();
+    } else {
+      await _run(args).timeout(const Duration(seconds: 60));
+    }
   } on Object catch (error, stack) {
     stderr.writeln(error is String ? error : '$error\n$stack');
     exit(1);
@@ -49,7 +54,7 @@ Future<void> _run(List<String> args) async {
       width: double.parse(option('width', '760')),
     ),
   );
-  final view = await _shown(app);
+  final view = await shownView(app);
   if (mode == 'measure') {
     stdout.writeln(
       await measure(view, workspace, opened, int.parse(option('seconds', '8'))),
@@ -126,7 +131,7 @@ Future<void> _wait(String seconds) => Future<void>.delayed(
   Duration(milliseconds: (double.parse(seconds) * 1000).round()),
 );
 
-Future<CssViewState> _shown(AppView app) async {
+Future<CssViewState> shownView(AppView app) async {
   for (var tries = 0; tries < 400; tries++) {
     await Future<void>.delayed(const Duration(milliseconds: 25));
     if (app.error case final error?) throw 'The App failed: $error';
