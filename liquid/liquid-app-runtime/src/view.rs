@@ -1,102 +1,24 @@
 use crate::{
-    AppError, MAX_VIEW_DEPTH, MAX_VIEW_NODES,
+    AppError, AppErrorKind, MAX_VIEW_ASKS, MAX_VIEW_NODES,
     canvas::Canvas,
-    css::{self, Styles, Surroundings},
+    css::{self, Surroundings},
     engine::Engine,
-    error::{build, limit, run},
-    transform::{Modules, stylesheets},
+    error::run,
+    look::Look,
     tree,
 };
 use serde_json::{Value, json};
-use std::{collections::BTreeMap, rc::Rc};
+use std::{collections::VecDeque, rc::Rc};
 
 const CONTROL: u64 = 0;
+const PAGES: usize = 8;
+const HELD: usize = 16;
+const TURNS: usize = 100;
 
-#[derive(Default)]
-pub struct Look {
-    styles: Styles,
-    drawings: BTreeMap<String, Value>,
-    images: Vec<String>,
-}
-
-impl Look {
-    pub fn new(
-        files: &BTreeMap<String, String>,
-        modules: &Modules,
-        entry: &str,
-    ) -> Result<Self, AppError> {
-        let sheets = stylesheets(modules, entry)?;
-        let sheets: Vec<(&str, &str)> = sheets
-            .iter()
-            .filter_map(|name| Some((name.as_str(), files.get(name)?.as_str())))
-            .collect();
-        let styles = Styles::new(&sheets)?;
-        for (url, place) in &styles.urls {
-            if !files.contains_key(url) {
-                return Err(build(format!("{place}: the App has no file {url}")));
-            }
-            if url.ends_with(".svg") {
-                return Err(build(format!(
-                    "{place}: {url}: an SVG file works in <img src>, not in url()"
-                )));
-            }
-        }
-        let assets = files.iter().filter(|(name, _)| css::is_asset(name));
-        let (mut drawings, mut images) = (BTreeMap::new(), Vec::new());
-        for (name, text) in assets {
-            if name.ends_with(".svg") {
-                let drawing =
-                    css::parse_svg(text).map_err(|message| build(format!("{name}: {message}")))?;
-                drawings.insert(name.clone(), drawing);
-            }
-            images.push(name.clone());
-        }
-        Ok(Self {
-            styles,
-            drawings,
-            images,
-        })
-    }
-
-    fn file(&self, src: &str) -> Result<String, AppError> {
-        let name = src.trim_start_matches("./");
-        if self.images.iter().any(|image| image == name) {
-            return Ok(name.to_owned());
-        }
-        Err(run(format!(
-            "the App has no image file {src}; Apps have no internet access, so src names one of the App's own files"
-        )))
-    }
-
-    fn embed(&self, node: &mut Value, depth: usize) -> Result<usize, AppError> {
-        if depth > MAX_VIEW_DEPTH {
-            return Err(limit(format!(
-                "the App view nests deeper than {MAX_VIEW_DEPTH} elements"
-            )));
-        }
-        if node["type"] == "img" {
-            let Some(src) = node["props"]["src"].as_str() else {
-                return Err(run("<img> needs src with the name of an App file"));
-            };
-            let name = self.file(src)?;
-            if let Some(drawing) = self.drawings.get(&name) {
-                node["children"] = json!([drawing]);
-            }
-            node["props"]["src"] = json!(name);
-        }
-        let mut nodes = 1;
-        for child in node["children"].as_array_mut().into_iter().flatten() {
-            if child.is_object() {
-                nodes += self.embed(child, depth + 1)?;
-                if nodes > MAX_VIEW_NODES {
-                    return Err(limit(format!(
-                        "the App view with its SVG files has more than {MAX_VIEW_NODES} nodes"
-                    )));
-                }
-            }
-        }
-        Ok(nodes)
-    }
+struct Page {
+    version: u64,
+    turn: u64,
+    places: Vec<Option<u32>>,
 }
 
 pub struct View {
@@ -107,6 +29,20 @@ pub struct View {
     version: u64,
     turn: Value,
     canvas: Canvas,
+    free: bool,
+    moved: bool,
+    pages: VecDeque<Page>,
+    rendered: u64,
+    wait: bool,
+    timers: Value,
+    asks: VecDeque<Value>,
+    asked: u64,
+    themes: Value,
+    noted: Option<String>,
+    broken: Option<AppError>,
+    news: bool,
+    heard: Value,
+    held: VecDeque<Value>,
 }
 
 fn is_free(node: &Value) -> bool {
@@ -120,22 +56,14 @@ fn is_free(node: &Value) -> bool {
             .is_some_and(|children| children.iter().any(is_free))
 }
 
-fn same_shape(new: &Value, old: &Value) -> bool {
-    let elements = |node: &Value| {
-        let children = node["children"].as_array().cloned().unwrap_or_default();
-        children
-            .into_iter()
-            .filter(Value::is_object)
-            .collect::<Vec<_>>()
-    };
-    let (ours, theirs) = (elements(new), elements(old));
-    new["type"] == old["type"]
-        && new["props"]["key"] == old["props"]["key"]
-        && ours.len() == theirs.len()
-        && ours
-            .iter()
-            .zip(&theirs)
-            .all(|(new, old)| same_shape(new, old))
+fn places(node: &Value, drawn: bool, next: &mut u32, made: &mut Vec<Option<u32>>) {
+    made.push((!drawn).then_some(*next));
+    *next += u32::from(!drawn);
+    let drawn = drawn || node["type"] == "img";
+    let children = node["children"].as_array().into_iter().flatten();
+    for child in children.filter(|child| child.is_object()) {
+        places(child, drawn, next, made);
+    }
 }
 
 impl View {
@@ -148,37 +76,196 @@ impl View {
             version: 0,
             turn: Value::Null,
             canvas: Canvas::default(),
+            free: false,
+            moved: false,
+            pages: VecDeque::new(),
+            rendered: 0,
+            wait: false,
+            timers: json!([]),
+            asks: VecDeque::new(),
+            asked: 0,
+            themes: json!([]),
+            noted: None,
+            broken: None,
+            news: false,
+            heard: Value::Null,
+            held: VecDeque::new(),
         };
-        let tree = view.engine.view("mount", Value::Null)?;
-        let tree = view.accept(tree)?;
+        view.engine.mount()?;
+        let tree = view.settled(false)?;
         Ok((view, tree))
     }
 
     pub fn render(&mut self, method: &str, args: Value) -> Result<Value, AppError> {
+        self.engine.renew();
         if method == "dispatch" && args[0].as_u64() == Some(CONTROL) {
             return self.control(&args[1]);
         }
-        let answer = self.engine.view(method, args)?;
-        match answer["type"].as_str() {
-            Some("same") => Ok(answer),
-            _ => self.accept(answer),
+        if method == "dispatch" && args[1]["sent"].is_object() {
+            return self.event(&args[0], &args[1]);
+        }
+        let outcome = self.engine.act(method, &args);
+        self.survive(outcome)?;
+        self.settled(false)
+    }
+
+    fn survive(&mut self, outcome: Result<Value, AppError>) -> Result<Value, AppError> {
+        match outcome {
+            Err(error) if self.free && error.kind() == AppErrorKind::Run => {
+                let message = error.message().to_owned();
+                if self.noted.as_ref() != Some(&message) {
+                    self.ask(json!([0, "failed", message]));
+                    self.noted = Some(message);
+                    self.news = true;
+                }
+                Ok(Value::Null)
+            }
+            outcome => outcome,
         }
     }
 
-    fn accept(&mut self, mut tree: Value) -> Result<Value, AppError> {
+    fn ask(&mut self, mut ask: Value) {
+        self.asked += 1;
+        if let Some(ask) = ask.as_array_mut() {
+            ask.insert(0, json!(self.asked));
+        }
+        self.asks.push_back(ask);
+        if self.asks.len() > MAX_VIEW_ASKS {
+            self.asks.pop_front();
+        }
+    }
+
+    fn settle(&mut self) -> Result<Option<Value>, AppError> {
+        let nothing = json!([]);
+        let mut turns = 0;
+        loop {
+            let noticed = self.engine.act("notify", &nothing);
+            self.survive(noticed)?;
+            match self.engine.act("settle", &nothing) {
+                Ok(Value::Bool(true)) => turns += 1,
+                Ok(_) => break,
+                Err(error) => {
+                    if error.kind() != AppErrorKind::Run
+                        || self.engine.ask("broken", &nothing)? == Value::Bool(true)
+                    {
+                        return Err(error);
+                    }
+                    self.survive(Err(error))?;
+                }
+            }
+            if turns > TURNS {
+                return Err(run("the App sets state again after every render"));
+            }
+        }
+        let mut news = self.engine.ask("take", &nothing)?;
+        self.rendered = news["turn"].as_u64().unwrap_or(0);
+        self.wait = news["wait"] == true;
+        self.moved |= news["moved"] == true;
+        self.news |= news["timers"] != self.timers;
+        self.timers = news["timers"].take();
+        for ask in news["asks"].as_array_mut().into_iter().flatten() {
+            self.ask(ask.take());
+            self.news = true;
+        }
+        Ok(Some(news["tree"].take()).filter(Value::is_object))
+    }
+
+    fn settled(&mut self, demanded: bool) -> Result<Value, AppError> {
+        let tree = self.settle()?;
+        self.answer(tree, demanded)
+    }
+
+    fn answer(&mut self, tree: Option<Value>, demanded: bool) -> Result<Value, AppError> {
+        let news = std::mem::take(&mut self.news);
+        match (tree, &self.broken) {
+            (Some(tree), _) => self.accept(tree),
+            (None, Some(error)) => Err(error.clone()),
+            (None, None) if news || demanded => Ok(
+                json!({"type": "frame", "canvas": null, "draw": [], "tree": null, "css": self.state()}),
+            ),
+            (None, None) => Ok(json!({"type": "same"})),
+        }
+    }
+
+    fn state(&self) -> Value {
+        json!({
+            "timers": self.timers, "asks": self.asks, "heard": self.heard, "held": self.held,
+            "render": self.rendered, "wait": self.wait,
+        })
+    }
+
+    fn accept(&mut self, tree: Value) -> Result<Value, AppError> {
+        let accepted = self.admit(tree);
+        self.broken = accepted.as_ref().err().cloned();
+        accepted
+    }
+
+    fn admit(&mut self, mut tree: Value) -> Result<Value, AppError> {
+        tree["timers"] = self.timers.clone();
         tree::check(&tree)?;
-        if !is_free(&tree) && self.look.styles.is_empty() {
+        tree.as_object_mut().map(|tree| tree.remove("timers"));
+        let timed = self.timers.as_array().is_some_and(|held| !held.is_empty());
+        self.free |= timed || is_free(&tree) || !self.look.styles.is_empty();
+        if !self.free {
             return Ok(tree);
         }
         self.look.embed(&mut tree, 1)?;
+        let mut page = Page {
+            version: self.version + 1,
+            turn: self.rendered,
+            places: Vec::with_capacity(MAX_VIEW_NODES),
+        };
+        page.places.push(None);
+        places(&tree, false, &mut 0, &mut page.places);
+        let before = self.pages.back();
+        if self.moved || before.is_some_and(|before| before.places != page.places) {
+            let around = std::mem::take(&mut self.around);
+            self.around = self.carried(around, before, &page)?;
+        }
         self.version += 1;
-        if !same_shape(&tree, &self.raw) {
-            self.around.hover.clear();
-            self.around.active.clear();
-            self.around.focus = None;
+        self.moved = false;
+        self.pages.push_back(page);
+        if self.pages.len() > PAGES {
+            self.pages.pop_front();
         }
         self.raw = tree;
         self.styled()
+    }
+
+    fn page(&self, version: &Value) -> Option<&Page> {
+        let version = version.as_u64()?;
+        self.pages.iter().find(|page| page.version == version)
+    }
+
+    fn carried(
+        &self,
+        mut around: Surroundings,
+        from: Option<&Page>,
+        to: &Page,
+    ) -> Result<Surroundings, AppError> {
+        let held: Vec<u32> = (around.hover.iter().chain(&around.active))
+            .chain(&around.focus)
+            .copied()
+            .collect();
+        let place = |id: &u32| from.and_then(|page| *page.places.get(*id as usize)?);
+        let mut found = Value::Null;
+        if let Some(from) = from.filter(|_| !held.is_empty()) {
+            let targets: Vec<Option<u32>> = held.iter().map(place).collect();
+            found = self.engine.ask("find", &json!([from.turn, targets]))?;
+        }
+        let now = |id: &u32| {
+            if *id == 0 {
+                return Some(0);
+            }
+            let at = held.iter().position(|held| held == id)?;
+            let place = Some(u32::try_from(found[at].as_u64()?).ok()?);
+            let at = to.places.iter().position(|held| *held == place)?;
+            u32::try_from(at).ok()
+        };
+        around.hover = around.hover.iter().filter_map(now).collect();
+        around.active = around.active.iter().filter_map(now).collect();
+        around.focus = around.focus.as_ref().and_then(now);
+        Ok(around)
     }
 
     fn styled(&mut self) -> Result<Value, AppError> {
@@ -190,73 +277,129 @@ impl View {
                 }
             }
         }
-        tree["css"]["version"] = json!(self.version);
-        tree["css"]["turn"] = self.turn.clone();
-        tree["css"]["width"] = json!(self.around.width);
-        tree["css"]["height"] = json!(self.around.height);
-        tree["css"]["dark"] = json!(self.around.dark);
-        tree["css"]["reduced"] = json!(self.around.reduced);
-        tree["css"]["timers"] = self.raw["timers"].clone();
+        let themes = tree["css"]["canvases"].take();
+        if themes != self.themes {
+            self.engine.ask("themed", &json!([themes]))?;
+            self.themes = themes;
+        }
+        let around = &self.around;
+        let known = json!({
+            "version": self.version, "turn": self.turn, "width": around.width,
+            "height": around.height, "dark": around.dark, "reduced": around.reduced,
+        });
+        for part in [known, self.state()] {
+            for (name, value) in part.as_object().into_iter().flatten() {
+                tree["css"][name] = value.clone();
+            }
+        }
         Ok(tree)
     }
 
     fn control(&mut self, message: &Value) -> Result<Value, AppError> {
+        if let Some(ran) = message["ran"].as_u64() {
+            self.asks
+                .retain(|ask| ask[0].as_u64().is_some_and(|ask| ask > ran));
+        }
         match message["op"].as_str() {
-            Some("style") => {
-                let around = serde_json::from_value(message["around"].clone());
-                let mut around: Surroundings =
-                    around.map_err(|error| run(format!("the App view's surroundings: {error}")))?;
-                if message["version"].as_u64() != Some(self.version) {
-                    around.hover.clear();
-                    around.active.clear();
-                    around.focus = None;
-                }
-                self.around = around;
-                self.turn = message["turn"].clone();
-                self.styled()
-            }
-            Some("frame") => {
-                let args = json!([message["canvas"], message["frame"]]);
-                let mut answer = self.engine.view("frame", args)?;
-                if answer["type"] == "same" {
-                    return Ok(answer);
-                }
-                answer["turn"] = message["turn"].clone();
-                let look = &self.look;
-                self.canvas
-                    .check(&mut answer["draw"], |name| look.file(name))?;
-                let tree = answer["tree"].take();
-                if tree.is_object() {
-                    answer["tree"] = self.accept(tree)?;
-                }
-                Ok(answer)
+            Some("style") => self.surround(message),
+            Some("frame") => self.frame(message),
+            Some("measure") => {
+                let measured = json!([message["render"], message["boxes"]]);
+                self.engine.act("measured", &measured)?;
+                self.settled(false)
             }
             _ => Err(run("the view has no handler 0")),
         }
     }
-}
 
-#[cfg(test)]
-mod tests {
-    use super::{Look, MAX_VIEW_DEPTH};
-    use crate::css;
-    use serde_json::json;
+    fn surround(&mut self, message: &Value) -> Result<Value, AppError> {
+        let around = serde_json::from_value(message["around"].clone());
+        let mut around: Surroundings =
+            around.map_err(|error| run(format!("the App view's surroundings: {error}")))?;
+        if let Some(page) = self.pages.back()
+            && message["version"].as_u64() != Some(page.version)
+        {
+            around = self.carried(around, self.page(&message["version"]), page)?;
+        }
+        self.around = around;
+        self.turn = message["turn"].clone();
+        match (self.settle()?, &self.broken) {
+            (Some(tree), _) => self.accept(tree),
+            (None, Some(error)) => Err(error.clone()),
+            (None, None) => self.styled(),
+        }
+    }
 
-    #[test]
-    fn an_svg_file_counts_towards_the_depth_of_the_view() {
-        let deep = format!("{}{}", "<svg>".repeat(30), "</svg>".repeat(30));
-        let look = Look {
-            drawings: [("deep.svg".to_owned(), css::parse_svg(&deep).expect("SVG"))].into(),
-            images: vec!["deep.svg".to_owned()],
-            ..Look::default()
+    fn frame(&mut self, message: &Value) -> Result<Value, AppError> {
+        if let Some(error) = &self.broken {
+            return Err(error.clone());
+        }
+        let draw = self.drawn(message);
+        self.broken = draw.as_ref().err().cloned();
+        let draw = draw?;
+        if draw.is_null() {
+            return self.settled(false);
+        }
+        let tree = match self.settle()? {
+            Some(tree) => self.accept(tree)?,
+            None => Value::Null,
         };
-        let embed = |around: usize| {
-            let picture = json!({"type": "img", "props": {"src": "./deep.svg"}, "children": []});
-            let wrap = |inner, _| json!({"type": "p", "props": {}, "children": [inner]});
-            look.embed(&mut (0..around).fold(picture, wrap), 1)
-        };
-        assert_eq!(embed(MAX_VIEW_DEPTH - 31), Ok(MAX_VIEW_DEPTH));
-        let error = embed(MAX_VIEW_DEPTH - 30).expect_err("too deep");
-        assert!(error.message().contains("nests deeper"), "{error}");
+        Ok(json!({
+            "type": "frame", "canvas": message["canvas"], "turn": message["turn"],
+            "draw": draw, "tree": tree, "css": self.state(),
+        }))
+    }
+
+    fn drawn(&mut self, message: &Value) -> Result<Value, AppError> {
+        let mut info = message["frame"].clone();
+        info["dark"] = json!(self.around.dark);
+        info["reduced"] = json!(self.around.reduced);
+        let asked = json!([message["canvas"], info]);
+        let mut draw = self.engine.act("frame", &asked)?;
+        if !draw.is_null() {
+            self.canvas.theme(self.around.dark);
+            let look = &self.look;
+            self.canvas.check(&mut draw, |name| look.file(name))?;
+        }
+        Ok(draw)
+    }
+
+    fn event(&mut self, handler: &Value, value: &Value) -> Result<Value, AppError> {
+        let sent = &value["sent"];
+        self.heard = sent["seq"].clone();
+        self.noted = None;
+        let turn = self.page(&sent["version"]).map(|page| page.turn);
+        let mut first = json!({"on": sent["on"], "target": sent["target"], "value": value});
+        first["value"]
+            .as_object_mut()
+            .map(|value| value.remove("sent"));
+        let at = ["x", "y", "width", "height"].map(|name| &value[name]);
+        let mut path = vec![json!([handler, at[0], at[1], at[2], at[3]])];
+        path.extend(sent["path"].as_array().into_iter().flatten().cloned());
+        first["path"] = json!(path);
+        first["boxes"] = sent["boxes"].clone();
+        let then = sent["then"].as_array().into_iter().flatten().cloned();
+        let (mut tree, mut refused, mut any) = (None, false, false);
+        for mut step in std::iter::once(first).chain(then) {
+            if refused && step["default"] == true {
+                break;
+            }
+            let target = step["target"].as_u64().and_then(|target| {
+                let places = &self.page(&sent["version"])?.places;
+                *places.get(usize::try_from(target).ok()?)?
+            });
+            step["target"] = json!(target);
+            let outcome = self.engine.act("step", &json!([step, turn]));
+            refused = self.survive(outcome)? == Value::Bool(true);
+            any |= refused;
+            tree = self.settle()?.or(tree);
+        }
+        if any {
+            self.held.push_back(self.heard.clone());
+            if self.held.len() > HELD {
+                self.held.pop_front();
+            }
+        }
+        self.answer(tree, sent["reply"] == true)
     }
 }

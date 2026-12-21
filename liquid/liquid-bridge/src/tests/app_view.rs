@@ -12,6 +12,7 @@ use super::workspace::{Folder, mutation, open};
 use crate::api::replica::LiquidWorkspace;
 use crate::api::role::{BridgeAllows, BridgeGrant, BridgeRoleSetup, BridgeTargetKind};
 use crate::api::workspace::{BridgeMutation, BridgeMutationKind};
+use crate::app_view::merged;
 use crate::subscriptions::ViewOutcome;
 
 pub(super) const TODO_APP: &str = r#"import { app, query, action, table, text } from "liquid:app";
@@ -538,4 +539,20 @@ fn a_font_leaves_the_workspace_only_rebuilt_and_only_once() {
         })
         .unwrap();
     assert!(fonts(&["good.ttf"], &[]).is_err());
+}
+
+#[test]
+fn a_drawing_and_a_tree_that_wait_survive_the_answers_that_follow_them() {
+    let drawn = json!({"type": "frame", "canvas": 2, "draw": [20], "turn": -3, "tree": null, "css": {"heard": 1}});
+    let told =
+        json!({"type": "frame", "canvas": null, "draw": [], "tree": null, "css": {"heard": 2}});
+    let tree = json!({"type": "main", "css": {"heard": 1}});
+    let both = merged(told.clone(), merged(drawn.clone(), tree.clone()));
+    assert_eq!(both["canvas"], 2);
+    assert_eq!(both["draw"], json!([20]));
+    assert_eq!(both["tree"], tree);
+    assert_eq!(both["css"]["heard"], 2);
+    let next =
+        json!({"type": "frame", "canvas": 0, "draw": [21], "tree": null, "css": {"heard": 3}});
+    assert_eq!(merged(next, told)["draw"], json!([21]));
 }

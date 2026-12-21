@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -42,7 +44,7 @@ class CssField extends StatelessWidget {
     final style = box.style.text(fonts);
     return MenuButton<String>(
       width: 200,
-      semanticsLabel: box.word('aria-label'),
+      enabled: !box.disabled,
       entries: (choose) => [
         for (final (option, label) in options)
           MenuRow(
@@ -52,20 +54,38 @@ class CssField extends StatelessWidget {
           ),
       ],
       onSelected: (choice) => input.changed(box, choice),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Flexible(
-            child: Text(
-              shown ?? value,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: style,
+      trigger: (open) {
+        input.openers[box.token] = open;
+        return Semantics(
+          container: true,
+          button: true,
+          enabled: open != null,
+          label: box.word('aria-label'),
+          child: Focus(
+            focusNode: input.focusOf(box),
+            canRequestFocus: open != null,
+            onFocusChange: (on) => input.focused(box, on: on),
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: open,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: Text(
+                      shown ?? value,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: style,
+                    ),
+                  ),
+                  Text('  ▾', style: style),
+                ],
+              ),
             ),
           ),
-          Text('  ▾', style: style),
-        ],
-      ),
+        );
+      },
     );
   }
 }
@@ -81,38 +101,89 @@ class _Text extends StatefulWidget {
   State<_Text> createState() => _TextState();
 }
 
-class _TextState extends State<_Text> {
+class _TextState extends State<_Text> implements CssTextControl {
   late final _text = TextEditingController(text: _value);
   late final _focus = widget.input.focusOf(widget.box);
-  String? _sent;
+  int _sent = 0;
 
-  String get _value =>
-      '${widget.box.props['value'] ?? widget.box.props['defaultValue'] ?? ''}';
+  CssInput get _input => widget.input;
+
+  String get _value {
+    final props = _input.now(widget.box).props;
+    return '${props['value'] ?? props['defaultValue'] ?? ''}';
+  }
 
   @override
   void initState() {
     super.initState();
+    _input.texts[widget.box.token] = this;
+    _input.events.answered.addListener(_follow);
     _focus.addListener(_focused);
   }
 
-  void _focused() => widget.input.focused(widget.box, on: _focus.hasFocus);
+  void _focused() => _input.focused(widget.box, on: _focus.hasFocus);
+
+  void _follow() {
+    final value = _value;
+    if (_input.events.answered.value < _sent ||
+        _input.now(widget.box).props['value'] == null ||
+        _text.text == value) {
+      return;
+    }
+    final after = _text.text.length - math.max<int>(0, _text.selection.end);
+    _text.value = TextEditingValue(
+      text: value,
+      selection: TextSelection.collapsed(
+        offset: math.max(0, value.length - after),
+      ),
+    );
+  }
+
+  void _changed(String value) => _sent = _input.changed(widget.box, value);
 
   @override
-  void didUpdateWidget(_Text old) {
-    super.didUpdateWidget(old);
-    if (_value == _sent) _sent = null;
-    if (_sent == null &&
-        widget.box.props['value'] != null &&
-        _text.text != _value) {
-      _text.value = TextEditingValue(
-        text: _value,
-        selection: TextSelection.collapsed(offset: _value.length),
-      );
+  bool get composing => _text.value.isComposingRangeValid;
+
+  @override
+  void act(String key, {required bool shift}) {
+    if (!mounted) return;
+    final held = _text.selection;
+    switch (key) {
+      case 'Enter' when widget.box.tag == 'textarea':
+        final from = held.isValid ? held.start : _text.text.length;
+        final to = held.isValid ? held.end : from;
+        _text.value = TextEditingValue(
+          text: _text.text.replaceRange(from, to, '\n'),
+          selection: TextSelection.collapsed(offset: from + 1),
+        );
+        _changed(_text.text);
+      case 'Enter':
+        _input.submitted(widget.box);
+      case 'Tab':
+        _input.leave(widget.box, back: shift);
+      case 'Escape':
+        Actions.maybeInvoke(context, const DismissIntent());
+      case 'ArrowUp' || 'ArrowDown':
+        final to = key == 'ArrowUp' ? 0 : _text.text.length;
+        _text.selection = TextSelection(
+          baseOffset: shift ? math.max(0, held.baseOffset) : to,
+          extentOffset: to,
+        );
     }
   }
 
   @override
+  void didUpdateWidget(_Text old) {
+    super.didUpdateWidget(old);
+    _follow();
+  }
+
+  @override
   void dispose() {
+    if (_input.texts[widget.box.token] == this) {
+      _input.texts.remove(widget.box.token);
+    }
+    _input.events.answered.removeListener(_follow);
     _focus.removeListener(_focused);
     _text.dispose();
     super.dispose();
@@ -145,19 +216,12 @@ class _TextState extends State<_Text> {
         hintText: box.word('placeholder'),
         hintStyle: box.placeholder?.text(fonts),
       ),
-      onChanged: (value) {
-        _sent = value;
-        widget.input.changed(box, value);
-      },
-      onSubmitted: long ? null : (_) => widget.input.submitted(box),
+      onChanged: _changed,
+      onEditingComplete: long ? null : _text.clearComposing,
+      onSubmitted: long ? null : (_) => _input.submitted(box),
     );
     final label = box.word('aria-label');
-    return Focus(
-      canRequestFocus: false,
-      skipTraversal: true,
-      onKeyEvent: (_, event) => widget.input.key(box, event),
-      child: label != null ? Semantics(label: label, child: field) : field,
-    );
+    return label != null ? Semantics(label: label, child: field) : field;
   }
 }
 
@@ -172,32 +236,22 @@ class _Tick extends StatelessWidget {
     final round = box.props['type'] == 'radio';
     final on = box.props['checked'] == true;
     final accent = colourOf(box.style.map['accent-color']);
-    void toggle() => input.toggle(box);
     return Semantics(
       checked: on,
       inMutuallyExclusiveGroup: round,
       label: box.word('aria-label'),
-      onTap: box.disabled ? null : toggle,
+      onTap: box.disabled ? null : () => input.toggle(box),
       child: Focus(
         focusNode: input.focusOf(box),
         onFocusChange: (on) => input.focused(box, on: on),
-        onKeyEvent: (_, event) {
-          final space = event.logicalKey == LogicalKeyboardKey.space;
-          if (event is! KeyDownEvent || !space) return KeyEventResult.ignored;
-          toggle();
-          return KeyEventResult.handled;
-        },
-        child: GestureDetector(
-          onTap: box.disabled ? null : toggle,
-          child: SizedBox.square(
-            dimension: 16,
-            child: CustomPaint(
-              painter: _TickPainter(
-                on: on,
-                round: round,
-                accent: accent ?? const Color(0xff2563eb),
-                line: box.style.colour.withValues(alpha: 0.5),
-              ),
+        child: SizedBox.square(
+          dimension: 16,
+          child: CustomPaint(
+            painter: _TickPainter(
+              on: on,
+              round: round,
+              accent: accent ?? const Color(0xff2563eb),
+              line: box.style.colour.withValues(alpha: 0.5),
             ),
           ),
         ),

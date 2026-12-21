@@ -4,7 +4,7 @@ use super::media::Screen;
 use super::selector::{Element, Generated};
 use super::sheet::Declarations;
 use super::styles::{Match, Styles};
-use super::tokens::Scanner;
+use super::tokens::{Scanner, print};
 use crate::error::{limit, run};
 use crate::{AppError, MAX_CSS_EFFECTS};
 use serde::Deserialize;
@@ -67,6 +67,7 @@ pub struct Pass<'s, 't> {
     pub table: Vec<Json>,
     pub bytes: usize,
     pub expanded: usize,
+    canvases: Vec<Json>,
     effects: usize,
     live: usize,
 }
@@ -89,6 +90,7 @@ pub fn style(styles: &Styles, root: &Json, around: &Surroundings) -> Result<Json
         table: Vec::new(),
         bytes: 0,
         expanded: 0,
+        canvases: Vec::new(),
         effects: 0,
         live: 0,
     };
@@ -105,7 +107,7 @@ pub fn style(styles: &Styles, root: &Json, around: &Surroundings) -> Result<Json
             pass.effects
         )));
     }
-    tree["css"] = json!({"styles": pass.table, "fonts": styles.fonts});
+    tree["css"] = json!({"styles": pass.table, "fonts": styles.fonts, "canvases": pass.canvases});
     Ok(tree)
 }
 
@@ -118,6 +120,13 @@ impl Pass<'_, '_> {
             self.root_size = computed.size;
         }
         let props = node.json["props"].as_object();
+        if props.is_some_and(|props| props.contains_key("draw")) {
+            let variables = computed.variables.iter();
+            let variables: Map<String, Json> = variables
+                .map(|(name, value)| (name.clone(), json!(print(value))))
+                .collect();
+            self.canvases.push(json!(variables));
+        }
         let props: Map<String, Json> = props
             .into_iter()
             .flatten()

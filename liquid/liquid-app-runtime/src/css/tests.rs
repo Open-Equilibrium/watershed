@@ -332,10 +332,10 @@ fn keyframes_transitions_and_paint_reach_flutter_as_plain_values() {
 
 #[test]
 fn colours_inline_styles_and_files_are_checked() {
-    assert_eq!(colour("rgb(255 0 0 / 50%)"), Some(0x80ff_0000));
-    assert_eq!(colour("hsl(120, 100%, 25%)"), Some(0xff00_8000));
-    assert_eq!(colour("oklch(100% 0 0)"), Some(0xffff_ffff));
-    assert_eq!(colour("nonsense"), None);
+    assert_eq!(colour("rgb(255 0 0 / 50%)", false), Some(0x80ff_0000));
+    assert_eq!(colour("hsl(120, 100%, 25%)", false), Some(0xff00_8000));
+    assert_eq!(colour("oklch(100% 0 0)", false), Some(0xffff_ffff));
+    assert_eq!(colour("nonsense", false), None);
     assert!(inline("color", "red").is_ok());
     assert!(
         inline("widht", "1px")

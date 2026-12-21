@@ -1,0 +1,120 @@
+use crate::{
+    AppError, MAX_VIEW_DEPTH, MAX_VIEW_NODES,
+    css::{self, Styles},
+    error::{build, limit, run},
+    transform::{Modules, stylesheets},
+};
+use serde_json::{Value, json};
+use std::collections::BTreeMap;
+
+#[derive(Default)]
+pub struct Look {
+    pub styles: Styles,
+    drawings: BTreeMap<String, Value>,
+    images: Vec<String>,
+}
+
+impl Look {
+    pub fn new(
+        files: &BTreeMap<String, String>,
+        modules: &Modules,
+        entry: &str,
+    ) -> Result<Self, AppError> {
+        let sheets = stylesheets(modules, entry)?;
+        let sheets: Vec<(&str, &str)> = sheets
+            .iter()
+            .filter_map(|name| Some((name.as_str(), files.get(name)?.as_str())))
+            .collect();
+        let styles = Styles::new(&sheets)?;
+        for (url, place) in &styles.urls {
+            if !files.contains_key(url) {
+                return Err(build(format!("{place}: the App has no file {url}")));
+            }
+            if url.ends_with(".svg") {
+                return Err(build(format!(
+                    "{place}: {url}: an SVG file works in <img src>, not in url()"
+                )));
+            }
+        }
+        let assets = files.iter().filter(|(name, _)| css::is_asset(name));
+        let (mut drawings, mut images) = (BTreeMap::new(), Vec::new());
+        for (name, text) in assets {
+            if name.ends_with(".svg") {
+                let drawing =
+                    css::parse_svg(text).map_err(|message| build(format!("{name}: {message}")))?;
+                drawings.insert(name.clone(), drawing);
+            }
+            images.push(name.clone());
+        }
+        Ok(Self {
+            styles,
+            drawings,
+            images,
+        })
+    }
+
+    pub fn file(&self, src: &str) -> Result<String, AppError> {
+        let name = src.trim_start_matches("./");
+        if self.images.iter().any(|image| image == name) {
+            return Ok(name.to_owned());
+        }
+        Err(run(format!(
+            "the App has no image file {src}; Apps have no internet access, so src names one of the App's own files"
+        )))
+    }
+
+    pub fn embed(&self, node: &mut Value, depth: usize) -> Result<usize, AppError> {
+        if depth > MAX_VIEW_DEPTH {
+            return Err(limit(format!(
+                "the App view nests deeper than {MAX_VIEW_DEPTH} elements"
+            )));
+        }
+        if node["type"] == "img" {
+            let Some(src) = node["props"]["src"].as_str() else {
+                return Err(run("<img> needs src with the name of an App file"));
+            };
+            let name = self.file(src)?;
+            if let Some(drawing) = self.drawings.get(&name) {
+                node["children"] = json!([drawing]);
+            }
+            node["props"]["src"] = json!(name);
+        }
+        let mut nodes = 1;
+        for child in node["children"].as_array_mut().into_iter().flatten() {
+            if child.is_object() {
+                nodes += self.embed(child, depth + 1)?;
+                if nodes > MAX_VIEW_NODES {
+                    return Err(limit(format!(
+                        "the App view with its SVG files has more than {MAX_VIEW_NODES} nodes"
+                    )));
+                }
+            }
+        }
+        Ok(nodes)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Look, MAX_VIEW_DEPTH};
+    use crate::css;
+    use serde_json::json;
+
+    #[test]
+    fn an_svg_file_counts_towards_the_depth_of_the_view() {
+        let deep = format!("{}{}", "<svg>".repeat(30), "</svg>".repeat(30));
+        let look = Look {
+            drawings: [("deep.svg".to_owned(), css::parse_svg(&deep).expect("SVG"))].into(),
+            images: vec!["deep.svg".to_owned()],
+            ..Look::default()
+        };
+        let embed = |around: usize| {
+            let picture = json!({"type": "img", "props": {"src": "./deep.svg"}, "children": []});
+            let wrap = |inner, _| json!({"type": "p", "props": {}, "children": [inner]});
+            look.embed(&mut (0..around).fold(picture, wrap), 1)
+        };
+        assert_eq!(embed(MAX_VIEW_DEPTH - 31), Ok(MAX_VIEW_DEPTH));
+        let error = embed(MAX_VIEW_DEPTH - 30).expect_err("too deep");
+        assert!(error.message().contains("nests deeper"), "{error}");
+    }
+}

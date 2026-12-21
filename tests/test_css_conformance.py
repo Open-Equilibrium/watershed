@@ -78,7 +78,7 @@ class CssConformance(unittest.TestCase):
         self.missing({"@media", "@keyframes", "@font-face", "::before", "::after", "::placeholder", *media}, CASES.css.__contains__)
 
     def test_every_element_has_a_case(self):
-        script = (RUNTIME / "sdk.js").read_text()
+        script = (RUNTIME / "sdk/markup.js").read_text()
         names = " ".join(find(rf'\b{group} = words\("([^"]*)"\)', script) for group in ["TAGS", "SHAPES"])
         self.missing(set(names.split()), lambda tag: re.search(rf"<{tag}[\s/>]", CASES.views))
 

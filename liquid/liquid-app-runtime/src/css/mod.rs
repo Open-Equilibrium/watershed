@@ -31,12 +31,16 @@ pub fn inline(name: &str, text: &str) -> Result<(), String> {
     sheet::check(name, value, &value::Context::default(), |_| {})
 }
 
-pub fn colour(text: &str) -> Option<u32> {
+pub fn colour(text: &str, dark: bool) -> Option<u32> {
     let tokens = tokens::Scanner::new(text).until(&[]).ok()?;
     let [token] = tokens::trimmed(&tokens) else {
         return None;
     };
-    let rgba = colour::parse(token, &value::Context::default()).ok()?;
+    let context = value::Context {
+        dark,
+        ..value::Context::default()
+    };
+    let rgba = colour::parse(token, &context).ok()?;
     let hex = colour::hex(rgba);
     let bits = u32::from_str_radix(&hex[1..], 16).ok()?;
     Some(bits.rotate_right(8))

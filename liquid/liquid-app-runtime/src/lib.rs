@@ -10,10 +10,14 @@ mod css;
 mod engine;
 mod error;
 #[cfg(feature = "worker")]
+mod fault;
+#[cfg(feature = "worker")]
 mod font;
 mod font_check;
 mod host;
 mod limits;
+#[cfg(feature = "worker")]
+mod look;
 mod protocol;
 mod sandbox;
 #[cfg(all(test, feature = "worker"))]

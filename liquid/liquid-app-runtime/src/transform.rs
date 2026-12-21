@@ -15,7 +15,14 @@ use std::{
 };
 
 pub const SDK_MODULE: &str = "liquid:app";
-pub const SDK_SOURCE: &str = include_str!("sdk.js");
+pub const SDK_SOURCE: &str = concat!(
+    include_str!("sdk/markup.js"),
+    include_str!("sdk/data.js"),
+    include_str!("sdk/view.js"),
+    include_str!("sdk/timers.js"),
+    include_str!("sdk/elements.js"),
+    include_str!("sdk/canvas.js"),
+);
 
 pub type Modules = BTreeMap<String, Rc<Built>>;
 
