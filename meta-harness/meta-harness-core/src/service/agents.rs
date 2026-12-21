@@ -618,7 +618,21 @@ async fn current(shared: &Shared, agent: &Agent) -> Result<Thread, String> {
         }
         agents::settle(&shared.store.db(), &agent.id)?;
     }
+    if agents::arriving(&shared.store.db(), &agent.id)? {
+        introduce(shared, agent, &thread).await?;
+    }
     Ok(thread)
+}
+
+async fn introduce(shared: &Shared, agent: &Agent, thread: &Thread) -> Result<(), String> {
+    let held = thread.permissions();
+    if held.is_none_or(|held| held > agent.permissions) {
+        thread.set_permissions(agent.permissions).await?;
+    }
+    let message = agents::message_id(&agent.id, agent.generation);
+    let opening = agents::opening(agent, &agents::instructions(agent)?, None);
+    thread.send_once(&message, &opening, false).await?;
+    agents::end_arrival(&shared.store.db(), &agent.id)
 }
 
 async fn open_agent(

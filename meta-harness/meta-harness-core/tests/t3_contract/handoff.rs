@@ -234,22 +234,105 @@ async fn only_the_paired_origin_can_retry_a_failed_carry_and_introduce_the_renam
     let next = moved_from_a(&link, &repo_a, &repo_b).await;
     store
         .execute_batch(
-            "CREATE TRIGGER keep_agent BEFORE DELETE ON agent_profile
+            "CREATE TRIGGER keep_arrival BEFORE DELETE ON agent_arrival
              BEGIN SELECT RAISE(ABORT, 'kept'); END;",
         )
         .unwrap();
     refuse_second_routine(&carrier, &project.open(&next).await.unwrap()).await;
-    assert!(
-        host.agents()
-            .await
-            .unwrap()
-            .iter()
-            .any(|a| a.thread == next)
-    );
+    let listed = host.agents().await.unwrap();
+    assert!(listed.iter().all(|agent| agent.thread != next));
+    store.execute_batch("DROP TRIGGER keep_arrival").unwrap();
+    carrier.adopt_agent(&next, news_carry()).await.unwrap();
 }
 
 fn news_carry() -> AgentCarry {
     carried("# news-bot\nKeep the news page current.")
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_adoption_that_was_cut_off_is_finished_by_the_same_carry() {
+    let dir = tempdir::Dir::new();
+    let (repo_a, repo_b, link) = linked_repos(dir.path()).await;
+    let id = moved_from_a(&link, &repo_a, &repo_b).await;
+    let (host, store) = (&link.b.1, store(dir.path(), "b"));
+    let thread = host
+        .project(&repo_b)
+        .await
+        .unwrap()
+        .open(&id)
+        .await
+        .unwrap();
+    settle("the thread runs with full access", async || {
+        thread.set_permissions(Permissions::FullAccess).await.ok()
+    })
+    .await;
+    let carrier = linked_as(&dir.path().join("a")).await;
+    let mut profile = news_carry();
+    profile.handoff = "this-move".into();
+    profile.routines = vec![routine_copy("Morning"), routine_copy("Evening")];
+
+    store
+        .execute_batch(
+            "CREATE TRIGGER refuse_carried BEFORE UPDATE OF carried ON agent_profile
+             BEGIN SELECT RAISE(ABORT, 'refused'); END;
+             CREATE TRIGGER keep_agent BEFORE DELETE ON agent_profile
+             BEGIN SELECT RAISE(ABORT, 'kept'); END;",
+        )
+        .unwrap();
+    assert!(carrier.adopt_agent(&id, profile.clone()).await.is_err());
+    store
+        .execute_batch("DROP TRIGGER refuse_carried; DROP TRIGGER keep_agent;")
+        .unwrap();
+    carrier.adopt_agent(&id, profile.clone()).await.unwrap();
+    let first = arrived_whole(host, &thread).await;
+    let routines = host.agent_routines("news-bot").await.unwrap();
+    assert_eq!(routines.len(), 2);
+    host.agent_routine_remove("news-bot", &routines[0].id)
+        .await
+        .unwrap();
+    assert_eq!(first.permissions, Permissions::Auto);
+    assert_eq!(thread.permissions().await.unwrap(), Some(Permissions::Auto));
+
+    store
+        .execute_batch(
+            "INSERT INTO agent_arrival (agent, thread) SELECT id, thread FROM agent_profile;
+             DELETE FROM agent_profile;
+             DELETE FROM agent_thread;",
+        )
+        .unwrap();
+    assert!(host.agents().await.unwrap().is_empty());
+    std::fs::write(first.memory.join("instructions.md"), "# half").unwrap();
+    carrier.adopt_agent(&id, profile.clone()).await.unwrap();
+    assert_eq!(arrived_whole(host, &thread).await.id, first.id);
+    let mut titles: Vec<String> = host
+        .agent_routines("news-bot")
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|routine| routine.title)
+        .collect();
+    titles.sort();
+    assert_eq!(titles, ["Evening", "Morning"]);
+    carrier.adopt_agent(&id, profile).await.unwrap();
+    assert_eq!(host.agents().await.unwrap().len(), 1);
+}
+
+async fn arrived_whole(host: &remote::Host, thread: &remote::Thread) -> Agent {
+    let opened = |s: &Snapshot| {
+        let opening = "You are news-bot, a persistent agent.";
+        let turns = s.turns.iter();
+        turns
+            .filter(|turn| turn.prompt.starts_with(opening))
+            .count()
+    };
+    wait(thread, |s| opened(s) == 1).await;
+    assert_eq!(
+        host.agent_instructions("news-bot").await.unwrap(),
+        "# news-bot\nKeep the news page current."
+    );
+    let mut agents = host.agents().await.unwrap();
+    assert_eq!(agents.len(), 1);
+    agents.remove(0)
 }
 
 fn hiring() -> ThreadSet {

@@ -9,7 +9,7 @@ use tokio::sync::watch;
 
 use super::{Shared, agents, sets};
 use crate::Permissions;
-use crate::agents::{Agent, AgentCarry, Snapshot};
+use crate::agents::{AgentCarry, Arrival, NewAgent, Snapshot};
 use crate::handoff::Handoff;
 use crate::hosts::{self, Access};
 use crate::remote;
@@ -361,153 +361,133 @@ pub(super) async fn adopt(
     shared: &Arc<Shared>,
     root: &str,
     thread: &Thread,
-    carry: crate::agents::AgentCarry,
+    carry: AgentCarry,
     caller: Access,
 ) -> Result<(), String> {
     let _serial = shared.agents.serial.lock().await;
-    let existing = crate::agents::of_thread(&shared.store.db(), &shared.home, thread.id())?;
-    if let Some(existing) = existing {
-        let replayed = !carry.handoff.is_empty()
-            && crate::agents::mark_of(
-                &shared.store.db(),
-                &existing.id,
-                crate::agents::Mark::Carried,
-            )?
-            .as_deref()
-                == Some(carry.handoff.as_str());
-        return if replayed {
-            Ok(())
-        } else {
-            Err("This thread already has an agent.".to_owned())
-        };
-    }
-    if carry.named && !carry.title.is_empty() {
-        crate::agents::check_title(&carry.title)?;
-    }
-    crate::agents::check_icon(&carry.icon)?;
-    let permissions = carry.permissions.min(caller.permissions());
-    let name = if carry.named {
-        Some(crate::agents::free_name(
-            &shared.store.db(),
-            &shared.home,
-            &carry.name,
-        )?)
-    } else {
-        None
-    };
-    let agent = crate::agents::create(
-        &shared.store.db(),
-        &shared.home,
-        &crate::agents::NewAgent {
-            name,
-            root: root.to_owned(),
-            model: carry.model.clone(),
-            permissions,
-            instructions: String::new(),
-            request: None,
-            thread: None,
-            set: Default::default(),
-        },
-        thread.id(),
-    )?;
-    let mut routines = Vec::new();
-    match place(shared, thread, &agent, carry, permissions, &mut routines).await {
-        Ok(()) => {
-            shared.agents.start(shared, &agent.id);
-            agents::announce(shared);
-            Ok(())
+    let id = {
+        let db = shared.store.db();
+        if crate::agents::arrived(&db, thread.id(), &carry.handoff)? {
+            return Ok(());
         }
-        Err(error) => {
-            if let Err(cleanup) = discard(shared, thread, &agent, &routines).await {
-                eprintln!(
-                    "meta: the refused carry of {} was not cleaned up: {cleanup}",
-                    agent.name
-                );
+        if crate::agents::of_thread(&db, &shared.home, thread.id())?.is_some() {
+            return Err("This thread already has an agent.".to_owned());
+        }
+        if carry.named {
+            crate::agents::check_name(&carry.name)?;
+            if !carry.title.is_empty() {
+                crate::agents::check_title(&carry.title)?;
             }
-            Err(error)
         }
+        crate::agents::check_icon(&carry.icon)?;
+        crate::agents::begin_arrival(&db, thread.id())?
+    };
+    let permissions = carry.permissions.min(caller.permissions());
+    let mut routines = Vec::new();
+    if let Err(error) = place(shared, root, thread, &id, carry, permissions, &mut routines).await {
+        if let Err(cleanup) = discard(shared, thread, &id, &routines).await {
+            eprintln!("meta: the refused carry of agent {id} was not cleaned up: {cleanup}");
+        }
+        return Err(error);
     }
+    shared.agents.start(shared, &id);
+    agents::announce(shared);
+    Ok(())
 }
 
 async fn place(
     shared: &Shared,
+    root: &str,
     thread: &Thread,
-    agent: &Agent,
-    mut carry: crate::agents::AgentCarry,
+    id: &str,
+    mut carry: AgentCarry,
     permissions: Permissions,
-    routines: &mut Vec<Value>,
+    copied: &mut Vec<Value>,
 ) -> Result<(), String> {
-    if carry.named && !carry.title.is_empty() {
-        crate::agents::rename(&shared.store.db(), &agent.id, &carry.title)?;
+    let title = if carry.named { &carry.title } else { "" };
+    let memory = crate::agents::memory(&shared.home, id);
+    let (folder, files) = (memory.clone(), std::mem::take(&mut carry.files));
+    agents::blocking(move || crate::agents::unpack(&folder, &files)).await?;
+    let mut instructions = crate::agents::instructions_in(&memory)?;
+    let heading = crate::agents::heading(&instructions);
+    if !title.is_empty() && heading.is_some_and(|heading| heading != title) {
+        instructions = crate::agents::with_heading(&instructions, title);
+        let file = memory.join(crate::agents::INSTRUCTIONS);
+        crate::store::write_private(&file, &instructions)?;
     }
-    crate::agents::set_icon(&shared.store.db(), &agent.id, &carry.icon)?;
-    let (memory, files) = (agent.memory.clone(), std::mem::take(&mut carry.files));
-    agents::blocking(move || crate::agents::unpack(&memory, &files)).await?;
-    if carry.named && !carry.title.is_empty() {
-        let text = crate::agents::instructions(agent)?;
-        if crate::agents::heading(&text).is_some_and(|heading| heading != carry.title.as_str()) {
-            crate::agents::write_instructions(
-                agent,
-                &crate::agents::with_heading(&text, &carry.title),
-            )?;
+    let mut routines = Vec::new();
+    let there = thread.routine_tasks().await?;
+    for (index, routine) in carry.routines.iter().enumerate() {
+        let mut copy = crate::agents::adopted_routine(routine, permissions);
+        copy["id"] = Value::String(crate::agents::copied_routine_id(id, index, routine));
+        let earlier = there.iter().find(|task| task["id"] == copy["id"]);
+        let saved = match earlier {
+            Some(task) => task.clone(),
+            None => thread.save_routine(&copy, false).await?,
+        };
+        if earlier.is_none_or(|task| crate::agents::same_routine(task, &copy)) {
+            copied.push(saved.clone());
         }
+        routines.push(saved);
     }
-    for routine in &carry.routines {
-        let copy = crate::agents::adopted_routine(routine, permissions);
-        routines.push(thread.save_routine(&copy, false).await?);
-    }
-    if let Some(tools) = carry.set.take() {
-        let set = sets::arrive(shared, thread, tools).await?;
-        crate::agents::set_tools(&shared.store.db(), &agent.id, set.as_deref())?;
-    }
-    crate::agents::set_seen(
-        &shared.store.db(),
-        &agent.id,
-        &Snapshot {
-            instructions: crate::agents::instructions(agent)?,
-            routines: routines.clone(),
-            fresh: false,
-        },
-    )?;
-    let adopted = crate::agents::get(&shared.store.db(), &shared.home, &agent.id)?
-        .ok_or("The adopted agent is missing.")?;
-    let opening = crate::agents::opening(&adopted, &crate::agents::instructions(&adopted)?, None);
-    thread
-        .send_once(
-            &crate::agents::message_id(&agent.id, agent.generation),
-            &opening,
-            false,
-        )
-        .await?;
-    crate::agents::set_mark(
-        &shared.store.db(),
-        &agent.id,
-        crate::agents::Mark::Carried,
-        Some(&carry.handoff),
-    )
+    let set = match carry.set.take() {
+        Some(tools) => sets::arrive(shared, thread, tools).await?,
+        None => None,
+    };
+    let mut db = shared.store.db();
+    let name = if carry.named {
+        Some(crate::agents::free_name(&db, &shared.home, &carry.name)?)
+    } else {
+        None
+    };
+    let new = NewAgent {
+        name,
+        root: root.to_owned(),
+        model: carry.model.clone(),
+        permissions,
+        instructions: String::new(),
+        request: None,
+        thread: None,
+        set: Default::default(),
+    };
+    let seen = Snapshot {
+        instructions,
+        routines,
+        fresh: false,
+    };
+    let arrival = Arrival {
+        id,
+        thread: thread.id(),
+        new: &new,
+        title,
+        icon: &carry.icon,
+        set: set.as_deref(),
+        handoff: &carry.handoff,
+        seen: &seen,
+    };
+    crate::agents::finish_arrival(&mut db, &arrival)
 }
 
 async fn discard(
     shared: &Shared,
     thread: &Thread,
-    agent: &Agent,
+    id: &str,
     routines: &[Value],
 ) -> Result<(), String> {
     let mut failures = Vec::new();
-    failures.extend(crate::agents::remove(&shared.store.db(), &agent.id).err());
     for routine in routines {
         let id = routine["id"].as_str().unwrap_or_default();
         failures.extend(thread.remove_routine(id).await.err());
     }
-    if let Some(folder) = agent.memory.parent() {
-        failures.extend(
-            std::fs::remove_dir_all(folder)
-                .err()
-                .map(|e| format!("Could not remove {}: {e}", folder.display())),
-        );
+    let memory = crate::agents::memory(&shared.home, id);
+    if let Some(folder) = memory.parent()
+        && let Err(error) = std::fs::remove_dir_all(folder)
+        && error.kind() != std::io::ErrorKind::NotFound
+    {
+        failures.push(format!("Could not remove {}: {error}", folder.display()));
     }
     if failures.is_empty() {
-        Ok(())
+        crate::agents::end_arrival(&shared.store.db(), id)
     } else {
         Err(failures.join("; "))
     }

@@ -28,6 +28,7 @@ CREATE TABLE IF NOT EXISTS agent_mention (
     id INTEGER PRIMARY KEY AUTOINCREMENT, agent TEXT NOT NULL, source TEXT NOT NULL,
     thread TEXT NOT NULL, message TEXT NOT NULL, text TEXT NOT NULL,
     created_ms INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS agent_arrival (agent TEXT PRIMARY KEY, thread TEXT NOT NULL UNIQUE);
 ";
 
 const MAX_NAME_CHARS: usize = 40;
@@ -462,7 +463,11 @@ pub(crate) fn instructions_file(agent: &Agent) -> PathBuf {
 }
 
 pub(crate) fn instructions(agent: &Agent) -> Result<String, String> {
-    let path = instructions_file(agent);
+    instructions_in(&agent.memory)
+}
+
+pub(crate) fn instructions_in(memory: &Path) -> Result<String, String> {
+    let path = memory.join(INSTRUCTIONS);
     match std::fs::read_to_string(&path) {
         Ok(text) => Ok(text),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
@@ -474,7 +479,7 @@ pub(crate) fn write_instructions(agent: &Agent, text: &str) -> Result<(), String
     crate::store::write_private(&instructions_file(agent), text)
 }
 
-fn check_name(name: &str) -> Result<(), String> {
+pub(crate) fn check_name(name: &str) -> Result<(), String> {
     let mut chars = name.chars();
     let valid = chars.next().is_some_and(|c| c.is_ascii_lowercase())
         && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
@@ -545,36 +550,44 @@ pub(crate) fn create(
     thread: &str,
 ) -> Result<Agent, String> {
     let id = crate::t3::fresh_id("agent");
-    let (name, named) = match &new.name {
-        Some(name) => (name.clone(), true),
-        None => (id.clone(), false),
-    };
-    check_name(&name)?;
-    if get(db, home, &name)?.is_some() {
+    let name = new.name.as_ref().unwrap_or(&id);
+    check_name(name)?;
+    if get(db, home, name)?.is_some() {
         return Err(format!("An agent named {name} already exists."));
     }
     let memory = memory(home, &id);
     crate::store::create_private_dir(&memory)?;
-    let text = if named {
-        with_heading(&format!("\n{}\n", new.instructions.trim()), &name)
+    let text = if new.name.is_some() {
+        with_heading(&format!("\n{}\n", new.instructions.trim()), name)
     } else {
         new.instructions.trim().to_owned()
     };
     crate::store::write_private(&memory.join(INSTRUCTIONS), &text)?;
+    insert(db, &id, new, thread, &text)?;
+    get(db, home, &id)?.ok_or_else(|| format!("Agent {name} was not stored."))
+}
+
+fn insert(
+    db: &Connection,
+    id: &str,
+    new: &NewAgent,
+    thread: &str,
+    seen: &str,
+) -> Result<(), String> {
     db.execute(
         "INSERT INTO agent_profile (id, name, named, root, model, permissions, request, thread,
          previous, generation, seen_instructions, seen_routines, created_ms)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, NULL, 0, ?9, '[]', ?10)",
         params![
             id,
-            name,
-            named,
+            new.name.as_deref().unwrap_or(id),
+            new.name.is_some(),
             new.root,
             json(&new.model),
             json(&new.permissions),
             new.request,
             thread,
-            text,
+            seen,
             sql(now_ms())
         ],
     )
@@ -583,8 +596,63 @@ pub(crate) fn create(
         "INSERT INTO agent_thread (agent, thread, generation) VALUES (?1, ?2, 0)",
         params![id, thread],
     )
+    .map_err(failed)
+    .map(|_| ())
+}
+
+pub(crate) struct Arrival<'a> {
+    pub id: &'a str,
+    pub thread: &'a str,
+    pub new: &'a NewAgent,
+    pub title: &'a str,
+    pub icon: &'a str,
+    pub set: Option<&'a str>,
+    pub handoff: &'a str,
+    pub seen: &'a Snapshot,
+}
+
+pub(crate) fn begin_arrival(db: &Connection, thread: &str) -> Result<String, String> {
+    db.execute(
+        "INSERT OR IGNORE INTO agent_arrival (agent, thread) VALUES (?1, ?2)",
+        [&crate::t3::fresh_id("agent"), thread],
+    )
     .map_err(failed)?;
-    get(db, home, &id)?.ok_or_else(|| format!("Agent {name} was not stored."))
+    let sql = "SELECT agent FROM agent_arrival WHERE thread = ?1";
+    db.query_row(sql, [thread], |row| row.get(0))
+        .map_err(failed)
+}
+
+pub(crate) fn finish_arrival(db: &mut Connection, arrival: &Arrival) -> Result<(), String> {
+    let id = arrival.id;
+    let tx = db.transaction().map_err(failed)?;
+    let instructions = &arrival.seen.instructions;
+    insert(&tx, id, arrival.new, arrival.thread, instructions)?;
+    if !arrival.title.is_empty() {
+        rename(&tx, id, arrival.title)?;
+    }
+    set_icon(&tx, id, arrival.icon)?;
+    set_tools(&tx, id, arrival.set)?;
+    set_seen(&tx, id, arrival.seen)?;
+    set_mark(&tx, id, Mark::Carried, Some(arrival.handoff))?;
+    tx.commit().map_err(failed)
+}
+
+pub(crate) fn arriving(db: &Connection, id: &str) -> Result<bool, String> {
+    let sql = "SELECT EXISTS (SELECT 1 FROM agent_arrival WHERE agent = ?1)";
+    db.query_row(sql, [id], |row| row.get(0)).map_err(failed)
+}
+
+pub(crate) fn end_arrival(db: &Connection, id: &str) -> Result<(), String> {
+    db.execute("DELETE FROM agent_arrival WHERE agent = ?1", [id])
+        .map_err(failed)
+        .map(|_| ())
+}
+
+pub(crate) fn arrived(db: &Connection, thread: &str, handoff: &str) -> Result<bool, String> {
+    let sql = "SELECT EXISTS (SELECT 1 FROM agent_profile p JOIN agent_thread t ON t.agent = p.id
+               WHERE t.thread = ?1 AND p.carried = ?2 AND ?2 <> '')";
+    db.query_row(sql, [thread, handoff], |row| row.get(0))
+        .map_err(failed)
 }
 
 const COLUMNS: &str =
@@ -751,7 +819,12 @@ pub(crate) fn threads(db: &Connection, id: &str) -> Result<Vec<String>, String> 
 
 pub(crate) fn remove(db: &Connection, id: &str) -> Result<(), String> {
     update(db, id, "DELETE FROM agent_profile WHERE id = ?1", [id])?;
-    for table in ["agent_thread", "agent_change", "agent_mention"] {
+    for table in [
+        "agent_thread",
+        "agent_change",
+        "agent_mention",
+        "agent_arrival",
+    ] {
         db.execute(&format!("DELETE FROM {table} WHERE agent = ?1"), [id])
             .map_err(failed)?;
     }
@@ -782,6 +855,13 @@ pub(crate) fn set_seen(db: &Connection, id: &str, seen: &Snapshot) -> Result<(),
         "UPDATE agent_profile SET seen_instructions = ?2, seen_routines = ?3 WHERE id = ?1",
         params![id, seen.instructions, json(&seen.routines)],
     )
+}
+
+pub(crate) fn copied_routine_id(agent: &str, index: usize, task: &Value) -> String {
+    let index = index.to_string();
+    let source = task["id"].as_str().unwrap_or(&index);
+    let digest = crate::hosts::digest(&format!("{agent}\n{source}"));
+    format!("scheduled-task:{digest}")
 }
 
 pub(crate) fn adopted_routine(task: &Value, cap: Permissions) -> Value {
