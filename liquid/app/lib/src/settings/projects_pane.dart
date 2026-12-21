@@ -53,43 +53,25 @@ class _ProjectsPaneState extends State<ProjectsPane> {
   @override
   Widget build(BuildContext context) {
     final projects = _projects;
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(
-        WsMetrics.space6,
-        WsMetrics.space5,
-        WsMetrics.space6,
-        WsMetrics.space5,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Projects',
-            style: Theme.of(context).textTheme.titleMedium
-                ?.copyWith(fontWeight: WsMetrics.fwSemibold),
-          ),
-          const SizedBox(height: WsMetrics.space5),
-          if (projects == null) ...[
-            if (_problem == null) const LoadingRow(),
-          ] else if (projects.isEmpty)
-            Text(
-              'No projects yet',
-              style: TextStyle(color: context.ws.textMuted),
-            )
-          else
-            for (final project in projects)
-              Padding(
-                padding: const EdgeInsets.only(bottom: WsMetrics.space6),
-                child: _ProjectSettings(
-                  key: ValueKey(project.root),
-                  host: widget.host,
-                  project: project,
-                ),
+    return SettingsPane(
+      title: 'Projects',
+      children: [
+        if (projects == null) ...[
+          if (_problem == null) const LoadingRow(),
+        ] else if (projects.isEmpty)
+          Text('No projects yet', style: TextStyle(color: context.ws.textMuted))
+        else
+          for (final project in projects)
+            Padding(
+              padding: const EdgeInsets.only(bottom: WsMetrics.space6),
+              child: _ProjectSettings(
+                key: ValueKey(project.root),
+                host: widget.host,
+                project: project,
               ),
-          if (_problem case final problem?)
-            WarningNotice(problem, danger: true),
-        ],
-      ),
+            ),
+        if (_problem case final problem?) WarningNotice(problem, danger: true),
+      ],
     );
   }
 }
@@ -108,57 +90,24 @@ class _ProjectSettings extends StatefulWidget {
   State<_ProjectSettings> createState() => _ProjectSettingsState();
 }
 
-class _ProjectSettingsState extends State<_ProjectSettings> {
-  BridgeProjectSettings? _settings;
-  String? _problem;
-  int _generation = 0;
-  Future<void> _saves = Future.value();
+class _ProjectSettingsState
+    extends SettingsState<_ProjectSettings, BridgeProjectSettings> {
+  @override
+  String get description => 'settings of ${widget.project.title}';
 
   @override
-  void initState() {
-    super.initState();
-    unawaited(_read());
-  }
+  Future<BridgeProjectSettings> load() =>
+      widget.host.projectSettings(widget.project.root);
 
-  Future<void> _read() async {
-    try {
-      final settings = await widget.host.projectSettings(widget.project.root);
-      if (mounted) setState(() => _settings = settings);
-    } on Object catch (error) {
-      if (mounted) {
-        setState(
-          () => _problem =
-              'Could not read the settings of ${widget.project.title}: $error',
-        );
-      }
-    }
-  }
-
-  void _save(BridgeProjectSettings current, BridgeProjectSettingsPatch patch) {
-    final generation = ++_generation;
-    setState(() {
-      _settings = BridgeProjectSettings(
-        actions: patch.actions ?? current.actions,
-        autoPull: patch.autoPull ?? current.autoPull,
-        file: current.file,
+  void _save(BridgeProjectSettings current, BridgeProjectSettingsPatch patch) =>
+      save(
+        BridgeProjectSettings(
+          actions: patch.actions ?? current.actions,
+          autoPull: patch.autoPull ?? current.autoPull,
+          file: current.file,
+        ),
+        () => widget.host.updateProjectSettings(widget.project.root, patch),
       );
-      _problem = null;
-    });
-    final save = _saves.then(
-      (_) => widget.host.updateProjectSettings(widget.project.root, patch),
-    );
-    _saves = save.catchError((_) {});
-    unawaited(
-      save.catchError((Object error) {
-        if (!mounted || generation != _generation) return;
-        setState(
-          () => _problem =
-              'Could not save the settings of ${widget.project.title}: $error',
-        );
-        unawaited(_read());
-      }),
-    );
-  }
 
   Future<void> _edit(
     BridgeProjectSettings current,
@@ -208,7 +157,7 @@ class _ProjectSettingsState extends State<_ProjectSettings> {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final settings = _settings;
+    final settings = this.settings;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -222,7 +171,7 @@ class _ProjectSettingsState extends State<_ProjectSettings> {
         ),
         const SizedBox(height: WsMetrics.space5),
         if (settings == null) ...[
-          if (_problem == null) const LoadingRow(),
+          if (problem == null) const LoadingRow(),
         ] else ...[
           SettingRow.text(
             actionsText,
@@ -259,7 +208,7 @@ class _ProjectSettingsState extends State<_ProjectSettings> {
             ),
           ),
         ],
-        if (_problem case final problem?) WarningNotice(problem, danger: true),
+        if (problem case final message?) WarningNotice(message, danger: true),
       ],
     );
   }

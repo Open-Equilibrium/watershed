@@ -69,14 +69,7 @@ class SourceControlPane extends StatelessWidget {
           control: SettingSwitch(
             key: const Key('follow-templates'),
             resetLabel: 'Reset pull request templates to default',
-            onReset: settings.followTemplates
-                ? null
-                : () => save(
-                    const BridgeHostSettingsPatch(
-                      followTemplates: true,
-                      settleAfterOff: false,
-                    ),
-                  ),
+            resetTo: settings.followTemplates ? null : true,
             value: settings.followTemplates,
             onChanged: (on) => save(
               BridgeHostSettingsPatch(

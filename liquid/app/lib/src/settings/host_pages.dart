@@ -24,36 +24,17 @@ class ThreadsPane extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const SettingsSectionTitle('New projects'),
-          SettingRow.text(
+          textSetting(
             addProjectStartsInText,
-            control: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                SizedBox(
-                  width: 240,
-                  child: CommitTextField(
-                    key: const Key('add-project-base-directory'),
-                    value: settings.addProjectBaseDirectory,
-                    hint: '~/',
-                    onCommit: (directory) => save(
-                      BridgeHostSettingsPatch(
-                        settleAfterOff: false,
-                        addProjectBaseDirectory: directory,
-                      ),
-                    ),
-                  ),
-                ),
-                if (settings.addProjectBaseDirectory.isNotEmpty)
-                  SettingResetIcon(
-                    label: 'Reset add project base directory to default',
-                    onPressed: () => save(
-                      const BridgeHostSettingsPatch(
-                        settleAfterOff: false,
-                        addProjectBaseDirectory: '',
-                      ),
-                    ),
-                  ),
-              ],
+            fieldKey: const Key('add-project-base-directory'),
+            value: settings.addProjectBaseDirectory,
+            hint: '~/',
+            resetLabel: 'Reset add project base directory to default',
+            onCommit: (value) => save(
+              BridgeHostSettingsPatch(
+                settleAfterOff: false,
+                addProjectBaseDirectory: value,
+              ),
             ),
           ),
           SettingRow.text(
@@ -61,14 +42,7 @@ class ThreadsPane extends StatelessWidget {
             control: SettingSwitch(
               key: const Key('clone-into-host-folders'),
               resetLabel: 'Reset clone into host folders to default',
-              onReset: settings.ghqCloneLayout
-                  ? () => save(
-                      const BridgeHostSettingsPatch(
-                        ghqCloneLayout: false,
-                        settleAfterOff: false,
-                      ),
-                    )
-                  : null,
+              resetTo: settings.ghqCloneLayout ? false : null,
               value: settings.ghqCloneLayout,
               onChanged: (on) => save(
                 BridgeHostSettingsPatch(
@@ -139,14 +113,7 @@ class ThreadsPane extends StatelessWidget {
             control: SettingSwitch(
               key: const Key('auto-settle-merged'),
               resetLabel: 'Reset auto-settle on merge to default',
-              onReset: settings.settleOnMerge
-                  ? null
-                  : () => save(
-                      const BridgeHostSettingsPatch(
-                        settleOnMerge: true,
-                        settleAfterOff: false,
-                      ),
-                    ),
+              resetTo: settings.settleOnMerge ? null : true,
               value: settings.settleOnMerge,
               onChanged: (on) => save(
                 BridgeHostSettingsPatch(
@@ -160,16 +127,9 @@ class ThreadsPane extends StatelessWidget {
             autoSettleInactiveThreadsText,
             control: SettingSwitch(
               key: const Key('auto-settle-inactive'),
-              resetLabel: 'Reset auto-settle to default',
-              onReset: days == 7
-                  ? null
-                  : () => save(
-                      const BridgeHostSettingsPatch(
-                        settleAfterDays: 7,
-                        settleAfterOff: false,
-                      ),
-                    ),
               value: days != null,
+              resetLabel: 'Reset auto-settle to default',
+              resetTo: days == 7 ? null : true,
               onChanged: (on) => save(
                 on
                     ? const BridgeHostSettingsPatch(
@@ -210,31 +170,17 @@ class ThreadsPane extends StatelessWidget {
           ],
           AdvancedFold(
             children: [
-              SettingRow.text(
+              textSetting(
                 threadTitleInstructionsText,
-                control: settings.threadTitleInstructions.isEmpty
-                    ? null
-                    : SettingResetIcon(
-                        label: 'Reset thread title instructions to default',
-                        onPressed: () => save(
-                          const BridgeHostSettingsPatch(
-                            settleAfterOff: false,
-                            threadTitleInstructions: '',
-                          ),
-                        ),
-                      ),
-                below: CommitTextField(
-                  key: const Key('thread-title-instructions'),
-                  value: settings.threadTitleInstructions,
-                  hint:
-                      'Keep titles to a few words. Lead with the main subject.',
-                  minLines: 4,
-                  maxLines: 4,
-                  onCommit: (text) => save(
-                    BridgeHostSettingsPatch(
-                      settleAfterOff: false,
-                      threadTitleInstructions: text,
-                    ),
+                fieldKey: const Key('thread-title-instructions'),
+                value: settings.threadTitleInstructions,
+                hint: 'Keep titles to a few words. Lead with the main subject.',
+                resetLabel: 'Reset thread title instructions to default',
+                multiline: true,
+                onCommit: (value) => save(
+                  BridgeHostSettingsPatch(
+                    settleAfterOff: false,
+                    threadTitleInstructions: value,
                   ),
                 ),
               ),

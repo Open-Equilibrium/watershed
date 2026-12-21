@@ -19,36 +19,17 @@ class WorktreesPane extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SettingsSectionTitle('Creation'),
-        SettingRow.text(
+        textSetting(
           worktreeLocationText,
-          control: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SizedBox(
-                width: 240,
-                child: CommitTextField(
-                  key: const Key('worktree-location'),
-                  value: settings.worktreesDirectory,
-                  hint: 'Default',
-                  onCommit: (directory) => save(
-                    BridgeHostSettingsPatch(
-                      worktreesDirectory: directory,
-                      settleAfterOff: false,
-                    ),
-                  ),
-                ),
-              ),
-              if (settings.worktreesDirectory.isNotEmpty)
-                SettingResetIcon(
-                  label: 'Reset worktree location to default',
-                  onPressed: () => save(
-                    const BridgeHostSettingsPatch(
-                      worktreesDirectory: '',
-                      settleAfterOff: false,
-                    ),
-                  ),
-                ),
-            ],
+          fieldKey: const Key('worktree-location'),
+          value: settings.worktreesDirectory,
+          hint: 'Default',
+          resetLabel: 'Reset worktree location to default',
+          onCommit: (value) => save(
+            BridgeHostSettingsPatch(
+              settleAfterOff: false,
+              worktreesDirectory: value,
+            ),
           ),
         ),
         SettingRow.text(
@@ -56,14 +37,7 @@ class WorktreesPane extends StatelessWidget {
           control: SettingSwitch(
             key: const Key('start-from-remote'),
             resetLabel: 'Reset new worktrees start from remote to default',
-            onReset: settings.startFromRemote
-                ? null
-                : () => save(
-                    const BridgeHostSettingsPatch(
-                      startFromRemote: true,
-                      settleAfterOff: false,
-                    ),
-                  ),
+            resetTo: settings.startFromRemote ? null : true,
             value: settings.startFromRemote,
             onChanged: (on) => save(
               BridgeHostSettingsPatch(
@@ -155,63 +129,33 @@ class WorktreesPane extends StatelessWidget {
           ),
         ),
         if (settings.branchNamingMode == BridgeBranchNamingMode.static_)
-          SettingRow.text(
+          textSetting(
             branchPrefixText,
-            control: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                SizedBox(
-                  width: 240,
-                  child: CommitTextField(
-                    key: const Key('branch-prefix'),
-                    value: settings.branchNamePrefix,
-                    hint: 'No prefix',
-                    onCommit: (prefix) => save(
-                      BridgeHostSettingsPatch(
-                        branchNamePrefix: prefix,
-                        settleAfterOff: false,
-                      ),
-                    ),
-                  ),
-                ),
-                if (settings.branchNamePrefix != 't3')
-                  SettingResetIcon(
-                    label: 'Reset branch prefix to default',
-                    onPressed: () => save(
-                      const BridgeHostSettingsPatch(
-                        branchNamePrefix: 't3',
-                        settleAfterOff: false,
-                      ),
-                    ),
-                  ),
-              ],
+            fieldKey: const Key('branch-prefix'),
+            value: settings.branchNamePrefix,
+            hint: 'No prefix',
+            resetLabel: 'Reset branch prefix to default',
+            defaultValue: 't3',
+            onCommit: (value) => save(
+              BridgeHostSettingsPatch(
+                settleAfterOff: false,
+                branchNamePrefix: value,
+              ),
             ),
           ),
         if (settings.branchNamingMode == BridgeBranchNamingMode.custom)
-          SettingRow.text(
+          textSetting(
             branchNamingInstructionsText,
-            control: settings.branchNameInstructions.isEmpty
-                ? null
-                : SettingResetIcon(
-                    label: 'Reset branch naming instructions to default',
-                    onPressed: () => save(
-                      const BridgeHostSettingsPatch(
-                        branchNameInstructions: '',
-                        settleAfterOff: false,
-                      ),
-                    ),
-                  ),
-            below: CommitTextField(
-              key: const Key('branch-naming-instructions'),
-              value: settings.branchNameInstructions,
-              hint: 'Use julius/ followed by the issue ID and a short description.',
-              minLines: 4,
-              maxLines: 4,
-              onCommit: (instructions) => save(
-                BridgeHostSettingsPatch(
-                  branchNameInstructions: instructions,
-                  settleAfterOff: false,
-                ),
+            fieldKey: const Key('branch-naming-instructions'),
+            value: settings.branchNameInstructions,
+            hint:
+                'Use julius/ followed by the issue ID and a short description.',
+            resetLabel: 'Reset branch naming instructions to default',
+            multiline: true,
+            onCommit: (value) => save(
+              BridgeHostSettingsPatch(
+                settleAfterOff: false,
+                branchNameInstructions: value,
               ),
             ),
           ),
