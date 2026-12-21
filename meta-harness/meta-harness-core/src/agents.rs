@@ -125,6 +125,8 @@ pub struct Mention {
     pub agent: String,
     pub name: String,
     pub title: String,
+    #[serde(default)]
+    pub icon: String,
     pub thread: String,
     pub message: String,
     pub text: String,
@@ -961,7 +963,8 @@ pub(crate) fn add_mention(
 pub(crate) fn mentions(db: &Connection, source: &str) -> Result<Vec<Mention>, String> {
     let mut query = db
         .prepare(
-            "SELECT m.agent, p.name, COALESCE(NULLIF(p.title, ''), p.name), m.thread, m.message, m.created_ms, p.root, m.text
+            "SELECT m.agent, p.name, COALESCE(NULLIF(p.title, ''), p.name), m.thread, m.message, m.created_ms, p.root, m.text,
+                    CASE WHEN p.named THEN p.icon ELSE '' END
              FROM agent_mention m JOIN agent_profile p ON p.id = m.agent
              WHERE m.source = ?1 ORDER BY m.id",
         )
@@ -973,6 +976,7 @@ pub(crate) fn mentions(db: &Connection, source: &str) -> Result<Vec<Mention>, St
                 agent: row.get(0)?,
                 name: row.get(1)?,
                 title: row.get(2)?,
+                icon: row.get(8)?,
                 thread: row.get(3)?,
                 message: row.get(4)?,
                 created_ms: u64::try_from(created).unwrap_or_default(),

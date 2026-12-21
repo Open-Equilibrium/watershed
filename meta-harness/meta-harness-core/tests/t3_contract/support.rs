@@ -284,6 +284,7 @@ pub(crate) async fn apply_sets(host: &remote::Host, workspace: &str, sets: Vec<C
     let sets = Sets {
         default: sets.first().map(|set| set.id.clone()),
         sets,
+        ..Sets::default()
     };
     host.apply(follows, blocks, Some(sets), Vec::new())
         .await

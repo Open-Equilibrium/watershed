@@ -21,6 +21,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'project_settings.dart';
 import 'terminal.dart';
 import 'thread.dart';
+import 'thread_tools.dart';
 import 'usage.dart';
 import 'workflows.dart';
 
@@ -76,6 +77,7 @@ abstract class AgentHost implements RustOpaqueInterface {
     required BridgePermissions permissions,
     required String request,
     String? thread,
+    required BridgeSetChoice choice,
   });
 
   Future<void> agentUndo({required String name, required PlatformInt64 change});
@@ -86,6 +88,7 @@ abstract class AgentHost implements RustOpaqueInterface {
     String? icon,
     BridgeModelChoice? model,
     BridgePermissions? permissions,
+    BridgeSetChoice? choice,
   });
 
   Future<List<BridgeAgent>> agents();
@@ -127,9 +130,17 @@ abstract class AgentHost implements RustOpaqueInterface {
 
   Future<BridgeFollows?> capabilitiesFollows();
 
+  Future<void> capabilitiesSetVersionCheck({required bool enabled});
+
+  Future<BridgeHostSets?> capabilitiesSets();
+
+  Future<BridgeVersions> capabilitiesVersions();
+
   Future<BridgeCatalog> catalog({
     required String cwd,
     required String instance,
+    required BridgeSetChoice choice,
+    required BridgeToolChanges changes,
   });
 
   Future<BridgeHostProject> cloneHostProject({
@@ -282,6 +293,8 @@ abstract class AgentProject implements RustOpaqueInterface {
     required List<BridgeAttachment> attachments,
     required List<BridgeReviewComment> reviewComments,
     required List<BridgePreviewAnnotation> previewAnnotations,
+    required BridgeSetChoice choice,
+    required BridgeToolChanges changes,
   });
 
   Future<AgentSession> startBuiltIn({
@@ -491,6 +504,11 @@ abstract class AgentSession implements RustOpaqueInterface {
   Future<void> setModel({required BridgeModelChoice model});
 
   Future<void> setPermissions({required BridgePermissions permissions});
+
+  Future<void> setTools({
+    required BridgeSetChoice choice,
+    required BridgeToolChanges changes,
+  });
 
   Future<BridgeSnapshot> snapshot();
 

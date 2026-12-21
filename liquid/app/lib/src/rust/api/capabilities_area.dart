@@ -5,6 +5,7 @@
 
 import '../frb_generated.dart';
 import 'capabilities.dart';
+import 'capability_sets.dart';
 import 'history.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
@@ -35,17 +36,26 @@ class BridgeCapabilityEntry {
   final BridgeCapabilityKind kind;
   final String name;
   final BridgeCapabilityEdit? edited;
+  final String? folder;
+  final String? skippedVersion;
 
   const BridgeCapabilityEntry({
     required this.id,
     required this.kind,
     required this.name,
     this.edited,
+    this.folder,
+    this.skippedVersion,
   });
 
   @override
   int get hashCode =>
-      id.hashCode ^ kind.hashCode ^ name.hashCode ^ edited.hashCode;
+      id.hashCode ^
+      kind.hashCode ^
+      name.hashCode ^
+      edited.hashCode ^
+      folder.hashCode ^
+      skippedVersion.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -55,7 +65,9 @@ class BridgeCapabilityEntry {
           id == other.id &&
           kind == other.kind &&
           name == other.name &&
-          edited == other.edited;
+          edited == other.edited &&
+          folder == other.folder &&
+          skippedVersion == other.skippedVersion;
 }
 
 enum BridgeCapabilityKind {
@@ -72,6 +84,10 @@ class BridgeCapabilityTree {
   final List<BridgeSkillEntry> skills;
   final List<BridgeCapabilityEntry> mcpServers;
   final List<BridgeSkill> liquidSkills;
+  final List<BridgeCapabilitySet> sets;
+  final String? defaultSet;
+  final List<BridgeCliEntry> clis;
+  final List<BridgeCapabilityFolder> folders;
   final List<String> githubLinks;
 
   const BridgeCapabilityTree({
@@ -80,6 +96,10 @@ class BridgeCapabilityTree {
     required this.skills,
     required this.mcpServers,
     required this.liquidSkills,
+    required this.sets,
+    this.defaultSet,
+    required this.clis,
+    required this.folders,
     required this.githubLinks,
   });
 
@@ -90,6 +110,10 @@ class BridgeCapabilityTree {
       skills.hashCode ^
       mcpServers.hashCode ^
       liquidSkills.hashCode ^
+      sets.hashCode ^
+      defaultSet.hashCode ^
+      clis.hashCode ^
+      folders.hashCode ^
       githubLinks.hashCode;
 
   @override
@@ -102,6 +126,10 @@ class BridgeCapabilityTree {
           skills == other.skills &&
           mcpServers == other.mcpServers &&
           liquidSkills == other.liquidSkills &&
+          sets == other.sets &&
+          defaultSet == other.defaultSet &&
+          clis == other.clis &&
+          folders == other.folders &&
           githubLinks == other.githubLinks;
 }
 
@@ -135,6 +163,7 @@ class BridgeSkillEntry {
   final String description;
   final BridgeCapabilityEdit? edited;
   final List<BridgeCapabilityEntry> files;
+  final String? folder;
 
   const BridgeSkillEntry({
     required this.id,
@@ -142,6 +171,7 @@ class BridgeSkillEntry {
     required this.description,
     this.edited,
     required this.files,
+    this.folder,
   });
 
   @override
@@ -150,7 +180,8 @@ class BridgeSkillEntry {
       name.hashCode ^
       description.hashCode ^
       edited.hashCode ^
-      files.hashCode;
+      files.hashCode ^
+      folder.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -161,5 +192,6 @@ class BridgeSkillEntry {
           name == other.name &&
           description == other.description &&
           edited == other.edited &&
-          files == other.files;
+          files == other.files &&
+          folder == other.folder;
 }

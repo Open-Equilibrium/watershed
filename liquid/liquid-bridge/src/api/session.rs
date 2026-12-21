@@ -28,9 +28,11 @@ use crate::api::host_settings::{BridgeHostSettings, BridgeHostSettingsPatch};
 use crate::api::record::{README, THREAD_FILE, download_dir, record_name, write_folder};
 use crate::api::terminal::{BridgeTerminalEvent, grid};
 use crate::api::thread::{BridgeContext, BridgeSnapshot, BridgeStatistics, BridgeTurn};
+use crate::api::thread_tools::{BridgeSetChoice, BridgeToolChanges};
 use crate::convert;
 use crate::frb_generated::StreamSink;
 use crate::keys::{DeviceTokens, Tokens};
+use crate::mirror::Mirror;
 use crate::stream::{self, attach, attach_results, next_item, until_ended};
 use crate::threads;
 use liquid_core::LIQUID_AI;
@@ -555,9 +557,16 @@ impl AgentHost {
             .collect())
     }
 
-    pub fn catalog(&self, cwd: String, instance: String) -> Result<BridgeCatalog, String> {
-        let (set, changes) = Default::default();
-        let catalog = run(self.host.catalog(&cwd, &instance, set, changes))?;
+    pub fn catalog(
+        &self,
+        cwd: String,
+        instance: String,
+        choice: BridgeSetChoice,
+        changes: BridgeToolChanges,
+    ) -> Result<BridgeCatalog, String> {
+        let catalog = run(self
+            .host
+            .catalog(&cwd, &instance, choice.to_core()?, changes.mirror()))?;
         Ok(BridgeCatalog {
             commands: catalog
                 .commands
@@ -671,6 +680,8 @@ impl AgentProject {
         attachments: Vec<BridgeAttachment>,
         review_comments: Vec<BridgeReviewComment>,
         preview_annotations: Vec<BridgePreviewAnnotation>,
+        choice: BridgeSetChoice,
+        changes: BridgeToolChanges,
     ) -> Result<AgentSession, String> {
         let thread = run(self.project.start(StartThread {
             text,
@@ -684,8 +695,8 @@ impl AgentProject {
             message_id: None,
             thread: Some(thread),
             title,
-            set: Default::default(),
-            changes: Default::default(),
+            set: choice.to_core()?,
+            changes: changes.mirror(),
             outgoing: outgoing_of(attachments, review_comments, preview_annotations),
         }))?;
         Ok(AgentSession::new(thread, self.root.clone()))
@@ -745,6 +756,8 @@ impl AgentProject {
             attachments,
             review_comments,
             preview_annotations,
+            BridgeSetChoice::no_set(),
+            BridgeToolChanges::default(),
         )
         .inspect_err(|_| {
             let _ = threads::forget_thread(folder, &thread);

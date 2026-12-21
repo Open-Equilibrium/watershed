@@ -19,6 +19,7 @@ import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/terminal.dart';
 import 'package:liquid/src/rust/api/thread.dart';
+import 'package:liquid/src/rust/api/thread_tools.dart';
 import 'package:liquid/src/rust/api/usage.dart';
 import 'package:liquid/src/rust/api/workflows.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
@@ -155,8 +156,11 @@ class FakeAgentHost with CallHooks implements HostBackend {
     List<BridgeAttachment> attachments = const [],
     List<BridgeReviewComment> reviewComments = const [],
     List<BridgePreviewAnnotation> previewAnnotations = const [],
+    BridgeSetChoice choice = defaultSet,
+    BridgeToolChanges changes = noToolChanges,
   }) async {
     startRoots.add(root);
+    startTools.add((choice, changes));
     startThreads.add(thread);
     calls.add(
       'start $text ${model.model} base=$base worktree=$worktree ${permissions.name}${builtIn ? ' built-in' : ''}${_attached(attachments)}${branch == null ? '' : ' branch=$branch'}${title == null ? '' : ' title=$title'}',
@@ -171,6 +175,8 @@ class FakeAgentHost with CallHooks implements HostBackend {
     next.id = thread;
     return next;
   }
+
+  final startTools = <(BridgeSetChoice, BridgeToolChanges)>[];
 
   final discarded = <String>[];
   var _uploads = 0;
@@ -592,8 +598,12 @@ class FakeAgentHost with CallHooks implements HostBackend {
   Future<List<BridgeModelFavorite>> favorites() async => favoriteList;
 
   @override
-  Future<BridgeCatalog> catalog(String cwd, String instance) async =>
-      providerCatalog;
+  Future<BridgeCatalog> catalog(
+    String cwd,
+    String instance, {
+    BridgeSetChoice choice = defaultSet,
+    BridgeToolChanges changes = noToolChanges,
+  }) async => providerCatalog;
 
   @override
   Future<void> setFavorites(List<BridgeModelFavorite> favorites) async {
@@ -663,6 +673,21 @@ class FakeAgentHost with CallHooks implements HostBackend {
   Future<BridgeCapabilities> capabilitiesCurrent() async =>
       const BridgeCapabilities(instructions: [], skills: [], mcpServers: []);
 
+  BridgeHostSets? hostSets;
+  BridgeVersions versions = const BridgeVersions(check: true, servers: []);
+
+  @override
+  Future<BridgeHostSets?> capabilitiesSets() async => hostSets;
+
+  @override
+  Future<BridgeVersions> capabilitiesVersions() async => versions;
+
+  @override
+  Future<void> capabilitiesSetVersionCheck(bool on) async {
+    calls.add('version check $on');
+    versions = BridgeVersions(check: on, servers: versions.servers);
+  }
+
   @override
   Future<BridgeCheck> capabilitiesCheck(
     String file,
@@ -688,6 +713,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
     BridgePermissions permissions,
     String request, {
     required String thread,
+    BridgeSetChoice choice = defaultSet,
   }) async {
     agentStartThreads.add(thread);
     await hook('agentStart');
@@ -759,10 +785,12 @@ class FakeAgentHost with CallHooks implements HostBackend {
     String? icon,
     BridgeModelChoice? model,
     BridgePermissions? permissions,
+    BridgeSetChoice? choice,
   }) async {
     calls.add(
       'agent update $id rename=$rename${icon == null ? '' : ' icon=$icon'} '
-      'model=${model?.model} permissions=${permissions?.name}',
+      'model=${model?.model} permissions=${permissions?.name}'
+      '${choice == null ? '' : ' set=${choice.id ?? choice.kind.name}'}',
     );
     final agent = agentList.firstWhere((agent) => agent.id == id);
     final next = BridgeAgent(
@@ -778,6 +806,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
       thread: agent.thread,
       threads: agent.threads,
       nextRunMs: agent.nextRunMs,
+      setId: choice == null ? agent.setId : choice.id,
     );
     agentList = [for (final other in agentList) other.id == id ? next : other];
     return next;
@@ -881,6 +910,8 @@ class FakeSession with CallHooks implements SessionBackend {
   List<BridgeFileChange> changes = [];
   Map<String, String> patches = {};
   final patchReads = <String>[];
+  BridgeThreadTools? tools;
+  List<BridgeInstructionSource> instructionSources = const [];
   BridgeStatistics stats = statisticsOf();
   BridgeContext? contextWindow;
   BridgeModelChoice? chosen;
@@ -961,6 +992,8 @@ class FakeSession with CallHooks implements SessionBackend {
       transcript: current.transcript,
       requests: current.requests,
       handoff: handoff,
+      tools: tools,
+      instructions: instructionSources,
     );
   }
 
@@ -1085,6 +1118,20 @@ class FakeSession with CallHooks implements SessionBackend {
     calls.add('model ${model.model}');
     if (modelError case final error?) throw error;
     chosen = model;
+  }
+
+  @override
+  Future<void> setTools(BridgeSetChoice choice, BridgeToolChanges changes) async {
+    await hook('setTools');
+    calls.add('tools ${choice.id ?? choice.kind.name}');
+    tools = BridgeThreadTools(
+      kind: choice.kind == BridgeSetChoiceKind.oneSet
+          ? BridgeThreadSetKind.oneSet
+          : BridgeThreadSetKind.noSet,
+      setId: choice.id,
+      changes: changes,
+      pending: false,
+    );
   }
 
   @override
@@ -2119,12 +2166,16 @@ BridgeSnapshot snapshotOf({
   List<BridgeTranscriptItem> transcript = const [],
   List<BridgeRequest> requests = const [],
   BridgeHandoff? handoff,
+  BridgeThreadTools? tools,
+  List<BridgeInstructionSource> instructions = const [],
 }) => BridgeSnapshot(
   sequence: sequence,
   turns: turns,
   transcript: transcript,
   requests: requests,
   handoff: handoff,
+  tools: tools,
+  instructions: instructions,
 );
 
 BridgeEvent event(

@@ -44,6 +44,7 @@ class BridgeAgent {
   final String thread;
   final List<String> threads;
   final PlatformInt64? nextRunMs;
+  final String? setId;
 
   const BridgeAgent({
     required this.id,
@@ -58,6 +59,7 @@ class BridgeAgent {
     required this.thread,
     required this.threads,
     this.nextRunMs,
+    this.setId,
   });
 
   @override
@@ -73,7 +75,8 @@ class BridgeAgent {
       memory.hashCode ^
       thread.hashCode ^
       threads.hashCode ^
-      nextRunMs.hashCode;
+      nextRunMs.hashCode ^
+      setId.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -91,7 +94,8 @@ class BridgeAgent {
           memory == other.memory &&
           thread == other.thread &&
           threads == other.threads &&
-          nextRunMs == other.nextRunMs;
+          nextRunMs == other.nextRunMs &&
+          setId == other.setId;
 }
 
 class BridgeAgentChange {
@@ -157,6 +161,7 @@ class BridgeMention {
   final String agent;
   final String name;
   final String title;
+  final String icon;
   final String thread;
   final String message;
   final String text;
@@ -168,6 +173,7 @@ class BridgeMention {
     required this.agent,
     required this.name,
     required this.title,
+    required this.icon,
     required this.thread,
     required this.message,
     required this.text,
@@ -181,6 +187,7 @@ class BridgeMention {
       agent.hashCode ^
       name.hashCode ^
       title.hashCode ^
+      icon.hashCode ^
       thread.hashCode ^
       message.hashCode ^
       text.hashCode ^
@@ -196,6 +203,7 @@ class BridgeMention {
           agent == other.agent &&
           name == other.name &&
           title == other.title &&
+          icon == other.icon &&
           thread == other.thread &&
           message == other.message &&
           text == other.text &&

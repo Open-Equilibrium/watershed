@@ -29,6 +29,7 @@ fn sets(default: Option<&str>, listed: &[(&str, &[&str], &[&str])]) -> Sets {
                 servers: names(servers),
             })
             .collect(),
+        ..Sets::default()
     }
 }
 

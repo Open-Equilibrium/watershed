@@ -17,6 +17,10 @@ const MAX_SETS: usize = 64;
 pub struct Sets {
     pub default: Option<String>,
     pub sets: Vec<CapabilitySet>,
+    #[serde(default)]
+    pub skill_ids: BTreeMap<String, String>,
+    #[serde(default)]
+    pub server_ids: BTreeMap<String, String>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]

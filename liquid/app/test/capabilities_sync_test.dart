@@ -449,6 +449,9 @@ void main() {
         ],
         liquidSkills: const [liquidSkill],
         githubLinks: const [],
+        sets: const [],
+        clis: const [],
+        folders: const [],
       ),
     );
 

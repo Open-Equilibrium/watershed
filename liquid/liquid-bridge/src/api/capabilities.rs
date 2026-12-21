@@ -2,6 +2,7 @@ use meta_harness_core::{Block, BlockKind, BlockState};
 
 use crate::api::handoff::BridgeConfigKind;
 use crate::api::session::{AgentHost, run};
+use crate::api::thread_tools::BridgeHostSets;
 use crate::mirror::Mirror;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -27,6 +28,7 @@ pub struct BridgeCapabilities {
     pub instructions: Vec<BridgeCapabilityText>,
     pub skills: Vec<BridgeSkill>,
     pub mcp_servers: Vec<BridgeCapabilityText>,
+    pub sets: Option<BridgeHostSets>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -127,7 +129,7 @@ impl AgentHost {
     }
 
     pub fn capabilities_current(&self) -> Result<BridgeCapabilities, String> {
-        BridgeCapabilities::of(run(self.host.config())?.blocks)
+        BridgeCapabilities::of(run(self.host.config())?)
     }
 
     pub fn capabilities_check(

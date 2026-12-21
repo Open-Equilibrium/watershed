@@ -1,0 +1,119 @@
+use crate::api::session::{AgentHost, AgentSession, run};
+use crate::mirror::Mirror;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeHostSet {
+    pub id: String,
+    pub name: String,
+    pub skills: Vec<String>,
+    pub servers: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeSetEntry {
+    pub name: String,
+    pub id: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeHostSets {
+    pub default_set: Option<String>,
+    pub sets: Vec<BridgeHostSet>,
+    pub skills: Vec<BridgeSetEntry>,
+    pub servers: Vec<BridgeSetEntry>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeSetChoiceKind {
+    DefaultSet,
+    NoSet,
+    OneSet,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeSetChoice {
+    pub kind: BridgeSetChoiceKind,
+    pub id: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeToolSwitch {
+    pub name: String,
+    pub enabled: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct BridgeToolChanges {
+    pub skills: Vec<BridgeToolSwitch>,
+    pub servers: Vec<BridgeToolSwitch>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeThreadSetKind {
+    NoSet,
+    OneSet,
+    Custom,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeThreadTools {
+    pub kind: BridgeThreadSetKind,
+    pub set_id: Option<String>,
+    pub changes: BridgeToolChanges,
+    pub pending: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeInstructionOrigin {
+    EveryAgent,
+    Project,
+    Agent,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeInstructionSource {
+    pub origin: BridgeInstructionOrigin,
+    pub name: String,
+    pub changed: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeServerVersion {
+    pub server: String,
+    pub package: String,
+    pub current: String,
+    pub latest: Option<String>,
+    pub released_ms: Option<i64>,
+    pub checked_ms: Option<i64>,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeVersions {
+    pub check: bool,
+    pub servers: Vec<BridgeServerVersion>,
+}
+
+impl AgentHost {
+    pub fn capabilities_sets(&self) -> Result<Option<BridgeHostSets>, String> {
+        run(self.host.config()).map(|current| current.sets.mirror())
+    }
+
+    pub fn capabilities_versions(&self) -> Result<BridgeVersions, String> {
+        run(self.host.versions()).map(Mirror::mirror)
+    }
+
+    pub fn capabilities_set_version_check(&self, enabled: bool) -> Result<(), String> {
+        run(self.host.set_version_check(enabled))
+    }
+}
+
+impl AgentSession {
+    pub fn set_tools(
+        &self,
+        choice: BridgeSetChoice,
+        changes: BridgeToolChanges,
+    ) -> Result<(), String> {
+        run(self.thread.set_tools(choice.to_core()?, changes.mirror()))
+    }
+}
