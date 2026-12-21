@@ -36,18 +36,16 @@ class ThreadsPane extends StatelessWidget {
               ),
             ),
           ),
-          SettingRow.text(
+          switchSetting(
             cloneIntoHostFoldersText,
-            control: SettingSwitch(
-              key: const Key('clone-into-host-folders'),
-              resetLabel: 'Reset clone into host folders to default',
-              resetTo: settings.ghqCloneLayout ? false : null,
-              value: settings.ghqCloneLayout,
-              onChanged: (on) => save(
-                BridgeHostSettingsPatch(
-                  settleAfterOff: false,
-                  ghqCloneLayout: on,
-                ),
+            key: const Key('clone-into-host-folders'),
+            resetLabel: 'Reset clone into host folders to default',
+            defaultValue: false,
+            value: settings.ghqCloneLayout,
+            onChanged: (on) => save(
+              BridgeHostSettingsPatch(
+                settleAfterOff: false,
+                ghqCloneLayout: on,
               ),
             ),
           ),
@@ -80,46 +78,37 @@ class ThreadsPane extends StatelessWidget {
             ),
           ),
           const SettingsSectionTitle('Usage limits'),
-          SettingRow.text(
+          switchSetting(
             resumeAfterUsageLimitsText,
-            control: SettingSwitch(
-              key: const Key('resume-limited-threads'),
-              value: settings.autoResumeLimitedThreads,
-              onChanged: (on) => save(
-                BridgeHostSettingsPatch(
-                  settleAfterOff: false,
-                  autoResumeLimitedThreads: on,
-                ),
+            key: const Key('resume-limited-threads'),
+            value: settings.autoResumeLimitedThreads,
+            onChanged: (on) => save(
+              BridgeHostSettingsPatch(
+                settleAfterOff: false,
+                autoResumeLimitedThreads: on,
               ),
             ),
           ),
-          SettingRow.text(
+          switchSetting(
             snoozeUntilLimitsResetText,
-            control: SettingSwitch(
-              key: const Key('snooze-limited-threads'),
-              value: settings.snoozeLimitedThreads,
-              onChanged: (on) => save(
-                BridgeHostSettingsPatch(
-                  settleAfterOff: false,
-                  snoozeLimitedThreads: on,
-                ),
+            key: const Key('snooze-limited-threads'),
+            value: settings.snoozeLimitedThreads,
+            onChanged: (on) => save(
+              BridgeHostSettingsPatch(
+                settleAfterOff: false,
+                snoozeLimitedThreads: on,
               ),
             ),
           ),
           const SettingsSectionTitle('Auto-settle'),
-          SettingRow.text(
+          switchSetting(
             autoSettleMergedThreadsText,
-            control: SettingSwitch(
-              key: const Key('auto-settle-merged'),
-              resetLabel: 'Reset auto-settle on merge to default',
-              resetTo: settings.settleOnMerge ? null : true,
-              value: settings.settleOnMerge,
-              onChanged: (on) => save(
-                BridgeHostSettingsPatch(
-                  settleOnMerge: on,
-                  settleAfterOff: false,
-                ),
-              ),
+            key: const Key('auto-settle-merged'),
+            resetLabel: 'Reset auto-settle on merge to default',
+            defaultValue: true,
+            value: settings.settleOnMerge,
+            onChanged: (on) => save(
+              BridgeHostSettingsPatch(settleOnMerge: on, settleAfterOff: false),
             ),
           ),
           SettingRow.text(
@@ -153,16 +142,14 @@ class ThreadsPane extends StatelessWidget {
                 ),
               ),
             ),
-            SettingRow.text(
+            switchSetting(
               keepThreadsWithAPrText,
-              control: SettingSwitch(
-                key: const Key('keep-pull-requests'),
-                value: settings.keepPullRequests,
-                onChanged: (on) => save(
-                  BridgeHostSettingsPatch(
-                    keepPullRequests: on,
-                    settleAfterOff: false,
-                  ),
+              key: const Key('keep-pull-requests'),
+              value: settings.keepPullRequests,
+              onChanged: (on) => save(
+                BridgeHostSettingsPatch(
+                  keepPullRequests: on,
+                  settleAfterOff: false,
                 ),
               ),
             ),
@@ -253,14 +240,12 @@ class LabsPane extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SettingsSectionTitle('Beta'),
-        SettingRow.text(
+        switchSetting(
           workflowsText,
-          control: SettingSwitch(
-            key: const Key('workflows-enabled'),
-            value: settings.workflows,
-            onChanged: (on) => save(
-              BridgeHostSettingsPatch(settleAfterOff: false, workflows: on),
-            ),
+          key: const Key('workflows-enabled'),
+          value: settings.workflows,
+          onChanged: (on) => save(
+            BridgeHostSettingsPatch(settleAfterOff: false, workflows: on),
           ),
         ),
       ],

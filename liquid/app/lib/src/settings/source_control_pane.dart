@@ -69,19 +69,14 @@ class SourceControlPane extends StatelessWidget {
               ),
             ),
           ),
-        SettingRow.text(
+        switchSetting(
           followPullRequestTemplatesText,
-          control: SettingSwitch(
-            key: const Key('follow-templates'),
-            resetLabel: 'Reset pull request templates to default',
-            resetTo: settings.followTemplates ? null : true,
-            value: settings.followTemplates,
-            onChanged: (on) => save(
-              BridgeHostSettingsPatch(
-                followTemplates: on,
-                settleAfterOff: false,
-              ),
-            ),
+          key: const Key('follow-templates'),
+          resetLabel: 'Reset pull request templates to default',
+          defaultValue: true,
+          value: settings.followTemplates,
+          onChanged: (on) => save(
+            BridgeHostSettingsPatch(followTemplates: on, settleAfterOff: false),
           ),
         ),
         _WriterModelRow(host: host),
@@ -183,15 +178,13 @@ class _WriterModelRowState extends State<_WriterModelRow> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SettingRow.text(
+        switchSetting(
           sourceControlWriterModelText,
-          control: SettingSwitch(
-            key: const Key('source-control-writer-switch'),
-            value: writer != null,
-            onChanged: textGeneration == null && writer == null
-                ? null
-                : (on) => unawaited(_set(on ? textGeneration : null)),
-          ),
+          key: const Key('source-control-writer-switch'),
+          value: writer != null,
+          onChanged: textGeneration == null && writer == null
+              ? null
+              : (on) => unawaited(_set(on ? textGeneration : null)),
         ),
         if (providers != null && writer != null)
           Padding(

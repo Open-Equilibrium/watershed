@@ -127,15 +127,13 @@ class ChatPane extends StatelessWidget {
                 settings.change(chat.copyWith(toolCalls: toolCalls)),
           ),
           const SettingsSectionTitle('Browser'),
-          SettingRow.text(
+          switchSetting(
             autoShowFloatingPreviewText,
-            control: SettingSwitch(
-              value: chat.autoShowFloatingPreview,
-              resetLabel: 'Reset auto-show floating preview to default',
-              resetTo: chat.autoShowFloatingPreview ? null : true,
-              onChanged: (on) =>
-                  settings.change(chat.copyWith(autoShowFloatingPreview: on)),
-            ),
+            value: chat.autoShowFloatingPreview,
+            resetLabel: 'Reset auto-show floating preview to default',
+            defaultValue: true,
+            onChanged: (on) =>
+                settings.change(chat.copyWith(autoShowFloatingPreview: on)),
           ),
         ],
       );
@@ -169,15 +167,13 @@ class DiffsPane extends StatelessWidget {
             onChanged: (layout) =>
                 settings.change(diff.copyWith(layout: layout)),
           ),
-          SettingRow.text(
+          switchSetting(
             hideWhitespaceChangesText,
-            control: SettingSwitch(
-              value: diff.hideWhitespace,
-              resetLabel: 'Reset diff whitespace changes to default',
-              resetTo: diff.hideWhitespace ? false : null,
-              onChanged: (on) =>
-                  settings.change(diff.copyWith(hideWhitespace: on)),
-            ),
+            value: diff.hideWhitespace,
+            resetLabel: 'Reset diff whitespace changes to default',
+            defaultValue: false,
+            onChanged: (on) =>
+                settings.change(diff.copyWith(hideWhitespace: on)),
           ),
           _choice(
             defaultDiffFileStateText,

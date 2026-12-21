@@ -298,6 +298,24 @@ class SettingResetIcon extends StatelessWidget {
   );
 }
 
+SettingRow switchSetting(
+  SettingText text, {
+  Key? key,
+  required bool value,
+  required ValueChanged<bool>? onChanged,
+  bool? defaultValue,
+  String? resetLabel,
+}) => SettingRow.text(
+  text,
+  control: SettingSwitch(
+    key: key,
+    value: value,
+    resetLabel: resetLabel,
+    resetTo: value == defaultValue ? null : defaultValue,
+    onChanged: onChanged,
+  ),
+);
+
 SettingRow textSetting(
   SettingText text, {
   required Key fieldKey,

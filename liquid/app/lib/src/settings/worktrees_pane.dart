@@ -32,19 +32,14 @@ class WorktreesPane extends StatelessWidget {
             ),
           ),
         ),
-        SettingRow.text(
+        switchSetting(
           startFromRemoteText,
-          control: SettingSwitch(
-            key: const Key('start-from-remote'),
-            resetLabel: 'Reset new worktrees start from remote to default',
-            resetTo: settings.startFromRemote ? null : true,
-            value: settings.startFromRemote,
-            onChanged: (on) => save(
-              BridgeHostSettingsPatch(
-                startFromRemote: on,
-                settleAfterOff: false,
-              ),
-            ),
+          key: const Key('start-from-remote'),
+          resetLabel: 'Reset new worktrees start from remote to default',
+          defaultValue: true,
+          value: settings.startFromRemote,
+          onChanged: (on) => save(
+            BridgeHostSettingsPatch(startFromRemote: on, settleAfterOff: false),
           ),
         ),
         AdvancedFold(

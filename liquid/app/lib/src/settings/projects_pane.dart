@@ -196,14 +196,12 @@ class _ProjectSettingsState
             ),
           if (settings.file.status == BridgeProjectFileStatus.invalid)
             SettingRow.text(t3JsonIsInvalidText),
-          SettingRow.text(
+          switchSetting(
             automaticallyPullText,
-            control: SettingSwitch(
-              key: Key('automatic-pull ${widget.project.root}'),
-              value: settings.autoPull,
-              onChanged: (on) =>
-                  _save(settings, BridgeProjectSettingsPatch(autoPull: on)),
-            ),
+            key: Key('automatic-pull ${widget.project.root}'),
+            value: settings.autoPull,
+            onChanged: (on) =>
+                _save(settings, BridgeProjectSettingsPatch(autoPull: on)),
           ),
         ],
         if (problem case final message?) WarningNotice(message, danger: true),
