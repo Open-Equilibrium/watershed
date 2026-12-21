@@ -54,13 +54,15 @@ fn named(fields: Value) -> Value {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn the_card_reads_the_pull_request_its_checks_and_what_the_viewer_may_do() {
-    let listed = checks(&[("build", "failure"), ("lint", "success")]);
+    let mut listed = checks(&[("build", "failure"), ("lint", "success")]);
+    let build = json!({"name": "build", "status": "failure", "description": "exit 1", "url": "ci"});
+    listed["checks"][0] = build.clone();
     let (fake, pull) = read(detail(json!({})), listed).await;
     let expected = json!({
         "number": 42, "title": "Add it", "body": "Adds it.\n", "url": URL, "state": "open",
         "draft": false, "base": "main", "head": "feature", "conflicting": false, "files": 3,
         "lines": {"added": 12, "removed": 4},
-        "checks": [{"name": "build", "status": "failure", "description": null, "url": null},
+        "checks": [build,
             {"name": "lint", "status": "success", "description": null, "url": null}],
         "checks_state": "failing", "checks_summary": "1 of 2 failing", "action": "fix",
         "merge_method": "merge", "merge_methods": ["merge", "squash"], "auto_merge": false,
@@ -80,6 +82,16 @@ async fn the_card_reads_the_pull_request_its_checks_and_what_the_viewer_may_do()
     let (_fake, pull) = read(behind, checks(&[])).await;
     assert_eq!(pull.abilities.update_methods, ["merge"]);
     assert_eq!(pull.abilities.behind_by, Some(2));
+
+    for (observed, state) in [(1, "failing"), (2, "passing")] {
+        let known = json!({"observedAt": 1.5, "checks": [build.clone()]});
+        let later = extended(
+            checks(&[("build", "success")]),
+            json!({"observedAt": observed}),
+        );
+        let (_fake, pull) = read(detail(known), later).await;
+        assert_eq!(pull.checks_state, state, "the newer of both reads counts");
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -271,9 +283,11 @@ async fn more_projects_than_one_query_takes_are_listed_once_across_batches_by_re
         .enumerate()
         .map(|(n, root)| json!({"id": n, "workspaceRoot": root}))
         .collect();
+    let shell = json!({"snapshot": {"projects": projects}});
+    let known = shell.clone();
     let fake = Fake::start(move |tag, payload, id| {
         if tag == SHELL {
-            return vec![chunk(id, vec![json!({"snapshot": {"projects": projects}})])];
+            return vec![chunk(id, vec![known.clone()])];
         }
         let ids = payload["projectIds"].as_array().unwrap();
         let pull = |id: &Value| {
@@ -286,8 +300,8 @@ async fn more_projects_than_one_query_takes_are_listed_once_across_batches_by_re
     })
     .await;
     let git = Git::new(fake.client().await, "/repo/0".to_owned(), None);
-    let twice = [roots.clone(), roots].concat();
-    let listed = git.pull_requests(&query(&twice)).await.unwrap();
+    let twice = query(&[roots.clone(), roots].concat());
+    let listed = git.pull_requests(&twice).await.unwrap();
     let numbers: Vec<u64> = listed
         .pull_requests
         .iter()
@@ -299,6 +313,17 @@ async fn more_projects_than_one_query_takes_are_listed_once_across_batches_by_re
         ["100: No token.", "1: No token."],
         "the batch sizes"
     );
+
+    let blocked = json!({"_tag": "PullRequestUnavailableError", "requirement": "Sign in.",
+        "listResult": {}});
+    let answers = vec![
+        (SHELL, Reply::Items(vec![shell])),
+        (LIST, Reply::Fail(blocked)),
+    ];
+    let (fake, git) = checkout(answers).await;
+    let listed = git.pull_requests(&twice).await.unwrap();
+    assert_eq!(listed.problems, ["Sign in."]);
+    assert_eq!(fake.payloads(LIST).len(), 2);
 }
 
 #[test]

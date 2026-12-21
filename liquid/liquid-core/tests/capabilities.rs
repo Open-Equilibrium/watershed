@@ -7,8 +7,8 @@ use std::collections::BTreeMap;
 use common::*;
 use liquid_channel::Failure;
 use liquid_core::{
-    Actor, AgentProfileId, AreaId, BlockId, Capability, CapabilityRef, CapabilityTree, Changed,
-    Created, Error, Grant, McpConnects, Mutation, Origin, PageId, Request, Target, Template,
+    Actor, AreaId, BlockId, Capability, CapabilityRef, CapabilityTree, Changed, Created, Error,
+    Grant, McpConnects, Mutation, Origin, PageId, Request, Target, Template,
 };
 use serde_json::{Value, json};
 
