@@ -157,6 +157,25 @@ fn a_picture_takes_the_size_css_gives_replaced_elements() {
 }
 
 #[test]
+fn a_picture_out_of_the_flow_keeps_its_own_size_too() {
+    let outer = json!({"width": 60, "height": 50, "position": "relative"});
+    let (photo, drawing) = (json!([80, 40, 2]), json!([null, null, 2]));
+    for (natural, style, size) in [
+        (&photo, json!({}), [80.0, 40.0]),
+        (&photo, json!({"left": 0, "right": 0}), [80.0, 40.0]),
+        (&photo, json!({"width": 30, "left": 5}), [30.0, 15.0]),
+        (&photo, json!({"max-width": [0, 100]}), [60.0, 30.0]),
+        (&photo, json!({"height": [0, 50]}), [50.0, 25.0]),
+        (&drawing, json!({"width": 30, "left": 5}), [30.0, 15.0]),
+    ] {
+        let mut style = style;
+        style["position"] = json!("absolute");
+        let found = pictured(outer.clone(), natural.clone(), style.clone());
+        assert_eq!(found, size, "{natural} {style}");
+    }
+}
+
+#[test]
 fn a_box_with_a_ratio_keeps_the_size_it_was_given_and_grows_with_its_content() {
     let shaped = |outer: Value, style: Value| {
         let mut style = style;

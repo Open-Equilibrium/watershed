@@ -423,7 +423,11 @@ impl Pass<'_, '_, '_> {
             parent: inputs.parent_size,
             room: inputs.available_space.width,
             around,
-            sizing: inputs.sizing_mode,
+            sizing: if node.style.position == Position::Absolute {
+                SizingMode::InherentSize
+            } else {
+                inputs.sizing_mode
+            },
             column: parent.is_some_and(|parent| {
                 use FlexDirection::{Column, ColumnReverse};
                 matches!(parent.style.flex_direction, Column | ColumnReverse)
