@@ -199,6 +199,8 @@ class _AutomationEditorState extends State<AutomationEditor> {
     );
   }
 
+  void _addStep(BridgeStep step) => _write(steps: [..._setup.steps, step]);
+
   void _rename(String name) {
     if (name == _setup.name) return;
     _write(name: name);
@@ -319,19 +321,16 @@ class _AutomationEditorState extends State<AutomationEditor> {
                         name: 'add condition',
                         label: 'and',
                         add: true,
-                        choices: [
-                          for (final field in _fields(_conditionable))
-                            (
-                              field.name,
-                              false,
-                              () => _write(
-                                conditions: [
-                                  ...setup.conditions,
-                                  _firstCondition(field),
-                                ],
-                              ),
-                            ),
-                        ],
+                        choices: _fieldChoices(
+                          _fields(_conditionable),
+                          null,
+                          (field) => _write(
+                            conditions: [
+                              ..._setup.conditions,
+                              _firstCondition(field),
+                            ],
+                          ),
+                        ),
                       ),
                     ],
                   ),
@@ -348,34 +347,30 @@ class _AutomationEditorState extends State<AutomationEditor> {
                           (
                             'set a field',
                             false,
-                            () => _write(
-                              steps: [
-                                ...setup.steps,
-                                if (_fields(
-                                      (field) => _settable.contains(field.kind),
-                                    ).firstOrNull
-                                    case final field?)
-                                  BridgeStep(
-                                    kind: BridgeStepKind.set_,
-                                    field: field.id,
-                                    value: emptyValue,
-                                    cells: const [],
-                                  ),
-                              ],
-                            ),
+                            () {
+                              final field = _fields(
+                                (field) => _settable.contains(field.kind),
+                              ).firstOrNull;
+                              if (field == null) return;
+                              _addStep(
+                                BridgeStep(
+                                  kind: BridgeStepKind.set_,
+                                  field: field.id,
+                                  value: emptyValue,
+                                  cells: const [],
+                                ),
+                              );
+                            },
                           ),
                           (
                             'add a row',
                             false,
-                            () => _write(
-                              steps: [
-                                ...setup.steps,
-                                BridgeStep(
-                                  kind: BridgeStepKind.addRow,
-                                  table: _table,
-                                  cells: const [],
-                                ),
-                              ],
+                            () => _addStep(
+                              BridgeStep(
+                                kind: BridgeStepKind.addRow,
+                                table: _table,
+                                cells: const [],
+                              ),
                             ),
                           ),
                           if (_state.templates.firstOrNull
@@ -383,30 +378,24 @@ class _AutomationEditorState extends State<AutomationEditor> {
                             (
                               'create a Page',
                               false,
-                              () => _write(
-                                steps: [
-                                  ...setup.steps,
-                                  BridgeStep(
-                                    kind: BridgeStepKind.createPage,
-                                    template: template.id,
-                                    area: area,
-                                    cells: const [],
-                                  ),
-                                ],
+                              () => _addStep(
+                                BridgeStep(
+                                  kind: BridgeStepKind.createPage,
+                                  template: template.id,
+                                  area: area,
+                                  cells: const [],
+                                ),
                               ),
                             ),
                           (
                             'show a notification',
                             false,
-                            () => _write(
-                              steps: [
-                                ...setup.steps,
-                                const BridgeStep(
-                                  kind: BridgeStepKind.notify,
-                                  cells: [],
-                                  message: '',
-                                ),
-                              ],
+                            () => _addStep(
+                              const BridgeStep(
+                                kind: BridgeStepKind.notify,
+                                cells: [],
+                                message: '',
+                              ),
                             ),
                           ),
                         ],

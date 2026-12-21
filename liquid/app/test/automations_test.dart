@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/automation.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/rust/api/calculation.dart' show BridgeValueKind;
+import 'package:liquid/src/workspace/automation_tokens.dart';
 import 'package:liquid/src/workspace/table_cells.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
@@ -95,6 +97,49 @@ Future<void> rename(WidgetTester tester, String name) async {
   await tester.testTextInput.receiveAction(TextInputAction.done);
   await tester.pumpAndSettle();
 }
+
+String _cell(BridgeCell? cell) => switch (cell) {
+  null => 'none',
+  BridgeCell(kind: BridgeCellKind.number, :final number) => '$number',
+  BridgeCell(kind: BridgeCellKind.checkbox, :final checked) => '$checked',
+  BridgeCell(:final kind, :final text) => text ?? kind.name,
+};
+
+List<String> _described(BridgeAutomationSetup setup, FakeWorkspace fake) => [
+  [
+    'when',
+    setup.trigger?.kind.name,
+    ?setup.trigger?.field,
+    ?fake.databases[setup.trigger?.table]?.name,
+  ].join(' '),
+  for (final test in setup.conditions)
+    '${test.field} ${test.matches.name} ${_cell(test.value)}',
+  for (final step in setup.steps)
+    [
+      step.kind.name,
+      ?fake.databases[step.table]?.name,
+      ?step.field,
+      if (step.value != null) _cell(step.value),
+      for (final cell in step.cells)
+        '${cell.field}=${cell.from == null ? _cell(cell.value) : '<${cell.from}'}',
+      ?step.message,
+      for (final area in fake.areas)
+        if (area.id == step.area) 'in ${area.name}',
+      if (step.parent != null) 'under a Page',
+    ].join(' '),
+];
+
+String _token(Token token) => [
+  '${token.name}: ',
+  token.label,
+  if (token.reference) '*',
+  if (token.danger) '!',
+  if (token.add) '+',
+  ' [',
+  [for (final (label, chosen, _) in token.choices) chosen ? '<$label>' : label]
+      .join(', '),
+  ']',
+].join();
 
 void main() {
   testWidgets('a new Automation is built as a sentence: when, if and '
@@ -335,5 +380,257 @@ void main() {
         'Turned off: the option “Review” of “Category” in “Expenses” was removed',
       ),
     );
+  });
+
+  Future<PageKit> showSentence(WidgetTester tester) async {
+    final kit = PageKit(statusBar: true);
+    final table = await showBudget(tester, kit);
+    await kit.workspace.duplicatePage(kit.page, template: true);
+    await tester.pumpAndSettle();
+    final area = kit.fake.areas.single.id;
+    final template = kit.fake.pages[area]!
+        .singleWhere((page) => page.template)
+        .id;
+    BridgeFilter test(String field, BridgeMatch matches, [BridgeCell? value]) =>
+        BridgeFilter(field: field, matches: matches, value: value);
+    kit.fake.automations.add(
+      automationOf(
+        table,
+        BridgeAutomationSetup(
+          name: 'All of it',
+          trigger: BridgeTrigger(
+            kind: BridgeTriggerKind.fieldChanged,
+            table: table,
+            field: 'amount',
+          ),
+          conditions: [
+            test(
+              'name',
+              BridgeMatch.contains,
+              cell(BridgeCellKind.text, text: 'rent'),
+            ),
+            test(
+              'amount',
+              BridgeMatch.above,
+              cell(BridgeCellKind.number, number: 500),
+            ),
+            test(
+              'date',
+              BridgeMatch.below,
+              cell(BridgeCellKind.date, text: '2026-11-01'),
+            ),
+            test(
+              'category',
+              BridgeMatch.is_,
+              cell(BridgeCellKind.select, text: 'food'),
+            ),
+            test(
+              'paid',
+              BridgeMatch.is_,
+              cell(BridgeCellKind.checkbox, checked: false),
+            ),
+            test('gone', BridgeMatch.notEmpty),
+          ],
+          steps: [
+            BridgeStep(
+              kind: BridgeStepKind.set_,
+              field: 'category',
+              value: cell(BridgeCellKind.select, text: 'home'),
+              cells: const [],
+            ),
+            BridgeStep(
+              kind: BridgeStepKind.addRow,
+              table: table,
+              cells: [
+                BridgeStepCell(
+                  field: 'name',
+                  value: cell(BridgeCellKind.text, text: 'Copy'),
+                ),
+                const BridgeStepCell(field: 'amount', from: 'amount'),
+                const BridgeStepCell(field: 'date', from: 'gone'),
+              ],
+            ),
+            BridgeStep(
+              kind: BridgeStepKind.createPage,
+              template: template,
+              area: area,
+              parent: kit.page,
+              field: 'name',
+              cells: const [],
+            ),
+            const BridgeStep(
+              kind: BridgeStepKind.notify,
+              cells: [],
+              message: 'Paid {name}',
+            ),
+          ],
+        ),
+      ),
+    );
+    await turnOn(tester, kit);
+    await openAutomations(tester);
+    await tap(tester, find.text('All of it'));
+    return kit;
+  }
+
+  testWidgets('the sentence names each part, its state and its choices', (
+    tester,
+  ) async {
+    await showSentence(tester);
+    expect(
+      [
+        for (final token in tester.widgetList<Token>(
+          find.byType(Token, skipOffstage: false),
+        ))
+          _token(token),
+      ],
+      [
+        'when: the field [a row is added, <a field changes>, a button is '
+            'clicked]',
+        'field: Amount* [Name, Date, Category, <Amount>, Paid]',
+        'table: Expenses* [<Expenses>]',
+        'condition field 0: Name* [<Name>, Date, Category, Amount, Paid]',
+        'test 0: contains [is, is not, <contains>, is empty, is not empty]',
+        'condition field 1: Amount* [Name, Date, Category, <Amount>, Paid]',
+        'test 1: is more than [is, is not, <is more than>, is less than, is '
+            'empty, is not empty]',
+        'condition field 2: Date* [Name, <Date>, Category, Amount, Paid]',
+        'test 2: is before [is, <is before>, is after, is empty, is not empty]',
+        'condition field 3: Category* [Name, Date, <Category>, Amount, Paid]',
+        'test 3: is [<is>, is not, is empty, is not empty]',
+        'value 3: Food [<Food>, Home]',
+        'condition field 4: Paid* [Name, Date, Category, Amount, <Paid>]',
+        'test 4: is not checked [is checked, <is not checked>]',
+        'condition field 5: a removed field*! [Name, Date, Category, Amount, '
+            'Paid]',
+        'test 5: is not empty [is empty, <is not empty>]',
+        'add condition: and+ [Name, Date, Category, Amount, Paid]',
+        'set field 0: Category* [Name, Date, <Category>, Amount, Paid]',
+        'set value 0: Home [empty, Food, <Home>]',
+        'row table 1: Expenses* [<Expenses>]',
+        'cell field 1 0: Name* [<Name>, Date, Amount, Paid]',
+        'cell source 1 0: a value [<a value>, Name]',
+        'cell field 1 1: Amount* [Name, Date, <Amount>, Paid]',
+        'cell source 1 1: Amount* [a value, <Amount>]',
+        'cell field 1 2: Date* [Name, <Date>, Amount, Paid]',
+        'cell source 1 2: a removed field*! [a value, Date]',
+        'add cell 1: cell+ [Name, Date, Amount, Paid]',
+        'page template 2: * [<Untitled>]',
+        'page area 2: Private* [<Private>]',
+        'page parent 2: * [no Page, <Untitled>]',
+        "page title 2: Name* [the template's title, <Name>]",
+        'add action: action+ [set a field, add a row, create a Page, show a '
+            'notification]',
+        'runs as: Can edit [Can manage, <Can edit>, Can view]',
+      ],
+    );
+  });
+
+  testWidgets('each choice of the sentence changes that part only', (
+    tester,
+  ) async {
+    final kit = await showSentence(tester);
+    await kit.workspace.createArea('Archive');
+    await kit.workspace.apply(
+      mutation(
+        BridgeMutationKind.addDatabaseBlock,
+        page: kit.page,
+        text: 'Trips',
+      ),
+    );
+    await tester.pumpAndSettle();
+    final written = <String>[];
+    var before = _described(kit.fake.automations.single.setup, kit.fake);
+    Future<void> change(String what, Finder found, [String? choice]) async {
+      await tester.ensureVisible(found);
+      await tap(tester, found);
+      if (choice != null) {
+        await tap(
+          tester,
+          find.descendant(of: find.byType(Menu), matching: find.text(choice)),
+        );
+      }
+      final after = _described(lastSetup(kit), kit.fake);
+      final left = [
+        for (final line in before)
+          if (!after.contains(line)) line,
+      ];
+      final came = [
+        for (final line in after)
+          if (!before.contains(line)) line,
+      ];
+      written.add('$what: ${left.join('; ')} → ${came.join('; ')}');
+      before = after;
+    }
+
+    for (final (token, choice) in [
+      ('condition field 0', 'Amount'),
+      ('test 0', 'is empty'),
+      ('test 0', 'is less than'),
+      ('test 1', 'is not'),
+      ('value 3', 'Home'),
+      ('test 4', 'is checked'),
+      ('add condition', 'Category'),
+      ('set value 0', 'empty'),
+      ('set field 0', 'Paid'),
+      ('set value 0', 'checked'),
+      ('cell source 1 1', 'a value'),
+      ('cell source 1 0', 'Name'),
+      ('cell field 1 0', 'Amount'),
+      ('add cell 1', 'Paid'),
+      ('page parent 2', 'no Page'),
+      ('page title 2', "the template's title"),
+      ('page title 2', 'Name'),
+      ('page area 2', 'Archive'),
+    ]) {
+      await change('$token, $choice', find.byKey(Key('token $token')), choice);
+    }
+    for (final line in ['condition 0', 'step 0']) {
+      await change('remove $line', find.byKey(Key('remove $line')));
+    }
+    await change('table', find.byKey(const Key('token table')), 'Trips');
+    await change('when', find.byKey(const Key('token when')), 'a row is added');
+    await change(
+      'row table',
+      find.byKey(const Key('token row table 0')),
+      'Trips',
+    );
+    expect(written, [
+      'condition field 0, Amount: name contains rent → amount notEmpty none',
+      'test 0, is empty: amount notEmpty none → amount empty none',
+      'test 0, is less than: amount empty none → amount below 0.0',
+      'test 1, is not: amount above 500.0 → amount isNot 500.0',
+      'value 3, Home: category is_ food → category is_ home',
+      'test 4, is checked: paid is_ false → paid is_ true',
+      'add condition, Category:  → category notEmpty none',
+      'set value 0, empty: set_ category home → set_ category empty',
+      'set field 0, Paid: set_ category empty → set_ paid empty',
+      'set value 0, checked: set_ paid empty → set_ paid true',
+      'cell source 1 1, a value: addRow Expenses name=Copy amount=<amount '
+          'date=<gone → addRow Expenses name=Copy amount=0.0 date=<gone',
+      'cell source 1 0, Name: addRow Expenses name=Copy amount=0.0 '
+          'date=<gone → addRow Expenses name=<name amount=0.0 date=<gone',
+      'cell field 1 0, Amount: addRow Expenses name=<name amount=0.0 '
+          'date=<gone → addRow Expenses amount=0.0 amount=0.0 date=<gone',
+      'add cell 1, Paid: addRow Expenses amount=0.0 amount=0.0 date=<gone '
+          '→ addRow Expenses amount=0.0 amount=0.0 date=<gone paid=',
+      'page parent 2, no Page: createPage name in Private under a Page → '
+          'createPage name in Private',
+      "page title 2, the template's title: createPage name in Private → "
+          'createPage in Private',
+      'page title 2, Name: createPage in Private → createPage name in Private',
+      'page area 2, Archive: createPage name in Private → createPage name '
+          'in Archive',
+      'remove condition 0: amount below 0.0 → ',
+      'remove step 0: set_ paid true → ',
+      'table:  → ',
+      'when: when fieldChanged amount Expenses; amount isNot 500.0; date '
+          'below 2026-11-01; category is_ home; paid is_ true; gone notEmpty '
+          'none; category notEmpty none; addRow Expenses amount=0.0 amount=0.0 '
+          'date=<gone paid=; createPage name in Archive; notify Paid {name} → '
+          'when rowAdded Trips; addRow Expenses amount=0.0 amount=0.0 paid=; '
+          'createPage in Archive; notify Paid {Name}',
+      'row table: addRow Expenses amount=0.0 amount=0.0 paid= → addRow Trips',
+    ]);
   });
 }

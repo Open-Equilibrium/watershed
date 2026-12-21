@@ -81,6 +81,12 @@ bool _conditionable(BridgeField field) => field.kind != BridgeFieldKind.button;
 bool _copyable(BridgeFieldKind kind) =>
     kind != BridgeFieldKind.select && _settable.contains(kind);
 
+Iterable<BridgeField> _copyableOf(BridgeDatabase? target) =>
+    target?.fields.where((field) => _copyable(field.kind)) ?? const [];
+
+BridgeStepCell _firstCell(BridgeField field) =>
+    BridgeStepCell(field: field.id, value: _firstValue(field) ?? emptyValue);
+
 BridgeField? _comparable(BridgeField? field, BridgeComputed? last) =>
     field == null || field.kind != BridgeFieldKind.formula
     ? field

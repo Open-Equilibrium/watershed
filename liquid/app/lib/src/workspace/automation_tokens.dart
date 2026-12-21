@@ -5,6 +5,8 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../menu.dart';
 
+typedef Choice = (String label, bool chosen, VoidCallback onTap);
+
 class Token extends StatefulWidget {
   const Token({
     super.key,
@@ -18,7 +20,7 @@ class Token extends StatefulWidget {
 
   final String name;
   final String label;
-  final List<(String, bool, VoidCallback)> choices;
+  final List<Choice> choices;
   final bool reference;
   final bool danger;
   final bool add;
@@ -103,7 +105,7 @@ class TokenField extends StatelessWidget {
     required this.hint,
     required this.onFocus,
     required this.onSubmitted,
-    this.width = 140,
+    required this.width,
   });
 
   final TextEditingController controller;

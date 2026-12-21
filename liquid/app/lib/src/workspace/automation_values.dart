@@ -9,6 +9,27 @@ extension _ValueEditing on _AutomationEditorState {
     return text;
   }
 
+  TokenField _typedValue(
+    String key,
+    String stored,
+    String hint,
+    ValueChanged<String> submit, {
+    double width = 140,
+  }) {
+    final text = _text(key, stored);
+    return TokenField(
+      key: Key(key),
+      controller: text,
+      width: width,
+      hint: hint,
+      onFocus: (focused) {
+        focused ? _focused.add(key) : _focused.remove(key);
+        if (!focused) submit(text.text);
+      },
+      onSubmitted: submit,
+    );
+  }
+
   BridgeCell? _typed(BridgeField field, String typed) => switch (field.kind) {
     BridgeFieldKind.number => switch (double.tryParse(
       typed.trim().replaceAll(',', '.'),
@@ -87,35 +108,25 @@ extension _ValueEditing on _AutomationEditorState {
           ],
         );
       default:
-        final text = _text(key, _cellText(value));
-        void submit(String typed) {
-          if (typed == _cellText(value)) return;
-          if (clear && typed.trim().isEmpty) return onSet(emptyValue);
-          final cell = _typed(field, typed);
-          if (cell == null) {
+        return _typedValue(
+          key,
+          _cellText(value),
+          switch (field.kind) {
+            BridgeFieldKind.number => '0',
+            BridgeFieldKind.date => '2026-11-30',
+            _ => clear ? 'empty' : 'text',
+          },
+          (typed) {
+            if (typed == _cellText(value)) return;
+            if (clear && typed.trim().isEmpty) return onSet(emptyValue);
+            final cell = _typed(field, typed);
+            if (cell != null) return onSet(cell);
             _state.report(
               field.kind == BridgeFieldKind.date
                   ? 'Type a date as 2026-11-30.'
                   : 'Type a number.',
             );
-            return;
-          }
-          onSet(cell);
-        }
-
-        return TokenField(
-          key: Key(key),
-          controller: text,
-          hint: switch (field.kind) {
-            BridgeFieldKind.number => '0',
-            BridgeFieldKind.date => '2026-11-30',
-            _ => clear ? 'empty' : 'text',
           },
-          onFocus: (focused) {
-            focused ? _focused.add(key) : _focused.remove(key);
-            if (!focused) submit(text.text);
-          },
-          onSubmitted: submit,
         );
     }
   }
