@@ -146,6 +146,25 @@ fn a_thread_asks_once_and_acts_under_its_registered_profile_once_allowed() {
 }
 
 #[test]
+fn a_registry_that_cannot_be_read_is_left_as_it_is_and_the_change_fails() {
+    let folder = Folder::new("registry-unread");
+    std::fs::create_dir_all(&folder.0).unwrap();
+    threads::remember(&folder.0, "kept", "agent-1").unwrap();
+    let file = folder.0.join("threads.json");
+    let whole = std::fs::read(&file).unwrap();
+    let cut = &whole[..whole.len() - 2];
+    std::fs::write(&file, cut).unwrap();
+    let refused = threads::remember(&folder.0, "new", "agent-2").unwrap_err();
+    assert!(refused.contains("threads.json"), "{refused}");
+    assert!(threads::forget_thread(&folder.0, "other").is_err());
+    assert_eq!(std::fs::read(&file).unwrap(), cut);
+    std::fs::write(&file, &whole).unwrap();
+    threads::remember(&folder.0, "new", "agent-2").unwrap();
+    let kept = threads::profile_of(&folder.0, "kept");
+    assert_eq!(kept, Some(liquid_core::AgentProfileId::new("agent-1")));
+}
+
+#[test]
 fn a_grant_ends_and_is_announced_when_a_later_host_listing_lacks_its_thread() {
     let _listing = listing();
     let served = Served::new("ended");

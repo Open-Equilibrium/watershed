@@ -18,11 +18,14 @@ pub(crate) fn now_ms() -> i64 {
         .as_millis() as i64
 }
 
-fn stored(folder: &Path) -> Vec<(String, String)> {
-    std::fs::read(folder.join(FILE))
-        .ok()
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .unwrap_or_default()
+fn stored(folder: &Path) -> Result<Vec<(String, String)>, String> {
+    let path = folder.join(FILE);
+    let failed = |error: String| format!("could not read {}: {error}", path.display());
+    match std::fs::read(&path) {
+        Ok(bytes) => serde_json::from_slice(&bytes).map_err(|error| failed(error.to_string())),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(error) => Err(failed(error.to_string())),
+    }
 }
 
 static REMEMBERING: Mutex<()> = Mutex::new(());
@@ -44,7 +47,7 @@ fn rewrite(folder: &Path, change: impl FnOnce(&mut Vec<(String, String)>)) -> Re
     let _writing = REMEMBERING
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let mut known = stored(folder);
+    let mut known = stored(folder)?;
     change(&mut known);
     std::fs::create_dir_all(folder).map_err(|error| error.to_string())?;
     let temp = folder.join(format!("{FILE}.{}.tmp", std::process::id()));
@@ -55,7 +58,7 @@ fn rewrite(folder: &Path, change: impl FnOnce(&mut Vec<(String, String)>)) -> Re
         .truncate(true)
         .mode(0o600)
         .open(&temp)
-        .and_then(|mut file| file.write_all(&bytes))
+        .and_then(|mut file| file.write_all(&bytes).and_then(|()| file.sync_all()))
         .and_then(|()| std::fs::rename(&temp, folder.join(FILE)))
         .map_err(|error| error.to_string())
 }
@@ -70,6 +73,7 @@ pub(crate) fn folder_of(socket: &Path) -> PathBuf {
 
 pub(crate) fn profile_of(folder: &Path, thread: &str) -> Option<AgentProfileId> {
     stored(folder)
+        .unwrap_or_default()
         .into_iter()
         .rev()
         .find(|(known, _)| known == thread)
@@ -77,7 +81,7 @@ pub(crate) fn profile_of(folder: &Path, thread: &str) -> Option<AgentProfileId> 
 }
 
 pub(crate) fn threads_of(folder: &Path, profile: &str) -> Vec<String> {
-    let of = stored(folder).into_iter();
+    let of = stored(folder).unwrap_or_default().into_iter();
     of.filter(|(_, known)| known == profile)
         .map(|(thread, _)| thread)
         .collect()
