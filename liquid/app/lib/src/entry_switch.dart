@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../controls.dart';
-import '../theme/theme.dart';
-import '../theme/tokens.g.dart';
+import 'controls.dart';
+import 'theme/theme.dart';
+import 'theme/tokens.g.dart';
 
 class SwitchMark extends StatelessWidget {
   const SwitchMark({super.key, required this.on});
@@ -83,6 +83,7 @@ class EntrySwitch extends StatefulWidget {
     required this.label,
     required this.on,
     required this.onChanged,
+    this.note,
     this.focusNode,
     this.indented = false,
     this.inset = 0,
@@ -92,7 +93,8 @@ class EntrySwitch extends StatefulWidget {
   final String name;
   final String label;
   final bool on;
-  final ValueChanged<bool> onChanged;
+  final ValueChanged<bool>? onChanged;
+  final String? note;
   final FocusNode? focusNode;
   final bool indented;
   final double inset;
@@ -105,23 +107,29 @@ class _EntrySwitchState extends State<EntrySwitch> {
   var _focused = false;
   var _hovered = false;
 
-  void _flip() => widget.onChanged(!widget.on);
+  void _flip() => widget.onChanged?.call(!widget.on);
 
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     final round = BorderRadius.circular(WsMetrics.radius);
     final floating = widget.inset > 0;
-    final lit = floating && (_hovered || _focused);
+    final enabled = widget.onChanged != null;
+    final lit = enabled && floating && (_hovered || _focused);
     return Semantics(
       container: true,
+      enabled: enabled,
+      focusable: enabled,
+      focused: enabled ? _focused : null,
       toggled: widget.on,
       label: widget.label,
-      onTap: _flip,
+      hint: widget.note,
+      onTap: enabled ? _flip : null,
       child: ExcludeSemantics(
         child: FocusableActionDetector(
+          enabled: enabled,
           focusNode: widget.focusNode,
-          mouseCursor: SystemMouseCursors.click,
+          mouseCursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
           onShowHoverHighlight: (hovered) => setState(() => _hovered = hovered),
           onFocusChange: (focused) => setState(() => _focused = focused),
           shortcuts: const {
@@ -135,7 +143,7 @@ class _EntrySwitchState extends State<EntrySwitch> {
           },
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: _flip,
+            onTap: enabled ? _flip : null,
             child: FocusRing(
               shown: _focused && !floating,
               shape: RoundedRectangleBorder(borderRadius: round),
@@ -152,7 +160,24 @@ class _EntrySwitchState extends State<EntrySwitch> {
                   name: widget.name,
                   indented: widget.indented,
                   inset: widget.inset,
-                  trailing: SwitchMark(on: widget.on),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 10,
+                    children: [
+                      if (widget.note case final note?)
+                        Text(
+                          note,
+                          style: TextStyle(
+                            fontSize: WsMetrics.fsSmall,
+                            color: ws.textFaint,
+                          ),
+                        ),
+                      Opacity(
+                        opacity: enabled ? 1 : 0.45,
+                        child: SwitchMark(on: widget.on),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../controls.dart';
+import '../entry_switch.dart';
 import '../menu.dart' show menuInset;
 import '../rust/api/thread_tools.dart';
 import '../session/session_state.dart';
@@ -11,8 +12,6 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'set_picker.dart';
-
-const _liquidSkills = ['liquid-workspace', 'liquid-tables', 'liquid-apps'];
 
 void showAdjustTools(
   BuildContext context,
@@ -198,12 +197,12 @@ class _AdjustToolsState extends State<_AdjustTools> {
                 const _Heading('Skills'),
                 _Line(
                   children: [
-                    _Name(LucideIcons.bookText, _liquidSkills.join(', ')),
+                    _Name(LucideIcons.bookText, sets.liquidSkills.join(', ')),
                     Text('Always on', style: faint),
                   ],
                 ),
                 for (final name in _names(sets.skills, set?.skills, skills))
-                  if (!_liquidSkills.contains(name))
+                  if (!sets.liquidSkills.contains(name))
                     _switch(name, set?.skills, skills, server: false),
                 const _Heading('MCP servers'),
                 for (final name in _names(sets.servers, set?.servers, servers))
@@ -264,38 +263,21 @@ class _AdjustToolsState extends State<_AdjustTools> {
   }) {
     final own = changes.where((change) => change.name == name).firstOrNull;
     final on = own?.enabled ?? named?.contains(name) ?? false;
-    return Builder(
-      builder: (context) => _Line(
-        children: [
-          _Name(server ? LucideIcons.plug : LucideIcons.bookText, name),
-          if (own != null)
-            Text(
-              on ? 'On here' : 'Off here',
-              style: TextStyle(
-                fontSize: WsMetrics.fsSmall,
-                color: context.ws.textFaint,
-              ),
-            ),
-          SizedBox(
-            width: 36,
-            height: 24,
-            child: FittedBox(
-              child: Semantics(
-                label: '$name in this thread',
-                child: Switch(
-                  key: Key('switch $name'),
-                  value: on,
-                  onChanged: _tools.closed
-                      ? null
-                      : (on) => unawaited(
-                          _tools.turn(name, server: server, on: on),
-                        ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
+    return EntrySwitch(
+      key: Key('switch $name'),
+      icon: server ? LucideIcons.plug : LucideIcons.bookText,
+      name: name,
+      label: '$name in this thread',
+      note: own == null
+          ? null
+          : on
+          ? 'On here'
+          : 'Off here',
+      on: on,
+      inset: menuInset,
+      onChanged: _tools.closed
+          ? null
+          : (on) => unawaited(_tools.turn(name, server: server, on: on)),
     );
   }
 }

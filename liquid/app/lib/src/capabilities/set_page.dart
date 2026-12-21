@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../agent/agents_section.dart' show AgentIcon;
 import '../controls.dart';
+import '../entry_switch.dart';
 import '../rust/api/capability_sets.dart';
 import '../session/agents_state.dart' show HostAgent;
 import '../theme/icons.dart';
@@ -16,7 +17,6 @@ import 'area_state.dart';
 import 'catalog_changes.dart';
 import 'catalog_dialogs.dart';
 import 'entry_menus.dart';
-import 'entry_switch.dart';
 import 'glyphs.dart';
 import 'sync_report.dart';
 
@@ -42,7 +42,12 @@ class SetPage extends StatelessWidget {
     ),
     title: set.name,
     children: [
-      const MetaLine(TextSpan(text: 'Capability set')),
+      MetaLine(
+        TextSpan(
+          text: 'Capability set',
+          children: editedBy(caps, set.edited, agents, context.ws),
+        ),
+      ),
       _bar(context),
       ..._instructions(context),
       ..._skills(context),
@@ -135,7 +140,6 @@ class SetPage extends StatelessWidget {
 
   List<Widget> _skills(BuildContext context) {
     final tree = caps.tree.value!;
-    final notes = caps.notes.value;
     return [
       const _Heading('Skills'),
       if (tree.liquidSkills.isNotEmpty) ...[
@@ -151,12 +155,8 @@ class SetPage extends StatelessWidget {
         BridgeFolderKind.skill,
         tree.skills,
         (skill) => skill.folder,
-        (skill, indented) => _switch(
-          skill.id,
-          notes.shown(skill.name),
-          CapabilityGlyphs.skill,
-          indented,
-        ),
+        (skill, indented) =>
+            _switch(skill.id, skill.shown, CapabilityGlyphs.skill, indented),
       ),
     ];
   }

@@ -114,6 +114,7 @@ BridgeProvider providerNamed(
   bool available = true,
 }) => BridgeProvider(
   instance: instance,
+  driver: instance,
   name: name,
   available: available,
   models: models,

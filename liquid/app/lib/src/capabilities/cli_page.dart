@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../rust/api/capability_sets.dart';
+import '../session/agents_state.dart' show HostAgent;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -12,15 +13,21 @@ import 'area_meta.dart';
 import 'area_page.dart';
 import 'area_state.dart';
 import 'catalog_dialogs.dart';
-import 'dialogs.dart' show listed;
 import 'entry_menus.dart';
+import 'sync_report.dart' show listed;
 import 'tide_skill.dart';
 
 class CliPage extends StatelessWidget {
-  const CliPage({super.key, required this.caps, required this.cli});
+  const CliPage({
+    super.key,
+    required this.caps,
+    required this.cli,
+    required this.agents,
+  });
 
   final CapabilitiesState caps;
   final BridgeCliEntry cli;
+  final List<HostAgent> agents;
 
   String get _taught => switch (caps.notes.value.naming(cli)) {
     _ when cli.id == liqId => 'CLI · Taught by Liquid’s skills',
@@ -42,7 +49,12 @@ class CliPage extends StatelessWidget {
       ),
       title: cli.name,
       children: [
-        MetaLine(TextSpan(text: _taught)),
+        MetaLine(
+          TextSpan(
+            text: _taught,
+            children: editedBy(caps, cli.edited, agents, ws),
+          ),
+        ),
         const SizedBox(height: WsMetrics.space4),
         if (cli.description.isNotEmpty)
           Padding(

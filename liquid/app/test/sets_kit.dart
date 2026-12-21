@@ -37,6 +37,7 @@ BridgeHostSets hostSetsOf({
   sets: sets,
   skills: [_entry('review-pr'), _entry('budget-check'), _entry('standup')],
   servers: [_entry('playwright'), _entry('github')],
+  liquidSkills: const ['liquid-workspace', 'liquid-tables', 'liquid-apps'],
 );
 
 const setSkills = ['review-pr', 'budget-check', 'standup'];

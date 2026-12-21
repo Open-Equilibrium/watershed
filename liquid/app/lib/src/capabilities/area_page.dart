@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../controls.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../workspace/page_view.dart' show pageTitleTop;
 import 'area_header.dart';
 
 class AreaPage extends StatelessWidget {
@@ -28,7 +29,7 @@ class AreaPage extends StatelessWidget {
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(
             40,
-            6,
+            pageTitleTop,
             WsMetrics.reviewMargin,
             WsMetrics.space8,
           ),
@@ -86,21 +87,39 @@ class AreaBar extends StatelessWidget {
         color: ws.hoverCard,
         borderRadius: BorderRadius.circular(WsMetrics.radius),
       ),
-      child: Wrap(
-        alignment: WrapAlignment.spaceBetween,
-        runAlignment: WrapAlignment.center,
-        spacing: WsMetrics.space3,
-        crossAxisAlignment: WrapCrossAlignment.center,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 10 - buttonPadding,
         children: [
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            spacing: 10,
-            children: [
-              leading,
-              Flexible(child: _text(ws)),
-            ],
+          SizedBox(
+            height: WsMetrics.rowMenu,
+            child: Center(child: leading),
           ),
-          ?action,
+          Expanded(
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              runAlignment: WrapAlignment.center,
+              spacing: WsMetrics.space3,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Container(
+                  constraints: const BoxConstraints(
+                    minHeight: WsMetrics.rowMenu,
+                  ),
+                  padding: const EdgeInsetsDirectional.only(
+                    start: buttonPadding,
+                  ),
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    widthFactor: 1,
+                    heightFactor: 1,
+                    child: _text(ws),
+                  ),
+                ),
+                ?action,
+              ],
+            ),
+          ),
         ],
       ),
     );

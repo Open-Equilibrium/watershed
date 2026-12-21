@@ -945,12 +945,14 @@ void main() {
           [
             BridgeProvider(
               instance: 'claudeAgent',
+              driver: 'claudeAgent',
               name: 'Claude',
               available: false,
               models: [modelOf('claude-haiku', 'Claude Haiku')],
             ),
             BridgeProvider(
               instance: 'other',
+              driver: 'other',
               name: 'Other',
               available: true,
               models: [modelOf('other-model', 'Other model')],

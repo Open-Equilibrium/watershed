@@ -48,7 +48,9 @@ class InstructionList extends StatelessWidget {
       children: [
         const CardHeading(title: 'Instructions'),
         ...every,
-        if (every.isNotEmpty && instance != null && !sharesHome(instance))
+        if (every.isNotEmpty &&
+            instance != null &&
+            !sharesHome(thread.providers.value, instance))
           const _Note('Claude Code and Codex only'),
         ...group(BridgeInstructionOrigin.project, 'This project'),
         ?agentRow,

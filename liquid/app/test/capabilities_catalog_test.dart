@@ -279,6 +279,55 @@ void main() {
     expect(kit.caps.selected.value, kit.api.idOf('release-notes'));
   });
 
+  testWidgets('a description in the Command Center uses the free width', (
+    tester,
+  ) async {
+    const said =
+        'Turns the merged pull requests since the last tag into '
+        'notes for customers.';
+    await kit.show(
+      tester,
+      arrange: (api) async {
+        await api.capabilitiesNewSkill(
+          name: 'notes',
+          description: said,
+          byName: false,
+        );
+      },
+    );
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await tester.pumpAndSettle();
+    final bar = find.byKey(const Key('command center'));
+    await tester.enterText(
+      find.descendant(of: bar, matching: find.byType(TextField)),
+      'prompt',
+    );
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    final detail = tester.getRect(find.text(said));
+    expect(detail.width, greaterThan(tester.getSize(bar).width * 0.7));
+  });
+
+  testWidgets('a CLI says who edited it last', (tester) async {
+    await kit.show(
+      tester,
+      arrange: (api) async {
+        await catalog(api);
+        api.edited[api.clis.keys.first] = byMara();
+      },
+    );
+    await _tap(tester, _inSidebar(kit.api.clis.values.first.name));
+    expect(
+      tester
+          .widget<Text>(find.byKey(const Key('capability meta')))
+          .textSpan!
+          .toPlainText(),
+      endsWith(' · edited 11:20 by Mara'),
+    );
+  });
+
   testWidgets('a folder of MCP servers groups them on a set’s page too', (
     tester,
   ) async {

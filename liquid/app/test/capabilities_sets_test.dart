@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/capabilities/area_page.dart';
 import 'package:liquid/src/capabilities/area_state.dart';
 import 'package:liquid/src/capabilities/sidebar.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/agents.dart';
 import 'package:liquid/src/session/agents_state.dart';
 import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/theme/icons.dart';
+import 'package:liquid/src/theme/theme.dart';
 
 import 'capabilities_workspace_fake.dart';
 import 'fake_backend.dart';
@@ -62,11 +65,21 @@ HostAgent _hiringScout(String set) {
 void main() {
   final kit = CapsKit();
 
-  Future<void> show(WidgetTester tester, {SessionState? session}) => kit.show(
+  Future<void> show(
+    WidgetTester tester, {
+    SessionState? session,
+    int? threads,
+  }) => kit.show(
     tester,
     session: session,
-    arrange: (api) => api.seedSets(),
-    seams: CapabilitySeams(hosts: () => const ['This Mac', 'Build server']),
+    arrange: (api) async {
+      await api.seedSets();
+      api.edited[api.setNamed('Hiring')] = byMara();
+    },
+    seams: CapabilitySeams(
+      hosts: () => const ['This Mac', 'Build server'],
+      threadsWith: (_) async => threads,
+    ),
   );
 
   Matcher toggled(bool on) => isSemantics(hasToggledState: true, isToggled: on);
@@ -222,6 +235,78 @@ void main() {
     await _tap(tester, find.widgetWithText(DangerButton, 'Delete'));
     expect(kit.api.calls.last, 'delete set Hiring');
     expect(_inSidebar('Hiring'), findsNothing);
+  });
+
+  for (final (threads, agent, line) in const [
+    (0, false, 'No thread on a connected agent host uses it.'),
+    (1, false, '1 thread continues with No set.'),
+    (4, true, 'Hiring Scout and 4 threads continue with No set.'),
+    (0, true, 'Hiring Scout continues with No set.'),
+    (null, false, 'Threads that use it continue with No set.'),
+  ]) {
+    testWidgets('deleting a set says: $line', (tester) async {
+      final session = SessionState(null);
+      await show(tester, session: session, threads: threads);
+      if (agent) {
+        final hiring = kit.api.setNamed('Hiring');
+        session.agents.list.value = [_hiringScout(hiring)];
+      }
+      await _tap(tester, _inSidebar('Hiring'));
+      await _more(tester, 'Delete capability set…');
+      expect(find.text(line), findsOneWidget);
+    });
+  }
+
+  testWidgets('a set says who edited it last, and every page of the Area has '
+      'its title at the same height', (tester) async {
+    await show(tester);
+    double top(String title) => tester
+        .getTopLeft(
+          find
+              .descendant(of: find.byType(AreaPage), matching: find.text(title))
+              .last,
+        )
+        .dy;
+    await _tap(tester, _inSidebar('Hiring'));
+    expect(
+      tester
+          .widget<Text>(find.byKey(const Key('capability meta')))
+          .textSpan!
+          .toPlainText(),
+      'Capability set · edited 11:20 by Mara',
+    );
+    final hiring = top('Hiring');
+    await _tap(tester, _inSidebar('calendar'));
+    expect(top('calendar'), hiring);
+    await _tap(tester, _inSidebar('budget-check'));
+    expect(tester.getTopLeft(find.byKey(const Key('page-title'))).dy, hiring);
+  });
+
+  testWidgets('on a narrow page the bar’s action starts at the text', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: liquidTheme(Brightness.light),
+        home: Align(
+          child: SizedBox(
+            width: 360,
+            child: AreaBar(
+              leading: const Icon(LucideIcons.layers),
+              line: const [('Default for ', false), ('Hiring Scout', true)],
+              action: GhostButton(
+                label: 'Make default for new threads',
+                onPressed: () {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final line = tester.getTopLeft(find.byKey(const Key('capability bar')));
+    final action = tester.getTopLeft(find.text('Make default for new threads'));
+    expect(action.dx, line.dx);
+    expect(action.dy, greaterThan(line.dy));
   });
 
   testWidgets('deleting an entry names the sets that lose it', (tester) async {
