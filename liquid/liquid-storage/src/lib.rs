@@ -376,7 +376,16 @@ impl Store for Sqlite {
         }
         tx.commit().map_err(failed)?;
         if erased {
-            let _ = scalar::<i64>(&self.connection, "PRAGMA wal_checkpoint(TRUNCATE)", []);
+            let _ = self.clear_log();
+        }
+        Ok(())
+    }
+
+    fn clear_log(&mut self) -> Result<(), Error> {
+        let busy: i64 =
+            scalar(&self.connection, "PRAGMA wal_checkpoint(TRUNCATE)", []).map_err(failed)?;
+        if busy != 0 {
+            return Err(failed("the log is still read"));
         }
         Ok(())
     }
@@ -602,5 +611,27 @@ impl Store for Sqlite {
 
     fn search(&mut self, words: &[String], found: Found, limit: usize) -> Result<Vec<Hit>, Error> {
         search::search(&self.connection, words, found, limit)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn a_log_that_cannot_be_cleared_is_an_error_until_it_can() {
+        let home = std::path::PathBuf::from(std::env::var_os("WATERSHED_TEST_USER_HOME").unwrap());
+        let path = home.join("held-log.db");
+        let mut store = Sqlite::open(&path, &[7; 32]).unwrap();
+        store.remember("draft", Some("held"), 1).unwrap();
+        let log = || std::fs::metadata(path.with_extension("db-wal")).map_or(0, |log| log.len());
+        store.connection.execute_batch("BEGIN").unwrap();
+        store.remembered("draft").unwrap();
+        assert!(matches!(store.clear_log(), Err(Error::Storage(_))));
+        assert!(log() > 0);
+        store.connection.execute_batch("COMMIT").unwrap();
+        store.clear_log().unwrap();
+        assert_eq!(log(), 0);
     }
 }

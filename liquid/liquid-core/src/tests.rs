@@ -104,6 +104,10 @@ impl Store for Flaky {
         self.inner.commit(commit)
     }
 
+    fn clear_log(&mut self) -> Result<(), Error> {
+        self.inner.clear_log()
+    }
+
     fn migrate(&mut self, writes: &[crate::Write]) -> Result<(), Error> {
         self.inner.migrate(writes)
     }

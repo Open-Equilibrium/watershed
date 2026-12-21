@@ -23,7 +23,6 @@ Follow ADR-0350 for Liquid's agent surface.
 
 - **Agent moves.** Retry a refused move without a restart. Drop the capability set that a refused adoption or failed launch bound to its thread.
 - **Meta-Harness.** Distinguish a failed follow from a failed launch.
-- **Liquid.** Report failed WAL truncation on purge.
 
 ## Milestones
 

@@ -170,7 +170,6 @@ class _PageHistoryDialogState extends State<PageHistoryDialog> {
       await _state.workspace.purge(page: widget.page);
     } on Object catch (error) {
       _state.report('Liquid did not delete the earlier versions: $error');
-      return;
     }
     await _readVersions();
   }

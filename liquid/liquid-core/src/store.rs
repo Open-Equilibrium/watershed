@@ -32,6 +32,7 @@ pub enum Write {
 pub trait Store {
     fn chunks(&mut self, document: &Document) -> Result<Vec<Vec<u8>>, Error>;
     fn commit(&mut self, commit: &Commit<'_>) -> Result<(), Error>;
+    fn clear_log(&mut self) -> Result<(), Error>;
     fn migrate(&mut self, writes: &[Write]) -> Result<(), Error>;
     fn history(&mut self, before: Option<&ActionId>, limit: usize) -> Result<Vec<Action>, Error>;
     fn reviews(&mut self) -> Result<Vec<Action>, Error>;
@@ -205,6 +206,10 @@ impl Store for MemoryStore {
         }
         self.actions.push(commit.action.clone());
         self.write_index(&commit.index);
+        Ok(())
+    }
+
+    fn clear_log(&mut self) -> Result<(), Error> {
         Ok(())
     }
 

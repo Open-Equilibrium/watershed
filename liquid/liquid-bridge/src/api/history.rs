@@ -1,4 +1,4 @@
-use liquid_core::{ActionId, Error, PageId, Purge};
+use liquid_core::{ActionId, Error, PageId, Purge, Workspace};
 
 use super::replica::LiquidWorkspace;
 use crate::given::{each_given, given};
@@ -232,8 +232,13 @@ impl LiquidWorkspace {
             _ => return Err("purge one Page, Table, Source or App".into()),
         };
         self.change(|workspace, owner| workspace.purge(owner, &target))
-            .map(drop)
-            .map_err(message)
+            .map_err(message)?;
+        self.ask(Workspace::clear_log).map_err(|error| {
+            format!(
+                "it left the Workspace, but the database log of this device still holds it. \
+                 Quit and reopen Liquid to clear the log: {error}"
+            )
+        })
     }
 
     pub fn preview(&self, page: String, to: String) -> Result<LiquidWorkspace, String> {
