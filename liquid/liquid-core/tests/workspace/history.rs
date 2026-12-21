@@ -591,40 +591,55 @@ fn deleting_a_page_for_good_keeps_the_sources_of_a_subpage_brought_back_from_it(
 }
 
 #[test]
-fn deleting_one_page_of_a_cycle_for_good_keeps_the_other_page_and_its_sources() {
-    for other_deleted in [false, true] {
+fn a_page_among_pages_that_contain_each_other_is_deleted_for_good_only_once_moved_out() {
+    let move_page = |page: &PageId, parent: Option<&PageId>| Mutation::MovePage {
+        page: page.clone(),
+        parent: parent.cloned(),
+        place: Place::Last,
+    };
+    let delete_page = |page: &PageId| Mutation::DeletePage { page: page.clone() };
+    for deleted_together in [false, true] {
         let (mut workspace, area, trip) = private_page("Trip");
         let other = page(&mut workspace, &area, "Other");
-        let source = removed_source(&mut workspace, &area, &other);
-
-        let move_page = |page: &PageId, parent: Option<&PageId>| Mutation::MovePage {
-            page: page.clone(),
-            parent: parent.cloned(),
-            place: Place::Last,
-        };
+        let child = page(&mut workspace, &area, "Child");
         apply(&mut workspace, move_page(&trip, Some(&other))).unwrap();
         let to_top = apply(&mut workspace, move_page(&trip, None))
             .unwrap()
             .action;
         apply(&mut workspace, move_page(&other, Some(&trip))).unwrap();
-        workspace.revert(&owner(), &[to_top]).unwrap();
-        assert_eq!(workspace.pages(&area).unwrap().len(), 2);
+        apply(&mut workspace, move_page(&child, Some(&trip))).unwrap();
+        let sources = [&other, &child].map(|page| removed_source(&mut workspace, &area, page));
 
-        apply(&mut workspace, Mutation::DeletePage { page: trip.clone() }).unwrap();
-        let deleted = other_deleted.then(|| {
-            let delete = Mutation::DeletePage {
-                page: other.clone(),
-            };
-            apply(&mut workspace, delete).unwrap().action
-        });
-        workspace.purge(&owner(), &Purge::Page(trip)).unwrap();
-        let mut workspace = Workspace::open(workspace.into_store()).unwrap();
-        if let Some(deleted) = deleted {
-            workspace.revert(&owner(), &[deleted]).unwrap();
+        let deletions = if deleted_together {
+            let together = apply(&mut workspace, delete_page(&trip)).unwrap().action;
+            workspace.revert(&owner(), &[to_top]).unwrap();
+            vec![together]
+        } else {
+            workspace.revert(&owner(), &[to_top]).unwrap();
+            assert_eq!(workspace.pages(&area).unwrap().len(), 3);
+            [&trip, &child]
+                .map(|page| apply(&mut workspace, delete_page(page)).unwrap().action)
+                .to_vec()
+        };
+        for inside in [&trip, &child] {
+            let refused = workspace.purge(&owner(), &Purge::Page(inside.clone()));
+            assert!(matches!(refused, Err(Error::Refused(_))), "{refused:?}");
         }
+
+        let mut workspace = Workspace::open(workspace.into_store()).unwrap();
+        for deletion in deletions {
+            workspace.revert(&owner(), &[deletion]).unwrap();
+        }
+        assert_eq!(workspace.pages(&area).unwrap().len(), 3);
+        apply(&mut workspace, move_page(&trip, None)).unwrap();
+        apply(&mut workspace, move_page(&other, None)).unwrap();
+        apply(&mut workspace, delete_page(&trip)).unwrap();
+        workspace.purge(&owner(), &Purge::Page(trip)).unwrap();
         let left = workspace.pages(&area).unwrap();
         assert_eq!((left.len(), &left[0].id), (1, &other));
-        workspace.purge(&owner(), &Purge::Source(source)).unwrap();
+        let [kept, gone] = sources.map(|source| workspace.purge(&owner(), &Purge::Source(source)));
+        assert!(kept.is_ok());
+        assert_eq!(gone.unwrap_err(), Error::NotFound);
     }
 }
 

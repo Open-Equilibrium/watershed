@@ -15,6 +15,7 @@ use crate::{
 };
 
 const PAGE: usize = 1_000;
+const IN_A_CIRCLE: &str = "This Page lies among Pages that contain each other. Undo its deletion, move it to the top of its Area, then delete it again.";
 
 fn kind(operation: &Operation) -> String {
     match operation {
@@ -252,27 +253,25 @@ impl<S: Store> Workspace<S> {
         };
         let doc = self.doc(&Document::Area(area))?;
         let pages = model::placements(doc, PAGES);
-        let mut above = Vec::new();
-        let mut child = page.as_str();
-        while let Some((_, Some(parent), _)) = pages.iter().find(|(id, _, _)| id == child)
-            && !above.contains(parent)
+        let mut chain = vec![page.as_str().to_string()];
+        while let Some((_, Some(parent), _)) =
+            pages.iter().find(|(id, _, _)| chain.last() == Some(id))
         {
-            above.push(parent.clone());
-            child = parent;
+            if chain.contains(parent) {
+                return Err(Error::Refused(IN_A_CIRCLE.into()));
+            }
+            chain.push(parent.clone());
         }
         let mut under = vec![page.as_str().to_string()];
         let mut at = 0;
         while let Some(parent) = under.get(at).cloned() {
             at += 1;
-            for (id, up, deleted) in &pages {
-                if *deleted
-                    && up.as_deref() == Some(parent.as_str())
-                    && !under.contains(id)
-                    && !above.contains(id)
-                {
-                    under.push(id.clone());
-                }
-            }
+            under.extend(
+                pages
+                    .iter()
+                    .filter(|(_, up, deleted)| *deleted && up.as_deref() == Some(parent.as_str()))
+                    .map(|(id, _, _)| id.clone()),
+            );
         }
         Ok(model::placements(doc, SOURCES)
             .into_iter()
