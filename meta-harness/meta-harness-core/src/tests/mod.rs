@@ -23,6 +23,8 @@ mod lineage;
 mod listener;
 mod projection;
 mod pull_request;
+#[cfg(unix)]
+mod relay;
 mod remote;
 mod repositories;
 mod repository;

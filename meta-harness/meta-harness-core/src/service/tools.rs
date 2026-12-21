@@ -1,0 +1,116 @@
+use serde_json::{Value, json};
+
+use super::Shared;
+use crate::config::{HostValues, ServerTools, ToolChoice};
+use crate::relay::{Server, look};
+use crate::t3::Client;
+use crate::thread_sets::{self, Binding};
+use crate::{McpServer, ValueKind};
+
+const PARENTS: usize = 16;
+
+static LOOKING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+pub(super) async fn choice(
+    shared: &Shared,
+    server: &str,
+    thread: &str,
+) -> Result<Option<ToolChoice>, String> {
+    let known = thread_sets::bound(&shared.store.db(), thread)?;
+    let bound = match known {
+        Some(bound) => Some(bound),
+        None => inherited(shared, thread).await?,
+    };
+    let offered = shared.store.offered()?;
+    Ok(bound.and_then(|bound| offered.choice(&bound, server)))
+}
+
+async fn inherited(shared: &Shared, thread: &str) -> Result<Option<Binding>, String> {
+    let mut from = thread.to_owned();
+    for _ in 0..PARENTS {
+        let Some(parent) = made_by(&shared.host.client, &from).await? else {
+            return Ok(None);
+        };
+        let db = shared.store.db();
+        if let Some(bound) = thread_sets::bound(&db, &parent)? {
+            thread_sets::set(&db, thread, Some(&bound))?;
+            drop(db);
+            shared.thread_sets.wake();
+            return Ok(Some(bound));
+        }
+        from = parent;
+    }
+    Ok(None)
+}
+
+async fn made_by(client: &Client, thread: &str) -> Result<Option<String>, String> {
+    let asked = json!({"threadId": thread, "requestCompletionMarker": true});
+    let mut stream = client
+        .stream("orchestration.subscribeThread", asked)
+        .await?;
+    while let Some(message) = stream.recv().await {
+        if message["kind"] == "snapshot" {
+            return Ok(maker(&message["projection"]));
+        }
+    }
+    Err("T3 ended the thread's stream".to_owned())
+}
+
+pub(crate) fn maker(projection: &Value) -> Option<String> {
+    let thread = &projection["thread"];
+    let parent = &thread["lineage"]["parentThreadId"];
+    let sender = || {
+        let messages = projection["messages"].as_array()?.iter();
+        let first = messages.min_by_key(|message| message["createdAt"].as_str())?;
+        let made = thread["createdBy"] == "agent" && first["createdBy"] == "agent";
+        first["senderThreadId"].as_str().filter(|_| made)
+    };
+    parent.as_str().or_else(sender).map(str::to_owned)
+}
+
+pub(super) async fn look_up(shared: &Shared, name: &str) -> Result<ServerTools, String> {
+    let catalog = shared.store.catalog()?;
+    let server = catalog.blocks.mcp_servers.get(name);
+    let server = server.ok_or_else(|| format!("There is no MCP server {name} on this host."))?;
+    let server = filled(name, server, &catalog.values)?;
+    let _alone = LOOKING.lock().await;
+    let seen = look::tools(server)
+        .await
+        .map_err(|reason| format!("Couldn't look up the tools of {name}: {reason}"))?;
+    shared.store.saw_tools(name, seen)
+}
+
+pub(crate) fn filled(
+    name: &str,
+    server: &McpServer,
+    values: &HostValues,
+) -> Result<Server, String> {
+    let named = |kind, keys: &std::collections::BTreeSet<String>| -> Vec<(String, String)> {
+        let held = keys
+            .iter()
+            .filter_map(|key| Some((key, values.get(name, kind, key)?)));
+        held.map(|(key, value)| (key.clone(), value.to_owned()))
+            .collect()
+    };
+    let (server, given) = match server {
+        McpServer::Command { command, args, env } => {
+            let env = named(ValueKind::Env, env);
+            let given = json!([command, args, env]);
+            let (command, args) = (command.trim().to_owned(), args.clone());
+            (Server::Command { command, args, env }, given)
+        }
+        McpServer::Url { url, headers } => {
+            let headers = named(ValueKind::Header, headers);
+            let given = json!([url, headers]);
+            let url = url.trim().to_owned();
+            (Server::Url { url, headers }, given)
+        }
+    };
+    if given.to_string().contains("${") {
+        return Err(format!(
+            "{name} uses a variable that T3 fills in when a thread starts. Its tools show here \
+             once a thread with a limited set used it."
+        ));
+    }
+    Ok(server)
+}

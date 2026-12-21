@@ -11,7 +11,9 @@ use super::fake_t3::{Fake, fail, ok as answer};
 use super::{put, until};
 use crate::config::tools::LIQUID_SKILLS;
 use crate::config::{BlockState, Blocks, Change, Follows, Homes, McpServer, Sets, ValueKind};
+use crate::relay::Relay;
 use crate::service::config::Tools;
+use crate::{CapabilitySet, ServerTool, ServerTools, ToolChoice};
 
 const SECRET: &str = "s3cret \"value\"";
 
@@ -152,6 +154,123 @@ async fn entries_are_on_for_every_thread_until_sets_arrive_and_off_from_then_on(
         held["disabledSkills"],
         json!(["mine", "liquid-apps-x", "review", "review-x"])
     );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn only_a_server_some_set_limits_starts_through_the_relay() {
+    let fixture = Fixture::new();
+    let store = &fixture.store;
+    let changes = vec![
+        command_server("docs", "docs-mcp", &["TOKEN"]),
+        command_server("wiki", "wiki-mcp", &[]),
+        url_server("https://mcp.example.com/", &["Authorization", "X-Unset"]),
+    ];
+    approve(store, changes.clone());
+    let kinds = [
+        ("docs", ValueKind::Env, "TOKEN"),
+        ("m", ValueKind::Header, "Authorization"),
+    ];
+    for (server, kind, key) in kinds {
+        store.set_value(server, kind, key, SECRET).unwrap();
+    }
+    let relay = Relay {
+        program: "/opt/meta".into(),
+        home: "/data".into(),
+    };
+    let t3 = T3::empty().await;
+    let (client, homes, tools) = (t3.fake.client().await, homes(&fixture), Tools::new(relay));
+    let set = |limited: &[&str]| {
+        let limit = |name: &&str| ((*name).to_owned(), ToolChoice::ReadOnly);
+        let hiring = CapabilitySet {
+            id: "s1".to_owned(),
+            name: "Hiring".to_owned(),
+            servers: keys(&["docs", "m", "wiki"]),
+            tools: limited.iter().map(limit).collect(),
+            ..Default::default()
+        };
+        Sets {
+            sets: vec![hiring],
+            ..Sets::default()
+        }
+    };
+    let direct = |held: &Value, name: &str| held[name]["transport"].clone();
+    take(&fixture, &blocks(changes.clone()), Some(&set(&[])));
+    tools.push(store, &homes, &client).await;
+    let plain = t3.held()["mcpServers"].clone();
+    assert_eq!(direct(&plain, "docs")["command"], "docs-mcp");
+
+    take(
+        &fixture,
+        &blocks(changes.clone()),
+        Some(&set(&["docs", "m"])),
+    );
+    t3.refuse(true);
+    tools.push(store, &homes, &client).await;
+    assert_eq!(store.catalog().unwrap().managed.relayed, keys(&[]));
+    t3.refuse(false);
+    tools.push(store, &homes, &client).await;
+    assert_eq!(
+        store.catalog().unwrap().managed.relayed,
+        keys(&["docs", "m"])
+    );
+    let held = t3.held()["mcpServers"].clone();
+    assert_eq!(direct(&held, "wiki"), direct(&plain, "wiki"));
+    let value = |name: &str| json!([{"name": name, "value": SECRET, "sensitive": true}]);
+    assert_eq!(
+        direct(&held, "docs"),
+        json!({"type": "stdio", "command": "/opt/meta", "env": value("TOKEN"),
+               "args": ["mcp-relay", "/data", "docs", "--", "docs-mcp", "--stdio"]})
+    );
+    assert_eq!(
+        direct(&held, "m"),
+        json!({"type": "stdio", "command": "/opt/meta", "env": value("META_HARNESS_HEADER_0"),
+               "args": ["mcp-relay", "/data", "m", "--url", "https://mcp.example.com/",
+                        "Authorization"]})
+    );
+
+    take(&fixture, &blocks(changes), Some(&set(&[])));
+    tools.push(store, &homes, &client).await;
+    assert_eq!(t3.held()["mcpServers"], plain);
+    assert_eq!(store.catalog().unwrap().managed.relayed, keys(&[]));
+}
+
+#[test]
+fn a_host_keeps_the_tools_it_saw_as_plain_text_while_it_has_the_server() {
+    let fixture = Fixture::new();
+    let store = &fixture.store;
+    approve(store, vec![command_server("docs", "docs-mcp", &[])]);
+    let tool = |name: &str, description: String| ServerTool {
+        name: name.to_owned(),
+        description,
+        reads: true,
+    };
+    let long = "word ".repeat(1000);
+    let mut listed = vec![
+        tool("read", "Reads\n\u{202E}one\u{0007} thing".to_owned()),
+        tool("bad\u{200B}", String::new()),
+        tool(&"n".repeat(129), String::new()),
+        tool("long", long),
+    ];
+    listed.extend((0..600).map(|n| tool(&format!("t{n}"), String::new())));
+    let seen = ServerTools {
+        tools: listed,
+        ..Default::default()
+    };
+    store.saw_tools("docs", seen.clone()).unwrap();
+    assert!(store.saw_tools("gone", seen).is_err());
+    let kept = fixture.reopen().server_tools().unwrap();
+    assert_eq!(kept.keys().collect::<Vec<_>>(), ["docs"]);
+    let docs = &kept["docs"];
+    assert!(docs.seen_ms > 0 && docs.tools.len() <= 512);
+    assert_eq!(docs.tools[0], tool("read", "Reads one thing".to_owned()));
+    assert_eq!(docs.tools[1].name, "long");
+    assert_eq!(docs.tools[1].description.chars().count(), 200);
+    let removed = Change::McpServer {
+        name: "docs".to_owned(),
+        server: None,
+    };
+    approve(store, vec![removed]);
+    assert_eq!(store.server_tools().unwrap(), BTreeMap::new());
 }
 
 #[tokio::test(flavor = "multi_thread")]

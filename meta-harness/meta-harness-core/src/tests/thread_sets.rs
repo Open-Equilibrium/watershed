@@ -15,7 +15,7 @@ use crate::t3::Client;
 use crate::thread_sets::{self, Binding, Offered};
 use crate::{
     Blocks, CapabilitySet, CarriedTools, Follows, SetChoice, Sets, ThreadSet, ThreadTools,
-    ToolChanges,
+    ToolChanges, ToolChoice,
 };
 
 const SHELL: &str = "orchestration.subscribeShell";
@@ -32,6 +32,7 @@ fn sets(default: Option<&str>, listed: &[(&str, &[&str], &[&str])]) -> Sets {
                 name: (*id).to_owned(),
                 skills: names(skills),
                 servers: names(servers),
+                tools: Default::default(),
             })
             .collect(),
         ..Sets::default()
@@ -75,6 +76,7 @@ fn managed(sets: &Sets) -> Managed {
     Managed {
         servers: every.clone().flat_map(|set| set.servers.clone()).collect(),
         skills: every.flat_map(|set| set.skills.clone()).collect(),
+        relayed: sets.limited_servers(),
     }
 }
 
@@ -135,6 +137,71 @@ fn a_thread_gets_its_set_with_its_own_changes_and_an_unknown_set_gives_nothing()
     let before = offered(None);
     assert_eq!(before.chosen(&SetChoice::Default, nothing.clone()), None);
     assert_eq!(before.shown(None, &tools), None);
+}
+
+#[test]
+fn a_limited_server_is_on_only_behind_the_relay_and_its_mark_changes_with_the_choice() {
+    let limited = |choice: ToolChoice| {
+        let mut all = sets(
+            None,
+            &[
+                ("hiring", &[], &["mail", "wiki"]),
+                ("everyday", &[], &["mail"]),
+            ],
+        );
+        all.sets[0].tools = [("mail".to_owned(), choice)].into();
+        all
+    };
+    let selected = |tools: &[(&str, bool)]| {
+        let tools = tools.iter().map(|(name, on)| ((*name).to_owned(), *on));
+        ToolChoice::Selected(tools.collect())
+    };
+    let hiring = to("hiring");
+    let mut seen = std::collections::BTreeSet::new();
+    let one = selected(&[("send", true)]);
+    for choice in [ToolChoice::ReadOnly, one.clone(), selected(&[])] {
+        let offers = offered(Some(limited(choice.clone())));
+        let tools = offers.tools(&hiring);
+        assert!(seen.insert(format!("{:?}", tools.servers)));
+        assert_eq!(offers.choice(&hiring, "mail"), Some(choice));
+        assert_eq!(offers.choice(&hiring, "wiki"), Some(ToolChoice::All));
+        assert_eq!(offers.choice(&hiring, "gone"), None);
+        let mark = tools
+            .servers
+            .keys()
+            .find(|name| name.contains('#'))
+            .unwrap();
+        assert_eq!(offers.choice(&hiring, mark), None);
+        let copied = offers.shown(None, &tools).unwrap();
+        assert_eq!(
+            copied.changes,
+            changes(&[], &[("mail", true), ("wiki", true)])
+        );
+
+        let everyday = to("everyday");
+        assert_eq!(offers.tools(&everyday), changes(&[], &[("mail", true)]));
+        assert_eq!(offers.choice(&everyday, "mail"), Some(ToolChoice::All));
+    }
+    let more = selected(&[("send", true), ("delete", false)]);
+    let tools = |choice| offered(Some(limited(choice))).tools(&hiring);
+    assert_eq!(tools(more), tools(one));
+    assert_eq!(
+        tools(ToolChoice::All),
+        changes(&[], &[("mail", true), ("wiki", true)])
+    );
+
+    let waiting = limited(ToolChoice::ReadOnly);
+    let unplaced = Managed {
+        relayed: Default::default(),
+        ..managed(&waiting)
+    };
+    let offers = Offered::of(Some(waiting), &Blocks::default(), unplaced);
+    assert_eq!(offers.tools(&hiring), changes(&[], &[("wiki", true)]));
+    assert_eq!(offers.choice(&hiring, "mail"), None);
+    let mut own = hiring;
+    own.changes = changes(&[], &[("mail", false)]);
+    let offers = offered(Some(limited(ToolChoice::ReadOnly)));
+    assert_eq!(offers.choice(&own, "mail"), None);
 }
 
 fn north() -> Follows {

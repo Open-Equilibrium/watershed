@@ -1,0 +1,302 @@
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use serde_json::{Value, json};
+use tokio::io::{AsyncBufRead, AsyncRead, AsyncWrite, AsyncWriteExt as _, BufReader};
+
+use crate::config::tools::filled;
+use crate::config::{HostValues, ServerTools, ToolChoice};
+use crate::{McpServer, ValueKind, remote};
+
+mod command;
+mod filter;
+pub(crate) mod look;
+mod url;
+
+use filter::{Filter, Step};
+
+pub const COMMAND: &str = "mcp-relay";
+
+pub(crate) const THREAD: &str = "T3CODE_THREAD_ID";
+
+const HEADER: &str = "META_HARNESS_HEADER_";
+
+const ANSWER: Duration = Duration::from_secs(5);
+
+#[derive(Debug, Default, Clone)]
+pub(crate) struct Relay {
+    pub program: PathBuf,
+    pub home: PathBuf,
+}
+
+impl Relay {
+    pub(crate) fn transport(&self, name: &str, server: &McpServer, values: &HostValues) -> Value {
+        let mut args = vec![
+            COMMAND.to_owned(),
+            self.home.to_string_lossy().into_owned(),
+            name.to_owned(),
+        ];
+        let env = match server {
+            McpServer::Command {
+                command,
+                args: rest,
+                env,
+            } => {
+                args.extend(["--".to_owned(), command.trim().to_owned()]);
+                args.extend(rest.iter().cloned());
+                filled(name, ValueKind::Env, env, values)
+            }
+            McpServer::Url { url, headers } => {
+                args.extend(["--url".to_owned(), url.trim().to_owned()]);
+                let mut env = filled(name, ValueKind::Header, headers, values);
+                for (at, header) in env.iter_mut().enumerate() {
+                    args.extend(header["name"].as_str().map(str::to_owned));
+                    header["name"] = json!(format!("{HEADER}{at}"));
+                }
+                env
+            }
+        };
+        json!({"type": "stdio", "command": self.program.to_string_lossy(), "args": args, "env": env})
+    }
+}
+
+pub(crate) enum Server {
+    Command {
+        command: String,
+        args: Vec<String>,
+        env: Vec<(String, String)>,
+    },
+    Url {
+        url: String,
+        headers: Vec<(String, String)>,
+    },
+}
+
+impl Server {
+    fn start(self, quiet: bool) -> Result<Link, String> {
+        match self {
+            Self::Command { command, args, env } => command::start(&command, &args, env, quiet),
+            Self::Url { url, headers } => url::start(&url, headers),
+        }
+    }
+}
+
+enum Said {
+    Message(String),
+    SignIn(Option<Value>),
+}
+
+struct Link {
+    to: tokio::sync::mpsc::UnboundedSender<Value>,
+    from: tokio::sync::mpsc::Receiver<Said>,
+    end: Ending,
+}
+
+enum Ending {
+    Command(Box<command::Child>),
+    Url(url::Session),
+}
+
+impl Link {
+    async fn end(self, now: bool) {
+        drop(self.to);
+        match self.end {
+            Ending::Command(child) => child.end(now).await,
+            Ending::Url(session) => session.end().await,
+        }
+    }
+}
+
+pub(crate) trait Choices {
+    fn choice(&self) -> impl Future<Output = Result<Option<ToolChoice>, String>> + Send;
+    fn saw(&self, tools: ServerTools) -> impl Future<Output = ()> + Send;
+}
+
+struct Asking {
+    host: Option<remote::Host>,
+    server: String,
+    thread: Option<String>,
+}
+
+impl Asking {
+    async fn of(home: &Path, server: &str) -> Self {
+        let thread = std::env::var(THREAD).ok().filter(|id| !id.is_empty());
+        let host = match &thread {
+            Some(_) => connect(home).await,
+            None => None,
+        };
+        Self {
+            host,
+            server: server.to_owned(),
+            thread,
+        }
+    }
+}
+
+async fn connect(home: &Path) -> Option<remote::Host> {
+    for wait in [50, 200, 800] {
+        let connected = tokio::time::timeout(ANSWER, remote::Host::connect(home, "relay")).await;
+        match connected {
+            Ok(Ok(host)) => return Some(host),
+            Ok(Err(error)) => eprintln!("meta: {error}"),
+            Err(_) => eprintln!("meta: Meta-Harness did not answer in time."),
+        }
+        tokio::time::sleep(Duration::from_millis(wait)).await;
+    }
+    None
+}
+
+impl Choices for Asking {
+    async fn choice(&self) -> Result<Option<ToolChoice>, String> {
+        let Some(thread) = &self.thread else {
+            return Ok(None);
+        };
+        let host = self.host.as_ref().ok_or("Meta-Harness does not answer.")?;
+        tokio::time::timeout(ANSWER, host.tool_choice(&self.server, thread))
+            .await
+            .map_err(|_| "Meta-Harness did not answer in time.".to_owned())?
+    }
+
+    async fn saw(&self, tools: ServerTools) {
+        if let Some(host) = &self.host {
+            let told = tokio::time::timeout(ANSWER, host.saw_tools(&self.server, tools)).await;
+            if let Ok(Err(error)) = told {
+                eprintln!("meta: {error}");
+            }
+        }
+    }
+}
+
+pub async fn run(
+    args: &[&str],
+    agent: impl AsyncRead + Unpin,
+    out: impl AsyncWrite + Unpin,
+    stopped: impl Future<Output = ()>,
+) -> Result<(), String> {
+    let (home, name, server) = match args {
+        [home, name, "--", command, rest @ ..] => {
+            let server = Server::Command {
+                command: (*command).to_owned(),
+                args: rest.iter().map(|arg| (*arg).to_owned()).collect(),
+                env: Vec::new(),
+            };
+            (home, name, server)
+        }
+        [home, name, "--url", url, headers @ ..] => {
+            let value = |at| std::env::var(format!("{HEADER}{at}")).unwrap_or_default();
+            let headers = headers.iter().enumerate();
+            let server = Server::Url {
+                url: (*url).to_owned(),
+                headers: headers
+                    .map(|(at, name)| ((*name).to_owned(), value(at)))
+                    .collect(),
+            };
+            (home, name, server)
+        }
+        _ => return Err("the relay needs a home folder, a server name and a server".to_owned()),
+    };
+    let choices = Asking::of(Path::new(home), name).await;
+    serve(BufReader::new(agent), out, name, server, &choices, stopped).await
+}
+
+pub(crate) async fn serve(
+    agent: impl AsyncBufRead + Unpin,
+    mut out: impl AsyncWrite + Unpin,
+    name: &str,
+    server: Server,
+    choices: &impl Choices,
+    stopped: impl Future<Output = ()>,
+) -> Result<(), String> {
+    let mut link = match choices.choice().await {
+        Ok(Some(_)) => Some(server.start(false)?),
+        _ => None,
+    };
+    let mut filter = Filter::new(name, link.is_some());
+    let mut lines = Lines::of(agent);
+    let mut stopped = std::pin::pin!(stopped);
+    let stopping = loop {
+        let step = tokio::select! {
+            line = lines.next() => match line? {
+                Some(line) => filter.asked(&line, choices).await,
+                None => break false,
+            },
+            said = heard(&mut link) => match said {
+                Some(Said::Message(text)) => filter.answered(&text, choices).await,
+                Some(Said::SignIn(id)) => filter.refused_sign_in(id, choices).await,
+                None => break false,
+            },
+            () = &mut stopped => break true,
+        };
+        match step {
+            Step::Send(message) => {
+                if let Some(link) = &link {
+                    let _ = link.to.send(message);
+                }
+            }
+            Step::Answer(mut text) => {
+                text.push('\n');
+                let written = async {
+                    out.write_all(text.as_bytes()).await?;
+                    out.flush().await
+                };
+                if written.await.is_err() {
+                    break false;
+                }
+            }
+            Step::Nothing => {}
+        }
+    };
+    if let Some(link) = link {
+        link.end(stopping).await;
+    }
+    Ok(())
+}
+
+async fn heard(link: &mut Option<Link>) -> Option<Said> {
+    match link {
+        Some(link) => link.from.recv().await,
+        None => std::future::pending().await,
+    }
+}
+
+struct Lines<R> {
+    from: R,
+    line: Vec<u8>,
+}
+
+impl<R: AsyncBufRead + Unpin> Lines<R> {
+    fn of(from: R) -> Self {
+        Self {
+            from,
+            line: Vec::new(),
+        }
+    }
+
+    async fn next(&mut self) -> Result<Option<String>, String> {
+        use tokio::io::AsyncBufReadExt as _;
+        loop {
+            let (used, ended) = {
+                let Ok(ready) = self.from.fill_buf().await else {
+                    return Ok(None);
+                };
+                if ready.is_empty() {
+                    return Ok(None);
+                }
+                let end = ready.iter().position(|byte| *byte == b'\n');
+                let part = &ready[..end.unwrap_or(ready.len())];
+                if self.line.len() + part.len() > crate::api::MAX_MESSAGE_BYTES {
+                    return Err(TOO_LARGE.to_owned());
+                }
+                self.line.extend_from_slice(part);
+                (end.map_or(ready.len(), |end| end + 1), end.is_some())
+            };
+            self.from.consume(used);
+            if ended {
+                let line = std::mem::take(&mut self.line);
+                return Ok(Some(String::from_utf8_lossy(&line).into_owned()));
+            }
+        }
+    }
+}
+
+const TOO_LARGE: &str = "A message of the MCP server or its agent is larger than the limit.";

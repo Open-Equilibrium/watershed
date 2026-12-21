@@ -4,6 +4,7 @@ use rusqlite::{Connection, params};
 use serde_json::{Map, Value, json};
 
 use super::{Blocks, HostValues, McpServer, ValueKind};
+use crate::relay::Relay;
 use crate::store::failed;
 
 pub(crate) const SCHEMA: &str = "
@@ -21,12 +22,14 @@ const T3_NAME: usize = 48;
 pub(crate) struct Managed {
     pub servers: BTreeSet<String>,
     pub skills: BTreeSet<String>,
+    pub relayed: BTreeSet<String>,
 }
 
 pub(crate) struct Catalog {
     pub blocks: Blocks,
     pub values: HostValues,
     pub sets: bool,
+    pub limited: BTreeSet<String>,
     pub managed: Managed,
 }
 
@@ -37,18 +40,18 @@ pub(crate) struct Placement {
 }
 
 impl Catalog {
-    pub fn placed_in(&self, settings: &Value) -> Placement {
+    pub fn placed_in(&self, settings: &Value, relay: &Relay) -> Placement {
         let mut placement = Placement {
             patch: Map::new(),
             managed: Managed::default(),
             refused: BTreeMap::new(),
         };
-        self.place_servers(settings, &mut placement);
+        self.place_servers(settings, relay, &mut placement);
         self.place_skills(&settings["disabledSkills"], &mut placement);
         placement
     }
 
-    fn place_servers(&self, settings: &Value, placement: &mut Placement) {
+    fn place_servers(&self, settings: &Value, relay: &Relay, placement: &mut Placement) {
         let held = &settings["mcpServers"];
         let projects = settings["projectSettingsOverrides"].as_object();
         let foreign = |name: &String| {
@@ -67,7 +70,12 @@ impl Catalog {
                 placement.refused.insert(name.clone(), reason);
                 continue;
             }
-            let transport = transport(name, server, &self.values);
+            let transport = if self.limited.contains(name) {
+                placement.managed.relayed.insert(name.clone());
+                relay.transport(name, server, &self.values)
+            } else {
+                transport(name, server, &self.values)
+            };
             patch.insert(
                 name.clone(),
                 json!({"enabled": !self.sets, "transport": transport}),
@@ -151,23 +159,30 @@ fn refusal(name: &str, server: &McpServer) -> Option<String> {
 }
 
 fn transport(name: &str, server: &McpServer, values: &HostValues) -> Value {
-    let filled = |kind: ValueKind, keys: &BTreeSet<String>| -> Vec<Value> {
-        keys.iter()
-            .filter_map(|key| {
-                let value = values.get(name, kind, key)?;
-                Some(json!({"name": key, "value": value, "sensitive": !value.is_empty()}))
-            })
-            .collect()
-    };
     match server {
         McpServer::Command { command, args, env } => {
             json!({"type": "stdio", "command": command.trim(), "args": args,
-                   "env": filled(ValueKind::Env, env)})
+                   "env": filled(name, ValueKind::Env, env, values)})
         }
         McpServer::Url { url, headers } => {
-            json!({"type": "http", "url": url.trim(), "headers": filled(ValueKind::Header, headers)})
+            json!({"type": "http", "url": url.trim(),
+                   "headers": filled(name, ValueKind::Header, headers, values)})
         }
     }
+}
+
+pub(crate) fn filled(
+    server: &str,
+    kind: ValueKind,
+    keys: &BTreeSet<String>,
+    values: &HostValues,
+) -> Vec<Value> {
+    keys.iter()
+        .filter_map(|key| {
+            let value = values.get(server, kind, key)?;
+            Some(json!({"name": key, "value": value, "sensitive": !value.is_empty()}))
+        })
+        .collect()
 }
 
 pub(crate) fn load(db: &Connection) -> Result<Managed, String> {
@@ -182,12 +197,17 @@ pub(crate) fn load(db: &Connection) -> Result<Managed, String> {
     Ok(Managed {
         servers: names("mcp_server")?,
         skills: names("skill")?,
+        relayed: names("relayed")?,
     })
 }
 
 pub(crate) fn save(db: &Connection, managed: &Managed) -> Result<(), String> {
     db.execute("DELETE FROM managed_tool", []).map_err(failed)?;
-    for (kind, names) in [("mcp_server", &managed.servers), ("skill", &managed.skills)] {
+    for (kind, names) in [
+        ("mcp_server", &managed.servers),
+        ("skill", &managed.skills),
+        ("relayed", &managed.relayed),
+    ] {
         for name in names {
             db.execute(
                 "INSERT INTO managed_tool (kind, name) VALUES (?1, ?2)",

@@ -1,0 +1,515 @@
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+
+use serde_json::{Value, json};
+use tokio::io::{
+    AsyncBufReadExt as _, AsyncWriteExt as _, BufReader, DuplexStream, Lines, ReadHalf,
+};
+use tokio::sync::oneshot;
+
+use super::{Dir, until, within};
+use crate::ToolChoice;
+use crate::config::{HostValues, ServerTools};
+use crate::relay::{Choices, Server, look, serve};
+use crate::service::tools::{filled, maker};
+use crate::{McpServer, ValueKind};
+
+const PYTHON: &str = "/usr/bin/python3";
+
+type Choice = Result<Option<ToolChoice>, String>;
+
+struct Told {
+    choice: Mutex<Choice>,
+    saw: Mutex<Vec<ServerTools>>,
+}
+
+impl Choices for Arc<Told> {
+    async fn choice(&self) -> Choice {
+        self.choice.lock().unwrap().clone()
+    }
+
+    async fn saw(&self, tools: ServerTools) {
+        self.saw.lock().unwrap().push(tools);
+    }
+}
+
+fn fixture(mode: &str, log: &Path) -> Vec<String> {
+    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/mcp_server.py");
+    [&script, Path::new(mode), log]
+        .map(|part| part.to_string_lossy().into_owned())
+        .into()
+}
+
+fn command(mode: &str, log: &Path) -> Server {
+    Server::Command {
+        command: PYTHON.to_owned(),
+        args: fixture(mode, log),
+        env: Vec::new(),
+    }
+}
+
+struct Agent {
+    to: Option<tokio::io::WriteHalf<DuplexStream>>,
+    from: Lines<BufReader<ReadHalf<DuplexStream>>>,
+    told: Arc<Told>,
+    stop: Option<oneshot::Sender<()>>,
+    relay: tokio::task::JoinHandle<Result<(), String>>,
+    next: u64,
+}
+
+impl Agent {
+    fn start(server: Server, choice: Choice) -> Self {
+        let (ours, theirs) = tokio::io::duplex(64 * 1024);
+        let (from, to) = tokio::io::split(ours);
+        let told = Arc::new(Told {
+            choice: Mutex::new(choice),
+            saw: Mutex::default(),
+        });
+        let (stop, stopped) = oneshot::channel();
+        let choices = told.clone();
+        let relay = tokio::spawn(async move {
+            let (asks, out) = tokio::io::split(theirs);
+            let stopped = async { drop(stopped.await) };
+            serve(BufReader::new(asks), out, "docs", server, &choices, stopped).await
+        });
+        Self {
+            to: Some(to),
+            from: BufReader::new(from).lines(),
+            told,
+            stop: Some(stop),
+            relay,
+            next: 0,
+        }
+    }
+
+    async fn say(&mut self, line: &str) {
+        let line = format!("{line}\n");
+        self.to
+            .as_mut()
+            .unwrap()
+            .write_all(line.as_bytes())
+            .await
+            .unwrap();
+    }
+
+    async fn heard(&mut self) -> String {
+        within("the relay", self.from.next_line())
+            .await
+            .unwrap()
+            .unwrap()
+    }
+
+    async fn ask(&mut self, method: &str, params: Value) -> Value {
+        self.next += 1;
+        let asked = json!({"jsonrpc": "2.0", "id": self.next, "method": method, "params": params});
+        self.say(&asked.to_string()).await;
+        let answer: Value = serde_json::from_str(&self.heard().await).unwrap();
+        assert_eq!(answer["id"], self.next, "{answer}");
+        answer
+    }
+
+    async fn begin(&mut self) -> Value {
+        let hello = json!({"protocolVersion": "2025-06-18", "capabilities": {}});
+        let begun = self.ask("initialize", hello).await;
+        self.say(r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#)
+            .await;
+        begun
+    }
+
+    async fn tools(&mut self) -> Vec<String> {
+        let (mut names, mut cursor) = (Vec::new(), Value::Null);
+        loop {
+            let page = self.ask("tools/list", json!({"cursor": cursor})).await;
+            for tool in page["result"]["tools"].as_array().unwrap() {
+                names.push(tool["name"].as_str().unwrap().to_owned());
+            }
+            cursor = page["result"]["nextCursor"].clone();
+            if cursor.is_null() {
+                return names;
+            }
+        }
+    }
+
+    async fn call(&mut self, tool: &str) -> String {
+        let answer = self
+            .ask("tools/call", json!({"name": tool, "arguments": {}}))
+            .await;
+        let text = answer["result"]["content"][0]["text"].as_str();
+        let text = text
+            .or(answer["error"]["message"].as_str())
+            .unwrap()
+            .to_owned();
+        assert_eq!(
+            answer["result"]["isError"] == true,
+            !text.starts_with("ran"),
+            "{answer}"
+        );
+        text
+    }
+
+    async fn leave(mut self) {
+        self.to = None;
+        drop(self.from);
+        within("the relay's end", self.relay)
+            .await
+            .unwrap()
+            .unwrap();
+    }
+}
+
+fn logged(log: &Path) -> Vec<String> {
+    let text = std::fs::read_to_string(log).unwrap_or_default();
+    text.lines().map(str::to_owned).collect()
+}
+
+fn selected(tools: &[(&str, bool)]) -> ToolChoice {
+    let tools = tools.iter().map(|(name, on)| ((*name).to_owned(), *on));
+    ToolChoice::Selected(tools.collect())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_agent_sees_and_calls_only_the_tools_its_set_gives() {
+    let every = [
+        "read_thing",
+        "twin",
+        "write_thing",
+        "unmarked",
+        "twin",
+        "bad\u{202E}name",
+    ];
+    let writing = selected(&[("write_thing", true), ("read_thing", false)]);
+    for (choice, shown, runs) in [
+        (
+            Ok(Some(ToolChoice::All)),
+            &every[..],
+            &["read_thing", "write_thing", "unmarked"][..],
+        ),
+        (
+            Ok(Some(ToolChoice::ReadOnly)),
+            &["read_thing", "twin"],
+            &["read_thing"],
+        ),
+        (Ok(Some(writing)), &["write_thing"], &["write_thing"]),
+        (Ok(None), &[], &[]),
+        (Err("no answer".to_owned()), &[], &[]),
+    ] {
+        let dir = Dir::new();
+        let log = dir.join("log");
+        let mut agent = Agent::start(command("lines", &log), choice.clone());
+        agent.begin().await;
+        assert_eq!(agent.tools().await, shown, "{choice:?}");
+        for tool in ["read_thing", "write_thing", "unmarked", "twin"] {
+            let said = agent.call(tool).await;
+            if tool != "twin" || choice != Ok(Some(ToolChoice::All)) {
+                assert_eq!(
+                    said == format!("ran {tool}"),
+                    runs.contains(&tool),
+                    "{choice:?} {said}"
+                );
+            }
+        }
+        let starts = matches!(choice, Ok(Some(_)));
+        assert_eq!(log.exists(), starts, "{choice:?}");
+        let told = agent.told.saw.lock().unwrap().clone();
+        assert_eq!(told.len(), usize::from(starts));
+        for seen in told {
+            let named = seen
+                .tools
+                .iter()
+                .map(|tool| (tool.name.as_str(), tool.reads));
+            let marks = [
+                ("read_thing", true),
+                ("twin", false),
+                ("write_thing", false),
+                ("unmarked", false),
+            ];
+            assert_eq!(named.collect::<Vec<_>>(), marks);
+            assert_eq!(seen.tools[0].description, "Reads <b>one</b> thing");
+        }
+        agent.leave().await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_changed_choice_holds_from_the_next_call_on() {
+    let dir = Dir::new();
+    let log = dir.join("log");
+    let mut agent = Agent::start(command("lines", &log), Ok(Some(ToolChoice::All)));
+    agent.begin().await;
+    agent.tools().await;
+    assert_eq!(agent.call("write_thing").await, "ran write_thing");
+    for (choice, reason) in [
+        (
+            Ok(Some(ToolChoice::ReadOnly)),
+            "capability set does not include it",
+        ),
+        (Ok(None), "docs is off for this thread"),
+        (Err("gone".to_owned()), "could not read which tools"),
+    ] {
+        *agent.told.choice.lock().unwrap() = choice;
+        let said = agent.call("write_thing").await;
+        assert!(
+            said.contains(reason) && said.contains("write_thing"),
+            "{said}"
+        );
+    }
+    let calls = logged(&log)
+        .into_iter()
+        .filter(|line| line.starts_with("tools/call"));
+    assert_eq!(calls.collect::<Vec<_>>(), ["tools/call write_thing"]);
+    agent.leave().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn only_single_messages_with_known_tool_methods_reach_the_server() {
+    let dir = Dir::new();
+    let log = dir.join("log");
+    let mut agent = Agent::start(command("lines", &log), Ok(Some(ToolChoice::ReadOnly)));
+    agent.begin().await;
+    agent.tools().await;
+    let call = r#"{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"write_thing"}}"#;
+    for (line, code) in [
+        (format!("[{call}]"), -32600),
+        ("not json".to_owned(), -32700),
+        (call.replace("tools/call", "tools/call_many"), -32601),
+        (call.replace("tools/call", "server/discover"), -32601),
+    ] {
+        agent.say(&line).await;
+        let answer: Value = serde_json::from_str(&agent.heard().await).unwrap();
+        assert_eq!(answer["error"]["code"], code, "{line}");
+    }
+    agent.say(&call.replace(r#""id":7,"#, "")).await;
+    agent
+        .say(&call.replace(r#""name":"#, r#""name":"read_thing","name":"#))
+        .await;
+    assert!(agent.heard().await.contains("refused write_thing"));
+    let resources = agent.ask("resources/list", json!({})).await;
+    assert_eq!(resources["result"]["resources"][0]["name"], "one");
+    let kept = [
+        "initialize",
+        "notifications/initialized",
+        "tools/list",
+        "tools/list",
+        "resources/list",
+    ];
+    assert_eq!(logged(&log), kept);
+    agent.leave().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_listed_tool_keeps_the_order_its_server_wrote() {
+    let dir = Dir::new();
+    let mut agent = Agent::start(
+        command("lines", &dir.join("log")),
+        Ok(Some(selected(&[("write_thing", true)]))),
+    );
+    agent.begin().await;
+    agent
+        .say(r#"{"jsonrpc":"2.0","id":"a","method":"tools/list","params":{"cursor":"1"}}"#)
+        .await;
+    let page = agent.heard().await;
+    assert!(
+        page.contains(r#""properties": {"zone": {}, "area": {}}"#),
+        "{page}"
+    );
+    agent.leave().await;
+}
+
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_server_that_ignores_its_end_leaves_with_the_relay_and_all_it_started() {
+    for stopping in [false, true] {
+        let dir = Dir::new();
+        let log = dir.join("log");
+        let mut agent = Agent::start(command("stubborn", &log), Ok(Some(ToolChoice::ReadOnly)));
+        agent.begin().await;
+        let pids: Vec<i32> = logged(&log)[0]
+            .split(' ')
+            .filter_map(|pid| pid.parse().ok())
+            .collect();
+        assert_eq!(pids.len(), 2);
+        if stopping {
+            agent.stop.take().unwrap().send(()).unwrap();
+            within("the relay's end", agent.relay)
+                .await
+                .unwrap()
+                .unwrap();
+        } else {
+            agent.leave().await;
+        }
+        let lives = |pid: &i32| {
+            let pid = rustix::process::Pid::from_raw(*pid).unwrap();
+            rustix::process::test_kill_process(pid).is_ok()
+        };
+        until(format!("{pids:?} end"), || !pids.iter().any(lives)).await;
+    }
+}
+
+struct Web {
+    _server: tokio::process::Child,
+    port: String,
+    log: std::path::PathBuf,
+    _dir: Dir,
+}
+
+impl Web {
+    async fn start() -> Self {
+        let dir = Dir::new();
+        let log = dir.join("log");
+        let mut server = tokio::process::Command::new(PYTHON);
+        let server = server
+            .args(fixture("url", &log))
+            .kill_on_drop(true)
+            .spawn()
+            .unwrap();
+        until("the test server".to_owned(), || !logged(&log).is_empty()).await;
+        let port = logged(&log)[0].replace("port ", "");
+        Self {
+            _server: server,
+            port,
+            log,
+            _dir: dir,
+        }
+    }
+
+    fn at(&self, path: &str, key: Option<&str>) -> Server {
+        let key = key.map(|key| ("X-Key".to_owned(), key.to_owned()));
+        Server::Url {
+            url: format!("http://127.0.0.1:{}{path}", self.port),
+            headers: key.into_iter().collect(),
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_url_server_gets_its_header_and_a_lost_session_begins_again() {
+    let web = Web::start().await;
+    let mut agent = Agent::start(
+        web.at("/key", Some("right")),
+        Ok(Some(ToolChoice::ReadOnly)),
+    );
+    agent.begin().await;
+    assert_eq!(agent.tools().await, ["read_thing", "twin"]);
+    assert!(agent.call("write_thing").await.contains("refused"));
+    assert_eq!(agent.call("read_thing").await, "ran read_thing");
+    agent.leave().await;
+    let log = logged(&web.log);
+    let begun = |line: &&String| *line == "initialize";
+    assert_eq!(log.iter().filter(begun).count(), 2, "{log:?}");
+    assert_eq!(log.last().unwrap(), "DELETE s2");
+    assert!(!log.contains(&"tools/call write_thing".to_owned()));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_sign_in_a_wrong_header_and_a_redirect_elsewhere_end_with_a_reason() {
+    let web = Web::start().await;
+    for (path, key, reason, signs_in) in [
+        ("/sign-in", None, "docs asks to sign in", true),
+        (
+            "/key",
+            Some("wrong"),
+            "refused the value of its header",
+            false,
+        ),
+        ("/away", Some("right"), "307", false),
+    ] {
+        let mut agent = Agent::start(web.at(path, key), Ok(Some(ToolChoice::ReadOnly)));
+        let begun = agent
+            .ask("initialize", json!({"protocolVersion": "2025-06-18"}))
+            .await;
+        let said = begun["error"]["message"].as_str().unwrap();
+        assert!(said.contains(reason), "{said}");
+        let told = agent
+            .told
+            .saw
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|seen| seen.signs_in);
+        assert_eq!(told, signs_in, "{path}");
+        agent.leave().await;
+        let looked = look::tools(web.at(path, key)).await;
+        match looked {
+            Ok(seen) => assert!(signs_in && seen.signs_in && seen.tools.is_empty()),
+            Err(error) => assert!(!signs_in && error.contains(reason), "{error}"),
+        }
+    }
+    assert!(
+        !logged(&web.log)
+            .iter()
+            .any(|line| line.starts_with("taken"))
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_look_up_lists_every_page_and_runs_no_tool() {
+    let dir = Dir::new();
+    let log = dir.join("log");
+    let web = Web::start().await;
+    for (server, log) in [
+        (command("lines", &log), &log),
+        (web.at("/", None), &web.log),
+    ] {
+        let seen = look::tools(server).await.unwrap();
+        let names = seen.tools.iter().map(|tool| tool.name.as_str());
+        assert_eq!(
+            names.collect::<Vec<_>>(),
+            ["read_thing", "twin", "write_thing", "unmarked"]
+        );
+        assert!(
+            !logged(log)
+                .iter()
+                .any(|line| line.starts_with("tools/call"))
+        );
+    }
+    let missing = Server::Command {
+        command: "no-such-program".to_owned(),
+        args: Vec::new(),
+        env: Vec::new(),
+    };
+    let error = look::tools(missing).await.unwrap_err();
+    assert!(error.contains("no-such-program"), "{error}");
+}
+
+#[test]
+fn a_look_up_uses_the_stored_values_and_refuses_what_only_t3_fills_in() {
+    let server = |argument: &str| McpServer::Command {
+        command: "docs-mcp".to_owned(),
+        args: vec![argument.to_owned()],
+        env: ["TOKEN".to_owned(), "UNSET".to_owned()].into(),
+    };
+    let mut values = HostValues::default();
+    values.insert("docs", ValueKind::Env, "TOKEN", "abc");
+    let Ok(Server::Command { env, .. }) = filled("docs", &server("--stdio"), &values) else {
+        panic!("the server is ready");
+    };
+    assert_eq!(env, [("TOKEN".to_owned(), "abc".to_owned())]);
+    let refused = filled("docs", &server("--root=${HOME}"), &values)
+        .err()
+        .unwrap();
+    assert!(
+        refused.contains("docs") && refused.contains("T3 fills in"),
+        "{refused}"
+    );
+}
+
+#[test]
+fn a_thread_t3_made_names_the_thread_it_came_from() {
+    let message = |by: &str, at: &str, from: &str| json!({"createdBy": by, "createdAt": at, "senderThreadId": from});
+    let made = |by: &str, parent: Value, messages: &[Value]| {
+        maker(&json!({
+            "thread": {"createdBy": by, "lineage": {"parentThreadId": parent}},
+            "messages": messages,
+        }))
+    };
+    let first = message("agent", "2026-01-01T00:00:00Z", "parent");
+    let later = message("agent", "2026-01-02T00:00:00Z", "other");
+    let parent = Some("parent".to_owned());
+    assert_eq!(made("agent", json!("parent"), &[]), parent);
+    assert_eq!(
+        made("agent", Value::Null, &[later.clone(), first.clone()]),
+        parent
+    );
+    assert_eq!(made("agent", Value::Null, &[]), None);
+    assert_eq!(made("user", Value::Null, &[first]), None);
+}

@@ -4,10 +4,11 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
-use super::{Shared, sets, to};
+use super::{Shared, sets, to, tools};
 use crate::api::ConfigCall;
 use crate::config::versions::Registry;
 use crate::config::{ApplyReport, BlockKind, BlockState, Blocks, Homes, Proposed};
+use crate::relay::Relay;
 use crate::store::Store;
 use crate::t3::Client;
 use crate::util::lock;
@@ -20,6 +21,7 @@ const WAITING: &str = "T3 has not taken the latest MCP servers and Skill switche
 
 #[derive(Default)]
 pub(crate) struct Tools {
+    relay: Relay,
     serial: tokio::sync::Mutex<()>,
     outcome: Mutex<Outcome>,
 }
@@ -32,6 +34,13 @@ pub(crate) struct Outcome {
 }
 
 impl Tools {
+    pub fn new(relay: Relay) -> Self {
+        Self {
+            relay,
+            ..Self::default()
+        }
+    }
+
     pub fn outcome(&self) -> Outcome {
         lock(&self.outcome).clone()
     }
@@ -44,7 +53,7 @@ impl Tools {
         }
         let _serial = self.serial.lock().await;
         let mut pushed = self.outcome();
-        match place(store, homes, t3).await {
+        match place(store, homes, t3, &self.relay).await {
             Ok(refused) => {
                 pushed.failure = None;
                 pushed.refused = refused;
@@ -73,15 +82,17 @@ async fn place(
     store: &Store,
     homes: &Homes,
     t3: &Client,
+    relay: &Relay,
 ) -> Result<BTreeMap<String, String>, String> {
     let catalog = store.catalog()?;
     let config = t3.call("server.getConfig", json!({})).await?;
-    let placement = catalog.placed_in(&config["settings"]);
+    let placement = catalog.placed_in(&config["settings"], relay);
     if !placement.patch.is_empty() {
         let mut either = catalog.managed;
         let placed = placement.managed.clone();
         either.servers.extend(placed.servers);
         either.skills.extend(placed.skills);
+        either.relayed.retain(|name| placed.relayed.contains(name));
         store.hold(&either)?;
         t3.call("server.updateSettings", json!({"patch": placement.patch}))
             .await
@@ -206,6 +217,12 @@ pub(super) async fn call(shared: &Shared, client: &str, call: ConfigCall) -> Res
         ConfigCall::Versions => to(store.versions()?),
         ConfigCall::SetVersionCheck(on) => to(store.check_versions(on)?),
         ConfigCall::FixVersion(server) => to(Registry::of(&shared.home).fix(store, server).await?),
+        ConfigCall::ToolChoice { server, thread } => {
+            to(tools::choice(shared, &server, &thread).await?)
+        }
+        ConfigCall::SawTools { server, tools } => to(store.saw_tools(&server, tools).map(drop)?),
+        ConfigCall::LookUpTools(server) => to(tools::look_up(shared, &server).await?),
+        ConfigCall::ServerTools => to(store.server_tools()?),
         ConfigCall::SetThreads => to(sets::counted(shared).await?),
         ConfigCall::Compare { workspace, blocks } => {
             let report = store.compare(&workspace, &blocks)?;

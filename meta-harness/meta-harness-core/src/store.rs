@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -7,9 +8,9 @@ use serde::Deserialize;
 
 use crate::config::{
     Action, ApplyReport, Block, BlockState, Blocks, Catalog, Current, Follows, HostSets, LogEntry,
-    MAX_ENTRIES, MAX_SUMMARY, Managed, Proposal, Proposed, Sets, ValueKind, Versions, apply,
-    check_blocks, check_change, check_size, check_text, desired, diff_blocks, json, sets, tools,
-    values, versions,
+    MAX_ENTRIES, MAX_SUMMARY, Managed, Proposal, Proposed, ServerTools, Sets, ValueKind, Versions,
+    apply, check_blocks, check_change, check_size, check_text, desired, diff_blocks, json,
+    server_tools, sets, tools, values, versions,
 };
 use crate::thread_sets::Offered;
 
@@ -47,7 +48,7 @@ impl Store {
         }
         let tx = db.transaction().map_err(failed)?;
         tx.execute_batch(&format!(
-            "{SCHEMA} {} {} {} {} {} {} {} {} {}",
+            "{SCHEMA} {} {} {} {} {} {} {} {} {} {}",
             crate::hosts::SCHEMA,
             crate::agents::SCHEMA,
             values::SCHEMA,
@@ -55,6 +56,7 @@ impl Store {
             sets::SCHEMA,
             tools::SCHEMA,
             versions::SCHEMA,
+            server_tools::SCHEMA,
             crate::instruction_sources::SCHEMA,
             crate::thread_sets::SCHEMA
         ))
@@ -134,6 +136,7 @@ impl Store {
         Ok(Catalog {
             blocks,
             values: values::load(&db)?,
+            limited: sets.as_ref().map(Sets::limited_servers).unwrap_or_default(),
             sets: sets.is_some(),
             managed: tools::load(&db)?,
         })
@@ -143,6 +146,16 @@ impl Store {
         let db = self.db();
         let Current { blocks, sets, .. } = current(&db)?;
         Ok(Offered::of(sets, &blocks, tools::load(&db)?))
+    }
+
+    pub fn server_tools(&self) -> Result<BTreeMap<String, ServerTools>, String> {
+        let db = self.db();
+        server_tools::all(&db, &current(&db)?.blocks)
+    }
+
+    pub fn saw_tools(&self, server: &str, seen: ServerTools) -> Result<ServerTools, String> {
+        let db = self.db();
+        server_tools::save(&db, &current(&db)?.blocks, server, seen, now_ms())
     }
 
     pub fn hold(&self, managed: &Managed) -> Result<(), String> {

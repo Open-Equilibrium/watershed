@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
-use super::{Blocks, Follows, MAX_ENTRIES, MAX_NAME, MAX_TOTAL, check_name, json};
+use super::{Blocks, Follows, MAX_ENTRIES, MAX_NAME, MAX_TOTAL, ToolChoice, check_name, json};
 use crate::store::failed;
 
 pub(crate) const SCHEMA: &str = "
@@ -23,6 +23,16 @@ pub struct Sets {
     pub server_ids: BTreeMap<String, String>,
 }
 
+impl Sets {
+    pub fn limited_servers(&self) -> BTreeSet<String> {
+        let limits = |set: &CapabilitySet| {
+            let servers = set.servers.iter().filter(|name| set.limit(name).is_some());
+            servers.cloned().collect::<Vec<_>>()
+        };
+        self.sets.iter().flat_map(limits).collect()
+    }
+}
+
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
 pub struct HostSets {
     pub follows: Option<Follows>,
@@ -35,6 +45,18 @@ pub struct CapabilitySet {
     pub name: String,
     pub skills: BTreeSet<String>,
     pub servers: BTreeSet<String>,
+    #[serde(default)]
+    pub tools: BTreeMap<String, ToolChoice>,
+}
+
+impl CapabilitySet {
+    pub(crate) fn limit(&self, server: &str) -> Option<&ToolChoice> {
+        let choice = self
+            .tools
+            .get(server)
+            .filter(|_| self.servers.contains(server));
+        choice.filter(|choice| choice.is_limited())
+    }
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
@@ -61,7 +83,10 @@ impl ToolChanges {
 }
 
 pub(crate) fn check(sets: &Sets, blocks: &Blocks) -> Result<(), String> {
-    let full = |set: &CapabilitySet| set.skills.len().max(set.servers.len()) > MAX_ENTRIES;
+    let full = |set: &CapabilitySet| {
+        let entries = [set.skills.len(), set.servers.len(), set.tools.len()];
+        entries.into_iter().any(|entries| entries > MAX_ENTRIES)
+    };
     if sets.sets.len() > MAX_SETS || sets.sets.iter().any(full) {
         return Err(format!(
             "A Workspace has at most {MAX_SETS} capability sets, each with at most {MAX_ENTRIES} \
@@ -75,7 +100,9 @@ pub(crate) fn check(sets: &Sets, blocks: &Blocks) -> Result<(), String> {
         set.skills
             .iter()
             .chain(&set.servers)
+            .chain(set.tools.keys())
             .try_for_each(|name| check_name(name))?;
+        set.tools.values().try_for_each(ToolChoice::check)?;
         if !ids.insert(&set.id) || !names.insert(set.name.to_lowercase()) {
             return Err(format!(
                 "Two capability sets share the name {:?} or its id.",

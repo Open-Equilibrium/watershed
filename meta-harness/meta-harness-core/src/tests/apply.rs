@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 
 use super::capabilities::{approve, keys, ok};
 use super::config::{Fixture, skill};
+use crate::ToolChoice;
 use crate::config::{
     ApplyReport, Block, BlockKind, BlockState, Blocks, CapabilitySet, Follows, McpServer, Sets,
     ValueKind,
@@ -142,6 +143,7 @@ fn set(id: &str, name: &str, skills: &[&str], servers: &[&str]) -> CapabilitySet
         name: name.to_owned(),
         skills: keys(skills),
         servers: keys(servers),
+        tools: Default::default(),
     }
 }
 
@@ -165,7 +167,10 @@ fn a_host_takes_the_workspaces_sets_with_an_apply_and_keeps_them_until_the_next_
         Some("s2"),
         vec![
             set("s2", "Hiring", &["screen"], &["docs", "gone"]),
-            set("s1", "Everyday", &[], &[]),
+            CapabilitySet {
+                tools: [("docs".to_owned(), ToolChoice::ReadOnly)].into(),
+                ..set("s1", "Everyday", &[], &["docs"])
+            },
         ],
     );
     let refused = store.apply(&north(), &rules("y"), Some(&hiring), &[], |blocks| {
@@ -212,6 +217,17 @@ fn sets_a_host_cannot_hold_are_refused_with_their_reason() {
         let empty = named.map(|(id, name)| set(id, name, &[], &[]));
         sets(None, empty.into())
     };
+    let tools: Vec<String> = (0..513).map(|n| format!("t{n}")).collect();
+    let tools: Vec<&str> = tools.iter().map(String::as_str).collect();
+    let limited = |server: &str, tools: &[&str]| {
+        let tools = tools
+            .iter()
+            .map(|tool| ((*tool).to_owned(), true))
+            .collect();
+        let mut hiring = set("s", "Hiring", &[], &["docs"]);
+        hiring.tools = [(server.to_owned(), ToolChoice::Selected(tools))].into();
+        sets(None, vec![hiring])
+    };
     for (wanted, reason) in [
         (sets(None, many(65)), "64 capability sets"),
         (one("s", "Hiring", &entries, &[]), "256"),
@@ -224,6 +240,10 @@ fn sets_a_host_cannot_hold_are_refused_with_their_reason() {
         (two([("a", "Hiring"), ("b", "hiring")]), "share"),
         (two([("a", "One"), ("a", "Two")]), "share"),
         (sets(Some("gone"), many(1)), "default"),
+        (limited("docs", &["no\u{202E}te"]), "tool name"),
+        (limited("docs", &[""]), "tool name"),
+        (limited("docs", &tools), "512 tools"),
+        (limited("../x", &[]), "name"),
     ] {
         let error = take(&wanted).unwrap_err();
         assert!(error.contains(reason), "{error} lacks {reason}");

@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use crate::config::tools::skill_names;
 use crate::config::{Managed, json as text_of};
 use crate::store::failed;
-use crate::{Blocks, CapabilitySet, SetChoice, Sets, ToolChanges};
+use crate::{Blocks, CapabilitySet, SetChoice, Sets, ToolChanges, ToolChoice};
 
 pub(crate) const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS thread_set (
@@ -74,6 +74,8 @@ pub(crate) fn from_t3(overrides: &Value) -> ToolChanges {
     }
 }
 
+const MARK: char = '#';
+
 type Ids = BTreeMap<String, String>;
 
 #[derive(Debug, Default)]
@@ -129,9 +131,25 @@ impl Offered {
         let named: Vec<_> = named.map(|(_, name)| (name.clone(), true)).collect();
         skills.extend(named);
         skills.retain(|name, _| self.managed.skills.contains(name));
+        let limit = |name: &str| set.and_then(|set| set.limit(name));
         let mut servers = on(set.map(|set| &set.servers), &bound.changes.servers);
-        servers.retain(|name, _| self.managed.servers.contains(name));
+        servers.retain(|name, _| {
+            let enforced = limit(name).is_none() || self.managed.relayed.contains(name);
+            enforced && self.managed.servers.contains(name)
+        });
+        let marks = servers.keys().filter_map(|name| {
+            let mark = limit(name)?.mark()?;
+            Some((format!("{name}{MARK}{mark}"), true))
+        });
+        let marks: Vec<_> = marks.collect();
+        servers.extend(marks);
         ToolChanges { skills, servers }
+    }
+
+    pub(crate) fn choice(&self, bound: &Binding, server: &str) -> Option<ToolChoice> {
+        let on = !server.contains(MARK) && self.tools(bound).servers.contains_key(server);
+        let limit = self.set(bound).and_then(|set| set.limit(server));
+        on.then(|| limit.cloned().unwrap_or_default())
     }
 
     pub(crate) fn shown(
@@ -142,6 +160,7 @@ impl Offered {
         self.sets.as_ref()?;
         if bound.is_none() && !actual.is_empty() {
             let mut changes = actual.clone();
+            changes.servers.retain(|name, _| !name.contains(MARK));
             for (folder, name) in &self.named {
                 if changes.skills.contains_key(folder) {
                     changes.skills.remove(name);
