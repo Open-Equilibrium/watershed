@@ -449,10 +449,10 @@ void main() {
     (tester) async {
       await openExample(tester, annotate: true);
       final comment = find.byKey(const Key('browser annotation comment'));
-      expect(comment, findsNothing);
+      expectNone(comment);
       engine.postPick(pickSelection());
       await tester.pumpAndSettle();
-      expect(comment, findsOneWidget);
+      expectOne(comment);
       final field = tester.widget<EditableText>(
         find.descendant(of: comment, matching: find.byType(EditableText)),
       );
@@ -462,7 +462,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(annotated.single.annotation.comment, 'Make this larger.');
       expect(annotated.single.send, isFalse);
-      expect(comment, findsNothing);
+      expectNone(comment);
       await tap(tester, find.byKey(const Key('browser annotate')));
       engine.postPick(pickSelection());
       await tester.pumpAndSettle();
@@ -529,20 +529,16 @@ void main() {
         matching: find.byKey(const Key('browser annotation send')),
       ),
     );
-    expect(
+    expectOne(
       find.descendant(
         of: box,
         matching: find.byTooltip(
           'Attach annotation and screenshot (Enter). Send with Cmd/Ctrl+Enter.',
         ),
       ),
-      findsOneWidget,
     );
     for (final text in ['button', 'Save changes', 'h1', 'Docs']) {
-      expect(
-        find.descendant(of: box, matching: find.text(text)),
-        findsOneWidget,
-      );
+      expectOne(find.descendant(of: box, matching: find.text(text)));
     }
   });
 

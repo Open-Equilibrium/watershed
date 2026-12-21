@@ -87,12 +87,12 @@ void main() {
       tester,
       browserTabOf('t1', url: 'https://a.dev/', canGoBack: true),
     );
-    expect(find.text('Connecting...'), findsOneWidget);
+    expectOne(find.text('Connecting...'));
     await hear(tester, [message(control('agent', canOperate: false))]);
-    expect(find.text('Read-only'), findsOneWidget);
-    expect(find.text('Take control'), findsNothing);
+    expectOne(find.text('Read-only'));
+    expectNone(find.text('Take control'));
     await hear(tester, [message(control('agent'))]);
-    expect(find.text('Agent has control'), findsOneWidget);
+    expectOne(find.text('Agent has control'));
     expect(enabled(tester, 'server browser address'), isFalse);
     await tap(tester, find.byKey(const Key('server browser back')));
     expect(session.browserInputs, isEmpty);
@@ -100,8 +100,8 @@ void main() {
     await tap(tester, find.text('Take control'));
     expect(session.browserInputs.single['type'], 'takeControl');
     await hear(tester, [message(control('you'))]);
-    expect(find.text('You have control'), findsOneWidget);
-    expect(find.text('Release control'), findsOneWidget);
+    expectOne(find.text('You have control'));
+    expectOne(find.text('Release control'));
     await tap(tester, find.byKey(const Key('server browser back')));
     await tester.enterText(
       find.byKey(const Key('server browser address')),
@@ -129,9 +129,9 @@ void main() {
         'sequence': 1,
       }),
     ]);
-    expect(find.byKey(const Key('agent cursor')), findsOneWidget);
+    expectOne(find.byKey(const Key('agent cursor')));
     await hear(tester, [message(control('you'))]);
-    expect(find.byKey(const Key('agent cursor')), findsNothing);
+    expectNone(find.byKey(const Key('agent cursor')));
   });
 
   testWidgets('the floating view keeps T3\'s viewport and passes a trackpad '
@@ -227,6 +227,6 @@ void main() {
       'browser adjust t1 clear cookies',
       startsWith('browser resize t1 freeform '),
     ]);
-    expect(find.text('Find on page'), findsNothing);
+    expectNone(find.text('Find on page'));
   });
 }

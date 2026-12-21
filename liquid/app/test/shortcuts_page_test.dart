@@ -81,7 +81,7 @@ void main() {
     await openSettings(tester);
 
     await record(tester, '⌘L', LogicalKeyboardKey.keyN);
-    expect(find.textContaining('already runs'), findsOneWidget);
+    expectOne(find.textContaining('already runs'));
     expect(shortcuts.value.changed(Command.focusInput), isFalse);
 
     await tapText(tester, clearNew);
@@ -103,7 +103,7 @@ void main() {
       await tapText(tester, clearNew);
 
       await tapText(tester, 'Reset to ⇪N');
-      expect(find.textContaining('already runs Diff'), findsOneWidget);
+      expectOne(find.textContaining('already runs Diff'));
       expect(shortcuts.value.bindings(Command.newSession), [
         metaN,
       ], reason: 'nothing changes before the user agrees');
@@ -125,7 +125,7 @@ void main() {
     await tapText(tester, 'Standard');
     expect(store.saved, ShortcutSettings.standard());
     expect(host.calls, [true, false]);
-    expect(find.text('tap ⇪'), findsNothing);
+    expectNone(find.text('tap ⇪'));
 
     await tapText(tester, 'Custom');
     await tester.tap(find.byType(Switch));
@@ -138,9 +138,9 @@ void main() {
     await show(tester, ShortcutSettings.standard());
     await openSettings(tester);
 
-    expect(find.text('Move the selected Block up'), findsOneWidget);
-    expect(find.text('Move the selected Block down'), findsOneWidget);
-    expect(find.text('Delete the selected Block'), findsOneWidget);
+    expectOne(find.text('Move the selected Block up'));
+    expectOne(find.text('Move the selected Block down'));
+    expectOne(find.text('Delete the selected Block'));
     final search = find.descendant(
       of: find.byType(ShortcutsPane),
       matching: find.byType(TextField),

@@ -82,15 +82,15 @@ void main() {
         'b.txt': '@@ -1 +1 @@\n-b\n+second file\n',
       },
     );
-    expect(find.byType(DiffPanel), findsOneWidget);
+    expectOne(find.byType(DiffPanel));
     expect(find.text('Latest turn'), findsWidgets);
-    expect(find.text('2 files · +2 −0'), findsOneWidget);
-    expect(containing('first file'), findsOneWidget);
-    expect(containing('second file'), findsOneWidget);
+    expectOne(find.text('2 files · +2 −0'));
+    expectOne(containing('first file'));
+    expectOne(containing('second file'));
 
     await tester.tap(find.byKey(const Key('diff-panel-close')));
     await tester.pumpAndSettle();
-    expect(find.byType(DiffPanel), findsNothing);
+    expectNone(find.byType(DiffPanel));
   });
 
   String bigPatch(int lines) => [
@@ -123,7 +123,7 @@ void main() {
         of: find.byType(StackedDiff),
         matching: find.text('small.txt'),
       );
-      expect(header, findsOneWidget);
+      expectOne(header);
       final list = tester.getRect(
         find.descendant(
           of: find.byType(StackedDiff),
@@ -152,7 +152,7 @@ void main() {
         );
       await chooseScope(tester, 'Latest turn', 'Changes');
       await tester.pumpAndSettle();
-      expect(find.text('origin/main'), findsOneWidget);
+      expectOne(find.text('origin/main'));
 
       await tap(tester, find.text('origin/main'));
       await tester.pumpAndSettle();
@@ -162,7 +162,7 @@ void main() {
         project.session.gitBackend.calls,
         contains('branch changes base=develop'),
       );
-      expect(find.text('develop'), findsOneWidget);
+      expectOne(find.text('develop'));
     },
   );
 
@@ -251,7 +251,7 @@ void main() {
     expect(project.session.calls, contains('revert 2 files=false'));
 
     await chooseScope(tester, 'Latest turn', 'All turns');
-    expect(find.text('Revert files to before this turn…'), findsNothing);
+    expectNone(find.text('Revert files to before this turn…'));
   });
 
   testWidgets('Edit from here waits for an idle thread, offers the files only '

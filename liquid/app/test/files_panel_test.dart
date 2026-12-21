@@ -60,6 +60,11 @@ Future<void> _pump(
   await tester.pumpAndSettle();
 }
 
+Future<void> edit(WidgetTester tester, String text) async {
+  await tester.enterText(find.byKey(const Key('file editor')), text);
+  await tester.pump(const Duration(milliseconds: 600));
+}
+
 Future<void> rightClick(WidgetTester tester, Finder target) async {
   await tester.tap(target, buttons: kSecondaryButton);
   await tester.pumpAndSettle();
@@ -82,18 +87,18 @@ void main() {
         });
       final files = FilesController();
       await _pump(tester, session, files);
-      expect(find.text('lib'), findsOneWidget);
-      expect(find.text('README.md'), findsOneWidget);
-      expect(find.text('main.dart'), findsNothing);
+      expectOne(find.text('lib'));
+      expectOne(find.text('README.md'));
+      expectNone(find.text('main.dart'));
 
       await tap(tester, find.text('lib'));
-      expect(find.text('main.dart'), findsOneWidget);
+      expectOne(find.text('main.dart'));
       expect(session.calls, contains('list files lib'));
 
       await tap(tester, find.text('main.dart'));
       expect(files.path, 'lib/main.dart');
       expect(session.calls, contains('read file lib/main.dart'));
-      expect(find.textContaining('void main() {}'), findsOneWidget);
+      expectOne(find.textContaining('void main() {}'));
     },
   );
 
@@ -192,7 +197,7 @@ void main() {
     await _pump(tester, local, files);
     await tester.pumpAndSettle();
     await rightClick(tester, find.text('README.md'));
-    expect(find.text('Open with'), findsOneWidget);
+    expectOne(find.text('Open with'));
     await tap(tester, find.text('Copy path'));
     expect(copied, ['/work/other/README.md']);
   });
@@ -226,10 +231,10 @@ void main() {
       localHost: FakeAgentHost()..hostEditors = ['file-manager', 'cursor'],
     );
     await rightClick(tester, find.text('My Notes.md'));
-    expect(find.text('Copy path'), findsOneWidget);
-    expect(find.text('Open'), findsNothing);
-    expect(find.text('Reveal in Finder'), findsNothing);
-    expect(find.text('Open with'), findsNothing);
+    expectOne(find.text('Copy path'));
+    expectNone(find.text('Open'));
+    expectNone(find.text('Reveal in Finder'));
+    expectNone(find.text('Open with'));
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
 
@@ -339,17 +344,13 @@ void main() {
     files.open('analysis.ipynb');
     await tester.pumpAndSettle();
     expect(session.calls, contains('read asset analysis.ipynb'));
-    expect(
+    expectOne(
       find.text('24 cells · python · ${formatBytes(utf8.encode(text).length)}'),
-      findsOneWidget,
     );
-    expect(
-      find.text('Saved outputs only. Code is never executed.'),
-      findsOneWidget,
-    );
-    expect(find.text('markdown · 1'), findsOneWidget);
-    expect(find.text('python · 2'), findsOneWidget);
-    expect(find.textContaining('42'), findsOneWidget);
+    expectOne(find.text('Saved outputs only. Code is never executed.'));
+    expectOne(find.text('markdown · 1'));
+    expectOne(find.text('python · 2'));
+    expectOne(find.textContaining('42'));
     await tester.scrollUntilVisible(
       find.text('Show more cells (4 remaining)'),
       200,
@@ -361,7 +362,7 @@ void main() {
           .first,
     );
     await tap(tester, find.text('Show more cells (4 remaining)'));
-    expect(find.textContaining('Show more cells'), findsNothing);
+    expectNone(find.textContaining('Show more cells'));
   });
 
   testWidgets(
@@ -380,20 +381,19 @@ void main() {
         'void main() { run(); }\n',
       );
       await tester.pump(const Duration(milliseconds: 400));
-      expect(find.byKey(const Key('file unsaved')), findsOneWidget);
+      expectOne(find.byKey(const Key('file unsaved')));
       expect(session.calls, isNot(contains('write file lib/main.dart')));
       await tester.pump(const Duration(milliseconds: 200));
       await tester.pumpAndSettle();
       expect(session.calls, contains('write file lib/main.dart'));
       expect(session.files['lib/main.dart'], 'void main() { run(); }\n');
-      expect(find.byKey(const Key('file unsaved')), findsNothing);
+      expectNone(find.byKey(const Key('file unsaved')));
 
       session.writeError = StateError('refused');
-      await tester.enterText(find.byKey(const Key('file editor')), 'broken');
-      await tester.pump(const Duration(milliseconds: 600));
+      await edit(tester, 'broken');
       await tester.pumpAndSettle();
       expect(errors, ['Could not save file. Please try again.']);
-      expect(find.byKey(const Key('file unsaved')), findsOneWidget);
+      expectOne(find.byKey(const Key('file unsaved')));
       expect(session.files['lib/main.dart'], 'void main() { run(); }\n');
 
       session.writeError = null;
@@ -411,7 +411,7 @@ void main() {
     await _pump(tester, session, files);
     files.open('todo.md');
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('file editor')), findsNothing);
+    expectNone(find.byKey(const Key('file editor')));
     final slow = Completer<void>();
     session.gates['write'] = slow;
     await tester.tap(find.byKey(const ValueKey('task 0')));
@@ -429,13 +429,13 @@ void main() {
     );
     await tap(tester, find.byTooltip('Show rendered markdown'));
     expect(session.files['todo.md'], '# Plan\n\n- [ ] ship\n');
-    expect(find.byKey(const ValueKey('task 0')), findsOneWidget);
-    expect(find.text('test'), findsNothing);
+    expectOne(find.byKey(const ValueKey('task 0')));
+    expectNone(find.text('test'));
 
     session.files['todo.md'] = '# Plan\n\n- [ ] ship\n- [ ] later\n';
     await tap(tester, find.byKey(const ValueKey('task 0')));
     expect(session.files['todo.md'], '# Plan\n\n- [ ] ship\n- [ ] later\n');
-    expect(find.text('later'), findsOneWidget);
+    expectOne(find.text('later'));
   });
 
   testWidgets('every switch between edited files saves the edit first', (
@@ -473,19 +473,17 @@ void main() {
     files.open('a.dart');
     await tester.pumpAndSettle();
     session.files['a.dart'] = 'agent\n';
-    await tester.enterText(find.byKey(const Key('file editor')), 'mine\n');
-    await tester.pump(const Duration(milliseconds: 600));
+    await edit(tester, 'mine\n');
     await tester.pumpAndSettle();
     expect(session.calls, isNot(contains('write file a.dart')));
     expect(session.files['a.dart'], 'agent\n');
-    expect(find.text('agent\n'), findsOneWidget);
-    expect(find.byKey(const Key('file unsaved')), findsNothing);
+    expectOne(find.text('agent\n'));
+    expectNone(find.byKey(const Key('file unsaved')));
     expect(errors, [
       'a.dart changed on disk, so it shows the new version. Your last '
           'edits were not saved.',
     ]);
-    await tester.enterText(find.byKey(const Key('file editor')), 'again\n');
-    await tester.pump(const Duration(milliseconds: 600));
+    await edit(tester, 'again\n');
     await tester.pumpAndSettle();
     expect(session.files['a.dart'], 'again\n');
   });
@@ -500,15 +498,13 @@ void main() {
     await tester.pumpAndSettle();
     final slow = Completer<void>();
     session.gates['write'] = slow;
-    await tester.enterText(find.byKey(const Key('file editor')), 'A\n');
-    await tester.pump(const Duration(milliseconds: 600));
-    await tester.enterText(find.byKey(const Key('file editor')), 'AB\n');
-    await tester.pump(const Duration(milliseconds: 600));
+    await edit(tester, 'A\n');
+    await edit(tester, 'AB\n');
     slow.complete();
     await tester.pumpAndSettle();
     expect(errors, isEmpty);
     expect(session.files['a.dart'], 'AB\n');
-    expect(find.text('AB\n'), findsOneWidget);
+    expectOne(find.text('AB\n'));
   });
 
   testWidgets('opening the open file at a line scrolls the editor there', (
@@ -547,10 +543,8 @@ void main() {
     session.files['a.dart'] = 'agent\n';
     final slow = Completer<void>();
     session.gates['read'] = slow;
-    await tester.enterText(find.byKey(const Key('file editor')), 'X\n');
-    await tester.pump(const Duration(milliseconds: 600));
-    await tester.enterText(find.byKey(const Key('file editor')), 'XY\n');
-    await tester.pump(const Duration(milliseconds: 600));
+    await edit(tester, 'X\n');
+    await edit(tester, 'XY\n');
     slow.complete();
     await tester.pumpAndSettle();
     expect(session.calls, isNot(contains('write file a.dart')));
@@ -597,11 +591,8 @@ void main() {
     files.open('report.docx');
     await tester.pumpAndSettle();
     expect(session.calls, isNot(contains('read file report.docx')));
-    expect(find.text('No preview for this file'), findsOneWidget);
-    expect(
-      find.text('Save it to open in an app that supports docx files.'),
-      findsOneWidget,
-    );
+    expectOne(find.text('No preview for this file'));
+    expectOne(find.text('Save it to open in an app that supports docx files.'));
     await tap(tester, find.text('Save file'));
     expect(session.calls, contains('save file report.docx'));
   });

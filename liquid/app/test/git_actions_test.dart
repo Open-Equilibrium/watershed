@@ -98,8 +98,8 @@ void main() {
       final git = FakeGit(status: gitStatusOf(ahead: 1));
       final state = await pumpGit(tester, git);
       await tap(tester, find.text('Push'));
-      expect(find.text('Push to default ref?'), findsOneWidget);
-      expect(find.textContaining('on “main”'), findsOneWidget);
+      expectOne(find.text('Push to default ref?'));
+      expectOne(find.textContaining('on “main”'));
       expect(
         onPressed(
           tester,
@@ -156,11 +156,8 @@ void main() {
       reference: '42',
     );
     await tap(tester, find.widgetWithText(SecondaryButton, 'Local'));
-    expect(
-      find.textContaining('Failed to prepare pull request thread.'),
-      findsOneWidget,
-    );
-    expect(find.text('Checkout pull request'), findsOneWidget);
+    expectOne(find.textContaining('Failed to prepare pull request thread.'));
+    expectOne(find.text('Checkout pull request'));
   });
 
   testWidgets('Merge asks first, then merges the shown head with the picked '
@@ -168,8 +165,8 @@ void main() {
     final git = _prGit('merge');
     final state = await pumpGit(tester, git);
     await tap(tester, find.text('Merge…'));
-    expect(find.text('Merge pull request?'), findsOneWidget);
-    expect(find.text('This merges #7 with Rebase and merge.'), findsOneWidget);
+    expectOne(find.text('Merge pull request?'));
+    expectOne(find.text('This merges #7 with Rebase and merge.'));
     await tap(tester, find.text('Cancel'));
     expect(git.calls, isEmpty);
     await tap(tester, find.text('Merge…'));
@@ -183,7 +180,7 @@ void main() {
       state.notice.value?.text,
       'Could not merge this pull request. Exception: host refused',
     );
-    expect(find.text('Merge…'), findsOneWidget);
+    expectOne(find.text('Merge…'));
   });
 
   testWidgets('a turn that starts before a pull request checkout is chosen '
