@@ -79,6 +79,7 @@ fn the_area_lists_liquids_skills_locked_and_exports_what_was_written() {
         file.name == "SKILL.md" && file.text.contains("Checks budgets.")
     };
     assert!(written.files.iter().any(described));
+    assert_eq!(exported.mcp_servers, [text("liquid-tables", "{ broken")]);
     space.capabilities_delete(server).unwrap();
     assert!(space.capabilities().unwrap().mcp_servers.is_empty());
 }

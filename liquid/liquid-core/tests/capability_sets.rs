@@ -237,9 +237,16 @@ fn deleting_an_entry_takes_it_out_of_every_set_and_undo_brings_it_back() {
         done(&mut w, switch(set, &github, true));
     }
     let before = tree(&mut w).sets;
+        let mut without = before.clone();
+        for set in &mut without {
+            match &item {
+                CapabilityRef::Page(_) => set.skills.clear(),
+                CapabilityRef::Code(_) => set.servers.clear(),
+            }
+        }
     for item in [CapabilityRef::Page(review), CapabilityRef::Code(github)] {
         done(&mut w, Mutation::DeleteCapability { item });
-        assert_ne!(tree(&mut w).sets, before);
+        assert_eq!(tree(&mut w).sets, without);
         w.undo(&owner()).unwrap();
         assert_eq!(tree(&mut w).sets, before);
     }
@@ -557,6 +564,13 @@ fn an_agent_changes_no_set() {
     let editor = scribe(&mut w, Template::CanManage);
     for mutation in [
         new_set("Mine"),
+        Mutation::RenameSet {
+            set: hiring.clone(),
+            name: "Mine".into(),
+        },
+        Mutation::DeleteSet {
+            set: hiring.clone(),
+        },
         switch(&hiring, &review, true),
         Mutation::SetDefaultSet { set: Some(hiring) },
         new_cli("gh"),

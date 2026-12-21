@@ -249,11 +249,10 @@ async fn an_edited_set_reaches_an_idle_thread_now_and_a_busy_one_when_its_turn_e
 
     following.apply(sets(None, &[]));
     fake.received(COMMAND, 4).await;
-    assert!(
-        pushed(&fake)[2..]
-            .iter()
-            .all(|(_, servers)| *servers == json!({}))
-    );
+    let mut without = pushed(&fake).split_off(2);
+    without.sort_by(|(one, _), (other, _)| one.cmp(other));
+    let nothing = ["busy", "idle"].map(|thread| (thread.to_owned(), json!({})));
+    assert_eq!(without, nothing);
 }
 
 #[tokio::test(flavor = "multi_thread")]
