@@ -11995,6 +11995,7 @@ fn wire__crate__api__replica__LiquidWorkspace_allow_agent_grant_impl(
             let api_that = <RustOpaqueMoi<
                 flutter_rust_bridge::for_generated::RustAutoOpaqueInner<LiquidWorkspace>,
             >>::sse_decode(&mut deserializer);
+            let api_host = <String>::sse_decode(&mut deserializer);
             let api_thread = <String>::sse_decode(&mut deserializer);
             let api_profile = <String>::sse_decode(&mut deserializer);
             let api_role = <String>::sse_decode(&mut deserializer);
@@ -12019,6 +12020,7 @@ fn wire__crate__api__replica__LiquidWorkspace_allow_agent_grant_impl(
                     let api_that_guard = api_that_guard.unwrap();
                     let output_ok = crate::api::replica::LiquidWorkspace::allow_agent_grant(
                         &*api_that_guard,
+                        api_host,
                         api_thread,
                         api_profile,
                         api_role,
@@ -14250,6 +14252,7 @@ fn wire__crate__api__replica__LiquidWorkspace_deny_agent_grant_impl(
             let api_that = <RustOpaqueMoi<
                 flutter_rust_bridge::for_generated::RustAutoOpaqueInner<LiquidWorkspace>,
             >>::sse_decode(&mut deserializer);
+            let api_host = <String>::sse_decode(&mut deserializer);
             let api_thread = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
@@ -14270,6 +14273,7 @@ fn wire__crate__api__replica__LiquidWorkspace_deny_agent_grant_impl(
                     let api_that_guard = api_that_guard.unwrap();
                     let output_ok = crate::api::replica::LiquidWorkspace::deny_agent_grant(
                         &*api_that_guard,
+                        api_host,
                         api_thread,
                     )?;
                     std::result::Result::Ok(output_ok)
@@ -15899,6 +15903,7 @@ fn wire__crate__api__replica__LiquidWorkspace_revoke_agent_grant_impl(
             let api_that = <RustOpaqueMoi<
                 flutter_rust_bridge::for_generated::RustAutoOpaqueInner<LiquidWorkspace>,
             >>::sse_decode(&mut deserializer);
+            let api_host = <String>::sse_decode(&mut deserializer);
             let api_thread = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
@@ -15919,6 +15924,7 @@ fn wire__crate__api__replica__LiquidWorkspace_revoke_agent_grant_impl(
                     let api_that_guard = api_that_guard.unwrap();
                     let output_ok = crate::api::replica::LiquidWorkspace::revoke_agent_grant(
                         &*api_that_guard,
+                        api_host,
                         api_thread,
                     )?;
                     std::result::Result::Ok(output_ok)
@@ -17844,6 +17850,7 @@ impl SseDecode for crate::api::agents::BridgeAgentChangeKind {
 impl SseDecode for crate::api::workspace::BridgeAgentGrant {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_host = <String>::sse_decode(deserializer);
         let mut var_thread = <String>::sse_decode(deserializer);
         let mut var_profile = <String>::sse_decode(deserializer);
         let mut var_role = <Option<String>>::sse_decode(deserializer);
@@ -17851,6 +17858,7 @@ impl SseDecode for crate::api::workspace::BridgeAgentGrant {
         let mut var_expires = <Option<i64>>::sse_decode(deserializer);
         let mut var_state = <crate::api::workspace::BridgeGrantState>::sse_decode(deserializer);
         return crate::api::workspace::BridgeAgentGrant {
+            host: var_host,
             thread: var_thread,
             profile: var_profile,
             role: var_role,
@@ -18060,6 +18068,7 @@ impl SseDecode for crate::api::workspace::BridgeAppDraft {
         let mut var_files = <Vec<crate::api::workspace::BridgeAppFile>>::sse_decode(deserializer);
         let mut var_check = <Option<String>>::sse_decode(deserializer);
         let mut var_author = <Option<crate::api::history::BridgeActor>>::sse_decode(deserializer);
+        let mut var_host = <Option<String>>::sse_decode(deserializer);
         let mut var_thread = <Option<String>>::sse_decode(deserializer);
         let mut var_changes =
             <Vec<crate::api::workspace::BridgeAppChange>>::sse_decode(deserializer);
@@ -18069,6 +18078,7 @@ impl SseDecode for crate::api::workspace::BridgeAppDraft {
             files: var_files,
             check: var_check,
             author: var_author,
+            host: var_host,
             thread: var_thread,
             changes: var_changes,
             connections: var_connections,
@@ -21801,6 +21811,7 @@ impl SseDecode for crate::api::workspace::BridgeProposal {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_id = <String>::sse_decode(deserializer);
         let mut var_actor = <crate::api::history::BridgeActor>::sse_decode(deserializer);
+        let mut var_host = <Option<String>>::sse_decode(deserializer);
         let mut var_thread = <Option<String>>::sse_decode(deserializer);
         let mut var_sensitive =
             <Option<crate::api::role::BridgeSensitive>>::sse_decode(deserializer);
@@ -21809,6 +21820,7 @@ impl SseDecode for crate::api::workspace::BridgeProposal {
         return crate::api::workspace::BridgeProposal {
             id: var_id,
             actor: var_actor,
+            host: var_host,
             thread: var_thread,
             sensitive: var_sensitive,
             at: var_at,
@@ -29789,6 +29801,7 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::agents::BridgeAgentChangeKind
 impl flutter_rust_bridge::IntoDart for crate::api::workspace::BridgeAgentGrant {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
+            self.host.into_into_dart().into_dart(),
             self.thread.into_into_dart().into_dart(),
             self.profile.into_into_dart().into_dart(),
             self.role.into_into_dart().into_dart(),
@@ -30043,6 +30056,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::workspace::BridgeAppDraft {
             self.files.into_into_dart().into_dart(),
             self.check.into_into_dart().into_dart(),
             self.author.into_into_dart().into_dart(),
+            self.host.into_into_dart().into_dart(),
             self.thread.into_into_dart().into_dart(),
             self.changes.into_into_dart().into_dart(),
             self.connections.into_into_dart().into_dart(),
@@ -34997,6 +35011,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::workspace::BridgeProposal {
         [
             self.id.into_into_dart().into_dart(),
             self.actor.into_into_dart().into_dart(),
+            self.host.into_into_dart().into_dart(),
             self.thread.into_into_dart().into_dart(),
             self.sensitive.into_into_dart().into_dart(),
             self.at.into_into_dart().into_dart(),
@@ -38977,6 +38992,7 @@ impl SseEncode for crate::api::agents::BridgeAgentChangeKind {
 impl SseEncode for crate::api::workspace::BridgeAgentGrant {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.host, serializer);
         <String>::sse_encode(self.thread, serializer);
         <String>::sse_encode(self.profile, serializer);
         <Option<String>>::sse_encode(self.role, serializer);
@@ -39112,6 +39128,7 @@ impl SseEncode for crate::api::workspace::BridgeAppDraft {
         <Vec<crate::api::workspace::BridgeAppFile>>::sse_encode(self.files, serializer);
         <Option<String>>::sse_encode(self.check, serializer);
         <Option<crate::api::history::BridgeActor>>::sse_encode(self.author, serializer);
+        <Option<String>>::sse_encode(self.host, serializer);
         <Option<String>>::sse_encode(self.thread, serializer);
         <Vec<crate::api::workspace::BridgeAppChange>>::sse_encode(self.changes, serializer);
         <Vec<crate::api::workspace::BridgeDraftConnection>>::sse_encode(
@@ -41943,6 +41960,7 @@ impl SseEncode for crate::api::workspace::BridgeProposal {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <String>::sse_encode(self.id, serializer);
         <crate::api::history::BridgeActor>::sse_encode(self.actor, serializer);
+        <Option<String>>::sse_encode(self.host, serializer);
         <Option<String>>::sse_encode(self.thread, serializer);
         <Option<crate::api::role::BridgeSensitive>>::sse_encode(self.sensitive, serializer);
         <i64>::sse_encode(self.at, serializer);
