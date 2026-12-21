@@ -48,7 +48,8 @@ class StoredName {
         onError: (Object _) async {
           if (asked != _renames) return;
           final stored = await restore();
-          if (stored != null && asked == _renames) show(stored);
+          if (stored == null || asked != _renames) return;
+          _controller.text == name ? show(stored) : _named = stored;
         },
       ),
     );

@@ -8,6 +8,7 @@ import 'package:liquid/src/workspace/calculation_block.dart';
 import 'package:liquid/src/workspace/chart_block.dart';
 import 'package:liquid/src/workspace/math_block.dart';
 import 'package:liquid/src/workspace/table_block.dart';
+import 'package:liquid/src/workspace/text_edit.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'focus_kit.dart';
@@ -131,38 +132,124 @@ void main() {
     ),
   };
 
-  Future<void> compose(WidgetTester tester, _Writing writing) async {
+  String shown(WidgetTester tester, Finder field) =>
+      tester.widget<TextField>(field).controller!.text;
+
+  Future<void> composeText(WidgetTester tester, String text, int from) async {
+    tester.testTextInput.updateEditingValue(
+      TextEditingValue(
+        text: text,
+        selection: TextSelection.collapsed(offset: text.length),
+        composing: TextRange(start: from, end: text.length),
+      ),
+    );
+    await tester.pump();
+  }
+
+  Future<void> compose(
+    WidgetTester tester,
+    _Writing writing, {
+    String text = 'にほん',
+    int from = 0,
+  }) async {
     await kit.show(tester, writing.parts);
     await writing.open(tester);
     await tester.tap(writing.field);
     await tester.pump();
-    tester.testTextInput.updateEditingValue(
-      const TextEditingValue(
-        text: 'にほん',
-        selection: TextSelection.collapsed(offset: 3),
-        composing: TextRange(start: 0, end: 3),
-      ),
-    );
-    await tester.pump();
-    expect(writing.stored(), isNot('にほん'), reason: 'still composed');
+    await composeText(tester, text, from);
+    expect(writing.stored(), isNot(text), reason: 'still composed');
+  }
+
+  Map<String, Future<void> Function()> leavings(WidgetTester tester) => {
+    'it closes': () => tester.pumpWidget(const SizedBox()),
+    'it loses focus': () async => FocusManager.instance.primaryFocus!.unfocus(),
+    'the app quits': () async => kit.workspace.drain(),
+  };
+
+  test('two edits of one text are joined and neither is dropped', () {
+    for (final (from, mine, theirs, both) in [
+      ('x', 'x+1', 'ax', 'ax+1'),
+      ('x', 'x+1', 'xb', 'x+1b'),
+      ('abc', 'aXc', 'abcd', 'aXcd'),
+      ('abc', 'aXc', 'ac', 'aXc'),
+      ('abc', 'aXc', 'aYc', 'aXYc'),
+      ('abcd', 'aXd', 'abYd', 'aXYd'),
+      ('abcd', 'abXd', 'aYd', 'aYXd'),
+      ('abc', 'ac', 'abYc', 'aYc'),
+      ('abc', 'abXc', '', 'X'),
+      ('abc', 'abc', 'aYc', 'aYc'),
+      ('abc', 'abXc', 'abXc', 'abXc'),
+    ]) {
+      final whole = TextEditingValue(
+        text: mine,
+        selection: TextSelection.collapsed(offset: mine.length),
+        composing: TextRange(start: 0, end: mine.length),
+      );
+      final shown = joined(from, whole, theirs);
+      final reason = '$from: $mine and $theirs';
+      expect(shown.text, both, reason: reason);
+      expect(shown.selection.isValid, isTrue, reason: reason);
+      expect(shown.selection.end, lessThanOrEqualTo(both.length));
+      expect(shown.composing.end, lessThanOrEqualTo(both.length));
+      expect(shown.composing.start, greaterThanOrEqualTo(0), reason: reason);
+    }
+  });
+
+  test('a joined edit elsewhere stays out of the text being composed', () {
+    for (final (theirs, text, composed) in [
+      ('ax', 'ax+1', 'x+1'),
+      ('xb', 'x+1b', 'x+1'),
+    ]) {
+      final shown = joined(
+        'x',
+        const TextEditingValue(
+          text: 'x+1',
+          selection: TextSelection.collapsed(offset: 3),
+          composing: TextRange(start: 0, end: 3),
+        ),
+        theirs,
+      );
+      expect(shown.text, text);
+      expect(shown.composing.textInside(shown.text), composed);
+      expect(shown.selection.baseOffset, text.indexOf('+1') + 2);
+    }
+  });
+
+  for (final what in ['a Code Block', 'a Math Block']) {
+    testWidgets('text composed in $what joins an edit made elsewhere', (
+      tester,
+    ) async {
+      final writing = writings[what]!;
+      for (final MapEntry(key: how, value: leave) in leavings(tester).entries) {
+        await compose(tester, writing, text: 'x+1', from: 1);
+        await kit.workspace.apply(
+          textEdit(kit.page, kit.blockAt(0), 'x', 'ax'),
+        );
+        await tester.pumpAndSettle();
+        expect(shown(tester, writing.field), 'ax+1', reason: how);
+        await leave();
+        await tester.pumpAndSettle();
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpAndSettle();
+        expect(textOf(0), 'ax+1', reason: how);
+      }
+    });
   }
 
   for (final MapEntry(key: what, value: writing) in writings.entries) {
     testWidgets('text still composed in $what is kept when it closes, loses '
         'focus or the app quits', (tester) async {
-      final leaving = <String, Future<void> Function()>{
-        'it closes': () => tester.pumpWidget(const SizedBox()),
-        'it loses focus': () async =>
-            FocusManager.instance.primaryFocus!.unfocus(),
-        'the app quits': () async => kit.workspace.drain(),
-      };
-      for (final MapEntry(key: how, value: leave) in leaving.entries) {
+      for (final MapEntry(key: how, value: leave) in leavings(tester).entries) {
         await compose(tester, writing);
         await leave();
         await tester.pumpAndSettle();
         expect(writing.stored(), 'にほん', reason: how);
+        if (how == 'the app quits') {
+          expect(shown(tester, writing.field), 'にほん', reason: how);
+        }
         await tester.pumpWidget(const SizedBox());
         await tester.pumpAndSettle();
+        expect(writing.stored(), 'にほん', reason: '$how, then closes');
       }
     });
   }
@@ -172,8 +259,7 @@ void main() {
     await tester.pump();
   }
 
-  String shownCode(WidgetTester tester) =>
-      tester.widget<TextField>(code).controller!.text;
+  String shownCode(WidgetTester tester) => shown(tester, code);
 
   testWidgets('a read from before the last keystroke does not undo it', (
     tester,
@@ -213,6 +299,40 @@ void main() {
     expect((shownCode(tester), textOf(0)), ('xz', 'xz'));
   });
 
+  testWidgets('a refused title is taken back unless newer text replaced it', (
+    tester,
+  ) async {
+    final chart = writings['a Chart title']!;
+    await compose(tester, chart);
+    kit.fake.gate = Completer();
+    kit.fake.refuseNext = 1;
+    await typeInto(tester, chart.field, 'draft');
+    await composeText(tester, 'draft+1', 5);
+    kit.fake.gate!.complete();
+    await tester.pumpAndSettle();
+    expect(shown(tester, chart.field), 'draft+1');
+    FocusManager.instance.primaryFocus!.unfocus();
+    await tester.pumpAndSettle();
+    expect(chart.stored(), 'draft+1');
+
+    kit.fake.refuseNext = 1;
+    await typeInto(tester, chart.field, 'refused');
+    expect(shown(tester, chart.field), 'draft+1');
+  });
+
+  testWidgets('a refused title typed again is sent again', (tester) async {
+    final chart = writings['a Chart title']!;
+    await compose(tester, chart);
+    kit.fake.gate = Completer();
+    kit.fake.refuseNext = 1;
+    await typeInto(tester, chart.field, 'draft');
+    await composeText(tester, 'draft+1', 5);
+    kit.fake.gate!.complete();
+    await tester.pumpAndSettle();
+    await typeInto(tester, chart.field, 'draft');
+    expect((shown(tester, chart.field), chart.stored()), ('draft', 'draft'));
+  });
+
   testWidgets('a rename elsewhere leaves a title being composed alone', (
     tester,
   ) async {
@@ -227,7 +347,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(tester.widget<TextField>(chart.field).controller!.text, 'にほん');
+    expect(shown(tester, chart.field), 'にほん');
     FocusManager.instance.primaryFocus!.unfocus();
     await tester.pumpAndSettle();
     expect(chart.stored(), 'にほん');

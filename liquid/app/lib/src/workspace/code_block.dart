@@ -150,8 +150,7 @@ class _CodeBlockState extends TextBlockState<CodeBlock> {
       CodeText.fromValue(value, () => _language);
 
   @override
-  void received(BridgeAnswer answer, String? previous) =>
-      _language = answer.language ?? '';
+  void received(BridgeAnswer answer) => _language = answer.language ?? '';
   final _picker = OverlayPortalController();
   final _search = TextEditingController();
   late final _searchFocus = FocusNode(
@@ -283,14 +282,15 @@ class _CodeBlockState extends TextBlockState<CodeBlock> {
     _closePicker();
     if (language.$1 == _language) return;
     setState(() => _language = language.$1);
-    write(
+    widget.views.write(
       mutation(
         BridgeMutationKind.setCodeLanguage,
         page: widget.views.page,
         block: widget.view.block,
         text: language.$1,
       ),
-    );
+      [widget.view.block],
+    ).ignore();
   }
 
   Picker get _choiceKeys {

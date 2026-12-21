@@ -9,7 +9,6 @@ import '../rust/api/workspace.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'text_block.dart';
-import 'text_edit.dart';
 import 'page_block.dart';
 
 const mathSize = 20.0;
@@ -41,36 +40,6 @@ class _MathBlockState extends TextBlockState<MathBlock> {
   void _left() {
     if (focus.hasFocus) return;
     if (_editing && mounted) setState(() => _editing = false);
-  }
-
-  @override
-  void received(BridgeAnswer answer, String? stored) {
-    if (!composing) return;
-    final text = answer.text!;
-    if (stored != null) {
-      final composing = controller.value.composing;
-      final typed = controller.value.text.substring(
-        composing.start,
-        composing.end,
-      );
-      final at = rebased(composing.start, stored, text);
-      showValue(
-        TextEditingValue(
-          text: text.replaceRange(at, at, typed),
-          selection: TextSelection.collapsed(offset: at + typed.length),
-          composing: TextRange(start: at, end: at + typed.length),
-        ),
-      );
-    } else if (controller.text != text) {
-      showValue(
-        TextEditingValue(
-          text: text,
-          selection: TextSelection.collapsed(
-            offset: controller.selection.baseOffset.clamp(0, text.length),
-          ),
-        ),
-      );
-    }
   }
 
   @override

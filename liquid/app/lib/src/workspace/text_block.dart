@@ -27,6 +27,7 @@ abstract class TextBlockState<T extends PageBlock> extends State<T>
   );
   late final BlockWatch _watch;
   String? _stored;
+  String? _acknowledged;
   final _loaded = ValueNotifier(false);
   int _reads = 0;
   var _edits = EditChain();
@@ -39,7 +40,7 @@ abstract class TextBlockState<T extends PageBlock> extends State<T>
       TextEditingController.fromValue(value);
   KeyEventResult onKey(KeyEvent event);
   void takeCaret();
-  void received(BridgeAnswer answer, String? previous);
+  void received(BridgeAnswer answer) {}
 
   @override
   Rect? caretRect() => editableCaretRect(fieldKey, controller);
@@ -87,15 +88,17 @@ abstract class TextBlockState<T extends PageBlock> extends State<T>
     }
     final text = answer.text;
     if (!mounted || read != _reads || text == null) return;
-    final previous = _stored;
-    if (previous != null &&
+    if (_stored != null &&
         (!clean || views.pending(block) > 0 || sent != views.sent(block))) {
       return;
     }
-    _stored = text;
+    final from = _acknowledged;
+    _acknowledged = _stored = text;
     _edits = EditChain();
     setState(() {
-      if (!composing && controller.text != text) {
+      if (composing && from != null) {
+        if (text != from) showValue(joined(from, controller.value, text));
+      } else if (controller.text != text) {
         showValue(
           TextEditingValue(
             text: text,
@@ -105,7 +108,7 @@ abstract class TextBlockState<T extends PageBlock> extends State<T>
           ),
         );
       }
-      received(answer, previous);
+      received(answer);
     });
     _loaded.value = true;
   }
@@ -140,14 +143,13 @@ abstract class TextBlockState<T extends PageBlock> extends State<T>
     }
     if (text == stored) return;
     _stored = text;
-    write(
-      textEdit(widget.views.page, widget.view.block, stored, text),
-      chain: _edits,
-    );
+    widget.views
+        .write(textEdit(widget.views.page, widget.view.block, stored, text), [
+          widget.view.block,
+        ], chain: _edits)
+        .then((_) => _acknowledged = text)
+        .ignore();
   }
-
-  void write(BridgeMutation change, {EditChain? chain}) =>
-      widget.views.write(change, [widget.view.block], chain: chain).ignore();
 
   KeyEventResult moveAtEdge(
     LogicalKeyboardKey key,

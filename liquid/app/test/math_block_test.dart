@@ -130,16 +130,16 @@ void main() {
       textEdit(kit.page, kit.fake.views[kit.page]![1].block, 'x', 'ax'),
     );
     await tester.pumpAndSettle();
-    expect(tester.widget<TextField>(source).controller?.text, 'x+1ax');
+    expect(tester.widget<TextField>(source).controller?.text, 'ax+1');
     tester.testTextInput.updateEditingValue(
       const TextEditingValue(
-        text: 'x+1ax',
-        selection: TextSelection.collapsed(offset: 3),
+        text: 'ax+1',
+        selection: TextSelection.collapsed(offset: 4),
       ),
     );
     await tester.pumpAndSettle();
     final block = kit.fake.views[kit.page]![1].block;
-    expect(kit.fake.texts[block], 'x+1ax');
+    expect(kit.fake.texts[block], 'ax+1');
   });
 
   testWidgets(
