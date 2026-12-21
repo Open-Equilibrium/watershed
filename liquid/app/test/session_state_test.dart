@@ -705,6 +705,18 @@ void main() {
     expect(project.favoriteList, isEmpty);
   });
 
+  test('a new thread chosen on one agent host does not start on another that '
+      'answers at its address', () async {
+    state.newSession(start: (address: null, root: acmeRoot));
+    final draft = state.thread;
+    await state.loadStart();
+    final other = FakeAgentHost()..environment = 'env-other';
+    await state.addHost(null, other);
+    expect(await draft.send('Fix login'), isFalse);
+    expect(other.calls, isNot(contains(startsWith('start '))));
+    expect(state.notice.value!.text, contains('Another agent host answers'));
+  });
+
   test('a thread that is archived or deleted forgets the Browser annotations '
       'it has not sent', () async {
     project.threadList = [threadOf('thread-1')];

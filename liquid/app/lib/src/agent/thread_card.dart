@@ -103,6 +103,7 @@ class ThreadCard extends StatelessWidget {
       state.snoozePresets.value ?? defaultSnoozePresets,
       now,
     );
+    final open = state.thread;
     final waiting =
         thread.state == BridgeThreadState.pendingApproval ||
         thread.state == BridgeThreadState.awaitingInput;
@@ -167,7 +168,7 @@ class ThreadCard extends StatelessWidget {
       ]),
       if (selected) ...[
         null,
-        RowAction('Export record', () => exportSessionRecord(state)),
+        RowAction('Export record', () => exportSessionRecord(state, open)),
       ],
       null,
       RowAction(

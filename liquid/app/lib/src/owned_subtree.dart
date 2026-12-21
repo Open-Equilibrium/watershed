@@ -8,7 +8,7 @@ class OwnedSubtree<T extends Object> extends StatelessWidget {
   const OwnedSubtree({super.key, required this.owner, required this.builder});
 
   final ValueListenable<T> owner;
-  final Widget Function(BuildContext context, T owner) builder;
+  final Widget Function(T owner) builder;
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
@@ -17,7 +17,7 @@ class OwnedSubtree<T extends Object> extends StatelessWidget {
       key: ObjectKey(shown),
       shown: shown,
       owner: owner,
-      child: Builder(builder: (context) => builder(context, shown)),
+      child: builder(shown),
     ),
   );
 }

@@ -290,19 +290,19 @@ class _MoreMenu extends StatelessWidget {
   final SessionState state;
 
   @override
-  Widget build(BuildContext context) => MenuButton<ThreadSession>(
-    tooltip: 'More actions',
-    icon: LucideIcons.ellipsis,
-    onSelected: (thread) => unawaited(thread.disconnect()),
-    entries: (choose) {
-      final thread = state.thread;
-      return [
+  Widget build(BuildContext context) {
+    final thread = state.thread;
+    return MenuButton<bool>(
+      tooltip: 'More actions',
+      icon: LucideIcons.ellipsis,
+      onSelected: (_) => unawaited(thread.disconnect()),
+      entries: (choose) => [
         MenuRow(
           icon: LucideIcons.unplug,
           label: 'Disconnect agent thread',
-          onTap: () => choose(thread),
+          onTap: () => choose(true),
         ),
-      ];
-    },
-  );
+      ],
+    );
+  }
 }

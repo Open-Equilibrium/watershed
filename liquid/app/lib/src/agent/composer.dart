@@ -68,7 +68,7 @@ class _ComposerState extends State<Composer> with Listening {
   late final ThreadSession _thread;
   BridgeTurn? _editing;
   final _primary = GlobalKey<PrimaryActionState>();
-  final _submitting = <ThreadSession>[];
+  var _submitting = 0;
   late final _mentions = MentionOffers(widget.state);
   late DraftKey _draftKey;
   ComposerAttachments get _attachments =>
@@ -187,10 +187,6 @@ class _ComposerState extends State<Composer> with Listening {
       old.controller.removeListener(_offer);
       widget.controller.addListener(_offer);
     }
-    if (old.focusNode != widget.focusNode) {
-      _releaseKeys(old.focusNode);
-      widget.focusNode?.onKeyEvent = _keyEvent;
-    }
   }
 
   void _draftsChanged() {
@@ -204,14 +200,12 @@ class _ComposerState extends State<Composer> with Listening {
   @override
   void dispose() {
     widget.controller.removeListener(_offer);
-    _releaseKeys(widget.focusNode);
+    if (widget.focusNode?.onKeyEvent == _keyEvent) {
+      widget.focusNode?.onKeyEvent = null;
+    }
     HardwareKeyboard.instance.removeHandler(_watchPaste);
     _mentions.dispose();
     super.dispose();
-  }
-
-  void _releaseKeys(FocusNode? node) {
-    if (node?.onKeyEvent == _keyEvent) node?.onKeyEvent = null;
   }
 
   KeyEventResult _keyEvent(FocusNode node, KeyEvent event) {
@@ -319,7 +313,7 @@ class _ComposerState extends State<Composer> with Listening {
     final typedIn = taken.key == draftOfThread(owner.key);
     final restoreAnnotations = owner.takeAnnotations(previewAnnotations);
     _keepReviews(owner, owner.diff.comments.value, sent: reviewComments);
-    setState(() => _submitting.add(owner));
+    setState(() => _submitting++);
     final sent = await owner.send(
       text,
       steer: steer,
@@ -328,7 +322,7 @@ class _ComposerState extends State<Composer> with Listening {
       previewAnnotations: previewAnnotations,
       decline: decline,
     );
-    _submitting.remove(owner);
+    _submitting--;
     if (mounted) setState(() {});
     if (sent) {
       from.forget(attachments);
@@ -458,7 +452,7 @@ class _ComposerState extends State<Composer> with Listening {
                       _thread.issue.value != null) &&
                   _attachments.canSend &&
                   !attaching;
-              final submitting = !sendable && _submitting.contains(_thread);
+              final submitting = !sendable && _submitting > 0;
               final blocked = _attachments.uploading
                   ? 'Wait for the uploads to finish'
                   : _attachments.failed

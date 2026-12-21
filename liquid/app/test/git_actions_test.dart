@@ -311,23 +311,28 @@ void main() {
       Scaffold(
         body: OwnedSubtree(
           owner: state.current,
-          builder: (context, thread) => Column(
-            children: [
-              TextButton(
-                onPressed: () =>
-                    showPublishDialog(context, state, thread.git.value.backend),
-                child: const Text('Open publish'),
-              ),
-              TextButton(
-                onPressed: () => showCheckoutPullRequestDialog(
-                  context,
-                  state,
-                  gitStatusOf(),
-                  reference: '42',
+          builder: (thread) => Builder(
+            builder: (context) => Column(
+              children: [
+                TextButton(
+                  onPressed: () => showPublishDialog(
+                    context,
+                    state,
+                    thread.git.value.backend,
+                  ),
+                  child: const Text('Open publish'),
                 ),
-                child: const Text('Open checkout'),
-              ),
-            ],
+                TextButton(
+                  onPressed: () => showCheckoutPullRequestDialog(
+                    context,
+                    state,
+                    gitStatusOf(),
+                    reference: '42',
+                  ),
+                  child: const Text('Open checkout'),
+                ),
+              ],
+            ),
           ),
         ),
       ),

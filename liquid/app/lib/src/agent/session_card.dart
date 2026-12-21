@@ -99,33 +99,28 @@ class _SessionCardState extends State<SessionCard> {
             borderRadius: BorderRadius.circular(WsMetrics.radius),
             clipBehavior: Clip.antiAlias,
             child: LayoutBuilder(
-              builder: (context, box) => ListenableBuilder(
-                listenable: widget.state.thread.git,
-                builder: (context, _) {
-                  final git = widget.state.thread.git.value;
-                  return ListenableBuilder(
-                    listenable: Listenable.merge([
-                      widget.settings,
-                      widget.state.recent,
-                      widget.state.thread.turns,
-                      widget.state.thread.statistics,
-                      widget.state.thread.status,
-                      widget.state.thread.contextWindow,
-                      widget.state.thread.servers,
-                      widget.state.thread.repositories,
-                      widget.state.thread.projectScripts,
-                      widget.state.thread.automations,
-                      widget.state.agents.open,
-                      widget.state.thread.lineage,
-                      widget.state.thread.limits,
-                      widget.state.thread.hostName,
-                      git.status,
-                      git.problem,
-                      git.running,
-                    ]),
-                    builder: (context, _) => _content(context, box.maxHeight),
-                  );
-                },
+              builder: (context, box) => GitStatusBuilder(
+                state: widget.state,
+                builder: (git) => ListenableBuilder(
+                  listenable: Listenable.merge([
+                    widget.settings,
+                    widget.state.recent,
+                    widget.state.thread.turns,
+                    widget.state.thread.statistics,
+                    widget.state.thread.status,
+                    widget.state.thread.contextWindow,
+                    widget.state.thread.servers,
+                    widget.state.thread.repositories,
+                    widget.state.thread.projectScripts,
+                    widget.state.thread.automations,
+                    widget.state.agents.open,
+                    widget.state.thread.lineage,
+                    widget.state.thread.limits,
+                    widget.state.thread.hostName,
+                    git.running,
+                  ]),
+                  builder: (context, _) => _content(context, box.maxHeight),
+                ),
               ),
             ),
           ),

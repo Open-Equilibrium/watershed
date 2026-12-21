@@ -30,7 +30,7 @@ Future<void> showRenameAgent(
   );
   final chosen = typed?.trim();
   if (chosen != null && chosen.isNotEmpty && chosen != name) {
-    await agents.renameOf(hosted, chosen);
+    await agents.update(hosted, 'rename the agent', rename: chosen);
   }
 }
 
@@ -53,7 +53,7 @@ Future<void> showAgentIcon(
     ),
   );
   if (icon != null && icon != hosted.agent.icon) {
-    await agents.setIconOf(hosted, icon);
+    await agents.update(hosted, 'change the icon', icon: icon);
   }
 }
 

@@ -164,10 +164,6 @@ class SessionState {
 
   DateTime Function() clock = DateTime.now;
 
-  final moveWaits = ValueNotifier<({String transfer, String? waitingFor})?>(
-    null,
-  );
-
   Timer? _recoveryTimer;
 
   final workflowDrafts = Expando<Map<String, String>>();
