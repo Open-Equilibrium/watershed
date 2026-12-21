@@ -19,13 +19,17 @@ import 'work_rows.dart';
 import 'citation_text.dart';
 import 'event_rows.dart';
 import 'folded_text.dart';
+import 'host_picture.dart';
 import 'html_render.dart';
 import 'html_render_webkit.dart';
 import 'agent_chat.dart';
 import 'message_actions.dart';
 import 'plan_card.dart';
+import 'sent_files.dart';
 import 'sent_text.dart';
 import 'task_list_row.dart';
+
+const _pictureBound = 480.0;
 
 class ItemTile extends StatelessWidget {
   const ItemTile({
@@ -116,12 +120,34 @@ class ItemTile extends StatelessWidget {
   Widget? _time(int? atMs) =>
       atMs == null ? null : MessageTime(atMs, now: state.clock());
 
+  Widget _picture(String source, String name) {
+    final session = state.thread.session;
+    final path = hostPath(source);
+    if (session == null || path == null) return PictureUnavailable(name);
+    final size = item.facts.value.sizes
+        .where((size) => size.source == source)
+        .firstOrNull;
+    return PictureView(
+      name: name,
+      picture: HostPicture(
+        session,
+        '${item.id} $path',
+        (session) => session.fileMedia(path),
+      ),
+      bound: _pictureBound,
+      size: size == null
+          ? null
+          : Size(size.width.toDouble(), size.height.toDouble()),
+    );
+  }
+
   Widget _markdown(String text, {ValueChanged<String>? onCite}) {
     final workspace = this.workspace;
     return MarkdownView(
       text: text,
       chat: true,
       onCite: onCite,
+      picture: _picture,
       embed: workspace == null
           ? null
           : (page, block, link) => AppEmbed(
@@ -188,23 +214,39 @@ class ItemTile extends StatelessWidget {
               children: [
                 if (!continuesSteer)
                   if (item.steer.value case final steer?) _SteerMarker(steer),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: Container(
-                    constraints: const BoxConstraints(
-                      maxWidth: readingWidth * 0.8,
+                if (item.facts.value.files.isNotEmpty)
+                  Padding(
+                    padding: EdgeInsets.only(
+                      bottom: text.trim().isEmpty ? 0 : WsMetrics.space1,
                     ),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: WsMetrics.space5,
-                      vertical: WsMetrics.space4,
-                    ),
-                    decoration: roundedBox(ws.hover),
-                    child: FoldedText(
-                      color: ws.hover,
-                      child: _sentText(text, prose),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        maxWidth: readingWidth * 0.8,
+                      ),
+                      child: SentFiles(
+                        state: state,
+                        files: item.facts.value.files,
+                      ),
                     ),
                   ),
-                ),
+                if (text.trim().isNotEmpty || item.facts.value.files.isEmpty)
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: Container(
+                      constraints: const BoxConstraints(
+                        maxWidth: readingWidth * 0.8,
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: WsMetrics.space5,
+                        vertical: WsMetrics.space4,
+                      ),
+                      decoration: roundedBox(ws.hover),
+                      child: FoldedText(
+                        color: ws.hover,
+                        child: _sentText(text, prose),
+                      ),
+                    ),
+                  ),
               ],
             ),
             actions: [

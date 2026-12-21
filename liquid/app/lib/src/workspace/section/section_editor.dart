@@ -739,6 +739,7 @@ class SectionEditorState extends State<SectionEditor>
                 [BridgeRun(text: line, marks: [])],
               ),
           ],
+          BridgePastedKind.image => const [],
           BridgePastedKind.math => [
             for (final line in [r'$$', ...item.text.split('\n'), r'$$'])
               (

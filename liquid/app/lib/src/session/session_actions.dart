@@ -570,6 +570,11 @@ extension ThreadActions on ThreadSession {
 
   Future<void> stop() => _state.act(() => _open.stop(), 'stop the turn');
 
+  Future<void> downloadSent(BridgeAttachment file) => _state.act(() async {
+    final where = await _open.saveAttachment(file);
+    _state.notify(NoticeLevel.info, 'Saved to $where');
+  }, 'save ${file.name}');
+
   Future<void> sendQueuedNow(BridgeTurn turn) => _state.act(
     () => _open.sendQueuedNow(turn.number),
     'send the queued message',

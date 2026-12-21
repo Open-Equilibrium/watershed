@@ -63,6 +63,7 @@ String chatMarkdownPlainText(String text) {
         BridgePastedKind.table => _tableRows(
           block.text,
         ).expand((row) => row).join(),
+        BridgePastedKind.image => '',
         _ => block.text,
       },
   ].join();
@@ -79,6 +80,7 @@ class MarkdownView extends StatefulWidget {
     this.openCode,
     this.openSource,
     this.onCite,
+    this.picture,
   });
 
   final String text;
@@ -94,6 +96,8 @@ class MarkdownView extends StatefulWidget {
   final OpenSourceTab? openSource;
 
   final bool chat;
+
+  final Widget Function(String source, String name)? picture;
 
   final void Function(int task, bool done)? onTask;
 
@@ -289,6 +293,11 @@ class _MarkdownViewState extends State<MarkdownView> {
                     ],
                   ),
                 ),
+                BridgePastedKind.image => _picture(
+                  ws,
+                  item.source ?? '',
+                  item.text,
+                ),
                 BridgePastedKind.table => _table(ws, item.text),
                 BridgePastedKind.math => _framed(
                   ws,
@@ -298,6 +307,26 @@ class _MarkdownViewState extends State<MarkdownView> {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _picture(WsPalette ws, String source, String name) {
+    final web = source.startsWith('http://') || source.startsWith('https://');
+    final picture = widget.picture;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: WsMetrics.space2),
+      child: web || picture == null
+          ? Text.rich(
+              TextSpan(
+                text: name.isEmpty ? source : name,
+                style: TextStyle(color: web ? ws.accent : ws.text),
+                recognizer: web ? _open(source) : null,
+              ),
+            )
+          : Align(
+              alignment: Alignment.centerLeft,
+              child: picture(source, name),
+            ),
     );
   }
 

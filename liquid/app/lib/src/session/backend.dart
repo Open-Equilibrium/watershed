@@ -668,6 +668,8 @@ class SessionBackend {
       _session.htmlRenderPage(attachment: attachment, title: title);
   Future<BridgeFileAsset> attachmentMedia(BridgeAttachment file) => _session
       .attachmentMedia(id: file.id, name: file.name, mimeType: file.mimeType);
+  Future<String> saveAttachment(BridgeAttachment file) => _session
+      .attachmentSave(id: file.id, name: file.name, mimeType: file.mimeType);
   Future<BridgeFileAsset> fileMedia(String path) =>
       _session.fileMedia(path: path);
   Future<void> recoverFromLimit({bool? resume, bool? snooze}) =>

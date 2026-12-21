@@ -1,0 +1,216 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+
+import '../controls.dart';
+import '../format.dart';
+import '../rust/api/attachments.dart';
+import '../rust/api/files.dart';
+import '../session/session_state.dart';
+import '../theme/icons.dart';
+import '../theme/theme.dart';
+import '../theme/tokens.g.dart';
+import 'file_preview.dart';
+import 'host_picture.dart';
+
+const _pictureHeight = 192.0;
+const _tile = Size(160, 120);
+const _cardWidth = 256.0;
+const _foldAt = 4;
+
+class SentFiles extends StatefulWidget {
+  const SentFiles({super.key, required this.state, required this.files});
+
+  final SessionState state;
+  final List<BridgeAttachment> files;
+
+  @override
+  State<SentFiles> createState() => _SentFilesState();
+}
+
+class _SentFilesState extends State<SentFiles> {
+  var _all = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final pictures = [
+      for (final file in widget.files)
+        if (file.kind == BridgeAttachmentKind.image) file,
+    ];
+    final files = [
+      for (final file in widget.files)
+        if (file.kind != BridgeAttachmentKind.image) file,
+    ];
+    final folds = files.length > _foldAt;
+    final shown = folds && !_all ? files.take(_foldAt - 1).toList() : files;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      spacing: WsMetrics.space1,
+      children: [
+        if (pictures case [final only])
+          _picture(only, height: _pictureHeight)
+        else if (pictures.isNotEmpty)
+          Wrap(
+            alignment: WrapAlignment.end,
+            spacing: WsMetrics.space1,
+            runSpacing: WsMetrics.space1,
+            children: [
+              for (final file in pictures)
+                _picture(
+                  file,
+                  width: _tile.width,
+                  height: _tile.height,
+                  fit: BoxFit.cover,
+                ),
+            ],
+          ),
+        for (final file in shown) _FileCard(state: widget.state, file: file),
+        if (folds)
+          GhostButton(
+            label: _all
+                ? 'Show less'
+                : 'Show ${files.length - shown.length} more',
+            onPressed: () => setState(() => _all = !_all),
+          ),
+      ],
+    );
+  }
+
+  Widget _picture(
+    BridgeAttachment file, {
+    double? width,
+    double? height,
+    BoxFit fit = BoxFit.contain,
+  }) => PictureView(
+    name: file.name,
+    width: width,
+    height: height,
+    fit: fit,
+    picture: switch (widget.state.thread.session) {
+      final session? => HostPicture(
+        session,
+        file.id,
+        (session) => session.attachmentMedia(file),
+      ),
+      null => null,
+    },
+  );
+}
+
+class _FileCard extends StatelessWidget {
+  const _FileCard({required this.state, required this.file});
+
+  final SessionState state;
+  final BridgeAttachment file;
+
+  void _preview(BuildContext context) {
+    final session = state.thread.session;
+    if (session == null) return;
+    unawaited(
+      showDialog<void>(
+        context: context,
+        builder: (context) => PreviewDialog(
+          name: file.name,
+          actions: [_download()],
+          child: _FilePreview(asset: session.attachmentMedia(file)),
+        ),
+      ),
+    );
+  }
+
+  Widget _download() => LiquidIconButton(
+    icon: LucideIcons.download,
+    tooltip: 'Download ${file.name}',
+    onPressed: () => unawaited(state.thread.downloadSent(file)),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    final dot = file.name.lastIndexOf('.');
+    final extension = dot > 0
+        ? file.name.substring(dot + 1).toUpperCase()
+        : 'File';
+    return Container(
+      width: _cardWidth,
+      padding: const EdgeInsets.all(WsMetrics.space2),
+      decoration: roundedBox(ws.hover),
+      child: Row(
+        children: [
+          Expanded(
+            child: Semantics(
+              button: true,
+              label: 'Preview ${file.name}',
+              excludeSemantics: true,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(WsMetrics.radius),
+                onTap: () => _preview(context),
+                child: Row(
+                  spacing: WsMetrics.space3,
+                  children: [
+                    Icon(LucideIcons.file, size: 20, color: ws.textMuted),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            file.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: compactStyle(ws.text, WsMetrics.fwMedium),
+                          ),
+                          Text(
+                            '$extension · '
+                            '${formatBytes(file.sizeBytes.toInt())}',
+                            style: smallStyle(ws.textMuted),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          _download(),
+        ],
+      ),
+    );
+  }
+}
+
+class _FilePreview extends StatelessWidget {
+  const _FilePreview({required this.asset});
+
+  final Future<BridgeFileAsset> asset;
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder(
+    future: asset,
+    builder: (context, snapshot) {
+      if (snapshot.hasError) return unavailableFilePreview(context);
+      final file = snapshot.data;
+      if (file == null) return const Center(child: LoadingRow());
+      if (file.mimeType == 'application/pdf') {
+        return PdfPreview(bytes: file.bytes);
+      }
+      final String text;
+      try {
+        text = utf8.decode(file.bytes);
+      } on FormatException {
+        return const Center(child: Text('No preview for this file'));
+      }
+      return SingleChildScrollView(
+        child: SelectableText(
+          text,
+          style: TextStyle(
+            fontFamilyFallback: WsMetrics.fontMono,
+            fontSize: WsMetrics.fsCompact,
+            color: context.ws.text,
+          ),
+        ),
+      );
+    },
+  );
+}

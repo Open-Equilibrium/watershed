@@ -1562,6 +1562,12 @@ class FakeSession with CallHooks implements SessionBackend {
       _media(file.id);
 
   @override
+  Future<String> saveAttachment(BridgeAttachment file) async {
+    calls.add('save attachment ${file.id}');
+    return '/Downloads/${file.name}';
+  }
+
+  @override
   Future<BridgeFileAsset> fileMedia(String path) async => _media(path);
 
   @override
