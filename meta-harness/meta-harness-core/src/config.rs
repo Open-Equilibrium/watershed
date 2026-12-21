@@ -256,6 +256,7 @@ fn check_skill(files: &BTreeMap<String, String>) -> Result<(), String> {
     if !files.contains_key("SKILL.md") {
         return Err("A skill needs a SKILL.md.".to_owned());
     }
+    tools::front_name(files).map_or(Ok(()), check_name)?;
     if files.len() > MAX_ENTRIES {
         return Err(format!("A skill holds at most {MAX_ENTRIES} files."));
     }
@@ -385,6 +386,18 @@ pub(crate) fn check_size(blocks: &Blocks) -> Result<(), String> {
         .collect();
     if folded.len() < blocks.skills.len() {
         return Err("Two skills differ only in case, so they would share one folder.".to_owned());
+    }
+    let mut owners = BTreeMap::new();
+    for (folder, files) in &blocks.skills {
+        for name in tools::skill_names(folder, files) {
+            let owner = owners.insert(name.to_ascii_lowercase(), folder);
+            if let Some(other) = owner.filter(|other| *other != folder) {
+                return Err(format!(
+                    "The skills {other} and {folder} share the name {name}, so a capability set \
+                     could not tell them apart."
+                ));
+            }
+        }
     }
     Ok(())
 }

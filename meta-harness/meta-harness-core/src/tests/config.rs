@@ -39,7 +39,11 @@ pub(super) fn instruction(name: &str, text: &str) -> Change {
 }
 
 pub(super) fn skill(name: &str) -> Change {
-    skill_files(name, &[("SKILL.md", "---\nname: x\n---\nDo it.")])
+    skill_files(name, &[("SKILL.md", &front_named(&format!("{name}-x")))])
+}
+
+fn front_named(name: &str) -> String {
+    format!("---\nname: {name}\n---\nDo it.")
 }
 
 fn skill_files(name: &str, pairs: &[(&str, &str)]) -> Change {
@@ -169,6 +173,14 @@ fn an_invalid_change_is_refused_with_its_reason() {
         (skill("a b"), "name"),
         (instruction("a", &big), "too large"),
         (skill_files("s", &[("README.md", "x")]), "SKILL.md"),
+        (
+            skill_files("s", &[("SKILL.md", &front_named("deploy it"))]),
+            "deploy it",
+        ),
+        (
+            skill_files("s", &[("SKILL.md", &front_named(">-"))]),
+            "name",
+        ),
         (file("notes.md."), "must be relative"),
         (file("../escape"), "path"),
         (file("/etc/x"), "path"),
@@ -191,6 +203,18 @@ fn an_invalid_change_is_refused_with_its_reason() {
     let both = propose(&fixture.store, vec![skill("review"), skill("Review")]);
     let error = fixture.store.approve("cli", both, |_| Ok(())).unwrap_err();
     assert!(error.contains("only in case"), "{error}");
+    for name in ["Review", "\"review-X\" # mine"] {
+        let other = skill_files("other", &[("SKILL.md", &front_named(name))]);
+        let both = propose(&fixture.store, vec![skill("review"), other]);
+        let error = fixture.store.approve("cli", both, |_| Ok(())).unwrap_err();
+        assert!(
+            error.contains("review") && error.contains("other"),
+            "{error}"
+        );
+    }
+    let own = skill_files("Deploy", &[("SKILL.md", &front_named("deploy"))]);
+    let own = propose(&fixture.store, vec![own]);
+    fixture.store.approve("cli", own, |_| Ok(())).unwrap();
 }
 
 #[test]

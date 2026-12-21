@@ -148,7 +148,10 @@ async fn entries_are_on_for_every_thread_until_sets_arrive_and_off_from_then_on(
     tools.push(store, &homes, &client).await;
     let held = t3.held();
     assert_eq!(held["mcpServers"], servers(false));
-    assert_eq!(held["disabledSkills"], json!(["mine", "x", "review"]));
+    assert_eq!(
+        held["disabledSkills"],
+        json!(["mine", "liquid-apps-x", "review", "review-x"])
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -206,7 +209,7 @@ async fn a_persons_own_server_and_disabled_skill_survive_every_apply_and_removal
     assert_eq!(held["mcpServers"]["wiki"]["enabled"], false);
     assert_eq!(
         held["disabledSkills"],
-        json!(["Review", "mine", "x", "screen"])
+        json!(["Review", "mine", "review-x", "screen", "screen-x"])
     );
 
     take(&fixture, &Blocks::default(), Some(&Sets::default()));
