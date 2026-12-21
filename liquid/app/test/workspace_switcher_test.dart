@@ -8,6 +8,7 @@ import 'package:liquid/src/workspace/workspace_state.dart';
 import 'package:liquid/src/workspace/workspaces.dart';
 
 import 'fake_workspace.dart';
+import 'focus_kit.dart';
 
 void main() {
   late Map<String, FakeWorkspace> opened;
@@ -61,7 +62,7 @@ void main() {
     final row = tester.getRect(find.byKey(const Key('current workspace')));
     await tester.tapAt(Offset(row.center.dx, row.bottom - 1));
     await settle(tester);
-    expect(find.byKey(const Key('workspace menu')), findsOneWidget);
+    expectOne(find.byKey(const Key('workspace menu')));
   });
 
   testWidgets('＋ makes a Workspace to name; a click or ⌥⌘2 switches', (
@@ -71,7 +72,7 @@ void main() {
     await tap(tester, find.byKey(const Key('new workspace')));
     expect(workspaces.at, 1);
     expect(opened['Workspace']!.isDisposed, isTrue);
-    expect(find.byKey(const Key('workspace menu')), findsOneWidget);
+    expectOne(find.byKey(const Key('workspace menu')));
     expect(
       tester
           .widget<TextField>(find.byKey(const Key('workspace name')))
@@ -81,14 +82,11 @@ void main() {
     );
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('workspace menu')), findsNothing);
+    expectNone(find.byKey(const Key('workspace menu')));
     await tap(tester, find.byKey(const Key('workspace 0')));
     expect(workspaces.at, 0);
-    expect(find.byKey(const Key('workspace menu')), findsNothing);
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.meta);
-    await tester.sendKeyEvent(LogicalKeyboardKey.digit1);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.meta);
-    await tester.pumpAndSettle();
+    expectNone(find.byKey(const Key('workspace menu')));
+    await chord(tester, LogicalKeyboardKey.meta, LogicalKeyboardKey.digit1);
     expect(workspaces.at, 0, reason: '⌘1 stays the Chat\'s');
     await tester.sendKeyDownEvent(LogicalKeyboardKey.meta);
     await tester.sendKeyDownEvent(LogicalKeyboardKey.alt);

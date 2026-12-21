@@ -62,8 +62,7 @@ void main() {
         ),
       ),
     );
-    await tester.tap(find.text('Start'));
-    await tester.pumpAndSettle();
+    await tap(tester, find.text('Start'));
   }
 
   Future<void> chooseBrand(WidgetTester tester, {bool submit = true}) async {
@@ -153,7 +152,7 @@ void main() {
     ];
     await chooseBrand(tester, submit: false);
 
-    expect(find.text('Already added'), findsOneWidget);
+    expectOne(find.text('Already added'));
     final change = find.widgetWithText(PrimaryButton, 'Change repository');
     expect(tester.widget<PrimaryButton>(change).onPressed, isNull);
   });
@@ -202,15 +201,13 @@ void main() {
     });
 
     await ask();
-    await tester.tap(find.text('Cancel'));
-    await tester.pumpAndSettle();
+    await tap(tester, find.text('Cancel'));
     expect(fake.sourceList[repositoryArea], isNot(isEmpty));
 
     await ask();
-    expect(find.textContaining('View tabs'), findsOneWidget);
-    expect(find.textContaining('Nothing on GitHub changes'), findsOneWidget);
-    await tester.tap(find.text('Remove Source'));
-    await tester.pumpAndSettle();
+    expectOne(find.textContaining('View tabs'));
+    expectOne(find.textContaining('Nothing on GitHub changes'));
+    await tap(tester, find.text('Remove Source'));
 
     expect(fake.sourceList[repositoryArea], isEmpty);
     expect(

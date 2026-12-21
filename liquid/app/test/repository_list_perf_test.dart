@@ -6,6 +6,7 @@ import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_backend.dart';
+import 'focus_kit.dart';
 import 'repository_kit.dart';
 
 void main() {
@@ -31,17 +32,15 @@ void main() {
         reads: FakeReads(git),
       );
       opened.stop();
-      expect(find.byKey(const Key('row 1')), findsOneWidget);
+      expectOne(find.byKey(const Key('row 1')));
 
       git.listed = [prOf(51, 'Pull request 51'), ...git.listed];
       final refreshed = Stopwatch()..start();
-      await tester.tap(find.byKey(const Key('refresh')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('1 new pull request'));
-      await tester.pumpAndSettle();
+      await tap(tester, find.byKey(const Key('refresh')));
+      await tap(tester, find.text('1 new pull request'));
       refreshed.stop();
-      expect(find.text('1 new pull request'), findsNothing);
-      expect(find.byKey(const Key('row 1')), findsOneWidget);
+      expectNone(find.text('1 new pull request'));
+      expectOne(find.byKey(const Key('row 1')));
 
       debugPrint(
         jsonEncode({

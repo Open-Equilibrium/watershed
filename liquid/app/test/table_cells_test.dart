@@ -14,10 +14,7 @@ void main() {
       kit.inTable(find.byKey(ValueKey('cell $row $field')));
 
   Finder editor() => kit.inTable(
-    find.descendant(
-      of: find.byKey(const Key('cell editor')),
-      matching: find.byType(TextField),
-    ),
+    inside(find.byKey(const Key('cell editor')), find.byType(TextField)),
   );
 
   List<(String, String, BridgeCell)> written() => [
@@ -52,10 +49,7 @@ void main() {
       ('r2', 'name'),
     ]);
     await key(tester, LogicalKeyboardKey.enter);
-    expect(
-      find.descendant(of: cellOf('r2', 'name'), matching: editor()),
-      findsOneWidget,
-    );
+    expectOne(inside(cellOf('r2', 'name'), editor()));
   });
 
   testWidgets('a checkbox ticks on a click and on Space', (tester) async {
@@ -69,8 +63,7 @@ void main() {
     await kit.show(tester, [TablePart(expenses)]);
     await tap(tester, cellOf('r1', 'name'));
     await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyB);
-    await tester.pumpAndSettle();
+    await key(tester, LogicalKeyboardKey.keyB);
     expect(tester.widget<TextField>(editor()).controller!.text, 'ab');
   });
 
@@ -84,8 +77,8 @@ void main() {
     final rows = kit.fake.rows[table]!;
     kit.fake.putRows(kit.page, table, [rows[0], rows[2]]);
     await tester.pumpAndSettle();
-    expect(editor(), findsNothing);
-    expect(kit.inTable(find.text('Row 3')), findsOneWidget);
+    expectNone(editor());
+    expectOne(kit.inTable(find.text('Row 3')));
     expect(written(), [('r2', 'name', text('Power'))]);
     expectOne(find.textContaining('Liquid did not save this change'));
   });
@@ -102,16 +95,14 @@ void main() {
 
   group('date picker', () {
     final picker = find.byKey(const Key('date picker'));
-    Finder inPicker(Finder finder) =>
-        find.descendant(of: picker, matching: finder);
+    Finder inPicker(Finder finder) => inside(picker, finder);
     String typed(WidgetTester tester) => tester
         .widget<TextField>(inPicker(find.byType(TextField)))
         .controller!
         .text;
 
     Future<void> type(WidgetTester tester, String text) async {
-      await tester.enterText(inPicker(find.byType(TextField)), text);
-      await tester.pumpAndSettle();
+      await typeInto(tester, inPicker(find.byType(TextField)), text);
     }
 
     List<(String, String?)> written() => [
@@ -132,12 +123,12 @@ void main() {
       await open(tester, 'r1');
       await type(tester, '2026-10-15');
       await key(tester, LogicalKeyboardKey.escape);
-      expect(picker, findsNothing);
+      expectNone(picker);
       expect(written(), isEmpty);
 
       await key(tester, LogicalKeyboardKey.enter);
       await tap(tester, inPicker(find.text('Clear')));
-      expect(picker, findsNothing);
+      expectNone(picker);
       final set = kit.applied(BridgeMutationKind.setCell).single;
       expect(
         (set.row, set.field, set.cell!.kind),
@@ -146,7 +137,7 @@ void main() {
 
       await tap(tester, cellOf('r2', 'date'));
       await key(tester, LogicalKeyboardKey.digit1);
-      expect(picker, findsOneWidget);
+      expectOne(picker);
       expect(typed(tester), '1');
     });
 
@@ -155,10 +146,10 @@ void main() {
       await open(tester, 'r1');
       await key(tester, LogicalKeyboardKey.arrowDown);
       await key(tester, LogicalKeyboardKey.tab);
-      expect(picker, findsNothing);
+      expectNone(picker);
       expect(written(), [('r1', '2026-11-02')]);
       await key(tester, LogicalKeyboardKey.enter);
-      expect(find.byKey(const Key('select picker')), findsOneWidget);
+      expectOne(find.byKey(const Key('select picker')));
     });
 
     testWidgets('a click outside writes a day, drops a non-day', (
@@ -169,14 +160,14 @@ void main() {
       await type(tester, '2026-10-15');
       await tester.tapAt(const Offset(1300, 850));
       await tester.pumpAndSettle();
-      expect(picker, findsNothing);
+      expectNone(picker);
       expect(written(), [('r1', '2026-10-15')]);
       await open(tester, 'r2');
       await type(tester, 'soon');
       await tester.tapAt(const Offset(1300, 850));
       await tester.pumpAndSettle();
-      expect(picker, findsNothing);
-      expect(kit.inTable(find.text('“soon” is no date.')), findsNothing);
+      expectNone(picker);
+      expectNone(kit.inTable(find.text('“soon” is no date.')));
       expect(written(), [('r1', '2026-10-15')]);
     });
 
@@ -186,8 +177,8 @@ void main() {
         await open(tester, 'r1');
         await type(tester, form);
         await key(tester, LogicalKeyboardKey.enter);
-        expect(picker, findsOneWidget);
-        expect(kit.inTable(find.text('“$form” is no date.')), findsOneWidget);
+        expectOne(picker);
+        expectOne(kit.inTable(find.text('“$form” is no date.')));
         expect(written(), isEmpty);
       });
     }

@@ -5,15 +5,13 @@ import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/code_block.dart';
 import 'package:liquid/src/workspace/paste.dart';
 
+import 'focus_kit.dart';
 import 'page_kit.dart';
 
 void main() {
   final kit = PageKit();
 
-  final code = find.descendant(
-    of: find.byType(CodeBlock),
-    matching: find.byKey(const Key('code')),
-  );
+  final code = inside(find.byType(CodeBlock), find.byKey(const Key('code')));
   TextField codeField(WidgetTester tester) => tester.widget<TextField>(code);
 
   List<BridgeBlockKind> kinds() => [
@@ -67,17 +65,15 @@ void main() {
 
   testWidgets('the language picker filters and sets it', (tester) async {
     await kit.show(tester, [const CodePart('let x = 1;')]);
-    await tester.tap(find.text('Plain text'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const Key('language search')), 'type');
-    await tester.pumpAndSettle();
-    expect(find.text('TypeScript'), findsOneWidget);
-    expect(find.text('Rust'), findsNothing);
+    await tap(tester, find.text('Plain text'));
+    await typeInto(tester, find.byKey(const Key('language search')), 'type');
+    expectOne(find.text('TypeScript'));
+    expectNone(find.text('Rust'));
     await key(tester, LogicalKeyboardKey.enter);
 
     final block = kit.fake.views[kit.page]![0].block;
     expect(kit.fake.languages[block], 'typescript');
-    expect(find.byKey(const Key('language search')), findsNothing);
+    expectNone(find.byKey(const Key('language search')));
     expect(find.text('TypeScript'), findsOneWidget, reason: 'in the header');
   });
 
@@ -89,18 +85,17 @@ void main() {
     addTearDown(() => writeClipboard = original);
     await kit.show(tester, [const CodePart('let x = 1;')]);
 
-    expect(find.text('Plain text'), findsOneWidget);
-    expect(find.text('· snippet, never runs'), findsOneWidget);
-    expect(find.text('Copy'), findsNothing);
-    await tester.tap(
-      find.descendant(
-        of: find.byKey(const Key('code options')),
-        matching: find.byTooltip('More actions'),
+    expectOne(find.text('Plain text'));
+    expectOne(find.text('· snippet, never runs'));
+    expectNone(find.text('Copy'));
+    await tap(
+      tester,
+      inside(
+        find.byKey(const Key('code options')),
+        find.byTooltip('More actions'),
       ),
     );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Copy'));
-    await tester.pumpAndSettle();
+    await tap(tester, find.text('Copy'));
     expect(copied, 'let x = 1;');
   });
 
@@ -134,7 +129,7 @@ void main() {
     expect(kit.fake.sectionsOf(kit.page), [
       ['Intro', ''],
     ]);
-    expect(find.byType(CodeBlock), findsNothing);
+    expectNone(find.byType(CodeBlock));
     expect(editorOf(tester, 0).focus.hasFocus, isTrue);
   });
 
@@ -152,7 +147,7 @@ void main() {
       }
       await tester.pumpAndSettle();
       expect(kit.applied(BridgeMutationKind.turnIntoText), hasLength(1));
-      expect(find.byType(CodeBlock), findsNothing);
+      expectNone(find.byType(CodeBlock));
     },
   );
 
@@ -168,8 +163,7 @@ void main() {
       final page = Scrollable.of(
         tester.element(find.byKey(const Key('page-title'))),
       ).position;
-      await tester.tap(find.byKey(const Key('page-title')));
-      await tester.pumpAndSettle();
+      await tap(tester, find.byKey(const Key('page-title')));
       final before = page.pixels;
 
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);

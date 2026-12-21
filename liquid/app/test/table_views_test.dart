@@ -41,11 +41,11 @@ void main() {
     await tap(tester, find.byKey(const Key('view actions')));
     await tester.tap(find.text('Delete View…'));
     await tester.pump();
-    expect(find.textContaining('Delete the View'), findsOneWidget);
-    expect(find.text('Delete the last View of “Expenses”?'), findsNothing);
+    expectOne(find.textContaining('Delete the View'));
+    expectNone(find.text('Delete the last View of “Expenses”?'));
     kit.fake.resumeReads();
     await tester.pumpAndSettle();
-    expect(find.text('Delete the last View of “Expenses”?'), findsOneWidget);
+    expectOne(find.text('Delete the last View of “Expenses”?'));
   });
 
   List<BridgeView> viewsOf(String block) =>
@@ -60,7 +60,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
     await tester.pumpAndSettle();
     expect(names(tester), ['Electricity', 'Rent']);
-    expect(kit.inTable(find.text('2 of 3 rows')), findsOneWidget);
+    expectOne(kit.inTable(find.text('2 of 3 rows')));
     expect(view().tabs.first.filters, isEmpty);
     expect(kit.applied(BridgeMutationKind.setTabFilter), isEmpty);
   });
@@ -74,11 +74,8 @@ void main() {
       await kit.show(tester, [TablePart(rows)]);
       final table = view().block;
       await deleteView(tester);
-      expect(find.text('Delete the last View of “Expenses”?'), findsOneWidget);
-      expect(
-        find.textContaining('The Table and its 3 rows stay in Tables'),
-        findsOneWidget,
-      );
+      expectOne(find.text('Delete the last View of “Expenses”?'));
+      expectOne(find.textContaining('The Table and its 3 rows stay in Tables'));
       await tap(tester, find.text(button));
       expect(viewsOf(table), viewGone ? isEmpty : hasLength(1));
       expect(
@@ -102,8 +99,8 @@ void main() {
       ),
     );
     await deleteView(tester);
-    expect(find.textContaining('Delete the View'), findsNothing);
-    expect(find.textContaining('last View'), findsNothing);
+    expectNone(find.textContaining('Delete the View'));
+    expectNone(find.textContaining('last View'));
     expect(viewsOf(table), hasLength(1));
     expect(kit.fake.tables.map((table) => table.id), [table]);
   });
@@ -125,8 +122,7 @@ void main() {
     await tap(tester, find.byKey(const Key('view actions')));
     await tester.tap(find.text('Delete View…'));
     await tester.pump();
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pumpAndSettle();
+    await key(tester, LogicalKeyboardKey.escape);
     kit.fake.resumeReads();
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('view actions')), findsNWidgets(2));
@@ -147,26 +143,18 @@ void main() {
       ),
     ];
     await deleteView(tester);
-    expect(
-      find.text('Deleting the Table also removes or changes:'),
-      findsOneWidget,
-    );
-    expect(find.text('Chart “Spending”, shows no data'), findsOneWidget);
-    expect(find.text('Calculation “Left”, shows an error'), findsOneWidget);
-    expect(find.text('Automation “Flag”, deleted'), findsOneWidget);
-    expect(
-      find.text('Automation “Summary”, turned off, needs attention'),
-      findsOneWidget,
-    );
+    expectOne(find.text('Deleting the Table also removes or changes:'));
+    expectOne(find.text('Chart “Spending”, shows no data'));
+    expectOne(find.text('Calculation “Left”, shows an error'));
+    expectOne(find.text('Automation “Flag”, deleted'));
+    expectOne(find.text('Automation “Summary”, turned off, needs attention'));
   });
 
   Finder shows(String control, String text) =>
-      find.descendant(of: find.byKey(Key(control)), matching: find.text(text));
+      inside(find.byKey(Key(control)), find.text(text));
 
-  Finder menuText(String text) => find.descendant(
-    of: find.byKey(const Key('table query menu')),
-    matching: find.text(text),
-  );
+  Finder menuText(String text) =>
+      inside(find.byKey(const Key('table query menu')), find.text(text));
 
   final sortButton = find.byKey(const Key('table sort'));
   final filterButton = find.byKey(const Key('table filter'));
@@ -209,10 +197,10 @@ void main() {
     await tap(tester, menuText('Amount'));
     expect(view().tabs.first.sorts.firstOrNull?.descending, isTrue);
     expect(names(tester), ['Rent', 'Electricity', 'Groceries']);
-    expect(shows('table sort', 'Amount, descending'), findsOneWidget);
+    expectOne(shows('table sort', 'Amount, descending'));
     await tap(tester, find.byKey(const Key('remove sort 0')));
     expect(view().tabs.first.sorts, isEmpty);
-    expect(shows('table sort', 'Sort'), findsOneWidget);
+    expectOne(shows('table sort', 'Sort'));
   });
 
   testWidgets('several filters must all hold, and each one can be removed', (
@@ -227,7 +215,7 @@ void main() {
     await typeValue(tester, 'ren');
     expect(view().tabs.first.filters, hasLength(2));
     expect(names(tester), ['Rent']);
-    expect(find.text('2 filters'), findsOneWidget);
+    expectOne(find.text('2 filters'));
     await tap(tester, menuText('All filters'));
     await tap(tester, find.byKey(const Key('remove filter 0')));
     expect(view().tabs.first.filters, hasLength(1));
@@ -241,11 +229,11 @@ void main() {
     expect(view().tabs.first.filters.firstOrNull?.matches, BridgeMatch.is_);
     expect(view().tabs.first.filters.firstOrNull?.value?.text, 'home');
     expect(names(tester), ['Electricity', 'Rent']);
-    expect(find.text('2 of 3 rows'), findsOneWidget);
-    expect(find.text('Category is Home'), findsOneWidget);
+    expectOne(find.text('2 of 3 rows'));
+    expectOne(find.text('Category is Home'));
     await tap(tester, menuText('Delete the filter'));
     expect(view().tabs.first.filters, isEmpty);
-    expect(find.text('3 rows'), findsOneWidget);
+    expectOne(find.text('3 rows'));
   });
 
   testWidgets('a number that is none is not written', (tester) async {
@@ -263,7 +251,7 @@ void main() {
     await kit.show(tester, [TablePart(rows)]);
     await filterHome(tester);
     await tap(tester, find.text('New'));
-    expect(find.text('3 of 4 rows'), findsOneWidget);
+    expectOne(find.text('3 of 4 rows'));
   });
 
   testWidgets('an emptied value removes the filter and refuses nothing', (
@@ -273,7 +261,7 @@ void main() {
     await openNewFilter(tester);
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
-    expect(find.textContaining('This is not'), findsNothing);
+    expectNone(find.textContaining('This is not'));
     await typeValue(tester, 'ren');
     expect(view().tabs.first.filters, isNotEmpty);
     await typeValue(tester, '');
@@ -293,8 +281,7 @@ void main() {
     expect(view().tabs.first.filters.firstOrNull?.matches, BridgeMatch.empty);
   });
 
-  Finder tab(String name) =>
-      find.descendant(of: find.byType(TabStrip), matching: find.text(name));
+  Finder tab(String name) => inside(find.byType(TabStrip), find.text(name));
 
   Future<String> addTab(BridgeTab tab) async {
     final added = await kit.workspace.apply(
@@ -314,7 +301,7 @@ void main() {
   ) async {
     await kit.show(tester, [TablePart(expenses)]);
     await tap(tester, find.byKey(const Key('add tab')));
-    expect(menuText('New tab'), findsOneWidget);
+    expectOne(menuText('New tab'));
     await tap(tester, menuText('Board'));
     final added = kit.applied(BridgeMutationKind.addTab).single;
     expect(added.after, view().tabs.first.id);
@@ -384,10 +371,10 @@ void main() {
   testWidgets('Group sets the tab’s group from a value field', (tester) async {
     await kit.show(tester, [TablePart(expenses)]);
     await tap(tester, find.byKey(const Key('table group')));
-    expect(menuText('Group by'), findsOneWidget);
-    expect(menuText('Name'), findsOneWidget);
+    expectOne(menuText('Group by'));
+    expectOne(menuText('Name'));
     await tap(tester, menuText('Category'));
     expect(view().tabs.single.group, 'category');
-    expect(shows('table group', 'Category'), findsOneWidget);
+    expectOne(shows('table group', 'Category'));
   });
 }

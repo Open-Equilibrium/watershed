@@ -7,6 +7,7 @@ import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/formula_field.dart';
 import 'package:liquid/src/workspace/formula_text.dart';
 
+import 'focus_kit.dart';
 import 'page_kit.dart';
 
 const amount = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
@@ -31,7 +32,7 @@ const line =
 void main() {
   final kit = PageKit();
   final menu = find.byKey(const Key('field menu'));
-  Finder inMenu(Finder finder) => find.descendant(of: menu, matching: finder);
+  Finder inMenu(Finder finder) => inside(menu, finder);
 
   final table = TablePart(
     [
@@ -76,14 +77,11 @@ void main() {
           ?.findAncestorWidgetOfExactType<FormulaField>(),
       isNotNull,
     );
-    expect(inMenu(find.text('Formula')), findsOneWidget);
+    expectOne(inMenu(find.text('Formula')));
     expect(inMenu(find.text('Amount')), findsOneWidget, reason: 'a chip');
 
     final editor = inMenu(
-      find.descendant(
-        of: find.byType(FormulaField),
-        matching: find.byType(TextField),
-      ),
+      inside(find.byType(FormulaField), find.byType(TextField)),
     );
     await tester.tap(editor);
     await tester.pump();
@@ -94,8 +92,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-    await tester.pumpAndSettle();
+    await key(tester, LogicalKeyboardKey.tab);
     final chipped = tester.widget<TextField>(editor).controller!.text;
     tester.testTextInput.updateEditingValue(
       TextEditingValue(
@@ -104,8 +101,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pumpAndSettle();
+    await key(tester, LogicalKeyboardKey.enter);
 
     expect(
       kit.applied(BridgeMutationKind.setFieldFormula).map((set) => set.text),

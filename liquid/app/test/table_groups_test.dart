@@ -7,6 +7,7 @@ import 'package:liquid/src/workspace/cell_values.dart';
 import 'package:liquid/src/workspace/table_groups.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
+import 'focus_kit.dart';
 import 'page_kit.dart';
 
 void main() {
@@ -66,18 +67,18 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(kit.inTable(find.textContaining('Sum 1,046')), findsOneWidget);
-    expect(kit.inTable(find.textContaining('Sum 84.2')), findsOneWidget);
+    expectOne(kit.inTable(find.textContaining('Sum 1,046')));
+    expectOne(kit.inTable(find.textContaining('Sum 84.2')));
 
-    await tester.tap(
-      find.descendant(
-        of: find.byKey(const Key('group header')).at(2),
-        matching: find.byKey(const Key('fold group')),
+    await tap(
+      tester,
+      inside(
+        find.byKey(const Key('group header')).at(2),
+        find.byKey(const Key('fold group')),
       ),
     );
-    await tester.pumpAndSettle();
-    expect(kit.inTable(find.textContaining('Sum 1,046')), findsNothing);
-    expect(kit.inTable(find.textContaining('Sum 84.2')), findsOneWidget);
+    expectNone(kit.inTable(find.textContaining('Sum 1,046')));
+    expectOne(kit.inTable(find.textContaining('Sum 84.2')));
   });
 
   final grip = find.byKey(const Key('row menu button'));
@@ -127,10 +128,7 @@ void main() {
     await dragRowOnto(
       tester,
       'r1',
-      find.descendant(
-        of: find.byKey(const Key('group header')).last,
-        matching: find.text('Home'),
-      ),
+      inside(find.byKey(const Key('group header')).last, find.text('Home')),
     );
     final set = applied(BridgeMutationKind.setCell).single;
     expect((set.row, set.field, set.cell?.text), ('r1', 'category', 'home'));

@@ -3,12 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/theme/theme.dart';
 
-Future<void> undo(WidgetTester tester) async {
-  await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
-  await tester.sendKeyEvent(LogicalKeyboardKey.keyZ);
-  await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
-  await tester.pumpAndSettle();
-}
+Future<void> undo(WidgetTester tester) =>
+    chord(tester, LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.keyZ);
 
 Future<void> tabTo(WidgetTester tester, Finder target) async {
   final inside = find.descendant(of: target, matching: find.byType(Focus));
@@ -25,6 +21,30 @@ Future<void> tap(WidgetTester tester, Finder finder) async {
   await tester.tap(finder);
   await tester.pumpAndSettle();
 }
+
+Future<void> key(WidgetTester tester, LogicalKeyboardKey key) async {
+  await tester.sendKeyEvent(key);
+  await tester.pumpAndSettle();
+}
+
+Future<void> chord(
+  WidgetTester tester,
+  LogicalKeyboardKey held,
+  LogicalKeyboardKey key,
+) async {
+  await tester.sendKeyDownEvent(held);
+  await tester.sendKeyEvent(key);
+  await tester.sendKeyUpEvent(held);
+  await tester.pumpAndSettle();
+}
+
+Future<void> typeInto(WidgetTester tester, Finder field, String text) async {
+  await tester.enterText(field, text);
+  await tester.pumpAndSettle();
+}
+
+Finder inside(Finder outer, Finder inner) =>
+    find.descendant(of: outer, matching: inner);
 
 void expectOne(Finder finder) => expect(finder, findsOneWidget);
 

@@ -43,10 +43,7 @@ void main() {
   }
 
   Finder column(String name) => find.ancestor(
-    of: find.descendant(
-      of: find.byKey(const Key('column header')),
-      matching: find.text(name),
-    ),
+    of: inside(find.byKey(const Key('column header')), find.text(name)),
     matching: find.byKey(const Key('board column')),
   );
 
@@ -61,22 +58,18 @@ void main() {
   testWidgets('a card shows the fields its tab chooses, and the default '
       'again', (tester) async {
     await layout(BridgeLayout.board, tester, rows);
-    expectOne(
-      find.descendant(of: card('Groceries'), matching: find.text('84.2')),
-    );
+    expectOne(inside(card('Groceries'), find.text('84.2')));
     await tap(tester, find.byKey(const Key('table fields')));
     await tap(tester, find.byKey(const Key('card field amount')));
     expect(view().tabs.first.cards, ['date', 'paid']);
-    expectNone(
-      find.descendant(of: card('Groceries'), matching: find.text('84.2')),
-    );
+    expectNone(inside(card('Groceries'), find.text('84.2')));
     await tap(tester, find.byKey(const Key('card field amount')));
     expect(view().tabs.first.cards, ['date', 'amount', 'paid']);
     await tap(
       tester,
-      find.descendant(
-        of: find.byKey(const Key('table query menu')),
-        matching: find.text('Default fields'),
+      inside(
+        find.byKey(const Key('table query menu')),
+        find.text('Default fields'),
       ),
     );
     expect(view().tabs.first.cards, isNull);
@@ -128,12 +121,8 @@ void main() {
     );
     await tap(tester, card('Groceries'));
     final popover = find.byKey(const Key('row popover'));
-    await tester.enterText(
-      find.descendant(of: popover, matching: find.byType(TextField)).last,
-      '12',
-    );
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pumpAndSettle();
+    await tester.enterText(inside(popover, find.byType(TextField)).last, '12');
+    await key(tester, LogicalKeyboardKey.escape);
     final set = kit.applied(BridgeMutationKind.setFirstCell).single;
     expect(
       (set.row, set.field, set.fieldKind),
@@ -151,19 +140,15 @@ void main() {
     await tap(tester, find.text('Food').last);
     await tap(tester, find.byKey(const Key('pick date')));
     await tester.enterText(
-      find.descendant(
-        of: find.byType(DatePicker),
-        matching: find.byType(TextField),
-      ),
+      inside(find.byType(DatePicker), find.byType(TextField)),
       '2026-11-15',
     );
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pumpAndSettle();
+    await key(tester, LogicalKeyboardKey.enter);
     await tap(
       tester,
-      find.descendant(
-        of: popover,
-        matching: find.byWidgetPredicate(
+      inside(
+        popover,
+        find.byWidgetPredicate(
           (widget) =>
               widget is CellView && widget.kind == BridgeFieldKind.checkbox,
         ),
@@ -195,8 +180,7 @@ void main() {
       ],
     );
 
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pumpAndSettle();
+    await key(tester, LogicalKeyboardKey.escape);
     await tap(tester, card('Rent'));
     await tap(tester, find.byKey(const Key('row popover actions')));
     await tap(tester, find.text('Delete row'));
@@ -224,8 +208,7 @@ void main() {
 
   Finder dayCell(String date) => find.byKey(Key('day $date'));
 
-  Finder textIn(Finder area, String text) =>
-      find.descendant(of: area, matching: find.text(text));
+  Finder textIn(Finder area, String text) => inside(area, find.text(text));
 
   Finder onDay(String date, String text) => textIn(dayCell(date), text);
 
@@ -237,8 +220,8 @@ void main() {
     await layout(BridgeLayout.calendar, tester, [
       expenseRow('r1', 'Groceries', day(0, 3), 'food', 84.2, true),
     ]);
-    expect(onDay(day(0, 3), 'Groceries'), findsOneWidget);
-    expect(onDay(day(0, 3), 'Groceries · 84.2'), findsNothing);
+    expectOne(onDay(day(0, 3), 'Groceries'));
+    expectNone(onDay(day(0, 3), 'Groceries · 84.2'));
     await kit.workspace.apply(
       mutation(
         BridgeMutationKind.setTabCards,
@@ -249,7 +232,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(onDay(day(0, 3), 'Groceries · 84.2'), findsOneWidget);
+    expectOne(onDay(day(0, 3), 'Groceries · 84.2'));
   });
 
   testWidgets('dragging a row to another day changes its date', (tester) async {
@@ -360,9 +343,9 @@ void main() {
     await tester.pumpAndSettle();
     await tap(tester, find.text('No date · 1'));
     await tap(tester, textIn(dayList, 'Row 3'));
-    expect(find.byKey(const Key('row popover')), findsOneWidget);
+    expectOne(find.byKey(const Key('row popover')));
     kit.fake.putRows(kit.page, kit.fake.rows.keys.single, [namedRow(3)]);
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('row popover')), findsOneWidget);
+    expectOne(find.byKey(const Key('row popover')));
   });
 }

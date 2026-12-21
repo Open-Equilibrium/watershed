@@ -25,7 +25,7 @@ void main() {
   List<BridgeLine> linesOf(int index) => kit.fake.calculations[blockOf(index)]!;
 
   Finder inBlock(Finder matching) =>
-      find.descendant(of: find.byType(CalculationBlock), matching: matching);
+      inside(find.byType(CalculationBlock), matching);
   Finder field(String hint) => inBlock(
     find.byWidgetPredicate(
       (widget) => widget is TextField && widget.decoration?.hintText == hint,
@@ -121,9 +121,9 @@ void main() {
     await key(tester, LogicalKeyboardKey.escape);
     expectNone(value());
 
-    final actions = find.descendant(
-      of: find.byKey(const ValueKey('line 3')),
-      matching: find.byKey(const Key('line actions')),
+    final actions = inside(
+      find.byKey(const ValueKey('line 3')),
+      find.byKey(const Key('line actions')),
     );
     await tap(tester, actions);
     await tap(tester, find.text('Subtotal'));

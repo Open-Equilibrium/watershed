@@ -13,6 +13,7 @@ import 'package:liquid/src/workspace/section/section_paragraph.dart';
 import 'package:liquid/src/workspace/section_block.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
+import 'focus_kit.dart';
 import 'page_kit.dart';
 
 void main() {
@@ -40,7 +41,7 @@ void main() {
       ['Plan'],
       ['Ideas'],
     ]);
-    expect(find.byKey(const Key('section-divider')), findsOneWidget);
+    expectOne(find.byKey(const Key('section-divider')));
     expect(editorOf(tester, 1).focus.hasFocus, isTrue);
     expect(editorOf(tester, 1).caret, (para: 0, offset: 0));
 
@@ -88,10 +89,9 @@ void main() {
     'a click below a Section that ends in text adds a paragraph to it',
     (tester) async {
       await kit.show(tester, const [TextPart('Hello')]);
-      await tester.tap(find.byKey(const Key('page-tail')));
-      await tester.pumpAndSettle();
+      await tap(tester, find.byKey(const Key('page-tail')));
       expect(kit.fake.views[kit.page], hasLength(1));
-      expect(find.byType(SectionDivider), findsNothing);
+      expectNone(find.byType(SectionDivider));
       expect(sections(), [
         ['Hello', ''],
       ]);
@@ -121,8 +121,7 @@ void main() {
       await kit.show(tester, const [TextPart('Hello')]);
       await place(tester, 0, (para: 0, offset: 5));
       await key(tester, LogicalKeyboardKey.enter);
-      await tester.tap(find.byKey(const Key('page-tail')));
-      await tester.pumpAndSettle();
+      await tap(tester, find.byKey(const Key('page-tail')));
       expect(kit.fake.views[kit.page], hasLength(1));
       expect(sections(), [
         ['Hello', ''],
@@ -172,8 +171,7 @@ void main() {
   ) async {
     await kit.show(tester, const [TextPart('Hello')]);
     kit.fake.refuse = 'read-only';
-    await tester.tap(find.byKey(const Key('page-tail')));
-    await tester.pumpAndSettle();
+    await tap(tester, find.byKey(const Key('page-tail')));
     expect(tester.takeException(), isNull);
   });
 
@@ -239,8 +237,10 @@ void main() {
       final top = tester.widget<CustomScrollView>(scroll).controller!.offset;
       kit.fake.deferReads(BridgeQueryKind.views);
       await key(tester, LogicalKeyboardKey.arrowDown);
-      await tester.tap(kit.inTable(find.byKey(const ValueKey('cell r1 name'))));
-      await tester.pumpAndSettle();
+      await tap(
+        tester,
+        kit.inTable(find.byKey(const ValueKey('cell r1 name'))),
+      );
       kit.fake.resumeReads();
       await tester.pumpAndSettle();
       expect(kit.applied(BridgeMutationKind.addSection), isEmpty);
@@ -254,10 +254,8 @@ void main() {
     tester,
   ) async {
     await kit.show(tester, const [TextPart('Hello')]);
-    await tester.tap(find.byKey(const Key('arrange')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('page-tail')));
-    await tester.pumpAndSettle();
+    await tap(tester, find.byKey(const Key('arrange')));
+    await tap(tester, find.byKey(const Key('page-tail')));
     expect(sections(), [
       ['Hello'],
     ]);
@@ -323,10 +321,10 @@ void main() {
     await kit.show(tester, const [TextPart('Spent ')]);
     await place(tester, 0, (para: 0, offset: 6));
     await typeIn(tester, '=');
-    expect(find.byType(FormulaField), findsOneWidget);
+    expectOne(find.byType(FormulaField));
     await key(tester, LogicalKeyboardKey.space);
     await tester.pumpAndSettle();
-    expect(find.byType(FormulaField), findsNothing);
+    expectNone(find.byType(FormulaField));
     expect(sections(), [
       ['Spent = '],
     ]);
@@ -338,10 +336,9 @@ void main() {
     await kit.show(tester, const [TextPart('Spent ')]);
     await place(tester, 0, (para: 0, offset: 6));
     await typeIn(tester, '=');
-    expect(find.byType(FormulaField), findsOneWidget);
-    await tester.tap(find.byKey(const Key('page-title')));
-    await tester.pumpAndSettle();
-    expect(find.byType(FormulaField), findsNothing);
+    expectOne(find.byType(FormulaField));
+    await tap(tester, find.byKey(const Key('page-title')));
+    expectNone(find.byType(FormulaField));
     expect(FocusManager.instance.primaryFocus?.debugLabel, 'Page title');
   });
 
@@ -353,7 +350,7 @@ void main() {
     await typeIn(tester, '=');
     await key(tester, LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
-    expect(find.byType(FormulaField), findsNothing);
+    expectNone(find.byType(FormulaField));
     expect(editorOf(tester, 0).focus.hasFocus, isTrue);
   });
 
@@ -366,7 +363,7 @@ void main() {
     kit.workspace.dropPendingPlacements();
     kit.fake.resumeReads();
     await tester.pumpAndSettle();
-    expect(find.byType(FormulaField), findsNothing);
+    expectNone(find.byType(FormulaField));
   });
 
   testWidgets('Save in the link dialog and in the Edit link dialog opened from '
@@ -377,15 +374,11 @@ void main() {
     editorOf(tester, 0).focus.requestFocus();
     editorOf(tester, 0).select((para: 0, offset: 9), (para: 0, offset: 13));
     await tester.pump();
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.meta);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.meta);
-    await tester.pumpAndSettle();
+    await chord(tester, LogicalKeyboardKey.meta, LogicalKeyboardKey.keyK);
     await tester.enterText(find.byKey(const Key('link address')), 'plan.dev');
     kit.workspace.dropPendingPlacements();
-    await tester.tap(find.text('Add link').last);
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('link address')), findsNothing);
+    await tap(tester, find.text('Add link').last);
+    expectNone(find.byKey(const Key('link address')));
     expect(editorOf(tester, 0).focus.hasFocus, isTrue);
     await tester.tap(find.byKey(const Key('page-title')));
     await tester.pump();
@@ -406,13 +399,11 @@ void main() {
         .toRect();
     await mouse.moveTo(box.localToGlobal(rect.center));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Edit'));
-    await tester.pumpAndSettle();
+    await tap(tester, find.text('Edit'));
     await tester.enterText(find.byKey(const Key('link address')), 'plan.dev/2');
     kit.workspace.dropPendingPlacements();
-    await tester.tap(find.text('Save'));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('link address')), findsNothing);
+    await tap(tester, find.text('Save'));
+    expectNone(find.byKey(const Key('link address')));
     expect(editorOf(tester, 0).focus.hasFocus, isTrue);
     await mouse.removePointer();
     await tester.pumpAndSettle();
@@ -473,7 +464,7 @@ void main() {
     final left = box.toRect().centerLeft + const Offset(2, 0);
     await tester.tapAt(paragraph.localToGlobal(left));
     await tester.pumpAndSettle();
-    expect(find.byType(FormulaField), findsOneWidget);
+    expectOne(find.byType(FormulaField));
     tester.testTextInput.updateEditingValue(
       const TextEditingValue(
         text: '1+2*2',
@@ -495,7 +486,7 @@ void main() {
       model.restyle(0, BridgeTextStyle.heading1);
       model.restyle(1, BridgeTextStyle.heading2);
       await tester.pump();
-      expect(outlineDashes(), findsNothing);
+      expectNone(outlineDashes());
       model.restyle(2, BridgeTextStyle.heading3);
       await tester.pump();
       expect(outlineDashes(), findsNWidgets(3));
@@ -505,8 +496,7 @@ void main() {
       await mouse.moveTo(tester.getCenter(outlineDashes().first));
       await tester.pumpAndSettle();
       expect(outlineHeadings(), findsNWidgets(3));
-      await tester.tap(outlineHeadings().at(2));
-      await tester.pumpAndSettle();
+      await tap(tester, outlineHeadings().at(2));
       expect(editorOf(tester, 0).caret, (para: 2, offset: 0));
     },
   );
@@ -531,7 +521,7 @@ void main() {
         await tester.drag(scroll, const Offset(0, 10000));
         await tester.pumpAndSettle();
       }
-      expect(find.byType(SectionEditor), findsNothing);
+      expectNone(find.byType(SectionEditor));
       final views = kit.workspace.currentPage.value!;
       views.caretAfter(views.count! - 1);
       await tester.pumpAndSettle();
@@ -567,7 +557,7 @@ void main() {
       ) {
         await tester.pump();
       }
-      expect(find.byType(SectionEditor), findsOneWidget);
+      expectOne(find.byType(SectionEditor));
       expect(editorOf(tester, 0).focus.hasFocus, isTrue);
     },
   );
@@ -723,17 +713,14 @@ void main() {
       kit.fake.gate = Completer<void>();
       kit.fake.gatedKinds = {BridgeMutationKind.breakSection};
       await key(tester, LogicalKeyboardKey.enter);
-      await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
-      await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
-      await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
-      await tester.pumpAndSettle();
+      await chord(tester, LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.keyK);
       kit.fake.gate!.complete();
       await tester.pumpAndSettle();
       expect(sections(), [
         ['Plan'],
         ['Ideas'],
       ]);
-      expect(find.byKey(const Key('command center')), findsOneWidget);
+      expectOne(find.byKey(const Key('command center')));
       expect(editorOf(tester, 1).focus.hasFocus, isFalse);
     },
   );

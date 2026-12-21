@@ -10,6 +10,7 @@ import 'package:liquid/src/workspace/math_block.dart';
 import 'package:liquid/src/workspace/table_block.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
+import 'focus_kit.dart';
 import 'page_kit.dart';
 
 typedef _Writing = ({
@@ -52,8 +53,7 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        await tester.tap(find.byType(MathBlock));
-        await tester.pumpAndSettle();
+        await tap(tester, find.byType(MathBlock));
       },
       field: find.byKey(const Key('math source')),
       stored: () => textOf(0),
@@ -112,8 +112,7 @@ void main() {
     'the Workspace name': (
       parts: const [TextPart('x')],
       open: (tester) async {
-        await tester.tap(find.byKey(const Key('current workspace')));
-        await tester.pumpAndSettle();
+        await tap(tester, find.byKey(const Key('current workspace')));
       },
       field: find.byKey(const Key('workspace name')),
       stored: () => kit.fake.name,
@@ -121,15 +120,11 @@ void main() {
     'the Workspace name in Settings': (
       parts: const [TextPart('x')],
       open: (tester) async {
-        await tester.tap(find.byTooltip('Settings'));
-        await tester.pumpAndSettle();
-        await tester.tap(
-          find.descendant(
-            of: find.byKey(const Key('settings')),
-            matching: find.text('General'),
-          ),
+        await tap(tester, find.byTooltip('Settings'));
+        await tap(
+          tester,
+          inside(find.byKey(const Key('settings')), find.text('General')),
         );
-        await tester.pumpAndSettle();
       },
       field: find.byKey(const Key('settings workspace name')),
       stored: () => kit.fake.name,

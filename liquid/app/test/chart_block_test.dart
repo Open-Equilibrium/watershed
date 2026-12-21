@@ -13,9 +13,8 @@ import 'page_kit.dart';
 void main() {
   final kit = PageKit();
   final panel = find.byKey(const Key('chart panel'));
-  Finder inPanel(Finder finder) => find.descendant(of: panel, matching: finder);
-  Finder inChart(Finder finder) =>
-      find.descendant(of: find.byType(ChartBlock), matching: finder);
+  Finder inPanel(Finder finder) => inside(panel, finder);
+  Finder inChart(Finder finder) => inside(find.byType(ChartBlock), finder);
   const barCount = BridgeChartSetup(
     kind: BridgeChartKind.bar,
     value: BridgeChartValue.count,
@@ -35,10 +34,10 @@ void main() {
       kit.fake.views[kit.page]!.map((view) => view.kind),
       contains(BridgeBlockKind.chart),
     );
-    expect(inChart(find.text('Choose data')), findsOneWidget);
+    expectOne(inChart(find.text('Choose data')));
 
     await tap(tester, find.byKey(const Key('chart data')));
-    expect(inPanel(find.text('Used by')), findsOneWidget);
+    expectOne(inPanel(find.text('Used by')));
     await tap(tester, find.byKey(const Key('chart From')));
     await tap(tester, find.text('Expenses · Table'));
     final table = kit.fake.views[kit.page]!.first.block;
@@ -120,8 +119,8 @@ void main() {
 
   testWidgets('a line chart of one point asks for a second', (tester) async {
     await lineChartOf(tester, 'Budget');
-    expect(inChart(find.text('from Budget')), findsOneWidget);
-    expect(inChart(find.text('A line needs two points')), findsOneWidget);
+    expectOne(inChart(find.text('from Budget')));
+    expectOne(inChart(find.text('A line needs two points')));
   });
 
   testWidgets('a Chart lists the Table and Calculation Block whose formulas '
@@ -156,8 +155,8 @@ void main() {
     );
     await tester.pumpAndSettle();
     await tap(tester, find.byKey(const Key('chart data')));
-    expect(inPanel(find.text('Expenses')), findsOneWidget);
-    expect(inPanel(find.text('Budget')), findsOneWidget);
-    expect(inPanel(find.textContaining('appears here')), findsNothing);
+    expectOne(inPanel(find.text('Expenses')));
+    expectOne(inPanel(find.text('Budget')));
+    expectNone(inPanel(find.textContaining('appears here')));
   });
 }

@@ -18,10 +18,8 @@ void main() {
 
   final rows = expenseRows;
 
-  Finder inSidebar(Finder finder) =>
-      find.descendant(of: find.byType(Explorer), matching: finder);
-  Finder onTablePage(Finder finder) =>
-      find.descendant(of: find.byType(TablePage), matching: finder);
+  Finder inSidebar(Finder finder) => inside(find.byType(Explorer), finder);
+  Finder onTablePage(Finder finder) => inside(find.byType(TablePage), finder);
 
   testWidgets('on a Table\'s page, sorting and search change nothing saved', (
     tester,
@@ -37,8 +35,8 @@ void main() {
     await tester.enterText(find.byKey(const Key('table search field')), 'rent');
     await tester.pump(const Duration(milliseconds: 200));
     await tester.pumpAndSettle();
-    expect(onTablePage(find.text('Groceries')), findsNothing);
-    expect(onTablePage(find.text('1 of 3 rows')), findsOneWidget);
+    expectNone(onTablePage(find.text('Groceries')));
+    expectOne(onTablePage(find.text('1 of 3 rows')));
     expect(kit.fake.applied.length, written);
   });
 
@@ -48,11 +46,10 @@ void main() {
     await kit.show(tester, [TablePart(rows)]);
     await tap(tester, inSidebar(find.text('Expenses')));
     await tap(tester, find.byKey(const Key('table page name')));
-    expect(find.text('Renames the Table in its View'), findsOneWidget);
-    await tester.enterText(find.byKey(const Key('table page name')), 'Costs');
-    await tester.pumpAndSettle();
+    expectOne(find.text('Renames the Table in its View'));
+    await typeInto(tester, find.byKey(const Key('table page name')), 'Costs');
     expect(kit.fake.tables.single.name, 'Costs');
-    expect(inSidebar(find.text('Costs')), findsOneWidget);
+    expectOne(inSidebar(find.text('Costs')));
     expect(
       kit.fake.views[kit.page]!.single.title,
       'Expenses',
@@ -67,14 +64,14 @@ void main() {
     await tap(tester, find.byKey(const Key('add page icon')));
     await tap(tester, find.text('💰').last);
     expect(kit.fake.tables.single.icon, '💰');
-    expect(inSidebar(find.text('💰')), findsOneWidget);
-    expect(onTablePage(find.text('💰')), findsOneWidget);
+    expectOne(inSidebar(find.text('💰')));
+    expectOne(onTablePage(find.text('💰')));
 
     await tap(tester, find.byKey(const Key('page icon')));
     await tap(tester, find.text('Remove'));
     expect(kit.fake.tables.single.icon, '');
-    expect(inSidebar(find.text('💰')), findsNothing);
-    expect(onTablePage(find.text('💰')), findsNothing);
+    expectNone(inSidebar(find.text('💰')));
+    expectNone(onTablePage(find.text('💰')));
   });
 
   testWidgets('Delete Table… opens at once and fills when the rows answer', (
@@ -86,11 +83,11 @@ void main() {
     kit.fake.deferReads(BridgeQueryKind.rows);
     await tester.tap(find.text('Delete Table…'));
     await tester.pump();
-    expect(find.text('Delete the Table “Expenses”?'), findsOneWidget);
-    expect(find.textContaining('go with it'), findsNothing);
+    expectOne(find.text('Delete the Table “Expenses”?'));
+    expectNone(find.textContaining('go with it'));
     kit.fake.resumeReads();
     await tester.pumpAndSettle();
-    expect(find.textContaining('go with it'), findsOneWidget);
+    expectOne(find.textContaining('go with it'));
   });
 
   testWidgets('Delete Table… asks, deletes, and goes back', (tester) async {
@@ -98,10 +95,9 @@ void main() {
     await tap(tester, inSidebar(find.text('Expenses')));
     await tap(tester, find.byKey(const Key('table actions')));
     await tap(tester, find.text('Delete Table…'));
-    expect(find.text('Delete the Table “Expenses”?'), findsOneWidget);
-    expect(
+    expectOne(find.text('Delete the Table “Expenses”?'));
+    expectOne(
       find.text('Its 3 rows go with it, and so do its 1 View on Untitled.'),
-      findsOneWidget,
     );
     await tap(tester, find.text('Cancel'));
     expect(kit.fake.tables, hasLength(1));
@@ -116,8 +112,7 @@ void main() {
     tester,
   ) async {
     await kit.show(tester, []);
-    await tester.tap(find.byTooltip('New Table'));
-    await tester.pumpAndSettle();
+    await tap(tester, find.byTooltip('New Table'));
     final made = kit.fake.tables.single;
     expect(made.area, kit.workspace.areas.value.single.id);
     expect(kit.workspace.open.value?.table, made.id);
@@ -129,13 +124,12 @@ void main() {
       await kit.show(tester, []);
       final gate = kit.fake.gate = Completer<void>();
       kit.fake.gatedKinds = {BridgeMutationKind.createTable};
-      await tester.tap(find.byTooltip('New Table'));
-      await tester.pumpAndSettle();
-      expect(find.byType(TablePage), findsOneWidget);
-      expect(find.textContaining('could not read the Workspace'), findsNothing);
+      await tap(tester, find.byTooltip('New Table'));
+      expectOne(find.byType(TablePage));
+      expectNone(find.textContaining('could not read the Workspace'));
       gate.complete();
       await tester.pumpAndSettle();
-      expect(find.textContaining('could not read the Workspace'), findsNothing);
+      expectNone(find.textContaining('could not read the Workspace'));
       expect(kit.fake.tables, hasLength(1));
     },
   );

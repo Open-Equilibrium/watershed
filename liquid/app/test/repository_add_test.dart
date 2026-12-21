@@ -89,8 +89,8 @@ void main() {
     final mac = FakeAgentHost()..gitProjectList = [acmeGitProject, siteProject];
     await showRepositories(tester, mac);
 
-    expect(find.text('acme/api'), findsOneWidget);
-    expect(find.text('acme/site'), findsOneWidget);
+    expectOne(find.text('acme/api'));
+    expectOne(find.text('acme/site'));
     final semantics = tester.ensureSemantics();
     await check(tester, 'acme/api');
     expect(
@@ -209,10 +209,7 @@ void main() {
     await tap(tester, add());
     await settle(tester);
 
-    expect(
-      find.text('GitHub denied studio-north/brand: no access'),
-      findsOneWidget,
-    );
+    expectOne(find.text('GitHub denied studio-north/brand: no access'));
     expectOne(find.byKey(const Key('add repository dialog')));
     expect(kit.fake.repositoryAdds, isEmpty);
   });
@@ -249,17 +246,15 @@ void main() {
     await check(tester, 'studio-north/brand');
     await tester.tap(add());
     await tester.pump();
-    expect(
+    expectOne(
       find.bySemanticsLabel(RegExp(r'^studio-north/brand, .*, cloning$')),
-      findsOneWidget,
     );
     cloning.complete();
     await settle(tester);
-    expect(
+    expectOne(
       find.bySemanticsLabel(
         RegExp(r'^studio-north/brand, .*fatal: no access$'),
       ),
-      findsOneWidget,
     );
     semantics.dispose();
   });
@@ -273,10 +268,7 @@ void main() {
       );
     await showRepositories(tester, mac);
 
-    expect(
-      find.text('Install the GitHub CLI (gh) on This Mac'),
-      findsOneWidget,
-    );
+    expectOne(find.text('Install the GitHub CLI (gh) on This Mac'));
   });
 
   testWidgets('a Read through host that is not signed in to GitHub explains '
@@ -300,11 +292,10 @@ void main() {
     await showShell(tester, session);
     await openDialog(tester);
 
-    expect(
+    expectOne(
       find.text(
         'GitHub is not signed in on This Mac, so it can’t read repositories.',
       ),
-      findsOneWidget,
     );
     await check(tester, 'acme/api');
     expect(
@@ -341,7 +332,7 @@ void main() {
     await settle(tester);
     await openDialog(tester);
 
-    expect(find.text('Already added'), findsOneWidget);
+    expectOne(find.text('Already added'));
     await check(tester, 'acme/api');
     expect(tester.widget<PrimaryButton>(add()).onPressed, isNull);
     expect(
@@ -368,20 +359,16 @@ void main() {
 
     await search(tester, 'studio-north/brand');
     await tap(tester, find.byKey(const Key('read through')));
-    expect(find.text(noCheckoutNote), findsOneWidget);
+    expectOne(find.text(noCheckoutNote));
     await tap(tester, find.byKey(const Key('read through Build box')));
     await settle(tester);
 
-    expect(
-      find.descendant(
-        of: find.byKey(const Key('read through')),
-        matching: find.text('This Mac'),
-      ),
-      findsOneWidget,
+    expectOne(
+      inside(find.byKey(const Key('read through')), find.text('This Mac')),
     );
-    expect(find.text('Clone to Build box'), findsOneWidget);
+    expectOne(find.text('Clone to Build box'));
     await check(tester, 'studio-north/brand');
-    expect(find.text('No folder yet'), findsOneWidget);
+    expectOne(find.text('No folder yet'));
     await tap(tester, find.text('Change…'));
     await tester.enterText(
       find.byKey(const Key('clone folder field')),
@@ -412,11 +399,8 @@ void main() {
     final mac = FakeAgentHost()..gitProjectList = [];
     await showRepositories(tester, mac);
 
-    expect(
-      find.text('No GitHub repositories in your projects yet'),
-      findsOneWidget,
-    );
-    expect(find.text('Type owner/name to clone one.'), findsOneWidget);
+    expectOne(find.text('No GitHub repositories in your projects yet'));
+    expectOne(find.text('Type owner/name to clone one.'));
   });
 
   testWidgets('Change… replaces the clone folder with the typed one', (
@@ -485,19 +469,16 @@ void main() {
     await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
     await settle(tester);
     await tester.enterText(
-      find.descendant(
-        of: find.byKey(const Key('command center')),
-        matching: find.byType(TextField),
-      ),
+      inside(find.byKey(const Key('command center')), find.byType(TextField)),
       '>GitHub repository',
     );
     await tester.pump(const Duration(milliseconds: 300));
     await settle(tester);
     await tap(
       tester,
-      find.descendant(
-        of: find.byKey(const Key('command center')),
-        matching: find.text('Add GitHub repository…'),
+      inside(
+        find.byKey(const Key('command center')),
+        find.text('Add GitHub repository…'),
       ),
     );
     await settle(tester);

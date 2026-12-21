@@ -13,8 +13,7 @@ void main() {
   Finder cellOf(String row, String field) =>
       kit.inTable(find.byKey(ValueKey('cell $row $field')));
   final picker = find.byKey(const Key('select picker'));
-  Finder inPicker(Finder finder) =>
-      find.descendant(of: picker, matching: finder);
+  Finder inPicker(Finder finder) => inside(picker, finder);
 
   List<(String, String?)> chosen() => [
     for (final set in kit.applied(BridgeMutationKind.setCell))
@@ -44,7 +43,7 @@ void main() {
       await showExpenses(tester);
       await open(tester, 'r1');
       await key(tester, LogicalKeyboardKey.enter);
-      expect(picker, findsNothing);
+      expectNone(picker);
       expect(chosen(), isEmpty);
       expect(kit.workspace.problem.value, isNull);
     },
@@ -53,9 +52,8 @@ void main() {
   testWidgets('⏎ on a new name creates it in the next color', (tester) async {
     await showExpenses(tester);
     await open(tester, 'r1');
-    await tester.enterText(inPicker(find.byType(TextField)), 'Travel');
-    await tester.pumpAndSettle();
-    expect(inPicker(find.text('Create')), findsOneWidget);
+    await typeInto(tester, inPicker(find.byType(TextField)), 'Travel');
+    expectOne(inPicker(find.text('Create')));
     await key(tester, LogicalKeyboardKey.enter);
     final added = kit.applied(BridgeMutationKind.addOption).single;
     expect((added.field, added.text, added.color), ('category', 'Travel', 7));
@@ -67,15 +65,14 @@ void main() {
         .options
         .last;
     expect(chosen(), [('r1', travel.id)]);
-    expect(kit.inTable(find.text('Travel')), findsOneWidget);
+    expectOne(kit.inTable(find.text('Travel')));
   });
 
   testWidgets('keys typed before the options still filter', (tester) async {
     await showExpenses(tester);
     await tap(tester, cellOf('r1', 'category'));
     await tester.sendKeyEvent(LogicalKeyboardKey.keyH);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyO);
-    await tester.pumpAndSettle();
+    await key(tester, LogicalKeyboardKey.keyO);
     expect(
       tester
           .widget<TextField>(inPicker(find.byType(TextField)))
@@ -89,14 +86,11 @@ void main() {
     await showExpenses(tester);
     await open(tester, 'r1');
     await key(tester, LogicalKeyboardKey.tab);
-    expect(picker, findsNothing);
+    expectNone(picker);
     await key(tester, LogicalKeyboardKey.enter);
     await tester.enterText(
       kit.inTable(
-        find.descendant(
-          of: find.byKey(const Key('cell editor')),
-          matching: find.byType(TextField),
-        ),
+        inside(find.byKey(const Key('cell editor')), find.byType(TextField)),
       ),
       '12',
     );
@@ -157,21 +151,15 @@ void main() {
         ];
       },
     );
-    await tester.tap(cellOf('r1', 'host'));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('link choice ana')), findsNothing);
+    await tap(tester, cellOf('r1', 'host'));
+    expectNone(find.byKey(const ValueKey('link choice ana')));
 
-    await tester.tap(cellOf('r1', 'host'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('link choice ana')));
-    await tester.pumpAndSettle();
+    await tap(tester, cellOf('r1', 'host'));
+    await tap(tester, find.byKey(const ValueKey('link choice ana')));
 
     final set = kit.applied(BridgeMutationKind.setCell).single;
     expect(set.row, 'r1');
     expect(set.cell!.links.map((link) => link.id), ['ana']);
-    expect(
-      find.descendant(of: cellOf('r1', 'host'), matching: find.text('Ana')),
-      findsOneWidget,
-    );
+    expectOne(inside(cellOf('r1', 'host'), find.text('Ana')));
   });
 }

@@ -44,10 +44,8 @@ BridgeElement stroke(
 BridgeElement box(Rect frame, String color) =>
     newElement(BridgeElementKind.shape, frame: frame, color: color, width: 1);
 
-Finder textSize(String label) => find.descendant(
-  of: find.byKey(const Key('whiteboard text sizes')),
-  matching: find.text(label),
-);
+Finder textSize(String label) =>
+    inside(find.byKey(const Key('whiteboard text sizes')), find.text(label));
 
 void main() {
   final kit = PageKit();
@@ -139,10 +137,7 @@ void main() {
     await tapKey(tester, 'grid #1971c2');
     await tap(
       tester,
-      find.descendant(
-        of: find.byKey(const Key('whiteboard widths')),
-        matching: find.text('L'),
-      ),
+      inside(find.byKey(const Key('whiteboard widths')), find.text('L')),
     );
     await tapKey(tester, 'tool eraser');
     await tapKey(tester, 'tool eraser');
@@ -317,7 +312,7 @@ void main() {
         const Offset(80, 180),
         const Offset(80, 85),
       ]);
-      expect(find.byKey(const Key('whiteboard delete')), findsOneWidget);
+      expectOne(find.byKey(const Key('whiteboard delete')));
       await draw(tester, [const Offset(140, 125), const Offset(160, 145)]);
       final [moved] = lastEdit().change;
       expect(moved.id, 'element 0');
@@ -335,7 +330,7 @@ void main() {
     await clickAt(tester, const Offset(120, 120));
     await tester.enterText(find.byKey(const Key('whiteboard text')), 'Lisbon');
     await tap(tester, find.byKey(const Key('whiteboard text')));
-    expect(find.byKey(const Key('whiteboard text')), findsOneWidget);
+    expectOne(find.byKey(const Key('whiteboard text')));
     expect(kit.applied(BridgeMutationKind.editDrawing), isEmpty);
     await clickAt(tester, const Offset(500, 300));
     final [text] = lastEdit().add;
@@ -355,12 +350,12 @@ void main() {
         'Lisbon',
       );
       await tap(tester, find.byKey(const ValueKey('tool lasso')));
-      expect(find.byKey(const Key('whiteboard tools')), findsOneWidget);
+      expectOne(find.byKey(const Key('whiteboard tools')));
       await clickAt(tester, const Offset(150, 125));
       expect(kit.boardOf(tester).selected, equals({stored().single.id}));
       await tester.tapAt(const Offset(5, 5));
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('whiteboard tools')), findsNothing);
+      expectNone(find.byKey(const Key('whiteboard tools')));
     },
   );
 
@@ -559,7 +554,7 @@ void main() {
     ]);
     await hover(tester);
     await tap(tester, find.byKey(const Key('whiteboard full screen')));
-    expect(find.byKey(const Key('whiteboard done')), findsOneWidget);
+    expectOne(find.byKey(const Key('whiteboard done')));
     final block = kit.fake.whiteboards.keys.single;
     kit.fake.whiteboards.remove(block);
     kit.fake.followed
@@ -570,6 +565,6 @@ void main() {
         )
         .forEach(kit.fake.announce);
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('whiteboard done')), findsNothing);
+    expectNone(find.byKey(const Key('whiteboard done')));
   });
 }

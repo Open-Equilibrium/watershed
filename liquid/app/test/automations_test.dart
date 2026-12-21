@@ -545,10 +545,7 @@ void main() {
       await tester.ensureVisible(found);
       await tap(tester, found);
       if (choice != null) {
-        await tap(
-          tester,
-          find.descendant(of: find.byType(Menu), matching: find.text(choice)),
-        );
+        await tap(tester, inside(find.byType(Menu), find.text(choice)));
       }
       final after = _described(lastSetup(kit), kit.fake);
       final left = [

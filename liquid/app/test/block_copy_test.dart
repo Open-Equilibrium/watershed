@@ -40,10 +40,7 @@ void main() {
     await mouse.moveTo(tester.getCenter(handle(view)));
     await tester.pumpAndSettle();
     await tap(tester, handle(view));
-    await tap(
-      tester,
-      find.descendant(of: find.byType(Menu), matching: find.text(action)),
-    );
+    await tap(tester, inside(find.byType(Menu), find.text(action)));
     await mouse.removePointer();
   }
 
@@ -131,7 +128,7 @@ void main() {
     await pasteIn(tester, 0);
     final pasted = kit.applied(BridgeMutationKind.duplicateTable).single;
     expect(pasted.block, original.block);
-    expect(find.text('Pasted as a copy'), findsOneWidget);
+    expectOne(find.text('Pasted as a copy'));
     final copy = tables().last.block;
     await tap(tester, find.text('Paste as View'));
     final added = kit.applied(BridgeMutationKind.addTableView).single;
@@ -141,7 +138,7 @@ void main() {
       original.block,
       original.block,
     ]);
-    expect(find.text('Pasted as a copy'), findsNothing);
+    expectNone(find.text('Pasted as a copy'));
   });
 
   testWidgets('a copy of a Table deleted since pastes as text', (tester) async {

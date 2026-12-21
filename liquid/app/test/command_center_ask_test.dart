@@ -10,13 +10,13 @@ import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/explorer.dart' show untitled;
 
 import 'fake_backend.dart';
+import 'focus_kit.dart';
 import 'page_kit.dart';
 
 void main() {
   Finder bar() => find.byKey(const Key('command center'));
 
-  Finder inBar(String text) =>
-      find.descendant(of: bar(), matching: find.text(text));
+  Finder inBar(String text) => inside(bar(), find.text(text));
 
   String composerText(WidgetTester tester) => tester
       .widget<TextField>(find.byKey(const Key('composer')))
@@ -62,15 +62,8 @@ void main() {
   Future<void> ask(WidgetTester tester, PageKit kit, String typed) async {
     kit.workspace.openPageById('p1');
     await tester.pumpAndSettle();
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.descendant(of: bar(), matching: find.byType(TextField)),
-      typed,
-    );
-    await tester.pumpAndSettle();
+    await chord(tester, LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.keyK);
+    await typeInto(tester, inside(bar(), find.byType(TextField)), typed);
   }
 
   testWidgets('a question after > asks Tide about the open Page in a new '
@@ -78,13 +71,11 @@ void main() {
     final (kit, session, _) = await show(tester);
     await ask(tester, kit, '>what is overdue');
 
-    expect(inBar('Ask Tide'), findsOneWidget);
-    expect(inBar('Ask Muse'), findsOneWidget);
+    expectOne(inBar('Ask Tide'));
+    expectOne(inBar('Ask Muse'));
     expect(inBar('“what is overdue” · about Habits'), findsNWidgets(2));
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('project no project')));
-    await tester.pumpAndSettle();
+    await key(tester, LogicalKeyboardKey.enter);
+    await tap(tester, find.byKey(const Key('project no project')));
 
     expect(session.thread.builtIn, isTrue);
     expect(session.thread.session, isNull);
@@ -96,14 +87,13 @@ void main() {
     final (kit, _, host) = await show(tester);
     await ask(tester, kit, '>ask mu');
 
-    expect(inBar('Ask Tide'), findsNothing);
-    expect(inBar('about Habits'), findsOneWidget);
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pumpAndSettle();
+    expectNone(inBar('Ask Tide'));
+    expectOne(inBar('about Habits'));
+    await key(tester, LogicalKeyboardKey.enter);
 
     expect(host.calls.last, 'open thread-muse');
     expect(composerText(tester), '[Habits](liquid://page/p1) ');
-    expect(bar(), findsNothing);
+    expectNone(bar());
   });
 
   testWidgets('an Ask switches to its agent thread on the click, before the '
@@ -111,10 +101,9 @@ void main() {
     final (kit, session, host) = await show(tester);
     host.hold = Completer<void>();
     await ask(tester, kit, '>ask mu');
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pumpAndSettle();
+    await key(tester, LogicalKeyboardKey.enter);
 
-    expect(bar(), findsNothing);
+    expectNone(bar());
     expect(session.open.value.thread, 'thread-muse');
     expect(session.composerDrafts.composer.text, '[Habits](liquid://page/p1) ');
 
@@ -130,10 +119,9 @@ void main() {
     (tester) async {
       final (kit, _, _) = await show(tester);
       await ask(tester, kit, '>ask mu');
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-      await tester.pumpAndSettle();
+      await key(tester, LogicalKeyboardKey.enter);
 
-      expect(bar(), findsNothing);
+      expectNone(bar());
       expect(
         tester
             .widget<TextField>(find.byKey(const Key('composer')))
@@ -151,19 +139,17 @@ void main() {
       final (kit, session, _) = await show(tester);
       await session.openThread('thread-muse', root: acmeRoot);
       await tester.pumpAndSettle();
-      await tester.enterText(
+      await typeInto(
+        tester,
         find.byKey(const Key('composer')),
         'Draft for Muse.',
       );
-      await tester.pumpAndSettle();
       await session.openThread('thread-1', root: acmeRoot);
       await tester.pumpAndSettle();
-      await tester.enterText(find.byKey(const Key('composer')), 'Plan notes.');
-      await tester.pumpAndSettle();
+      await typeInto(tester, find.byKey(const Key('composer')), 'Plan notes.');
 
       await ask(tester, kit, '>ask mu');
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-      await tester.pumpAndSettle();
+      await key(tester, LogicalKeyboardKey.enter);
 
       expect(
         composerText(tester),
@@ -184,8 +170,8 @@ void main() {
     await ask(tester, kit, '>ask avalon');
 
     expect(inBar('Ask Avalon'), findsNWidgets(2));
-    expect(inBar('news-bot · about Habits'), findsOneWidget);
-    expect(inBar('release-bot · about Habits'), findsOneWidget);
+    expectOne(inBar('news-bot · about Habits'));
+    expectOne(inBar('release-bot · about Habits'));
   });
 
   testWidgets('an agent renamed for display is still asked by its slug', (
@@ -197,9 +183,9 @@ void main() {
     );
     await ask(tester, kit, '>ask news-bot');
 
-    expect(inBar('Ask Avalon'), findsOneWidget);
-    expect(inBar('Ask Tide'), findsNothing);
-    expect(inBar('news-bot · about Habits'), findsOneWidget);
+    expectOne(inBar('Ask Avalon'));
+    expectNone(inBar('Ask Tide'));
+    expectOne(inBar('news-bot · about Habits'));
   });
 
   testWidgets('a question that is part of an agent’s name stays the question', (
@@ -216,8 +202,7 @@ void main() {
     final (kit, session, host) = await show(tester);
     host.openError = 'the host is busy';
     await ask(tester, kit, '>ask mu');
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pumpAndSettle();
+    await key(tester, LogicalKeyboardKey.enter);
 
     host.openError = null;
     await session.openThread('thread-muse', root: acmeRoot);
@@ -232,10 +217,9 @@ void main() {
       final (kit, session, host) = await show(tester);
       host.openError = 'the host is busy';
       await ask(tester, kit, '>ask mu');
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-      await tester.pumpAndSettle();
+      await key(tester, LogicalKeyboardKey.enter);
 
-      expect(bar(), findsNothing);
+      expectNone(bar());
       expect(session.open.value.thread, 'thread-muse');
       expect(session.notice.value?.text, contains('the host is busy'));
     },
@@ -248,10 +232,9 @@ void main() {
       final (kit, session, host) = await show(tester);
       session.failHost(null, 'the host is offline');
       await ask(tester, kit, '>ask mu');
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-      await tester.pumpAndSettle();
+      await key(tester, LogicalKeyboardKey.enter);
 
-      expect(bar(), findsNothing);
+      expectNone(bar());
       expect(session.open.value.thread, 'thread-1');
       expect(
         session.notice.value?.text,
@@ -268,8 +251,7 @@ void main() {
       final (kit, session, host) = await show(tester);
       host.openError = 'the host is busy';
       await ask(tester, kit, '>ask mu');
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-      await tester.pumpAndSettle();
+      await key(tester, LogicalKeyboardKey.enter);
 
       host
         ..openError = null
@@ -285,36 +267,32 @@ void main() {
       'agent thread with no draft', (tester) async {
     final (kit, _, host) = await show(tester);
     Future<void> retype(String typed) async {
-      await tester.enterText(
-        find.descendant(of: bar(), matching: find.byType(TextField)),
-        typed,
-      );
+      await tester.enterText(inside(bar(), find.byType(TextField)), typed);
       await tester.pump(const Duration(milliseconds: 300));
       await tester.pumpAndSettle();
     }
 
     await ask(tester, kit, '@');
-    expect(inBar('Tide'), findsOneWidget);
-    expect(inBar('Muse'), findsOneWidget);
-    expect(inBar('Plan'), findsOneWidget);
-    expect(inBar('Recent'), findsNothing);
-    expect(inBar('Settings'), findsNothing);
+    expectOne(inBar('Tide'));
+    expectOne(inBar('Muse'));
+    expectOne(inBar('Plan'));
+    expectNone(inBar('Recent'));
+    expectNone(inBar('Settings'));
 
     await retype('@hab');
-    expect(inBar('Habits'), findsNothing);
+    expectNone(inBar('Habits'));
 
     await retype('@pl');
-    expect(inBar('Plan'), findsOneWidget);
-    expect(inBar('Muse'), findsNothing);
+    expectOne(inBar('Plan'));
+    expectNone(inBar('Muse'));
 
     await retype('@mu');
-    expect(inBar('Muse'), findsOneWidget);
-    expect(inBar('Tide'), findsNothing);
-    expect(inBar('Plan'), findsNothing);
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pumpAndSettle();
+    expectOne(inBar('Muse'));
+    expectNone(inBar('Tide'));
+    expectNone(inBar('Plan'));
+    await key(tester, LogicalKeyboardKey.enter);
 
-    expect(bar(), findsNothing);
+    expectNone(bar());
     expect(host.calls.last, 'open thread-muse');
     expect(composerText(tester), isEmpty);
   });
@@ -330,8 +308,8 @@ void main() {
     );
 
     final message = find.text('Habits what is overdue', findRichText: true);
-    expect(message, findsOneWidget);
-    expect(find.textContaining('liquid://', findRichText: true), findsNothing);
+    expectOne(message);
+    expectNone(find.textContaining('liquid://', findRichText: true));
     await tester.tapAt(tester.getTopLeft(message) + const Offset(4, 8));
     await tester.pumpAndSettle();
 
@@ -342,12 +320,9 @@ void main() {
       'Page linked and the draft unsent', (tester) async {
     final (kit, session, _) = await show(tester);
     await ask(tester, kit, '/app');
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('new app')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('project no project')));
-    await tester.pumpAndSettle();
+    await key(tester, LogicalKeyboardKey.enter);
+    await tap(tester, find.byKey(const Key('new app')));
+    await tap(tester, find.byKey(const Key('project no project')));
 
     expect(session.thread.builtIn, isTrue);
     expect(
@@ -362,12 +337,9 @@ void main() {
     (tester) async {
       final (kit, _, _) = await show(tester, title: '[]');
       await ask(tester, kit, '/app');
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('new app')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('project no project')));
-      await tester.pumpAndSettle();
+      await key(tester, LogicalKeyboardKey.enter);
+      await tap(tester, find.byKey(const Key('new app')));
+      await tap(tester, find.byKey(const Key('project no project')));
 
       expect(
         composerText(tester),
@@ -385,12 +357,9 @@ void main() {
     ]);
     kit.fake.announce(const BridgeResource(kind: BridgeResourceKind.apps));
     await ask(tester, kit, '/app');
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const Key('app search')), 'note');
-    await tester.pumpAndSettle();
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pumpAndSettle();
+    await key(tester, LogicalKeyboardKey.enter);
+    await typeInto(tester, find.byKey(const Key('app search')), 'note');
+    await key(tester, LogicalKeyboardKey.enter);
 
     expect(session.thread.builtIn, isFalse);
     expect(

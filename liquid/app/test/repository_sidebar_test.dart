@@ -11,6 +11,7 @@ import 'package:liquid/src/workspace/repository_reads.dart';
 import 'package:liquid/src/workspace/repository_rows.dart';
 
 import 'fake_backend.dart';
+import 'focus_kit.dart';
 import 'page_kit.dart';
 import 'repository_kit.dart';
 
@@ -18,7 +19,7 @@ void main() {
   final kit = PageKit(statusBar: true);
 
   Finder inSidebar(String text) =>
-      find.descendant(of: find.byType(Sidebar), matching: find.text(text));
+      inside(find.byType(Sidebar), find.text(text));
 
   testWidgets('a repository Source reads as a GitHub repository, folded or '
       'expanded', (tester) async {
@@ -30,16 +31,9 @@ void main() {
       repositories: const [watershedRepository],
     );
     await tester.pumpAndSettle();
-    expect(
-      find.bySemanticsLabel('watershed, GitHub repository, collapsed'),
-      findsOneWidget,
-    );
-    await tester.tap(inSidebar('watershed'));
-    await tester.pumpAndSettle();
-    expect(
-      find.bySemanticsLabel('watershed, GitHub repository, expanded'),
-      findsOneWidget,
-    );
+    expectOne(find.bySemanticsLabel('watershed, GitHub repository, collapsed'));
+    await tap(tester, inSidebar('watershed'));
+    expectOne(find.bySemanticsLabel('watershed, GitHub repository, expanded'));
     handle.dispose();
   });
 
@@ -53,18 +47,16 @@ void main() {
       repositories: const [watershedRepository],
     );
     await tester.pumpAndSettle();
-    expect(inSidebar('Pull requests'), findsNothing);
+    expectNone(inSidebar('Pull requests'));
 
-    await tester.tap(inSidebar('watershed'));
-    await tester.pumpAndSettle();
-    expect(inSidebar('Pull requests'), findsOneWidget);
-    expect(inSidebar('Issues'), findsOneWidget);
-    expect(inSidebar('Branches'), findsOneWidget);
+    await tap(tester, inSidebar('watershed'));
+    expectOne(inSidebar('Pull requests'));
+    expectOne(inSidebar('Issues'));
+    expectOne(inSidebar('Branches'));
 
-    await tester.tap(inSidebar('Issues'));
-    await tester.pumpAndSettle();
+    await tap(tester, inSidebar('Issues'));
     expect(kit.workspace.open.value?.list, BridgeSourceList.issues);
-    expect(find.byKey(const Key('refresh')), findsOneWidget);
+    expectOne(find.byKey(const Key('refresh')));
   });
 
   testWidgets('a repository Source row’s menu reads through another host '
@@ -105,25 +97,17 @@ void main() {
     ]) {
       expect(find.text(entry), findsOneWidget, reason: entry);
     }
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pumpAndSettle();
+    await key(tester, LogicalKeyboardKey.escape);
 
-    await tester.tap(
-      find.descendant(of: row, matching: find.byTooltip('More actions')),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Read through'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Build box'));
-    await tester.pumpAndSettle();
+    await tap(tester, inside(row, find.byTooltip('More actions')));
+    await tap(tester, find.text('Read through'));
+    await tap(tester, find.text('Build box'));
     expect(kit.fake.readThroughs[source], 'env-build');
 
     await tester.tap(inSidebar('watershed'), buttons: kSecondaryButton);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Remove Source…'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(DangerButton, 'Remove Source'));
-    await tester.pumpAndSettle();
+    await tap(tester, find.text('Remove Source…'));
+    await tap(tester, find.widgetWithText(DangerButton, 'Remove Source'));
     expect(kit.fake.sourceList[area], isEmpty);
   });
 
@@ -158,13 +142,12 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Can’t refresh'), findsOneWidget);
+    expectOne(find.text('Can’t refresh'));
 
     git.listProblems = [];
     await tester.tap(inSidebar('watershed'), buttons: kSecondaryButton);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Refresh'));
-    await tester.pumpAndSettle();
-    expect(find.text('Can’t refresh'), findsNothing);
+    await tap(tester, find.text('Refresh'));
+    expectNone(find.text('Can’t refresh'));
   });
 }
