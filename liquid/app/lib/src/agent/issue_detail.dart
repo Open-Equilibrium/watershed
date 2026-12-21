@@ -4,12 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../controls.dart';
+import '../diff/review_styles.dart';
 import '../menu.dart';
 import '../rust/api/git.dart';
 import '../session/backend.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
-import '../diff/review_styles.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/markdown_view.dart';
@@ -370,48 +370,28 @@ class _IssueDetailViewState extends State<IssueDetailView> {
               Text(summary.stateName, style: muted),
             _picker(
               key: const Key('issue labels'),
-              label: _labels.isEmpty
-                  ? 'No labels'
-                  : [for (final label in _labels) label.shown].join(', '),
+              emptyLabel: 'No labels',
               tooltip: 'Change labels',
               enabled: _detail.canLabel,
               disabledReason:
                   'Changing labels needs triage access on this tracker.',
               options: (choices) => choices.labels,
               held: _labels,
-              onPick: (labels) {
-                setState(() => _labels = labels);
-                unawaited(
-                  _update(
-                    BridgeIssueEdit(
-                      labels: [for (final label in labels) label.value],
-                    ),
-                  ),
-                );
-              },
+              onPick: (labels) => _labels = labels,
+              edit: (values) => BridgeIssueEdit(labels: values),
               empty: 'This tracker has no labels.',
               failed: 'The labels could not be read',
             ),
             _picker(
               key: const Key('issue assignees'),
-              label: _people.isEmpty
-                  ? 'No one assigned'
-                  : [for (final person in _people) person.shown].join(', '),
+              emptyLabel: 'No one assigned',
               tooltip: 'Change assignees',
               enabled: _detail.canAssign,
               disabledReason: 'You cannot assign people here.',
               options: (choices) => choices.assignees,
               held: _people,
-              onPick: (people) {
-                setState(() => _people = people);
-                unawaited(
-                  _update(
-                    BridgeIssueEdit(
-                      assignees: [for (final person in people) person.value],
-                    ),
-                  ),
-                );
-              },
+              onPick: (people) => _people = people,
+              edit: (values) => BridgeIssueEdit(assignees: values),
               empty: 'Nobody can be assigned here.',
               failed: 'The people could not be read',
             ),
@@ -638,7 +618,8 @@ class _IssueDetailViewState extends State<IssueDetailView> {
 
   Widget _picker({
     required Key key,
-    required String label,
+    required String emptyLabel,
+    required BridgeIssueEdit Function(List<String>) edit,
     required String tooltip,
     required bool enabled,
     required String disabledReason,
@@ -649,6 +630,9 @@ class _IssueDetailViewState extends State<IssueDetailView> {
     required String empty,
     required String failed,
   }) {
+    final label = held.isEmpty
+        ? emptyLabel
+        : held.map((item) => item.shown).join(', ');
     if (!enabled) {
       return Tooltip(
         message: disabledReason,
@@ -669,50 +653,35 @@ class _IssueDetailViewState extends State<IssueDetailView> {
           }
         },
         trigger: (open) => SecondaryButton(label: label, onPressed: open),
-        onSelected: (picked) => onPick(
-          held.any((item) => item.value == picked.value)
-              ? [
-                  for (final item in held)
-                    if (item.value != picked.value) item,
-                ]
-              : [...held, picked],
-        ),
+        onSelected: (picked) {
+          final next = held
+              .where((item) => item.value != picked.value)
+              .toList();
+          if (next.length == held.length) next.add(picked);
+          setState(() => onPick(next));
+          unawaited(_update(edit([for (final item in next) item.value])));
+        },
         entries: (choose) {
+          List<MenuEntry> notice(String text) => [
+            MenuWidget(
+              Padding(
+                padding: const EdgeInsets.all(WsMetrics.space3),
+                child: Text(text),
+              ),
+            ),
+          ];
           final choices = snapshot.data;
-          if (choices == null &&
-              snapshot.connectionState == ConnectionState.done) {
-            return [
-              MenuWidget(
-                Padding(
-                  padding: const EdgeInsets.all(WsMetrics.space3),
-                  child: Text(failed),
-                ),
-              ),
-            ];
-          }
           if (choices == null) {
-            return [
-              MenuWidget(
-                const Padding(
-                  padding: EdgeInsets.all(WsMetrics.space3),
-                  child: Text('Loading…'),
-                ),
-              ),
-            ];
+            return notice(
+              snapshot.connectionState == ConnectionState.done
+                  ? failed
+                  : 'Loading…',
+            );
           }
           final all = {
             for (final item in [...held, ...options(choices)]) item.value: item,
           }.values.toList();
-          if (all.isEmpty) {
-            return [
-              MenuWidget(
-                Padding(
-                  padding: const EdgeInsets.all(WsMetrics.space3),
-                  child: Text(empty),
-                ),
-              ),
-            ];
-          }
+          if (all.isEmpty) return notice(empty);
           return [
             for (final option in all)
               MenuRow(

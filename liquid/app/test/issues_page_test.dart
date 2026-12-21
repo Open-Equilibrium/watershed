@@ -21,20 +21,22 @@ BridgeIssueSummary issueOf({
   required int number,
   required String title,
   String state = 'open',
+  String? host,
   String project = 'project-1',
   String projectTitle = 'acme-api',
 }) => BridgeIssueSummary(
   reference: BridgeIssueRef(
     projectId: project,
-    tracker: 'github',
-    host: 'github.com',
+    tracker: host == null || host == 'github.com' ? 'github' : 'gitlab',
+    host: host ?? 'github.com',
     scope: 'owner/repo',
     key: '$number',
   ),
   projectTitle: projectTitle,
   displayKey: '#$number',
   title: title,
-  url: 'https://github.com/owner/repo/issues/$number',
+  url:
+      'https://github.com/owner/repo/issues/$number${host == null ? '' : '?$host'}',
   state: state,
   stateName: state == 'open' ? 'Open' : 'Closed',
   author: 'octo',
@@ -380,28 +382,6 @@ void main() {
     expect(git.calls.last, 'issues open assigned');
   });
 
-  BridgeIssueSummary onHost(BridgeIssueSummary issue, String host) =>
-      BridgeIssueSummary(
-        reference: BridgeIssueRef(
-          projectId: issue.reference.projectId,
-          tracker: host == 'github.com' ? 'github' : 'gitlab',
-          host: host,
-          scope: issue.reference.scope,
-          key: issue.reference.key,
-        ),
-        projectTitle: issue.projectTitle,
-        displayKey: issue.displayKey,
-        title: issue.title,
-        url: '${issue.url}?$host',
-        state: issue.state,
-        stateName: issue.stateName,
-        author: issue.author,
-        updated: issue.updated,
-        labels: issue.labels,
-        assignees: issue.assignees,
-        comments: issue.comments,
-      );
-
   BridgeIssueListing pagedOf(
     List<BridgeIssueSummary> issues, {
     Map<String, String> next = const {},
@@ -437,6 +417,9 @@ void main() {
     ],
   );
 
+  final first = issueOf(number: 7, title: 'Crash on start', host: 'github.com');
+  final lost = issueOf(number: 9, title: 'Lost draft', host: 'github.com');
+
   testWidgets('the list comes back with the filters last used, loads more '
       'per tracker past its first page, and a refresh reads that deep '
       'again', (tester) async {
@@ -448,16 +431,11 @@ void main() {
     final git = await pumpPage(
       tester,
       listing: pagedOf(
-        [
-          onHost(crash, 'github.com'),
-          onHost(issueOf(number: 8, title: 'Slow merge'), 'gitlab.com'),
-        ],
+        [first, issueOf(number: 8, title: 'Slow merge', host: 'gitlab.com')],
         next: {'github.com project-1': 'g2'},
       ),
     );
-    git.issuePages['g2'] = pagedOf([
-      onHost(issueOf(number: 9, title: 'Lost draft'), 'github.com'),
-    ]);
+    git.issuePages['g2'] = pagedOf([lost]);
     expect(git.calls.first, 'issues closed all');
     expectOne(find.text('GitHub · github.com · 1 project'));
     expectOne(find.text('GitLab · gitlab.com · 2 projects'));
@@ -486,14 +464,9 @@ void main() {
   ) async {
     final git = await pumpPage(
       tester,
-      listing: pagedOf(
-        [onHost(crash, 'github.com')],
-        next: {'github.com project-1': 'g2'},
-      ),
+      listing: pagedOf([first], next: {'github.com project-1': 'g2'}),
     );
-    git.issuePages['g2'] = pagedOf([
-      onHost(issueOf(number: 9, title: 'Lost draft'), 'github.com'),
-    ]);
+    git.issuePages['g2'] = pagedOf([lost]);
     final slow = Completer<void>();
     git.gates['issuesMore'] = slow;
     await tap(tester, find.text('Load more'));
@@ -536,10 +509,7 @@ void main() {
       'not set up out of reach, and asks T3 for that host alone', (
     tester,
   ) async {
-    final git = await pumpPage(
-      tester,
-      listing: pagedOf([onHost(crash, 'github.com')]),
-    );
+    final git = await pumpPage(tester, listing: pagedOf([first]));
     await tap(tester, find.byKey(const Key('issue trackers')));
     expectOne(find.text('GitHub (github.com)'));
     await tap(tester, find.text('Linear (linear.app)'));
@@ -772,11 +742,9 @@ void main() {
 
   testWidgets('an edit saved while a comment is posting still reaches the '
       'tracker', (tester) async {
-    final git = await pumpPage(tester, listing: listingOf([crash]));
-    git.issueDetail = detailOf();
+    final git = await openCrash(tester);
     final posting = Completer<void>();
     git.gates['commentOnIssue'] = posting;
-    await tap(tester, find.text('Crash on start'));
     await tester.enterText(find.byKey(const Key('issue comment')), 'On it.');
     await tester.tap(find.text('Comment'));
     await tester.pump();

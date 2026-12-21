@@ -3,10 +3,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../diff/review_styles.dart';
 import '../rust/api/events.dart';
 import '../rust/api/git.dart';
 import '../session/session_state.dart';
-import '../diff/review_styles.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 

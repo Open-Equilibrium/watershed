@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../diff/review_styles.dart';
 import '../rust/api/git.dart';
 import '../theme/icons.dart';
-import '../diff/review_styles.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/markdown_view.dart';
