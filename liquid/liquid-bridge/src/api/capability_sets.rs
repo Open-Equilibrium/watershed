@@ -61,7 +61,7 @@ impl LiquidWorkspace {
 
     pub fn capabilities_rename_set(&self, set_id: String, name: String) -> Result<(), String> {
         let set = given(&set_id, "set")?;
-        self.done(Mutation::RenameSet { set, name }).map(drop)
+        self.ensure(Mutation::RenameSet { set, name })
     }
 
     pub fn capabilities_delete_set(&self, set_id: String) -> Result<(), String> {
@@ -77,17 +77,16 @@ impl LiquidWorkspace {
     ) -> Result<(), String> {
         let set = given(&set_id, "set")?;
         let entry = self.item(&item)?;
-        self.done(Mutation::SwitchSetEntry {
+        self.ensure(Mutation::SwitchSetEntry {
             set,
             entry,
             on: enabled,
         })
-        .map(drop)
     }
 
     pub fn capabilities_set_default_set(&self, set_id: Option<String>) -> Result<(), String> {
         let set = given(&set_id, "set")?;
-        self.done(Mutation::SetDefaultSet { set }).map(drop)
+        self.ensure(Mutation::SetDefaultSet { set })
     }
 
     pub fn capabilities_new_cli(
@@ -111,13 +110,12 @@ impl LiquidWorkspace {
         command: String,
         description: String,
     ) -> Result<(), String> {
-        self.done(Mutation::EditCli {
+        self.ensure(Mutation::EditCli {
             cli: given(&cli, "CLI")?,
             name,
             command,
             description,
         })
-        .map(drop)
     }
 
     pub fn capabilities_delete_cli(&self, cli: String) -> Result<(), String> {
@@ -138,7 +136,7 @@ impl LiquidWorkspace {
 
     pub fn capabilities_rename_folder(&self, folder: String, name: String) -> Result<(), String> {
         let folder = given(&folder, "folder")?;
-        self.done(Mutation::RenameFolder { folder, name }).map(drop)
+        self.ensure(Mutation::RenameFolder { folder, name })
     }
 
     pub fn capabilities_delete_folder(&self, folder: String) -> Result<(), String> {
@@ -158,14 +156,13 @@ impl LiquidWorkspace {
             BridgeFolderKind::Cli => FolderItem::Cli(given(&item, "CLI")?),
         };
         let folder = given(&folder, "folder")?;
-        self.done(Mutation::MoveToFolder { item, folder }).map(drop)
+        self.ensure(Mutation::MoveToFolder { item, folder })
     }
 
     pub fn capabilities_skip_version(&self, server: String, version: String) -> Result<(), String> {
         let CapabilityRef::Code(server) = self.item(&server)? else {
             return Err("Only an MCP server has a version to skip.".into());
         };
-        self.done(Mutation::SkipVersion { server, version })
-            .map(drop)
+        self.ensure(Mutation::SkipVersion { server, version })
     }
 }

@@ -174,6 +174,13 @@ impl LiquidWorkspace {
         self.mutate(mutation).map_err(message)
     }
 
+    pub(crate) fn ensure(&self, mutation: Mutation) -> Result<(), String> {
+        match self.mutate(mutation) {
+            Ok(_) | Err(Error::NoChange) => Ok(()),
+            Err(error) => Err(message(error)),
+        }
+    }
+
     pub(crate) fn mutate(&self, mutation: Mutation) -> Result<Applied, Error> {
         self.change(|workspace, owner| {
             workspace.apply(Request {

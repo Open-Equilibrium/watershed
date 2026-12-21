@@ -753,9 +753,11 @@ class CapabilitiesSync extends ChangeNotifier {
         kind: FootKind.asks,
       );
     }
-    var failed = 0;
+    final host = _hosts[address];
+    final refused = online(address) && host?.failure != null;
+    var failed = refused ? setChanges(host?.held?.sets, _sets) : 0;
     var waiting = _waitingSets(address);
-    for (final block in {...blocks, ...?_hosts[address]?.reports.keys}) {
+    for (final block in {...blocks, ...?host?.reports.keys}) {
       switch (stateOf(address, block)) {
         case Failed():
           failed++;
@@ -764,11 +766,11 @@ class CapabilitiesSync extends ChangeNotifier {
         default:
       }
     }
-    if (failed > 0) {
+    if (refused || failed > 0) {
       return FootRow(
         address: address,
         name: nameOf(address),
-        text: 'Can’t write · $failed failed',
+        text: ['Can’t write', if (failed > 0) '$failed failed'].join(' · '),
         kind: FootKind.failed,
       );
     }

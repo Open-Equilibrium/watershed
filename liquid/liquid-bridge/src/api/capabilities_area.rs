@@ -17,7 +17,6 @@ use super::replica::LiquidWorkspace;
 use super::skills::{is_ours, liq_path, skills};
 use crate::given::{given, known};
 use crate::host_sets::{host_sets, left_out, taken_sets};
-use crate::message::message;
 use crate::mirror::Mirror;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -243,8 +242,7 @@ impl LiquidWorkspace {
         if self.is_skill(&item)? {
             not_ours(&name)?;
         }
-        self.done(Mutation::RenameCapability { item, name })
-            .map(drop)
+        self.ensure(Mutation::RenameCapability { item, name })
     }
 
     pub fn capabilities_delete(&self, item: String) -> Result<(), String> {
@@ -259,10 +257,7 @@ impl LiquidWorkspace {
 
     pub fn capabilities_set_code_text(&self, code: String, text: String) -> Result<(), String> {
         let code = given(&code, "file")?;
-        match self.mutate(Mutation::SetCodeText { code, text }) {
-            Ok(_) | Err(Error::NoChange) => Ok(()),
-            Err(error) => Err(message(error)),
-        }
+        self.ensure(Mutation::SetCodeText { code, text })
     }
 
     pub fn capabilities_code_reviews(&self) -> Result<Vec<BridgeCodeReview>, String> {
@@ -276,14 +271,12 @@ impl LiquidWorkspace {
         description: String,
     ) -> Result<(), String> {
         let skill = given(&skill, "skill")?;
-        self.done(Mutation::SetSkillDescription { skill, description })
-            .map(drop)
+        self.ensure(Mutation::SetSkillDescription { skill, description })
     }
 
     pub fn capabilities_set_by_name(&self, skill: String, by_name: bool) -> Result<(), String> {
         let skill = given(&skill, "skill")?;
-        self.done(Mutation::SetSkillByName { skill, by_name })
-            .map(drop)
+        self.ensure(Mutation::SetSkillByName { skill, by_name })
     }
 
     pub fn capabilities_export(&self) -> Result<BridgeCapabilities, String> {
@@ -329,7 +322,7 @@ impl LiquidWorkspace {
             mcp_servers,
             sets: TakenSets::default(),
         };
-        self.done(take).map(drop)
+        self.ensure(take)
     }
 
     pub fn capabilities_import(
@@ -357,7 +350,7 @@ impl LiquidWorkspace {
         if nothing(&take) {
             return Ok(Vec::new());
         }
-        self.done(take)?;
+        self.ensure(take)?;
         let Some(sets) = desired.sets else {
             return Ok(Vec::new());
         };
