@@ -426,7 +426,7 @@ impl LiquidWorkspace {
         let source = source(source_id)?;
         let place = match after {
             Some(after) => Place::After(tab(after)?),
-            None => Place::Last,
+            None => Place::First,
         };
         self.edit(Mutation::MoveSourceTab {
             source,

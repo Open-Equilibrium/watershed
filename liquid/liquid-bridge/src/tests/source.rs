@@ -379,8 +379,14 @@ fn repository_sources_and_their_view_tabs_cross_the_bridge() {
     workspace.remove_source_tab(source.clone(), mine).unwrap();
     assert_eq!(workspace.source_tabs(source.clone()).unwrap().len(), 11);
 
+    let closed = tabs
+        .iter()
+        .find(|tab| tab.list == BridgeSourceList::PullRequests && tab.name == "Closed")
+        .unwrap()
+        .id
+        .clone();
     workspace
-        .move_source_tab(source.clone(), open, None)
+        .move_source_tab(source.clone(), closed, None)
         .unwrap();
     let pulls: Vec<String> = workspace
         .source_tabs(source.clone())
@@ -389,7 +395,7 @@ fn repository_sources_and_their_view_tabs_cross_the_bridge() {
         .filter(|tab| tab.list == BridgeSourceList::PullRequests)
         .map(|tab| tab.name)
         .collect();
-    assert_eq!(pulls.last().map(String::as_str), Some("Open"));
+    assert_eq!(pulls, ["Closed", "Open", "Reviewing", "Authored"]);
 
     workspace
         .set_read_through(source.clone(), Some("build-box".into()))
