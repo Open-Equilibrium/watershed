@@ -36,7 +36,7 @@ h2{margin:0 0 6px;font-size:18px;line-height:26px;font-weight:600}
 
   <section>
     <h1>Liquid: Git where it applies</h1>
-    <p class="sub"><b>Approved by the maintainer 2026-12-16.</b> Liquid gets no Git place of its own: review requests and issues assigned to the person arrive in the Inbox. This mockup keeps only the unbuilt Inbox part; the built Git rules live in the <a href="../guidelines.md#patterns">design guidelines</a>. Drawn at real size (rail 68 px, sidebar 228 px; each window cropped at 640 px) in the approved <a href="liquid-look.html">Liquid look</a>; Git glyphs are drafts in the Tumbled style. Liquid reads no Git itself (ADR-0011, ADR-0282): whether a folder is a repository, its branch, pull requests and issues all come from T3 through Meta-Harness.</p>
+    <p class="sub"><b>Approved by the maintainer 2026-12-16.</b> Liquid gets no Git place of its own: review requests and issues assigned to the person arrive in the Inbox. This mockup keeps only the unbuilt Inbox part; the built Git rules live in the <a href="../guidelines.md#patterns">design guidelines</a>. Liquid reads no Git itself (ADR-0011, ADR-0282): whether a folder is a repository, its branch, pull requests and issues all come from T3 through Meta-Harness.</p>
   </section>
 
   <section>
@@ -67,7 +67,7 @@ h2{margin:0 0 6px;font-size:18px;line-height:26px;font-weight:600}
     <h3 class="sec">Details decided in this mockup</h3>
     <ol class="qs decided">
       <li><b>Inbox wording:</b> “Review requested: &lt;title&gt;” with “&lt;repository&gt; #&lt;n&gt; · &lt;person&gt; asked you”, and “Assigned to you: &lt;title&gt;” with “&lt;repository&gt; #&lt;n&gt; · &lt;person&gt; assigned you”; both under No date.</li>
-      <li><b>Inbox clicks:</b> the item and Open show the pull request or issue on its page; Checkout… (T3's dialog) and Start thread start work; Open thread replaces them when a thread exists; items settle themselves as in the Inbox table above.</li>
+      <li><b>Inbox clicks:</b> the item and Open show the pull request or issue as the table above says; Checkout… (T3's dialog) and Start thread start work; Open thread replaces them when a thread exists; items settle themselves as in the Inbox table above.</li>
       <li><b>Inbox source:</b> review requests and assigned issues are T3's lists with Involvement “Reviewing” and “Assigned to me”, deduplicated when two hosts hold the same repository; Meta-Harness must pass them.</li>
     </ol>
   </section>
