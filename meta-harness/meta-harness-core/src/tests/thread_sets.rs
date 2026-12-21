@@ -296,12 +296,17 @@ async fn a_refused_thread_waits_while_other_threads_change_and_tries_again_once_
 async fn a_thread_t3_removes_loses_its_set_but_an_archived_one_and_an_agents_own_keep_theirs() {
     let threads = ["gone", "archived", "own", "listed"];
     let rows = threads.map(|thread| row(thread, json!({}), Value::Null));
-    let first = std::sync::atomic::AtomicBool::new(true);
+    let [first, failing] = [(); 2].map(|()| std::sync::atomic::AtomicBool::new(true));
+    let once = |flag: &std::sync::atomic::AtomicBool| {
+        flag.swap(false, std::sync::atomic::Ordering::SeqCst)
+    };
     let fake = Fake::start(move |tag, _, id| match tag {
-        SHELL if first.swap(false, std::sync::atomic::Ordering::SeqCst) => {
-            vec![chunk(id, vec![listed(rows.to_vec())])]
-        }
+        SHELL if once(&first) => vec![chunk(id, vec![listed(rows.to_vec())])],
         SHELL => vec![chunk(id, vec![listed(vec![rows[3].clone()])])],
+        "orchestration.getArchivedShellSnapshot" if once(&failing) => {
+            let refusal = json!([{"_tag": "Fail", "error": {"message": "Later."}}]);
+            vec![fail(id, refusal)]
+        }
         "orchestration.getArchivedShellSnapshot" => {
             vec![ok(id, json!({"threads": [rows[1].clone()]}))]
         }
@@ -315,7 +320,7 @@ async fn a_thread_t3_removes_loses_its_set_but_an_archived_one_and_an_agents_own
     fake.received(SHELL, 1).await;
     fake.push(
         SHELL,
-        ["archived", "own", "gone"]
+        ["gone", "archived", "own"]
             .map(|thread| json!({"kind": "thread.removed", "location": "active", "threadId": thread}))
             .to_vec(),
     );

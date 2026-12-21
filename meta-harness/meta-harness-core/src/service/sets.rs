@@ -187,8 +187,7 @@ impl Threads {
     }
 
     async fn drop_removed(&mut self, client: &Client, store: &Store) -> Result<(), String> {
-        let removed = std::mem::take(&mut self.removed);
-        if removed.is_empty() {
+        if self.removed.is_empty() {
             return Ok(());
         }
         let archived = client
@@ -200,10 +199,11 @@ impl Threads {
             .flat_map(crate::host::each)
             .map(id_of)
             .collect();
-        for thread in removed.difference(&kept) {
+        for thread in self.removed.difference(&kept) {
             instruction_sources::forget(&store.db(), thread)?;
             thread_sets::drop_removed(&store.db(), thread)?;
         }
+        self.removed.clear();
         Ok(())
     }
 }
