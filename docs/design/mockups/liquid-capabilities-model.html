@@ -47,7 +47,7 @@ ol.op b,ul.terms b{color:var(--ws-text)}
 .win .bdo{fill:currentColor;fill-opacity:var(--icon-solid,0);stroke:none}.win .kn{stroke:var(--icon-knock,currentColor)}.win .kf{fill:var(--icon-knock,currentColor)}
 .rail .sp{flex:1}
 .av{width:28px;height:28px;border-radius:50%;background:var(--ws-hover);color:var(--ws-text);display:grid;place-items:center;font-size:11px;font-weight:600;margin-top:6px}
-.side{grid-column:2;grid-row:2;display:flex;flex-direction:column;padding:0 0 12px;overflow:hidden;position:relative}
+.side{grid-column:2;grid-row:2;display:flex;flex-direction:column;padding:0 0 12px;position:relative}
 .wsrow{height:32px;display:flex;align-items:center;gap:8px;padding:0 10px;margin-right:12px;color:var(--ws-text);font-weight:600}
 .wsrow .m{width:20px;height:20px;border-radius:5px;background:var(--ws-hover);display:grid;place-items:center;font-size:11px}
 .find{height:30px;display:flex;align-items:center;gap:8px;padding:0 10px;margin:4px 12px 0 0;border-radius:var(--ws-radius);color:var(--ws-text-muted);font-size:13px}
@@ -60,11 +60,11 @@ ol.op b,ul.terms b{color:var(--ws-text)}
 .row .ic{color:var(--ws-text-faint);display:grid;place-items:center;width:16px}
 .row .lb{flex:none}
 .row .n{margin-left:auto;padding-left:8px;font-size:var(--ws-fs-small);color:var(--ws-text-faint);flex:none}
-.row.on,.mrow.on{height:28px;margin-block:2px;color:var(--ws-text);font-weight:600;margin-right:0;padding-right:76px}
+.row.on,.mrow.on{height:28px;margin-block:2px;color:var(--ws-text);font-weight:600;margin-right:0;padding-right:22px}
 .row.on .n{color:var(--ws-text)}
 .neck{position:absolute;right:-8px;top:-14px;fill:var(--ws-card);pointer-events:none}.neck .light{fill:var(--ws-border-strong);opacity:.34}
-.row.on,.mrow.on{border-radius:0;background:linear-gradient(to right,transparent 0,var(--ws-card) 55%,var(--ws-card) calc(100% - 75px),transparent 0)}
-@media (prefers-contrast:more){.row.on,.mrow.on{border-radius:var(--ws-radius) 0 0 var(--ws-radius);background:linear-gradient(to right,var(--ws-card) calc(100% - 75px),transparent 0)}}
+.row.on,.mrow.on{border-radius:0;background:linear-gradient(to right,transparent 0,var(--ws-card) 55%,var(--ws-card) calc(100% - 21px),transparent 0)}
+@media (prefers-contrast:more){.row.on,.mrow.on{border-radius:var(--ws-radius) 0 0 var(--ws-radius);background:linear-gradient(to right,var(--ws-card) calc(100% - 21px),transparent 0)}}
 .row.h{background:var(--ws-hover)}
 .row .more{margin-left:auto;width:24px;height:24px;display:grid;place-items:center;border-radius:50%;margin-right:-6px;color:var(--ws-text)}
 .tabs{grid-column:3;grid-row:1;display:flex;align-items:flex-end;gap:4px;padding-left:8px}
@@ -158,7 +158,9 @@ ol.op b,ul.terms b{color:var(--ws-text)}
 .comp{position:absolute;left:50%;transform:translateX(-50%);bottom:16px;width:var(--ws-width-reading);max-width:calc(100% - 48px);border-radius:16px;padding:12px 14px 10px;box-sizing:border-box;z-index:2}
 .comp .ph2{color:var(--ws-text-placeholder);font-size:14px;line-height:var(--ws-lh-composer);opacity:.7}
 .comp .ft{display:flex;align-items:center;gap:6px;margin-top:14px;font-size:13px;color:var(--ws-text-muted)}
-.comp .send{margin-left:auto;width:var(--ws-size-send);height:var(--ws-size-send);border-radius:50%;background:var(--ws-key);color:var(--ws-on-key);display:grid;place-items:center}
+.comp .ft .end{margin-left:auto;display:flex;align-items:center;gap:2px;min-width:0}
+.comp .pm{width:16px;height:16px;border-radius:50%;background:#d97757;color:#000;font-size:7.5px;font-weight:600;line-height:1;display:grid;place-items:center;flex:none}
+.comp .send{margin-left:8px;flex:none;width:var(--ws-size-send);height:var(--ws-size-send);border-radius:50%;background:var(--ws-key);color:var(--ws-on-key);display:grid;place-items:center}
 .pane{grid-column:4;grid-row:2;margin:0 8px 8px 0;background:var(--ws-card);border-radius:var(--ws-radius);overflow:hidden;padding:8px 8px;display:flex;flex-direction:column}
 .ptabs{grid-column:4;grid-row:1;display:flex;align-items:center;justify-content:flex-end;gap:2px;padding-right:12px}
 .csec{padding:4px 0 6px}
@@ -245,7 +247,7 @@ table.map td.st{white-space:nowrap;color:var(--ws-text)}
 .t3r.hd .n{font-weight:500}.t3r.hd .a{font:12px var(--ws-font-ui);color:var(--ws-text-faint)}
 .t3r .btn{color:var(--ws-text);box-shadow:inset 0 0 0 1px var(--ws-border-strong)}
 .val{max-width:500px;box-sizing:border-box}
-.aav{width:18px;height:18px;margin:0 -1px;border-radius:50%;flex:none;display:inline-grid;place-items:center;background:var(--ws-accent);color:var(--ws-on-accent);font-size:var(--ws-fs-small);line-height:1;font-weight:600}
+.aav{width:20px;height:20px;margin:0 -2px;border-radius:50%;flex:none;display:inline-grid;place-items:center;background:var(--ws-accent);color:var(--ws-on-accent);font-size:var(--ws-fs-small);line-height:1;font-weight:600}
 .cr .v.id{overflow:visible;display:flex;align-items:center;gap:7px}
 .cr+.cnote{margin-top:-6px}
 .cnote{font-size:12px;line-height:18px;color:var(--ws-text-muted);padding:0 10px 4px}
@@ -260,7 +262,7 @@ table.map td.st{white-space:nowrap;color:var(--ws-text)}
 .btn.off{opacity:.5}
 .menu.solid{background:var(--ws-card)}
 .mi .ic.slot{width:16px;height:16px}
-.tip{position:absolute;left:178px;top:18px;z-index:6;padding:6px 10px;font-size:12px;line-height:16px;color:var(--ws-text);background:var(--ws-card);border-radius:var(--ws-radius);box-shadow:inset 0 0 0 1px var(--ws-border),var(--ws-shadow)}
+.tip{position:absolute;left:236px;top:18px;z-index:6;padding:6px 10px;font-size:12px;line-height:16px;color:var(--ws-text);background:var(--ws-card);border-radius:var(--ws-radius);box-shadow:inset 0 0 0 1px var(--ws-border),var(--ws-shadow)}
 .cropwin{position:relative;overflow:hidden;border-radius:var(--ws-radius)}
 .pvs hr{width:28px;border:0;height:1px;background:var(--ws-border);margin:0}
 .t3g{font-size:12px;line-height:18px;font-weight:500;color:var(--ws-text-faint);padding:8px 0 0}
@@ -312,7 +314,7 @@ table.map td.st{white-space:nowrap;color:var(--ws-text)}
 <h2>4 · Choosing a set in the composer, the Agent card and the thread's instructions</h2>
 <div id="f4"></div>
 <div class="crop"><div><p class="fl" style="padding:0">While a turn works, the picker waits</p><div id="f4b"></div></div><div><p class="fl" style="padding:0">Change on the Agent card</p><div id="f4c"></div></div></div>
-<p class="capt">The set picker sits right of T3's model picker. Its menu lists the sets, No set and “Adjust for this thread…”. A switch applies from the next message. T3 refuses it while a turn works, so the picker is disabled then and its tooltip says why; it stays focusable. The Agent card has one row for the set; Change opens the same menu, without the per-thread entry; the old per-agent editor is gone.</p>
+<p class="capt">Attach stays at the left; the model and the set sit at the right before Send, as in T3 0.1.17 (<code>ChatComposer.tsx:5288–5317</code>). The set picker is right of T3's model picker. Its menu lists the sets, No set and “Adjust for this thread…”. A switch applies from the next message. T3 refuses it while a turn works, so the picker is disabled then and its tooltip says why; it stays focusable. The Agent card has one row for the set; Change opens the same menu, without the per-thread entry; the old per-agent editor is gone.</p>
 <p class="capt"><b>Instructions</b> lists what applies to this thread by origin: every agent, this project, this agent. Each row opens its source, and Edit opens the agent's own instructions. A row whose source changed later reads “Changed since this thread started”. The list shows which instructions apply, not what the harness has read; Liquid doesn't know that yet.</p>
 </section>
 
@@ -370,6 +372,8 @@ table.map td.st{white-space:nowrap;color:var(--ws-text)}
 <tr><td>Each agent host looks for new versions once a day and sends only the package names to npm or PyPI</td><td>1, dark: caption; the “Update” bar is the result</td></tr>
 <tr><td>Design call: Revert skips that version; the next newer one is offered again</td><td>1, dark: Revert; caption</td></tr>
 <tr><td>An entry without a version says so; a server by URL gets its version from its operator</td><td>1: “No fixed version”; 2: “The server's operator sets its version.”</td></tr>
+<tr><td>Composer row: attach at the left; model with provider mark and effort, then the set, right before Send</td><td>4, 5: composer</td></tr>
+<tr><td>Design call: the selected row's wave stays between the text column and the card, so times and counts keep their place</td><td>1–6: selected sidebar rows</td></tr>
 <tr><td>Agents have a round avatar; Workspace icons stay rounded squares</td><td>3: “Default for”; 4, 5: sidebar and Agent card</td></tr>
 <tr><td>Liquid's three skills are always on in every set and with No set</td><td>3, 5: “Always on”, no switch</td></tr>
 <tr><td>CLIs are added by hand; a CLI a skill names shows “named by {skill}”; <code>liq</code> is read-only, “CLI · Taught by Liquid's skills”</td><td>1: + on CLIs and scripts, “named by review-pr”, <code>liq</code></td></tr>
@@ -435,7 +439,7 @@ reset:'<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 
 copy:'<rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
 trash:'<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>'
 };
-const WAVE=`<svg class="neck" width="84" height="56" aria-hidden="true"><path d="M0 14C19 14 19 22 40 22H51C69 22 84 19 84 0V56C84 37 69 34 51 34H40C19 34 19 42 0 42Z"/><path class="light" d="M6 22C22 22 25 25 40 25H51Q74 25 82 15Q77 31 51 31H40C21 31 21 24 6 22Z"/></svg>`;
+const WAVE=`<svg class="neck" width="30" height="56" aria-hidden="true"><path d="M0 14C8 14 8 20 15 20C23 20 30 17 30 0V56C30 39 23 36 15 36C8 36 8 42 0 42Z"/><path class="light" d="M7 21C11 21.5 11 24 16 24Q25 24 29.6 10Q27.5 28 16 28C11 28 11 23 7 21Z"/></svg>`;
 const SY=n=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#${n}"/></svg>`;
 const RI=(n,label,on)=>`<div class="ri${on?' on':''}"><span class="ib" role="button" aria-label="${label}">${SY(n)}</span>${label==='Library'||label==='Messages'?label:''}</div>`;
 const I=(n,c='')=>`<svg class="i ${c}" viewBox="0 0 24 24" aria-hidden="true">${P[n]}</svg>`;
@@ -557,7 +561,7 @@ function msgSide(o){
  ${T('Release 1.8','2m')}${T('Fix flaky checkout test','1h')}${T('Q1 budget','Mon',o.q1)}</aside>`;
 }
 function composer(o){
- return `<div class="comp glass"${o.style?` style="${o.style}"`:''}><div class="ph2">Ask anything. @ files, $ skills, / commands</div><div class="ft"><span class="btn" style="padding:0 6px" role="button" aria-label="Attach files">${I('clip')}</span><span class="btn" role="button" aria-haspopup="menu" aria-label="Model: Claude · Opus 5.5">Claude · Opus 5.5${I('down','i14')}</span><span class="btn${o.setOpen?' h':''}${o.busy?' off':''}" role="button" aria-haspopup="menu"${o.busy?' aria-disabled="true" aria-describedby="busytip"':''} aria-label="Capability set: ${o.set}${o.chg?`, ${o.chg} change`:''}">${I('layers')}${o.set}${o.chg?`<span class="cnt">· ${o.chg} change</span>`:''}${I('down','i14')}</span><span class="send" role="button" aria-label="${o.busy?'Stop':'Send'}">${I(o.busy?'stop':'up')}</span></div></div>`;
+ return `<div class="comp glass"${o.style?` style="${o.style}"`:''}><div class="ph2">Ask anything. @ files, $ skills, / commands</div><div class="ft"><span class="btn" style="padding:0 6px" role="button" aria-label="Attach files">${I('clip')}</span><span class="end"><span class="btn" role="button" aria-haspopup="menu" aria-label="Model: Claude Opus 5.5, effort High"><span class="pm" aria-hidden="true">CL</span>Opus 5.5<span class="cnt">High</span>${I('down','i14')}</span><span class="btn${o.setOpen?' h':''}${o.busy?' off':''}" role="button" aria-haspopup="menu"${o.busy?' aria-disabled="true" aria-describedby="busytip"':''} aria-label="Capability set: ${o.set}${o.chg?`, ${o.chg} change`:''}">${I('layers')}${o.set}${o.chg?`<span class="cnt">· ${o.chg} change</span>`:''}${I('down','i14')}</span><span class="send" role="button" aria-label="${o.busy?'Stop':'Send'}">${I(o.busy?'stop':'up')}</span></span></div></div>`;
 }
 function chat(o){
  return `<main class="page chat"><div class="ph"><span>${o.proj}</span>${I('right','i14')}<b>${o.title}</b><span class="sp"></span><span class="btn ic" role="button" aria-label="Thread details">${I('panel')}</span></div>
@@ -589,7 +593,7 @@ function setMenu(o){
  <hr><div class="mcap">${o.cap}</div></div>`;
 }
 function screen4(){
- const m=setMenu({pos:'left:228px;bottom:112px',cur:'Hiring',aria:'Capability set for this thread',cap:'Applies from the next message.'});
+ const m=setMenu({pos:'right:74px;bottom:112px',cur:'Hiring',aria:'Capability set for this thread',cap:'Applies from the next message.'});
  return frame('light','panel',topRow('msg')+msgSide({agent:1})+`<div class="tabs"></div>`+chat({...SCOUT,set:'Hiring',setOpen:1,over:m})+card(agentCard(1)));
 }
 function busy4b(){
