@@ -1,0 +1,19 @@
+[package]
+name = "liquid-app-layout"
+description = "Prototype: lays out Liquid Apps with Taffy behind a C ABI, with text measured by the caller."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+serde_json.workspace = true
+taffy = { version = "=0.17.0", default-features = false, features = ["std", "flexbox", "grid", "block_layout", "calc", "content_size", "detailed_layout_info"] }

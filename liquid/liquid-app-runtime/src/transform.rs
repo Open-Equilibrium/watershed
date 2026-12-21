@@ -1,4 +1,4 @@
-use crate::{AppError, error::build as build_error};
+use crate::{AppError, css, error::build as build_error};
 use oxc_allocator::Allocator;
 use oxc_codegen::{Codegen, CodegenOptions};
 use oxc_diagnostics::Diagnostic;
@@ -42,6 +42,18 @@ fn sdk_exports() -> &'static BTreeSet<String> {
 }
 
 pub fn build(path: &str, source: &str) -> Result<Built, AppError> {
+    if path.ends_with(".css") {
+        return Ok(Built::default());
+    }
+    if css::is_asset(path) {
+        css::check_asset(path, source)
+            .map_err(|message| build_error(format!("{path}: {message}")))?;
+        let code = format!("export default {};", serde_json::json!(path));
+        return Ok(Built {
+            code,
+            ..Built::default()
+        });
+    }
     let fail = |offset: u32, message: &str| -> Result<Built, AppError> {
         Err(error_at(path, source, offset as usize, message))
     };
@@ -56,10 +68,16 @@ pub fn build(path: &str, source: &str) -> Result<Built, AppError> {
         let message = "import() is not supported in Apps; import the file statically";
         return fail(dynamic.span.start, message);
     }
+    for entry in &record.import_entries {
+        if entry.module_request.name.ends_with(".css") {
+            let message = "a stylesheet exports nothing; write import \"./styles.css\" and use className=\"card\"";
+            return fail(entry.statement_span.start, message);
+        }
+    }
     for entry in record
         .import_entries
         .iter()
-        .filter(|entry| entry.module_request.name == SDK_MODULE)
+        .filter(|entry| entry.module_request.name == SDK_MODULE && !entry.is_type)
     {
         match &entry.import_name {
             ImportImportName::Name(name) if !sdk_exports().contains(name.name.as_str()) => {
@@ -136,7 +154,9 @@ pub fn link(
     let mut modules = Modules::new();
     for (name, source) in files {
         if !is_app_file(name) {
-            let message = format!("{name}: Apps hold .ts, .tsx and .js files at relative paths");
+            let message = format!(
+                "{name}: Apps hold .ts, .tsx, .js, .css, .png, .jpg, .gif, .webp, .svg, .ttf and .otf files at relative paths"
+            );
             return Err(build_error(message));
         }
         modules.insert(name.clone(), build(name, source)?);
@@ -156,7 +176,10 @@ pub fn link(
 
 fn is_app_file(name: &str) -> bool {
     let relative = !name.split('/').any(|part| matches!(part, "" | "." | ".."));
-    let typed = [".ts", ".tsx", ".js"].iter().any(|ext| name.ends_with(ext));
+    let typed = [".ts", ".tsx", ".js", ".css"]
+        .iter()
+        .any(|ext| name.ends_with(ext));
+    let typed = typed || css::is_asset(name);
     relative && typed && !name.contains('\\')
 }
 
@@ -191,7 +214,39 @@ fn located(path: &str, source: &str, diagnostic: &oxc_diagnostics::OxcDiagnostic
     error_at(path, source, offset, &diagnostic.to_string())
 }
 
-fn error_at(path: &str, source: &str, offset: usize, message: &str) -> AppError {
+pub fn stylesheets(modules: &Modules, entry: &str) -> Result<Vec<String>, AppError> {
+    let (mut seen, mut found) = (BTreeSet::new(), Vec::new());
+    visit(modules, entry, &mut seen, &mut found);
+    let forgotten = modules
+        .keys()
+        .find(|name| name.ends_with(".css") && !found.contains(name));
+    match forgotten {
+        Some(name) => Err(build_error(format!(
+            "{name}: no file imports it; write import \"./{name}\" in {entry}"
+        ))),
+        None => Ok(found),
+    }
+}
+
+fn visit(modules: &Modules, name: &str, seen: &mut BTreeSet<String>, found: &mut Vec<String>) {
+    if !seen.insert(name.to_owned()) {
+        return;
+    }
+    if name.ends_with(".css") {
+        found.push(name.to_owned());
+    }
+    let imports = modules
+        .get(name)
+        .map(|built| built.imports.as_slice())
+        .unwrap_or_default();
+    for (specifier, _) in imports {
+        if let Some(file) = resolve(|file| modules.contains_key(file), name, specifier) {
+            visit(modules, &file, seen, found);
+        }
+    }
+}
+
+pub(crate) fn error_at(path: &str, source: &str, offset: usize, message: &str) -> AppError {
     let prefix = source.get(..offset).unwrap_or(source);
     let line = prefix.matches('\n').count() + 1;
     let last = prefix.rsplit('\n').next().unwrap_or(prefix);

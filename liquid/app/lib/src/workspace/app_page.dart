@@ -14,6 +14,7 @@ import '../theme/tokens.g.dart';
 import 'app_draft.dart';
 import 'app_kit.dart';
 import 'app_view.dart';
+import 'css/css_view.dart';
 import 'workspace_state.dart';
 
 enum _Part { app, code, versions }
@@ -217,7 +218,11 @@ class _AppPageState extends State<AppPage> {
   }
 
   Widget _tree() {
-    if (_app.tree case final tree?) return AppKit(node: tree, send: _app.send);
+    if (_app.tree case final tree?) {
+      return CssView.shows(tree)
+          ? CssView(app: _app)
+          : AppKit(node: tree, send: _app.send);
+    }
     if (_app.error case final error?) return AppErrorView(message: error);
     return const LoadingRow();
   }

@@ -3,6 +3,8 @@ mod bridge;
 #[cfg(feature = "worker")]
 mod cache;
 #[cfg(feature = "worker")]
+mod css;
+#[cfg(feature = "worker")]
 mod engine;
 mod error;
 mod host;
@@ -15,6 +17,8 @@ mod tests;
 mod transform;
 #[cfg(feature = "worker")]
 mod tree;
+#[cfg(feature = "worker")]
+mod view;
 #[cfg(feature = "worker")]
 mod worker;
 

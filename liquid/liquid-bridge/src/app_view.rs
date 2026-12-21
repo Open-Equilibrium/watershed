@@ -328,6 +328,17 @@ impl Driver {
             return;
         };
         let outcome = match outcome {
+            Ok(tree) if tree["type"] == "same" => return,
+            Ok(mut frame) if frame["type"] == "frame" => {
+                if frame["tree"].is_null()
+                    && let Some(ViewOutcome::Tree(text)) = state.latest.waiting()
+                {
+                    let mut held: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+                    let framed = held["type"] == "frame";
+                    frame["tree"] = if framed { held["tree"].take() } else { held };
+                }
+                ViewOutcome::Tree(frame.to_string())
+            }
             Ok(tree) => ViewOutcome::Tree(tree.to_string()),
             Err(failure) => failure,
         };

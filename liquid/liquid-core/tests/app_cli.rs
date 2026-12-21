@@ -200,3 +200,36 @@ fn narrowing_a_grant_ends_the_check_even_if_access_is_later_restored() {
         assert_eq!(refused.code, "no_check");
     }
 }
+
+#[test]
+fn a_check_reads_free_markup_presses_it_and_reports_css_errors_at_their_line() {
+    let mut session = Session::new();
+    let ui = r#"import { useState } from "liquid:app";
+import "./look.css";
+export default () => {
+  const [name, setName] = useState("Ada");
+  return <main className="page"><h1>Hello <b>{name}</b></h1><p>{name.length} of {9}</p>
+    <input aria-label="Name" value={name} onChange={(event) => setName(event.target.value)} />
+    <button onClick={() => setName("Bob")}>Reset</button>
+    <canvas aria-label="Sky" draw={(c, { width }) => c.fillRect(0, 0, width, 2)} />
+  </main>;
+};"#;
+    session.write("ui.tsx", ui).unwrap();
+    session.write("look.css", ".page { color: red }").unwrap();
+    let check = session.run("app check", json!({})).unwrap();
+    assert_eq!(check["errors"], json!([]));
+    let shown = "h1\n  \"Hello \"\n  b\n    \"Ada\"\np\n  \"3 of 9\"\ninput \"Name\" = \"Ada\" (onChange #1)\nbutton (onClick #2)\n  \"Reset\"\ncanvas \"Sky\"";
+    assert_eq!(check["ui"], shown);
+    let typed = session
+        .run("app press", json!({"element": "#1", "value": "Grace"}))
+        .unwrap();
+    assert!(typed["ui"].as_str().unwrap().contains("Grace"), "{typed}");
+
+    session.write("look.css", ".page { color: red }\n@media (prefers-color-scheme: dark) { .page { color: var(--none) } }").unwrap();
+    let check = session.run("app check", json!({})).unwrap();
+    let error = check["errors"][0].as_str().unwrap();
+    assert!(
+        error.contains("look.css:2:") && error.contains("--none is not defined"),
+        "{error}"
+    );
+}

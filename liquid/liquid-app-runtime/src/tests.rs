@@ -59,6 +59,10 @@ export default function Counter() {
 "#;
 
 fn exchange(requests: &[Value]) -> Vec<String> {
+    exchange_values(requests).into_iter().map(text).collect()
+}
+
+fn exchange_values(requests: &[Value]) -> Vec<Value> {
     let mut input = Vec::new();
     for request in requests.iter().map(Value::to_string) {
         input.extend((request.len() as u32).to_be_bytes());
@@ -68,7 +72,7 @@ fn exchange(requests: &[Value]) -> Vec<String> {
     let reading = std::thread::spawn(move || {
         let frames = std::iter::from_fn(|| read_frame(&mut output, usize::MAX).expect("a frame"));
         frames
-            .map(|payload| text(serde_json::from_slice(&payload).expect("JSON")))
+            .map(|payload| serde_json::from_slice(&payload).expect("JSON"))
             .collect()
     });
     let _ = crate::worker::serve(std::io::Cursor::new(input), written);
@@ -265,4 +269,137 @@ worker: malformed request";
         assert!(seen.starts_with(expected), "{seen} is not {expected}");
     }
     assert!(seen[8].ends_with("Error: the query broke"), "{seen:?}");
+}
+
+const BARE: &str = "import { app } from \"liquid:app\";\nexport default app({});";
+
+const FREE: &str = r##"import { useState, useInterval, Button } from "liquid:app";
+import "./look.css";
+import photo from "./dot.svg";
+export default function Free() {
+  const [name, setName] = useState("Ada");
+  useInterval(() => {}, 500);
+  return <main className="page">
+    <button onClick={() => {}}>Idle</button>
+    <input aria-label="Name" value={name} onChange={(event) => setName(event.target.value)} />
+    <canvas width={20} height={10} animate draw={(c, { time, width }) => { c.fillStyle = "#f00"; c.fillRect(time, 0, width, 2.123456); }} />
+    <img src={photo} alt="A dot" /><Button className="kit">Kit</Button>
+  </main>;
+}
+"##;
+
+const LOOK: &str = ".page { color: red } .page button:hover { color: blue } @media (max-width: 300px) { .page { color: lime } }";
+const DOT: &str = "<svg viewBox=\"0 0 4 4\"><circle cx=\"2\" cy=\"2\" r=\"2\"/></svg>";
+
+#[test]
+fn free_markup_is_styled_restyled_without_app_code_and_drawn_frame_by_frame() {
+    let event = |handler: u64, value: Value| json!({"op": "render", "view": 1, "method": "dispatch", "args": [handler, value]});
+    let style = |around: Value, version: u64| {
+        event(
+            0,
+            json!({"op": "style", "turn": 7, "version": version, "around": around}),
+        )
+    };
+    let frame = json!({"op": "frame", "canvas": 0, "frame": {"time": 3, "dt": 0, "width": 20, "height": 10}});
+    let seen = exchange_values(&[
+        load(
+            "app.ts",
+            &[
+                ("app.ts", BARE),
+                ("ui.tsx", FREE),
+                ("look.css", LOOK),
+                ("dot.svg", DOT),
+            ],
+        ),
+        json!({"op": "open_view", "view": 1}),
+        style(json!({"hover": [0, 1, 2]}), 1),
+        style(json!({"width": 200}), 1),
+        event(0, frame),
+        event(3, json!({"value": "Grace"})),
+        event(1, Value::Null),
+    ]);
+    let seen: Vec<Value> = seen
+        .into_iter()
+        .map(|answer| answer.get("value").cloned().unwrap_or(answer))
+        .collect();
+    let colour = |answer: &Value, node: &Value| {
+        answer["css"]["styles"][node["s"].as_u64().unwrap() as usize]["color"].clone()
+    };
+    let page = |answer: &Value| answer["children"][0].clone();
+    let button = |answer: &Value| page(answer)["children"][0].clone();
+    assert_eq!(colour(&seen[1], &page(&seen[1])), "#ff0000ff");
+    assert_eq!(
+        (&button(&seen[1])["d"], &seen[1]["css"]["timers"][0][1]),
+        (&json!(9), &json!(500))
+    );
+    assert_eq!(
+        page(&seen[1])["children"][3]["children"][0]["children"][0]["type"],
+        "circle"
+    );
+    assert_eq!(colour(&seen[2], &button(&seen[2])), "#0000ffff");
+    assert_eq!(colour(&seen[3], &page(&seen[3])), "#00ff00ff");
+    assert_eq!(
+        seen[4]["draw"],
+        json!([1, 0xffff_0000_u32, 25, 3, 0, 20, 2.12])
+    );
+    assert_eq!(
+        (
+            &page(&seen[5])["children"][1]["props"]["value"],
+            &seen[5]["css"]["version"],
+            &seen[5]["css"]["turn"]
+        ),
+        (&json!("Grace"), &json!(2), &json!(7))
+    );
+    assert_eq!(seen[6]["type"], "same");
+}
+
+#[test]
+fn free_markup_that_cannot_work_fails_at_its_line() {
+    let forgot = "export default () => <main />;";
+    for (source, line, part) in [
+        (
+            "export default () => <main>\n  <a href=\"https://example.com\">x</a></main>;",
+            ":2:",
+            "<button onClick>",
+        ),
+        (
+            "export default () => <main>\n  <p class=\"x\">x</p></main>;",
+            ":2:",
+            "className",
+        ),
+        (
+            "export default () => <main>\n  <p style={{ float: \"left\" }}>x</p></main>;",
+            ":2:",
+            "display: flex",
+        ),
+        (
+            "export default () => <main><img src=\"https://example.com/x.png\" /></main>;",
+            "",
+            "no internet",
+        ),
+        (
+            "export default () => <main />;\nimport look from \"./look.css\";",
+            ":2:",
+            "exports nothing",
+        ),
+        (forgot, "look.css", "no file imports it"),
+    ] {
+        let bare = source.contains("look.css") || source == forgot;
+        let source = if bare {
+            source.to_owned()
+        } else {
+            format!("{source}\nimport \"./look.css\";")
+        };
+        let files = [
+            ("app.ts", BARE),
+            ("ui.tsx", source.as_str()),
+            ("look.css", LOOK),
+        ];
+        let all = exchange(&[
+            load("app.ts", &files),
+            json!({"op": "open_view", "view": 1}),
+        ])
+        .join("\n");
+        assert!(all.contains(part) && all.contains(line), "{source}\n{all}");
+    }
 }

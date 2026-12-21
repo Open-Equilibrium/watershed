@@ -1,4 +1,5 @@
 pub mod agents;
+pub mod app_lab;
 pub mod attachments;
 pub mod automation;
 pub mod browser;

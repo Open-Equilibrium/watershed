@@ -62,6 +62,13 @@ class AppView extends ChangeNotifier {
   String? error;
   StreamSubscription<BridgeAppView>? _stream;
   int _received = 0;
+  void Function(Map<String, Object?> frame)? onFrame;
+
+  Future<Map<String, Object?>> files() async {
+    final text = await _workspace.appFiles(page: page, block: block);
+    final app = jsonDecode(text) as Map<String, Object?>;
+    return app['files']! as Map<String, Object?>;
+  }
 
   void open() {
     _stream ??= _workspace
@@ -82,7 +89,16 @@ class AppView extends ChangeNotifier {
     unawaited(_workspace.confirmAppView(view: view, applied: _received));
     switch (event.kind) {
       case BridgeAppViewKind.tree:
-        tree = jsonDecode(event.text) as Map<String, Object?>;
+        final sent = jsonDecode(event.text) as Map<String, Object?>;
+        if (sent['type'] == 'frame') {
+          if (sent['tree'] case final Map<String, Object?> next) {
+            tree = next;
+            notifyListeners();
+          }
+          onFrame?.call(sent);
+          return;
+        }
+        tree = sent;
         error = null;
         notifyListeners();
       case BridgeAppViewKind.refused when tree != null:

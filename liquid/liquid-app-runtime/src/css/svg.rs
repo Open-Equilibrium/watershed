@@ -1,0 +1,191 @@
+use crate::MAX_VIEW_NODES;
+use serde_json::{Map, Value as Json, json};
+
+pub const ELEMENTS: &[&str] = &[
+    "svg",
+    "g",
+    "path",
+    "rect",
+    "circle",
+    "ellipse",
+    "line",
+    "polyline",
+    "polygon",
+    "text",
+    "defs",
+    "linearGradient",
+    "radialGradient",
+    "stop",
+];
+const SKIPPED: &[&str] = &["title", "desc", "metadata"];
+
+pub fn parse(source: &str) -> Result<Json, String> {
+    let mut reader = Reader {
+        source,
+        at: 0,
+        nodes: 0,
+    };
+    loop {
+        reader.space();
+        let rest = reader.rest();
+        let end = match rest {
+            _ if rest.starts_with("<?") => "?>",
+            _ if rest.starts_with("<!--") => "-->",
+            _ if rest.starts_with("<!DOCTYPE") => ">",
+            _ => break,
+        };
+        reader.past(end)?;
+    }
+    let root = reader.element(0)?.ok_or("it has no <svg> element")?;
+    if root["type"] != "svg" {
+        return Err("it has no <svg> element".into());
+    }
+    Ok(root)
+}
+
+struct Reader<'s> {
+    source: &'s str,
+    at: usize,
+    nodes: usize,
+}
+
+impl<'s> Reader<'s> {
+    fn rest(&self) -> &'s str {
+        &self.source[self.at..]
+    }
+
+    fn space(&mut self) {
+        self.at += self.rest().len() - self.rest().trim_start().len();
+    }
+
+    fn fail<T>(&self, message: impl std::fmt::Display) -> Result<T, String> {
+        let line = self.source[..self.at].matches('\n').count() + 1;
+        Err(format!("line {line}: {message}"))
+    }
+
+    fn past(&mut self, end: &str) -> Result<&'s str, String> {
+        match self.rest().find(end) {
+            Some(length) => {
+                let text = &self.rest()[..length];
+                self.at += length + end.len();
+                Ok(text)
+            }
+            None => self.fail(format!("{end} is missing")),
+        }
+    }
+
+    fn name(&mut self) -> &'s str {
+        let rest = self.rest();
+        let length =
+            rest.find(|c: char| !(c.is_alphanumeric() || matches!(c, '-' | '_' | ':' | '.')));
+        let name = &rest[..length.unwrap_or(rest.len())];
+        self.at += name.len();
+        name
+    }
+
+    fn element(&mut self, depth: usize) -> Result<Option<Json>, String> {
+        self.nodes += 1;
+        if depth > 32 || self.nodes > MAX_VIEW_NODES {
+            return self.fail("the drawing is too large");
+        }
+        if !self.rest().starts_with('<') {
+            return self.fail("an element is expected");
+        }
+        self.at += 1;
+        let start = self.at;
+        let kind = self.name();
+        let skipped = SKIPPED.contains(&kind) || kind.contains(':');
+        if !skipped && !ELEMENTS.contains(&kind) {
+            self.at = start;
+            return self.fail(format!(
+                "<{kind}> is not supported in SVG files; use {}",
+                ELEMENTS.join(", ")
+            ));
+        }
+        let mut props = Map::new();
+        loop {
+            self.space();
+            if self.rest().starts_with("/>") {
+                self.at += 2;
+                return Ok(
+                    (!skipped).then(|| json!({"type": kind, "props": props, "children": []}))
+                );
+            }
+            if self.rest().starts_with('>') {
+                self.at += 1;
+                break;
+            }
+            let name = self.name();
+            self.space();
+            if name.is_empty() || !self.rest().starts_with('=') {
+                return self.fail("an attribute is not readable");
+            }
+            self.at += 1;
+            self.space();
+            let quote = if self.rest().starts_with('\'') {
+                "'"
+            } else {
+                "\""
+            };
+            self.at += 1;
+            let value = entities(self.past(quote)?);
+            if name == "style" {
+                let style: Map<String, Json> = value
+                    .split(';')
+                    .filter_map(|entry| entry.split_once(':'))
+                    .map(|(name, value)| (name.trim().to_owned(), json!(value.trim())))
+                    .collect();
+                props.insert(name.into(), Json::Object(style));
+            } else if name == "class" {
+                props.insert("className".into(), json!(value));
+            } else if !name.contains(':') && name != "xmlns" && name != "version" {
+                props.insert(camel(name), json!(value));
+            }
+        }
+        let mut children = Vec::new();
+        loop {
+            let text = match self.rest().find('<') {
+                Some(length) => &self.rest()[..length],
+                None => return self.fail(format!("<{kind}> is not closed")),
+            };
+            self.at += text.len();
+            if kind == "text" && !text.trim().is_empty() {
+                children.push(json!(entities(text.trim())));
+            }
+            if self.rest().starts_with("<!--") {
+                self.past("-->")?;
+            } else if self.rest().starts_with("</") {
+                self.past(">")?;
+                return Ok(
+                    (!skipped).then(|| json!({"type": kind, "props": props, "children": children}))
+                );
+            } else {
+                children.extend(self.element(depth + 1)?);
+            }
+        }
+    }
+}
+
+fn entities(text: &str) -> String {
+    text.replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&apos;", "'")
+        .replace("&amp;", "&")
+}
+
+fn camel(name: &str) -> String {
+    let mut made = String::new();
+    let mut raise = false;
+    for c in name.chars() {
+        match c {
+            '-' => raise = true,
+            c if raise => {
+                made.push(c.to_ascii_uppercase());
+                raise = false;
+            }
+            c => made.push(c),
+        }
+    }
+    made
+}

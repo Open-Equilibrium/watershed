@@ -1,5 +1,6 @@
 [workspace]
 members = [
+    "liquid/liquid-app-layout",
     "liquid/liquid-app-runtime",
     "liquid/liquid-bridge",
     "liquid/liquid-channel",
@@ -27,6 +28,7 @@ flutter_rust_bridge = "=2.13.0"
 getrandom = { version = "=0.4.4", default-features = false, features = ["std"] }
 jiff = "=1.1.1"
 keyring = "=4.2.0"
+liquid-app-layout = { path = "liquid/liquid-app-layout", version = "0.0.0" }
 liquid-app-runtime = { path = "liquid/liquid-app-runtime", version = "0.0.0" }
 liquid-channel = { path = "liquid/liquid-channel", version = "0.0.0" }
 liquid-core = { path = "liquid/liquid-core", version = "0.0.0" }

@@ -72,7 +72,35 @@ impl AppCheck {
         let tree = worker.open_view(VIEW, self);
         self.worker = Some(worker);
         self.tree = tree.map_err(|error| error.message().to_owned())?;
+        self.exercise();
         Ok(())
+    }
+
+    fn exercise(&mut self) {
+        if self.tree["css"].is_null() {
+            return;
+        }
+        let Some(mut worker) = self.worker.take() else {
+            return;
+        };
+        let nodes: Vec<usize> = (0..count_nodes(&self.tree)).collect();
+        let version = self.tree["css"]["version"].clone();
+        let around = |changed: Value| json!({"op": "style", "version": version, "around": changed});
+        let frames = canvases(&self.tree).into_iter().map(|canvas| {
+            let frame = json!({"time": 0, "dt": 0, "width": 300, "height": 150});
+            json!({"op": "frame", "canvas": canvas, "frame": frame})
+        });
+        let styles = [
+            around(json!({"dark": true, "width": 340, "hover": nodes, "active": nodes})),
+            around(json!({})),
+        ];
+        for message in styles.into_iter().chain(frames) {
+            if let Err(error) = worker.view_event(VIEW, 0, message, self) {
+                self.errors.push(error.message().to_owned());
+                break;
+            }
+        }
+        self.worker = Some(worker);
     }
 
     fn reconcile(&mut self) -> Result<(), Error> {
@@ -101,6 +129,7 @@ impl AppCheck {
             self.refresh(&mut worker);
         }
         self.worker = Some(worker);
+        self.exercise();
         Ok(())
     }
 
@@ -135,6 +164,7 @@ fn refusal(error: Error) -> AppError {
 impl AppCheck {
     fn render(&mut self, result: Result<Value, AppError>) {
         match result {
+            Ok(tree) if tree["type"] == "same" => {}
             Ok(tree) => self.tree = tree,
             Err(error) => self.errors.push(error.message().to_owned()),
         }
@@ -205,21 +235,42 @@ fn typed(kind: Option<&str>, value: Option<String>) -> Result<Value, Error> {
     Ok(match kind {
         Some("NumberField" | "Table") => json!(text.parse::<f64>().map_err(|_| wrong())?),
         Some("Checkbox") => json!(text.parse::<bool>().map_err(|_| wrong())?),
+        Some("Tick") => json!({"checked": text.parse::<bool>().map_err(|_| wrong())?}),
         _ => json!(text),
     })
 }
 
+fn handlers(props: &Value) -> impl Iterator<Item = (&str, u64)> {
+    let props = props.as_object().into_iter().flatten();
+    props.filter_map(|(name, prop)| Some((name.as_str(), prop.get("handler")?.as_u64()?)))
+}
+
 fn handler_of(props: &Value) -> Option<u64> {
-    props
-        .as_object()?
-        .values()
-        .find_map(|prop| prop.get("handler")?.as_u64())
+    handlers(props).next().map(|(_, handler)| handler)
+}
+
+fn children(node: &Value) -> impl Iterator<Item = &Value> {
+    node["children"].as_array().into_iter().flatten()
+}
+
+fn count_nodes(node: &Value) -> usize {
+    usize::from(node["id"].is_u64()) + children(node).map(count_nodes).sum::<usize>()
+}
+
+fn canvases(node: &Value) -> Vec<u64> {
+    let own = node["props"]["draw"]["canvas"].as_u64();
+    own.into_iter()
+        .chain(children(node).flat_map(canvases))
+        .collect()
 }
 
 fn element_kind(tree: &Value, handler: u64) -> Option<&str> {
     let kind = tree["type"].as_str();
-    if kind.is_some() && handler_of(&tree["props"]) == Some(handler) {
-        return kind;
+    if kind.is_some() && handlers(&tree["props"]).any(|(_, id)| id == handler) {
+        return match tree["props"]["type"].as_str() {
+            Some("checkbox" | "radio") => Some("Tick"),
+            _ => kind,
+        };
     }
     tree["children"]
         .as_array()?
@@ -235,12 +286,15 @@ pub(crate) fn text_list(tree: &Value) -> String {
 
 fn lines_of(node: &Value, depth: usize, lines: &mut Vec<String>) {
     let Some(kind) = node["type"].as_str() else {
-        if let Some(text) = node.as_str() {
+        if let Some(text) = words(node) {
             lines.push(format!("{}\"{text}\"", "  ".repeat(depth)));
         }
         return;
     };
     let props = &node["props"];
+    if kind.starts_with(|first: char| first.is_ascii_lowercase() || first == ':') {
+        return free_lines(node, kind, depth, lines);
+    }
     let mut line = "  ".repeat(depth);
     if let Some(id) = handler_of(props) {
         line.push_str(&format!("#{id} "));
@@ -271,6 +325,76 @@ fn lines_of(node: &Value, depth: usize, lines: &mut Vec<String>) {
     lines.push(line);
     for child in node["children"].as_array().into_iter().flatten() {
         lines_of(child, depth + 1, lines);
+    }
+}
+
+fn words(node: &Value) -> Option<String> {
+    match node {
+        Value::String(text) => Some(text.clone()),
+        Value::Number(number) => Some(number.to_string()),
+        _ => None,
+    }
+}
+
+fn speak(run: &mut String, depth: usize, lines: &mut Vec<String>) {
+    if !run.is_empty() {
+        lines.push(format!("{}\"{run}\"", "  ".repeat(depth)));
+        run.clear();
+    }
+}
+
+fn free_lines(node: &Value, kind: &str, depth: usize, lines: &mut Vec<String>) {
+    let props = &node["props"];
+    let named = ["aria-label", "alt", "title", "placeholder"];
+    let name = named.iter().find_map(|name| props[*name].as_str());
+    let events: Vec<String> = handlers(props)
+        .map(|(name, id)| format!("{name} #{id}"))
+        .collect();
+    let silent = !children(node).any(|child| words(child).is_some());
+    let field = matches!(kind, "input" | "textarea" | "select");
+    let plain = name.is_none() && events.is_empty() && !field && silent;
+    let hidden = props["aria-hidden"] == "true" || props["aria-hidden"] == true;
+    if hidden || matches!(kind, "defs" | "br") || (kind == "canvas" && plain) {
+        return;
+    }
+    let mut inner = depth;
+    if !plain && !(kind.starts_with(':') || (matches!(kind, "span" | "text") && events.is_empty()))
+    {
+        let mut line = format!("{}{kind}", "  ".repeat(depth));
+        if let Some(name) = name {
+            line.push_str(&format!(" \"{name}\""));
+        }
+        if let Some(value) = props.get("value").or(props.get("checked")) {
+            line.push_str(&format!(" = {value}"));
+        }
+        if props["disabled"] == true {
+            line.push_str(" (disabled)");
+        }
+        if !events.is_empty() {
+            line.push_str(&format!(" ({})", events.join(", ")));
+        }
+        lines.push(line);
+        inner += 1;
+    }
+    if kind == "svg" && name.is_some() {
+        return;
+    }
+    let mut run = String::new();
+    for child in children(node) {
+        if let Some(text) = words(child) {
+            run.push_str(&text);
+            continue;
+        }
+        speak(&mut run, inner, lines);
+        lines_of(child, inner, lines);
+    }
+    speak(&mut run, inner, lines);
+    if let Some(timers) = node["css"]["timers"].as_array() {
+        lines.extend(
+            timers
+                .iter()
+                .map(|timer| format!("timer #{} every {} ms", timer[0], timer[1])),
+        );
     }
 }
 

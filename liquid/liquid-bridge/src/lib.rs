@@ -14,5 +14,7 @@ mod stream;
 mod subscriptions;
 mod threads;
 
+pub use liquid_app_layout;
+
 #[cfg(test)]
 mod tests;

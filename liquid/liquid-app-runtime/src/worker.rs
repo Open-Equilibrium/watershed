@@ -6,7 +6,7 @@ use crate::{
     error::worker,
     protocol::{Request, Response},
     transform::{self, Modules},
-    tree,
+    view::{Look, View},
 };
 use serde_json::Value;
 use std::{
@@ -68,10 +68,16 @@ pub fn worker_main(args: impl IntoIterator<Item = String>) -> ExitCode {
     }
 }
 
+struct App {
+    modules: Rc<Modules>,
+    entry: String,
+    look: Rc<Look>,
+}
+
 struct Session {
     cache: BuildCache,
-    app: Option<(Rc<Modules>, String)>,
-    views: BTreeMap<u64, Engine>,
+    app: Option<App>,
+    views: BTreeMap<u64, View>,
     channel: Rc<RefCell<Channel>>,
 }
 
@@ -90,9 +96,14 @@ impl Session {
                     .and_then(|mut engine| engine.call(&export, &args));
                 self.channel.borrow_mut().failure().map_or(outcome, Err)
             }
-            Request::OpenView { view } => self.engine(Some(UI_ENTRY)).and_then(|mut engine| {
-                let tree = checked(engine.view("mount", Value::Null))?;
-                self.views.insert(view, engine);
+            Request::OpenView { view } => self.engine(Some(UI_ENTRY)).and_then(|engine| {
+                let look = self
+                    .app
+                    .as_ref()
+                    .map(|app| app.look.clone())
+                    .unwrap_or_default();
+                let (opened, tree) = View::open(engine, look)?;
+                self.views.insert(view, opened);
                 Ok(tree)
             }),
             Request::Render { view, method, args } => self.render(view, &method, args),
@@ -117,35 +128,36 @@ impl Session {
 
     fn load(&mut self, entry: String, files: &BTreeMap<String, String>) -> Result<Value, AppError> {
         let modules = transform::link(files, |name, source| self.cache.build(name, source))?;
+        let look = Rc::new(Look::new(files, &modules, UI_ENTRY)?);
         let modules = Rc::new(modules);
         let declaration = Engine::new(modules.clone(), &entry, self.channel.clone())?.declaration;
         self.views.clear();
-        self.app = Some((modules, entry));
+        self.app = Some(App {
+            modules,
+            entry,
+            look,
+        });
         Ok(declaration)
     }
 
     fn engine(&self, entry: Option<&str>) -> Result<Engine, AppError> {
-        let (modules, loaded) = self
+        let app = self
             .app
             .as_ref()
             .ok_or_else(|| worker("no App is loaded"))?;
-        let entry = entry.unwrap_or(loaded);
-        Engine::new(modules.clone(), entry, self.channel.clone())
+        let entry = entry.unwrap_or(&app.entry);
+        Engine::new(app.modules.clone(), entry, self.channel.clone())
     }
 
     fn render(&mut self, view: u64, method: &str, args: Value) -> Result<Value, AppError> {
-        let mut engine = self
+        let mut open = self
             .views
             .remove(&view)
             .ok_or_else(|| worker("the App view is not open"))?;
-        let outcome = checked(engine.view(method, args));
+        let outcome = open.render(method, args);
         if !matches!(&outcome, Err(error) if error.kind() == AppErrorKind::Limit) {
-            self.views.insert(view, engine);
+            self.views.insert(view, open);
         }
         outcome
     }
-}
-
-fn checked(tree: Result<Value, AppError>) -> Result<Value, AppError> {
-    tree.and_then(|tree| tree::check(&tree).map(|()| tree))
 }

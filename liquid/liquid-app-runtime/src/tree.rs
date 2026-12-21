@@ -39,6 +39,17 @@ fn element(node: &Value, drawing: Option<(f64, f64)>) -> Result<(), AppError> {
             None => Ok(()),
         };
     };
+    let free = |kind: &str| kind.starts_with(|first: char| first.is_ascii_lowercase());
+    if drawing.is_none() && free(kind) {
+        return children(node).try_for_each(|child| element(child, None));
+    }
+    if let Some(inner) =
+        children(node).find_map(|child| child["type"].as_str().filter(|kind| free(kind)))
+    {
+        return Err(run(format!(
+            "<{kind}> cannot hold <{inner}>; put <{kind}> inside elements, or write the outer one as <div>"
+        )));
+    }
     let props = &node["props"];
     colour(kind, props)?;
     let inner = match drawing {

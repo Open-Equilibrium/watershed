@@ -13,6 +13,7 @@ import 'app_connections.dart';
 import 'app_draft.dart';
 import 'app_kit.dart';
 import 'app_view.dart';
+import 'css/css_view.dart';
 import 'page_views.dart';
 import 'follow.dart';
 import 'workspace_state.dart';
@@ -198,7 +199,11 @@ class _AppBlockState extends State<AppBlock> {
 
   Widget _body() {
     final tree = _app.tree;
-    if (tree != null) return AppKit(node: tree, send: _app.send);
+    if (tree != null) {
+      return CssView.shows(tree)
+          ? CssView(app: _app)
+          : AppKit(node: tree, send: _app.send);
+    }
     if (_app.error case final error?) return AppErrorView(message: error);
     return const LoadingRow();
   }

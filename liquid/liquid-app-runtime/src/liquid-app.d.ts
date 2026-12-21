@@ -62,3 +62,29 @@ export declare function Label(props: Labelled & Coloured & { x: number; y: numbe
 export declare function useState<T>(initial: T | (() => T)): [T, (next: T | ((previous: T) => T)) => void];
 export declare function useQuery<T = unknown>(name: string, args?: Record<string, unknown>): T | undefined;
 export declare function useAction<A = Record<string, unknown>, R = unknown>(name: string): (args?: A) => Promise<R>;
+export declare function useRef<T>(initial: T): { current: T };
+export declare function useMemo<T>(make: () => T, deps: unknown[]): T;
+export declare function useEffect(run: () => void | (() => void), deps: unknown[]): void;
+export declare function useInterval(run: () => void | Promise<void>, ms: number | null): void;
+
+export interface AppEvent {
+  type: string;
+  target: { value?: string; checked?: boolean };
+  x: number; y: number; width: number; height: number; key: string; repeat: boolean; deltaY: number;
+  shiftKey: boolean; metaKey: boolean; ctrlKey: boolean; altKey: boolean;
+  preventDefault(): void; stopPropagation(): void;
+}
+type Listener = (event: AppEvent) => void | Promise<void>;
+
+export interface Frame { time: number; dt: number; width: number; height: number; reduced: boolean }
+
+export interface Markup {
+  className?: string; style?: Record<string, string | number>; id?: string; title?: string; role?: string; tabIndex?: number; key?: string | number;
+  children?: Child;
+  onClick?: Listener; onDoubleClick?: Listener; onPointerDown?: Listener; onPointerMove?: Listener; onPointerUp?: Listener;
+  onPointerEnter?: Listener; onPointerLeave?: Listener; onKeyDown?: Listener; onKeyUp?: Listener; onChange?: Listener; onInput?: Listener;
+  onFocus?: Listener; onBlur?: Listener; onWheel?: Listener;
+  draw?: (context: CanvasRenderingContext2D, frame: Frame) => void; animate?: boolean;
+  [attribute: string]: unknown;
+}
+declare global { namespace JSX { interface IntrinsicElements { [element: string]: Markup } } }

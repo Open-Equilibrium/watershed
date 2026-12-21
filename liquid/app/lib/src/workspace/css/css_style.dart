@@ -1,0 +1,338 @@
+import 'dart:ui';
+
+import 'package:flutter/painting.dart' show TextLeadingDistribution, TextStyle;
+import 'package:vector_math/vector_math_64.dart' show Matrix4;
+
+import 'css_value.dart';
+
+bool same(Object? a, Object? b) {
+  if (identical(a, b) || a == b) return true;
+  if (a is List && b is List) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (!same(a[i], b[i])) return false;
+    }
+    return true;
+  }
+  if (a is Map && b is Map) {
+    if (a.length != b.length) return false;
+    return a.keys.every((key) => b.containsKey(key) && same(a[key], b[key]));
+  }
+  return false;
+}
+
+const compositing = {
+  'transform',
+  'translate',
+  'rotate',
+  'scale',
+  'opacity',
+  'filter',
+};
+
+const sides = ['left', 'top', 'right', 'bottom'];
+
+const _layoutNames = {
+  'display',
+  'position',
+  'box-sizing',
+  'overflow-x',
+  'overflow-y',
+  'width',
+  'height',
+  'top',
+  'right',
+  'bottom',
+  'left',
+  'row-gap',
+  'column-gap',
+  'justify-content',
+  'aspect-ratio',
+};
+
+bool _forLayout(String name) =>
+    _layoutNames.contains(name) ||
+    name.startsWith('margin-') ||
+    name.startsWith('padding-') ||
+    name.startsWith('min-') ||
+    name.startsWith('max-') ||
+    name.startsWith('flex-') ||
+    name.startsWith('grid-') ||
+    name.startsWith('align-') ||
+    name.startsWith('justify-') ||
+    name.startsWith('border-') &&
+        (name.endsWith('-width') || name.endsWith('-style'));
+
+final class CssFonts {
+  const CssFonts(this.own, this.prefix);
+
+  final Set<String> own;
+  final String prefix;
+
+  static const _generic = {
+    'system-ui': '.AppleSystemUIFont',
+    '-apple-system': '.AppleSystemUIFont',
+    'blinkmacsystemfont': '.AppleSystemUIFont',
+    'ui-sans-serif': '.AppleSystemUIFont',
+    'sans-serif': 'Helvetica Neue',
+    'ui-rounded': 'Arial Rounded MT Bold',
+    'serif': 'Times New Roman',
+    'ui-serif': 'Iowan Old Style',
+    'monospace': 'Menlo',
+    'ui-monospace': 'Menlo',
+    'cursive': 'Snell Roundhand',
+    'fantasy': 'Papyrus',
+  };
+
+  String name(String family) => own.contains(family)
+      ? '$prefix$family'
+      : _generic[family.toLowerCase()] ?? family;
+}
+
+final class CssStyle {
+  CssStyle(this.map);
+
+  final Json map;
+
+  static final none = CssStyle(const {});
+
+  String str(String name, [String fallback = '']) =>
+      map[name] is String ? map[name]! as String : fallback;
+
+  double n(String name, [double fallback = 0]) => number(map[name], fallback);
+
+  List<Object?> list(String name) =>
+      map[name] is List ? map[name]! as List<Object?> : const [];
+
+  Object? cycled(String name, int index) {
+    final values = list(name);
+    return values.isEmpty ? null : values[index % values.length];
+  }
+
+  late final String display = str('display', 'inline');
+  late final String position = str('position', 'static');
+  late final Color colour = colourOf(map['color']) ?? const Color(0xff000000);
+  late final Color? background = () {
+    final colour = colourOf(map['background-color']);
+    return colour == null || colour.a == 0 ? null : colour;
+  }();
+  late final double opacity = n('opacity', 1).clamp(0, 1);
+  late final double fontSize = n('font-size', 16);
+  late final bool visible = str('visibility', 'visible') == 'visible';
+  late final bool touchable = str('pointer-events', 'auto') != 'none';
+  late final int? z = map['z-index'] is num
+      ? (map['z-index']! as num).round()
+      : null;
+  late final bool positioned = position != 'static';
+  late final bool transformed =
+      list('transform').isNotEmpty ||
+      list('translate').isNotEmpty ||
+      list('rotate').isNotEmpty ||
+      list('scale').isNotEmpty;
+  late final double perspective = n('perspective');
+  late final bool preserves = str('transform-style') == 'preserve-3d';
+  late final List<Object?> filters = list('filter');
+  late final List<Object?> backdrop = list('backdrop-filter');
+  late final BlendMode? blend = _blend(str('mix-blend-mode', 'normal'));
+  late final Object? mask = map['mask-image'];
+  late final List<Object?> clip = list('clip-path');
+  late final bool nowrap = const {'nowrap', 'pre'}.contains(str('white-space'));
+  late final bool clipsX = str('overflow-x', 'visible') != 'visible';
+  late final bool clipsY = str('overflow-y', 'visible') != 'visible';
+  late final bool scrollsX = const {
+    'auto',
+    'scroll',
+  }.contains(str('overflow-x'));
+  late final bool scrollsY = const {
+    'auto',
+    'scroll',
+  }.contains(str('overflow-y'));
+  late final bool clipsText = list('background-clip').contains('text');
+
+  late final bool stacks =
+      (positioned && z != null) ||
+      position == 'fixed' ||
+      position == 'sticky' ||
+      opacity < 1 ||
+      transformed ||
+      perspective > 0 ||
+      preserves ||
+      filters.isNotEmpty ||
+      backdrop.isNotEmpty ||
+      blend != null ||
+      mask is Map ||
+      clip.isNotEmpty ||
+      str('isolation') == 'isolate' ||
+      composited;
+
+  late final bool composited =
+      list('transition-property').any(
+        (value) =>
+            value == 'all' || value is List && value.any(compositing.contains),
+      ) ||
+      list('animation-frames').any(
+        (frames) => (frames! as List).any(
+          (frame) =>
+              ((frame as List)[1] as Json).keys.any(compositing.contains),
+        ),
+      );
+
+  late final Json layout = () {
+    final made = <String, Object?>{
+      for (final MapEntry(:key, :value) in map.entries)
+        if (_forLayout(key) && !key.endsWith('-style')) key: value,
+    };
+    for (final side in sides) {
+      final style = str('border-$side-style', 'none');
+      if (style == 'none' || style == 'hidden') {
+        made.remove('border-$side-width');
+      } else {
+        made['border-$side-width'] ??= 3;
+      }
+    }
+    if (position == 'static' &&
+        (transformed || filters.isNotEmpty || perspective > 0)) {
+      made['position'] = 'relative';
+    }
+    return made;
+  }();
+
+  late final List<double> borderWidths = [
+    for (final side in sides) number(layout['border-$side-width']),
+  ];
+
+  late final List<Color> borderColours = [
+    for (final side in sides) colourOf(map['border-$side-color']) ?? colour,
+  ];
+
+  late final List<String> borderStyles = [
+    for (final side in sides) str('border-$side-style', 'none'),
+  ];
+
+  late final bool bordered = borderWidths.any((width) => width > 0);
+
+  late final bool rounded = const [
+    'border-top-left-radius',
+    'border-top-right-radius',
+    'border-bottom-right-radius',
+    'border-bottom-left-radius',
+  ].any((name) => list(name).any((value) => !same(value, 0)));
+
+  RRect shape(Rect rect) {
+    if (!rounded) return RRect.fromRectAndRadius(rect, Radius.zero);
+    Radius corner(String name) {
+      final pair = list('border-$name-radius');
+      if (pair.isEmpty) return Radius.zero;
+      return Radius.elliptical(
+        resolve(pair[0], rect.width),
+        resolve(pair[1], rect.height),
+      );
+    }
+
+    return RRect.fromRectAndCorners(
+      rect,
+      topLeft: corner('top-left'),
+      topRight: corner('top-right'),
+      bottomRight: corner('bottom-right'),
+      bottomLeft: corner('bottom-left'),
+    ).scaleRadii();
+  }
+
+  late final double? lineHeight = switch (map['line-height']) {
+    final num times => times.toDouble(),
+    {'px': final num px} => px / fontSize,
+    _ => null,
+  };
+
+  late final List<Shadow> textShadows = [
+    for (final raw in list('text-shadow'))
+      if (raw case [num x, num y, num blur, _, final colour, ...])
+        Shadow(
+          offset: Offset(x.toDouble(), y.toDouble()),
+          blurRadius: blur.toDouble(),
+          color: colourOf(colour) ?? const Color(0xff000000),
+        ),
+  ];
+
+  TextStyle text(CssFonts fonts, {Color? ink}) {
+    final families = [
+      for (final family in list('font-family')) fonts.name('$family'),
+      '.AppleSystemUIFont',
+    ];
+    final weight = n('font-weight', 400);
+    return TextStyle(
+      inherit: false,
+      color: ink ?? colour,
+      fontSize: fontSize,
+      fontFamily: families.first,
+      fontFamilyFallback: families.sublist(1),
+      fontWeight: FontWeight.values[(weight / 100).round().clamp(1, 9) - 1],
+      fontStyle: str('font-style', 'normal') == 'normal'
+          ? FontStyle.normal
+          : FontStyle.italic,
+      height: lineHeight,
+      leadingDistribution: TextLeadingDistribution.even,
+      letterSpacing: n('letter-spacing'),
+      wordSpacing: n('word-spacing'),
+      textBaseline: TextBaseline.alphabetic,
+      shadows: ink == null ? textShadows : null,
+      fontFeatures: [
+        for (final word in str('font-variant-numeric').split(' '))
+          if (_numerics[word] case final tag?) FontFeature(tag),
+        if (str('font-variant-caps') == 'small-caps') const FontFeature('smcp'),
+        for (final pair in list('font-feature-settings'))
+          FontFeature(
+            '${(pair! as List)[0]}',
+            number((pair as List)[1]).round(),
+          ),
+      ],
+      fontVariations: [
+        FontVariation('wght', weight),
+        for (final pair in list('font-variation-settings'))
+          FontVariation('${(pair! as List)[0]}', number((pair as List)[1])),
+      ],
+    );
+  }
+
+  static const _numerics = {
+    'tabular-nums': 'tnum',
+    'lining-nums': 'lnum',
+    'oldstyle-nums': 'onum',
+    'proportional-nums': 'pnum',
+    'slashed-zero': 'zero',
+  };
+
+  Matrix4 transform(Size size) {
+    final origin = map['transform-origin'] == null
+        ? Offset(size.width / 2, size.height / 2)
+        : positionOf(map['transform-origin'], size);
+    return Matrix4.translationValues(origin.dx, origin.dy, 0)
+      ..multiply(matrixOf(list('translate'), size))
+      ..multiply(matrixOf(list('rotate'), size))
+      ..multiply(matrixOf(list('scale'), size))
+      ..multiply(matrixOf(list('transform'), size))
+      ..translateByDouble(-origin.dx, -origin.dy, 0, 1);
+  }
+}
+
+BlendMode? _blend(String name) => switch (name) {
+  'multiply' => BlendMode.multiply,
+  'screen' => BlendMode.screen,
+  'overlay' => BlendMode.overlay,
+  'darken' => BlendMode.darken,
+  'lighten' => BlendMode.lighten,
+  'color-dodge' => BlendMode.colorDodge,
+  'color-burn' => BlendMode.colorBurn,
+  'hard-light' => BlendMode.hardLight,
+  'soft-light' => BlendMode.softLight,
+  'difference' => BlendMode.difference,
+  'exclusion' => BlendMode.exclusion,
+  'hue' => BlendMode.hue,
+  'saturation' => BlendMode.saturation,
+  'color' => BlendMode.color,
+  'luminosity' => BlendMode.luminosity,
+  'plus-lighter' => BlendMode.plus,
+  _ => null,
+};
+
+BlendMode blendOf(Object? name) => _blend('$name') ?? BlendMode.srcOver;

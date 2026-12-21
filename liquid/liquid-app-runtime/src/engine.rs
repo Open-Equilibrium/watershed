@@ -1,6 +1,7 @@
 use crate::{
     AppError, CPU_TIME_LIMIT_MS, MEMORY_LIMIT_BYTES, STACK_LIMIT_BYTES,
     bridge::Channel,
+    css,
     error::{build, limit, run, worker},
     transform::{Modules, SDK_MODULE, SDK_SOURCE, resolve},
 };
@@ -20,6 +21,7 @@ use std::{
 };
 
 const HOST_GLOBAL: &str = "__liquid_host";
+const CSS_GLOBAL: &str = "__liquid_css";
 
 #[derive(Clone)]
 struct AppModules(Rc<Modules>);
@@ -84,11 +86,16 @@ impl Engine {
                     channel.borrow_mut().reply(&request)
                 })?;
                 ctx.globals().set(HOST_GLOBAL, host)?;
+                let check = Function::new(ctx.clone(), |name: String, value: String| {
+                    css::inline(&name, &value).err()
+                })?;
+                ctx.globals().set(CSS_GLOBAL, check)?;
                 let (module, promise) =
                     Module::declare(ctx.clone(), entry, code.code.as_str())?.eval()?;
                 promise.finish::<()>()?;
                 let namespace = module.namespace()?;
                 ctx.globals().remove(HOST_GLOBAL)?;
+                ctx.globals().remove(CSS_GLOBAL)?;
                 let declaration = default_export(&namespace)?.get::<_, Value>("declaration")?;
                 Ok((
                     Persistent::save(&ctx, namespace),

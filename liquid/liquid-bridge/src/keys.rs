@@ -9,6 +9,22 @@ pub(crate) trait Keys {
 
 pub(crate) struct Keychain;
 
+pub(crate) struct LabKeys;
+
+impl Keys for LabKeys {
+    fn read(&self, _: &str) -> Result<Option<[u8; 32]>, String> {
+        Ok(None)
+    }
+
+    fn write(&self, _: &str, _: &[u8; 32]) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn delete(&self, _: &str) -> Result<(), String> {
+        Ok(())
+    }
+}
+
 const SERVICE: &str = "Liquid replica key";
 
 const TOKEN_SERVICE: &str = "Liquid agent host token";

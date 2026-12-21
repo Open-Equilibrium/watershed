@@ -15,6 +15,7 @@ crate-type = ["cdylib", "rlib"]
 flutter_rust_bridge.workspace = true
 getrandom.workspace = true
 keyring.workspace = true
+liquid-app-layout.workspace = true
 liquid-app-runtime.workspace = true
 liquid-channel.workspace = true
 liquid-core.workspace = true
