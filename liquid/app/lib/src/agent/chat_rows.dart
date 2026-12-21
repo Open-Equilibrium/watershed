@@ -7,7 +7,7 @@ import 'agent_chat.dart';
 
 List<List<ItemView>> groupRows(List<ItemView> items, AgentExtras extras) {
   bool plain(ItemView item) =>
-      _isWork(item) &&
+      isWork(item) &&
       item.turnEnd == null &&
       item.routine == null &&
       !extras.divider.contains(item.id);
@@ -19,6 +19,7 @@ List<List<ItemView>> groupRows(List<ItemView> items, AgentExtras extras) {
     if (rows.isNotEmpty &&
         plain(item) &&
         plain(rows.last.last) &&
+        rows.last.last.turn == item.turn &&
         !endsWithExtras(rows.last.last)) {
       rows.last.add(item);
     } else {
@@ -58,14 +59,14 @@ typedef _Fold = ({String label, bool open});
         !extras.divider.contains(item.id) &&
         !extras.lastOfTurn.contains(last.id) &&
         (extras.mentionsAfter[last.id]?.isEmpty ?? true) &&
-        (_isWork(item) ||
+        (isWork(item) ||
             (item.kind == BridgeItemKind.assistantMessage &&
                 lastReply[item.turn] != item.id));
   }
 
   final working = {
     for (final row in rows)
-      if (hidden(row) && row.any(_isWork)) row.first.turn,
+      if (hidden(row) && row.any(isWork)) row.first.turn,
   };
   final folds = <int, _Fold>{};
   final kept = <List<ItemView>>[];
@@ -116,17 +117,14 @@ List<ItemView> shownItems(
   ],
   ToolCallVisibility.zen => [
     for (final item in items)
-      if (!_isWork(item)) item,
+      if (!isWork(item)) item,
   ],
 };
 
-bool _isWork(ItemView item) =>
+bool isWork(ItemView item) =>
     isToolCall(item) || item.kind == BridgeItemKind.reasoning;
 
-bool _succeeded(ItemView item) {
-  final outcome = item.outcome.value;
-  return outcome != null && !outcome.failed && !outcome.stopped;
-}
+bool _succeeded(ItemView item) => item.state == StepStatus.completed;
 
 bool isToolCall(ItemView item) =>
     item.opening == BridgeOpening.none &&
@@ -139,6 +137,7 @@ bool isToolCall(ItemView item) =>
       BridgeItemKind.error ||
       BridgeItemKind.systemNotice ||
       BridgeItemKind.taskList ||
+      BridgeItemKind.event ||
       BridgeItemKind.proposedPlan => false,
       _ => true,
     };

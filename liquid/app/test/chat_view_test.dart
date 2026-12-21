@@ -291,7 +291,7 @@ void main() {
     expectOne(find.text('\$ npm test'));
   });
 
-  testWidgets('reasoning reads as Markdown in its tool group: one summary line '
+  testWidgets('reasoning reads as Markdown in its opened tool group: one line '
       'that opens to the whole thought, and none when it is empty', (
     tester,
   ) async {
@@ -305,9 +305,10 @@ void main() {
         command(43, 1, 'npm test'),
       ],
     );
-    expectOne(find.byIcon(LucideIcons.brain));
-    expectOne(find.text('Designing native chart UI Compare the bars.'));
+    expectOne(find.text('Ran 1 command'));
+    expectNone(find.byIcon(LucideIcons.brain));
     await tap(tester, _group);
+    expectOne(find.text('Designing native chart UI Compare the bars.'));
     await tap(tester, find.byIcon(LucideIcons.brain));
     expectOne(
       find.descendant(

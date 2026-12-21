@@ -246,6 +246,27 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
           final working = thread.turns.value
               .where((turn) => turn.status == BridgeTurnStatus.running)
               .lastOrNull;
+          final waiting =
+              thread.request.value != null ||
+              thread.secretRequest.value != null;
+          final last = items.lastWhere(
+            (item) => item.turnEnd == null,
+            orElse: () => items.last,
+          );
+          final live = working != null && working.number.toInt() == last.turn;
+          WorkGroup group(List<ItemView> row) => WorkGroup(
+            items: row,
+            root: thread.root,
+            live: live && identical(row.last, last),
+            waiting: waiting,
+          );
+          final thinking =
+              working != null &&
+              !waiting &&
+              !(live && isWork(last)) &&
+              !(last.kind == BridgeItemKind.assistantMessage &&
+                  last.turnEnd == null &&
+                  last.outcome.value == null);
           final above = [
             if (_secrets.isNotEmpty)
               Column(
@@ -270,6 +291,7 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
                   _ => 'Waiting for input',
                 },
               ),
+            if (thinking) const ThinkingRow(),
             ...?widget.cards?.of(thread.session?.id),
           ];
           final offset = above.length;
@@ -345,7 +367,7 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
                                     ),
                                   if (fold == null || fold.open) ...[
                                     if (row.length > 1)
-                                      WorkGroup(items: row)
+                                      group(row)
                                     else ...[
                                       if (extras.divider.contains(item.id))
                                         const SinceLastVisit(),
@@ -375,6 +397,7 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
                                             ),
                                           ),
                                         ),
+                                        null when isWork(item) => group(row),
                                         null => ItemTile(
                                           item: item,
                                           state: state,

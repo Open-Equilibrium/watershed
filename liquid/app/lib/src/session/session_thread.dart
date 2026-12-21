@@ -62,6 +62,7 @@ class ThreadSession {
   final hostName = ValueNotifier<String?>(null);
   final totals = ValueNotifier(const SessionTotals());
   final handoff = ValueNotifier<BridgeHandoff?>(null);
+  final activity = ValueNotifier(idleActivity);
   final model = ValueNotifier<BridgeModelChoice?>(null);
   final ValueNotifier<BridgePermissions> permissions;
   String? startAddress;
