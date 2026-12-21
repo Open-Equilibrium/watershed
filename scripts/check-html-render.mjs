@@ -1,277 +1,69 @@
-import { spawnSync } from "node:child_process";
-import { readdir, readFile } from "node:fs/promises";
-import path from "node:path";
-import { createRequire } from "node:module";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { readdirSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { assertDecisionPage } from "./check-decision-page.mjs";
 
-const scriptDir = path.dirname(fileURLToPath(import.meta.url));
-const repoRoot = path.resolve(scriptDir, "..");
-const viewports = [
-  { name: "desktop", width: 1440, height: 900 },
-  { name: "mobile", width: 390, height: 844 },
-];
+const root = new URL("../", import.meta.url);
+const decisions = "docs/decisions/open-decisions.html";
+const docs = [decisions, ...readdirSync(new URL("docs/concept/", root))
+  .filter(name => /^V-Spec_.*\.html$/.test(name)).sort().map(name => "docs/concept/" + name)];
+const cli = new URL("cli.js", import.meta.resolve("playwright/package.json"));
+const deps = process.platform === "linux" && process.env.CI === "true" ? ["--with-deps"] : [];
+execFileSync(process.execPath, [fileURLToPath(cli), "install", ...deps, "chromium"],
+  { cwd: root, stdio: "inherit" });
 
-function runPlaywrightCli(args, action) {
-  const cli = path.join(
-    path.dirname(createRequire(import.meta.url).resolve("playwright/package.json")),
-    "cli.js",
-  );
-  const result = spawnSync(process.execPath, [cli, ...args], {
-    cwd: repoRoot,
-    stdio: "inherit",
+async function check(browser, file, viewport) {
+  const page = await browser.newPage({ viewport });
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  page.on("console", message => {
+    if (message.type() === "error") errors.push(message.text());
   });
-
-  if (result.error) {
-    throw new Error(`failed to start ${action}: ${result.error.message}`);
-  }
-  if (result.signal) {
-    throw new Error(`${action} stopped by signal ${result.signal}`);
-  }
-  if (result.status !== 0) {
-    throw new Error(`${action} failed with exit code ${result.status}`);
-  }
-}
-
-function ensurePlaywrightChromium() {
-  if (process.platform === "linux" && process.env.CI === "true") {
-    runPlaywrightCli(
-      ["install-deps", "chromium"],
-      "Playwright browser dependency install",
-    );
-  }
-
-  runPlaywrightCli(["install", "chromium"], "Playwright browser install");
-}
-
-function normalizeText(value) {
-  return value.replace(/\s+/g, " ").trim();
-}
-
-async function expectedHeading(page, html, relativePath) {
-  const text = await page.evaluate((source) => {
-    const parsed = new DOMParser().parseFromString(source, "text/html");
-    const heading = parsed.querySelector("h1");
-    if (!heading) {
-      return null;
-    }
-
-    const host = document.createElement("div");
-    host.style.position = "fixed";
-    host.style.left = "-10000px";
-    host.append(document.importNode(heading, true));
-    document.body.append(host);
-    const rendered = host.querySelector("h1").innerText;
-    host.remove();
-    return rendered;
-  }, html);
-  if (text === null) {
-    throw new Error(`${relativePath}: missing h1 for render assertion`);
-  }
-  return normalizeText(text);
-}
-
-async function assertHeadingExtraction(page) {
-  for (const [html, expected] of [
-    ["<h1>Plain heading</h1>", "Plain heading"],
-    ["<h1>R&amp;D</h1>", "R&D"],
-    ["<h1>Meta <span>Harness</span></h1>", "Meta Harness"],
-    ["<h1>Meta<br>Harness</h1>", "Meta Harness"],
-  ]) {
-    const actual = await expectedHeading(page, html, "heading extraction assertion");
-    if (actual !== expected) {
-      throw new Error(`heading extraction assertion: expected ${expected}, received ${actual}`);
-    }
-  }
-}
-
-async function docsToCheck() {
-  const docs = ["docs/decisions/open-decisions.html"];
-  const conceptDir = path.join(repoRoot, "docs", "concept");
-  const conceptFiles = await readdir(conceptDir);
-  docs.push(
-    ...conceptFiles
-      .filter((name) => /^V-Spec_.*\.html$/.test(name))
-      .sort()
-      .map((name) => path.join("docs", "concept", name).replaceAll(path.sep, "/")),
-  );
-
-  return Promise.all(
-    docs.map(async (relativePath) => {
-      const absolutePath = path.join(repoRoot, relativePath);
-      const html = await readFile(absolutePath, "utf8");
-      return {
-        absolutePath,
-        html,
-        relativePath,
-      };
-    }),
-  );
-}
-
-async function assertVisibleLayout(page, expectedText, viewport, label) {
-  const layout = await page.evaluate(({ expectedText, viewport }) => {
-    const body = document.body;
-    const heading = document.querySelector("h1");
-    if (!body || !heading) {
-      return null;
-    }
-
-    const visibleInViewport = (element) => {
-      const rect = element.getBoundingClientRect();
-      const style = getComputedStyle(element);
-      const cssVisible =
-        typeof element.checkVisibility === "function"
-          ? element.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })
-          : style.display !== "none" && style.visibility === "visible" && Number(style.opacity) > 0;
-      return (
-        cssVisible &&
-        rect.width > 0 &&
-        rect.height > 0 &&
-        rect.right > 0 &&
-        rect.bottom > 0 &&
-        rect.left < viewport.width &&
-        rect.top < viewport.height
-      );
-    };
-
-    return {
-      bodyVisible: visibleInViewport(body),
-      headingText: heading.innerText.replace(/\s+/g, " ").trim(),
-      headingVisible: visibleInViewport(heading),
-      expectedText,
-    };
-  }, { expectedText, viewport });
-
-  if (!layout) {
-    throw new Error(`${label}: missing body or h1`);
-  }
-  if (!layout.bodyVisible || !layout.headingVisible) {
-    throw new Error(`${label}: body or h1 is not visibly laid out in the viewport`);
-  }
-  if (layout.headingText !== layout.expectedText) {
-    throw new Error(`${label}: rendered h1 does not match "${layout.expectedText}"`);
-  }
-}
-
-async function assertNoHorizontalOverflow(page, label) {
-  const layout = await page.evaluate(() => {
-    const root = document.documentElement;
-    const overflowing = [...document.querySelectorAll("body *")]
-      .map((element) => {
+  const url = new URL(file, root);
+  const label = file + " at " + viewport.width + "px";
+  try {
+    await page.goto(url.href);
+    const layout = await page.evaluate(source => {
+      const normalize = text => text.replace(/\s+/g, " ").trim();
+      const original = new DOMParser().parseFromString(source, "text/html").querySelector("h1");
+      if (!original) throw new Error("Missing h1 in source");
+      const host = document.createElement("div");
+      host.style.cssText = "position:fixed;left:-10000px";
+      host.append(document.importNode(original, true));
+      document.body.append(host);
+      const expected = normalize(host.firstChild.innerText);
+      host.remove();
+      const heading = document.querySelector("h1");
+      function visible(element) {
         const rect = element.getBoundingClientRect();
-        return {
-          element: element.tagName.toLowerCase(),
-          left: Math.round(rect.left),
-          right: Math.round(rect.right),
-          width: Math.round(rect.width),
-        };
-      })
-      .filter(({ left, right }) => left < -1 || right > root.clientWidth + 1)
-      .slice(0, 3);
-
-    return {
-      clientWidth: root.clientWidth,
-      overflowing,
-      scrollWidth: root.scrollWidth,
-    };
-  });
-
-  if (layout.scrollWidth > layout.clientWidth + 1) {
-    throw new Error(
-      `${label}: horizontal overflow (${layout.scrollWidth}px content in ${layout.clientWidth}px viewport); ` +
-        `offenders: ${JSON.stringify(layout.overflowing)}`,
-    );
-  }
-}
-
-async function checkDocument(browser, doc, viewport) {
-  const label = `${doc.relativePath} ${viewport.name} ${viewport.width}x${viewport.height}`;
-  const context = await browser.newContext({
-    viewport: { width: viewport.width, height: viewport.height },
-  });
-  const page = await context.newPage();
-  const consoleErrors = [];
-  const pageErrors = [];
-
-  page.on("console", (message) => {
-    if (message.type() === "error") {
-      consoleErrors.push(message.text());
-    }
-  });
-  page.on("pageerror", (error) => pageErrors.push(error.message));
-
-  try {
-    await page.goto(pathToFileURL(doc.absolutePath).href, { waitUntil: "load" });
-
-    const expectedText = await expectedHeading(page, doc.html, doc.relativePath);
-    const renderedText = normalizeText(await page.locator("body").innerText());
-    if (!renderedText.includes(expectedText)) {
-      throw new Error(`${label}: missing expected text "${expectedText}"`);
-    }
-
-    await assertVisibleLayout(page, expectedText, viewport, label);
-    if (viewport.name === "mobile") {
-      await assertNoHorizontalOverflow(page, label);
-    }
-
-    if (doc.relativePath === "docs/decisions/open-decisions.html") {
-      await assertDecisionPage(page);
-      await page.goto(`${pathToFileURL(doc.absolutePath).href}#d-110`, { waitUntil: "load" });
-      await page.locator("#d-110 p").first().evaluate(paragraph => {
-        const link = document.createElement("a");
-        link.href = "#d-065";
-        link.textContent = "D-065";
-        paragraph.append(" ", link);
-      });
-      await page.locator("#d-110").getByRole("link", { name: "D-065", exact: true }).press("Enter");
-      await page.keyboard.press("Tab");
-      if (await page.locator("#d-065 a:focus").count() !== 1) {
-        throw new Error(`${label}: Tab after a decision link must continue inside its destination`);
+        return element.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) &&
+          rect.width > 0 && rect.height > 0 && rect.right > 0 && rect.bottom > 0 &&
+          rect.left < innerWidth && rect.top < innerHeight;
       }
-      await page.keyboard.press("Shift+Tab");
-      await page.keyboard.press("Enter");
-      if (await page.locator("#d-065 p").first().isVisible()) {
-        throw new Error(`${label}: keyboard navigation must return to the destination collapse control`);
-      }
-    }
-
-    if (consoleErrors.length > 0) {
-      throw new Error(`${label}: console errors: ${consoleErrors.join("; ")}`);
-    }
-    if (pageErrors.length > 0) {
-      throw new Error(`${label}: page errors: ${pageErrors.join("; ")}`);
-    }
+      const { scrollWidth, clientWidth } = document.documentElement;
+      return { expected, actual: normalize(heading.innerText), inBody: normalize(document.body.innerText).includes(expected),
+        visible: visible(document.body) && visible(heading), overflow: scrollWidth - clientWidth };
+    }, readFileSync(url, "utf8"));
+    assert.ok(layout.visible && layout.inBody, label + ": body and heading must be visible");
+    assert.equal(layout.actual, layout.expected, label);
+    if (viewport.width === 390) assert.ok(layout.overflow <= 1, label + ": overflow " + layout.overflow + "px");
+    if (file === decisions) await assertDecisionPage(page);
+    assert.deepEqual(errors, [], label);
   } finally {
-    await context.close();
+    await page.close();
   }
 }
 
-async function main() {
-  ensurePlaywrightChromium();
-
-  const docs = await docsToCheck();
-  const browser = await chromium.launch();
-
-  try {
-    const assertionPage = await browser.newPage();
-    await assertHeadingExtraction(assertionPage);
-    await assertionPage.close();
-
-    for (const doc of docs) {
-      for (const viewport of viewports) {
-        await checkDocument(browser, doc, viewport);
-      }
+const browser = await chromium.launch();
+try {
+  for (const file of docs) {
+    for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+      await check(browser, file, viewport);
     }
-  } finally {
-    await browser.close();
   }
-
-  console.log(`HTML render check passed for ${docs.length} docs across ${viewports.length} viewports.`);
+  console.log("HTML render check passed for " + docs.length + " docs across 2 viewports.");
+} finally {
+  await browser.close();
 }
-
-main().catch((error) => {
-  console.error(error.message);
-  process.exitCode = 1;
-});

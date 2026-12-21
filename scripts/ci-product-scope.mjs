@@ -1,71 +1,77 @@
 import { spawnSync } from "node:child_process";
 import { appendFileSync, readFileSync } from "node:fs";
 
+const JOBS = ["rust", "meta_harness", "flutter", "macos_app", "installer"];
+const LIQUID = ["rust", "flutter", "macos_app"];
+const RULES = [
+  [/^(AGENTS\.md$|\.agents\/|\.codex\/)/, null],
+  [/^liquid\/app\/(test|integration_test|test_driver)\//, ["flutter"]],
+  [/^liquid\/app\/macos\//, ["macos_app"]],
+  [/^liquid\/app\//, ["flutter", "macos_app"]],
+  [/^liquid\/liquid-cli\/(?!skills\/)/, ["rust", "macos_app"]],
+  [/^liquid\/liquid-[\w-]+\//, LIQUID],
+  [/^meta-harness\/meta-harness-cli\//, ["rust", "meta_harness"]],
+  [/^meta-harness\/meta-harness-core\//, [...LIQUID, "meta_harness"]],
+  [/^meta-harness\/t3\.lock$/, [...LIQUID, "meta_harness", "installer"]],
+  [/^(meta-harness\/install\.sh|scripts\/package[-_]meta[-_]harness\.(mjs|py)|tests\/test_meta_harness_install\.py)$/, ["installer"]],
+  [/^(tests\/test_macos_app_worker\.py|scripts\/build-macos-app-worker\.sh)$/, ["macos_app"]],
+  [/^scripts\/check-dart-coverage\.mjs$/, ["flutter"]],
+  [/\.(md|html)$|^(docs|tests)\/|^\.github\/(?!workflows\/)/, []],
+  [/^scripts\/(code_comments\.py|design_tokens\.py|check-html-render\.mjs|check-decision-page\.mjs|list-tracked-files\.mjs|ci-runtime-summary\.mjs)$/, []],
+];
+
 function git(...args) {
-  const result = spawnSync("git", args, {
-    encoding: "utf8",
-    stdio: ["ignore", "pipe", "inherit"],
-  });
+  const result = spawnSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
   if (result.error) throw result.error;
   return result;
 }
 
-const SETUP = [":(top,exclude)AGENTS.md", ":(top,exclude).agents/**", ":(top,exclude).codex/**"];
-const DOCUMENTATION = /\.(md|html)$/;
-const PRODUCTS = ["meta_harness", "liquid"];
-const OWNERS = [
-  ["meta-harness/", ["meta_harness", "liquid"]],
-  ["liquid/", ["liquid"]],
-];
-
-function changed(base) {
-  const diff = git("diff", "--name-only", "--no-renames", "-z", base, "HEAD", "--", ".", ...SETUP);
-  if (diff.status !== 0) throw new Error("Cannot compare CI product changes");
-  return diff.stdout.split("\0").filter(Boolean);
-}
-
-function owners(path) {
-  if (path === "Cargo.toml" || path.endsWith("/Cargo.toml")) return PRODUCTS;
-  return OWNERS.find(([prefix]) => path.startsWith(prefix))?.[1] ?? PRODUCTS;
-}
-
-let docs = true;
-let selected = new Set(PRODUCTS);
-if (process.env.GITHUB_EVENT_NAME !== "workflow_dispatch") {
-  const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, "utf8"));
-  let base;
-  let ownTip = false;
-  switch (process.env.GITHUB_EVENT_NAME) {
-    case "pull_request":
-      base = event.pull_request?.base?.sha;
-      break;
-    case "push":
-      base = event.before;
-      if (
-        base === "0".repeat(40) ||
-        (/^[a-f0-9]{40}$/i.test(base) && git("cat-file", "-e", `${base}^{commit}`).status !== 0)
-      ) {
-        const mergeBase = git("merge-base", "HEAD", "origin/main");
-        if (mergeBase.status !== 0) throw new Error("Cannot find the branch's CI base");
-        base = mergeBase.stdout.trim();
-        ownTip = base === git("rev-parse", "HEAD").stdout.trim();
-      }
-      break;
-    default:
-      throw new Error("Unsupported CI event");
+export function classify(paths) {
+  const jobs = new Set();
+  let tooling = false;
+  for (const path of paths) {
+    const rule = RULES.find(([pattern]) => pattern.test(path));
+    if (rule?.[1] === null) continue;
+    tooling = true;
+    for (const job of rule?.[1] ?? JOBS) jobs.add(job);
   }
-  if (typeof base !== "string" || !/^[a-f0-9]{40}$/i.test(base)) {
+  return { tooling, ...Object.fromEntries(JOBS.map((job) => [job, jobs.has(job)])) };
+}
+
+function base(eventName) {
+  if (eventName === "workflow_dispatch") return "";
+  const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, "utf8"));
+  if (eventName === "pull_request") {
+    const merge = git("rev-parse", "--verify", "--quiet", "HEAD^2").status === 0;
+    return merge ? git("rev-parse", "HEAD^1").stdout.trim() : event.pull_request?.base?.sha;
+  }
+  if (eventName !== "push") throw new Error("Unsupported CI event");
+  if (event.before !== "0".repeat(40) && git("cat-file", "-e", `${event.before}^{commit}`).status === 0) {
+    return event.before;
+  }
+  const mergeBase = git("merge-base", "HEAD", "origin/main");
+  if (mergeBase.status !== 0) throw new Error("Cannot find the branch's CI base");
+  const sha = mergeBase.stdout.trim();
+  return sha === git("rev-parse", "HEAD").stdout.trim() ? "" : sha;
+}
+
+function main() {
+  const sha = base(process.env.GITHUB_EVENT_NAME);
+  if (typeof sha !== "string" || !/^([a-f0-9]{40})?$/i.test(sha)) {
     throw new Error("CI comparison requires a commit SHA");
   }
-  if (!ownTip) {
-    const paths = changed(base);
-    docs = paths.length > 0;
-    selected = new Set(paths.filter((path) => !DOCUMENTATION.test(path)).flatMap(owners));
+  let paths = ["Cargo.lock"];
+  if (sha) {
+    const diff = git("diff", "--name-only", "--no-renames", "-z", sha, "HEAD");
+    if (diff.status !== 0) throw new Error("Cannot compare CI product changes");
+    paths = diff.stdout.split("\0").filter(Boolean);
   }
+  const outputs = { base: sha, ...classify(paths) };
+  outputs.product = JOBS.some((job) => outputs[job]);
+  appendFileSync(
+    process.env.GITHUB_OUTPUT,
+    Object.entries(outputs).map(([key, value]) => `${key}=${value}`).join("\n") + "\n",
+  );
 }
-const outputs = [
-  `docs=${docs}`,
-  `product=${selected.size > 0}`,
-  ...PRODUCTS.map((product) => `${product}=${selected.has(product)}`),
-];
-appendFileSync(process.env.GITHUB_OUTPUT, `${outputs.join("\n")}\n`);
+
+if (import.meta.main) main();

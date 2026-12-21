@@ -4,14 +4,12 @@ import re
 import subprocess
 import tokenize
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path, PurePosixPath
 
 NOT_CHECKED = re.compile(
-    r"^\.(?:codex|agents)/"
-    r"|(?:^|/)frb_generated[^/]*$"
-    r"|(?:^|/)lib/src/rust/"
-    r"|\.g\.dart$"
-    r"|(?:^|/)GeneratedPluginRegistrant[^/]*$"
+    r"^\.(?:codex|agents)/|(?:^|/)(?:frb_generated|GeneratedPluginRegistrant)[^/]*$"
+    r"|(?:^|/)lib/src/rust/|\.g\.dart$"
 )
 
 
@@ -24,16 +22,9 @@ class Syntax:
 
 
 def _syntax(literal: str, other: str = "", brackets: str = "{}", **options: object) -> Syntax:
-    alternatives = [
-        r"(?P<line>//[^\n]*)",
-        r"(?P<block>/\*)",
-        literal,
-        rf"(?P<open>{re.escape(brackets[0])})",
-        rf"(?P<close>{re.escape(brackets[1])})",
-    ]
-    if other:
-        alternatives.append(other)
-    return Syntax(re.compile("|".join(alternatives)), **options)
+    opening, closing = map(re.escape, brackets)
+    token = rf"(?P<line>//[^\n]*)|(?P<block>/\*)|{literal}|(?P<open>{opening})|(?P<close>{closing})"
+    return Syntax(re.compile(token + ("|" + other if other else "")), **options)
 
 
 RUST = _syntax(
@@ -42,8 +33,7 @@ RUST = _syntax(
 )
 DART = _syntax(
     r"""(?P<prefix>(?<![\w$])r)?(?P<hashes>)(?P<quote>'''|\"\"\"|'|")""",
-    interpolation="${",
-    interpolated_quotes="'\"",
+    interpolation="${", interpolated_quotes="'\"",
 )
 JAVASCRIPT = _syntax(
     r"""(?P<prefix>)(?P<hashes>)(?P<quote>["'`])""",
@@ -52,25 +42,14 @@ JAVASCRIPT = _syntax(
         r"/(?![/*])(?:\\.|\[(?:\\.|[^\]\n])*\]|[^/\\\n\[])+/[a-z]*"
     ),
     nested_blocks=False,
-    interpolation="${",
-    interpolated_quotes="`",
+    interpolation="${", interpolated_quotes="`",
 )
 SWIFT = _syntax(
     r'(?P<prefix>)(?P<hashes>#*)(?P<quote>"""|")',
-    brackets="()",
-    interpolation="\\(",
-    interpolated_quotes='"',
+    brackets="()", interpolation="\\(", interpolated_quotes='"',
 )
-C_LIKE = {
-    ".c": RUST,
-    ".rs": RUST,
-    ".dart": DART,
-    ".js": JAVASCRIPT,
-    ".cjs": JAVASCRIPT,
-    ".mjs": JAVASCRIPT,
-    ".ts": JAVASCRIPT,
-    ".swift": SWIFT,
-}
+C_LIKE = {".c": RUST, ".rs": RUST, ".dart": DART, ".swift": SWIFT,
+          **dict.fromkeys((".js", ".cjs", ".mjs", ".ts"), JAVASCRIPT)}
 SHELL_TOKEN = re.compile(
     r"""'[^']*'"""
     r"""|\$'(?:[^'\\]|\\.)*'"""
@@ -93,20 +72,20 @@ def _block_end(text: str, start: int, nested: bool) -> int:
     return len(text)
 
 
-def _string_end(
-    text: str, syntax: Syntax, literal: re.Match[str], found: list[tuple[int, str]]
-) -> int:
+@lru_cache
+def _boundary(opening, escape, closing):
+    return re.compile("|".join(re.escape(part) for part in (opening, escape, closing) if part))
+
+
+def _string_end(text, syntax, literal, found):
     quote, hashes = literal["quote"], literal["hashes"]
     closing = quote + hashes
     if (literal["prefix"] or "").endswith("r"):
         end = text.find(closing, literal.end())
         return len(text) if end < 0 else end + len(closing)
     escape = "\\" + hashes
-    opening = ""
-    if quote[0] in syntax.interpolated_quotes:
-        opening = syntax.interpolation.replace("\\", escape)
-    parts = [part for part in (opening, escape, closing) if part]
-    boundary = re.compile("|".join(re.escape(part) for part in parts))
+    opening = syntax.interpolation if quote[0] in syntax.interpolated_quotes else ""
+    boundary = _boundary(opening.replace("\\", escape), escape, closing)
     position = literal.end()
     while match := boundary.search(text, position):
         if match[0] == closing:
@@ -118,9 +97,7 @@ def _string_end(
     return len(text)
 
 
-def _scan_code(
-    text: str, syntax: Syntax, position: int, found: list[tuple[int, str]], interpolated: bool
-) -> int:
+def _scan_code(text, syntax, position, found, interpolated):
     depth = 0
     while match := syntax.token.search(text, position):
         position = match.end()
@@ -167,21 +144,14 @@ def _powershell_comments(text: str) -> list[tuple[int, str]]:
 
 
 def _python_comments(text: str) -> list[tuple[int, str]]:
-    lines = text.splitlines(keepends=True)
-    starts = [0]
-    for line in lines:
-        starts.append(starts[-1] + len(line))
-    found = [
-        (starts[token.start[0] - 1] + token.start[1], token.string)
-        for token in tokenize.generate_tokens(io.StringIO(text).readline)
-        if token.type == tokenize.COMMENT
-    ]
+    tokens = tokenize.generate_tokens(io.StringIO(text).readline)
+    found = [(t.start[0], t.string) for t in tokens if t.type == tokenize.COMMENT
+             and not (t.start == (1, 0) and t.string.startswith("#!"))]
     scopes = (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
     for node in ast.walk(ast.parse(text)):
         if isinstance(node, scopes) and ast.get_docstring(node, clean=False) is not None:
             first = node.body[0]
-            source = ast.get_source_segment(text, first) or ""
-            found.append((starts[first.lineno - 1] + first.col_offset, source))
+            found.append((first.lineno, ast.get_source_segment(text, first) or ""))
     return sorted(found)
 
 
@@ -189,18 +159,15 @@ def find_comments(path: str, text: str) -> list[tuple[int, str]]:
     suffix = PurePosixPath(path).suffix
     found: list[tuple[int, str]] = []
     if suffix == ".py":
-        found = _python_comments(text)
+        return _python_comments(text)
     elif suffix == ".sh":
         found = _shell_comments(text)
     elif suffix == ".ps1":
         found = _powershell_comments(text)
     elif suffix in C_LIKE:
         _scan_code(text, C_LIKE[suffix], 0, found, False)
-    return [
-        (text.count("\n", 0, offset) + 1, comment)
-        for offset, comment in found
-        if not (offset == 0 and comment.startswith("#!"))
-    ]
+    return [(text.count("\n", 0, offset) + 1, comment) for offset, comment in found
+            if offset or not comment.startswith("#!")]
 
 
 def is_checked(path: str) -> bool:
@@ -209,9 +176,7 @@ def is_checked(path: str) -> bool:
 
 
 def repository_comments(root: Path) -> list[str]:
-    listed = subprocess.run(
-        ["git", "ls-files", "-z"], cwd=root, check=True, capture_output=True, text=True
-    ).stdout
+    listed = subprocess.check_output(["git", "ls-files", "-z"], cwd=root, text=True)
     problems = []
     for path in filter(is_checked, listed.split("\0")):
         source = root / path
