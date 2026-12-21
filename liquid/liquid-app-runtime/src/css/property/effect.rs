@@ -2,7 +2,7 @@ use super::position::centre;
 use super::{Outcome, Props, angle, border, bounded, expression, is, layers, lengths, px};
 use crate::css::colour::{self, hex};
 use crate::css::tokens::{Token, split, trimmed, words};
-use crate::css::value::{Context, Quantity, evaluate};
+use crate::css::value::{Context, Expr, Quantity, evaluate};
 use crate::{MAX_CSS_BLUR, MAX_CSS_LAYERS};
 use serde_json::{Value as Json, json};
 
@@ -20,11 +20,11 @@ pub fn declare(name: &'static str, value: &[Token], context: &Context, out: &mut
     Ok(())
 }
 
-fn blur(radius: f64) -> Outcome<f64> {
+fn blur(radius: f64, context: &Context) -> Outcome<f64> {
     if radius < 0.0 {
         return Err("a blur cannot be negative".into());
     }
-    if radius > MAX_CSS_BLUR {
+    if radius > MAX_CSS_BLUR * context.scale {
         return Err(format!("a blur is at most {MAX_CSS_BLUR}px"));
     }
     Ok(radius)
@@ -48,7 +48,7 @@ fn shadow(value: &[Token], context: &Context, box_shadow: bool) -> Outcome<Json>
             "a shadow is <x> <y> <blur> <colour>, for example 0 4px 12px rgb(0 0 0 / 30%)".into(),
         );
     }
-    let blur = blur(sizes.get(2).copied().unwrap_or(0.0))?;
+    let blur = blur(sizes.get(2).copied().unwrap_or(0.0), context)?;
     let spread = sizes.get(3).copied().unwrap_or(0.0);
     Ok(json!([
         sizes[0],
@@ -82,11 +82,14 @@ fn filters(value: &[Token], context: &Context) -> Outcome<Vec<Json>> {
         list.push(match name {
             "blur" => json!([
                 "blur",
-                blur(if trimmed(args).is_empty() {
-                    0.0
-                } else {
-                    px(args, context)?
-                })?
+                blur(
+                    if trimmed(args).is_empty() {
+                        0.0
+                    } else {
+                        px(args, context)?
+                    },
+                    context
+                )?
             ]),
             "brightness" | "contrast" | "saturate" | "grayscale" | "sepia" | "invert"
             | "opacity" => {
@@ -109,12 +112,30 @@ fn filters(value: &[Token], context: &Context) -> Outcome<Vec<Json>> {
     Ok(list)
 }
 
-const SHAPES: &str = "inset(), circle(), ellipse(), polygon() or path()";
+const SHAPES: &str = "inset(), circle(), ellipse(), polygon(), path(), rect() or xywh()";
+const BOXES: &str = "border-box padding-box content-box margin-box fill-box stroke-box view-box";
 
 fn clip(value: &[Token], context: &Context) -> Outcome<Json> {
     if is(value, "none") {
         return Ok(Json::Null);
     }
+    let mut parts: Vec<Token> = words(value).into_iter().cloned().collect();
+    let place = parts.iter().position(
+        |part| matches!(part, Token::Ident(word) if BOXES.split(' ').any(|known| known == word)),
+    );
+    let place = place.map(|at| parts.remove(at).to_string());
+    let place = place.unwrap_or_else(|| "border-box".into());
+    let shape = match parts.is_empty() {
+        true => json!(["inset", 0, 0, 0, 0, vec![json!([0, 0]); 4]]),
+        false => shape(&parts, context)?,
+    };
+    Ok(match place.as_str() {
+        "border-box" => shape,
+        place => json!(["in", place, shape]),
+    })
+}
+
+fn shape(value: &[Token], context: &Context) -> Outcome<Json> {
     let found = functions(value, SHAPES)?;
     let [(name, args)] = found.as_slice() else {
         return Err(format!("use one of {SHAPES}"));
@@ -123,10 +144,10 @@ fn clip(value: &[Token], context: &Context) -> Outcome<Json> {
     match *name {
         "circle" => ellipse(&tokens, [0, 0], context),
         "ellipse" => ellipse(&tokens, [0, 1], context),
-        "inset" => inset(&tokens, context),
+        "inset" | "rect" | "xywh" => inset(name, &tokens, context),
         "polygon" => polygon(args, context),
         "path" => match tokens.last() {
-            Some(Token::Text(d)) => Ok(json!(["path", d, rule(args)])),
+            Some(Token::Text(d)) => Ok(json!(["path", d, rule(args), context.zoom])),
             _ => Err("path() takes a quoted SVG path".into()),
         },
         other => Err(format!("{other}() is not one of {SHAPES}")),
@@ -157,7 +178,7 @@ fn ellipse(tokens: &[&Token], axes: [usize; 2], context: &Context) -> Outcome<Js
     Ok(json!(["ellipse", x, y, middle[0], middle[1], circle]))
 }
 
-fn inset(tokens: &[&Token], context: &Context) -> Outcome<Json> {
+fn inset(name: &str, tokens: &[&Token], context: &Context) -> Outcome<Json> {
     let (edges, corners) = parted(tokens, "round");
     let read = |token: &Token| {
         let edge = expression(std::slice::from_ref(token), true, context)?;
@@ -168,19 +189,41 @@ fn inset(tokens: &[&Token], context: &Context) -> Outcome<Json> {
         let token = given.filter_map(|at| edges.get(at)).next();
         read(token.ok_or("inset() needs a length")?)
     };
+    let from = |whole: f64, parts: &[Expr]| {
+        let parts = parts.iter().map(|part| part.clone().scale(-1.0));
+        let whole = Expr::Linear(0.0, whole);
+        parts.fold(whole, Expr::plus).json()
+    };
+    let size = |index: usize| match edges.get(index) {
+        Some(Token::Ident(auto)) if auto == "auto" && name == "rect" => Ok(Expr::Linear(
+            0.0,
+            if index == 1 || index == 2 { 100.0 } else { 0.0 },
+        )),
+        Some(token) => expression(std::slice::from_ref(*token), true, context),
+        None => Err(format!("{name}() takes four sizes")),
+    };
+    let edges = match name {
+        "rect" => [
+            size(0)?.json(),
+            from(100.0, &[size(1)?]),
+            from(100.0, &[size(2)?]),
+            size(3)?.json(),
+        ],
+        "xywh" => {
+            let [x, y, wide, tall] = [size(0)?, size(1)?, size(2)?, size(3)?];
+            let right = from(100.0, &[x.clone(), wide]);
+            let bottom = from(100.0, &[y.clone(), tall]);
+            [y.json(), right, bottom, x.json()]
+        }
+        _ => [edge(0)?, edge(1)?, edge(2)?, edge(3)?],
+    };
     let corners: Vec<Token> = corners.iter().map(|token| (*token).clone()).collect();
     let corners = match corners.is_empty() {
         true => vec![json!([0, 0]); 4],
         false => border::corners(&corners, context)?,
     };
-    Ok(json!([
-        "inset",
-        edge(0)?,
-        edge(1)?,
-        edge(2)?,
-        edge(3)?,
-        corners
-    ]))
+    let [top, right, bottom, left] = edges;
+    Ok(json!(["inset", top, right, bottom, left, corners]))
 }
 
 fn rule(args: &[Token]) -> &'static str {

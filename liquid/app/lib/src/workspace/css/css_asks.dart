@@ -37,7 +37,13 @@ final class CssAsks {
     if (box == null) return;
     switch ((what, rest)) {
       case ('scroll', [final num? left, final num? top, final bool smooth]):
-        scrolls.to(box, left?.toDouble(), top?.toDouble(), smooth: smooth);
+        final scale = elements.scene.scale;
+        scrolls.to(
+          box,
+          left == null ? null : left * scale,
+          top == null ? null : top * scale,
+          smooth: smooth,
+        );
       case (
         'reveal',
         [final String block, final String inline, final bool smooth],

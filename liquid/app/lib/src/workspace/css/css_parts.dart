@@ -9,6 +9,7 @@ import 'css_render.dart';
 import 'css_scene.dart';
 import 'css_value.dart';
 import 'css_words.dart';
+import 'css_zoomed.dart';
 
 final class SceneParts {
   SceneParts(this.scene, this.input);
@@ -34,7 +35,10 @@ final class SceneParts {
           child: _inOrder(
             box,
             box.kit != null && box.tag != 'select'
-                ? AppKit(node: box.kit!, send: input.events.app.send)
+                ? Zoomed(
+                    by: box.style.zoom,
+                    child: AppKit(node: box.kit!, send: input.events.app.send),
+                  )
                 : CssField(
                     box: box,
                     input: input,

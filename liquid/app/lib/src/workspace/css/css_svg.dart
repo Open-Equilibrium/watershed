@@ -7,6 +7,7 @@ import 'package:vector_math/vector_math_64.dart' show Matrix4;
 import 'css_box.dart';
 import 'css_filter.dart';
 import 'css_ink.dart';
+import 'css_replaced.dart';
 import 'css_svg_marker.dart';
 import 'css_svg_shape.dart';
 import 'css_transform.dart';
@@ -285,5 +286,37 @@ final class SvgPainter {
       ),
     );
     painter.dispose();
+  }
+}
+
+final class SvgDrawing implements Drawing {
+  SvgDrawing(this._svg, this._ink);
+
+  final Box _svg;
+  final AppInk _ink;
+  late final _painter = SvgPainter(_svg, _ink);
+  late final _own = naturalOf(_svg, _ink.images)!;
+
+  @override
+  Size? natural(Size room, double zoom) {
+    if (_own.ratio == null && (_own.width == null || _own.height == null)) {
+      return null;
+    }
+    return concrete(_own, room / zoom) * zoom;
+  }
+
+  @override
+  void paint(Canvas canvas, Rect rect, double zoom) {
+    final (:width, :height, ratio: _) = _own;
+    final size = width != null && height != null
+        ? Size(width, height)
+        : rect.size / zoom;
+    if (size.isEmpty) return;
+    canvas
+      ..save()
+      ..translate(rect.left, rect.top)
+      ..scale(rect.width / size.width, rect.height / size.height);
+    _painter.paint(canvas, Offset.zero & size);
+    canvas.restore();
   }
 }

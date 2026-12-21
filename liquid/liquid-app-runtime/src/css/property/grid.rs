@@ -13,6 +13,7 @@ pub fn declare(name: &'static str, value: &[Token], context: &Context, out: &mut
             let tracks = words.into_iter().map(|word| track(word, context));
             json!(tracks.collect::<Outcome<Vec<Json>>>()?)
         }
+        "grid" => return whole(value, context, out),
         "grid-template" => return both(value, context, out),
         "grid-template-areas" => areas(value)?,
         "grid-row" => return span(["grid-row-start", "grid-row-end"], value, out),
@@ -31,20 +32,113 @@ fn within(count: usize) -> Outcome {
     }
 }
 
+const FLOW: &str = "auto-flow";
+
+fn reset(out: &mut Props) {
+    out.push(("grid-template-rows", json!([])));
+    out.push(("grid-template-columns", json!([])));
+    out.push(("grid-template-areas", json!([])));
+}
+
 fn both(value: &[Token], context: &Context, out: &mut Props) -> Outcome {
+    reset(out);
+    let halves = split(value, &Token::Delim('/'));
     if value.iter().any(|token| matches!(token, Token::Text(_))) {
-        return Err(
-            "write grid-template-areas, grid-template-rows and grid-template-columns separately"
-                .into(),
-        );
+        return drawn(&halves, context, out);
     }
+    match halves.as_slice() {
+        [none] if super::is(trimmed(none), "none") => {}
+        [rows, columns] => {
+            out.push(("grid-template-rows", template(rows, context)?));
+            out.push(("grid-template-columns", template(columns, context)?));
+        }
+        _ => return Err("it is <rows> / <columns>, or quoted rows with their heights".into()),
+    }
+    Ok(())
+}
+
+fn drawn(halves: &[&[Token]], context: &Context, out: &mut Props) -> Outcome {
+    let (mut cells, mut rows, mut sized) = (Vec::new(), Vec::new(), true);
+    for word in words(halves[0]) {
+        match word {
+            Token::Text(_) => {
+                if !sized {
+                    rows.push(Token::Ident("auto".into()));
+                }
+                sized = false;
+                cells.push(word.clone());
+            }
+            Token::Group('[', _) => {
+                if !sized {
+                    rows.push(Token::Ident("auto".into()));
+                }
+                sized = true;
+                rows.push(word.clone());
+            }
+            word => {
+                sized = true;
+                rows.push(word.clone());
+            }
+        }
+    }
+    if !sized {
+        rows.push(Token::Ident("auto".into()));
+    }
+    out.push(("grid-template-areas", areas(&cells)?));
+    out.push(("grid-template-rows", template(&rows, context)?));
+    if let Some(columns) = halves.get(1) {
+        out.push(("grid-template-columns", template(columns, context)?));
+    }
+    Ok(())
+}
+
+fn flowing(value: &[Token]) -> Option<(bool, Vec<Token>)> {
+    let words = words(value);
+    let named = |word: &Token, name: &str| matches!(word, Token::Ident(found) if found == name);
+    let flows = words.iter().any(|word| named(word, FLOW));
+    let dense = words.iter().any(|word| named(word, "dense"));
+    let rest = words
+        .into_iter()
+        .filter(|word| !named(word, FLOW) && !named(word, "dense"));
+    flows.then(|| (dense, rest.cloned().collect()))
+}
+
+fn whole(value: &[Token], context: &Context, out: &mut Props) -> Outcome {
+    out.push(("grid-auto-rows", json!(["auto"])));
+    out.push(("grid-auto-columns", json!(["auto"])));
+    out.push(("grid-auto-flow", json!("row")));
     let halves = split(value, &Token::Delim('/'));
     let [rows, columns] = halves.as_slice() else {
-        return Err("it is <rows> / <columns>".into());
+        return both(value, context, out);
     };
-    out.push(("grid-template-rows", template(rows, context)?));
-    out.push(("grid-template-columns", template(columns, context)?));
-    Ok(())
+    let (way, (dense, tracks), fixed, sizes, template_name) =
+        match (flowing(rows), flowing(columns)) {
+            (Some(flow), None) => (
+                "row",
+                flow,
+                columns,
+                "grid-auto-rows",
+                "grid-template-columns",
+            ),
+            (None, Some(flow)) => (
+                "column",
+                flow,
+                rows,
+                "grid-auto-columns",
+                "grid-template-rows",
+            ),
+            _ => return both(value, context, out),
+        };
+    reset(out);
+    out.push((template_name, template(fixed, context)?));
+    out.push((
+        "grid-auto-flow",
+        json!(format!("{way}{}", if dense { " dense" } else { "" })),
+    ));
+    match tracks.is_empty() {
+        true => Ok(()),
+        false => declare(sizes, &tracks, context, out),
+    }
 }
 
 fn areas(value: &[Token]) -> Outcome<Json> {
@@ -111,6 +205,21 @@ fn placement(value: &[Token]) -> Outcome<Json> {
         {
             Ok(json!({"span": whole(count.abs())?}))
         }
+        [Token::Ident(span), Token::Ident(name)] | [Token::Ident(name), Token::Ident(span)]
+            if span == "span" =>
+        {
+            Ok(json!({"span": 1, "line": name}))
+        }
+        [Token::Ident(name), Token::Number(line)] | [Token::Number(line), Token::Ident(name)] => {
+            Ok(json!({"line": name, "nth": whole(*line)?}))
+        }
+        [Token::Ident(span), rest @ ..] if span == "span" => match rest {
+            [Token::Ident(name), Token::Number(count)]
+            | [Token::Number(count), Token::Ident(name)] => {
+                Ok(json!({"span": whole(count.abs())?, "line": name}))
+            }
+            _ => Err("use span <n> <name>".into()),
+        },
         _ => Err("use a line number, span <n>, an area name or auto".into()),
     }
 }
@@ -171,20 +280,26 @@ fn template(value: &[Token], context: &Context) -> Outcome<Json> {
                     .iter()
                     .position(|token| *token == Token::Comma)
                     .ok_or("repeat() is repeat(3, 1fr)")?;
-                let tracks: Vec<Json> = words(&args[comma + 1..])
-                    .into_iter()
-                    .map(|word| track(word, context))
-                    .collect::<Outcome<_>>()?;
+                let (mut tracks, mut lines) = (Vec::new(), vec![Vec::new()]);
+                for word in words(&args[comma + 1..]) {
+                    if let Token::Group('[', inner) = word {
+                        let last = lines.len() - 1;
+                        lines[last].extend(words(inner).iter().map(ToString::to_string));
+                        continue;
+                    }
+                    tracks.push(track(word, context)?);
+                    lines.push(Vec::new());
+                }
                 match trimmed(&args[..comma]) {
                     [Token::Number(times)] if times.fract() == 0.0 && *times >= 1.0 => {
                         let times = *times as usize;
                         count += times.saturating_mul(tracks.len());
                         within(count)?;
-                        list.push(json!({"repeat": times, "tracks": tracks}));
+                        list.push(json!({"repeat": times, "tracks": tracks, "lines": lines}));
                     }
                     [Token::Ident(fill)] if fill == "auto-fill" || fill == "auto-fit" => {
                         count += tracks.len();
-                        list.push(json!({"repeat": fill, "tracks": tracks}));
+                        list.push(json!({"repeat": fill, "tracks": tracks, "lines": lines}));
                     }
                     _ => return Err("repeat() takes a whole number, auto-fill or auto-fit".into()),
                 }

@@ -33,9 +33,11 @@ final class Case {
 
   static final _line = RegExp(r'^---$', multiLine: true);
 
-  List<double> get widths => [
-    for (final width in (options['widths'] ?? '400').split(','))
-      double.parse(width),
+  List<({double width, double scale, bool dark})> get screens => [
+    for (final scale in const [1.0, 2.0])
+      for (final width in (options['widths'] ?? '400').split(','))
+        for (final dark in [false, if (options.containsKey('dark')) true])
+          (width: double.parse(width), scale: scale, dark: dark),
   ];
 
   List<double?> get times => [

@@ -1,32 +1,59 @@
-use super::tokens::{Token, trimmed};
+use super::condition::Condition;
+use super::container::{Query, same, style};
+use super::media::{self, Screen};
+use super::sheet::supports;
+use super::tokens::{Scanner, Token, print, split, trimmed};
 use crate::{MAX_CSS_NESTING, MAX_CSS_VARIABLE_TOKENS};
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
 pub type Variables = BTreeMap<String, Rc<Vec<Token>>>;
 
-pub fn uses_variable(tokens: &[Token]) -> bool {
+const PERSONAL: [&str; 3] = ["attr", "sibling-index", "sibling-count"];
+const SHARED: [&str; 3] = ["var", "env", "if"];
+
+fn names(tokens: &[Token], among: &[&str]) -> bool {
     tokens.iter().any(|token| match token {
-        Token::Function(name, args) => name == "var" || uses_variable(args),
-        Token::Group(_, inner) => uses_variable(inner),
+        Token::Function(name, args) => among.contains(&name.as_str()) || names(args, among),
+        Token::Group(_, inner) => names(inner, among),
         _ => false,
     })
 }
 
+pub fn uses_variable(tokens: &[Token]) -> bool {
+    names(tokens, &SHARED) || is_personal(tokens)
+}
+
+pub fn is_personal(tokens: &[Token]) -> bool {
+    names(tokens, &PERSONAL)
+}
+
+#[derive(Clone, Copy)]
+pub struct Facts<'f> {
+    pub attribute: &'f dyn Fn(&str) -> Option<String>,
+    pub place: i64,
+    pub count: i64,
+    pub screen: Screen,
+}
+
 pub struct Expansion<'v> {
     variables: &'v Variables,
+    facts: Facts<'v>,
     open: Vec<String>,
     depth: usize,
     pub values: usize,
+    pub missing: bool,
 }
 
 impl<'v> Expansion<'v> {
-    pub fn new(variables: &'v Variables, within: Option<&str>) -> Self {
+    pub fn new(variables: &'v Variables, within: Option<&str>, facts: Facts<'v>) -> Self {
         Self {
             variables,
+            facts,
             open: within.map(str::to_owned).into_iter().collect(),
             depth: 0,
             values: 0,
+            missing: false,
         }
     }
 
@@ -43,12 +70,15 @@ impl<'v> Expansion<'v> {
                 ));
             }
             match token {
-                Token::Function(name, args) if name == "var" => {
-                    made.extend(self.variable(trimmed(args))?);
-                }
-                Token::Function(name, args) => {
-                    made.push(Token::Function(name.clone(), self.inner(args)?));
-                }
+                Token::Function(name, args) => match name.as_str() {
+                    "var" => made.extend(self.variable(trimmed(args))?),
+                    "env" => made.extend(self.environment(trimmed(args))?),
+                    "attr" => made.extend(self.attribute(trimmed(args))?),
+                    "if" => made.extend(self.choice(args)?),
+                    "sibling-index" => made.push(Token::Number(self.facts.place as f64)),
+                    "sibling-count" => made.push(Token::Number(self.facts.count as f64)),
+                    _ => made.push(Token::Function(name.clone(), self.inner(args)?)),
+                },
                 Token::Group(bracket, inner) => {
                     made.push(Token::Group(*bracket, self.inner(inner)?));
                 }
@@ -72,10 +102,9 @@ impl<'v> Expansion<'v> {
         if self.open.contains(name) {
             return Err(format!("{name} refers to itself"));
         }
-        let comma = args.iter().position(|token| *token == Token::Comma);
         let variables = self.variables;
         let held = variables.get(name).map(|held| held.as_slice());
-        let found = held.or(comma.map(|at| &args[at + 1..])).ok_or_else(|| {
+        let found = held.or(fallback(args)).ok_or_else(|| {
             format!("{name} is not defined; define it on :root or give var() a fallback")
         })?;
         self.open.push(name.clone());
@@ -83,4 +112,128 @@ impl<'v> Expansion<'v> {
         self.open.pop();
         Ok(made)
     }
+
+    fn environment(&mut self, args: &[Token]) -> Result<Vec<Token>, String> {
+        let Some(Token::Ident(name)) = args.first() else {
+            return Err("env() needs a name such as env(safe-area-inset-top)".into());
+        };
+        if name.starts_with("safe-area-") || name.starts_with("keyboard-inset-") {
+            return Ok(vec![Token::Dimension(0.0, "px".into())]);
+        }
+        match fallback(args) {
+            Some(fallback) => self.inner(trimmed(fallback)),
+            None => Err(format!("env({name}) needs a fallback")),
+        }
+    }
+
+    fn attribute(&mut self, args: &[Token]) -> Result<Vec<Token>, String> {
+        let head = split(args, &Token::Comma)[0];
+        let (Some(Token::Ident(name)), kind) =
+            (head.first(), trimmed(head.get(1..).unwrap_or(&[])))
+        else {
+            return Err("attr() needs a name such as attr(data-label)".into());
+        };
+        let held = (self.facts.attribute)(name);
+        let read = |text: &str| Scanner::new(text).until(&[]).unwrap_or_default();
+        let made = held.and_then(|text| match kind {
+            [] => Some(vec![Token::Text(text)]),
+            [Token::Ident(raw)] if raw == "raw-string" || raw == "string" => {
+                Some(vec![Token::Text(text)])
+            }
+            [Token::Function(kind, syntax)] if kind == "type" => {
+                let value = trimmed(&read(&text)).to_vec();
+                let any = matches!(trimmed(syntax), [Token::Delim('*')]);
+                typed(&print(syntax), &value)
+                    .then_some(value)
+                    .filter(|value| any || !value.is_empty())
+            }
+            [unit] => match (unit, trimmed(&read(&text))) {
+                (Token::Ident(unit), [Token::Number(number)]) if unit == "number" => {
+                    Some(vec![Token::Number(*number)])
+                }
+                (Token::Ident(unit), [Token::Number(number)]) => {
+                    Some(vec![Token::Dimension(*number, unit.clone())])
+                }
+                (Token::Delim('%'), [Token::Number(number)]) => Some(vec![Token::Percent(*number)]),
+                _ => None,
+            },
+            _ => None,
+        });
+        match (made, fallback(args)) {
+            (Some(made), _) => Ok(made),
+            (None, Some(fallback)) => self.inner(trimmed(fallback)),
+            (None, None) if kind.is_empty() => Ok(vec![Token::Text(String::new())]),
+            (None, None) => {
+                self.missing = true;
+                Ok(Vec::new())
+            }
+        }
+    }
+
+    fn choice(&mut self, args: &[Token]) -> Result<Vec<Token>, String> {
+        for part in split(args, &Token::Semicolon) {
+            let Some(at) = part.iter().position(|token| *token == Token::Colon) else {
+                continue;
+            };
+            let (test, value) = (trimmed(&part[..at]), trimmed(&part[at + 1..]));
+            if self.holds(test)? {
+                return self.inner(value);
+            }
+        }
+        self.missing = true;
+        Ok(Vec::new())
+    }
+
+    fn holds(&self, test: &[Token]) -> Result<bool, String> {
+        if matches!(test, [Token::Ident(word)] if word == "else") {
+            return Ok(true);
+        }
+        let leaf = |token: &Token| match token {
+            Token::Function(name, inner) if name == "style" => style(trimmed(inner)),
+            Token::Function(name, inner) if name == "media" => {
+                let query = match trimmed(inner) {
+                    inner @ [Token::Group(..) | Token::Ident(_), ..] if !holds_colon(inner) => {
+                        media::query(inner)?
+                    }
+                    inner => media::query(&[Token::Group('(', inner.to_vec())])?,
+                };
+                Ok(Condition::Always(media::holds(&query, self.facts.screen)))
+            }
+            Token::Function(name, inner) if name == "supports" => {
+                let wrapped = [Token::Group('(', inner.clone())];
+                Ok(Condition::Always(
+                    supports(&wrapped)? || supports(inner).unwrap_or(false),
+                ))
+            }
+            other => Err(format!(
+                "if() cannot read {other}; use style(), media() or supports()"
+            )),
+        };
+        let test = Condition::read(test, &leaf)?;
+        Ok(test.holds(&|query| match query {
+            Query::Style(name, wanted) => same(self.variables, name, wanted.as_deref()),
+            Query::Size(_) => false,
+        }))
+    }
+}
+
+fn holds_colon(tokens: &[Token]) -> bool {
+    tokens.contains(&Token::Colon)
+        || tokens
+            .iter()
+            .any(|token| matches!(token, Token::Delim('<' | '>' | '=')))
+}
+
+fn fallback(args: &[Token]) -> Option<&[Token]> {
+    let comma = args.iter().position(|token| *token == Token::Comma);
+    comma.map(|at| &args[at + 1..])
+}
+
+fn typed(syntax: &str, value: &[Token]) -> bool {
+    let mut registered = super::registered::Registered::default();
+    let syntax = [Token::Text(syntax.replace(' ', ""))];
+    registered.describe("syntax", &syntax).is_ok()
+        && registered
+            .computed(value, &super::value::Context::default())
+            .is_some()
 }

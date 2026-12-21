@@ -25,7 +25,7 @@ Box? _owned(Box root, Box box, Offset at) {
         local = found;
       }
     }
-    final path = clipPath(box.style, box.rect);
+    final path = clipPath(box, box.rect);
     if (path != null && !path.contains(local)) return null;
   }
   final start = box.global;

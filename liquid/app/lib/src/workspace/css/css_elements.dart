@@ -61,7 +61,7 @@ final class CssElements {
       ...[inner.width + range.width, inner.height + range.height],
       ...[box.padding.left, box.padding.top, content.width, content.height],
       ...[seen.left, seen.top, seen.width, seen.height],
-    ].map(tidy).toList();
+    ].map((side) => tidy(side / scene.scale)).toList();
   }
 
   (Box, Rect) _shape(Box box) {

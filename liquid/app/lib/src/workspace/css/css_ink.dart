@@ -11,12 +11,18 @@ import 'css_upright.dart';
 
 typedef ImageSource = ui.Image? Function(String name);
 
+abstract interface class Drawing {
+  Size? natural(Size room, double zoom);
+
+  void paint(Canvas canvas, Rect rect, double zoom);
+}
+
 final class AppInk {
   AppInk({required this.fonts, required this.images});
 
   CssFonts fonts;
   final ImageSource images;
-  double ratio = 1;
+  Map<String, Drawing> drawings = const {};
   double scale = 1;
   Matrix4? under;
   Upright? _space;
@@ -46,12 +52,11 @@ final class AppInk {
 
   Rect snap(Rect rect, Offset away) {
     final place = rect.shift(away);
-    double even(double edge) => (edge * ratio).roundToDouble() / ratio;
     return Rect.fromLTRB(
-      even(place.left),
-      even(place.top),
-      even(place.right),
-      even(place.bottom),
+      place.left.roundToDouble(),
+      place.top.roundToDouble(),
+      place.right.roundToDouble(),
+      place.bottom.roundToDouble(),
     ).shift(-away);
   }
 

@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'css_limits.dart';
 import 'css_value.dart';
 
@@ -46,8 +48,10 @@ final class CssFonts {
 
   final Map<int, CssFace> _own;
 
+  static const system = '.AppleSystemUIFont';
+
   static const _generic = {
-    'system-ui': '.AppleSystemUIFont',
+    'system-ui': system,
     'sans-serif': 'Helvetica',
     'serif': 'Times',
     'monospace': 'Courier',
@@ -58,6 +62,70 @@ final class CssFonts {
   static const last = 'Times';
 
   static const raised = {'Times', 'Helvetica', 'Courier'};
+
+  static const _tracks = {
+    system: (
+      2048,
+      [
+        ...[(6, 82), (9, 38), (10, 24), (11, 12), (12, 0), (13, -12)],
+        ...[(14, -22), (15, -32), (16, -40), (17, -52), (20, -46)],
+        ...[(22, -24), (24, 6), (28, 28), (32, 26), (36, 21), (50, 14)],
+        ...[(64, 7), (80, 0)],
+      ],
+    ),
+    'Apple Chancery': (
+      2048,
+      [(5, 50), (6, 50), (12, 0), (18, -25), (36, -50), (73, -50)],
+    ),
+    'Hoefler Text': (
+      2000,
+      [(2, 100), (10, 0), (12, -20), (24, -30), (196, -100)],
+    ),
+    'Skia': (2048, [(9, 15), (10, 0), (12, -5), (18, -25), (19, -25)]),
+  };
+
+  double track(String family, double size) => switch (_tracks[family]) {
+    (final em, final places) => (_at(places, size) - _at(places, 12)) / em,
+    _ => 0,
+  };
+
+  static double _at(List<(int, int)> places, double size) {
+    var (before, value) = places.first;
+    for (final (place, next) in places) {
+      if (size <= place) {
+        if (place == before) return next.toDouble();
+        return value + (next - value) * (size - before) / (place - before);
+      }
+      (before, value) = (place, next);
+    }
+    return value.toDouble();
+  }
+
+  static final _present = <String, bool>{};
+
+  static double _wide(String family, String other) {
+    final builder = ui.ParagraphBuilder(ui.ParagraphStyle())
+      ..pushStyle(
+        ui.TextStyle(
+          fontFamily: family,
+          fontFamilyFallback: [other],
+          fontSize: 100,
+        ),
+      )
+      ..addText('mmmmiiiiilW0');
+    final made = builder.build()
+      ..layout(const ui.ParagraphConstraints(width: double.infinity));
+    final width = made.maxIntrinsicWidth;
+    made.dispose();
+    return width;
+  }
+
+  static bool _exists(String family) {
+    if (_present.length > maxShapes) _present.clear();
+    return _present[family] ??=
+        _generic.containsValue(family) ||
+        _wide(family, 'Courier') == _wide(family, last);
+  }
 
   String _named(String family) => family == 'BlinkMacSystemFont'
       ? _generic['system-ui']!
@@ -76,7 +144,10 @@ final class CssFonts {
     CssFace? first;
     FaceWish? wish;
     for (final entry in faces) {
-      if (entry is String) families.add(_named(entry));
+      if (entry is String) {
+        final family = _named(entry);
+        if (_exists(family)) families.add(family);
+      }
       if (entry case [
         final List<Object?> own,
         final num weight,

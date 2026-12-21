@@ -81,8 +81,10 @@ ui.Shader gradient(Json layer, Rect rect) {
   }
   final colours = <Color>[];
   final places = <double?>[];
-  for (final entry in raw) {
+  final hints = <int>{};
+  for (final (index, entry) in raw.indexed) {
     final [colour, place] = entry! as List<Object?>;
+    if (colour == null) hints.add(index);
     colours.add(colourOf(colour) ?? const Color(0x00000000));
     places.add(
       place == null ? null : resolve(place, length) / math.max(length, 1e-6),
@@ -97,9 +99,16 @@ ui.Shader gradient(Json layer, Rect rect) {
     places[i] = from + (places[next]! - from) / (next - i + 1);
   }
   var least = double.negativeInfinity;
+  for (var i = 0; i < places.length; i++) {
+    places[i] = least = math.max(least, places[i]!);
+  }
+  for (final hint in hints.toList().reversed) {
+    if (hint == 0 || hint == colours.length - 1) continue;
+    _bend(colours, places, hint);
+  }
   final (made, at) = (<Color>[], <double>[]);
   for (var i = 0; i < colours.length; i++) {
-    least = math.max(least, places[i]!);
+    least = places[i]!;
     final colour = colours[i];
     if (colour.a == 0) {
       if (i > 0) {
@@ -116,6 +125,45 @@ ui.Shader gradient(Json layer, Rect rect) {
     }
   }
   return _premixed(made, at);
+}
+
+void _bend(List<Color> colours, List<double?> places, int hint) {
+  final (left, at, right) = (
+    places[hint - 1]!,
+    places[hint]!,
+    places[hint + 1]!,
+  );
+  final (from, to) = (colours[hint - 1], colours[hint + 1]);
+  final (before, after) = (at - left, right - at);
+  if (before == after) {
+    colours.removeAt(hint);
+    places.removeAt(hint);
+    return;
+  }
+  if (before <= 0 || after <= 0) {
+    colours[hint] = before <= 0 ? to : from;
+    return;
+  }
+  final steps = before > after
+      ? [
+          for (var step = 7; step < 13; step++) left + before * step / 13,
+          at,
+          at + after / 3,
+          at + after * 2 / 3,
+        ]
+      : [
+          left + before / 3,
+          left + before * 2 / 3,
+          at,
+          for (var step = 1; step < 7; step++) at + after * step / 13,
+        ];
+  final bent = math.log(0.5) / math.log(before / (right - left));
+  double share(double place) =>
+      math.pow((place - left) / (right - left), bent).toDouble();
+  colours.replaceRange(hint, hint + 1, [
+    for (final step in steps) mixed(from, to, share(step)),
+  ]);
+  places.replaceRange(hint, hint + 1, steps);
 }
 
 const _mixes = 24;

@@ -8,6 +8,7 @@ import 'css_border.dart';
 import 'css_box.dart';
 import 'css_gradient.dart';
 import 'css_ink.dart';
+import 'css_limits.dart';
 import 'css_style.dart';
 import 'css_value.dart';
 
@@ -48,12 +49,10 @@ void paintBackground(
     );
     _layer(
       canvas,
-      box.border.deflateRect(rect),
+      _origin(box, rect, style.cycled('background-origin', index)),
       area,
       layer,
-      style.cycled('background-size', index),
-      style.cycled('background-position', index),
-      style.cycled('background-repeat', index),
+      _placing(style, 'background', index),
       blendOf(style.cycled('background-blend-mode', index)),
       ink,
       alpha,
@@ -61,33 +60,138 @@ void paintBackground(
   }
 }
 
+const _luminance = ColorFilter.matrix([
+  ...[0, 0, 0, 0, 0],
+  ...[0, 0, 0, 0, 0],
+  ...[0, 0, 0, 0, 0],
+  ...[0.2126, 0.7152, 0.0722, 0, 0],
+]);
+
+void paintMask(Canvas canvas, Rect rect, Box box, AppInk ink) {
+  final style = box.style;
+  final layers = style.list('mask-image');
+  final shape = style.shape(rect);
+  for (var index = layers.length - 1; index >= 0; index--) {
+    final layer = layers[index];
+    final clip = style.cycled('mask-clip', index);
+    final area = clip == 'no-clip'
+        ? RRect.fromRectAndRadius(
+            rect.inflate(maxTileSide.toDouble()),
+            Radius.zero,
+          )
+        : _area(box, rect, shape, clip);
+    canvas.saveLayer(
+      null,
+      Paint()
+        ..blendMode = index == layers.length - 1
+            ? BlendMode.srcOver
+            : _composites[style.cycled('mask-composite', index)] ??
+                  BlendMode.srcOver,
+    );
+    final bright = style.cycled('mask-mode', index) == 'luminance';
+    if (bright) {
+      canvas
+        ..saveLayer(null, Paint()..colorFilter = _luminance)
+        ..drawColor(const Color(0xff000000), BlendMode.src);
+    }
+    if (layer is Json) {
+      _layer(
+        canvas,
+        _origin(box, rect, style.cycled('mask-origin', index) ?? 'border-box'),
+        area,
+        layer,
+        _placing(style, 'mask', index),
+        BlendMode.srcOver,
+        ink,
+        1,
+      );
+    }
+    if (bright) canvas.restore();
+    canvas.restore();
+  }
+}
+
+const _composites = {
+  'subtract': BlendMode.srcOut,
+  'intersect': BlendMode.srcIn,
+  'exclude': BlendMode.xor,
+};
+
+typedef _Placing = ({
+  Object? size,
+  Object? position,
+  Object? repeat,
+  double zoom,
+});
+
+_Placing _placing(CssStyle style, String family, int index) => (
+  size: style.cycled('$family-size', index),
+  position: style.cycled('$family-position', index),
+  repeat: style.cycled('$family-repeat', index),
+  zoom: style.zoom,
+);
+
+Rect _origin(Box box, Rect rect, Object? origin) => switch (origin) {
+  'border-box' || 'stroke-box' || 'view-box' => rect,
+  'content-box' || 'fill-box' => (box.border + box.padding).deflateRect(rect),
+  _ => box.border.deflateRect(rect),
+};
+
 RRect _area(Box box, Rect rect, RRect shape, Object? clip) => switch (clip) {
   'padding-box' => insetShape(shape, box.border),
-  'content-box' => insetShape(shape, box.border + box.padding),
+  'content-box' || 'fill-box' => insetShape(shape, box.border + box.padding),
   _ => shape,
 };
+
+typedef _Axis = ({double start, double size, double gap, bool repeats});
+
+_Axis _axis(Object? way, double room, double start, double size) {
+  if (way == 'round') {
+    final count = math.max(1, (room / size).round());
+    return (start: 0, size: room / count, gap: 0, repeats: true);
+  }
+  if (way == 'space') {
+    final count = (room / size + 1e-3).floor();
+    if (count < 2) return (start: start, size: size, gap: 0, repeats: false);
+    final gap = (room - count * size) / (count - 1);
+    return (start: 0, size: size, gap: gap, repeats: true);
+  }
+  return (start: start, size: size, gap: 0, repeats: way == 'repeat');
+}
 
 void _layer(
   Canvas canvas,
   Rect origin,
   RRect area,
   Json layer,
-  Object? size,
-  Object? position,
-  Object? repeat,
+  _Placing placing,
   BlendMode blend,
   AppInk ink,
   double alpha,
 ) {
+  final (:size, :position, :repeat, :zoom) = placing;
   final image = layer['url'] is String ? ink.images('${layer['url']}') : null;
-  if (layer['url'] is String && image == null) return;
+  final drawing = ink.drawings[layer['url']];
+  if (layer['url'] is String && image == null && drawing == null) return;
   final natural = image == null
-      ? null
-      : Size(image.width.toDouble(), image.height.toDouble());
-  final tile = _tileSize(origin.size, size, natural);
-  if (tile.width < 0.5 || tile.height < 0.5) return;
-  final start = origin.topLeft + positionOf(position, origin.size, tile);
+      ? drawing?.natural(origin.size, zoom)
+      : Size(image.width.toDouble(), image.height.toDouble()) /
+            number(layer['scale'], 1) *
+            zoom;
   final [across, down] = repeat is List ? repeat : const ['repeat', 'repeat'];
+  final wanted = _tileSize(
+    origin.size,
+    size,
+    natural,
+    roundsX: across == 'round',
+    roundsY: down == 'round',
+  );
+  if (wanted.width < 0.5 || wanted.height < 0.5) return;
+  final by = positionOf(position, origin.size, wanted);
+  final x = _axis(across, origin.width, by.dx, wanted.width);
+  final y = _axis(down, origin.height, by.dy, wanted.height);
+  final tile = Size(x.size, y.size);
+  final start = origin.topLeft + Offset(x.start, y.start);
   final paint = Paint()
     ..blendMode = blend
     ..color = Color.fromRGBO(0, 0, 0, alpha)
@@ -98,12 +202,18 @@ void _layer(
       whole.top <= area.top + 0.01 &&
       whole.right >= area.right - 0.01 &&
       whole.bottom >= area.bottom - 0.01;
-  if (covers || across == 'no-repeat' && down == 'no-repeat') {
-    if (image != null) {
+  if (covers || !x.repeats && !y.repeats) {
+    if (image != null || drawing != null) {
       canvas
         ..save()
         ..clipRRect(area);
-      canvas.drawImageRect(image, Offset.zero & natural!, whole, paint);
+      if (image != null) {
+        canvas.drawImageRect(image, _wholeOf(image), whole, paint);
+      } else {
+        canvas.saveLayer(whole, paint);
+        drawing!.paint(canvas, whole, zoom);
+        canvas.restore();
+      }
       canvas.restore();
       return;
     }
@@ -119,39 +229,57 @@ void _layer(
     }
     return;
   }
-  final scale = image == null ? ink.tileScale(tile) : 1.0;
+  final step = Size(x.size + x.gap, y.size + y.gap);
+  final spaced = x.gap > 0 || y.gap > 0;
   final ui.Image pattern;
-  if (image != null) {
+  if (image != null && !spaced) {
     pattern = image;
   } else {
+    final scale = ink.tileScale(step);
     final recorder = ui.PictureRecorder();
-    final size = Offset.zero & (tile * scale);
-    Canvas(
-      recorder,
-    ).drawRect(size, Paint()..shader = gradient(_scaled(layer, scale), size));
+    final whole = Offset.zero & (tile * scale);
+    final drawn = Canvas(recorder);
+    if (image != null) {
+      drawn.drawImageRect(
+        image,
+        _wholeOf(image),
+        whole,
+        Paint()..filterQuality = FilterQuality.medium,
+      );
+    } else if (drawing != null) {
+      drawing.paint(drawn, whole, zoom * scale);
+    } else {
+      drawn.drawRect(
+        whole,
+        Paint()..shader = gradient(_scaled(layer, scale), whole),
+      );
+    }
     final picture = recorder.endRecording();
     pattern = picture.toImageSync(
-      math.max(1, (tile.width * scale).round()),
-      math.max(1, (tile.height * scale).round()),
+      math.max(1, (step.width * scale).round()),
+      math.max(1, (step.height * scale).round()),
     );
     picture.dispose();
   }
   final matrix = Matrix4.translationValues(start.dx, start.dy, 0)
     ..scaleByDouble(
-      tile.width / pattern.width,
-      tile.height / pattern.height,
+      step.width / pattern.width,
+      step.height / pattern.height,
       1,
       1,
     );
   paint.shader = ui.ImageShader(
     pattern,
-    across == 'repeat' ? TileMode.repeated : TileMode.decal,
-    down == 'repeat' ? TileMode.repeated : TileMode.decal,
+    x.repeats ? TileMode.repeated : TileMode.decal,
+    y.repeats ? TileMode.repeated : TileMode.decal,
     matrix.storage,
     filterQuality: FilterQuality.medium,
   );
   canvas.drawRRect(area, paint);
 }
+
+Rect _wholeOf(ui.Image image) =>
+    Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble());
 
 Json _scaled(Json layer, double scale) => {
   ...layer,
@@ -169,17 +297,32 @@ Json _scaled(Json layer, double scale) => {
   ],
 };
 
-Size _tileSize(Size space, Object? size, Size? natural) {
+Size _tileSize(
+  Size space,
+  Object? size,
+  Size? natural, {
+  bool roundsX = false,
+  bool roundsY = false,
+}) {
   final own = natural ?? space;
   if (size == 'cover' || size == 'contain') {
     if (natural == null) return space;
     final (x, y) = (space.width / own.width, space.height / own.height);
     return own * (size == 'cover' ? math.max(x, y) : math.min(x, y));
   }
-  if (size is! List) return own;
-  final (across, down) = (size[0], size[1]);
-  final width = across == 'auto' ? null : resolve(across, space.width);
-  final height = down == 'auto' ? null : resolve(down, space.height);
+  final (across, down) = size is List ? (size[0], size[1]) : ('auto', 'auto');
+  var width = across == 'auto' ? null : resolve(across, space.width);
+  var height = down == 'auto' ? null : resolve(down, space.height);
+  double fitted(double room, double size) =>
+      room / math.max(1, (room / size).round());
+  if (natural != null && (roundsX != roundsY)) {
+    if (roundsX && height == null) {
+      width = fitted(space.width, width ?? own.width);
+    }
+    if (roundsY && width == null) {
+      height = fitted(space.height, height ?? own.height);
+    }
+  }
   if (width != null && height != null) return Size(width, height);
   if (natural == null) {
     return Size(width ?? space.width, height ?? space.height);

@@ -69,6 +69,7 @@ struct Node {
     unlimited: bool,
     centers: bool,
     squeezes: bool,
+    contained: Size<Option<f32>>,
     room: Option<f32>,
     calcs: Calcs,
     measured: bool,
@@ -95,6 +96,7 @@ impl Node {
             unlimited: true,
             centers: given.contains_key("centers"),
             squeezes: given.contains_key("squeezes") && shares(given, "width"),
+            contained: contained(given),
             room: None,
             style,
             calcs,
@@ -111,6 +113,20 @@ impl Node {
 
     fn seen(&self, view: impl Fn(&Seen) -> &Style) -> &Style {
         self.seen.as_deref().map_or(&self.style, view)
+    }
+}
+
+fn contained(given: &Map<String, Value>) -> Size<Option<f32>> {
+    let kind = given.get("contain").and_then(Value::as_str);
+    let held = |side: &str| {
+        let size = given.get(side).and_then(Value::as_f64).unwrap_or(0.0);
+        Some(size.clamp(0.0, 1e6) as f32)
+    };
+    Size {
+        width: kind.and_then(|_| held("contain-intrinsic-width")),
+        height: kind
+            .filter(|kind| *kind == "size")
+            .and_then(|_| held("contain-intrinsic-height")),
     }
 }
 
@@ -165,6 +181,7 @@ impl LayoutTree {
         (node.style, node.calcs, node.seen) = (dressed.style, dressed.calcs, dressed.seen);
         (node.natural, node.ratio) = (dressed.natural, dressed.ratio);
         (node.centers, node.squeezes) = (dressed.centers, dressed.squeezes);
+        node.contained = dressed.contained;
         node.limits = dressed.limits;
         self.mark_dirty(index);
         Some(())
@@ -445,6 +462,27 @@ impl Pass<'_, '_, '_> {
             && inputs.parent_size.width.is_none();
         if self.node(id).squeezes && squeezed && inputs.known_dimensions.width.is_none() {
             inputs.known_dimensions.width = Some(0.0);
+        }
+        self.contained(id, inputs)
+    }
+
+    fn contained(&self, id: NodeId, mut inputs: LayoutInput) -> LayoutInput {
+        let node = self.node(id);
+        let Size { width, height } = node.contained;
+        if width.is_none() {
+            return inputs;
+        }
+        let calc = |handle, basis| self.tree.resolve(handle, basis);
+        let parent = inputs.parent_size;
+        let edges = node.style.padding.resolve_or_zero(parent.width, calc)
+            + node.style.border.resolve_or_zero(parent.width, calc);
+        let (edges, known) = (edges.sum_axes(), &mut inputs.known_dimensions);
+        let auto = node.style.size.maybe_resolve(parent, calc);
+        if inputs.available_space.width.into_option().is_none() && auto.width.is_none() {
+            known.width = known.width.or(width.map(|width| width + edges.width));
+        }
+        if auto.height.is_none() {
+            known.height = known.height.or(height.map(|height| height + edges.height));
         }
         inputs
     }

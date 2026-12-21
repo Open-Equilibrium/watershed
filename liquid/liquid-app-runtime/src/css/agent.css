@@ -1,4 +1,4 @@
-html { display: block; font-family: system-ui; font-size: 16px; line-height: 1.4; color: var(--liquid-text); text-align: left; }
+html { display: block; color-scheme: light dark; font-family: system-ui; line-height: 1.4; color: var(--liquid-text); text-align: left; }
 div, section, article, main, header, footer, nav, aside, form, figure, figcaption, address, fieldset, blockquote, dl, dt, hr, p, h1, h2, h3, h4, h5, h6, ul, ol, pre { display: block; }
 h1 { font-size: 2em; margin: 0.67em 0; font-weight: 700; }
 h2 { font-size: 1.5em; margin: 0.83em 0; font-weight: 700; }

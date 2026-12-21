@@ -62,6 +62,7 @@ final class Box {
   EdgeInsets border = EdgeInsets.zero;
   EdgeInsets padding = EdgeInsets.zero;
   Offset scroll = Offset.zero;
+  double bar = 0;
   BoxLayout? layout;
 
   TextFlow? flow;
@@ -77,6 +78,7 @@ final class Box {
   List<Box> layers = [];
   Record? record;
   int number = 1;
+  bool contains = false;
 
   bool get isText => pieces != null;
 

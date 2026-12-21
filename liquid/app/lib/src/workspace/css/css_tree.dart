@@ -18,7 +18,8 @@ final class _Builder {
     final props = node['props']! as Json;
     final box = Box(tag, props, _style(node), id: node['id'] as int?)
       ..sensitive = (node['d'] as int?) ?? 0
-      ..number = number;
+      ..number = number
+      ..contains = node['ct'] == true;
     if (node['ph'] case final int hint) box.placeholder = styles[hint];
     final children = (node['children'] as List?) ?? const [];
     if (_isKit(tag)) {
@@ -138,7 +139,7 @@ final class _Run {
     if (wrap == 'pre' || wrap == 'pre-wrap') {
       spaced = false;
     } else {
-      text = wrap == 'pre-line'
+      text = wrap.startsWith('pre-line')
           ? text
                 .replaceAll(RegExp('[ \t]+'), ' ')
                 .replaceAll(RegExp(' ?\n ?'), '\n')

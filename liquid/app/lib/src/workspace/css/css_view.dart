@@ -24,8 +24,10 @@ import 'css_scroll.dart';
 import 'css_shaders.dart';
 import 'css_timers.dart';
 import 'css_value.dart';
+import 'css_zoomed.dart';
 
 const _measureEvery = Duration(milliseconds: 100);
+const _mostPasses = 5;
 
 class CssView extends StatefulWidget {
   const CssView({super.key, required this.app, this.height});
@@ -72,6 +74,8 @@ class CssViewState extends State<CssView> with SingleTickerProviderStateMixin {
   var _settling = false;
   var _steadied = Duration.zero;
   Json _around = const {};
+  Json _containers = const {};
+  var _passes = 0;
   double _width = 0;
   double _window = 0;
   double _height = 0;
@@ -109,11 +113,13 @@ class CssViewState extends State<CssView> with SingleTickerProviderStateMixin {
     final media = MediaQuery.of(context);
     final ws = context.ws;
     _window = media.size.height;
-    scene.ink.ratio = media.devicePixelRatio;
     WidgetsBinding.instance.addPostFrameCallback((_) => _resized());
     _around = {
       'dark': Theme.of(context).brightness == Brightness.dark,
       'reduced': media.disableAnimations,
+      'contrast': media.highContrast,
+      'inverted': media.invertColors,
+      'scale': media.devicePixelRatio,
       'theme': {
         for (final (name, colour) in [
           ('accent', ws.accent),
@@ -199,7 +205,9 @@ class CssViewState extends State<CssView> with SingleTickerProviderStateMixin {
       _shown = true;
     }
     _assets.declare(css['fonts']! as List);
-    _events.version = number(css['version']).toInt();
+    final version = number(css['version']).toInt();
+    if (version != _events.version) _passes = 0;
+    _events.version = version;
     scene.update(tree);
     input.rebind();
     elements.track();
@@ -251,6 +259,7 @@ class CssViewState extends State<CssView> with SingleTickerProviderStateMixin {
   void _settle() {
     final idle =
         !elements.watched &&
+        scene.containers.isEmpty &&
         _state['wait'] != true &&
         ((_state['asks'] as List?) ?? const []).isEmpty;
     if (idle || _settling) return;
@@ -265,6 +274,7 @@ class CssViewState extends State<CssView> with SingleTickerProviderStateMixin {
 
   void _settled() {
     if (scene.relayout) return _settle();
+    _contain();
     final ran = _asks.run((_state['asks'] as List?) ?? const []);
     final boxes = elements.fresh();
     final render = number(_state['render']).toInt();
@@ -272,6 +282,21 @@ class CssViewState extends State<CssView> with SingleTickerProviderStateMixin {
     if (!ran && boxes.isEmpty && !due) return;
     _measured = render;
     _control({'op': 'measure', 'render': render, 'boxes': boxes});
+  }
+
+  void _contain() {
+    if (_passes >= _mostPasses) return;
+    final sizes = {
+      for (final box in scene.containers)
+        '${box.id}': [
+          for (final side in [box.contentRect.width, box.contentRect.height])
+            tidy(side / box.style.zoom),
+        ],
+    };
+    if (same(sizes, _containers)) return;
+    _containers = sizes;
+    _passes++;
+    _restyle();
   }
 
   void _control(Json message) =>
@@ -291,6 +316,7 @@ class CssViewState extends State<CssView> with SingleTickerProviderStateMixin {
       'version': _tree == null ? 0 : _css['version'],
       'around': {
         ..._around,
+        'containers': _containers,
         'width': _width,
         'height': _height = _visibleHeight(),
         if (!fresh) ...input.states,
@@ -301,6 +327,7 @@ class CssViewState extends State<CssView> with SingleTickerProviderStateMixin {
   void _sized(double width) {
     if (width == _width) return;
     _width = width;
+    _passes = 0;
     scheduleMicrotask(() {
       if (mounted) _restyle();
     });
@@ -319,7 +346,8 @@ class CssViewState extends State<CssView> with SingleTickerProviderStateMixin {
         );
         final window = Offset.zero & viewport.size;
         visible = rect.overlaps(window);
-        elements.window = window.shift(-rect.topLeft);
+        final view = window.shift(-rect.topLeft);
+        elements.window = view.topLeft * scene.scale & view.size * scene.scale;
       }
     }
     _visible = visible;
@@ -387,8 +415,8 @@ class CssViewState extends State<CssView> with SingleTickerProviderStateMixin {
       'frame': {
         'time': scene.now,
         'dt': scene.now - before,
-        'width': box.contentRect.width,
-        'height': box.contentRect.height,
+        'width': box.contentRect.width / box.style.zoom,
+        'height': box.contentRect.height / box.style.zoom,
       },
     });
   }
@@ -423,11 +451,14 @@ class CssViewState extends State<CssView> with SingleTickerProviderStateMixin {
       if (!_guarded(() => parts = _parts.build())) return const SizedBox();
       return DefaultTextStyle(
         style: const TextStyle(),
-        child: SceneView(
-          scene: scene,
-          input: input,
-          guard: _guarded,
-          children: parts,
+        child: Zoomed(
+          by: 1 / scene.scale,
+          child: SceneView(
+            scene: scene,
+            input: input,
+            guard: _guarded,
+            children: parts,
+          ),
         ),
       );
     },

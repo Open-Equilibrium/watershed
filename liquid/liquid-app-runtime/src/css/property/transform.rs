@@ -1,29 +1,71 @@
 use super::effect::functions;
 use super::position::position;
 use super::{Outcome, Props, angle, expression, is, lengths, numbers, px};
-use crate::css::tokens::{Token, split};
+use crate::css::tokens::{Token, split, words};
 use crate::css::value::Context;
 use serde_json::{Value as Json, json};
 
 pub fn declare(name: &'static str, value: &[Token], context: &Context, out: &mut Props) -> Outcome {
     let json = match name {
-        "transform-origin" | "perspective-origin" | "object-position" => position(value, context)?,
+        "transform-origin" => origin(value, context)?,
+        "perspective-origin" | "object-position" => position(value, context)?,
         _ if is(value, "none") => json!([]),
         "translate" => {
             let parts = lengths(value, context)?;
             let part = |index| parts.get(index).cloned().unwrap_or(json!(0));
             json!([["translate", part(0), part(1), part(2)]])
         }
-        "rotate" => json!([["rotate", 0, 0, 1, angle(value, context)?]]),
+        "rotate" => rotate(value, context)?,
         "scale" => {
             let parts = numbers(value, context)?;
             let x = parts.first().copied().unwrap_or(1.0);
-            json!([["scale", x, parts.get(1).copied().unwrap_or(x), 1]])
+            let y = parts.get(1).copied().unwrap_or(x);
+            json!([["scale", x, y, parts.get(2).copied().unwrap_or(1.0)]])
         }
         _ => json!(transform(value, context)?),
     };
     out.push((name, json));
     Ok(())
+}
+
+fn origin(value: &[Token], context: &Context) -> Outcome<Json> {
+    let parts = words(value);
+    let is_side = |token: &&Token| matches!(token, Token::Ident(_));
+    let deep = parts.len() == 3 && !parts.last().is_some_and(is_side);
+    let flat: Vec<Token> = parts
+        .iter()
+        .take(if deep { 2 } else { 4 })
+        .map(|part| (*part).clone())
+        .collect();
+    let mut made = position(&flat, context)?;
+    if let (true, Some(depth), Some(made)) = (deep, parts.last(), made.as_array_mut()) {
+        made.push(json!(px(std::slice::from_ref(*depth), context)?));
+    }
+    Ok(made)
+}
+
+fn rotate(value: &[Token], context: &Context) -> Outcome<Json> {
+    let mut parts: Vec<Token> = words(value).into_iter().cloned().collect();
+    let turn = |part: &Token| angle(std::slice::from_ref(part), context).ok();
+    let at = parts
+        .iter()
+        .position(|part| !matches!(part, Token::Number(_)) && turn(part).is_some());
+    let turned = at.and_then(|at| turn(&parts.remove(at)));
+    let turned = turned.ok_or("an angle is needed, for example 45deg")?;
+    let axis = match parts.as_slice() {
+        [] => [0.0, 0.0, 1.0],
+        [Token::Ident(axis)] => match axis.as_str() {
+            "x" => [1.0, 0.0, 0.0],
+            "y" => [0.0, 1.0, 0.0],
+            "z" => [0.0, 0.0, 1.0],
+            _ => return Err("an axis is x, y or z".into()),
+        },
+        axis => match numbers(axis, context)?.as_slice() {
+            [x, y, z] => [*x, *y, *z],
+            _ => return Err("it takes an angle, or an axis and an angle".into()),
+        },
+    };
+    Ok(json!([["rotate", axis[0], axis[1], axis[2], turned]]))
 }
 
 const FUNCTIONS: &str = "translate(), scale(), rotate(), skew(), matrix(), perspective() and their X, Y, Z and 3d forms";
@@ -93,14 +135,34 @@ fn scale_or_matrix(name: &str, args: &[Token], context: &Context) -> Outcome<Jso
         ("scalez", [z]) => json!(["scale", 1, 1, z]),
         ("scale3d", [x, y, z]) => json!(["scale", x, y, z]),
         ("matrix", [a, b, c, d, e, f]) => {
-            json!(["matrix", a, b, 0, 0, c, d, 0, 0, 0, 0, 1, 0, e, f, 0, 1])
+            json!([
+                "matrix",
+                a,
+                b,
+                0,
+                0,
+                c,
+                d,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                e * context.zoom,
+                f * context.zoom,
+                0,
+                1
+            ])
         }
         ("matrix3d", all) if all.len() == 16 => {
             let head = std::iter::once(json!("matrix"));
-            json!(
-                head.chain(all.iter().map(|value| json!(value)))
-                    .collect::<Vec<_>>()
-            )
+            let zoomed = all.iter().enumerate().map(|(at, value)| match at {
+                12..=14 => json!(value * context.zoom),
+                3 | 7 | 11 => json!(value / context.zoom),
+                _ => json!(value),
+            });
+            json!(head.chain(zoomed).collect::<Vec<_>>())
         }
         _ => return Err(format!("{name}() has the wrong number of values")),
     })

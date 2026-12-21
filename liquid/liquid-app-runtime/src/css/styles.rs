@@ -1,9 +1,12 @@
 use super::assets;
+use super::cascade::Around;
 use super::faces::Faces;
 use super::font_face::{Descriptors, Source};
-use super::media::Screen;
+use super::media;
+use super::registered::Registered;
 use super::selector::{Element, Generated, Selector};
-use super::sheet::{Declaration, Ids, Keyframes, Rule, Sheet, parse};
+use super::sheet::{Declaration, Gate, Ids, Keyframes, Rule, Sheet, parse};
+use super::variables::is_personal;
 use crate::AppError;
 use crate::error::build;
 use std::collections::{BTreeMap, HashMap};
@@ -23,6 +26,7 @@ pub enum Origin {
 pub struct Match {
     pub important: bool,
     pub origin: Origin,
+    pub layer: u32,
     pub specificity: u32,
     pub declaration: Rc<Declaration>,
 }
@@ -36,6 +40,10 @@ pub struct Styles {
     pub faces: Faces,
     index: HashMap<Key, Vec<(usize, usize)>>,
     stateful: Vec<(usize, usize)>,
+    layers: Vec<u32>,
+    pub registered: BTreeMap<String, Registered>,
+    pub contained: bool,
+    pub personal: bool,
 }
 
 #[derive(Debug, PartialEq, Eq, Hash)]
@@ -47,12 +55,19 @@ enum Key {
 
 impl Styles {
     pub fn new(files: &[(&str, &str)]) -> Result<Self, AppError> {
-        let mut ids = Ids(0);
+        let mut ids = Ids::default();
         let mut styles = Self::default();
         styles.add(true, parse("liquid.css", AGENT, &mut ids)?);
         for (path, source) in files {
             styles.add(false, parse(path, source, &mut ids)?);
         }
+        styles.layers = ids.layers.ranks();
+        let gates = styles.rules.iter().flat_map(|(_, rule)| &rule.gates);
+        let mut gates = gates.map(|gate| matches!(**gate, Gate::Container(_)));
+        styles.contained = gates.any(|contained| contained);
+        let steps = styles.keyframes.iter().flat_map(|frames| &frames.steps);
+        let mut steps = steps.flat_map(|(_, declarations)| declarations.iter());
+        styles.personal = steps.any(|held| is_personal(&held.value));
         for (rule, (_, held)) in styles.rules.iter().enumerate() {
             for (selector, found) in held.selectors.iter().enumerate() {
                 let key = match (found.class(), found.tag()) {
@@ -105,6 +120,7 @@ impl Styles {
         self.keyframes.extend(sheet.keyframes);
         self.fonts.extend(sheet.fonts);
         self.urls.extend(sheet.urls);
+        self.registered.extend(sheet.registered);
     }
 
     pub fn keyframes(&self, name: &str) -> Option<&Keyframes> {
@@ -133,7 +149,7 @@ impl Styles {
         tags: &[&str],
         classes: &[&str],
         generated: Option<Generated>,
-        screen: Screen,
+        around: &Around<'_>,
     ) -> Vec<Match> {
         let tags = tags.iter().map(|tag| Key::Tag((*tag).to_owned()));
         let classes = classes.iter().map(|class| Key::Class((*class).to_owned()));
@@ -149,11 +165,16 @@ impl Styles {
         let mut found = Vec::new();
         for (rule, specificity) in specificities {
             let (agent, rule) = &self.rules[rule];
-            if rule.media.iter().all(|media| media.holds(screen)) {
+            let open = |gate: &Rc<Gate>| match &**gate {
+                Gate::Media(media) => media::holds(media, around.screen),
+                Gate::Container(container) => container.holds(around.containers),
+            };
+            if rule.gates.iter().all(open) {
                 let origin = if *agent { Origin::Agent } else { Origin::App };
                 found.extend(rule.declarations.iter().map(|declaration| Match {
                     important: declaration.important,
                     origin,
+                    layer: self.layers[rule.layer],
                     specificity,
                     declaration: declaration.clone(),
                 }));
@@ -169,6 +190,11 @@ pub fn ordered(matched: &mut [Match]) {
         (
             held.important,
             held.origin,
+            if held.important {
+                u32::MAX - held.layer
+            } else {
+                held.layer
+            },
             held.specificity,
             held.declaration.id,
         )

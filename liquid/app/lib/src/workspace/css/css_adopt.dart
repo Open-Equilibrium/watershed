@@ -5,7 +5,8 @@ import 'css_value.dart';
 void adopt(Box old, Box next, double now) {
   next
     ..token = old.token
-    ..scroll = old.scroll
+    ..scroll = old.scroll * (next.base.zoom / old.base.zoom)
+    ..bar = old.bar
     ..touch = old.touch
     ..motion = old.motion
     ..drawing = old.drawing
@@ -64,7 +65,8 @@ bool keepLayout(Box old, Box next) {
   for (final (a, b) in pairs) {
     if (a.isText && !_sameText(a, b)) return false;
     if (a.kit != null && !same(a.kit, b.kit)) return false;
-    if (!same(a.style.layout, b.style.layout) ||
+    if (a.style.zoom != b.style.zoom ||
+        !same(a.style.layout, b.style.layout) ||
         !same(a.props['width'], b.props['width']) ||
         !same(a.props['height'], b.props['height']) ||
         !same(a.props['src'], b.props['src'])) {

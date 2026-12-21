@@ -1,4 +1,4 @@
-use super::tokens::{Token, split, trimmed};
+use super::tokens::{Token, print, split, trimmed};
 
 pub const HOVER: u8 = 1;
 pub const ACTIVE: u8 = 2;
@@ -19,6 +19,9 @@ pub enum Generated {
     Before,
     After,
     Placeholder,
+    Marker,
+    Selection,
+    FirstLetter,
 }
 
 #[derive(Clone, Debug)]
@@ -26,14 +29,20 @@ enum Test {
     Tag(String),
     Id(String),
     Class(String),
-    Attribute(String, char, String),
+    Attribute(String, char, String, bool),
     State(u8),
     Nth {
         step: i64,
         first: i64,
         end: bool,
         typed: bool,
+        of: Vec<Selector>,
     },
+    Anchor,
+    Has(Vec<Selector>),
+    Lang(Vec<String>),
+    Direction(String),
+    Link,
     Root,
     Empty,
     Disabled(bool),
@@ -57,19 +66,46 @@ pub trait Element: Copy {
     fn previous(self) -> Option<Self>;
     fn place(self, end: bool, typed: bool) -> i64;
     fn is_empty(self) -> bool;
+    fn is_same(self, other: Self) -> bool;
+    fn next(self) -> Option<Self>;
+    fn child(self) -> Option<Self>;
+    fn is_link(self) -> bool;
+    fn may_search(self) -> bool;
 }
 
-const STATES: &str = ":hover, :active, :focus, :focus-visible, :focus-within, :first-child, :last-child, :only-child, :nth-child(), :nth-last-child(), :nth-of-type(), :first-of-type, :last-of-type, :not(), :is(), :where(), :root, :empty, :disabled, :enabled, :checked";
+const STATES: &str = ":hover, :active, :focus, :focus-visible, :focus-within, :first-child, :last-child, :only-child, :nth-child(), :nth-last-child(), :nth-of-type(), :first-of-type, :last-of-type, :not(), :is(), :where(), :has(), :lang(), :dir(), :link, :root, :empty, :disabled, :enabled, :checked";
 
 impl Selector {
-    pub fn list(tokens: &[Token]) -> Result<Vec<Self>, String> {
-        split(tokens, &Token::Comma)
-            .into_iter()
-            .map(Self::parse)
-            .collect()
+    pub fn list(tokens: &[Token], within: Option<&[Self]>) -> Result<Vec<Self>, String> {
+        let parts = split(tokens, &Token::Comma).into_iter();
+        let Some(within) = within else {
+            return parts.map(|part| Self::parse(part, None)).collect();
+        };
+        let nested = parts.map(|part| {
+            let relative = matches!(part.first(), Some(Token::Delim('>' | '+' | '~')));
+            if !relative && holds_parent(part) {
+                return Self::parse(part, Some(within));
+            }
+            let head = [Token::Delim('&'), Token::Space];
+            Self::parse(&[&head, part].concat(), Some(within))
+        });
+        nested.collect()
     }
 
-    fn parse(tokens: &[Token]) -> Result<Self, String> {
+    fn list_within(tokens: &[Token], within: Option<&[Self]>) -> Result<Vec<Self>, String> {
+        let parts = split(tokens, &Token::Comma).into_iter();
+        parts.map(|part| Self::parse(part, within)).collect()
+    }
+
+    fn relative(tokens: &[Token], within: Option<&[Self]>) -> Result<Vec<Self>, String> {
+        let anchored = split(tokens, &Token::Comma).into_iter().map(|part| {
+            let head = [Token::Delim('\0'), Token::Space];
+            Self::parse(&[&head, part].concat(), within)
+        });
+        anchored.collect()
+    }
+
+    fn parse(tokens: &[Token], within: Option<&[Self]>) -> Result<Self, String> {
         let mut selector = Self {
             parts: vec![(Combinator::Descendant, Vec::new())],
             generated: None,
@@ -100,13 +136,15 @@ impl Selector {
                 selector.parts.push((combinator, Vec::new()));
             }
             let (test, weight) = match token {
-                Token::Delim('*') => continue,
-                Token::Delim('&') => {
-                    return Err(
-                        "nested rules are not supported; write the full selector as its own rule"
-                            .into(),
-                    );
-                }
+                Token::Delim('*' | '|') => continue,
+                Token::Delim('\0') => (Test::Anchor, 0),
+                Token::Delim('&') => match within {
+                    Some(within) => {
+                        let weights = within.iter().map(|selector| selector.specificity);
+                        (Test::Any(within.to_vec(), true), weights.max().unwrap_or(0))
+                    }
+                    None => (Test::Root, 0),
+                },
                 Token::Ident(tag) => (Test::Tag(tag.to_ascii_lowercase()), 1),
                 Token::Hash(id) => (Test::Id(id.clone()), 10_000),
                 Token::Delim('.') => match tokens.get(index) {
@@ -129,10 +167,10 @@ impl Selector {
                     }
                     if double {
                         return Err(format!(
-                            "::{pseudo} is not supported; use ::before, ::after or ::placeholder"
+                            "::{pseudo} is not supported; use ::before, ::after, ::marker, ::first-letter or ::placeholder"
                         ));
                     }
-                    pseudo_class(pseudo)?
+                    pseudo_class(pseudo, within)?
                 }
                 other => return Err(format!("'{other}' is not valid in a selector")),
             };
@@ -151,6 +189,10 @@ impl Selector {
     pub fn class(&self) -> Option<&str> {
         self.last().find_map(|test| match test {
             Test::Class(class) => Some(class.as_str()),
+            Test::Any(inner, true) => match inner.as_slice() {
+                [only] => only.class(),
+                _ => None,
+            },
             _ => None,
         })
     }
@@ -159,6 +201,10 @@ impl Selector {
         self.last().find_map(|test| match test {
             Test::Tag(tag) => Some(tag.as_str()),
             Test::Root => Some("html"),
+            Test::Any(inner, true) => match inner.as_slice() {
+                [only] => only.tag(),
+                _ => None,
+            },
             _ => None,
         })
     }
@@ -167,16 +213,55 @@ impl Selector {
         self.parts
             .iter()
             .flat_map(|(_, tests)| tests)
-            .any(|test| test.states() != 0)
+            .any(|test| test.states() != 0 || test.searched().any(Self::stateful))
     }
 
     pub fn matches<E: Element>(&self, element: E, lenient: bool) -> bool {
-        self.from(self.parts.len() - 1, element, lenient)
+        self.anchored(element, None, lenient)
     }
 
-    fn from<E: Element>(&self, index: usize, element: E, lenient: bool) -> bool {
+    fn anchored<E: Element>(&self, element: E, anchor: Option<E>, lenient: bool) -> bool {
+        self.from(self.parts.len() - 1, element, anchor, lenient)
+    }
+
+    fn found<E: Element>(&self, anchor: E, lenient: bool) -> bool {
+        let sideways = self
+            .parts
+            .get(1)
+            .is_some_and(|(how, _)| matches!(how, Combinator::Next | Combinator::Later));
+        let mut at = if sideways {
+            anchor.next()
+        } else {
+            anchor.child()
+        };
+        let mut depth = 0_usize;
+        while let Some(element) = at {
+            if !element.may_search() {
+                return false;
+            }
+            if self.anchored(element, Some(anchor), lenient) {
+                return true;
+            }
+            at = element.child();
+            depth += usize::from(at.is_some());
+            let mut up = element;
+            while at.is_none() {
+                at = up.next();
+                if at.is_none() {
+                    let Some(parent) = up.parent().filter(|_| depth > 0) else {
+                        return false;
+                    };
+                    (up, depth) = (parent, depth - 1);
+                }
+            }
+        }
+        false
+    }
+
+    fn from<E: Element>(&self, index: usize, element: E, anchor: Option<E>, lenient: bool) -> bool {
         let (combinator, tests) = &self.parts[index];
-        if !tests.iter().all(|test| test.matches(element, lenient)) {
+        let fits = |test: &Test| test.matches(element, anchor, lenient);
+        if !tests.iter().all(fits) {
             return false;
         }
         if index == 0 {
@@ -187,7 +272,7 @@ impl Selector {
             Combinator::Next | Combinator::Later => element.previous(),
         };
         while let Some(candidate) = next {
-            if self.from(index - 1, candidate, lenient) {
+            if self.from(index - 1, candidate, anchor, lenient) {
                 return true;
             }
             next = match combinator {
@@ -202,9 +287,13 @@ impl Selector {
     pub fn sensitive<E: Element>(&self, element: E) -> u8 {
         let states = |tests: &[Test]| tests.iter().fold(0, |all, test| all | test.states());
         let parts = self.parts.iter().enumerate();
-        let found = parts
-            .filter(|(index, (_, tests))| states(tests) != 0 && self.from(*index, element, true));
-        found.fold(0, |all, (_, (_, tests))| all | states(tests))
+        let found = parts.filter(|(index, (_, tests))| {
+            states(tests) != 0 && self.from(*index, element, None, true)
+        });
+        let own = found.fold(0, |all, (_, (_, tests))| all | states(tests));
+        let tests = self.parts.iter().flat_map(|(_, tests)| tests);
+        let searched = tests.flat_map(Test::searched);
+        searched.fold(own, |all, selector| all | selector.sensitive(element))
     }
 }
 
@@ -221,14 +310,44 @@ impl Test {
         }
     }
 
-    fn matches<E: Element>(&self, element: E, lenient: bool) -> bool {
+    fn searched(&self) -> impl Iterator<Item = &Selector> {
+        let inner = match self {
+            Self::Has(inner) => inner.as_slice(),
+            _ => &[],
+        };
+        inner.iter()
+    }
+
+    fn matches<E: Element>(&self, element: E, anchor: Option<E>, lenient: bool) -> bool {
         match self {
+            Self::Anchor => anchor.is_none_or(|anchor| element.is_same(anchor)),
+            Self::Has(inner) => inner.iter().any(|selector| {
+                (lenient && selector.stateful()) || selector.found(element, lenient)
+            }),
+            Self::Lang(wanted) => {
+                let held = closest(element, "lang");
+                held.is_some_and(|held| wanted.iter().any(|wanted| speaks(&held, wanted)))
+            }
+            Self::Direction(wanted) => {
+                let held = closest(element, "dir").filter(|held| held == "rtl");
+                held.as_deref().unwrap_or("ltr") == wanted
+            }
+            Self::Link => element.is_link(),
             Self::Tag(tag) => element.is(tag),
             Self::Id(id) => element.attribute("id").as_deref() == Some(id),
             Self::Class(class) => element.has_class(class),
-            Self::Attribute(name, how, wanted) => {
-                element.attribute(name).is_some_and(|held| match how {
+            Self::Attribute(name, how, wanted, folded) => {
+                let held = element.attribute(name).map(|held| match folded {
+                    true => held.to_ascii_lowercase(),
+                    false => held,
+                });
+                held.is_some_and(|held| match how {
                     '=' => held == *wanted,
+                    '|' => {
+                        let rest = held.strip_prefix(wanted.as_str());
+                        rest.is_some_and(|rest| rest.is_empty() || rest.starts_with('-'))
+                    }
+                    '^' | '$' | '*' if wanted.is_empty() => false,
                     '^' => held.starts_with(wanted),
                     '$' => held.ends_with(wanted),
                     '*' => held.contains(wanted),
@@ -242,8 +361,16 @@ impl Test {
                 first,
                 end,
                 typed,
+                of,
             } => {
-                let offset = element.place(*end, *typed) - first;
+                let place = match of.is_empty() {
+                    true => element.place(*end, *typed),
+                    false => match among(element, of, *end, lenient) {
+                        Some(place) => place,
+                        None => return false,
+                    },
+                };
+                let offset = place - first;
                 match step {
                     0 => offset == 0,
                     step => offset % step == 0 && offset / step >= 0,
@@ -257,51 +384,132 @@ impl Test {
                 (lenient && self.states() != 0)
                     || inner
                         .iter()
-                        .any(|selector| selector.matches(element, lenient))
+                        .any(|selector| selector.anchored(element, anchor, lenient))
                         == *wanted
             }
         }
     }
 }
 
+fn holds_parent(tokens: &[Token]) -> bool {
+    tokens.iter().any(|token| match token {
+        Token::Delim('&') => true,
+        Token::Function(_, inner) => holds_parent(inner),
+        _ => false,
+    })
+}
+
+fn closest<E: Element>(element: E, name: &str) -> Option<String> {
+    let up = std::iter::successors(Some(element), |at| at.parent());
+    up.into_iter().find_map(|at| at.attribute(name))
+}
+
+fn speaks(held: &str, wanted: &str) -> bool {
+    let (held, wanted) = (held.to_ascii_lowercase(), wanted.to_ascii_lowercase());
+    match wanted.strip_prefix("*-") {
+        Some(rest) => held.split('-').skip(1).any(|part| part == rest),
+        None => {
+            let rest = held.strip_prefix(&wanted);
+            wanted == "*" || rest.is_some_and(|rest| rest.is_empty() || rest.starts_with('-'))
+        }
+    }
+}
+
+fn among<E: Element>(element: E, of: &[Selector], end: bool, lenient: bool) -> Option<i64> {
+    let fits = |at: &E| of.iter().any(|selector| selector.matches(*at, lenient));
+    let step = |at: &E| if end { at.next() } else { at.previous() };
+    let line = std::iter::successors(Some(element).filter(fits), step);
+    let count = line.take_while(|at| at.may_search()).filter(fits).count();
+    i64::try_from(count).ok().filter(|count| *count > 0)
+}
+
 fn generated(token: &Token) -> Option<Generated> {
     match token {
         Token::Ident(name) if name == "before" => Some(Generated::Before),
         Token::Ident(name) if name == "after" => Some(Generated::After),
-        Token::Ident(name) if name == "placeholder" => Some(Generated::Placeholder),
+        Token::Ident(name) if name == "placeholder" || name == "-webkit-input-placeholder" => {
+            Some(Generated::Placeholder)
+        }
+        Token::Ident(name) if name == "marker" => Some(Generated::Marker),
+        Token::Ident(name) if name == "selection" => Some(Generated::Selection),
+        Token::Ident(name) if name == "first-letter" => Some(Generated::FirstLetter),
         _ => None,
     }
 }
 
 fn attribute(tokens: &[Token]) -> Result<Test, String> {
-    let words: Vec<&Token> = super::tokens::words(tokens);
+    let mut words: Vec<&Token> = super::tokens::words(tokens);
     let bad = || "an attribute selector is [name] or [name=\"value\"]".to_owned();
+    if let Some(Token::Delim('|')) = words.first() {
+        words.remove(0);
+    } else if let [Token::Delim('*'), Token::Delim('|'), _, ..] = words.as_slice() {
+        words.drain(..2);
+    }
     let Some(Token::Ident(name)) = words.first() else {
         return Err(bad());
     };
-    let value = |token: &Token| match token {
-        Token::Text(text) | Token::Ident(text) => Ok(text.clone()),
-        Token::Number(number) => Ok(number.to_string()),
-        _ => Err(bad()),
+    let folded = match words.last() {
+        Some(Token::Ident(flag)) if words.len() > 3 => match flag.as_str() {
+            "i" | "I" => true,
+            "s" | "S" => false,
+            _ => return Err(bad()),
+        },
+        _ => false,
+    };
+    let test = |how: char, wanted: &Token| {
+        let wanted = match wanted {
+            Token::Text(text) | Token::Ident(text) => text.clone(),
+            Token::Number(number) => number.to_string(),
+            _ => return Err(bad()),
+        };
+        let wanted = match folded {
+            true => wanted.to_ascii_lowercase(),
+            false => wanted,
+        };
+        Ok(Test::Attribute(name.clone(), how, wanted, folded))
     };
     match &words[1..] {
-        [] => Ok(Test::Attribute(name.clone(), ' ', String::new())),
-        [Token::Delim('='), wanted] => Ok(Test::Attribute(name.clone(), '=', value(wanted)?)),
+        [] => Ok(Test::Attribute(name.clone(), ' ', String::new(), false)),
+        [Token::Delim('='), wanted] | [Token::Delim('='), wanted, Token::Ident(_)] => {
+            test('=', wanted)
+        }
         [
-            Token::Delim(how @ ('^' | '$' | '*' | '~')),
+            Token::Delim(how @ ('^' | '$' | '*' | '~' | '|')),
             Token::Delim('='),
             wanted,
-        ] => Ok(Test::Attribute(name.clone(), *how, value(wanted)?)),
+        ]
+        | [
+            Token::Delim(how @ ('^' | '$' | '*' | '~' | '|')),
+            Token::Delim('='),
+            wanted,
+            Token::Ident(_),
+        ] => test(*how, wanted),
         _ => Err(bad()),
     }
 }
 
-fn pseudo_class(token: &Token) -> Result<(Test, u32), String> {
+const NEVER: &str = "visited target autofill -webkit-autofill fullscreen -webkit-full-screen playing paused muted seeking buffering stalled volume-locked picture-in-picture host current past future popover-open window-inactive active-view-transition target-current target-before target-after interest-source interest-target xr-overlay corner-present";
+
+fn pseudo_class(token: &Token, within: Option<&[Selector]>) -> Result<(Test, u32), String> {
     let nth = |step, first, end, typed| Test::Nth {
         step,
         first,
         end,
         typed,
+        of: Vec::new(),
+    };
+    let only = |typed| {
+        let ends = vec![nth(0, 1, false, typed), nth(0, 1, true, typed)];
+        let both = Selector {
+            parts: vec![(Combinator::Descendant, ends)],
+            generated: None,
+            specificity: 0,
+        };
+        Test::Any(vec![both], true)
+    };
+    let heaviest = |inner: &[Selector]| {
+        let weights = inner.iter().map(|selector| selector.specificity);
+        weights.max().unwrap_or(0)
     };
     let unknown = || Err(format!(":{token} is not supported; use one of {STATES}"));
     let test = match token {
@@ -315,18 +523,12 @@ fn pseudo_class(token: &Token) -> Result<(Test, u32), String> {
             "last-child" => nth(0, 1, true, false),
             "first-of-type" => nth(0, 1, false, true),
             "last-of-type" => nth(0, 1, true, true),
-            "only-child" => {
-                let selector = |test| Selector {
-                    parts: vec![(Combinator::Descendant, vec![test])],
-                    generated: None,
-                    specificity: 0,
-                };
-                let edges = selector(nth(0, 1, false, false));
-                let mut both = edges;
-                both.parts[0].1.push(nth(0, 1, true, false));
-                Test::Any(vec![both], true)
-            }
-            "root" => Test::Root,
+            "only-child" => only(false),
+            "only-of-type" => only(true),
+            "link" | "any-link" | "-webkit-any-link" => Test::Link,
+            "defined" => Test::Any(Vec::new(), false),
+            name if NEVER.split(' ').any(|never| never == name) => Test::Any(Vec::new(), true),
+            "root" | "scope" => Test::Root,
             "empty" => Test::Empty,
             "disabled" => Test::Disabled(true),
             "enabled" => Test::Disabled(false),
@@ -335,24 +537,47 @@ fn pseudo_class(token: &Token) -> Result<(Test, u32), String> {
         },
         Token::Function(name, args) => match name.as_str() {
             "nth-child" | "nth-last-child" | "nth-of-type" | "nth-last-of-type" => {
-                let (step, first) = steps(args)?;
-                nth(step, first, name.contains("last"), name.ends_with("type"))
+                let word = args.iter().position(|token| is_word(token, "of"));
+                let (step, first) = steps(&args[..word.unwrap_or(args.len())])?;
+                let mut test = nth(step, first, name.contains("last"), name.ends_with("type"));
+                let mut weight = 100;
+                if let (Some(word), Test::Nth { of, .. }) = (word, &mut test) {
+                    *of = Selector::list_within(trimmed(&args[word + 1..]), within)?;
+                    weight += heaviest(of);
+                }
+                return Ok((test, weight));
             }
-            "not" | "is" | "where" => {
-                let inner = Selector::list(trimmed(args))?;
-                let heaviest = inner.iter().map(|selector| selector.specificity).max();
-                let weight = if name == "where" {
-                    0
-                } else {
-                    heaviest.unwrap_or(0)
-                };
+            "not" | "is" | "where" | "-webkit-any" => {
+                let inner = Selector::list_within(trimmed(args), within)?;
+                let weight = if name == "where" { 0 } else { heaviest(&inner) };
                 return Ok((Test::Any(inner, name != "not"), weight));
+            }
+            "has" => {
+                let inner = Selector::relative(trimmed(args), within)?;
+                let weight = heaviest(&inner);
+                return Ok((Test::Has(inner), weight));
+            }
+            "lang" => {
+                let names = split(args, &Token::Comma).into_iter();
+                let names = names.map(|name| match name {
+                    [Token::Ident(name) | Token::Text(name)] => Ok(name.clone()),
+                    _ => Err(":lang() takes languages, for example :lang(de, en)".to_owned()),
+                });
+                Test::Lang(names.collect::<Result<_, _>>()?)
+            }
+            "dir" => Test::Direction(print(args)),
+            "host" | "host-context" | "state" | "active-view-transition-type" => {
+                Test::Any(Vec::new(), true)
             }
             _ => return unknown(),
         },
         _ => return unknown(),
     };
     Ok((test, 100))
+}
+
+fn is_word(token: &Token, wanted: &str) -> bool {
+    matches!(token, Token::Ident(word) if word.eq_ignore_ascii_case(wanted))
 }
 
 fn steps(args: &[Token]) -> Result<(i64, i64), String> {

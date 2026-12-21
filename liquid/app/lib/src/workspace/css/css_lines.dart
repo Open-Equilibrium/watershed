@@ -109,23 +109,31 @@ final class LinePlacer {
   InlineLines place(
     List<Line> lines, {
     String? align,
+    String last = 'auto',
+    double indent = 0,
     int? most,
     bool cut = false,
   }) {
-    var (first, last, wide) = (-1.0, 0.0, 0.0);
+    var (first, ending, wide) = (-1.0, 0.0, 0.0);
     final shown = most == null || most >= lines.length
         ? lines
         : lines.take(most);
     for (final (index, line) in shown.indexed) {
       final start = _parts.length;
-      final (baseline, right) = _line(line, align);
+      final own = line.forced && last != 'auto' ? last : align;
+      final (baseline, right) = _line(
+        line,
+        own,
+        fills: !line.forced || last == 'justify',
+        indent: index == 0 ? indent : 0,
+      );
       final more = shown.length < lines.length && index == shown.length - 1;
       if (more || cut && right > room + 0.01) _cut(start, right);
       if (first < 0) first = baseline;
-      last = baseline;
+      ending = baseline;
       wide = math.max(wide, right);
     }
-    return InlineLines(_parts, _y, math.max(0, first), last, wide);
+    return InlineLines(_parts, _y, math.max(0, first), ending, wide);
   }
 
   (double, double) _leading(CssStyle style, Shaped strut) {
@@ -145,14 +153,20 @@ final class LinePlacer {
     };
   });
 
-  (double, double) _line(Line line, String? align) {
+  (double, double) _line(
+    Line line,
+    String? align, {
+    required bool fills,
+    required double indent,
+  }) {
     final slack = math.max(0.0, room - line.width);
     final spare = room.isFinite ? slack : 0.0;
-    final spaces = align == 'justify' && !line.forced
+    final spaces = align == 'justify' && fills
         ? line.units.fold(0, (sum, unit) => sum + _spaces(unit))
         : 0;
     final spread = spaces > 0 ? spare / spaces : 0.0;
-    _x = switch (align) {
+    _x = indent;
+    _x += switch (align) {
       'right' || 'end' => spare,
       'center' => (spare * 32).floorToDouble() / 64,
       _ => 0,

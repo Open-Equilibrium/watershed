@@ -267,7 +267,7 @@ class RenderScene extends RenderBox
       case PointerCancelEvent():
         input.cancel();
       case PointerScrollEvent():
-        final delta = event.scrollDelta;
+        final delta = event.scrollDelta * scene.scale;
         if (input.wheels(event.localPosition) ||
             input.scrollable(event.localPosition, delta) != null) {
           GestureBinding.instance.pointerSignalResolver.register(

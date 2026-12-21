@@ -187,20 +187,28 @@ final class TextInk {
         );
       }
     }
-    final shaped = shaper.shape(
-      part.text(pieces),
-      style,
-      spread: part.spread,
-      colour: colour,
-    );
-    canvas.drawParagraph(
-      shaped.paragraph,
-      at +
-          Offset(
-            part.rect.left - style.n('letter-spacing') / 2,
-            part.baseline - shaped.baseline,
-          ),
-    );
+    void draw({required bool stroked}) {
+      final shaped = shaper.shape(
+        part.text(pieces),
+        style,
+        spread: part.spread,
+        colour: colour,
+        stroked: stroked,
+      );
+      canvas.drawParagraph(
+        shaped.paragraph,
+        at +
+            Offset(
+              part.rect.left - style.tracking / 2,
+              part.baseline - shaped.baseline,
+            ),
+      );
+    }
+
+    if (style.strokeWidth <= 0) return draw(stroked: false);
+    final first = style.list('paint-order').firstOrNull == 'stroke';
+    draw(stroked: first);
+    draw(stroked: !first);
   }
 
   List<_Rule> _rules(Box host, Box text) => [
@@ -245,12 +253,12 @@ final class TextInk {
           : part.around;
       final given = style.map['text-decoration-thickness'];
       final size = style.fontSize;
-      final thick = given is num
-          ? math.max(1.0, given.roundToDouble())
+      final thick = given is num || given is List
+          ? math.max(1.0, resolve(given, size).roundToDouble())
           : math.max(1.0, size / 10);
       final offset = style.map['text-underline-offset'];
-      final gap = offset is num
-          ? offset.roundToDouble()
+      final gap = offset is num || offset is List
+          ? resolve(offset, size).roundToDouble()
           : math.max(1.0, (thick / 2).ceilToDouble());
       final top = baseline - font.ascent;
       for (final line in lines) {
@@ -333,7 +341,11 @@ final class TextInk {
     }
 
     final words = part.text(text.pieces!);
-    if (!skips || !_reaches.hasMatch(words)) return draw();
+    if (!skips ||
+        style.str('text-decoration-skip-ink') == 'none' ||
+        !_reaches.hasMatch(words)) {
+      return draw();
+    }
     final reach = math.min(thick, 13.0);
     final layer = band.inflate(thick * 2);
     canvas.saveLayer(layer, Paint());

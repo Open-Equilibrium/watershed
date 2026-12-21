@@ -1,6 +1,8 @@
 use super::cascade::Surroundings;
 use super::selector::Element;
+use crate::MAX_CSS_SEARCHES;
 use serde_json::Value as Json;
+use std::cell::Cell;
 use std::collections::BTreeSet;
 
 pub struct Node<'t> {
@@ -17,6 +19,7 @@ pub struct Elements<'t> {
     pub nodes: Vec<Node<'t>>,
     around: &'t Surroundings,
     within: BTreeSet<usize>,
+    pub searches: Cell<usize>,
 }
 
 #[derive(Clone, Copy)]
@@ -25,6 +28,10 @@ pub struct At<'a, 't>(pub &'a Elements<'t>, pub usize);
 impl<'t> At<'_, 't> {
     fn node(&self) -> &Node<'t> {
         &self.0.nodes[self.1]
+    }
+
+    pub fn written(&self) -> String {
+        self.node().json["props"].to_string()
     }
 
     fn siblings(&self) -> &[usize] {
@@ -91,6 +98,29 @@ impl Element for At<'_, '_> {
         count as i64
     }
 
+    fn is_same(self, other: Self) -> bool {
+        self.1 == other.1
+    }
+
+    fn next(self) -> Option<Self> {
+        let next = self.siblings().get(self.node().index + 1);
+        next.map(|next| At(self.0, *next))
+    }
+
+    fn child(self) -> Option<Self> {
+        self.node().children.first().map(|child| At(self.0, *child))
+    }
+
+    fn is_link(self) -> bool {
+        matches!(self.node().tag, "a" | "area") && !self.node().json["props"]["href"].is_null()
+    }
+
+    fn may_search(self) -> bool {
+        let left = self.0.searches.get();
+        self.0.searches.set(left.saturating_sub(1));
+        left > 0
+    }
+
     fn is_empty(self) -> bool {
         let children = self.node().json["children"].as_array();
         children.is_none_or(Vec::is_empty)
@@ -103,6 +133,7 @@ impl<'t> Elements<'t> {
             nodes: Vec::new(),
             around,
             within: BTreeSet::new(),
+            searches: Cell::new(MAX_CSS_SEARCHES),
         };
         elements.add(root, None, None, 0);
         let mut at = around

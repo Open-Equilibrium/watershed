@@ -1,0 +1,101 @@
+use super::{Outcome, Props, bounded};
+use crate::css::assets;
+use crate::css::tokens::{Token, split, trimmed, words};
+use crate::css::value::{Context, Quantity, evaluate};
+use serde_json::{Value as Json, json};
+
+pub const STYLES: &str = "none disc circle square disclosure-open disclosure-closed decimal decimal-leading-zero lower-alpha lower-latin upper-alpha upper-latin lower-roman upper-roman lower-greek";
+
+pub fn declare(name: &'static str, value: &[Token], context: &Context, out: &mut Props) -> Outcome {
+    let json = match name {
+        "content" => content(value, context)?,
+        "quotes" => quotes(value)?,
+        "counter-increment" => counts(value, 1.0, context)?,
+        _ => counts(value, 0.0, context)?,
+    };
+    out.push((name, json));
+    Ok(())
+}
+
+fn counts(value: &[Token], usual: f64, context: &Context) -> Outcome<Json> {
+    let mut list: Vec<(String, f64)> = Vec::new();
+    for word in words(value) {
+        match word {
+            Token::Ident(none) if none == "none" => {}
+            Token::Ident(name) => list.push((name.clone(), usual)),
+            word => {
+                let amount = evaluate(std::slice::from_ref(word), context);
+                let (Ok(Quantity::Number(amount)), Some(last)) = (amount, list.last_mut()) else {
+                    return Err("it takes names with whole numbers, for example item 1".into());
+                };
+                last.1 = amount.round();
+            }
+        }
+    }
+    let list = list.into_iter().map(|(name, amount)| json!([name, amount]));
+    Ok(json!(bounded(list.collect())?))
+}
+
+fn quotes(value: &[Token]) -> Outcome<Json> {
+    let mut marks = Vec::new();
+    for word in words(value) {
+        match word {
+            Token::Text(text) => marks.push(text.clone()),
+            Token::Ident(auto) if auto == "auto" => return Ok(json!("auto")),
+            Token::Ident(none) if none == "none" => return Ok(json!([])),
+            _ => return Err("it takes pairs of quoted marks, for example \"«\" \"»\"".into()),
+        }
+    }
+    match marks.len() % 2 {
+        0 => Ok(json!(bounded(marks)?)),
+        _ => Err("each opening mark needs a closing one".into()),
+    }
+}
+
+fn counter(args: &[Token], nested: bool) -> Outcome<Json> {
+    let parts = split(args, &Token::Comma);
+    let [Token::Ident(name)] = parts[0] else {
+        return Err("counter() needs a name such as counter(item)".into());
+    };
+    let (between, style) = match (nested, parts.get(1)) {
+        (true, Some([Token::Text(between)])) => (Some(between), parts.get(2)),
+        (true, _) => return Err("counters() takes a name and a quoted separator".into()),
+        (false, style) => (None, style),
+    };
+    let style = match style {
+        None => "decimal".to_owned(),
+        Some([Token::Ident(style)]) if STYLES.split(' ').any(|known| known == style) => {
+            style.clone()
+        }
+        Some(_) => return Err(format!("a counter is one of {}", STYLES.replace(' ', ", "))),
+    };
+    Ok(json!({"count": name, "between": between, "style": style}))
+}
+
+fn content(value: &[Token], context: &Context) -> Outcome<Json> {
+    let mut parts = Vec::new();
+    for word in words(split(value, &Token::Delim('/'))[0]) {
+        parts.push(match word {
+            Token::Text(text) => json!(text),
+            Token::Ident(none) if none == "none" || none == "normal" => return Ok(Json::Null),
+            Token::Ident(quote)
+                if matches!(
+                    quote.as_str(),
+                    "open-quote" | "close-quote" | "no-open-quote" | "no-close-quote"
+                ) =>
+            {
+                json!({"quote": quote})
+            }
+            Token::Url(url) => json!({"url": assets::locate(url, &context.folder)?}),
+            Token::Function(name, args) if name == "counter" => counter(trimmed(args), false)?,
+            Token::Function(name, args) if name == "counters" => counter(trimmed(args), true)?,
+            _ => {
+                return Err(
+                    "it takes quoted text, attr(name), counter(name), open-quote or url(\"./file.png\")"
+                        .into(),
+                );
+            }
+        });
+    }
+    Ok(json!(bounded(parts)?))
+}

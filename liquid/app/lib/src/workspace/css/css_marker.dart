@@ -32,7 +32,9 @@ CssStyle markerStyle(CssStyle item) => _styles[item] ??= CssStyle({
         key.endsWith('-spacing'))
       key: value,
   'white-space': 'pre',
-  'font-variant-numeric': 'tabular-nums',
+  'font-features': [
+    ['tnum', 1],
+  ],
   if (isSymbol(item)) ...{
     'display': 'inline-block',
     'margin-left': -1,

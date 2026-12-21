@@ -64,7 +64,7 @@ const _unmeasured = {
 
 double _letters(CssStyle style, TextShaper shaper, int count, double extra) {
   double wide(String text) =>
-      shaper.shape(text, style).between(0, 1) - style.n('letter-spacing');
+      shaper.shape(text, style).between(0, 1) - style.tracking;
   final family = '${style.list('font-family').firstOrNull}'.toLowerCase();
   if (_unmeasured.contains(family)) {
     return (wide('0') * count).ceilToDouble() + extra;
@@ -88,12 +88,14 @@ double textHeight(CssStyle style, TextShaper shaper) =>
       final wide = _letters(style, shaper, 20, 0);
       return (Size(wide, tall), textBaseline(tall, strut));
     case Control.area:
-      final bar = style.scrollsY ? 16.0 : 0.0;
+      final bar = style.scrollsY ? 16.0 * style.zoom : 0.0;
       final wide = _letters(style, shaper, 20, bar);
       final rows = math.max(1, number(box.props['rows'], 2));
       return (Size(wide, shaper.lineHeight(style) * rows), -1);
     case Control.menu:
-      final more = hasLook(style) ? const Offset(16, 2) : Offset.zero;
+      final more = hasLook(style)
+          ? const Offset(16, 2) * style.zoom
+          : Offset.zero;
       var wide = 0.0;
       for (final (_, label) in optionsOf(box)) {
         wide = math.max(wide, shaper.shape(label, style).width);
@@ -104,9 +106,9 @@ double textHeight(CssStyle style, TextShaper shaper) =>
       final size = Size(wide.ceilToDouble(), tall) + more;
       return (size, more.dy / 2 + textBaseline(tall, strut));
     case Control.tick:
-      return (hasLook(style) ? const Size.square(13) : Size.zero, -1);
+      return (hasLook(style) ? Size.square(13 * style.zoom) : Size.zero, -1);
     case Control.range:
-      return (const Size(129, 16), -1);
+      return (const Size(129, 16) * style.zoom, -1);
     case Control.push || Control.bar:
       return (Size.zero, -1);
   }

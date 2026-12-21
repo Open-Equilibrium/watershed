@@ -3,34 +3,77 @@ use super::position::position;
 use super::{Outcome, Props, choice, expression, is, layers};
 use crate::css::assets;
 use crate::css::colour::{self, hex};
-use crate::css::tokens::{Token, print, words};
+use crate::css::tokens::{Token, print, split, words};
 use crate::css::value::{Context, evaluate};
 use serde_json::{Value as Json, json};
 
 const BLENDS: &str = "normal multiply screen overlay darken lighten color-dodge color-burn hard-light soft-light difference exclusion hue saturation color luminosity";
 
+const BOXES: &str = "border-box padding-box content-box";
+const CLIPS: &str = "border-box padding-box content-box text border-area";
+const MASKED: &str = "border-box padding-box content-box fill-box stroke-box view-box no-clip";
+const MODES: &str = "add subtract intersect exclude";
+
 pub fn declare(name: &'static str, value: &[Token], context: &Context, out: &mut Props) -> Outcome {
-    let json = match name {
-        "background" => return background(value, context, out),
-        "background-image" => json!(layers(value, |layer| image(layer, context))?),
-        "mask-image" => {
-            let mask = image(value, context)?;
-            if mask.get("url").is_some() {
-                return Err("a mask is a gradient; for a shape use clip-path".into());
+    let (family, part) = name.split_once('-').unwrap_or((name, ""));
+    let mask = family == "mask";
+    let json = match part {
+        "" => return whole(mask, value, context, out),
+        "image" => {
+            let mut found = layers(value, |layer| image(layer, context))?;
+            if found.iter().all(Json::is_null) {
+                found.clear();
             }
-            mask
+            json!(found)
         }
-        "background-size" => json!(layers(value, |layer| size(layer, context))?),
-        "background-position" => json!(layers(value, |layer| position(layer, context))?),
-        "background-repeat" => json!(layers(value, repeat)?),
-        "background-clip" => json!(layers(value, |layer| choice(
+        "size" => json!(layers(value, |layer| size(layer, context))?),
+        "position" => json!(layers(value, |layer| position(layer, context))?),
+        "position-x" | "position-y" => {
+            let both = if mask {
+                "mask-position"
+            } else {
+                "background-position"
+            };
+            let at = usize::from(part.ends_with('y'));
+            let side = if at == 0 { "top" } else { "left" };
+            let read = |layer: &[Token]| {
+                let mut both = layer.to_vec();
+                match at {
+                    0 => both.push(Token::Ident(side.into())),
+                    _ => both.insert(0, Token::Ident(side.into())),
+                }
+                Ok(position(&both, context)?[at].clone())
+            };
+            out.push((both, json!({"axis": at, "all": layers(value, read)?})));
+            return Ok(());
+        }
+        "repeat" => json!(layers(value, repeat)?),
+        "attachment" => json!(layers(value, |layer| choice(layer, "scroll local fixed"))?),
+        "origin" if mask => json!(layers(value, |layer| choice(layer, MASKED))?),
+        "clip" if mask => json!(layers(value, |layer| choice(layer, MASKED))?),
+        "origin" => json!(layers(value, |layer| choice(layer, BOXES))?),
+        "clip" => json!(layers(value, |layer| choice(layer, CLIPS))?),
+        "composite" => json!(layers(value, composite)?),
+        "mode" => json!(layers(value, |layer| choice(
             layer,
-            "border-box padding-box content-box text"
+            "match-source alpha luminance"
         ))?),
         _ => json!(layers(value, |layer| choice(layer, BLENDS))?),
     };
     out.push((name, json));
     Ok(())
+}
+
+fn composite(value: &[Token]) -> Outcome<Json> {
+    let given = print(value);
+    let known = match given.as_str() {
+        "source-over" => "add",
+        "source-in" => "intersect",
+        "source-out" => "subtract",
+        "xor" => "exclude",
+        known => known,
+    };
+    choice(&[Token::Ident(known.into())], MODES)
 }
 
 #[derive(Default)]
@@ -39,11 +82,18 @@ struct Layer {
     size: Vec<Token>,
     place: Vec<Token>,
     repeat: Vec<Token>,
-    clip: Option<String>,
+    boxes: Vec<String>,
+    attachment: Option<String>,
+    composite: Option<Json>,
+    mode: Option<String>,
     colour: Option<String>,
 }
 
-fn layer(part: &[Token], context: &Context) -> Outcome<Layer> {
+fn is_image(name: &str) -> bool {
+    name.ends_with("gradient") || matches!(name, "image-set" | "-webkit-image-set" | "image")
+}
+
+fn layer(part: &[Token], mask: bool, context: &Context) -> Outcome<Layer> {
     let mut layer = Layer::default();
     let mut after_slash = false;
     for word in words(part) {
@@ -51,18 +101,16 @@ fn layer(part: &[Token], context: &Context) -> Outcome<Layer> {
         match word {
             Token::Delim('/') => after_slash = true,
             Token::Url(_) => layer.image = image(alone, context)?,
-            Token::Function(name, _) if name.ends_with("gradient") => {
-                layer.image = image(alone, context)?
-            }
-            Token::Ident(name) if name.contains("repeat") || name == "round" => {
+            Token::Function(name, _) if is_image(name) => layer.image = image(alone, context)?,
+            Token::Ident(name) if name.contains("repeat") || name == "round" || name == "space" => {
                 layer.repeat.push(word.clone())
             }
-            Token::Ident(name) if name.ends_with("-box") || name == "text" => {
-                layer.clip = Some(name.clone())
-            }
-            Token::Ident(name) if matches!(name.as_str(), "none" | "scroll" | "local") => {}
-            Token::Ident(name) if name == "fixed" => {
-                return Err("fixed backgrounds do not work in Apps; leave fixed out".into());
+            Token::Ident(name) if name.ends_with("-box") => layer.boxes.push(name.clone()),
+            Token::Ident(name) if name == "no-clip" && mask => layer.boxes.push(name.clone()),
+            Token::Ident(name) if name == "text" && !mask => layer.boxes.push(name.clone()),
+            Token::Ident(name) if name == "none" => {}
+            Token::Ident(name) if matches!(name.as_str(), "scroll" | "local" | "fixed") => {
+                layer.attachment = Some(name.clone())
             }
             Token::Ident(name) if matches!(name.as_str(), "cover" | "contain" | "auto") => {
                 layer.size.push(word.clone())
@@ -75,29 +123,47 @@ fn layer(part: &[Token], context: &Context) -> Outcome<Layer> {
             {
                 layer.place.push(word.clone())
             }
+            Token::Ident(name)
+                if mask && matches!(name.as_str(), "alpha" | "luminance" | "match-source") =>
+            {
+                layer.mode = Some(name.clone())
+            }
+            Token::Ident(_) if mask && composite(alone).is_ok() => {
+                layer.composite = Some(composite(alone)?)
+            }
             _ if evaluate(alone, context).is_ok() => match after_slash {
                 true => layer.size.push(word.clone()),
                 false => layer.place.push(word.clone()),
             },
+            _ if mask => return Err(format!("{word} does not belong in a mask")),
             _ => layer.colour = Some(hex(colour::parse(word, context)?)),
         }
     }
     Ok(layer)
 }
 
-fn background(value: &[Token], context: &Context, out: &mut Props) -> Outcome {
-    let layers = layers(value, |part| layer(part, context))?;
+fn whole(mask: bool, value: &[Token], context: &Context, out: &mut Props) -> Outcome {
+    let layers = layers(value, |part| layer(part, mask, context))?;
     let (last, others) = layers.split_last().ok_or("it has no layer")?;
     if let Some(colour) = others.iter().find_map(|layer| layer.colour.as_ref()) {
         return Err(format!("{colour}: only the last layer can be a colour"));
     }
-    let mut columns: [Vec<Json>; 5] = Default::default();
+    let mut columns: [Vec<Json>; 9] = Default::default();
     for layer in &layers {
         let given =
             |value: &[Token], usual: Json, read: &dyn Fn(&[Token]) -> Outcome<Json>| match value {
                 [] => Ok(usual),
                 value => read(value),
             };
+        let clip = layer.boxes.iter().rfind(|name| *name != "no-clip");
+        let clip = clip.filter(|_| !layer.boxes.iter().any(|name| name == "no-clip"));
+        let origin = layer.boxes.iter().find(|name| name.ends_with("-box"));
+        let usual = if mask { "border-box" } else { "padding-box" };
+        let open = if layer.boxes.is_empty() {
+            "border-box"
+        } else {
+            "no-clip"
+        };
         let row = [
             layer.image.clone(),
             given(&layer.size, json!("auto"), &|value| size(value, context))?,
@@ -105,41 +171,62 @@ fn background(value: &[Token], context: &Context, out: &mut Props) -> Outcome {
                 position(value, context)
             })?,
             given(&layer.repeat, json!(["repeat", "repeat"]), &repeat)?,
-            json!(layer.clip.as_deref().unwrap_or("border-box")),
+            json!(clip.map_or(open, String::as_str)),
+            json!(origin.map_or(usual, String::as_str)),
+            json!(layer.attachment.as_deref().unwrap_or("scroll")),
+            layer.composite.clone().unwrap_or(json!("add")),
+            json!(layer.mode.as_deref().unwrap_or("match-source")),
         ];
         for (column, value) in columns.iter_mut().zip(row) {
             column.push(value);
         }
     }
-    let colour = last.colour.as_deref().unwrap_or("#00000000");
-    out.push(("background-color", json!(colour)));
     if columns[0].iter().all(Json::is_null) {
         columns[0].clear();
     }
-    let names = [
-        "background-image",
-        "background-size",
-        "background-position",
-        "background-repeat",
-        "background-clip",
-    ];
-    out.extend(names.into_iter().zip(columns.map(|column| json!(column))));
+    let colour = last.colour.as_deref().unwrap_or("#00000000");
+    let names = match mask {
+        true => [
+            "mask-image",
+            "mask-size",
+            "mask-position",
+            "mask-repeat",
+            "mask-clip",
+            "mask-origin",
+            "",
+            "mask-composite",
+            "mask-mode",
+        ],
+        false => {
+            out.push(("background-color", json!(colour)));
+            [
+                "background-image",
+                "background-size",
+                "background-position",
+                "background-repeat",
+                "background-clip",
+                "background-origin",
+                "background-attachment",
+                "",
+                "",
+            ]
+        }
+    };
+    let pairs = names.into_iter().zip(columns.map(|column| json!(column)));
+    out.extend(pairs.filter(|(name, _)| !name.is_empty()));
     Ok(())
 }
 
 fn repeat(value: &[Token]) -> Outcome<Json> {
+    const WAYS: [&str; 4] = ["repeat", "no-repeat", "round", "space"];
     let parts: Vec<String> = words(value).into_iter().map(Token::to_string).collect();
-    let pair = match parts
-        .iter()
-        .map(String::as_str)
-        .collect::<Vec<_>>()
-        .as_slice()
-    {
+    let parts: Vec<&str> = parts.iter().map(String::as_str).collect();
+    let pair = match parts.as_slice() {
         ["repeat-x"] => ["repeat", "no-repeat"],
         ["repeat-y"] => ["no-repeat", "repeat"],
-        [one @ ("repeat" | "no-repeat")] => [*one, *one],
-        [x @ ("repeat" | "no-repeat"), y @ ("repeat" | "no-repeat")] => [*x, *y],
-        _ => return Err("use repeat, no-repeat, repeat-x or repeat-y".into()),
+        [one] if WAYS.contains(one) => [*one, *one],
+        [x, y] if WAYS.contains(x) && WAYS.contains(y) => [*x, *y],
+        _ => return Err("use repeat, no-repeat, repeat-x, repeat-y, round or space".into()),
     };
     Ok(json!(pair))
 }
@@ -166,9 +253,42 @@ fn image(value: &[Token], context: &Context) -> Outcome<Json> {
         [Token::Function(name, args)] if name.ends_with("gradient") => {
             gradient(name, args, context)
         }
+        [Token::Function(name, args)] if name.ends_with("image-set") => set(args, context),
         _ => Err(
             "use url(\"./file.png\"), linear-gradient(), radial-gradient() or conic-gradient()"
                 .into(),
         ),
     }
+}
+
+fn set(args: &[Token], context: &Context) -> Outcome<Json> {
+    let mut best: Option<(f64, Json)> = None;
+    for part in split(args, &Token::Comma) {
+        let parts = words(part);
+        let mut scale = 1.0;
+        for word in parts.iter().skip(1) {
+            match word {
+                Token::Dimension(number, unit) if unit == "x" || unit == "dppx" => scale = *number,
+                Token::Dimension(number, unit) if unit == "dpi" => scale = number / 96.0,
+                Token::Function(kind, _) if kind == "type" => {}
+                _ => return Err("image-set() takes images with 1x or 2x".into()),
+            }
+        }
+        let first = match parts.first() {
+            Some(Token::Text(url)) => Token::Url(url.clone()),
+            Some(first) => (*first).clone(),
+            None => return Err("image-set() has an empty entry".into()),
+        };
+        let mut found = image(&[first], context)?;
+        found["scale"] = json!(scale);
+        let closer = |held: &(f64, Json)| match held.0 >= context.scale {
+            true => scale >= context.scale && scale < held.0,
+            false => scale > held.0,
+        };
+        if best.as_ref().is_none_or(closer) {
+            best = Some((scale, found));
+        }
+    }
+    best.map(|(_, image)| image)
+        .ok_or_else(|| "image-set() is empty".into())
 }

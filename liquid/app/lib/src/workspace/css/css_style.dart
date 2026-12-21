@@ -47,6 +47,7 @@ bool _forLayout(String name) =>
     name.startsWith('grid-') ||
     name.startsWith('align-') ||
     name.startsWith('justify-') ||
+    name.startsWith('contain') ||
     name.startsWith('border-') &&
         (name.endsWith('-width') || name.endsWith('-style'));
 
@@ -92,6 +93,7 @@ final class CssStyle {
   }();
   late final double opacity = n('opacity', 1).clamp(0, 1);
   late final double fontSize = n('font-size', 16);
+  late final double tracking = resolve(map['letter-spacing'], fontSize);
   late final bool visible = str('visibility', 'visible') == 'visible';
   late final bool touchable = str('pointer-events', 'auto') != 'none';
   late final int? z = map['z-index'] is num
@@ -113,16 +115,30 @@ final class CssStyle {
       filters.isEmpty &&
       backdrop.isEmpty &&
       blend == null &&
-      mask is! Map &&
+      !masked &&
       clip.isEmpty &&
       str('isolation') != 'isolate';
   late final List<Object?> filters = list('filter');
   late final List<Object?> backdrop = list('backdrop-filter');
   late final BlendMode? blend = _blend(str('mix-blend-mode', 'normal'));
-  late final Object? mask = map['mask-image'];
+  late final bool masked = list('mask-image').any((layer) => layer != null);
   late final List<Object?> clip = list('clip-path');
-  late final Path outline = svgPath('${clip[1]}');
-  late final bool nowrap = const {'nowrap', 'pre'}.contains(str('white-space'));
+  late final bool cut = loose && list('clip').isNotEmpty;
+  late final Path outline = svgPath(
+    '${clip.first == 'in' ? (clip[2]! as List)[1] : clip[1]}',
+  );
+  late final double zoom = n('zoom', 1);
+  late final bool holds = map['holds'] == true;
+  late final bool rtl = str('direction') == 'rtl';
+  late final Color inked = colourOf(map['-webkit-text-fill-color']) ?? colour;
+  late final double strokeWidth = n('-webkit-text-stroke-width');
+  late final Color strokeColour =
+      colourOf(map['-webkit-text-stroke-color']) ?? colour;
+  late final bool nowrap = const {
+    'nowrap',
+    'pre',
+    'pre-line nowrap',
+  }.contains(str('white-space'));
   late final bool clipsX = str('overflow-x', 'visible') != 'visible';
   late final bool clipsY = str('overflow-y', 'visible') != 'visible';
   late final bool scrollsX = const {
@@ -151,8 +167,9 @@ final class CssStyle {
       filters.isNotEmpty ||
       backdrop.isNotEmpty ||
       blend != null ||
-      mask is Map ||
+      masked ||
       clip.isNotEmpty ||
+      cut ||
       str('isolation') == 'isolate' ||
       composited;
 
@@ -178,11 +195,11 @@ final class CssStyle {
       if (style == 'none' || style == 'hidden') {
         made.remove('border-$side-width');
       } else {
-        made['border-$side-width'] ??= 3;
+        made['border-$side-width'] ??= 3 * zoom;
       }
     }
     if (position == 'static' &&
-        (transformed || filters.isNotEmpty || perspective > 0)) {
+        (holds || transformed || filters.isNotEmpty || perspective > 0)) {
       made['position'] = 'relative';
     }
     return made;
@@ -252,7 +269,7 @@ final class CssStyle {
 
   bool preserves(int char) => switch (str('white-space')) {
     'pre' || 'pre-wrap' => true,
-    'pre-line' => char == 0x0a,
+    'pre-line' || 'pre-line nowrap' => char == 0x0a,
     _ => false,
   };
 
@@ -265,9 +282,11 @@ final class CssStyle {
     Color? ink,
     double spread = 0,
     double? height,
+    bool stroked = false,
     int code = 0x20,
   }) {
     final (:families, :face, :wish) = fonts.pick(faces, code);
+    final size = fontSize / zoom;
     final weight = wish?.weight ?? n('font-weight', 400);
     final (thick, leaning) = switch ((face, wish)) {
       (final face?, final wish?) => (
@@ -278,7 +297,13 @@ final class CssStyle {
     };
     return TextStyle(
       inherit: false,
-      color: ink ?? colour,
+      color: stroked ? null : ink ?? inked,
+      foreground: stroked
+          ? (Paint()
+              ..color = ink ?? strokeColour
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = strokeWidth)
+          : null,
       fontSize: fontSize * (face?.adjust ?? 1),
       fontFamily: families.first,
       fontFamilyFallback: families.sublist(1),
@@ -286,14 +311,11 @@ final class CssStyle {
       fontStyle: leaning ? FontStyle.italic : FontStyle.normal,
       height: height,
       leadingDistribution: TextLeadingDistribution.even,
-      letterSpacing: n('letter-spacing'),
-      wordSpacing: n('word-spacing') + spread,
+      letterSpacing: tracking + fonts.track(families.first, size) * fontSize,
+      wordSpacing: resolve(map['word-spacing'], fontSize) + spread,
       textBaseline: TextBaseline.alphabetic,
       fontFeatures: [
-        for (final word in str('font-variant-numeric').split(' '))
-          if (_numerics[word] case final tag?) FontFeature(tag),
-        if (str('font-variant-caps') == 'small-caps') const FontFeature('smcp'),
-        for (final pair in list('font-feature-settings'))
+        for (final pair in list('font-features'))
           FontFeature(
             '${(pair! as List)[0]}',
             number((pair as List)[1]).round(),
@@ -301,6 +323,8 @@ final class CssStyle {
       ],
       fontVariations: [
         FontVariation('wght', weight),
+        if (families.first == CssFonts.system)
+          FontVariation('opsz', size.clamp(17, 96)),
         if (wish != null) ...[
           FontVariation('wdth', wish.stretch),
           FontVariation('slnt', -wish.lean),
@@ -316,9 +340,15 @@ final class CssStyle {
     CssFonts fonts, {
     Color? ink,
     double spread = 0,
+    bool stroked = false,
   }) sync* {
-    TextStyle at(int code) =>
-        this.text(fonts, ink: ink, spread: spread, code: code);
+    TextStyle at(int code) => this.text(
+      fonts,
+      ink: ink,
+      spread: spread,
+      stroked: stroked,
+      code: code,
+    );
     if (!fonts.varies(faces)) {
       yield (text, at(0x20));
       return;
@@ -343,14 +373,6 @@ final class CssStyle {
       code >= 0x300 && code < 0x370 ||
       code >= 0xfe00 && code < 0xfe10 ||
       code == 0x200d;
-
-  static const _numerics = {
-    'tabular-nums': 'tnum',
-    'lining-nums': 'lnum',
-    'oldstyle-nums': 'onum',
-    'proportional-nums': 'pnum',
-    'slashed-zero': 'zero',
-  };
 
   Matrix4 transform(Size size) {
     final origin = map['transform-origin'] == null

@@ -58,6 +58,7 @@ fn repetition(
     calcs: &mut Calcs,
     count: &Value,
     value: Option<&Value>,
+    lines: Option<&Value>,
 ) -> GridTemplateComponent<String> {
     let tracks = tracks(calcs, value);
     let most = MAX_GRID_LINES / tracks.len().max(1);
@@ -66,7 +67,14 @@ fn repetition(
         Some(_) => RepetitionCount::AutoFill,
         None => RepetitionCount::Count(count.as_u64().unwrap_or(1).min(most as u64) as u16),
     };
-    let line_names = Vec::new();
+    let names = |entry| {
+        list(Some(entry))
+            .filter_map(Value::as_str)
+            .map(str::to_owned)
+    };
+    let mut line_names: Vec<Vec<String>> =
+        list(lines).map(|entry| names(entry).collect()).collect();
+    line_names.resize(tracks.len() + 1, Vec::new());
     GridTemplateComponent::Repeat(GridTemplateRepetition {
         count,
         tracks,
@@ -85,7 +93,7 @@ pub fn template(calcs: &mut Calcs, value: Option<&Value>) -> Template {
             continue;
         }
         components.push(match entry.get("repeat") {
-            Some(count) => repetition(calcs, count, entry.get("tracks")),
+            Some(count) => repetition(calcs, count, entry.get("tracks"), entry.get("lines")),
             None => GridTemplateComponent::Single(track(calcs, entry)),
         });
         names.push(Vec::new());
@@ -101,9 +109,16 @@ pub fn placement(style: &Map<String, Value>, name: &str) -> GridPlacement<String
             GridPlacement::Line((line as i16).into())
         }
         Some(Value::String(line)) if line != "auto" => GridPlacement::NamedLine(line.clone(), 0),
-        Some(Value::Object(span)) => {
-            let span = span.get("span").and_then(Value::as_i64).unwrap_or(1);
-            GridPlacement::Span(span.clamp(1, most) as u16)
+        Some(Value::Object(held)) => {
+            let whole = |name: &str| held.get(name).and_then(Value::as_i64);
+            let span = whole("span").map(|span| span.clamp(1, most) as u16);
+            let line = held.get("line").and_then(Value::as_str);
+            let nth = whole("nth").unwrap_or(1).clamp(-most, most) as i16;
+            match (line, span) {
+                (Some(name), Some(span)) => GridPlacement::NamedSpan(name.to_owned(), span),
+                (Some(name), None) => GridPlacement::NamedLine(name.to_owned(), nth),
+                (None, span) => GridPlacement::Span(span.unwrap_or(1)),
+            }
         }
         _ => GridPlacement::Auto,
     }

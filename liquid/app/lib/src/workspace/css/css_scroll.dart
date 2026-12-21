@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
@@ -7,6 +8,8 @@ import 'css_box.dart';
 import 'css_scene.dart';
 
 const _glide = Duration(milliseconds: 300);
+const _held = 0.6;
+const _fade = 0.25;
 
 final class CssScroll {
   CssScroll(this.scene, {required this.moved});
@@ -14,6 +17,7 @@ final class CssScroll {
   final Scene scene;
   final void Function() moved;
   final _gliding = <Object, Ticker>{};
+  final _bars = <Object, Ticker>{};
   Map<Object, Box> boxes = const {};
   ScrollPosition? page;
 
@@ -39,6 +43,28 @@ final class CssScroll {
       box.scroll +
           Offset(style.scrollsX ? by.dx : 0, style.scrollsY ? by.dy : 0),
     );
+    _show(box);
+  }
+
+  void _show(Box box) {
+    final token = box.token;
+    _bars.remove(token)?.dispose();
+    box
+      ..bar = 1
+      ..owner.record = null;
+    final ticker = _bars[token] = Ticker((elapsed) {
+      final time = elapsed.inMicroseconds / 1e6;
+      if (time < _held) return;
+      final now = boxes[token];
+      final left = scene.still ? 0.0 : 1 - (time - _held) / _fade;
+      if (now == null || left <= 0) _bars.remove(token)?.dispose();
+      if (now == null) return;
+      now
+        ..bar = math.max(0, left)
+        ..owner.record = null;
+      scene.painted();
+    });
+    unawaited(ticker.start());
   }
 
   void to(Box box, double? left, double? top, {required bool smooth}) {
@@ -101,7 +127,12 @@ final class CssScroll {
   void revealPage(Rect place, String block, {required bool smooth}) {
     final page = this.page;
     if (page == null || !page.hasPixels) return;
-    final by = _shift(block, place.top, place.bottom, page.viewportDimension);
+    final by = _shift(
+      block,
+      place.top / scene.scale,
+      place.bottom / scene.scale,
+      page.viewportDimension,
+    );
     final to = (page.pixels + by).clamp(
       page.minScrollExtent,
       page.maxScrollExtent,
@@ -121,9 +152,10 @@ final class CssScroll {
       };
 
   void dispose() {
-    for (final ticker in _gliding.values) {
+    for (final ticker in [..._gliding.values, ..._bars.values]) {
       ticker.dispose();
     }
     _gliding.clear();
+    _bars.clear();
   }
 }

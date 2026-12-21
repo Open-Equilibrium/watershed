@@ -138,7 +138,7 @@ async function settle(page, { options }) {
   if (options.focus) await page.locator(options.focus).focus();
 }
 
-async function snapshots(page, tools, item) {
+async function snapshots(page, tools, item, scale) {
   const { options } = item;
   const out = [];
   for (const width of (options.widths ?? "400").split(",").map(Number)) {
@@ -158,12 +158,12 @@ async function snapshots(page, tools, item) {
             animation.currentTime = at;
           }
         }, time);
-        out.push(`# ${width}${theme === "dark" ? " dark" : ""}${time === null ? "" : ` at=${time}`}`);
+        out.push(`# ${width}${scale === 1 ? "" : ` ${scale}x`}${theme === "dark" ? " dark" : ""}${time === null ? "" : ` at=${time}`}`);
         out.push(...await page.evaluate(measure));
         if (!options.paint) continue;
         const height = await page.evaluate(() => Math.max(1, Math.ceil(document.documentElement.getBoundingClientRect().height)));
         const png = (await page.screenshot({ fullPage: true, clip: { x: 0, y: 0, width, height } })).toString("base64");
-        out.push(await tools.evaluate(sample, { png, step: Number(options.paint) }));
+        out.push(await tools.evaluate(sample, { png, step: Number(options.paint) * scale }));
       }
       if (options.active) await page.mouse.up();
     }
@@ -177,11 +177,11 @@ const files = readdirSync(new URL("cases/", folder)).filter(name => only.length 
 const cases = files.flatMap(file => parse(readFileSync(new URL(`cases/${file}`, folder), "utf8")).map(item => ({ ...item, file })));
 const GPU = ["--enable-gpu", "--ignore-gpu-blocklist", "--enable-gpu-rasterization"];
 
-async function drawn(options) {
+async function drawn(options, scale) {
   const [waiting, found] = [[...cases], new Map()];
-  const browser = await chromium.launch(options);
+  const browser = await chromium.launch({ ...options, args: [...CHROMIUM, ...options.args, `--force-device-scale-factor=${scale}`] });
   await Promise.all(Array.from({ length: PAGES }, async () => {
-    const context = await browser.newContext({ deviceScaleFactor: 1 });
+    const context = await browser.newContext({ deviceScaleFactor: scale });
     await context.route("**/*", route => {
       const url = new URL(route.request().url());
       if (url.pathname === "/nothing.eot") return route.abort();
@@ -191,24 +191,24 @@ async function drawn(options) {
     const [page, tools] = [await context.newPage(), await context.newPage()];
     while (waiting.length > 0) {
       const item = waiting.shift();
-      found.set(item, await snapshots(page, tools, item).catch(error => { throw new Error(`${item.file} ${item.name}: ${error.message}`); }));
+      found.set(item, await snapshots(page, tools, item, scale).catch(error => { throw new Error(`${item.file} ${item.name}: ${error.message}`); }));
     }
   }));
   await browser.close();
   return found;
 }
 
-const [gpu, software] = await Promise.all([
-  drawn({ channel: "chromium", args: [...CHROMIUM, ...GPU] }),
-  drawn({ args: CHROMIUM }),
-]);
-for (const item of cases) {
-  const other = software.get(item);
-  item.expected = gpu.get(item).flatMap((line, at) => {
-    if (Array.isArray(line)) return [":", ...agreed(line, other[at])];
-    if (line !== other[at]) throw new Error(`${item.file} ${item.name}: ${line} is ${other[at]} in software`);
-    return [line];
-  });
+for (const item of cases) item.expected = [];
+for (const scale of [1, 2]) {
+  const [gpu, software] = await Promise.all([drawn({ channel: "chromium", args: GPU }, scale), drawn({ args: [] }, scale)]);
+  for (const item of cases) {
+    const other = software.get(item);
+    item.expected.push(...gpu.get(item).flatMap((line, at) => {
+      if (Array.isArray(line)) return [":", ...agreed(line, other[at])];
+      if (line !== other[at]) throw new Error(`${item.file} ${item.name}: ${line} is ${other[at]} in software`);
+      return [line];
+    }));
+  }
 }
 mkdirSync(new URL("expected/", folder), { recursive: true });
 const stale = files.filter(file => {

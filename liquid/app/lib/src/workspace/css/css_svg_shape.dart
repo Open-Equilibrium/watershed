@@ -14,12 +14,15 @@ Rect? viewBoxOf(Box svg) {
   return Rect.fromLTWH(parts[0], parts[1], parts[2], parts[3]);
 }
 
-Rect viewOf(Box svg) => viewBoxOf(svg) ?? svg.rect;
+Rect viewOf(Box svg) =>
+    viewBoxOf(svg) ?? Offset.zero & svg.size / svg.style.zoom;
 
 Matrix4 svgMatrix(Box svg, Rect rect) {
   final view = viewBoxOf(svg);
   final matrix = Matrix4.translationValues(rect.left, rect.top, 0);
-  if (view == null || view.isEmpty) return matrix;
+  if (view == null || view.isEmpty) {
+    return matrix..scaleByDouble(svg.style.zoom, svg.style.zoom, 1, 1);
+  }
   var (x, y) = (rect.width / view.width, rect.height / view.height);
   final fit = '${svg.props['preserveAspectRatio'] ?? 'xMidYMid meet'}';
   if (fit != 'none') {

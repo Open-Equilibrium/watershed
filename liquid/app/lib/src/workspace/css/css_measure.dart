@@ -107,7 +107,7 @@ final class BoxMeasure implements LayoutHost {
     double width,
   ) {
     final room = widgetRoom(box, knownWidth, width);
-    final size = widget?.call(box, room) ?? Size(room, 24);
+    final size = widget?.call(box, room) ?? Size(room, 24 * box.style.zoom);
     return (
       knownWidth >= 0 ? knownWidth : size.width,
       knownHeight >= 0 ? knownHeight : size.height,

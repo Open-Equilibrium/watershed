@@ -1,5 +1,6 @@
 import 'package:flutter/rendering.dart';
 
+import 'css_background.dart';
 import 'css_border.dart';
 import 'css_box.dart';
 import 'css_clip.dart';
@@ -9,7 +10,6 @@ import 'css_decor.dart';
 import 'css_filter.dart';
 import 'css_geometry.dart';
 import 'css_glass.dart';
-import 'css_gradient.dart';
 import 'css_ink.dart';
 import 'css_record.dart';
 import 'css_space.dart';
@@ -80,7 +80,7 @@ final class ScenePainter {
   void _effects(PaintingContext context, Offset at, Box box) {
     final style = box.style;
     void clipped(PaintingContext context, Offset at) {
-      final path = clipPath(style, at & box.size);
+      final path = clipPath(box, at & box.size);
       if (path == null) return _filtered(context, at, box);
       context.pushClipPath(
         box.heavy,
@@ -92,16 +92,13 @@ final class ScenePainter {
     }
 
     void masked(PaintingContext context, Offset at) {
-      if (style.mask is! Map || box.heavy) return clipped(context, at);
+      if (!style.masked || box.heavy) return clipped(context, at);
       context.canvas.saveLayer(null, Paint());
       clipped(context, at);
+      context.canvas.saveLayer(null, Paint()..blendMode = BlendMode.dstIn);
+      paintMask(context.canvas, at & box.size, box, ink);
       context.canvas
-        ..drawRect(
-          (at & box.size).inflate(0.5),
-          Paint()
-            ..blendMode = BlendMode.dstIn
-            ..shader = gradient(style.mask! as Json, at & box.size),
-        )
+        ..restore()
         ..restore();
     }
 
@@ -119,7 +116,7 @@ final class ScenePainter {
         !outlined(style) &&
         style.list('box-shadow').isEmpty &&
         style.filters.isEmpty &&
-        style.mask is! Map &&
+        !style.masked &&
         style.clip.isEmpty) {
       paintDecor(context.canvas, ink, at & box.size, box, alpha: style.opacity);
       return;
@@ -136,7 +133,7 @@ final class ScenePainter {
 
   bool _folded(CssStyle style) =>
       style.opacity < 1 &&
-      style.mask is! Map &&
+      !style.masked &&
       changes(style.filters) &&
       !style.filters.any((filter) => (filter! as List).first == 'drop-shadow');
 

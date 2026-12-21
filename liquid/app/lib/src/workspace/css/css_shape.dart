@@ -63,7 +63,7 @@ final class TextShaper {
   TextShaper(this.ink);
 
   final AppInk ink;
-  final _shapes = <(String, CssStyle, double, ui.Color?), Shaped>{};
+  final _shapes = <(String, CssStyle, double, ui.Color?, bool), Shaped>{};
 
   final _metrics = <(String?, ui.FontWeight?, ui.FontStyle?), Metrics>{};
 
@@ -132,11 +132,20 @@ final class TextShaper {
     CssStyle style, {
     double spread = 0,
     ui.Color? colour,
+    bool stroked = false,
   }) {
     if (_shapes.length > maxShapes) _shapes.clear();
-    return _shapes[(text, style, spread, colour)] ??= Shaped(
+    return _shapes[(text, style, spread, colour, stroked)] ??= Shaped(
       text,
-      _set(style.spans(text, ink.fonts, ink: colour, spread: spread)),
+      _set(
+        style.spans(
+          text,
+          ink.fonts,
+          ink: colour,
+          spread: spread,
+          stroked: stroked,
+        ),
+      ),
       _metricsOf(style),
       style.fontSize,
     );
@@ -152,7 +161,11 @@ final class TextShaper {
 
 double tabAt(TextShaper shaper, CssStyle style, double x) {
   final space = shaper.shape(' ', style).between(0, 1);
-  final stop = space * 8;
+  final (times, more) = switch (style.map['tab-size']) {
+    [final num times, final num more] => (times.toDouble(), more.toDouble()),
+    _ => (8.0, 0.0),
+  };
+  final stop = space * times + more;
   if (stop <= 0) return 0;
   final rest = stop - x % stop;
   return rest < space / 2 ? rest + stop : rest;

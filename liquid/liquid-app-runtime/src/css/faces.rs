@@ -1,5 +1,6 @@
 use super::font_face::{Descriptors, NORMAL_WEIGHT};
 use super::installed;
+use super::value::Metrics;
 use crate::font::unpack;
 use read_fonts::{
     FontRef, TableProvider,
@@ -15,6 +16,8 @@ const SPACE: u32 = 0x20;
 pub struct Face {
     pub zero: f64,
     pub ex: f64,
+    pub cap: f64,
+    pub wide: f64,
     pub ascent: f64,
     pub descent: f64,
     pub gap: f64,
@@ -25,6 +28,8 @@ pub struct Face {
 const UNKNOWN: Face = Face {
     zero: 0.5,
     ex: 0.449,
+    cap: 0.66,
+    wide: 1.0,
     ascent: 0.75,
     descent: 0.25,
     gap: 0.0,
@@ -44,11 +49,24 @@ impl Face {
         letters + (self.raise * letters).round() + (self.gap * size).round()
     }
 
+    pub fn metrics(self, em: f64, line: f64) -> Metrics {
+        Metrics {
+            em,
+            ex: self.ex * em,
+            zero: self.zero * em,
+            cap: self.cap * em,
+            wide: self.wide * em,
+            line,
+        }
+    }
+
     fn adjusted(self, by: &Descriptors) -> Self {
         let scaled = |own: f64, given: Option<f64>| given.unwrap_or(own) * by.adjust;
         Self {
             zero: self.zero * by.adjust,
             ex: self.ex * by.adjust,
+            cap: self.cap * by.adjust,
+            wide: self.wide * by.adjust,
             ascent: scaled(self.ascent, by.ascent),
             descent: scaled(self.descent, by.descent),
             gap: scaled(self.gap, by.gap),
@@ -81,7 +99,9 @@ fn measured(bytes: &[u8]) -> Option<(Face, Axes)> {
     let units = f64::from(font.head().ok()?.units_per_em());
     let share = |high: f64| (high / units).clamp(0.0, 10.0);
     let glyph = |letter: char| font.cmap().ok()?.map_codepoint(letter);
-    let zero = glyph('0').and_then(|zero| font.hmtx().ok()?.advance(zero));
+    let advance = |letter: char| font.hmtx().ok()?.advance(glyph(letter)?);
+    let (zero, wide) = (advance('0'), advance('水').filter(|wide| *wide > 0));
+    let cap = font.os2().ok().and_then(|shape| shape.s_cap_height());
     let written = font.os2().ok().and_then(|shape| shape.sx_height());
     let drawn = || {
         let shape = font
@@ -98,6 +118,10 @@ fn measured(bytes: &[u8]) -> Option<(Face, Axes)> {
     let face = Face {
         zero: zero.map_or(UNKNOWN.zero, |wide| share(wide.into())),
         ex: ex.map_or(UNKNOWN.ex, |high| share(high.into())),
+        cap: cap
+            .filter(|high| *high > 0)
+            .map_or(share(up), |high| share(high.into())),
+        wide: wide.map_or(UNKNOWN.wide, |wide| share(wide.into())),
         ascent: share(up),
         descent: share(-down),
         gap: share(gap),

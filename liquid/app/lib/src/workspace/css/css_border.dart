@@ -12,7 +12,7 @@ import 'css_value.dart';
 
 bool outlined(CssStyle style) =>
     style.str('outline-style', 'none') != 'none' &&
-    style.n('outline-width', 3) > 0;
+    style.n('outline-width', 3 * style.zoom) > 0;
 
 void drawBorders(Canvas canvas, AppInk ink, CssStyle style, RRect shape) =>
     _drawFrame(
@@ -343,7 +343,7 @@ void _drawRing(Canvas canvas, Box box, Rect rect, Color colour) {
 void drawOutline(Canvas canvas, AppInk ink, Box box, Rect rect) {
   final style = box.style;
   final shape = style.shape(rect);
-  final width = style.n('outline-width', 3);
+  final width = style.n('outline-width', 3 * style.zoom);
   final grown = outsetShape(shape, style.n('outline-offset') + width);
   final colour = colourOf(style.map['outline-color']) ?? style.colour;
   final kind = style.str('outline-style');

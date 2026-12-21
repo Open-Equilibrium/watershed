@@ -1,16 +1,71 @@
-use super::names::{all_names, canonical, known};
+use super::aliases::canonical;
+use super::idle::is_idle;
+use super::names::{all_names, known};
 
 const SHORTHANDS: &[(&str, &str)] = &[
     (
         "font",
-        "font-style font-weight font-stretch font-size line-height font-family font-variant-numeric font-variant-caps font-feature-settings font-variation-settings",
+        "font-style font-weight font-stretch font-size font-size-kind line-height font-family font-variant-numeric font-variant-caps font-variant-ligatures font-variant-east-asian font-kerning font-optical-sizing font-feature-settings font-variation-settings",
     ),
+    ("font-size", "font-size font-size-kind"),
     (
         "font-synthesis",
-        "font-synthesis-weight font-synthesis-style",
+        "font-synthesis-weight font-synthesis-style font-synthesis-small-caps",
     ),
-    ("font-variant", "font-variant-numeric font-variant-caps"),
-    ("list-style", "list-style-type list-style-position"),
+    (
+        "font-variant",
+        "font-variant-numeric font-variant-caps font-variant-ligatures font-variant-east-asian",
+    ),
+    (
+        "list-style",
+        "list-style-type list-style-position list-style-image",
+    ),
+    ("white-space", "white-space-collapse text-wrap-mode"),
+    ("text-wrap", "text-wrap-mode text-wrap-style"),
+    ("container", "container-name container-type"),
+    (
+        "-webkit-text-stroke",
+        "-webkit-text-stroke-width -webkit-text-stroke-color",
+    ),
+    (
+        "contain-intrinsic-size",
+        "contain-intrinsic-width contain-intrinsic-height",
+    ),
+    (
+        "mask",
+        "mask-image mask-size mask-position mask-repeat mask-clip mask-origin mask-composite mask-mode",
+    ),
+    (
+        "border-block",
+        "border-top-width border-bottom-width border-top-style border-bottom-style border-top-color border-bottom-color",
+    ),
+    (
+        "border-inline",
+        "border-left-width border-right-width border-left-style border-right-style border-left-color border-right-color",
+    ),
+    ("border-block-width", "border-top-width border-bottom-width"),
+    ("border-block-style", "border-top-style border-bottom-style"),
+    ("border-block-color", "border-top-color border-bottom-color"),
+    (
+        "border-inline-width",
+        "border-left-width border-right-width",
+    ),
+    (
+        "border-inline-style",
+        "border-left-style border-right-style",
+    ),
+    (
+        "border-inline-color",
+        "border-left-color border-right-color",
+    ),
+    (
+        "grid",
+        "grid-template-rows grid-template-columns grid-template-areas grid-auto-rows grid-auto-columns grid-auto-flow",
+    ),
+    ("background-position-x", "background-position"),
+    ("background-position-y", "background-position"),
+    ("mask-position-x", "mask-position"),
+    ("mask-position-y", "mask-position"),
     ("marker", "marker-start marker-mid marker-end"),
     (
         "text-decoration",
@@ -18,7 +73,7 @@ const SHORTHANDS: &[(&str, &str)] = &[
     ),
     (
         "background",
-        "background-color background-image background-size background-position background-repeat background-clip",
+        "background-color background-image background-size background-position background-repeat background-clip background-origin background-attachment",
     ),
     (
         "border",
@@ -105,16 +160,22 @@ fn parts(name: &str) -> Option<&'static str> {
 }
 
 pub fn is_shorthand(name: &str) -> bool {
-    name == "all" || parts(canonical(name)).is_some()
+    let name = canonical(name);
+    name == "all" || (parts(name).is_some() && !name.contains("-position-"))
 }
 
 pub fn longhands(name: &str) -> Option<Vec<&'static str>> {
     if name == "all" {
-        return Some(all_names().filter(|name| parts(name).is_none()).collect());
+        return Some(
+            all_names()
+                .filter(|name| *name == "font-size" || parts(name).is_none())
+                .collect(),
+        );
     }
     let name = canonical(name);
     match parts(name) {
         Some(parts) => Some(parts.split(' ').collect()),
+        None if is_idle(name) => Some(Vec::new()),
         None => Some(vec![known(name)?]),
     }
 }

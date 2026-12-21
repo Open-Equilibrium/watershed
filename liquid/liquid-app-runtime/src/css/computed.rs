@@ -1,15 +1,19 @@
 use super::cascade::Pass;
 use super::colour::{self, Rgba};
 use super::controls::{is_decor, settle};
+use super::elements::At;
 use super::faces::{Face, Faces, Wish};
-use super::property::{INHERITED, Props, declare, is_shorthand, longhands};
-use super::selector::Generated;
+use super::property::{
+    INHERITED, Props, declare, is_inline_flow, is_shorthand, longhands, mirrored,
+};
+use super::selector::{Element, Generated};
 use super::sheet::{Declaration, is_wide, step_ease};
+use super::shown::shown;
 use super::styles::{Match, Origin, ordered};
-use super::svg::camel;
-use super::tokens::{Scanner, print, trimmed};
+use super::svg::{ELEMENTS, camel};
+use super::tokens::{Scanner, Token, print, trimmed};
 use super::value::Context;
-use super::variables::{Expansion, Variables, uses_variable};
+use super::variables::{Expansion, Facts, Variables, is_personal, uses_variable};
 use crate::error::{limit, run};
 use crate::{AppError, MAX_CSS_EXPANSION, MAX_WORKER_RESPONSE_BYTES};
 use serde_json::{Map, Value as Json, json};
@@ -38,6 +42,20 @@ const ATTRIBUTES: &[&str] = &[
     "marker-mid",
     "marker-end",
 ];
+const ZOOMED: [&str; 12] = [
+    "font-size",
+    "line-height",
+    "letter-spacing",
+    "word-spacing",
+    "text-indent",
+    "text-shadow",
+    "border-spacing",
+    "stroke-width",
+    "stroke-dasharray",
+    "stroke-dashoffset",
+    "text-underline-offset",
+    "-webkit-text-stroke-width",
+];
 const BLACK: Rgba = [0.0, 0.0, 0.0, 1.0];
 
 type Values = BTreeMap<&'static str, Json>;
@@ -51,6 +69,8 @@ pub struct Computed {
     pub own_faces: Option<Json>,
     pub colour: Rgba,
     pub decorated: bool,
+    pub dark: bool,
+    pub zoom: f64,
     pub id: usize,
 }
 
@@ -60,22 +80,24 @@ fn is_effect(name: &str, value: &Json) -> bool {
     match name {
         "filter" | "backdrop-filter" => value.as_array().is_some_and(|list| !list.is_empty()),
         "mix-blend-mode" => value != "normal",
-        "mask-image" => value.is_object(),
+        "mask-image" => value.as_array().is_some_and(|list| !list.is_empty()),
         _ => false,
     }
 }
 
 impl Computed {
-    pub fn base(variables: Variables) -> Self {
+    pub fn base(variables: Variables, scale: f64) -> Self {
         Self {
             values: Values::new(),
             variables: Rc::new(variables),
-            size: 16.0,
-            line: 18.0,
+            size: 16.0 * scale,
+            line: 18.0 * scale,
             face: Face::default(),
             own_faces: None,
             colour: BLACK,
             decorated: false,
+            dark: false,
+            zoom: scale,
             id: usize::MAX,
         }
     }
@@ -84,12 +106,12 @@ impl Computed {
         let number = |name: &str| values.get(name).and_then(Json::as_f64);
         let colour = values.get("color").and_then(Json::as_str);
         let colour = colour.and_then(|text| colour::from_hex(text.trim_start_matches('#')));
-        self.size = number("font-size").unwrap_or(16.0);
+        self.size = number("font-size").unwrap_or(16.0 * context.zoom);
         self.colour = colour.unwrap_or(BLACK);
         (self.face, self.own_faces) =
             faces.find(values.get("font-family"), Wish::of(|name| values.get(name)));
-        (context.em, context.colour) = (self.size, self.colour);
-        (context.zero, context.ex) = (self.face.zero * self.size, self.face.ex * self.size);
+        context.colour = self.colour;
+        context.own = self.face.metrics(self.size, context.own.line);
     }
 
     pub fn blends(&self) -> bool {
@@ -116,6 +138,37 @@ impl Computed {
     }
 }
 
+fn put_back(held: &Declaration, stage: Stage, values: &mut Values, before: &Values) {
+    let names = longhands(&held.name).unwrap_or_default().into_iter();
+    for name in names.filter(|name| stage.sets(name)) {
+        match before.get(name) {
+            Some(value) => values.insert(name, value.clone()),
+            None => values.remove(name),
+        };
+    }
+}
+
+fn placed(held: Option<&Json>, axis: &Json, all: &Json) -> Json {
+    let given = all.as_array().map_or(&[][..], Vec::as_slice);
+    let held = held.and_then(Json::as_array).map_or(&[][..], Vec::as_slice);
+    let at = usize::from(*axis == 1);
+    let count = given.len().max(held.len());
+    let pair = |index: usize| {
+        let usual = json!([0, 0]);
+        let mut pair = match held.len() {
+            0 => usual,
+            count => held[index % count].clone(),
+        };
+        pair[at] = given[index % given.len().max(1)].clone();
+        pair
+    };
+    json!((0..count).map(pair).collect::<Vec<_>>())
+}
+
+fn is_word(value: &[Token], wanted: &str) -> bool {
+    matches!(value, [Token::Ident(word)] if word == wanted)
+}
+
 fn attribute_length(value: &Json) -> Option<String> {
     let text = match value {
         Json::Number(number) => number.to_string(),
@@ -130,6 +183,39 @@ fn attribute_length(value: &Json) -> Option<String> {
         "%" | "em" | "rem" => Some(format!("{number}{unit}")),
         _ => None,
     }
+}
+
+fn rescale(value: &mut Json, by: f64) {
+    match value {
+        Json::Number(number) => *value = json!(number.as_f64().unwrap_or(0.0) * by),
+        Json::Array(parts) => parts.iter_mut().for_each(|part| rescale(part, by)),
+        Json::Object(parts) => parts.values_mut().for_each(|part| rescale(part, by)),
+        _ => {}
+    }
+}
+
+fn is_fixed(values: &Values) -> bool {
+    let families = values.get("font-family").and_then(Json::as_array);
+    families.is_some_and(|families| families.len() == 1 && families[0] == "monospace")
+}
+
+fn fixed(values: &mut Values, parent: &Computed, zoom: f64) {
+    const SHARE: f64 = 13.0 / 16.0;
+    let (own, before) = (is_fixed(values), is_fixed(&parent.values));
+    let kind = values.get("font-size-kind").cloned().unwrap_or(json!(16));
+    let size = values
+        .get("font-size")
+        .and_then(Json::as_f64)
+        .unwrap_or(16.0 * zoom);
+    let size = match kind.as_f64() {
+        Some(_) if own == before && values.contains_key("font-size") => return,
+        Some(usual) if own => (usual * SHARE).round().max(9.0) * zoom,
+        Some(usual) => usual * zoom,
+        None if kind == "set" || own == before => return,
+        None if own => size * SHARE,
+        None => size / SHARE,
+    };
+    values.insert("font-size", json!(size));
 }
 
 fn line_height(value: Option<&Json>, size: f64, face: Face) -> f64 {
@@ -160,6 +246,7 @@ struct Base<'a> {
 
 #[derive(Clone, Copy, PartialEq)]
 enum Stage {
+    Scheme,
     Font,
     Line,
     Rest,
@@ -168,7 +255,9 @@ enum Stage {
 impl Stage {
     fn sets(self, name: &str) -> bool {
         let stage = match name {
+            "color-scheme" | "zoom" | "direction" => Self::Scheme,
             "font-size"
+            | "font-size-kind"
             | "font-family"
             | "font-weight"
             | "font-style"
@@ -205,6 +294,7 @@ impl Pass<'_, '_> {
                 matched.extend(declarations.iter().map(|declaration| Match {
                     important: false,
                     origin,
+                    layer: u32::MAX,
                     specificity: 0,
                     declaration: declaration.clone(),
                 }));
@@ -213,6 +303,20 @@ impl Pass<'_, '_> {
             }
             ordered(&mut matched);
         }
+        let personal = |held: &Match| is_personal(&held.declaration.value);
+        if self.styles.personal || matched.iter().any(personal) {
+            let at = At(self.elements, index);
+            text += &format!(
+                "{} {} {}",
+                at.place(false, false),
+                at.place(true, false),
+                at.written()
+            );
+        }
+        if let Some(held) = self.containers.iter().rev().find(|held| held.sides.0) {
+            text += &format!("|{:?} {}", held.size, held.sides.1);
+        }
+        self.at = index;
         let ids = matched.iter().map(|held| held.declaration.id).collect();
         let key = (parent.id, ids, text);
         if let Some(known) = self.memo.get(&key) {
@@ -221,10 +325,10 @@ impl Pass<'_, '_> {
         let mut computed = self.compute(&matched, parent)?;
         let node = &self.elements.nodes[index];
         let kind = node.json["props"]["type"].as_str().unwrap_or("");
-        let (decorated, dark) = (computed.decorated, self.screen.dark);
+        let (decorated, dark) = (computed.decorated, computed.dark);
         settle(node.tag, kind, &mut computed.values, decorated, dark);
         computed.id = self.table.len();
-        let values = json!(computed.values);
+        let values = shown(&computed.values, computed.zoom);
         self.bytes += values.to_string().len();
         if self.bytes > MAX_WORKER_RESPONSE_BYTES {
             return Err(limit(format!(
@@ -307,47 +411,127 @@ impl Pass<'_, '_> {
         &mut self,
         matched: &[Match],
         parent: &Computed,
+        context: &Context,
     ) -> Result<Rc<Variables>, AppError> {
         let declared = matched.iter().map(|held| &held.declaration);
         let declared = declared.filter(|held| held.name.starts_with("--"));
         let set: BTreeMap<&str, &Rc<Declaration>> =
             declared.map(|held| (held.name.as_str(), held)).collect();
-        if set.is_empty() {
+        let styles = self.styles;
+        let own = |known: &&String| !styles.registered[*known].inherits;
+        let resets = styles.registered.keys().any(|known| own(&known));
+        if set.is_empty() && !resets {
             return Ok(parent.variables.clone());
         }
         self.spend(parent.variables.len() + set.len())?;
         let mut raw = (*parent.variables).clone();
+        for (name, known) in &styles.registered {
+            if let Some(initial) = &known.initial
+                && (!known.inherits || !raw.contains_key(name))
+            {
+                raw.insert(name.clone(), Rc::new(initial.clone()));
+            }
+        }
         for (name, held) in &set {
             raw.insert((*name).to_owned(), Rc::new(held.value.clone()));
         }
         let mut own = raw.clone();
         for (name, held) in set {
-            let mut expansion = Expansion::new(&raw, Some(name));
-            let value = expansion.expand(&held.value);
-            self.spend(expansion.values)?;
-            let value =
+            let registered = self.styles.registered.get(name);
+            let wide =
+                is_wide(&held.value).filter(|word| *word != "initial" || registered.is_some());
+            if let Some(word) = wide {
+                let inherits = registered.is_none_or(|known| known.inherits);
+                let kept = word == "inherit" || (word != "initial" && inherits);
+                let initial = registered.and_then(|known| known.initial.clone().map(Rc::new));
+                let found = match kept {
+                    true => parent.variables.get(name).cloned(),
+                    false => initial,
+                };
+                match found {
+                    Some(found) => own.insert(name.to_owned(), found),
+                    None => own.remove(name),
+                };
+                continue;
+            }
+            let (value, values, missing) = self.expanded(&raw, Some(name), &held.value);
+            self.spend(values)?;
+            let mut value =
                 value.map_err(|message| run(format!("{}: {name}: {message}", held.place)))?;
+            if missing || (held.value.len() == 1 && is_word(&held.value, "initial")) {
+                own.remove(name);
+                continue;
+            }
+            if let Some(known) = registered {
+                let fits = known.computed(&value, context);
+                match fits.or_else(|| known.initial.clone()) {
+                    Some(found) => value = found,
+                    None => continue,
+                }
+            }
             own.insert(name.to_owned(), Rc::new(value));
         }
         Ok(Rc::new(own))
     }
 
+    fn container(&self) -> (f64, f64) {
+        let around = self.containers.iter().rev();
+        let across = around.clone().find(|held| held.sides.0);
+        let down = around.clone().find(|held| held.sides.1);
+        (
+            across.map_or(self.screen.width, |held| held.size.0),
+            down.map_or(self.screen.height, |held| held.size.1),
+        )
+    }
+
+    fn expanded(
+        &self,
+        variables: &Variables,
+        within: Option<&str>,
+        value: &[Token],
+    ) -> (Result<Vec<Token>, String>, usize, bool) {
+        let at = At(self.elements, self.at);
+        let ahead = at.place(false, false);
+        let facts = Facts {
+            attribute: &|name| at.attribute(name),
+            place: ahead,
+            count: ahead + at.place(true, false) - 1,
+            screen: self.screen,
+        };
+        let mut expansion = Expansion::new(variables, within, facts);
+        let value = expansion.expand(value);
+        (value, expansion.values, expansion.missing)
+    }
+
     fn compute(&mut self, matched: &[Match], parent: &Computed) -> Result<Computed, AppError> {
-        let variables = self.variables(matched, parent)?;
+        let declared = matched.iter();
+        let declared: Vec<_> = declared
+            .filter(|held| !held.declaration.name.starts_with("--"))
+            .collect();
+        let metrics = parent.face.metrics(parent.size, parent.line);
         let mut context = Context {
-            em: parent.size,
-            parent: parent.size,
-            parent_ex: parent.face.ex * parent.size,
-            rem: self.root_size,
-            zero: parent.face.zero * parent.size,
-            ex: parent.face.ex * parent.size,
-            line: parent.line,
+            own: metrics,
+            parent: metrics,
+            root: self.root,
             width: self.screen.width,
             height: self.screen.height,
+            container: self.container(),
             dark: self.screen.dark,
             colour: parent.colour,
+            zoom: 1.0,
+            scale: self.screen.scale,
+            weight: parent
+                .values
+                .get("font-weight")
+                .and_then(Json::as_f64)
+                .unwrap_or(400.0),
+            sized: parent
+                .values
+                .get("font-size-kind")
+                .is_some_and(|kind| kind == "set"),
             folder: String::new(),
         };
+        let variables = self.variables(matched, parent, &context)?;
         let inherited = parent.values.iter();
         let mut values: Values = inherited
             .filter(|(name, _)| INHERITED.contains(name))
@@ -359,10 +543,7 @@ impl Pass<'_, '_> {
             usual: &usual,
             variables: &variables,
         };
-        let declared = matched.iter();
-        let declared: Vec<_> = declared
-            .filter(|held| !held.declaration.name.starts_with("--"))
-            .collect();
+        self.set_up(&declared, &mut values, &base, &mut context)?;
         let mut made = Computed {
             values: Values::new(),
             variables: variables.clone(),
@@ -372,19 +553,42 @@ impl Pass<'_, '_> {
             own_faces: None,
             colour: parent.colour,
             decorated: false,
+            dark: context.dark,
+            zoom: context.zoom,
             id: 0,
         };
+        let layered = |held: &&Match| is_wide(&held.declaration.value) == Some("revert-layer");
+        let layered = declared.iter().any(layered);
         for stage in [Stage::Font, Stage::Line, Stage::Rest] {
-            for held in declared.iter().map(|held| &*held.declaration) {
-                if stage.touches(&held.name) {
-                    self.apply(held, stage, &mut values, &base, &mut context)?;
+            let (mut group, mut before) = (None, Values::new());
+            for held in &declared {
+                if layered && group != Some((held.important, held.origin, held.layer)) {
+                    group = Some((held.important, held.origin, held.layer));
+                    before.clone_from(&values);
+                }
+                let held = &*held.declaration;
+                if !stage.touches(&held.name) {
+                    continue;
+                }
+                match is_wide(&held.value) {
+                    Some("revert-layer") => put_back(held, stage, &mut values, &before),
+                    _ => self.apply(held, stage, &mut values, &base, &mut context)?,
                 }
             }
             match stage {
-                Stage::Font => made.dress(&values, &mut context, &self.styles.faces),
+                Stage::Scheme => {}
+                Stage::Font => {
+                    fixed(&mut values, parent, context.zoom);
+                    made.dress(&values, &mut context, &self.styles.faces);
+                }
                 Stage::Line => {
                     made.line = line_height(values.get("line-height"), made.size, made.face);
-                    context.line = made.line;
+                    context.own.line = made.line;
+                    if parent.id == usize::MAX {
+                        context.root = made
+                            .face
+                            .metrics(made.size / made.zoom, made.line / made.zoom);
+                    }
                 }
                 Stage::Rest => {}
             }
@@ -401,6 +605,44 @@ impl Pass<'_, '_> {
         made.values = values;
         made.decorated = decorated(&declared);
         Ok(made)
+    }
+
+    fn set_up(
+        &mut self,
+        declared: &[&Match],
+        values: &mut Values,
+        base: &Base<'_>,
+        context: &mut Context,
+    ) -> Result<(), AppError> {
+        for held in declared.iter().map(|held| &*held.declaration) {
+            if Stage::Scheme.touches(&held.name) {
+                self.apply(held, Stage::Scheme, values, base, context)?;
+            }
+        }
+        let schemes = values
+            .get("color-scheme")
+            .and_then(Json::as_str)
+            .unwrap_or("");
+        let offers = |scheme: &str| schemes.split(' ').any(|word| word == scheme);
+        context.dark = offers("dark") && (self.screen.dark || !offers("light"));
+        let shape = matches!(self.elements.nodes[self.at].tag, tag if tag != "svg" && ELEMENTS.contains(&tag));
+        let own = values.get("zoom").and_then(Json::as_f64).unwrap_or(1.0);
+        context.zoom = match shape {
+            true => 1.0,
+            false => (base.parent.zoom * own).clamp(0.01, 100.0),
+        };
+        let by = context.zoom / base.parent.zoom;
+        if by != 1.0 {
+            for (name, value) in values.iter_mut() {
+                if ZOOMED.contains(name) {
+                    rescale(value, by);
+                }
+            }
+            let parent = base.parent;
+            context.parent = parent.face.metrics(parent.size * by, parent.line * by);
+            context.own = context.parent;
+        }
+        Ok(())
     }
 
     fn usual(&mut self, matched: &[Match], parent: &Computed) -> Result<Values, AppError> {
@@ -422,17 +664,44 @@ impl Pass<'_, '_> {
         base: &Base<'_>,
         context: &mut Context,
     ) -> Result<(), AppError> {
-        let names = longhands(&held.name).unwrap_or_default().into_iter();
+        let flips = is_inline_flow(&held.name)
+            && values
+                .get("direction")
+                .is_some_and(|direction| direction == "rtl");
+        let turned = |name: &'static str| match flips {
+            true => mirrored(name).unwrap_or(name),
+            false => name,
+        };
+        let names = longhands(&held.name)
+            .unwrap_or_default()
+            .into_iter()
+            .map(turned);
         let names = names.filter(|name| stage.sets(name));
         let Some(word) = is_wide(&held.value) else {
             context.folder.clone_from(&held.folder);
-            let props = self.read(held, base.variables, context)?.into_iter();
+            let Some(props) = self.read(held, base.variables, context)? else {
+                names.for_each(|name| {
+                    let inherited = base.parent.values.get(name);
+                    match inherited.filter(|_| INHERITED.contains(&name)) {
+                        Some(value) => values.insert(name, value.clone()),
+                        None => values.remove(name),
+                    };
+                });
+                return Ok(());
+            };
             if is_shorthand(&held.name) {
                 names.for_each(|name| {
                     values.remove(name);
                 });
             }
-            values.extend(props.filter(|(name, _)| stage.sets(name)));
+            let props = props.into_iter().map(|(name, value)| (turned(name), value));
+            for (name, value) in props.filter(|(name, _)| stage.sets(name)) {
+                let value = match value.get("axis") {
+                    Some(axis) => placed(values.get(name), axis, &value["all"]),
+                    None => value,
+                };
+                values.insert(name, value);
+            }
             return Ok(());
         };
         for name in names {
@@ -454,19 +723,21 @@ impl Pass<'_, '_> {
         held: &Declaration,
         variables: &Variables,
         context: &Context,
-    ) -> Result<Props, AppError> {
+    ) -> Result<Option<Props>, AppError> {
         let mut props = Props::new();
         let outcome = if uses_variable(&held.value) {
-            let mut expansion = Expansion::new(variables, None);
-            let value = expansion.expand(&held.value);
-            self.spend(expansion.values)?;
+            let (value, values, missing) = self.expanded(variables, None, &held.value);
+            self.spend(values)?;
+            if missing {
+                return Ok(None);
+            }
             let value = value.map_err(|message| format!("{}: {message}", held.name));
             value.and_then(|value| declare(&held.name, &value, context, &mut props))
         } else {
             declare(&held.name, &held.value, context, &mut props)
         };
         outcome.map_err(|message| run(format!("{}: {message}", held.place)))?;
-        Ok(props)
+        Ok(Some(props))
     }
 
     fn animate(
@@ -508,7 +779,7 @@ impl Pass<'_, '_> {
                         folder: held.folder.clone(),
                         ..context.clone()
                     };
-                    let read = self.read(held, variables, &inner)?.into_iter();
+                    let read = self.read(held, variables, &inner)?.into_iter().flatten();
                     step.extend(read.map(|(name, value)| (name.to_owned(), value)));
                 }
                 steps.push(json!([offset, step, step_ease(declarations)]));
