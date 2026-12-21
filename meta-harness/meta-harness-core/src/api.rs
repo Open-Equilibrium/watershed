@@ -217,6 +217,10 @@ pub(crate) enum HostsCall {
         thread: String,
         carry: Box<crate::agents::AgentCarry>,
     },
+    CarryTools {
+        thread: String,
+        tools: crate::CarriedTools,
+    },
     Revoke(String),
     Add {
         address: String,

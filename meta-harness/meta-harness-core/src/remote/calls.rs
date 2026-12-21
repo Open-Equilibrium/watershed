@@ -142,6 +142,8 @@ impl Host {
             Call::Hosts(HostsCall::T3Pairing { label: label.to_owned() });
         adopt_agent(thread: &str, carry: crate::agents::AgentCarry) -> () =>
             Call::Hosts(HostsCall::Carry { thread: thread.to_owned(), carry: Box::new(carry) });
+        carry_tools(thread: &str, tools: crate::CarriedTools) -> () =>
+            Call::Hosts(HostsCall::CarryTools { thread: thread.to_owned(), tools });
         revoke_client(name: &str) -> () => Call::Hosts(HostsCall::Revoke(name.to_owned()));
         host_add(address: &str, code: &str, access: Option<Access>) -> (String, Access) =>
             Call::Hosts(HostsCall::Add {

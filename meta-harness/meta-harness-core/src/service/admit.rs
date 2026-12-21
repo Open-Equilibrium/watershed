@@ -35,7 +35,11 @@ impl Caller {
             }
             Self::Host(_) => matches!(
                 call,
-                Call::Hosts(HostsCall::T3Pairing { .. } | HostsCall::Carry { .. })
+                Call::Hosts(
+                    HostsCall::T3Pairing { .. }
+                        | HostsCall::Carry { .. }
+                        | HostsCall::CarryTools { .. }
+                )
             ),
         }
     }

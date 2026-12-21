@@ -607,6 +607,48 @@ impl Session {
         }
     }
 
+    async fn arrived(&self, id: &str) -> Result<(String, Thread), String> {
+        let shared = &self.shared;
+        if self.caller.access() == Access::ReadOnly {
+            return Err(REFUSED_CALL.to_owned());
+        }
+        let root = self
+            .host()
+            .threads()
+            .await?
+            .into_iter()
+            .find(|listed| listed.thread.id == id)
+            .map(|listed| listed.root)
+            .ok_or("The thread moved here is not listed.")?;
+        let handle = self.thread(&root, id).await?;
+        let paired = hosts::requested_t3_label(&shared.store.db(), &self.client)?;
+        let arrived = paired.is_some_and(|label| {
+            handle.link_origin_label().as_deref()
+                == Some(hosts::link_session_label(&label).as_str())
+        });
+        if !arrived {
+            return Err(
+                "This thread did not arrive from the linked environment that paired this host."
+                    .to_owned(),
+            );
+        }
+        let held = match handle.link_origin_session() {
+            Some(session) => {
+                shared
+                    .links
+                    .holds_session(&shared.store, &self.client, &session)
+                    .await?
+            }
+            None => false,
+        };
+        if !held {
+            return Err(
+                "This thread did not arrive through this host's own T3 session.".to_owned(),
+            );
+        }
+        Ok((root, handle))
+    }
+
     async fn hosts_call(&self, call: HostsCall) -> Result<Value, String> {
         let shared = &self.shared;
         match call {
@@ -627,45 +669,13 @@ impl Session {
                     .await?)
             }
             HostsCall::Carry { thread, carry } => {
-                if self.caller.access() == Access::ReadOnly {
-                    return Err(REFUSED_CALL.to_owned());
-                }
-                let root = self
-                    .host()
-                    .threads()
-                    .await?
-                    .into_iter()
-                    .find(|listed| listed.thread.id == thread)
-                    .map(|listed| listed.root)
-                    .ok_or("The thread moved here is not listed.")?;
-                let handle = self.thread(&root, &thread).await?;
-                let paired = hosts::requested_t3_label(&shared.store.db(), &self.client)?;
-                let arrived = paired.is_some_and(|label| {
-                    handle.link_origin_label().as_deref()
-                        == Some(hosts::link_session_label(&label).as_str())
-                });
-                if !arrived {
-                    return Err(
-                        "This thread did not arrive from the linked environment that paired this host."
-                            .to_owned(),
-                    );
-                }
-                let held = match handle.link_origin_session() {
-                    Some(session) => {
-                        shared
-                            .links
-                            .holds_session(&shared.store, &self.client, &session)
-                            .await?
-                    }
-                    None => false,
-                };
-                if !held {
-                    return Err(
-                        "This thread did not arrive through this host's own T3 session.".to_owned(),
-                    );
-                }
+                let (root, handle) = self.arrived(&thread).await?;
                 carry::adopt(shared, &root, &handle, *carry, self.caller.access()).await?;
                 to(())
+            }
+            HostsCall::CarryTools { thread, tools } => {
+                let (_, handle) = self.arrived(&thread).await?;
+                to(sets::arrive(shared, &handle, tools).map(|_| ())?)
             }
             HostsCall::Revoke(name) => {
                 let had_client = shared.links.revoke(&shared.store, &name).await?;

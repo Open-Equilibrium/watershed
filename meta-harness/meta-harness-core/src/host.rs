@@ -115,6 +115,20 @@ impl Host {
         listed_threads(&self.client).await
     }
 
+    pub(crate) async fn leaving(&self) -> Result<HashMap<String, String>, String> {
+        let snapshot = shell_snapshot(&self.client).await?;
+        let threads = each(&snapshot["snapshot"]["threads"]);
+        let leaving: HashSet<&str> = threads
+            .filter(|thread| !thread["handoff"].is_null())
+            .filter_map(|thread| thread["id"].as_str())
+            .collect();
+        let listed = threads_of(&snapshot).into_iter();
+        Ok(listed
+            .filter(|listed| leaving.contains(listed.thread.id.as_str()))
+            .map(|listed| (listed.thread.id, listed.root))
+            .collect())
+    }
+
     pub(crate) async fn catalog(
         &self,
         cwd: &str,
@@ -529,7 +543,10 @@ async fn find_thread(client: &Client, id: &str) -> Result<Option<HostThread>, St
 }
 
 async fn listed_threads(client: &Client) -> Result<Vec<HostThread>, String> {
-    let snapshot = shell_snapshot(client).await?;
+    Ok(threads_of(&shell_snapshot(client).await?))
+}
+
+fn threads_of(snapshot: &Value) -> Vec<HostThread> {
     let roots: HashMap<&str, &str> = each(&snapshot["snapshot"]["projects"])
         .filter(|p| p["deletedAt"].is_null())
         .filter_map(|p| Some((p["id"].as_str()?, p["workspaceRoot"].as_str()?)))
@@ -545,7 +562,7 @@ async fn listed_threads(client: &Client) -> Result<Vec<HostThread>, String> {
         })
         .collect();
     threads.sort_by_key(|listed| std::cmp::Reverse(listed.thread.updated_ms));
-    Ok(threads)
+    threads
 }
 
 pub(crate) async fn shell_snapshot(client: &Client) -> Result<Value, String> {
