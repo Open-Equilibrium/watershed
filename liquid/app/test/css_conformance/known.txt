@@ -47,10 +47,6 @@ flex percent-items: an inline block sits on its first line, not its last
 flow relative-width-in-shrink: a percentage width counts against the room, not the fitted box
 flow vertical-align-length: refused: not supported yet
 flow vertical-align: the paragraph aligns to its line instead of the text around
-grid areas-gap: a named line counts one track too far
-grid areas-implicit: a named line counts one track too far
-grid areas-media: a named line counts one track too far
-grid areas: a named line counts one track too far
 grid justify-self: normal alignment does not stretch, and text is wider than its glyphs
 grid min-width-auto: the paragraph breaks every long word
 image sizing: replaced elements follow several size rules instead of one

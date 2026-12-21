@@ -56,6 +56,25 @@ fn grid_tracks_calc_and_text_measured_by_the_caller_place_every_box() {
 }
 
 #[test]
+fn an_item_fills_the_area_or_line_it_names() {
+    let named = |row: &str, column: &str| {
+        json!({"s": {"grid-row-start": row, "grid-row-end": row, "height": 10,
+            "grid-column-start": column, "grid-column-end": column}, "c": []})
+    };
+    let laid = boxes(
+        json!([
+            {"s": {"display": "grid", "grid-template-columns": [50, {"line": "side"}, 30],
+                   "grid-template-areas": [["head", "head"], ["main", "aside"]]}, "c": [1, 2, 3]},
+            named("head", "head"), named("aside", "aside"), named("main", "side")
+        ]),
+        200.0,
+    );
+    assert_eq!(laid[1], [0.0, 0.0, 0.0, 80.0, 10.0]);
+    assert_eq!(laid[2], [0.0, 50.0, 10.0, 30.0, 10.0]);
+    assert_eq!(laid[3], [0.0, 50.0, 10.0, 30.0, 10.0]);
+}
+
+#[test]
 fn an_absolute_box_belongs_to_its_nearest_positioned_ancestor() {
     let laid = boxes(
         json!([
