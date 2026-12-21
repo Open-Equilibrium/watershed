@@ -27,13 +27,8 @@ void main() {
   testWidgets('the thread menu of the header renames the thread', (
     tester,
   ) async {
-    await showChat(tester);
-    expectOne(
-      find.descendant(
-        of: find.byKey(const Key('session-header')),
-        matching: find.text('acme-api'),
-      ),
-    );
+    final chat = await showChat(tester);
+    expectOne(chat.inHeader('acme-api'));
     await tap(tester, find.byTooltip('Thread menu'));
     await tap(tester, find.text('Rename thread'));
     expectOne(find.byKey(const Key('rename field')));

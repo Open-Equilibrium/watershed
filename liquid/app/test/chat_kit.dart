@@ -72,6 +72,8 @@ Future<ChatBench> showChat(
   ChatSettingsController? chat,
   String root = acmeRoot,
   List<BridgeHostProject> gitProjects = const [acmeGitProject],
+  String? open = 'thread-1',
+  void Function(FakeAgentHost host)? prepare,
 }) async {
   await tester.binding.setSurfaceSize(size);
   final host = FakeAgentHost()
@@ -87,9 +89,15 @@ Future<ChatBench> showChat(
     ..chosen = choiceOf('claude-opus-5-5')
     ..sessionTitle = 'Login work'
     ..isBuiltIn = builtIn;
+  prepare?.call(host);
   final bench = ChatBench(tester, host, SessionState(host));
   await tester.pump();
-  await bench.state.openThread('thread-1', root: root);
+  if (open == null) {
+    bench.state.chooseStartRoot(root);
+    await bench.state.loadStart();
+  } else {
+    await bench.state.openThread(open, root: root);
+  }
   await bench.show(chat);
   return bench;
 }
@@ -246,6 +254,11 @@ class ChatBench {
     );
     await tester.pumpAndSettle();
   }
+
+  Finder get header => find.byKey(const Key('session-header'));
+
+  Finder inHeader(String text) =>
+      find.descendant(of: header, matching: find.text(text));
 
   Finder tab(String label) => find.byKey(Key('right panel tab $label'));
 

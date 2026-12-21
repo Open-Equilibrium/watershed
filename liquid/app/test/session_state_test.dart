@@ -3,27 +3,22 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
-import 'package:liquid/src/session/turn_scope.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/session/thread_folders.dart';
+import 'package:liquid/src/session/turn_scope.dart';
 
 import 'fake_backend.dart';
 
-class MovingSession extends FakeSession {
-  final moved = FakeGit();
+const _prompt = 'Plan the release.';
+const _feeds = 'Summarize the feeds.';
+final _haiku = choiceOf('claude-haiku');
+final _opus = choiceOf('claude-opus-5-5');
 
-  @override
-  Future<void> setBranch(String branch, {String? worktree}) async {
-    await super.setBranch(branch, worktree: worktree);
-    gitBackend = moved;
-  }
-}
-
-class DelayedReads extends FakeSession {
+class _DelayedReads extends FakeSession {
   final turnReads = <Completer<List<BridgeTurn>>>[];
   bool gateTurns = false;
   Completer<BridgeSnapshot>? snapshotGate;
@@ -31,46 +26,28 @@ class DelayedReads extends FakeSession {
   @override
   Future<List<BridgeTurn>> turns() {
     if (!gateTurns) return super.turns();
-    final read = Completer<List<BridgeTurn>>();
-    turnReads.add(read);
-    return read.future;
+    turnReads.add(Completer());
+    return turnReads.last.future;
   }
 
   @override
   Future<BridgeSnapshot> snapshot() => snapshotGate?.future ?? super.snapshot();
 }
 
-class HeldChanges extends FakeSession {
-  final holds = <int, Completer<void>>{};
-
-  @override
-  Future<List<BridgeFileChange>> turnChanges(
-    int from,
-    int to, {
-    required bool hideWhitespace,
-  }) async {
-    final files = [fileOf('turn-$from-$to.dart')];
-    await holds[from]?.future;
-    return files;
-  }
-}
-
-class UnreadableEvents extends FakeSession {
-  UnreadableEvents({super.id});
+class _UnreadableEvents extends FakeSession {
+  _UnreadableEvents({super.id});
 
   @override
   Stream<BridgeEvent> events(int subscription) =>
-      throw StateError('the stream is closed');
+      throw StateError('the host is busy');
 }
 
-class SlowCancel extends FakeSession {
-  SlowCancel({super.id});
-
-  Completer<void>? cancelGate;
+class _SlowCancel extends FakeSession {
+  final cancelled = Completer<void>();
 
   @override
   Stream<BridgeEvent> events(int subscription) =>
-      StreamController<BridgeEvent>(onCancel: () => cancelGate?.future).stream;
+      StreamController<BridgeEvent>(onCancel: () => cancelled.future).stream;
 }
 
 void main() {
@@ -86,19 +63,58 @@ void main() {
     await pumpEventQueue();
   });
 
-  Future<void> open([BridgeSnapshot? snapshot]) async {
-    if (snapshot != null) session.current = snapshot;
-    await state.openThread('thread-1', root: acmeRoot);
-    await pumpEventQueue();
-  }
-
-  void expectNotice(String text) => expect(state.notice.value?.text, text);
+  Future<bool> ask(String id, {String? address}) =>
+      state.openThread(id, address: address, root: acmeRoot, draft: _feeds);
 
   Future<void> switchTo(FakeSession next) async {
     project.session = next;
     await state.openThread(next.id, root: acmeRoot);
     await pumpEventQueue();
   }
+
+  Future<void> open() => switchTo(session);
+
+  Future<void> leave() => switchTo(FakeSession(id: 'thread-2'));
+
+  Future<String> openDraft([String? root = acmeRoot]) async {
+    await state.loadStart();
+    state.newSession();
+    if (root != null) state.chooseStartRoot(root);
+    await pumpEventQueue();
+    return state.open.value.thread;
+  }
+
+  Directory useFolders() {
+    final threads = Directory.systemTemp.createTempSync('liquid-threads-');
+    addTearDown(() => threads.deleteSync(recursive: true));
+    state = SessionState(project, folders: ThreadFolders(threads.path));
+    return threads;
+  }
+
+  Future<void> failStart() async {
+    project.openError = StateError('the host is busy');
+    expect(await state.thread.send(_prompt), isFalse);
+    expect(state.notice.value?.text, contains('the host is busy'));
+    project.openError = null;
+  }
+
+  Future<void> emit(BridgeEvent event) {
+    project.session.emit(event);
+    return pumpEventQueue();
+  }
+
+  BridgeEvent requestOpened(int sequence, BridgeRequest request) =>
+      event(BridgeEventKind.requestOpened, sequence, request: request);
+
+  BridgeEvent requestResolved(int sequence, String id) =>
+      event(BridgeEventKind.requestResolved, sequence, requestId: id);
+
+  BridgeEvent replyStarted(int sequence) => event(
+    BridgeEventKind.itemStarted,
+    sequence,
+    turn: 1,
+    item: item(1, BridgeItemKind.assistantMessage),
+  );
 
   BridgeEvent textDelta(int sequence, String text) => event(
     BridgeEventKind.contentDelta,
@@ -107,54 +123,38 @@ void main() {
     text: text,
   );
 
-  BridgeEvent startItem(int sequence, int turn, BridgeItem started) =>
-      event(BridgeEventKind.itemStarted, sequence, turn: turn, item: started);
+  group('opening a thread', () {
+    test(
+      'ends when its host is removed while its environment is read',
+      () async {
+        final read = project.gates['environmentId'] = Completer<void>();
+        unawaited(state.openThread('thread-1', root: acmeRoot));
+        await pumpEventQueue();
+        await state.removeHost(null);
+        read.complete();
+        await pumpEventQueue();
+        expect(state.thread.session, isNull);
+      },
+    );
 
-  group('a session', () {
-    test('a thread is not shown when its host is removed while its '
-        'environment is read', () async {
-      final read = Completer<void>();
-      project.gates['environmentId'] = read;
-      unawaited(state.openThread('thread-1', root: acmeRoot));
-      await pumpEventQueue();
-      await state.removeHost(null);
+    test(
+      'on a host that is not connected opens nothing and keeps no text',
+      () async {
+        expect(await ask('thread-2', address: 'ws://elsewhere:3774'), isFalse);
+        expect(project.calls, isNot(contains('open thread-2')));
+        expect(state.notice.value?.text, contains('Could not open the thread'));
+        await leave();
+        expect(state.composerDrafts.composer.text, isEmpty);
+      },
+    );
 
-      read.complete();
-      await pumpEventQueue();
-      expect(state.thread.session, isNull);
-    });
-
-    test('a question to a host that is not connected does not open its thread '
-        'or keep its text', () async {
-      expect(
-        await state.openThread(
-          'thread-2',
-          address: 'ws://elsewhere.local:3774',
-          root: acmeRoot,
-          draft: 'Summarize the feeds.',
-        ),
-        isFalse,
-      );
-      expect(project.calls, isNot(contains('open thread-2')));
-      expect(state.notice.value?.text, contains('Could not open the thread'));
-      await state.openThread('thread-2', root: acmeRoot);
-      await pumpEventQueue();
-      expect(state.composerDrafts.composer.text, isEmpty);
-    });
-
-    test('a question asked while another thread opens does not open that '
-        'thread late or put its text in the open composer', () async {
-      final read = Completer<void>();
-      project.hold = read;
-      final asked = state.openThread(
-        'thread-2',
-        root: acmeRoot,
-        draft: 'Summarize the feeds.',
-      );
+    test('that is overtaken never opens late, nor puts its question in the '
+        'open composer', () async {
+      final read = project.hold = Completer<void>();
+      final asked = ask('thread-2');
       await pumpEventQueue();
       project.hold = null;
-      project.session = FakeSession(id: 'thread-3');
-      await state.openThread('thread-3', root: acmeRoot);
+      await switchTo(FakeSession(id: 'thread-3'));
       read.complete();
       expect(await asked, isFalse);
       await pumpEventQueue();
@@ -162,998 +162,584 @@ void main() {
       expect(state.composerDrafts.composer.text, isEmpty);
     });
 
-    test('a title renamed while another thread opens stays with the thread it '
-        'was renamed in', () async {
+    test('is not undone while the previous thread is still closing', () async {
+      final previous = _SlowCancel();
+      await switchTo(previous);
+      final asked = ask('thread-2');
+      await pumpEventQueue();
+      previous.cancelled.complete();
+      expect(await asked, isTrue);
+      await pumpEventQueue();
+      expect(state.open.value.thread, 'thread-2');
+      expect(state.composerDrafts.composer.text, _feeds);
+    });
+
+    test('that fails to subscribe or to read its title or events reports the '
+        'error and stays selected and empty', () async {
+      for (final failing in [
+        FakeSession(id: 'thread-2')
+          ..failures['subscribe'] = StateError('the host is busy'),
+        FakeSession(id: 'thread-2')
+          ..failures['title'] = StateError('the host is busy'),
+        _UnreadableEvents(id: 'thread-2'),
+      ]) {
+        await open();
+        project.session = failing;
+        expect(await ask('thread-2'), isFalse);
+        await pumpEventQueue();
+        expect(state.notice.value?.text, contains('the host is busy'));
+        expect(state.open.value.thread, 'thread-2');
+        expect(state.thread.session, isNull);
+      }
+    });
+
+    test('opens without its models when they cannot be read, and with the '
+        'permissions it runs with', () async {
+      project.failures['providers'] = StateError('the host is busy');
+      session.mode = BridgePermissions.fullAccess;
       await open();
-      final renaming = Completer<void>();
-      project.gates['rename'] = renaming;
-      unawaited(state.thread.renameSession('Renamed'));
+      expect(state.notice.value?.text, contains('Could not read the models'));
+      expect(state.thread.session, same(session));
+      expect(state.thread.permissions.value, BridgePermissions.fullAccess);
+    });
+
+    test('ends what the left thread was doing: its checkout, a rename and a '
+        'fork that finish later', () async {
+      await open();
+      final left = state.thread;
+      final renaming = project.gates['rename'] = Completer<void>();
+      final forking = session.gates['fork'] = Completer<void>();
+      unawaited(left.renameSession('Renamed'));
+      final fork = left.fork(1);
       await pumpEventQueue();
-      project.session = FakeSession(id: 'thread-2')..sessionTitle = 'Ops';
-      await state.openThread('thread-2', root: acmeRoot);
-      await pumpEventQueue();
+      await switchTo(FakeSession(id: 'thread-2')..sessionTitle = 'Ops');
+      expect(session.gitBackend.closed, isTrue);
       renaming.complete();
+      forking.complete();
+      await fork;
       await pumpEventQueue();
+      expect(project.calls, isNot(contains('open ${session.forks.single}')));
       expect(state.open.value.thread, 'thread-2');
       expect(state.thread.sessionTitle.value, 'Ops');
     });
+  });
 
-    test('a thread that fails to subscribe reports the error and stays '
-        'selected and empty', () async {
-      await open();
-      project.session.failures['subscribe'] = StateError('the host is busy');
-      expect(
-        await state.openThread(
-          'thread-2',
-          root: acmeRoot,
-          draft: 'Summarize the feeds.',
-        ),
-        isFalse,
-      );
-
-      await pumpEventQueue();
-      expect(state.notice.value?.text, contains('the host is busy'));
-      expect(state.open.value.thread, 'thread-2');
-      expect(state.thread.session, isNull);
-    });
-
-    test('a thread whose models cannot be read still opens and reports the '
-        'error', () async {
-      project.failures['providers'] = StateError('the host is busy');
-      await state.openThread('thread-2', root: acmeRoot);
-      await pumpEventQueue();
-
-      expect(state.notice.value?.text, contains('Could not read the models'));
-      expect(state.thread.session?.id, 'thread-2');
-    });
-
-    test('a thread whose title cannot be read reports the error and stays '
-        'selected', () async {
-      await open();
-      project.session.failures['title'] = StateError('the host is busy');
-      expect(
-        await state.openThread(
-          'thread-2',
-          root: acmeRoot,
-          draft: 'Summarize the feeds.',
-        ),
-        isFalse,
-      );
-
-      await pumpEventQueue();
-      expect(state.notice.value?.text, contains('the host is busy'));
-      expect(state.open.value.thread, 'thread-2');
-      expect(state.thread.session, isNull);
-    });
-
-    test('a follow-up sent while a new thread attaches does not start another '
-        'thread', () async {
-      await state.loadStart();
-      state.chooseStartRoot(acmeRoot);
-      await pumpEventQueue();
-      final subscribe = Completer<void>();
-      project.session.gates['subscribe'] = subscribe;
-      final first = state.thread.send('Plan the release.');
-      await pumpEventQueue();
-
-      expect(await state.thread.send('Follow up.'), isFalse);
-      subscribe.complete();
-
-      expect(await first, isTrue);
-      await pumpEventQueue();
-      expect(
-        project.calls.where((call) => call.startsWith('start ')),
-        hasLength(1),
-      );
-      expect(state.open.value.thread, project.startThreads.single);
-    });
-
-    test('a new thread starts under a thread id the app generates', () async {
-      await state.loadStart();
-      state.chooseStartRoot(acmeRoot);
-      await pumpEventQueue();
-
-      expect(await state.thread.send('Plan the release.'), isTrue);
-
-      expect(
-        project.startThreads.single,
-        matches(RegExp(r'^thread-[0-9a-f]{24}$')),
-      );
-    });
-
-    test('a new thread is open under the id it starts with, from the click '
-        'on', () async {
-      await state.loadStart();
-      state.newSession();
-      state.chooseStartRoot(acmeRoot);
-      await pumpEventQueue();
-      final id = state.open.value.thread;
+  group('a new thread', () {
+    test('is open under the id the app makes from the click on, and starts '
+        'once under it, also when a follow-up is sent meanwhile', () async {
+      final id = await openDraft();
       expect(id, matches(RegExp(r'^thread-[0-9a-f]{24}$')));
-
-      expect(await state.thread.send('Plan the release.'), isTrue);
-
-      expect(project.startThreads.single, id);
+      final attaching = session.gates['subscribe'] = Completer<void>();
+      final first = state.thread.send(_prompt);
+      await pumpEventQueue();
+      expect(await state.thread.send('Follow up.'), isFalse);
+      attaching.complete();
+      expect(await first, isTrue);
+      expect(project.startThreads, [id]);
       expect(state.open.value.thread, id);
     });
 
-    test('New thread reuses the unsent draft of the same start target, with '
-        'its text and settings', () async {
-      await state.loadStart();
-      state.chooseStartRoot(acmeRoot);
-      await pumpEventQueue();
-      final draft = state.open.value;
-      state.composerDrafts.replace('Plan the release.');
+    test('reuses the unsent draft of its start target with text and settings, '
+        'and gives another target its own', () async {
+      final id = await openDraft();
+      state.composerDrafts.replace(_prompt);
       await state.thread.setPermissions(BridgePermissions.auto);
-
-      state.newSession(start: (address: null, root: acmeRoot));
-
-      expect(state.open.value, draft);
-      expect(state.composerDrafts.composer.text, 'Plan the release.');
-      expect(state.thread.permissions.value, BridgePermissions.auto);
-    });
-
-    test('New thread for another start target opens a new draft and keeps the '
-        'first draft’s text', () async {
-      await state.loadStart();
-      state.chooseStartRoot(acmeRoot);
-      await pumpEventQueue();
-      final draft = state.open.value;
-      state.composerDrafts.replace('Plan the release.');
-
       state.newSession(start: (address: null, root: null));
-
-      expect(state.open.value, isNot(draft));
+      expect(state.open.value.thread, isNot(id));
       expect(state.composerDrafts.composer.text, isEmpty);
       expect(state.thread.permissions.value, BridgePermissions.supervised);
       state.newSession(start: (address: null, root: acmeRoot));
-      expect(state.open.value, draft);
-      expect(state.composerDrafts.composer.text, 'Plan the release.');
-    });
-
-    test('a retry after the start fails opens the thread it started instead of '
-        'starting another', () async {
-      await state.loadStart();
-      state.newSession();
-      state.chooseStartRoot(acmeRoot);
-      await pumpEventQueue();
-      final id = state.open.value.thread;
-      project.openError = StateError('the host is busy');
-      expect(await state.thread.send('Plan the release.'), isFalse);
-      project.openError = null;
-      project.threadList = [threadOf(id)];
-
-      expect(await state.thread.send('Plan the release.'), isFalse);
-
-      expect(
-        project.calls.where((call) => call.startsWith('start ')),
-        hasLength(1),
-      );
       expect(state.open.value.thread, id);
-      expect(state.thread.session, isNotNull);
+      expect(state.composerDrafts.composer.text, _prompt);
+      expect(state.thread.permissions.value, BridgePermissions.auto);
     });
 
-    test('a retry after a start the host never recorded starts the thread '
-        'again under the same id', () async {
+    test('retried after a failed start opens the thread the host recorded, or '
+        'starts again under the same id', () async {
+      for (final recorded in [true, false]) {
+        project.startThreads.clear();
+        project.threadList = const [];
+        final id = await openDraft();
+        await failStart();
+        if (recorded) project.threadList = [threadOf(id)];
+        expect(await state.thread.send(_prompt), !recorded);
+        expect(project.startThreads, [id, if (!recorded) id]);
+        expect(state.open.value.thread, id);
+        expect(state.thread.session, isNotNull);
+      }
+    });
+
+    test(
+      'retried after a failed start starts in the project chosen since',
+      () async {
+        await openDraft();
+        await failStart();
+        state.chooseStartRoot('/work/beta-web');
+        await pumpEventQueue();
+        expect(await state.thread.send(_prompt), isTrue);
+        expect(project.startRoots.last, '/work/beta-web');
+      },
+    );
+
+    test(
+      'left while its start fails starts when New thread returns to it',
+      () async {
+        final id = await openDraft();
+        final starting = project.gates['start'] = Completer<void>();
+        project.failures['start'] = StateError('the host is busy');
+        final first = state.thread.send(_prompt);
+        await pumpEventQueue();
+        await leave();
+        starting.complete();
+        expect(await first, isFalse);
+        state.newSession(start: (address: null, root: acmeRoot));
+        expect(state.open.value.thread, id);
+        project.session = FakeSession(id: id);
+        expect(await state.thread.send(_prompt), isTrue);
+        expect(state.thread.session?.id, id);
+      },
+    );
+
+    test('after a Tide start fails is a fresh draft', () async {
       await state.loadStart();
-      state.newSession();
-      state.chooseStartRoot(acmeRoot);
+      state.newSession(builtIn: true, start: (address: null, root: acmeRoot));
       await pumpEventQueue();
-      final id = state.open.value.thread;
-      project.openError = StateError('the host is busy');
-      expect(await state.thread.send('Plan the release.'), isFalse);
-      project.openError = null;
-
-      expect(await state.thread.send('Plan the release.'), isTrue);
-
-      expect(project.startThreads, [id, id]);
-      expect(state.open.value.thread, id);
-      expect(state.thread.session, isNotNull);
+      final asked = state.open.value.thread;
+      await failStart();
+      state.newSession(start: (address: null, root: acmeRoot));
+      expect(state.open.value.thread, isNot(asked));
     });
 
-    test('a new thread whose start fails removes the empty folder it created, '
-        'and its retry starts in a new folder', () async {
-      final threads = Directory.systemTemp.createTempSync('liquid-threads-');
-      addTearDown(() => threads.deleteSync(recursive: true));
-      state = SessionState(project, folders: ThreadFolders(threads.path));
+    test('without a project starts in a folder of its own, which a failed '
+        'start removes again', () async {
+      final threads = useFolders();
       await state.loadStart();
-      project.openError = StateError('the host is busy');
-
-      expect(await state.thread.send('Plan the release.'), isFalse);
-      expect(state.notice.value?.text, contains('the host is busy'));
+      project.failures['threads'] = StateError('the host is unreachable');
+      await failStart();
       expect(threads.listSync(), isEmpty);
-      project.openError = null;
-
-      expect(await state.thread.send('Plan the release.'), isTrue);
+      expect(await state.thread.send(_prompt), isTrue);
       expect(Directory(project.startRoots.last).existsSync(), isTrue);
     });
 
-    test('a new thread switched away from while its folder is made starts '
-        'without holding its session open', () async {
-      final threads = Directory.systemTemp.createTempSync('liquid-threads-');
-      addTearDown(() => threads.deleteSync(recursive: true));
-      state = SessionState(project, folders: ThreadFolders(threads.path));
+    test(
+      'without a project and without a folder store does not start',
+      () async {
+        await state.loadStart();
+        expect(await state.thread.send(_prompt), isFalse);
+        expect(
+          state.notice.value?.text,
+          contains('no folder for a thread without a project'),
+        );
+        expect(project.startThreads, isEmpty);
+      },
+    );
+
+    test('left while its folder is made starts without holding its session '
+        'open', () async {
+      useFolders();
       await state.loadStart();
-      final started = state.thread.send('Plan the release.');
+      final started = state.thread.send(_prompt);
       project.sessions['thread-2'] = FakeSession(id: 'thread-2');
       await state.openThread('thread-2', root: acmeRoot);
       await started;
-
       expect(project.startThreads, hasLength(1));
       expect(session.closed, isTrue);
       expect(state.open.value.thread, 'thread-2');
     });
 
-    test('a draft left while its start fails starts and opens when New '
-        'thread returns to it', () async {
+    test('cannot be forked before it has a session, and says so', () async {
       await state.loadStart();
-      state.chooseStartRoot(acmeRoot);
-      await pumpEventQueue();
-      final id = state.open.value.thread;
-      final starting = Completer<void>();
-      project.gates['start'] = starting;
-      project.failures['start'] = StateError('the host is busy');
-      final first = state.thread.send('Plan the release.');
-      await pumpEventQueue();
-      project.sessions['thread-2'] = FakeSession(id: 'thread-2');
-      await state.openThread('thread-2', root: acmeRoot);
-      starting.complete();
-      expect(await first, isFalse);
-
-      state.newSession(start: (address: null, root: acmeRoot));
-      expect(state.open.value.thread, id);
-      expect(await state.thread.send('Plan the release.'), isTrue);
-      expect(state.thread.session?.id, id);
-    });
-
-    test('a retry after a failed start with no project starts in the project '
-        'chosen since, and drops the folder the failed start kept', () async {
-      final threads = Directory.systemTemp.createTempSync('liquid-threads-');
-      addTearDown(() => threads.deleteSync(recursive: true));
-      state = SessionState(project, folders: ThreadFolders(threads.path));
-      await state.loadStart();
-      project.openError = StateError('the host is busy');
-      project.failures['threads'] = StateError('the host is unreachable');
-      expect(await state.thread.send('Plan the release.'), isFalse);
-      expect(threads.listSync(), isEmpty);
-      project.openError = null;
-      state.chooseStartRoot(acmeRoot);
-      await pumpEventQueue();
-
-      expect(await state.thread.send('Plan the release.'), isTrue);
-
-      expect(project.startRoots.last, acmeRoot);
-    });
-
-    test('a retry after a failed start in a project starts in the project '
-        'chosen since', () async {
-      await state.loadStart();
-      state.chooseStartRoot(acmeRoot);
-      await pumpEventQueue();
-      project.openError = StateError('the host is busy');
-      expect(await state.thread.send('Plan the release.'), isFalse);
-      project.openError = null;
-      state.chooseStartRoot('/work/beta-web');
-      await pumpEventQueue();
-
-      expect(await state.thread.send('Plan the release.'), isTrue);
-
-      expect(project.startRoots.last, '/work/beta-web');
-    });
-
-    test('New chat after a Tide start fails opens a fresh draft', () async {
-      await state.loadStart();
-      state.newSession(builtIn: true, start: (address: null, root: acmeRoot));
-      await pumpEventQueue();
-      final asked = state.open.value.thread;
-      project.openError = StateError('the host is busy');
-      expect(await state.thread.send('Summarize the feeds.'), isFalse);
-      project.openError = null;
-
-      state.newSession(start: (address: null, root: acmeRoot));
-
-      expect(state.open.value.thread, isNot(asked));
-    });
-
-    test('a reopened thread shows the permissions it runs with', () async {
-      session.mode = BridgePermissions.fullAccess;
-      await open();
-
-      expect(state.thread.permissions.value, BridgePermissions.fullAccess);
-    });
-
-    test('leaving a thread stops following its checkout', () async {
-      await open();
-      project.sessions['thread-2'] = FakeSession(id: 'thread-2');
-      await state.openThread('thread-2', root: acmeRoot);
-
-      expect(session.gitBackend.closed, isTrue);
-    });
-
-    test('a fork that finishes after its thread is left is not '
-        'opened', () async {
-      await open();
-      final forking = Completer<void>();
-      session.gates['fork'] = forking;
-      final fork = state.thread.fork(1);
-      await pumpEventQueue();
-      project.sessions['thread-2'] = FakeSession(id: 'thread-2');
-      await state.openThread('thread-2', root: acmeRoot);
-
-      forking.complete();
-      await fork;
-      await pumpEventQueue();
-
-      expect(project.calls, isNot(contains('open ${session.forks.single}')));
-      expect(state.open.value.thread, 'thread-2');
-    });
-
-    test('a fork of a thread with no session reports the failure', () async {
-      await state.loadStart();
-
       await state.thread.fork(1);
-
       expect(
         state.notice.value?.text,
         contains('Failed to fork this response'),
       );
     });
+  });
 
-    test(
-      'a new thread without a project needs a folder store to start',
-      () async {
-        await state.loadStart();
-
-        expect(await state.thread.send('Plan the release.'), isFalse);
-        expect(
-          state.notice.value?.text,
-          contains('no folder for a thread without a project'),
-        );
-        expect(
-          project.calls.where((call) => call.startsWith('start ')),
-          isEmpty,
-        );
-      },
-    );
-
-    test('a thread whose events cannot be subscribed reports the error and '
-        'stays selected and empty', () async {
-      project.session = UnreadableEvents(id: 'thread-2');
-      await state.openThread('thread-2', root: acmeRoot);
-      await pumpEventQueue();
-
-      expect(state.notice.value?.text, contains('the stream is closed'));
-      expect(state.open.value.thread, 'thread-2');
-      expect(state.thread.session, isNull);
-    });
-
-    test('a question that switched threads is not undone while the previous '
-        'thread is still closing', () async {
-      final previous = SlowCancel();
-      await switchTo(previous);
-      previous.cancelGate = Completer<void>();
-      final asked = state.openThread(
-        'thread-2',
-        root: acmeRoot,
-        draft: 'Summarize the feeds.',
-      );
-      await pumpEventQueue();
-      previous.cancelGate!.complete();
-
-      expect(await asked, isTrue);
-      await pumpEventQueue();
-      expect(state.open.value.thread, 'thread-2');
-      expect(state.composerDrafts.composer.text, 'Summarize the feeds.');
-    });
-
+  group('the events of a thread', () {
     test('a slower turn read cannot replace a newer one', () async {
-      final delayed = DelayedReads();
+      final delayed = _DelayedReads();
       await switchTo(delayed);
       delayed.gateTurns = true;
-      delayed.emit(event(BridgeEventKind.turnStarted, 1, turn: 1));
-      delayed.emit(event(BridgeEventKind.turnCompleted, 2, turn: 1));
-      await pumpEventQueue();
-
+      await emit(event(BridgeEventKind.turnStarted, 1, turn: 1));
+      await emit(event(BridgeEventKind.turnCompleted, 2, turn: 1));
       delayed.turnReads[1].complete([turnOf(1)]);
       await pumpEventQueue();
       delayed.turnReads[0].complete([
-        turnOf(1, status: BridgeTurnStatus.running, checkpoint: false),
+        turnOf(1, status: BridgeTurnStatus.running),
       ]);
       await pumpEventQueue();
-
       expect(state.thread.status.value, RunStatus.idle);
     });
 
-    test(
-      'events received during a snapshot recovery survive its restore',
-      () async {
-        final delayed = DelayedReads()
-          ..snapshotGate = Completer<BridgeSnapshot>();
-        await switchTo(delayed);
-        delayed.emit(event(BridgeEventKind.fellBehind, 1));
-        await pumpEventQueue();
+    test('received while a snapshot recovers survive it, an agent change '
+        'included', () async {
+      project.agentList = [agentOf('news-bot', thread: 'thread-1')];
+      final delayed = _DelayedReads()..snapshotGate = Completer();
+      await switchTo(delayed);
+      await emit(event(BridgeEventKind.fellBehind, 1));
+      await emit(replyStarted(2));
+      await emit(textDelta(3, 'newer'));
+      await emit(requestOpened(4, approvalOf('a1')));
+      project.agentList = [
+        agentOf('news-bot', title: 'Avalon', thread: 'thread-1'),
+      ];
+      await emit(event(BridgeEventKind.agentChanged, 0));
+      delayed.snapshotGate!.complete(snapshotOf(sequence: 1));
+      await pumpEventQueue();
+      expect(state.thread.items.value.single.text.value, 'newer');
+      expect(state.thread.request.value?.id, 'a1');
+      expect(state.agents.list.value.single.agent.title, 'Avalon');
+    });
 
-        delayed.emit(startItem(2, 1, item(1, BridgeItemKind.assistantMessage)));
-        delayed.emit(textDelta(3, 'newer'));
-        delayed.emit(
-          event(BridgeEventKind.requestOpened, 4, request: approvalOf('a1')),
-        );
-        await pumpEventQueue();
-        delayed.snapshotGate!.complete(snapshotOf(sequence: 1));
-        await pumpEventQueue();
-
-        expect(
-          (
-            state.thread.items.value.single.text.value,
-            state.thread.request.value?.id,
-          ),
-          ('newer', 'a1'),
-        );
-      },
-    );
-
-    test(
-      'a content delta does not republish unchanged pending requests',
-      () async {
-        await open();
-        session.emit(startItem(1, 1, item(1, BridgeItemKind.assistantMessage)));
-        session.emit(
-          event(BridgeEventKind.requestOpened, 2, request: approvalOf('a1')),
-        );
-        await pumpEventQueue();
-        var published = 0;
-        state.thread.requests.addListener(() => published++);
-
-        session.emit(textDelta(3, 'streaming'));
-        await pumpEventQueue();
-        expect(published, 0);
-
-        session.emit(
-          event(BridgeEventKind.requestResolved, 4, requestId: 'a1'),
-        );
-        await pumpEventQueue();
-        expect(published, 1);
-      },
-    );
-
-    test('a snapshot restore republishes the pending requests', () async {
-      session.current = snapshotOf(requests: [approvalOf('a1')]);
+    test('missed in a stream gap are read after it: a rename and the pending '
+        'requests', () async {
+      session
+        ..sessionTitle = 'Old name'
+        ..current = snapshotOf(requests: [approvalOf('a1')]);
       await open();
+      session.sessionTitle = 'New name';
       var published = 0;
       state.thread.requests.addListener(() => published++);
-
-      session.emit(event(BridgeEventKind.fellBehind, 1));
-      await pumpEventQueue();
-      expect(published, 1);
+      await emit(event(BridgeEventKind.fellBehind, 1));
+      expect(state.thread.sessionTitle.value, 'New name');
       expect(state.thread.requests.value.single.id, 'a1');
+      expect(published, 1);
+
+      await emit(replyStarted(2));
+      await emit(textDelta(3, 'streaming'));
+      expect(published, 1, reason: 'text leaves the requests alone');
     });
 
-    test(
-      'an agent change received during a snapshot recovery is still read',
-      () async {
-        project.agentList = [agentOf('news-bot', thread: 'thread-1')];
-        final delayed = DelayedReads()
-          ..snapshotGate = Completer<BridgeSnapshot>();
-        await switchTo(delayed);
-        expect(state.agents.list.value.single.agent.title, 'news-bot');
-
-        project.agentList = [
-          agentOf('news-bot', title: 'Avalon', thread: 'thread-1'),
-        ];
-        delayed.emit(event(BridgeEventKind.fellBehind, 1));
-        await pumpEventQueue();
-        delayed.emit(event(BridgeEventKind.agentChanged, 0));
-        await pumpEventQueue();
-        delayed.snapshotGate!.complete(snapshotOf(sequence: 1));
-        await pumpEventQueue();
-
-        expect(state.agents.list.value.single.agent.title, 'Avalon');
-      },
-    );
-
-    test(
-      'a rename missed during a stream gap is read after the snapshot recovery',
-      () async {
-        project.agentList = [agentOf('news-bot', thread: 'thread-1')];
-        session.sessionTitle = 'Old name';
-        await open();
-        expect(state.thread.sessionTitle.value, 'Old name');
-
-        project.agentList = [
-          agentOf('news-bot', title: 'Avalon', thread: 'thread-1'),
-        ];
-        session.sessionTitle = 'New name';
-        session.emit(event(BridgeEventKind.fellBehind, 1));
-        await pumpEventQueue();
-
-        expect(state.thread.sessionTitle.value, 'New name');
-        expect(state.agents.list.value.single.agent.title, 'Avalon');
-      },
-    );
-
-    test('a refused model change keeps the old one', () async {
-      session.chosen = choiceOf('claude-haiku');
+    test('a secret request waits apart from approvals and questions', () async {
+      session.current = snapshotOf(
+        requests: [approvalOf('a1'), secretOf('s1')],
+      );
       await open();
-      session.modelError = 'the model is gone';
-      await state.thread.setModel(choiceOf('claude-opus-5-5'));
-      expect(state.thread.model.value, choiceOf('claude-haiku'));
-      expectNotice('Could not apply the model selection: the model is gone');
+      final thread = state.thread;
+      expect([for (final r in thread.requests.value) r.id], ['a1']);
+      expect(thread.secretRequest.value?.id, 's1');
+      await emit(requestResolved(2, 'a1'));
+      expect(thread.request.value, isNull);
+      expect(thread.status.value, RunStatus.waitingForYou);
+      await emit(requestResolved(3, 's1'));
+      expect(thread.secretRequest.value, isNull);
+      expect(thread.status.value, RunStatus.idle);
+      await emit(requestOpened(4, secretOf('s2')));
+      expect(thread.secretRequest.value?.id, 's2');
+      expect(thread.requests.value, isEmpty);
     });
+  });
 
-    test('a model pick shows at once, and the next pick and message build on '
+  group('the model and permissions of a thread', () {
+    List<String> applied() => [
+      for (final call in session.calls)
+        if (RegExp('^(model|permissions|send|steer) ').hasMatch(call)) call,
+    ];
+
+    test('a model pick shows at once, and the next pick and message wait for '
         'it', () async {
-      session.chosen = choiceOf('claude-haiku');
+      session.chosen = _haiku;
       await open();
-      final gate = session.gates['setModel'] = Completer<void>();
-      final first = state.thread.setModel(choiceOf('claude-opus-5-5'));
-      expect(state.thread.model.value, choiceOf('claude-opus-5-5'));
-
+      final applying = session.gates['setModel'] = Completer<void>();
+      final first = state.thread.setModel(_opus);
+      expect(state.thread.model.value, _opus);
       final second = state.thread.setModel(choiceOf('gpt-6.2-sol'));
       final sent = state.thread.send('Go on.');
       await pumpEventQueue();
       expect(session.calls, isNot(contains('send Go on.')));
-
-      gate.complete();
+      applying.complete();
       await Future.wait([first, second]);
       expect(await sent, isTrue);
-      expect(
-        session.calls.where(
-          (call) => call.startsWith('model ') || call.startsWith('send '),
-        ),
-        ['model claude-opus-5-5', 'model gpt-6.2-sol', 'send Go on.'],
-      );
+      expect(applied(), [
+        'model claude-opus-5-5',
+        'model gpt-6.2-sol',
+        'send Go on.',
+      ]);
     });
 
-    test('two refused model picks return to the model in effect and keep a '
-        'waiting message back', () async {
-      session.chosen = choiceOf('claude-haiku');
+    test('refused model picks return to the model in effect and keep a waiting '
+        'message back', () async {
+      session
+        ..chosen = _haiku
+        ..modelError = 'the model is gone';
       await open();
-      session.modelError = 'the model is gone';
-      final gate = session.gates['setModel'] = Completer<void>();
       final picks = [
-        state.thread.setModel(choiceOf('claude-opus-5-5')),
+        state.thread.setModel(_opus),
         state.thread.setModel(choiceOf('gpt-6.2-sol')),
       ];
       final sent = state.thread.send('Go on.');
-      gate.complete();
       await Future.wait(picks);
-      expect(state.thread.model.value, choiceOf('claude-haiku'));
+      expect(state.thread.model.value, _haiku);
       expect(await sent, isFalse);
       expect(session.calls, isNot(contains('send Go on.')));
+      expect(
+        state.notice.value?.text,
+        'Could not apply the model selection: the model is gone',
+      );
     });
 
-    test('a permission change applies with the next message, as in T3, and '
-        'a refused change sends nothing', () async {
+    test('a permission change waits for the next message, also across threads, '
+        'and a refused change sends nothing', () async {
       session.mode = BridgePermissions.supervised;
       await open();
-
       await state.thread.setPermissions(BridgePermissions.fullAccess);
-
+      await leave();
+      await open();
       expect(state.thread.permissions.value, BridgePermissions.fullAccess);
-      expect(session.calls, isNot(contains('permissions fullAccess')));
+      expect(applied(), isEmpty);
 
       session.permissionsError = 'the agent is busy';
       expect(await state.thread.send('Go on.', steer: true), isFalse);
-      expectNotice('Could not change the permissions: the agent is busy');
+      expect(
+        state.notice.value?.text,
+        'Could not change the permissions: the agent is busy',
+      );
       expect(session.calls, isNot(contains('steer Go on.')));
 
       session.permissionsError = null;
       expect(await state.thread.send('Go on.', steer: true), isTrue);
-      expect(session.calls.sublist(session.calls.length - 2), [
+      expect(applied().sublist(applied().length - 2), [
         'permissions fullAccess',
         'steer Go on.',
       ]);
-      expect(state.thread.permissions.value, BridgePermissions.fullAccess);
-    });
-
-    test('a pending permission change survives switching threads and is '
-        'sent with the next message', () async {
-      session.mode = BridgePermissions.supervised;
-      await open();
-      await state.thread.setPermissions(BridgePermissions.fullAccess);
-
-      project.sessions['thread-2'] = FakeSession(id: 'thread-2');
-      await state.openThread('thread-2', root: acmeRoot);
-      await pumpEventQueue();
-      await state.openThread('thread-1', root: acmeRoot);
-      await pumpEventQueue();
-
-      expect(state.thread.permissions.value, BridgePermissions.fullAccess);
-      expect(session.calls, isNot(contains('permissions fullAccess')));
-      expect(await state.thread.send('Go on.'), isTrue);
-      expect(session.calls.sublist(session.calls.length - 2), [
-        'permissions fullAccess',
-        'send Go on.',
-      ]);
     });
   });
 
-  group('a secret request', () {
-    test(
-      'waits for the person apart from the approvals and questions',
-      () async {
-        await open(snapshotOf(requests: [approvalOf('a1'), secretOf('s1')]));
-        expect(
-          (
-            state.thread.request.value?.id,
-            state.thread.requests.value.map((r) => r.id).join(),
-            state.thread.secretRequest.value?.id,
-            state.thread.status.value,
-          ),
-          ('a1', 'a1', 's1', RunStatus.waitingForYou),
-        );
-
-        session.emit(
-          event(BridgeEventKind.requestResolved, 2, requestId: 'a1'),
-        );
-        await pumpEventQueue();
-        expect(
-          (state.thread.request.value, state.thread.status.value),
-          (null, RunStatus.waitingForYou),
-        );
-
-        session.emit(
-          event(BridgeEventKind.requestResolved, 3, requestId: 's1'),
-        );
-        await pumpEventQueue();
-        expect(
-          (state.thread.secretRequest.value, state.thread.status.value),
-          (null, RunStatus.idle),
-        );
-
-        session.emit(
-          event(BridgeEventKind.requestOpened, 4, request: secretOf('s2')),
-        );
-        await pumpEventQueue();
-        expect(
-          (
-            state.thread.secretRequest.value?.id,
-            state.thread.requests.value.length,
-          ),
-          ('s2', 0),
-        );
-      },
-    );
-  });
-
-  group('the composer permission', () {
-    test('the first composer starts with the saved permission setting', () {
-      final fresh = SessionState(
-        project,
-        chatSettings: ChatSettingsController(
-          const ChatSettings(newThreadPermissions: BridgePermissions.auto),
-        ),
-      );
-      expect(fresh.thread.permissions.value, BridgePermissions.auto);
-    });
-
-    test('an unrelated Chat setting keeps the composer choice, and a change '
-        'to the permission setting applies it', () async {
-      final chat = ChatSettingsController(
-        const ChatSettings(newThreadPermissions: BridgePermissions.fullAccess),
-      );
+  group('the composer defaults', () {
+    Future<(SessionState, ChatSettingsController)> composerWith(
+      ChatSettings settings,
+    ) async {
+      final chat = ChatSettingsController(settings);
       final composer = SessionState(project, chatSettings: chat);
-      await composer.thread.setPermissions(BridgePermissions.supervised);
+      await composer.loadStart();
+      return (composer, chat);
+    }
 
-      chat.value = chat.value.copyWith(toolCalls: ToolCallVisibility.hideAll);
-      expect(composer.thread.permissions.value, BridgePermissions.supervised);
+    BridgeProvider provider(
+      String instance,
+      String model, {
+      bool available = true,
+    }) => BridgeProvider(
+      instance: instance,
+      name: instance,
+      available: available,
+      models: [modelOf(model, model)],
+    );
 
-      chat.value = chat.value.copyWith(
-        newThreadPermissions: () => BridgePermissions.auto,
-      );
-      expect(composer.thread.permissions.value, BridgePermissions.auto);
-    });
-  });
-
-  group('the composer model', () {
-    Future<SessionState> composerWith(ChatSettingsController chat) async {
+    test('follow a change to their own setting and keep the choice when '
+        'another changes', () async {
       project.providerList = [
         providerOf(
           models: [
-            modelOf('claude-opus-5-5', 'Claude Opus 5.5'),
-            modelOf('claude-haiku', 'Claude Haiku'),
-            modelOf('claude-sonnet', 'Claude Sonnet'),
+            for (final id in [
+              'claude-opus-5-5',
+              'claude-haiku',
+              'claude-sonnet',
+            ])
+              modelOf(id, id),
           ],
         ),
       ];
-      final composer = SessionState(project, chatSettings: chat);
-      await composer.loadStart();
-      return composer;
-    }
-
-    test('an unrelated Chat setting keeps the composer choice, and a change '
-        'to the model setting applies it', () async {
-      final chat = ChatSettingsController(
-        ChatSettings(newThreadModel: choiceOf('claude-haiku')),
+      final (composer, chat) = await composerWith(
+        ChatSettings(
+          newThreadPermissions: BridgePermissions.fullAccess,
+          newThreadModel: _haiku,
+        ),
       );
-      final composer = await composerWith(chat);
-      await composer.thread.setModel(choiceOf('claude-opus-5-5'));
-
+      final thread = composer.thread;
+      expect(thread.permissions.value, BridgePermissions.fullAccess);
+      await thread.setPermissions(BridgePermissions.supervised);
+      await thread.setModel(_opus);
       chat.value = chat.value.copyWith(toolCalls: ToolCallVisibility.hideAll);
-      expect(composer.thread.model.value, choiceOf('claude-opus-5-5'));
+      expect(thread.permissions.value, BridgePermissions.supervised);
+      expect(thread.model.value, _opus);
 
       chat.value = chat.value.copyWith(
+        newThreadPermissions: () => BridgePermissions.auto,
         newThreadModel: () => choiceOf('claude-sonnet'),
       );
-      expect(composer.thread.model.value, choiceOf('claude-sonnet'));
-    });
-
-    test('clearing the model setting recomputes the host default at once, '
-        'and the next thread starts with it', () async {
-      final chat = ChatSettingsController(
-        ChatSettings(newThreadModel: choiceOf('claude-haiku')),
-      );
-      final composer = await composerWith(chat);
+      expect(thread.permissions.value, BridgePermissions.auto);
+      expect(thread.model.value, choiceOf('claude-sonnet'));
 
       chat.value = chat.value.copyWith(newThreadModel: () => null);
-      expect(composer.thread.model.value, choiceOf('claude-opus-5-5'));
-
+      expect(thread.model.value, _opus);
       composer.newSession();
-      expect(composer.thread.model.value, choiceOf('claude-opus-5-5'));
-    });
-
-    test('a saved model is applied only while an available provider still '
-        'offers it; otherwise the host default is', () async {
-      final cases = <(List<BridgeProvider>, BridgeModelChoice)>[
-        (
-          [
-            providerOf(models: [modelOf('claude-opus-5-5', 'Claude Opus 5.5')]),
-          ],
-          choiceOf('claude-opus-5-5'),
-        ),
-        (
-          [
-            BridgeProvider(
-              instance: 'claudeAgent',
-              name: 'Claude',
-              available: false,
-              models: [modelOf('claude-haiku', 'Claude Haiku')],
-            ),
-            BridgeProvider(
-              instance: 'other',
-              name: 'Other',
-              available: true,
-              models: [modelOf('other-model', 'Other model')],
-            ),
-          ],
-          const BridgeModelChoice(
-            instance: 'other',
-            model: 'other-model',
-            optionIds: [],
-            values: [],
-          ),
-        ),
-      ];
-      for (final (providers, expected) in cases) {
-        project.providerList = providers;
-        final composer = SessionState(
-          project,
-          chatSettings: ChatSettingsController(
-            ChatSettings(newThreadModel: choiceOf('claude-haiku')),
-          ),
-        );
-        await composer.loadStart();
-        expect(composer.thread.model.value, expected);
-      }
-    });
-  });
-
-  group('a citation source', () {
-    test('opens on the agent host that its citation recorded', () async {
-      final studioSession = FakeSession(id: 'studio-thread');
-      final studio = FakeAgentHost(session: studioSession)
-        ..environment = 'studio-env'
-        ..threadList = [threadOf('studio-thread', title: 'Studio work')];
-      await state.addHost('ws://studio.local:3774', studio);
-      await open();
-
-      await state.openSource('studio-thread', environment: 'studio-env');
-      await pumpEventQueue();
-
-      expect(studio.calls, contains('open studio-thread'));
-      expect(state.thread.session, same(studioSession));
+      expect(composer.thread.model.value, _opus);
     });
 
     test(
-      'a citation skips a host whose environment lookup fails or differs',
+      'use a saved model only while an available provider offers it',
       () async {
-        final reconnecting = FakeAgentHost(session: FakeSession(id: 'other'))
-          ..environment = 'studio-env'
-          ..failures['environmentId'] = StateError('reconnecting');
-        final elsewhere =
-            FakeAgentHost(session: FakeSession(id: 'studio-thread'))
-              ..environment = 'other-env'
-              ..threadList = [threadOf('studio-thread', title: 'Elsewhere')];
-        final studioSession = FakeSession(id: 'studio-thread');
-        final studio = FakeAgentHost(session: studioSession)
-          ..environment = 'studio-env'
-          ..threadList = [threadOf('studio-thread', title: 'Studio work')];
-        await expectLater(
-          state.addHost('ws://reconnecting.local:3774', reconnecting),
-          throwsA(isA<StateError>()),
-        );
-        await state.addHost('ws://elsewhere.local:3774', elsewhere);
-        await state.addHost('ws://studio.local:3774', studio);
-        await open();
-
-        await state.openSource('studio-thread', environment: 'studio-env');
-        await pumpEventQueue();
-
-        expect(state.thread.session, same(studioSession));
+        for (final (providers, expected) in [
+          ([provider('claudeAgent', 'claude-opus-5-5')], 'claude-opus-5-5'),
+          (
+            [
+              provider('claudeAgent', 'claude-haiku', available: false),
+              provider('other', 'other-model'),
+            ],
+            'other-model',
+          ),
+        ]) {
+          project.providerList = providers;
+          final (composer, _) = await composerWith(
+            ChatSettings(newThreadModel: _haiku),
+          );
+          expect(composer.thread.model.value?.model, expected);
+        }
       },
     );
+  });
 
-    test('a citation skips a host whose thread lookup fails', () async {
-      final broken = FakeAgentHost(session: FakeSession(id: 'other'))
-        ..environment = 'studio-env';
-      final studioSession = FakeSession(id: 'studio-thread');
-      final studio = FakeAgentHost(session: studioSession)
-        ..environment = 'studio-env'
-        ..threadList = [threadOf('studio-thread', title: 'Studio work')];
-      await state.addHost('ws://broken.local:3774', broken);
-      await state.addHost('ws://studio.local:3774', studio);
+  group('a citation source', () {
+    const id = 'studio-thread';
+    late FakeSession source;
+    late FakeAgentHost studio;
+
+    FakeAgentHost hostOf(String environment, FakeSession session) =>
+        FakeAgentHost(session: session)
+          ..environment = environment
+          ..threadList = [threadOf(id, title: 'Studio work')];
+
+    setUp(() {
+      source = FakeSession(id: id);
+      studio = hostOf('studio-env', source);
+    });
+
+    Future<void> openSource() async {
+      await state.openSource(id, environment: 'studio-env');
+      await pumpEventQueue();
+    }
+
+    test('opens on the agent host its citation recorded, past hosts that '
+        'cannot be read or differ', () async {
+      final reconnecting = hostOf('studio-env', FakeSession(id: id))
+        ..failures['environmentId'] = StateError('reconnecting');
+      await expectLater(
+        state.addHost('ws://reconnecting:3774', reconnecting),
+        throwsStateError,
+      );
+      final broken = hostOf('studio-env', FakeSession(id: id));
+      await state.addHost('ws://broken:3774', broken);
+      await state.addHost('ws://else:3774', hostOf('b', FakeSession(id: id)));
+      await state.addHost('ws://studio:3774', studio);
       await open();
       broken.failures['threads'] = StateError('reconnecting');
-
-      await state.openSource('studio-thread', environment: 'studio-env');
-      await pumpEventQueue();
-
-      expect(state.thread.session, same(studioSession));
+      await openSource();
+      expect(state.thread.session, same(source));
       expect(state.notice.value, isNull);
     });
 
-    test('a citation of the open thread id from another environment opens its '
-        'own thread', () async {
-      project
-        ..environment = 'other-env'
-        ..session = FakeSession(id: 'studio-thread');
-      await state.openThread('studio-thread', root: acmeRoot);
-      await pumpEventQueue();
-      final studioSession = FakeSession(id: 'studio-thread');
-      final studio = FakeAgentHost(session: studioSession)
-        ..environment = 'studio-env'
-        ..threadList = [threadOf('studio-thread', title: 'Studio work')];
-      await state.addHost('ws://studio.local:3774', studio);
-
-      await state.openSource('studio-thread', environment: 'studio-env');
-      await pumpEventQueue();
-
-      expect(state.thread.session, same(studioSession));
+    test('opens its own thread even when the open one has the same id in '
+        'another environment', () async {
+      project.environment = 'other-env';
+      await switchTo(FakeSession(id: id));
+      await state.addHost('ws://studio:3774', studio);
+      await openSource();
+      expect(state.thread.session, same(source));
     });
 
-    test('a citation whose thread lookup finishes after a newer selection '
-        'does not take over', () async {
-      final studio = FakeAgentHost(session: FakeSession(id: 'studio-thread'))
-        ..environment = 'studio-env'
-        ..threadList = [threadOf('studio-thread', title: 'Studio work')];
-      await state.addHost('ws://studio.local:3774', studio);
+    test('found after a newer selection does not take over', () async {
+      await state.addHost('ws://studio:3774', studio);
       await open();
-      final lookup = Completer<void>();
-      studio.gates['threads'] = lookup;
-
-      final cited = state.openSource(
-        'studio-thread',
-        environment: 'studio-env',
-      );
+      final lookup = studio.gates['threads'] = Completer<void>();
+      final cited = openSource();
       await pumpEventQueue();
-      await switchTo(FakeSession(id: 'thread-2'));
+      await leave();
       lookup.complete();
       await cited;
-      await pumpEventQueue();
-
       expect(state.thread.session?.id, 'thread-2');
     });
   });
 
-  group('the status notices and favorite models', () {
-    test('clearing the notices empties the status bar at once', () async {
-      await state.loadStart();
-      state.notify(NoticeLevel.error, 'first');
-      state.notify(NoticeLevel.warning, 'second');
-
-      state.clearNotices();
-
-      expect(state.notice.value, isNull);
-      expect(state.notices.value, isEmpty);
-    });
-
-    test('starring a model saves it on the host, and starring it again '
-        'removes it', () async {
-      await open();
-      const opus = BridgeModelFavorite(
-        provider: 'anthropic',
-        model: 'claude-opus-5-5',
-      );
-
-      await state.toggleFavorite(opus);
-      expect(project.favoriteList, [opus]);
-
-      await state.toggleFavorite(opus);
-      expect(state.thread.favorites.value, isEmpty);
-      expect(project.favoriteList, isEmpty);
-    });
+  test('clearing the notices empties the status bar at once', () async {
+    state
+      ..notify(NoticeLevel.error, 'first')
+      ..notify(NoticeLevel.warning, 'second')
+      ..clearNotices();
+    expect(state.notice.value, isNull);
+    expect(state.notices.value, isEmpty);
   });
 
-  group('a thread that is archived or deleted', () {
-    BridgePreviewAnnotation annotation() => BridgePreviewAnnotation(
-      pageUrl: 'https://example.com',
-      pageTitle: null,
-      comment: 'Make this larger.',
-      elements: const [],
-      regionCount: 0,
-      strokeCount: 0,
-      styleChanges: const [],
+  test('starring a model saves it on the host, and starring it again removes '
+      'it', () async {
+    await open();
+    const opus = BridgeModelFavorite(
+      provider: 'anthropic',
+      model: 'claude-opus-5-5',
     );
-
-    test('drops the Browser annotations it has not sent', () async {
-      await open();
-      state.annotate(annotation(), send: false);
-      await state.archive('thread-1', root: acmeRoot, archived: true);
-      expect(state.annotations.value, isEmpty);
-    });
-
-    test('forgets the Browser annotations it has not sent', () async {
-      await open();
-      state.annotate(annotation(), send: false);
-      await state.delete('thread-1', worktree: false, root: acmeRoot);
-      await state.openThread('thread-1', root: acmeRoot);
-      await pumpEventQueue();
-      expect(state.annotations.value, isEmpty);
-    });
+    await state.toggleFavorite(opus);
+    expect(project.favoriteList, [opus]);
+    await state.toggleFavorite(opus);
+    expect(state.thread.favorites.value, isEmpty);
+    expect(project.favoriteList, isEmpty);
   });
 
-  group('a handoff', () {
-    test('the thread it moved opens on the click and fills when its host '
-        'answers', () async {
-      final studio = FakeAgentHost(session: FakeSession(id: 'thread-9'))
-        ..environment = 'studio-env'
-        ..threadList = [threadOf('thread-9', title: 'Plans')];
-      final bare = SessionState(null)..openHost = (_) async => studio;
-      addTearDown(bare.dispose);
-      await bare.addHost('ws://studio.local:3774', studio);
-      final listing = Completer<void>();
-      studio.gates['threads'] = listing;
-
-      final opening = bare.openHandoffTarget(
-        const BridgeHandoff(
-          state: BridgeHandoffState.departed,
-          handoffId: 'handoff-1',
-          environmentId: 'studio-env',
-          label: 'Studio',
-          threadId: 'thread-9',
+  test('a thread that is archived or deleted forgets the Browser annotations '
+      'it has not sent', () async {
+    for (final end in [
+      () => state.archive('thread-1', root: acmeRoot, archived: true),
+      () => state.delete('thread-1', worktree: false, root: acmeRoot),
+    ]) {
+      await open();
+      state.annotate(
+        BridgePreviewAnnotation(
+          pageUrl: 'https://example.com',
+          comment: 'Make this larger.',
+          elements: const [],
+          regionCount: 0,
+          strokeCount: 0,
+          styleChanges: const [],
         ),
+        send: false,
       );
-      await pumpEventQueue();
-
-      expect(bare.open.value, (environment: 'studio-env', thread: 'thread-9'));
-      listing.complete();
-      await opening;
-      await pumpEventQueue();
-
-      expect(studio.calls, contains('open thread-9'));
-      expect(bare.thread.session, isNotNull);
-      expect(bare.open.value.thread, 'thread-9');
-    });
+      await end();
+      await open();
+      expect(state.annotations.value, isEmpty);
+    }
   });
 
-  group('the Diff panel', () {
-    test('the Uncommitted scope re-reads when the status changes', () async {
-      await open();
-      session.gitBackend.changes = [fileOf('a.dart')];
-      await state.thread.showTurns(const UncommittedChanges());
-      expect(state.thread.diff.changed.value?.map((file) => file.path), [
-        'a.dart',
-      ]);
+  test('a handed-off thread opens on the click and fills when its host '
+      'answers', () async {
+    final studio = FakeAgentHost(session: FakeSession(id: 'thread-9'))
+      ..environment = 'studio-env'
+      ..threadList = [threadOf('thread-9', title: 'Plans')];
+    final bare = SessionState(null)..openHost = (_) async => studio;
+    addTearDown(bare.dispose);
+    await bare.addHost('ws://studio:3774', studio);
+    final listing = studio.gates['threads'] = Completer<void>();
+    final opening = bare.openHandoffTarget(
+      const BridgeHandoff(
+        state: BridgeHandoffState.departed,
+        handoffId: 'handoff-1',
+        environmentId: 'studio-env',
+        label: 'Studio',
+        threadId: 'thread-9',
+      ),
+    );
+    await pumpEventQueue();
+    expect(bare.open.value, (environment: 'studio-env', thread: 'thread-9'));
+    listing.complete();
+    await opening;
+    await pumpEventQueue();
+    expect(bare.thread.session?.id, 'thread-9');
+  });
 
-      session.gitBackend.changes = [fileOf('a.dart'), fileOf('b.dart')];
-      session.gitBackend.change(gitStatusOf(changes: [fileOf('b.dart')]));
-      await pumpEventQueue();
-
-      expect(state.thread.diff.changed.value?.map((file) => file.path), [
-        'a.dart',
-        'b.dart',
-      ]);
-      session.gitBackend.patches['a.dart'] = '+uncommitted';
-      expect(await state.thread.patch('a.dart'), '+uncommitted');
-    });
+  test('the Uncommitted scope reads again when the status changes', () async {
+    await open();
+    final git = session.gitBackend..changes = [fileOf('a.dart')];
+    await state.thread.showTurns(const UncommittedChanges());
+    List<String>? changed() => [
+      for (final file in state.thread.diff.changed.value ?? const []) file.path,
+    ];
+    expect(changed(), ['a.dart']);
+    git
+      ..changes = [fileOf('a.dart'), fileOf('b.dart')]
+      ..change(gitStatusOf(changes: [fileOf('b.dart')]));
+    await pumpEventQueue();
+    expect(changed(), ['a.dart', 'b.dart']);
+    git.patches['a.dart'] = '+uncommitted';
+    expect(await state.thread.patch('a.dart'), '+uncommitted');
   });
 }
