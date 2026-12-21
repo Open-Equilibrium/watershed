@@ -338,6 +338,12 @@ abstract class AgentSession implements RustOpaqueInterface {
     required String mimeType,
   });
 
+  Future<String> attachmentSave({
+    required String id,
+    required String name,
+    required String mimeType,
+  });
+
   Stream<List<BridgeAutomation>> automationsEvents();
 
   Future<void> automationsStop();

@@ -83,17 +83,23 @@ class BridgePasted {
   final BridgeParagraph paragraph;
   final String language;
   final String text;
+  final String? source;
 
   const BridgePasted({
     required this.kind,
     required this.paragraph,
     required this.language,
     required this.text,
+    this.source,
   });
 
   @override
   int get hashCode =>
-      kind.hashCode ^ paragraph.hashCode ^ language.hashCode ^ text.hashCode;
+      kind.hashCode ^
+      paragraph.hashCode ^
+      language.hashCode ^
+      text.hashCode ^
+      source.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -103,7 +109,8 @@ class BridgePasted {
           kind == other.kind &&
           paragraph == other.paragraph &&
           language == other.language &&
-          text == other.text;
+          text == other.text &&
+          source == other.source;
 }
 
-enum BridgePastedKind { paragraph, code, math, table }
+enum BridgePastedKind { paragraph, code, math, table, image }
