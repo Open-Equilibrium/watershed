@@ -3,28 +3,29 @@ import 'package:flutter/services.dart';
 
 import '../../menu.dart';
 import 'css_box.dart';
+import 'css_fonts.dart';
+import 'css_input.dart';
 import 'css_value.dart';
-import 'css_view.dart';
 
 class CssField extends StatelessWidget {
   const CssField({
     super.key,
     required this.box,
-    required this.view,
-    required this.focus,
+    required this.input,
+    required this.fonts,
   });
 
   final Box box;
-  final CssViewState view;
-  final FocusNode focus;
+  final CssInput input;
+  final CssFonts fonts;
 
   @override
   Widget build(BuildContext context) {
     if (box.tag == 'select') return _select();
     return switch (box.props['type']) {
-      'checkbox' || 'radio' => _Tick(box: box, view: view, focus: focus),
-      'range' => _Range(box: box, view: view, focus: focus),
-      _ => _Text(box: box, view: view, focus: focus),
+      'checkbox' || 'radio' => _Tick(box: box, input: input),
+      'range' => _Range(box: box, input: input),
+      _ => _Text(box: box, input: input, fonts: fonts),
     };
   }
 
@@ -38,10 +39,10 @@ class CssField extends StatelessWidget {
     ];
     final value = '${box.props['value'] ?? options.firstOrNull?.$1 ?? ''}';
     final shown = options.where((option) => option.$1 == value).firstOrNull?.$2;
-    final style = box.style.text(view.scene.fonts);
+    final style = box.style.text(fonts);
     return MenuButton<String>(
       width: 200,
-      semanticsLabel: box.props['aria-label'] as String?,
+      semanticsLabel: box.word('aria-label'),
       entries: (choose) => [
         for (final (option, label) in options)
           MenuRow(
@@ -50,7 +51,7 @@ class CssField extends StatelessWidget {
             onTap: () => choose(option),
           ),
       ],
-      onSelected: (choice) => view.changed(box, choice),
+      onSelected: (choice) => input.changed(box, choice),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -70,11 +71,11 @@ class CssField extends StatelessWidget {
 }
 
 class _Text extends StatefulWidget {
-  const _Text({required this.box, required this.view, required this.focus});
+  const _Text({required this.box, required this.input, required this.fonts});
 
   final Box box;
-  final CssViewState view;
-  final FocusNode focus;
+  final CssInput input;
+  final CssFonts fonts;
 
   @override
   State<_Text> createState() => _TextState();
@@ -82,6 +83,7 @@ class _Text extends StatefulWidget {
 
 class _TextState extends State<_Text> {
   late final _text = TextEditingController(text: _value);
+  late final _focus = widget.input.focusOf(widget.box);
   String? _sent;
 
   String get _value =>
@@ -90,18 +92,14 @@ class _TextState extends State<_Text> {
   @override
   void initState() {
     super.initState();
-    widget.focus.addListener(_focused);
+    _focus.addListener(_focused);
   }
 
-  void _focused() => widget.view.focused(widget.box, on: widget.focus.hasFocus);
+  void _focused() => widget.input.focused(widget.box, on: _focus.hasFocus);
 
   @override
   void didUpdateWidget(_Text old) {
     super.didUpdateWidget(old);
-    if (old.focus != widget.focus) {
-      old.focus.removeListener(_focused);
-      widget.focus.addListener(_focused);
-    }
     if (_value == _sent) _sent = null;
     if (_sent == null &&
         widget.box.props['value'] != null &&
@@ -115,7 +113,7 @@ class _TextState extends State<_Text> {
 
   @override
   void dispose() {
-    widget.focus.removeListener(_focused);
+    _focus.removeListener(_focused);
     _text.dispose();
     super.dispose();
   }
@@ -123,11 +121,11 @@ class _TextState extends State<_Text> {
   @override
   Widget build(BuildContext context) {
     final box = widget.box;
-    final fonts = widget.view.scene.fonts;
+    final fonts = widget.fonts;
     final long = box.tag == 'textarea';
     final field = TextField(
       controller: _text,
-      focusNode: widget.focus,
+      focusNode: _focus,
       enabled: !box.disabled,
       obscureText: box.props['type'] == 'password',
       maxLines: long ? null : 1,
@@ -144,46 +142,45 @@ class _TextState extends State<_Text> {
           FilteringTextInputFormatter.allow(RegExp('[-0-9.,eE]')),
       ],
       decoration: InputDecoration.collapsed(
-        hintText: box.props['placeholder'] as String?,
+        hintText: box.word('placeholder'),
         hintStyle: box.placeholder?.text(fonts),
       ),
       onChanged: (value) {
         _sent = value;
-        widget.view.changed(box, value);
+        widget.input.changed(box, value);
       },
-      onSubmitted: long ? null : (_) => widget.view.submitted(box),
+      onSubmitted: long ? null : (_) => widget.input.submitted(box),
     );
-    final label = box.props['aria-label'];
+    final label = box.word('aria-label');
     return Focus(
       canRequestFocus: false,
       skipTraversal: true,
-      onKeyEvent: (_, event) => widget.view.key(box, event),
-      child: label is String ? Semantics(label: label, child: field) : field,
+      onKeyEvent: (_, event) => widget.input.key(box, event),
+      child: label != null ? Semantics(label: label, child: field) : field,
     );
   }
 }
 
 class _Tick extends StatelessWidget {
-  const _Tick({required this.box, required this.view, required this.focus});
+  const _Tick({required this.box, required this.input});
 
   final Box box;
-  final CssViewState view;
-  final FocusNode focus;
+  final CssInput input;
 
   @override
   Widget build(BuildContext context) {
     final round = box.props['type'] == 'radio';
     final on = box.props['checked'] == true;
     final accent = colourOf(box.style.map['accent-color']);
-    void toggle() => view.toggle(box);
+    void toggle() => input.toggle(box);
     return Semantics(
       checked: on,
       inMutuallyExclusiveGroup: round,
-      label: box.props['aria-label'] as String?,
+      label: box.word('aria-label'),
       onTap: box.disabled ? null : toggle,
       child: Focus(
-        focusNode: focus,
-        onFocusChange: (on) => view.focused(box, on: on),
+        focusNode: input.focusOf(box),
+        onFocusChange: (on) => input.focused(box, on: on),
         onKeyEvent: (_, event) {
           final space = event.logicalKey == LogicalKeyboardKey.space;
           if (event is! KeyDownEvent || !space) return KeyEventResult.ignored;
@@ -263,11 +260,10 @@ class _TickPainter extends CustomPainter {
 }
 
 class _Range extends StatelessWidget {
-  const _Range({required this.box, required this.view, required this.focus});
+  const _Range({required this.box, required this.input});
 
   final Box box;
-  final CssViewState view;
-  final FocusNode focus;
+  final CssInput input;
 
   @override
   Widget build(BuildContext context) {
@@ -288,7 +284,7 @@ class _Range extends StatelessWidget {
         thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
       ),
       child: Slider(
-        focusNode: focus,
+        focusNode: input.focusOf(box),
         min: least,
         max: most > least ? most : least + 1,
         value: number(
@@ -301,7 +297,7 @@ class _Range extends StatelessWidget {
         semanticFormatterCallback: text,
         onChanged: box.disabled
             ? null
-            : (value) => view.changed(box, text(value)),
+            : (value) => input.changed(box, text(value)),
       ),
     );
   }

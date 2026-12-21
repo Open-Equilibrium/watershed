@@ -1,10 +1,12 @@
-use super::paint::{self, ease};
-use super::property::{Props, declare, known, longhands, px, unknown};
+use super::media::{self, Media};
+use super::property::{Props, declare, ease, longhands, unknown};
 use super::selector::Selector;
-use super::tokens::{Failure, Scanner, Token, failure, print, split, trimmed, words};
+use super::tokens::{Failure, Scanner, Token, failure, print, split, trimmed};
 use super::value::Context;
-use crate::{AppError, MAX_CSS_NESTING, MAX_CSS_RULES, transform::error_at};
-use serde_json::{Value as Json, json};
+use super::variables::uses_variable;
+use crate::transform::{error_at, place};
+use crate::{AppError, MAX_CSS_NESTING, MAX_CSS_RULES, MAX_KEYFRAME_STEPS};
+use serde_json::Value as Json;
 use std::rc::Rc;
 
 #[derive(Debug)]
@@ -17,17 +19,19 @@ pub struct Declaration {
     pub place: String,
 }
 
+pub type Declarations = Rc<Vec<Rc<Declaration>>>;
+
 #[derive(Debug)]
 pub struct Rule {
     pub selectors: Vec<Selector>,
-    pub declarations: Rc<Vec<Rc<Declaration>>>,
+    pub declarations: Declarations,
     pub media: Vec<Rc<Media>>,
 }
 
 #[derive(Debug)]
 pub struct Keyframes {
     pub name: String,
-    pub steps: Vec<(f64, Rc<Vec<Rc<Declaration>>>)>,
+    pub steps: Vec<(f64, Declarations)>,
 }
 
 #[derive(Debug, Default)]
@@ -38,62 +42,14 @@ pub struct Sheet {
     pub urls: Vec<(String, String)>,
 }
 
-#[derive(Debug)]
-pub struct Media(Vec<Vec<(bool, Condition)>>);
-
-#[derive(Debug)]
-enum Condition {
-    Always(bool),
-    Width(char, bool, f64),
-    Height(char, bool, f64),
-    Dark(bool),
-    Reduced(bool),
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Screen {
-    pub width: f64,
-    pub height: f64,
-    pub dark: bool,
-    pub reduced: bool,
-}
-
-impl Media {
-    pub fn holds(&self, screen: Screen) -> bool {
-        self.0.iter().any(|all| {
-            all.iter().all(|(wanted, condition)| {
-                let compare = |held: f64, how: char, equal: bool, limit: f64| {
-                    (equal && held == limit)
-                        || (how == '<' && held < limit)
-                        || (how == '>' && held > limit)
-                };
-                let held = match condition {
-                    Condition::Always(held) => *held,
-                    Condition::Width(how, equal, limit) => {
-                        compare(screen.width, *how, *equal, *limit)
-                    }
-                    Condition::Height(how, equal, limit) => {
-                        compare(screen.height, *how, *equal, *limit)
-                    }
-                    Condition::Dark(dark) => screen.dark == *dark,
-                    Condition::Reduced(reduced) => screen.reduced == *reduced,
-                };
-                held == *wanted
-            })
-        })
-    }
-}
-
 pub struct Ids(pub u32);
 
-type Step = (f64, Rc<Vec<Rc<Declaration>>>);
-
-struct Parser<'s> {
-    scanner: Scanner<'s>,
+pub(super) struct Parser<'s> {
+    pub(super) scanner: Scanner<'s>,
     path: &'s str,
     source: &'s str,
-    folder: String,
-    sheet: Sheet,
+    pub(super) folder: String,
+    pub(super) sheet: Sheet,
     ids: &'s mut Ids,
 }
 
@@ -136,6 +92,10 @@ const AT_RULES: &[(&str, &str)] = &[
 ];
 
 impl Parser<'_> {
+    pub(super) fn place(&self, offset: usize) -> String {
+        place(self.path, self.source, offset)
+    }
+
     fn rules(&mut self, media: &[Rc<Media>], depth: usize) -> Result<(), Failure> {
         loop {
             self.scanner.skip_space()?;
@@ -231,10 +191,7 @@ impl Parser<'_> {
             folder: self.folder.clone(),
             ..Context::default()
         };
-        let place = error_at(self.path, self.source, start, "")
-            .message()
-            .trim_end_matches(": ")
-            .to_owned();
+        let place = self.place(start);
         let urls = &mut self.sheet.urls;
         check(&name, &value, &context, |url| {
             urls.push((url, place.clone()))
@@ -270,7 +227,7 @@ impl Parser<'_> {
                 if depth >= MAX_CSS_NESTING {
                     return failure(start, format!("CSS nests deeper than {MAX_CSS_NESTING}"));
                 }
-                let query = query(rest).or_else(|message| failure(start, message))?;
+                let query = media::query(rest).or_else(|message| failure(start, message))?;
                 let mut inner = media.to_vec();
                 inner.push(Rc::new(query));
                 self.rules(&inner, depth + 1)?;
@@ -285,7 +242,7 @@ impl Parser<'_> {
                     steps,
                 });
             }
-            "font-face" => return self.font(start),
+            "font-face" => return self.font_face(start),
             other => {
                 return failure(
                     start,
@@ -300,7 +257,7 @@ impl Parser<'_> {
         }
     }
 
-    fn steps(&mut self) -> Result<Vec<Step>, Failure> {
+    fn steps(&mut self) -> Result<Vec<(f64, Declarations)>, Failure> {
         let mut steps = Vec::new();
         loop {
             self.scanner.skip_space()?;
@@ -320,99 +277,15 @@ impl Parser<'_> {
                     _ => return failure(start, "a keyframe is from, to or a percentage"),
                 };
                 steps.push((at, declarations.clone()));
-            }
-        }
-    }
-
-    fn font(&mut self, start: usize) -> Result<(), Failure> {
-        let (mut family, mut file, mut weight, mut style) =
-            (None, None, json!(null), json!("normal"));
-        loop {
-            self.scanner.skip_space()?;
-            while self.scanner.eat(';') {
-                self.scanner.skip_space()?;
-            }
-            if self.scanner.eat('}') {
-                break;
-            }
-            let at = self.scanner.at;
-            let head = print(&self.scanner.until(&[':', '}'])?);
-            if !self.scanner.eat(':') {
-                return failure(at, "@font-face is not closed");
-            }
-            let value = self.scanner.until(&[';', '}'])?;
-            let value = trimmed(&value);
-            match head.as_str() {
-                "font-family" => {
-                    family = Some(match value {
-                        [Token::Text(name)] => name.clone(),
-                        value => print(value),
-                    })
-                }
-                "src" => {
-                    let context = Context {
-                        folder: self.folder.clone(),
-                        ..Context::default()
-                    };
-                    let url = words(value).into_iter().find_map(|token| match token {
-                        Token::Url(url) => Some(url.clone()),
-                        _ => None,
-                    });
-                    let Some(url) = url else {
-                        return failure(
-                            at,
-                            "src needs url(\"./font.ttf\"); fonts installed on this computer need no @font-face",
-                        );
-                    };
-                    let path =
-                        paint::asset(&url, &context).or_else(|message| failure(at, message))?;
-                    if ![".ttf", ".otf"]
-                        .iter()
-                        .any(|end| path.to_ascii_lowercase().ends_with(end))
-                    {
-                        return failure(
-                            at,
-                            format!(
-                                "{path}: fonts are .ttf or .otf files; convert .woff and .woff2 first"
-                            ),
-                        );
-                    }
-                    let place = error_at(self.path, self.source, at, "")
-                        .message()
-                        .trim_end_matches(": ")
-                        .to_owned();
-                    self.sheet.urls.push((path.clone(), place));
-                    file = Some(path);
-                }
-                "font-weight" => weight = json!(print(value)),
-                "font-style" => style = json!(print(value)),
-                "font-display" | "unicode-range" => {}
-                other => {
+                if steps.len() > MAX_KEYFRAME_STEPS {
                     return failure(
-                        at,
-                        format!(
-                            "{other} is not supported in @font-face; use font-family, src, font-weight and font-style"
-                        ),
+                        start,
+                        format!("@keyframes has at most {MAX_KEYFRAME_STEPS} steps"),
                     );
                 }
             }
         }
-        let (Some(family), Some(file)) = (family, file) else {
-            return failure(start, "@font-face needs font-family and src");
-        };
-        self.sheet
-            .fonts
-            .push(json!({"family": family, "file": file, "weight": weight, "style": style}));
-        Ok(())
     }
-}
-
-pub fn uses_variable(tokens: &[Token]) -> bool {
-    tokens.iter().any(|token| match token {
-        Token::Function(name, args) => name == "var" || uses_variable(args),
-        Token::Group(_, inner) => uses_variable(inner),
-        _ => false,
-    })
 }
 
 pub fn is_wide(value: &[Token]) -> Option<&str> {
@@ -436,16 +309,7 @@ pub fn check(
         return Ok(());
     }
     if uses_variable(value) || is_wide(value).is_some() {
-        return match longhands(name).or_else(|| known(name).map(|name| vec![name])) {
-            Some(_) => Ok(()),
-            None if name.starts_with("margin-")
-                || name.starts_with("padding-")
-                || name.starts_with("inset-") =>
-            {
-                Ok(())
-            }
-            None => Err(unknown(name)),
-        };
+        return longhands(name).map(|_| ()).ok_or_else(|| unknown(name));
     }
     let mut props = Props::new();
     declare(name, value, context, &mut props)?;
@@ -457,115 +321,6 @@ pub fn check(
         }
     }
     Ok(())
-}
-
-fn query(tokens: &[Token]) -> Result<Media, String> {
-    let context = Context::default();
-    let alternatives = split(tokens, &Token::Comma).into_iter().flat_map(|part| {
-        let or = Token::Ident("or".into());
-        split(part, &or)
-    });
-    let mut all = Vec::new();
-    for part in alternatives {
-        let (mut conditions, mut wanted) = (Vec::new(), true);
-        for word in words(part) {
-            match word {
-                Token::Ident(not) if not == "not" => wanted = false,
-                Token::Ident(word) if word == "and" || word == "only" => {}
-                Token::Ident(word) if word == "screen" || word == "all" => {
-                    conditions.push((
-                        std::mem::replace(&mut wanted, true),
-                        Condition::Always(true),
-                    ));
-                }
-                Token::Ident(word) if word == "print" => {
-                    conditions.push((
-                        std::mem::replace(&mut wanted, true),
-                        Condition::Always(false),
-                    ));
-                }
-                Token::Group('(', inner) => {
-                    let wanted = std::mem::replace(&mut wanted, true);
-                    for condition in condition(inner, &context)? {
-                        conditions.push((wanted, condition));
-                    }
-                }
-                other => return Err(format!("@media cannot read {other}; {MEDIA}")),
-            }
-        }
-        all.push(conditions);
-    }
-    Ok(Media(all))
-}
-
-const MEDIA: &str = "use (min-width: …), (max-width: …), (width >= …), (prefers-color-scheme: dark) or (prefers-reduced-motion: reduce)";
-
-fn condition(inner: &[Token], context: &Context) -> Result<Vec<Condition>, String> {
-    let parts = words(inner);
-    if let [Token::Ident(name), Token::Colon, value] = parts.as_slice() {
-        let word = value.to_string();
-        let size = || px(std::slice::from_ref(*value), context);
-        return Ok(vec![match (name.as_str(), word.as_str()) {
-            ("min-width", _) => Condition::Width('>', true, size()?),
-            ("max-width", _) => Condition::Width('<', true, size()?),
-            ("min-height", _) => Condition::Height('>', true, size()?),
-            ("max-height", _) => Condition::Height('<', true, size()?),
-            ("prefers-color-scheme", "dark") => Condition::Dark(true),
-            ("prefers-color-scheme", "light") => Condition::Dark(false),
-            ("prefers-reduced-motion", "reduce") => Condition::Reduced(true),
-            ("prefers-reduced-motion", "no-preference") => Condition::Reduced(false),
-            ("hover" | "any-hover", "hover") | ("pointer" | "any-pointer", "fine") => {
-                Condition::Always(true)
-            }
-            ("hover" | "any-hover", "none") | ("pointer" | "any-pointer", "coarse") => {
-                Condition::Always(false)
-            }
-            _ => return Err(format!("@media ({name}: {word}) is not supported; {MEDIA}")),
-        }]);
-    }
-    let mut sides: Vec<Vec<Token>> = vec![Vec::new()];
-    let mut signs: Vec<(char, bool)> = Vec::new();
-    for word in parts {
-        match (word, signs.last_mut()) {
-            (Token::Delim(sign @ ('<' | '>')), _) => {
-                signs.push((*sign, false));
-                sides.push(Vec::new());
-            }
-            (Token::Delim('='), Some(last)) if sides.last().is_some_and(Vec::is_empty) => {
-                last.1 = true
-            }
-            (word, _) => {
-                if let Some(side) = sides.last_mut() {
-                    side.push(word.clone());
-                }
-            }
-        }
-    }
-    let bad = || format!("@media ({}) is not supported; {MEDIA}", print(inner));
-    let name = |side: &[Token]| match side {
-        [Token::Ident(name)] if name == "width" || name == "height" => Some(name.clone()),
-        _ => None,
-    };
-    let make = |name: &str, how: char, equal: bool, limit: f64| match name {
-        "width" => Condition::Width(how, equal, limit),
-        _ => Condition::Height(how, equal, limit),
-    };
-    let flip = |how: char| if how == '<' { '>' } else { '<' };
-    match (sides.as_slice(), signs.as_slice()) {
-        ([left, right], [(how, equal)]) => match (name(left), name(right)) {
-            (Some(name), None) => Ok(vec![make(&name, *how, *equal, px(right, context)?)]),
-            (None, Some(name)) => Ok(vec![make(&name, flip(*how), *equal, px(left, context)?)]),
-            _ => Err(bad()),
-        },
-        ([low, middle, high], [(first, a), (second, b)]) if first == second => {
-            let name = name(middle).ok_or_else(bad)?;
-            Ok(vec![
-                make(&name, flip(*first), *a, px(low, context)?),
-                make(&name, *second, *b, px(high, context)?),
-            ])
-        }
-        _ => Err(bad()),
-    }
 }
 
 pub fn step_ease(declarations: &[Rc<Declaration>]) -> Option<Json> {

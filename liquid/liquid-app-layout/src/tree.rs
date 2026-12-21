@@ -1,4 +1,5 @@
-use crate::style::{Expr, Reader};
+use crate::length::Calcs;
+use crate::{MAX_BOX_DEPTH, MAX_BOXES, MAX_LAYOUT_STEPS, style};
 use serde_json::Value;
 use taffy::prelude::*;
 use taffy::tree::{Baselines, LayoutInput, LayoutOutput, RunMode};
@@ -11,6 +12,7 @@ use taffy::{
 };
 
 pub const FIELDS: usize = 15;
+const MEASURE_STEPS: usize = 20;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Available {
@@ -29,6 +31,16 @@ impl From<AvailableSpace> for Available {
     }
 }
 
+impl From<Available> for AvailableSpace {
+    fn from(space: Available) -> Self {
+        match space {
+            Available::Definite(px) => Self::Definite(px),
+            Available::MinContent => Self::MinContent,
+            Available::MaxContent => Self::MaxContent,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Measured {
     pub width: f32,
@@ -40,6 +52,7 @@ type Measure<'m> = dyn FnMut(usize, [Option<f32>; 2], [Available; 2]) -> Measure
 
 struct Node {
     style: Style,
+    calcs: Calcs,
     measured: bool,
     children: Vec<usize>,
     parent: Option<usize>,
@@ -47,57 +60,65 @@ struct Node {
     layout: Layout,
     hoisted: Vec<NodeId>,
     grid: DetailedLayoutInfo<String>,
+    tracks: usize,
 }
 
 pub struct LayoutTree {
     nodes: Vec<Node>,
-    calcs: Vec<Expr>,
 }
 
 impl LayoutTree {
-    pub fn new(nodes: &Value) -> Option<Self> {
-        let mut tree = Self {
-            nodes: Vec::new(),
-            calcs: Vec::new(),
-        };
-        for node in nodes.as_array()? {
-            let style = Reader {
-                calcs: &mut tree.calcs,
-                style: node["s"].as_object()?,
-            }
-            .read();
-            let children = node["c"].as_array().into_iter().flatten();
-            tree.nodes.push(Node {
+    pub fn new(boxes: &Value) -> Option<Self> {
+        let boxes = boxes.as_array()?;
+        if boxes.is_empty() || boxes.len() > MAX_BOXES {
+            return None;
+        }
+        let nodes = boxes.iter().enumerate().map(|(index, given)| {
+            let (style, calcs) = style::read(index, given["s"].as_object()?);
+            let children = given["c"].as_array()?.iter();
+            Some(Node {
                 style,
-                measured: node["m"].as_bool().unwrap_or(false),
+                calcs,
+                measured: given["m"] == true,
                 children: children
-                    .map(|child| child.as_u64().map(|child| child as usize))
+                    .map(|child| usize::try_from(child.as_u64()?).ok())
                     .collect::<Option<_>>()?,
                 parent: None,
                 cache: Cache::new(),
                 layout: Layout::with_order(0),
                 hoisted: Vec::new(),
                 grid: DetailedLayoutInfo::None,
-            });
-        }
-        for index in 0..tree.nodes.len() {
-            for child in tree.nodes[index].children.clone() {
-                if child <= index || child >= tree.nodes.len() {
-                    return None;
-                }
-                tree.nodes[child].parent = Some(index);
-            }
-        }
+                tracks: 0,
+            })
+        });
+        let mut tree = Self {
+            nodes: nodes.collect::<Option<_>>()?,
+        };
+        tree.adopt()?;
         Some(tree)
     }
 
-    pub fn set_style(&mut self, index: usize, style: &Value) -> Option<()> {
-        let style = Reader {
-            calcs: &mut self.calcs,
-            style: style.as_object()?,
+    fn adopt(&mut self) -> Option<()> {
+        let mut depths = vec![0; self.nodes.len()];
+        for index in 0..self.nodes.len() {
+            if index > 0 && self.nodes[index].parent.is_none() || depths[index] > MAX_BOX_DEPTH {
+                return None;
+            }
+            for child in self.nodes[index].children.clone() {
+                let orphan = child > index && self.nodes.get(child)?.parent.is_none();
+                if !orphan {
+                    return None;
+                }
+                self.nodes[child].parent = Some(index);
+                depths[child] = depths[index] + 1;
+            }
         }
-        .read();
-        self.nodes.get_mut(index)?.style = style;
+        Some(())
+    }
+
+    pub fn set_style(&mut self, index: usize, style: &Value) -> Option<()> {
+        let node = self.nodes.get_mut(index)?;
+        (node.style, node.calcs) = style::read(index, style.as_object()?);
         self.mark_dirty(index);
         Some(())
     }
@@ -118,21 +139,26 @@ impl LayoutTree {
         self.nodes.is_empty()
     }
 
-    pub fn compute(&mut self, root: usize, available: [Available; 2], measure: &mut Measure<'_>) {
-        let space = available.map(|space| match space {
-            Available::Definite(px) => AvailableSpace::Definite(px),
-            Available::MinContent => AvailableSpace::MinContent,
-            Available::MaxContent => AvailableSpace::MaxContent,
-        });
-        let size = Size {
-            width: space[0],
-            height: space[1],
-        };
+    fn resolve(&self, handle: CalcHandle, basis: f32) -> f32 {
+        let node = self.nodes.get(Calcs::owner(handle));
+        node.map_or(0.0, |node| node.calcs.resolve(handle, basis))
+    }
+
+    pub fn compute(&mut self, room: [Available; 2], measure: &mut Measure<'_>) -> Option<()> {
+        let [width, height] = room.map(AvailableSpace::from);
         let mut pass = Pass {
             tree: self,
             measure,
+            steps: 0,
         };
-        compute_root_layout(&mut pass, root.into(), size);
+        compute_root_layout(&mut pass, 0_usize.into(), Size { width, height });
+        if pass.steps > MAX_LAYOUT_STEPS {
+            for node in &mut self.nodes {
+                node.cache.clear();
+            }
+            return None;
+        }
+        Some(())
     }
 
     pub fn write(&self, out: &mut [f32]) {
@@ -171,6 +197,7 @@ impl LayoutTree {
 struct Pass<'t, 'm, 'f> {
     tree: &'t mut LayoutTree,
     measure: &'m mut Measure<'f>,
+    steps: usize,
 }
 
 impl Pass<'_, '_, '_> {
@@ -192,6 +219,11 @@ impl Pass<'_, '_, '_> {
             return compute_hidden_layout(self, id);
         }
         compute_cached_layout(self, id, inputs, |pass, id, inputs| {
+            let node = pass.node(id);
+            pass.steps += 1 + node.children.len() + node.tracks;
+            if pass.steps > MAX_LAYOUT_STEPS {
+                return LayoutOutput::HIDDEN;
+            }
             let display = pass.node(id).style.display;
             let mut output = match (display, pass.node(id).children.is_empty()) {
                 (Display::None, _) => compute_hidden_layout(pass, id),
@@ -209,14 +241,13 @@ impl Pass<'_, '_, '_> {
     }
 
     fn leaf(&mut self, id: NodeId, inputs: LayoutInput) -> LayoutOutput {
-        let LayoutTree { nodes, calcs } = &mut *self.tree;
-        let node = &nodes[usize::from(id)];
-        let measure = &mut *self.measure;
+        let node = &self.tree.nodes[usize::from(id)];
+        let (measure, steps) = (&mut *self.measure, &mut self.steps);
         let mut baseline = None;
         let mut output = compute_leaf_layout(
             inputs,
             &node.style,
-            |handle, basis| resolve(calcs, handle, basis),
+            |handle, basis| self.tree.resolve(handle, basis),
             |known, available| {
                 if !node.measured {
                     return Size {
@@ -224,15 +255,16 @@ impl Pass<'_, '_, '_> {
                         height: known.height.unwrap_or(0.0),
                     };
                 }
+                *steps += MEASURE_STEPS;
                 let measured = measure(
                     usize::from(id),
                     [known.width, known.height],
                     [available.width.into(), available.height.into()],
                 );
-                baseline = measured.baseline;
+                baseline = measured.baseline.map(extent);
                 Size {
-                    width: known.width.unwrap_or(measured.width),
-                    height: known.height.unwrap_or(measured.height),
+                    width: known.width.unwrap_or(extent(measured.width)),
+                    height: known.height.unwrap_or(extent(measured.height)),
                 }
             },
         );
@@ -243,10 +275,8 @@ impl Pass<'_, '_, '_> {
     }
 }
 
-fn resolve(calcs: &[Expr], handle: CalcHandle, basis: f32) -> f32 {
-    let index = (handle.to_bits() >> 3) as usize;
-    let expr = index.checked_sub(1).and_then(|index| calcs.get(index));
-    expr.map_or(0.0, |expr| expr.resolve(basis))
+fn extent(px: f32) -> f32 {
+    if px.is_finite() { px.max(0.0) } else { 0.0 }
 }
 
 impl TraversePartialTree for Pass<'_, '_, '_> {
@@ -284,7 +314,7 @@ impl LayoutPartialTree for Pass<'_, '_, '_> {
     }
 
     fn resolve_calc_value(&self, handle: CalcHandle, basis: f32) -> f32 {
-        resolve(&self.tree.calcs, handle, basis)
+        self.tree.resolve(handle, basis)
     }
 
     fn compute_child_layout(&mut self, id: NodeId, inputs: LayoutInput) -> LayoutOutput {
@@ -395,6 +425,10 @@ impl LayoutGridContainer for Pass<'_, '_, '_> {
     }
 
     fn set_detailed_grid_info(&mut self, id: NodeId, info: DetailedGridInfo<String>) {
-        self.node_mut(id).grid = DetailedLayoutInfo::Grid(Box::new(info));
+        let tracks = info.rows.positions.len() + info.columns.positions.len();
+        self.steps += tracks;
+        let node = self.node_mut(id);
+        node.tracks = tracks;
+        node.grid = DetailedLayoutInfo::Grid(Box::new(info));
     }
 }

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/animation.dart' show Cubic;
 
+import 'css_lerp.dart';
 import 'css_style.dart';
 import 'css_value.dart';
 

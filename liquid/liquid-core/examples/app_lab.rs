@@ -1,11 +1,12 @@
 use std::collections::BTreeMap;
 use std::fs;
+use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-use liquid_app_runtime::Confinement;
+use liquid_app_runtime::{AppError, AppErrorKind, AppWorker, Confinement, Host, ViewRequest};
 use liquid_core::{
     Actor, AgentProfileId, AppCall, AppRuntime, BlockId, Created, MemoryStore, Mutation, Origin,
     PageId, Permission, PersonId, Request, Template, Workspace,
@@ -14,6 +15,7 @@ use serde_json::{Value, json};
 
 type Failure = Box<dyn std::error::Error>;
 
+const VIEW: u64 = 1;
 const BINARY: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "ttf", "otf"];
 
 fn read(folder: &Path, root: &Path, files: &mut BTreeMap<String, String>) -> Result<(), Failure> {
@@ -48,6 +50,14 @@ struct Bench {
 }
 
 impl Bench {
+    fn holding(folder: &Path) -> Result<(Self, BlockId, BTreeMap<String, String>), Failure> {
+        let mut files = BTreeMap::new();
+        read(folder, folder, &mut files)?;
+        let mut bench = Self::new()?;
+        let block = bench.seeded("Draft", &files)?;
+        Ok((bench, block, files))
+    }
+
     fn new() -> Result<Self, Failure> {
         let mut workspace =
             Workspace::create(PersonId::new("author"), MemoryStore::default()).map_err(shown)?;
@@ -108,16 +118,20 @@ impl Bench {
             .get("app.ts")
             .is_some_and(|text| text.contains("seed:"))
         {
-            let call = AppCall {
-                actor: Actor::Person(self.workspace.owner().clone()),
-                permission: Permission::Owner,
-                origin: Origin::Ui,
-            };
+            let call = self.owner();
             self.workspace
                 .run_action(&self.page, &block, &call, "seed", json!({}))
                 .map_err(shown)?;
         }
         Ok(block)
+    }
+
+    fn owner(&self) -> AppCall {
+        AppCall {
+            actor: Actor::Person(self.workspace.owner().clone()),
+            permission: Permission::Owner,
+            origin: Origin::Ui,
+        }
     }
 
     fn agent(&mut self) -> Result<Actor, Failure> {
@@ -164,6 +178,70 @@ impl Bench {
     }
 }
 
+struct Served {
+    bench: Bench,
+    block: BlockId,
+    call: AppCall,
+    watched: BTreeMap<u64, (String, Value)>,
+    acted: bool,
+}
+
+impl Served {
+    fn query(&mut self, name: &str, args: Value) -> Result<Value, AppError> {
+        let Bench { workspace, page } = &mut self.bench;
+        workspace
+            .run_query_with(page, &self.block, &self.call, name, args)
+            .map(|run| run.value)
+            .map_err(|error| AppError::new(AppErrorKind::Run, shown(error)))
+    }
+
+    fn answer(&mut self, answer: Result<Value, AppError>) -> Result<(), Failure> {
+        let (kind, text) = match answer {
+            Ok(tree) if tree["type"] == "same" => return Ok(()),
+            Ok(tree) => ("tree", tree.to_string()),
+            Err(error) => ("crashed", error.message().to_owned()),
+        };
+        say(kind, &text)
+    }
+
+    fn refresh(&mut self, worker: &mut AppWorker) -> Result<(), Failure> {
+        while std::mem::take(&mut self.acted) {
+            for (slot, (name, args)) in self.watched.clone() {
+                let pushed = match self.query(&name, args) {
+                    Ok(value) => worker.view_push(VIEW, slot, value, self),
+                    Err(error) => worker.view_fail(VIEW, slot, error.message(), self),
+                };
+                self.answer(pushed)?;
+            }
+        }
+        Ok(())
+    }
+}
+
+impl Host for Served {
+    fn request(&mut self, request: &Value) -> Result<Value, AppError> {
+        match ViewRequest::parse(request)? {
+            ViewRequest::Watch { slot, name, args } => {
+                self.watched.insert(slot, (name.clone(), args.clone()));
+                Ok(json!({"value": self.query(&name, args)?}))
+            }
+            ViewRequest::Action { name, args } => {
+                let Bench { workspace, page } = &mut self.bench;
+                let run = workspace.run_action(page, &self.block, &self.call, &name, args);
+                self.acted = true;
+                run.map(|run| run.value)
+                    .map_err(|error| AppError::new(AppErrorKind::Run, shown(error)))
+            }
+        }
+    }
+}
+
+fn say(kind: &str, text: &str) -> Result<(), Failure> {
+    let mut out = std::io::stdout().lock();
+    writeln!(out, "{}", json!({"kind": kind, "text": text}))?;
+    Ok(out.flush()?)
+}
+
 fn handler(line: &str) -> Option<String> {
     let outside: String = line.split('"').step_by(2).collect();
     let digits: String = outside
@@ -194,35 +272,64 @@ fn pressed(ui: &str, wanted: &str) -> Option<String> {
         })
 }
 
-fn run() -> Result<bool, Failure> {
-    let mut args = std::env::args().skip(1);
-    let folder = PathBuf::from(
-        args.next()
-            .ok_or("usage: app_draft <folder> [label[=value]]…")?,
-    );
-    let presses: Vec<String> = args.collect();
-    let mut files = BTreeMap::new();
-    read(&folder, &folder, &mut files)?;
-    let mut bench = Bench::new()?;
-    let block = bench.seeded("Draft", &files)?;
-    let report = bench.check(&files, &block, &presses)?;
+fn check(folder: &Path, presses: &[String]) -> Result<bool, Failure> {
+    let (mut bench, block, files) = Bench::holding(folder)?;
+    let report = bench.check(&files, &block, presses)?;
     println!("{}", report["ui"].as_str().unwrap_or_default());
     let errors = report["errors"].as_array().cloned().unwrap_or_default();
     for error in &errors {
         println!("error: {}", error.as_str().unwrap_or_default());
     }
+    if errors.is_empty() {
+        println!("The draft check passed.");
+    }
     Ok(errors.is_empty())
+}
+
+fn serve(folder: &Path) -> Result<bool, Failure> {
+    let (mut bench, block, files) = Bench::holding(folder)?;
+    say("files", &json!({"files": files}).to_string())?;
+    let app = bench.workspace.app(&bench.page, &block).map_err(shown)?;
+    let runtime = bench.workspace.app_runtime().map_err(shown)?;
+    let mut worker = AppWorker::spawn(&runtime.program, runtime.confinement)?;
+    if let Err(error) = worker.load(&app.entry, app.files) {
+        say("crashed", error.message())?;
+        return Ok(false);
+    }
+    let mut served = Served {
+        call: bench.owner(),
+        bench,
+        block,
+        watched: BTreeMap::new(),
+        acted: false,
+    };
+    let opened = worker.open_view(VIEW, &mut served);
+    served.answer(opened)?;
+    served.refresh(&mut worker)?;
+    for line in std::io::stdin().lock().lines() {
+        let (handler, value): (u64, Value) = serde_json::from_str(&line?)?;
+        let answer = worker.view_event(VIEW, handler, value, &mut served);
+        served.answer(answer)?;
+        served.refresh(&mut worker)?;
+    }
+    Ok(true)
+}
+
+fn run() -> Result<bool, Failure> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    match args.as_slice() {
+        [mode, folder, presses @ ..] if mode == "check" => check(Path::new(folder), presses),
+        [mode, folder] if mode == "serve" => serve(Path::new(folder)),
+        _ => Err("usage: app_lab check <folder> [label[=value]]… | app_lab serve <folder>".into()),
+    }
 }
 
 fn main() -> ExitCode {
     match run() {
-        Ok(true) => {
-            println!("The draft check passed.");
-            ExitCode::SUCCESS
-        }
+        Ok(true) => ExitCode::SUCCESS,
         Ok(false) => ExitCode::FAILURE,
         Err(error) => {
-            println!("error: {error}");
+            eprintln!("error: {error}");
             ExitCode::FAILURE
         }
     }

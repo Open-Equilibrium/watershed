@@ -122,10 +122,10 @@ impl<'s> Reader<'s> {
             }
             self.at += 1;
             self.space();
-            let quote = if self.rest().starts_with('\'') {
-                "'"
-            } else {
-                "\""
+            let quote = match self.rest().chars().next() {
+                Some('"') => "\"",
+                Some('\'') => "'",
+                _ => return self.fail(format!("the value of {name} needs quotes")),
             };
             self.at += 1;
             let value = entities(self.past(quote)?);
@@ -174,7 +174,7 @@ fn entities(text: &str) -> String {
         .replace("&amp;", "&")
 }
 
-fn camel(name: &str) -> String {
+pub fn camel(name: &str) -> String {
     let mut made = String::new();
     let mut raise = false;
     for c in name.chars() {

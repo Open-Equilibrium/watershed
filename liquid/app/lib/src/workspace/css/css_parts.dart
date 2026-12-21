@@ -1,0 +1,158 @@
+import 'package:flutter/semantics.dart';
+import 'package:flutter/widgets.dart';
+
+import '../app_kit.dart';
+import 'css_box.dart';
+import 'css_fields.dart';
+import 'css_input.dart';
+import 'css_render.dart';
+import 'css_scene.dart';
+import 'css_value.dart';
+import 'css_words.dart';
+
+final class SceneParts {
+  SceneParts(this.scene, this.input);
+
+  final Scene scene;
+  final CssInput input;
+  final _order = Map<Box, int>.identity();
+
+  List<Widget> build() {
+    final all = scene.root!.all.toList();
+    final semantics = SemanticsBinding.instance.semanticsEnabled;
+    _order
+      ..clear()
+      ..addEntries([
+        for (final (index, box) in all.indexed) MapEntry(box, index),
+      ]);
+    return [
+      for (final box in scene.widgetBoxes)
+        ScenePart(
+          key: ValueKey(('widget', box.id)),
+          box: box,
+          content: true,
+          child: _inOrder(
+            box,
+            box.kit != null && box.tag != 'select'
+                ? AppKit(node: box.kit!, send: input.send)
+                : CssField(box: box, input: input, fonts: scene.ink.fonts),
+          ),
+        ),
+      for (final box in all)
+        if (input.focusable(box) && !box.isWidget) _focusTarget(box),
+      if (semantics) ..._spoken(),
+    ];
+  }
+
+  Widget _inOrder(Box box, Widget child) => Semantics(
+    sortKey: OrdinalSortKey((_order[box] ?? 0).toDouble()),
+    child: child,
+  );
+
+  List<Widget> _spoken() {
+    final parts = <Widget>[];
+    void say(Box box, Widget words) => parts.add(
+      ScenePart(
+        key: ValueKey(('said', parts.length)),
+        box: box,
+        child: _inOrder(box, words),
+      ),
+    );
+    bool acts(Box box) =>
+        box.isWidget || input.focusable(box) && !isRegion(box);
+    void visit(Box box) {
+      if (unspoken(box)) return;
+      final named = box.props['aria-label'] ?? box.props['alt'];
+      if (input.focusable(box) && isRegion(box)) {
+        box.children.forEach(visit);
+        return;
+      }
+      if (acts(box)) return;
+      final pictured = const {
+        'img',
+        'svg',
+        'canvas',
+        'progress',
+        'meter',
+      }.contains(box.tag);
+      if (pictured || named != null && box.id != null) {
+        if (named != null) {
+          say(
+            box,
+            Semantics(
+              image: pictured,
+              container: true,
+              label: '$named',
+              value: box.tag == 'progress' ? '${box.props['value']}' : null,
+            ),
+          );
+        }
+        if (pictured || box.props['role'] == 'img') return;
+      }
+      if (box.isText) {
+        final heading = box.parent!.heading;
+        final live = box.parent!.props['aria-live'] != null;
+        final plain = [
+          for (final piece in box.pieces!)
+            if (piece.box case final inner? when piece.atomic)
+              inner.all.any(acts) ? ' ' : wordsOf(inner)
+            else
+              piece.text,
+        ].join().trim();
+        if (plain.isNotEmpty) {
+          say(
+            box,
+            Semantics(
+              container: true,
+              header: heading,
+              liveRegion: live,
+              label: plain,
+            ),
+          );
+        }
+        box.children.where((child) => child.all.any(acts)).forEach(visit);
+        return;
+      }
+      box.children.forEach(visit);
+    }
+
+    visit(scene.root!);
+    return parts;
+  }
+
+  Widget _focusTarget(Box box) {
+    final region = isRegion(box);
+    final name = region
+        ? '${box.props['aria-label'] ?? box.props['title'] ?? ''}'
+        : labelOf(box);
+    final silent = region && name.isEmpty;
+    final focus = Focus(
+      focusNode: input.focusOf(box),
+      skipTraversal: number(box.props['tabIndex']) < 0,
+      includeSemantics: !silent,
+      onFocusChange: (on) => input.focused(box, on: on),
+      onKeyEvent: (_, event) => input.key(box, event),
+      child: const SizedBox.expand(),
+    );
+    return ScenePart(
+      key: ValueKey(('focus', box.id)),
+      box: box,
+      child: silent
+          ? focus
+          : Semantics(
+              container: true,
+              sortKey: OrdinalSortKey((_order[box] ?? 0).toDouble()),
+              button: !region,
+              enabled: region ? null : !box.disabled,
+              label: name,
+              onTap: region
+                  ? null
+                  : () => input.click(
+                      box,
+                      box.global + box.size.center(Offset.zero),
+                    ),
+              child: focus,
+            ),
+    );
+  }
+}

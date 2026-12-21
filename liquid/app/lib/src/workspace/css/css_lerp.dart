@@ -1,0 +1,94 @@
+import 'dart:math' as math;
+import 'dart:ui';
+
+import 'css_value.dart';
+
+const _identities = <String, List<Object?>>{
+  'translate': [0, 0, 0],
+  'scale': [1, 1, 1],
+  'skew': [0, 0],
+};
+
+const _amounts = <String, num>{
+  'blur': 0,
+  'brightness': 1,
+  'contrast': 1,
+  'saturate': 1,
+  'opacity': 1,
+  'grayscale': 0,
+  'sepia': 0,
+  'invert': 0,
+  'hue-rotate': 0,
+};
+
+List<Object?>? _neutral(List<Object?> part) {
+  final name = part.first;
+  if (name == 'rotate') return ['rotate', part[1], part[2], part[3], 0];
+  if (name == 'drop-shadow') return [name, 0, 0, 0, '#00000000'];
+  if (_identities[name] case final values?) return [name, ...values];
+  if (_amounts[name] case final amount?) return [name, amount];
+  return null;
+}
+
+bool _functions(Object? value) =>
+    value is List &&
+    value.every((part) => part is List && part.first is String);
+
+Object? lerpValue(Object? a, Object? b, double t) {
+  if (identical(a, b)) return b;
+  if (a is num && b is num) return a + (b - a) * t;
+  if (a is String && b is String) {
+    final (from, to) = (colourOf(a), colourOf(b));
+    if (from != null && to != null) return hexOf(_mix(from, to, t));
+    return t < 0.5 ? a : b;
+  }
+  if (a is num && b is List && b.length == 2) return lerpValue([a, 0], b, t);
+  if (b is num && a is List && a.length == 2) return lerpValue(a, [b, 0], t);
+  if (a is List && b is List) {
+    if (a.length != b.length && _functions(a) && _functions(b)) {
+      return _lerpFunctions(a, b, t);
+    }
+    if (a.length != b.length) return t < 0.5 ? a : b;
+    if (a.isNotEmpty && a.first is String && a.first != b.first) {
+      if (!'${a.first}'.startsWith('#')) return t < 0.5 ? a : b;
+    }
+    return [for (var i = 0; i < a.length; i++) lerpValue(a[i], b[i], t)];
+  }
+  if (a is Map && b is Map) {
+    if (a.length != b.length || !a.keys.every(b.containsKey)) {
+      return t < 0.5 ? a : b;
+    }
+    return {for (final key in a.keys) '$key': lerpValue(a[key], b[key], t)};
+  }
+  return t < 0.5 ? a : b;
+}
+
+List<Object?> _lerpFunctions(List<Object?> a, List<Object?> b, double t) {
+  final length = math.max(a.length, b.length);
+  List<Object?>? at(List<Object?> list, List<Object?> other, int i) =>
+      i < list.length
+      ? list[i]! as List<Object?>
+      : _neutral(other[i]! as List<Object?>);
+  final parts = <Object?>[];
+  for (var i = 0; i < length; i++) {
+    final (from, to) = (at(a, b, i), at(b, a, i));
+    if (from == null || to == null || from.first != to.first) {
+      return t < 0.5 ? a : b;
+    }
+    parts.add(lerpValue(from, to, t));
+  }
+  return parts;
+}
+
+Color _mix(Color a, Color b, double t) {
+  final alpha = a.a + (b.a - a.a) * t;
+  if (alpha <= 0) return const Color(0x00000000);
+  double part(double x, double y) =>
+      ((x * a.a + (y * b.a - x * a.a) * t) / alpha).clamp(0, 1);
+  return Color.from(
+    alpha: alpha.clamp(0, 1),
+    red: part(a.r, b.r),
+    green: part(a.g, b.g),
+    blue: part(a.b, b.b),
+  );
+}

@@ -1,5 +1,5 @@
 use crate::{
-    AppError, MAX_VIEW_BYTES, MAX_VIEW_NODES,
+    AppError, MAX_VIEW_BYTES, MAX_VIEW_NODES, MAX_VIEW_TIMERS,
     error::{limit, run},
 };
 use serde_json::Value;
@@ -11,6 +11,11 @@ pub fn check(tree: &Value) -> Result<(), AppError> {
     if count_nodes(tree) > MAX_VIEW_NODES {
         return Err(limit(format!(
             "the App view has more than {MAX_VIEW_NODES} nodes"
+        )));
+    }
+    if tree["timers"].as_array().map_or(0, Vec::len) > MAX_VIEW_TIMERS {
+        return Err(limit(format!(
+            "the App view uses useInterval more than {MAX_VIEW_TIMERS} times"
         )));
     }
     if tree.to_string().len() > MAX_VIEW_BYTES {
@@ -241,6 +246,9 @@ mod tests {
         refused(flat, "Drawing: width and height must be above 0");
         let crowded = json!({"type": "Stack", "children": vec![json!({}); crate::MAX_VIEW_NODES]});
         refused(crowded, "the App view has more than");
+        let timers = vec![json!([1, 50]); crate::MAX_VIEW_TIMERS + 1];
+        let busy = json!({"type": "Stack", "timers": timers});
+        refused(busy, "the App view uses useInterval more than");
         let heavy = json!({"type": "Text", "props": {"text": "a".repeat(crate::MAX_VIEW_BYTES)}});
         refused(heavy, "the App view is over");
     }

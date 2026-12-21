@@ -1,0 +1,148 @@
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
+import 'package:flutter/painting.dart';
+import 'package:vector_math/vector_math_64.dart' show Matrix4;
+
+import 'css_value.dart';
+
+ui.Shader gradient(Json layer, Rect rect) {
+  final raw = layer['s']! as List<Object?>;
+  final mode = layer['r'] == true ? TileMode.repeated : TileMode.clamp;
+  final size = rect.size;
+  switch (layer['g']) {
+    case 'linear':
+      final to = layer['to'];
+      double x, y;
+      if (to is List) {
+        final (dx, dy) = (number(to[0]), number(to[1]));
+        final across = dx != 0 && dy != 0;
+        x = across ? dx * size.height : dx;
+        y = across ? dy * size.width : dy;
+        final norm = math.sqrt(x * x + y * y);
+        (x, y) = (x / norm, y / norm);
+      } else {
+        final angle = number(layer['a']) * math.pi / 180;
+        (x, y) = (math.sin(angle), -math.cos(angle));
+      }
+      final length = (size.width * x).abs() + (size.height * y).abs();
+      final (colours, places) = _stopsOf(raw, length);
+      final start = rect.center - Offset(x, y) * (length / 2);
+      final along = Offset(x, y) * length;
+      final (first, last) = _span(places, mode);
+      return ui.Gradient.linear(
+        start + along * first,
+        start + along * last,
+        colours,
+        _within(places, first, last),
+        mode,
+      );
+    case 'conic':
+      final centre = rect.topLeft + positionOf(layer['at'], size);
+      final (colours, places) = _stopsOf(raw, 100);
+      final (first, last) = _span(places, mode);
+      return ui.Gradient.sweep(
+        centre,
+        colours,
+        _within(places, first, last),
+        mode,
+        first * 2 * math.pi,
+        last * 2 * math.pi,
+        (Matrix4.translationValues(centre.dx, centre.dy, 0)
+              ..rotateZ((number(layer['a']) - 90) * math.pi / 180)
+              ..translateByDouble(-centre.dx, -centre.dy, 0, 1))
+            .storage,
+      );
+    default:
+      final at = positionOf(layer['at'], size);
+      final centre = rect.topLeft + at;
+      final radii = _radii(layer, size, at);
+      final (colours, places) = _stopsOf(raw, radii.width);
+      final (first, last) = _span(places, mode);
+      final squash = radii.height / math.max(radii.width, 1e-6);
+      return ui.Gradient.radial(
+        centre,
+        math.max(radii.width * last, 1e-3),
+        colours,
+        _within(places, 0, last),
+        mode,
+        (Matrix4.translationValues(centre.dx, centre.dy, 0)
+              ..scaleByDouble(1, squash, 1, 1)
+              ..translateByDouble(-centre.dx, -centre.dy, 0, 1))
+            .storage,
+      );
+  }
+}
+
+(List<Color>, List<double>) _stopsOf(List<Object?> raw, double length) {
+  if (raw.isEmpty) {
+    return (const [Color(0x00000000), Color(0x00000000)], const [0, 1]);
+  }
+  final colours = <Color>[];
+  final places = <double?>[];
+  for (final entry in raw) {
+    final [colour, place] = entry! as List<Object?>;
+    colours.add(colourOf(colour) ?? const Color(0x00000000));
+    places.add(
+      place == null ? null : resolve(place, length) / math.max(length, 1e-6),
+    );
+  }
+  places.first ??= 0;
+  places.last ??= 1;
+  for (var i = 1; i < places.length; i++) {
+    if (places[i] != null) continue;
+    final next = places.indexWhere((place) => place != null, i);
+    final from = places[i - 1]!;
+    places[i] = from + (places[next]! - from) / (next - i + 1);
+  }
+  var least = double.negativeInfinity;
+  final (made, at) = (<Color>[], <double>[]);
+  for (var i = 0; i < colours.length; i++) {
+    least = math.max(least, places[i]!);
+    final colour = colours[i];
+    if (colour.a == 0) {
+      if (i > 0) {
+        made.add(colours[i - 1].withValues(alpha: 0));
+        at.add(least);
+      }
+      if (i < colours.length - 1) {
+        made.add(colours[i + 1].withValues(alpha: 0));
+        at.add(least);
+      }
+    } else {
+      made.add(colour);
+      at.add(least);
+    }
+  }
+  return (made, at);
+}
+
+(double, double) _span(List<double> places, TileMode mode) {
+  final (first, last) = (places.first, places.last);
+  if (mode == TileMode.repeated && last > first) return (first, last);
+  return (math.min(0, first), math.max(1, last));
+}
+
+List<double> _within(List<double> places, double first, double last) => [
+  for (final place in places) ((place - first) / (last - first)).clamp(0, 1),
+];
+
+Size _radii(Json layer, Size size, Offset at) {
+  final given = layer['size'];
+  final circle = layer['circle'] == true;
+  if (given is List) {
+    final x = resolve(given[0], size.width);
+    return Size(x, circle ? x : resolve(given[1], size.height));
+  }
+  final (left, right) = (at.dx.abs(), (size.width - at.dx).abs());
+  final (top, bottom) = (at.dy.abs(), (size.height - at.dy).abs());
+  final closest = '$given'.startsWith('closest');
+  final pick = closest ? math.min<double> : math.max<double>;
+  final (x, y) = (pick(left, right), pick(top, bottom));
+  if ('$given'.endsWith('side')) {
+    final one = pick(x, y);
+    return circle ? Size.square(one) : Size(x, y);
+  }
+  if (circle) return Size.square(math.sqrt(x * x + y * y));
+  return Size(x * math.sqrt2, y * math.sqrt2);
+}

@@ -3,6 +3,8 @@ mod bridge;
 #[cfg(feature = "worker")]
 mod cache;
 #[cfg(feature = "worker")]
+mod canvas;
+#[cfg(feature = "worker")]
 mod css;
 #[cfg(feature = "worker")]
 mod engine;

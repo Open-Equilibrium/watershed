@@ -1,0 +1,142 @@
+use super::media::Screen;
+use super::selector::{Element, Generated, Selector};
+use super::sheet::{Declaration, Ids, Keyframes, Rule, Sheet, parse};
+use crate::AppError;
+use serde_json::Value as Json;
+use std::collections::{BTreeMap, HashMap};
+use std::rc::Rc;
+
+const AGENT: &str = include_str!("agent.css");
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Origin {
+    Agent,
+    Attribute,
+    App,
+    Inline,
+}
+
+#[derive(Clone, Debug)]
+pub struct Match {
+    pub important: bool,
+    pub origin: Origin,
+    pub specificity: u32,
+    pub declaration: Rc<Declaration>,
+}
+
+#[derive(Debug, Default)]
+pub struct Styles {
+    rules: Vec<(bool, Rule)>,
+    keyframes: Vec<Keyframes>,
+    pub fonts: Vec<Json>,
+    pub urls: Vec<(String, String)>,
+    index: HashMap<Key, Vec<(usize, usize)>>,
+    stateful: Vec<(usize, usize)>,
+}
+
+#[derive(Debug, PartialEq, Eq, Hash)]
+enum Key {
+    Class(String),
+    Tag(String),
+    Any,
+}
+
+impl Styles {
+    pub fn new(files: &[(&str, &str)]) -> Result<Self, AppError> {
+        let mut ids = Ids(0);
+        let mut styles = Self::default();
+        styles.add(true, parse("liquid.css", AGENT, &mut ids)?);
+        for (path, source) in files {
+            styles.add(false, parse(path, source, &mut ids)?);
+        }
+        for (rule, (_, held)) in styles.rules.iter().enumerate() {
+            for (selector, found) in held.selectors.iter().enumerate() {
+                let key = match (found.class(), found.tag()) {
+                    (Some(class), _) => Key::Class(class.to_owned()),
+                    (None, Some(tag)) => Key::Tag(tag.to_owned()),
+                    (None, None) => Key::Any,
+                };
+                styles.index.entry(key).or_default().push((rule, selector));
+                if found.stateful() {
+                    styles.stateful.push((rule, selector));
+                }
+            }
+        }
+        Ok(styles)
+    }
+
+    fn add(&mut self, agent: bool, sheet: Sheet) {
+        self.rules
+            .extend(sheet.rules.into_iter().map(|rule| (agent, rule)));
+        self.keyframes.extend(sheet.keyframes);
+        self.fonts.extend(sheet.fonts);
+        self.urls.extend(sheet.urls);
+    }
+
+    pub fn keyframes(&self, name: &str) -> Option<&Keyframes> {
+        self.keyframes
+            .iter()
+            .rev()
+            .find(|frames| frames.name == name)
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.rules.iter().all(|(agent, _)| *agent)
+    }
+
+    fn selector(&self, (rule, selector): (usize, usize)) -> &Selector {
+        &self.rules[rule].1.selectors[selector]
+    }
+
+    pub fn sensitive<E: Element>(&self, element: E) -> u8 {
+        let selectors = self.stateful.iter().map(|place| self.selector(*place));
+        selectors.fold(0, |all, selector| all | selector.sensitive(element))
+    }
+
+    pub fn matched<E: Element>(
+        &self,
+        element: E,
+        tags: &[&str],
+        classes: &[&str],
+        generated: Option<Generated>,
+        screen: Screen,
+    ) -> Vec<Match> {
+        let tags = tags.iter().map(|tag| Key::Tag((*tag).to_owned()));
+        let classes = classes.iter().map(|class| Key::Class((*class).to_owned()));
+        let keys = std::iter::once(Key::Any).chain(tags).chain(classes);
+        let mut specificities: BTreeMap<usize, u32> = BTreeMap::new();
+        for place in keys.filter_map(|key| self.index.get(&key)).flatten() {
+            let selector = self.selector(*place);
+            if selector.generated == generated && selector.matches(element, false) {
+                let held = specificities.entry(place.0).or_insert(0);
+                *held = (*held).max(selector.specificity);
+            }
+        }
+        let mut found = Vec::new();
+        for (rule, specificity) in specificities {
+            let (agent, rule) = &self.rules[rule];
+            if rule.media.iter().all(|media| media.holds(screen)) {
+                let origin = if *agent { Origin::Agent } else { Origin::App };
+                found.extend(rule.declarations.iter().map(|declaration| Match {
+                    important: declaration.important,
+                    origin,
+                    specificity,
+                    declaration: declaration.clone(),
+                }));
+            }
+        }
+        ordered(&mut found);
+        found
+    }
+}
+
+pub fn ordered(matched: &mut [Match]) {
+    matched.sort_by_key(|held| {
+        (
+            held.important,
+            held.origin,
+            held.specificity,
+            held.declaration.id,
+        )
+    });
+}

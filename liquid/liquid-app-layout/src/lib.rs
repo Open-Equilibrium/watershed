@@ -1,11 +1,19 @@
-#![allow(clippy::missing_safety_doc)]
-
 mod ffi;
+mod grid;
+mod length;
 mod style;
 mod tree;
 
-pub use ffi::*;
+pub use ffi::{
+    Handle, MeasureFn, liquid_app_layout_compute, liquid_app_layout_dirty, liquid_app_layout_free,
+    liquid_app_layout_new, liquid_app_layout_style,
+};
 pub use tree::{Available, FIELDS, LayoutTree, Measured};
+
+pub const MAX_BOXES: usize = 8_192;
+pub const MAX_BOX_DEPTH: usize = 64;
+pub const MAX_GRID_LINES: usize = 500;
+pub const MAX_LAYOUT_STEPS: usize = 2_000_000;
 
 #[cfg(test)]
 mod tests;

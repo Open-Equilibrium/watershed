@@ -1,0 +1,40 @@
+#!/bin/zsh
+set -e
+app=${0:A:h:h}
+root=${app:h:h}
+target=${CARGO_TARGET_DIR:-$root/target}
+lab=$target/app-lab
+usage="usage: app-lab build
+       app-lab check <folder> [label[=value]]…
+       app-lab render <folder> <out.png> [--dark] [--width 760] [--wait 0.8] [--reduced] [--speak] [--do \"click:Label;hover:X;key:Space*3;wait:1\"]
+       app-lab measure <folder> [--dark] [--width 760] [--seconds 8]"
+
+build() {
+  (cd $root && cargo build --locked --release -p liquid-core --example app_lab)
+  (cd $app && flutter build macos --profile -t tool/app_lab.dart)
+  rm -rf $lab
+  mkdir -p $lab
+  cp $target/release/examples/app_lab $lab/
+  cp -R $app/build/macos/Build/Products/Profile/Liquid.app $lab/
+  plutil -replace LSUIElement -bool true $lab/Liquid.app/Contents/Info.plist
+  codesign --force --sign - $lab/Liquid.app
+}
+
+mode=$1
+[[ $mode == build ]] && { build; exit; }
+[[ $mode == (check|render|measure) && -d $2 ]] || { echo $usage; exit 2; }
+folder=${2:A}
+shift 2
+[[ -d $lab ]] || build >&2
+export APP_LAB=$lab/app_lab APP_WORKER=$lab/Liquid.app/Contents/MacOS/liquid-app-worker
+run=($lab/Liquid.app/Contents/MacOS/Liquid $mode $folder)
+case $mode in
+  check) exec $APP_LAB check $folder "$@" ;;
+  measure) exec $run "$@" ;;
+  render)
+    [[ $1 == *.png ]] || { echo $usage; exit 2; }
+    out=${1:A}
+    shift
+    exec $run --out $out "$@"
+    ;;
+esac

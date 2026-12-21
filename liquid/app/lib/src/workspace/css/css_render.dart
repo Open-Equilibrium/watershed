@@ -1,0 +1,268 @@
+import 'dart:async';
+
+import 'package:flutter/gestures.dart';
+import 'package:flutter/physics.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+
+import 'css_box.dart';
+import 'css_input.dart';
+import 'css_scene.dart';
+
+typedef Guard = bool Function(void Function() act);
+
+class _PartData extends ContainerBoxParentData<RenderBox> {
+  Box? box;
+  bool content = false;
+}
+
+class ScenePart extends ParentDataWidget<_PartData> {
+  const ScenePart({
+    super.key,
+    required this.box,
+    required super.child,
+    this.content = false,
+  });
+
+  final Box box;
+  final bool content;
+
+  @override
+  void applyParentData(RenderObject renderObject) {
+    final data = renderObject.parentData! as _PartData;
+    if (identical(data.box, box) && data.content == content) return;
+    data
+      ..box = box
+      ..content = content;
+    renderObject.parent?.markNeedsLayout();
+  }
+
+  @override
+  Type get debugTypicalAncestorWidgetClass => SceneView;
+}
+
+class SceneView extends MultiChildRenderObjectWidget {
+  const SceneView({
+    super.key,
+    required this.scene,
+    required this.input,
+    required this.guard,
+    required super.children,
+  });
+
+  final Scene scene;
+  final CssInput input;
+  final Guard guard;
+
+  @override
+  RenderScene createRenderObject(BuildContext context) =>
+      RenderScene(scene, input, guard);
+
+  @override
+  void updateRenderObject(BuildContext context, RenderScene renderObject) {
+    renderObject.markNeedsLayout();
+  }
+}
+
+class RenderScene extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _PartData>,
+        RenderBoxContainerDefaultsMixin<RenderBox, _PartData>
+    implements MouseTrackerAnnotation {
+  RenderScene(this.scene, this.input, this.guard);
+
+  final Scene scene;
+  final CssInput input;
+  final Guard guard;
+  late final _pan =
+      PanGestureRecognizer(supportedDevices: {PointerDeviceKind.trackpad})
+        ..onUpdate = (details) {
+          if (_scrolled case final box?) input.scroll(box, -details.delta);
+        }
+        ..onEnd = (details) => _fling(-details.velocity.pixelsPerSecond);
+  final _eager = EagerGestureRecognizer();
+  Box? _scrolled;
+  var _heavy = false;
+
+  void _fling(Offset speed) {
+    final box = _scrolled;
+    if (box == null || speed.distance < 50) return;
+    final (x, y) = (
+      FrictionSimulation(0.135, 0, speed.dx),
+      FrictionSimulation(0.135, 0, speed.dy),
+    );
+    var before = Offset.zero;
+    late final Ticker ticker;
+    ticker = Ticker((elapsed) {
+      final time = elapsed.inMicroseconds / 1e6;
+      final at = Offset(x.x(time), y.x(time));
+      if (!attached || x.isDone(time) && y.isDone(time) || time > 3) {
+        ticker
+          ..stop()
+          ..dispose();
+        return;
+      }
+      input.scroll(box, at - before);
+      before = at;
+    });
+    unawaited(ticker.start());
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    scene.addListener(_changed);
+  }
+
+  @override
+  void detach() {
+    scene.removeListener(_changed);
+    super.detach();
+  }
+
+  final _clip = LayerHandle<ClipRectLayer>();
+
+  @override
+  void dispose() {
+    _clip.layer = null;
+    _pan.dispose();
+    _eager.dispose();
+    super.dispose();
+  }
+
+  void _changed() {
+    if (scene.relayout) markNeedsLayout();
+    markNeedsPaint();
+    if (scene.heavy != _heavy) {
+      _heavy = scene.heavy;
+      markNeedsCompositingBitsUpdate();
+    }
+  }
+
+  @override
+  bool get alwaysNeedsCompositing => scene.heavy;
+
+  @override
+  bool get isRepaintBoundary => true;
+
+  @override
+  void setupParentData(RenderObject child) {
+    if (child.parentData is! _PartData) child.parentData = _PartData();
+  }
+
+  @override
+  void performLayout() {
+    if (guard(_layout)) return;
+    size = constraints.smallest;
+    for (final child in getChildrenAsList()) {
+      child.layout(BoxConstraints.tight(Size.zero));
+    }
+  }
+
+  void _layout() {
+    for (final child in getChildrenAsList()) {
+      final data = child.parentData! as _PartData;
+      if (!data.content) continue;
+      data.box!.child = child;
+      if (!scene.relayout) data.box!.layout?.dirty(data.box!);
+    }
+    scene.measure.widget = (box, room) {
+      final child = box.child;
+      if (child == null) return Size(room, 24);
+      child.layout(BoxConstraints(maxWidth: room), parentUsesSize: true);
+      return child.size;
+    };
+    final whole = scene.layout(constraints.maxWidth);
+    size = constraints.constrain(whole);
+    for (final child in getChildrenAsList()) {
+      final data = child.parentData! as _PartData;
+      final box = data.box!;
+      child.layout(
+        BoxConstraints.tight(data.content ? box.contentRect.size : box.size),
+        parentUsesSize: data.content,
+      );
+      data.offset =
+          box.global + (data.content ? box.contentRect.topLeft : Offset.zero);
+    }
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    _clip.layer = context.pushClipRect(
+      needsCompositing,
+      offset,
+      Offset.zero & size,
+      (context, offset) {
+        if (!scene.relayout) guard(() => scene.paint(context, offset));
+      },
+      oldLayer: _clip.layer,
+    );
+  }
+
+  @override
+  bool hitTestSelf(Offset position) => true;
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    if (scene.relayout) return false;
+    final box = scene.hit(position);
+    final child = box?.child;
+    if (box == null || child == null) return false;
+    final local = scene.toLocal(box, position) - box.contentRect.topLeft;
+    return result.addWithPaintOffset(
+      offset: position - local,
+      position: position,
+      hitTest: (result, _) => child.hitTest(result, position: local),
+    );
+  }
+
+  @override
+  void handleEvent(PointerEvent event, HitTestEntry entry) {
+    if (!scene.relayout) guard(() => _handle(event, entry));
+  }
+
+  void _handle(PointerEvent event, HitTestEntry entry) {
+    switch (event) {
+      case PointerDownEvent():
+        _eager.addPointer(event);
+        input.down(event);
+      case PointerHoverEvent() || PointerMoveEvent():
+        input.move(event);
+      case PointerUpEvent():
+        input.up(event);
+      case PointerCancelEvent():
+        input.cancel();
+      case PointerScrollEvent():
+        if (input.scrollable(event.localPosition, event.scrollDelta) != null) {
+          GestureBinding.instance.pointerSignalResolver.register(
+            event,
+            (event) => input.wheel(
+              (event as PointerScrollEvent).transformed(entry.transform),
+            ),
+          );
+        }
+      case PointerPanZoomStartEvent():
+        _scrolled =
+            input.scrollable(event.localPosition, const Offset(0, 1)) ??
+            input.scrollable(event.localPosition, const Offset(0, -1)) ??
+            input.scrollable(event.localPosition, const Offset(1, 0)) ??
+            input.scrollable(event.localPosition, const Offset(-1, 0));
+        if (_scrolled != null) _pan.addPointerPanZoom(event);
+    }
+  }
+
+  @override
+  MouseCursor get cursor => input.cursor;
+
+  @override
+  PointerEnterEventListener? get onEnter => null;
+
+  @override
+  PointerExitEventListener? get onExit =>
+      (_) => input.hover(null);
+
+  @override
+  bool get validForMouseTracker => attached;
+}

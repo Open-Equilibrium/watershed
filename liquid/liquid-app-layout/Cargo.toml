@@ -1,6 +1,6 @@
 [package]
 name = "liquid-app-layout"
-description = "Prototype: lays out Liquid Apps with Taffy behind a C ABI, with text measured by the caller."
+description = "Places the boxes of a Liquid App with Taffy, behind the C ABI Flutter calls while it lays out."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -10,9 +10,6 @@ publish.workspace = true
 
 [lints]
 workspace = true
-
-[lib]
-crate-type = ["rlib", "cdylib"]
 
 [dependencies]
 serde_json.workspace = true

@@ -1,0 +1,247 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/workspace/css/css_fonts.dart';
+import 'package:liquid/src/workspace/css/css_ink.dart';
+import 'package:liquid/src/workspace/css/css_limits.dart';
+import 'package:liquid/src/workspace/css/css_view.dart';
+
+import 'css_kit.dart';
+
+const _block = {'display': 'block', 'height': 50};
+const _glass = {
+  ..._block,
+  'backdrop-filter': [
+    ['blur', 4],
+  ],
+};
+
+Map<String, Object?> _nested(int depth) =>
+    [for (var id = 1; id < depth; id++) id]
+        .fold(el('p', 0, 0), (inner, id) => el('div', id, 0, [inner]));
+
+Map<String, Object?> _many(int count, [int style = 0]) =>
+    el('html', 0, 0, [for (var id = 1; id <= count; id++) el('i', id, style)]);
+
+Map<String, Object?> _moving(Map<String, Object?> style) => {
+  ..._block,
+  'animation-name': ['glow'],
+  'animation-frames': [
+    [
+      [0, style, null],
+    ],
+  ],
+};
+
+String _png(int width, int height) {
+  Uint8List word(int value) =>
+      (ByteData(4)..setUint32(0, value)).buffer.asUint8List();
+  int crc(List<int> bytes) {
+    var sum = 0xffffffff;
+    for (final byte in bytes) {
+      sum ^= byte;
+      for (var bit = 0; bit < 8; bit++) {
+        sum = sum.isOdd ? (sum >> 1) ^ 0xedb88320 : sum >> 1;
+      }
+    }
+    return sum ^ 0xffffffff;
+  }
+
+  List<int> chunk(String name, List<int> data) {
+    final named = [...ascii.encode(name), ...data];
+    return [...word(data.length), ...named, ...word(crc(named))];
+  }
+
+  return base64Encode([
+    ...[137, 80, 78, 71, 13, 10, 26, 10],
+    ...chunk('IHDR', [...word(width), ...word(height), 1, 0, 0, 0, 0]),
+    ...chunk('IDAT', zlib.encode(Uint8List((width ~/ 8 + 1) * height))),
+    ...chunk('IEND', const []),
+  ]);
+}
+
+void main() {
+  final hostile = <String, (Map<String, Object?>, List<Object?>, Object?)>{
+    'more parts than a view may hold': (_many(maxParts), [_block], null),
+    'an element id past the last element': (
+      el('p', maxNodes, 0),
+      [_block],
+      null,
+    ),
+    'nesting past the limit': (_nested(maxDepth + 1), [_block], null),
+    'glass on too many elements': (
+      _many(maxEffects + 1, 1),
+      [_block, _glass],
+      null,
+    ),
+    'glass that arrives with keyframes': (
+      _many(maxEffects + 1, 1),
+      [_block, _moving(_glass)],
+      null,
+    ),
+    'too many layers in one style': (
+      el('p', 0, 0),
+      [
+        {
+          ..._block,
+          'box-shadow': List.filled(maxLayers + 1, [
+            0,
+            0,
+            9,
+            0,
+            '#ff0000ff',
+            false,
+          ]),
+        },
+      ],
+      null,
+    ),
+    'too many colour stops': (
+      el('p', 0, 0),
+      [
+        {
+          ..._block,
+          'background-image': [
+            {
+              'g': 'linear',
+              'a': 0,
+              's': List.filled(maxStops + 1, ['#ff0000ff', null]),
+            },
+          ],
+        },
+      ],
+      null,
+    ),
+    'a timer without a pause': (
+      el('p', 0, 0),
+      [_block],
+      [
+        [1, 0],
+      ],
+    ),
+    'too many timers': (
+      el('p', 0, 0),
+      [_block],
+      List.filled(maxTimers + 1, [1, 1000]),
+    ),
+    'a style that is not in the table': (el('p', 0, 9), [_block], null),
+    'a transform of the wrong shape': (
+      el('html', 0, 0, [el('p', 1, 1)]),
+      [
+        _block,
+        {
+          ..._block,
+          'transform': [
+            ['translate', 1],
+          ],
+        },
+      ],
+      null,
+    ),
+  };
+  for (final MapEntry(key: name, value: (tree, styles, timers))
+      in hostile.entries) {
+    testWidgets('$name shows an error instead of the App', (tester) async {
+      final kit = CssKit(tester);
+      await kit.show(el('p', 0, 0), [_block]);
+      kit.answer(tree, styles, timers: timers);
+      await tester.pump();
+      await tester.pump();
+      expect(find.byType(CssView), findsNothing);
+      expect(find.byKey(const Key('refused')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      expect(await kit.pixel(100, 20), const Color(0xff00ff00));
+    });
+  }
+
+  testWidgets('a number beyond every number is refused, a later tree draws', (
+    tester,
+  ) async {
+    final kit = CssKit(tester);
+    await kit.show(el('p', 0, 0), [_block]);
+    kit.arrive(
+      '{"type":"p","id":0,"s":0,"props":{},"children":[],"css":{"styles":'
+      '[{"display":"block","height":1e999}],"fonts":[],"turn":1}}',
+    );
+    await tester.pump();
+    expect(find.byKey(const Key('refused')), findsOneWidget);
+    kit.answer(el('p', 0, 0), [_block]);
+    await tester.pump();
+    expect(find.byType(CssView), findsOneWidget);
+  });
+
+  for (final (name, commands) in <(String, List<Object?>)>[
+    ('draws too often', List.filled(maxDrawCommands + 1, 20)),
+    ('ends inside a command', [25, 1, 2]),
+    ('sends a command nobody knows', [99]),
+  ]) {
+    testWidgets('a canvas that $name shows an error', (tester) async {
+      final kit = CssKit(tester);
+      final canvas = el('canvas', 1, 0, [], {
+        'draw': {'canvas': 0},
+      });
+      await kit.show(el('html', 0, 0, [canvas]), [_block]);
+      kit.draw(commands);
+      await tester.pump();
+      await tester.pump();
+      expect(find.byKey(const Key('refused')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('an image is decoded only when its pixels fit', (tester) async {
+    final kit = CssKit(tester);
+    kit.workspace.files.addAll({
+      'small.png': _png(8, 4),
+      'bomb.png': _png(8000, 4000),
+      'broken.png': 'bm90IGFuIGltYWdl',
+    });
+    await kit.show(
+      el('html', 0, 0, [
+        for (final (id, name) in kit.workspace.files.keys.indexed)
+          el('img', id + 1, 1, [], {'src': name}),
+      ]),
+      [
+        _block,
+        {'display': 'block'},
+      ],
+    );
+    final images = kit.state.scene.ink.images;
+    for (var tries = 0; tries < 50 && images('small.png') == null; tries++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+    }
+    await tester.pump();
+    expect(images('small.png')?.width, 8);
+    expect(images('bomb.png'), isNull);
+    expect(images('broken.png'), isNull);
+    expect(tester.takeException(), isNull);
+  });
+
+  test('dashes and tiles stop growing at the budget of one frame', () {
+    final ink = AppInk(fonts: CssFonts(), images: (_) => null);
+    final line = Path()..lineTo(1e6, 0);
+    expect(ink.dashed(line, [0.01, 0.01]), same(line));
+    ink.renew();
+    expect(
+      ink.dashed(Path()..lineTo(100, 0), [6, 4]).computeMetrics(),
+      hasLength(10),
+    );
+
+    double pixels(Size tile) {
+      final scale = ink.tileScale(tile);
+      expect(tile.longestSide * scale, lessThanOrEqualTo(maxTileSide));
+      return tile.width * tile.height * scale * scale;
+    }
+
+    expect(ink.tileScale(const Size(20, 20)), 2);
+    final spent = [
+      for (var tile = 0; tile < 50; tile++) pixels(const Size(1e6, 1e6)),
+    ].reduce((sum, pixels) => sum + pixels);
+    expect(spent, lessThanOrEqualTo(maxTilePixels));
+  });
+}

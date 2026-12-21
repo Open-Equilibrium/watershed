@@ -1,0 +1,109 @@
+import 'css_value.dart';
+
+const maxNodes = 2000;
+const maxParts = maxNodes * 3;
+const maxDepth = 58;
+const maxLayers = 16;
+const maxStops = 128;
+const maxEffects = 64;
+const maxTimers = 100;
+const minTimerMs = 50;
+const maxBlur = 200;
+const maxDrawCommands = 20000;
+const maxDashes = 100000;
+const maxTileSide = 4096;
+const maxTilePixels = 16777216.0;
+const maxImagePixels = 16777216;
+const maxImagesPixels = maxImagePixels * 4;
+const maxFontBytes = 64 * 1024 * 1024;
+
+final class AppRefused implements Exception {
+  const AppRefused(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+void admit(Json tree) {
+  final css = tree['css']! as Json;
+  final styles = (css['styles']! as List).cast<Json>();
+  final heavy = [for (final style in styles) _checked(style)];
+  _timers((css['timers'] as List?) ?? const []);
+  var (parts, effects) = (0, 0);
+  void visit(Json node, int depth) {
+    if (++parts > maxParts) throw const AppRefused('It has too many elements.');
+    if (depth > maxDepth) throw const AppRefused('It nests too deeply.');
+    if (node['id'] case final int id when id < 0 || id >= maxNodes) {
+      throw const AppRefused('It has too many elements.');
+    }
+    if (node['s'] case final int style when heavy[style]) {
+      if (++effects > maxEffects) {
+        throw const AppRefused('Too many of its elements use effects.');
+      }
+    }
+    for (final child in (node['children'] as List?) ?? const []) {
+      if (child is Json) visit(child, depth + 1);
+    }
+  }
+
+  visit(tree, 1);
+}
+
+void _timers(List<Object?> timers) {
+  if (timers.length > maxTimers) {
+    throw const AppRefused('It runs more than $maxTimers timers.');
+  }
+  for (final timer in timers) {
+    if (number((timer! as List)[1]) < minTimerMs) {
+      throw const AppRefused('A timer runs too often.');
+    }
+  }
+}
+
+const _layered = {
+  'background-image',
+  'filter',
+  'backdrop-filter',
+  'box-shadow',
+  'text-shadow',
+};
+
+bool _checked(Json style) {
+  var moved = false;
+  if (!_finite(style)) throw const AppRefused('A style holds no real number.');
+  for (final name in _layered) {
+    if (style[name] case final List<Object?> layers
+        when layers.length > maxLayers) {
+      throw AppRefused('$name has more than $maxLayers layers.');
+    }
+  }
+  for (final layer in [
+    style['mask-image'],
+    ...?style['background-image'] as List?,
+  ]) {
+    if (layer case {'s': final List<Object?> stops}
+        when stops.length > maxStops) {
+      throw const AppRefused('A gradient has more than $maxStops stops.');
+    }
+  }
+  for (final frames in (style['animation-frames'] as List?) ?? const []) {
+    for (final frame in frames as List) {
+      if (_checked((frame as List)[1] as Json)) moved = true;
+    }
+  }
+  bool some(String name) => (style[name] as List?)?.isNotEmpty ?? false;
+  return moved ||
+      some('filter') ||
+      some('backdrop-filter') ||
+      (style['mix-blend-mode'] ?? 'normal') != 'normal' ||
+      style['mask-image'] is Json;
+}
+
+bool _finite(Object? value) => switch (value) {
+  num() => value.isFinite,
+  List() => value.every(_finite),
+  Map() => value.values.every(_finite),
+  _ => true,
+};

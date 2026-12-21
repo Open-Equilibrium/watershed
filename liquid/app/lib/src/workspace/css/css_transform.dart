@@ -1,0 +1,90 @@
+import 'dart:math' as math;
+import 'dart:ui';
+
+import 'package:vector_math/vector_math_64.dart';
+
+import 'css_value.dart';
+
+Matrix4 matrixOf(List<Object?> functions, Size size) {
+  final matrix = Matrix4.identity();
+  for (final raw in functions) {
+    final part = raw! as List<Object?>;
+    double at(int index) => number(part[index]);
+    double turn(int index) => at(index) * math.pi / 180;
+    switch (part.first) {
+      case 'translate':
+        matrix.translateByDouble(
+          resolve(part[1], size.width),
+          resolve(part[2], size.height),
+          resolve(part[3], 0),
+          1,
+        );
+      case 'scale':
+        matrix.scaleByDouble(at(1), at(2), at(3), 1);
+      case 'rotate':
+        final axis = Vector3(at(1), at(2), at(3));
+        if (axis.length2 > 0) matrix.rotate(axis.normalized(), turn(4));
+      case 'skew':
+        matrix.multiply(
+          Matrix4.identity()
+            ..setEntry(0, 1, math.tan(turn(1)))
+            ..setEntry(1, 0, math.tan(turn(2))),
+        );
+      case 'perspective':
+        matrix.multiply(Matrix4.identity()..setEntry(3, 2, -1 / at(1)));
+      case 'matrix':
+        matrix.multiply(Matrix4.fromList([for (var i = 1; i < 17; i++) at(i)]));
+    }
+  }
+  return matrix;
+}
+
+Matrix4 attributeMatrix(String text) {
+  final matrix = Matrix4.identity();
+  for (final found in RegExp(r'(\w+)\s*\(([^)]*)\)').allMatches(text)) {
+    final args = numbers(found[2]!.replaceAll(RegExp('px|deg'), ''));
+    double at(int index, [double fallback = 0]) =>
+        index < args.length ? number(args[index]) : fallback;
+    switch (found[1]) {
+      case 'translate':
+        matrix.translateByDouble(at(0), at(1), 0, 1);
+      case 'scale':
+        matrix.scaleByDouble(at(0, 1), at(1, at(0, 1)), 1, 1);
+      case 'rotate':
+        matrix
+          ..translateByDouble(at(1), at(2), 0, 1)
+          ..rotateZ(at(0) * math.pi / 180)
+          ..translateByDouble(-at(1), -at(2), 0, 1);
+      case 'skewX':
+        matrix.multiply(
+          Matrix4.identity()..setEntry(0, 1, math.tan(at(0) * math.pi / 180)),
+        );
+      case 'skewY':
+        matrix.multiply(
+          Matrix4.identity()..setEntry(1, 0, math.tan(at(0) * math.pi / 180)),
+        );
+      case 'matrix':
+        matrix.multiply(
+          Matrix4.fromList([
+            at(0),
+            at(1),
+            0,
+            0,
+            at(2),
+            at(3),
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            at(4),
+            at(5),
+            0,
+            1,
+          ]),
+        );
+    }
+  }
+  return matrix;
+}
