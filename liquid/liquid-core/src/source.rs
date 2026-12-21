@@ -130,6 +130,7 @@ impl<S: Store> Workspace<S> {
                     continue;
                 }
                 let mut content = model::document(&device);
+                content.put(ROOT, KIND, FILE)?;
                 for key in doc.keys(&entry).collect::<Vec<_>>() {
                     if (key == NAME || key == KIND || key.starts_with(USED))
                         && let Some(value) = model::string(doc, &entry, &key)

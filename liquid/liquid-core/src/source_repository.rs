@@ -130,11 +130,14 @@ impl<S: Store> Workspace<S> {
         check(repository)?;
         let area = self.area_of_source(source)?;
         self.repository_of(source)?;
-        let before = self.repositories()?;
+        let wanted = identity(repository);
+        let mut held = self.repositories()?.into_iter();
+        if held.any(|(known, held)| known != *source && identity(&held) == wanted) {
+            return Err(Error::Refused(ALREADY_ADDED.into()));
+        }
         let content = self.doc(&Document::Source(source.clone()))?;
         content.put(ROOT, REPO_OWNER, repository.owner.as_str())?;
         content.put(ROOT, NAME, repository.name.as_str())?;
-        self.refuse_repository_clash(&before)?;
         Ok(Written::source(source, area))
     }
 }

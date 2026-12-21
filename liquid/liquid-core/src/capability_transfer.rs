@@ -22,14 +22,6 @@ pub struct CapabilitySet {
     pub mcp_servers: BTreeMap<String, String>,
 }
 
-fn removed<T>(
-    items: &BTreeMap<String, Option<T>>,
-    kind: Kind,
-) -> impl Iterator<Item = (Kind, &str)> {
-    let gone = items.iter().filter(|(_, item)| item.is_none());
-    gone.map(move |(name, _)| (kind, name.as_str()))
-}
-
 fn given<T>(items: &BTreeMap<String, Option<T>>) -> impl Iterator<Item = (&str, &T)> {
     items
         .iter()
@@ -129,27 +121,31 @@ impl<S: Store> Workspace<S> {
         check_take_over(instructions, skills, mcp)?;
         let area = self.capabilities_area()?.ok_or(Error::NotFound)?;
         let mut written = Written::new(Document::Area(area), Changed::Capabilities);
-        let gone = removed(instructions, Kind::Instruction)
-            .chain(removed(skills, Kind::Skill))
-            .chain(removed(mcp, Kind::McpServer));
-        for (kind, name) in gone {
-            if let Some(item) = self.content()?.named(kind, name) {
-                written.absorb(self.write_delete_capability(item)?);
-            }
-        }
+        self.write_removed(Kind::Instruction, instructions, &mut written)?;
         for (name, text) in given(instructions) {
-            let item = self.held_or_new(Kind::Instruction, name, &mut written, |workspace| {
-                workspace.write_new_instruction(Some(name), None)
-            })?;
+            let item = match self.content()?.named(Kind::Instruction, name) {
+                Some(item) => item.clone(),
+                None => {
+                    let made = self.write_new_instruction(Some(name), None)?;
+                    self.keep_new(made, &mut written)?
+                }
+            };
             written.absorb(self.write_text(&item, text)?);
         }
+        self.write_removed(Kind::Skill, skills, &mut written)?;
         for (name, files) in given(skills) {
             let md = skill_file::parse(&files[SKILL_FILE]);
-            let item = self.held_or_new(Kind::Skill, name, &mut written, |workspace| {
-                workspace.add_skill(name, &md.description, None)
-            })?;
+            let item = match self.content()?.named(Kind::Skill, name) {
+                Some(item) => {
+                    written.absorb(self.write_skill_description(item.page()?, &md.description)?);
+                    item.clone()
+                }
+                None => {
+                    let made = self.add_skill(name, &md.description, None)?;
+                    self.keep_new(made, &mut written)?
+                }
+            };
             let skill = item.page()?;
-            written.absorb(self.write_skill_description(skill, &md.description)?);
             written.absorb(self.write_page_field(skill, FRONT_MATTER, &md.front_matter)?);
             written.absorb(self.write_text(&item, &md.body)?);
             let content = self.content()?;
@@ -168,30 +164,34 @@ impl<S: Store> Workspace<S> {
                 written.absorb(self.write_text(&file, text)?);
             }
         }
+        self.write_removed(Kind::McpServer, mcp, &mut written)?;
         for (name, text) in given(mcp) {
             let text = mcp_value::without_values(text)?;
-            let item = self.held_or_new(Kind::McpServer, name, &mut written, |workspace| {
-                workspace.write_new_mcp_server(name, &text, None)
-            })?;
-            written.absorb(self.write_text(&item, &text)?);
+            match self.content()?.named(Kind::McpServer, name) {
+                Some(item) => written.absorb(self.write_text(item, &text)?),
+                None => {
+                    let made = self.write_new_mcp_server(name, &text, None)?;
+                    self.keep_new(made, &mut written)?;
+                }
+            }
         }
         written.touched.sort_by_key(Document::key);
         written.touched.dedup();
         Ok(written)
     }
 
-    fn held_or_new(
+    fn write_removed<T>(
         &mut self,
         kind: Kind,
-        name: &str,
+        items: &BTreeMap<String, Option<T>>,
         written: &mut Written,
-        new: impl FnOnce(&mut Self) -> Result<Written, Error>,
-    ) -> Result<CapabilityRef, Error> {
-        if let Some(item) = self.content()?.named(kind, name) {
-            return Ok(item.clone());
+    ) -> Result<(), Error> {
+        for (name, _) in items.iter().filter(|(_, item)| item.is_none()) {
+            if let Some(item) = self.content()?.named(kind, name) {
+                written.absorb(self.write_delete_capability(item)?);
+            }
         }
-        let made = new(self)?;
-        self.keep_new(made, written)
+        Ok(())
     }
 
     fn keep_new(

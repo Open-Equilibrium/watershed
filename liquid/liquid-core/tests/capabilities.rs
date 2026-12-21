@@ -492,6 +492,32 @@ fn take_overs_round_trip_as_one_history_entry_each_that_undo_brings_back() {
 }
 
 #[test]
+fn a_take_over_announces_each_kind_in_turn_and_a_new_server_once() {
+    let (mut w, _) = capabilities();
+    let server = [("github", Some("{\"command\": \"gh\"}"))];
+    let added = apply(&mut w, take_over("This Mac", &[], &[], &server)).unwrap();
+    let announced = added.changed.iter();
+    assert_eq!(
+        announced.filter(|c| **c == Changed::Capabilities).count(),
+        1,
+        "{:?}",
+        added.changed
+    );
+
+    let general = [("General", Some("Be brief.\n"))];
+    let gone = [("github", None)];
+    let swapped = apply(&mut w, take_over("This Mac", &general, &[], &gone)).unwrap();
+    assert!(
+        matches!(
+            swapped.changed[..],
+            [.., Changed::Views(_), Changed::Pages(_)]
+        ),
+        "{:?}",
+        swapped.changed
+    );
+}
+
+#[test]
 fn a_take_over_removes_before_it_adds_and_refuses_large_texts_and_outside_paths() {
     let (mut w, _) = capabilities();
     let rules: Vec<String> = (0..256).map(|i| format!("rule-{i:03}")).collect();

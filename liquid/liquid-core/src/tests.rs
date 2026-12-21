@@ -341,6 +341,42 @@ fn merged(first: &[u8], second: &[u8]) -> AutoCommit {
 }
 
 #[test]
+fn a_repository_two_replicas_chose_at_once_is_refused_as_already_added() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (area, _) = new_page(&mut workspace);
+    let repository = |name: &str| crate::Repository {
+        owner: "studio-north".into(),
+        name: name.into(),
+    };
+    let Created::Sources(sources) = created(
+        &mut workspace,
+        Mutation::AddRepositories {
+            area,
+            parent: None,
+            repositories: vec![repository("brand"), repository("site")],
+        },
+    ) else {
+        panic!("Sources")
+    };
+    let document = Document::Source(sources[1].clone());
+    workspace.source_content(&sources[1]).unwrap();
+    let mut other = AutoCommit::load(&saved(&mut workspace, &document)).unwrap();
+    other.put(ROOT, crate::model::NAME, "brand").unwrap();
+    replica_of(&mut workspace, &document, &other.save());
+
+    for name in ["brand", "Brand"] {
+        let again = Mutation::ChangeRepository {
+            source: sources[1].clone(),
+            repository: repository(name),
+        };
+        assert_eq!(
+            apply(&mut workspace, again),
+            Err(Error::Refused("Already added".into()))
+        );
+    }
+}
+
+#[test]
 fn two_replicas_that_each_remove_a_different_tab_leave_the_view_one_tab() {
     let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
     let (_, page) = new_page(&mut workspace);
@@ -739,7 +775,9 @@ fn a_replica_in_the_old_source_layout_moves_each_source_into_its_own_document_on
         .unwrap();
     for (id, name, deleted) in [("live", "bank.csv", false), ("gone", "old.txt", true)] {
         let entry = area_doc.put_object(&sources, id, ObjType::Map).unwrap();
-        area_doc.put(&entry, KIND, "file").unwrap();
+        if deleted {
+            area_doc.put(&entry, KIND, "folder").unwrap();
+        }
         area_doc.put(&entry, NAME, name).unwrap();
         area_doc.put(&entry, SORT, "a0").unwrap();
         area_doc.put(&entry, DELETED, deleted).unwrap();
@@ -793,6 +831,11 @@ fn a_replica_in_the_old_source_layout_moves_each_source_into_its_own_document_on
     };
     let live_content = content(&mut store, "live");
     assert_eq!(
+        model::string(&live_content, &automerge::ROOT, KIND).as_deref(),
+        Some("file"),
+        "an old Source without a kind is a file"
+    );
+    assert_eq!(
         model::string(&live_content, &automerge::ROOT, NAME).as_deref(),
         Some("bank.csv")
     );
@@ -804,6 +847,10 @@ fn a_replica_in_the_old_source_layout_moves_each_source_into_its_own_document_on
     assert_eq!(
         model::string(&gone, &automerge::ROOT, NAME).as_deref(),
         Some("old.txt")
+    );
+    assert_eq!(
+        model::string(&gone, &automerge::ROOT, KIND).as_deref(),
+        Some("folder")
     );
 
     let documents = [

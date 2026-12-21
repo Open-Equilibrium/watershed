@@ -179,7 +179,7 @@ async fn an_issue_detail_reads_its_conversation_and_what_the_viewer_may_do() {
             "url": "pull", "state": "open", "closesIssue": true}],
     }));
     detail.as_object_mut().unwrap().remove("projectId");
-    let read_only = extended(detail.clone(), json!({"writable": false}));
+    let read_only = extended(detail.clone(), json!({"writable": false, "projectId": ""}));
     let (_fake, git) = checkout(vec![
         ("issues.detail", Reply::Value(detail)),
         ("issues.detail", Reply::Value(read_only)),
@@ -207,6 +207,10 @@ async fn an_issue_detail_reads_its_conversation_and_what_the_viewer_may_do() {
     assert_eq!(
         json!(locked.can),
         json!(crate::git::IssueAbilities::default())
+    );
+    assert_eq!(
+        locked.summary.reference.project_id, "",
+        "an empty project is T3's answer, not a missing one"
     );
 }
 

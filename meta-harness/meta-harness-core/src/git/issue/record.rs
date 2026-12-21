@@ -88,7 +88,7 @@ impl IssueComment {
 impl IssueDetail {
     pub(super) fn of(issue: &Value, reference: &IssueRef) -> Self {
         let mut summary = IssueSummary::of(issue);
-        if summary.reference.project_id.is_empty() {
+        if issue["projectId"].as_str().is_none() {
             summary
                 .reference
                 .project_id
