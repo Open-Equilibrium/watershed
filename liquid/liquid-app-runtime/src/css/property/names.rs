@@ -25,6 +25,9 @@ pub const INHERITED: &[&str] = &[
     "pointer-events",
     "list-style-type",
     "list-style-position",
+    "border-collapse",
+    "border-spacing",
+    "caption-side",
     "caret-color",
     "accent-color",
     "fill",
@@ -46,8 +49,11 @@ pub const INHERITED: &[&str] = &[
 pub const KEYWORDS: &[(&str, &str)] = &[
     (
         "display",
-        "none block inline inline-block flex inline-flex grid inline-grid flow-root contents list-item",
+        "none block inline inline-block flex inline-flex grid inline-grid flow-root contents list-item table inline-table table-caption table-row-group table-header-group table-footer-group table-row table-cell table-column table-column-group",
     ),
+    ("table-layout", "auto fixed"),
+    ("border-collapse", "separate collapse"),
+    ("caption-side", "top bottom"),
     ("position", "static relative absolute fixed sticky"),
     ("box-sizing", "content-box border-box"),
     ("overflow-x", "visible hidden clip auto scroll"),
@@ -236,6 +242,7 @@ pub const OTHERS: &[&str] = &[
     "border-bottom",
     "border-left",
     "border-radius",
+    "border-spacing",
     "border-top-left-radius",
     "border-top-right-radius",
     "border-bottom-right-radius",
@@ -341,12 +348,6 @@ const HINTS: &[(&str, &str)] = &[
         "all",
         "all takes inherit, initial, unset or revert; otherwise set the properties you want to change",
     ),
-    ("table-layout", "use display: grid or the Table component"),
-    (
-        "border-collapse",
-        "use display: grid with gap, or the Table component",
-    ),
-    ("border-spacing", "use display: grid with gap"),
     (
         "border-image",
         "use a gradient background behind an element with padding",

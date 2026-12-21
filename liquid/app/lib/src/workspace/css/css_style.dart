@@ -66,6 +66,26 @@ bool _forWords(String name) =>
     }.contains(name) ||
     name.startsWith('font-');
 
+const _inherited = [
+  'color',
+  'font-',
+  'line-height',
+  'letter-spacing',
+  'word-',
+  'text-align',
+  'text-transform',
+  'text-shadow',
+  'white-space',
+  'overflow-wrap',
+  'visibility',
+  'cursor',
+  'pointer-events',
+  'list-style-',
+  'caret-color',
+  'border-collapse',
+  'border-spacing',
+];
+
 final class CssStyle {
   CssStyle(this.map);
 
@@ -188,6 +208,11 @@ final class CssStyle {
     }
     return made;
   }();
+
+  late final Json inherited = {
+    for (final MapEntry(:key, :value) in map.entries)
+      if (_inherited.any(key.startsWith)) key: value,
+  };
 
   late final List<double> borderWidths = [
     for (final side in sides) number(layout['border-$side-width']),

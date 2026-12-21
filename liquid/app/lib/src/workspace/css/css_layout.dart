@@ -63,6 +63,7 @@ final class BoxLayout {
         ? replacedStyle(box, host.natural(box))
         : {
             ...box.style.layout,
+            ...?box.tabled,
             if (box.legend case final legend?)
               'legend': box.children.indexOf(legend),
           };
@@ -125,6 +126,9 @@ final class BoxLayout {
         box.scroll.dy.clamp(0, range.height),
       );
       if (box.isText) host.settle(box);
+    }
+    for (final box in boxes) {
+      box.grid?.place();
     }
   }
 }

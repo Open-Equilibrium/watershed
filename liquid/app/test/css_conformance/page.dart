@@ -306,7 +306,10 @@ final class _Words {
           at(word.end),
           part.rect.bottom,
         );
-        final host = pieces[part.piece].host;
+        var host = pieces[part.piece].host;
+        while (host.tag.startsWith('#table') && host.parent != null) {
+          host = host.parent!;
+        }
         _add(lines.putIfAbsent(host, () => []), bounds(text, rect));
       }
     }

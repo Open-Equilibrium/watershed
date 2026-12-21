@@ -105,9 +105,6 @@ fn keywords(name: &str, value: &[Token], allowed: &str) -> Outcome<String> {
         return Ok(given);
     }
     let hint = match (name, given.as_str()) {
-        ("display", "table" | "table-row" | "table-cell") => {
-            "; for tables use display: grid or the Table component"
-        }
         ("text-align", "-webkit-center") => "; use center",
         _ => "",
     };

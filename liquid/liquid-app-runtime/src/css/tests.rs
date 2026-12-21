@@ -108,7 +108,7 @@ fn anything_unsupported_names_its_line_the_value_and_an_alternative() {
     for case in [
         "a.css:2:3|float|display: flex|.a {\n  float: left;\n}",
         "a.css:1:6|colr|did you mean color|.a { colr: red; }",
-        "a.css:1:6|table|display: grid|.a { display: table; }",
+        "a.css:1:6|ruby|inline-table|.a { display: ruby; }",
         "a.css:1:6|12 needs a unit|12px|.a { width: 12; }",
         "a.css:1:1|@import|import|@import \"b.css\";",
         "a.css:1:1|@container|@media|@container (min-width: 1px) { .a { top: 0 } }",
@@ -121,6 +121,9 @@ fn anything_unsupported_names_its_line_the_value_and_an_alternative() {
         "a.css:1:6|blur|200|.a { filter: blur(5000px); }",
         "a.css:1:6|grid|500|.a { grid-template-columns: repeat(100000, 1fr); }",
         "a.css:1:6|quoted|content|.a { content: counter(x); }",
+        "a.css:1:6|border-spacing|negative|.a { border-spacing: -1px; }",
+        "a.css:1:6|text-align|justify|.a { text-align: -liquid-heading; }",
+        "a.css:1:6|caption-side|top|.a { caption-side: left; }",
     ] {
         let parts: Vec<&str> = case.splitn(4, '|').collect();
         let seen = refused(parts[3]);

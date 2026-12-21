@@ -14,6 +14,7 @@ const MAX_COLUMNS: usize = 1_000;
 pub enum Part {
     Table(Grid),
     Caption { low: bool },
+    Section { body: bool },
     Row,
     Cell(Place),
 }
@@ -30,7 +31,15 @@ pub struct Place {
     column: usize,
     columns: usize,
     rows: usize,
-    align: Option<AlignContent>,
+    align: Align,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Align {
+    Top,
+    Middle,
+    Bottom,
+    Baseline,
 }
 
 fn px(value: &Value) -> f32 {
@@ -70,12 +79,17 @@ impl Part {
                 columns: count(&cell[1]).max(1),
                 rows: count(&cell[2]).max(1),
                 align: match cell[3].as_str() {
-                    Some("top") => Some(AlignContent::START),
-                    Some("middle") => Some(AlignContent::CENTER),
-                    Some("bottom") => Some(AlignContent::END),
-                    _ => None,
+                    Some("top") => Align::Top,
+                    Some("middle") => Align::Middle,
+                    Some("bottom") => Align::Bottom,
+                    _ => Align::Baseline,
                 },
             }));
+        }
+        if let Some(section) = style.get("section") {
+            return Some(Self::Section {
+                body: section == true,
+            });
         }
         style.contains_key("row").then_some(Self::Row)
     }
@@ -91,11 +105,14 @@ struct Cell {
     share: Option<f32>,
     tall: f32,
     rise: f32,
+    plain: f32,
+    fixed: bool,
 }
 
 struct Row {
     id: NodeId,
     section: usize,
+    body: bool,
     tall: f32,
     fixed: bool,
     rise: f32,
@@ -108,6 +125,7 @@ struct Built {
     sections: Vec<NodeId>,
     captions: Vec<(NodeId, bool)>,
     columns: Vec<Column>,
+    tall: bool,
 }
 
 type Known = Size<Option<f32>>;
@@ -119,7 +137,12 @@ impl Pass<'_, '_, '_> {
         known: Known,
         space: AvailableSpace,
         mode: (RunMode, SizingMode),
+        tall: bool,
     ) -> LayoutOutput {
+        let axis = match mode.0 {
+            RunMode::ComputeSize => RequestedAxis::Horizontal,
+            _ => RequestedAxis::Both,
+        };
         let inputs = LayoutInput {
             parent_size: known,
             available_space: Size {
@@ -129,10 +152,10 @@ impl Pass<'_, '_, '_> {
             known_dimensions: known,
             known_dimensions_are_definite: Size {
                 width: true,
-                height: true,
+                height: tall,
             },
             sizing_mode: mode.1,
-            axis: RequestedAxis::Both,
+            axis,
             run_mode: mode.0,
             vertical_margins_are_collapsible: Line::FALSE,
         };
@@ -160,7 +183,7 @@ impl Pass<'_, '_, '_> {
     fn cell(&mut self, id: NodeId, row: usize, place: Place) -> Cell {
         let wide = |pass: &mut Self, space| {
             let mode = (RunMode::ComputeSize, SizingMode::ContentSize);
-            pass.ask(id, Size::NONE, space, mode).size.width
+            pass.ask(id, Size::NONE, space, mode, true).size.width
         };
         let least = wide(self, AvailableSpace::MinContent);
         let most = wide(self, AvailableSpace::MaxContent);
@@ -189,6 +212,8 @@ impl Pass<'_, '_, '_> {
             share: share.map(|share| share / 100.0),
             tall: 0.0,
             rise: 0.0,
+            plain: 0.0,
+            fixed: false,
         }
     }
 
@@ -199,6 +224,7 @@ impl Pass<'_, '_, '_> {
             sections: Vec::new(),
             captions: Vec::new(),
             columns: grid.columns.clone(),
+            tall: false,
         };
         for child in self.node(id).children.clone() {
             let child = NodeId::from(child);
@@ -206,6 +232,7 @@ impl Pass<'_, '_, '_> {
                 built.captions.push((child, low));
                 continue;
             }
+            let body = matches!(self.node(child).part, Some(Part::Section { body: true }));
             for row in self.node(child).children.clone() {
                 let row = NodeId::from(row);
                 for cell in self.node(row).children.clone() {
@@ -218,6 +245,7 @@ impl Pass<'_, '_, '_> {
                 built.rows.push(Row {
                     id: row,
                     section: built.sections.len(),
+                    body,
                     tall: fixed.unwrap_or(0.0),
                     fixed: fixed.is_some(),
                     rise: 0.0,
@@ -272,7 +300,10 @@ impl Pass<'_, '_, '_> {
                 column.share = Some(column.share.unwrap_or(0.0).max(share));
             }
         }
-        wide.sort_by_key(|index| built.cells[*index].place.columns);
+        wide.sort_by_key(|index| {
+            let place = built.cells[*index].place;
+            (place.columns, place.column)
+        });
         for index in wide {
             let cell = &built.cells[index];
             let place = cell.place;
@@ -305,22 +336,24 @@ impl Pass<'_, '_, '_> {
                 height: None,
             };
             let space = AvailableSpace::Definite(width + gaps);
-            let output = self.ask(cell.id, known, space, mode);
+            let output = self.ask(cell.id, known, space, mode, true);
             let (border, padding) = self.edges(cell.id, known.width);
             let length = self.node(cell.id).style.size.height;
             let edges = (border + padding).vertical_axis_sum();
             let fixed = self.outer(cell.id, length, None, edges);
+            cell.fixed = fixed.is_some();
+            cell.plain = output.size.height;
             cell.tall = output.size.height.max(fixed.unwrap_or(0.0));
             let floor = output.size.height - border.bottom - padding.bottom;
             cell.rise = output.baselines.first.unwrap_or(floor);
             let row = &mut built.rows[cell.row];
             row.fixed |= fixed.is_some() && place.rows == 1;
-            if place.align.is_none() {
+            if place.align == Align::Baseline {
                 row.rise = row.rise.max(cell.rise);
             }
         }
         for cell in &mut built.cells {
-            if cell.place.align.is_none() {
+            if cell.place.align == Align::Baseline {
                 cell.tall += built.rows[cell.row].rise - cell.rise;
             }
         }
@@ -354,7 +387,7 @@ impl Pass<'_, '_, '_> {
                 height: None,
             };
             let mode = (RunMode::PerformLayout, SizingMode::InherentSize);
-            let output = self.ask(*id, known, AvailableSpace::Definite(wide), mode);
+            let output = self.ask(*id, known, AvailableSpace::Definite(wide), mode, true);
             if place {
                 let at = Point {
                     x: margin.left,
@@ -379,6 +412,18 @@ impl Pass<'_, '_, '_> {
         };
     }
 
+    fn filled(&self, id: NodeId, size: Size<f32>) -> f32 {
+        let (border, padding) = self.edges(id, Some(size.width));
+        let inside = self.node(id).children.iter();
+        let inside = inside.map(|child| self.node((*child).into()));
+        let flows = inside.filter(|child| child.style.position != Position::Absolute);
+        let ends = flows.map(|child| {
+            let laid = &child.layout;
+            laid.location.y + laid.size.height + laid.margin.bottom
+        });
+        ends.fold(border.top + padding.top, f32::max) + padding.bottom + border.bottom
+    }
+
     fn cells(&mut self, built: &Built, widths: &[f32], gap: [f32; 2]) -> Vec<OofCandidates> {
         let mut starts = vec![0.0];
         for width in widths {
@@ -394,29 +439,36 @@ impl Pass<'_, '_, '_> {
                 width: starts[place.column + place.columns] - starts[place.column] - gap[0],
                 height: last.top + last.tall - rows[0].top,
             };
-            let (_, padding) = self.edges(cell.id, Some(size.width));
-            let down = match place.align {
-                Some(_) => 0.0,
-                None => rows[0].rise - cell.rise,
-            };
-            let node = self.node_mut(cell.id);
-            let style = node.style.clone();
-            node.style.align_content = place.align.unwrap_or(AlignContent::START);
-            node.style.padding.top = LengthPercentage::length(padding.top + down);
-            node.cache.clear();
             let known = size.map(Some);
             let mode = (RunMode::PerformLayout, SizingMode::InherentSize);
             let space = AvailableSpace::Definite(size.width);
-            let mut output = self.ask(cell.id, known, space, mode);
-            output.size = size;
+            let tall = built.tall || cell.fixed;
+            let mut plain = cell.plain;
+            if tall {
+                self.ask(cell.id, known, space, mode, true);
+                plain = self.filled(cell.id, size);
+            }
+            let down = match place.align {
+                Align::Top => 0.0,
+                Align::Middle => (size.height - plain) / 2.0,
+                Align::Bottom => size.height - plain,
+                Align::Baseline => rows[0].rise - cell.rise,
+            };
+            let (_, padding) = self.edges(cell.id, Some(size.width));
             let node = self.node_mut(cell.id);
-            node.style = style;
+            let style = node.style.clone();
+            node.style.padding.top = LengthPercentage::length(padding.top + down.max(0.0));
             node.cache.clear();
+            let mut output = self.ask(cell.id, known, space, mode, tall);
+            output.size = size;
             let at = Point {
                 x: starts[place.column],
                 y: 0.0,
             };
             self.put(cell.id, at, &output, Some(size.width));
+            let node = self.node_mut(cell.id);
+            node.style = style;
+            node.cache.clear();
             output.oof_candidates.translate(at);
             loose[cell.row].append(&mut output.oof_candidates);
         }
@@ -510,7 +562,7 @@ impl Pass<'_, '_, '_> {
         let mut least = gaps + built.columns.iter().map(|column| column.least).sum::<f32>();
         let mode = (RunMode::ComputeSize, SizingMode::InherentSize);
         for (caption, _) in &built.captions {
-            let narrow = self.ask(*caption, Size::NONE, AvailableSpace::MinContent, mode);
+            let narrow = self.ask(*caption, Size::NONE, AvailableSpace::MinContent, mode, true);
             least = least.max(narrow.size.width);
         }
         let most = least.max(gaps + widest(&built.columns));
@@ -545,11 +597,15 @@ impl Pass<'_, '_, '_> {
             Some(known) => known - head - foot,
             None => styled.unwrap_or(0.0),
         };
+        built.tall = wanted > 0.0;
         let extra = wanted - around - held;
-        let open = built.rows.iter().any(|row| !row.fixed && row.tall > 0.0);
-        let rest = built.rows.iter().filter(|row| !open || !row.fixed);
+        let body = built.rows.iter().any(|row| row.body);
+        let mut rows = built.rows.iter().filter(|row| !body || row.body);
+        let open = rows.any(|row| !row.fixed && row.tall > 0.0);
+        let grows = |row: &Row| (!body || row.body) && (!open || !row.fixed);
+        let rest = built.rows.iter().filter(|row| grows(row));
         let rest = rest.map(|row| row.tall).sum();
-        stretch(&mut built.rows, extra, rest, |row| !open || !row.fixed);
+        stretch(&mut built.rows, extra, rest, grows);
         let mut top = 0.0;
         for row in &mut built.rows {
             row.top = top;

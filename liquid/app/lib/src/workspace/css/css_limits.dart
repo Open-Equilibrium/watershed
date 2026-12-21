@@ -10,6 +10,7 @@ const maxTimers = 100;
 const minTimerMs = 50;
 const maxTimerMs = 0x7fffffff;
 const maxAsks = 64;
+const maxTablePlaces = 100000;
 const maxChoices = 500;
 const maxAskText = 8192;
 const maxWatched = 500;

@@ -23,6 +23,7 @@ void paintDecor(
   Box box, {
   double alpha = 1,
   Rect? gap,
+  bool bordered = true,
 }) {
   final style = box.style;
   final shape = style.shape(rect);
@@ -31,7 +32,7 @@ void paintDecor(
     paintBackground(canvas, rect, shape, box, ink, alpha: alpha);
   }
   drawInsetShadows(canvas, box, shape);
-  if (!style.bordered) return;
+  if (!style.bordered || !bordered) return;
   if (gap == null) return drawBorders(canvas, ink, style, shape);
   canvas
     ..save()

@@ -200,10 +200,12 @@ impl Parser<'_> {
         };
         let place = self.place(start);
         let urls = &mut self.sheet.urls;
-        check(&name, &value, &context, |url| {
-            urls.push((url, place.clone()))
-        })
-        .or_else(|message| failure(start, message))?;
+        if self.path != AGENT_PATH || !aligns_heading(&value) {
+            check(&name, &value, &context, |url| {
+                urls.push((url, place.clone()))
+            })
+            .or_else(|message| failure(start, message))?;
+        }
         self.ids.0 += 1;
         let (id, folder) = (self.ids.0, self.folder.clone());
         Ok(Declaration {
@@ -293,6 +295,10 @@ impl Parser<'_> {
             }
         }
     }
+}
+
+pub fn aligns_heading(value: &[Token]) -> bool {
+    matches!(value, [Token::Ident(word)] if word == "-liquid-heading")
 }
 
 pub fn is_wide(value: &[Token]) -> Option<&str> {

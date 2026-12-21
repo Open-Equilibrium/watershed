@@ -2,24 +2,41 @@ import 'css_box.dart';
 import 'css_kinds.dart';
 import 'css_marker.dart';
 import 'css_style.dart';
+import 'css_table.dart';
 import 'css_value.dart';
 
 Box boxesOf(Json tree, List<CssStyle> styles) =>
     _Builder(styles)._element(tree);
 
-final class _Builder {
+final class _Builder implements BoxMaker {
   _Builder(this.styles);
+
+  late final _tables = TableMaker(this);
 
   final List<CssStyle> styles;
 
   CssStyle _style(Json node) => styles[node['s']! as int];
 
+  @override
+  CssStyle styleOf(Json node) => _style(node);
+
+  @override
+  Box whole(Json node) => _element(node);
+
+  @override
+  Iterable<Object?> flat(List<Object?> children) => _flat(children);
+
+  @override
+  Box bare(Json node) => Box(
+    node['type']! as String,
+    node['props']! as Json,
+    _style(node),
+    id: node['id'] as int?,
+  )..sensitive = (node['d'] as int?) ?? 0;
+
   Box _element(Json node, [int number = 1]) {
-    final tag = node['type']! as String;
-    final props = node['props']! as Json;
-    final box = Box(tag, props, _style(node), id: node['id'] as int?)
-      ..sensitive = (node['d'] as int?) ?? 0
-      ..number = number;
+    final box = bare(node)..number = number;
+    final tag = box.tag;
     if (node['ph'] case final int hint) box.placeholder = styles[hint];
     final children = (node['children'] as List?) ?? const [];
     if (_isKit(tag)) {
@@ -40,7 +57,7 @@ final class _Builder {
       if (tag == 'select') box.kit = node;
       return box;
     }
-    _fill(box, children);
+    isTable(box.base) ? _tables.make(box, children) : fill(box, children);
     return box;
   }
 
@@ -84,7 +101,31 @@ final class _Builder {
     }
   }
 
-  void _fill(Box box, List<Object?> children) {
+  Iterable<Object?> _grouped(Box box, List<Object?> children) sync* {
+    var parts = <Object?>[];
+    var after = <Object?>[];
+    for (final child in _flat(children)) {
+      if (child is Json && isTablePart(_style(child))) {
+        parts.addAll(after);
+        after = [];
+        parts.add(child);
+      } else if (parts.isNotEmpty &&
+          child is! Json &&
+          '$child'.trim().isEmpty) {
+        after.add(child);
+      } else {
+        if (parts.isNotEmpty) yield _tables.anonymous(box, parts);
+        yield* after;
+        parts = [];
+        after = [];
+        yield child;
+      }
+    }
+    if (parts.isNotEmpty) yield _tables.anonymous(box, parts);
+  }
+
+  @override
+  void fill(Box box, List<Object?> children) {
     final items = const {
       'flex',
       'inline-flex',
@@ -95,7 +136,12 @@ final class _Builder {
     if (marksInside(box)) run.marker();
     if (children.isEmpty && marksOutside(box)) run.blank();
     var count = number(box.props['start'], 1).toInt();
-    for (final child in _flat(children)) {
+    for (final child in items ? _flat(children) : _grouped(box, children)) {
+      if (child is Box) {
+        run.end();
+        _adopt(box, child);
+        continue;
+      }
       if (child is! Json) {
         run.text('$child', box);
         continue;

@@ -11,6 +11,7 @@ import 'css_lines.dart';
 import 'css_motion.dart';
 import 'css_record.dart';
 import 'css_style.dart';
+import 'css_table.dart';
 import 'css_value.dart';
 
 enum PieceKind { text, atomic, open, close }
@@ -49,6 +50,9 @@ final class Box {
   int touch = 0;
   bool picked = false;
   Size? pulled;
+  TableGrid? grid;
+  GridCell? cell;
+  Json? tabled;
 
   Object token = Object();
   Box? parent;

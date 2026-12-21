@@ -127,6 +127,28 @@ void main() {
       [_block],
       List.filled(maxTimers + 1, [1, 1000]),
     ),
+    'a table with too many places': (
+      el('table', 0, 0, [
+        el('tr', 1, 1, [
+          for (var id = 2; id < 103; id++)
+            el('td', id, 2, [], {'colSpan': 1000, 'rowSpan': 0}),
+        ]),
+        for (var id = 103; id < 220; id++) el('tr', id, 1),
+      ]),
+      const [
+        {'display': 'table'},
+        {'display': 'table-row'},
+        {'display': 'table-cell'},
+      ],
+      null,
+    ),
+    'a field with too many choices': (
+      el('input', 0, 0, [], {
+        'choices': List.filled(maxChoices + 1, const ['a', 'a']),
+      }),
+      [_block],
+      null,
+    ),
     'a style that is not in the table': (el('p', 0, 9), [_block], null),
     'a transform of the wrong shape': (
       el('html', 0, 0, [el('p', 1, 1)]),

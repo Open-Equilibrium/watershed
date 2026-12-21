@@ -136,11 +136,14 @@ final class _Recorder {
     if (box.clips) _pop();
   }
 
-  void _blocks(Offset at, Box box) => _inside(at, box, (at, child) {
-    if (child.isText || child.alone) return;
-    _back(at, child);
-    _blocks(at, child);
-  });
+  void _blocks(Offset at, Box box) {
+    _inside(at, box, (at, child) {
+      if (child.isText || child.alone) return;
+      _back(at, child);
+      _blocks(at, child);
+    });
+    if (box.grid != null) _content.grid(_surface, at, box);
+  }
 
   void _inline(Offset at, Box box) {
     if (box.alone) _back(at, box);

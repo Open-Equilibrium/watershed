@@ -67,6 +67,7 @@ bool keepLayout(Box old, Box next) {
     if (a.isText && !_sameText(a, b)) return false;
     if (a.kit != null && !same(a.kit, b.kit)) return false;
     if (!same(a.style.layout, b.style.layout) ||
+        !same(a.tabled, b.tabled) ||
         _sizing.any((name) => !same(a.props[name], b.props[name]))) {
       changed = true;
     }

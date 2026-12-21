@@ -4,7 +4,7 @@ use super::controls::{is_decor, settle};
 use super::faces::{Face, Faces};
 use super::property::{INHERITED, Props, declare, is_shorthand, longhands};
 use super::selector::Generated;
-use super::sheet::{Declaration, is_wide, step_ease};
+use super::sheet::{Declaration, aligns_heading, is_wide, step_ease};
 use super::styles::{Match, Origin, ordered};
 use super::svg::camel;
 use super::tokens::{Scanner, print, trimmed};
@@ -409,6 +409,14 @@ impl Pass<'_, '_> {
         base: &Base<'_>,
         context: &mut Context,
     ) -> Result<(), AppError> {
+        if aligns_heading(&held.value) {
+            let align = match base.parent.values.get("text-align") {
+                Some(align) if align != "start" => align.clone(),
+                _ => json!("center"),
+            };
+            values.insert("text-align", align);
+            return Ok(());
+        }
         let names = longhands(&held.name).unwrap_or_default().into_iter();
         let names = names.filter(|name| stage.sets(name));
         let Some(word) = is_wide(&held.value) else {

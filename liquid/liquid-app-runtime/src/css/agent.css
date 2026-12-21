@@ -1,4 +1,4 @@
-html { display: block; font-family: system-ui; font-size: 16px; line-height: 1.4; color: var(--liquid-text); text-align: left; }
+html { display: block; font-family: system-ui; font-size: 16px; line-height: 1.4; color: var(--liquid-text); text-align: start; }
 div, section, article, main, header, footer, nav, aside, form, figure, figcaption, address, fieldset, blockquote, dl, dt, hr, p, h1, h2, h3, h4, h5, h6, ul, ol, pre { display: block; }
 h1 { font-size: 2em; margin: 0.67em 0; font-weight: 700; }
 h2 { font-size: 1.5em; margin: 0.83em 0; font-weight: 700; }
@@ -96,6 +96,16 @@ select:disabled { color: #808080; border-color: rgba(118, 118, 118, 0.3); opacit
   ::-webkit-calendar-picker-indicator { background-image: -liquid-icon(calendar #ffffff); }
   input[type="time"]::-webkit-calendar-picker-indicator { background-image: -liquid-icon(clock #ffffff); }
 }
+table { display: table; box-sizing: border-box; border-spacing: 2px; border-color: #808080; }
+caption { display: table-caption; text-align: center; }
+colgroup { display: table-column-group; }
+col { display: table-column; }
+thead { display: table-header-group; vertical-align: middle; border-color: inherit; }
+tbody { display: table-row-group; vertical-align: middle; border-color: inherit; }
+tfoot { display: table-footer-group; vertical-align: middle; border-color: inherit; }
+tr { display: table-row; vertical-align: inherit; border-color: inherit; }
+td, th { display: table-cell; padding: 1px; vertical-align: inherit; }
+th { font-weight: 700; text-align: -liquid-heading; }
 svg, img, canvas { display: inline-block; }
 svg, marker { overflow: hidden; }
 img > svg { width: 100%; height: 100%; }

@@ -444,3 +444,84 @@ fn a_legend_sits_in_the_top_border_and_widens_only_an_open_fieldset() {
     let lost = json!([{"s": {"legend": 7}, "c": [1]}, {"s": {"height": 5}, "c": []}]);
     assert_eq!(boxes(lost, 100.0)[1][4], 5.0);
 }
+
+fn celled(place: Value, style: Value, children: Value) -> Value {
+    let mut style = style;
+    style["cell"] = place;
+    json!({"s": style, "c": children})
+}
+
+#[test]
+fn a_cell_puts_its_content_where_its_row_wants_it() {
+    let laid = boxes(
+        json!([
+            {"s": {"table": {"fixed": false, "gap": [2, 2], "columns": []}, "width": 98}, "c": [1]},
+            {"s": {"section": true}, "c": [2]},
+            {"s": {"row": true}, "c": [3, 4, 5]},
+            celled(json!([0, 1, 1, "middle"]), json!({"height": 50, "width": 20}), json!([6])),
+            celled(json!([1, 1, 1, "bottom"]), json!({"width": 30}), json!([7])),
+            celled(json!([2, 1, 1, "top"]), json!({"width": 40}), json!([8])),
+            {"s": {"height": 10}, "c": []},
+            {"s": {"height": 10}, "c": []},
+            {"s": {"height": 10}, "c": []},
+        ]),
+        400.0,
+    );
+    let cells = [[0.0, 20.0], [22.0, 30.0], [54.0, 40.0]];
+    for (index, [x, width]) in cells.into_iter().enumerate() {
+        assert_eq!(laid[3 + index], [2.0, x, 0.0, width, 50.0]);
+    }
+    assert_eq!([laid[6][2], laid[7][2], laid[8][2]], [20.0, 40.0, 0.0]);
+}
+
+fn table(columns: Value, children: Value) -> Value {
+    json!({"s": {"table": {"fixed": false, "gap": [0, 0], "columns": columns}}, "c": children})
+}
+
+fn nested_tables(depth: usize) -> Value {
+    let mut nodes = Vec::new();
+    for level in 0..depth {
+        let at = 5 * level;
+        nodes.extend([
+            table(json!([]), json!([at + 1])),
+            json!({"s": {"section": true}, "c": [at + 2]}),
+            json!({"s": {"row": true}, "c": [at + 3, at + 4]}),
+            celled(json!([1, 1, 1, "middle"]), json!({}), json!([])),
+            celled(json!([0, 1, 1, "middle"]), json!({}), json!([at + 5])),
+        ]);
+    }
+    nodes.push(json!({"s": {}, "c": [], "m": true}));
+    Value::Array(nodes)
+}
+
+#[test]
+fn tables_inside_tables_take_work_that_grows_with_their_number() {
+    let asked = Cell::new(0);
+    let depth = MAX_BOX_DEPTH / 4 - 1;
+    let mut tree = LayoutTree::new(&nested_tables(depth)).unwrap();
+    let mut count = |node, ask: Asked| {
+        asked.set(asked.get() + 1);
+        words(node, ask)
+    };
+    let room = [Available::Definite(500.0), Available::MaxContent];
+    let done = tree.compute(room, false, &mut count).is_some();
+    assert!(done && asked.get() < 5 * depth, "{}", asked.get());
+}
+
+#[test]
+fn table_numbers_no_browser_would_take_stay_finite() {
+    let cell = |place: Value| celled(place, json!({"width": 1e300}), json!([]));
+    let mut nodes = vec![
+        table(json!([[1e300, -5], ["x", 1e300], null]), json!([1, 7])),
+        json!({"s": {"section": 9}, "c": [2, 3]}),
+        json!({"s": {"row": true, "height": 1e300}, "c": [4, 5]}),
+        json!({"s": {"row": true}, "c": [6, 8]}),
+        cell(json!([u64::MAX, u64::MAX, u64::MAX, "nope"])),
+        cell(json!([-1, 0, 0])),
+        cell(json!("cell")),
+        json!({"s": {"caption": 3}, "c": []}),
+    ];
+    nodes.push(json!({"s": {}, "c": []}));
+    let laid = boxes(Value::Array(nodes), 200.0);
+    assert!(laid.iter().flatten().all(|px| px.is_finite()), "{laid:?}");
+}
