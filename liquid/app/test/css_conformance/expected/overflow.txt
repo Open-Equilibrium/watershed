@@ -1,0 +1,129 @@
+=== values ca8ba841
+# 400
+div.page 0 0 400 130
+ div.row.v1 0 0 60 30
+  div.a 0 0 100 40
+ div.row.v2 0 50 60 30
+  div.a 0 50 100 40
+ div.row.v3 0 100 60 30
+  div.a 0 100 100 40
+:
+4x f00*10
+1x fff
+3x f00*6
+2x fff
+3x f00*6
+=== axes 315646a7
+# 400
+div.page 0 0 400 150
+ div.row.x 0 0 60 30
+  div.a 0 0 100 50
+ div.row.y 0 60 60 30
+  div.a 0 60 100 50
+ div.row.both 0 120 60 30
+  div.a 0 120 100 50
+:
+5x f00*6
+1x fff
+3x f00*10
+3x fff
+3x f00*6
+=== keyword-x 727dcc8b
+# 400
+div.page 0 0 400 150
+ div.row.v1 0 0 60 30
+  div.a 0 0 100 20
+ div.row.v2 0 30 60 30
+  div.a 0 30 100 20
+ div.row.v3 0 60 60 30
+  div.a 0 60 100 20
+ div.row.v4 0 90 60 30
+  div.a 0 90 100 20
+ div.row.v5 0 120 60 30
+  div.a 0 120 100 20
+=== keyword-y 6a99ec8c
+# 400
+div.page 0 0 400 150
+ div.row.v1 0 0 60 30
+  div.a 0 0 20 50
+ div.row.v2 0 30 60 30
+  div.a 0 30 20 50
+ div.row.v3 0 60 60 30
+  div.a 0 60 20 50
+ div.row.v4 0 90 60 30
+  div.a 0 90 20 50
+ div.row.v5 0 120 60 30
+  div.a 0 120 20 50
+=== radius-clip e212ab17
+# 400
+div.page 0 0 400 60
+ div.row 0 0 60 60
+  div.a 0 0 60 60
+:
+1x fff*3 -*2 f00*2 -*2
+1x fff -*2 f00*6 -*2
+1x fff - f00*8 -
+2x - f00*10 -
+2x f00*12
+2x - f00*10 -
+1x fff - f00*8 -
+1x fff -*2 f00*6 -*2
+1x fff*3 -*2 f00*2 -*2
+=== padding-clip 32fa566e
+# 400
+div.page 0 0 400 70
+ div.row 0 0 90 70
+  div.a 15 15 100 100
+:
+1x 00f*18
+2x 00f fff*16 00f
+10x 00f fff*2 f00*14 00f
+1x 00f*18
+=== scrolled 66c11a58
+# 400
+div.page 0 0 400 60
+ div.row.box 0 0 100 60
+  div.a 0 -30 100 40
+  div.b 0 10 100 80
+:
+1x f00*10
+5x 00f*10
+=== sticky 15327e2a
+# 400
+div.page 0 0 400 80
+ div.box 0 0 100 80
+  div.group 0 -30 100 70
+   div.head.one 0 0 100 20
+  div.group 0 40 100 70
+   div.head.two 0 40 100 20
+  div.tall 0 110 100 200
+=== sticky-offset da402b6a
+# 400
+div.page 0 0 400 100
+ div.box 0 0 120 100
+  div.a 10 -50 100 30
+  div.head 10 15 100 20
+  div.tall 10 0 100 200
+=== absolute-escape 4c2a806b
+# 400
+div.page 0 0 400 120
+ div.frame 0 0 400 60
+  div.clip 0 0 50 20
+   div.pin 20 10 60 40
+ div.frame 0 60 400 60
+  div.clip.frame 0 60 50 60
+   div.pin 20 70 60 40
+:
+1x fff
+4x fff*2 f00*6
+2x fff
+4x fff*2 f00*3
+=== scrollbar-width 24fc9fec
+# 400
+div.page 0 0 400 90
+ div.row.v1 0 0 60 30
+  div.a 0 0 60 50
+ div.row.v2 0 30 60 30
+  div.a 0 30 60 50
+ div.row.v3 0 60 60 30
+  div.a 0 60 60 50

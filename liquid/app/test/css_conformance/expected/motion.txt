@@ -1,0 +1,345 @@
+=== keyframes 5073f738
+# 400 at=0
+div.page 0 0 400 20
+ div.a 0 0 40 20
+:
+2x f00*4
+# 400 at=250
+div.page 0 0 400 20
+ div.a 0 0 70 20
+:
+2x bf0040*7
+# 400 at=500
+div.page 0 0 400 20
+ div.a 0 0 100 20
+:
+2x 800080*10
+# 400 at=1000
+div.page 0 0 400 20
+ div.a 0 0 60 20
+:
+2x 00f*6
+=== easings 65bdc241
+# 400 at=0
+div.page 0 0 400 55
+ div.row.v1 0 0 0 5
+ div.row.v2 0 5 0 5
+ div.row.v3 0 10 0 5
+ div.row.v4 0 15 0 5
+ div.row.v5 0 20 0 5
+ div.row.v6 0 25 200 5
+ div.row.v7 0 30 0 5
+ div.row.v8 0 35 0 5
+ div.row.v9 0 40 0 5
+ div.row.v10 0 45 50 5
+ div.row.v11 0 50 0 5
+# 400 at=200
+div.page 0 0 400 55
+ div.row.v1 0 0 59.05 5
+ div.row.v2 0 5 40 5
+ div.row.v3 0 10 12.45 5
+ div.row.v4 0 15 61.67 5
+ div.row.v5 0 20 16.33 5
+ div.row.v6 0 25 200 5
+ div.row.v7 0 30 0 5
+ div.row.v8 0 35 145.69 5
+ div.row.v9 0 40 0 5
+ div.row.v10 0 45 50 5
+ div.row.v11 0 50 80 5
+# 400 at=500
+div.page 0 0 400 55
+ div.row.v1 0 0 160.47 5
+ div.row.v2 0 5 100 5
+ div.row.v3 0 10 63.06 5
+ div.row.v4 0 15 136.92 5
+ div.row.v5 0 20 100 5
+ div.row.v6 0 25 200 5
+ div.row.v7 0 30 0 5
+ div.row.v8 0 35 214.73 5
+ div.row.v9 0 40 100 5
+ div.row.v10 0 45 150 5
+ div.row.v11 0 50 133.33 5
+# 400 at=900
+div.page 0 0 400 55
+ div.row.v1 0 0 198.86 5
+ div.row.v2 0 5 180 5
+ div.row.v3 0 10 167.88 5
+ div.row.v4 0 15 196.59 5
+ div.row.v5 0 20 196.05 5
+ div.row.v6 0 25 200 5
+ div.row.v7 0 30 0 5
+ div.row.v8 0 35 201.86 5
+ div.row.v9 0 40 150 5
+ div.row.v10 0 45 200 5
+ div.row.v11 0 50 186.66 5
+=== transition-easings f2a324f3
+# 400 at=200
+div.page 0 0 200 55
+ div.row.v1 0 0 59.05 5
+ div.row.v2 0 5 40 5
+ div.row.v3 0 10 12.45 5
+ div.row.v4 0 15 61.67 5
+ div.row.v5 0 20 16.33 5
+ div.row.v6 0 25 200 5
+ div.row.v7 0 30 0 5
+ div.row.v8 0 35 145.69 5
+ div.row.v9 0 40 0 5
+ div.row.v10 0 45 50 5
+ div.row.v11 0 50 80 5
+# 400 at=500
+div.page 0 0 200 55
+ div.row.v1 0 0 160.47 5
+ div.row.v2 0 5 100 5
+ div.row.v3 0 10 63.06 5
+ div.row.v4 0 15 136.92 5
+ div.row.v5 0 20 100 5
+ div.row.v6 0 25 200 5
+ div.row.v7 0 30 0 5
+ div.row.v8 0 35 214.73 5
+ div.row.v9 0 40 100 5
+ div.row.v10 0 45 150 5
+ div.row.v11 0 50 133.33 5
+# 400 at=900
+div.page 0 0 200 55
+ div.row.v1 0 0 198.86 5
+ div.row.v2 0 5 180 5
+ div.row.v3 0 10 167.88 5
+ div.row.v4 0 15 196.59 5
+ div.row.v5 0 20 196.05 5
+ div.row.v6 0 25 200 5
+ div.row.v7 0 30 0 5
+ div.row.v8 0 35 201.86 5
+ div.row.v9 0 40 150 5
+ div.row.v10 0 45 200 5
+ div.row.v11 0 50 186.66 5
+=== direction 4da1c88c
+# 400 at=0
+div.page 0 0 400 20
+ div.row.v1 0 0 10 5
+ div.row.v2 0 5 10 5
+ div.row.v3 0 10 10 5
+ div.row.v4 0 15 10 5
+# 400 at=200
+div.page 0 0 400 20
+ div.row.v1 0 0 75 5
+ div.row.v2 0 5 125 5
+ div.row.v3 0 10 75 5
+ div.row.v4 0 15 125 5
+# 400 at=600
+div.page 0 0 400 20
+ div.row.v1 0 0 75 5
+ div.row.v2 0 5 125 5
+ div.row.v3 0 10 125 5
+ div.row.v4 0 15 75 5
+# 400 at=1000
+div.page 0 0 400 20
+ div.row.v1 0 0 10 5
+ div.row.v2 0 5 10 5
+ div.row.v3 0 10 10 5
+ div.row.v4 0 15 10 5
+=== fill-mode fe43346b
+# 400 at=0
+div.page 0 0 400 20
+ div.row.v1 0 0 10 5
+ div.row.v2 0 5 10 5
+ div.row.v3 0 10 50 5
+ div.row.v4 0 15 50 5
+# 400 at=200
+div.page 0 0 400 20
+ div.row.v1 0 0 75 5
+ div.row.v2 0 5 75 5
+ div.row.v3 0 10 75 5
+ div.row.v4 0 15 75 5
+# 400 at=600
+div.page 0 0 400 20
+ div.row.v1 0 0 75 5
+ div.row.v2 0 5 75 5
+ div.row.v3 0 10 75 5
+ div.row.v4 0 15 75 5
+# 400 at=1000
+div.page 0 0 400 20
+ div.row.v1 0 0 10 5
+ div.row.v2 0 5 150 5
+ div.row.v3 0 10 10 5
+ div.row.v4 0 15 150 5
+=== iteration 52b0d4d9
+# 400 at=0
+div.page 0 0 400 20
+ div.row.v1 0 0 10 5
+ div.row.v2 0 5 10 5
+ div.row.v3 0 10 10 5
+ div.row.v4 0 15 10 5
+# 400 at=200
+div.page 0 0 400 20
+ div.row.v1 0 0 75 5
+ div.row.v2 0 5 75 5
+ div.row.v3 0 10 75 5
+ div.row.v4 0 15 75 5
+# 400 at=600
+div.page 0 0 400 20
+ div.row.v1 0 0 10 5
+ div.row.v2 0 5 75 5
+ div.row.v3 0 10 75 5
+ div.row.v4 0 15 75 5
+# 400 at=1000
+div.page 0 0 400 20
+ div.row.v1 0 0 10 5
+ div.row.v2 0 5 10 5
+ div.row.v3 0 10 10 5
+ div.row.v4 0 15 75 5
+=== play-state d506cdbb
+# 400 at=0
+div.page 0 0 400 10
+ div.row.v1 0 0 10 5
+ div.row.v2 0 5 10 5
+# 400 at=200
+div.page 0 0 400 10
+ div.row.v1 0 0 75 5
+ div.row.v2 0 5 10 5
+# 400 at=600
+div.page 0 0 400 10
+ div.row.v1 0 0 75 5
+ div.row.v2 0 5 10 5
+# 400 at=1000
+div.page 0 0 400 10
+ div.row.v1 0 0 10 5
+ div.row.v2 0 5 10 5
+=== delay 93edd03d
+# 400 at=0
+div.page 0 0 400 10
+ div.row.v1 0 0 50 5
+ div.row.v2 0 5 100 5
+# 400 at=300
+div.page 0 0 400 10
+ div.row.v1 0 0 75 5
+ div.row.v2 0 5 150 5
+=== several 46b2c995
+# 400 at=0
+div.page 0 0 400 20
+ div.a 0 0 40 20
+# 400 at=250
+div.page 0 0 400 20
+ div.a 50 0 50 20
+# 400 at=750
+div.page 0 0 400 20
+ div.a 50 0 70 20
+=== transform-interpolation 2c25332a
+# 400 at=250
+div.page 0 0 400 240
+ div.a 28.79 18.79 42.43 42.43
+ div.b 35 87.5 50 25
+ div.c 32.31 145.02 44.61 33.78
+# 400 at=500
+div.page 0 0 400 240
+ div.a 40 20 20 40
+ div.b 40 85 60 30
+ div.c 35.86 145.86 42.43 42.43
+=== opacity-colour 4f438bf2
+# 400 at=0
+div.page 0 0 400 20
+ div.a 0 0 40 20
+:
+# 400 at=500
+div.page 0 0 400 20
+ div.a 0 0 40 20
+:
+2x bf7fbf*4
+# 400 at=1000
+div.page 0 0 400 20
+ div.a 0 0 40 20
+:
+2x 00f*4
+=== shadow-filter b7a72120
+# 400 at=500
+div.page 0 0 400 100
+ div.a 30 30 40 40
+:
+4x fff
+2x fff*4 c000c0*12
+8x fff*4 c000c0*2 ccc*8 c000c0*2
+2x fff*4 c000c0*12
+=== implicit-edges 3e62873a
+# 400 at=250
+div.page 0 0 400 20
+ div.a 0 0 70 20
+# 400 at=500
+div.page 0 0 400 20
+ div.a 0 0 100 20
+# 400 at=750
+div.page 0 0 400 20
+ div.a 0 0 70 20
+=== step-easing a5b4a669
+# 400 at=250
+div.page 0 0 400 20
+ div.a 0 0 0 20
+# 400 at=750
+div.page 0 0 400 20
+ div.a 0 0 131.53 20
+=== auto-height b89d61ee
+# 400 at=500
+div.page 0 0 400 30
+ div.a 0 0 40 30 | 0 5 20 20
+# 400 at=1000
+div.page 0 0 400 30
+ div.a 0 0 40 30 | 0 5 20 20
+=== mixed-units b7de9227
+# 400 at=500
+div.page 0 0 400 20
+ div.a 0 0 210 20
+=== variables 04d66b7e
+# 400 at=500
+div.page 0 0 400 20
+ div.a 0 0 70 20
+=== visibility 295261dc
+# 400 at=500
+div.page 0 0 400 20
+ div.a 0 0 40 20
+:
+2x f00*4
+# 400 at=1000
+div.page 0 0 400 20
+ div.a 0 0 40 20
+:
+=== transition 4bc1490d
+# 400 at=0
+div.page 0 0 400 20
+ div.a 0 0 40 20
+:
+2x f00*4
+# 400 at=450
+div.page 0 0 400 20
+ div.a 0 0 58 20
+:
+2x 800080*6
+# 400 at=1000
+div.page 0 0 400 20
+ div.a 0 0 80 20
+:
+2x 00f*8
+=== transition-parts c146664a
+# 400 at=300
+div.page 0 0 400 36
+ div.a 0 0 52 36
+# 400 at=800
+div.page 0 0 400 60
+ div.a 0 0 72 60
+=== transition-all f8ccd2de
+# 400 at=500
+div.page 0 0 400 40
+ div.a 10 0 60 20
+ div.b 0 20 60 20
+:
+2x fff ff4040*6
+=== animation-longhands c072577d
+# 400 at=50
+div.page 0 0 400 5
+ div.a 0 0 400 5
+# 400 at=350
+div.page 0 0 400 5
+ div.a 0 0 100 5
+# 400 at=850
+div.page 0 0 400 5
+ div.a 0 0 100 5
+# 400 at=1200
+div.page 0 0 400 5
+ div.a 0 0 50 5

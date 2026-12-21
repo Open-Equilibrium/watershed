@@ -1,0 +1,221 @@
+import { createHash } from "node:crypto";
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { chromium } from "playwright";
+
+const root = new URL("../", import.meta.url);
+const folder = new URL("liquid/app/test/css_conformance/", root);
+const ORIGIN = "http://case.test/";
+const HEIGHT = 600;
+const PAGES = 3;
+const TYPES = { ttf: "font/ttf", png: "image/png", svg: "image/svg+xml" };
+const SHARED = readFileSync(new URL("base.css", folder), "utf8");
+const BASE = `:root { color-scheme: light dark; } body { margin: 0; }
+${SHARED}`;
+
+function parse(text) {
+  return text.split(/^=== /m).slice(1).map(block => {
+    const [head, ...lines] = block.split("\n");
+    const [name, ...words] = head.split(" ");
+    const [css, view, chrome = ""] = lines.join("\n").split(/^---$/m);
+    const options = Object.fromEntries(words.map(word => {
+      const at = word.indexOf("=");
+      return at < 0 ? [word, true] : [word.slice(0, at), word.slice(at + 1)];
+    }));
+    const mark = createHash("sha256").update(SHARED + block.trimEnd()).digest("hex").slice(0, 8);
+    return { name, css, view: view.trim(), chrome, options, mark };
+  });
+}
+
+function asset(url) {
+  const name = url.pathname.slice(1);
+  const own = readdirSync(folder).includes(name);
+  return readFileSync(new URL(own ? name : `../../assets/fonts/${name}`, folder));
+}
+
+function mount({ css, view }) {
+  const kept = view.replace(/\{"(.*?)"\}/g, (_, text) => JSON.parse(`"${text}"`).replace(/ /g, "\ue000").replace(/\n/g, "\ue001").replace(/\t/g, "\ue002"));
+  const xml = kept.replace(/=\{true\}/g, '=""').replace(/=\{(.*?)\}/g, '="$1"');
+  const source = new DOMParser().parseFromString(xml, "text/xml");
+  const problem = source.querySelector("parsererror");
+  if (problem) throw new Error(problem.textContent);
+  const SVG = "http://www.w3.org/2000/svg";
+  const camel = /^(viewBox|preserveAspectRatio|gradient\w+|marker(Width|Height|Units)|ref[XY]|tabIndex)$/;
+  const names = { className: "class", htmlFor: "for" };
+  const make = (node, inside) => {
+    const drawn = inside || node.localName === "svg";
+    const made = drawn ? document.createElementNS(SVG, node.localName) : document.createElement(node.localName);
+    for (const { name, value } of node.attributes) {
+      made.setAttribute(names[name] ?? (camel.test(name) ? name : name.replace(/[A-Z]/g, c => `-${c.toLowerCase()}`)), value);
+    }
+    for (const child of node.childNodes) {
+      if (child.nodeType === 1) made.append(make(child, drawn));
+      if (child.nodeType !== 3) continue;
+      const lines = child.data.split("\n");
+      const text = lines.map((line, at) => {
+        const start = at > 0 ? line.trimStart() : line;
+        return at < lines.length - 1 ? start.trimEnd() : start;
+      }).filter(Boolean).join(" ").replace(/\ue000/g, " ").replace(/\ue001/g, "\n").replace(/\ue002/g, "\t");
+      if (text) made.append(text);
+    }
+    return made;
+  };
+  const style = document.createElement("style");
+  style.textContent = css;
+  document.head.append(style);
+  document.body.append(make(source.documentElement, false));
+}
+
+function measure() {
+  const round = value => Math.round(value * 100) / 100;
+  const out = [];
+  const lines = element => {
+    const found = [];
+    for (const node of element.childNodes) {
+      if (node.nodeType !== 3) continue;
+      for (const { index, 0: word } of node.data.matchAll(/\S+/g)) {
+        const range = document.createRange();
+        range.setStart(node, index);
+        range.setEnd(node, index + word.length);
+        for (const { left, top, right, bottom } of range.getClientRects()) {
+          const last = found.at(-1);
+          if (last && Math.abs(last[1] - top) < 1 && left >= last[0]) last[2] = right;
+          else found.push([left, top, right, bottom]);
+        }
+      }
+    }
+    return found.map(([left, top, right, bottom]) => [left, top, right - left, bottom - top].map(round).join(" "));
+  };
+  const visit = (element, depth) => {
+    const { left, top, width, height } = element.getBoundingClientRect();
+    const shown = element.getClientRects().length > 0;
+    const name = [element.localName, ...element.classList].join(".");
+    const { textOverflow, webkitLineClamp } = getComputedStyle(element);
+    const whole = textOverflow === "clip" && webkitLineClamp === "none";
+    const text = shown && whole && !element.matches("textarea, select, option") ? lines(element) : [];
+    out.push(`${" ".repeat(depth)}${name} ${shown ? [left, top, width, height].map(round).join(" ") : "-"}${text.length ? ` | ${text.join(", ")}` : ""}`);
+    if (!element.matches("svg, select")) for (const child of element.querySelectorAll(":scope > :not(br)")) visit(child, depth + 1);
+  };
+  visit(document.body.firstElementChild, 0);
+  return out;
+}
+
+async function sample({ png, step }) {
+  const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob());
+  const canvas = new OffscreenCanvas(image.width, image.height);
+  const context = canvas.getContext("2d");
+  context.drawImage(image, 0, 0);
+  const { data, width, height } = context.getImageData(0, 0, image.width, image.height);
+  const pixel = (x, y) => [...data.slice((y * width + x) * 4, (y * width + x) * 4 + 3)];
+  const read = (x, y) => {
+    const near = [-1, 0, 1].flatMap(dy => [-1, 0, 1].map(dx => pixel(
+      Math.min(Math.max(x + dx, 0), width - 1), Math.min(Math.max(y + dy, 0), height - 1))));
+    const steady = [0, 1, 2].every(channel => {
+      const values = near.map(colour => colour[channel]);
+      return Math.max(...values) - Math.min(...values) <= 24;
+    });
+    const hex = pixel(x, y).map(value => value.toString(16).padStart(2, "0")).join("");
+    return steady ? hex.replace(/^(.)\1(.)\2(.)\3$/, "$1$2$3") : "-";
+  };
+  const rows = [];
+  for (let y = step / 2; y < height; y += step) {
+    const row = [];
+    for (let x = step / 2; x < width; x += step) row.push(read(x | 0, y | 0));
+    while (row.at(-1) === "fff") row.pop();
+    const runs = [];
+    for (const colour of row) {
+      if (runs.at(-1)?.[0] === colour) runs.at(-1)[1]++;
+      else runs.push([colour, 1]);
+    }
+    rows.push(runs.map(([colour, count]) => count > 1 ? `${colour}*${count}` : colour).join(" ") || "fff");
+  }
+  while (rows.at(-1) === "fff") rows.pop();
+  const runs = [];
+  for (const row of rows) {
+    if (runs.at(-1)?.[1] === row) runs.at(-1)[0]++;
+    else runs.push([1, row]);
+  }
+  return runs.map(([count, row]) => `${count}x ${row}`);
+}
+
+async function settle(page, { options }) {
+  const centre = async selector => {
+    const { x, y, width, height } = await page.locator(selector).first().boundingBox();
+    await page.mouse.move(x + width / 2, y + height / 2);
+  };
+  if (options.scroll) {
+    const [selector, top] = options.scroll.split(",");
+    await page.locator(selector).evaluate((element, y) => { element.scrollTop = y; }, Number(top));
+  }
+  if (options.hover) await centre(options.hover);
+  if (options.active) {
+    await centre(options.active);
+    await page.mouse.down();
+  }
+  if (options.focus) await page.locator(options.focus).focus();
+}
+
+async function snapshots(page, tools, item) {
+  const { options } = item;
+  const out = [];
+  for (const width of (options.widths ?? "400").split(",").map(Number)) {
+    for (const theme of options.dark ? ["light", "dark"] : ["light"]) {
+      await page.setViewportSize({ width, height: HEIGHT });
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: options.reduced ? "reduce" : "no-preference" });
+      await page.mouse.move(width - 1, HEIGHT - 1);
+      await page.goto(ORIGIN);
+      await page.evaluate(mount, { css: `${BASE}\n${item.css}\n${item.chrome}`, view: item.view });
+      await page.evaluate(() => Promise.all([document.fonts.ready, ...[...document.images].map(image => image.decode())]));
+      await settle(page, item);
+      for (const time of options.at?.split(",").map(Number) ?? [null]) {
+        if (time !== null) await page.evaluate(at => {
+          globalThis.held ??= document.getAnimations().filter(animation => animation.playState !== "paused");
+          for (const animation of globalThis.held) {
+            animation.pause();
+            animation.currentTime = at;
+          }
+        }, time);
+        out.push(`# ${width}${theme === "dark" ? " dark" : ""}${time === null ? "" : ` at=${time}`}`);
+        out.push(...await page.evaluate(measure));
+        if (!options.paint) continue;
+        const height = await page.evaluate(() => Math.max(1, Math.ceil(document.documentElement.getBoundingClientRect().height)));
+        const png = (await page.screenshot({ fullPage: true, clip: { x: 0, y: 0, width, height } })).toString("base64");
+        out.push(":", ...await tools.evaluate(sample, { png, step: Number(options.paint) }));
+      }
+      if (options.active) await page.mouse.up();
+    }
+  }
+  return out;
+}
+
+const only = process.argv.slice(2).filter(word => !word.startsWith("--"));
+const check = process.argv.includes("--check");
+const files = readdirSync(new URL("cases/", folder)).filter(name => only.length === 0 || only.includes(name.replace(".txt", ""))).sort();
+const cases = files.flatMap(file => parse(readFileSync(new URL(`cases/${file}`, folder), "utf8")).map(item => ({ ...item, file })));
+const waiting = [...cases];
+const browser = await chromium.launch({ args: ["--force-color-profile=srgb", "--font-render-hinting=none", "--disable-lcd-text"] });
+await Promise.all(Array.from({ length: PAGES }, async () => {
+  const context = await browser.newContext({ deviceScaleFactor: 1 });
+  await context.route("**/*", route => {
+    const url = new URL(route.request().url());
+    if (url.pathname === "/") return route.fulfill({ contentType: "text/html", body: "<!doctype html><title>Case</title>" });
+    return route.fulfill({ contentType: TYPES[url.pathname.split(".").pop()], body: asset(url) });
+  });
+  const [page, tools] = [await context.newPage(), await context.newPage()];
+  while (waiting.length > 0) {
+    const item = waiting.shift();
+    item.expected = await snapshots(page, tools, item).catch(error => { throw new Error(`${item.file} ${item.name}: ${error.message}`); });
+  }
+}));
+await browser.close();
+mkdirSync(new URL("expected/", folder), { recursive: true });
+const stale = files.filter(file => {
+  const path = new URL(`expected/${file}`, folder);
+  const text = cases.filter(item => item.file === file).map(item => `=== ${item.name} ${item.mark}\n${item.expected.join("\n")}\n`).join("");
+  if (!check) writeFileSync(path, text);
+  else return readFileSync(path, "utf8") !== text;
+  return false;
+});
+if (stale.length > 0) {
+  console.error(`The Chromium reference is out of date for ${stale.join(", ")}; run node scripts/css-reference.mjs`);
+  process.exitCode = 1;
+} else console.log(`${cases.length} cases ${check ? "match" : "written"}.`);

@@ -1,0 +1,432 @@
+=== direction 5849d2e5
+# 400
+div.page 0 0 400 160
+ div.row.v1 0 0 120 20
+  div.a 0 0 30 20
+  div.b 30 0 30 20
+  div.c 60 0 30 20
+ div.row.v2 0 20 120 20
+  div.a 90 20 30 20
+  div.b 60 20 30 20
+  div.c 30 20 30 20
+ div.row.v3 0 40 120 60
+  div.a 0 40 30 20
+  div.b 0 60 30 20
+  div.c 0 80 30 20
+ div.row.v4 0 100 120 60
+  div.a 0 140 30 20
+  div.b 0 120 30 20
+  div.c 0 100 30 20
+=== wrap 571807e6
+# 400
+div.page 0 0 400 100
+ div.row.v1 0 0 70 20
+  div.a 0 0 23.34 20
+  div.b 23.34 0 23.33 20
+  div.c 46.67 0 23.33 20
+ div.row.v2 0 20 70 40
+  div.a 0 20 30 20
+  div.b 30 20 30 20
+  div.c 0 40 30 20
+ div.row.v3 0 60 70 40
+  div.a 0 80 30 20
+  div.b 30 80 30 20
+  div.c 0 60 30 20
+=== flow c4471574
+# 400
+div.page 0 0 400 150
+ div.row.v1 0 0 70 50
+  div.a 0 0 30 20
+  div.b 0 20 30 20
+  div.c 35 0 30 20
+ div.row.v2 0 50 70 50
+  div.a 46.66 50 23.34 20
+  div.b 23.33 50 23.33 20
+  div.c 0 50 23.33 20
+ div.row.v3 0 100 70 50
+  div.a 0 100 30 20
+  div.b 30 100 30 20
+  div.c 0 125 30 20
+=== justify-content dd320af9
+# 400
+div.page 0 0 400 120
+ div.row.v1 0 0 160 10
+  div.a 0 0 30 10
+  div.b 30 0 30 10
+ div.row.v2 0 10 160 10
+  div.a 0 10 30 10
+  div.b 30 10 30 10
+ div.row.v3 0 20 160 10
+  div.a 100 20 30 10
+  div.b 130 20 30 10
+ div.row.v4 0 30 160 10
+  div.a 0 30 30 10
+  div.b 30 30 30 10
+ div.row.v5 0 40 160 10
+  div.a 100 40 30 10
+  div.b 130 40 30 10
+ div.row.v6 0 50 160 10
+  div.a 0 50 30 10
+  div.b 30 50 30 10
+ div.row.v7 0 60 160 10
+  div.a 100 60 30 10
+  div.b 130 60 30 10
+ div.row.v8 0 70 160 10
+  div.a 50 70 30 10
+  div.b 80 70 30 10
+ div.row.v9 0 80 160 10
+  div.a 0 80 30 10
+  div.b 30 80 30 10
+ div.row.v10 0 90 160 10
+  div.a 0 90 30 10
+  div.b 130 90 30 10
+ div.row.v11 0 100 160 10
+  div.a 25 100 30 10
+  div.b 105 100 30 10
+ div.row.v12 0 110 160 10
+  div.a 33.33 110 30 10
+  div.b 96.66 110 30 10
+=== justify-content-overflow c0803ee9
+# 400
+div.page 0 0 400 50
+ div.row.v1 100 0 50 10
+  div.a 100 0 40 10
+  div.b 140 0 40 10
+ div.row.v2 100 10 50 10
+  div.a 85 10 40 10
+  div.b 125 10 40 10
+ div.row.v3 100 20 50 10
+  div.a 70 20 40 10
+  div.b 110 20 40 10
+ div.row.v4 100 30 50 10
+  div.a 100 30 40 10
+  div.b 140 30 40 10
+ div.row.v5 100 40 50 10
+  div.a 100 40 40 10
+  div.b 140 40 40 10
+=== align-content ed85c995
+# 400
+div.page 0 0 400 800
+ div.row.v1 0 0 50 80
+  div.a 0 0 40 40
+  div.b 0 40 40 40
+ div.row.v2 0 80 50 80
+  div.a 0 80 40 10
+  div.b 0 90 40 10
+ div.row.v3 0 160 50 80
+  div.a 0 220 40 10
+  div.b 0 230 40 10
+ div.row.v4 0 240 50 80
+  div.a 0 240 40 10
+  div.b 0 250 40 10
+ div.row.v5 0 320 50 80
+  div.a 0 380 40 10
+  div.b 0 390 40 10
+ div.row.v6 0 400 50 80
+  div.a 0 430 40 10
+  div.b 0 440 40 10
+ div.row.v7 0 480 50 80
+  div.a 0 480 40 40
+  div.b 0 520 40 40
+ div.row.v8 0 560 50 80
+  div.a 0 560 40 10
+  div.b 0 630 40 10
+ div.row.v9 0 640 50 80
+  div.a 0 655 40 10
+  div.b 0 695 40 10
+ div.row.v10 0 720 50 80
+  div.a 0 740 40 10
+  div.b 0 770 40 10
+=== align-items f8ea2abe
+# 400
+div.page 0 0 400 600
+ div.row.v1 0 0 400 60
+  div.a 0 0 10 60 | 0 2 10 10
+  div.b 10 0 30 60 | 10 7 30 30
+  div.c 40 0 0 60
+ div.row.v2 0 60 400 60
+  div.a 0 60 10 15 | 0 62 10 10
+  div.b 10 60 30 45 | 10 67 30 30
+  div.c 40 60 0 0
+ div.row.v3 0 120 400 60
+  div.a 0 165 10 15 | 0 167 10 10
+  div.b 10 135 30 45 | 10 142 30 30
+  div.c 40 180 0 0
+ div.row.v4 0 180 400 60
+  div.a 0 180 10 15 | 0 182 10 10
+  div.b 10 180 30 45 | 10 187 30 30
+  div.c 40 180 0 0
+ div.row.v5 0 240 400 60
+  div.a 0 285 10 15 | 0 287 10 10
+  div.b 10 255 30 45 | 10 262 30 30
+  div.c 40 300 0 0
+ div.row.v6 0 300 400 60
+  div.a 0 300 10 15 | 0 302 10 10
+  div.b 10 300 30 45 | 10 307 30 30
+  div.c 40 300 0 0
+ div.row.v7 0 360 400 60
+  div.a 0 405 10 15 | 0 407 10 10
+  div.b 10 375 30 45 | 10 382 30 30
+  div.c 40 420 0 0
+ div.row.v8 0 420 400 60
+  div.a 0 442.5 10 15 | 0 444.5 10 10
+  div.b 10 427.5 30 45 | 10 434.5 30 30
+  div.c 40 450 0 0
+ div.row.v9 0 480 400 60
+  div.a 0 501 10 15 | 0 503 10 10
+  div.b 10 480 30 45 | 10 487 30 30
+  div.c 40 511 0 0
+ div.row.v10 0 540 400 60
+  div.a 0 540 10 60 | 0 542 10 10
+  div.b 10 540 30 60 | 10 547 30 30
+  div.c 40 540 0 60
+=== align-self cd6929a9
+# 400
+div.page 0 0 400 660
+ div.row.v1 0 0 400 60
+  div.b 0 25 10 10
+  div.s 10 15 20 30 | 10 20 20 20
+ div.row.v2 0 60 400 60
+  div.b 0 85 10 10
+  div.s 10 60 20 60 | 10 65 20 20
+ div.row.v3 0 120 400 60
+  div.b 0 145 10 10
+  div.s 10 120 20 30 | 10 125 20 20
+ div.row.v4 0 180 400 60
+  div.b 0 205 10 10
+  div.s 10 210 20 30 | 10 215 20 20
+ div.row.v5 0 240 400 60
+  div.b 0 265 10 10
+  div.s 10 240 20 30 | 10 245 20 20
+ div.row.v6 0 300 400 60
+  div.b 0 325 10 10
+  div.s 10 330 20 30 | 10 335 20 20
+ div.row.v7 0 360 400 60
+  div.b 0 385 10 10
+  div.s 10 360 20 30 | 10 365 20 20
+ div.row.v8 0 420 400 60
+  div.b 0 445 10 10
+  div.s 10 450 20 30 | 10 455 20 20
+ div.row.v9 0 480 400 60
+  div.b 0 505 10 10
+  div.s 10 495 20 30 | 10 500 20 20
+ div.row.v10 0 540 400 60
+  div.b 0 565 10 10
+  div.s 10 540 20 30 | 10 545 20 20
+ div.row.v11 0 600 400 60
+  div.b 0 625 10 10
+  div.s 10 600 20 60 | 10 605 20 20
+=== grow-shrink 0ddb1a04
+# 400
+div.page 0 0 400 30
+ div.row 0 0 300 10
+  div.g1 0 0 63.33 10
+  div.g2 63.33 0 176.67 10
+  div.g0 240 0 60 10
+ div.row 0 10 300 10
+  div.s1 0 10 175 10
+  div.s3 175 10 125 10
+ div.row 0 20 300 10
+  div.s0 0 20 100 10
+  div.s1 100 20 150 10
+  div.s3 250 20 50 10
+=== flex-shorthand d94196bc
+# 400
+div.page 0 0 400 70
+ div.row.v1 0 0 300 10
+  div.s 0 0 100 10 | 0 5 20 20
+  div.b 100 0 200 10
+ div.row.v2 0 10 300 10
+  div.s 0 10 20 10 | 0 15 20 20
+  div.b 20 10 280 10
+ div.row.v3 0 20 300 10
+  div.s 0 20 110 10 | 0 25 20 20
+  div.b 110 20 190 10
+ div.row.v4 0 30 300 10
+  div.s 0 30 20 10 | 0 35 20 20
+  div.b 20 30 280 10
+ div.row.v5 0 40 300 10
+  div.s 0 40 146.67 10 | 0 45 20 20
+  div.b 146.67 40 153.33 10
+ div.row.v6 0 50 300 10
+  div.s 0 50 175 10 | 0 55 20 20
+  div.b 175 50 125 10
+ div.row.v7 0 60 300 10
+  div.s 0 60 80 10 | 0 65 20 20
+  div.b 80 60 220 10
+=== flex-basis dacd2e48
+# 400
+div.page 0 0 400 180
+ div.row.v1 0 0 300 30
+  div.s 0 0 90 25 | 0 5 80 20
+  div.b 90 0 20 30 | 90 5 20 20
+ div.row.v2 0 30 300 30
+  div.s 0 30 80 25 | 0 35 80 20
+  div.b 80 30 20 30 | 80 35 20 20
+ div.row.v3 0 60 300 30
+  div.s 0 60 40 25 | 0 65 20 20, 0 95 40 20
+  div.b 40 60 20 30 | 40 65 20 20
+ div.row.v4 0 90 300 30
+  div.s 0 90 80 25 | 0 95 80 20
+  div.b 80 90 20 30 | 80 95 20 20
+ div.row.v5 0 120 300 30
+  div.s 0 120 75 25 | 0 125 20 20, 0 155 40 20
+  div.b 75 120 20 30 | 75 125 20 20
+ div.row.v6 0 150 300 30
+  div.s 0 150 70 25 | 0 155 20 20, 0 185 40 20
+  div.b 70 150 20 30 | 70 155 20 20
+=== gap 9e5baaa3
+# 400
+div.page 0 0 400 75
+ div.row.both 0 0 110 10
+  div.a 0 0 30 10
+  div.b 40 0 30 10
+  div.c 80 0 30 10
+ div.row.two 0 10 110 25
+  div.a 0 10 30 10
+  div.b 45 10 30 10
+  div.c 0 25 30 10
+ div.row.row1 0 35 110 10
+  div.a 0 35 30 10
+  div.b 34 35 30 10
+  div.c 68 35 30 10
+ div.row.normal 0 45 110 10
+  div.a 0 45 30 10
+  div.b 30 45 30 10
+  div.c 60 45 30 10
+ div.row.share 0 55 110 20
+  div.a 0 55 30 10
+  div.b 41 55 30 10
+  div.c 0 65 30 10
+=== order d00f76e7
+# 400
+div.page 0 0 400 10
+ div.row 0 0 400 10
+  div.a 60 0 30 10
+  div.b 0 0 30 10
+  div.c 30 0 30 10
+=== min-width-auto c283d2c1
+# 400
+div.page 0 0 400 90
+ div.row 0 0 200 30
+  div.long 0 0 200 30 | 0 5 200 20
+  div.b 200 0 80 10
+ div.row 0 30 200 30
+  div.zero 0 30 120 30 | 0 35 200 20
+  div.b 120 30 80 10
+ div.row 0 60 200 30
+  div.clip 0 60 120 30 | 0 65 200 20
+  div.b 120 60 80 10
+=== nested-min-width 5f70c295
+# 400
+div.page 0 0 400 60
+ div.app 0 0 400 60
+  div.side 0 0 60 60
+  div.main 60 0 340 60
+   div.bar 60 0 340 30
+    div.title 60 0 290 30
+    div.b 360 0 40 20
+   div.text 60 30 340 30 | 60 35 280 20
+# 240
+div.page 0 0 240 90
+ div.app 0 0 240 90
+  div.side 0 0 60 90
+  div.main 60 0 180 90
+   div.bar 60 0 180 30
+    div.title 60 0 130 30
+    div.b 200 0 40 20
+   div.text 60 30 180 60 | 60 35 160 20, 60 65 100 20
+=== column-fill c9780a23
+# 400
+div.page 0 0 400 400
+ div.app 0 0 400 200
+  div.head 0 0 400 30
+  div.body 0 30 400 140
+   div.tall 0 30 400 500
+  div.foot 0 170 400 30
+ div.app 0 200 400 200
+  div.head 0 200 400 30
+  div.body 0 230 400 140
+   div.fixed 0 230 10 140
+  div.foot 0 370 400 30
+=== auto-margins 8f510ff9
+# 400
+div.page 0 0 400 120
+ div.row 0 0 200 40
+  div.a 0 0 30 10
+  div.b 170 0 30 10
+ div.row 0 40 200 40
+  div.c 85 55 30 10
+ div.row 0 80 200 40
+  div.a 0 80 30 10
+  div.c 66.67 95 30 10
+  div.b 170 80 30 10
+=== stretch-nested be8b47c6
+# 400
+div.page 0 0 400 100
+ div.row 0 0 400 100
+  div.card 0 0 200 100
+   div.fill 0 0 200 90
+   div.foot 0 90 200 10
+  div.card 200 0 200 100
+   div.tall 200 0 200 100
+=== text-items d0f9a86f
+# 400
+div.page 0 0 400 150
+ div.row 0 0 160 60 | 0 20 40 20, 100 5 40 20, 100 35 40 20
+  span.big 50 10 40 40 | 50 10 40 40
+ div.row 0 60 160 90
+  div 0 60 50 90 | 0 65 40 20, 0 95 40 20, 0 125 40 20
+  div 60 90 100 30 | 60 95 100 20
+=== wrap-grow 53722330
+# 400
+div.page 0 0 400 50
+ div.row 0 0 400 50
+  div.a 0 0 126.66 20
+  div.b 136.66 0 126.67 20
+  div.c 273.33 0 126.67 20
+  div.a 0 30 195 20
+  div.b 205 30 195 20
+# 240
+div.page 0 0 240 80
+ div.row 0 0 240 80
+  div.a 0 0 115 20
+  div.b 125 0 115 20
+  div.c 0 30 115 20
+  div.a 125 30 115 20
+  div.b 0 60 240 20
+=== percent-items edd93fb4
+# 400
+div.page 0 0 400 81
+ div.row 0 0 400 40
+  div.half 0 0 200 10
+  div.pad 200 0 40 40
+ div.inline 0 51 80 30
+  div.half 0 51 0 10
+  div.wide 0 51 80 30 | 0 56 80 20
+# 240
+div.page 0 0 240 65
+ div.row 0 0 240 24
+  div.half 0 0 120 10
+  div.pad 120 0 24 24
+ div.inline 0 35 80 30
+  div.half 0 35 0 10
+  div.wide 0 35 80 30 | 0 40 80 20
+=== absolute-child 4c81a701
+# 400
+div.page 0 0 400 60
+ div.row 0 0 200 60
+  div.a 75 25 50 10
+  div.pin 90 20 20 20
+=== place-content 7a1005c9
+# 400
+div.page 0 0 400 180
+ div.row.v1 0 0 100 60
+  div.a 20 20 60 10
+  div.b 20 30 60 10
+ div.row.v2 0 60 100 60
+  div.a 40 60 60 10
+  div.b 40 70 60 10
+ div.row.v3 0 120 100 60
+  div.a 20 120 60 10
+  div.b 20 170 60 10
