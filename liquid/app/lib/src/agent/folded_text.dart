@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
 import '../controls.dart';
+import '../found_text.dart';
 
 const foldedHeight = 176.0;
 
@@ -18,6 +19,12 @@ class FoldedText extends StatefulWidget {
 class _FoldedTextState extends State<FoldedText> {
   var _open = false;
   var _tall = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (FoundText.of(context)?.active != null) _open = true;
+  }
 
   @override
   Widget build(BuildContext context) => Column(
