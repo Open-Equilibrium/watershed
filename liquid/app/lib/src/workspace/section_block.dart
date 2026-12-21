@@ -610,13 +610,13 @@ class SectionBlockState extends State<SectionBlock>
         final picked = await _pickFiles();
         if (picked.isEmpty || !mounted) return;
         return _insert(para, (after) => addMedia(views, picked, after: after));
-      case BridgeBlockKind.whiteboard:
-        final board = newId();
-        views.focusBlock.value = board;
+      case BridgeBlockKind.whiteboard || BridgeBlockKind.chat:
+        final added = newId();
+        views.focusBlock.value = added;
         return _insert(
           para,
           (after) =>
-              views.addBlock(addedBlocks[choice.block]!, after, id: board),
+              views.addBlock(addedBlocks[choice.block]!, after, id: added),
         );
       case BridgeBlockKind.chart || BridgeBlockKind.calculation:
         return _insert(

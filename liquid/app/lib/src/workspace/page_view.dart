@@ -17,6 +17,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'calculation_block.dart';
 import 'chart_block.dart';
+import 'chat_reference.dart';
 import 'code_block.dart';
 import 'markdown_export.dart';
 import 'math_block.dart';
@@ -33,6 +34,7 @@ import 'page_views.dart';
 import 'stored_name.dart';
 import 'table_block.dart';
 import 'section_block.dart';
+import 'wheel_latch.dart';
 import 'whiteboard_block.dart';
 import 'page_edited.dart';
 import 'page_icon.dart';
@@ -52,11 +54,14 @@ class WorkspacePage extends StatefulWidget {
     this.header,
     this.meta,
     this.rename,
+    this.chat,
   });
 
   final Widget? header;
   final Widget? meta;
   final Future<void> Function(String title)? rename;
+
+  final Widget Function(PageViews views, BridgeView view)? chat;
 
   final bool version;
   final BridgeVersionMarks? marks;
@@ -501,6 +506,9 @@ class _WorkspacePageState extends State<WorkspacePage> {
               view: view,
               agents: widget.agents,
             ),
+            BridgeBlockKind.chat =>
+              widget.chat?.call(_views, view) ??
+                  ChatReference(views: _views, view: view),
             _ => BlockPlaceholder(kind: view.kindName),
           },
           wide: wide,
@@ -656,7 +664,12 @@ class _WorkspacePageState extends State<WorkspacePage> {
         Expanded(
           child: Stack(
             children: [
-              Positioned.fill(child: _content(ws, firstLine)),
+              Positioned.fill(
+                child: WheelPage(
+                  scroll: _scroll,
+                  child: _content(ws, firstLine),
+                ),
+              ),
               if (_review case final review?)
                 ReviewLayer(review: review, scroll: _scroll),
             ],
@@ -882,6 +895,7 @@ class _RenderFloor extends RenderProxyBox {
     );
     final natural = child!.size.height;
     onHeight(natural);
+    if (natural >= _floor) _floor = 0;
     size = constraints.constrain(
       Size(width, math.max(natural, math.min(_floor, constraints.maxHeight))),
     );

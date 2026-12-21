@@ -9,6 +9,7 @@ import '../random_hex.dart';
 import '../rust/api/automation.dart';
 import '../rust/api/calculation.dart';
 import '../rust/api/chart.dart';
+import '../rust/api/chat.dart';
 import '../rust/api/database.dart';
 import '../rust/api/replica.dart';
 import '../rust/api/role.dart';
@@ -92,6 +93,8 @@ BridgeMutation mutation(
   String? template,
   String? source,
   String? table,
+  BridgeChatThread? chat,
+  int? height,
 }) => BridgeMutation(
   kind: kind,
   area: area,
@@ -144,6 +147,8 @@ BridgeMutation mutation(
   template: template,
   source: source,
   table: table,
+  chat: chat,
+  height: height,
 );
 
 BridgeQuery query(

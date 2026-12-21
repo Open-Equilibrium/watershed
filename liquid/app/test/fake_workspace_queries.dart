@@ -65,6 +65,7 @@ extension _FakeQueries on FakeWorkspace {
       List<BridgeLine> lines = const [],
       List<BridgeComputed> totals = const [],
       BridgeChart? chart,
+      BridgeChat? chat,
       List<BridgeResource> follows = const [],
       List<BridgeWorkspaceAutomation> automations = const [],
       List<BridgeRole> roles = const [],
@@ -101,6 +102,7 @@ extension _FakeQueries on FakeWorkspace {
       lines: lines,
       totals: totals,
       chart: chart,
+      chat: chat,
       follows: follows,
       automations: automations,
       roles: roles,
@@ -172,6 +174,7 @@ extension _FakeQueries on FakeWorkspace {
         },
       ),
       BridgeQueryKind.database => answer(database: databases[query.block]),
+      BridgeQueryKind.chat => answer(chat: chats[query.block]),
       BridgeQueryKind.chart => answer(
         chart: switch (charts[query.block]) {
           final setup? => BridgeChart(

@@ -19,6 +19,7 @@ extension _FakeBlocks on FakeWorkspace {
         if (media[original.block] case final shown?) {
           media[copy.block] = shown;
         }
+        if (chats[original.block] case final chat?) chats[copy.block] = chat;
         return _placeView(mutation, copy);
       case BridgeMutationKind.addMediaBlock:
         final file = attachments[mutation.attachment]!;
@@ -57,6 +58,31 @@ extension _FakeBlocks on FakeWorkspace {
           value: BridgeChartValue.count,
         );
         return _placeView(mutation, view);
+      case BridgeMutationKind.addChatBlock:
+        final view = _newView(BridgeBlockKind.chat, id: mutation.id);
+        chats[view.block] = BridgeChat(thread: mutation.chat);
+        return _placeView(mutation, view);
+      case BridgeMutationKind.setChat ||
+          BridgeMutationKind.followChatTitle ||
+          BridgeMutationKind.setChatHeight:
+        final BridgeChat(:thread, :height) =
+            chats[mutation.block] ?? (throw 'not found');
+        chats[mutation.block!] = BridgeChat(
+          height: mutation.height ?? height,
+          thread:
+              mutation.chat ??
+              switch (thread) {
+                final thread? => BridgeChatThread(
+                  address: thread.address,
+                  environment: thread.environment,
+                  thread: thread.thread,
+                  title: mutation.text ?? thread.title,
+                ),
+                null => null,
+              },
+        );
+        _changed(_blockResource(mutation));
+        return _done();
       case BridgeMutationKind.setChart:
         if (!charts.containsKey(mutation.block)) throw 'not found';
         charts[mutation.block!] = mutation.chart!;

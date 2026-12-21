@@ -60,6 +60,7 @@ import 'action_area.dart';
 import 'agent_cards.dart';
 import 'archive_pane.dart';
 import 'browser_tab.dart';
+import 'chat_blocks.dart';
 import 'chat_settings.dart';
 import 'chat_view.dart';
 import 'citation_text.dart';
@@ -174,6 +175,17 @@ class _AgentShellState extends State<AgentShell> with Listening {
   late final _cards = widget.state == null || widget.workspace == null
       ? null
       : AgentCards(state: widget.state!, workspace: widget.workspace!);
+  late final _chats = switch (widget.state) {
+    final state? => ChatBlocks(
+      main: state,
+      cards: _cards,
+      chatSettings: _chatSettings,
+      openCode: widget.capabilities == null ? null : _openCapability,
+      onDiff: (turn) => _openDiff(OneTurn(turn)),
+      onHosts: () => _settings.value = SettingsSection.agentHosts,
+    ),
+    null => null,
+  };
   late final _shortcuts = widget.shortcuts ?? ShortcutController.memory();
   late final _diffSettings = widget.diffSettings ?? DiffSettingsController();
   late final _chatSettings = widget.chatSettings ?? ChatSettingsController();
@@ -238,6 +250,7 @@ class _AgentShellState extends State<AgentShell> with Listening {
     _hideWhitespace();
     if (widget.state case final state?) {
       state.hostLabel = _hostName;
+      state.showThread = _showSession;
       listen(state.current, _threadChanged);
       _bindThread();
       state.composerDrafts.createWith(
@@ -378,6 +391,10 @@ class _AgentShellState extends State<AgentShell> with Listening {
 
   @override
   void dispose() {
+    _chats?.dispose();
+    if (widget.state?.showThread == _showSession) {
+      widget.state?.showThread = null;
+    }
     _cards?.dispose();
     widget.workspaces?.shellUnmounted();
     HardwareKeyboard.instance.removeHandler(_liquidTap);
@@ -981,6 +998,7 @@ class _AgentShellState extends State<AgentShell> with Listening {
           open: open,
           workspace: widget.workspace,
           sessions: widget.state,
+          chats: _chats,
         ),
         if (caps != null)
           CapabilitiesContent(

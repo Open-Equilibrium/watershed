@@ -115,6 +115,12 @@ const slashCommands = [
     description: 'An existing App',
   ),
   SlashCommand(
+    'Chat',
+    LucideIcons.messagesSquare,
+    block: BridgeBlockKind.chat,
+    description: 'An agent thread',
+  ),
+  SlashCommand(
     'Math',
     LucideIcons.sigma,
     block: BridgeBlockKind.math,

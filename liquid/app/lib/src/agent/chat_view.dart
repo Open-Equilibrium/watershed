@@ -288,6 +288,8 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
                       return at < 0 ? null : offset + rows.length - 1 - at;
                     },
                     padding: EdgeInsets.only(
+                      left: WsMetrics.space4,
+                      right: WsMetrics.space4,
                       top: WsMetrics.space5,
                       bottom:
                           (widget.input == null ? 0 : inputClearance) +

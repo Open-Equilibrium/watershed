@@ -7,6 +7,7 @@ typedef TableChoice = ({BridgeTable? table, List<BridgeTab> tabs});
 
 const addedBlocks = {
   BridgeBlockKind.whiteboard: BridgeMutationKind.addWhiteboardBlock,
+  BridgeBlockKind.chat: BridgeMutationKind.addChatBlock,
   BridgeBlockKind.chart: BridgeMutationKind.addChartBlock,
   BridgeBlockKind.calculation: BridgeMutationKind.addCalculationBlock,
 };
