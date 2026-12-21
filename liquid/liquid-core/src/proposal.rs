@@ -173,6 +173,16 @@ impl<S: Store> Workspace<S> {
         Ok(read(self.doc(&Document::Workspace)?))
     }
 
+    pub(crate) fn deny_hostless_proposals(&mut self) -> Result<(), Error> {
+        let owner = Actor::Person(self.owner().clone());
+        for proposal in self.proposals()? {
+            if matches!(&proposal.actor, Actor::Agent { host, .. } if host.is_empty()) {
+                self.deny(&owner, &Permission::Owner, &proposal.id)?;
+            }
+        }
+        Ok(())
+    }
+
     fn stored_proposal(&mut self, id: &ProposalId) -> Result<Proposal, Error> {
         self.proposals()?
             .into_iter()

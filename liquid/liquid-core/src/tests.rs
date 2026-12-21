@@ -2592,6 +2592,42 @@ fn apply_as(
 }
 
 #[test]
+fn a_proposal_whose_agent_has_no_host_is_denied_on_open() {
+    let owner = PersonId::new("benni");
+    let mut workspace = Workspace::create(owner.clone(), MemoryStore::default()).unwrap();
+    let mut propose = |host: &str, name: &str| {
+        let actor = Actor::Agent {
+            profile: AgentProfileId::new("scribe"),
+            for_person: owner.clone(),
+            host: host.into(),
+            thread: "t1".into(),
+        };
+        let mutation = Mutation::RenameWorkspace { name: name.into() };
+        workspace
+            .propose(actor, Origin::Cli, Permission::Owner, mutation)
+            .unwrap();
+    };
+    propose("", "Old");
+    propose("desk", "New");
+    let mut store = workspace.into_store();
+    for _ in 0..2 {
+        let mut opened = Workspace::open(store).unwrap();
+        let kept = opened.proposals().unwrap();
+        assert_eq!(kept.len(), 1);
+        assert_eq!(
+            kept[0].steps[0].mutation,
+            Mutation::RenameWorkspace { name: "New".into() }
+        );
+        let denied = opened.history(None, 10).unwrap();
+        let denied = denied
+            .iter()
+            .filter(|action| matches!(action.operation, crate::Operation::Denied { .. }));
+        assert_eq!(denied.count(), 1);
+        store = opened.into_store();
+    }
+}
+
+#[test]
 fn an_agent_never_changes_history_or_an_app_version_directly_or_through_a_proposal() {
     let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
     apply(

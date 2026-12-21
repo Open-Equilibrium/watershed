@@ -185,6 +185,7 @@ impl<S: Store> Workspace<S> {
         this.migrate_links().ok();
         this.migrate_sets().ok();
         this.ensure_index().ok();
+        this.deny_hostless_proposals().ok();
         Ok(this)
     }
 
