@@ -104,17 +104,17 @@ class AppView extends ChangeNotifier {
       case BridgeAppViewKind.refused when tree != null:
         refused(event.text);
       case BridgeAppViewKind.refused || BridgeAppViewKind.crashed:
-        _crash(event.text);
+        fail(event.text);
     }
   }
 
   void _failed(Object failure) {
     _received++;
     unawaited(_workspace.confirmAppView(view: view, applied: _received));
-    _crash('$failure');
+    fail('$failure');
   }
 
-  void _crash(String message) {
+  void fail(String message) {
     tree = null;
     error = message;
     notifyListeners();

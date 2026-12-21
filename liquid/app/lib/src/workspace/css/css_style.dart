@@ -3,23 +3,10 @@ import 'dart:ui';
 import 'package:flutter/painting.dart' show TextLeadingDistribution, TextStyle;
 import 'package:vector_math/vector_math_64.dart' show Matrix4;
 
+import 'css_fonts.dart';
+import 'css_path.dart';
+import 'css_transform.dart';
 import 'css_value.dart';
-
-bool same(Object? a, Object? b) {
-  if (identical(a, b) || a == b) return true;
-  if (a is List && b is List) {
-    if (a.length != b.length) return false;
-    for (var i = 0; i < a.length; i++) {
-      if (!same(a[i], b[i])) return false;
-    }
-    return true;
-  }
-  if (a is Map && b is Map) {
-    if (a.length != b.length) return false;
-    return a.keys.every((key) => b.containsKey(key) && same(a[key], b[key]));
-  }
-  return false;
-}
 
 const compositing = {
   'transform',
@@ -63,38 +50,10 @@ bool _forLayout(String name) =>
     name.startsWith('border-') &&
         (name.endsWith('-width') || name.endsWith('-style'));
 
-final class CssFonts {
-  const CssFonts(this.own, this.prefix);
-
-  final Set<String> own;
-  final String prefix;
-
-  static const _generic = {
-    'system-ui': '.AppleSystemUIFont',
-    '-apple-system': '.AppleSystemUIFont',
-    'blinkmacsystemfont': '.AppleSystemUIFont',
-    'ui-sans-serif': '.AppleSystemUIFont',
-    'sans-serif': 'Helvetica Neue',
-    'ui-rounded': 'Arial Rounded MT Bold',
-    'serif': 'Times New Roman',
-    'ui-serif': 'Iowan Old Style',
-    'monospace': 'Menlo',
-    'ui-monospace': 'Menlo',
-    'cursive': 'Snell Roundhand',
-    'fantasy': 'Papyrus',
-  };
-
-  String name(String family) => own.contains(family)
-      ? '$prefix$family'
-      : _generic[family.toLowerCase()] ?? family;
-}
-
 final class CssStyle {
   CssStyle(this.map);
 
   final Json map;
-
-  static final none = CssStyle(const {});
 
   String str(String name, [String fallback = '']) =>
       map[name] is String ? map[name]! as String : fallback;
@@ -136,6 +95,7 @@ final class CssStyle {
   late final BlendMode? blend = _blend(str('mix-blend-mode', 'normal'));
   late final Object? mask = map['mask-image'];
   late final List<Object?> clip = list('clip-path');
+  late final Path outline = svgPath('${clip.last}');
   late final bool nowrap = const {'nowrap', 'pre'}.contains(str('white-space'));
   late final bool clipsX = str('overflow-x', 'visible') != 'visible';
   late final bool clipsY = str('overflow-y', 'visible') != 'visible';

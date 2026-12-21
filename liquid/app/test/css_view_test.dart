@@ -1,171 +1,15 @@
-import 'dart:async';
-import 'dart:convert';
-import 'dart:ui' as ui;
-
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/rust/api/replica.dart';
-import 'package:liquid/src/rust/api/workspace.dart';
-import 'package:liquid/src/theme/theme.dart';
-import 'package:liquid/src/workspace/app_view.dart';
 import 'package:liquid/src/workspace/css/css_view.dart';
 
-final class _Workspace implements LiquidWorkspace {
-  final sent = <(int, Object?)>[];
-  final views = StreamController<BridgeAppView>(sync: true);
-
-  @override
-  Stream<BridgeAppView> openAppView({
-    required int view,
-    required String page,
-    required String block,
-    String? role,
-  }) => views.stream;
-
-  @override
-  Future<void> sendAppEvent({
-    required int view,
-    required int handlerId,
-    required String value,
-  }) async => sent.add((handlerId, jsonDecode(value)));
-
-  @override
-  Future<void> confirmAppView({
-    required int view,
-    required int applied,
-  }) async {}
-
-  @override
-  Future<void> closeAppView({required int view}) async {}
-
-  @override
-  Future<String> appFiles({
-    required String page,
-    required String block,
-  }) async => '{"files":{}}';
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-Map<String, Object?> el(
-  String type,
-  int id,
-  int style, [
-  List<Object?> children = const [],
-  Map<String, Object?> props = const {},
-  int states = 0,
-]) => {
-  'type': type,
-  'id': id,
-  's': style,
-  'props': props,
-  'children': children,
-  if (states != 0) 'd': states,
-};
-
-final class _Kit {
-  _Kit(this.tester);
-
-  final WidgetTester tester;
-  final workspace = _Workspace();
-  late final app = AppView(workspace, page: 'p', block: 'b', refused: (_) {})
-    ..open();
-
-  CssViewState get state => tester.state(find.byType(CssView));
-
-  List<Map<String, Object?>> asked(String op) => [
-    for (final (handler, value) in workspace.sent)
-      if (handler == 0)
-        if (value case final Map<String, Object?> held when held['op'] == op)
-          held,
-  ];
-
-  void answer(
-    Map<String, Object?> tree,
-    List<Object?> styles, {
-    Object? timers,
-  }) {
-    final turn = asked('style').last['turn'];
-    workspace.views.add(
-      BridgeAppView(
-        kind: BridgeAppViewKind.tree,
-        text: jsonEncode({
-          ...tree,
-          'css': {
-            'styles': styles,
-            'fonts': <Object?>[],
-            'version': 1,
-            'turn': turn,
-            'timers': timers,
-          },
-        }),
-      ),
-    );
-  }
-
-  Future<void> show(Map<String, Object?> tree, List<Object?> styles) async {
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: liquidTheme(Brightness.light),
-        home: Scaffold(
-          body: RepaintBoundary(
-            key: const Key('page'),
-            child: Align(
-              alignment: Alignment.topLeft,
-              child: SizedBox(
-                width: 200,
-                child: Column(
-                  children: [
-                    const SizedBox(
-                      key: Key('header'),
-                      height: 40,
-                      width: 200,
-                      child: ColoredBox(color: Color(0xff00ff00)),
-                    ),
-                    CssView(app: app),
-                    const SizedBox(height: 40),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-    await tester.pump();
-    answer(tree, styles);
-    await tester.pump();
-    await tester.pump();
-  }
-
-  Future<Color> pixel(int x, int y) async {
-    final boundary = tester.renderObject<RenderRepaintBoundary>(
-      find.byKey(const Key('page')),
-    );
-    return (await tester.runAsync(() async {
-      final image = await boundary.toImage();
-      final bytes = (await image.toByteData(
-        format: ui.ImageByteFormat.rawRgba,
-      ))!;
-      final at = (y * image.width + x) * 4;
-      return Color.fromARGB(
-        bytes.getUint8(at + 3),
-        bytes.getUint8(at),
-        bytes.getUint8(at + 1),
-        bytes.getUint8(at + 2),
-      );
-    }))!;
-  }
-}
+import 'css_kit.dart';
 
 void main() {
   testWidgets('no style lets an App draw over the header Liquid owns', (
     tester,
   ) async {
-    final kit = _Kit(tester);
+    final kit = CssKit(tester);
     await kit.show(
       el('html', 0, 0, [el('div', 1, 1), el('div', 2, 2), el('div', 3, 3)]),
       [
@@ -210,7 +54,7 @@ void main() {
   testWidgets('grid, text and absolute boxes land where CSS puts them', (
     tester,
   ) async {
-    final kit = _Kit(tester);
+    final kit = CssKit(tester);
     await kit.show(
       el('html', 0, 0, [
         el('div', 1, 1, [
@@ -256,7 +100,7 @@ void main() {
   testWidgets('a press reaches the box under the pointer, transform included', (
     tester,
   ) async {
-    final kit = _Kit(tester);
+    final kit = CssKit(tester);
     await kit.show(
       el('html', 0, 0, [
         el('div', 1, 1, [
@@ -303,7 +147,7 @@ void main() {
   testWidgets('keyframes run without the worker and stop off the screen', (
     tester,
   ) async {
-    final kit = _Kit(tester);
+    final kit = CssKit(tester);
     await kit.show(el('html', 0, 0, [el('div', 1, 1)]), [
       {'display': 'block'},
       {
@@ -350,7 +194,7 @@ void main() {
   testWidgets('a layered button inside running text is painted', (
     tester,
   ) async {
-    final kit = _Kit(tester);
+    final kit = CssKit(tester);
     await kit.show(
       el('html', 0, 0, [
         el('aside', 1, 1, [
@@ -387,7 +231,7 @@ void main() {
   testWidgets('a background clipped to text fills text around a badge', (
     tester,
   ) async {
-    final kit = _Kit(tester);
+    final kit = CssKit(tester);
     await kit.show(
       el('p', 0, 0, [
         'AB',
@@ -411,7 +255,7 @@ void main() {
         },
       ],
     );
-    final start = kit.state.toScreen(Offset.zero);
+    final start = tester.getTopLeft(find.byType(CssView));
     for (final x in [10, 50, 90]) {
       expect(
         await kit.pixel(start.dx.round() + x, start.dy.round() + 10),
@@ -424,7 +268,7 @@ void main() {
   testWidgets('hover styles still arrive while a canvas asks for frames', (
     tester,
   ) async {
-    final kit = _Kit(tester);
+    final kit = CssKit(tester);
     final tree = el('html', 0, 0, [
       el('canvas', 1, 0, [], {
         'animate': true,
@@ -443,18 +287,7 @@ void main() {
     await tester.pump();
     expect(kit.asked('style'), hasLength(before + 1));
     final frames = kit.asked('frame');
-    kit.workspace.views.add(
-      BridgeAppView(
-        kind: BridgeAppViewKind.tree,
-        text: jsonEncode({
-          'type': 'frame',
-          'canvas': 0,
-          'draw': <Object?>[],
-          'tree': null,
-          'turn': frames.last['turn'],
-        }),
-      ),
-    );
+    kit.draw(const []);
     await tester.pump(const Duration(milliseconds: 16));
     expect(kit.asked('frame').length, greaterThan(frames.length));
     kit.answer(tree, styles);
@@ -466,7 +299,7 @@ void main() {
 
   testWidgets('a screen reader hears the App in reading order', (tester) async {
     final semantics = tester.ensureSemantics();
-    final kit = _Kit(tester);
+    final kit = CssKit(tester);
     await kit.show(
       el('main', 0, 0, [
         el('h1', 1, 0, ['Title']),

@@ -1,165 +1,118 @@
-import 'dart:convert';
-import 'dart:ffi';
 import 'dart:typed_data';
 
-import 'package:ffi/ffi.dart';
+import 'package:flutter/painting.dart';
 
-typedef Measure = (double, double, double) Function(
-  int node,
-  double knownWidth,
-  double knownHeight,
-  double width,
-  double height,
-);
+import 'css_box.dart';
+import 'css_layout_native.dart';
+import 'css_replaced.dart';
+import 'css_value.dart';
 
-const layoutFields = 15;
-const minContent = -2.0;
-const maxContent = -3.0;
+final class BoxLayout {
+  BoxLayout(this.root, this.host) {
+    _visit(root);
+    _encoded = [for (final box in boxes) _style(box)];
+    _tree = LayoutTree([
+      for (final (index, box) in boxes.indexed)
+        {
+          's': _encoded[index],
+          'c': [for (final child in _inside(box)) child.node],
+          'm': _measured(box),
+        },
+    ]);
+  }
 
-const _library = 'package:liquid/src/rust/frb_generated.io.dart';
+  final Box root;
+  final LayoutHost host;
+  final boxes = <Box>[];
+  late List<Json> _encoded;
+  late final LayoutTree _tree;
+  Float32List? _out;
+  (double, double)? _space;
+  var _stale = true;
 
-typedef _MeasureNative = Void Function(
-  Uint32,
-  Float,
-  Float,
-  Float,
-  Float,
-  Pointer<Float>,
-);
+  static bool _measured(Box box) =>
+      box.isText || box.kit != null || replaced.contains(box.tag);
 
-final class _Handle extends Opaque {}
+  static Iterable<Box> _inside(Box box) =>
+      _measured(box) ? const [] : box.children;
 
-@Native<Pointer<_Handle> Function(Pointer<Uint8>, Size)>(
-  symbol: 'liquid_app_layout_new',
-  assetId: _library,
-)
-external Pointer<_Handle> _new(Pointer<Uint8> json, int length);
+  void _visit(Box box) {
+    box
+      ..node = boxes.length
+      ..layout = this;
+    boxes.add(box);
+    _inside(box).forEach(_visit);
+  }
 
-@Native<Bool Function(Pointer<_Handle>, Uint32, Pointer<Uint8>, Size)>(
-  symbol: 'liquid_app_layout_style',
-  assetId: _library,
-)
-external bool _style(
-  Pointer<_Handle> tree,
-  int node,
-  Pointer<Uint8> json,
-  int length,
-);
+  Json _style(Box box) => box.isText
+      ? const {}
+      : replaced.contains(box.tag)
+      ? replacedStyle(box, host.natural(box))
+      : box.style.layout;
 
-@Native<Bool Function(Pointer<_Handle>, Uint32)>(
-  symbol: 'liquid_app_layout_dirty',
-  assetId: _library,
-)
-external bool _dirty(Pointer<_Handle> tree, int node);
+  void restyle(Box box) {
+    final style = _style(box);
+    if (same(style, _encoded[box.node])) return;
+    _encoded[box.node] = style;
+    _tree.style(box.node, style);
+    _stale = true;
+  }
 
-@Native<
-  Bool Function(
-    Pointer<_Handle>,
-    Float,
-    Float,
-    Pointer<NativeFunction<_MeasureNative>>,
-    Pointer<Float>,
-    Size,
-  )
->(symbol: 'liquid_app_layout_compute', assetId: _library)
-external bool _compute(
-  Pointer<_Handle> tree,
-  double width,
-  double height,
-  Pointer<NativeFunction<_MeasureNative>> measure,
-  Pointer<Float> out,
-  int length,
-);
+  void dirty(Box box) {
+    _tree.dirty(box.node);
+    _stale = true;
+  }
 
-@Native<Void Function(Pointer<_Handle>)>(
-  symbol: 'liquid_app_layout_free',
-  assetId: _library,
-)
-external void _free(Pointer<_Handle> tree);
+  Size compute(double width, double height) {
+    if (_stale || _space != (width, height)) {
+      _space = (width, height);
+      _stale = false;
+      _out = _tree.compute(
+        width,
+        height,
+        (node, knownWidth, knownHeight, width, height) =>
+            host.measure(boxes[node], knownWidth, knownHeight, width, height),
+      );
+      _apply();
+    }
+    return root.size;
+  }
 
-(Measure, void Function(Object, StackTrace))? _asked;
-
-void _measure(
-  int node,
-  double knownWidth,
-  double knownHeight,
-  double width,
-  double height,
-  Pointer<Float> out,
-) {
-  final (measure, failed) = _asked!;
-  try {
-    final (made, tall, baseline) = measure(
-      node,
-      knownWidth,
-      knownHeight,
-      width,
-      height,
-    );
-    out[0] = made;
-    out[1] = tall;
-    out[2] = baseline;
-  } on Object catch (error, stack) {
-    failed(error, stack);
+  void _apply() {
+    final out = _out!;
+    for (final (index, box) in boxes.indexed) {
+      final at = index * layoutFields;
+      double f(int field) => out[at + field];
+      if (index > 0) {
+        box
+          ..anchor = boxes[f(0).toInt()]
+          ..pos = Offset(f(1), f(2));
+      }
+      box
+        ..size = Size(f(3), f(4))
+        ..content = Size(f(5), f(6))
+        ..border = EdgeInsets.fromLTRB(f(7), f(8), f(9), f(10))
+        ..padding = EdgeInsets.fromLTRB(f(11), f(12), f(13), f(14));
+      final range = box.scrollRange;
+      box.scroll = Offset(
+        box.scroll.dx.clamp(0, range.width),
+        box.scroll.dy.clamp(0, range.height),
+      );
+      if (box.isText) host.settle(box);
+    }
   }
 }
 
-final _callback = Pointer.fromFunction<_MeasureNative>(_measure);
-
-final class LayoutTree implements Finalizable {
-  LayoutTree(List<Object?> boxes) : _count = boxes.length {
-    _handle = _encoded(boxes, _new);
-    if (_handle == nullptr) {
-      throw StateError('the App nests or holds too many boxes to lay out');
-    }
-    _finalizer.attach(this, _handle.cast(), detach: this);
-  }
-
-  static final _finalizer = NativeFinalizer(
-    Native.addressOf<NativeFunction<Void Function(Pointer<_Handle>)>>(_free)
-        .cast(),
+abstract interface class LayoutHost {
+  (double, double, double) measure(
+    Box box,
+    double knownWidth,
+    double knownHeight,
+    double width,
+    double height,
   );
 
-  final int _count;
-  late final Pointer<_Handle> _handle;
+  Size? natural(Box box);
 
-  static T _encoded<T>(Object? value, T Function(Pointer<Uint8>, int) use) {
-    final bytes = utf8.encode(jsonEncode(value));
-    final memory = malloc<Uint8>(bytes.length);
-    try {
-      memory.asTypedList(bytes.length).setAll(0, bytes);
-      return use(memory, bytes.length);
-    } finally {
-      malloc.free(memory);
-    }
-  }
-
-  void style(int node, Map<String, Object?> style) => _changed(
-    _encoded(style, (json, length) => _style(_handle, node, json, length)),
-  );
-
-  void dirty(int node) => _changed(_dirty(_handle, node));
-
-  void _changed(bool done) {
-    if (!done) throw StateError('the App layout refused a change');
-  }
-
-  Float32List compute(double width, double height, Measure measure) {
-    final length = _count * layoutFields;
-    final out = calloc<Float>(length);
-    final outer = _asked;
-    (Object, StackTrace)? failure;
-    _asked = (measure, (error, stack) => failure ??= (error, stack));
-    try {
-      final done = _compute(_handle, width, height, _callback, out, length);
-      if (failure case (final error, final stack)) {
-        Error.throwWithStackTrace(error, stack);
-      }
-      if (!done) throw StateError('the App takes too much work to lay out');
-      return Float32List.fromList(out.asTypedList(length));
-    } finally {
-      _asked = outer;
-      calloc.free(out);
-    }
-  }
+  void settle(Box box);
 }
