@@ -945,9 +945,9 @@ impl Session {
                     .await?
                     .preview_tunnel(port)
                     .await?;
-                let (items, received) = mpsc::channel(preview::QUEUED);
+                let (items, relayed) = Credited::new(credit);
                 let _relay = Relay::start(preview::pump(socket, admitted, items));
-                answer(out, id, Value::Null, credited(received, credit)).await;
+                answer(out, id, Value::Null, received(relayed)).await;
             }
             Stream::BrowserTabs { root, id: thread } => {
                 let watch = self.thread(&root, &thread).await?.browser_tabs().await?;
@@ -967,9 +967,9 @@ impl Session {
                     .await?
                     .browser_view(&tab, width, height)
                     .await?;
-                let (items, received) = mpsc::channel(browser::QUEUED);
+                let (items, relayed) = Credited::new(credit);
                 let _relay = Relay::start(browser::pump(socket, admitted, items));
-                answer(out, id, Value::Null, credited(received, credit)).await;
+                answer(out, id, Value::Null, received(relayed)).await;
             }
             Stream::Terminal {
                 root,
@@ -997,12 +997,27 @@ impl Session {
     }
 }
 
-fn credited<T>(
-    received: mpsc::Receiver<T>,
+type Item = Result<Value, String>;
+
+pub(crate) struct Credited {
+    items: mpsc::Sender<Item>,
     credit: Arc<Semaphore>,
-) -> impl futures_util::Stream<Item = T> {
-    unfold((received, credit), |(mut received, credit)| async move {
-        credit.acquire().await.ok()?.forget();
-        Some((received.recv().await?, (received, credit)))
+}
+
+impl Credited {
+    pub(crate) fn new(credit: Arc<Semaphore>) -> (Self, mpsc::Receiver<Item>) {
+        let (items, received) = mpsc::channel(api::PREVIEW_QUEUE);
+        (Self { items, credit }, received)
+    }
+
+    async fn send(&self, item: Item) -> Result<(), ()> {
+        self.credit.acquire().await.map_err(|_| ())?.forget();
+        self.items.send(item).await.map_err(|_| ())
+    }
+}
+
+fn received(items: mpsc::Receiver<Item>) -> impl futures_util::Stream<Item = Item> {
+    unfold(items, |mut items| async move {
+        Some((items.recv().await?, items))
     })
 }

@@ -7,12 +7,13 @@ use serde_json::Value;
 use tokio::sync::{mpsc, watch};
 use tokio_tungstenite::tungstenite::Message;
 
+use super::Credited;
 use crate::api::PREVIEW_CHUNK as CHUNK;
 use crate::t3::Socket;
 use crate::util::lock;
 
 const MAX_TUNNELS: usize = 32;
-pub(super) const QUEUED: usize = 64;
+const QUEUED: usize = 64;
 
 type Key = (String, String);
 
@@ -148,22 +149,14 @@ impl Drop for Admitted {
     }
 }
 
-pub(super) async fn pump(
-    mut socket: Socket,
-    mut admitted: Admitted,
-    items: mpsc::Sender<Result<Value, String>>,
-) {
+pub(super) async fn pump(mut socket: Socket, mut admitted: Admitted, items: Credited) {
     tokio::select! {
         _ = admitted.closed.changed() => {}
         () = forward(&mut socket, &mut admitted.bytes, &items) => {}
     }
 }
 
-async fn forward(
-    socket: &mut Socket,
-    bytes: &mut mpsc::Receiver<Vec<u8>>,
-    items: &mpsc::Sender<Result<Value, String>>,
-) {
+async fn forward(socket: &mut Socket, bytes: &mut mpsc::Receiver<Vec<u8>>, items: &Credited) {
     loop {
         tokio::select! {
             sent = bytes.recv() => {
@@ -198,10 +191,14 @@ pub(super) fn decode(data: &str) -> Result<Vec<u8>, String> {
 mod tests {
     use std::time::Duration;
 
+    use tokio::sync::Semaphore;
+
     use super::*;
+    use crate::api::PREVIEW_QUEUE;
 
     #[tokio::test(flavor = "multi_thread")]
-    async fn closing_a_preview_ends_a_relay_whose_reader_stopped() {
+    async fn a_stopped_reader_holds_sixteen_chunks_until_it_credits_one_and_closing_ends_the_relay()
+    {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("ws://{}", listener.local_addr().unwrap());
         let host = tokio::spawn(async move {
@@ -217,10 +214,22 @@ mod tests {
         let previews = Previews::default();
         previews.open("/repo", "thread", 3000).unwrap();
         let admitted = previews.admit("/repo", "thread", "c1", 3000).unwrap();
-        let (items, mut unread) = mpsc::channel(1);
+        let credit = Arc::new(Semaphore::new(PREVIEW_QUEUE));
+        let (items, mut unread) = Credited::new(credit.clone());
         let _relay = crate::service::Relay::start(pump(socket, admitted, items));
-        assert!(unread.recv().await.is_some());
-        tokio::time::sleep(Duration::from_millis(100)).await;
+        let quiet = Duration::from_millis(300);
+        let mut chunks = async || {
+            let mut sent = 0;
+            while sent <= PREVIEW_QUEUE
+                && let Ok(Some(_)) = tokio::time::timeout(quiet, unread.recv()).await
+            {
+                sent += 1;
+            }
+            sent
+        };
+        assert_eq!(chunks().await, 16);
+        credit.add_permits(1);
+        assert_eq!(chunks().await, 1);
 
         previews.close("/repo", "thread");
 
