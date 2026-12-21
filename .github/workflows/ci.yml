@@ -32,14 +32,20 @@ env:
 jobs:
   scope:
     name: Classify changes
+    permissions:
+      contents: read
+      actions: read # Verify CI results and main cache keys.
+      pull-requests: read # Identify the merged head of a squash.
     runs-on: ubuntu-24.04
     outputs:
       base: ${{ steps.scope.outputs.base }}
       tooling: ${{ steps.scope.outputs.tooling }}
       product: ${{ steps.scope.outputs.product }}
       rust: ${{ steps.scope.outputs.rust }}
+      rust_os: ${{ steps.scope.outputs.rust_os }}
       meta_harness: ${{ steps.scope.outputs.meta_harness }}
       flutter: ${{ steps.scope.outputs.flutter }}
+      flutter_os: ${{ steps.scope.outputs.flutter_os }}
       macos_app: ${{ steps.scope.outputs.macos_app }}
       installer: ${{ steps.scope.outputs.installer }}
     steps:
@@ -58,6 +64,10 @@ jobs:
 
       - name: Classify changes
         id: scope
+        env:
+          GH_TOKEN: ${{ github.event_name == 'push' && github.token || '' }}
+          RUST_HASH: ${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock', '**/Cargo.toml') }}
+          NATIVE_HASH: ${{ env.ZIG_VERSION }}-${{ env.GHOSTTY_COMMIT }}-${{ hashFiles('liquid/app/pubspec.yaml', 'liquid/app/pubspec.lock') }}
         run: node scripts/ci-product-scope.mjs
 
   checks:
@@ -191,7 +201,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, xcode-27]
+        os: ${{ fromJSON(needs.scope.outputs.rust_os || '["ubuntu-24.04","xcode-27"]') }}
     steps:
       - *checkout
       - *node
@@ -245,12 +255,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, xcode-27]
+        os: ${{ fromJSON(needs.scope.outputs.flutter_os || '["ubuntu-24.04","xcode-27"]') }}
     steps:
       - *checkout
       - *node
       - *rust
 
+      - *restore-target
       - &restore-native
         name: Restore native builds
         id: native
@@ -328,9 +339,6 @@ jobs:
             sleep 30
           done
 
-      # The app's build hook compiles the Rust bridge into target.
-      - *restore-target
-
       - &pub-get
         name: Get Liquid app packages
         working-directory: liquid/app
@@ -391,12 +399,12 @@ jobs:
       - *checkout
       - *node
       - *rust
+      - *restore-target
       - *restore-native
       - *drop-sources
       - *flutter
       - *zig
       - *pub-get
-      - *restore-target
 
       - name: Check the Liquid key helper
         run: sh liquid/app/macos/LiquidKey/test.sh

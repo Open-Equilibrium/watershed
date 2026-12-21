@@ -121,7 +121,9 @@ class CiWorkflowContractTest(unittest.TestCase):
                           ("installer", "xcode-27"), ("windows", "windows-2025")):
             self.assertIn(f"    runs-on: {host}", jobs(workflow)[job])
             if host.startswith("$"):
-                self.assertIn("        os: [ubuntu-24.04, xcode-27]", jobs(workflow)[job])
+                key = "rust" if job == "test" else "flutter"
+                self.assertIn(f"""        os: ${{{{ fromJSON(needs.scope.outputs.{key}_os || '["ubuntu-24.04","xcode-27"]') }}}}""",
+                              jobs(workflow)[job])
         for name, (job, condition, command) in GATES.items():
             with self.subTest(step=name):
                 self.assertEqual([other for other in steps if name in steps[other]], [job])
@@ -169,6 +171,11 @@ class CiWorkflowContractTest(unittest.TestCase):
 
     def test_caches_are_keyed_by_their_inputs_and_written_only_by_main(self) -> None:
         workflow = workflow_text()
+        scope = step_lines(workflow, "Classify changes")
+        self.assertIn("github.event_name == 'push'", field(scope, "GH_TOKEN"))
+        for job in ("liquid", "macos-app"):
+            steps = list(all_steps(workflow)[job])
+            self.assertLess(steps.index("Restore Rust build"), steps.index("Install pinned Zig and Ghostty source"))
         for restore, save, inputs in (
             ("Restore Rust build", "Save Rust build", ("rust-toolchain.toml", "**/Cargo.lock")),
             ("Restore native builds", "Save native builds",
@@ -177,6 +184,7 @@ class CiWorkflowContractTest(unittest.TestCase):
             with self.subTest(cache=restore):
                 key, id_ = (field(step_lines(workflow, restore), name) for name in ("key", "id"))
                 self.assertTrue(all(value in key for value in inputs), key)
+                self.assertTrue(key.endswith(field(scope, "RUST_HASH" if id_ == "target" else "NATIVE_HASH")))
                 self.assertEqual(field(step_lines(workflow, save), "if"),
                                  f"github.ref == 'refs/heads/main' && steps.{id_}.outputs.cache-hit != 'true'")
                 self.assertEqual(field(step_lines(workflow, save), "key"), f"${{{{ steps.{id_}.outputs.cache-primary-key }}}}")

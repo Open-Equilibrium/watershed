@@ -55,7 +55,7 @@ function base(eventName) {
   return sha === git("rev-parse", "HEAD").stdout.trim() ? "" : sha;
 }
 
-function main() {
+async function main() {
   const sha = base(process.env.GITHUB_EVENT_NAME);
   if (typeof sha !== "string" || !/^([a-f0-9]{40})?$/i.test(sha)) {
     throw new Error("CI comparison requires a commit SHA");
@@ -66,7 +66,15 @@ function main() {
     if (diff.status !== 0) throw new Error("Cannot compare CI product changes");
     paths = diff.stdout.split("\0").filter(Boolean);
   }
-  const outputs = { base: sha, ...classify(paths) };
+  let scope = classify(paths);
+  const env = process.env;
+  if (env.GITHUB_EVENT_NAME === "push" && env.GITHUB_REF === "refs/heads/main" && scope.tooling &&
+      sha && sha === git("rev-parse", "HEAD^").stdout.trim() && env.GITHUB_SHA === git("rev-parse", "HEAD").stdout.trim()) {
+    const { reuse } = await import("./ci-main.mjs");
+    scope = reuse({ repo: env.GITHUB_REPOSITORY, base: sha, sha: env.GITHUB_SHA, tree: git("rev-parse", "HEAD^{tree}").stdout.trim(),
+      paths, scope, rust: env.RUST_HASH, native: env.NATIVE_HASH });
+  }
+  const outputs = { base: sha, ...scope };
   outputs.product = JOBS.some((job) => outputs[job]);
   appendFileSync(
     process.env.GITHUB_OUTPUT,
@@ -74,4 +82,4 @@ function main() {
   );
 }
 
-if (import.meta.main) main();
+if (import.meta.main) await main();
