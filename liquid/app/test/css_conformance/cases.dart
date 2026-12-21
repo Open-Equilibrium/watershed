@@ -67,7 +67,7 @@ Map<String, List<Snapshot>> expectedOf(String topic) => {
   ).entries)
     key: [
       for (final part in value.split(RegExp('^# ', multiLine: true)).skip(1))
-        _snapshot(part.trimRight().split('\n')),
+        snapshotOf(part.trimRight().split('\n')),
     ],
 };
 
@@ -79,7 +79,7 @@ Map<String, String> knownDifferences() => {
         name: reason.join(': '),
 };
 
-Snapshot _snapshot(List<String> lines) {
+Snapshot snapshotOf(List<String> lines) {
   final at = lines.indexOf(':');
   return (
     head: lines.first,
