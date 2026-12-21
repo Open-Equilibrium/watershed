@@ -1,5 +1,7 @@
 part of 'automation_editor.dart';
 
+typedef _Edit<T> = void Function(T? Function(T now) change);
+
 extension _SentenceEditing on _AutomationEditorState {
   void _setTrigger({BridgeTriggerKind? kind, String? table, String? field}) {
     _update(() {
@@ -29,6 +31,8 @@ extension _SentenceEditing on _AutomationEditorState {
     if (trigger == null) return;
     final left = _setup.trigger?.table;
     final moved = left != trigger.table;
+    _stored = trigger;
+    if (moved) _order++;
     _write(
       trigger: trigger,
       conditions: moved ? const [] : null,
@@ -63,11 +67,20 @@ extension _SentenceEditing on _AutomationEditorState {
 
   BridgeField? _fieldOf(String? id) => _database?.fields.byId(id);
 
-  void _setCondition(int index, BridgeFilter condition) =>
-      _write(conditions: [..._setup.conditions]..[index] = condition);
-
-  void _setStep(int index, BridgeStep step) =>
-      _write(steps: [..._setup.steps]..[index] = step);
+  _Edit<T> _editing<T>(
+    int index,
+    List<T> Function() items,
+    ValueChanged<List<T>> write,
+  ) {
+    final order = _order;
+    return (change) {
+      if (order != _order) return;
+      final now = items();
+      final next = change(now[index]);
+      write([...now]..replaceRange(index, index + 1, [?next]));
+      if (next == null) _order++;
+    };
+  }
 
   List<Choice> _choices<T>(
     Iterable<T> from,
@@ -190,14 +203,17 @@ extension _SentenceEditing on _AutomationEditorState {
             .firstOrNull
             ?.$1 ??
         'is';
-    void set(BridgeMatch matches, BridgeCell? value) => _setCondition(
+    final edit = _editing(
       index,
-      BridgeFilter(field: condition.field, matches: matches, value: value),
+      () => _setup.conditions,
+      (conditions) => _write(conditions: conditions),
+    );
+    void set(BridgeMatch matches, BridgeCell? value) => edit(
+      (now) => BridgeFilter(field: now.field, matches: matches, value: value),
     );
     return _Line(
       keyword: index == 0 ? 'If' : 'and',
-      onRemove: () =>
-          _write(conditions: [..._setup.conditions]..removeAt(index)),
+      onRemove: () => edit((_) => null),
       removeKey: 'remove condition $index',
       children: [
         _fieldToken(
@@ -207,9 +223,8 @@ extension _SentenceEditing on _AutomationEditorState {
           _fieldChoices(
             _fields(_conditionable),
             condition.field,
-            (known) => _setCondition(
-              index,
-              _firstCondition(
+            (known) => edit(
+              (_) => _firstCondition(
                 _comparable(known, _lastResults[known.id]) ?? known,
               ),
             ),
@@ -262,17 +277,17 @@ extension _SentenceEditing on _AutomationEditorState {
 
   Widget _cellLine(
     int index,
-    List<BridgeStepCell> cells,
     int at,
+    BridgeStepCell cell,
     BridgeDatabase? target,
     ValueChanged<List<BridgeStepCell>> setCells,
   ) {
-    final cell = cells[at];
-    void set(BridgeStepCell next) => setCells([...cells]..[at] = next);
+    final edit = _editing(at, () => _setup.steps[index].cells, setCells);
+    void set(BridgeStepCell next) => edit((_) => next);
     final field = target?.fields.byId(cell.field);
     return _Line(
       keyword: at == 0 ? 'with' : 'and',
-      onRemove: () => setCells([...cells]..removeAt(at)),
+      onRemove: () => edit((_) => null),
       removeKey: 'remove cell $index $at',
       children: [
         _fieldToken(
@@ -310,17 +325,21 @@ extension _SentenceEditing on _AutomationEditorState {
   }
 
   Widget _step(int index, BridgeStep step) {
+    final edit = _editing(
+      index,
+      () => _setup.steps,
+      (steps) => _write(steps: steps),
+    );
     _Line line(List<Widget> children) => _Line(
       keyword: index == 0 ? 'Then' : 'and',
-      onRemove: () => _write(steps: [..._setup.steps]..removeAt(index)),
+      onRemove: () => edit((_) => null),
       removeKey: 'remove step $index',
       children: children,
     );
     switch (step.kind) {
       case BridgeStepKind.set_:
-        void set(String? field, BridgeCell value) => _setStep(
-          index,
-          BridgeStep(
+        void set(String? field, BridgeCell value) => edit(
+          (_) => BridgeStep(
             kind: BridgeStepKind.set_,
             field: field,
             value: value,
@@ -351,11 +370,8 @@ extension _SentenceEditing on _AutomationEditorState {
         ]);
       case BridgeStepKind.addRow:
         final target = _databases[step.table];
-        void set(String? table, List<BridgeStepCell> cells) => _setStep(
-          index,
-          BridgeStep(kind: BridgeStepKind.addRow, table: table, cells: cells),
-        );
-        void setCells(List<BridgeStepCell> cells) => set(step.table, cells);
+        BridgeStep adding(String? table, List<BridgeStepCell> cells) =>
+            BridgeStep(kind: BridgeStepKind.addRow, table: table, cells: cells);
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -364,11 +380,17 @@ extension _SentenceEditing on _AutomationEditorState {
               _tableToken(
                 'row table $index',
                 step.table,
-                (table) => set(table, const []),
+                (table) => edit((_) => adding(table, const [])),
               ),
             ]),
-            for (final (at, _) in step.cells.indexed)
-              _cellLine(index, step.cells, at, target, setCells),
+            for (final (at, cell) in step.cells.indexed)
+              _cellLine(
+                index,
+                at,
+                cell,
+                target,
+                (cells) => edit((now) => adding(now.table, cells)),
+              ),
             _Line(
               keyword: step.cells.isEmpty ? 'with' : 'and',
               children: [
@@ -379,7 +401,10 @@ extension _SentenceEditing on _AutomationEditorState {
                   choices: _fieldChoices(
                     _copyableOf(target),
                     null,
-                    (known) => setCells([...step.cells, _firstCell(known)]),
+                    (known) => edit(
+                      (now) =>
+                          adding(now.table, [...now.cells, _firstCell(known)]),
+                    ),
                   ),
                 ),
               ],
@@ -398,9 +423,8 @@ extension _SentenceEditing on _AutomationEditorState {
           String? area,
           String? parent,
           String? title,
-        ) => _setStep(
-          index,
-          BridgeStep(
+        ) => edit(
+          (_) => BridgeStep(
             kind: BridgeStepKind.createPage,
             template: template,
             area: area,
@@ -491,9 +515,8 @@ extension _SentenceEditing on _AutomationEditorState {
             (typed) {
               final stored = storedMessage(typed, _database);
               if (stored == step.message) return;
-              _setStep(
-                index,
-                BridgeStep(
+              edit(
+                (_) => BridgeStep(
                   kind: BridgeStepKind.notify,
                   cells: const [],
                   message: stored,

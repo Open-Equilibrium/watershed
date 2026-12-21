@@ -55,6 +55,7 @@ class _AutomationEditorState extends State<AutomationEditor> {
   final _name = TextEditingController();
   BridgeAutomationSetup? _pending;
   int _inFlight = 0;
+  int _order = 0;
   BridgeTriggerKind? _kind;
   String? _table;
   String? _field;
@@ -103,6 +104,7 @@ class _AutomationEditorState extends State<AutomationEditor> {
   void _changed() {
     if (_automation == null && _seen) return widget.onBack();
     if (_inFlight == 0) _pending = null;
+    if (_pending == null) _order++;
     _sync();
     if (mounted) setState(() {});
   }
@@ -112,7 +114,7 @@ class _AutomationEditorState extends State<AutomationEditor> {
     if (automation == null) return;
     if (!_seen) writeText(_name, TextEditingValue(text: automation.setup.name));
     _seen = true;
-    final trigger = automation.setup.trigger;
+    final trigger = _setup.trigger;
     if (trigger != null && trigger != _stored) {
       _stored = trigger;
       _kind = trigger.kind;
@@ -179,7 +181,7 @@ class _AutomationEditorState extends State<AutomationEditor> {
       conditions: conditions ?? setup.conditions,
       steps: steps ?? setup.steps,
     );
-    _pending = next;
+    _update(() => _pending = next);
     _inFlight++;
     unawaited(
       _state
@@ -193,7 +195,9 @@ class _AutomationEditorState extends State<AutomationEditor> {
           .then<void>(
             (_) {},
             onError: (Object _) {
-              if (identical(_pending, next)) _pending = null;
+              if (!identical(_pending, next)) return;
+              _pending = null;
+              if (mounted) _changed();
             },
           )
           .whenComplete(() => _inFlight--),
@@ -214,7 +218,7 @@ class _AutomationEditorState extends State<AutomationEditor> {
     final ws = context.ws;
     final automation = _automation;
     if (automation == null) return const SizedBox.shrink();
-    final setup = automation.setup;
+    final setup = _setup;
     final attention = automation.attention;
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -255,7 +259,7 @@ class _AutomationEditorState extends State<AutomationEditor> {
             SecondaryButton(
               label: 'Test',
               icon: LucideIcons.play,
-              onPressed: setup.trigger == null
+              onPressed: automation.setup.trigger == null
                   ? null
                   : () => unawaited(_state.testAutomation(widget.automation)),
               disabledReason: 'Choose a trigger first',

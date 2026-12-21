@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/menu.dart';
@@ -629,5 +631,162 @@ void main() {
           'createPage in Archive; notify Paid {Name}',
       'row table: addRow Expenses amount=0.0 amount=0.0 paid= → addRow Trips',
     ]);
+  });
+
+  const parts = ['Name', 'Amount', 'Paid'];
+
+  Future<PageKit> showHeld(WidgetTester tester) async {
+    final kit = PageKit(statusBar: true);
+    final table = await showBudget(tester, kit);
+    kit.fake.automations.add(
+      automationOf(
+        table,
+        BridgeAutomationSetup(
+          name: 'Held',
+          trigger: BridgeTrigger(
+            kind: BridgeTriggerKind.fieldChanged,
+            table: table,
+            field: 'amount',
+          ),
+          conditions: [
+            for (final part in parts)
+              BridgeFilter(
+                field: part.toLowerCase(),
+                matches: BridgeMatch.notEmpty,
+              ),
+          ],
+          steps: [
+            for (final part in parts)
+              BridgeStep(
+                kind: BridgeStepKind.set_,
+                field: part.toLowerCase(),
+                value: cell(BridgeCellKind.empty),
+                cells: const [],
+              ),
+          ],
+        ),
+      ),
+    );
+    await turnOn(tester, kit);
+    await openAutomations(tester);
+    await tap(tester, find.text('Held'));
+    kit.fake.gate = Completer();
+    kit.fake.gatedKinds = {BridgeMutationKind.setAutomation};
+    return kit;
+  }
+
+  Future<void> release(WidgetTester tester, PageKit kit) async {
+    kit.fake.gate!.complete();
+    kit.fake.gate = null;
+    await tester.pumpAndSettle();
+  }
+
+  for (final (line, token, left) in [
+    (
+      'condition',
+      'condition field',
+      (BridgeAutomationSetup setup) =>
+          setup.conditions.map((condition) => condition.field),
+    ),
+    (
+      'step',
+      'set field',
+      (BridgeAutomationSetup setup) => setup.steps.map((step) => step.field),
+    ),
+  ]) {
+    List<String> shown(WidgetTester tester) => [
+      for (final shown in tester.widgetList<Token>(find.byType(Token)))
+        if (shown.name.startsWith(token)) shown.label,
+    ];
+    Finder remove(int index) => find.byKey(Key('remove $line $index'));
+    Future<void> removeOf(WidgetTester tester, String part) =>
+        tap(tester, remove(shown(tester).indexOf(part)));
+
+    testWidgets('each removed $line is the one shown while a save waits', (
+      tester,
+    ) async {
+      final kit = await showHeld(tester);
+      await removeOf(tester, 'Name');
+      expect(shown(tester), ['Amount', 'Paid']);
+      await removeOf(tester, 'Amount');
+      expect(shown(tester), ['Paid']);
+      await removeOf(tester, 'Paid');
+      expect(remove(0), findsNothing);
+      await release(tester, kit);
+      expect(left(kit.fake.automations.single.setup), isEmpty);
+      expect(remove(0), findsNothing);
+    });
+
+    testWidgets('a second press on a removed $line removes nothing else', (
+      tester,
+    ) async {
+      final kit = await showHeld(tester);
+      await tester.tap(remove(0));
+      await tap(tester, remove(0));
+      expect(shown(tester), ['Amount', 'Paid']);
+      await tester.tap(remove(1));
+      await tap(tester, remove(1));
+      expect(shown(tester), ['Amount']);
+      await release(tester, kit);
+      expect(left(kit.fake.automations.single.setup), ['amount']);
+    });
+
+    testWidgets('a refused removal of a $line shows it again', (tester) async {
+      final kit = await showHeld(tester);
+      kit.fake.refuseNext = 1;
+      await removeOf(tester, 'Name');
+      await release(tester, kit);
+      expect(shown(tester), parts);
+      await removeOf(tester, 'Amount');
+      expect(left(kit.fake.automations.single.setup), ['name', 'paid']);
+      expect(shown(tester), ['Name', 'Paid']);
+    });
+  }
+
+  testWidgets('cells added to a new row while a save waits are all kept', (
+    tester,
+  ) async {
+    final kit = await showHeld(tester);
+    await choose(tester, 'add action', 'add a row');
+    for (final part in parts) {
+      final add = find.byKey(const Key('token add cell 3'));
+      await tester.ensureVisible(add);
+      await tap(tester, add);
+      await tap(tester, inside(find.byType(Menu), find.text(part)));
+    }
+    final typed = find.byKey(const Key('cell value 3 0'));
+    await tester.ensureVisible(typed);
+    await tester.enterText(typed, 'Rent');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.tap(find.byKey(const Key('remove cell 3 2')));
+    await tester.tap(find.byKey(const Key('remove cell 3 2')));
+    await release(tester, kit);
+    expect(
+      _described(kit.fake.automations.single.setup, kit.fake).last,
+      'addRow Expenses name=Rent amount=0.0',
+    );
+  });
+
+  testWidgets('a trigger chosen while an earlier one saves stays chosen', (
+    tester,
+  ) async {
+    final kit = await showHeld(tester);
+    for (final part in ['Name', 'Paid']) {
+      await tap(tester, find.byKey(const Key('token field')));
+      await tap(tester, inside(find.byType(Menu), find.text(part)));
+    }
+    final earlier = kit.fake.gate!;
+    kit.fake.gate = Completer();
+    earlier.complete();
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widgetList<Token>(find.byType(Token))
+          .singleWhere((token) => token.name == 'field')
+          .label,
+      'Paid',
+    );
+    await release(tester, kit);
+    expect(kit.fake.automations.single.setup.trigger!.field, 'paid');
   });
 }
