@@ -12,7 +12,7 @@ const SEEN: &str = "seen";
 const HEIGHT: &str = "height";
 
 pub const MAX_CHAT_TEXT: usize = 1_000;
-pub const MIN_CHAT_HEIGHT: u16 = 240;
+pub const MIN_CHAT_HEIGHT: u16 = 360;
 pub const MAX_CHAT_HEIGHT: u16 = 2_000;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
