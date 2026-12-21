@@ -3040,3 +3040,26 @@ fn a_refused_purge_keeps_where_the_source_is_read_from_on_this_device() {
     workspace.purge(&owner, &purge).unwrap();
     assert_eq!(kept(&mut workspace), (None, None));
 }
+
+#[test]
+fn an_export_stops_reading_at_the_first_text_past_its_limit() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
+    let texts = ["First", "Second"].map(|name| (name.to_owned(), Some("x".repeat(100))));
+    let take_over = Mutation::TakeOver {
+        host: "This Mac".into(),
+        instructions: texts.into(),
+        skills: Default::default(),
+        mcp_servers: Default::default(),
+    };
+    created(&mut workspace, Mutation::CreateCapabilities { id: None });
+    apply(&mut workspace, take_over).unwrap();
+    let content = workspace.capability_content().unwrap().unwrap();
+    let held = content.of_kind(crate::capability::Kind::Instruction);
+    let last = held.last().unwrap().id.page().unwrap().clone();
+    let mut store = workspace.into_store();
+    store.unreadable = Some(Document::Page(last));
+    let mut workspace = Workspace::open(store).unwrap();
+    let mut export = |limit| workspace.export_within(limit).unwrap_err();
+    assert_eq!(export(1_000), Error::Storage("unreadable".into()));
+    assert_eq!(export(50), Error::TooLarge);
+}
