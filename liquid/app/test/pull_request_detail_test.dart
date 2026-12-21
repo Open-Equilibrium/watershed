@@ -683,7 +683,7 @@ void main() {
   );
 
   testWidgets('passing checks merge with the method on a second click, which '
-      'Escape or three seconds disarm', (tester) async {
+      'Escape, three seconds or a window out of focus disarm', (tester) async {
     final git = await pump(
       tester,
       detail: pullRequestDetailOf(actions: ['merge'], checksState: 'passing'),
@@ -695,8 +695,28 @@ void main() {
     await tap(tester, find.text('Squash and merge'));
     await tester.pump(closeConfirmWindow);
     await tap(tester, find.text('Squash and merge'));
+    tester.binding
+      ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+      ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    await tap(tester, find.text('Squash and merge'));
     await tap(tester, find.text('Confirm merge?'));
     expect(git.calls, ['pr 7 merge merge=squash head=abc1234']);
+  });
+
+  testWidgets('a merge is pinned to the head that was shown when it was '
+      'chosen', (tester) async {
+    final git = await pump(tester);
+    await runPullRequestActionFor(
+      shown,
+      git,
+      pullRequestDetailOf(),
+      'merge',
+      mergeMethod: 'squash',
+      shownHead: 'seen123',
+      refresh: () async {},
+    );
+    expect(git.calls, contains('pr 7 merge merge=squash head=seen123'));
   });
 
   testWidgets('pending checks arm auto-merge, Merge now merges anyway, and an '
@@ -807,7 +827,9 @@ void main() {
     );
     await chooseMore(tester, 'Delete branch');
     expectOne(find.text('Delete branch feature?'));
+    await tap(tester, find.text('Cancel'));
     expect(git.calls, isEmpty);
+    await chooseMore(tester, 'Delete branch');
     await tap(
       tester,
       find.descendant(
@@ -1052,6 +1074,7 @@ void main() {
     final sending = git.gates['submitPullRequestReview'] = Completer<void>();
     await tap(tester, find.text('Submit review (1)'));
     await writeComment(tester, 'And document it');
+    await tap(tester, find.text('Submit review (2)'));
     sending.complete();
     await tester.pumpAndSettle();
     expect(git.reviewed.single.single.body, 'Rename');

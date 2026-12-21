@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
+import 'sealed_navigation.dart';
+
 const _minHeight = 80.0;
 const _maxHeight = 20000.0;
 
@@ -37,9 +39,7 @@ class _NotebookHtmlViewState extends State<_NotebookHtmlView> {
       _controller.setNavigationDelegate(
         NavigationDelegate(
           onNavigationRequest: (request) =>
-              !_loaded && request.url == 'about:blank'
-              ? NavigationDecision.navigate
-              : NavigationDecision.prevent,
+              sealedNavigation(request.url, loaded: _loaded),
           onPageFinished: (_) {
             _loaded = true;
             unawaited(_measure());

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import 'html_render.dart';
+import 'sealed_navigation.dart';
 
 const _sizeScript = '''
 (function () {
@@ -53,9 +54,7 @@ class _WebKitHtmlRenderViewState extends State<_WebKitHtmlRenderView> {
     ..setNavigationDelegate(
       NavigationDelegate(
         onNavigationRequest: (request) =>
-            !_loaded && request.url == 'about:blank'
-            ? NavigationDecision.navigate
-            : NavigationDecision.prevent,
+            sealedNavigation(request.url, loaded: _loaded),
         onPageFinished: (_) {
           _loaded = true;
           unawaited(_dress());

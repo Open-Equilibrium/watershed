@@ -19,9 +19,9 @@ BridgeBrowserViewItem message(Map<String, Object?> json) =>
       code: 0,
     );
 
-Map<String, Object?> control(String controller) => {
+Map<String, Object?> control(String controller, {bool canOperate = true}) => {
   'type': 'control',
-  'canOperate': true,
+  'canOperate': canOperate,
   'controller': controller,
   'generation': 1,
   'dialog': null,
@@ -88,6 +88,9 @@ void main() {
       browserTabOf('t1', url: 'https://a.dev/', canGoBack: true),
     );
     expect(find.text('Connecting...'), findsOneWidget);
+    await hear(tester, [message(control('agent', canOperate: false))]);
+    expect(find.text('Read-only'), findsOneWidget);
+    expect(find.text('Take control'), findsNothing);
     await hear(tester, [message(control('agent'))]);
     expect(find.text('Agent has control'), findsOneWidget);
     expect(enabled(tester, 'server browser address'), isFalse);

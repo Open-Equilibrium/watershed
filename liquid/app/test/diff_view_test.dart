@@ -1,11 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/diff/diff_model.dart';
 import 'package:liquid/src/diff/diff_panel.dart';
 import 'package:liquid/src/diff/file_tile.dart';
+import 'package:liquid/src/diff/revert_dialog.dart';
 import 'package:liquid/src/diff/stacked_diff.dart';
 import 'package:liquid/src/diff/diff_settings.dart';
 import 'package:liquid/src/rust/api/events.dart';
@@ -248,5 +252,35 @@ void main() {
 
     await chooseScope(tester, 'Latest turn', 'All turns');
     expect(find.text('Revert files to before this turn…'), findsNothing);
+  });
+
+  testWidgets('Edit from here waits for an idle thread, offers the files only '
+      'with a checkpoint, and Cancel keeps the chat', (tester) async {
+    final session = FakeSession()
+      ..turnList = [turnOf(1), turnOf(2, checkpoint: false)];
+    final state = SessionState(FakeAgentHost(session: session));
+    addTearDown(state.dispose);
+    await tester.pump();
+    await state.openThread('thread-1', root: acmeRoot);
+    await pumpApp(tester, const Scaffold());
+    Future<void> ask(int turn) async {
+      unawaited(
+        confirmRevert(tester.element(find.byType(Scaffold)), state, turn),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    state.thread.status.value = RunStatus.running;
+    await ask(1);
+    expectNone(find.byType(ActionDialog));
+
+    state.thread.status.value = RunStatus.idle;
+    await ask(2);
+    expectNone(find.text('Revert files too'));
+    await tap(tester, find.text('Cancel'));
+    await ask(1);
+    expectOne(find.text('Revert files too'));
+    await tap(tester, find.text('Cancel'));
+    expect(session.calls.where((call) => call.startsWith('revert')), isEmpty);
   });
 }

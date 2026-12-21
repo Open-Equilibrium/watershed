@@ -290,6 +290,9 @@ void main() {
         'Cancel Triage run-1? Its agents stop and the run cannot be resumed.',
       ),
     );
+    await tap(tester, find.text('Cancel'));
+    expect(host.calls, isNot(contains('cancel run-1')));
+    await tap(tester, find.byTooltip('Cancel run'));
     await tap(tester, find.text('Cancel run'));
     expect(host.calls.sublist(host.calls.length - 2), [
       'cancel run-1',
@@ -419,6 +422,9 @@ void main() {
           'Delete ship.ts? The workflows it defines can no longer be started.',
         ),
       );
+      await tap(tester, find.text('Cancel'));
+      expect(host.calls, isNot(contains('delete workflow ship.ts')));
+      await tap(tester, find.text('Delete'));
       await tap(tester, find.text('Delete file'));
       expect(host.calls, contains('delete workflow ship.ts'));
       expectOne(find.text('New file'));

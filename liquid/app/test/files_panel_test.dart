@@ -394,6 +394,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(errors, ['Could not save file. Please try again.']);
       expect(find.byKey(const Key('file unsaved')), findsOneWidget);
+      expect(session.files['lib/main.dart'], 'void main() { run(); }\n');
+
+      session.writeError = null;
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+      expect(session.files['lib/main.dart'], 'broken');
     },
   );
 
