@@ -20,8 +20,8 @@ use crate::threads;
 
 use super::automation::BridgeRan;
 use super::workspace::{
-    BridgeAnswer, BridgeAppView, BridgeApplied, BridgeChange, BridgeMutation, BridgeQuery,
-    BridgeResource,
+    BridgeAnswer, BridgeAppView, BridgeApplied, BridgeChange, BridgeMutation, BridgeMutationKind,
+    BridgeQuery, BridgeResource,
 };
 
 #[flutter_rust_bridge::frb(opaque)]
@@ -67,6 +67,9 @@ impl LiquidWorkspace {
     }
 
     pub fn apply(&self, mutation: BridgeMutation) -> Result<BridgeApplied, String> {
+        if mutation.kind == BridgeMutationKind::LinkRow {
+            return self.link_row(&mutation).map(Mirror::mirror);
+        }
         self.done(mutation.to_core()?).map(Mirror::mirror)
     }
 

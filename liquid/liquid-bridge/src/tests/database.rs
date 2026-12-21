@@ -152,6 +152,43 @@ fn every_kind_of_cell_comes_back_as_it_was_set() {
 }
 
 #[test]
+fn a_link_changes_only_itself_in_the_stored_cell() {
+    let space = Space::new("links");
+    let (table, trips) = (space.table("Expenses"), space.table("Trips"));
+    let trip = space.field(&table, "Trip", BridgeFieldKind::Link);
+    space.make(mutation!(
+        SetFieldLink,
+        block = &table,
+        field = &trip,
+        link = &trips
+    ));
+    let (row, lisbon, porto) = (space.row(&table), space.row(&trips), space.row(&trips));
+    let link = |to: &str, on| {
+        space.make(mutation!(
+            LinkRow,
+            block = &table,
+            row = &row,
+            field = &trip,
+            link = to,
+            on = on
+        ));
+        let rows = space.find(query!(Rows, block = &table)).rows;
+        let cell = rows[0].cells.iter().find(|cell| cell.field == trip);
+        cell.map_or_else(Vec::new, |cell| {
+            cell.value
+                .links
+                .iter()
+                .map(|link| link.id.clone())
+                .collect()
+        })
+    };
+    assert_eq!(link(&lisbon, true), [lisbon.clone()]);
+    assert_eq!(link(&porto, true), [lisbon.clone(), porto.clone()]);
+    assert_eq!(link(&lisbon, false), [porto.clone()]);
+    assert_eq!(link(&porto, false), Vec::<String>::new());
+}
+
+#[test]
 fn rows_read_in_sorted_filtered_grouped_windows_with_their_totals() {
     let space = Space::new("rows");
     let table = space.table("Expenses");

@@ -7,9 +7,10 @@ use crate::workspace::{Workspace, Written};
 use crate::workspace_index::{removed, row_key};
 use crate::workspace_page::fresh_view;
 use crate::{
-    AreaId, BlockId, BlockKind, Cell, Changed, ChartSource, Created, Document, Error, FieldId,
-    FieldKind, Formula, Found, Layout, Media, PageId, Place, RowId, TabSetup, Target, ViewId,
-    calculation, chart, connection, database, link_index, tab,
+    Actor, Applied, AreaId, BlockId, BlockKind, Cell, Changed, ChartSource, Created, Document,
+    Error, FieldId, FieldKind, Formula, Found, Layout, Media, Mutation, Origin, PageId, Place,
+    Request, RowId, TabSetup, Target, ViewId, calculation, chart, connection, database, link_index,
+    tab,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -337,6 +338,36 @@ impl<S: Store> Workspace<S> {
         let (doc, index) = self.table_index(block)?;
         database::set_first_cell(doc, index, block, row, field, kind, value)?;
         Ok(table_changed(block, None))
+    }
+
+    pub fn link_row(
+        &mut self,
+        actor: Actor,
+        origin: Origin,
+        (block, row, field): (BlockId, RowId, FieldId),
+        link: &RowId,
+        on: bool,
+    ) -> Result<Applied, Error> {
+        let (_, index) = self.table_index(&block)?;
+        let stored = index.cells(&row).ok_or(Error::NotFound)?;
+        let mut linked = match stored.get(field.as_str()) {
+            Some(Cell::Links(rows)) => rows.clone(),
+            _ => Vec::new(),
+        };
+        linked.retain(|known| known != link);
+        if on {
+            linked.push(link.clone());
+        }
+        self.apply(Request {
+            actor,
+            origin,
+            mutation: Mutation::SetCell {
+                block,
+                row,
+                field,
+                value: Cell::Links(linked),
+            },
+        })
     }
 
     pub(crate) fn write_set_cell(
