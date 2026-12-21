@@ -209,7 +209,7 @@ class _WorkflowsPageState extends State<WorkflowsPage> {
     });
     if (!mounted) return;
     setState(() => _busy = false);
-    unawaited(_readDetail(open));
+    if (_open == open) unawaited(_readDetail(open));
   }
 
   Future<void> _cancel(BridgeWorkflowRun run) async {

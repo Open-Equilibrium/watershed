@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -489,5 +491,33 @@ void main() {
       await tap(tester, find.text('ship.ts'));
       expectOne(find.text('export default ship;\n'));
     });
+  });
+
+  testWidgets('a run opened while another one is being cancelled still loads', (
+    tester,
+  ) async {
+    final host = await pumpPage(
+      tester,
+      runs: [runOf('run-1', 'running'), runOf('run-2', 'running')],
+    );
+    host.workflowDetail = detailOf(runOf('run-1', 'running'));
+    await tap(tester, find.text('Triage run-1'));
+    final cancelling = host.gates['cancelWorkflow'] = Completer<void>();
+    await tap(tester, find.byTooltip('Cancel run'));
+    await tap(tester, find.text('Cancel run'));
+    await tap(tester, find.byTooltip('Back to the list'));
+    final reading = host.gates['workflow'] = Completer<void>();
+    host.workflowDetail = detailOf(
+      runOf('run-2', 'running'),
+      steps: [stepOf('review', 'running')],
+    );
+    await tester.tap(find.text('Triage run-2'));
+    await tester.pump();
+    cancelling.complete();
+    await tester.pump();
+    reading.complete();
+    await tester.pumpAndSettle();
+    expectOne(find.text('review'));
+    expect(host.calls.where((call) => call == 'workflow run-1'), hasLength(1));
   });
 }
