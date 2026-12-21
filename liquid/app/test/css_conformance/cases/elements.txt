@@ -101,3 +101,17 @@ input { font-family: Ahem; }
 
 ---
 <div className="page"><label htmlFor="n">x</label><input id="n" className="n" /></div>
+
+=== list-position paint=2
+.page { font-size: 20px; }
+ul, ol { margin: 0; padding-left: 40px; }
+.out { list-style-position: outside; }
+.in { list-style-position: inside; }
+.both { list-style: square inside; }
+---
+<div className="page">
+  <ul className="out"><li>p</li></ul>
+  <ul className="in"><li>p</li></ul>
+  <ul className="both"><li>p</li></ul>
+  <ol className="in"><li>p</li><li>p<ul><li>p</li></ul></li></ol>
+</div>

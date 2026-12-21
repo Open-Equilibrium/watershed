@@ -190,3 +190,12 @@ div.page 0 10 400 295
  div.font 10 175 380 50 | 20 190 20 20
  div.space 0 235 400 30 | 5 245 10 10
  div.axis 0 275 400 30 | 10 285 10 10
+=== all-at-once 6cfcaa0b
+# 400
+div.page 0 0 400 170
+ div.unset 0 5 20 20 | 0 5 20 20
+ div.initial 20 8 16 16 | 20 8 16 16
+ div.revert 0 30 400 30 | 0 35 20 20
+ div.inherit 0 60 400 30 | 0 65 20 20
+ div.back 0 92 26 26 | 3 95 20 20
+ div 10 130 380 40 | 20 145 10 10

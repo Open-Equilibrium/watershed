@@ -4,6 +4,7 @@ mod colour;
 mod colour_space;
 mod computed;
 mod elements;
+mod faces;
 mod font_face;
 mod media;
 mod property;

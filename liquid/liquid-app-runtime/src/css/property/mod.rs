@@ -7,6 +7,7 @@ mod grid;
 mod motion;
 mod names;
 mod position;
+mod shorthand;
 mod stroke;
 mod text;
 mod transform;
@@ -19,7 +20,8 @@ use names::{NEGATIVE, PERCENT, canonical};
 use serde_json::{Value as Json, json};
 
 pub use motion::ease;
-pub use names::{INHERITED, longhands, unknown};
+pub use names::{INHERITED, unknown};
+pub use shorthand::{is_shorthand, longhands};
 
 pub type Props = Vec<(&'static str, Json)>;
 type Outcome<T = ()> = Result<T, String>;

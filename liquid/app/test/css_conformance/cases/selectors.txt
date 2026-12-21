@@ -275,3 +275,20 @@ button:focus { height: 30px; }
   <div className="space">x</div>
   <div className="axis">x</div>
 </div>
+
+=== all-at-once
+.page > div { border: 5px solid #f00; font: 10px/2 Ahem; margin: 10px; padding: 5px; display: flex; }
+.page > .unset { all: unset; }
+.page > .initial { all: initial; font-family: Ahem; }
+.page > .revert { all: revert; }
+.page > .inherit { all: inherit; }
+.page > .back { all: unset; border: 3px solid #00f; }
+---
+<div className="page">
+  <div className="unset">x</div>
+  <div className="initial">x</div>
+  <div className="revert">x</div>
+  <div className="inherit">x</div>
+  <div className="back">x</div>
+  <div>x</div>
+</div>

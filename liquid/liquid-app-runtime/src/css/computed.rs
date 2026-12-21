@@ -1,6 +1,7 @@
 use super::cascade::Pass;
 use super::colour::{self, Rgba};
-use super::property::{INHERITED, Props, declare, longhands};
+use super::faces::{Face, Faces};
+use super::property::{INHERITED, Props, declare, is_shorthand, longhands};
 use super::selector::Generated;
 use super::sheet::{Declaration, is_wide, step_ease};
 use super::styles::{Match, Origin, ordered};
@@ -41,6 +42,8 @@ pub struct Computed {
     pub values: Values,
     pub variables: Rc<Variables>,
     pub size: f64,
+    pub line: f64,
+    pub face: Face,
     pub colour: Rgba,
     pub id: usize,
 }
@@ -62,9 +65,23 @@ impl Computed {
             values: Values::new(),
             variables: Rc::new(variables),
             size: 16.0,
+            line: 19.0,
+            face: Face::default(),
             colour: BLACK,
             id: usize::MAX,
         }
+    }
+
+    fn dress(&mut self, values: &Values, context: &mut Context, faces: &Faces) {
+        let number = |name: &str| values.get(name).and_then(Json::as_f64);
+        let colour = values.get("color").and_then(Json::as_str);
+        let colour = colour.and_then(|text| colour::from_hex(text.trim_start_matches('#')));
+        self.size = number("font-size").unwrap_or(16.0);
+        self.colour = colour.unwrap_or(BLACK);
+        let weight = number("font-weight").unwrap_or(400.0);
+        self.face = faces.find(values.get("font-family"), weight);
+        (context.em, context.colour) = (self.size, self.colour);
+        (context.zero, context.ex) = (self.face.zero * self.size, self.face.ex * self.size);
     }
 
     pub fn blends(&self) -> bool {
@@ -104,6 +121,40 @@ fn attribute_length(value: &Json) -> Option<String> {
         "" | "px" => Some(format!("{number}px")),
         "%" | "em" | "rem" => Some(format!("{number}{unit}")),
         _ => None,
+    }
+}
+
+fn line_height(value: Option<&Json>, size: f64, face: Face) -> f64 {
+    let px = value.and_then(|value| value["px"].as_f64());
+    let times = value.and_then(Json::as_f64).unwrap_or(face.height);
+    px.unwrap_or(times * size)
+}
+
+struct Base<'a> {
+    parent: &'a Computed,
+    usual: &'a Values,
+    variables: &'a Variables,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Stage {
+    Font,
+    Line,
+    Rest,
+}
+
+impl Stage {
+    fn sets(self, name: &str) -> bool {
+        let stage = match name {
+            "font-size" | "font-family" | "font-weight" | "color" => Self::Font,
+            "line-height" => Self::Line,
+            _ => Self::Rest,
+        };
+        self == stage
+    }
+
+    fn touches(self, name: &str) -> bool {
+        matches!(name, "font" | "all") || self.sets(name)
     }
 }
 
@@ -252,7 +303,11 @@ impl Pass<'_, '_> {
         let variables = self.variables(matched, parent)?;
         let mut context = Context {
             em: parent.size,
+            parent: parent.size,
             rem: self.root_size,
+            zero: parent.face.zero * parent.size,
+            ex: parent.face.ex * parent.size,
+            line: parent.line,
             width: self.screen.width,
             height: self.screen.height,
             dark: self.screen.dark,
@@ -264,46 +319,84 @@ impl Pass<'_, '_> {
             .filter(|(name, _)| INHERITED.contains(name))
             .map(|(name, value)| (*name, value.clone()))
             .collect();
+        let usual = self.usual(matched, parent)?;
+        let base = Base {
+            parent,
+            usual: &usual,
+            variables: &variables,
+        };
         let declared = matched.iter().map(|held| &*held.declaration);
-        let declared = declared.filter(|held| !held.name.starts_with("--"));
-        let (first, then): (Vec<_>, Vec<_>) =
-            declared.partition(|held| matches!(held.name.as_str(), "font" | "font-size" | "color"));
-        for held in first {
-            self.apply(held, &mut values, parent, &variables, &mut context)?;
-            let size = values.get("font-size").and_then(Json::as_f64);
-            let colour = values.get("color").and_then(Json::as_str);
-            let colour = colour.and_then(|text| colour::from_hex(text.trim_start_matches('#')));
-            (context.em, context.colour) = (size.unwrap_or(16.0), colour.unwrap_or(BLACK));
-        }
-        for held in then {
-            self.apply(held, &mut values, parent, &variables, &mut context)?;
+        let declared: Vec<_> = declared
+            .filter(|held| !held.name.starts_with("--"))
+            .collect();
+        let mut made = Computed {
+            values: Values::new(),
+            variables: variables.clone(),
+            size: parent.size,
+            line: parent.line,
+            face: parent.face,
+            colour: parent.colour,
+            id: 0,
+        };
+        for stage in [Stage::Font, Stage::Line, Stage::Rest] {
+            for held in &declared {
+                if stage.touches(&held.name) {
+                    self.apply(held, stage, &mut values, &base, &mut context)?;
+                }
+            }
+            match stage {
+                Stage::Font => made.dress(&values, &mut context, &self.styles.faces),
+                Stage::Line => {
+                    made.line = line_height(values.get("line-height"), made.size, made.face);
+                    context.line = made.line;
+                }
+                Stage::Rest => {}
+            }
         }
         self.animate(&mut values, matched, &variables, &context)?;
-        Ok(Computed {
-            values,
-            variables,
-            size: context.em,
-            colour: context.colour,
-            id: 0,
-        })
+        made.values = values;
+        Ok(made)
+    }
+
+    fn usual(&mut self, matched: &[Match], parent: &Computed) -> Result<Values, AppError> {
+        let own = |held: &&Match| held.origin != Origin::Agent;
+        let reverts = |held: &Match| is_wide(&held.declaration.value) == Some("revert");
+        if !matched.iter().filter(own).any(reverts) {
+            return Ok(Values::new());
+        }
+        let agent = matched.iter().filter(|held| held.origin == Origin::Agent);
+        let agent: Vec<Match> = agent.cloned().collect();
+        Ok(self.compute(&agent, parent)?.values)
     }
 
     fn apply(
         &mut self,
         held: &Declaration,
+        stage: Stage,
         values: &mut Values,
-        parent: &Computed,
-        variables: &Variables,
+        base: &Base<'_>,
         context: &mut Context,
     ) -> Result<(), AppError> {
+        let names = longhands(&held.name).unwrap_or_default().into_iter();
+        let names = names.filter(|name| stage.sets(name));
         let Some(word) = is_wide(&held.value) else {
             context.folder.clone_from(&held.folder);
-            values.extend(self.read(held, variables, context)?);
+            let props = self.read(held, base.variables, context)?.into_iter();
+            if is_shorthand(&held.name) {
+                names.for_each(|name| {
+                    values.remove(name);
+                });
+            }
+            values.extend(props.filter(|(name, _)| stage.sets(name)));
             return Ok(());
         };
-        for name in longhands(&held.name).unwrap_or_default() {
-            let inherits = word == "inherit" || (word != "initial" && INHERITED.contains(&name));
-            match parent.values.get(name).filter(|_| inherits) {
+        for name in names {
+            let inherits = word == "inherit" || (word == "unset" && INHERITED.contains(&name));
+            let found = match word {
+                "revert" => base.usual.get(name),
+                _ => base.parent.values.get(name).filter(|_| inherits),
+            };
+            match found {
                 Some(value) => values.insert(name, value.clone()),
                 None => values.remove(name),
             };

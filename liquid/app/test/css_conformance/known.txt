@@ -29,6 +29,7 @@ elements fieldset: the default styles differ from Chromium
 elements inline-sizes: the default styles differ from Chromium
 elements label: the default styles differ from Chromium
 elements list-markers: list markers ignore position, size and nesting
+elements list-position: list markers ignore position, size and nesting
 elements list-start: list markers ignore position, size and nesting
 elements lists: list markers ignore position, size and nesting
 elements rule: the default styles differ from Chromium
@@ -39,15 +40,11 @@ overflow axes: clip on one axis clips both
 overflow sticky-offset: sticky boxes and scrolling ignore the padding of the scroller
 position flex-item-z: painting order or edges differ
 selectors inherit-shorthands: some shorthands do not expand for inherit, initial and unset
-selectors placeholder: controls have sizes and looks of their own
-selectors reset-shorthands: some shorthands do not expand for inherit, initial and unset
 svg fill-rule: fill-rule, evenodd or overflow is ignored
 svg marker-css: refused: not supported yet
 svg marker: refused: not supported yet
 svg overflow: fill-rule, evenodd or overflow is ignored
 text decoration-line: the paragraph places, thickens and gaps lines by its own rules
 text decoration-thickness: the paragraph places, thickens and gaps lines by its own rules
-text font-over-line-height: an earlier line-height wins over the font shorthand
 text text-shadow-blur: the blur of a shadow is narrower
 transform preserve-3d: the hidden side of a flat box is drawn
-units lengths: ch, ex and lh do not read the font

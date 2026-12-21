@@ -384,3 +384,65 @@ fn effects_flutter_cannot_apply_around_a_field_are_refused_at_their_line() {
     let soft = ".a { filter: blur(2px); opacity: .5; clip-path: circle(40%) }";
     assert!(styled(soft, &holds(node("input", "", json!([]))), &around).is_ok());
 }
+
+#[test]
+fn a_shorthand_sets_inherits_and_resets_every_part_it_stands_for() {
+    let css = "
+        .a { border: 2px solid red; font: 10px/2 Ahem; list-style: square inside; outline: 1px solid red; outline-offset: 4px; }
+        .b { border: inherit; list-style: unset; outline: 3px solid blue; }
+        .c { line-height: 7; font: 20px/1.5em Menlo; border: 1px solid; border: initial; }
+        .d { font-size: 30px; font: inherit; border-style: inherit; }
+        p { margin: 5px; opacity: 0.5; }
+        .e { margin: revert; all: revert; width: 2em; }
+        .f { all: unset; }
+    ";
+    let kinds = [
+        ("div", "b"),
+        ("div", "c"),
+        ("div", "d"),
+        ("p", "e"),
+        ("button", "f"),
+    ];
+    let inner = kinds.map(|(kind, class)| node(kind, class, json!([])));
+    let tree = node("div", "a", json!(inner));
+    let made = styled(css, &tree, &Surroundings::default()).unwrap();
+    let (b, c, d) = (at(&made, &[0]), at(&made, &[1]), at(&made, &[2]));
+    assert_eq!(
+        (&b["border-top-style"], &b["border-left-width"]),
+        (&json!("solid"), &json!(2.0))
+    );
+    assert_eq!(
+        (&b["list-style-type"], &b["list-style-position"]),
+        (&json!("square"), &json!("inside"))
+    );
+    assert_eq!(
+        (&b["outline-width"], &b["outline-offset"]),
+        (&json!(3.0), &Value::Null)
+    );
+    assert_eq!(
+        (&c["font-size"], &c["line-height"]),
+        (&json!(20.0), &json!({"px": 30.0}))
+    );
+    assert_eq!(
+        (&c["border-top-width"], &c["border-top-style"]),
+        (&Value::Null, &Value::Null)
+    );
+    assert_eq!(
+        (&d["font-size"], &d["line-height"]),
+        (&json!(10.0), &json!(2.0))
+    );
+    assert_eq!(
+        (&d["border-top-style"], &d["border-top-width"]),
+        (&json!("solid"), &Value::Null)
+    );
+    let (e, f) = (at(&made, &[3]), at(&made, &[4]));
+    assert_eq!(
+        (&e["margin-top"], &e["opacity"], &e["width"]),
+        (&json!(10.0), &Value::Null, &json!(20.0))
+    );
+    assert_eq!(
+        (&f["padding-left"], &f["font-size"]),
+        (&Value::Null, &json!(10.0))
+    );
+    assert!(refused(".a { all: 3px }").contains("inherit"));
+}

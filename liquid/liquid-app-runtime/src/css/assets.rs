@@ -10,7 +10,7 @@ pub fn is_asset(name: &str) -> bool {
     KINDS.contains(&extension(name).as_str())
 }
 
-fn decode(text: &str) -> Option<Vec<u8>> {
+pub fn decode(text: &str) -> Option<Vec<u8>> {
     let mut bytes = Vec::with_capacity(text.len() / 4 * 3);
     let (mut held, mut bits) = (0_u32, 0);
     for byte in text
