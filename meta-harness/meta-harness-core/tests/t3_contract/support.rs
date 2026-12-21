@@ -190,6 +190,11 @@ pub(crate) async fn assert_handshake_cap(address: &str) {
         "the extra connection is closed"
     );
     drop(idle);
+    settle("closed idle connections make room again", async || {
+        let answer = tokio_tungstenite::connect_async(format!("ws://{address}")).await;
+        matches!(answer, Err(tokio_tungstenite::tungstenite::Error::Http(_))).then_some(())
+    })
+    .await;
 }
 
 pub(crate) async fn invite(host: &remote::Host, kind: ClientKind, access: Access) -> String {
