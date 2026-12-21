@@ -395,6 +395,24 @@ void main() {
     );
   });
 
+  testWidgets('a checkout that finishes after its new thread moved to another '
+      'project leaves that thread alone', (tester) async {
+    final git = await pump(
+      tester,
+      detail: pullRequestDetailOf(
+        checks: const [BridgePullRequestCheck(name: 'lint', status: 'failure')],
+      ),
+    );
+    final gate = git.worktreeGate = Completer<void>();
+    await chooseMore(tester, 'Fix findings in a thread');
+    shown.chooseStartRoot('/work/other');
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(shown.thread.worktree.value, isNull);
+    expect(shown.composerDrafts.composer.text, isEmpty);
+    expect(shown.notices.value.last.text, contains('moved to another project'));
+  });
+
   BridgeGuideStop stopOf(String title, {String shown = 'src/a.rs'}) =>
       BridgeGuideStop(
         title: title,

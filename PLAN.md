@@ -25,7 +25,6 @@ Follow ADR-0350 for Liquid's agent surface.
 - **Meta-Harness.** Distinguish a failed follow from a failed launch.
 - **Liquid.** Report failed WAL truncation on purge. Preserve depth limits across charts over calculations and preserve linked rows on filter or Automation resave.
 - Read a Table cell again before a Link change writes it; today a Link added elsewhere in between is lost.
-- Keep a prompt from a repository menu or an open pull request page, and the drafts of a repository peek, with the thread and host they were started on; today they can end up in the composer or draft open afterwards. Nothing is sent.
 
 ## Milestones
 
