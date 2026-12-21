@@ -807,7 +807,10 @@ impl<S: Store> Workspace<S> {
                 Document::Page(page) => {
                     for view in self.views(page, 0, usize::MAX)? {
                         match view.kind {
-                            BlockKind::Section | BlockKind::Code | BlockKind::Math => {
+                            BlockKind::Section
+                            | BlockKind::Code
+                            | BlockKind::Math
+                            | BlockKind::Chat => {
                                 ids.push((crate::Found::Text, view.block.to_string()));
                             }
                             BlockKind::Media => {

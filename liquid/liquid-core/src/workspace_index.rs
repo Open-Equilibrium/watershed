@@ -170,7 +170,11 @@ impl<S: Store> Workspace<S> {
             .filter(|view| {
                 matches!(
                     view.kind,
-                    BlockKind::Section | BlockKind::Code | BlockKind::Math | BlockKind::Media
+                    BlockKind::Section
+                        | BlockKind::Code
+                        | BlockKind::Math
+                        | BlockKind::Media
+                        | BlockKind::Chat
                 )
             })
             .map(|view| view.block)
@@ -304,7 +308,13 @@ impl<S: Store> Workspace<S> {
             Some(text) => Some(text),
             None => match self.code(page, block)? {
                 Some(code) => Some(code.text),
-                None => self.math(page, block)?,
+                None => match self.math(page, block)? {
+                    Some(math) => Some(math),
+                    None => self
+                        .chat(page, block)?
+                        .and_then(|chat| chat.thread)
+                        .map(|thread| thread.title),
+                },
             },
         };
         let kept: Vec<(String, String)> = text
@@ -414,7 +424,8 @@ impl<S: Store> Workspace<S> {
                 | Mutation::TurnIntoMath { page, .. }
                 | Mutation::PasteMarkdown { page, .. }
                 | Mutation::TurnIntoText { page, .. }
-                | Mutation::AddMediaBlock { page, .. },
+                | Mutation::AddMediaBlock { page, .. }
+                | Mutation::AddChatBlock { page, .. },
                 Some(Created::Block { block, .. }),
             ) => blocks.push((page.clone(), block.clone())),
             (Mutation::CreateTable { .. }, Some(Created::Table(table))) => {

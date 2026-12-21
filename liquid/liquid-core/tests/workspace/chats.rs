@@ -1,7 +1,7 @@
 use std::slice::from_ref;
 
 use liquid_core::{
-    Actor, Allows, Applied, BlockId, BlockKind, Capability, Chat, ChatThread, Error, Grant,
+    Actor, Allows, Applied, BlockId, BlockKind, Capability, Chat, ChatThread, Error, Found, Grant,
     LeftOut, MAX_CHAT_HEIGHT, MAX_CHAT_TEXT, MIN_CHAT_HEIGHT, Mutation, Operation, Origin, PageId,
     Request, Target, Template, ViewId,
 };
@@ -245,6 +245,39 @@ fn history_names_the_thread_and_not_its_ids() {
         (changes[0].kind.as_str(), changes[0].after.as_deref()),
         ("Chat", Some("Fix the login"))
     );
+}
+
+#[test]
+fn search_finds_a_chat_block_by_the_title_it_shows() {
+    let mut desk = Desk::new(Some(thread("thread-1", "Fix the login")));
+    let found = |desk: &mut Desk, query: &str| {
+        let hits = desk.w.search(query, Found::Text, 10).unwrap();
+        hits.into_iter().map(|hit| hit.page).collect::<Vec<_>>()
+    };
+    let here = [Some(desk.page.clone())];
+    assert_eq!(found(&mut desk, "login"), here);
+
+    desk.follow("Fix the sign-up").unwrap();
+    assert_eq!(found(&mut desk, "login"), []);
+    assert_eq!(found(&mut desk, "sign-up"), here);
+
+    desk.set(thread("thread-2", "Notes")).unwrap();
+    assert_eq!(found(&mut desk, "sign-up"), []);
+    desk.set(thread("thread-3", "Budget")).unwrap();
+    desk.w.undo(&owner()).unwrap().unwrap();
+    assert_eq!(found(&mut desk, "budget"), []);
+    assert_eq!(found(&mut desk, "notes"), here);
+
+    let remove = Mutation::RemoveView {
+        page: desk.page.clone(),
+        view: desk.view.clone(),
+    };
+    apply(&mut desk.w, remove).unwrap();
+    assert_eq!(found(&mut desk, "notes"), []);
+
+    let mut placed = Desk::new(Some(thread("thread-4", "Ship it")));
+    placed.w.undo(&owner()).unwrap().unwrap();
+    assert_eq!(found(&mut placed, "ship"), []);
 }
 
 #[test]
