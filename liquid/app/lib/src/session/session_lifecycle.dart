@@ -44,6 +44,15 @@ extension SessionLifecycle on SessionState {
     ({String? address, String? root})? start,
     String? environment,
   }) {
+    if (main case final main?) {
+      main.showThread?.call();
+      return main.newSession(
+        builtIn: builtIn,
+        agent: agent,
+        start: start,
+        environment: environment,
+      );
+    }
     agents.composing.value = false;
     final previous = thread;
     final source = _startDraft;
@@ -124,6 +133,17 @@ extension SessionLifecycle on SessionState {
     bool renameOnAttach = false,
     HostBackend? host,
   }) async {
+    if (main case final main?) {
+      main.showThread?.call();
+      return main.openThread(
+        id,
+        address: address,
+        root: root,
+        draft: draft,
+        renameOnAttach: renameOnAttach,
+        host: host,
+      );
+    }
     agents.composing.value = false;
     final ThreadKey key;
     final HostBackend on;
@@ -208,7 +228,20 @@ extension SessionLifecycle on SessionState {
   bool isNoProjectRoot(String root) =>
       (folders?.holds(root) ?? false) || ThreadFolders.isNoProjectFolder(root);
 
+  Future<bool> place(HostThread listed) => _load(
+    _select(
+      _keyOn(listed.host, listed.thread.id),
+      listed.host,
+      address: listed.address,
+      root: listed.root,
+    ),
+  );
+
   Future<void> openSource(String id, {required String environment}) async {
+    if (main case final main?) {
+      main.showThread?.call();
+      return main.openSource(id, environment: environment);
+    }
     final current = thread;
     if (current.key.thread == id && current.key.environment == environment) {
       return;

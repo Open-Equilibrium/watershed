@@ -112,12 +112,47 @@ class SessionState {
     OtherGitHosts? otherGitHosts,
   }) : projects = projects ?? ProjectList(),
        reviewDrafts = reviewDrafts ?? ReviewDrafts(),
-       otherGitHosts = otherGitHosts ?? OtherGitHosts() {
+       otherGitHosts = otherGitHosts ?? OtherGitHosts(),
+       main = null {
     _current = _newDraft(address: startsOn, environment: null, root: null);
-    _lastDraft = _current;
+    _start();
     if (thisMac != null) {
       unawaited(addHost(null, thisMac).catchError((Object _) {}));
     }
+  }
+
+  SessionState.beside(SessionState shown)
+    : main = shown,
+      projects = shown.projects,
+      folders = shown.folders,
+      reviewDrafts = shown.reviewDrafts,
+      chatSettings = shown.chatSettings,
+      otherGitHosts = shown.otherGitHosts,
+      openHost = shown.openHost,
+      hostLabel = shown.hostLabel,
+      clock = shown.clock {
+    final root = shown.startRoot.value;
+    _current = _newDraft(
+      address: shown.startAddress,
+      environment: shown._startDraft.startEnvironment,
+      root: root,
+    );
+    _current.permissions.value = defaultPermissionsFor(root);
+    shown._beside.add(this);
+    _start();
+    composerDrafts;
+  }
+
+  final SessionState? main;
+
+  final _beside = <SessionState>{};
+
+  List<SessionState> get together => [this, ..._beside];
+
+  VoidCallback? showThread;
+
+  void _start() {
+    _lastDraft = _current;
     hideWhitespace.addListener(() => unawaited(thread.readChanges()));
     _permissionSetting = chatSettings?.value.newThreadPermissions;
     _modelSetting = chatSettings?.value.newThreadModel;
@@ -125,17 +160,19 @@ class SessionState {
     agents.composing.addListener(_syncDraftKey);
   }
 
-  late final composerDrafts = ComposerDrafts(
+  late final ComposerDrafts composerDrafts = ComposerDrafts(
     upload: uploadAttachment,
     discard: discardAttachment,
     start: draftOfThread(thread.key),
+    beside: main?.composerDrafts,
   );
 
   void _syncDraftKey() => composerDrafts.moveTo(
     agents.composing.value ? newAgentDraft : draftOfThread(thread.key),
   );
 
-  late final _agents = AgentHostSet(() => unawaited(agents.agentChanged()));
+  late final AgentHostSet _agents =
+      main?._agents ?? AgentHostSet(() => unawaited(agents.agentChanged()));
 
   late final agents = AgentsState(this);
 
@@ -147,14 +184,16 @@ class SessionState {
 
   final OtherGitHosts otherGitHosts;
 
-  final githubProjects = ValueNotifier<bool>(false);
+  late final ValueNotifier<bool> githubProjects =
+      main?.githubProjects ?? ValueNotifier(false);
 
-  final _gitProjects = <String?, List<String>>{};
+  late final Map<String?, List<String>> _gitProjects = main?._gitProjects ?? {};
   late final repositoryPages = GitPages(this);
-  final _gitProjectReads = <String?, int>{};
+  late final Map<String?, int> _gitProjectReads = main?._gitProjectReads ?? {};
 
   final _drafts = <ThreadSession>[];
-  final _pendingPermissions = <ThreadKey, BridgePermissions>{};
+  late final Map<ThreadKey, BridgePermissions> _pendingPermissions =
+      main?._pendingPermissions ?? {};
 
   ValueNotifier<String?> get startRoot => _startDraft.startRoot;
 
@@ -260,8 +299,10 @@ class SessionState {
 
   final hideWhitespace = ValueNotifier(false);
 
-  final notice = ValueNotifier<Notice?>(null);
-  final notices = ValueNotifier<List<Notice>>(const []);
+  late final ValueNotifier<Notice?> notice =
+      main?.notice ?? ValueNotifier(null);
+  late final ValueNotifier<List<Notice>> notices =
+      main?.notices ?? ValueNotifier(const []);
 
   final lastCitation = ValueNotifier<AssistantCitation?>(null);
   final ReviewDrafts reviewDrafts;
@@ -269,7 +310,8 @@ class SessionState {
   final replyDrafts = <(PullRequestPlace, String), String>{};
 
   final annotationSend = ValueNotifier<int>(0);
-  final toolsChanged = ValueNotifier<int>(0);
+  late final ValueNotifier<int> toolsChanged =
+      main?.toolsChanged ?? ValueNotifier(0);
   final attachPaths = ValueNotifier<List<String>>(const []);
   final statisticsOpen = ValueNotifier(false);
   final annotations = ValueNotifier<List<BridgePreviewAnnotation>>(const []);
@@ -280,10 +322,13 @@ class SessionState {
   final scrollChatTo = ValueNotifier<int?>(null);
   final scrollChatToEnd = ValueNotifier<int>(0);
 
-  final recent = ValueNotifier<List<HostThread>>(const []);
-  final _moves = StreamController<ThreadMove>.broadcast(sync: true);
+  late final ValueNotifier<List<HostThread>> recent =
+      main?.recent ?? ValueNotifier(const []);
+  late final StreamController<ThreadMove> _moves =
+      main?._moves ?? StreamController.broadcast(sync: true);
   Stream<ThreadMove> get threadMoves => _moves.stream;
-  final snoozePresets = ValueNotifier<List<BridgeSnoozePreset>?>(null);
+  late final ValueNotifier<List<BridgeSnoozePreset>?> snoozePresets =
+      main?.snoozePresets ?? ValueNotifier(null);
 
   int _listings = 0;
 
@@ -339,9 +384,17 @@ class SessionState {
   Future<void> dispose() async {
     chatSettings?.removeListener(_chatDefaultsChanged);
     _recoveryTimer?.cancel();
-    unawaited(_moves.close());
     _current.leave();
     repositoryPages.close();
+    if (main case final main?) {
+      main._beside.remove(this);
+      composerDrafts.close();
+      return;
+    }
+    for (final beside in [..._beside]) {
+      await beside.dispose();
+    }
+    unawaited(_moves.close());
     _agents.closeAll();
   }
 }

@@ -33,7 +33,8 @@ class AgentsState {
 
   final SessionState _state;
 
-  final list = ValueNotifier<List<HostAgent>>(const []);
+  late final ValueNotifier<List<HostAgent>> list =
+      _state.main?.agents.list ?? ValueNotifier(const []);
   final composing = ValueNotifier(false);
 
   late final ValueListenable<HostAgent?> open = _OpenAgent(this);
@@ -69,6 +70,7 @@ class AgentsState {
       identical(open.value?.host, hosted.host);
 
   Future<void> load() async {
+    if (_state.main case final main?) return main.agents.load();
     final loading = ++_loads;
     final found = <HostAgent>[];
     for (final address in _state.hostAddresses) {
@@ -178,9 +180,11 @@ class AgentsState {
           .firstOrNull;
 
   Future<void> agentChanged() async {
-    final thread = _state.thread;
+    final threads = [for (final state in _state.together) state.thread];
     await load();
-    await thread.readAgentChanges();
+    await Future.wait([
+      for (final thread in threads) thread.readAgentChanges(),
+    ]);
   }
 
   Future<void> turnEnded() async {

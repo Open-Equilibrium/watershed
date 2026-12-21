@@ -133,8 +133,20 @@ extension SessionHosts on SessionState {
     } on Object catch (_) {}
   }
 
-  Future<void> loadStart() async {
-    unawaited(readSnoozePresets());
+  bool lastAnsweredAt(String? address, String environment) =>
+      _agents.lastEnvironmentOf(address) == environment;
+
+  ({String? address, HostBackend host})? hostIn(String environment) {
+    for (final address in _agents.connected) {
+      if (hostOf(address, environment) case final host?) {
+        return (address: address, host: host);
+      }
+    }
+    return null;
+  }
+
+  Future<void> loadThreads() async {
+    if (main case final main?) return main.loadThreads();
     final listing = ++_listings;
     for (final address in _agents.connected) {
       unawaited(
@@ -158,6 +170,11 @@ extension SessionHosts on SessionState {
       recent.value = [for (final (_, listed) in sorted) listed];
       unawaited(agents.load());
     }
+  }
+
+  Future<void> loadStart() async {
+    unawaited(readSnoozePresets());
+    await loadThreads();
     final draft = thread;
     if (draft.draft) unawaited(draft.tools.read());
     try {
@@ -221,25 +238,29 @@ extension SessionHosts on SessionState {
       rethrow;
     }
     _agents.put(address, host, machine, environment);
+    _setProblem(address, null);
+    for (final state in together) {
+      state._hostAnswers(address, host, environment);
+    }
+    await loadStart();
+  }
+
+  void _hostAnswers(String? address, HostBackend host, String environment) {
     for (final draft in _drafts) {
       if (draft.startHostAddress == address) {
         draft.startEnvironment ??= environment;
       }
     }
-    _setProblem(address, null);
     _checkoutIfIdle(address);
     final current = thread;
     if (current.session != null && address == current.address) {
       if (environment == current.key.environment) {
         final ThreadSession(:key, :root) = current;
-        unawaited(
-          openThread(key.thread, host: host, address: address, root: root!),
-        );
+        unawaited(_load(_select(key, host, address: address, root: root)));
       } else {
         current._end('Another agent host answers at this address now.');
       }
     }
-    await loadStart();
   }
 
   Future<List<String>> _readGitProjects(
@@ -313,13 +334,16 @@ extension SessionHosts on SessionState {
   }
 
   void failHost(String? address, String problem) {
+    if (main case final main?) return main.failHost(address, problem);
     _agents.close(address);
     _setProblem(address, problem);
     recent.value = [
       for (final listed in recent.value)
         if (listed.address != address) listed,
     ];
-    _checkoutIfIdle(address);
+    for (final state in together) {
+      state._checkoutIfIdle(address);
+    }
     onHostLost?.call(address);
   }
 
@@ -354,7 +378,9 @@ extension SessionHosts on SessionState {
 
   void _setProblem(String? address, String? problem) {
     _agents.setProblem(address, problem);
-    _updateSessionProblem();
+    for (final state in together) {
+      state._updateSessionProblem();
+    }
   }
 
   void _updateSessionProblem() => sessionProblem.value = thread.session == null

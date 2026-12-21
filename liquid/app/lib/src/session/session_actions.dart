@@ -643,7 +643,9 @@ extension ThreadActions on ThreadSession {
     }
     final id = _newThreadId();
     final forking = source.fork(turn, id);
-    final forked = _state._select(
+    final shown = _state.main ?? _state;
+    if (_state.main != null) shown.showThread?.call();
+    final forked = shown._select(
       (environment: key.environment, thread: id),
       host!,
       address: address,
@@ -657,7 +659,7 @@ extension ThreadActions on ThreadSession {
       _state.notify(NoticeLevel.error, 'Failed to fork this response. $error');
       return;
     }
-    if (!forked._left) await _state._load(forked);
+    if (!forked._left) await shown._load(forked);
     unawaited(_state.loadStart());
   }
 
