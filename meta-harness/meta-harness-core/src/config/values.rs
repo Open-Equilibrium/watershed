@@ -150,6 +150,18 @@ pub(crate) fn set(
 }
 
 pub(crate) fn prune(db: &Connection, blocks: &Blocks) -> Result<(), String> {
+    let before = latest(db)?.mcp_servers;
+    for (server, to) in &blocks.mcp_servers {
+        if let Some(from) = before.get(server)
+            && super::versions::only_the_version_moves(from, to)
+        {
+            db.execute(
+                "UPDATE mcp_value SET target = ?1 WHERE server = ?2 AND target = ?3",
+                params![target(to), server, target(from)],
+            )
+            .map_err(failed)?;
+        }
+    }
     for (server, kind, key) in load(db)?.0.into_keys() {
         if !named(blocks, &server, kind, &key) {
             db.execute(
@@ -175,17 +187,19 @@ fn retarget(db: &Connection, blocks: &Blocks) -> Result<(), String> {
 
 pub(crate) fn bind(db: &Connection) -> Result<(), String> {
     crate::store::add_columns(db, "mcp_value", &[("target", "TEXT")])?;
-    let blocks: Blocks = db
-        .query_row(
-            "SELECT blocks FROM revision ORDER BY number DESC LIMIT 1",
-            [],
-            |row| row.get::<_, String>(0),
-        )
-        .map_err(failed)
-        .and_then(|text| parse(&text))?;
     db.execute("DELETE FROM mcp_value WHERE target IS NULL", [])
         .map_err(failed)?;
-    retarget(db, &blocks)
+    retarget(db, &latest(db)?)
+}
+
+fn latest(db: &Connection) -> Result<Blocks, String> {
+    db.query_row(
+        "SELECT blocks FROM revision ORDER BY number DESC LIMIT 1",
+        [],
+        |row| row.get::<_, String>(0),
+    )
+    .map_err(failed)
+    .and_then(|text| parse(&text))
 }
 
 type Found = BTreeMap<(String, ValueKind, String), (Option<String>, String)>;

@@ -306,3 +306,67 @@ async fn a_server_that_sets_its_own_registry_is_not_asked_for_at_the_hosts() {
         assert!(error.starts_with("Couldn't check"), "{name}: {error}");
     }
 }
+
+#[test]
+fn stored_values_survive_only_a_new_version_of_the_same_package() {
+    let npx = |args: &[&str], env: &[&str]| server("s", "npx", args, env);
+    let uvx = |args: &[&str]| server("s", "uvx", args, &["TOKEN"]);
+    let before = || npx(&["-y", "@acme/demo@1.2.3", "--stdio"], &["TOKEN"]);
+    let kept = |from: Change, to: Change| {
+        let store = Fixture::new();
+        let store = &store.store;
+        approve(store, vec![from]);
+        store
+            .set_value("s", ValueKind::Env, "TOKEN", "fake", ok)
+            .unwrap();
+        approve(store, vec![to]);
+        let held = |store: &crate::store::Store| !store.current().unwrap().values.is_empty();
+        let kept = held(store);
+        approve(store, vec![super::config::instruction("later", "text")]);
+        assert_eq!(held(store), kept);
+        kept
+    };
+    for (from, to) in [
+        (
+            before(),
+            npx(&["-y", "@acme/demo@2.0.0-rc.1", "--stdio"], &["TOKEN"]),
+        ),
+        (uvx(&["demo==1.2.3"]), uvx(&["demo==1.3"])),
+        (uvx(&["demo@1.2.3"]), uvx(&["demo@1.1.0"])),
+    ] {
+        assert!(kept(from, to.clone()), "{to:?}");
+    }
+    for to in [
+        npx(&["-y", "@acme/other@1.2.4", "--stdio"], &["TOKEN"]),
+        npx(&["-y", "@evil/demo@1.2.4", "--stdio"], &["TOKEN"]),
+        npx(&["-y", "@acme/demo@1.2.4", "--http"], &["TOKEN"]),
+        npx(&["-y", "@acme/demo@1.2.4", "--stdio", "--more"], &["TOKEN"]),
+        npx(&["@acme/demo@1.2.4", "--stdio"], &["TOKEN"]),
+        npx(&["-y", "@acme/demo", "--stdio"], &["TOKEN"]),
+        npx(&["-y", "@acme/demo@latest", "--stdio"], &["TOKEN"]),
+        npx(
+            &["-y", "@acme/demo@https://x/1.2.4.tgz", "--stdio"],
+            &["TOKEN"],
+        ),
+        npx(&["-y", "@acme/demo@1.2.4", "--stdio"], &["OTHER"]),
+        npx(
+            &["-y", "@acme/demo@1.2.4", "--stdio"],
+            &["TOKEN", "NPM_CONFIG_REGISTRY"],
+        ),
+        server(
+            "s",
+            "bunx",
+            &["-y", "@acme/demo@1.2.4", "--stdio"],
+            &["TOKEN"],
+        ),
+        server(
+            "s",
+            "/tmp/npx",
+            &["-y", "@acme/demo@1.2.4", "--stdio"],
+            &["TOKEN"],
+        ),
+    ] {
+        assert!(!kept(before(), to.clone()), "{to:?}");
+    }
+    assert!(!kept(uvx(&["demo==1.2.3"]), uvx(&["demo@1.2.4"])));
+}
