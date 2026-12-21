@@ -8,7 +8,6 @@ use liquid_core::{AppRuntime, BlockId};
 use super::access::{EDIT, every_kind, setup};
 use super::app_view::{TODO_UI, todo_fixture};
 use super::space::{Space, all_of, every_entry, mutation, query};
-use super::workspace::open;
 use crate::api::replica::LiquidWorkspace;
 use crate::api::role::{BridgeGrant, BridgeTargetKind};
 use crate::api::workspace::{
@@ -158,7 +157,7 @@ impl Live {
 #[cfg(target_os = "macos")]
 #[test]
 fn the_bridge_opens_a_workspace_whose_app_worker_is_seatbelt_confined() {
-    let (_folder, workspace) = open("app-runtime");
+    let (_folder, workspace) = super::workspace::open("app-runtime");
     let runtime = workspace.with_core(|core| core.app_runtime()).unwrap();
     let runtime = runtime.unwrap();
     assert_eq!(runtime.confinement, Confinement::Seatbelt);
