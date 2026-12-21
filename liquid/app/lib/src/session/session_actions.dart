@@ -316,6 +316,9 @@ extension ThreadActions on ThreadSession {
         }
         if (_left) return false;
         if (mention) return await _state.agents.mention(text);
+        if (_modelChange case final change?) {
+          if (!await change || _left) return false;
+        }
         final mode = permissions.value;
         final applied = await session.permissions();
         if (applied != null &&
@@ -639,15 +642,38 @@ extension ThreadActions on ThreadSession {
   }
 
   Future<void> setModel(BridgeModelChoice next) async {
-    if (_session case final session?) {
-      await _state._act(() async {
-        await session.setModel(next);
-        if (!_left) model.value = next;
-      }, 'apply the model selection');
-      await readStatistics();
-    } else {
+    final session = _session;
+    if (session == null) {
       model.value = next;
+      return;
     }
+    final before = _modelChange;
+    if (before == null) _modelInEffect = model.value;
+    model.value = next;
+    final change = _applyModel(session, next, before);
+    _modelChange = change;
+    await change;
+    if (!identical(_modelChange, change)) return;
+    _modelChange = null;
+    await readStatistics();
+  }
+
+  Future<bool> _applyModel(
+    SessionBackend session,
+    BridgeModelChoice next,
+    Future<bool>? before,
+  ) async {
+    await before;
+    final applied = await _state._act(
+      () => session.setModel(next),
+      'apply the model selection',
+    );
+    if (applied) {
+      _modelInEffect = next;
+    } else if (!_left && identical(model.value, next)) {
+      model.value = _modelInEffect;
+    }
+    return applied;
   }
 
   Future<BridgeCatalog?> providerCatalog() async {

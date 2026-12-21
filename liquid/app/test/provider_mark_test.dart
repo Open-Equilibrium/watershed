@@ -14,10 +14,11 @@ void main() {
         ),
       );
 
-  testWidgets('a provider whose vendor allows its logo shows the logo', (
+  testWidgets('a provider whose logo T3 Code shows carries that logo', (
     tester,
   ) async {
     for (final (instance, name) in [
+      ('claudeAgent', 'Claude'),
       ('codex', 'Codex'),
       ('cursor', 'Grok Build'),
       ('opencode', 'OpenCode'),
@@ -33,7 +34,6 @@ void main() {
     tester,
   ) async {
     for (final (instance, name) in [
-      ('claudeAgent', 'Claude'),
       ('antigravity', 'Antigravity'),
       ('muse', 'Muse Code'),
       ('grok', 'Grok'),

@@ -72,6 +72,7 @@ Map<String, Object?> _jsonOf(BridgeModelChoice choice) => {
   'model': choice.model,
   'optionIds': choice.optionIds,
   'values': choice.values,
+  'toggleIds': choice.toggleIds,
 };
 
 BridgeModelChoice? _choiceOf(Object? json) {
@@ -80,14 +81,17 @@ BridgeModelChoice? _choiceOf(Object? json) {
   final model = json['model'];
   final optionIds = json['optionIds'];
   final values = json['values'];
+  final toggleIds = json['toggleIds'] ?? const <Object?>[];
   if (instance is! String ||
       model is! String ||
       optionIds is! List<Object?> ||
-      values is! List<Object?>) {
+      values is! List<Object?> ||
+      toggleIds is! List<Object?>) {
     return null;
   }
   if (optionIds.length != values.length ||
       !optionIds.every((id) => id is String) ||
+      !toggleIds.every((id) => id is String) ||
       !values.every((value) => value is String)) {
     return null;
   }
@@ -96,6 +100,7 @@ BridgeModelChoice? _choiceOf(Object? json) {
     model: model,
     optionIds: optionIds.cast<String>(),
     values: values.cast<String>(),
+    toggleIds: toggleIds.cast<String>(),
   );
 }
 

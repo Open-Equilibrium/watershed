@@ -77,8 +77,8 @@ pub use host::workflows::{
 };
 pub use host::{
     AcpAgent, Catalog, Host, HostConfig, HostThread, Model, ModelChoice, ModelFavorite,
-    ModelOption, Permissions, Project, Provider, ProviderSkill, SlashCommand, StartThread,
-    ThreadChange, ThreadMatch, ThreadSummary, Workspace,
+    ModelOption, ModelOptionChoice, OptionValue, Permissions, Project, Provider, ProviderSkill,
+    SlashCommand, StartThread, ThreadChange, ThreadMatch, ThreadSummary, Workspace,
 };
 pub use host_settings::{
     BranchNamingMode, HostSettings, HostSettingsPatch, KeepWhen, Retention, SettleAfter, SnoozeDay,

@@ -1,17 +1,19 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../controls.dart';
 import '../menu.dart';
 import '../rust/api/session.dart';
+import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'model_options.dart';
 import 'provider_mark.dart';
 
-typedef _Row = ({String? heading, BridgeProvider provider, BridgeModel model});
-
-const modelPickerGroup = 'model picker';
+typedef _Row = ({BridgeProvider provider, BridgeModel model});
 
 const _favoritesSection = '';
 
@@ -20,46 +22,53 @@ class ModelPicker extends StatefulWidget {
     super.key,
     required this.providers,
     required this.favorites,
+    required this.choice,
     required this.onChanged,
     required this.onFavorite,
     required this.child,
-    this.current,
-    this.effort,
-    this.footer,
-    this.upward = false,
+    this.permissions,
+    this.docked = false,
   });
 
-  final bool upward;
+  final bool docked;
 
   final List<BridgeProvider> providers;
   final List<BridgeModelFavorite> favorites;
+  final BridgeModelChoice? choice;
   final ValueChanged<BridgeModelChoice> onChanged;
   final ValueChanged<BridgeModelFavorite> onFavorite;
+  final Widget? permissions;
   final Widget child;
-  final String? current;
-  final Widget? effort;
-  final Widget? footer;
 
   @override
   State<ModelPicker> createState() => _ModelPickerState();
 }
 
 class _ModelPickerState extends State<ModelPicker> {
-  static const _listWidth = 360.0;
-  static const _effortWidth = 192.0;
+  static const _optionsWidth = 192.0;
+  static const _panelWidth = 360.0 + _optionsWidth;
   static const _bodyHeight = 346.0;
   static const _railWidth = 44.0;
-  static const _searchHeight = 44.0;
+  static const _markSize = 20.0;
   static const _footerHeight = 45.0;
 
   final _menu = OverlayPortalController();
   final _query = TextEditingController();
+  final _options = GlobalKey<ModelOptionsColumnState>();
   var _chosen = 0;
   var _section = _favoritesSection;
-
+  var _legacy = false;
   var _starring = false;
+  var _toLevels = false;
+  FocusNode? _before;
   late final _field = FocusNode(onKeyEvent: _fieldKey);
   final _railFocus = <String, FocusNode>{};
+
+  @override
+  void didUpdateWidget(ModelPicker old) {
+    super.didUpdateWidget(old);
+    if (_toLevels && widget.choice != old.choice) _focusLevels();
+  }
 
   @override
   void dispose() {
@@ -69,6 +78,13 @@ class _ModelPickerState extends State<ModelPicker> {
       node.dispose();
     }
     super.dispose();
+  }
+
+  void _focusLevels() {
+    _toLevels = false;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _menu.isShowing) _options.currentState?.focusLevels();
+    });
   }
 
   List<String> get _sections => [
@@ -102,73 +118,108 @@ class _ModelPickerState extends State<ModelPicker> {
     return KeyEventResult.handled;
   }
 
-  bool _starred(BridgeProvider provider, BridgeModel model) =>
-      widget.favorites.any(
-        (favorite) =>
-            favorite.provider == provider.instance &&
-            favorite.model == model.id,
-      );
+  bool _starred(_Row row) => widget.favorites.any(
+    (favorite) =>
+        favorite.provider == row.provider.instance &&
+        favorite.model == row.model.id,
+  );
 
-  List<_Row> _rows() {
-    final wanted = _query.text.trim().toLowerCase();
-    if (wanted.isNotEmpty) {
-      return [
-        for (final provider in widget.providers)
-          for (final (index, model)
-              in provider.models
-                  .where(
-                    (model) => '${provider.name} ${model.name}'
-                        .toLowerCase()
-                        .contains(wanted),
-                  )
-                  .indexed)
-            (
-              heading: index == 0 ? provider.name : null,
-              provider: provider,
-              model: model,
-            ),
+  bool _current(_Row row) =>
+      widget.choice?.instance == row.provider.instance &&
+      widget.choice?.model == row.model.id;
+
+  List<_Row> get _all => [
+    for (final provider in widget.providers)
+      for (final model in provider.models) (provider: provider, model: model),
+  ];
+
+  List<_Row> _starredFirst(List<_Row> rows) => [
+    ...rows.where(_starred),
+    ...rows.where((row) => !_starred(row)),
+  ];
+
+  List<_Row> _found(String wanted) {
+    final tokens = wanted.split(RegExp(r'\s+'));
+    int? rank(_Row row) {
+      final names = [
+        row.model.name.toLowerCase(),
+        ?row.model.shortName?.toLowerCase(),
       ];
+      final text = [
+        ...names,
+        ?row.model.subProvider?.toLowerCase(),
+        row.provider.name.toLowerCase(),
+      ].join(' ');
+      if (!tokens.every(text.contains)) return null;
+      if (names.contains(wanted)) return 0;
+      return names.any((name) => tokens.every(name.contains)) ? 1 : 2;
     }
-    if (_section == _favoritesSection) {
-      return [
-        for (final favorite in widget.favorites)
-          if (widget.providers
-                  .where((listed) => listed.instance == favorite.provider)
-                  .firstOrNull
-              case final provider?)
-            if (provider.models
-                    .where((listed) => listed.id == favorite.model)
-                    .firstOrNull
-                case final model?)
-              (heading: null, provider: provider, model: model),
-      ];
-    }
+
+    final rows = _starredFirst(_all);
     return [
-      for (final provider in widget.providers)
-        if (provider.instance == _section)
-          for (final model in provider.models)
-            (heading: null, provider: provider, model: model),
+      for (final wantedRank in const [0, 1, 2])
+        ...rows.where((row) => rank(row) == wantedRank),
     ];
   }
 
-  Picker _picker(List<_Row> rows) => Picker(
-    count: rows.length,
-    chosen: _chosen,
-    onChoose: (index) => setState(() {
-      _chosen = index;
-      _starring = false;
-    }),
-    onTake: (index) => _take(rows[index]),
-    before: {
-      for (final (index, row) in rows.indexed)
-        if (row.heading case final heading?) index: MenuHeading(heading),
-    },
-    field: _query,
-    onEscape: _menu.hide,
-  );
+  bool _hidden(_Row row) =>
+      row.model.isLegacy && !_starred(row) && _section != _favoritesSection;
+
+  List<_Row> get _listed {
+    if (_section == _favoritesSection) {
+      return [
+        for (final favorite in widget.favorites)
+          ..._all.where(
+            (row) =>
+                row.provider.instance == favorite.provider &&
+                row.model.id == favorite.model,
+          ),
+      ];
+    }
+    return _starredFirst([
+      for (final row in _all)
+        if (row.provider.instance == _section) row,
+    ]);
+  }
+
+  ({List<_Row> rows, bool more}) _rows() {
+    final wanted = _query.text.trim().toLowerCase();
+    if (wanted.isNotEmpty) return (rows: _found(wanted), more: false);
+    final listed = _listed;
+    final shown = listed.where((row) => !_hidden(row));
+    return (
+      rows: [...shown, if (_legacy) ...listed.where(_hidden)],
+      more: listed.any(_hidden),
+    );
+  }
+
+  Picker _picker(({List<_Row> rows, bool more}) shown) {
+    final rows = shown.rows;
+    return Picker(
+      count: rows.length + (shown.more ? 1 : 0),
+      chosen: _chosen,
+      onChoose: (index) => setState(() {
+        _chosen = index;
+        _starring = false;
+      }),
+      onTake: (index) => index < rows.length
+          ? _take(rows[index])
+          : setState(() {
+              _legacy = !_legacy;
+              _chosen = _legacy ? index : _rows().rows.length;
+            }),
+      field: _query,
+      onEscape: _close,
+    );
+  }
 
   void _take(_Row row) {
     if (!row.provider.available) return;
+    if (_current(row)) {
+      if (widget.docked) return _focusLevels();
+      return _close();
+    }
+    _toLevels = widget.docked;
     widget.onChanged(
       BridgeModelChoice(
         instance: row.provider.instance,
@@ -177,112 +228,144 @@ class _ModelPickerState extends State<ModelPicker> {
         values: const [],
       ),
     );
-    _menu.hide();
+    if (!widget.docked) _close();
   }
 
   void _star(_Row row) => widget.onFavorite(
     BridgeModelFavorite(provider: row.provider.instance, model: row.model.id),
   );
 
-  KeyEventResult _key(KeyEvent event, List<_Row> rows) {
-    if (_starring &&
-        event is KeyDownEvent &&
-        event.logicalKey == LogicalKeyboardKey.enter) {
-      if (rows.isNotEmpty) _star(rows[_chosen.clamp(0, rows.length - 1)]);
-      return KeyEventResult.handled;
-    }
-    return _picker(rows).key(event);
+  _Row? get _highlighted {
+    final rows = _rows().rows;
+    return rows.isEmpty || _chosen >= rows.length ? null : rows[_chosen];
   }
 
   KeyEventResult _fieldKey(FocusNode node, KeyEvent event) {
-    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    if (event is KeyUpEvent) return KeyEventResult.ignored;
+    final row = _highlighted;
     final selection = _query.selection;
-    if (!_starring &&
-        event.logicalKey == LogicalKeyboardKey.arrowRight &&
-        selection.isCollapsed &&
-        selection.baseOffset == _query.text.length &&
-        _rows().isNotEmpty) {
-      setState(() => _starring = true);
-      return KeyEventResult.handled;
+    switch (event.logicalKey) {
+      case LogicalKeyboardKey.enter when _starring && row != null:
+        if (event is KeyDownEvent) _star(row);
+      case LogicalKeyboardKey.arrowRight when _starring && row != null:
+        if (event is KeyDownEvent) _take(row);
+      case LogicalKeyboardKey.arrowRight
+          when row != null &&
+              selection.isCollapsed &&
+              selection.baseOffset == _query.text.length:
+        setState(() => _starring = true);
+      case LogicalKeyboardKey.arrowLeft when _starring:
+        setState(() => _starring = false);
+      case LogicalKeyboardKey.arrowLeft when _query.text.isEmpty:
+        _railNode(_sections.contains(_section) ? _section : _favoritesSection)
+            .requestFocus();
+      default:
+        return _picker(_rows()).key(event);
     }
-    if (_starring && event.logicalKey == LogicalKeyboardKey.arrowLeft) {
-      setState(() => _starring = false);
-      return KeyEventResult.handled;
-    }
-    if (event.logicalKey == LogicalKeyboardKey.arrowLeft &&
-        _query.text.isEmpty) {
-      final section = _sections.contains(_section)
-          ? _section
-          : _favoritesSection;
-      _railNode(section).requestFocus();
-      return KeyEventResult.handled;
-    }
-    return KeyEventResult.ignored;
+    return KeyEventResult.handled;
   }
 
   void _pick(String section) {
     _query.clear();
+    _section = section;
+    final current = _listed.where(_current).firstOrNull;
     setState(() {
-      _section = section;
+      _legacy = current != null && _hidden(current);
       _chosen = 0;
       _starring = false;
     });
     _field.requestFocus();
   }
 
-  void _open() {
-    _query.clear();
-    final current = widget.current;
-    setState(() {
-      _section =
-          current != null &&
-              widget.providers.any((provider) => provider.instance == current)
-          ? current
-          : widget.favorites.isNotEmpty || widget.providers.isEmpty
-          ? _favoritesSection
-          : widget.providers.first.instance;
-      _chosen = 0;
-      _starring = false;
-    });
+  void _toggle() {
+    if (_menu.isShowing) return _close();
+    final current = widget.choice?.instance;
+    final pickable = widget.providers.where((provider) => provider.available);
+    _section = _favoritesSection;
+    final starred = _listed.any((row) => row.provider.available);
+    _before = FocusManager.instance.primaryFocus;
+    _toLevels = false;
     _menu.show();
+    _pick(
+      starred
+          ? _favoritesSection
+          : pickable
+                    .where((provider) => provider.instance == current)
+                    .firstOrNull
+                    ?.instance ??
+                pickable.firstOrNull?.instance ??
+                _favoritesSection,
+    );
+    final at = _rows().rows.indexWhere(_current);
+    if (at > 0) _chosen = at;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _field.requestFocus();
     });
   }
 
-  double get _width => _listWidth + (widget.effort == null ? 0 : _effortWidth);
-
-  double get _height =>
-      _bodyHeight + (widget.footer == null ? 0 : _footerHeight);
+  void _close() {
+    if (!_menu.isShowing) return;
+    _menu.hide();
+    final before = _before;
+    if (before?.context?.mounted ?? false) before!.requestFocus();
+  }
 
   Widget _railButton({
     required String section,
     required String tooltip,
     required Widget icon,
+    bool available = true,
   }) {
     final ws = context.ws;
-    final selected = _section == section && _query.text.trim().isEmpty;
+    final node = _railNode(section);
     return Tooltip(
       message: tooltip,
-      child: InkWell(
-        focusNode: _railNode(section),
-        onFocusChange: (_) => setState(() {}),
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
-        onTap: () => _pick(section),
-        child: Container(
-          width: 36,
-          height: 32,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: selected ? ws.hover : null,
-            borderRadius: BorderRadius.circular(WsMetrics.radius),
-            border: _railNode(section).hasFocus
-                ? Border.all(color: ws.accent)
-                : selected
-                ? Border(right: BorderSide(color: ws.accent, width: 3))
-                : null,
+      child: Semantics(
+        button: true,
+        selected: _section == section,
+        label: tooltip,
+        excludeSemantics: true,
+        child: InkWell(
+          focusNode: node,
+          onFocusChange: (_) => setState(() {}),
+          borderRadius: BorderRadius.circular(WsMetrics.radius),
+          onTap: () => _pick(section),
+          child: SizedBox(
+            width: _railWidth,
+            height: 36,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  alignment: Alignment.center,
+                  decoration: node.hasFocus
+                      ? BoxDecoration(
+                          border: Border.all(color: ws.accent),
+                          borderRadius: BorderRadius.circular(WsMetrics.radius),
+                        )
+                      : null,
+                  child: Opacity(opacity: available ? 1 : 0.5, child: icon),
+                ),
+                if (_section == section)
+                  Positioned(
+                    right: 0,
+                    child: Container(
+                      key: const Key('model rail marker'),
+                      width: 3,
+                      height: 20,
+                      decoration: BoxDecoration(
+                        color: ws.accent,
+                        borderRadius: const BorderRadius.horizontal(
+                          left: Radius.circular(3),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
-          child: icon,
         ),
       ),
     );
@@ -294,7 +377,7 @@ class _ModelPickerState extends State<ModelPicker> {
       width: _railWidth,
       color: ws.subtle,
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(WsMetrics.space1),
+        padding: const EdgeInsets.symmetric(vertical: WsMetrics.space1),
         child: Column(
           spacing: WsMetrics.space1,
           children: [
@@ -303,7 +386,7 @@ class _ModelPickerState extends State<ModelPicker> {
               tooltip: 'Favorites',
               icon: Icon(
                 LucideIcons.star,
-                size: WsMetrics.iconMd,
+                size: _markSize,
                 color: ws.textMuted,
               ),
             ),
@@ -312,9 +395,11 @@ class _ModelPickerState extends State<ModelPicker> {
               _railButton(
                 section: provider.instance,
                 tooltip: provider.name,
+                available: provider.available,
                 icon: ProviderMark(
                   instance: provider.instance,
                   name: provider.name,
+                  size: _markSize,
                 ),
               ),
           ],
@@ -323,31 +408,70 @@ class _ModelPickerState extends State<ModelPicker> {
     );
   }
 
-  Widget _list(BuildContext context, List<_Row> rows) {
+  Widget _starButton(_Row row, {required bool starring}) {
     final ws = context.ws;
-    if (rows.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.all(WsMetrics.space4),
+    final starred = _starred(row);
+    return Tooltip(
+      message: starred ? 'Remove from favorites' : 'Add to favorites',
+      child: GestureDetector(
+        key: Key('favorite ${row.model.id}'),
+        behavior: HitTestBehavior.opaque,
+        onTap: () => _star(row),
+        child: Container(
+          padding: const EdgeInsets.all(2),
+          decoration: starring
+              ? BoxDecoration(
+                  border: Border.all(color: ws.accent),
+                  borderRadius: BorderRadius.circular(WsMetrics.radius),
+                )
+              : null,
+          child: starred
+              ? Icon(
+                  Icons.star_rounded,
+                  size: WsMetrics.iconSm,
+                  color: ws.warning,
+                )
+              : Icon(
+                  LucideIcons.star,
+                  size: WsMetrics.iconSm,
+                  color: ws.textFaint,
+                ),
+        ),
+      ),
+    );
+  }
+
+  Widget _list(BuildContext context, ({List<_Row> rows, bool more}) shown) {
+    final ws = context.ws;
+    final rows = shown.rows;
+    final favorites =
+        _query.text.trim().isEmpty && _section == _favoritesSection;
+    if (rows.isEmpty && !shown.more) {
+      return Center(
         child: Text(
-          _query.text.trim().isEmpty && _section == _favoritesSection
-              ? 'No favorites yet'
-              : 'No models found',
+          favorites ? 'No favorites yet' : 'No models found',
           style: TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsCompact),
         ),
       );
     }
-    return _picker(rows).menu((index, take) {
+    return _picker(shown).menu((index, take) {
+      if (index >= rows.length) {
+        return MenuRow(
+          label: _legacy ? 'Show less' : 'Show more',
+          icon: _legacy ? LucideIcons.chevronUp : LucideIcons.chevronDown,
+          onTap: take,
+        );
+      }
       final row = rows[index];
-      final starred = _starred(row.provider, row.model);
+      final starring = _starring && index == _chosen;
       return MenuRow.custom(
+        key: Key('model ${row.provider.instance} ${row.model.id}'),
         onTap: take,
         disabledReason: row.provider.available ? null : 'Unavailable',
-        leading: _section == _favoritesSection || _query.text.isNotEmpty
-            ? ProviderMark(
-                instance: row.provider.instance,
-                name: row.provider.name,
-              )
-            : null,
+        leading: ProviderMark(
+          instance: row.provider.instance,
+          name: row.provider.name,
+        ),
         child: Row(
           spacing: WsMetrics.space2,
           children: [
@@ -358,31 +482,26 @@ class _ModelPickerState extends State<ModelPicker> {
                 overflow: TextOverflow.ellipsis,
               ),
             ),
-            if (!row.provider.available) const _UnavailableBadge(),
+            if (row.model.subProvider case final sub?)
+              Flexible(
+                child: Text(
+                  sub,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: ws.textFaint,
+                    fontSize: WsMetrics.fsSmall,
+                  ),
+                ),
+              ),
+            if (row.model.isNew) const _Badge('New'),
+            if (!row.provider.available) const _Badge('Unavailable'),
           ],
         ),
-        trailing: Tooltip(
-          message: starred ? 'Remove from favorites' : 'Add to favorites',
-          child: GestureDetector(
-            key: Key('favorite ${row.model.id}'),
-            behavior: HitTestBehavior.opaque,
-            onTap: () => _star(row),
-            child: Container(
-              padding: const EdgeInsets.all(2),
-              decoration: _starring && index == _chosen
-                  ? BoxDecoration(
-                      border: Border.all(color: ws.accent),
-                      borderRadius: BorderRadius.circular(WsMetrics.radius),
-                    )
-                  : null,
-              child: Icon(
-                LucideIcons.star,
-                size: WsMetrics.iconMd,
-                color: starred ? ws.accent : ws.textFaint,
-              ),
-            ),
-          ),
-        ),
+        checked: _current(row),
+        trailing: starring || (!favorites && _starred(row)) || index == _chosen
+            ? _starButton(row, starring: starring)
+            : null,
       );
     });
   }
@@ -390,7 +509,7 @@ class _ModelPickerState extends State<ModelPicker> {
   Widget _search(BuildContext context) {
     final ws = context.ws;
     return Container(
-      height: _searchHeight,
+      height: ModelOptionsColumnState.headerHeight,
       padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
       decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: ws.border)),
@@ -421,65 +540,71 @@ class _ModelPickerState extends State<ModelPicker> {
     );
   }
 
-  Widget _panel(BuildContext context, List<_Row> rows) {
+  Widget _panel(BuildContext context) {
     final ws = context.ws;
-    return Focus(
-      onKeyEvent: (node, event) => _key(event, rows),
-      child: FloatingPanel(
-        key: const Key('model picker'),
-        width: _width,
-        child: Material(
-          type: MaterialType.transparency,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Flexible(
-                child: SizedBox(
-                  height: _bodyHeight,
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _rail(context),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            _search(context),
-                            Expanded(child: _list(context, rows)),
-                          ],
+    final choice = widget.choice;
+    final model = widget.providers
+        .where((provider) => provider.instance == choice?.instance)
+        .expand((provider) => provider.models)
+        .where((model) => model.id == choice?.model)
+        .firstOrNull;
+    return CallbackShortcuts(
+      bindings: {const Keys(LogicalKeyboardKey.escape).activator: _close},
+      child: FocusScope(
+        child: FloatingPanel(
+          key: const Key('model picker'),
+          width: math.min(
+            _panelWidth,
+            MediaQuery.widthOf(context) - 2 * WsMetrics.space1,
+          ),
+          child: Material(
+            type: MaterialType.transparency,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Flexible(
+                  child: SizedBox(
+                    height: _bodyHeight,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (_query.text.trim().isEmpty) _rail(context),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              _search(context),
+                              Expanded(child: _list(context, _rows())),
+                            ],
+                          ),
                         ),
-                      ),
-                      if (widget.effort case final effort?)
                         Container(
-                          width: _effortWidth,
+                          width: _optionsWidth,
                           decoration: BoxDecoration(
                             color: ws.subtle,
                             border: Border(left: BorderSide(color: ws.border)),
                           ),
-                          child: effort,
+                          child: ModelOptionsColumn(
+                            key: _options,
+                            model: model,
+                            choice: choice,
+                            onChanged: widget.onChanged,
+                            onLeave: _field.requestFocus,
+                          ),
                         ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
-              ),
-              if (widget.footer case final footer?)
-                Container(
-                  height: _footerHeight,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: WsMetrics.space3,
-                  ),
-                  alignment: Alignment.centerLeft,
-                  decoration: BoxDecoration(
-                    color: ws.subtle,
-                    border: Border(top: BorderSide(color: ws.border)),
-                  ),
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: footer,
-                  ),
+                ModelPickerFooter(
+                  model: model,
+                  choice: choice,
+                  onChanged: widget.onChanged,
+                  permissions: widget.permissions,
                 ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -487,30 +612,32 @@ class _ModelPickerState extends State<ModelPicker> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final rows = _rows();
-    return AnchoredMenu(
-      above: widget.upward,
-      controller: _menu,
-      group: modelPickerGroup,
-      height: _height,
-      width: _width,
-      onTapOutside: (_) => _menu.hide(),
-      menu: (context) => _panel(context, rows),
-      child: Tooltip(
-        message: 'Model',
-        child: InkWell(
-          borderRadius: BorderRadius.circular(WsMetrics.radius),
-          onTap: _open,
-          child: widget.child,
+  Widget build(BuildContext context) => AnchoredMenu(
+    above: widget.docked,
+    end: widget.docked,
+    controller: _menu,
+    group: modelPickerGroup,
+    height: _bodyHeight + _footerHeight,
+    width: _panelWidth,
+    onTapOutside: (_) => _menu.hide(),
+    menu: _panel,
+    child: Tooltip(
+      message: 'Model',
+      child: InkWell(
+        borderRadius: BorderRadius.circular(
+          widget.docked ? WsMetrics.radiusRound : WsMetrics.radius,
         ),
+        onTap: _toggle,
+        child: widget.child,
       ),
-    );
-  }
+    ),
+  );
 }
 
-class _UnavailableBadge extends StatelessWidget {
-  const _UnavailableBadge();
+class _Badge extends StatelessWidget {
+  const _Badge(this.text);
+
+  final String text;
 
   @override
   Widget build(BuildContext context) {
@@ -522,7 +649,7 @@ class _UnavailableBadge extends StatelessWidget {
         borderRadius: BorderRadius.circular(WsMetrics.radius),
       ),
       child: Text(
-        'Unavailable',
+        text,
         style: TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsSmall),
       ),
     );

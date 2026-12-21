@@ -136,6 +136,11 @@ abstract final class LucideIcons {
   static const sigma = IconData(0xe201, fontFamily: _family);
   static const equal = IconData(0xe1bd, fontFamily: _family);
   static const functionSquare = IconData(0xe22d, fontFamily: _family);
+  static const listPlus = IconData(0xe23f, fontFamily: _family);
+  static const cornerUpRight = IconData(0xe0a8, fontFamily: _family);
+  static const workflow = IconData(0xe425, fontFamily: _family);
+  static const shieldOff = IconData(0xe15a, fontFamily: _family);
+  static const pencilLine = IconData(0xe4f0, fontFamily: _family);
   static const zap = IconData(0xe1b4, fontFamily: _family);
   static const mousePointerClick = IconData(0xe120, fontFamily: _family);
   static const bell = IconData(0xe059, fontFamily: _family);

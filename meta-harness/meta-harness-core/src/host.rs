@@ -122,36 +122,7 @@ impl Host {
     }
 
     pub async fn providers(&self) -> Result<Vec<Provider>, String> {
-        let config = self.config().await?;
-        Ok(each(&config["providers"])
-            .filter(|p| p["enabled"].as_bool().unwrap_or(true))
-            .map(|p| Provider {
-                instance: text(&p["instanceId"]),
-                name: p["displayName"]
-                    .as_str()
-                    .map_or_else(|| text(&p["instanceId"]), str::to_owned),
-                available: p["availability"] != "unavailable" && p["status"] != "error",
-                models: each(&p["models"])
-                    .map(|m| Model {
-                        id: text(&m["slug"]),
-                        name: text(&m["name"]),
-                        options: each(&m["capabilities"]["optionDescriptors"])
-                            .filter(|o| o["type"] == "select")
-                            .map(|o| ModelOption {
-                                id: text(&o["id"]),
-                                label: text(&o["label"]),
-                                choices: each(&o["options"])
-                                    .map(|c| (text(&c["id"]), text(&c["label"])))
-                                    .collect(),
-                                default: each(&o["options"])
-                                    .find(|c| c["isDefault"] == true)
-                                    .map(|c| text(&c["id"])),
-                            })
-                            .collect(),
-                    })
-                    .collect(),
-            })
-            .collect())
+        Ok(providers_of(&self.config().await?))
     }
 
     pub async fn environment_name(&self) -> Result<String, String> {
@@ -284,10 +255,95 @@ pub struct Provider {
     pub models: Vec<Model>,
 }
 
+pub fn providers_of(config: &Value) -> Vec<Provider> {
+    each(&config["providers"])
+        .filter(|p| p["enabled"].as_bool().unwrap_or(true))
+        .map(|p| Provider {
+            instance: text(&p["instanceId"]),
+            name: p["displayName"]
+                .as_str()
+                .map_or_else(|| text(&p["instanceId"]), str::to_owned),
+            available: p["availability"] != "unavailable" && p["status"] != "error",
+            models: each(&p["models"])
+                .map(|m| Model {
+                    id: text(&m["slug"]),
+                    name: text(&m["name"]),
+                    short_name: optional(&m["shortName"])
+                        .or_else(|| short_name(m["name"].as_str()?, p["driver"].as_str()?)),
+                    sub_provider: optional(&m["subProvider"]),
+                    is_new: m["badge"] == "new",
+                    is_legacy: m["isLegacy"] == true,
+                    options: each(&m["capabilities"]["optionDescriptors"])
+                        .map(model_option)
+                        .collect(),
+                })
+                .collect(),
+        })
+        .collect()
+}
+
+fn optional(value: &Value) -> Option<String> {
+    value.as_str().map(str::to_owned)
+}
+
+fn model_option(option: &Value) -> ModelOption {
+    let offered =
+        |choice: &&Value| each(&option["promptInjectedValues"]).all(|typed| *typed != choice["id"]);
+    ModelOption {
+        id: text(&option["id"]),
+        label: text(&option["label"]),
+        role: optional(&option["role"]),
+        toggle: option["type"] == "boolean",
+        choices: each(&option["options"])
+            .filter(offered)
+            .map(|c| ModelOptionChoice {
+                id: text(&c["id"]),
+                label: text(&c["label"]),
+                description: optional(&c["description"]),
+            })
+            .collect(),
+        default: each(&option["options"])
+            .find(|c| c["isDefault"] == true)
+            .map(|c| text(&c["id"])),
+        current: match &option["currentValue"] {
+            Value::Bool(on) => Some(on.to_string()),
+            value => optional(value),
+        },
+    }
+}
+
+fn short_name(name: &str, driver: &str) -> Option<String> {
+    let families: &[&str] = match driver {
+        "claudeAgent" => &["Claude "],
+        "codex" => &["GPT-", "GPT "],
+        "antigravity" => &["Gemini "],
+        _ => &[],
+    };
+    let rest = families
+        .iter()
+        .find_map(|family| name.strip_prefix(family))?
+        .trim();
+    let unnoted = rest.split('(').next().unwrap_or_default();
+    unnoted
+        .split([' ', '-'])
+        .any(|word| word.starts_with(|first: char| first.is_ascii_alphabetic()))
+        .then(|| {
+            if rest.contains(' ') {
+                rest.to_owned()
+            } else {
+                rest.replace('-', " ")
+            }
+        })
+}
+
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct Model {
     pub id: String,
     pub name: String,
+    pub short_name: Option<String>,
+    pub sub_provider: Option<String>,
+    pub is_new: bool,
+    pub is_legacy: bool,
     pub options: Vec<ModelOption>,
 }
 
@@ -295,8 +351,25 @@ pub struct Model {
 pub struct ModelOption {
     pub id: String,
     pub label: String,
-    pub choices: Vec<(String, String)>,
+    pub role: Option<String>,
+    pub toggle: bool,
+    pub choices: Vec<ModelOptionChoice>,
     pub default: Option<String>,
+    pub current: Option<String>,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct ModelOptionChoice {
+    pub id: String,
+    pub label: String,
+    pub description: Option<String>,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+#[serde(untagged)]
+pub enum OptionValue {
+    Toggle(bool),
+    Text(String),
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq, Default)]
@@ -345,7 +418,7 @@ pub fn catalog_of(config: &Value, cwd: &str, instance: &str) -> Catalog {
 pub struct ModelChoice {
     pub instance: String,
     pub model: String,
-    pub options: Vec<(String, String)>,
+    pub options: Vec<(String, OptionValue)>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -371,7 +444,7 @@ impl ModelChoice {
                 .filter_map(|o| {
                     Some((
                         o["id"].as_str()?.to_owned(),
-                        o["value"].as_str()?.to_owned(),
+                        serde_json::from_value(o["value"].clone()).ok()?,
                     ))
                 })
                 .collect(),
