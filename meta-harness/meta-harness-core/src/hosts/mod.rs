@@ -279,7 +279,7 @@ pub(crate) fn new_token() -> String {
     hex(&random::<32>())
 }
 
-fn digest(text: &str) -> String {
+pub(crate) fn digest(text: &str) -> String {
     hex(&Sha256::digest(text.as_bytes()))
 }
 

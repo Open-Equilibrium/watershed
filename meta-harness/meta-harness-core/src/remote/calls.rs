@@ -11,7 +11,7 @@ use base64::Engine as _;
 use crate::{
     Attachment, AttachmentKind, GitHubRepositoryLookup, GitHubStatus, HostProject, HostSettings,
     HostSettingsPatch, HostThread, ModelChoice, ModelFavorite, ProjectSettings,
-    ProjectSettingsPatch, Provider, ProviderLimits, ProviderStatus, UsageReport,
+    ProjectSettingsPatch, Provider, ProviderLimits, ProviderStatus, ToolChanges, UsageReport,
     WorkflowDefinitions, WorkflowInbox, WorkflowRunDetail, WorkflowWrite,
 };
 
@@ -57,8 +57,10 @@ impl Host {
         set_source_control_writer_model(choice: Option<&ModelChoice>) -> () =>
             Call::Host(HostCall::SetSourceControlWriterModel(choice.cloned()));
         favorites() -> Vec<ModelFavorite> => Call::Host(HostCall::Favorites);
-        catalog(cwd: &str, instance: &str) -> crate::Catalog =>
-            Call::Host(HostCall::Catalog { cwd: cwd.to_owned(), instance: instance.to_owned() });
+        catalog(cwd: &str, instance: &str, set: SetChoice, changes: ToolChanges) -> crate::Catalog =>
+            Call::Host(HostCall::Catalog {
+                cwd: cwd.to_owned(), instance: instance.to_owned(), set, changes,
+            });
         set_favorites(favorites: &[ModelFavorite]) -> () =>
             Call::Host(HostCall::SetFavorites(favorites.to_vec()));
         host_settings() -> HostSettings => Call::Host(HostCall::HostSettings);
@@ -140,6 +142,8 @@ impl Host {
             Call::Hosts(HostsCall::T3Pairing { label: label.to_owned() });
         adopt_agent(thread: &str, carry: crate::agents::AgentCarry) -> () =>
             Call::Hosts(HostsCall::Carry { thread: thread.to_owned(), carry: Box::new(carry) });
+        carry_tools(thread: &str, tools: crate::CarriedTools) -> () =>
+            Call::Hosts(HostsCall::CarryTools { thread: thread.to_owned(), tools });
         revoke_client(name: &str) -> () => Call::Hosts(HostsCall::Revoke(name.to_owned()));
         host_add(address: &str, code: &str, access: Option<Access>) -> (String, Access) =>
             Call::Hosts(HostsCall::Add {

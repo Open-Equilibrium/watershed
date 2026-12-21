@@ -327,3 +327,77 @@ async fn listed(project: &remote::Project, id: &str) -> ThreadSummary {
         .find(|t| t.id == id)
         .unwrap()
 }
+
+pub(super) fn servers(switches: &[(&str, bool)]) -> ToolChanges {
+    ToolChanges {
+        servers: switches
+            .iter()
+            .map(|(name, on)| ((*name).to_owned(), *on))
+            .collect(),
+        ..Default::default()
+    }
+}
+
+pub(super) async fn tools(host: &remote::Host) {
+    let dir = tempdir::Dir::new();
+    let (origin, url) = shared_remote(dir.path());
+    let repo = clone_project(dir.path(), &origin, &url, "repo");
+    std::fs::write(repo.join("AGENTS.md"), "Be brief.\n").unwrap();
+    git(&repo, &["add", "."]);
+    git(&repo, &["commit", "-qm", "rules"]);
+    git(&repo, &["worktree", "add", "-q", "-b", "side", "../side"]);
+    git(&repo, &["push", "-q", "origin", "main:feature"]);
+    let project = host.project(&repo).await.unwrap();
+    let begin = async |text: &str, workspace: Workspace| {
+        let begun = StartThread {
+            set: SetChoice::None,
+            changes: servers(&[("alpha", true), ("beta", false)]),
+            ..start(text, workspace, Permissions::FullAccess)
+        };
+        project.start(begun).await.unwrap()
+    };
+    let path = dir.path().join("side");
+    let branch = "feature".to_owned();
+    for workspace in [
+        worktree(),
+        Workspace::Worktree { path },
+        Workspace::FromOrigin { branch },
+    ] {
+        let place = format!("{workspace:?}");
+        let thread = begin("Go", workspace).await;
+        wait(&thread, completed(1)).await;
+        assert_eq!(overrides(&thread).await, json!({"alpha": true}), "{place}");
+        assert!(thread.worktree().await.unwrap().is_some(), "{place}");
+    }
+
+    let thread = begin("Go", worktree()).await;
+    wait(&thread, completed(1)).await;
+    let folder = thread.worktree().await.unwrap().unwrap();
+    for (text, changed) in [("Be brief.\n", false), ("Be precise.\n", true)] {
+        std::fs::write(folder.join("AGENTS.md"), text).unwrap();
+        let source = InstructionSource {
+            origin: InstructionOrigin::Project,
+            name: "AGENTS.md".to_owned(),
+            changed,
+        };
+        assert_eq!(thread.snapshot().await.unwrap().instructions, [source]);
+    }
+
+    let thread = begin("wait", Workspace::Checkout).await;
+    until_running(&thread).await;
+    let beta = servers(&[("beta", true)]);
+    assert_refused(
+        thread.set_tools(SetChoice::None, beta.clone()).await,
+        "Tools can change once the thread's current work finishes.",
+    );
+    assert_eq!(overrides(&thread).await, json!({"alpha": true}));
+    thread.stop().await.unwrap();
+    settle("the tools change once the turn ended", async || {
+        thread.set_tools(SetChoice::None, beta.clone()).await.ok()
+    })
+    .await;
+    assert_eq!(overrides(&thread).await, json!({"beta": true}));
+    let copy = thread.fork(1, None).await.unwrap();
+    let copy = project.open(&copy).await.unwrap();
+    assert_eq!(overrides(&copy).await, json!({"beta": true}));
+}

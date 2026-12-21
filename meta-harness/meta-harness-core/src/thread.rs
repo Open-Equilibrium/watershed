@@ -483,6 +483,15 @@ impl Thread {
         .await
     }
 
+    pub(crate) fn tools(&self) -> crate::ToolChanges {
+        crate::thread_sets::from_t3(&self.state().projection.thread["toolOverrides"])
+    }
+
+    pub(crate) fn unused(&self) -> bool {
+        let state = self.state();
+        state.projection.runs.is_empty() && state.projection.messages.is_empty()
+    }
+
     pub fn permissions(&self) -> Option<crate::Permissions> {
         self.state().projection.thread["runtimeMode"]
             .as_str()

@@ -556,7 +556,8 @@ impl AgentHost {
     }
 
     pub fn catalog(&self, cwd: String, instance: String) -> Result<BridgeCatalog, String> {
-        let catalog = run(self.host.catalog(&cwd, &instance))?;
+        let (set, changes) = Default::default();
+        let catalog = run(self.host.catalog(&cwd, &instance, set, changes))?;
         Ok(BridgeCatalog {
             commands: catalog
                 .commands

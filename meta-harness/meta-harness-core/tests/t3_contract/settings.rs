@@ -1,7 +1,7 @@
 use super::*;
 use meta_harness_core::{
-    BlockState, Blocks, Follows, HostSettingsPatch, ProjectScriptConfig, ProjectSettingsPatch,
-    Sets, default_snooze_presets,
+    BlockState, HostSettingsPatch, ProjectScriptConfig, ProjectSettingsPatch,
+    default_snooze_presets,
 };
 
 pub(super) async fn round_trip(host: &remote::Host, home: &Path) {

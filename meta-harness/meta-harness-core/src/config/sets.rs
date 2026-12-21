@@ -13,8 +13,6 @@ CREATE TABLE IF NOT EXISTS capability_sets (
 
 const MAX_SETS: usize = 64;
 
-pub(crate) const NOT_YET: &str = "This agent host does not take capability sets yet.";
-
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
 pub struct Sets {
     pub default: Option<String>,
