@@ -116,7 +116,7 @@ impl<S: Store> Workspace<S> {
         description: &str,
         id: Option<&PageId>,
     ) -> Result<Written, Error> {
-        check_description(description)?;
+        check_description("skill", description)?;
         let content = self.content()?;
         check_new(&content, Kind::Skill, name)?;
         let fields = [(CAPABILITY, SKILL), (DESCRIPTION, description)];
@@ -297,7 +297,7 @@ impl<S: Store> Workspace<S> {
         skill: &PageId,
         description: &str,
     ) -> Result<Written, Error> {
-        check_description(description)?;
+        check_description("skill", description)?;
         self.front_matter_of(skill)?;
         self.write_page_field(skill, DESCRIPTION, description)
     }

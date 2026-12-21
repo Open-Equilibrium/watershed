@@ -53,7 +53,7 @@ fn check_take_over(instructions: &Items, skills: &Skills, mcp: &Items) -> Result
             return Err(refused("A skill needs a SKILL.md."));
         };
         check_text(skill)?;
-        check_description(&skill_file::parse(skill).description)?;
+        check_description("skill", &skill_file::parse(skill).description)?;
         let mut seen: Vec<&str> = Vec::new();
         for (path, text) in skill_files(files) {
             check_path(path, seen.iter().copied())?;

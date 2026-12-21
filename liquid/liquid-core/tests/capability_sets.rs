@@ -403,6 +403,12 @@ fn a_cli_is_edited_and_deleted_and_an_mcp_server_skips_a_version() {
     done(&mut w, Mutation::DeleteCli { cli });
     assert!(tree(&mut w).clis.is_empty());
 
+    let mut wordy = new_cli("wordy");
+    if let Mutation::NewCli { description, .. } = &mut wordy {
+        *description = "a".repeat(1025);
+    }
+    let refusal = "A CLI's description is one line of at most 1024 characters.";
+    assert_eq!(apply(&mut w, wordy), Err(Error::Refused(refusal.into())));
     let skip = |version: &str| Mutation::SkipVersion {
         server: github.clone(),
         version: version.into(),

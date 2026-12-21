@@ -119,7 +119,7 @@ pub(crate) fn clis(doc: &AutoCommit) -> Vec<CliEntry> {
 
 fn check_cli(command: &str, description: &str) -> Result<(), Error> {
     check_line("A CLI's command", command, MAX_COMMAND)?;
-    check_description(description)
+    check_description("CLI", description)
 }
 
 impl<S: Store> Workspace<S> {
