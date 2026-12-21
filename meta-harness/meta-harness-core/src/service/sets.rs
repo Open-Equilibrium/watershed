@@ -9,7 +9,7 @@ use tokio::time::Instant;
 
 use super::{Shared, agents, to};
 use crate::instruction_sources::{self, Found};
-use crate::store::Store;
+use crate::store::{Store, failed};
 use crate::t3::Client;
 use crate::thread_sets::{self, Binding, Offered};
 use crate::{
@@ -343,6 +343,7 @@ pub(super) async fn arrive(
     shared: &Shared,
     thread: &Thread,
     mut carried: CarriedTools,
+    adopting: bool,
 ) -> Result<Option<String>, String> {
     let (current, follows) = (shared.store.current()?, shared.store.follows()?);
     let ToolChanges { skills, servers } = &mut carried.changes;
@@ -352,10 +353,24 @@ pub(super) async fn arrive(
     let workspace = follows.as_ref().map(|follows| follows.workspace.as_str());
     let (id, turn) = (thread.id(), thread.snapshot().turns.len() as u64);
     begun(shared, thread, id).await?;
-    let db = shared.store.db();
-    thread_sets::arrive(&db, &offered, workspace, id, turn, carried)?;
+    let mut db = shared.store.db();
+    let tx = db.transaction().map_err(failed)?;
+    thread_sets::drop_copy(&tx, id)?;
+    let own = thread_sets::bound(&tx, id)?.is_some();
+    thread_sets::arrive(&tx, &offered, workspace, id, turn, carried)?;
+    if adopting && !own {
+        thread_sets::mark_copy(&tx, id)?;
+    }
+    let bound = thread_sets::bound(&tx, id)?;
+    tx.commit().map_err(failed)?;
     shared.thread_sets.wake();
-    Ok(thread_sets::bound(&db, id)?.and_then(|bound| bound.set))
+    Ok(bound.and_then(|bound| bound.set))
+}
+
+pub(super) fn release_copy(shared: &Shared, thread: &str) -> Result<(), String> {
+    thread_sets::empty_copy(&shared.store.db(), thread)?;
+    shared.thread_sets.wake();
+    Ok(())
 }
 
 pub(super) fn chosen(

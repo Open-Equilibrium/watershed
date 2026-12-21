@@ -21,7 +21,7 @@ Follow ADR-0350 for Liquid's agent surface.
 
 ## Review follow-ups
 
-- **Agent moves.** Retry a refused move without a restart. Drop the capability set that a refused adoption or failed launch bound to its thread.
+- **Agent moves.** Retry a refused move without a restart.
 - **Pairing (ADR-0325).** Make `meta host add ADDRESS` read the code at a prompt or from stdin and remove the code argument. See the [implementation gap](SECURITY.md#pairing-and-revocation).
 - **Meta-Harness.** Distinguish a failed follow from a failed launch.
 - **Liquid.** Report failed WAL truncation on purge. Preserve depth limits across charts over calculations and preserve linked rows on filter or Automation resave.

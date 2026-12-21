@@ -28,7 +28,6 @@ CREATE TABLE IF NOT EXISTS agent_mention (
     id INTEGER PRIMARY KEY AUTOINCREMENT, agent TEXT NOT NULL, source TEXT NOT NULL,
     thread TEXT NOT NULL, message TEXT NOT NULL, text TEXT NOT NULL,
     created_ms INTEGER NOT NULL);
-CREATE TABLE IF NOT EXISTS agent_arrival (agent TEXT PRIMARY KEY, thread TEXT NOT NULL UNIQUE);
 ";
 
 const MAX_NAME_CHARS: usize = 40;
@@ -320,11 +319,11 @@ fn opened_path(_file: &std::fs::File) -> std::io::Result<PathBuf> {
     Err(std::io::ErrorKind::Unsupported.into())
 }
 
-pub(crate) fn pack(agent: &Agent, routines: Vec<Value>) -> Result<AgentCarry, String> {
-    let root = root_of(&agent.memory)?;
+pub(crate) fn carried_files(folder: &Path) -> Result<Vec<CarriedFile>, String> {
+    let root = root_of(folder)?;
     let mut carried = 0;
     let mut files = Vec::new();
-    for (path, full, _) in memory_files(&agent.memory)? {
+    for (path, full, _) in memory_files(folder)? {
         let bytes = read_within(&root, &full, carried)?;
         carried += bytes.len() as u64;
         files.push(CarriedFile {
@@ -332,6 +331,22 @@ pub(crate) fn pack(agent: &Agent, routines: Vec<Value>) -> Result<AgentCarry, St
             bytes: URL_SAFE_NO_PAD.encode(&bytes),
         });
     }
+    Ok(files)
+}
+
+pub(crate) fn retitle(files: &mut [CarriedFile], title: &str) {
+    let carried = files.iter_mut().find(|file| file.path == INSTRUCTIONS);
+    if let Some(file) = carried
+        && let Ok(bytes) = URL_SAFE_NO_PAD.decode(&file.bytes)
+        && let Ok(text) = String::from_utf8(bytes)
+        && heading(&text).is_some_and(|heading| heading != title)
+    {
+        file.bytes = URL_SAFE_NO_PAD.encode(with_heading(&text, title));
+    }
+}
+
+pub(crate) fn pack(agent: &Agent, routines: Vec<Value>) -> Result<AgentCarry, String> {
+    let files = carried_files(&agent.memory)?;
     Ok(AgentCarry {
         name: agent.name.clone(),
         title: agent.title.clone(),
@@ -567,7 +582,7 @@ pub(crate) fn create(
     get(db, home, &id)?.ok_or_else(|| format!("Agent {name} was not stored."))
 }
 
-fn insert(
+pub(crate) fn insert(
     db: &Connection,
     id: &str,
     new: &NewAgent,
@@ -598,61 +613,6 @@ fn insert(
     )
     .map_err(failed)
     .map(|_| ())
-}
-
-pub(crate) struct Arrival<'a> {
-    pub id: &'a str,
-    pub thread: &'a str,
-    pub new: &'a NewAgent,
-    pub title: &'a str,
-    pub icon: &'a str,
-    pub set: Option<&'a str>,
-    pub handoff: &'a str,
-    pub seen: &'a Snapshot,
-}
-
-pub(crate) fn begin_arrival(db: &Connection, thread: &str) -> Result<String, String> {
-    db.execute(
-        "INSERT OR IGNORE INTO agent_arrival (agent, thread) VALUES (?1, ?2)",
-        [&crate::t3::fresh_id("agent"), thread],
-    )
-    .map_err(failed)?;
-    let sql = "SELECT agent FROM agent_arrival WHERE thread = ?1";
-    db.query_row(sql, [thread], |row| row.get(0))
-        .map_err(failed)
-}
-
-pub(crate) fn finish_arrival(db: &mut Connection, arrival: &Arrival) -> Result<(), String> {
-    let id = arrival.id;
-    let tx = db.transaction().map_err(failed)?;
-    let instructions = &arrival.seen.instructions;
-    insert(&tx, id, arrival.new, arrival.thread, instructions)?;
-    if !arrival.title.is_empty() {
-        rename(&tx, id, arrival.title)?;
-    }
-    set_icon(&tx, id, arrival.icon)?;
-    set_tools(&tx, id, arrival.set)?;
-    set_seen(&tx, id, arrival.seen)?;
-    set_mark(&tx, id, Mark::Carried, Some(arrival.handoff))?;
-    tx.commit().map_err(failed)
-}
-
-pub(crate) fn arriving(db: &Connection, id: &str) -> Result<bool, String> {
-    let sql = "SELECT EXISTS (SELECT 1 FROM agent_arrival WHERE agent = ?1)";
-    db.query_row(sql, [id], |row| row.get(0)).map_err(failed)
-}
-
-pub(crate) fn end_arrival(db: &Connection, id: &str) -> Result<(), String> {
-    db.execute("DELETE FROM agent_arrival WHERE agent = ?1", [id])
-        .map_err(failed)
-        .map(|_| ())
-}
-
-pub(crate) fn arrived(db: &Connection, thread: &str, handoff: &str) -> Result<bool, String> {
-    let sql = "SELECT EXISTS (SELECT 1 FROM agent_profile p JOIN agent_thread t ON t.agent = p.id
-               WHERE t.thread = ?1 AND p.carried = ?2 AND ?2 <> '')";
-    db.query_row(sql, [thread, handoff], |row| row.get(0))
-        .map_err(failed)
 }
 
 const COLUMNS: &str =
@@ -855,13 +815,6 @@ pub(crate) fn set_seen(db: &Connection, id: &str, seen: &Snapshot) -> Result<(),
         "UPDATE agent_profile SET seen_instructions = ?2, seen_routines = ?3 WHERE id = ?1",
         params![id, seen.instructions, json(&seen.routines)],
     )
-}
-
-pub(crate) fn copied_routine_id(agent: &str, index: usize, task: &Value) -> String {
-    let index = index.to_string();
-    let source = task["id"].as_str().unwrap_or(&index);
-    let digest = crate::hosts::digest(&format!("{agent}\n{source}"));
-    format!("scheduled-task:{digest}")
 }
 
 pub(crate) fn adopted_routine(task: &Value, cap: Permissions) -> Value {
