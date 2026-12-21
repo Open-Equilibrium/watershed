@@ -280,7 +280,9 @@ fn a_named_pipe_named_like_a_csv_is_refused_without_waiting_for_a_writer() {
     assert!(made.unwrap().success());
     let (sent, received) = std::sync::mpsc::channel();
     let root = folder.0.clone();
-    std::thread::spawn(move || sent.send(read_source(&root, "x.csv")));
+    std::thread::spawn(move || {
+        let _ = sent.send(read_source(&root, "x.csv"));
+    });
     let read = received
         .recv_timeout(std::time::Duration::from_secs(5))
         .expect("the pipe was opened and waited for a writer");
