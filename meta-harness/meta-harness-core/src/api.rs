@@ -211,7 +211,7 @@ pub(crate) enum HostsCall {
     },
     Carry {
         thread: String,
-        carry: crate::agents::AgentCarry,
+        carry: Box<crate::agents::AgentCarry>,
     },
     Revoke(String),
     Add {
