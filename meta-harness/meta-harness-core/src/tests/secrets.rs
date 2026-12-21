@@ -181,7 +181,7 @@ async fn a_secret_value_shows_in_no_debug_output_or_error() {
     assert!(!format!("{call:?}").contains(value), "{call:?}");
 
     let (_fake, thread) = follow_answering(asked(), 1, |tag, payload, id| match tag {
-        ANSWER if payload["turnItemId"] == "s1" => vec![fail(
+        ANSWER if payload["answer"]["values"]["user"] != "octocat" => vec![fail(
             id,
             json!({"_tag": "Fail", "error": {"message": format!("Expected less than {}", payload["answer"])}}),
         )],
@@ -205,6 +205,14 @@ async fn a_secret_value_shows_in_no_debug_output_or_error() {
         .await
         .unwrap_err();
     assert_eq!(refused, "This secret request was already answered.");
+    let echoed_field = thread
+        .answer_secret(
+            &id("s2"),
+            values(&[("user", "someone"), ("password", value)]),
+        )
+        .await
+        .unwrap_err();
+    assert!(!echoed_field.contains(value), "{echoed_field}");
     let quoted = "fake \"secret\" \\ token";
     let echoed_escaped = thread
         .answer_secret(&id("s1"), values(&[("", quoted)]))

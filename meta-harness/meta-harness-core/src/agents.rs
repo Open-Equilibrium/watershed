@@ -45,6 +45,7 @@ pub(crate) const ROUTINE_KEYS: [&str; 10] = [
     "runtimeMode",
     "interactionMode",
 ];
+const OPTIONAL_ROUTINE_KEYS: [&str; 2] = ["sendMode", "gateScript"];
 const COMPARED_KEYS: [&str; 5] = ["id", "title", "prompt", "enabled", "schedule"];
 const PERSON_WRITES: &str = "\n\nThe person writes:\n";
 
@@ -803,7 +804,10 @@ pub(crate) fn adopted_routine(task: &Value, cap: Permissions) -> Value {
         "interactionMode": task["interactionMode"].clone(),
         "workspaceStrategy": {"type": "root"},
     });
-    copy_send_mode(task, &mut adopted);
+    copy_optional(task, &mut adopted);
+    if adopted.get("gateScript").is_some() && cap != Permissions::FullAccess {
+        adopted["enabled"] = Value::Bool(false);
+    }
     adopted
 }
 
@@ -812,13 +816,15 @@ pub(crate) fn routine_copy(task: &Value) -> Value {
     for key in ROUTINE_KEYS {
         copy[key] = task[key].clone();
     }
-    copy_send_mode(task, &mut copy);
+    copy_optional(task, &mut copy);
     copy
 }
 
-fn copy_send_mode(task: &Value, copy: &mut Value) {
-    if let Some(mode) = task.get("sendMode") {
-        copy["sendMode"] = mode.clone();
+fn copy_optional(task: &Value, copy: &mut Value) {
+    for key in OPTIONAL_ROUTINE_KEYS {
+        if let Some(value) = task.get(key) {
+            copy[key] = value.clone();
+        }
     }
 }
 

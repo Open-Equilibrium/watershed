@@ -266,18 +266,24 @@ pub(crate) async fn retune(
         before.max(permissions),
     )?;
     for thread in threads {
-        let kept = |error: String| {
+        if thread.permissions() != Some(permissions) {
+            thread.set_permissions(permissions).await.map_err(|error| {
+                format!(
+                    "{}'s thread {} keeps {}: {error}",
+                    agent.title,
+                    thread.id(),
+                    before.mode()
+                )
+            })?;
+        }
+        thread.set_model(model).await.map_err(|error| {
             format!(
-                "{}'s thread {} keeps {}: {error}",
+                "{}'s thread {} runs {}, but keeps its model: {error}",
                 agent.title,
                 thread.id(),
-                before.mode()
+                permissions.mode()
             )
-        };
-        if thread.permissions() != Some(permissions) {
-            thread.set_permissions(permissions).await.map_err(kept)?;
-        }
-        thread.set_model(model).await.map_err(kept)?;
+        })?;
         thread
             .retune_routines(model, permissions)
             .await
