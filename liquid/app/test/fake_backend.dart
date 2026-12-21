@@ -960,7 +960,7 @@ class FakeSession with CallHooks implements SessionBackend {
   @override
   Future<BridgeSubscription> subscribe() async {
     await hook('subscribe');
-    return BridgeSubscription(id: 1, snapshot: current);
+    return BridgeSubscription(id: 1, snapshot: _current());
   }
 
   @override
@@ -986,16 +986,18 @@ class FakeSession with CallHooks implements SessionBackend {
   @override
   Future<BridgeSnapshot> snapshot() async {
     await hook('snapshot');
-    return snapshotOf(
-      sequence: current.sequence,
-      turns: current.turns,
-      transcript: current.transcript,
-      requests: current.requests,
-      handoff: handoff,
-      tools: tools,
-      instructions: instructionSources,
-    );
+    return _current(handoff: handoff);
   }
+
+  BridgeSnapshot _current({BridgeHandoff? handoff}) => snapshotOf(
+    sequence: current.sequence,
+    turns: current.turns,
+    transcript: current.transcript,
+    requests: current.requests,
+    handoff: handoff ?? current.handoff,
+    tools: tools,
+    instructions: instructionSources,
+  );
 
   final reviewComments = <BridgeReviewComment>[];
   final previewAnnotations = <BridgePreviewAnnotation>[];

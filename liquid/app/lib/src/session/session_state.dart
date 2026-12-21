@@ -18,6 +18,7 @@ import 'host_link.dart';
 import '../rust/api/session.dart';
 import '../rust/api/source.dart';
 import '../rust/api/thread.dart';
+import '../rust/api/thread_tools.dart';
 import 'agent_host_set.dart';
 import 'assistant_citation.dart';
 import 'composer_drafts.dart';
@@ -44,6 +45,7 @@ part 'session_hosts.dart';
 part 'session_lifecycle.dart';
 part 'session_panels.dart';
 part 'session_thread.dart';
+part 'session_tools.dart';
 
 enum RunStatus { idle, running, waitingForYou }
 
@@ -252,6 +254,7 @@ class SessionState {
   final replyDrafts = <String, String>{};
 
   final annotationSend = ValueNotifier<int>(0);
+  final toolsChanged = ValueNotifier<int>(0);
   final attachPaths = ValueNotifier<List<String>>(const []);
   final statisticsOpen = ValueNotifier(false);
   final annotations = ValueNotifier<List<BridgePreviewAnnotation>>(const []);

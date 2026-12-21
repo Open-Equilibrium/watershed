@@ -69,7 +69,9 @@ extension ThreadHandoff on ThreadSession {
     if (session == null) return;
     try {
       final snapshot = await session.snapshot();
-      if (!_left) handoff.value = snapshot.handoff;
+      if (_left) return;
+      handoff.value = snapshot.handoff;
+      tools.restore(snapshot);
     } on Object catch (_) {}
   }
 }

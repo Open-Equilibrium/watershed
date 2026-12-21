@@ -72,6 +72,7 @@ class ThreadSession {
   late final git = ValueNotifier<GitState>(_gitFor(const NoCheckout()));
   final changes = ValueNotifier<List<BridgeAgentChange>>(const []);
   final mentions = ValueNotifier<List<BridgeMention>>(const []);
+  late final tools = ThreadTools(this);
 
   SessionBackend? _session;
   bool _left = false;
@@ -186,6 +187,7 @@ class ThreadSession {
     unawaited(readChanges());
     unawaited(_follow(next, host));
     unawaited(_readAgent());
+    unawaited(tools.read());
     unawaited(next.visit().catchError((Object _) {}));
     return true;
   }

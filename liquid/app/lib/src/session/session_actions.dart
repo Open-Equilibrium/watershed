@@ -319,6 +319,7 @@ extension ThreadActions on ThreadSession {
         if (_modelChange case final change?) {
           if (!await change || _left) return false;
         }
+        if (!await tools.settled() || _left) return false;
         final mode = permissions.value;
         final applied = await session.permissions();
         if (applied != null &&
@@ -410,6 +411,8 @@ extension ThreadActions on ThreadSession {
               ),
               reviewComments: reviewComments,
               previewAnnotations: previewAnnotations,
+              choice: tools.given.choice,
+              changes: tools.given.changes,
             );
           }
         } on Object {
@@ -680,7 +683,8 @@ extension ThreadActions on ThreadSession {
     final instance = model.value?.instance;
     final host = _state._viewProject;
     if (root == null || instance == null || host == null) return null;
-    return host.catalog(root!, instance);
+    final (:choice, :changes) = tools.given;
+    return host.catalog(root!, instance, choice: choice, changes: changes);
   }
 
   Future<void> setPermissions(BridgePermissions next) async {

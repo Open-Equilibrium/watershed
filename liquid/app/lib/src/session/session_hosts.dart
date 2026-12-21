@@ -157,6 +157,7 @@ extension SessionHosts on SessionState {
       unawaited(agents.load());
     }
     final draft = thread;
+    if (draft.draft) unawaited(draft.tools.read());
     try {
       final view = _viewProject;
       if (view != null) {
