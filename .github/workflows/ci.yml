@@ -21,8 +21,7 @@ permissions:
 env:
   # Generated, FFI and CLI-argument glue (TESTING.md coverage gate).
   COVERAGE_EXCLUSIONS: '((^|[\\/])(tests?|src[\\/]tests\.rs)([\\/]|$)|liquid[\\/]liquid-bridge[\\/]src[\\/]frb_generated\.rs$|meta-harness[\\/]meta-harness-cli[\\/]src[\\/]main\.rs$)'
-  # Smaller, cacheable Rust builds; backtraces keep their function names.
-  CARGO_INCREMENTAL: 0
+  # Without the dev profile's line tables Rust caches are a quarter smaller; backtraces keep function names.
   CARGO_PROFILE_DEV_DEBUG: 0
   ZIG_VERSION: 0.16.0
   # The Ghostty commit that libghostty 0.0.13's ghostty.version pins.
@@ -261,8 +260,8 @@ jobs:
           path: &native-paths |
             ~/.cache/zig
             liquid/app/.dart_tool/hooks_runner
-          key: native-v2-${{ runner.os }}-${{ env.ZIG_VERSION }}-${{ env.GHOSTTY_COMMIT }}-${{ hashFiles('liquid/app/pubspec.yaml', 'liquid/app/pubspec.lock', 'liquid/liquid-bridge/rust-toolchain.toml', '**/Cargo.lock', '**/Cargo.toml') }}
-          restore-keys: native-v2-${{ runner.os }}-${{ env.ZIG_VERSION }}-${{ env.GHOSTTY_COMMIT }}-
+          key: native-v3-${{ runner.os }}-${{ env.ZIG_VERSION }}-${{ env.GHOSTTY_COMMIT }}-${{ hashFiles('liquid/app/pubspec.yaml', 'liquid/app/pubspec.lock') }}
+          restore-keys: native-v3-${{ runner.os }}-${{ env.ZIG_VERSION }}-${{ env.GHOSTTY_COMMIT }}-
 
       # Packages, Ghostty sources and their archives are downloaded and verified every run, never cached.
       - &drop-sources
@@ -329,6 +328,9 @@ jobs:
             sleep 30
           done
 
+      # The app's build hook compiles the Rust bridge into target.
+      - *restore-target
+
       - &pub-get
         name: Get Liquid app packages
         working-directory: liquid/app
@@ -376,6 +378,8 @@ jobs:
         with:
           path: *native-paths
           key: ${{ steps.native.outputs.cache-primary-key }}
+
+      - *save-target
 
   macos-app:
     name: Liquid macOS app (xcode-27)

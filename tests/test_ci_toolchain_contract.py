@@ -172,8 +172,7 @@ class CiWorkflowContractTest(unittest.TestCase):
         for restore, save, inputs in (
             ("Restore Rust build", "Save Rust build", ("rust-toolchain.toml", "**/Cargo.lock")),
             ("Restore native builds", "Save native builds",
-             ("env.ZIG_VERSION", "env.GHOSTTY_COMMIT", "liquid/app/pubspec.yaml", "liquid/app/pubspec.lock",
-              "liquid/liquid-bridge/rust-toolchain.toml", "**/Cargo.lock")),
+             ("env.ZIG_VERSION", "env.GHOSTTY_COMMIT", "liquid/app/pubspec.yaml", "liquid/app/pubspec.lock")),
         ):
             with self.subTest(cache=restore):
                 key, id_ = (field(step_lines(workflow, restore), name) for name in ("key", "id"))
@@ -182,11 +181,23 @@ class CiWorkflowContractTest(unittest.TestCase):
                                  f"github.ref == 'refs/heads/main' && steps.{id_}.outputs.cache-hit != 'true'")
                 self.assertEqual(field(step_lines(workflow, save), "key"), f"${{{{ steps.{id_}.outputs.cache-primary-key }}}}")
 
+    def test_jobs_that_compile_the_bridge_restore_and_save_the_folder_its_hook_builds_into(self) -> None:
+        workflow = workflow_text()
+        hook = (ROOT / "liquid/app/hook/build.dart").read_text(encoding="utf-8")
+        target = re.search(r"'CARGO_TARGET_DIR': input\.packageRoot\s*\.resolve\('([^']+)'\)", hook)[1]
+        for job, builds in (("liquid", ("Test the Liquid app", "Check the Liquid app coverage")), ("macos-app", ("Build the Liquid macOS app",))):
+            names = list(all_steps(workflow)[job])
+            for step in ("Restore Rust build", "Save Rust build"):
+                self.assertEqual((ROOT / "liquid/app" / target).resolve(), ROOT / field(step_lines(workflow, step, job), "path"))
+            for build in builds:
+                self.assertLess(names.index("Restore Rust build"), names.index(build))
+                self.assertLess(names.index(build), names.index("Save Rust build"))
+
     def test_native_cache_archives_build_outputs_but_never_sources_or_packages(self) -> None:
         workflow = workflow_text()
         native = step_lines(workflow, "Restore native builds")
         self.assertTrue(field(native, "key").startswith(field(native, "restore-keys")))
-        self.assertTrue(field(native, "key").startswith("native-v2-"))
+        self.assertTrue(field(native, "key").startswith("native-v3-"))
         for job, before, step, after in (("liquid", "Restore native builds", "Remove restored native sources", None),
                                          ("macos-app", "Restore native builds", "Remove restored native sources", None),
                                          ("liquid", None, "Remove native sources before saving", "Save native builds")):
@@ -202,7 +213,7 @@ class CiWorkflowContractTest(unittest.TestCase):
                    build + "ghostty-source-e3ac62001ef2/src/input.zig", build + "ghostty-source-e3ac62001ef2/zig-pkg/x/build.zig",
                    build + "ghostty-git-e3ac62001ef2/src/input.zig", build + "e3ac62001ef2.tar.gz"]
         outputs = [".cache/zig/o/hash/libghostty-vt.a", ".cache/zig/h/hash.txt",
-                   "liquid/app/.dart_tool/hooks_runner/shared/liquid/build/target/release/libliquid_bridge.dylib",
+                   "liquid/app/.dart_tool/hooks_runner/liquid/hash/output.json",
                    "liquid/app/.dart_tool/hooks_runner/libghostty/hash/lib/libghostty.dylib"]
         with tempfile.TemporaryDirectory() as temporary:
             home = Path(temporary).resolve()
