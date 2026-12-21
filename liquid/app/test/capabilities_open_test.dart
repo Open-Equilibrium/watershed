@@ -60,9 +60,9 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.byType(CapabilitiesSidebar), findsOneWidget);
-    await _commandCenter(tester, 'github');
+    await _commandCenter(tester, 'gith');
     expect(
-      find.descendant(of: _bar(), matching: find.text('github.json')),
+      find.descendant(of: _bar(), matching: find.text('github')),
       findsOneWidget,
     );
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
@@ -71,7 +71,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byKey(const Key('capability header')),
-        matching: find.text('github.json'),
+        matching: find.text('github'),
       ),
       findsOneWidget,
     );
@@ -116,7 +116,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byKey(const Key('capability header')),
-        matching: find.text('github.json'),
+        matching: find.text('github'),
       ),
       findsOneWidget,
     );

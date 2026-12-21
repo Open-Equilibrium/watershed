@@ -16,7 +16,9 @@ import '../browser/browser_webkit.dart';
 import '../browser/server_tabs.dart';
 import '../capabilities/area_state.dart';
 import '../capabilities/area_view.dart';
+import '../capabilities/glyphs.dart';
 import '../capabilities/sidebar.dart';
+import '../capabilities/sync_report.dart' show serverName;
 import 'right_panel.dart';
 import '../diff/diff_model.dart';
 import '../diff/diff_panel.dart';
@@ -942,7 +944,12 @@ class _AgentShellState extends State<AgentShell> {
         for (final skill in tree.skills)
           open(LucideIcons.folder, skill.name, 'Skill', skill.id),
         for (final entry in tree.mcpServers)
-          open(LucideIcons.code, entry.name, 'MCP server', entry.id),
+          open(
+            CapabilityGlyphs.server,
+            serverName(entry.name),
+            'MCP server',
+            entry.id,
+          ),
       ],
     ];
   }
@@ -1136,7 +1143,10 @@ class _AgentShellState extends State<AgentShell> {
     workspaces: widget.workspaces,
     agentProblem: widget.agentProblem,
     capabilities: switch (widget.capabilities) {
-      final caps? => CapabilitiesSidebar(caps: caps),
+      final caps? => CapabilitiesSidebar(
+        caps: caps,
+        agents: widget.state?.agents.list.value ?? const [],
+      ),
       null => null,
     },
     onPullRequests: widget.state == null

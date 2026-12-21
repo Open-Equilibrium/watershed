@@ -3,53 +3,32 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../agent/session_menus.dart';
 import '../agent/side_row.dart';
-import '../controls.dart';
+import '../menu.dart';
 import '../rust/api/capabilities_area.dart';
-import '../rust/api/handoff.dart' show BridgeConfigKind;
+import '../session/agents_state.dart' show HostAgent;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/explorer.dart' show SidebarHeading;
-import 'area_header.dart';
 import 'area_state.dart';
+import 'catalog_dialogs.dart';
 import 'dialogs.dart';
+import 'entry_menus.dart';
+import 'sidebar_row.dart';
+import 'sidebar_rows.dart';
 
 const _blocked = 'Take over a host’s configuration first';
 
-class _Row {
-  const _Row({
-    required this.id,
-    required this.name,
-    required this.label,
-    this.depth = 0,
-    this.icon,
-    this.folder,
-    this.open = false,
-    this.parent,
-    this.liquid = false,
-    this.pale = false,
-    this.skill,
+class CapabilitiesSidebar extends StatefulWidget {
+  const CapabilitiesSidebar({
+    super.key,
+    required this.caps,
+    this.agents = const [],
   });
 
-  final String id;
-  final String name;
-  final String label;
-  final int depth;
-  final IconData? icon;
-  final String? folder;
-  final bool open;
-  final String? parent;
-  final bool liquid;
-  final bool pale;
-  final BridgeSkillEntry? skill;
-}
-
-class CapabilitiesSidebar extends StatefulWidget {
-  const CapabilitiesSidebar({super.key, required this.caps});
-
   final CapabilitiesState caps;
+  final List<HostAgent> agents;
 
   @override
   State<CapabilitiesSidebar> createState() => _CapabilitiesSidebarState();
@@ -74,94 +53,23 @@ class _CapabilitiesSidebarState extends State<CapabilitiesSidebar> {
   FocusNode _node(String id) =>
       _nodes.putIfAbsent(id, () => FocusNode(debugLabel: 'Capability $id'));
 
-  String _marked(String id, String label) => switch (_caps.seams.rowMark(id)) {
-    final mark? => '$label, ${mark.toLowerCase()}',
-    null => label,
-  };
+  void _open(CapabilityRow row) => row.folder ? _toggle(row) : _select(row.id);
 
-  List<_Row> _files(BridgeSkillEntry skill) => [
-    for (final file in skill.files)
-      _Row(
-        id: file.id,
-        name: file.name.split('/').last,
-        label: _marked(file.id, '${file.name} in ${skill.name}'),
-        depth: 1,
-        parent: skill.id,
-        icon: file.kind == BridgeCapabilityKind.skillPage
-            ? LucideIcons.fileText
-            : null,
-      ),
-  ];
+  void _select(String id) => _caps.select(id);
 
-  List<_Row> _skills(BridgeCapabilityTree tree) {
-    final open = _caps.expanded.value;
-    return [
-      for (final skill in tree.skills) ...[
-        _Row(
-          id: skill.id,
-          name: skill.name,
-          label: _marked(
-            skill.id,
-            '${skill.name}, skill, ${open.contains(skill.id) ? 'expanded' : 'collapsed'}',
-          ),
-          folder: skill.id,
-          open: open.contains(skill.id),
-          skill: skill,
-        ),
-        if (open.contains(skill.id)) ..._files(skill),
-      ],
-      for (final skill in tree.liquidSkills) ...[
-        _Row(
-          id: liquidId(skill.name),
-          name: skill.name,
-          label: '${skill.name}, Liquid’s skill, read-only',
-          folder: liquidId(skill.name),
-          open: open.contains(liquidId(skill.name)),
-          liquid: true,
-        ),
-        if (open.contains(liquidId(skill.name)))
-          for (final file in skill.files)
-            if (file.name != 'SKILL.md')
-              _Row(
-                id: liquidId(skill.name, file.name),
-                name: file.name.split('/').last,
-                label: '${file.name} in ${skill.name}, read-only',
-                depth: 1,
-                parent: liquidId(skill.name),
-                liquid: true,
-              ),
-      ],
-    ];
-  }
+  void _toggle(CapabilityRow row, {bool? open}) =>
+      _caps.toggle(row.id, open: open, folder: row.folder);
 
-  List<_Row> _plain(List<BridgeCapabilityEntry> entries, IconData icon) => [
-    for (final entry in entries)
-      _Row(
-        id: entry.id,
-        name: entry.name,
-        label: _marked(entry.id, entry.name),
-        icon: icon,
-      ),
-  ];
-
-  List<_Row> _hostOnly(BridgeConfigKind kind, IconData? icon) => [
-    for (final item in _caps.seams.hostOnly())
-      if (item.block.kind == kind)
-        _Row(
-          id: item.id,
-          name: item.name,
-          label: '${_marked(item.id, item.name)}, only on an agent host',
-          icon: icon,
-          pale: true,
-        ),
-  ];
-
-  void _move(List<_Row> rows, _Row row, int by) {
+  void _move(List<CapabilityRow> rows, CapabilityRow row, int by) {
     final at = rows.indexWhere((shown) => shown.id == row.id) + by;
     if (at >= 0 && at < rows.length) _node(rows[at].id).requestFocus();
   }
 
-  KeyEventResult _key(List<_Row> rows, _Row row, KeyEvent event) {
+  KeyEventResult _key(
+    List<CapabilityRow> rows,
+    CapabilityRow row,
+    KeyEvent event,
+  ) {
     if (event is KeyUpEvent) return KeyEventResult.ignored;
     switch (event.logicalKey) {
       case LogicalKeyboardKey.arrowDown:
@@ -169,11 +77,11 @@ class _CapabilitiesSidebarState extends State<CapabilitiesSidebar> {
       case LogicalKeyboardKey.arrowUp:
         _move(rows, row, -1);
       case LogicalKeyboardKey.enter || LogicalKeyboardKey.space:
-        _caps.select(row.id);
-      case LogicalKeyboardKey.arrowRight when row.folder != null:
-        _caps.toggle(row.folder!, open: true);
-      case LogicalKeyboardKey.arrowLeft when row.folder != null && row.open:
-        _caps.toggle(row.folder!, open: false);
+        _open(row);
+      case LogicalKeyboardKey.arrowRight when row.unfolds:
+        _toggle(row, open: true);
+      case LogicalKeyboardKey.arrowLeft when row.unfolds && row.open:
+        _toggle(row, open: false);
       case LogicalKeyboardKey.arrowLeft when row.parent != null:
         _node(row.parent!).requestFocus();
       default:
@@ -182,69 +90,112 @@ class _CapabilitiesSidebarState extends State<CapabilitiesSidebar> {
     return KeyEventResult.handled;
   }
 
-  Widget _heading(String text, String tooltip, VoidCallback onNew) {
+  EntryMenu? _menu(BridgeCapabilityTree tree, CapabilityRow row) {
+    if (row.id.startsWith(liquidPrefix)) return null;
+    if (tree.setOf(row.id) case final set?) {
+      return setMenu(context, _caps, set, widget.agents);
+    }
+    if (tree.cliOf(row.id) case final cli?) {
+      return cliMenu(context, _caps, cli);
+    }
+    for (final folder in tree.folders) {
+      if (folder.id == row.id) return folderMenu(context, _caps, folder);
+    }
+    return switch (tree.find(row.id)) {
+      final item? => itemMenu(context, _caps, item),
+      null => null,
+    };
+  }
+
+  Widget _heading(
+    String text,
+    String tooltip,
+    VoidCallback? onNew, {
+    List<MenuEntry> Function(Choose choose)? menu,
+  }) {
     final blocked = _caps.seams.firstOpen() != null;
+    Widget button(VoidCallback? press) => HeadingButton(
+      tooltip: blocked ? _blocked : tooltip,
+      onPressed: blocked ? null : press,
+    );
     return SidebarHeading(
       text,
       trailing: Opacity(
         opacity: blocked ? 0.4 : 1,
-        child: HeadingButton(
-          tooltip: blocked ? _blocked : tooltip,
-          onPressed: blocked ? null : onNew,
-        ),
+        child: menu == null
+            ? button(onNew)
+            : MenuButton<VoidCallback>(
+                trigger: button,
+                end: true,
+                entries: menu,
+                onSelected: (run) => run(),
+              ),
       ),
     );
   }
 
-  Widget _none(String text) => Padding(
+  Widget _faint(String text, {double size = WsMetrics.fsSide}) => Padding(
     padding: const EdgeInsetsDirectional.only(
       start: sideInset,
-      top: WsMetrics.space1,
       bottom: WsMetrics.space1,
     ),
     child: Text(
       text,
       style: TextStyle(
         color: context.ws.textFaint,
-        fontSize: WsMetrics.fsSide,
-        height: WsMetrics.lhSide / WsMetrics.fsSide,
+        fontSize: size,
+        height: WsMetrics.lhSmallDense / size,
       ),
     ),
   );
 
-  Widget _row(List<_Row> rows, _Row row) {
+  Widget _row(
+    BridgeCapabilityTree tree,
+    List<CapabilityRow> rows,
+    CapabilityRow row,
+  ) {
     final selected = _caps.selected.value == row.id;
-    final shown = _CapRow(
+    return CapabilitySideRow(
       key: ValueKey(row.id),
       row: row,
       node: _node(row.id),
       selected: selected,
       mark: selected ? null : _caps.seams.rowMark(row.id),
-      onOpen: () => _caps.select(row.id),
-      onToggle: row.folder == null ? null : () => _caps.toggle(row.folder!),
+      menu: _menu(tree, row),
+      onOpen: () => _open(row),
+      onToggle: row.unfolds ? () => _toggle(row) : null,
       onKey: (event) => _key(rows, row, event),
     );
-    final skill = row.skill;
-    if (skill == null) return shown;
-    final item = _caps.find(skill.id);
-    if (item == null) return shown;
-    return RowMenu(
-      key: ValueKey('menu ${row.id}'),
-      actions: [
-        for (final action in itemActions(context, _caps, item))
-          action == null
-              ? null
-              : RowAction(action.label, action.run, danger: action.danger),
-      ],
-      builder: (context, menu, _) => _CapRow(
-        row: row,
-        node: _node(row.id),
-        selected: selected,
-        mark: selected ? null : _caps.seams.rowMark(row.id),
-        menu: menu,
-        onOpen: () => _caps.select(row.id),
-        onToggle: () => _caps.toggle(row.folder!),
-        onKey: (event) => _key(rows, row, event),
+  }
+
+  Widget _top() {
+    final ws = context.ws;
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(start: sideInset),
+      child: SizedBox(
+        height: WsMetrics.rowSide,
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Capabilities',
+                style: TextStyle(
+                  color: ws.text,
+                  fontSize: WsMetrics.fsCompact,
+                  fontWeight: WsMetrics.fwSemibold,
+                ),
+              ),
+            ),
+            if (_caps.seams.firstOpen() == null)
+              MenuButton<VoidCallback>(
+                icon: LucideIcons.ellipsis,
+                tooltip: 'Capabilities options',
+                end: true,
+                entries: (choose) => newEntryMenu(context, _caps, choose),
+                onSelected: (run) => run(),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -262,25 +213,18 @@ class _CapabilitiesSidebarState extends State<CapabilitiesSidebar> {
       listenable: Listenable.merge([
         _caps.tree,
         _caps.selected,
+        _caps.notes,
         _caps.expanded,
+        _caps.folded,
         _caps.seams.changes,
       ]),
       builder: (context, _) {
         final tree = _caps.tree.value;
         if (tree == null) return const SizedBox.shrink();
-        final instructions = [
-          ..._plain(tree.instructions, LucideIcons.fileText),
-          ..._hostOnly(BridgeConfigKind.instruction, LucideIcons.fileText),
-        ];
-        final skills = [
-          ..._skills(tree),
-          ..._hostOnly(BridgeConfigKind.skill, null),
-        ];
-        final servers = [
-          ..._plain(tree.mcpServers, LucideIcons.code),
-          ..._hostOnly(BridgeConfigKind.mcpServer, LucideIcons.code),
-        ];
-        final rows = [...instructions, ...skills, ...servers];
+        final rows = CapabilityRows(_caps, tree);
+        final all = rows.all;
+        Iterable<Widget> shown(List<CapabilityRow> section) =>
+            section.map((row) => _row(tree, all, row));
         final foot = _caps.seams.sidebarFoot();
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -300,27 +244,49 @@ class _CapabilitiesSidebarState extends State<CapabilitiesSidebar> {
                         controller: _scroll,
                         clipBehavior: Clip.none,
                         children: [
+                          _top(),
+                          _heading(
+                            'Capability sets',
+                            'New capability set…',
+                            () => unawaited(newSetAsked(context, _caps)),
+                          ),
+                          if (rows.sets.isEmpty)
+                            _faint('No capability sets yet'),
+                          ...shown(rows.sets),
                           _heading(
                             'Instructions',
                             'New instruction',
                             () => unawaited(_caps.newInstruction()),
                           ),
-                          if (instructions.isEmpty)
-                            _none('No instructions yet'),
-                          for (final row in instructions) _row(rows, row),
+                          _faint(
+                            rows.instructions.isEmpty
+                                ? 'No instructions yet'
+                                : 'For every agent and project',
+                            size: WsMetrics.fsSmall,
+                          ),
+                          ...shown(rows.instructions),
                           _heading(
                             'Skills',
-                            'New skill…',
-                            () => unawaited(newSkillAsked(context, _caps)),
+                            'New skill or folder',
+                            null,
+                            menu: (choose) =>
+                                newSkillMenu(context, _caps, choose),
                           ),
-                          for (final row in skills) _row(rows, row),
+                          ...shown(rows.skills),
                           _heading(
                             'MCP servers',
                             'New MCP server…',
                             () => unawaited(newMcpServerAsked(context, _caps)),
                           ),
-                          if (servers.isEmpty) _none('No MCP servers yet'),
-                          for (final row in servers) _row(rows, row),
+                          if (rows.servers.isEmpty)
+                            _faint('No MCP servers yet'),
+                          ...shown(rows.servers),
+                          _heading(
+                            'CLIs and scripts',
+                            'Add CLI or script…',
+                            () => unawaited(cliAsked(context, _caps)),
+                          ),
+                          ...shown(rows.clis),
                         ],
                       ),
                     ),
@@ -342,154 +308,6 @@ class _CapabilitiesSidebarState extends State<CapabilitiesSidebar> {
           ],
         );
       },
-    );
-  }
-}
-
-class _CapRow extends StatelessWidget {
-  const _CapRow({
-    super.key,
-    required this.row,
-    required this.node,
-    required this.selected,
-    required this.onOpen,
-    required this.onKey,
-    this.onToggle,
-    this.mark,
-    this.menu,
-  });
-
-  final _Row row;
-  final FocusNode node;
-  final bool selected;
-  final VoidCallback onOpen;
-  final VoidCallback? onToggle;
-  final KeyEventResult Function(KeyEvent event) onKey;
-  final String? mark;
-  final Widget? menu;
-
-  @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    final text = TextStyle(
-      color: row.pale
-          ? ws.textFaint
-          : selected
-          ? ws.text
-          : ws.textMuted,
-      fontSize: WsMetrics.fsSide,
-      height: WsMetrics.lhSide / WsMetrics.fsSide,
-      fontWeight: selected ? WsMetrics.fwSemibold : null,
-    );
-    final toggle = onToggle;
-    final content = Container(
-      height: WsMetrics.rowSide,
-      padding: EdgeInsetsDirectional.only(
-        start: sideInset + row.depth * 18,
-        end: sideInset,
-      ),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 18,
-            child: Center(
-              child: toggle != null
-                  ? Tooltip(
-                      message:
-                          '${row.open ? 'Hide' : 'Show'} ${row.name} files',
-                      child: Semantics(
-                        button: true,
-                        expanded: row.open,
-                        label: '${row.name} files',
-                        onTap: toggle,
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: toggle,
-                          child: Icon(
-                            row.open
-                                ? LucideIcons.chevronDown
-                                : LucideIcons.chevronRight,
-                            size: WsMetrics.iconSm,
-                            color: ws.textMuted,
-                          ),
-                        ),
-                      ),
-                    )
-                  : row.icon == null
-                  ? null
-                  : Icon(row.icon, size: WsMetrics.iconSm, color: ws.textFaint),
-            ),
-          ),
-          const SizedBox(width: WsMetrics.space2),
-          Expanded(
-            child: ExcludeSemantics(
-              child: Text(
-                row.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: text,
-              ),
-            ),
-          ),
-          if (row.liquid && row.depth == 0)
-            ExcludeSemantics(child: _LiquidChip()),
-          if (mark case final mark?)
-            ExcludeSemantics(
-              child: Text(
-                mark,
-                style: TextStyle(
-                  color: ws.warning,
-                  fontSize: WsMetrics.fsSmall,
-                  fontWeight: WsMetrics.fwSemibold,
-                ),
-              ),
-            ),
-          ?menu,
-        ],
-      ),
-    );
-    return Semantics(
-      label: row.label,
-      selected: selected,
-      child: Focus(
-        focusNode: node,
-        onKeyEvent: (_, event) => onKey(event),
-        child: InkWell(
-          onTap: () {
-            node.requestFocus();
-            onOpen();
-          },
-          canRequestFocus: false,
-          customBorder: sideRowShape,
-          child: ListenableBuilder(
-            listenable: node,
-            builder: (context, child) => FocusRing(
-              shown: node.hasFocus,
-              shape: sideRowShape,
-              child: child!,
-            ),
-            child: selected ? SoftStart(child: content) : content,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _LiquidChip extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
-      decoration: BoxDecoration(
-        color: ws.subtle,
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
-      ),
-      child: Text(
-        'Liquid',
-        style: TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsSmall),
-      ),
     );
   }
 }

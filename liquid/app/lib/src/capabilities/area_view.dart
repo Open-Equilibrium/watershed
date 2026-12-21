@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../controls.dart';
 import '../rust/api/capabilities_area.dart';
 import '../session/agents_state.dart' show HostAgent;
 import '../theme/theme.dart';
@@ -11,7 +10,11 @@ import '../workspace/page_view.dart';
 import '../workspace/workspace_state.dart';
 import 'area_header.dart';
 import 'area_meta.dart';
+import 'area_page.dart';
 import 'area_state.dart';
+import 'cli_page.dart';
+import 'set_page.dart';
+import 'sets_popover.dart';
 
 const _settle = Duration(milliseconds: 600);
 
@@ -30,13 +33,27 @@ class CapabilitiesContent extends StatelessWidget {
     listenable: Listenable.merge([
       caps.tree,
       caps.selected,
+      caps.notes,
       caps.seams.changes,
     ]),
     builder: (context, _) {
       if (caps.seams.firstOpen() case final screen?) return screen;
       final tree = caps.tree.value;
-      final item = caps.find(caps.selected.value ?? '');
-      if (tree == null || item == null) return const SizedBox.shrink();
+      if (tree == null) return const SizedBox.shrink();
+      final open = caps.selected.value;
+      if (tree.setOf(open) case final set?) {
+        return SetPage(
+          key: ValueKey(open),
+          caps: caps,
+          set: set,
+          agents: agents,
+        );
+      }
+      if (tree.cliOf(open) case final cli?) {
+        return CliPage(key: ValueKey(open), caps: caps, cli: cli);
+      }
+      final item = caps.find(open ?? '');
+      if (item == null) return const SizedBox.shrink();
       if (!item.page) {
         return _CodeSurface(caps: caps, item: item, agents: agents);
       }
@@ -47,12 +64,14 @@ class CapabilitiesContent extends StatelessWidget {
         state: caps.workspace,
         open: OpenPage(tree.area, item.id, fresh: fresh),
         agents: agents,
-        header: AreaHeader(caps: caps, item: item),
+        header: AreaHeader.item(context, caps, item),
         meta: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _TitleRefusal(caps: caps, item: item),
             AreaMeta(caps: caps, item: item, agents: agents),
+            if (item.kind != BridgeCapabilityKind.skillPage)
+              SetsBar(caps: caps, item: item),
             ?caps.seams.githubNotice(item.id),
             if (item.kind == BridgeCapabilityKind.skill)
               _Description(
@@ -192,40 +211,18 @@ class _CodeSurface extends StatelessWidget {
         code: item.id,
       ),
     };
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return AreaPage(
+      header: AreaHeader.item(context, caps, item),
+      title: item.title,
+      muted: item.hostOnly,
       children: [
-        AreaHeader(caps: caps, item: item),
-        Expanded(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(
-              40,
-              6,
-              WsMetrics.reviewMargin,
-              WsMetrics.space8,
-            ),
-            child: Align(
-              alignment: Alignment.topCenter,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: readingWidth),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      item.fileName,
-                      style: Theme.of(context).textTheme.displaySmall?.copyWith(
-                        color: item.hostOnly ? ws.textMuted : null,
-                      ),
-                    ),
-                    AreaMeta(caps: caps, item: item, agents: agents),
-                    const SizedBox(height: WsMetrics.space4),
-                    body,
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
+        AreaMeta(caps: caps, item: item, agents: agents),
+        if (item.inSets ||
+            (item.liquid != null && item.kind == BridgeCapabilityKind.skill))
+          SetsBar(caps: caps, item: item)
+        else
+          const SizedBox(height: WsMetrics.space4),
+        body,
       ],
     );
   }

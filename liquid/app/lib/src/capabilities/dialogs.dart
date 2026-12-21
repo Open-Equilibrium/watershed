@@ -4,140 +4,58 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../rust/api/capabilities_area.dart';
-import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'area_state.dart';
+import 'dialog_form.dart';
 import 'sync_report.dart';
 
 final _skillName = RegExp(r'^[a-z0-9-]{1,64}$');
 
-class _Field extends StatelessWidget {
-  const _Field({
-    required this.label,
-    required this.controller,
-    this.hint,
-    this.problem = false,
-    this.placeholder,
-    this.suffix,
-    this.lines = 1,
-    this.autofocus = false,
-  });
+const _startsOff = 'Starts off in every set.';
 
-  final String label;
-  final TextEditingController controller;
-  final String? hint;
-  final bool problem;
-  final String? placeholder;
-  final String? suffix;
-  final int lines;
-  final bool autofocus;
+String listed(List<String> names) => switch (names) {
+  [] => '',
+  [final one] => one,
+  [...final rest, final last] => '${rest.join(', ')} and $last',
+};
 
-  @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: WsMetrics.space2,
-      children: [
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: WsMetrics.fsCompact,
-            fontWeight: WsMetrics.fwMedium,
-            color: ws.text,
-          ),
-        ),
-        TextField(
-          key: Key('$label field'),
-          controller: controller,
-          autofocus: autofocus,
-          minLines: lines,
-          maxLines: lines,
-          decoration: InputDecoration(
-            isDense: true,
-            hintText: placeholder,
-            suffixText: suffix,
-          ),
-        ),
-        if (hint case final hint?)
-          Text(
-            hint,
-            style: DangerDialog.text(context)
-                .copyWith(color: problem ? ws.danger : null),
-          ),
-      ],
-    );
-  }
-}
-
-class _Form extends StatefulWidget {
-  const _Form({required this.fields, required this.build});
-
-  final List<TextEditingController> fields;
-  final Widget Function(BuildContext context, VoidCallback changed) build;
-
-  @override
-  State<_Form> createState() => _FormState();
-}
-
-class _FormState extends State<_Form> {
-  late final _fields = Listenable.merge(widget.fields);
-
-  @override
-  void initState() {
-    super.initState();
-    _fields.addListener(_changed);
-  }
-
-  @override
-  void dispose() {
-    _fields.removeListener(_changed);
-    for (final field in widget.fields) {
-      field.dispose();
-    }
-    super.dispose();
-  }
-
-  void _changed() => setState(() {});
-
-  @override
-  Widget build(BuildContext context) => widget.build(context, _changed);
-}
+String oneLine(String text) => text.trim().replaceAll(RegExp(r'\s+'), ' ');
 
 Future<void> newSkillAsked(BuildContext context, CapabilitiesState caps) async {
   final name = TextEditingController();
   final description = TextEditingController();
-  final created = await showDialog<bool>(
+  final created = await showDialog<(String, String)>(
     context: context,
-    builder: (_) => _Form(
+    builder: (_) => DialogForm(
       fields: [name, description],
-      build: (context, changed) {
+      build: (context, _) {
         final typed = name.text;
         final fine = _skillName.hasMatch(typed);
-        final ready = fine && description.text.trim().isNotEmpty;
+        final said = oneLine(description.text);
         return ActionDialog(
           title: 'New skill',
-          cancelled: false,
           actions: [
             PrimaryButton(
               label: 'Create skill',
-              onPressed: ready ? () => Navigator.of(context).pop(true) : null,
+              onPressed: fine && said.isNotEmpty
+                  ? () =>
+                        Navigator.of(context)
+                            .pop((name.text, oneLine(description.text)))
+                  : null,
               disabledReason: fine
                   ? 'Say what the skill does and when to use it'
                   : 'Name it with lowercase letters, numbers and hyphens',
             ),
           ],
           children: [
-            _Field(
+            DialogField(
               label: 'Name',
               controller: name,
               autofocus: true,
               problem: typed.isNotEmpty && !fine,
-              hint:
-                  'Lowercase letters, numbers and hyphens, as Claude Code '
-                  'and Codex name skills.',
+              hint: 'Lowercase letters, numbers and hyphens',
             ),
-            _Field(
+            DialogField(
               label: 'Description',
               controller: description,
               lines: 3,
@@ -145,13 +63,14 @@ Future<void> newSkillAsked(BuildContext context, CapabilitiesState caps) async {
                   'What it does and when to use it. Agents read this to '
                   'decide.',
             ),
+            Text(_startsOff, style: DangerDialog.text(context)),
           ],
         );
       },
     ),
   );
-  if (created == true) {
-    await caps.newSkill(name.text, description.text.trim());
+  if (created case (final name, final description)) {
+    await caps.newSkill(name, description);
   }
 }
 
@@ -161,41 +80,30 @@ Future<void> newMcpServerAsked(
 ) async {
   final name = TextEditingController();
   var url = false;
-  final created = await showDialog<bool>(
+  final created = await showDialog<String>(
     context: context,
-    builder: (_) => _Form(
+    builder: (_) => DialogForm(
       fields: [name],
       build: (context, changed) {
-        final ready = name.text.trim().isNotEmpty;
+        final typed = name.text.trim();
         return ActionDialog(
           title: 'New MCP server',
-          cancelled: false,
           actions: [
             PrimaryButton(
               label: 'Create MCP server',
-              onPressed: ready ? () => Navigator.of(context).pop(true) : null,
+              onPressed: typed.isEmpty
+                  ? null
+                  : () => Navigator.of(context).pop(name.text.trim()),
               disabledReason: 'Name the MCP server',
             ),
           ],
           children: [
-            _Field(
-              label: 'Name',
-              controller: name,
-              autofocus: true,
-              suffix: '.json',
-            ),
+            DialogField(label: 'Name', controller: name, autofocus: true),
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: WsMetrics.space2,
               children: [
-                Text(
-                  'Connects by',
-                  style: TextStyle(
-                    fontSize: WsMetrics.fsCompact,
-                    fontWeight: WsMetrics.fwMedium,
-                    color: context.ws.text,
-                  ),
-                ),
+                const DialogLabel('Connects by'),
                 Segments<bool>(
                   options: const [(false, 'Command'), (true, 'URL')],
                   selected: url,
@@ -213,12 +121,13 @@ Future<void> newMcpServerAsked(
                 ),
               ],
             ),
+            Text(_startsOff, style: DangerDialog.text(context)),
           ],
         );
       },
     ),
   );
-  if (created == true) await caps.newMcpServer(name.text.trim(), url: url);
+  if (created != null) await caps.newMcpServer(created, url: url);
 }
 
 Future<void> addFileAsked(
@@ -226,44 +135,17 @@ Future<void> addFileAsked(
   CapabilitiesState caps,
   BridgeSkillEntry skill,
 ) async {
-  final path = TextEditingController();
-  final added = await showDialog<bool>(
-    context: context,
-    builder: (_) => _Form(
-      fields: [path],
-      build: (context, changed) {
-        return ActionDialog(
-          title: 'Add a file to ${skill.name}',
-          cancelled: false,
-          actions: [
-            PrimaryButton(
-              label: 'Add file',
-              onPressed: path.text.trim().isEmpty
-                  ? null
-                  : () => Navigator.of(context).pop(true),
-              disabledReason: 'Give the file’s path in the skill',
-            ),
-          ],
-          children: [
-            _Field(
-              label: 'Path in the skill',
-              controller: path,
-              autofocus: true,
-              hint:
-                  'A Markdown file opens as a Page; any other file opens as '
-                  'a Code Block that the agent hosts check.',
-            ),
-          ],
-        );
-      },
-    ),
+  final path = await nameAsked(
+    context,
+    title: 'Add a file to ${skill.name}',
+    action: 'Add file',
+    label: 'Path in the skill',
+    hint:
+        'A Markdown file opens as a Page; any other file opens as a Code '
+        'Block that the agent hosts check.',
   );
-  if (added == true) await caps.addFile(skill.id, path.text.trim());
+  if (path != null) await caps.addFile(skill.id, path);
 }
-
-String _bare(CapabilityItem item) => item.kind == BridgeCapabilityKind.mcpServer
-    ? serverName(item.name)
-    : item.name;
 
 Future<void> renameAsked(
   BuildContext context,
@@ -273,92 +155,56 @@ Future<void> renameAsked(
   final file =
       item.kind == BridgeCapabilityKind.skillCode ||
       item.kind == BridgeCapabilityKind.skillPage;
-  final name = TextEditingController(
-    text: _bare(item),
-  )..selection = TextSelection(baseOffset: 0, extentOffset: _bare(item).length);
-  final renamed = await showDialog<bool>(
-    context: context,
-    builder: (_) => _Form(
-      fields: [name],
-      build: (context, changed) {
-        return ActionDialog(
-          title: 'Rename “${item.name}”',
-          cancelled: false,
-          actions: [
-            PrimaryButton(
-              label: 'Rename',
-              onPressed: name.text.trim().isEmpty
-                  ? null
-                  : () => Navigator.of(context).pop(true),
-              disabledReason: 'Give it a name',
-            ),
-          ],
-          children: [
-            _Field(
-              label: file ? 'Path in the skill' : 'Name',
-              controller: name,
-              autofocus: true,
-              suffix: item.kind == BridgeCapabilityKind.mcpServer
-                  ? '.json'
-                  : null,
-            ),
-          ],
-        );
-      },
-    ),
+  final before = item.kind == BridgeCapabilityKind.mcpServer
+      ? serverName(item.name)
+      : item.name;
+  final name = await nameAsked(
+    context,
+    title: 'Rename “$before”',
+    action: 'Rename',
+    label: file ? 'Path in the skill' : 'Name',
+    before: before,
   );
-  if (renamed == true && name.text.trim() != _bare(item)) {
-    await caps.renameAsked(item.id, name.text.trim());
-  }
+  if (name != null) await caps.renameAsked(item.id, name);
 }
-
-String _hosts(List<String> hosts) => switch (hosts) {
-  [] => 'every agent host',
-  [final one] => one,
-  [...final rest, final last] => '${rest.join(', ')} and $last',
-};
 
 Future<void> deleteAsked(
   BuildContext context,
   CapabilitiesState caps,
   CapabilityItem item,
 ) async {
-  final on = _hosts(caps.seams.hosts());
+  final hosts = caps.seams.hosts();
+  final on = hosts.isEmpty ? 'every agent host' : listed(hosts);
   final skill = item.skill?.name ?? '';
-  final (title, body, action) = switch (item.kind) {
+  final sets = [
+    if (caps.tree.value case final tree?)
+      for (final set in tree.setsWith(item.id)) set.name,
+  ];
+  final (title, line) = switch (item.kind) {
     BridgeCapabilityKind.instruction => (
       'Delete the instruction “${item.name}”?',
       'It leaves CLAUDE.md and AGENTS.md on $on.',
-      'Delete instruction',
     ),
     BridgeCapabilityKind.skill => (
       'Delete the skill “${item.name}”?',
       'It and its files leave $on.',
-      'Delete skill',
     ),
     BridgeCapabilityKind.mcpServer => (
-      'Delete the MCP server “${item.name}”?',
-      'It leaves Claude Code and Codex on $on.',
-      'Delete MCP server',
+      'Delete the MCP server “${item.title}”?',
+      'It leaves $on.',
     ),
-    _ => (
-      'Delete “${item.name}” from $skill?',
-      'It leaves $skill on $on.',
-      'Delete file',
-    ),
+    _ => ('Delete “${item.name}” from $skill?', 'It leaves $skill on $on.'),
   };
-  final confirmed = await showDialog<bool>(
-    context: context,
-    builder: (context) => DangerDialog(
-      title: title,
-      action: action,
-      children: [
-        Text(
-          '$body History brings it back.',
-          style: DangerDialog.text(context),
-        ),
-      ],
-    ),
+  final confirmed = await deletionConfirmed(
+    context,
+    title: title,
+    lines: [
+      if (sets.isNotEmpty)
+        sets.length == 1
+            ? 'The set ${sets.single} loses it.'
+            : 'The sets ${listed(sets)} lose it.',
+      line,
+    ],
   );
-  if (confirmed == true) unawaited(caps.delete(item.id));
+  if (confirmed) await caps.delete(item.id);
 }

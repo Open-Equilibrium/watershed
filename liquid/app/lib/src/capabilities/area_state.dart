@@ -2,15 +2,16 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
-import '../rust/api/capabilities.dart';
 import '../rust/api/capabilities_area.dart';
-import '../rust/api/handoff.dart' show BridgeConfigKind;
 import '../rust/api/replica.dart';
 import '../rust/api/workspace.dart';
 import '../session/session_state.dart' show NoticeLevel;
 import '../workspace/follow.dart';
 import '../workspace/workspace_state.dart';
+import 'catalog.dart';
 import 'sync_report.dart';
+
+export 'catalog.dart';
 
 Widget? _noPart(String _) => null;
 
@@ -58,42 +59,6 @@ class CapabilitySeams {
   final Listenable changes;
 }
 
-const liquidPrefix = 'liquid:';
-
-class CapabilityItem {
-  const CapabilityItem({
-    required this.id,
-    required this.kind,
-    required this.name,
-    this.edited,
-    this.skill,
-    this.liquid,
-    this.text,
-    this.hostOnly = false,
-  });
-
-  final String id;
-  final BridgeCapabilityKind kind;
-  final String name;
-  final BridgeCapabilityEdit? edited;
-  final BridgeSkillEntry? skill;
-  final BridgeSkill? liquid;
-  final String? text;
-  final bool hostOnly;
-
-  bool get page =>
-      liquid == null &&
-      !hostOnly &&
-      (kind == BridgeCapabilityKind.instruction ||
-          kind == BridgeCapabilityKind.skill ||
-          kind == BridgeCapabilityKind.skillPage);
-
-  String get fileName => name.split('/').last;
-}
-
-String liquidId(String skill, [String? file]) =>
-    file == null ? '$liquidPrefix$skill' : '$liquidPrefix$skill/$file';
-
 class CapabilitiesState {
   CapabilitiesState(
     this.api,
@@ -112,7 +77,9 @@ class CapabilitiesState {
 
   final tree = ValueNotifier<BridgeCapabilityTree?>(null);
   final selected = ValueNotifier<String?>(null);
+  final notes = ValueNotifier(const SkillNotes());
   final expanded = ValueNotifier<Set<String>>(const {});
+  final folded = ValueNotifier<Set<String>>(const {});
   final titleRefusal = ValueNotifier<({String item, String text})?>(null);
   String? fresh;
 
@@ -138,13 +105,27 @@ class CapabilitiesState {
         tree.value = read;
         workspace.followArea(read.area);
       } while (_again);
-      if (selected.value == null || find(selected.value!) == null) {
-        selected.value = _first;
-      }
+      if (!_shows(selected.value)) selected.value = _first;
+      unawaited(_readNotes());
     } on Object catch (error) {
       workspace.report('Liquid could not read the Capabilities: $error');
     } finally {
       _loading = false;
+    }
+  }
+
+  Future<void> _readNotes() async {
+    final read = tree.value;
+    try {
+      final export = await api.capabilitiesExport();
+      if (_disposed || read != tree.value || read == null) return;
+      final own = {for (final skill in read.skills) skill.name};
+      notes.value = SkillNotes.read([
+        for (final skill in export.skills)
+          if (own.contains(skill.name)) skill,
+      ], read.clis);
+    } on Object catch (error) {
+      if (!_disposed) workspace.readFailed(error);
     }
   }
 
@@ -153,84 +134,23 @@ class CapabilitiesState {
     if (read == null) return null;
     return read.instructions.firstOrNull?.id ??
         read.skills.firstOrNull?.id ??
-        read.mcpServers.firstOrNull?.id;
+        read.mcpServers.firstOrNull?.id ??
+        read.sets.firstOrNull?.id;
   }
 
-  CapabilityItem? find(String id) {
-    final read = tree.value;
-    if (read == null) return null;
-    for (final entry in read.instructions) {
-      if (entry.id == id) return _item(entry);
-    }
-    for (final skill in read.skills) {
-      if (skill.id == id) {
-        return CapabilityItem(
-          id: skill.id,
-          kind: BridgeCapabilityKind.skill,
-          name: skill.name,
-          edited: skill.edited,
-          skill: skill,
-        );
-      }
-      for (final file in skill.files) {
-        if (file.id == id) return _item(file, skill: skill);
-      }
-    }
-    for (final entry in read.mcpServers) {
-      if (entry.id == id) return _item(entry);
-    }
-    for (final skill in read.liquidSkills) {
-      if (liquidId(skill.name) == id) {
-        return CapabilityItem(
-          id: id,
-          kind: BridgeCapabilityKind.skill,
-          name: skill.name,
-          liquid: skill,
-          text: _text(skill, 'SKILL.md'),
-        );
-      }
-      for (final file in skill.files) {
-        if (liquidId(skill.name, file.name) == id) {
-          return CapabilityItem(
-            id: id,
-            kind: BridgeCapabilityKind.skillCode,
-            name: file.name,
-            liquid: skill,
-            text: file.text,
-          );
-        }
-      }
-    }
-    for (final item in seams.hostOnly()) {
-      if (item.id == id) {
-        return CapabilityItem(
-          id: id,
-          kind: switch (item.block.kind) {
-            BridgeConfigKind.instruction => BridgeCapabilityKind.instruction,
-            BridgeConfigKind.skill => BridgeCapabilityKind.skill,
-            BridgeConfigKind.mcpServer => BridgeCapabilityKind.mcpServer,
-          },
-          name: item.name,
-          hostOnly: true,
-        );
-      }
-    }
-    return null;
-  }
+  CapabilityItem? find(String id) =>
+      tree.value?.find(id) ??
+      seams
+          .hostOnly()
+          .where((item) => item.id == id)
+          .map(hostOnlyItem)
+          .firstOrNull;
 
-  static String? _text(BridgeSkill skill, String name) =>
-      skill.files.where((file) => file.name == name).firstOrNull?.text;
-
-  static CapabilityItem _item(
-    BridgeCapabilityEntry entry, {
-    BridgeSkillEntry? skill,
-  }) => CapabilityItem(
-    id: entry.id,
-    kind: entry.kind,
-    name: entry.name,
-    edited: entry.edited,
-    skill: skill,
-  );
+  bool _shows(String? id) =>
+      id != null &&
+      (find(id) != null ||
+          tree.value?.setOf(id) != null ||
+          tree.value?.cliOf(id) != null);
 
   void select(String id) {
     if (id != selected.value) titleRefusal.value = null;
@@ -246,20 +166,20 @@ class CapabilitiesState {
     selected.value = id;
   }
 
-  void toggle(String folder, {bool? open}) {
-    final next = {...expanded.value};
-    final opening = open ?? !next.contains(folder);
-    if (opening) {
-      next.add(folder);
-    } else {
-      next.remove(folder);
-    }
-    expanded.value = next;
+  bool isOpen(String id, {bool folder = false}) =>
+      folder ? !folded.value.contains(id) : expanded.value.contains(id);
+
+  void toggle(String id, {bool? open, bool folder = false}) {
+    final opening = open ?? !isOpen(id, folder: folder);
+    final held = folder ? folded : expanded;
+    held.value = opening == folder
+        ? ({...held.value}..remove(id))
+        : {...held.value, id};
   }
 
-  Future<String?> _create(Future<String> Function() create, String what) async {
+  Future<String?> create(Future<String> Function() make, String what) async {
     try {
-      final id = await workspace.track(create());
+      final id = await workspace.track(make());
       await load();
       return id;
     } on Object catch (error) {
@@ -268,15 +188,26 @@ class CapabilitiesState {
     }
   }
 
+  Future<bool> change(Future<void> Function() write, String what) async {
+    try {
+      await workspace.track(write());
+    } on Object catch (error) {
+      workspace.report('Liquid did not $what: $error');
+      return false;
+    }
+    await load();
+    return true;
+  }
+
   Future<void> newInstruction() async {
-    final id = await _create(api.capabilitiesNewInstruction, 'instruction');
+    final id = await create(api.capabilitiesNewInstruction, 'instruction');
     if (id == null) return;
     fresh = id;
     select(id);
   }
 
   Future<String?> newSkill(String name, String description) async {
-    final id = await _create(
+    final id = await create(
       () => api.capabilitiesNewSkill(name: name, description: description),
       'skill',
     );
@@ -285,7 +216,7 @@ class CapabilitiesState {
   }
 
   Future<String?> addFile(String skill, String path) async {
-    final id = await _create(
+    final id = await create(
       () => api.capabilitiesAddSkillFile(skill: skill, path: path),
       'file',
     );
@@ -294,7 +225,7 @@ class CapabilitiesState {
   }
 
   Future<String?> newMcpServer(String name, {required bool url}) async {
-    final id = await _create(
+    final id = await create(
       () => api.capabilitiesNewMcpServer(name: name, url: url),
       'MCP server',
     );
@@ -318,35 +249,21 @@ class CapabilitiesState {
     titleRefusal.value = refused == null ? null : (item: id, text: refused);
   }
 
-  Future<void> renameAsked(String id, String name) async {
-    try {
-      await rename(id, name);
-    } on Object catch (error) {
-      workspace.report('Liquid did not rename this: $error');
-    }
-  }
+  Future<void> renameAsked(String id, String name) =>
+      change(() => api.capabilitiesRename(item: id, name: name), 'rename this');
 
-  Future<void> delete(String id) async {
-    final read = tree.value;
-    final order = [
-      ...?read?.instructions.map((entry) => entry.id),
-      for (final skill in read?.skills ?? const <BridgeSkillEntry>[]) ...[
-        skill.id,
-        ...skill.files.map((file) => file.id),
-      ],
-      ...?read?.mcpServers.map((entry) => entry.id),
-    ];
-    try {
-      await workspace.track(api.capabilitiesDelete(item: id));
-    } on Object catch (error) {
-      workspace.report('Liquid did not delete this: $error');
-      return;
-    }
-    if (selected.value == id || find(selected.value ?? '')?.skill?.id == id) {
-      final at = order.indexOf(id);
-      selected.value = at > 0 ? order[at - 1] : null;
-    }
-    await load();
+  Future<void> delete(String id) =>
+      remove(id, () => api.capabilitiesDelete(item: id));
+
+  Future<void> remove(String id, Future<void> Function() write) {
+    final order = tree.value?.order ?? const [];
+    final open = selected.value;
+    final gone = open == id || find(open ?? '')?.skill?.id == id;
+    final at = order.indexOf(id);
+    return change(() async {
+      await write();
+      if (gone) selected.value = at > 0 ? order[at - 1] : null;
+    }, 'delete this');
   }
 
   Future<void> setDescription(String skill, String description) async {
@@ -365,6 +282,8 @@ class CapabilitiesState {
     tree.dispose();
     selected.dispose();
     expanded.dispose();
+    folded.dispose();
+    notes.dispose();
     titleRefusal.dispose();
   }
 }

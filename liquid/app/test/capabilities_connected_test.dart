@@ -116,7 +116,7 @@ void main() {
       'passes, and a host-side change can be taken over', (tester) async {
     await show(tester);
     final github = server('github');
-    await tester.tap(_inSidebar('github.json'));
+    await tester.tap(_inSidebar('github'));
     await settle(tester);
     expect(find.text('on host'), findsOneWidget);
     expect(links.hosts[null]!.blocks[github], before);
@@ -141,9 +141,9 @@ void main() {
     links.hosts[null]!.blocks[github] = '{"command":"gh3"}';
     connected.sync.edited();
     await settle(tester);
-    expect(_meta(tester), startsWith('MCP server · Claude Code and Codex'));
+    expect(_meta(tester), startsWith('MCP server'));
     expect(find.text('Differs on This Mac'), findsOneWidget);
-    await tester.tap(_inSidebar('calendar.json'));
+    await tester.tap(_inSidebar('calendar'));
     await settle(tester);
     expect(
       find.descendant(
@@ -153,7 +153,7 @@ void main() {
       findsOneWidget,
     );
 
-    await tester.tap(_inSidebar('github.json'));
+    await tester.tap(_inSidebar('github'));
     await settle(tester);
     await tester.tap(find.text('Differs on This Mac'));
     await settle(tester);
@@ -177,20 +177,20 @@ void main() {
     connected.sync.edited();
     await settle(tester);
 
-    final row = _inSidebar('deploy.json');
+    final row = _inSidebar('deploy');
     expect(row, findsOneWidget);
     expect(
       tester.widget<Text>(row).style?.color,
       tester.element(row).ws.textFaint,
     );
     expect(
-      find.bySemanticsLabel('deploy.json, differs, only on an agent host'),
+      find.bySemanticsLabel('deploy, differs, only on an agent host'),
       findsOneWidget,
     );
 
     await tester.tap(row);
     await settle(tester);
-    expect(_meta(tester), 'MCP server · Claude Code and Codex');
+    expect(_meta(tester), 'MCP server');
     await tester.tap(find.text('Differs on This Mac'));
     await settle(tester);
     expect(find.text('deploy.json is only on This Mac'), findsOneWidget);

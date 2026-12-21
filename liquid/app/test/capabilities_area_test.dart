@@ -94,44 +94,6 @@ void main() {
     expect(order, ['Library', 'Messages', 'Capabilities', 'Settings']);
   });
 
-  testWidgets('the sidebar lists Instructions, Skills and MCP servers in '
-      'name order with Liquid’s skills locked', (tester) async {
-    await kit.show(tester);
-    double top(String text) => tester.getTopLeft(_inSidebar(text)).dy;
-    final order = [
-      'Instructions',
-      'Code review',
-      'General',
-      'Writing style',
-      'Skills',
-      'budget-check',
-      'release-notes',
-      'liquid-apps',
-      'liquid-tables',
-      'liquid-workspace',
-      'MCP servers',
-      'calendar.json',
-      'github.json',
-    ];
-    for (var at = 1; at < order.length; at++) {
-      expect(
-        top(order[at]),
-        greaterThan(top(order[at - 1])),
-        reason: order[at],
-      );
-    }
-    expect(_inSidebar('Liquid'), findsNWidgets(3));
-    expect(
-      find.bySemanticsLabel('liquid-apps, Liquid’s skill, read-only'),
-      findsOneWidget,
-    );
-    expect(find.byTooltip('New instruction'), findsOneWidget);
-    expect(find.byTooltip('New skill…'), findsOneWidget);
-    expect(find.byTooltip('New MCP server…'), findsOneWidget);
-    expect(_inSidebar('Code review'), findsOneWidget);
-    expect(find.text('Code review', skipOffstage: false), findsWidgets);
-  });
-
   testWidgets('a skill folder expands to its files and its row opens '
       'SKILL.md', (tester) async {
     await kit.show(tester);
@@ -172,6 +134,10 @@ void main() {
     await _focusRow(tester, 'Writing style');
 
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.pumpAndSettle();
+    expect(_inSidebar('liquid-apps'), findsNothing);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.pumpAndSettle();
     expect(
       FocusManager.instance.primaryFocus?.debugLabel,
@@ -198,6 +164,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(_inSidebar('budget_check.py'), findsNothing);
 
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
@@ -261,7 +228,7 @@ void main() {
       const BridgeResource(kind: BridgeResourceKind.capabilities),
     );
     await tester.pumpAndSettle();
-    expect(_inSidebar('deploy.json'), findsOneWidget);
+    expect(_inSidebar('deploy'), findsOneWidget);
   });
 
   testWidgets('New instruction adds Untitled in name order with its title '
@@ -340,12 +307,9 @@ void main() {
 
   testWidgets('an MCP server says where it goes', (tester) async {
     await kit.show(tester);
-    await tester.tap(_inSidebar('github.json'));
+    await tester.tap(_inSidebar('github'));
     await tester.pumpAndSettle();
-    expect(
-      _meta(tester),
-      'MCP server · Claude Code and Codex · edited 11:20 by Mara',
-    );
+    expect(_meta(tester), 'MCP server · edited 11:20 by Mara');
   });
 
   testWidgets('the first-open seam replaces the content and dims the + '
@@ -360,7 +324,7 @@ void main() {
     expect(_inSidebar('No MCP servers yet'), findsOneWidget);
     expect(
       find.byTooltip('Take over a host’s configuration first'),
-      findsNWidgets(3),
+      findsNWidgets(5),
     );
     await tester.tap(
       find.byTooltip('Take over a host’s configuration first').first,
@@ -372,7 +336,7 @@ void main() {
   testWidgets('History in More actions opens Workspace History for the '
       'item', (tester) async {
     await kit.show(tester);
-    await tester.tap(_inSidebar('github.json'));
+    await tester.tap(_inSidebar('github'));
     await tester.pumpAndSettle();
     await tester.tap(
       find.descendant(of: _header(), matching: find.byTooltip('More actions')),

@@ -4,6 +4,7 @@ import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/capabilities/area_state.dart';
 import 'package:liquid/src/rust/api/capabilities.dart';
 import 'package:liquid/src/rust/api/capabilities_area.dart';
+import 'package:liquid/src/rust/api/capability_sets.dart';
 import 'package:liquid/src/rust/api/history.dart';
 import 'package:liquid/src/rust/api/replica.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
@@ -30,8 +31,21 @@ class _Skill {
   _Skill(this.description);
 
   String description;
+  String frontMatter = '';
+  String body = '';
   final files = <String, String>{};
+
+  String get text => '---\ndescription: $description\n$frontMatter---\n\n$body';
 }
+
+class FakeSet {
+  FakeSet(this.name);
+
+  String name;
+  final entries = <String>{};
+}
+
+typedef FakeCli = ({String name, String command, String description});
 
 class FakeCapabilities implements LiquidWorkspace {
   FakeCapabilities(this.fake) {
@@ -57,6 +71,11 @@ class FakeCapabilities implements LiquidWorkspace {
   final skills = <String, _Skill>{};
   final mcp = <String, String>{};
   final githubLinks = <String>[];
+  final sets = <String, FakeSet>{};
+  final clis = <String, FakeCli>{};
+  final folders = <String, ({BridgeFolderKind kind, String name})>{};
+  final placed = <String, String>{};
+  String? defaultSet;
   final code = <String, String>{};
   final codePaths = <String, String>{};
   final liquid = <BridgeSkill>[
@@ -111,6 +130,30 @@ class FakeCapabilities implements LiquidWorkspace {
     calls.clear();
   }
 
+  Future<void> seedSets() async {
+    final hiring = await capabilitiesNewSet(name: 'Hiring');
+    final everyday = await capabilitiesNewSet(name: 'Everyday');
+    for (final set in [hiring, everyday]) {
+      await capabilitiesSwitchInSet(
+        setId: set,
+        item: idOf('budget-check'),
+        enabled: true,
+      );
+    }
+    await capabilitiesSetDefaultSet(setId: everyday);
+    calls.clear();
+  }
+
+  String setNamed(String name) =>
+      sets.entries.firstWhere((entry) => entry.value.name == name).key;
+
+  _Skill _skillNamed(String name) => skills[idOf(name)]!;
+
+  void write(String skill, String body) => _skillNamed(skill).body = body;
+
+  void callByName(String skill) =>
+      _skillNamed(skill).frontMatter = 'disable-model-invocation: true\n';
+
   String idOf(String name) => switch (_pages
       .where((page) => page.title == name)
       .firstOrNull) {
@@ -134,6 +177,7 @@ class FakeCapabilities implements LiquidWorkspace {
       kind: kind,
       name: name,
       edited: edited[id],
+      folder: placed[id],
     );
     final instructions = [
       for (final page in _pages)
@@ -147,6 +191,7 @@ class FakeCapabilities implements LiquidWorkspace {
           name: _title(id),
           description: skill.description,
           edited: edited[id],
+          folder: placed[id],
           files: [
             for (final MapEntry(key: file, value: path) in skill.files.entries)
               entry(
@@ -170,10 +215,137 @@ class FakeCapabilities implements LiquidWorkspace {
       mcpServers: servers,
       liquidSkills: liquid,
       githubLinks: githubLinks,
-      sets: const [],
-      clis: const [],
-      folders: const [],
+      sets: [
+        for (final MapEntry(key: id, value: set) in sets.entries)
+          BridgeCapabilitySet(
+            id: id,
+            name: set.name,
+            skillIds: [...set.entries.where(skills.containsKey)],
+            serverIds: [...set.entries.where(mcp.containsKey)],
+          ),
+      ],
+      defaultSet: defaultSet,
+      clis: [
+        for (final MapEntry(key: id, value: cli) in clis.entries)
+          BridgeCliEntry(
+            id: id,
+            name: cli.name,
+            command: cli.command,
+            description: cli.description,
+            folder: placed[id],
+          ),
+      ],
+      folders: [
+        for (final MapEntry(key: id, value: folder) in folders.entries)
+          BridgeCapabilityFolder(id: id, kind: folder.kind, name: folder.name),
+      ],
     );
+  }
+
+  @override
+  Future<String> capabilitiesNewSet({required String name, String? id}) async {
+    calls.add('new set $name');
+    final set = _id();
+    sets[set] = FakeSet(name);
+    return set;
+  }
+
+  @override
+  Future<void> capabilitiesRenameSet({
+    required String setId,
+    required String name,
+  }) async {
+    calls.add('rename set ${sets[setId]!.name} $name');
+    sets[setId]!.name = name;
+  }
+
+  @override
+  Future<void> capabilitiesDeleteSet({required String setId}) async {
+    calls.add('delete set ${sets.remove(setId)!.name}');
+    if (defaultSet == setId) defaultSet = null;
+  }
+
+  @override
+  Future<void> capabilitiesSwitchInSet({
+    required String setId,
+    required String item,
+    required bool enabled,
+  }) async {
+    final set = sets[setId]!;
+    calls.add('${enabled ? 'on' : 'off'} $item in ${set.name}');
+    enabled ? set.entries.add(item) : set.entries.remove(item);
+  }
+
+  @override
+  Future<void> capabilitiesSetDefaultSet({String? setId}) async {
+    calls.add('default set ${sets[setId]?.name}');
+    defaultSet = setId;
+  }
+
+  @override
+  Future<String> capabilitiesNewCli({
+    required String name,
+    required String command,
+    required String description,
+    String? id,
+  }) async {
+    calls.add('new CLI $name: $command');
+    final cli = _id();
+    clis[cli] = (name: name, command: command, description: description);
+    return cli;
+  }
+
+  @override
+  Future<void> capabilitiesEditCli({
+    required String cli,
+    required String name,
+    required String command,
+    required String description,
+  }) async {
+    calls.add('edit CLI $name: $command');
+    clis[cli] = (name: name, command: command, description: description);
+  }
+
+  @override
+  Future<void> capabilitiesDeleteCli({required String cli}) async {
+    calls.add('delete CLI ${clis.remove(cli)!.name}');
+  }
+
+  @override
+  Future<String> capabilitiesNewFolder({
+    required BridgeFolderKind kind,
+    required String name,
+    String? id,
+  }) async {
+    calls.add('new folder $name for ${kind.name}');
+    final folder = _id();
+    folders[folder] = (kind: kind, name: name);
+    return folder;
+  }
+
+  @override
+  Future<void> capabilitiesRenameFolder({
+    required String folder,
+    required String name,
+  }) async {
+    calls.add('rename folder $name');
+    folders[folder] = (kind: folders[folder]!.kind, name: name);
+  }
+
+  @override
+  Future<void> capabilitiesDeleteFolder({required String folder}) async {
+    calls.add('delete folder ${folders.remove(folder)!.name}');
+    placed.removeWhere((_, held) => held == folder);
+  }
+
+  @override
+  Future<void> capabilitiesMoveToFolder({
+    required String item,
+    required BridgeFolderKind kind,
+    String? folder,
+  }) async {
+    calls.add('move $item to ${folders[folder]?.name}');
+    folder == null ? placed.remove(item) : placed[item] = folder;
   }
 
   @override
@@ -264,6 +436,9 @@ class FakeCapabilities implements LiquidWorkspace {
     code.remove(item);
     codePaths.remove(item);
     skills.remove(item);
+    for (final set in sets.values) {
+      set.entries.remove(item);
+    }
     for (final skill in skills.values) {
       skill.files.remove(item);
     }
@@ -303,7 +478,7 @@ class FakeCapabilities implements LiquidWorkspace {
         BridgeSkill(
           name: _title(id),
           files: [
-            BridgeCapabilityText(name: 'SKILL.md', text: skill.description),
+            BridgeCapabilityText(name: 'SKILL.md', text: skill.text),
             for (final MapEntry(key: file, value: path) in skill.files.entries)
               if (code[file] case final text?)
                 BridgeCapabilityText(name: path, text: text),
@@ -375,20 +550,24 @@ class CapsKit {
   Future<void> show(
     WidgetTester tester, {
     CapabilitySeams seams = const CapabilitySeams(),
+    Brightness brightness = Brightness.light,
+    Size size = const Size(1400, 900),
+    Future<void> Function(FakeCapabilities api)? arrange,
     bool seed = true,
     bool open = true,
     SessionState? session,
   }) async {
-    await tester.binding.setSurfaceSize(const Size(1400, 900));
+    await tester.binding.setSurfaceSize(size);
     fake = FakeWorkspace();
     api = FakeCapabilities(fake);
     if (seed) await api.seed();
+    await arrange?.call(api);
     workspace = WorkspaceState(fake);
     workspace.open.value = await workspace.start();
     caps = CapabilitiesState(api, workspace, seams: seams);
     await tester.pumpWidget(
       MaterialApp(
-        theme: liquidTheme(Brightness.light),
+        theme: liquidTheme(brightness),
         home: AgentShell(
           state: session ?? SessionState(null),
           workspace: workspace,

@@ -43,12 +43,29 @@ List<String> metaParts(CapabilitiesState caps, CapabilityItem item) {
           'of ${tree?.instructions.length ?? 0} in CLAUDE.md and AGENTS.md',
     ],
     BridgeCapabilityKind.skill => ['Skill', 'SKILL.md'],
-    BridgeCapabilityKind.mcpServer => ['MCP server', 'Claude Code and Codex'],
+    BridgeCapabilityKind.mcpServer => ['MCP server'],
     _ => [
       '${item.name} in ${item.skill?.name}',
       languageLabel(languageOf(item.name)),
     ],
   };
+}
+
+class MetaLine extends StatelessWidget {
+  const MetaLine(this.line, {super.key});
+
+  final TextSpan line;
+
+  @override
+  Widget build(BuildContext context) => Text.rich(
+    key: const Key('capability meta'),
+    line,
+    style: TextStyle(
+      fontSize: WsMetrics.fsCompact,
+      height: WsMetrics.lhCompact / WsMetrics.fsCompact,
+      color: context.ws.textFaint,
+    ),
+  );
 }
 
 class AreaMeta extends StatelessWidget {
@@ -83,8 +100,7 @@ class AreaMeta extends StatelessWidget {
     final by = edited == null ? null : _by(ws, edited.actor);
     final host = item.liquid == null ? caps.seams.hostPart(item.id) : null;
     const dot = ' · ';
-    final line = Text.rich(
-      key: const Key('capability meta'),
+    final line = MetaLine(
       TextSpan(
         children: [
           TextSpan(text: parts.join(dot)),
@@ -101,11 +117,6 @@ class AreaMeta extends StatelessWidget {
             ] else
               const TextSpan(text: '${dot}new'),
         ],
-      ),
-      style: TextStyle(
-        fontSize: WsMetrics.fsCompact,
-        height: WsMetrics.lhCompact / WsMetrics.fsCompact,
-        color: ws.textFaint,
       ),
     );
     return Wrap(

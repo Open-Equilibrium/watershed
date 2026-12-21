@@ -32,16 +32,12 @@ void main() {
     tester,
   ) async {
     await kit.show(tester);
-    await tester.tap(find.byTooltip('New skill…'));
+    await tester.tap(find.byTooltip('New skill or folder'));
     await tester.pumpAndSettle();
+    await _pick(tester, 'New skill…');
     expect(find.text('New skill'), findsOneWidget);
-    expect(
-      find.text(
-        'Lowercase letters, numbers and hyphens, as Claude Code and Codex '
-        'name skills.',
-      ),
-      findsOneWidget,
-    );
+    expect(find.text('Lowercase letters, numbers and hyphens'), findsOneWidget);
+    expect(find.text('Starts off in every set.'), findsOneWidget);
     final create = find.widgetWithText(PrimaryButton, 'Create skill');
     expect(tester.widget<PrimaryButton>(create).onPressed, isNull);
 
@@ -66,7 +62,6 @@ void main() {
     await tester.tap(find.byTooltip('New MCP server…'));
     await tester.pumpAndSettle();
     expect(find.text('New MCP server'), findsOneWidget);
-    expect(find.text('.json'), findsOneWidget);
     expect(
       find.text(
         'Starts a program on each agent host and talks to it over '
@@ -79,7 +74,7 @@ void main() {
     await tester.tap(find.widgetWithText(PrimaryButton, 'Create MCP server'));
     await tester.pumpAndSettle();
     expect(kit.api.calls, ['new MCP server linear URL']);
-    expect(_inSidebar('linear.json'), findsOneWidget);
+    expect(_inSidebar('linear'), findsOneWidget);
   });
 
   testWidgets('a skill folder’s menu adds a file inside the skill', (
@@ -142,7 +137,7 @@ void main() {
     expect(
       find.text(
         'It leaves CLAUDE.md and AGENTS.md on This Mac, Build server and '
-        'Laptop. History brings it back.',
+        'Laptop.',
       ),
       findsOneWidget,
     );
@@ -151,7 +146,7 @@ void main() {
     expect(kit.api.calls, isEmpty);
 
     await deleteInstruction();
-    await tester.tap(find.widgetWithText(DangerButton, 'Delete instruction'));
+    await tester.tap(find.widgetWithText(DangerButton, 'Delete'));
     await tester.pumpAndSettle();
     expect(kit.api.calls, ['delete $writing']);
     expect(_inSidebar('Writing style'), findsNothing);
