@@ -101,6 +101,13 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Set on This Mac'), findsOneWidget);
+    expect(
+      tester.getTopRight(find.text('Change…')).dx,
+      moreOrLessEquals(
+        tester.getTopRight(find.byKey(const Key('value GITHUB_TOKEN'))).dx,
+        epsilon: 1,
+      ),
+    );
 
     await tester.enterText(_target, 'npx -y @acme/github@1.4.2 --read');
     await settle(tester);
@@ -312,7 +319,7 @@ void main() {
         found: [_found(error: 'The registry did not answer.')],
       );
       expect(find.text('Update'), findsOneWidget);
-      expect(find.text('Couldn’t check'), findsOneWidget);
+      expect(find.text('Last check failed'), findsOneWidget);
     });
 
     testWidgets('that is not newer or belongs to an earlier command is not '

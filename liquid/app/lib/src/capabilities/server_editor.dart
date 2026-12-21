@@ -551,6 +551,7 @@ class _Update extends StatelessWidget {
               '${found.current} → $latest$released. Hosts stay on '
               '${found.current} until you keep it.',
           problem: found.error,
+          problemText: 'Last check failed',
         ),
       ],
     );
@@ -558,10 +559,15 @@ class _Update extends StatelessWidget {
 }
 
 class _VersionLine extends StatelessWidget {
-  const _VersionLine({required this.text, this.problem});
+  const _VersionLine({
+    required this.text,
+    this.problem,
+    this.problemText = 'Couldn’t check',
+  });
 
   final String text;
   final String? problem;
+  final String problemText;
 
   @override
   Widget build(BuildContext context) => Wrap(
@@ -573,7 +579,7 @@ class _VersionLine extends StatelessWidget {
           message: problem,
           child: Focus(
             child: Text(
-              'Couldn’t check',
+              problemText,
               key: const Key('version not checked'),
               style: TextStyle(
                 fontSize: WsMetrics.fsSmall,
@@ -647,6 +653,7 @@ class _ValueRowState extends State<_ValueRow> {
       ),
     );
     return Container(
+      key: Key('value $key'),
       constraints: const BoxConstraints(minHeight: 40),
       decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: ws.border)),
@@ -693,10 +700,13 @@ class _ValueRowState extends State<_ValueRow> {
               excludeSemantics: true,
               button: true,
               onTap: _open,
-              child: GhostButton(
-                label: 'Change…',
-                focusNode: _button,
-                onPressed: _open,
+              child: Transform.translate(
+                offset: const Offset(buttonPadding, 0),
+                child: GhostButton(
+                  label: 'Change…',
+                  focusNode: _button,
+                  onPressed: _open,
+                ),
               ),
             ),
           ),

@@ -194,6 +194,13 @@ void main() {
       findsOneWidget,
     );
 
+    expect(
+      tester.getTopLeft(find.text('Edit…')).dx,
+      moreOrLessEquals(
+        tester.getTopLeft(find.textContaining('Sets don’t hold CLIs')).dx,
+        epsilon: 1,
+      ),
+    );
     await _tap(tester, find.text('Edit…'));
     await tester.enterText(_field('Command'), '/opt/bin/stripe');
     await tester.pumpAndSettle();

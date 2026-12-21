@@ -95,21 +95,24 @@ class CliPage extends StatelessWidget {
         if (!own)
           Padding(
             padding: const EdgeInsets.only(top: WsMetrics.space4),
-            child: Wrap(
-              spacing: WsMetrics.space2,
-              runSpacing: WsMetrics.space2,
-              children: [
-                SecondaryButton(
-                  label: 'Edit…',
-                  onPressed: () => unawaited(cliAsked(context, caps, cli)),
-                ),
-                if (canMakeSkill(caps, cli))
-                  GhostButton(
-                    icon: LucideIcons.sparkles,
-                    label: 'Make a skill with Tide',
-                    onPressed: () => unawaited(makeSkillWithTide(caps, cli)),
+            child: Transform.translate(
+              offset: const Offset(-buttonPadding, 0),
+              child: Wrap(
+                spacing: WsMetrics.space2,
+                runSpacing: WsMetrics.space2,
+                children: [
+                  SecondaryButton(
+                    label: 'Edit…',
+                    onPressed: () => unawaited(cliAsked(context, caps, cli)),
                   ),
-              ],
+                  if (canMakeSkill(caps, cli))
+                    GhostButton(
+                      icon: LucideIcons.sparkles,
+                      label: 'Make a skill with Tide',
+                      onPressed: () => unawaited(makeSkillWithTide(caps, cli)),
+                    ),
+                ],
+              ),
             ),
           ),
       ],
