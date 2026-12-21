@@ -1,11 +1,11 @@
 use meta_harness_core::{
     AgentEvent, ApprovalOption, BranchChanges, BranchPullRequest, ChangedFile, Context, FileAsset,
     GitStatus, GuideAttention, GuideExcerpt, GuideFile, GuideNote, GuideRun, GuideStop, HtmlRender,
-    ItemDetail, ItemId, ItemKind, ItemStatus, LineCount, ModelUsage, PendingRequest,
-    PullRequestCheck, PullRequestDetail, PullRequestFile, PullRequestSummary, Question, Request,
-    RequestId, ReviewGuide, ReviewGuideState, ReviewPosition, ReviewThread, SecretField,
-    SecretRequest, Statistics, StepStatus, TaskStep, ThreadComment, ThreadEvent, TimelineEvent,
-    ToolCalls, TurnId, TurnStatistics, Usage,
+    ItemDetail, ItemId, ItemKind, ItemStatus, LineCount, ModelChoice, ModelUsage, OptionValue,
+    PendingRequest, PullRequestCheck, PullRequestDetail, PullRequestFile, PullRequestSummary,
+    Question, Request, RequestId, ReviewGuide, ReviewGuideState, ReviewPosition, ReviewThread,
+    SecretField, SecretRequest, Statistics, StepStatus, TaskStep, ThreadComment, ThreadEvent,
+    TimelineEvent, ToolCalls, TurnId, TurnStatistics, Usage,
 };
 
 use crate::api::events::{
@@ -834,4 +834,19 @@ fn a_thread_title_writes_out_its_hidden_characters_for_the_header_and_keeps_them
         convert::thread_title_input("Plan<U+202E>x".to_owned()),
         "Plan\u{202E}x"
     );
+}
+
+#[test]
+fn a_model_choice_keeps_which_options_are_switched_on_or_off() {
+    let choice = ModelChoice {
+        instance: "claudeAgent".to_owned(),
+        model: "claude-opus-5-5".to_owned(),
+        options: vec![
+            ("mode".to_owned(), OptionValue::Text("true".to_owned())),
+            ("fastMode".to_owned(), OptionValue::Toggle(false)),
+        ],
+    };
+    let shown = convert::model_choice(&choice);
+    assert_eq!(shown.values, ["true", "false"]);
+    assert_eq!(convert::to_model_choice(shown).unwrap(), choice);
 }

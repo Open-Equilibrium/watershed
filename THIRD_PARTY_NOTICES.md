@@ -90,10 +90,11 @@ Watershed-authored files remain licensed under `AGPL-3.0-only` unless otherwise 
 
 ## Provider logos
 
-- Purpose: the provider marks in Liquid's model chip and model picker, `liquid/app/lib/src/agent/provider_logos.dart`, which holds each official file's vector paths and colours unchanged; used only to identify the provider, as T3 Code does, never as Liquid's branding or to imply endorsement.
+- Purpose: the provider marks in Liquid's model chip and model picker, `liquid/app/lib/src/agent/provider_logos.dart`, which holds each source file's vector paths and colours unchanged; used only to identify the provider, as T3 Code does, never as Liquid's branding or to imply endorsement.
 - Trademarks: each logo is a trademark of its owner and is not covered by Watershed's license.
 - Codex: OpenAI's Blossom, `OAI_OpenAI-Blossom_Black.svg` and `_White.svg` from `OpenAI-logos.zip` at `openai.com/brand`, drawn whole with its built-in clear space; terms: OpenAI Brand Guidelines and Trademark Usage Terms (use as supplied, only where it relates directly to OpenAI services).
+- Claude: the Claude mark, the vector path and colour of `ClaudeAI` in T3 Code 0.1.17's `apps/web/src/components/Icons.tsx`, unchanged; it only identifies the provider and implies no endorsement by Anthropic. Anthropic's Trademark Guidelines ask for prior approval of such use; no approval has been obtained, and the maintainer accepted this on 2026-12-21.
 - Grok Build: Cursor's cube, `General Logos/Cube/SVG/CUBE_2D_LIGHT.svg` and `_DARK.svg` from `cursor-brand-assets.zip` at `cursor.com/brand` ("Cursor is now Grok Build"); terms: Cursor brand guidelines.
 - OpenCode: `opencode-logo-transparent-light.svg` and `-dark.svg` at `opencode.ai/brand`, at least 16 × 20 points; terms: OpenCode brand guidelines, trademarks of Anomaly.
 - Pi: the badge `favicon.svg` from the press kit at `pi.dev/press-kit`, light and dark fills; terms: none stated beyond the press kit.
-- Initials instead: Claude (Anthropic Trademark Guidelines allow use only in materials Anthropic approves beforehand), Antigravity (Google requires approval for product icons), Muse Code (Meta: "All usage of the Meta logo requires approval") and Grok (T3 Code shows no logo).
+- Initials instead: Antigravity (Google requires approval for product icons), Muse Code (Meta: "All usage of the Meta logo requires approval") and Grok (T3 Code shows no logo).
