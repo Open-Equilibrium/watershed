@@ -104,10 +104,7 @@ class AutomationsSection extends StatelessWidget {
                 onTap: onAdd,
                 child: Text(
                   'Add routine…',
-                  style: TextStyle(
-                    color: context.ws.accent,
-                    fontSize: WsMetrics.fsSmall,
-                  ),
+                  style: smallStyle(context.ws.accent),
                 ),
               ),
       ),

@@ -41,11 +41,7 @@ class _RepositoryRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final muted = TextStyle(
-      fontSize: WsMetrics.fsSmall,
-      fontWeight: WsMetrics.fwRegular,
-      color: ws.textMuted,
-    );
+    final muted = smallStyle(ws.textMuted, WsMetrics.fwRegular);
     final numbers = monoStyle(context)
         .copyWith(fontSize: WsMetrics.fsSmall, fontWeight: WsMetrics.fwRegular);
     final pull = repository.pullRequest;

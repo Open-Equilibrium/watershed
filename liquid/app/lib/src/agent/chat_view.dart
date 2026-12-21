@@ -511,7 +511,7 @@ class _ScrollToEnd extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final style = TextStyle(color: ws.text, fontSize: WsMetrics.fsCompact);
+    final style = compactStyle(ws.text);
     return ListenableBuilder(
       listenable: Listenable.merge([
         state.thread.request,
@@ -777,9 +777,7 @@ class TurnFold extends StatelessWidget {
         top: WsMetrics.space1,
         bottom: WsMetrics.space2,
       ),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: ws.border)),
-      ),
+      decoration: ruledBox(ws),
       alignment: Alignment.centerLeft,
       child: Semantics(
         button: true,
@@ -888,7 +886,7 @@ class _WorkGroupState extends State<WorkGroup> {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final style = TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsCompact);
+    final style = compactStyle(ws.textMuted);
     final tools = [
       for (final item in widget.items)
         if (item.kind != BridgeItemKind.reasoning) item,
@@ -994,7 +992,7 @@ class TurnChanges extends StatelessWidget {
   Widget build(BuildContext context) {
     final ws = context.ws;
     final files = turn.files;
-    final style = TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsCompact);
+    final style = compactStyle(ws.textMuted);
     return Row(
       children: [
         Text('$files changed file${files == 1 ? '' : 's'}', style: style),
@@ -1148,11 +1146,7 @@ class ItemTile extends StatelessWidget {
             children: [
               Text(
                 'T3 Code',
-                style: TextStyle(
-                  fontSize: WsMetrics.fsSmall,
-                  fontWeight: WsMetrics.fwMedium,
-                  color: ws.textMuted,
-                ),
+                style: smallStyle(ws.textMuted, WsMetrics.fwMedium),
               ),
               _markdown(sent),
             ],
@@ -1191,10 +1185,7 @@ class ItemTile extends StatelessWidget {
                       horizontal: WsMetrics.space5,
                       vertical: WsMetrics.space4,
                     ),
-                    decoration: BoxDecoration(
-                      color: ws.hover,
-                      borderRadius: BorderRadius.circular(WsMetrics.radius),
-                    ),
+                    decoration: roundedBox(ws.hover),
                     child: _sentText(text, prose),
                   ),
                 ),
@@ -1241,13 +1232,7 @@ class ItemTile extends StatelessWidget {
                 ],
                 if (place.last)
                   if (_endedAt(state, item.turn) case final ended?)
-                    Text(
-                      formatClockMs(ended),
-                      style: TextStyle(
-                        color: ws.textMuted,
-                        fontSize: WsMetrics.fsSmall,
-                      ),
-                    ),
+                    Text(formatClockMs(ended), style: smallStyle(ws.textMuted)),
               ],
             ),
           },
@@ -1310,7 +1295,7 @@ class _ReasoningRowState extends State<ReasoningRow> {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final muted = TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsCompact);
+    final muted = compactStyle(ws.textMuted);
     Widget row(Widget label) => SizedBox(
       height: _rowHeight,
       child: Row(
@@ -1399,10 +1384,7 @@ class _WorkingRowState extends State<WorkingRow> {
     };
     return Text(
       widget.awaiting ?? (time == null ? 'Working...' : 'Working for $time'),
-      style: TextStyle(
-        color: context.ws.textMuted,
-        fontSize: WsMetrics.fsCompact,
-      ),
+      style: compactStyle(context.ws.textMuted),
     );
   }
 }
@@ -1431,10 +1413,7 @@ class _SteerMarker extends StatelessWidget {
             Icon(LucideIcons.redo2, size: 12, color: ws.textMuted),
             Text(
               waiting ? 'Steer · waiting to be read' : 'Steer',
-              style: TextStyle(
-                color: ws.textMuted,
-                fontSize: WsMetrics.fsSmall,
-              ),
+              style: smallStyle(ws.textMuted),
             ),
           ],
         ),
@@ -1577,10 +1556,7 @@ class _ToolRowState extends State<ToolRow> {
           null => (LucideIcons.loader, ws.textFaint),
         };
         final duration = outcome?.durationMs;
-        final muted = TextStyle(
-          color: ws.textMuted,
-          fontSize: WsMetrics.fsSmall,
-        );
+        final muted = smallStyle(ws.textMuted);
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -1607,10 +1583,7 @@ class _ToolRowState extends State<ToolRow> {
                                 text: outcome?.stopped == true
                                     ? 'Stopped'
                                     : item.tool ?? '',
-                                style: TextStyle(
-                                  color: ws.textMuted,
-                                  fontSize: WsMetrics.fsCompact,
-                                ),
+                                style: compactStyle(ws.textMuted),
                               ),
                               const WidgetSpan(
                                 child: SizedBox(width: WsMetrics.space3),
@@ -1684,10 +1657,7 @@ class MoveMarker extends StatelessWidget {
         rule,
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
-          child: Text(
-            text,
-            style: TextStyle(color: ws.textFaint, fontSize: WsMetrics.fsSmall),
-          ),
+          child: Text(text, style: smallStyle(ws.textFaint)),
         ),
         rule,
       ],

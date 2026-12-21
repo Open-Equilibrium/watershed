@@ -225,10 +225,7 @@ class _AgentRow extends StatelessWidget {
                           )
                         : Text(
                             label?.$1 ?? '',
-                            style: TextStyle(
-                              color: label?.$2 ?? ws.textFaint,
-                              fontSize: WsMetrics.fsSmall,
-                            ),
+                            style: smallStyle(label?.$2 ?? ws.textFaint),
                           ),
                   ),
                   menu,
@@ -315,10 +312,9 @@ class AgentInitial extends StatelessWidget {
       child: icon.isEmpty
           ? Text(
               initial,
-              style: TextStyle(
-                color: empty ? ws.textFaint : ws.onAccent,
-                fontSize: WsMetrics.fsSmall,
-                fontWeight: FontWeight.w600,
+              style: smallStyle(
+                empty ? ws.textFaint : ws.onAccent,
+                FontWeight.w600,
               ),
             )
           : PageIcon(icon, size: WsMetrics.fsSmall),

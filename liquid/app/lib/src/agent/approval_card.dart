@@ -38,13 +38,10 @@ class ApprovalRow extends StatelessWidget {
     ];
     void answer(BridgeApprovalOption option) =>
         unawaited(state.thread.respond(request, option.decision));
-    final small = TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsCompact);
+    final small = compactStyle(ws.textMuted);
     return Container(
       padding: const EdgeInsets.all(WsMetrics.space4),
-      decoration: BoxDecoration(
-        color: ws.subtle,
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
-      ),
+      decoration: roundedBox(ws.subtle),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: WsMetrics.space2,
@@ -64,13 +61,7 @@ class ApprovalRow extends StatelessWidget {
             spacing: WsMetrics.space3,
             children: [
               Icon(LucideIcons.shield, size: 12, color: ws.warning),
-              Text(
-                'Waiting for approval',
-                style: TextStyle(
-                  color: ws.warning,
-                  fontSize: WsMetrics.fsCompact,
-                ),
-              ),
+              Text('Waiting for approval', style: compactStyle(ws.warning)),
               const Spacer(),
               for (final option in primary) _answerButton(option, answer),
               if (more.isNotEmpty)

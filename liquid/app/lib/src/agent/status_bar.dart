@@ -225,7 +225,7 @@ class _NoticeListState extends State<_NoticeList> {
   Widget build(BuildContext context) {
     final ws = context.ws;
     final state = widget.state;
-    final small = TextStyle(color: ws.textFaint, fontSize: WsMetrics.fsSmall);
+    final small = smallStyle(ws.textFaint);
     return CallbackShortcuts(
       bindings: {escapeKey: widget.onClose},
       child: Focus(

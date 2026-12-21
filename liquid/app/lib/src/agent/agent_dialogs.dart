@@ -281,7 +281,7 @@ class _AddRoutineDialogState extends State<AddRoutineDialog> {
   Widget build(BuildContext context) {
     final ws = context.ws;
     final name = widget.agents.open.value?.name ?? '';
-    final label = TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsCompact);
+    final label = compactStyle(ws.textMuted);
     Widget field(String text, Widget child) => Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [

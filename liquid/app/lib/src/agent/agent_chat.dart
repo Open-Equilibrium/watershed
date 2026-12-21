@@ -79,10 +79,7 @@ class SinceLastVisit extends StatelessWidget {
         spacing: WsMetrics.space3,
         children: [
           line,
-          Text(
-            'Since your last visit',
-            style: TextStyle(color: ws.textFaint, fontSize: WsMetrics.fsSmall),
-          ),
+          Text('Since your last visit', style: smallStyle(ws.textFaint)),
           line,
         ],
       ),
@@ -117,10 +114,7 @@ class RoutineHeading extends StatelessWidget {
         spacing: WsMetrics.space2,
         children: [
           Icon(LucideIcons.calendarClock, size: 12, color: ws.textFaint),
-          Text(
-            '$title$when',
-            style: TextStyle(color: ws.textFaint, fontSize: WsMetrics.fsSmall),
-          ),
+          Text('$title$when', style: smallStyle(ws.textFaint)),
         ],
       ),
     );
@@ -150,7 +144,7 @@ class OpeningLine extends StatelessWidget {
       item.opening == BridgeOpening.handoff
           ? 'Continued from the earlier thread, with $name’s memory'
           : 'Started as $name',
-      style: TextStyle(color: ws.textFaint, fontSize: WsMetrics.fsSmall),
+      style: smallStyle(ws.textFaint),
     );
   }
 }
@@ -224,7 +218,7 @@ class _ChangeLine extends StatelessWidget {
         routineText('Routine changed'),
       ),
     };
-    final link = TextStyle(color: ws.accent, fontSize: WsMetrics.fsSmall);
+    final link = smallStyle(ws.accent);
     Widget action(String label, VoidCallback onTap) => InkWell(
       key: Key('change-${change.id}-$label'),
       onTap: onTap,
@@ -255,7 +249,7 @@ class _ChangeLine extends StatelessWidget {
               waiting ? 'Waiting for you · $text' : text,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: WsMetrics.fsCompact, color: ws.text),
+              style: compactStyle(ws.text),
             ),
           ),
           if (waiting) ...[
@@ -264,10 +258,7 @@ class _ChangeLine extends StatelessWidget {
           ] else if (change.undone)
             Text(
               change.held ? 'Discarded' : 'Undone',
-              style: TextStyle(
-                color: ws.textFaint,
-                fontSize: WsMetrics.fsSmall,
-              ),
+              style: smallStyle(ws.textFaint),
             )
           else ...[
             if (change.kind == BridgeAgentChangeKind.name)
@@ -324,10 +315,7 @@ class MentionBlock extends StatelessWidget {
                 horizontal: WsMetrics.space5,
                 vertical: WsMetrics.space4,
               ),
-              decoration: BoxDecoration(
-                color: ws.hover,
-                borderRadius: BorderRadius.circular(WsMetrics.radius),
-              ),
+              decoration: roundedBox(ws.hover),
               child: Text('@${mention.name} ${mention.text}', style: prose),
             ),
           ),
@@ -335,34 +323,18 @@ class MentionBlock extends StatelessWidget {
             spacing: WsMetrics.space2,
             children: [
               AgentInitial(title.characters.first.toUpperCase()),
-              Text(
-                title,
-                style: TextStyle(
-                  fontSize: WsMetrics.fsCompact,
-                  fontWeight: WsMetrics.fwSemibold,
-                  color: ws.text,
-                ),
-              ),
+              Text(title, style: compactStyle(ws.text, WsMetrics.fwSemibold)),
               Text(
                 mention.answered
                     ? 'answered from its thread'
                     : 'is answering in its thread',
-                style: TextStyle(
-                  color: ws.textFaint,
-                  fontSize: WsMetrics.fsSmall,
-                ),
+                style: smallStyle(ws.textFaint),
               ),
               const Spacer(),
               if (hosted != null)
                 InkWell(
                   onTap: () => unawaited(state.agents.show(hosted)),
-                  child: Text(
-                    'Open',
-                    style: TextStyle(
-                      color: ws.accent,
-                      fontSize: WsMetrics.fsSmall,
-                    ),
-                  ),
+                  child: Text('Open', style: smallStyle(ws.accent)),
                 ),
             ],
           ),

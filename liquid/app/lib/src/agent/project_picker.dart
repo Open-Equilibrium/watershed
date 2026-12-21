@@ -172,13 +172,7 @@ class _ProjectPickerState extends State<_ProjectPicker> {
                 if (typed.isNotEmpty && found.isEmpty)
                   Padding(
                     padding: const EdgeInsets.all(WsMetrics.space2),
-                    child: Text(
-                      'No results',
-                      style: TextStyle(
-                        fontSize: WsMetrics.fsSmall,
-                        color: ws.textFaint,
-                      ),
-                    ),
+                    child: Text('No results', style: smallStyle(ws.textFaint)),
                   ),
               ],
             ),
@@ -225,7 +219,7 @@ class _Row extends StatelessWidget {
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
+                  style: uiStyle(ws.text),
                 ),
               ),
               if (detail case final detail?) ...[
@@ -235,10 +229,7 @@ class _Row extends StatelessWidget {
                     detail,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: WsMetrics.fsSmall,
-                      color: ws.textFaint,
-                    ),
+                    style: smallStyle(ws.textFaint),
                   ),
                 ),
               ],

@@ -341,10 +341,7 @@ class _ModelPickerState extends State<ModelPicker> {
                   height: 36,
                   alignment: Alignment.center,
                   decoration: node.hasFocus
-                      ? BoxDecoration(
-                          border: Border.all(color: ws.accent),
-                          borderRadius: BorderRadius.circular(WsMetrics.radius),
-                        )
+                      ? roundedBox(null, border: ws.accent)
                       : null,
                   child: Opacity(opacity: available ? 1 : 0.5, child: icon),
                 ),
@@ -419,12 +416,7 @@ class _ModelPickerState extends State<ModelPicker> {
         onTap: () => _star(row),
         child: Container(
           padding: const EdgeInsets.all(2),
-          decoration: starring
-              ? BoxDecoration(
-                  border: Border.all(color: ws.accent),
-                  borderRadius: BorderRadius.circular(WsMetrics.radius),
-                )
-              : null,
+          decoration: starring ? roundedBox(null, border: ws.accent) : null,
           child: starred
               ? Icon(
                   Icons.star_rounded,
@@ -450,7 +442,7 @@ class _ModelPickerState extends State<ModelPicker> {
       return Center(
         child: Text(
           favorites ? 'No favorites yet' : 'No models found',
-          style: TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsCompact),
+          style: compactStyle(ws.textMuted),
         ),
       );
     }
@@ -488,10 +480,7 @@ class _ModelPickerState extends State<ModelPicker> {
                   sub,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: ws.textFaint,
-                    fontSize: WsMetrics.fsSmall,
-                  ),
+                  style: smallStyle(ws.textFaint),
                 ),
               ),
             if (row.model.isNew) const _Badge('New'),
@@ -511,9 +500,7 @@ class _ModelPickerState extends State<ModelPicker> {
     return Container(
       height: ModelOptionsColumnState.headerHeight,
       padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: ws.border)),
-      ),
+      decoration: ruledBox(ws),
       child: Row(
         children: [
           Icon(LucideIcons.search, size: WsMetrics.iconMd, color: ws.textFaint),
@@ -644,14 +631,8 @@ class _Badge extends StatelessWidget {
     final ws = context.ws;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space1),
-      decoration: BoxDecoration(
-        border: Border.all(color: ws.borderStrong),
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
-      ),
-      child: Text(
-        text,
-        style: TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsSmall),
-      ),
+      decoration: roundedBox(null, border: ws.borderStrong),
+      child: Text(text, style: smallStyle(ws.textMuted)),
     );
   }
 }

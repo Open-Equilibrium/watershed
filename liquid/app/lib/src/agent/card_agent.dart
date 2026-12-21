@@ -108,8 +108,8 @@ class _AgentSectionState extends State<AgentSection> {
   Widget build(BuildContext context) {
     final ws = context.ws;
     final agent = widget.hosted.agent;
-    final faint = TextStyle(color: ws.textFaint, fontSize: WsMetrics.fsSmall);
-    final link = TextStyle(color: ws.accent, fontSize: WsMetrics.fsSmall);
+    final faint = smallStyle(ws.textFaint);
+    final link = smallStyle(ws.accent);
     final earlier = [
       for (final thread in agent.threads)
         if (thread != agent.thread) thread,
@@ -219,7 +219,7 @@ class _AgentSectionState extends State<AgentSection> {
             key: const Key('agent-instructions'),
             maxLines: 3,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsSmall),
+            style: smallStyle(ws.textMuted),
           ),
         ),
         CardRow(
@@ -296,10 +296,7 @@ class _Earlier extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
             ),
           ),
-          Text(
-            '${earlier.length}',
-            style: TextStyle(color: ws.accent, fontSize: WsMetrics.fsSmall),
-          ),
+          Text('${earlier.length}', style: smallStyle(ws.accent)),
           Icon(
             LucideIcons.chevronRight,
             size: WsMetrics.iconSm,

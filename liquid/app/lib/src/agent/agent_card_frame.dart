@@ -21,10 +21,7 @@ class AgentCardFrame extends StatelessWidget {
     final ws = context.ws;
     return Container(
       padding: const EdgeInsets.all(WsMetrics.space4),
-      decoration: BoxDecoration(
-        color: ws.subtle,
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
-      ),
+      decoration: roundedBox(ws.subtle),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: WsMetrics.space2,
@@ -39,13 +36,7 @@ class AgentCardFrame extends StatelessWidget {
                 size: WsMetrics.iconSm,
                 color: ws.warning,
               ),
-              Text(
-                'Waiting for approval',
-                style: TextStyle(
-                  color: ws.warning,
-                  fontSize: WsMetrics.fsCompact,
-                ),
-              ),
+              Text('Waiting for approval', style: compactStyle(ws.warning)),
               const Spacer(),
               ...actions,
             ],
@@ -65,15 +56,7 @@ class CardLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Row(
     children: [
-      Expanded(
-        child: Text(
-          text,
-          style: TextStyle(
-            color: context.ws.textMuted,
-            fontSize: WsMetrics.fsCompact,
-          ),
-        ),
-      ),
+      Expanded(child: Text(text, style: compactStyle(context.ws.textMuted))),
       ?action,
     ],
   );

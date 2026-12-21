@@ -163,10 +163,7 @@ class _QuestionCardState extends State<QuestionCard> with ReadDelay {
                   if (count > 1)
                     Text(
                       '${_index + 1}/$count',
-                      style: TextStyle(
-                        color: ws.textFaint,
-                        fontSize: WsMetrics.fsSmall,
-                      ),
+                      style: smallStyle(ws.textFaint),
                     ),
                   const SizedBox(width: WsMetrics.space3),
                   LiquidIconButton(
@@ -272,10 +269,7 @@ class _Option extends StatelessWidget {
           horizontal: WsMetrics.space2,
           vertical: WsMetrics.space1,
         ),
-        decoration: BoxDecoration(
-          color: chosen ? ws.selected : null,
-          borderRadius: BorderRadius.circular(WsMetrics.radius),
-        ),
+        decoration: roundedBox(chosen ? ws.selected : null),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -314,13 +308,7 @@ class _Option extends StatelessWidget {
                     style: const TextStyle(fontWeight: WsMetrics.fwMedium),
                   ),
                   if (text != null && text.isNotEmpty && text != label)
-                    Text(
-                      text,
-                      style: TextStyle(
-                        color: ws.textMuted,
-                        fontSize: WsMetrics.fsSmall,
-                      ),
-                    ),
+                    Text(text, style: smallStyle(ws.textMuted)),
                 ],
               ),
             ),

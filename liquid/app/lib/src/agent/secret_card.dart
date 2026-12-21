@@ -135,22 +135,14 @@ class _SecretCardState extends State<SecretCard> {
       onTap: _focusEmpty,
       child: Container(
         padding: const EdgeInsets.all(WsMetrics.space1),
-        decoration: BoxDecoration(
-          color: ws.subtle,
-          borderRadius: BorderRadius.circular(WsMetrics.radius),
-          border: Border.all(color: ws.border),
-        ),
+        decoration: roundedBox(ws.subtle, border: ws.border),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _header(ws),
             Container(
               padding: const EdgeInsets.all(WsMetrics.space3),
-              decoration: BoxDecoration(
-                color: ws.card,
-                borderRadius: BorderRadius.circular(WsMetrics.radius),
-                border: Border.all(color: ws.border),
-              ),
+              decoration: roundedBox(ws.card, border: ws.border),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 spacing: WsMetrics.space3,
@@ -174,11 +166,7 @@ class _SecretCardState extends State<SecretCard> {
                         children: [
                           Text(
                             input.label,
-                            style: TextStyle(
-                              color: ws.textMuted,
-                              fontSize: WsMetrics.fsSmall,
-                              fontWeight: WsMetrics.fwMedium,
-                            ),
+                            style: smallStyle(ws.textMuted, WsMetrics.fwMedium),
                           ),
                           _box(context, input),
                         ],
@@ -223,11 +211,7 @@ class _SecretCardState extends State<SecretCard> {
           child: Text(
             _secret.label,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: ws.text,
-              fontSize: WsMetrics.fsUi,
-              fontWeight: WsMetrics.fwMedium,
-            ),
+            style: uiStyle(ws.text, WsMetrics.fwMedium),
           ),
         ),
         Flexible(
@@ -244,10 +228,7 @@ class _SecretCardState extends State<SecretCard> {
                 child: Text(
                   _secret.file ? _fileNote : _storedNote,
                   textAlign: TextAlign.end,
-                  style: TextStyle(
-                    color: ws.textMuted,
-                    fontSize: WsMetrics.fsSmall,
-                  ),
+                  style: smallStyle(ws.textMuted),
                 ),
               ),
             ],
@@ -286,11 +267,7 @@ class _SecretCardState extends State<SecretCard> {
     final obscured = field.secret && !input.shown;
     return Container(
       height: WsMetrics.sizeButton,
-      decoration: BoxDecoration(
-        color: ws.card,
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
-        border: Border.all(color: ws.borderStrong),
-      ),
+      decoration: roundedBox(ws.card, border: ws.borderStrong),
       child: Row(
         children: [
           if (prefix != null)
@@ -320,17 +297,14 @@ class _SecretCardState extends State<SecretCard> {
                   enableSuggestions: !field.secret,
                   autocorrect: false,
                   textInputAction: TextInputAction.done,
-                  style: TextStyle(color: ws.text, fontSize: WsMetrics.fsUi),
+                  style: uiStyle(ws.text),
                   decoration: InputDecoration(
                     isCollapsed: true,
                     border: InputBorder.none,
                     hintText:
                         field.placeholder ??
                         (field.secret ? 'Paste the secret' : null),
-                    hintStyle: TextStyle(
-                      color: ws.textPlaceholder,
-                      fontSize: WsMetrics.fsUi,
-                    ),
+                    hintStyle: uiStyle(ws.textPlaceholder),
                   ),
                   onChanged: (_) => setState(() {}),
                   onSubmitted: (_) {
@@ -388,10 +362,7 @@ class _SecretCardState extends State<SecretCard> {
           Expanded(
             child: Text(
               '${_secret.label} · $words',
-              style: TextStyle(
-                color: ws.textMuted,
-                fontSize: WsMetrics.fsCompact,
-              ),
+              style: compactStyle(ws.textMuted),
             ),
           ),
         ],

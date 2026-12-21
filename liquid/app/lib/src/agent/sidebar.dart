@@ -276,13 +276,7 @@ class Sidebar extends StatelessWidget {
                             size: 12,
                             color: ws.warning,
                           ),
-                          Text(
-                            '$attention',
-                            style: TextStyle(
-                              fontSize: WsMetrics.fsSmall,
-                              color: ws.warning,
-                            ),
-                          ),
+                          Text('$attention', style: smallStyle(ws.warning)),
                         ],
                       ),
               );
@@ -723,13 +717,7 @@ class _NoThreads extends StatelessWidget {
       horizontal: WsMetrics.space3,
       vertical: WsMetrics.space2,
     ),
-    child: Text(
-      'No threads yet',
-      style: TextStyle(
-        color: context.ws.textFaint,
-        fontSize: WsMetrics.fsSmall,
-      ),
-    ),
+    child: Text('No threads yet', style: smallStyle(context.ws.textFaint)),
   );
 }
 
@@ -788,20 +776,10 @@ class _ShelfHeader extends StatelessWidget {
               const SizedBox(width: WsMetrics.space2),
               Text(
                 label,
-                style: TextStyle(
-                  color: ws.textMuted,
-                  fontSize: WsMetrics.fsSmall,
-                  fontWeight: WsMetrics.fwSemibold,
-                ),
+                style: smallStyle(ws.textMuted, WsMetrics.fwSemibold),
               ),
               const Spacer(),
-              Text(
-                '$count',
-                style: TextStyle(
-                  color: ws.textFaint,
-                  fontSize: WsMetrics.fsSmall,
-                ),
-              ),
+              Text('$count', style: smallStyle(ws.textFaint)),
             ],
           ),
         ),
@@ -827,13 +805,7 @@ class _ShowMore extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: sideInset),
         child: Align(
           alignment: Alignment.centerLeft,
-          child: Text(
-            label,
-            style: TextStyle(
-              color: context.ws.textMuted,
-              fontSize: WsMetrics.fsSmall,
-            ),
-          ),
+          child: Text(label, style: smallStyle(context.ws.textMuted)),
         ),
       ),
     ),
@@ -1178,10 +1150,7 @@ class _ThreadCard extends StatelessWidget {
                                 project,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: ws.textFaint,
-                                  fontSize: WsMetrics.fsSmall,
-                                ),
+                                style: smallStyle(ws.textFaint),
                               ),
                             ),
                             Expanded(
@@ -1200,10 +1169,7 @@ class _ThreadCard extends StatelessWidget {
                                           text,
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            color: color,
-                                            fontSize: WsMetrics.fsSmall,
-                                          ),
+                                          style: smallStyle(color),
                                         );
                                       },
                                     ),
@@ -1303,10 +1269,7 @@ class _ThreadCard extends StatelessWidget {
         spacing: WsMetrics.space1,
         children: [
           Icon(icon, size: WsMetrics.iconSm, color: color),
-          Text(
-            '$number',
-            style: TextStyle(color: color, fontSize: WsMetrics.fsSmall),
-          ),
+          Text('$number', style: smallStyle(color)),
         ],
       ),
     );

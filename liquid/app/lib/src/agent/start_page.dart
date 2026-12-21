@@ -196,10 +196,7 @@ class RunOnMenu extends StatelessWidget {
             widthFactor: 1,
             child: Text(
               'Run on ${state.hostNameOf(state.startAddress)}',
-              style: TextStyle(
-                fontSize: WsMetrics.fsSmall,
-                color: context.ws.textMuted,
-              ),
+              style: smallStyle(context.ws.textMuted),
             ),
           ),
         ),
@@ -514,12 +511,7 @@ class StartChip extends StatelessWidget {
     return Container(
       height: WsMetrics.sizeButton,
       padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
-      decoration: bare
-          ? null
-          : BoxDecoration(
-              border: Border.all(color: ws.borderStrong),
-              borderRadius: BorderRadius.circular(WsMetrics.radius),
-            ),
+      decoration: bare ? null : roundedBox(null, border: ws.borderStrong),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         spacing: gap,
@@ -536,10 +528,7 @@ class StartChip extends StatelessWidget {
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: ws.textMuted,
-                  fontSize: WsMetrics.fsCompact,
-                ),
+                style: compactStyle(ws.textMuted),
               ),
             ),
           ?suffix,

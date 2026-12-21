@@ -44,15 +44,12 @@ class SessionHeader extends StatelessWidget {
     Widget chip(String text) => Container(
       margin: const EdgeInsets.only(left: WsMetrics.space3),
       padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
-        border: Border.all(color: ws.borderStrong),
-      ),
+      decoration: roundedBox(null, border: ws.borderStrong),
       child: Text(
         text,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsSmall),
+        style: smallStyle(ws.textMuted),
       ),
     );
     return Container(
@@ -77,10 +74,7 @@ class SessionHeader extends StatelessWidget {
                       _project,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: ws.textMuted,
-                        fontSize: WsMetrics.fsSmall,
-                      ),
+                      style: smallStyle(ws.textMuted),
                     ),
                   ),
                 ),

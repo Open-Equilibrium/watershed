@@ -1117,7 +1117,7 @@ class _Queue extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final small = TextStyle(color: ws.textFaint, fontSize: WsMetrics.fsSmall);
+    final small = smallStyle(ws.textFaint);
     return ConstrainedBox(
       constraints: const BoxConstraints(maxHeight: 56),
       child: ListView(
@@ -1143,10 +1143,7 @@ class _Queue extends StatelessWidget {
                         turn.prompt,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: ws.textMuted,
-                          fontSize: WsMetrics.fsCompact,
-                        ),
+                        style: compactStyle(ws.textMuted),
                       ),
                     ],
                   ),
