@@ -5,87 +5,82 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../after_build.dart';
 import '../agent_hosts/agent_hosts.dart';
 import '../agent_hosts/agent_hosts_pane.dart';
 import '../appearance.dart';
-import '../after_build.dart';
 import '../browser/browser_engine.dart';
-import '../listening.dart';
-import '../text.dart';
-import 'right_panels.dart';
 import '../browser/browser_webkit.dart';
 import '../capabilities/area_state.dart';
 import '../capabilities/area_view.dart';
 import '../capabilities/sidebar.dart';
-import 'right_panel.dart';
 import '../diff/diff_model.dart';
 import '../diff/diff_settings.dart';
-import 'chat_settings.dart';
-import 'citation_text.dart';
-import 'layout_settings.dart';
 import '../diff/diff_view.dart';
-import '../session/turn_scope.dart';
+import '../listening.dart';
 import '../session/agents_state.dart';
 import '../session/assistant_citation.dart';
+import '../session/backend.dart';
 import '../session/projects.dart';
 import '../session/session_state.dart';
-import 'browser_tab.dart';
-import 'file_picker.dart';
-import 'files_panel.dart';
-import 'git_actions.dart';
-import 'project_search.dart';
-import 'session_header.dart';
-import 'shell_menus.dart';
-import 'side_pages.dart';
-import '../settings_file.dart';
-import '../session/backend.dart';
-import '../settings/host_pages.dart';
-import '../settings/worktrees_pane.dart';
+import '../session/turn_scope.dart';
 import '../settings/client_pages.dart';
+import '../settings/first_start.dart';
+import '../settings/host_pages.dart';
 import '../settings/projects_pane.dart';
 import '../settings/providers_pane.dart';
 import '../settings/source_control_pane.dart';
+import '../settings/worktrees_pane.dart';
+import '../settings_file.dart';
 import '../settings_page.dart';
-import '../settings/first_start.dart';
 import '../shortcuts/keymap.dart';
 import '../shortcuts/shortcut_reveal.dart';
 import '../shortcuts/shortcut_store.dart';
+import '../text.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import '../theme/tumbled.dart';
-import '../workspace/moved_rows_notice.dart';
-import '../workspace/repository_add_dialog.dart';
-import '../workspace/repository_list.dart';
-import '../workspace/repository_source_actions.dart';
-import '../workspace/source_page.dart';
 import '../workspace/automations.dart';
-import '../workspace/history_dialog.dart';
-import '../workspace/page_history.dart';
-import '../workspace/workspace_general.dart';
 import '../workspace/command_center.dart';
-import '../workspace/roles.dart';
-import '../workspace/page_view.dart';
-import '../workspace/app_page.dart';
-import '../workspace/table_page.dart';
-import '../workspace/workspaces.dart';
+import '../workspace/history_dialog.dart';
 import '../workspace/missing_workspace.dart';
+import '../workspace/moved_rows_notice.dart';
+import '../workspace/page_history.dart';
+import '../workspace/repository_add_dialog.dart';
+import '../workspace/roles.dart';
+import '../workspace/workspace_general.dart';
 import '../workspace/workspace_state.dart';
+import '../workspace/workspaces.dart';
 import 'action_area.dart';
+import 'agent_cards.dart';
+import 'archive_pane.dart';
+import 'browser_tab.dart';
+import 'chat_settings.dart';
 import 'chat_view.dart';
-import 'checkout_pull_request.dart';
+import 'citation_text.dart';
 import 'command_center_entry.dart';
+import 'command_entries.dart';
+import 'file_picker.dart';
+import 'files_panel.dart';
+import 'git_actions.dart';
 import 'handoff_dialog.dart';
+import 'layout_settings.dart';
+import 'open_item_page.dart';
 import 'project_picker.dart';
+import 'project_search.dart';
 import 'rail.dart';
+import 'right_panel.dart';
+import 'right_panels.dart';
 import 'session_card_area.dart';
 import 'session_card_settings.dart';
-import 'archive_pane.dart';
+import 'session_header.dart';
+import 'shell_menus.dart';
+import 'side_pages.dart';
 import 'sidebar.dart';
-import 'threads_section.dart';
 import 'statistics_panel.dart';
 import 'status_bar.dart';
-import 'agent_cards.dart';
+import 'threads_section.dart';
+import 'title_bar.dart';
 
 class AgentShell extends StatefulWidget {
   const AgentShell({
@@ -668,38 +663,6 @@ class _AgentShellState extends State<AgentShell> with Listening {
     _pickSection(RailItem.capabilities);
   }
 
-  List<CommandOpen> _capabilityOpens() {
-    final caps = widget.capabilities;
-    final tree = caps?.tree.value;
-    if (caps == null) return const [];
-    CommandOpen open(Object icon, String label, String detail, String id) => (
-      id: id,
-      icon: icon,
-      label: label,
-      detail: detail,
-      always: false,
-      run: () async => _openCapability(id),
-    );
-    return [
-      (
-        id: null,
-        icon: TumbledGlyph.capabilities,
-        label: 'Capabilities',
-        detail: null,
-        always: true,
-        run: () async => _pickSection(RailItem.capabilities),
-      ),
-      if (tree != null) ...[
-        for (final entry in tree.instructions)
-          open(LucideIcons.fileText, entry.name, 'Instruction', entry.id),
-        for (final skill in tree.skills)
-          open(LucideIcons.folder, skill.name, 'Skill', skill.id),
-        for (final entry in tree.mcpServers)
-          open(LucideIcons.code, entry.name, 'MCP server', entry.id),
-      ],
-    ];
-  }
-
   final _automations = ValueNotifier(false);
 
   void _toggleCommandCenter() => _commandCenter.value = !_commandCenter.value;
@@ -834,7 +797,7 @@ class _AgentShellState extends State<AgentShell> with Listening {
                                         top: 0,
                                         right: 0,
                                         height: WsMetrics.rowHeader,
-                                        child: _TitleBar(),
+                                        child: TitleBar(),
                                       ),
                                       if (widget.workspace != null)
                                         PositionedDirectional(
@@ -968,54 +931,11 @@ class _AgentShellState extends State<AgentShell> with Listening {
       sizing: StackFit.expand,
       children: [
         agent ?? const SizedBox.shrink(),
-        if (open?.table case final table?)
-          TablePage(
-            key: ValueKey((table, open?.row)),
-            state: widget.workspace!,
-            table: table,
-            row: open?.row,
-            rowReveal: open?.rowReveal,
-          )
-        else if (open?.app case final app?)
-          AppPage(
-            key: ValueKey((open!.page, app, open.review)),
-            state: widget.workspace!,
-            agents: widget.state?.agents.list.value ?? const [],
-            page: open.page,
-            block: app,
-            title: open.title,
-            review: open.review,
-          )
-        else if (open?.list case final list?)
-          RepositoryListPage(
-            key: ValueKey((open!.source, list)),
-            state: widget.workspace!,
-            open: open,
-            session: widget.state!,
-            onChangeRepository: () => changeRepositoryOf(
-              context,
-              sessions: widget.state!,
-              workspace: widget.workspace!,
-              open: open,
-            ),
-            onRemoveSource: () =>
-                removeRepositorySource(context, widget.workspace!, open),
-          )
-        else if (open?.source case final source?)
-          SourcePage(
-            key: ValueKey((source, open!.inside)),
-            state: widget.workspace!,
-            open: open,
-          )
-        else if (open != null)
-          WorkspacePage(
-            key: ValueKey(open.page),
-            state: widget.workspace!,
-            open: open,
-            agents: widget.state?.agents.list.value ?? const [],
-          )
-        else
-          const SizedBox.shrink(),
+        OpenItemPage(
+          open: open,
+          workspace: widget.workspace,
+          sessions: widget.state,
+        ),
         if (caps != null)
           CapabilitiesContent(
             caps: caps,
@@ -1151,8 +1071,17 @@ class _AgentShellState extends State<AgentShell> with Listening {
                 onNewPage: _newPage,
                 onSettings: _toggleSettings,
                 onAutomations: _showAutomations,
-                actions: _doActions,
-                opens: _capabilityOpens,
+                actions: () => threadActions(
+                  this.context,
+                  widget.state,
+                  onPage: _showPage,
+                  onPullRequest: _openPullRequest,
+                ),
+                opens: () => capabilityOpens(
+                  widget.capabilities,
+                  onArea: () => _pickSection(RailItem.capabilities),
+                  onEntry: _openCapability,
+                ),
                 threads: () => [
                   if (widget.state case final state?)
                     for (final listed in sidebarThreads(state))
@@ -1188,53 +1117,6 @@ class _AgentShellState extends State<AgentShell> with Listening {
         ],
       ),
     );
-  }
-
-  List<CommandAction> _doActions() {
-    final state = widget.state;
-    if (state == null) return const [];
-    final git = state.thread.git.value;
-    final status = git.status.value;
-    final gitThread = git.gitThread;
-    final initialize = gitInitOffer(state, git);
-    CommandAction action(
-      IconData icon,
-      String label,
-      Future<void> Function() run, [
-      String? disabled,
-    ]) => (icon: icon, label: label, disabled: disabled, run: run);
-    CommandAction page(IconData icon, String label, AgentPage page) =>
-        action(icon, label, () async => _showPage(page));
-    return [
-      if (state.otherGitHosts.any) ...[
-        page(
-          LucideIcons.gitPullRequest,
-          'Pull requests',
-          AgentPage.pullRequests,
-        ),
-        page(LucideIcons.circleDot, 'Issues', AgentPage.issues),
-      ],
-      page(LucideIcons.gitBranch, 'Workflows', AgentPage.workflows),
-      if (gitThread && !state.thread.draft && status?.pullRequest != null)
-        action(
-          LucideIcons.gitPullRequest,
-          'Pull request of this thread',
-          () async => _openPullRequest(),
-        ),
-      if (gitThread && status != null)
-        action(
-          LucideIcons.gitPullRequestArrow,
-          'Checkout pull request…',
-          () => showCheckoutPullRequestDialog(context, state, status),
-        ),
-      if (initialize.offered)
-        action(
-          LucideIcons.gitBranchPlus,
-          'Initialize Git',
-          git.initialize,
-          initialize.blocked,
-        ),
-    ];
   }
 
   Widget _agentSurface(BuildContext context, SessionState state) {
@@ -1383,20 +1265,4 @@ class _AgentShellState extends State<AgentShell> with Listening {
       ],
     );
   }
-}
-
-class _TitleBar extends StatelessWidget {
-  const _TitleBar();
-
-  static const _window = MethodChannel('liquid/window');
-
-  void _call(String method) =>
-      unawaited(_window.invokeMethod<void>(method).catchError((Object _) {}));
-
-  @override
-  Widget build(BuildContext context) => GestureDetector(
-    behavior: HitTestBehavior.translucent,
-    onPanStart: (_) => _call('drag'),
-    onDoubleTap: () => _call('doubleClick'),
-  );
 }
