@@ -15,7 +15,7 @@ use crate::{
 };
 
 const PAGE: usize = 1_000;
-const IN_A_CIRCLE: &str = "This Page lies among Pages that contain each other. Undo its deletion, move it to the top of its Area, then delete it again.";
+const IN_A_CIRCLE: &str = "This Page lies among Pages that contain each other. Undo its deletion, move it to the top of its Area and the Pages you want to keep out of it, then delete it again.";
 
 fn kind(operation: &Operation) -> String {
     match operation {
