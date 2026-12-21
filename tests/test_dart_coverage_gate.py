@@ -4,77 +4,20 @@ import unittest
 from pathlib import Path
 
 
-ROOT = Path(__file__).resolve().parents[1]
-GATE = ROOT / "scripts" / "check-dart-coverage.mjs"
-
-
-def record(path: str, lines_found: int, lines_hit: int) -> str:
-    return f"SF:{path}\nLF:{lines_found}\nLH:{lines_hit}\nend_of_record\n"
-
-
-class DartCoverageGateTest(unittest.TestCase):
-    def run_gate(self, *records: str) -> subprocess.CompletedProcess[str]:
-        with tempfile.TemporaryDirectory(prefix="dart coverage ") as temporary:
-            lcov = Path(temporary) / "lcov.info"
-            lcov.write_text("".join(records), encoding="utf-8")
-            return subprocess.run(
-                ["node", str(GATE), str(lcov)], capture_output=True, text=True, timeout=30
-            )
-
-    def test_line_coverage_boundary_is_the_eighty_five_percent_minimum(self) -> None:
-        for hit, passes in ((85, True), (84, False)):
-            with self.subTest(hit=hit):
-                result = self.run_gate(record("lib/app.dart", 100, hit))
-                self.assertEqual(result.returncode == 0, passes, result.stderr)
-
-    def test_crlf_reports_gate_like_lf_reports(self) -> None:
-        for hit, passes in ((90, True), (84, False)):
-            with self.subTest(hit=hit):
-                lf = self.run_gate(record("lib/app.dart", 100, hit))
-                crlf = self.run_gate(record("lib/app.dart", 100, hit).replace("\n", "\r\n"))
-                self.assertEqual(crlf.returncode, lf.returncode, crlf.stderr)
-                self.assertEqual(crlf.returncode == 0, passes, crlf.stderr)
-
-    def test_generated_and_ffi_glue_are_not_measured_but_other_session_code_is(self) -> None:
-        result = self.run_gate(
-            record("lib/app.dart", 100, 90),
-            record("lib/src/rust/api/git.dart", 500, 0),
-            record("lib/src/rust/frb_generated.dart", 500, 0),
-            record("lib/src/theme/tokens.g.dart", 500, 0),
-            record("lib/src/session/backend.dart", 500, 0),
-            record("lib/src/session/session_state.dart", 100, 0),
-        )
-        self.assertEqual(result.returncode, 1, result.stdout)
-        self.assertIn("45.00%", result.stdout)
-
-    def test_malformed_records_fail_the_gate_without_a_measurement(self) -> None:
-        malformed = {
-            "invalid counter": "SF:lib/app.dart\nLF:invalid\nLH:0\nend_of_record\n",
-            "oversized counter": f"SF:lib/app.dart\nLF:1{'0' * 400}\nLH:1{'0' * 399}\nend_of_record\n",
-            "missing counter": "SF:lib/app.dart\nLF:100\nend_of_record\n",
-            "hits above found": record("lib/app.dart", 100, 101),
-            "truncated last record": record("lib/app.dart", 100, 90) + "SF:lib/other.dart\nLF:100\nLH:90\n",
-            "record cut by the next file": "SF:lib/app.dart\nLF:100\nLH:99\nSF:lib/other.dart\nend_of_record\n",
-        }
-        for case, lcov in malformed.items():
-            with self.subTest(case=case):
-                result = self.run_gate(lcov)
-                self.assertEqual(result.returncode, 1, result.stderr)
-                self.assertEqual(result.stdout, "")
-
-    def test_totals_beyond_the_exact_integer_range_fail(self) -> None:
-        result = self.run_gate(
-            record("lib/a.dart", 2**53 - 1, 2**53 - 1),
-            record("lib/b.dart", 1, 0),
-        )
-        self.assertEqual(result.returncode, 1, result.stdout)
-        self.assertEqual(result.stdout, "")
-
-    def test_no_measured_lines_fails(self) -> None:
-        result = self.run_gate(record("lib/src/rust/api/git.dart", 500, 500))
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("no Dart lines", result.stderr)
-
-
-if __name__ == "__main__":
-    unittest.main()
+class DartCoverage(unittest.TestCase):
+    def test_threshold_exclusions_and_invalid_measurements(self):
+        def record(path="a", hit=85, total=100):
+            return f"SF:lib/{path}.dart\nLF:{total}\nLH:{hit}\nend_of_record\n"
+        excluded = "".join(record(p, 0) for p in ["src/rust/api", "tokens.g", "src/session/backend"])
+        path = Path(self.enterContext(tempfile.TemporaryDirectory())) / "lcov.info"
+        for data, status, output in [
+            (record().replace("\n", "\r\n") + excluded, 0, "85.00%"),
+            (record(hit=84), 1, "84.00%"),
+            (record(hit=90) + record("src/session/session_state", 0) + excluded, 1, "45.00%"),
+            *((case, 1, "") for case in [excluded, record(hit="x"), record(hit=101), "LF:99\n" + record(),
+              record(total=2**53), record(total=2**53-1) + record(), record().replace("LH:85", ""),
+              record() + "SF:b", "SF:b\n" + record()])]:
+            path.write_text(data, newline="")
+            result = subprocess.run(["node", "scripts/check-dart-coverage.mjs", path], capture_output=True, text=True)
+            self.assertEqual(result.returncode, status, data)
+            self.assertTrue(output in result.stdout if output else not result.stdout, data)

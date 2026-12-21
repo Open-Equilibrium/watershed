@@ -4,14 +4,13 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-CSS = ROOT / "docs" / "design" / "tokens.css"
-DART = ROOT / "liquid" / "app" / "lib" / "src" / "theme" / "tokens.g.dart"
+CSS = ROOT / "docs/design/tokens.css"
+DART = ROOT / "liquid/app/lib/src/theme/tokens.g.dart"
 
 COMMENT = re.compile(r"\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*'|/\*.*?(?:\*/|\Z)", re.S)
 BLOCK = re.compile(r"(:root|\.theme-light|\.theme-dark)\s*\{(.*?)\}", re.S)
 DECLARATION = re.compile(r"--ws-([a-z0-9-]+)\s*:\s*([^;]+?)\s*(?:;|$)")
 COLOR = re.compile(r"#([0-9a-fA-F]{6})|rgba\(\s*(\d+),\s*(\d+),\s*(\d+),\s*([0-9.]+)\s*\)")
-WIDTH = 80
 SHADOW = re.compile(r"(-?[\d.]+)(?:px)?\s+(-?[\d.]+)(?:px)?\s+([\d.]+)(?:px)?(?:\s+(-?[\d.]+)(?:px)?)?\s+(#[0-9a-fA-F]{6}|rgba\([^)]*\))")
 
 
@@ -40,16 +39,14 @@ def color(text, name):
 
 def wrapped(head, items, tail, indent):
     line = f"{indent}{head}{', '.join(items)}{tail}"
-    if len(line) <= WIDTH:
+    if len(line) <= 80:
         return [line]
     return [f"{indent}{head}"] + [f"{indent}  {item}," for item in items] + [f"{indent}{tail}"]
 
 
 def shadows(text, name):
-    parts = [part.strip() for part in re.split(r",\s*(?![^()]*\))", text)]
-    rendered = []
-    for part in parts:
-        match = SHADOW.fullmatch(part)
+    for part in re.split(r",\s*(?![^()]*\))", text):
+        match = SHADOW.fullmatch(part.strip())
         if not match:
             raise ValueError(f"--ws-{name}: unsupported shadow {part!r}")
         x, y, blur, spread, shade = match.groups()
@@ -59,17 +56,12 @@ def shadows(text, name):
             f"spreadRadius: {number(spread or '0')}",
             f"color: {color(shade, name)}",
         ]
-        rendered += wrapped("BoxShadow(", fields, "),", "      ")
-    return rendered
-
-
-def unquoted(family):
-    if len(family) >= 2 and family[0] == family[-1] and family[0] in "'\"":
-        return family[1:-1]
-    return family
+        yield from wrapped("BoxShadow(", fields, "),", "      ")
 
 
 def dart_string(text):
+    if text[0] in "'\"":
+        text = text[1:-1]
     escaped = text.replace("\\", "\\\\").replace("'", "\\'").replace("$", "\\$")
     return f"'{escaped}'"
 
@@ -77,36 +69,29 @@ FAMILY = r"""(?:"[^"\\\r\n]*"|'[^'\\\r\n]*'|[^\s,"'\\][^,"'\\\r\n]*)"""
 FAMILIES = re.compile(rf"{FAMILY}(?:\s*,\s*{FAMILY})*")
 
 
-def percent(value):
-    if match := re.fullmatch(r"([\d.]+)%", value):
-        return number(str(round(float(match.group(1)) / 100, 6)))
-    return None
-
-
-def length(value):
-    if match := re.fullmatch(r"([\d.]+)px", value):
-        return number(match.group(1))
-    return None
+def dimension(value):
+    if match := re.fullmatch(r"([\d.]+)(%|px)", value):
+        amount = float(match[1])
+        return number(round(amount / 100, 6) if match[2] == "%" else amount)
 
 
 def swatch(name, value):
     if name.startswith("shadow"):
-        return "List<BoxShadow>"
-    return "double" if percent(value) is not None or length(value) is not None else "Color"
+        return "List<BoxShadow>", ["[", *shadows(value, name), "    ]"]
+    if size := dimension(value):
+        return "double", [size]
+    return "Color", [color(value, name)]
 
 
 def metric(name, value):
     if name.startswith("font-"):
         if not FAMILIES.fullmatch(value):
             raise ValueError(f"--ws-{name}: unsupported font family list {value!r}")
-        families = re.findall(FAMILY, value)
-        return "List<String>", [dart_string(unquoted(family.strip())) for family in families]
+        return "List<String>", [dart_string(f.strip()) for f in re.findall(FAMILY, value)]
     if name.startswith("fw-") and value.isdigit():
         return "FontWeight", f"FontWeight.w{value}"
-    if match := re.fullmatch(r"([\d.]+)px", value):
-        return "double", number(match.group(1))
-    if (factor := percent(value)) is not None:
-        return "double", factor
+    if size := dimension(value):
+        return "double", size
     if match := re.fullmatch(r"(\d+)ms", value):
         return "Duration", f"Duration(milliseconds: {match.group(1)})"
     if match := re.fullmatch(r"cubic-bezier\(([^)]*)\)", value):
@@ -147,42 +132,34 @@ def render(css):
             lines.append(f"  {head}{expression};")
     lines += ["}", "", "/// The colors and shadows of one theme.", "final class WsPalette {", "  const WsPalette({"]
     lines += [f"    required this.{camel(name)}," for name in light]
-    lines.append("  });")
-    lines.append("")
-    for name in light:
-        if swatch(name, light[name]) != swatch(name, dark[name]):
+    lines += ["  });", ""]
+    palettes = {theme: {name: swatch(name, value) for name, value in values.items()}
+                for theme, values in (("light", light), ("dark", dark))}
+    for name, (kind, _) in palettes["light"].items():
+        if palettes["dark"][name][0] != kind:
             raise ValueError(f"--ws-{name}: light and dark values differ in kind")
-        lines.append(f"  final {swatch(name, light[name])} {camel(name)};")
-    for theme, values in (("light", light), ("dark", dark)):
+        lines.append(f"  final {kind} {camel(name)};")
+    for theme, values in palettes.items():
         lines += ["", f"  static const {theme} = WsPalette("]
-        for name, value in values.items():
-            if name.startswith("shadow"):
-                lines.append(f"    {camel(name)}: [")
-                lines += shadows(value, name)
-                lines.append("    ],")
-            elif swatch(name, value) == "double":
-                lines.append(f"    {camel(name)}: {length(value) or percent(value)},")
-            else:
-                lines.append(f"    {camel(name)}: {color(value, name)},")
+        for name, (_, expression) in values.items():
+            lines.append(f"    {camel(name)}: " + "\n".join(expression) + ",")
         lines.append("  );")
     lines += ["}", ""]
     return "\n".join(lines)
 
 
 def main(argv):
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser()
     parser.add_argument("--css", type=Path, default=CSS)
     parser.add_argument("--dart", type=Path, default=DART)
     parser.add_argument("--check", action="store_true", help="fail when the Dart file is out of date")
     args = parser.parse_args(argv)
     dart = render(args.css.read_text(encoding="utf-8"))
-    if args.check:
-        current = args.dart.read_text(encoding="utf-8") if args.dart.exists() else None
-        if current != dart:
-            print(f"{args.dart} is out of date; run scripts/design_tokens.py", file=sys.stderr)
-            return 1
-        return 0
-    args.dart.write_text(dart, encoding="utf-8")
+    if not args.check:
+        args.dart.write_text(dart, encoding="utf-8")
+    elif not args.dart.exists() or args.dart.read_text(encoding="utf-8") != dart:
+        print(f"{args.dart} is out of date; run scripts/design_tokens.py", file=sys.stderr)
+        return 1
     return 0
 
 

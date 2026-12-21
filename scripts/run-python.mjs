@@ -1,82 +1,26 @@
-import { spawnSync as defaultSpawnSync } from "node:child_process";
-import { pathToFileURL } from "node:url";
+import { spawnSync as spawn } from "node:child_process";
 
-const PYTHON_PROBE_ARGS = [
-  "-c",
-  "import sys; raise SystemExit(sys.version_info < (3, 11))",
-];
+const probe = ["-c", "import sys; raise SystemExit(sys.version_info < (3, 11))"];
 
-function writeError(stderr, message) {
-  stderr.write(`${message}\n`);
-}
-
-function pythonCandidates(platform, args) {
-  return platform === "win32"
-    ? [
-        {
-          executable: "py",
-          args: ["-3", ...args],
-          probeArgs: ["-3", ...PYTHON_PROBE_ARGS],
-          missingName: "py -3",
-        },
-        { executable: "python3", args, probeArgs: PYTHON_PROBE_ARGS },
-        { executable: "python", args, probeArgs: PYTHON_PROBE_ARGS },
-      ]
-    : [
-        { executable: "python3", args, probeArgs: PYTHON_PROBE_ARGS },
-        { executable: "python", args, probeArgs: PYTHON_PROBE_ARGS },
-      ];
-}
-
-export function runPython(
-  args,
-  { platform = process.platform, spawnSync = defaultSpawnSync, stderr = process.stderr } = {},
-) {
-  if (args.length === 0) {
-    writeError(stderr, "usage: node scripts/run-python.mjs <python-args...>");
-    return 2;
+export function runPython(args, { platform = process.platform, spawnSync = spawn, stderr = process.stderr } = {}) {
+  function fail(code, message) {
+    stderr.write(message + "\n");
+    return code;
   }
-
-  const missing = [];
-  for (const candidate of pythonCandidates(platform, args)) {
-    const probe = spawnSync(candidate.executable, candidate.probeArgs, { stdio: "ignore" });
-    if (probe.error?.code === "ENOENT") {
-      missing.push(candidate.missingName ?? candidate.executable);
-      continue;
+  if (!args.length) return fail(2, "usage: node scripts/run-python.mjs <python-args...>");
+  const candidates = platform === "win32" ? ["py -3", "python3", "python"] : ["python3", "python"];
+  for (const candidate of candidates) {
+    const [cmd, ...flags] = candidate.split(" ");
+    for (const step of [probe, args]) {
+      const result = spawnSync(cmd, [...flags, ...step], { stdio: step === probe ? "ignore" : "inherit" });
+      if (result.error?.code === "ENOENT") break;
+      if (result.error) return fail(1, cmd + ": " + result.error.message);
+      if (result.signal) return fail(1, cmd + ": stopped by signal " + result.signal);
+      if (step === args) return result.status ?? 1;
+      if (result.status !== 0) break;
     }
-    if (probe.error) {
-      writeError(stderr, `${candidate.executable}: ${probe.error.message}`);
-      return 1;
-    }
-    if (probe.signal) {
-      writeError(stderr, `${candidate.executable}: stopped by signal ${probe.signal}`);
-      return 1;
-    }
-    if ((probe.status ?? 1) !== 0) {
-      missing.push(candidate.missingName ?? candidate.executable);
-      continue;
-    }
-
-    const result = spawnSync(candidate.executable, candidate.args, { stdio: "inherit" });
-    if (result.error?.code === "ENOENT") {
-      missing.push(candidate.executable);
-      continue;
-    }
-    if (result.error) {
-      writeError(stderr, `${candidate.executable}: ${result.error.message}`);
-      return 1;
-    }
-    if (result.signal) {
-      writeError(stderr, `${candidate.executable}: stopped by signal ${result.signal}`);
-      return 1;
-    }
-    return result.status ?? 1;
   }
-
-  writeError(stderr, `missing Python 3.11+ interpreter: tried ${missing.join(", ")}`);
-  return 127;
+  return fail(127, "missing Python 3.11+ interpreter: tried " + candidates.join(", "));
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  process.exitCode = runPython(process.argv.slice(2));
-}
+if (import.meta.main) process.exitCode = runPython(process.argv.slice(2));
