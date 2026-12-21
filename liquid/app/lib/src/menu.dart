@@ -22,10 +22,12 @@ final class MenuRow extends MenuEntry {
     this.icon,
     this.leading,
     this.detail,
+    this.description,
     this.trailing,
     this.checked = false,
     this.danger = false,
     this.disabledReason,
+    this.wrap = false,
   }) : child = null,
        submenu = null;
 
@@ -38,9 +40,11 @@ final class MenuRow extends MenuEntry {
   }) : onTap = null,
        leading = null,
        detail = null,
+       description = null,
        trailing = null,
        checked = false,
        danger = false,
+       wrap = false,
        child = null;
 
   const MenuRow.custom({
@@ -54,7 +58,9 @@ final class MenuRow extends MenuEntry {
   }) : label = null,
        icon = null,
        detail = null,
+       description = null,
        danger = false,
+       wrap = false,
        submenu = null;
 
   final Key? key;
@@ -64,7 +70,9 @@ final class MenuRow extends MenuEntry {
   final IconData? icon;
   final Widget? leading;
   final String? detail;
+  final String? description;
   final Widget? trailing;
+  final bool wrap;
   final bool checked;
   final bool danger;
   final String? disabledReason;
@@ -97,6 +105,8 @@ class Menu extends StatefulWidget {
     this.keys,
     this.highlight,
     this.onHighlight,
+    this.fromChecked = false,
+    this.onLeave,
   });
 
   static const _headingHeight =
@@ -124,6 +134,8 @@ class Menu extends StatefulWidget {
 
   final int? highlight;
   final ValueChanged<int>? onHighlight;
+  final bool fromChecked;
+  final VoidCallback? onLeave;
 
   @override
   State<Menu> createState() => _MenuState();
@@ -161,6 +173,12 @@ class _MenuState extends State<Menu> {
   @override
   void initState() {
     super.initState();
+    if (widget.fromChecked) {
+      final at = widget.entries.indexWhere(
+        (entry) => entry is MenuRow && entry.checked,
+      );
+      if (at >= 0) _highlight = at;
+    }
     if (_keyed) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _focus.requestFocus();
@@ -279,13 +297,15 @@ class _MenuState extends State<Menu> {
 
   void _collapse() {
     final at = _at;
-    if (at == null) return;
+    if (at == null) return widget.onLeave?.call();
     final shown = _shown[at];
     if (shown.child) {
       setState(() => _opened.remove(shown.top));
       _move(_flatOf(shown.top));
     } else if (_opened.contains(shown.top)) {
       setState(() => _opened.remove(shown.top));
+    } else {
+      widget.onLeave?.call();
     }
   }
 
@@ -340,10 +360,15 @@ class _MenuState extends State<Menu> {
           opacity: enabled ? 1 : 0.45,
           child: Container(
             key: row.key,
-            height: WsMetrics.rowMenu,
+            height: row.wrap ? null : WsMetrics.rowMenu,
+            constraints: row.wrap
+                ? const BoxConstraints(minHeight: WsMetrics.rowMenu)
+                : null,
             padding: EdgeInsets.only(
               left: menuInset + (child ? WsMetrics.space5 : 0),
               right: menuInset,
+              top: row.wrap ? WsMetrics.space2 : 0,
+              bottom: row.wrap ? WsMetrics.space2 : 0,
             ),
             decoration: highlighted
                 ? BoxDecoration(
@@ -366,6 +391,7 @@ class _MenuState extends State<Menu> {
                 Expanded(
                   child:
                       row.child ??
+                      (row.wrap ? _wrapped(context, row) : null) ??
                       Row(
                         spacing: WsMetrics.space2,
                         children: [
@@ -418,6 +444,29 @@ class _MenuState extends State<Menu> {
     return reason == null || enabled
         ? shown
         : Tooltip(message: reason, child: shown);
+  }
+
+  Widget _wrapped(BuildContext context, MenuRow row) {
+    final ws = context.ws;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          row.label!,
+          style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
+        ),
+        if (row.description case final description?)
+          Text(
+            description,
+            style: TextStyle(
+              fontSize: WsMetrics.fsSmall,
+              height: WsMetrics.lhSmallDense / WsMetrics.fsSmall,
+              color: ws.textMuted,
+            ),
+          ),
+      ],
+    );
   }
 
   @override
@@ -551,22 +600,24 @@ class _MenuRoute<T> extends PopupRoute<T> {
 }
 
 class _MenuPlacement extends SingleChildLayoutDelegate {
-  _MenuPlacement(this.at);
+  _MenuPlacement(this.at, {this.margin = 0});
 
   final Offset at;
+  final double margin;
 
   @override
   BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
-      constraints.loosen();
+      constraints.loosen().deflate(EdgeInsets.symmetric(vertical: margin));
 
   @override
   Offset getPositionForChild(Size size, Size childSize) => Offset(
     math.max(0, math.min(at.dx, size.width - childSize.width)),
-    math.max(0, math.min(at.dy, size.height - childSize.height)),
+    math.max(margin, math.min(at.dy, size.height - childSize.height - margin)),
   );
 
   @override
-  bool shouldRelayout(_MenuPlacement old) => old.at != at;
+  bool shouldRelayout(_MenuPlacement old) =>
+      old.at != at || old.margin != margin;
 }
 
 class MenuButton<T> extends StatefulWidget {
@@ -587,8 +638,14 @@ class MenuButton<T> extends StatefulWidget {
     this.onOpen,
     this.onClose,
     this.group,
+    this.above = false,
+    this.beside = false,
+    this.fromChecked = false,
   });
 
+  final bool above;
+  final bool beside;
+  final bool fromChecked;
   final Widget? child;
   final IconData? icon;
   final Object? group;
@@ -671,7 +728,9 @@ class MenuButtonState<T> extends State<MenuButton<T>> {
     }
     return AnchoredMenu(
       controller: _menu,
-      group: widget.group,
+      within: widget.group,
+      above: widget.above,
+      beside: widget.beside ? widget.width : null,
       end: widget.end,
       width: widget.width,
       height: Menu.heightOf(widget.entries(_choose)),
@@ -680,8 +739,12 @@ class MenuButtonState<T> extends State<MenuButton<T>> {
         bindings: {const Keys(LogicalKeyboardKey.escape).activator: hide},
         child: ListenableBuilder(
           listenable: widget.listenable ?? Listenable.merge(const []),
-          builder: (context, _) =>
-              Menu(width: widget.width, entries: widget.entries(_choose)),
+          builder: (context, _) => Menu(
+            width: widget.width,
+            entries: widget.entries(_choose),
+            fromChecked: widget.fromChecked,
+            onLeave: widget.beside ? hide : null,
+          ),
         ),
       ),
       child: trigger,
@@ -718,10 +781,13 @@ class AnchoredMenu extends StatefulWidget {
     this.width,
     this.minLeft = 0,
     this.group,
+    this.within,
     this.above = false,
   });
 
   final Object? group;
+
+  final Object? within;
 
   final bool above;
 
@@ -781,22 +847,22 @@ class _AnchoredMenuState extends State<AnchoredMenu> {
             child: shown,
           );
         }
+        if (widget.within case final within?) {
+          shown = TapRegion(groupId: within, child: shown);
+        }
         if (widget.beside case final width?) {
           final right = anchor.right + gap + width <= window.width;
-          final tallest = window.height - 2 * WsMetrics.space1;
-          return Positioned(
-            left: right
-                ? anchor.right + gap
-                : math.max(widget.minLeft, anchor.left - gap - width),
-            top: math.max(
-              WsMetrics.space1,
-              math.min(
-                anchor.top,
-                window.height - math.min(height ?? 0, tallest) - gap,
+          return Positioned.fill(
+            child: CustomSingleChildLayout(
+              delegate: _MenuPlacement(
+                Offset(
+                  right
+                      ? anchor.right + gap
+                      : math.max(widget.minLeft, anchor.left - gap - width),
+                  anchor.top,
+                ),
+                margin: WsMetrics.space1,
               ),
-            ),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(maxHeight: tallest),
               child: shown,
             ),
           );
