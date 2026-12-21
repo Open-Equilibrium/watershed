@@ -34,6 +34,8 @@ mod thread_sets;
 mod timeouts;
 mod tools;
 mod usage;
+#[cfg(unix)]
+mod versions;
 mod visible;
 mod workflows;
 

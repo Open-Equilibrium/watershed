@@ -10,7 +10,7 @@ use super::config::{Fixture, command_server, skill, url_server};
 use super::fake_t3::{Fake, fail, ok as answer};
 use super::{put, until};
 use crate::config::tools::LIQUID_SKILLS;
-use crate::config::{BlockState, Blocks, Follows, Homes, Sets, ValueKind};
+use crate::config::{BlockState, Blocks, Change, Follows, Homes, McpServer, Sets, ValueKind};
 use crate::service::config::Tools;
 
 const SECRET: &str = "s3cret \"value\"";
@@ -130,6 +130,34 @@ async fn entries_are_on_for_every_thread_until_sets_arrive_and_off_from_then_on(
     let held = t3.held();
     assert_eq!(held["mcpServers"], servers(false));
     assert_eq!(held["disabledSkills"], json!(["mine", "x", "review"]));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn t3_keeps_a_stored_value_for_a_new_version_of_the_same_package_only() {
+    let fixture = Fixture::new();
+    let store = &fixture.store;
+    let pinned = |package: &str| Change::McpServer {
+        name: "docs".to_owned(),
+        server: Some(McpServer::Command {
+            command: "npx".to_owned(),
+            args: vec!["-y".to_owned(), package.to_owned()],
+            env: keys(&["TOKEN"]),
+        }),
+    };
+    let t3 = T3::start(json!({"mcpServers": {}, "disabledSkills": []})).await;
+    let (client, homes, tools) = (t3.fake.client().await, homes(&fixture), Tools::default());
+    approve(store, vec![pinned("docs-mcp@1.2.3")]);
+    store
+        .set_value("docs", ValueKind::Env, "TOKEN", SECRET)
+        .unwrap();
+    let secret = json!([{"name": "TOKEN", "value": SECRET, "sensitive": true}]);
+    for (package, env) in [("docs-mcp@1.3.0", secret), ("other-mcp@1.3.0", json!([]))] {
+        approve(store, vec![pinned(package)]);
+        assert_eq!(tools.push(store, &homes, &client).await.failure, None);
+        let held = &t3.held()["mcpServers"]["docs"]["transport"];
+        assert_eq!(held["args"], json!(["-y", package]));
+        assert_eq!(held["env"], env, "{package}");
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]

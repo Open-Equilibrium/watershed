@@ -7,8 +7,9 @@ use serde::Deserialize;
 
 use crate::config::{
     Action, ApplyReport, Block, BlockState, Blocks, Catalog, Current, Follows, LogEntry,
-    MAX_ENTRIES, MAX_SUMMARY, Managed, Proposal, Proposed, Sets, ValueKind, apply, check_blocks,
-    check_change, check_size, check_text, desired, diff_blocks, json, sets, tools, values,
+    MAX_ENTRIES, MAX_SUMMARY, Managed, Proposal, Proposed, Sets, ValueKind, Versions, apply,
+    check_blocks, check_change, check_size, check_text, desired, diff_blocks, json, sets, tools,
+    values, versions,
 };
 
 const SCHEMA: &str = "
@@ -45,13 +46,14 @@ impl Store {
         }
         let tx = db.transaction().map_err(failed)?;
         tx.execute_batch(&format!(
-            "{SCHEMA} {} {} {} {} {} {} {} {}",
+            "{SCHEMA} {} {} {} {} {} {} {} {} {}",
             crate::hosts::SCHEMA,
             crate::agents::SCHEMA,
             values::SCHEMA,
             desired::SCHEMA,
             sets::SCHEMA,
             tools::SCHEMA,
+            versions::SCHEMA,
             crate::instruction_sources::SCHEMA,
             crate::thread_sets::SCHEMA
         ))
@@ -102,6 +104,15 @@ impl Store {
     ) -> Result<(), String> {
         let db = self.db();
         values::set(&db, &current(&db)?.blocks, server, kind, key, value)
+    }
+
+    pub fn versions(&self) -> Result<Versions, String> {
+        let db = self.db();
+        versions::report(&db, &current(&db)?.blocks)
+    }
+
+    pub fn check_versions(&self, on: bool) -> Result<(), String> {
+        versions::switch(&self.db(), on)
     }
 
     pub fn takes_sets(&self) -> Result<bool, String> {
@@ -374,7 +385,7 @@ fn record(
         blocks: blocks.clone(),
         values: values::load(tx)?.keys(blocks),
         sets: sets::load(tx)?,
-        versions: Default::default(),
+        versions: versions::report(tx, blocks)?.servers,
     })
 }
 
@@ -390,9 +401,9 @@ fn current(db: &Connection) -> Result<Current, String> {
     Ok(Current {
         revision: count(revision),
         values: values::load(db)?.keys(&blocks),
-        blocks,
         sets: sets::load(db)?,
-        versions: Default::default(),
+        versions: versions::report(db, &blocks)?.servers,
+        blocks,
     })
 }
 
