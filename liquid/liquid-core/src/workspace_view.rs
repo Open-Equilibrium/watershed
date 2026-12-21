@@ -214,8 +214,6 @@ impl<S: Store> Workspace<S> {
         for app in apps {
             written.absorb(self.delete_app_tables(&app)?);
         }
-        written.touched.sort_by_key(Document::key);
-        written.touched.dedup();
         Ok(written)
     }
 

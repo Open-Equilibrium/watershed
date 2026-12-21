@@ -6,10 +6,10 @@ use automerge::transaction::Transactable;
 use automerge::{ObjType, ROOT};
 
 use crate::app::{
-    CONNECTIONS, Declaration, DeclaredTable, ENTRY, OWNING_APP, kind_of, put_files,
-    read_connections, read_files,
+    CONNECTIONS, Declaration, DeclaredTable, ENTRY, OWNING_APP, kind_of, read_connections,
+    read_files,
 };
-use crate::model::{self, AREA, PAGE, TABLES, VIEWS};
+use crate::model::{self, TABLES};
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
 use crate::workspace_template::remap;
@@ -128,7 +128,6 @@ impl<S: Store> Workspace<S> {
         };
         let owned = self.owned_tables(source)?;
         let app = BlockId::new()?;
-        let view = ViewId::new()?;
         let mut written = Written::default();
         let mut ids: Vec<(String, String)> = Vec::new();
         let mut copies = Vec::new();
@@ -154,11 +153,7 @@ impl<S: Store> Workspace<S> {
             written.changed.push(Changed::Table(copy.clone()));
             written.new.push((Document::Table(copy), doc));
         }
-        let mut doc = model::document(&self.device);
-        model::create_maps(&mut doc, &[VIEWS])?;
-        doc.put(ROOT, ENTRY, entry.as_str())?;
-        doc.put(ROOT, AREA, area.as_str())?;
-        put_files(&mut doc, &ROOT, &files)?;
+        let mut doc = self.new_app_document(&area, &entry, &files)?;
         let map = doc.put_object(ROOT, CONNECTIONS, ObjType::Map)?;
         for (alias, table) in &connections {
             let target = ids
@@ -167,12 +162,7 @@ impl<S: Store> Workspace<S> {
                 .map_or_else(|| table.to_string(), |(_, new)| new.clone());
             doc.put(&map, alias.as_str(), target)?;
         }
-        model::insert(&mut doc, VIEWS, view.as_str(), &[(PAGE, page.as_str())])?;
-        written.new.push((Document::App(app.clone()), doc));
-        written.touched.push(Document::App(app.clone()));
-        written.changed.push(Changed::App(app.clone()));
-        let mut placed = self.place_app_view(page, after, &app, &view, title)?;
-        placed.absorb(written);
+        let mut placed = self.place_new_app(page, after, &app, title, doc, written)?;
         placed.absorb(self.register_app(&app, page, title)?);
         Ok(placed)
     }
@@ -186,7 +176,7 @@ impl<S: Store> Workspace<S> {
 
     fn has_rows(&mut self, table: &BlockId) -> Result<bool, Error> {
         let (_, index) = self.table_index(table)?;
-        Ok(index.entries().next().is_some())
+        Ok(!index.rows.is_empty())
     }
 
     fn dropped_by(&mut self, table: &BlockId, known: &DeclaredTable) -> Result<Vec<String>, Error> {

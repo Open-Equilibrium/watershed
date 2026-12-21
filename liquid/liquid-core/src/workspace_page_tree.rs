@@ -127,7 +127,7 @@ impl<S: Store> Workspace<S> {
     fn branch(&mut self, area: &AreaId, root: &PageId) -> Result<Vec<PageId>, Error> {
         let doc = self.doc(&Document::Area(area.clone()))?;
         model::live(doc, PAGES, root.as_str()).ok_or(Error::NotFound)?;
-        let entries = model::sorted(doc, PAGES);
+        let entries = model::pages(doc);
         let mut found = vec![root.clone()];
         let mut at = 0;
         while let Some(parent) = found.get(at).cloned() {
@@ -135,8 +135,8 @@ impl<S: Store> Workspace<S> {
             found.extend(
                 entries
                     .iter()
-                    .filter(|entry| entry.get(PARENT) == Some(parent.as_str()))
-                    .map(|entry| PageId::stored(&entry.id)),
+                    .filter(|entry| entry.parent.as_ref() == Some(&parent))
+                    .map(|entry| entry.id.clone()),
             );
         }
         Ok(found)

@@ -66,6 +66,35 @@ pub enum Cell {
     Links(Vec<crate::RowId>),
 }
 
+impl Cell {
+    pub(crate) fn text(&self, field: &crate::Field) -> String {
+        match self {
+            Cell::Empty => String::new(),
+            Cell::Text(text) | Cell::Date(text) => text.clone(),
+            Cell::Number(number) => number.to_string(),
+            Cell::Select(option) => field
+                .options
+                .iter()
+                .find(|shown| &shown.id == option)
+                .map(|shown| shown.name.clone())
+                .unwrap_or_default(),
+            Cell::Checkbox(done) => {
+                if *done {
+                    "x".into()
+                } else {
+                    String::new()
+                }
+            }
+            Cell::Files(files) => files
+                .iter()
+                .map(|file| file.name.as_str())
+                .collect::<Vec<_>>()
+                .join(", "),
+            Cell::Links(_) => String::new(),
+        }
+    }
+}
+
 impl PartialEq for Cell {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {

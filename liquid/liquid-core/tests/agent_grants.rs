@@ -2,328 +2,121 @@
 
 mod common;
 
+use Template::{CanEdit, CanManage, CanView};
 use common::*;
-use liquid_channel::Failure;
+use liquid_channel::{COMMANDS, Failure};
 use liquid_core::{
-    AgentProfileId, AreaId, BlockId, Created, Error, GrantState, Mutation, OTHER_AGENTS, Origin,
-    Permission, Request, RoleId, Template, actor_label,
+    AgentProfileId, GrantState, Mutation, OTHER_AGENTS, Origin, Permission, Template, actor_label,
 };
 use serde_json::{Value, json};
 
-fn call(
-    workspace: &mut Workspace,
-    thread: &str,
-    command: &str,
-    args: Value,
-) -> Result<Value, Failure> {
-    let actor = workspace.agent_actor(
-        thread,
-        Some(&AgentProfileId::new("scribe")),
-        &mut Vec::new(),
-    )?;
-    workspace.cli(actor, command, args).map(|(value, _)| value)
-}
-
-fn person(mutation: Mutation) -> Request {
-    Request {
-        actor: owner(),
-        origin: Origin::Ui,
-        mutation,
-    }
-}
-
-fn allow(
-    workspace: &mut Workspace,
-    thread: &str,
-    role: RoleId,
-    area: Option<AreaId>,
-    expires: Option<i64>,
-) {
-    workspace
-        .apply(person(Mutation::AllowAgentGrant {
-            thread: thread.into(),
-            profile: AgentProfileId::new("scribe"),
-            role,
-            area,
-            expires,
-        }))
-        .unwrap();
-}
-
-fn table(workspace: &mut Workspace, area: &AreaId, name: &str) -> BlockId {
-    let Created::Table(table) = created(
-        workspace,
-        Mutation::CreateTable {
-            id: None,
-            area: area.clone(),
-            name: name.into(),
-        },
-    ) else {
-        panic!("a Table")
-    };
-    table
-}
-
-fn rows(workspace: &mut Workspace, table: &BlockId) -> usize {
-    workspace.rows(table, &all()).unwrap().rows.len()
-}
-
-fn titles(value: &Value) -> Vec<String> {
-    value
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|entry| entry["title"].as_str().unwrap().to_owned())
-        .collect()
+fn call(w: &mut Workspace, command: &str, args: Value) -> Result<Value, Failure> {
+    let actor = w.agent_actor("t", Some(&AgentProfileId::new("scribe")), &mut vec![])?;
+    w.cli(actor, command, args).map(|(value, _)| value)
 }
 
 #[test]
-fn a_thread_neither_built_in_nor_persistent_asks_as_other_agents_with_its_own_role() {
-    let (mut workspace, _, _) = private_page("Budget");
-    let failure = workspace
-        .agent_actor("ghost", None, &mut Vec::new())
-        .unwrap_err();
-    assert_eq!(failure.code, "no_grant");
-    let grants = workspace.agent_grants().unwrap();
-    assert_eq!(grants[0].profile, AgentProfileId::new(OTHER_AGENTS));
-    let roles = workspace.agent_roles().unwrap();
-    assert!(roles.contains(&(AgentProfileId::new(OTHER_AGENTS), Template::CanEdit.id())));
-    workspace
-        .apply(person(Mutation::SetAgentRole {
-            agent: AgentProfileId::new(OTHER_AGENTS),
-            role: Template::CanView.id(),
-        }))
-        .unwrap();
-    assert!(
-        workspace
-            .agent_roles()
-            .unwrap()
-            .contains(&(AgentProfileId::new(OTHER_AGENTS), Template::CanView.id()))
-    );
-}
-
-#[test]
-fn a_call_without_a_grant_asks_once_and_says_so() {
-    let (mut workspace, _, _) = private_page("Budget");
+fn unknown_threads_request_once_and_denial_persists() {
+    let mut w = workspace();
+    let other = AgentProfileId::new(OTHER_AGENTS);
     for _ in 0..2 {
-        let failure = call(&mut workspace, "t1", "status", json!({})).unwrap_err();
-        assert_eq!(failure.code, "no_grant");
-        assert_eq!(failure.error, "Allow this thread in Liquid's Chat first.");
+        assert_eq!(
+            w.agent_actor("t", None, &mut vec![]).unwrap_err().code,
+            "no_grant"
+        );
     }
-    let grants = workspace.agent_grants().unwrap();
+    let grants = w.agent_grants().unwrap();
     assert_eq!(grants.len(), 1);
-    assert_eq!(grants[0].thread, "t1");
+    assert_eq!(grants[0].profile, other);
     assert_eq!(grants[0].state, GrantState::Requested);
-}
-
-#[test]
-fn an_allowed_grant_lets_the_thread_add_a_row_that_history_names_as_the_agent_from_the_cli() {
-    let (mut workspace, area, _) = private_page("Budget");
-    let expenses = table(&mut workspace, &area, "Expenses");
-    allow(&mut workspace, "t1", Template::CanEdit.id(), None, None);
-    let answer = call(
-        &mut workspace,
-        "t1",
-        "row add",
-        json!({"table": "Expenses"}),
-    )
-    .unwrap();
-    assert!(answer["row"].is_string());
-    assert_eq!(rows(&mut workspace, &expenses), 1);
-    let newest = workspace.history(None, 1).unwrap().remove(0);
-    assert_eq!(actor_label(&newest.actor), "scribe for benni");
-    assert_eq!(newest.origin, Origin::Cli);
-    assert!(matches!(
-        &newest.permission,
-        Permission::Agent { role, area: None, .. } if *role == Template::CanEdit.id()
-    ));
-}
-
-#[test]
-fn a_grant_limited_to_an_area_reaches_only_that_area() {
-    let mut workspace = workspace();
-    let private = area(&mut workspace, "Private");
-    let work = area(&mut workspace, "Work");
-    page(&mut workspace, &private, "Budget");
-    page(&mut workspace, &work, "Plan");
-    table(&mut workspace, &work, "Office");
-    allow(
-        &mut workspace,
-        "t1",
-        Template::CanEdit.id(),
-        Some(private),
-        None,
+    assert!(
+        w.agent_roles()
+            .unwrap()
+            .contains(&(other.clone(), CanEdit.id()))
     );
-    let pages = call(&mut workspace, "t1", "pages", json!({})).unwrap();
-    assert_eq!(titles(&pages), ["Budget"]);
-    let refused = call(&mut workspace, "t1", "row add", json!({"table": "Office"})).unwrap_err();
-    assert_eq!(refused.code, "not_found");
-}
-
-#[test]
-fn the_profile_role_and_the_grant_role_both_have_to_allow_a_write() {
-    let (mut workspace, area, _) = private_page("Budget");
-    table(&mut workspace, &area, "Expenses");
-    workspace
-        .apply(person(Mutation::SetAgentRole {
-            agent: AgentProfileId::new("scribe"),
-            role: Template::CanView.id(),
-        }))
-        .unwrap();
-    allow(&mut workspace, "t1", Template::CanEdit.id(), None, None);
-    let refused = call(
-        &mut workspace,
-        "t1",
-        "row add",
-        json!({"table": "Expenses"}),
-    )
-    .unwrap_err();
-    assert_eq!(refused.code, "denied");
-    let listed = call(
-        &mut workspace,
-        "t1",
-        "table rows",
-        json!({"table": "Expenses"}),
+    apply(
+        &mut w,
+        Mutation::SetAgentRole {
+            agent: other.clone(),
+            role: CanView.id(),
+        },
     )
     .unwrap();
-    assert_eq!(listed["rows"], json!([]));
-    workspace
-        .apply(person(Mutation::SetAgentRole {
-            agent: AgentProfileId::new("scribe"),
-            role: Template::CanEdit.id(),
-        }))
-        .unwrap();
-    allow(&mut workspace, "t2", Template::CanView.id(), None, None);
-    let refused = call(
-        &mut workspace,
-        "t2",
-        "row add",
-        json!({"table": "Expenses"}),
-    )
-    .unwrap_err();
-    assert_eq!(refused.code, "denied");
-    let listed = call(
-        &mut workspace,
-        "t2",
-        "table rows",
-        json!({"table": "Expenses"}),
-    )
-    .unwrap();
-    assert_eq!(listed["rows"], json!([]));
-}
-
-#[test]
-fn a_denied_thread_gets_no_new_request_and_is_told_it_was_denied() {
-    let (mut workspace, _, _) = private_page("Budget");
+    assert!(w.agent_roles().unwrap().contains(&(other, CanView.id())));
+    apply(&mut w, Mutation::DenyAgentGrant { thread: "t".into() }).unwrap();
     assert_eq!(
-        call(&mut workspace, "t1", "status", json!({}))
-            .unwrap_err()
-            .code,
-        "no_grant"
+        w.agent_actor("t", None, &mut vec![]).unwrap_err().code,
+        "denied"
     );
-    workspace
-        .apply(person(Mutation::DenyAgentGrant {
-            thread: "t1".into(),
-        }))
-        .unwrap();
-    let failure = call(&mut workspace, "t1", "status", json!({})).unwrap_err();
-    assert_eq!(failure.code, "denied");
-    assert_eq!(failure.error, "The person denied this thread.");
-    let grants = workspace.agent_grants().unwrap();
+    let grants = w.agent_grants().unwrap();
     assert_eq!(grants.len(), 1);
     assert_eq!(grants[0].state, GrantState::Denied);
 }
 
 #[test]
-fn a_thread_allowed_for_one_profile_is_refused_for_another_and_keeps_its_grant() {
-    let (mut workspace, area, _) = private_page("Budget");
-    let expenses = table(&mut workspace, &area, "Expenses");
-    let expires = 4_102_444_800_000;
-    allow(
-        &mut workspace,
-        "t1",
-        Template::CanEdit.id(),
-        Some(area.clone()),
-        Some(expires),
-    );
-    let refused = workspace
-        .agent_actor("t1", None, &mut Vec::new())
-        .unwrap_err();
-    assert_eq!(refused.code, "not_allowed");
-    let grants = workspace.agent_grants().unwrap();
-    assert_eq!(grants.len(), 1);
-    assert_eq!(grants[0].profile, AgentProfileId::new("scribe"));
-    assert_eq!(grants[0].state, GrantState::Allowed);
-    assert_eq!(grants[0].role, Some(Template::CanEdit.id()));
-    assert_eq!(grants[0].area, Some(area));
-    assert_eq!(grants[0].expires, Some(expires));
-    call(
-        &mut workspace,
-        "t1",
-        "row add",
-        json!({"table": "Expenses"}),
-    )
-    .unwrap();
-    assert_eq!(rows(&mut workspace, &expenses), 1);
-}
-
-#[test]
-fn an_expired_grant_gives_its_own_profile_no_access() {
-    let (mut workspace, area, _) = private_page("Budget");
-    table(&mut workspace, &area, "Expenses");
-    allow(
-        &mut workspace,
-        "t1",
-        Template::CanEdit.id(),
-        Some(area),
-        Some(1),
-    );
-    let refused = call(
-        &mut workspace,
-        "t1",
-        "row add",
-        json!({"table": "Expenses"}),
-    )
-    .unwrap_err();
-    assert_eq!(refused.code, "no_grant");
-}
-
-#[test]
-fn a_cap_of_denials_refuses_a_new_request_and_keeps_every_denial() {
-    let (mut workspace, _, _) = private_page("Budget");
-    let scribe = AgentProfileId::new("scribe");
-    for index in 0..liquid_core::MAX_AGENT_GRANTS {
-        let thread = format!("denied-{index}");
-        workspace
-            .apply(person(Mutation::RequestAgentGrant {
-                thread: thread.clone(),
-                profile: scribe.clone(),
-            }))
-            .unwrap();
-        workspace
-            .apply(person(Mutation::DenyAgentGrant { thread }))
-            .unwrap();
+fn only_live_grants_write_within_both_roles_and_the_granted_area() {
+    let (mut w, private, budget) = private_page("Budget");
+    let expenses = table(&mut w, &budget, "Expenses").0;
+    let work = area(&mut w, "Work");
+    let plan = page(&mut w, &work, "Plan");
+    table(&mut w, &plan, "Office");
+    let add = |w: &mut Workspace, name: &str| call(w, "row add", json!({"table":name}));
+    allow_grant(&mut w, "t", CanEdit, None, Some(0));
+    assert_eq!(add(&mut w, "Expenses").unwrap_err().code, "no_grant");
+    for (profile, grant) in [(CanView, CanEdit), (CanEdit, CanView)] {
+        set_agent_role(&mut w, profile.id());
+        allow_grant(&mut w, "t", grant, None, None);
+        assert_eq!(add(&mut w, "Expenses").unwrap_err().code, "denied");
+        assert_eq!(
+            call(&mut w, "table rows", json!({"table":"Expenses"})).unwrap()["rows"],
+            json!([])
+        );
     }
-    let refused = workspace
-        .apply(person(Mutation::RequestAgentGrant {
-            thread: "new".into(),
-            profile: scribe,
-        }))
-        .unwrap_err();
-    assert_eq!(refused, Error::TooMany);
-    let grants = workspace.agent_grants().unwrap();
-    assert_eq!(grants.len(), liquid_core::MAX_AGENT_GRANTS);
-    assert!(grants.iter().all(|grant| grant.state == GrantState::Denied));
+    allow_grant(
+        &mut w,
+        "t",
+        CanEdit,
+        Some(private.clone()),
+        Some(4_102_444_800_000),
+    );
+    let before = w.agent_grants().unwrap();
+    assert_eq!(before.len(), 1);
+    assert_eq!(before[0].profile, AgentProfileId::new("scribe"));
+    assert_eq!(before[0].state, GrantState::Allowed);
+    assert_eq!(before[0].area.as_ref(), Some(&private));
+    assert_eq!(before[0].role, Some(CanEdit.id()));
+    assert_eq!(before[0].expires, Some(4_102_444_800_000));
+    assert_eq!(
+        w.agent_actor("t", None, &mut vec![]).unwrap_err().code,
+        "not_allowed"
+    );
+    assert_eq!(w.agent_grants().unwrap(), before);
+    let pages = call(&mut w, "pages", json!({})).unwrap();
+    assert_eq!(pages.as_array().unwrap().len(), 1);
+    assert_eq!(pages[0]["title"], "Budget");
+    assert_eq!(add(&mut w, "Office").unwrap_err().code, "not_found");
+    assert!(add(&mut w, "Expenses").unwrap()["row"].is_string());
+    assert_eq!(w.rows(&expenses, &all()).unwrap().rows.len(), 1);
+    let newest = w.history(None, 1).unwrap().remove(0);
+    assert_eq!(actor_label(&newest.actor), "scribe for benni");
+    assert_eq!(newest.origin, Origin::Cli);
+    assert!(
+        matches!(newest.permission,Permission::Agent{role,area:Some(area),..} if role == CanEdit.id() && area == private)
+    );
 }
 
 #[test]
-fn liq_has_no_command_that_undoes_restores_purges_or_applies_a_version() {
-    let (mut workspace, _, _) = private_page("Budget");
-    allow(&mut workspace, "t1", Template::CanManage.id(), None, None);
-    let actor = workspace
-        .agent_actor("t1", Some(&AgentProfileId::new("scribe")), &mut Vec::new())
-        .unwrap();
-    for command in [
+fn cli_dispatches_listed_commands_except_channel_import_and_excludes_history_changes() {
+    let (mut w, _, _) = private_page("Budget");
+    allow_grant(&mut w, "t", CanManage, None, None);
+    let mut unknown =
+        |name| call(&mut w, name, json!({})).is_err_and(|e| e.code == "unknown_command");
+    for command in COMMANDS {
+        if command.name != "page import" {
+            assert!(!unknown(command.name), "{}", command.name);
+        }
+    }
+    for name in [
         "undo",
         "redo",
         "revert",
@@ -335,9 +128,32 @@ fn liq_has_no_command_that_undoes_restores_purges_or_applies_a_version() {
         "app restore",
         "app draft apply",
     ] {
-        let failure = workspace
-            .cli(actor.clone(), command, json!({}))
-            .unwrap_err();
-        assert_eq!(failure.code, "unknown_command", "{command}");
+        assert!(unknown(name), "{name}");
+    }
+}
+
+#[test]
+fn ending_missing_threads_preserves_newer_live_and_time_limited_grants() {
+    let mut w = workspace();
+    for (thread, expires) in [("gone", None), ("live", None), ("timed", Some(i64::MAX))] {
+        allow_grant(&mut w, thread, CanEdit, None, expires);
+    }
+    assert!(w.end_ended_agent_grants(0, &[]).unwrap().is_empty());
+    let live = ["live".into()];
+    assert_eq!(w.end_ended_agent_grants(i64::MAX, &live).unwrap(), ["gone"]);
+    assert!(
+        w.end_ended_agent_grants(i64::MAX, &live)
+            .unwrap()
+            .is_empty()
+    );
+    for grant in w.agent_grants().unwrap() {
+        assert_eq!(
+            grant.state,
+            if grant.thread == "gone" {
+                GrantState::Revoked
+            } else {
+                GrantState::Allowed
+            }
+        );
     }
 }

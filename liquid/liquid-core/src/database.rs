@@ -4,7 +4,6 @@ use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ObjId, ObjType, ReadDoc, ScalarValue, Value};
 use serde::{Deserialize, Serialize};
 
-use crate::database_query::valid_date;
 use crate::model::{self, BLOCKS, KIND, NAME, SORT};
 use crate::{BlockId, Cell, Error, FieldId, FieldKind, OptionId, Place, RowId};
 
@@ -90,6 +89,24 @@ impl Row {
             .find(|(id, _)| id == field)
             .map(|(_, cell)| cell)
     }
+
+    pub(crate) fn computed(&self, field: &FieldId) -> Option<&crate::Value> {
+        self.computed
+            .iter()
+            .find(|(id, _)| id == field)
+            .map(|(_, value)| value)
+    }
+
+    pub(crate) fn number(&self, field: &FieldId) -> Option<f64> {
+        match self.cell(field) {
+            Some(Cell::Number(number)) => Some(*number),
+            Some(_) => None,
+            None => match self.computed(field)? {
+                crate::Value::Number(number) => Some(*number),
+                _ => None,
+            },
+        }
+    }
 }
 
 pub(crate) struct Index {
@@ -133,19 +150,11 @@ impl Index {
     }
 
     pub(crate) fn cells(&self, row: &RowId) -> Option<&HashMap<String, Cell>> {
-        self.position(row).map(|at| &self.rows[at].cells)
-    }
-
-    pub(crate) fn last(&self) -> Option<&RowId> {
-        self.rows.last().map(|row| &row.id)
+        Some(&self.rows[*self.positions.get(row)?].cells)
     }
 
     pub(crate) fn row_ids(&self) -> Vec<RowId> {
         self.rows.iter().map(|row| row.id.clone()).collect()
-    }
-
-    fn position(&self, row: &RowId) -> Option<usize> {
-        self.positions.get(row).copied()
     }
 
     fn reposition(&mut self, from: usize) {
@@ -168,7 +177,7 @@ impl Index {
     }
 
     fn move_to(&mut self, row: &RowId, place: Place<&RowId>) -> Result<String, Error> {
-        let at = self.position(row).ok_or(Error::NotFound)?;
+        let &at = self.positions.get(row).ok_or(Error::NotFound)?;
         let moved = self.rows.remove(at);
         let sort = match self.key_at(place) {
             Ok(sort) => sort,
@@ -192,22 +201,26 @@ impl Index {
     }
 
     fn remove(&mut self, row: &RowId) {
-        if let Some(index) = self.position(row) {
+        if let Some(index) = self.positions.remove(row) {
             self.rows.remove(index);
-            self.positions.remove(row);
             self.reposition(index);
         }
     }
 
     fn set(&mut self, row: &RowId, field: &FieldId, cell: &Cell) {
-        let Some(index) = self.position(row) else {
-            return;
-        };
-        let cells = &mut self.rows[index].cells;
-        match cell {
-            Cell::Empty => cells.remove(field.as_str()),
-            value => cells.insert(field.as_str().to_string(), value.clone()),
-        };
+        if let Some(&index) = self.positions.get(row) {
+            self.rows[index].set(field, cell.clone());
+        }
+    }
+}
+
+impl Indexed {
+    fn set(&mut self, field: &FieldId, value: Cell) {
+        if value == Cell::Empty {
+            self.cells.remove(field.as_str());
+        } else {
+            self.cells.insert(field.to_string(), value);
+        }
     }
 }
 
@@ -225,7 +238,7 @@ pub(crate) fn kind_name(kind: FieldKind) -> &'static str {
     }
 }
 
-fn kind(name: Option<&str>) -> Option<FieldKind> {
+pub(crate) fn kind(name: Option<&str>) -> Option<FieldKind> {
     Some(match name? {
         "text" => FieldKind::Text,
         "number" => FieldKind::Number,
@@ -403,79 +416,44 @@ pub(crate) fn set_kind(
     }
     let block_entry = entry(doc, block)?;
     let rows = map(doc, &block_entry, ROWS)?;
-    let (names, ids) = option_names(doc, &field_entry);
-    let old_kinds = HashMap::from([(field_id.as_str().to_string(), from)]);
-    let mut held = Vec::new();
-    for row in model::sorted_in(doc, &rows) {
-        if let Some(cell) = cells(doc, &rows, &row.id, &old_kinds).remove(field_id.as_str()) {
-            held.push((row.id, cell));
+    let mut names = HashMap::new();
+    let mut by_name = HashMap::new();
+    if let Some(options) = model::child(doc, &field_entry, OPTIONS) {
+        for option in model::sorted_in(doc, &options) {
+            let name = option.get(NAME).unwrap_or_default().to_owned();
+            by_name.insert(name.clone(), option.id.clone());
+            names.insert(option.id, name);
         }
     }
-    let texts: Vec<String> = held.iter().map(|(_, cell)| display(cell, &names)).collect();
-    let mut by_name = ids.clone();
+    let key = field_id.as_str();
+    let mut fresh = Vec::new();
     if to == FieldKind::Select {
-        let fresh: std::collections::BTreeSet<&str> = texts
-            .iter()
-            .map(|text| text.as_str())
-            .filter(|text| !text.is_empty() && !by_name.contains_key(*text))
-            .collect();
-        if options_len(doc, &field_entry) + fresh.len() > MAX_OPTIONS {
-            return Err(Error::TooMany);
-        }
-    }
-    doc.put(&field_entry, KIND, kind_name(to))?;
-    if to == FieldKind::Select {
-        for text in texts.iter().filter(|text| !text.is_empty()) {
-            if !by_name.contains_key(text) {
-                let option = add_option(doc, block, field_id, text, (by_name.len() % 10) as u8)?;
-                by_name.insert(text.clone(), option.as_str().to_string());
+        let mut seen = std::collections::HashSet::new();
+        for cell in index.rows.iter().filter_map(|row| row.cells.get(key)) {
+            let name = display(cell, &names);
+            if !name.is_empty() && !by_name.contains_key(&name) && seen.insert(name.clone()) {
+                fresh.push(name);
+                if names.len() + fresh.len() > MAX_OPTIONS {
+                    return Err(Error::TooMany);
+                }
             }
         }
     }
-    for ((row, cell), text) in held.into_iter().zip(texts) {
-        let value = converted(&cell, &text, to, &by_name);
-        let cells_map = map(
-            doc,
-            &model::child(doc, &rows, &row).ok_or(Error::NotFound)?,
-            CELLS,
-        )?;
-        put_cell(doc, &cells_map, field_id.as_str(), &value)?;
-        index.set(&RowId::stored(&row), field_id, &value);
+    doc.put(&field_entry, KIND, kind_name(to))?;
+    for name in fresh {
+        let option = add_option(doc, block, field_id, &name, (by_name.len() % 10) as u8)?;
+        by_name.insert(name, option.to_string());
+    }
+    for row in &mut index.rows {
+        let Some(cell) = row.cells.get(key) else {
+            continue;
+        };
+        let converted = converted(cell, &display(cell, &names), to, &by_name);
+        let entry = model::child(doc, &rows, row.id.as_str()).ok_or(Error::NotFound)?;
+        put_cell(doc, &map(doc, &entry, CELLS)?, key, &converted)?;
+        row.set(field_id, converted);
     }
     Ok(())
-}
-
-fn option_names(
-    doc: &AutoCommit,
-    entry: &ObjId,
-) -> (HashMap<String, String>, HashMap<String, String>) {
-    let Some(options) = model::child(doc, entry, OPTIONS) else {
-        return (HashMap::new(), HashMap::new());
-    };
-    let listed = model::sorted_in(doc, &options);
-    let names = listed
-        .iter()
-        .map(|option| {
-            (
-                option.id.clone(),
-                option.get(NAME).unwrap_or_default().to_string(),
-            )
-        })
-        .collect();
-    let ids = listed
-        .iter()
-        .map(|option| {
-            (
-                option.get(NAME).unwrap_or_default().to_string(),
-                option.id.clone(),
-            )
-        })
-        .collect();
-    (names, ids)
-}
-
-fn options_len(doc: &AutoCommit, entry: &ObjId) -> usize {
-    model::child(doc, entry, OPTIONS).map_or(0, |options| model::sorted_in(doc, &options).len())
 }
 
 fn display(cell: &Cell, names: &HashMap<String, String>) -> String {
@@ -545,6 +523,14 @@ pub(crate) fn remove_field(
     model::mark_deleted(doc, &entry)
 }
 
+fn select_options(doc: &AutoCommit, block: &BlockId, field_id: &FieldId) -> Result<ObjId, Error> {
+    let (entry, kind) = field(doc, block, field_id)?;
+    if kind != FieldKind::Select {
+        return Err(Error::WrongKind);
+    }
+    map(doc, &entry, OPTIONS)
+}
+
 pub(crate) fn add_option(
     doc: &mut AutoCommit,
     block: &BlockId,
@@ -552,17 +538,12 @@ pub(crate) fn add_option(
     name: &str,
     color: u8,
 ) -> Result<OptionId, Error> {
-    let (entry, kind) = field(doc, block, field_id)?;
-    if kind != FieldKind::Select {
-        return Err(Error::WrongKind);
-    }
-    let options = map(doc, &entry, OPTIONS)?;
+    let options = select_options(doc, block, field_id)?;
     let siblings = model::sorted_in(doc, &options);
     if siblings.len() >= MAX_OPTIONS {
         return Err(Error::TooMany);
     }
-    let last = siblings.last().map(|option| option.id.clone());
-    let sort = model::sort_after(&siblings, last.as_deref())?;
+    let sort = model::sort_at(&siblings, Place::Last)?;
     let option = OptionId::new()?;
     model::insert_in(
         doc,
@@ -581,11 +562,7 @@ pub(crate) fn set_option(
     name: &str,
     color: u8,
 ) -> Result<(), Error> {
-    let (entry, kind) = field(doc, block, field_id)?;
-    if kind != FieldKind::Select {
-        return Err(Error::WrongKind);
-    }
-    let options = map(doc, &entry, OPTIONS)?;
+    let options = select_options(doc, block, field_id)?;
     let option_entry = model::live_in(doc, &options, option.as_str()).ok_or(Error::NotFound)?;
     doc.put(&option_entry, NAME, name)?;
     Ok(doc.put(&option_entry, COLOR, color.to_string())?)
@@ -598,15 +575,12 @@ pub(crate) fn remove_option(
     field_id: &FieldId,
     option: &OptionId,
 ) -> Result<(), Error> {
-    let (entry, kind) = field(doc, block, field_id)?;
-    if kind != FieldKind::Select {
-        return Err(Error::WrongKind);
-    }
-    let options = map(doc, &entry, OPTIONS)?;
+    let options = select_options(doc, block, field_id)?;
     let option_entry = model::live_in(doc, &options, option.as_str()).ok_or(Error::NotFound)?;
+    let selected = Cell::Select(option.clone());
     let holders: Vec<RowId> = index
         .entries()
-        .filter(|(_, cells)| cells.get(field_id.as_str()) == Some(&Cell::Select(option.clone())))
+        .filter(|(_, cells)| cells.get(field_id.as_str()) == Some(&selected))
         .map(|(row, _)| row.clone())
         .collect();
     for row in holders {
@@ -699,6 +673,32 @@ pub(crate) fn remove_row(
     Ok(())
 }
 
+pub(crate) fn valid_date(date: &str) -> bool {
+    let number = |text: &str, digits: usize| {
+        (text.len() == digits && text.bytes().all(|byte| byte.is_ascii_digit()))
+            .then(|| text.parse::<u32>().ok())
+            .flatten()
+    };
+    let mut parts = date.split('-');
+    let (Some(year), Some(month), Some(of_month), None) = (
+        parts.next().and_then(|part| number(part, 4)),
+        parts.next().and_then(|part| number(part, 2)),
+        parts.next().and_then(|part| number(part, 2)),
+        parts.next(),
+    ) else {
+        return false;
+    };
+    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    let days = match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if leap => 29,
+        2 => 28,
+        _ => return false,
+    };
+    (1..=days).contains(&of_month)
+}
+
 pub(crate) fn check_cell(
     doc: &AutoCommit,
     block: &BlockId,
@@ -763,21 +763,17 @@ pub(crate) fn set_first_cell(
     value: &Cell,
 ) -> Result<(), Error> {
     let (_, from) = field(doc, block, field_id)?;
-    if from != FieldKind::Text || kind == FieldKind::Text || !holds_no_value(doc, block, field_id)?
+    if from != FieldKind::Text
+        || kind == FieldKind::Text
+        || index
+            .rows
+            .iter()
+            .any(|row| row.cells.contains_key(field_id.as_str()))
     {
         return Err(Error::WrongKind);
     }
     set_kind(doc, index, block, field_id, kind)?;
     set_cell(doc, index, block, row_id, field_id, value)
-}
-
-fn holds_no_value(doc: &AutoCommit, block: &BlockId, field_id: &FieldId) -> Result<bool, Error> {
-    let block_entry = entry(doc, block)?;
-    let rows = map(doc, &block_entry, ROWS)?;
-    let kinds = HashMap::from([(field_id.as_str().to_string(), FieldKind::Text)]);
-    Ok(model::sorted_in(doc, &rows)
-        .iter()
-        .all(|row| !cells(doc, &rows, &row.id, &kinds).contains_key(field_id.as_str())))
 }
 
 fn put_cell(doc: &mut AutoCommit, cells: &ObjId, field: &str, value: &Cell) -> Result<(), Error> {

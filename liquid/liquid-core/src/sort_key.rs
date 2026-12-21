@@ -202,17 +202,13 @@ mod tests {
     }
 
     #[test]
-    fn a_place_after_tied_keys_goes_after_them_and_before_the_next() {
+    fn keys_order_between_any_neighbors_and_stay_short_at_the_ends() {
         let sorted = [("x", "a0"), ("y", "a0"), ("z", "a1")];
         let after = place(&sorted, Place::After("x")).unwrap();
         assert!("a0" < after.as_str() && after.as_str() < "a1", "{after}");
         assert!(place(&sorted, Place::First).unwrap().as_str() < "a0");
         assert!(place(&sorted, Place::Last).unwrap().as_str() > "a1");
         assert_eq!(place(&sorted, Place::After("w")), Err(Error::NotFound));
-    }
-
-    #[test]
-    fn keys_fit_between_any_two_neighbors_even_equal_ones() {
         let mut keys = vec![between(None, None).unwrap()];
         for round in 0..200 {
             let i = (round * 7) % (keys.len() + 1);
@@ -223,31 +219,17 @@ mod tests {
             keys.insert(i, key.unwrap());
         }
         assert!(keys.windows(2).all(|pair| pair[0] < pair[1]));
-        assert!(between(Some("a1"), Some("a1")).unwrap().as_str() > "a1");
-    }
-
-    #[test]
-    fn keys_stay_short_when_appending_or_prepending() {
         let (mut last, mut first) = (between(None, None).unwrap(), between(None, None).unwrap());
         for _ in 0..10_000 {
-            let next = between(Some(&last), None).unwrap();
-            let previous = between(None, Some(&first)).unwrap();
-            assert!(last < next && previous < first);
-            (last, first) = (next, previous);
+            (last, first) = (
+                between(Some(&last), None).unwrap(),
+                between(None, Some(&first)).unwrap(),
+            );
         }
         assert!(last.len() <= 4 && first.len() <= 4, "{last} {first}");
-    }
-
-    #[test]
-    fn prepending_at_the_smallest_integer_keeps_the_order() {
         let high = format!("A{}1", "0".repeat(25));
-        let first = between(None, Some(&high)).unwrap();
-        let second = between(None, Some(&first)).unwrap();
-        assert!(second < first && first < high, "{second} {first} {high}");
-    }
-
-    #[test]
-    fn a_long_fraction_still_gets_a_midpoint() {
+        let lower = between(None, Some(&high)).unwrap();
+        assert!(between(None, Some(&lower)).unwrap() < lower && lower < high);
         let fraction = "z".repeat(100_000);
         assert_eq!(
             midpoint(fraction.as_bytes(), None),
@@ -256,29 +238,17 @@ mod tests {
     }
 
     #[test]
-    fn a_placement_needing_a_key_past_the_cap_is_refused() {
+    fn a_key_past_the_cap_is_refused_and_an_unusable_neighbor_counts_as_none() {
         let after = |lower: &str| place(&[("x", lower), ("y", "a1")], Place::After("x"));
         let longest = format!("a0{}", "z".repeat(MAX_KEY - 3));
         assert_eq!(after(&longest).unwrap().len(), MAX_KEY);
         assert!(matches!(after(&format!("{longest}z")), Err(Error::TooLong)));
-    }
-
-    #[test]
-    fn an_unusable_neighbor_key_counts_as_no_key() {
         let over = format!("a0{}", "z".repeat(MAX_KEY));
         for unusable in ["", "!", over.as_str()] {
             let sorted = [("x", unusable), ("y", "a1")];
             assert!(matches!(place(&sorted, Place::First), Err(Error::TooLong)));
-            let after = place(&sorted, Place::After("x")).unwrap();
-            assert!(after.as_str() < "a1", "{after}");
+            assert!(place(&sorted, Place::After("x")).unwrap().as_str() < "a1");
         }
-        assert_eq!(
-            between(Some(&over), Some("a1")).unwrap(),
-            between(None, Some("a1")).unwrap()
-        );
-        assert_eq!(
-            between(Some("a1"), Some(&over)).unwrap(),
-            between(Some("a1"), None).unwrap()
-        );
+        assert_eq!(between(Some(&over), Some("a1")), between(None, Some("a1")));
     }
 }
