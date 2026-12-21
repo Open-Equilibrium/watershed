@@ -82,7 +82,7 @@ final class _Recorder {
   }
 
   void _back(Offset at, Box box) {
-    if (!box.style.visible) return;
+    if (box.isText || !box.style.visible) return;
     if (outlined(box.style)) _outlined.add((box, at, [..._clips]));
     if (_separate(box)) {
       _cut();
