@@ -2,11 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../controls.dart';
 import '../diff/revert_dialog.dart';
-import '../format.dart';
 import '../rust/api/events.dart';
 import '../session/assistant_citation.dart';
 import '../session/session_state.dart';
@@ -20,9 +18,11 @@ import 'app_embed.dart';
 import 'work_rows.dart';
 import 'citation_text.dart';
 import 'event_rows.dart';
+import 'folded_text.dart';
 import 'html_render.dart';
 import 'html_render_webkit.dart';
 import 'agent_chat.dart';
+import 'message_actions.dart';
 import 'plan_card.dart';
 import 'sent_text.dart';
 import 'task_list_row.dart';
@@ -113,6 +113,9 @@ class ItemTile extends StatelessWidget {
     };
   }
 
+  Widget? _time(int? atMs) =>
+      atMs == null ? null : MessageTime(atMs, now: state.clock());
+
   Widget _markdown(String text, {ValueChanged<String>? onCite}) {
     final workspace = this.workspace;
     return MarkdownView(
@@ -145,6 +148,7 @@ class ItemTile extends StatelessWidget {
         item.render,
         item.sent,
         item.steer,
+        item.facts,
       ]),
       builder: (context, _) {
         final text = item.text.value;
@@ -177,7 +181,7 @@ class ItemTile extends StatelessWidget {
           return OpeningLine(state: state, item: item);
         }
         return switch (item.kind) {
-          BridgeItemKind.userMessage => _HoverActions(
+          BridgeItemKind.userMessage => HoverActions(
             end: true,
             message: Column(
               crossAxisAlignment: CrossAxisAlignment.end,
@@ -195,53 +199,50 @@ class ItemTile extends StatelessWidget {
                       vertical: WsMetrics.space4,
                     ),
                     decoration: roundedBox(ws.hover),
-                    child: _sentText(text, prose),
+                    child: FoldedText(
+                      color: ws.hover,
+                      child: _sentText(text, prose),
+                    ),
                   ),
                 ),
               ],
             ),
             actions: [
-              GhostButton(
-                label: 'Edit from here',
+              ?_time(item.facts.value.atMs),
+              LiquidIconButton(
+                icon: LucideIcons.pencil,
+                tooltip: 'Edit from here',
                 onPressed: () =>
                     unawaited(confirmRevert(context, thread, item.turn)),
               ),
-              GhostButton(
-                label: 'Copy message',
-                onPressed: () =>
-                    unawaited(Clipboard.setData(ClipboardData(text: text))),
-              ),
+              CopyMessage(text),
             ],
           ),
           BridgeItemKind.assistantMessage => switch (replyPlace) {
             null => _markdown(text, onCite: _cite),
-            final place => _HoverActions(
+            final place => HoverActions(
               end: false,
               alwaysVisible: place.alwaysVisible,
               message: _markdown(text, onCite: _cite),
               actions: [
-                LiquidIconButton(
-                  icon: LucideIcons.copy,
-                  tooltip: 'Copy message',
-                  onPressed: () =>
-                      unawaited(Clipboard.setData(ClipboardData(text: text))),
-                ),
+                CopyMessage(text),
                 if (item.outcome.value != null) ...[
+                  LiquidIconButton(
+                    icon: LucideIcons.gitFork,
+                    tooltip: 'Fork from this response',
+                    onPressed: () => unawaited(thread.fork(item.turn)),
+                  ),
                   LiquidIconButton(
                     icon: LucideIcons.reply,
                     tooltip: 'Reply to this response',
                     onPressed: () =>
                         state.composerDrafts.replace(_quoted(text)),
                   ),
-                  LiquidIconButton(
-                    icon: LucideIcons.gitFork,
-                    tooltip: 'Fork from this response',
-                    onPressed: () => unawaited(thread.fork(item.turn)),
+                  ?_time(
+                    item.facts.value.atMs ??
+                        (place.last ? _endedAt(state, item.turn) : null),
                   ),
                 ],
-                if (place.last)
-                  if (_endedAt(state, item.turn) case final ended?)
-                    Text(formatClockMs(ended), style: smallStyle(ws.textMuted)),
               ],
             ),
           },
@@ -305,51 +306,6 @@ int? _endedAt(SessionState state, int turn) => state.thread.turns.value
     .firstOrNull
     ?.endedMs
     ?.toInt();
-
-class _HoverActions extends StatefulWidget {
-  const _HoverActions({
-    required this.end,
-    required this.message,
-    required this.actions,
-    this.alwaysVisible = false,
-  });
-
-  final bool end;
-  final Widget message;
-  final List<Widget> actions;
-  final bool alwaysVisible;
-
-  @override
-  State<_HoverActions> createState() => _HoverActionsState();
-}
-
-class _HoverActionsState extends State<_HoverActions> {
-  bool _hovered = false;
-
-  @override
-  Widget build(BuildContext context) => MouseRegion(
-    onEnter: (_) => setState(() => _hovered = true),
-    onExit: (_) => setState(() => _hovered = false),
-    child: Column(
-      crossAxisAlignment: widget.end
-          ? CrossAxisAlignment.end
-          : CrossAxisAlignment.start,
-      children: [
-        widget.message,
-        Opacity(
-          opacity: _hovered || widget.alwaysVisible ? 1 : 0,
-          child: IgnorePointer(
-            ignoring: !_hovered && !widget.alwaysVisible,
-            child: Wrap(
-              alignment: widget.end ? WrapAlignment.end : WrapAlignment.start,
-              children: widget.actions,
-            ),
-          ),
-        ),
-      ],
-    ),
-  );
-}
 
 class _ErrorRow extends StatelessWidget {
   const _ErrorRow({required this.text});
