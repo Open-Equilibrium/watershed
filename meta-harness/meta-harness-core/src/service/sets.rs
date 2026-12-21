@@ -35,11 +35,7 @@ impl ThreadSets {
             .map(|bound| offered.tools(bound))
             .unwrap_or_default();
         thread_sets::push(client, thread, &tools).await?;
-        let db = store.db();
-        match binding {
-            Some(binding) => thread_sets::bind(&db, thread, binding)?,
-            None => thread_sets::forget(&db, thread)?,
-        }
+        thread_sets::set(&store.db(), thread, binding)?;
         self.wake();
         Ok(())
     }
@@ -189,11 +185,8 @@ pub(super) async fn call(
         }
         ThreadCall::Fork { turn, thread: id } => {
             let id = thread.fork(turn, id).await?;
-            let bound = thread_sets::bound(&shared.store.db(), thread.id())?;
-            if let Some(bound) = bound {
-                thread_sets::bind(&shared.store.db(), &id, &bound)?;
-                shared.thread_sets.wake();
-            }
+            thread_sets::copy(&shared.store.db(), thread.id(), &id)?;
+            shared.thread_sets.wake();
             to(id)
         }
         _ => Err("This thread operation has nothing to do with its tools.".to_owned()),
@@ -222,22 +215,15 @@ pub(super) async fn start(
     let offered = offered(shared)?;
     let changes = std::mem::take(&mut start.changes);
     let binding = offered.chosen(&start.set, changes);
-    let tools = bind(shared, &offered, &id, binding)?;
+    thread_sets::set(&shared.store.db(), &id, binding.as_ref())?;
+    shared.thread_sets.wake();
+    let tools = tools(shared, &id)?;
     project.launch_as(id, left, start, &tools).await
 }
 
-pub(super) fn bind(
-    shared: &Shared,
-    offered: &Offered,
-    thread: &str,
-    binding: Option<Binding>,
-) -> Result<ToolChanges, String> {
-    let Some(binding) = binding else {
-        return Ok(ToolChanges::default());
-    };
-    thread_sets::bind(&shared.store.db(), thread, &binding)?;
-    shared.thread_sets.wake();
-    Ok(offered.tools(&binding))
+pub(super) fn tools(shared: &Shared, thread: &str) -> Result<ToolChanges, String> {
+    let bound = thread_sets::bound(&shared.store.db(), thread)?.unwrap_or_default();
+    Ok(offered(shared)?.tools(&bound))
 }
 
 pub(super) fn described(

@@ -178,13 +178,24 @@ fn read((set, changes): (Option<String>, String)) -> Result<Binding, String> {
     Ok(Binding { set, changes })
 }
 
-pub(crate) fn bind(db: &Connection, thread: &str, binding: &Binding) -> Result<(), String> {
+fn bind(db: &Connection, thread: &str, binding: &Binding) -> Result<(), String> {
     db.execute(
         "INSERT OR REPLACE INTO thread_set (thread, set_id, changes) VALUES (?1, ?2, ?3)",
         params![thread, binding.set, text_of(&binding.changes)],
     )
     .map_err(failed)
     .map(|_| ())
+}
+
+pub(crate) fn set(db: &Connection, thread: &str, binding: Option<&Binding>) -> Result<(), String> {
+    match binding {
+        Some(binding) => bind(db, thread, binding),
+        None => forget(db, thread),
+    }
+}
+
+pub(crate) fn copy(db: &Connection, from: &str, to: &str) -> Result<(), String> {
+    set(db, to, bound(db, from)?.as_ref())
 }
 
 pub(crate) fn forget(db: &Connection, thread: &str) -> Result<(), String> {

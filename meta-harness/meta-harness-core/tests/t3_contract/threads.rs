@@ -338,10 +338,6 @@ fn servers(switches: &[(&str, bool)]) -> ToolChanges {
     }
 }
 
-async fn overrides(thread: &remote::Thread) -> serde_json::Value {
-    thread.record().await.unwrap()["thread"]["toolOverrides"]["mcpServers"].clone()
-}
-
 pub(super) async fn tools(host: &remote::Host) {
     let dir = tempdir::Dir::new();
     let (origin, url) = shared_remote(dir.path());

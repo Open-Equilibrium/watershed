@@ -718,6 +718,15 @@ pub(crate) fn set_icon(db: &Connection, id: &str, icon: &str) -> Result<(), Stri
     )
 }
 
+pub(crate) fn set_tools(db: &Connection, id: &str, set: Option<&str>) -> Result<(), String> {
+    update(
+        db,
+        id,
+        "UPDATE agent_profile SET set_id = ?2 WHERE id = ?1",
+        params![id, set],
+    )
+}
+
 pub(crate) fn set_model(
     db: &Connection,
     id: &str,

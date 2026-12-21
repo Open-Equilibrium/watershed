@@ -145,7 +145,7 @@ impl Following {
         let dir = Dir::new();
         let store = Arc::new(Store::open(&dir.join("meta-harness.sqlite")).unwrap());
         for (thread, set) in bound {
-            thread_sets::bind(&store.db(), thread, &to(set)).unwrap();
+            thread_sets::set(&store.db(), thread, Some(&to(set))).unwrap();
         }
         if let Some(sets) = &first {
             apply(&store, sets);
@@ -236,7 +236,7 @@ async fn a_refused_switch_returns_t3_s_words_and_keeps_the_set() {
     let fake = Fake::start(move |_, _, id| vec![fail(id, refusal.clone())]).await;
     let dir = Dir::new();
     let store = Store::open(&dir.join("meta-harness.sqlite")).unwrap();
-    thread_sets::bind(&store.db(), "thread-1", &to("everyday")).unwrap();
+    thread_sets::set(&store.db(), "thread-1", Some(&to("everyday"))).unwrap();
     let sets = sets(
         None,
         &[("everyday", &[], &["mail"]), ("hiring", &[], &["wiki"])],
@@ -268,7 +268,7 @@ async fn the_first_sets_bind_existing_threads_and_agents_to_the_default_once() {
     .await;
     let following = Following::start(&fake, &[], None).await;
     let db = || following.store.db();
-    thread_sets::bind(&db(), "none", &Binding::default()).unwrap();
+    thread_sets::set(&db(), "none", Some(&Binding::default())).unwrap();
     let new = super::agents::new_agent(crate::Permissions::Auto);
     let agent = crate::agents::create(&db(), &following._dir, &new, "fresh").unwrap();
     fake.received(SHELL, 1).await;

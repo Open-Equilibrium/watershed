@@ -6,12 +6,13 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use tokio::task::JoinHandle;
 
-use super::{Shared, to};
+use super::{Shared, sets, to};
 use crate::agents::{self, Agent, AgentChangeKind, Snapshot};
 use crate::api::AgentsCall;
-use crate::config::sets::{NOT_YET, SetChoice};
 use crate::thread::TurnStatus;
-use crate::{AgentEvent, Permissions, StartThread, Thread, Workspace, handoff};
+use crate::{
+    AgentEvent, Permissions, SetChoice, StartThread, Thread, Workspace, handoff, thread_sets,
+};
 
 pub(super) const RETRY: Duration = Duration::from_secs(10);
 const MAX_LABEL_CHARS: usize = 200;
@@ -88,14 +89,15 @@ pub(super) async fn call(shared: &Arc<Shared>, call: AgentsCall) -> Result<Value
             to(listed)
         }
         AgentsCall::Create(new) => {
-            if new.set != SetChoice::Default {
-                return Err(NOT_YET.to_owned());
-            }
             configured(shared, &new.model).await?;
             let project = shared.host.project(Path::new(&new.root)).await?;
             let (thread, _) = project.place(new.thread.as_deref()).await?;
-            let agent = agents::create(&shared.store.db(), &shared.home, &new, &thread)?;
-            if let Err(error) = current(shared, &agent).await {
+            let mut agent = agents::create(&shared.store.db(), &shared.home, &new, &thread)?;
+            let opened = match assign(shared, &agent, &new.set) {
+                Ok(()) => current(shared, &agent).await.map(|_| ()),
+                Err(error) => Err(error),
+            };
+            if let Err(error) = opened {
                 let _ = agents::remove(&shared.store.db(), &agent.id);
                 if let Some(folder) = agent.memory.parent() {
                     let _ = std::fs::remove_dir_all(folder);
@@ -104,6 +106,7 @@ pub(super) async fn call(shared: &Arc<Shared>, call: AgentsCall) -> Result<Value
             }
             shared.agents.start(shared, &agent.id);
             announce(shared);
+            agent.set = named(shared, &agent.id)?.set;
             to(agent)
         }
         AgentsCall::Remove(name) => remove_agent(shared, &name).await,
@@ -155,12 +158,7 @@ pub(super) async fn call(shared: &Arc<Shared>, call: AgentsCall) -> Result<Value
             model,
             permissions,
             set,
-        } => {
-            if set.is_some() {
-                return Err(NOT_YET.to_owned());
-            }
-            update_agent(shared, &name, rename, icon, model, permissions).await
-        }
+        } => update_agent(shared, &name, rename, icon, model, permissions, set).await,
         AgentsCall::Instructions(name) => to(agents::instructions(&named(shared, &name)?)?),
         AgentsCall::SetInstructions { name, text } => {
             let agent = staying(shared, &name).await?;
@@ -218,6 +216,7 @@ async fn update_agent(
     icon: Option<String>,
     model: Option<crate::ModelChoice>,
     permissions: Option<crate::Permissions>,
+    set: Option<SetChoice>,
 ) -> Result<Value, String> {
     let agent = staying(shared, name).await?;
     if let Some(rename) = &rename {
@@ -228,6 +227,9 @@ async fn update_agent(
     }
     if let Some(model) = &model {
         configured(shared, model).await?;
+    }
+    if let Some(set) = &set {
+        reassign(shared, &agent, set).await?;
     }
     let changed = rename.is_some() || icon.is_some() || model.is_some() || permissions.is_some();
     if let Some(rename) = rename {
@@ -258,6 +260,24 @@ async fn update_agent(
         announce(shared);
     }
     to(named(shared, &agent.id)?)
+}
+
+fn assign(shared: &Shared, agent: &Agent, choice: &SetChoice) -> Result<(), String> {
+    let binding = sets::offered(shared)?.chosen(choice, Default::default());
+    let set = binding.as_ref().and_then(|bound| bound.set.as_deref());
+    agents::set_tools(&shared.store.db(), &agent.id, set)?;
+    thread_sets::set(&shared.store.db(), &agent.thread, binding.as_ref())?;
+    shared.thread_sets.wake();
+    Ok(())
+}
+
+async fn reassign(shared: &Shared, agent: &Agent, choice: &SetChoice) -> Result<(), String> {
+    if let Some(thread) = existing(shared, &agent.root, &agent.thread).await? {
+        let offered = sets::offered(shared)?;
+        let binding = offered.chosen(choice, Default::default());
+        sets::switch(shared, &thread, &offered, binding.as_ref()).await?;
+    }
+    assign(shared, agent, choice)
 }
 
 pub(crate) async fn retune(
@@ -587,7 +607,7 @@ async fn current(shared: &Shared, agent: &Agent) -> Result<Thread, String> {
     let project = shared.host.project(Path::new(&agent.root)).await?;
     let thread = match existing(shared, &agent.root, &agent.thread).await? {
         Some(thread) if !thread.unused() => thread,
-        left => open_agent(&project, agent, left).await?,
+        left => open_agent(shared, &project, agent, left).await?,
     };
     if let Some(previous) = &agent.previous {
         if project.is_listed(previous).await? {
@@ -603,6 +623,7 @@ async fn current(shared: &Shared, agent: &Agent) -> Result<Thread, String> {
 }
 
 async fn open_agent(
+    shared: &Shared,
     project: &crate::Project,
     agent: &Agent,
     left: Option<Thread>,
@@ -626,8 +647,9 @@ async fn open_agent(
         changes: Default::default(),
         outgoing: Default::default(),
     };
+    let tools = sets::tools(shared, &agent.thread)?;
     project
-        .launch_as(agent.thread.clone(), left, start, &Default::default())
+        .launch_as(agent.thread.clone(), left, start, &tools)
         .await
 }
 
@@ -821,7 +843,9 @@ async fn follow(shared: &Shared, id: &str) -> Result<(), String> {
             if agents::get(&shared.store.db(), &shared.home, id)?
                 .is_some_and(|agent| agent.thread == thread.id())
             {
-                agents::advance(&shared.store.db(), id, &crate::t3::fresh_id("thread"))?;
+                let next = crate::t3::fresh_id("thread");
+                thread_sets::copy(&shared.store.db(), thread.id(), &next)?;
+                agents::advance(&shared.store.db(), id, &next)?;
                 announce(shared);
             }
         } else if ended.is_none() && thread.ended() {

@@ -102,6 +102,8 @@ def prompt(mid, sid, script):
         say(sid, ask_secret(sid, {"label": "Login", "reason": "To sign in", "fields": [
             {"name": "user", "label": "User", "secret": False}, {"name": "password", "label": "Password"},
             {"name": "code", "label": "Code", "optional": True}]}))
+    elif script == "servers":
+        say(sid, "servers: " + " ".join(sorted(s["name"] for s in servers[sid] if s["name"] != "t3-code")))
     elif script == "wait":
         cancelled[sid].wait()
         reason = "cancelled"
@@ -137,7 +139,7 @@ for raw in sys.stdin:
             instructions[sid] = named.group(1)
         lines = [line.split("<")[0].strip() for line in text.splitlines()]
         handoff = "Imported conversation history from the previous host" in text
-        script = "" if handoff else next((line for line in reversed(lines) if line.startswith(("append ", "stream ")) or line in ("ask", "secret", "secrets", "wait", "plan", "fill", "instruct", "reinstruct", "rename", "rewrite-wait")), "")
+        script = "" if handoff else next((line for line in reversed(lines) if line.startswith(("append ", "stream ")) or line in ("ask", "secret", "secrets", "wait", "plan", "fill", "instruct", "reinstruct", "rename", "rewrite-wait", "servers")), "")
         threading.Thread(target=prompt, args=(mid, sid, script)).start()
     elif method == "session/cancel":
         cancelled[params["sessionId"]].set()
