@@ -125,6 +125,18 @@ extension SessionLifecycle on SessionState {
     return null;
   }
 
+  bool showDraft(ThreadKey key) {
+    final draft = _drafts.where((draft) => draft.key == key).firstOrNull;
+    if (draft == null) return false;
+    agents.composing.value = false;
+    _adopt(draft);
+    if (!draft.starting.value) {
+      _showStartCheckout();
+      unawaited(loadStart());
+    }
+    return true;
+  }
+
   Future<bool> openThread(
     String id, {
     String? address,

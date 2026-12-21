@@ -134,6 +134,7 @@ extension SessionActions on SessionState {
   Future<bool> delete(HostThread listed, {required bool worktree}) =>
       act(() async {
         final key = _keyOn(listed.host, listed.thread.id);
+        leaving?.call(key);
         if (open.value == key) newSession();
         await listed.host.delete(listed.root, key.thread, worktree: worktree);
         _moveKept(key, null);

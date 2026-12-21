@@ -150,6 +150,7 @@ class SessionState {
   List<SessionState> get together => [this, ..._beside];
 
   VoidCallback? showThread;
+  ValueChanged<ThreadKey>? leaving;
 
   void _start() {
     _lastDraft = _current;
