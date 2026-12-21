@@ -249,7 +249,6 @@ impl Checker {
             }
             let ((), stdout, stderr) = tokio::join!(feed, read(stdout, limit), read(stderr, limit));
             let success = child.wait().await.is_ok_and(|status| status.success());
-            running.pid = None;
             Ran {
                 success,
                 stdout,
@@ -257,6 +256,9 @@ impl Checker {
             }
         })
         .await;
+        if finished.is_ok() {
+            running.pid = None;
+        }
         finished.map_err(|_| {
             format!(
                 "The check took longer than {} seconds and was stopped.",
