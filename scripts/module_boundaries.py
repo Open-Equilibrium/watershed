@@ -5,6 +5,7 @@ import re
 import subprocess
 import sys
 from collections import Counter
+from itertools import accumulate
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -31,8 +32,8 @@ SHARED_UI = {
 FORBIDDEN_DART_EDGES = ((SHARED_UI, {"rust"}, "shared UI does not use the generated bindings"),)
 DART_URI = re.compile(r"dart:[a-z_][a-z0-9_]*")
 PACKAGE_URI = re.compile(r"package:([a-z_][a-z0-9_]*)/([A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*)")
-LOCAL_PATH = re.compile(r"[a-z0-9_./-]+")
-URI_RULE = "{} URI must be dart:<name>, package:<name>/<path> without . or .. segments, or a relative path; local paths use only [a-z0-9_./-]"
+LOCAL_PATH = re.compile(r"[a-z0-9_.-]+(?:/[a-z0-9_.-]+)*")
+URI_RULE = "{} URI must be dart:<name>, package:<name>/<path> without . or .. segments, or a relative path that stays in lib/; local paths use only [a-z0-9_./-]"
 DIRECTIVES = {"library", "import", "export", "part"}
 FILE_LINES = 1000
 FUNCTION_LINES = 100
@@ -212,7 +213,7 @@ def _dart_area(relative: Path) -> str:
 
 
 def dart_area_edges(root: Path) -> tuple[set[tuple[str, str]], list[str]]:
-    source = root / DART_GRAPH[1]
+    source, library = root / DART_GRAPH[1], root / "liquid/app/lib"
     edges, problems = set(), []
     for file in sorted(source.rglob("*.dart")):
         relative = file.relative_to(source)
@@ -228,8 +229,10 @@ def dart_area_edges(root: Path) -> tuple[set[tuple[str, str]], list[str]]:
                 package = None
             if DART_URI.fullmatch(uri or "") or (package and package[1] != "liquid"):
                 continue
-            base, path = (root / "liquid/app/lib", package[2]) if package else (file.parent, uri or "")
-            if not LOCAL_PATH.fullmatch(path):
+            base, path = (library, package[2]) if package else (file.parent, uri or "")
+            steps = [{"..": -1, ".": 0}.get(part, 1) for part in path.split("/")]
+            depths = accumulate(steps, initial=len(base.relative_to(library).parts))
+            if not LOCAL_PATH.fullmatch(path) or min(depths) < 0:
                 problems.append(f"{where}:{line}: {URI_RULE.format(directive)}")
                 continue
             target = Path(os.path.normpath(base / path))

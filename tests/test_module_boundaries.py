@@ -106,6 +106,13 @@ SHARED_BINDINGS = [
     ("export 'package:liquid/src/./rust/api.dart';", 1),
     ("export 'package:liquid//src/rust/api.dart';", 1),
     ("export 'package:liq-uid/src/rust/api.dart';", 1),
+    ("export '../src/./rust/api.dart';", None),
+    ("export '/src/rust/api.dart';", 1),
+    ("export '//src/rust/api.dart';", 1),
+    ("export 'rust//api.dart';", 1),
+    ("export '../../src/rust/api.dart';", 1),
+    ("export '../../lib/src/rust/api.dart';", 1),
+    ("export 'dart:io' if (dart.library.io) '../../src/rust/api.dart';", 1),
     ("export 'RUST/api.dart';", 1),
     ("export 'package:liquid/src/Rust/api.dart';", 1),
     ("export 'PACKAGE:liquid/src/rust/api.dart';", 1),
@@ -134,6 +141,8 @@ GRAMMAR = [
     ("import 'x'; class A {}", [("import", "x")]),
     ("import 'x'; (int, int) r = (1, 2);", [("import", "x")]),
     ("import 'x'; void main() { import; }", [("import", "x")]),
+    ("export '/x';", [("export", "/x")]),
+    ("import '../../x' if (a) '//y';", [("import", "../../x"), ("import", "//y")]),
     ("import;", [("error", "import needs a string URI here")]),
     ("export a;", [("error", "export needs a string URI here")]),
     ("part ;", [("error", "part needs a string URI here")]),
@@ -226,23 +235,21 @@ class ModuleBoundariesTest(unittest.TestCase):
             self.assertIn("no merge base", module_boundaries.base_baseline(root)[1][0])
 
     def test_every_spelling_of_a_shared_ui_binding_import_is_caught(self) -> None:
-        for text, error_line in SHARED_BINDINGS:
-            with self.subTest(text), tempfile.TemporaryDirectory() as directory:
-                root = Path(directory)
-                (root / "liquid/app/lib/src/rust").mkdir(parents=True)
-                (root / "liquid/app/lib/src/format.dart").write_text(text, encoding="utf-8")
-                edges, problems = module_boundaries.dart_area_edges(root)
-                if error_line is None:
-                    self.assertEqual((edges, problems), ({("format", "rust")}, []))
-                else:
-                    self.assertTrue(problems)
-                    for problem in problems:
-                        self.assertTrue(problem.startswith(f"liquid/app/lib/src/format.dart:{error_line}: "))
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            (root / "liquid/app/lib/src").mkdir(parents=True)
-            text = "".join(f"import '{uri}';\n" for uri in EXTERNAL)
-            (root / "liquid/app/lib/src/format.dart").write_text(text, encoding="utf-8")
+            source = root / "liquid/app/lib/src/format.dart"
+            source.parent.mkdir(parents=True)
+            for text, error_line in SHARED_BINDINGS:
+                with self.subTest(text):
+                    source.write_text(text, encoding="utf-8")
+                    edges, problems = module_boundaries.dart_area_edges(root)
+                    if error_line is None:
+                        self.assertEqual((edges, problems), ({("format", "rust")}, []))
+                    else:
+                        self.assertTrue(problems)
+                        for problem in problems:
+                            self.assertTrue(problem.startswith(f"liquid/app/lib/src/format.dart:{error_line}: "))
+            source.write_text("".join(f"import '{uri}';\n" for uri in EXTERNAL), encoding="utf-8")
             self.assertEqual(module_boundaries.dart_area_edges(root), (set(), []))
 
     def test_the_directive_grammar_consumes_every_uri_or_names_the_error(self) -> None:
