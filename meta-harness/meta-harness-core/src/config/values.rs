@@ -276,9 +276,6 @@ pub(crate) fn migrate(db: &Connection) -> Result<(), String> {
     if revised.is_empty() {
         return Ok(());
     }
-    for (key, value) in proposed {
-        found.entry(key).or_insert(value);
-    }
     db.execute_batch(
         "DROP TRIGGER IF EXISTS revision_no_UPDATE; DROP TRIGGER IF EXISTS proposal_no_UPDATE;",
     )
@@ -289,6 +286,11 @@ pub(crate) fn migrate(db: &Connection) -> Result<(), String> {
             params![text, number],
         )
         .map_err(failed)?;
+    }
+    let blocks = latest(db)?;
+    found.retain(|(server, kind, key), _| named(&blocks, server, *kind, key));
+    for (key, value) in proposed {
+        found.entry(key).or_insert(value);
     }
     for ((server, kind, key), (target, value)) in found {
         db.execute(
