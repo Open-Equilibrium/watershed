@@ -460,7 +460,7 @@ impl Git {
                         .into_iter()
                         .flatten()
                         .any(|error| error["projectId"] == project)
-                    && let Some(repository) = super::repository_of(&shell, &project)
+                    && let Some(repository) = super::github_repository_of(&shell, &project)
                 {
                     listing.reason = repository_lookup(&self.client, &repository)
                         .await

@@ -671,6 +671,16 @@ pub(crate) fn project_at(projects: &[Value], root: &str) -> Option<Value> {
         .map(|p| p["id"].clone())
 }
 
+pub(crate) fn github_repository_of(shell: &Value, project: &Value) -> Option<String> {
+    let identity = projects_of(shell)
+        .iter()
+        .find(|p| p["id"] == *project)
+        .map_or(&Value::Null, |p| &p["repositoryIdentity"]);
+    (identity["provider"] == "github")
+        .then(|| repository_of(shell, project))
+        .flatten()
+}
+
 pub(crate) fn repository_of(shell: &Value, project: &Value) -> Option<String> {
     let identity = projects_of(shell)
         .iter()

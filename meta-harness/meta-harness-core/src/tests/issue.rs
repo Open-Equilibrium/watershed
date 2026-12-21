@@ -410,6 +410,39 @@ async fn a_failed_issue_read_of_one_project_takes_its_reason_from_a_repository_l
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_failed_issue_read_of_a_project_off_github_is_never_looked_up_on_github() {
+    let mut gitlab = shell();
+    gitlab["snapshot"]["projects"][0]["repositoryIdentity"] = json!({
+        "canonicalKey": "gitlab.example.com/group/private-repo", "provider": "gitlab",
+        "owner": "group", "name": "private-repo"});
+    let listing = json!({"viewers": {}, "trackers": [], "nextCursors": {}, "entries": [],
+        "errors": [{"projectId": "project-1", "projectTitle": "repo", "message": "HTTP 404"}],
+        "scopes": []});
+    let missing = json!([{"_tag": "Fail", "error": {"_tag": "SourceControlRepositoryError",
+        "cause": {"name": "GitHubApiNotFoundError"}, "detail": "Not found.",
+        "operation": "lookupRepository", "provider": "github"}}]);
+    let (fake, git) = checkout_in(
+        move |tag, _, id| match tag {
+            "orchestration.subscribeShell" => vec![chunk(id, vec![gitlab.clone()])],
+            "issues.list" => vec![ok(id, listing.clone())],
+            "sourceControl.lookupRepository" => vec![fail(id, missing.clone())],
+            other => panic!("the issues page asked T3 for {other}"),
+        },
+        None,
+    )
+    .await;
+    let listed = git
+        .issues(&IssueQuery {
+            project: Some("/repo".into()),
+            ..IssueQuery::default()
+        })
+        .await
+        .unwrap();
+    assert_eq!(listed.reason, None);
+    assert!(fake.payloads("sourceControl.lookupRepository").is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_project_that_fails_is_named_beside_the_issues_of_the_others() {
     let mut entry = issue();
     entry["projectId"] = json!("project-1");
