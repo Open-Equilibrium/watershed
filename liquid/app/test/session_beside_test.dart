@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:typed_data';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/agents.dart';
@@ -207,6 +210,63 @@ void main() {
         'permissions fullAccess',
         'send From Messages',
       ]);
+    });
+
+    testWidgets(
+      'permissions turned down in one view while the other turns them '
+      'up hold for the message on its way',
+      (tester) async {
+        await start(tester);
+        login.mode = BridgePermissions.supervised;
+        await placeTwice();
+        await state.thread.setPermissions(BridgePermissions.fullAccess);
+        final raising = login.gates['setPermissions'] = Completer();
+        final sent = state.thread.send('Go on');
+        await tester.pump();
+        await beside.thread.setPermissions(BridgePermissions.supervised);
+        raising.complete();
+        expect(await sent, isTrue);
+        expect(writes(), [
+          'permissions fullAccess',
+          'permissions supervised',
+          'send Go on',
+        ]);
+        expect(shownIn(state), BridgePermissions.supervised);
+        expect(shownIn(beside), BridgePermissions.supervised);
+        expect(await state.thread.send('And on'), isTrue);
+        expect(login.mode, BridgePermissions.supervised);
+      },
+    );
+
+    testWidgets('permissions turned down while a picture uploads hold for its '
+        'message', (tester) async {
+      await start(tester);
+      login.mode = BridgePermissions.fullAccess;
+      await placeTwice();
+      const annotation = BridgePreviewAnnotation(
+        pageUrl: 'https://example.com',
+        comment: 'Make this larger.',
+        elements: [],
+        regionCount: 0,
+        strokeCount: 0,
+        screenshot: 'page.png',
+        styleChanges: [],
+      );
+      state.thread.annotate(
+        annotation,
+        send: false,
+        screenshot: Uint8List.fromList([1]),
+      );
+      final uploading = host.gates['upload page.png'] = Completer();
+      final sent = state.thread.send(
+        'Look',
+        previewAnnotations: const [annotation],
+      );
+      await tester.pump();
+      await beside.thread.setPermissions(BridgePermissions.supervised);
+      uploading.complete();
+      expect(await sent, isTrue);
+      expect(writes().first, 'permissions supervised');
     });
 
     testWidgets(

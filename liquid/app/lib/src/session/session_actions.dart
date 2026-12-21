@@ -368,14 +368,13 @@ extension ThreadActions on ThreadSession {
           if (!await change || _left) return false;
         }
         if (!await tools.settled() || _left) return false;
-        if (!await _applyPermissions(session) || _left) return false;
         final uploaded = await _state._withShots(
           attachments,
           previewAnnotations,
           host!,
           shots,
         );
-        if (_left) {
+        if (_left || !await _applyPermissions(session) || _left) {
           unawaited(_state._discardShots(host, shots));
           return false;
         }
@@ -761,25 +760,32 @@ extension ThreadActions on ThreadSession {
   }
 
   Future<bool> _applyPermissions(SessionBackend session) async {
-    final applied = await session.permissions();
-    final mode = permissions.value;
-    final picks = _state._permissionPicks[key];
+    var applied = await session.permissions();
+    Map<SessionState, BridgePermissions>? picks() =>
+        _state._permissionPicks[key];
     if (applied == null) {
-      picks?.remove(_state);
+      picks()?.remove(_state);
       return true;
     }
-    final raised = mode.index > applied.index && picks?[_state] != mode;
-    final settled = raised ? applied : mode;
-    if (settled != applied &&
-        !await _state.act(
-          () => session.setPermissions(settled),
-          'change the permissions',
-        )) {
-      return false;
+    final shown = permissions.value;
+    if (shown.index > applied.index && picks()?[_state] != shown) {
+      permissions.value = applied;
     }
-    picks?.removeWhere((_, picked) => picked == settled);
+    var settled = permissions.value;
+    while (settled != applied) {
+      final next = settled;
+      if (!await _state.act(
+        () => session.setPermissions(next),
+        'change the permissions',
+      )) {
+        return false;
+      }
+      applied = next;
+      if (permissions.value.index < next.index) settled = permissions.value;
+    }
+    picks()?.removeWhere((_, picked) => picked == settled);
     for (final view in _state.viewsOf(this)) {
-      if (picks?[view._state] == null) view.permissions.value = settled;
+      if (picks()?[view._state] == null) view.permissions.value = settled;
     }
     return true;
   }
