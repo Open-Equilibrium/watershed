@@ -58,19 +58,6 @@ BridgeIssueSummary _issue(
   comments: 0,
 );
 
-BridgeIssueListing _issues(
-  List<BridgeIssueSummary> issues, {
-  BridgeReadProblem? reason,
-}) => BridgeIssueListing(
-  issues: issues,
-  reason: reason,
-  problems: const [],
-  projects: const [],
-  scopes: const [],
-  trackers: const [],
-  nextCursors: const [],
-);
-
 Finder _inMenu(String text) =>
     inside(find.byKey(const Key('table query menu')), find.text(text));
 
@@ -269,7 +256,7 @@ void main() {
   });
 
   listTest('an Issues list that is gone or not visible says so too', (h) async {
-    git.issueListing = _issues(const [], reason: BridgeReadProblem.notFound);
+    git.issueListing = issuesOf(const [], reason: BridgeReadProblem.notFound);
     await h.mount(list: BridgeSourceList.issues, tabs: _issueTabs());
     expectOne(find.text('Not found or no access'));
   });
@@ -821,7 +808,7 @@ void main() {
 
   listTest('an Issues Filter menu offers the labels and assignees of the '
       'loaded issues', (h) async {
-    git.issueListing = _issues([
+    git.issueListing = issuesOf([
       _issue(
         97,
         'Export breaks on commas',
@@ -839,7 +826,7 @@ void main() {
 
   listTest('a label chosen for an Issues View tab is saved on it and sent '
       'to GitHub', (h) async {
-    git.issueListing = _issues([
+    git.issueListing = issuesOf([
       _issue(97, 'Export breaks on commas', labels: ['bug']),
     ]);
     await h.mount(list: BridgeSourceList.issues, tabs: _issueTabs());
@@ -866,7 +853,7 @@ void main() {
   listTest('the Threads column names the threads linked to each issue', (
     h,
   ) async {
-    git.issueListing = _issues([_issue(97, 'Export breaks on commas')]);
+    git.issueListing = issuesOf([_issue(97, 'Export breaks on commas')]);
     git.issueThreadList = const [
       BridgeIssueThread(
         id: 'thread-1',
@@ -884,7 +871,7 @@ void main() {
 
   listTest('an issue’s threads are read once while its rows are kept; '
       'Refresh reads them again', (h) async {
-    git.issueListing = _issues([
+    git.issueListing = issuesOf([
       _issue(97, 'Export breaks on commas'),
       _issue(98, 'Typo'),
     ]);
@@ -902,7 +889,7 @@ void main() {
   });
 
   listTest('issue threads are read for the rows on screen first', (h) async {
-    git.issueListing = _issues([
+    git.issueListing = issuesOf([
       for (var n = 1; n <= 50; n++) _issue(n, 'Issue $n'),
     ]);
     await h.mount(list: BridgeSourceList.issues, tabs: _issueTabs());

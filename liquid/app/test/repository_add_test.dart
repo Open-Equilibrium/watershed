@@ -52,9 +52,19 @@ void main() {
     expectOne(find.byKey(const Key('add repository dialog')));
   }
 
-  Future<void> showRepositories(WidgetTester tester, FakeAgentHost host) async {
+  Future<void> showRepositories(
+    WidgetTester tester,
+    FakeAgentHost host, {
+    FakeAgentHost? build,
+  }) async {
     final session = SessionState(host);
     addTearDown(session.dispose);
+    if (build != null) {
+      build
+        ..environment = 'env-build'
+        ..hostName = 'Build box';
+      await session.addHost('ws://build.local:3774', build);
+    }
     await showShell(tester, session);
     await openDialog(tester);
   }
@@ -67,18 +77,6 @@ void main() {
 
   Future<void> check(WidgetTester tester, String repository) =>
       tap(tester, find.byKey(Key('repository $repository')));
-
-  Future<void> addHost(
-    SessionState session,
-    FakeAgentHost host, {
-    required String environment,
-    required String name,
-  }) async {
-    host
-      ..environment = environment
-      ..hostName = name;
-    await session.addHost('ws://$name.local:3774', host);
-  }
 
   String area() => kit.workspace.areas.value.first.id;
 
@@ -131,16 +129,11 @@ void main() {
   testWidgets('each checked repository reads through a host that holds it, '
       'the chosen one first', (tester) async {
     final mac = FakeAgentHost()..gitProjectList = [acmeGitProject];
-    final session = SessionState(mac);
-    addTearDown(session.dispose);
-    await addHost(
-      session,
-      FakeAgentHost()..gitProjectList = [siteProject],
-      environment: 'env-build',
-      name: 'Build box',
+    await showRepositories(
+      tester,
+      mac,
+      build: FakeAgentHost()..gitProjectList = [siteProject],
     );
-    await showShell(tester, session);
-    await openDialog(tester);
 
     await check(tester, 'acme/api');
     await check(tester, 'acme/site');
@@ -222,11 +215,8 @@ void main() {
       ..lookups['studio-north/brand'] = brandLookup
       ..gates['cloneProject'] = cloning
       ..cloneError = 'fatal: no access';
-    final session = SessionState(mac);
-    addTearDown(session.dispose);
     final semantics = tester.ensureSemantics();
-    await showShell(tester, session);
-    await openDialog(tester);
+    await showRepositories(tester, mac);
 
     tester.semantics.tap(find.semantics.byLabel('acme/api, on This Mac'));
     await settle(tester);
@@ -281,16 +271,11 @@ void main() {
         state: BridgeGitHubState.signedOut,
         login: null,
       );
-    final session = SessionState(mac);
-    addTearDown(session.dispose);
-    await addHost(
-      session,
-      FakeAgentHost()..gitProjectList = [acmeGitProject, siteProject],
-      environment: 'env-build',
-      name: 'Build box',
+    await showRepositories(
+      tester,
+      mac,
+      build: FakeAgentHost()..gitProjectList = [acmeGitProject, siteProject],
     );
-    await showShell(tester, session);
-    await openDialog(tester);
 
     expectOne(
       find.text(
@@ -351,11 +336,7 @@ void main() {
     final build = FakeAgentHost()..gitProjectList = [];
     final clone = Completer<void>();
     build.gates['cloneProject'] = clone;
-    final session = SessionState(mac);
-    addTearDown(session.dispose);
-    await addHost(session, build, environment: 'env-build', name: 'Build box');
-    await showShell(tester, session);
-    await openDialog(tester);
+    await showRepositories(tester, mac, build: build);
 
     await search(tester, 'studio-north/brand');
     await tap(tester, find.byKey(const Key('read through')));

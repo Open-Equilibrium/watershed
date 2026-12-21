@@ -112,16 +112,10 @@ void main() {
     expectNone(inside(list, find.text('Checks')));
   });
 
-  testWidgets('a list opened for one of its rows opens that row in the peek', (
-    tester,
-  ) async {
+  testWidgets('a list opened for a row shows it in the peek, which stays '
+      'closed when the sidebar refreshes the list', (tester) async {
     await pump(tester, peek: PullRequestRow(prOf(218, 'Rate limit headers')));
     expect(_peekHeader('#218'), findsOne);
-  });
-
-  testWidgets('a closed peek stays closed when the sidebar refreshes a list '
-      'opened for that row', (tester) async {
-    await pump(tester, peek: PullRequestRow(prOf(218, 'Rate limit headers')));
     await tap(tester, find.byTooltip('Close'));
     workspace.reread(repositorySource);
     await tester.pumpAndSettle();
@@ -169,24 +163,14 @@ void main() {
     expect(await fixIn('Rate limit headers', '218'), 1);
   });
 
-  testWidgets('↓ moves the peek to the next row and focus stays on the row', (
-    tester,
-  ) async {
-    await pump(tester);
-    await tap(tester, find.text('Fix login timeout'));
-    await key(tester, LogicalKeyboardKey.arrowDown);
-    expect(_peekHeader('#218'), findsOne);
-    expect(_focusLabel, 'repository grid');
-  });
-
-  testWidgets('moving the peek reuses the checkout the list read through', (
-    tester,
-  ) async {
+  testWidgets('↓ moves the peek to the next row through the same checkout, and '
+      'focus stays on the row', (tester) async {
     await pump(tester);
     await tap(tester, find.text('Fix login timeout'));
     final checked = reads.checkedAt.length;
     await key(tester, LogicalKeyboardKey.arrowDown);
-    await key(tester, LogicalKeyboardKey.arrowUp);
+    expect(_peekHeader('#218'), findsOne);
+    expect(_focusLabel, 'repository grid');
     expect(reads.checkedAt, hasLength(checked));
   });
 
@@ -226,14 +210,7 @@ void main() {
   ) async {
     final csv = issueOf(number: 97, title: 'CSV export breaks on commas');
     git
-      ..issueListing = BridgeIssueListing(
-        issues: [csv],
-        problems: const [],
-        projects: const [],
-        scopes: const [],
-        trackers: const [],
-        nextCursors: const [],
-      )
+      ..issueListing = issuesOf([csv])
       ..issueDetails['97'] = detailOf(summary: csv);
     await pump(
       tester,
@@ -372,14 +349,7 @@ void main() {
   testWidgets('Start thread on an issue opens its project’s start page with '
       'From issue set', (tester) async {
     final csv = issueOf(number: 97, title: 'CSV export breaks on commas');
-    git.issueListing = BridgeIssueListing(
-      issues: [csv],
-      problems: const [],
-      projects: const [],
-      scopes: const [],
-      trackers: const [],
-      nextCursors: const [],
-    );
+    git.issueListing = issuesOf([csv]);
     hostGit.issueDetails['97'] = detailOf(summary: csv);
     await pump(
       tester,
