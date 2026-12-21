@@ -1,27 +1,18 @@
 use std::time::{Duration, Instant};
 
-use super::skills::{Home, start};
+use super::t3::{Home, scripted, start, stop};
 use crate::api::browser::{BridgeBrowserViewport, BridgeBrowserViewportKind};
 use crate::api::details::{BridgeSchedule, BridgeScheduleKind};
 use crate::api::git::{
     BridgeIssueQuery, BridgeIssueRef, BridgePullRequestFilter, BridgeViewedChange,
 };
 use crate::api::session::{
-    AgentHost, AgentProject, AgentSession, BridgeModelChoice, BridgePermissions,
-    BridgeQuestionAnswer, BridgeSecretValue, RUNTIME,
+    AgentHost, AgentProject, AgentSession, BridgePermissions, BridgeQuestionAnswer,
+    BridgeSecretValue,
 };
 use crate::api::thread::{BridgeTurn, BridgeTurnStatus};
 
 const THREAD: &str = "thread-0000000000000000000000a1";
-
-fn scripted() -> BridgeModelChoice {
-    BridgeModelChoice {
-        instance: "scripted".into(),
-        model: "scripted".into(),
-        option_ids: Vec::new(),
-        values: Vec::new(),
-    }
-}
 
 #[test]
 fn a_persistent_agent_keeps_its_instructions_routines_and_mentions_until_removed() {
@@ -68,7 +59,7 @@ fn a_persistent_agent_keeps_its_instructions_routines_and_mentions_until_removed
     assert_eq!(mentions[0].text, "hi");
     assert_eq!(host.agent_remove(name()).unwrap(), agent.memory);
     assert!(host.agents().unwrap().is_empty());
-    RUNTIME.block_on(service.stop());
+    stop(service);
 }
 
 #[test]
@@ -155,7 +146,7 @@ fn what_a_host_refuses_or_leaves_out_reaches_liquid_with_its_reason() {
     off(&answer.unwrap_err());
     assert!(host.workflow_runs().unwrap().runs.is_empty());
     assert_eq!(host.usage(7).unwrap().sessions, 0);
-    RUNTIME.block_on(service.stop());
+    stop(service);
 }
 
 fn started(home: &Home, host: &AgentHost) -> (AgentProject, AgentSession) {
@@ -203,7 +194,7 @@ fn a_secret_answer_shows_in_neither_its_refusal_nor_its_debug_text() {
         typed: false,
     };
     assert!(session.answer("gone".into(), vec![answer]).is_err());
-    RUNTIME.block_on(service.stop());
+    stop(service);
 }
 
 #[test]
@@ -259,5 +250,5 @@ fn a_session_reaches_its_files_browser_and_place_and_refuses_what_is_not_its_own
     linked.unwrap();
     project.unlink_issue(THREAD.into(), issue()).unwrap();
     session.browser_tabs_stop();
-    RUNTIME.block_on(service.stop());
+    stop(service);
 }

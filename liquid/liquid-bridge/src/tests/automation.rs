@@ -96,6 +96,7 @@ fn an_automation_keeps_its_setup_and_reports_its_runs() {
     let listed = read().unwrap();
     assert_eq!((listed.id.as_str(), listed.on), (&*automation, true));
     assert_eq!(listed.setup, setup);
+    assert_eq!(listed.owner.as_ref(), Some(&table));
     let row = space.row(&table);
     let ran = space.fill(&table, &row, &amount, number(950.0)).ran;
     assert_eq!((ran.len(), ran[0].failure.as_ref()), (1, None));

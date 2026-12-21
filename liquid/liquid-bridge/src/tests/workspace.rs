@@ -11,6 +11,7 @@ use crate::api::workspace::{
     BridgeBlockKind, BridgeMutation, BridgeMutationKind, BridgeQuery, BridgeQueryKind,
     BridgeTextStyle, BridgeTile, BridgeView, MAX_WINDOW,
 };
+use crate::given::window;
 use crate::mirror::Mirror;
 
 pub(super) struct Folder(pub(super) PathBuf);
@@ -173,11 +174,60 @@ fn malformed_requests_are_refused_naming_the_field() {
             change!(MovePage, page = page, parent = page),
             "a Page cannot move inside itself",
         ),
+        (
+            change!(RemoveViews, page = page, view = &space.view),
+            "last view is missing or no identity",
+        ),
+        (
+            change!(
+                SetFieldLink,
+                block = block,
+                field = "00".repeat(16),
+                link = "none"
+            ),
+            "table is missing or no identity",
+        ),
     ] {
         assert_eq!(space.apply(write).unwrap_err(), refusal);
     }
     let read = space.query(asked!(Areas, start = -1));
     assert_eq!(read.unwrap_err(), "start is negative");
+    let bad = || "none".to_owned();
+    let tab = space.remove_source_tab("00".repeat(16), bad());
+    for (refused, refusal) in [
+        (tab.err(), "View tab is missing or no identity"),
+        (
+            space.read_attachment(bad()).err(),
+            "attachment is no attachment name",
+        ),
+        (
+            space.import_markdown(bad(), None, vec![]).err(),
+            "area is no area id",
+        ),
+        (
+            space
+                .import_markdown(area.clone(), Some(bad()), vec![])
+                .err(),
+            "parent is no page id",
+        ),
+        (
+            space.export_markdown(bad(), true).err(),
+            "page is no page id",
+        ),
+        (
+            space.markdown_of_views(page.clone(), bad(), bad()).err(),
+            "first is no Block id",
+        ),
+    ] {
+        assert_eq!(refused.as_deref(), Some(refusal));
+    }
+}
+
+#[test]
+fn a_window_is_at_most_as_long_as_dart_may_ask_for() {
+    assert_eq!(window(3, MAX_WINDOW + 1), Ok((3, MAX_WINDOW as usize)));
+    assert_eq!(window(0, 5), Ok((0, 5)));
+    assert!(window(0, -1).is_err());
 }
 
 #[test]
@@ -199,6 +249,8 @@ fn pages_take_icons_move_copy_and_go_with_their_subpages() {
     assert_eq!((kept.title.as_str(), kept.icon.as_str()), ("Lisbon", "🧳"));
     let inside = shown.iter().find(|page| page.id == budget).unwrap();
     assert_eq!(inside.parent.as_ref(), Some(page));
+    let one = space.find(asked!(Pages, area = &space.area, page = &budget));
+    assert_eq!((one.count, &one.pages[0].id), (1, &budget));
     space.make(change!(DeletePage, page = page));
     let left = space.pages();
     assert!(

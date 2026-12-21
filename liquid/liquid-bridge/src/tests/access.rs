@@ -168,7 +168,8 @@ fn an_agent_change_waits_as_a_proposal_until_a_person_decides() {
     space.deny(waiting.id).unwrap();
     assert!(proposals(&space).is_empty());
     assert_eq!(space.pages().len(), 2);
-    assert_eq!(newest().title, "Denied: Deleted the Page “Porto”");
+    let denied = newest();
+    assert_eq!(denied.title, "Denied: Deleted the Page “Porto”");
 
     space.as_scribe(Mutation::DeletePage { page: doomed });
     space.approve(proposals(&space).remove(0).id).unwrap();
@@ -181,13 +182,25 @@ fn an_agent_change_waits_as_a_proposal_until_a_person_decides() {
         id: waiting.actor.person.unwrap(),
         person: None,
     };
-    assert_eq!(approved.approver, Some(person));
+    assert_eq!(approved.approver.as_ref(), Some(&person));
+    assert_eq!(denied.approver, Some(person));
 }
 
 #[test]
-fn approving_a_proposal_announces_what_its_automation_changed() {
-    let space = Space::new("proposal-automation");
-    let (asked, log) = (space.table("Asked"), space.table("Log"));
+fn approving_a_proposal_announces_each_write_once_with_what_its_automation_changed() {
+    for (name, events) in [("Log", 1), ("Asked", 2)] {
+        announced_once_per_write(name, events);
+    }
+}
+
+fn announced_once_per_write(name: &str, events: usize) {
+    let space = Space::new(&format!("proposal-automation-{name}"));
+    let asked = space.table("Asked");
+    let log = if name == "Asked" {
+        asked.clone()
+    } else {
+        space.table(name)
+    };
     let copy = BridgeStep {
         table: Some(log.clone()),
         ..step(BridgeStepKind::AddRow)
@@ -216,8 +229,8 @@ fn approving_a_proposal_announces_what_its_automation_changed() {
     );
     let before = heard.lock().unwrap().len();
     space.approve(proposals(&space).remove(0).id).unwrap();
-    assert_eq!(space.find(query!(Rows, block = &log)).count, 1);
-    assert!(heard.lock().unwrap().len() > before);
+    assert_eq!(space.find(query!(Rows, block = &log)).count, events as i64);
+    assert_eq!(heard.lock().unwrap().len(), before + events, "{name}");
 }
 
 #[test]
@@ -330,6 +343,8 @@ fn history_reverts_undoes_previews_restores_and_deletes_for_good() {
         preview.apply(splice("x")).unwrap_err(),
         "a version is read-only"
     );
+    let imported = preview.import_markdown(space.area.clone(), None, vec!["/nowhere".into()]);
+    assert_eq!(imported.unwrap_err(), "a version is read-only");
     space.restore(page.clone(), typed.clone()).unwrap();
     assert_eq!(space.text(block), ["Ours: Five days"]);
     space.purge(Some(page.clone()), None, None, None).unwrap();

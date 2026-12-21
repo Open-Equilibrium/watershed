@@ -17,7 +17,7 @@ use crate::api::files::BridgeFileAsset;
 use crate::api::git::{
     BridgeBranchPullRequest, BridgeGitStatus, BridgeGuideExcerpt, BridgeGuideRun, BridgeLineSide,
     BridgePullRequestCheck, BridgePullRequestFile, BridgePullRequestSummary, BridgeReviewPosition,
-    BridgeTimelineEvent, review_position,
+    BridgeTimelineEvent,
 };
 use crate::api::session::BridgeSecretValue;
 use crate::api::thread::{BridgeContext, BridgeModelUsage, BridgeToolCalls, BridgeTurnStatistics};
@@ -716,11 +716,11 @@ fn a_line_comment_needs_the_line_numbers_its_side_has() {
         new_line,
     };
     assert_eq!(
-        review_position(at(BridgeLineSide::Added, None, Some(4))),
+        at(BridgeLineSide::Added, None, Some(4)).to_core(),
         Ok(ReviewPosition::Added { new_line: 4 })
     );
     assert_eq!(
-        review_position(at(BridgeLineSide::Context, Some(3), Some(4))),
+        at(BridgeLineSide::Context, Some(3), Some(4)).to_core(),
         Ok(ReviewPosition::Context {
             old_line: 3,
             new_line: 4,
@@ -732,7 +732,7 @@ fn a_line_comment_needs_the_line_numbers_its_side_has() {
         at(BridgeLineSide::Deleted, Some(0), None),
         at(BridgeLineSide::Context, None, Some(4)),
     ] {
-        assert!(review_position(refused).is_err());
+        assert!(refused.to_core().is_err());
     }
 }
 

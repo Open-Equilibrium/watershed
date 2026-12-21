@@ -1,3 +1,9 @@
+use liquid_channel::{
+    Failure, MAX_IMPORT_FILES, MAX_IMPORT_IMAGE, MAX_IMPORT_IMAGES, MAX_IMPORT_TEXT,
+};
+use liquid_core::Actor;
+use serde_json::{Value, json};
+
 use super::space::{Space, query};
 use crate::api::markdown::{
     BridgePastedKind, chat_markdown, chat_markdown_tasks, markdown_of, pasted_markdown,
@@ -72,6 +78,82 @@ fn an_import_over_a_limit_or_refused_by_the_workspace_keeps_no_image() {
     let trip = space.file("Trip.md", &text);
     assert_eq!(import(&space, trip).unwrap_err(), refusal);
     assert!(space.read_attachment(small).is_err());
+}
+
+fn image(path: &str, bytes: u64) -> Value {
+    json!({"kind": "image", "from": "Trip.md", "path": path, "bytes": bytes})
+}
+
+fn markdown(bytes: u64) -> Value {
+    json!({"kind": "markdown", "path": "Trip.md", "bytes": bytes})
+}
+
+#[test]
+fn records_sent_over_an_import_limit_are_refused_naming_it_and_keep_no_image() {
+    let (body, picture) = ("![A](a.png)\n![B](b.png)\n", "small image");
+    let first = |rest: Value| {
+        vec![
+            (markdown(body.len() as u64), body),
+            (json!({"kind": "end"}), ""),
+            (image("a.png", picture.len() as u64), picture),
+            (rest, picture),
+        ]
+    };
+    let probe = Space::new("markdown-limits-probe");
+    let small = probe.add_bytes(picture.into()).unwrap();
+    let files = MAX_IMPORT_FILES as u64;
+    let room = 2 * picture.len() as u64 - 1;
+    for (records, room, limit, refusal) in [
+        (
+            vec![(markdown(0), ""); MAX_IMPORT_FILES + 1],
+            MAX_IMPORT_IMAGES,
+            files,
+            "Liquid imports at most 10000 Markdown files at once (MAX_IMPORT_FILES).",
+        ),
+        (
+            vec![(markdown(MAX_IMPORT_TEXT + 1), "")],
+            MAX_IMPORT_IMAGES,
+            MAX_IMPORT_TEXT,
+            "Liquid imports at most 64 MiB of Markdown at once (MAX_IMPORT_TEXT).",
+        ),
+        (
+            first(image("b.png", MAX_IMPORT_IMAGE + 1)),
+            MAX_IMPORT_IMAGES,
+            MAX_IMPORT_IMAGE,
+            "An image is at most 268435456 bytes (MAX_IMPORT_IMAGE).",
+        ),
+        (
+            first(image("b.png", picture.len() as u64)),
+            room,
+            MAX_IMPORT_IMAGES,
+            "Liquid copies at most 1 GiB of images in one import (MAX_IMPORT_IMAGES).",
+        ),
+    ] {
+        let space = Space::new("markdown-limits");
+        let owner = space.with_core(|core| core.owner().clone()).unwrap();
+        let sent: String = records
+            .iter()
+            .map(|(header, body)| format!("{header}\n{body}"))
+            .collect();
+        let under = json!({"under": space.page});
+        let refused = space.import_within(
+            Actor::Person(owner),
+            &under,
+            &mut sent.as_bytes(),
+            &mut Vec::new(),
+            room,
+        );
+        let expected = Failure {
+            code: "limit".into(),
+            error: refusal.into(),
+            limit: Some(limit),
+            command: Some("page import".into()),
+        };
+        assert_eq!(refused, Err(expected));
+        assert_eq!(space.pages().len(), 1, "no Page is made");
+        let kept = space.read_attachment(small.clone());
+        assert!(kept.is_err(), "the copied image is forgotten");
+    }
 }
 
 #[test]

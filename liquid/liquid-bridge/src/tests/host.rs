@@ -11,6 +11,7 @@ use crate::api::attachments::{BridgeAttachment, BridgeAttachmentKind};
 use crate::api::browser::{
     BridgeBrowserViewKind, BridgeBrowserViewport, BridgeBrowserViewportKind,
 };
+use crate::api::details::{BridgeRunStatus, BridgeScheduleKind};
 use crate::api::events::BridgeChangeStatus;
 use crate::api::git::{BridgeIssueCandidates, BridgeIssueDetail, BridgeIssueRef};
 use crate::api::github::{BridgeGitHubRepositoryLookup, BridgeGitHubStatus};
@@ -138,6 +139,7 @@ fn names_from_a_host_show_hidden_characters_written_out() {
     }]);
     let shown = (&*server[0].host, server[0].process.as_deref());
     assert_eq!(shown, ("local<U+202E>host", Some("vi<U+200B>te")));
+    assert_eq!((server[0].port, server[0].pid), (5173, Some(4242)));
     let routine = convert::automations(vec![Automation {
         id: "task-1".into(),
         title: "Nightly\u{202e}check".into(),
@@ -156,6 +158,13 @@ fn names_from_a_host_show_hidden_characters_written_out() {
     }]);
     let routine = &routine[0];
     let blocked = routine.blocked_by_policy.as_deref();
+    assert_eq!(routine.next_run_ms, Some(1_000));
+    assert_eq!(routine.last_run, BridgeRunStatus::Failed);
+    let kept = (
+        routine.schedule.kind,
+        routine.schedule.time_of_day.as_deref(),
+    );
+    assert_eq!(kept, (BridgeScheduleKind::FixedTime, Some("09:30")));
     let shown = (&*routine.title, blocked);
     assert_eq!(
         shown,
@@ -222,6 +231,7 @@ fn a_workflow_keeps_the_raw_ids_it_is_answered_and_saved_with() {
     );
     assert_eq!(file.source, "export default 1;\u{200b}\n");
     assert_eq!(file.problems[0].message, "Bad<U+202E>");
+    assert_eq!(file.workflows, ["ship<U+200B>"]);
 }
 
 #[test]
@@ -254,8 +264,8 @@ fn a_browser_view_takes_a_size_t3_can_hold_and_passes_frames_and_its_close_code(
     };
     let closed = view_item(closed).unwrap();
     assert_eq!(
-        (closed.kind, closed.code),
-        (BridgeBrowserViewKind::Closed, 4404)
+        (closed.kind, closed.code, &*closed.message),
+        (BridgeBrowserViewKind::Closed, 4404, "gone")
     );
 }
 

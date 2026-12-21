@@ -44,6 +44,7 @@ fn the_area_lists_liquids_skills_locked_and_exports_what_was_written() {
     let instruction = &tree.instructions[0];
     assert_eq!(instruction.id, page);
     assert_eq!(instruction.kind, BridgeCapabilityKind::Instruction);
+    assert!(instruction.edited.is_some());
     let file = &tree.skills[0].files[0];
     assert_eq!(file.kind, BridgeCapabilityKind::SkillCode);
     let exported = space.capabilities_export().unwrap();
@@ -106,6 +107,14 @@ fn a_host_version_is_imported_once_and_only_a_differing_one_is_taken_over() {
     for state in [BridgeBlockState::Failed, BridgeBlockState::Pending] {
         assert!(take(report(state, None)).is_err());
     }
+    let ours = BridgeBlockReport {
+        kind: BridgeConfigKind::Skill,
+        name: "liquid-apps".into(),
+        host_files: Some(skill("liquid-apps").files),
+        ..report(BridgeBlockState::Differs, None)
+    };
+    assert!(take(ours).is_err(), "Liquid's own Skill stays its own");
+    assert_eq!(newest(), imported);
     let before = changes.lock().unwrap().len();
     let host = server.replace("{}", "{\"GITHUB_TOKEN\": null}");
     take(report(BridgeBlockState::Differs, Some(&host))).unwrap();

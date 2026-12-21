@@ -279,6 +279,10 @@ fn a_draft_shows_its_changes_and_becomes_a_version_that_can_be_restored() {
     };
     assert_eq!(versions(), expected(2));
     assert!(draft().is_none());
+    let applied = live.summary().versions.remove(1);
+    assert!(applied.author.is_some());
+    let newest = live.space.entries(every_entry()).remove(0);
+    assert_eq!(newest.actions, [applied.action]);
     live.make(mutation!(RestoreAppVersion, version = 1));
     assert_eq!(versions(), expected(1));
     live.make(mutation!(
@@ -288,6 +292,52 @@ fn a_draft_shows_its_changes_and_becomes_a_version_that_can_be_restored() {
     ));
     live.make(mutation!(DiscardAppDraft));
     assert!(draft().is_none());
+}
+
+#[test]
+fn a_change_that_drops_rows_is_applied_and_restored_only_once_confirmed() {
+    let live = Live::new("app-drops");
+    live.add_habit("Run");
+    let renamed = LIVE.replace("\"Habits\"", "\"Rituals\"");
+    live.make(mutation!(SetAppDraftFile, path = "app.ts", text = &renamed));
+    live.make(mutation!(SetAppDraftCheck, text = "Checked"));
+    let kept = || {
+        let tables = live.space.find(query!(Tables)).tables;
+        let table = tables.iter().find(|table| table.name != "Tasks").unwrap();
+        let rows = live.space.find(query!(Rows, block = &table.id)).count;
+        let versions = live.summary().versions.into_iter();
+        let used = versions.filter(|version| version.in_use);
+        let used: Vec<_> = used.map(|version| version.number).collect();
+        (table.name.clone(), rows, used)
+    };
+    let holds = |table: &str, rows, version| (table.to_owned(), rows, vec![version]);
+    for (write, dropped, made) in [
+        (
+            mutation!(ApplyAppDraft, version = 2),
+            holds("Habits", 1, 1),
+            holds("Rituals", 0, 2),
+        ),
+        (
+            mutation!(RestoreAppVersion, version = 1),
+            holds("Rituals", 1, 2),
+            holds("Habits", 0, 1),
+        ),
+    ] {
+        assert_eq!(kept(), dropped);
+        let refusal = format!(
+            "this change would drop the Table {} with its rows; confirm it to apply",
+            dropped.0
+        );
+        let refused = live.space.apply(live.on(write.clone()));
+        assert_eq!(refused.unwrap_err(), refusal);
+        assert_eq!(kept(), dropped);
+        live.make(BridgeMutation {
+            confirm: true,
+            ..write
+        });
+        assert_eq!(kept(), made);
+        live.add_habit("Read");
+    }
 }
 
 #[test]

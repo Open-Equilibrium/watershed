@@ -1,10 +1,11 @@
 use std::collections::HashMap;
 use std::net::Ipv4Addr;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Mutex;
 
-use meta_harness_core::{Access, ClientKind, Service, ServiceConfig, remote};
+use meta_harness_core::{Access, ClientKind, Service, remote};
 
+use super::t3::{Home, config, stop};
 use crate::api::hosts::{
     BridgeReach, client_name, pair_with, reach_local_agent_host, reach_remote_with, tag,
 };
@@ -33,42 +34,13 @@ impl Tokens for Memory {
     }
 }
 
-struct Home(PathBuf);
-
-impl Home {
-    fn new(name: &str) -> Self {
-        let name = format!("lh-{name}-{}", std::process::id());
-        Self(std::env::temp_dir().join(name))
-    }
-}
-
-impl Drop for Home {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
-
-fn t3_binary() -> PathBuf {
-    std::env::var_os("META_HARNESS_T3")
-        .expect("META_HARNESS_T3 names the pinned t3")
-        .into()
-}
-
 fn start(home: &Path) -> Service {
     RUNTIME
         .block_on(Service::start_with_remote(
-            ServiceConfig {
-                home: home.to_owned(),
-                t3: t3_binary(),
-                acp_agents: Vec::new(),
-            },
+            config(home, Vec::new()),
             Some(vec![Ipv4Addr::LOCALHOST.into()]),
         ))
         .expect("the service starts")
-}
-
-fn stop(service: Service) {
-    RUNTIME.block_on(service.stop());
 }
 
 fn free_port() -> u16 {
