@@ -19,13 +19,14 @@ class SessionTitle extends StatefulWidget {
 
 class _SessionTitleState extends State<SessionTitle>
     with Listening<SessionTitle> {
+  late final _thread = widget.state.thread;
   final _field = TextEditingController();
   var _renaming = false;
 
   @override
   void initState() {
     super.initState();
-    listen(widget.state.thread.renaming, _renameRequested);
+    listen(_thread.renaming, _renameRequested);
   }
 
   @override
@@ -35,13 +36,13 @@ class _SessionTitleState extends State<SessionTitle>
   }
 
   void _renameRequested() {
-    if (!widget.state.thread.renaming.value) return;
-    widget.state.thread.renaming.value = false;
+    if (!_thread.renaming.value) return;
+    _thread.renaming.value = false;
     _begin();
   }
 
   void _begin() {
-    final title = widget.state.thread.sessionTitle.value ?? '';
+    final title = _thread.sessionTitle.value ?? '';
     writeText(_field, textAtEnd(title));
     setState(() => _renaming = true);
   }
@@ -49,8 +50,8 @@ class _SessionTitleState extends State<SessionTitle>
   void _save() {
     final title = _field.text.trim();
     setState(() => _renaming = false);
-    if (title.isNotEmpty && title != widget.state.thread.sessionTitle.value) {
-      unawaited(widget.state.thread.renameSession(title));
+    if (title.isNotEmpty && title != _thread.sessionTitle.value) {
+      unawaited(_thread.renameSession(title));
     }
   }
 
@@ -75,9 +76,9 @@ class _SessionTitleState extends State<SessionTitle>
     return GestureDetector(
       key: const Key('session title'),
       behavior: HitTestBehavior.opaque,
-      onDoubleTap: widget.state.thread.session == null ? null : _begin,
+      onDoubleTap: _thread.session == null ? null : _begin,
       child: ValueListenableBuilder(
-        valueListenable: widget.state.thread.sessionTitle,
+        valueListenable: _thread.sessionTitle,
         builder: (context, title, _) => Text(
           title ?? 'New thread',
           maxLines: 1,

@@ -20,16 +20,6 @@ extension SessionActions on SessionState {
   String? get composerRoot =>
       thread.draft ? thread.startRoot.value : thread.root;
 
-  void annotate(
-    BridgePreviewAnnotation annotation, {
-    required bool send,
-    Uint8List? screenshot,
-  }) {
-    if (annotation.screenshot != null) _shots[annotation] = screenshot;
-    _setPending(open.value.thread, [...annotations.value, annotation]);
-    if (send) annotationSend.value++;
-  }
-
   Future<BridgeAttachment> uploadAttachment(
     String? address,
     BridgeAttachmentKind kind,
@@ -149,12 +139,10 @@ extension SessionActions on SessionState {
     required String root,
     String? address,
   }) => act(() async {
-    if (open.value.thread == id && thread.address == address) {
-      newSession();
-    }
+    final key = (environment: _environmentFor(address), thread: id);
+    if (open.value == key) newSession();
     await _connected(address).delete(root, id, worktree: worktree);
-    _setPending(id, const []);
-    threadDeleted.value = id;
+    _moveKept(key, null);
     await loadStart();
   }, 'delete the thread');
 
@@ -241,11 +229,9 @@ extension SessionActions on SessionState {
     required String root,
     required bool archived,
   }) => act(() async {
+    final key = (environment: _environmentFor(address), thread: id);
     await _connected(address).archive(root, id, archived: archived);
-    if (archived) {
-      _setPending(id, const []);
-      _archived.add(id);
-    }
+    if (archived) _moveKept(key, null);
     await loadStart();
   }, archived ? 'archive the thread' : 'restore the thread');
 
@@ -273,6 +259,16 @@ extension SessionActions on SessionState {
 extension ThreadActions on ThreadSession {
   String? get _composerAddress => draft ? startAddress : address;
 
+  void annotate(
+    BridgePreviewAnnotation annotation, {
+    required bool send,
+    Uint8List? screenshot,
+  }) {
+    if (annotation.screenshot != null) _state._shots[annotation] = screenshot;
+    _state._setPending(key, [...?_state._pending[key], annotation]);
+    if (send && !_left) _state.annotationSend.value++;
+  }
+
   Future<bool> send(
     String text, {
     bool steer = false,
@@ -287,7 +283,7 @@ extension ThreadActions on ThreadSession {
       if (!draft) {
         final session = _session;
         if (session == null) return false;
-        final mention = _state.agents.isMention(text);
+        final mention = _state.agents.isMention(this, text);
         if (mention) {
           final refusal = _state._agentRefusal(
             attachments,
@@ -303,7 +299,7 @@ extension ThreadActions on ThreadSession {
           if (!await respond(request, 'decline') || _left) return false;
         }
         if (_left) return false;
-        if (mention) return await _state.agents.mention(text);
+        if (mention) return await _state.agents.mention(this, text);
         if (_modelChange case final change?) {
           if (!await change || _left) return false;
         }
@@ -339,7 +335,8 @@ extension ThreadActions on ThreadSession {
         return true;
       }
       if (starting.value) return false;
-      if (_state.agents.composing.value || newAgent) {
+      if (newAgent ||
+          _state.agents.composing.value && identical(this, _state.thread)) {
         final refusal = _state._agentRefusal(
           attachments,
           reviewComments,
@@ -349,7 +346,7 @@ extension ThreadActions on ThreadSession {
           _state.notify(NoticeLevel.error, refusal);
           return false;
         }
-        return await _state.agents.start(text);
+        return await _state.agents.start(this, text);
       }
       final chosen = model.value;
       if (chosen == null) {
@@ -517,48 +514,60 @@ extension ThreadActions on ThreadSession {
   Future<void> stop() =>
       _state.act(() async => await _session?.stop(), 'stop the turn');
 
+  SessionBackend get _open =>
+      _session ?? (throw StateError('The thread is no longer open.'));
+
+  SessionBackend _asking(BridgeRequest request) =>
+      _requestsById.containsKey(request.id)
+      ? _open
+      : throw StateError('The request is no longer open.');
+
   Future<void> sendQueuedNow(BridgeTurn turn) => _state.act(
-    () => _session!.sendQueuedNow(turn.number),
+    () => _open.sendQueuedNow(turn.number),
     'send the queued message',
   );
 
   Future<void> editQueued(BridgeTurn turn, String text) async {
     savingQueued.value = {...savingQueued.value, turn.number};
     await _state.act(
-      () => _session!.editQueued(turn.number, text),
+      () => _open.editQueued(turn.number, text),
       'update the queued message',
     );
     savingQueued.value = {...savingQueued.value}..remove(turn.number);
   }
 
   Future<void> cancelQueued(BridgeTurn turn) => _state.act(
-    () => _session!.cancelQueued(turn.number),
+    () => _open.cancelQueued(turn.number),
     'remove the queued message',
   );
 
-  Future<bool> respond(BridgeRequest request, String decision) =>
-      _state.act(() => _session!.respond(request.id, decision), 'answer');
+  Future<bool> respond(BridgeRequest request, String decision) => _state.act(
+    () => _asking(request).respond(request.id, decision),
+    'answer',
+  );
 
   Future<void> answer(
     BridgeRequest request,
     List<BridgeQuestionAnswer> answers,
-  ) => _state.act(() => _session!.answer(request.id, answers), 'answer');
+  ) => _state.act(() => _asking(request).answer(request.id, answers), 'answer');
 
-  Future<void> dismiss(BridgeRequest request) =>
-      _state.act(() => _session!.dismiss(request.id), 'dismiss the question');
+  Future<void> dismiss(BridgeRequest request) => _state.act(
+    () => _asking(request).dismiss(request.id),
+    'dismiss the question',
+  );
 
   Future<bool> answerSecret(
     BridgeRequest request,
     Map<String, String> values,
   ) => _quietly(
-    () => _session!.answerSecret(request.id, [
+    () => _asking(request).answerSecret(request.id, [
       for (final MapEntry(:key, :value) in values.entries)
         BridgeSecretValue(field: key, value: value),
     ]),
   );
 
   Future<bool> declineSecret(BridgeRequest request) =>
-      _quietly(() => _session!.declineSecret(request.id));
+      _quietly(() => _asking(request).declineSecret(request.id));
 
   Future<bool> _quietly(Future<void> Function() action) async {
     try {
@@ -571,7 +580,7 @@ extension ThreadActions on ThreadSession {
 
   Future<bool> revert(int turn, {required bool restoreFiles}) =>
       _state.act(() async {
-        final text = await _session!.revert(turn, restoreFiles: restoreFiles);
+        final text = await _open.revert(turn, restoreFiles: restoreFiles);
         if (!_left) _state.composerDrafts.merge(draftOfThread(key), text);
       }, 'revert');
 
@@ -684,32 +693,32 @@ extension ThreadActions on ThreadSession {
       );
 
   Future<void> stopServer(int pid, int port) =>
-      _state.act(() => _session!.stopServer(pid, port), 'stop server');
+      _state.act(() => _open.stopServer(pid, port), 'stop server');
 
   Future<void> setAutomationEnabled(String id, bool enabled) => _state.act(
-    () => _session!.setAutomationEnabled(id, enabled: enabled),
+    () => _open.setAutomationEnabled(id, enabled: enabled),
     'update automation',
   );
 
   Future<void> runAutomation(String id) =>
-      _state.act(() => _session!.runAutomationNow(id), 'run automation');
+      _state.act(() => _open.runAutomationNow(id), 'run automation');
 
   Future<void> mergeBack() async {
     final target = lineage.value?.rows
         .where((row) => row.mergeTarget)
         .firstOrNull
         ?.threadId;
-    if (!await _state.act(() => _session!.mergeBack(), 'merge back')) return;
+    if (!await _state.act(() => _open.mergeBack(), 'merge back')) return;
     if (target != null && !_left && root != null) {
       await _state.openThread(target, address: address, root: root!);
     }
   }
 
   Future<void> disconnect() =>
-      _state.act(() => _session!.disconnect(), 'disconnect agent thread');
+      _state.act(() => _open.disconnect(), 'disconnect agent thread');
 
   Future<void> stopSubagent(String id) =>
-      _state.act(() => _session!.stopSubagent(id), 'stop subagent');
+      _state.act(() => _open.stopSubagent(id), 'stop subagent');
 }
 
 String _issuePrompt(BridgeIssueDetail issue, String text) => [

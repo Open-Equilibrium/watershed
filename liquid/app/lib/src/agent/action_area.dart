@@ -100,7 +100,7 @@ class _ActionAreaState extends State<ActionArea> with Listening {
                       child: QuestionCard(
                         key: ValueKey(request.id),
                         request: request,
-                        state: state,
+                        thread: state.thread,
                       ),
                     )
                   : Composer(

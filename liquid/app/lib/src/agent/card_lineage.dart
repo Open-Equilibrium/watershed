@@ -187,6 +187,7 @@ class _LineageRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
+    final thread = state.thread;
     final relation = _relationLabel(row.relation);
     final small = TextStyle(
       fontSize: WsMetrics.fsSmall,
@@ -218,7 +219,7 @@ class _LineageRow extends StatelessWidget {
               tooltip: _mergeTip(lineage),
               semanticsLabel: _mergeLabel(lineage),
               onPressed: lineage.canMerge
-                  ? () => unawaited(state.thread.mergeBack())
+                  ? () => unawaited(thread.mergeBack())
                   : null,
               disabledReason: _mergeTip(lineage),
             ),
@@ -227,7 +228,7 @@ class _LineageRow extends StatelessWidget {
               icon: LucideIcons.square,
               tooltip: 'Stop subagent',
               semanticsLabel: 'Stop subagent ${row.title}',
-              onPressed: () => unawaited(state.thread.stopSubagent(stop)),
+              onPressed: () => unawaited(thread.stopSubagent(stop)),
             ),
         ],
       ),
@@ -289,16 +290,19 @@ class _MoreMenu extends StatelessWidget {
   final SessionState state;
 
   @override
-  Widget build(BuildContext context) => MenuButton<bool>(
+  Widget build(BuildContext context) => MenuButton<ThreadSession>(
     tooltip: 'More actions',
     icon: LucideIcons.ellipsis,
-    onSelected: (_) => unawaited(state.thread.disconnect()),
-    entries: (choose) => [
-      MenuRow(
-        icon: LucideIcons.unplug,
-        label: 'Disconnect agent thread',
-        onTap: () => choose(true),
-      ),
-    ],
+    onSelected: (thread) => unawaited(thread.disconnect()),
+    entries: (choose) {
+      final thread = state.thread;
+      return [
+        MenuRow(
+          icon: LucideIcons.unplug,
+          label: 'Disconnect agent thread',
+          onTap: () => choose(thread),
+        ),
+      ];
+    },
   );
 }

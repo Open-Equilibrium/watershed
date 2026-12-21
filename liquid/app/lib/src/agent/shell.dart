@@ -159,7 +159,7 @@ class _AgentShellState extends State<AgentShell> with Listening {
     ),
     null => null,
   };
-  StreamSubscription<String>? _archived;
+  StreamSubscription<ThreadMove>? _moves;
   final _card = CardVisibility();
   final _cardToggleFocus = FocusNode(debugLabel: 'session card');
   late final _settings =
@@ -239,10 +239,8 @@ class _AgentShellState extends State<AgentShell> with Listening {
         (value) => CitationText.fromValue(value, onOpen: _openCitation),
       );
       listen(state.composerDrafts, _composerChanged);
-      listen(state.threadDeleted, _panels!.threadDeleted);
-      _archived = state.threadArchived.listen((id) {
-        _panels.threadArchived(id);
-        setState(() {});
+      _moves = state.threadMoves.listen((move) {
+        if (move.to == null) setState(() {});
       });
       unawaited(state.loadStart());
     }
@@ -389,7 +387,7 @@ class _AgentShellState extends State<AgentShell> with Listening {
     _projectSearch.dispose();
     _lifecycle.dispose();
     _bound?.request.removeListener(_requestChanged);
-    unawaited(_archived?.cancel());
+    unawaited(_moves?.cancel());
     _composerFocus.dispose();
     _page.dispose();
     _panels?.dispose();
@@ -486,7 +484,9 @@ class _AgentShellState extends State<AgentShell> with Listening {
     if (index >= threads.length) return;
     final listed = threads[index];
     _showSession();
-    if (!state.isOpenThread(listed)) unawaited(state.openListed(listed));
+    if (!state.isOpenThread(listed) || state.thread.openFailed.value) {
+      unawaited(state.openListed(listed));
+    }
   }
 
   void _toggleCard() {
@@ -1143,6 +1143,7 @@ class _AgentShellState extends State<AgentShell> with Listening {
                   builder: (context, _) {
                     panels.serverTabs;
                     final tab = panels.tab.value;
+                    final thread = state.thread;
                     final input = KeyedSubtree(
                       key: ObjectKey(state.thread),
                       child: ActionArea(
@@ -1160,7 +1161,7 @@ class _AgentShellState extends State<AgentShell> with Listening {
                       diffSettings: _diffSettings,
                       viewportWidth: MediaQuery.sizeOf(context).width,
                       onChanges: _openDiff,
-                      onRunScript: panels.runScript,
+                      onRunScript: (script) => panels.runScript(thread, script),
                       onPullRequest: _openPullRequest,
                       onDismiss: _closeCardPopover,
                       diff: tab == null

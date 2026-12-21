@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/threads_section.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/git.dart';
@@ -220,6 +221,25 @@ void main() {
       await tester.pumpAndSettle();
       expect(state.open.value.thread, 'thread-3');
       expect(state.notice.value?.text, contains('Could not open the thread:'));
+    });
+
+    testWidgets('and failed is retried by its shortcut, which leaves a thread '
+        'that is open alone', (tester) async {
+      final chat = await show(tester);
+      final last = sidebarThreads(chat.state).last.thread.id;
+      List<String> opens() => [
+        for (final call in chat.host.calls)
+          if (call.startsWith('open ')) call,
+      ];
+      chat.host.calls.clear();
+      chat.host.openError = 'the host is busy';
+      await chat.press(LogicalKeyboardKey.digit2);
+      expect(chat.state.thread.openFailed.value, isTrue);
+      chat.host.openError = null;
+      await chat.press(LogicalKeyboardKey.digit2);
+      expect(chat.state.thread.session?.id, last);
+      await chat.press(LogicalKeyboardKey.digit2);
+      expect(opens(), ['open $last', 'open $last']);
     });
 
     testWidgets('of an agent keeps its composer while it attaches', (

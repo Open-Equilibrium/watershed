@@ -25,6 +25,7 @@ class HandoffNotice extends StatelessWidget {
   Widget build(BuildContext context) {
     final ws = context.ws;
     final machine = handoff.label;
+    final thread = state.thread;
     final String title;
     String? description;
     String? actionLabel;
@@ -34,7 +35,7 @@ class HandoffNotice extends StatelessWidget {
         title = 'Moving to $machine when this turn ends';
         description = 'Sending a message keeps it here instead.';
         actionLabel = 'Keep it here';
-        action = () => unawaited(state.thread.cancelHandoff());
+        action = () => unawaited(thread.cancelHandoff());
       case BridgeHandoffState.departing:
         title = 'Moving to $machine…';
       case BridgeHandoffState.departed:

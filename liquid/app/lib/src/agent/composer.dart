@@ -65,6 +65,7 @@ class Composer extends StatefulWidget {
 }
 
 class _ComposerState extends State<Composer> with Listening {
+  late final ThreadSession _thread;
   BridgeTurn? _editing;
   final _primary = GlobalKey<PrimaryActionState>();
   final _submitting = <ThreadSession>[];
@@ -74,7 +75,7 @@ class _ComposerState extends State<Composer> with Listening {
       widget.state.composerDrafts.attachments;
 
   List<BridgeRequest> get _waitingApprovals => [
-    for (final request in widget.state.thread.requests.value)
+    for (final request in _thread.requests.value)
       if (request.approval != null) request,
   ];
 
@@ -87,6 +88,7 @@ class _ComposerState extends State<Composer> with Listening {
   @override
   void initState() {
     super.initState();
+    _thread = widget.state.thread;
     _draftKey = widget.state.composerDrafts.key;
     listen(widget.state.composerDrafts, _draftsChanged);
     listen(widget.chatSettings, _rebuild);
@@ -186,7 +188,7 @@ class _ComposerState extends State<Composer> with Listening {
       widget.controller.addListener(_offer);
     }
     if (old.focusNode != widget.focusNode) {
-      old.focusNode?.onKeyEvent = null;
+      _releaseKeys(old.focusNode);
       widget.focusNode?.onKeyEvent = _keyEvent;
     }
   }
@@ -202,14 +204,18 @@ class _ComposerState extends State<Composer> with Listening {
   @override
   void dispose() {
     widget.controller.removeListener(_offer);
-    widget.focusNode?.onKeyEvent = null;
+    _releaseKeys(widget.focusNode);
     HardwareKeyboard.instance.removeHandler(_watchPaste);
     _mentions.dispose();
     super.dispose();
   }
 
+  void _releaseKeys(FocusNode? node) {
+    if (node?.onKeyEvent == _keyEvent) node?.onKeyEvent = null;
+  }
+
   KeyEventResult _keyEvent(FocusNode node, KeyEvent event) {
-    final latest = widget.state.thread.queued.value.lastOrNull;
+    final latest = _thread.queued.value.lastOrNull;
     final selection = widget.controller.selection;
     final atStart =
         selection.isValid && selection.isCollapsed && selection.baseOffset == 0;
@@ -236,9 +242,7 @@ class _ComposerState extends State<Composer> with Listening {
       widget.state.notify(NoticeLevel.error, browserAnnotationsWhileEditing);
       return;
     }
-    _send(
-      steer: widget.state.thread.status.value != RunStatus.idle && steerFirst,
-    );
+    _send(steer: _thread.status.value != RunStatus.idle && steerFirst);
   }
 
   void _send({required bool steer}) {
@@ -246,9 +250,9 @@ class _ComposerState extends State<Composer> with Listening {
     if (!identical(widget.controller, drafts.composer)) return;
     final typed = drafts.composer.text.trim();
     final files = _attachments.ready;
-    final reviews = widget.state.thread.diff.comments.value;
+    final reviews = _thread.diff.comments.value;
     final annotations = widget.state.annotations.value;
-    final issued = widget.state.thread.issue.value != null;
+    final issued = _thread.issue.value != null;
     if ((typed.isEmpty &&
             files.isEmpty &&
             reviews.isEmpty &&
@@ -261,19 +265,19 @@ class _ComposerState extends State<Composer> with Listening {
     final from = _attachments;
     final taken = drafts.takeSent();
     final target = _editing;
-    final editing = widget.state.thread.queued.value
+    final editing = _thread.queued.value
         .where((turn) => turn.number == target?.number)
         .firstOrNull;
     if (target != null) setState(() => _editing = null);
     if (editing != null) {
-      unawaited(widget.state.thread.editQueued(editing, text));
+      unawaited(_thread.editQueued(editing, text));
     } else {
-      if (steer || widget.state.thread.status.value == RunStatus.idle) {
+      if (steer || _thread.status.value == RunStatus.idle) {
         widget.state.scrollChatToEnd.value++;
       }
       unawaited(
         _deliver(
-          widget.state.thread,
+          _thread,
           text,
           steer: steer,
           decline: _waitingApprovals,
@@ -312,9 +316,8 @@ class _ComposerState extends State<Composer> with Listening {
     List<BridgeReviewComment> reviewComments = const [],
     List<BridgePreviewAnnotation> previewAnnotations = const [],
   }) async {
-    final thread = owner.key.thread;
     final typedIn = taken.key == draftOfThread(owner.key);
-    widget.state.removeAnnotations(previewAnnotations);
+    widget.state.removeAnnotations(owner.key, previewAnnotations);
     _keepReviews(owner, owner.diff.comments.value, sent: reviewComments);
     setState(() => _submitting.add(owner));
     final sent = await owner.send(
@@ -338,7 +341,7 @@ class _ComposerState extends State<Composer> with Listening {
       ];
     }
     if (previewAnnotations.isNotEmpty) {
-      widget.state.restoreAnnotations(thread, previewAnnotations);
+      widget.state.restoreAnnotations(owner.key, previewAnnotations);
     }
     widget.state.composerDrafts.merge(
       typedIn ? draftOfThread(owner.key) : taken.key,
@@ -351,18 +354,18 @@ class _ComposerState extends State<Composer> with Listening {
     if (!identical(widget.controller, drafts.composer)) return;
     final typed = drafts.composer.text.trim();
     final files = _attachments.ready;
-    final root = state.thread.root;
+    final root = _thread.root;
     if ((typed.isEmpty && files.isEmpty) ||
         !_attachments.canSend ||
         _attachments.elsewhere(state.composerAddress) ||
-        state.thread.session == null ||
+        _thread.session == null ||
         root == null) {
       return;
     }
     final text = typed.isEmpty ? attachmentOnlyPrompt : typed;
     final from = _attachments;
     final taken = drafts.takeSent();
-    state.newSession(start: (address: state.thread.address, root: root));
+    state.newSession(start: (address: _thread.address, root: root));
     unawaited(
       _deliver(
         state.thread,
@@ -376,8 +379,8 @@ class _ComposerState extends State<Composer> with Listening {
   }
 
   void _sendQueuedNow(SessionState state) {
-    final first = state.thread.queued.value.firstOrNull;
-    if (first != null) unawaited(state.thread.sendQueuedNow(first));
+    final first = _thread.queued.value.firstOrNull;
+    if (first != null) unawaited(_thread.sendQueuedNow(first));
   }
 
   void _edit(BridgeTurn turn) {
@@ -412,18 +415,18 @@ class _ComposerState extends State<Composer> with Listening {
           ),
           child: ListenableBuilder(
             listenable: Listenable.merge([
-              state.thread.status,
-              state.thread.items,
-              state.thread.queued,
-              state.thread.turns,
-              state.thread.request,
+              _thread.status,
+              _thread.items,
+              _thread.queued,
+              _thread.turns,
+              _thread.request,
               state.agents.open,
               state.open,
               state.annotations,
-              state.thread.diff.comments,
-              state.thread.starting,
-              state.thread.openFailed,
-              state.thread.issue,
+              _thread.diff.comments,
+              _thread.starting,
+              _thread.openFailed,
+              _thread.issue,
               controller,
               _attachments,
             ]),
@@ -447,37 +450,36 @@ class _ComposerState extends State<Composer> with Listening {
                   ],
                 );
               }
-              final busy = state.thread.status.value != RunStatus.idle;
+              final busy = _thread.status.value != RunStatus.idle;
               final attaching =
-                  state.thread.session == null &&
-                  (state.thread.starting.value || !state.thread.draft);
+                  _thread.session == null &&
+                  (_thread.starting.value || !_thread.draft);
               final sendable =
                   (controller.text.trim().isNotEmpty ||
                       _attachments.ready.isNotEmpty ||
-                      state.thread.diff.comments.value.isNotEmpty ||
+                      _thread.diff.comments.value.isNotEmpty ||
                       state.annotations.value.isNotEmpty ||
-                      state.thread.issue.value != null) &&
+                      _thread.issue.value != null) &&
                   _attachments.canSend &&
                   !attaching;
-              final submitting =
-                  !sendable && _submitting.contains(state.thread);
+              final submitting = !sendable && _submitting.contains(_thread);
               final blocked = _attachments.uploading
                   ? 'Wait for the uploads to finish'
                   : _attachments.failed
                   ? 'Retry or remove the failed uploads to send'
-                  : state.thread.starting.value
+                  : _thread.starting.value
                   ? 'Sending when ready'
-                  : state.thread.openFailed.value
+                  : _thread.openFailed.value
                   ? openFailure
                   : attaching
                   ? 'Loading the thread…'
                   : submitting
                   ? 'Submitting message'
                   : 'Type a message first';
-              final pending = state.thread.request.value;
+              final pending = _thread.request.value;
               final approval = pending?.approval;
               final approving = approval != null;
-              final queued = state.thread.queued.value;
+              final queued = _thread.queued.value;
               final editing = queued
                   .where((turn) => turn.number == _editing?.number)
                   .firstOrNull;
@@ -488,7 +490,7 @@ class _ComposerState extends State<Composer> with Listening {
                     Padding(
                       padding: const EdgeInsets.only(bottom: WsMetrics.space2),
                       child: ComposerQueue(
-                        state: state,
+                        thread: _thread,
                         turns: queued,
                         editing: editing,
                         onEdit: _edit,
@@ -500,7 +502,7 @@ class _ComposerState extends State<Composer> with Listening {
                       padding: const EdgeInsets.only(bottom: WsMetrics.space2),
                       child: ApprovalRow(
                         key: ValueKey(pending.id),
-                        state: state,
+                        thread: _thread,
                         request: pending,
                         approval: approval,
                       ),
@@ -517,15 +519,15 @@ class _ComposerState extends State<Composer> with Listening {
                             child: SingleChildScrollView(
                               child: Column(
                                 children: [
-                                  StartIssueChip(thread: state.thread),
+                                  StartIssueChip(thread: _thread),
                                   _Chips(
-                                    items: state.thread.diff.comments,
+                                    items: _thread.diff.comments,
                                     label: reviewCommentLabel,
                                     removeTooltip: 'Remove review comment',
                                     maxWidth: double.infinity,
                                     onRemove: (comment) => _keepReviews(
-                                      state.thread,
-                                      state.thread.diff.comments.value,
+                                      _thread,
+                                      _thread.diff.comments.value,
                                       removing: comment,
                                     ),
                                   ),
@@ -534,7 +536,9 @@ class _ComposerState extends State<Composer> with Listening {
                                     label: browserAnnotationLabel,
                                     removeTooltip: 'Remove annotation',
                                     onRemove: (annotation) =>
-                                        state.removeAnnotations([annotation]),
+                                        state.removeAnnotations(_thread.key, [
+                                          annotation,
+                                        ]),
                                   ),
                                   AttachmentStrip(attachments: _attachments),
                                 ],
@@ -640,9 +644,9 @@ class _ComposerState extends State<Composer> with Listening {
                       const SizedBox(width: WsMetrics.space3),
                       PrimaryAction(
                         key: _primary,
-                        thread: state.thread,
+                        thread: _thread,
                         running: busy,
-                        turn: state.thread.turns.value
+                        turn: _thread.turns.value
                             .where(
                               (turn) => turn.status == BridgeTurnStatus.running,
                             )
@@ -650,11 +654,11 @@ class _ComposerState extends State<Composer> with Listening {
                             ?.number,
                         sendable: sendable,
                         editing: editing != null,
-                        sending: state.thread.starting.value || submitting,
+                        sending: _thread.starting.value || submitting,
                         steerFirst: steerFirst,
                         blocked: blocked,
                         onSend: _send,
-                        onStop: () => unawaited(state.thread.stop()),
+                        onStop: () => unawaited(_thread.stop()),
                       ),
                     ],
                   ),
@@ -671,14 +675,13 @@ class _ComposerState extends State<Composer> with Listening {
       children: [
         Flexible(
           child: ValueListenableBuilder(
-            valueListenable: state.thread.sessionBuiltIn,
-            builder: (context, opened, _) =>
-                card(opened || state.thread.builtIn),
+            valueListenable: _thread.sessionBuiltIn,
+            builder: (context, opened, _) => card(opened || _thread.builtIn),
           ),
         ),
         ListenableBuilder(
-          listenable: state.thread.items,
-          builder: (context, _) => state.thread.items.value.isEmpty
+          listenable: _thread.items,
+          builder: (context, _) => _thread.items.value.isEmpty
               ? Padding(
                   padding: const EdgeInsets.only(top: WsMetrics.space2),
                   child: StartStrip(state: state),

@@ -29,9 +29,11 @@ extension SessionLifecycle on SessionState {
   }
 
   void _rekeyDraft(ThreadSession draft, String? address) {
-    final from = draftOfThread(draft.key);
-    draft.key = (environment: environmentOf(address), thread: draft.key.thread);
-    composerDrafts.rekey(from, draftOfThread(draft.key));
+    final from = draft.key;
+    draft.key = (environment: environmentOf(address), thread: from.thread);
+    if (draft.key == from) return;
+    composerDrafts.rekey(draftOfThread(from), draftOfThread(draft.key));
+    _moveKept(from, draft.key);
     open.value = thread.key;
   }
 

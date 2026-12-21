@@ -373,6 +373,35 @@ void main() {
       expect(state.thread.status.value, RunStatus.idle);
     });
 
+    test('that end a turn whose title cannot be read warn and still refresh '
+        'the changes, statistics and list', () async {
+      await open();
+      session
+        ..calls.clear()
+        ..failures['title'] = StateError('the title is locked')
+        ..stats = const BridgeStatistics(
+          models: [],
+          tools: [],
+          turns: [],
+          endedMs: 5,
+        )
+        ..turnList = [turnOf(1)];
+      project.threadList = [threadOf('thread-1', title: 'Listed')];
+      await emit(event(BridgeEventKind.turnCompleted, 1, turn: 1));
+      expect(
+        [for (final notice in state.notices.value) (notice.level, notice.text)],
+        [
+          (
+            NoticeLevel.warning,
+            'Could not read the title: Bad state: the title is locked',
+          ),
+        ],
+      );
+      expect(session.calls, contains(startsWith('changes ')));
+      expect(state.thread.statistics.value?.endedMs, 5);
+      expect(state.recent.value.single.thread.title, 'Listed');
+    });
+
     test('received while a snapshot recovers survive it, an agent change '
         'included', () async {
       project.agentList = [agentOf('news-bot', thread: 'thread-1')];
@@ -683,7 +712,7 @@ void main() {
       () => state.delete('thread-1', worktree: false, root: acmeRoot),
     ]) {
       await open();
-      state.annotate(
+      state.thread.annotate(
         BridgePreviewAnnotation(
           pageUrl: 'https://example.com',
           comment: 'Make this larger.',

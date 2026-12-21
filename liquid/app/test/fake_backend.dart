@@ -1980,10 +1980,15 @@ class FakeGit with CallHooks implements GitBackend {
   }
 }
 
-BridgeProvider providerOf({List<BridgeModel>? models}) => BridgeProvider(
-  instance: 'claudeAgent',
-  name: 'Claude',
-  available: true,
+BridgeProvider providerOf({
+  String instance = 'claudeAgent',
+  String name = 'Claude',
+  bool available = true,
+  List<BridgeModel>? models,
+}) => BridgeProvider(
+  instance: instance,
+  name: name,
+  available: available,
   models: models ?? [modelOf('claude-opus-5-5', 'Claude Opus 5.5')],
 );
 

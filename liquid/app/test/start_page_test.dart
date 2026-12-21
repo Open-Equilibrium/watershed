@@ -4,9 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
+import 'package:liquid/src/agent/permissions_menu.dart';
 import 'package:liquid/src/agent/provider_mark.dart';
-import 'package:liquid/src/agent/start_page.dart'
-    show PermissionsMenu, RunOnMenu, StartChip;
+import 'package:liquid/src/agent/start_page.dart' show RunOnMenu;
 import 'package:liquid/src/controls.dart' show InputCard;
 import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
@@ -49,7 +49,7 @@ final csvExport = issueOf(number: 97, title: 'CSV export breaks on commas');
 final retryUploads = issueOf(number: 71, title: 'Retry failed uploads');
 const _csvRow = '#97 CSV export breaks on commas';
 
-BridgeProvider codexOf({bool available = true}) => BridgeProvider(
+BridgeProvider codexOf({bool available = true}) => providerOf(
   instance: 'codex',
   name: 'Codex',
   available: available,
@@ -423,27 +423,46 @@ void main() {
     expect(project.calls, isNot(contains('archive thread-3 true')));
   });
 
-  testWidgets('delete opens at once and offers the worktree once the host says '
-      'the thread is its only one', (tester) async {
-    final chat = await show(
-      tester,
-      threads: [
-        threadOf('thread-2', title: 'Fix login', worktree: '/worktrees/fix'),
-      ],
-    );
-    final answer = project.onlyGate = Completer<void>();
-    await chat.openMenu('Fix login');
-    await tester.tap(find.text('Delete…'));
-    await tester.pump(const Duration(seconds: 1));
-    expectOne(find.text('Delete thread “Fix login”?'));
-    expectNone(find.text('Also delete the worktree'));
-    project.onlyInWorktree = true;
-    answer.complete();
-    await tester.pumpAndSettle();
-    await tap(tester, find.text('Also delete the worktree'));
-    await tap(tester, find.text('Delete thread'));
-    expect(project.calls, contains('delete thread-2 worktree=true'));
-  });
+  testWidgets(
+    'delete opens at once, offers the worktree once the host says the '
+    'thread is its only one, and deletes nothing it was not told to',
+    (tester) async {
+      final chat = await show(
+        tester,
+        threads: [
+          threadOf('thread-2', title: 'Fix login', worktree: '/worktrees/fix'),
+        ],
+      );
+      final answer = project.onlyGate = Completer<void>();
+      await chat.openMenu('Fix login');
+      await tester.tap(find.text('Delete…'));
+      await tester.pump(const Duration(seconds: 1));
+      expectOne(find.text('Delete thread “Fix login”?'));
+      expectNone(find.text('Also delete the worktree'));
+      project.onlyInWorktree = true;
+      answer.complete();
+      await tester.pumpAndSettle();
+      List<String> deletes() => [
+        for (final call in project.calls)
+          if (call.startsWith('delete ')) call,
+      ];
+      await tap(tester, find.text('Also delete the worktree'));
+      expect(deletes(), isEmpty);
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+      expectNone(find.text('Delete thread'));
+      expect(deletes(), isEmpty);
+
+      await chat.choose('Fix login', ['Delete…', 'Delete thread']);
+      expect(deletes(), ['delete thread-2 worktree=false']);
+      await chat.choose('Fix login', [
+        'Delete…',
+        'Also delete the worktree',
+        'Delete thread',
+      ]);
+      expect(deletes().last, 'delete thread-2 worktree=true');
+    },
+  );
 
   group('Settings', () {
     testWidgets('Chat sets the permissions a new thread starts with', (

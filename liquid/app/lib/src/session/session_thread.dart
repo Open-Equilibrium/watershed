@@ -248,45 +248,19 @@ class ThreadSession {
 
   Future<void> _follow(SessionBackend next, HostBackend host) async {
     await Future.wait([
-      _watch(
-        'the servers',
-        next.servers,
-        next.serverChanges,
-        (value) => servers.value = value,
-      ),
-      _read(
-        'the repositories',
-        next.repositories,
-        (value) => repositories.value = value,
-      ),
-      _read(
-        'the project scripts',
-        next.projectScripts,
-        (value) => projectScripts.value = value,
-      ),
+      _watch('the servers', next.servers, next.serverChanges, servers),
+      _fill('the repositories', next.repositories, repositories),
+      _fill('the project scripts', next.projectScripts, projectScripts),
       _watch(
         'the scheduled tasks',
         next.automations,
         next.automationChanges,
-        (value) => automations.value = value,
+        automations,
       ),
-      _watch(
-        'the related threads',
-        next.lineage,
-        next.lineageChanges,
-        (value) => lineage.value = value,
-      ),
-      _read('the models', host.providers, (value) => providers.value = value),
-      _read(
-        'the favorite models',
-        host.favorites,
-        (value) => favorites.value = value,
-      ),
-      _read(
-        'the host name',
-        host.environmentName,
-        (value) => hostName.value = value,
-      ),
+      _watch('the related threads', next.lineage, next.lineageChanges, lineage),
+      _fill('the models', host.providers, providers),
+      _fill('the favorite models', host.favorites, favorites),
+      _fill('the host name', host.environmentName, hostName),
     ]);
   }
 
@@ -294,12 +268,12 @@ class ThreadSession {
     String what,
     Future<T> Function() read,
     Stream<T> Function() changes,
-    void Function(T value) set,
+    ValueNotifier<T> into,
   ) => _read(what, read, (value) {
-    set(value);
+    into.value = value;
     _follows.add(
       changes().listen(
-        set,
+        (next) => into.value = next,
         onError: (Object error) => _warn('Could not follow $what: $error'),
       ),
     );
@@ -308,6 +282,12 @@ class ThreadSession {
   void _warn(String text) {
     if (!_left) _state.notify(NoticeLevel.warning, text);
   }
+
+  Future<void> _fill<T>(
+    String what,
+    Future<T> Function() read,
+    ValueNotifier<T> into,
+  ) => _read(what, read, (value) => into.value = value);
 
   Future<void> _read<T>(
     String what,

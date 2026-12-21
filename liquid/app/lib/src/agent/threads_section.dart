@@ -16,14 +16,12 @@ import 'thread_list.dart';
 
 final _noPage = ValueNotifier<OpenPage?>(null);
 
-List<HostThread> _visibleThreads(SessionState state) {
-  final agentThreads = state.agents.threads;
-  return [
-    for (final listed in state.recent.value)
-      if (!listed.thread.archived && !agentThreads.contains(listed.thread.id))
-        listed,
-  ];
-}
+List<HostThread> _visibleThreads(SessionState state) => [
+  for (final listed in state.recent.value)
+    if (!listed.thread.archived &&
+        state.agents.ofThread(listed.thread.id, listed.address) == null)
+      listed,
+];
 
 List<HostThread> sidebarThreads(SessionState state) =>
     partitionThreads(_visibleThreads(state), state.clock()).ordered;
@@ -208,7 +206,7 @@ class _ThreadsSectionState extends State<ThreadsSection> {
 
   Widget _dragSource(HostThread listed, Widget card, {Widget? child}) =>
       Draggable<HostThread>(
-        key: Key('drag ${listed.thread.id}'),
+        key: ValueKey((listed.address, listed.thread.id)),
         data: listed,
         affinity: Axis.vertical,
         feedback: Material(

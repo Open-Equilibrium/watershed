@@ -108,13 +108,7 @@ class _AgentRow extends StatelessWidget {
     final state = this.state!;
     final agent = hosted!.agent;
     final ws = context.ws;
-    final listed = state.recent.value
-        .where(
-          (listed) =>
-              listed.thread.id == agent.thread &&
-              listed.address == hosted!.address,
-        )
-        .firstOrNull;
+    final listed = state.listedThread(agent.thread, hosted!.address);
     final status = selected
         ? state.thread.status.value
         : listed?.thread.running == true
@@ -129,9 +123,7 @@ class _AgentRow extends StatelessWidget {
 
   bool _unread(SessionState state, bool selected) {
     if (selected) return false;
-    final listed = state.recent.value
-        .where((listed) => listed.thread.id == hosted!.agent.thread)
-        .firstOrNull;
+    final listed = state.listedThread(hosted!.agent.thread, hosted!.address);
     final updated = listed?.thread.updatedMs;
     final visited = listed?.thread.visitedMs;
     return updated != null && (visited == null || updated > visited);
@@ -153,17 +145,10 @@ class _AgentRow extends StatelessWidget {
     final hosted = this.hosted!;
     final agent = hosted.agent;
     final selected =
-        state.agents.open.value?.agent.id == agent.id &&
-        !state.agents.composing.value;
+        state.agents.isOpen(hosted) && !state.agents.composing.value;
     final label = _label(context, selected);
     final unread = _unread(state, selected);
-    final listed = state.recent.value
-        .where(
-          (listed) =>
-              listed.thread.id == agent.thread &&
-              listed.address == hosted.address,
-        )
-        .firstOrNull;
+    final listed = state.listedThread(agent.thread, hosted.address);
     return RowMenu(
       actions: [
         RowAction(
@@ -192,7 +177,8 @@ class _AgentRow extends StatelessWidget {
         child: SideTap(
           key: Key('agent-${agent.id}'),
           onTap: () {
-            if (state.thread.session?.id != agent.thread) {
+            if (!state.agents.isOpen(hosted) ||
+                state.thread.session?.id != agent.thread) {
               unawaited(state.agents.show(hosted));
             }
             onShow?.call();

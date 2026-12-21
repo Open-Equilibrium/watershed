@@ -135,6 +135,7 @@ class ItemTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
+    final thread = state.thread;
     final prose = Theme.of(context).textTheme.bodyLarge;
     return ListenableBuilder(
       listenable: Listenable.merge([
@@ -164,7 +165,7 @@ class ItemTile extends StatelessWidget {
             key: ValueKey(render.attachmentId),
             render: render,
             load: () async {
-              final session = state.thread.session;
+              final session = thread.session;
               if (session == null) throw StateError('No thread is open.');
               return session.htmlRenderPage(render.attachmentId, render.title);
             },
@@ -202,7 +203,7 @@ class ItemTile extends StatelessWidget {
               GhostButton(
                 label: 'Edit from here',
                 onPressed: () =>
-                    unawaited(confirmRevert(context, state, item.turn)),
+                    unawaited(confirmRevert(context, thread, item.turn)),
               ),
               GhostButton(
                 label: 'Copy message',
@@ -234,7 +235,7 @@ class ItemTile extends StatelessWidget {
                   LiquidIconButton(
                     icon: LucideIcons.gitFork,
                     tooltip: 'Fork from this response',
-                    onPressed: () => unawaited(state.thread.fork(item.turn)),
+                    onPressed: () => unawaited(thread.fork(item.turn)),
                   ),
                 ],
                 if (place.last)

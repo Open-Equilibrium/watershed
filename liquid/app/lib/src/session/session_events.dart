@@ -200,11 +200,7 @@ extension ThreadEvents on ThreadSession {
       }
       if (ended) {
         unawaited(
-          _read(
-            'the repositories',
-            session.repositories,
-            (value) => repositories.value = value,
-          ),
+          _fill('the repositories', session.repositories, repositories),
         );
         await _readTitle();
         if (_left) return;

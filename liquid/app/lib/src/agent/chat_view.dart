@@ -185,6 +185,7 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
   @override
   Widget build(BuildContext context) {
     final state = widget.state;
+    final thread = state.thread;
     final pill = ValueListenableBuilder(
       valueListenable: _away,
       builder: (context, away, _) => away
@@ -196,21 +197,21 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
       above: widget.input == null ? null : pill,
       child: ListenableBuilder(
         listenable: Listenable.merge([
-          state.thread.items,
-          state.thread.readingChat,
-          state.thread.starting,
-          state.thread.request,
-          state.thread.secretRequest,
+          thread.items,
+          thread.readingChat,
+          thread.starting,
+          thread.request,
+          thread.secretRequest,
           state.agents.mentions,
           state.agents.composing,
-          state.thread.turns,
+          thread.turns,
           ?widget.cards?.changes,
           ?widget.chatSettings,
         ]),
         builder: (context, _) {
           final items = [
             for (final item in shownItems(
-              state.thread.items.value,
+              thread.items.value,
               widget.chatSettings?.value.toolCalls ??
                   ToolCallVisibility.showAll,
             ))
@@ -218,10 +219,9 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
           ];
           if (state.agents.composing.value) return NewAgentPage(state: state);
           if (items.isEmpty) {
-            final loading = state.thread.newAgent
-                ? state.thread.starting.value
-                : state.thread.session != null &&
-                      state.thread.readingChat.value;
+            final loading = thread.newAgent
+                ? thread.starting.value
+                : thread.session != null && thread.readingChat.value;
             return loading
                 ? const Padding(
                     padding: EdgeInsets.only(top: WsMetrics.space5),
@@ -234,16 +234,16 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
           }
           final extras = agentExtras(state, items);
           final replies = replyPlaces(items, {
-            for (final turn in state.thread.turns.value)
+            for (final turn in thread.turns.value)
               if (turn.status == BridgeTurnStatus.running) turn.number.toInt(),
           });
           final (:rows, :folds) = foldTurns(
             groupRows(items, extras),
             extras,
-            state.thread.turns.value,
+            thread.turns.value,
             _unfolded,
           );
-          final working = state.thread.turns.value
+          final working = thread.turns.value
               .where((turn) => turn.status == BridgeTurnStatus.running)
               .lastOrNull;
           final above = [
@@ -262,15 +262,15 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
             if (working != null)
               WorkingRow(
                 startedMs: working.startedMs?.toInt(),
-                awaiting: switch (state.thread.request.value ??
-                    state.thread.secretRequest.value) {
+                awaiting: switch (thread.request.value ??
+                    thread.secretRequest.value) {
                   null => null,
                   final request when request.approval != null =>
                     'Waiting for approval',
                   _ => 'Waiting for input',
                 },
               ),
-            ...?widget.cards?.of(state.thread.session?.id),
+            ...?widget.cards?.of(thread.session?.id),
           ];
           final offset = above.length;
           return LayoutBuilder(
@@ -369,7 +369,7 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
                                             onRevert: () => unawaited(
                                               confirmRevert(
                                                 context,
-                                                state,
+                                                thread,
                                                 turn.number,
                                               ),
                                             ),

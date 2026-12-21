@@ -27,64 +27,94 @@ import 'server_browser_tab.dart';
 import 'session_card_settings.dart';
 import 'session_menus.dart';
 
+class _SessionTool<T extends ChangeNotifier> {
+  _SessionTool(this._create);
+
+  final T Function(SessionBackend session) _create;
+  SessionBackend? _session;
+  T? value;
+
+  T? of(SessionBackend? session) {
+    if (!identical(session, _session)) {
+      dispose();
+      _session = session;
+      if (session != null) value = _create(session);
+    }
+    return value;
+  }
+
+  void dispose() {
+    value?.dispose();
+    value = null;
+    _session = null;
+  }
+}
+
 class RightPanels {
   RightPanels({
     required this.state,
     required BrowserEngineFactory engine,
     required this.chatSettings,
     required this.onShowThread,
-  }) : _browsers = BrowserPages(engine, histories: browserHistories);
+  }) : _browsers = BrowserPages(engine, histories: browserHistories) {
+    state.current.addListener(_threadChanged);
+    _moves = state.threadMoves.listen(_threadMoved);
+  }
 
   final SessionState state;
   final ChatSettingsController chatSettings;
   final VoidCallback onShowThread;
   final BrowserPages _browsers;
+  final _pageIds = <ThreadKey, String>{};
+  var _pagesMade = 0;
+  late final StreamSubscription<ThreadMove> _moves;
 
   final tab = ValueNotifier<RightTab?>(null);
   final files = FilesController();
-  final _floating = ValueNotifier<String?>(null);
+  final _floating = ValueNotifier<ThreadKey?>(null);
   final _server = ValueNotifier<String?>(null);
-  final _floatingServer = ValueNotifier<({String thread, String tab})?>(null);
-  ServerTabs? _serverTabs;
-  SessionBackend? _serverSession;
-  ThreadTerminals? _terminals;
-  SessionBackend? _terminalSession;
-  var _disposed = false;
+  final _floatingServer = ValueNotifier<({ThreadKey thread, String tab})?>(
+    null,
+  );
+  late final _servers = _SessionTool(_listServerTabs);
+  late final _shells = _SessionTool(
+    (session) => ThreadTerminals(session, onError: _fail),
+  );
 
   void _fail(String text) => state.notify(NoticeLevel.error, text);
 
   void _inform(String text) => state.notify(NoticeLevel.info, text);
 
-  ThreadTerminals? get terminals {
-    final session = state.thread.session;
-    if (session == null) return null;
-    if (!identical(session, _terminalSession)) {
-      _terminals?.dispose();
-      _terminals = null;
-      _terminalSession = session;
-    }
-    return _terminals ??= ThreadTerminals(session, onError: _fail);
+  ThreadTerminals? get terminals => _shells.of(state.thread.session);
+
+  ServerTabs? get serverTabs => _servers.of(state.thread.session);
+
+  ServerTabs _listServerTabs(SessionBackend session) {
+    final tabs = ServerTabs(session, onReveal: _reveal, onError: _fail)
+      ..addListener(_serverTabsChanged);
+    unawaited(tabs.start());
+    return tabs;
   }
 
-  ServerTabs? get serverTabs {
-    final session = state.thread.session;
-    if (!identical(session, _serverSession)) {
-      _serverTabs?.dispose();
-      _serverTabs = null;
-      _serverSession = session;
-      if (session == null) return null;
-      final tabs = _serverTabs = ServerTabs(
-        session,
-        onReveal: _reveal,
-        onError: _fail,
-      )..addListener(_serverTabsChanged);
-      unawaited(tabs.start());
+  void _threadChanged() {
+    _servers.dispose();
+    _shells.dispose();
+  }
+
+  void _threadMoved(ThreadMove move) {
+    final (:from, :to) = move;
+    if (from == state.thread.key) return;
+    final page = _pageIds.remove(from);
+    if (page == null) return;
+    if (to == null) {
+      _browsers.discard(page);
+    } else {
+      _pageIds[to] = page;
     }
-    return _serverTabs;
   }
 
   void _serverTabsChanged() {
-    final tabs = _serverTabs;
+    final tabs = _servers.value;
     if (tabs == null) return;
     final shown = _server.value;
     if (tab.value == RightTab.server &&
@@ -119,37 +149,38 @@ class RightPanels {
   }
 
   void _floatServer(String id) {
-    final thread = state.thread.session?.id;
-    if (thread == null) return;
+    final thread = state.thread;
+    if (thread.session == null) return;
     _floating.value = null;
     if (tab.value == RightTab.server && _server.value == id) tab.value = null;
-    _floatingServer.value = (thread: thread, tab: id);
+    _floatingServer.value = (thread: thread.key, tab: id);
   }
 
   void _floatBrowser() {
     _floatingServer.value = null;
-    _floating.value = state.thread.session?.id;
+    final thread = state.thread;
+    _floating.value = thread.session == null ? null : thread.key;
     tab.value = null;
   }
 
   Future<void> _moveToServer() async {
     final tabs = serverTabs;
-    final thread = state.thread.session?.id;
+    final thread = state.thread.key;
     final page = _browserPage;
     final url = page.status.url;
-    if (tabs == null || thread == null || url == null) return;
+    if (tabs == null || url == null) return;
     onShowThread();
     final opened = await tabs.open(
       url: url.toString(),
       viewport: page.viewport == null ? null : serverViewport(page.viewport),
     );
-    if (opened == null || _disposed) return;
+    if (opened == null) return;
     _showServer(opened.tab);
-    _browsers.discard(thread);
+    if (_pageIds.remove(thread) case final id?) _browsers.discard(id);
   }
 
   void _moveHere(String id) {
-    final tabs = _serverTabs;
+    final tabs = _servers.value;
     final server = tabs?.tab(id);
     final url = Uri.tryParse(server?.url ?? '');
     if (tabs == null || url == null) return;
@@ -161,15 +192,9 @@ class RightPanels {
     unawaited(tabs.close(id, failure: serverMoveFailed));
   }
 
-  BrowserPage get _browserPage => _browsers.pageOf(state.thread.key.thread);
-
-  void threadDeleted() {
-    if (state.threadDeleted.value case final id?) _browsers.discard(id);
-  }
-
-  void threadArchived(String id) {
-    if (id != state.thread.key.thread) _browsers.discard(id);
-  }
+  BrowserPage get _browserPage => _browsers.pageOf(
+    _pageIds.putIfAbsent(state.thread.key, () => '${_pagesMade++}'),
+  );
 
   void select(RightTab next) {
     onShowThread();
@@ -194,7 +219,8 @@ class RightPanels {
     tab.value = RightTab.files;
   }
 
-  void runScript(BridgeProjectScript script) {
+  void runScript(ThreadSession thread, BridgeProjectScript script) {
+    if (!identical(thread, state.thread)) return;
     final open = terminals;
     if (open == null) return;
     onShowThread();
@@ -204,12 +230,12 @@ class RightPanels {
   }
 
   void dispose() {
-    _disposed = true;
+    state.current.removeListener(_threadChanged);
+    unawaited(_moves.cancel());
     for (final shown in [tab, files, _floating, _server, _floatingServer]) {
       shown.dispose();
     }
-    _serverTabs?.dispose();
-    _terminals?.dispose();
+    _threadChanged();
     _browsers.disposeAll();
   }
 }
@@ -286,14 +312,17 @@ class ThreadRightPanel extends StatelessWidget {
           onError: panels._fail,
           onInfo: panels._inform,
           onOpenInBrowser: (url) => openInBrowser(state, url.toString()),
-          onAttach: (path) =>
-              state.attachPaths.value = [...state.attachPaths.value, path],
+          onAttach: (path) {
+            if (identical(thread, state.thread)) {
+              state.attachPaths.value = [...state.attachPaths.value, path];
+            }
+          },
           onReveal: (path) => unawaited(Process.run('open', ['-R', path])),
           onFloat: panels._floatBrowser,
           onMoveToServer: session == null
               ? null
               : () => unawaited(panels._moveToServer()),
-          onAnnotate: (pick) => state.annotate(
+          onAnnotate: (pick) => thread.annotate(
             pick.annotation,
             send: pick.send,
             screenshot: pick.screenshot,
@@ -321,10 +350,10 @@ class ThreadRightPanel extends StatelessWidget {
         );
       case RightTab.server:
         final id = panels._server.value;
-        final server = id == null ? null : panels._serverTabs?.tab(id);
+        final server = id == null ? null : panels._servers.value?.tab(id);
         if (session == null || server == null) return null;
         return ServerBrowserTab(
-          key: ValueKey(server.tab),
+          key: ValueKey((session, server.tab)),
           session: session,
           tab: server,
           onMoveHere: () => panels._moveHere(server.tab),
@@ -344,8 +373,8 @@ class FloatingBrowser extends StatelessWidget {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge([panels._floating, panels.state.open]),
     builder: (context, _) {
-      final thread = panels._floating.value;
-      if (thread == null || thread != panels.state.thread.session?.id) {
+      final thread = panels.state.thread;
+      if (thread.session == null || panels._floating.value != thread.key) {
         return const SizedBox.shrink();
       }
       final page = panels._browserPage;
@@ -370,14 +399,15 @@ class FloatingServerBrowser extends StatelessWidget {
     listenable: Listenable.merge([panels._floatingServer, panels.state.open]),
     builder: (context, _) {
       final floating = panels._floatingServer.value;
-      final session = panels.state.thread.session;
+      final thread = panels.state.thread;
+      final session = thread.session;
       if (floating == null ||
           session == null ||
-          floating.thread != session.id) {
+          floating.thread != thread.key) {
         return const SizedBox.shrink();
       }
       return BrowserMiniPlayer(
-        key: ValueKey(floating.tab),
+        key: ValueKey((session, floating.tab)),
         view: ServerFloatingView(session: session, tab: floating.tab),
         onDock: () => panels._selectServer(floating.tab),
         onClose: () => panels._floatingServer.value = null,

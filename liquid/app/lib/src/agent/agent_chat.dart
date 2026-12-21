@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../rust/api/agents.dart';
 import '../rust/api/events.dart';
+import '../session/agents_state.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -159,18 +160,19 @@ class AgentTurnLines extends StatelessWidget {
     valueListenable: state.agents.changes,
     builder: (context, changes, _) {
       final thread = state.thread.session?.id;
+      final hosted = state.agents.open.value;
       final shown = [
         for (final change in changes)
           if (change.turn == turn && change.thread == thread) change,
       ];
-      if (shown.isEmpty) return const SizedBox.shrink();
+      if (hosted == null || shown.isEmpty) return const SizedBox.shrink();
       return Padding(
         padding: const EdgeInsets.only(top: WsMetrics.space3),
         child: Column(
           spacing: WsMetrics.space1,
           children: [
             for (final change in shown)
-              _ChangeLine(state: state, change: change),
+              _ChangeLine(state: state, hosted: hosted, change: change),
           ],
         ),
       );
@@ -179,15 +181,21 @@ class AgentTurnLines extends StatelessWidget {
 }
 
 class _ChangeLine extends StatelessWidget {
-  const _ChangeLine({required this.state, required this.change});
+  const _ChangeLine({
+    required this.state,
+    required this.hosted,
+    required this.change,
+  });
 
   final SessionState state;
+  final HostAgent hosted;
   final BridgeAgentChange change;
 
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     final agents = state.agents;
+    final thread = state.thread;
     final routine = change.routine;
     String routineText(String what) => routine == null
         ? what
@@ -228,7 +236,7 @@ class _ChangeLine extends StatelessWidget {
         !change.held &&
         change.kind == BridgeAgentChangeKind.routineAdded &&
         routine != null &&
-        state.thread.automations.value.any((task) => task.id == routine.id);
+        thread.automations.value.any((task) => task.id == routine.id);
     return Container(
       padding: const EdgeInsets.symmetric(
         horizontal: WsMetrics.space4,
@@ -252,8 +260,8 @@ class _ChangeLine extends StatelessWidget {
             ),
           ),
           if (waiting) ...[
-            action('Discard', () => unawaited(agents.undo(change))),
-            action('Apply', () => unawaited(agents.apply(change))),
+            action('Discard', () => unawaited(agents.undo(hosted, change))),
+            action('Apply', () => unawaited(agents.apply(hosted, change))),
           ] else if (change.undone)
             Text(
               change.held ? 'Discarded' : 'Undone',
@@ -263,18 +271,21 @@ class _ChangeLine extends StatelessWidget {
             if (change.kind == BridgeAgentChangeKind.name)
               action(
                 'Rename',
-                () => unawaited(showRenameAgent(context, agents)),
+                () => unawaited(showRenameAgent(context, agents, hosted)),
               ),
             if (change.kind == BridgeAgentChangeKind.instructions)
-              action('Open', () => showEditInstructions(context, agents)),
+              action(
+                'Open',
+                () => showEditInstructions(context, agents, hosted),
+              ),
             if (live)
               action(
                 'Run now',
-                () => unawaited(state.thread.runAutomation(routine.id)),
+                () => unawaited(thread.runAutomation(routine.id)),
               ),
             if (change.kind != BridgeAgentChangeKind.name ||
                 change.before != null)
-              action('Undo', () => unawaited(agents.undo(change))),
+              action('Undo', () => unawaited(agents.undo(hosted, change))),
           ],
         ],
       ),

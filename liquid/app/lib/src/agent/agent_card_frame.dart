@@ -10,11 +10,15 @@ class AgentCardFrame extends StatelessWidget {
     required this.title,
     required this.children,
     required this.actions,
+    this.spacing = WsMetrics.space2,
+    this.iconSize = WsMetrics.iconSm,
   });
 
   final String title;
   final List<Widget> children;
   final List<Widget> actions;
+  final double spacing;
+  final double iconSize;
 
   @override
   Widget build(BuildContext context) {
@@ -29,13 +33,9 @@ class AgentCardFrame extends StatelessWidget {
           Text(title, style: Theme.of(context).textTheme.labelMedium),
           ...children,
           Row(
-            spacing: WsMetrics.space2,
+            spacing: spacing,
             children: [
-              Icon(
-                LucideIcons.shield,
-                size: WsMetrics.iconSm,
-                color: ws.warning,
-              ),
+              Icon(LucideIcons.shield, size: iconSize, color: ws.warning),
               Text('Waiting for approval', style: compactStyle(ws.warning)),
               const Spacer(),
               ...actions,

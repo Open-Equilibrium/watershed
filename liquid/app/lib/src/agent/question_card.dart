@@ -17,10 +17,10 @@ import 'read_delay.dart';
 const _advanceDelay = Duration(milliseconds: 200);
 
 class QuestionCard extends StatefulWidget {
-  const QuestionCard({super.key, required this.request, required this.state});
+  const QuestionCard({super.key, required this.request, required this.thread});
 
   final BridgeRequest request;
-  final SessionState state;
+  final ThreadSession thread;
 
   @override
   State<QuestionCard> createState() => _QuestionCardState();
@@ -106,7 +106,7 @@ class _QuestionCardState extends State<QuestionCard> with ReadDelay {
   void _send() {
     _advance?.cancel();
     decided(
-      () => widget.state.thread.answer(widget.request, [
+      () => widget.thread.answer(widget.request, [
         for (final question in _questions)
           BridgeQuestionAnswer(
             question: question.id,
@@ -119,7 +119,7 @@ class _QuestionCardState extends State<QuestionCard> with ReadDelay {
 
   void _dismiss() {
     _advance?.cancel();
-    decided(() => widget.state.thread.dismiss(widget.request));
+    decided(() => widget.thread.dismiss(widget.request));
   }
 
   @override

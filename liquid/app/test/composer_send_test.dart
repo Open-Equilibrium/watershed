@@ -159,6 +159,53 @@ void main() {
     expect(chat.actions.last, 'steer Add a fix');
   });
 
+  testWidgets('Option-Up edits the last queued message, also after another '
+      'thread was opened', (tester) async {
+    FakeSession queued(String id, String prompt) {
+      final turns = [
+        runningTurn(1),
+        queuedTurn(2, 'First'),
+        queuedTurn(3, prompt),
+      ];
+      return FakeSession(id: id)
+        ..current = snapshotOf(transcript: [_ask], turns: turns)
+        ..turnList = turns;
+    }
+
+    final chat = await showChat(tester, open: null);
+    for (final (id, prompt) in [
+      ('thread-1', 'Add a test'),
+      ('thread-2', 'Ship it'),
+    ]) {
+      await chat.open(id, queued(id, prompt));
+      await tap(tester, chat.composer);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+      await tester.pumpAndSettle();
+      expect(chat.draft.text, prompt);
+      expectOne(find.text('Editing in the composer'));
+    }
+  });
+
+  testWidgets('Escape in the composer stops the running turn once and keeps '
+      'the draft', (tester) async {
+    final chat = await showChat(
+      tester,
+      transcript: [_ask],
+      turns: [runningTurn(1)],
+    );
+    await chat.type('Use the other flag');
+    for (var press = 0; press < 2; press++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+    }
+    expect(chat.actions, ['stop']);
+    expect(chat.draft.text, 'Use the other flag');
+    chat.session.turnList = [turnOf(1)];
+    await chat.emit(BridgeEventKind.turnCompleted, turn: 1);
+  });
+
   testWidgets('a message sent while approvals wait declines each of them, then '
       'steers, or queues behind the turn with Command', (tester) async {
     var chat = await showApprovals(tester, followUp: FollowUp.queue);

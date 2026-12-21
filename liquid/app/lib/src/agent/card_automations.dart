@@ -122,6 +122,7 @@ class _AutomationRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
+    final thread = state.thread;
     final running = task.lastRun == BridgeRunStatus.running;
     return CardRow(
       children: [
@@ -175,7 +176,7 @@ class _AutomationRow extends StatelessWidget {
             semanticsLabel: 'Run ${task.title} now',
             onPressed: running
                 ? null
-                : () => unawaited(state.thread.runAutomation(task.id)),
+                : () => unawaited(thread.runAutomation(task.id)),
             disabledReason: 'Already running',
           ),
         SizedBox(
@@ -189,7 +190,7 @@ class _AutomationRow extends StatelessWidget {
               child: Switch(
                 value: task.enabled,
                 onChanged: (on) =>
-                    unawaited(state.thread.setAutomationEnabled(task.id, on)),
+                    unawaited(thread.setAutomationEnabled(task.id, on)),
               ),
             ),
           ),

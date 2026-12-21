@@ -17,7 +17,7 @@ import '../workspace/roles.dart' show agentRoleOf;
 import '../workspace/workspace_state.dart';
 import 'agent_dialogs.dart';
 import 'session_card_rows.dart';
-import 'start_page.dart' show permissionsText;
+import 'permissions_menu.dart' show permissionsText;
 
 class AgentSection extends StatefulWidget {
   const AgentSection({
@@ -60,7 +60,11 @@ class _AgentSectionState extends State<AgentSection> {
       _detach(old.state);
       _attach(widget.state);
     }
-    if (switched || old.hosted.agent.id != widget.hosted.agent.id) _read();
+    if (switched ||
+        old.hosted.address != widget.hosted.address ||
+        old.hosted.agent.id != widget.hosted.agent.id) {
+      _read();
+    }
   }
 
   @override
@@ -161,7 +165,7 @@ class _AgentSectionState extends State<AgentSection> {
                     '${provider.name} · ${model.name}',
                   ),
           ],
-          onSelect: (model) => unawaited(agents.setModel(model)),
+          onSelect: (model) => unawaited(agents.setModel(widget.hosted, model)),
         ),
         if (widget.workspace case final workspace?)
           ListenableBuilder(
@@ -197,10 +201,10 @@ class _AgentSectionState extends State<AgentSection> {
               (mode, permissionsText(mode).$1),
           ],
           onSelect: (permissions) =>
-              unawaited(agents.setPermissions(permissions)),
+              unawaited(agents.setPermissions(widget.hosted, permissions)),
         ),
         CardRow(
-          onTap: () => showEditInstructions(context, agents),
+          onTap: () => showEditInstructions(context, agents, widget.hosted),
           children: [
             const Expanded(
               child: Text(
@@ -272,12 +276,7 @@ class _Earlier extends StatelessWidget {
   Widget build(BuildContext context) {
     final ws = context.ws;
     String title(String id) =>
-        state.recent.value
-            .where((listed) => listed.thread.id == id)
-            .firstOrNull
-            ?.thread
-            .title ??
-        id;
+        state.listedThread(id, hosted.address)?.thread.title ?? id;
     return MenuButton<String>(
       onSelected: (id) => unawaited(
         state.openThread(id, address: hosted.address, root: hosted.agent.root),

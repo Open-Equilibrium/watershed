@@ -124,6 +124,7 @@ class _ThreadMenu extends StatelessWidget {
     builder: (git) => ListenableBuilder(
       listenable: Listenable.merge([git.running, state.thread.status]),
       builder: (context, _) {
+        final thread = state.thread;
         final initialize = gitInitOffer(state, git);
         return MenuButton<VoidCallback>(
           icon: LucideIcons.chevronDown,
@@ -131,7 +132,7 @@ class _ThreadMenu extends StatelessWidget {
           entries: (choose) => [
             MenuRow(
               label: 'Rename thread',
-              onTap: () => choose(() => state.thread.renaming.value = true),
+              onTap: () => choose(() => thread.renaming.value = true),
             ),
             MenuRow(
               label: 'Copy thread ID',

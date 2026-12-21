@@ -36,14 +36,14 @@ class _QueueIcon extends StatelessWidget {
 class ComposerQueue extends StatelessWidget {
   const ComposerQueue({
     super.key,
-    required this.state,
+    required this.thread,
     required this.turns,
     required this.editing,
     required this.onEdit,
     required this.onCancelEdit,
   });
 
-  final SessionState state;
+  final ThreadSession thread;
   final List<BridgeTurn> turns;
 
   final BridgeTurn? editing;
@@ -67,7 +67,7 @@ class ComposerQueue extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       ValueListenableBuilder(
-                        valueListenable: state.thread.savingQueued,
+                        valueListenable: thread.savingQueued,
                         builder: (context, saving, _) => Text(
                           saving.contains(turn.number)
                               ? 'Saving'
@@ -91,8 +91,7 @@ class ComposerQueue extends StatelessWidget {
                   GhostButton(
                     label: 'Send now',
                     icon: LucideIcons.arrowUp,
-                    onPressed: () =>
-                        unawaited(state.thread.sendQueuedNow(turn)),
+                    onPressed: () => unawaited(thread.sendQueuedNow(turn)),
                   ),
                   _QueueIcon(
                     icon: LucideIcons.pencil,
@@ -102,7 +101,7 @@ class ComposerQueue extends StatelessWidget {
                   _QueueIcon(
                     icon: LucideIcons.x,
                     message: 'Remove from queue',
-                    onTap: () => unawaited(state.thread.cancelQueued(turn)),
+                    onTap: () => unawaited(thread.cancelQueued(turn)),
                   ),
                 ],
               ],

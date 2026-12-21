@@ -86,7 +86,7 @@ void main() {
   ], projects: projects);
 
   Future<void> dropAbove(WidgetTester tester, String id, String target) async {
-    final handle = find.byKey(Key('drag $id'));
+    final handle = find.byKey(ValueKey((null as String?, id)));
     await tester.drag(
       handle,
       tester.getTopLeft(_card(target)) -
@@ -500,7 +500,7 @@ void main() {
     await dropAbove(tester, 'two', 'one');
     expect(calls, ['reorder two pinned null h']);
 
-    final handle = find.byKey(const Key('drag three'));
+    final handle = find.byKey(const ValueKey((null as String?, 'three')));
     final shelf = find.byKey(const Key('shelf-settled'));
     await tester.drag(
       handle,
