@@ -212,11 +212,11 @@ mod tests {
     use std::time::Duration;
 
     use serde_json::json;
-    use tokio::sync::Semaphore;
     use tokio_tungstenite::tungstenite::protocol::CloseFrame;
 
     use super::*;
     use crate::api::PREVIEW_QUEUE;
+    use crate::service::Credit;
 
     #[tokio::test(flavor = "multi_thread")]
     async fn a_view_relays_frames_and_t3_messages_acks_each_frame_and_forwards_only_page_input() {
@@ -253,7 +253,7 @@ mod tests {
         let viewers = Viewers::default();
         let admitted = viewers.admit("/repo", "thread", "v1").unwrap();
         assert!(viewers.admit("/repo", "thread", "v1").is_err());
-        let (items, mut received) = Credited::new(Arc::new(Semaphore::new(PREVIEW_QUEUE)));
+        let (items, mut received) = Credited::new(Credit::new());
         let _relay = crate::service::Relay::start(pump(socket, admitted, items));
         let input = viewers.input("/repo", "thread", "v1").unwrap();
 
@@ -265,7 +265,7 @@ mod tests {
 
         let mut relayed = Vec::new();
         while let Ok(Some(item)) =
-            tokio::time::timeout(Duration::from_secs(5), received.recv()).await
+            tokio::time::timeout(Duration::from_secs(5), received.next()).await
         {
             relayed.push(serde_json::from_value::<BrowserViewItem>(item.unwrap()).unwrap());
         }
@@ -299,7 +299,7 @@ mod tests {
         let host = tokio::spawn(async move {
             let (socket, _) = listener.accept().await.unwrap();
             let mut socket = tokio_tungstenite::accept_async(socket).await.unwrap();
-            for _ in 0..8 {
+            for _ in 0..PREVIEW_QUEUE + 8 {
                 socket.send(Message::Binary(vec![1].into())).await.unwrap();
             }
             loop {
@@ -313,7 +313,9 @@ mod tests {
         let (socket, _) = tokio_tungstenite::connect_async(url).await.unwrap();
         let viewers = Viewers::default();
         let admitted = viewers.admit("/repo", "thread", "v1").unwrap();
-        let (items, _unread) = Credited::new(Arc::new(Semaphore::new(1)));
+        let credit = Credit::new();
+        let (items, mut unread) = Credited::new(credit.clone());
+        credit.give_back();
         let relay = crate::service::Relay::start(pump(socket, admitted, items));
         let input = viewers.input("/repo", "thread", "v1").unwrap();
         tokio::time::sleep(Duration::from_millis(100)).await;
@@ -323,6 +325,10 @@ mod tests {
             .expect("input waited behind unread frames")
             .unwrap();
         assert_eq!(heard, r#"{"type":"takeControl"}"#);
+        credit.give_back();
+        assert_eq!(crate::tests::relayed(&mut unread).await, 16);
+        credit.give_back();
+        assert_eq!(crate::tests::relayed(&mut unread).await, 1);
 
         let others: Vec<_> = (1..MAX_VIEWERS)
             .map(|n| viewers.admit("/repo", "other", &n.to_string()).unwrap())

@@ -2,9 +2,10 @@ use std::collections::HashMap;
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use base64::Engine as _;
-use futures_util::stream::unfold;
+use futures_util::stream::{BoxStream, unfold};
 use futures_util::{SinkExt, StreamExt};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -343,7 +344,7 @@ async fn converse(
         }
     });
     let mut streams: HashMap<u64, AbortHandle> = HashMap::new();
-    let mut credits: HashMap<u64, Arc<Semaphore>> = HashMap::new();
+    let mut credits: HashMap<u64, Arc<Credit>> = HashMap::new();
     let requests = Arc::new(tokio::sync::Semaphore::new(REQUESTS));
     let mut ping = crate::util::pings();
     let mut heard = tokio::time::Instant::now();
@@ -407,7 +408,7 @@ async fn converse(
                     break;
                 };
                 let (session, out) = (session.clone(), out.clone());
-                let credit = Arc::new(Semaphore::new(api::PREVIEW_QUEUE));
+                let credit = Credit::new();
                 credits.insert(id, credit.clone());
                 let task = tasks.spawn(async move {
                     let _permit = permit;
@@ -426,7 +427,7 @@ async fn converse(
             }
             api::Request::Credit { credit: id } => {
                 if let Some(credit) = credits.get(&id) {
-                    credit.add_permits(1);
+                    credit.give_back();
                 }
             }
         }
@@ -891,7 +892,7 @@ impl Session {
         id: u64,
         stream: Stream,
         out: &mpsc::Sender<Message>,
-        credit: Arc<Semaphore>,
+        credit: Arc<Credit>,
     ) -> Result<(), String> {
         if !self.caller.streams() {
             return Err(REFUSED_CALL.to_owned());
@@ -947,7 +948,7 @@ impl Session {
                     .await?;
                 let (items, relayed) = Credited::new(credit);
                 let _relay = Relay::start(preview::pump(socket, admitted, items));
-                answer(out, id, Value::Null, received(relayed)).await;
+                answer(out, id, Value::Null, relayed).await;
             }
             Stream::BrowserTabs { root, id: thread } => {
                 let watch = self.thread(&root, &thread).await?.browser_tabs().await?;
@@ -969,7 +970,7 @@ impl Session {
                     .await?;
                 let (items, relayed) = Credited::new(credit);
                 let _relay = Relay::start(browser::pump(socket, admitted, items));
-                answer(out, id, Value::Null, received(relayed)).await;
+                answer(out, id, Value::Null, relayed).await;
             }
             Stream::Terminal {
                 root,
@@ -999,25 +1000,52 @@ impl Session {
 
 type Item = Result<Value, String>;
 
+pub(crate) struct Credit {
+    free: Semaphore,
+    delivered: AtomicUsize,
+}
+
+impl Credit {
+    pub(crate) fn new() -> Arc<Self> {
+        Arc::new(Self {
+            free: Semaphore::new(api::PREVIEW_QUEUE),
+            delivered: AtomicUsize::new(0),
+        })
+    }
+
+    pub(crate) fn give_back(&self) {
+        let returned = self
+            .delivered
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |count| {
+                count.checked_sub(1)
+            });
+        if returned.is_ok() {
+            self.free.add_permits(1);
+        }
+    }
+}
+
 pub(crate) struct Credited {
     items: mpsc::Sender<Item>,
-    credit: Arc<Semaphore>,
+    credit: Arc<Credit>,
 }
 
 impl Credited {
-    pub(crate) fn new(credit: Arc<Semaphore>) -> (Self, mpsc::Receiver<Item>) {
-        let (items, received) = mpsc::channel(api::PREVIEW_QUEUE);
-        (Self { items, credit }, received)
+    pub(crate) fn new(credit: Arc<Credit>) -> (Self, BoxStream<'static, Item>) {
+        let (items, queued) = mpsc::channel(api::PREVIEW_QUEUE);
+        let relayed = unfold(
+            (queued, credit.clone()),
+            |(mut queued, credit)| async move {
+                let item = queued.recv().await?;
+                credit.delivered.fetch_add(1, Ordering::Relaxed);
+                Some((item, (queued, credit)))
+            },
+        );
+        (Self { items, credit }, relayed.boxed())
     }
 
     async fn send(&self, item: Item) -> Result<(), ()> {
-        self.credit.acquire().await.map_err(|_| ())?.forget();
+        self.credit.free.acquire().await.map_err(|_| ())?.forget();
         self.items.send(item).await.map_err(|_| ())
     }
-}
-
-fn received(items: mpsc::Receiver<Item>) -> impl futures_util::Stream<Item = Item> {
-    unfold(items, |mut items| async move {
-        Some((items.recv().await?, items))
-    })
 }

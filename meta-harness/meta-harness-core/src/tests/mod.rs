@@ -38,7 +38,23 @@ use std::ops::Deref;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use futures_util::StreamExt as _;
+
 pub(super) const WAIT: Duration = Duration::from_secs(10);
+
+pub(super) async fn relayed(
+    items: &mut (impl futures_util::Stream<Item = Result<serde_json::Value, String>> + Unpin),
+) -> usize {
+    let mut count = 0;
+    let mut quiet = WAIT;
+    while count <= crate::api::PREVIEW_QUEUE
+        && let Ok(Some(_)) = tokio::time::timeout(quiet, items.next()).await
+    {
+        count += 1;
+        quiet = Duration::from_millis(300);
+    }
+    count
+}
 
 pub(super) struct Dir(PathBuf);
 
