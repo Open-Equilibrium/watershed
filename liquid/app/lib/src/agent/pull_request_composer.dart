@@ -79,7 +79,7 @@ class _PullRequestComposerState extends State<PullRequestComposer> {
             if (!pending.any((sent) => identical(sent, entry))) entry,
         ]);
       }
-      if (mounted) _text.clear();
+      if (mounted && _text.text.trim() == body) _text.clear();
       onSent();
       state.notify(
         NoticeLevel.info,

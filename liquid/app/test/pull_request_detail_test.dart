@@ -1231,4 +1231,21 @@ void main() {
     await tester.pumpAndSettle();
     expectOne(find.text('One more thing'));
   });
+
+  testWidgets('what is typed while a comment is being sent stays', (
+    tester,
+  ) async {
+    final git = await pump(tester);
+    final composer = find.byKey(const Key('pull request composer'));
+    final sending = git.gates['commentOnPullRequest'] = Completer<void>();
+    await tester.enterText(composer, 'Looks good');
+    await tap(tester, find.text('Send'));
+    await tester.enterText(composer, 'One more thing');
+    sending.complete();
+    await tester.pumpAndSettle();
+    expect(git.calls, contains('pr 7 comment Looks good'));
+    expectOne(find.text('One more thing'));
+    await tap(tester, find.text('Send'));
+    expectNone(find.text('One more thing'));
+  });
 }
