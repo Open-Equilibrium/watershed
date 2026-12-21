@@ -92,15 +92,23 @@ class _CalculationBlockState extends NamedBlockState<CalculationBlock> {
   Future<BridgeApplied> _write(BridgeMutation change) =>
       widget.views.write(change, [_block]);
 
-  PendingSetup<BridgeLineSetup> _pending(String line) =>
-      _state.pending('line/$_block/$line', () async {
-        final stored = await _state.read(
-          query(BridgeQueryKind.calculation, page: _page, block: _block),
+  PendingSetup<BridgeLineSetup> _pending(BridgeLine line) {
+    final (state, page, block, id) = (_state, _page, _block, line.id);
+    return PendingSetup(
+      state,
+      'line/$block/$id',
+      _setupOf(line),
+      line,
+      () async {
+        final stored = await state.read(
+          query(BridgeQueryKind.calculation, page: page, block: block),
         );
-        return _setupOf(stored.lines.firstWhere((kept) => kept.id == line));
-      });
+        return _setupOf(stored.lines.firstWhere((kept) => kept.id == id));
+      },
+    );
+  }
 
-  Future<void> _set(String line, BridgeLineSetup setup) => _write(
+  Future<void> _set(String line, BridgeLineSetup setup) => widget.views.write(
     mutation(
       BridgeMutationKind.setLine,
       page: _page,
@@ -108,6 +116,8 @@ class _CalculationBlockState extends NamedBlockState<CalculationBlock> {
       line: line,
       lineSetup: setup,
     ),
+    [_block],
+    shouldReport: unreported,
   );
 
   void _forgetAdd() => _adding = null;
@@ -198,7 +208,7 @@ class _CalculationBlockState extends NamedBlockState<CalculationBlock> {
               key: ValueKey(line.id),
               line: line,
               finishing: _state.finishing,
-              pending: _pending(line.id),
+              pending: _pending(line),
               editing: _editing == line.id,
               focusLabel: _labelled == line.id,
               known: () => _known(line),
@@ -273,13 +283,12 @@ class _LineState extends State<_Line> {
 
   BridgeLine get _line => widget.line;
 
-  BridgeLineSetup get _setup =>
-      widget.pending.value(_setupOf(_line), from: _line);
+  BridgeLineSetup get _setup => widget.pending.value;
 
   Future<void> _set({String? label, String? formula, BridgeLineStyle? style}) =>
       widget.pending
           .edit(
-            (now, _) => BridgeLineSetup(
+            (now) => BridgeLineSetup(
               label: label ?? now.label,
               formula: formula ?? now.formula,
               style: style ?? now.style,
@@ -326,10 +335,7 @@ class _LineState extends State<_Line> {
     _saveLabel();
   }
 
-  void _saveLabel() {
-    if (_label.text == _setup.label) return;
-    _set(label: _label.text).ignore();
-  }
+  void _saveLabel() => _set(label: _label.text).ignore();
 
   void _restyle(BridgeLineStyle style) => _set(style: style).ignore();
 

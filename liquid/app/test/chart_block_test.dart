@@ -226,8 +226,11 @@ void main() {
       [const ChartPart(saved, [])],
     );
     kit.fake.refuseNextQuery = BridgeQueryKind.chart;
-    await chooseKind(tester, 'Pie');
-    expect(kit.applied(BridgeMutationKind.setChart), isEmpty);
+    for (final shown in ['Bar', 'Line']) {
+      await chooseKind(tester, 'Pie');
+      expect(kit.applied(BridgeMutationKind.setChart), isEmpty);
+      expectOne(inside(find.byKey(const Key('chart kind')), find.text(shown)));
+    }
     await chooseKind(tester, 'Pie');
     expect(
       (lastSet().kind, lastSet().group, lastSet().field),

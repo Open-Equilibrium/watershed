@@ -15,6 +15,7 @@ import '../theme/tokens.g.dart';
 import 'cell_values.dart';
 import 'field_panel.dart';
 import 'lookup.dart';
+import 'same_content.dart';
 import 'table_cells.dart';
 
 const _menuWidth = 280.0;
@@ -67,22 +68,6 @@ class QueryChip extends StatelessWidget {
     );
   }
 }
-
-bool sameFilter(BridgeFilter? a, BridgeFilter? b) {
-  if (a == null || b == null) return a == b;
-  final (x, y) = (a.value, b.value);
-  return a.field == b.field &&
-      a.matches == b.matches &&
-      x?.kind == y?.kind &&
-      x?.text == y?.text &&
-      x?.number == y?.number &&
-      x?.checked == y?.checked &&
-      a.until == b.until;
-}
-
-bool sameFilters(List<BridgeFilter> a, List<BridgeFilter> b) =>
-    a.length == b.length &&
-    a.indexed.every((entry) => sameFilter(entry.$2, b[entry.$1]));
 
 String? filterLabel(
   BridgeFilter filter,
@@ -533,8 +518,8 @@ class _FilterEditorState extends State<FilterEditor> {
         _refused = false;
       });
     } else if (filter != null &&
-        !sameFilter(filter, old.filter) &&
-        !sameFilter(filter, _built())) {
+        !sameContent(filter, old.filter) &&
+        !sameContent(filter, _built())) {
       setState(_load);
     }
   }
@@ -587,7 +572,7 @@ class _FilterEditorState extends State<FilterEditor> {
 
   void _commit() {
     final built = _built();
-    if (built != null && !sameFilter(built, widget.filter)) {
+    if (built != null && !sameContent(built, widget.filter)) {
       widget.onSet(built);
     }
   }

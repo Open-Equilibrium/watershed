@@ -642,13 +642,18 @@ class PageViews extends ChangeNotifier {
     BridgeMutation change,
     List<String> blocks, {
     EditChain? chain,
+    bool Function(Object error)? shouldReport,
   }) async {
     for (final block in blocks) {
       _pending[block] = pending(block) + 1;
       _sent[block] = sent(block) + 1;
     }
     try {
-      return await state.apply(change, chain: chain);
+      return await state.apply(
+        change,
+        chain: chain,
+        shouldReport: shouldReport,
+      );
     } finally {
       for (final block in blocks) {
         final left = _pending[block] = pending(block) - 1;

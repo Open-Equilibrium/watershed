@@ -49,6 +49,7 @@ import 'page_block.dart';
 import 'page_views.dart';
 import 'paste.dart';
 import 'pending_setup.dart';
+import 'same_content.dart';
 import 'workspace_state.dart';
 
 part 'table_block_data.dart';

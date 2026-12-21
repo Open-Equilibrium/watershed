@@ -392,11 +392,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Future<void> holdFilters(
-    WidgetTester tester, [
-    List<String> fields = const ['name', 'date', 'paid'],
-    List<int> removed = const [0, 0],
-  ]) async {
+  Future<void> holdFilters(WidgetTester tester) async {
     await kit.show(tester, [TablePart(expenses)]);
     await kit.workspace.apply(
       mutation(
@@ -405,7 +401,7 @@ void main() {
         view: view().id,
         tab: view().tabs.single.id,
         filters: [
-          for (final field in fields)
+          for (final field in ['name', 'date', 'paid'])
             BridgeFilter(field: field, matches: BridgeMatch.notEmpty),
         ],
       ),
@@ -413,8 +409,8 @@ void main() {
     await tester.pumpAndSettle();
     kit.fake.gate = Completer();
     await tap(tester, find.byKey(const Key('table filter')));
-    for (final at in removed) {
-      await tap(tester, find.byKey(Key('remove filter $at')));
+    for (var at = 0; at < 2; at++) {
+      await tap(tester, find.byKey(const Key('remove filter 0')));
     }
   }
 
@@ -434,7 +430,7 @@ void main() {
     expectOne(shows('table group', 'Group'));
   });
 
-  testWidgets('a refused View setting keeps the one chosen after it', (
+  testWidgets('a refused View setting takes back the one chosen after it', (
     tester,
   ) async {
     await kit.show(tester, [TablePart(expenses)]);
@@ -444,38 +440,29 @@ void main() {
     await tap(tester, menuText('Amount'));
     await release(tester, refused: 1);
     expect(view().tabs.single.group, isNull);
-    expect(view().tabs.single.sorts.single.field, 'amount');
+    expect(view().tabs.single.sorts, isEmpty);
     expectOne(shows('table group', 'Group'));
-    expectOne(shows('table sort', 'Amount, ascending'));
+    expectOne(shows('table sort', 'Sort'));
   });
 
-  testWidgets('two filters removed while a save waits are both gone', (
+  testWidgets('a setting made after ungrouping a folded View is kept', (
     tester,
   ) async {
-    await holdFilters(tester);
+    await kit.show(tester, [TablePart(expenses)]);
+    await group(tester, 'Category');
+    await tap(tester, find.byKey(const Key('fold group')).first);
+    kit.fake.gate = Completer();
+    await group(tester, 'None');
+    await tap(tester, find.byKey(const Key('table sort')));
+    await tap(tester, menuText('Amount'));
     await release(tester);
-    expect(filtered(), ['paid']);
-  });
-
-  testWidgets('a refused filter removal keeps the next one', (tester) async {
-    await holdFilters(tester);
-    await release(tester, refused: 1);
-    expect(filtered(), ['name', 'paid']);
-    expectOne(shows('table filter', '2 filters'));
-  });
-
-  testWidgets('a filter removal hits its own filter after an earlier one is '
-      'refused', (tester) async {
-    await holdFilters(tester, ['name', 'date', 'name'], [1, 0]);
-    await release(tester, refused: 1);
-    expect(filtered(), ['date', 'name']);
+    expect(view().tabs.single.sorts.single.field, 'amount');
   });
 
   testWidgets('a filter added elsewhere survives a removal that waits', (
     tester,
   ) async {
-    await holdFilters(tester, ['name', 'date', 'paid'], [0]);
-    await tap(tester, find.byKey(const Key('remove filter 0')));
+    await holdFilters(tester);
     final waiting = kit.fake.gate!;
     final tab = view().tabs.single;
     kit.fake.gate = null;

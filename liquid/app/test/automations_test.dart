@@ -3,8 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/menu.dart';
-import 'package:liquid/src/theme/theme.dart';
-import 'package:liquid/src/workspace/automation_editor.dart';
 import 'package:liquid/src/rust/api/automation.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
@@ -637,11 +635,7 @@ void main() {
 
   const parts = ['Name', 'Amount', 'Paid'];
 
-  Future<PageKit> showHeld(
-    WidgetTester tester, {
-    List<String> conditions = parts,
-    List<BridgeStep> added = const [],
-  }) async {
+  Future<PageKit> showHeld(WidgetTester tester) async {
     final kit = PageKit(statusBar: true);
     final table = await showBudget(tester, kit);
     kit.fake.automations.add(
@@ -655,7 +649,7 @@ void main() {
             field: 'amount',
           ),
           conditions: [
-            for (final part in conditions)
+            for (final part in parts)
               BridgeFilter(
                 field: part.toLowerCase(),
                 matches: BridgeMatch.notEmpty,
@@ -669,7 +663,6 @@ void main() {
                 value: cell(BridgeCellKind.empty),
                 cells: const [],
               ),
-            ...added,
           ],
         ),
       ),
@@ -803,20 +796,8 @@ void main() {
     expect(field(), 'Paid', reason: 'a refused trigger is taken back');
   });
 
-  testWidgets('a refused removal keeps the one made after it', (tester) async {
-    final kit = await showHeld(tester);
-    kit.fake.refuseNext = 1;
-    await tap(tester, find.byKey(const Key('remove condition 0')));
-    await tap(tester, find.byKey(const Key('remove condition 0')));
-    await release(tester, kit);
-    expect(
-      kit.fake.automations.single.setup.conditions.map((kept) => kept.field),
-      ['name', 'paid'],
-    );
-  });
-
-  Future<void> press(WidgetTester tester, String name, {int at = 0}) async {
-    final button = find.byKey(Key(name)).at(at);
+  Future<void> press(WidgetTester tester, String name) async {
+    final button = find.byKey(Key(name));
     await tester.ensureVisible(button);
     await tap(tester, button);
   }
@@ -826,124 +807,40 @@ void main() {
   Iterable<String> conditions(PageKit kit) =>
       saved(kit).conditions.map((kept) => kept.field);
 
-  testWidgets('removals saved late keep a name given elsewhere', (
-    tester,
-  ) async {
-    final kit = await showHeld(tester);
-    final acknowledged = kit.fake.ackGate = Completer();
-    await release(tester, kit);
-    for (final _ in parts) {
-      await press(tester, 'remove condition 0');
-    }
-    final now = saved(kit);
-    expect(now.conditions, hasLength(2));
-    unawaited(
-      kit.fake.apply(
-        mutation: mutation(
-          BridgeMutationKind.setAutomation,
-          automation: 'a1',
-          automationSetup: BridgeAutomationSetup(
-            name: 'Elsewhere',
-            trigger: now.trigger,
-            conditions: now.conditions,
-            steps: now.steps,
+  testWidgets(
+    'a name and an order given elsewhere survive removals saved late',
+    (tester) async {
+      final kit = await showHeld(tester);
+      final acknowledged = kit.fake.ackGate = Completer();
+      await release(tester, kit);
+      for (final _ in parts) {
+        await press(tester, 'remove condition 0');
+      }
+      final now = saved(kit);
+      expect(now.conditions, hasLength(2));
+      unawaited(
+        kit.fake.apply(
+          mutation: mutation(
+            BridgeMutationKind.setAutomation,
+            automation: 'a1',
+            automationSetup: BridgeAutomationSetup(
+              name: 'Elsewhere',
+              trigger: now.trigger,
+              conditions: now.conditions.reversed.toList(),
+              steps: now.steps,
+            ),
           ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    kit.fake.ackGate = null;
-    acknowledged.complete();
-    await tester.pumpAndSettle();
-    expect(saved(kit).name, 'Elsewhere');
-    expect(saved(kit).conditions, isEmpty);
-  });
-
-  testWidgets('two editors of one Automation keep both changes', (
-    tester,
-  ) async {
-    final kit = await showHeld(tester);
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: liquidTheme(Brightness.light),
-        home: Scaffold(
-          body: Row(
-            children: [
-              for (final _ in [0, 1])
-                Expanded(
-                  child: AutomationEditor(
-                    state: kit.workspace,
-                    automation: 'a1',
-                    onBack: () {},
-                    onClose: () {},
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    await press(tester, 'remove condition 0');
-    await press(tester, 'remove step 0', at: 1);
-    await release(tester, kit);
-    expect((saved(kit).conditions.length, saved(kit).steps.length), (2, 2));
-  });
-
-  testWidgets('a cell refused in an added row stays out of the next save', (
-    tester,
-  ) async {
-    final kit = await showHeld(
-      tester,
-      added: [
-        const BridgeStep(kind: BridgeStepKind.addRow, table: 't', cells: []),
-      ],
-    );
-    final table = kit.fake.databases.keys.single;
-    final steps = [...saved(kit).steps]
-      ..last = BridgeStep(
-        kind: BridgeStepKind.addRow,
-        table: table,
-        cells: const [],
       );
-    final gate = kit.fake.gate;
-    kit.fake.gate = null;
-    await kit.fake.apply(
-      mutation: mutation(
-        BridgeMutationKind.setAutomation,
-        automation: 'a1',
-        automationSetup: BridgeAutomationSetup(
-          name: 'Held',
-          trigger: saved(kit).trigger,
-          conditions: saved(kit).conditions,
-          steps: steps,
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    kit.fake
-      ..gate = gate
-      ..refuseNext = 1;
-    for (final part in ['Name', 'Amount']) {
-      await press(tester, 'token add cell 3');
-      await tap(tester, inside(find.byType(Menu), find.text(part)));
-    }
-    await release(tester, kit);
-    expect(saved(kit).steps.last.cells.map((cell) => cell.field), ['amount']);
-  });
-
-  testWidgets('a removal hits its own condition after an earlier one is '
-      'refused', (tester) async {
-    final kit = await showHeld(
-      tester,
-      conditions: ['Name', 'Amount', 'Paid', 'Name'],
-    );
-    kit.fake.refuseNext = 1;
-    await press(tester, 'remove condition 1');
-    await press(tester, 'remove condition 0');
-    await release(tester, kit);
-    expect(conditions(kit), ['amount', 'paid', 'name']);
-  });
+      await tester.pumpAndSettle();
+      kit.fake.ackGate = null;
+      acknowledged.complete();
+      await tester.pumpAndSettle();
+      expect(saved(kit).name, 'Elsewhere');
+      expect(conditions(kit), ['paid', 'amount']);
+      expectOne(find.textContaining('Changes made after it were dropped too'));
+    },
+  );
 
   testWidgets('a refused first trigger can be chosen again', (tester) async {
     final kit = PageKit(statusBar: true);

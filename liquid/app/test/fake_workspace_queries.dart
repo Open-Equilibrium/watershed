@@ -271,6 +271,7 @@ extension _FakeQueries on FakeWorkspace {
           tab,
           sorts: [for (final sort in tab.sorts) _copiedSort(sort)],
           filters: [for (final filter in tab.filters) _copiedFilter(filter)],
+          folded: tab.group == null ? const [] : null,
         ),
     ],
   );

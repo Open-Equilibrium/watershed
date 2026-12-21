@@ -85,13 +85,14 @@ class TableData extends TableWriter {
   Future<void> press(String row, String field) =>
       views.state.press(block, row, field);
 
-  PendingSetup<BridgeCell?> cell(String row, String field) =>
-      views.state.pending('cell/$block/$row/$field');
+  PendingSetup<BridgeCell?> cell(BridgeRow row, String field) => PendingSetup(
+    views.state,
+    'cell/$block/${row.id}/$field',
+    cellOf(row, field),
+    row,
+  );
 
-  BridgeCell? held(BridgeRow row, String field) =>
-      cell(row.id, field).value(cellOf(row, field), from: row);
-
-  Future<BridgeApplied> typeCell(
+  Future<BridgeMutation> typedCell(
     String row,
     BridgeField field,
     BridgeCell cell,
@@ -114,24 +115,14 @@ class TableData extends TableWriter {
               ],
             ),
           );
-    return filled != null && filled.count == 0
-        ? write(
-            change(
-              BridgeMutationKind.setFirstCell,
-              row: row,
-              field: field.id,
-              fieldKind: typed!.kind,
-              cell: typed.cell,
-            ),
-          )
-        : write(
-            change(
-              BridgeMutationKind.setCell,
-              row: row,
-              field: field.id,
-              cell: cell,
-            ),
-          );
+    final first = filled?.count == 0;
+    return change(
+      first ? BridgeMutationKind.setFirstCell : BridgeMutationKind.setCell,
+      row: row,
+      field: field.id,
+      fieldKind: first ? typed!.kind : null,
+      cell: first ? typed!.cell : cell,
+    );
   }
 }
 
