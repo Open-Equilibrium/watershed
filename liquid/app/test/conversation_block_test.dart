@@ -9,6 +9,7 @@ import 'package:liquid/src/agent/conversation_blocks.dart';
 import 'package:liquid/src/agent/held_list.dart';
 import 'package:liquid/src/agent/rail.dart';
 import 'package:liquid/src/agent/shell.dart';
+import 'package:liquid/src/agent/tabs/tab_strip.dart';
 import 'package:liquid/src/capabilities/area_state.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/conversation.dart';
@@ -623,6 +624,26 @@ void main() {
     expect(kit.session.thread.key.thread, 'thread-1');
     expect(tiles, findsNothing);
     expect(find.text('Line 0 of thread-1'), findsOneWidget);
+  });
+
+  testWidgets('a conversation opened in Messages leaves the Page in its tab', (
+    tester,
+  ) async {
+    final kit = _Kit(tester);
+    kit.on('thread-1', title: 'Fix login', messages: 1);
+    await kit.show([conversationAt('thread-1', 'Fix login')]);
+    Finder tab(String title) =>
+        find.descendant(of: find.byType(TabStrip), matching: find.text(title));
+
+    await tester.tap(find.byTooltip('Open in Messages'));
+    await tester.pumpAndSettle();
+    expectOne(tab('Fix login'));
+    expect(kit.workspace.open.value, isNull);
+    await tester.tap(tab('Untitled'));
+    await tester.pumpAndSettle();
+    expect(kit.workspace.open.value?.page, kit.page);
+    expectOne(tiles);
+    expectOne(tab('Fix login'));
   });
 
   testWidgets('another thread and Delete are in the menu of the Block', (
