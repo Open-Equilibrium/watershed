@@ -50,11 +50,13 @@ class MentionOffers extends ChangeNotifier {
   void offer() {
     final value = state.composerDrafts.composer.value;
     final mention = mentionOf(value);
-    final key = mention == null ? null : '${mention.trigger}${mention.query}';
+    final key = mention == null || state.thread.session == null
+        ? null
+        : '${mention.trigger}${mention.query}';
     if (key != _foundFor) {
       _foundFor = key;
       _found = const [];
-      if (mention != null && state.thread.session != null) {
+      if (mention != null && key != null) {
         unawaited(_find(mention.trigger, mention.query));
       }
     }
