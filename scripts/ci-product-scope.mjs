@@ -68,11 +68,15 @@ async function main() {
   }
   let scope = classify(paths);
   const env = process.env;
-  if (env.GITHUB_EVENT_NAME === "push" && env.GITHUB_REF === "refs/heads/main" && scope.tooling &&
-      sha && sha === git("rev-parse", "HEAD^").stdout.trim() && env.GITHUB_SHA === git("rev-parse", "HEAD").stdout.trim()) {
-    const { reuse } = await import("./ci-main.mjs");
-    scope = reuse({ repo: env.GITHUB_REPOSITORY, base: sha, sha: env.GITHUB_SHA, tree: git("rev-parse", "HEAD^{tree}").stdout.trim(),
-      paths, scope, rust: env.RUST_HASH, native: env.NATIVE_HASH });
+  if (env.GITHUB_EVENT_NAME === "push" && scope.tooling) {
+    const [head, parent, tree] = git("show", "-s", "--format=%H%n%P%n%T", "HEAD").stdout.trim().split("\n");
+    if (env.GITHUB_REF !== "refs/heads/main" || env.GITHUB_SHA !== head || sha !== parent) {
+      console.error("Keeping all selected jobs: expected a single checked-out push to main");
+    } else {
+      const { reuse } = await import("./ci-main.mjs");
+      scope = reuse({ repo: env.GITHUB_REPOSITORY, base: sha, sha: head, tree, paths, scope,
+        rust: env.RUST_HASH, native: env.NATIVE_HASH });
+    }
   }
   const outputs = { base: sha, ...scope };
   outputs.product = JOBS.some((job) => outputs[job]);

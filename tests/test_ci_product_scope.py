@@ -8,6 +8,7 @@ import tomllib
 import unittest
 from pathlib import Path
 
+import test_ci_main as main
 from git_fixture import git_environment
 from test_ci_toolchain_contract import ROOT, jobs, step_run, workflow_text
 
@@ -92,11 +93,11 @@ class CiProductScopeTest(unittest.TestCase):
                     "commit", "--quiet", "-m", name)
                 return git("rev-parse", "HEAD")
 
-            def scope(event_name: str, event: dict) -> tuple[str, set[str]] | None:
+            def scope(event_name: str, event: dict, **extra) -> tuple[str, set[str]] | None:
                 (root / "event.json").write_text(json.dumps(event))
                 (root / "output").write_text("")
                 env = {**git_environment(), "GITHUB_EVENT_NAME": event_name,
-                       "GITHUB_EVENT_PATH": str(root / "event.json"), "GITHUB_OUTPUT": str(root / "output")}
+                       "GITHUB_EVENT_PATH": str(root / "event.json"), "GITHUB_OUTPUT": str(root / "output"), **extra}
                 if subprocess.run(["node", str(SCRIPT)], cwd=root / "repo", capture_output=True, env=env).returncode:
                     return None
                 outputs = dict(line.split("=", 1) for line in (root / "output").read_text().splitlines())
@@ -131,6 +132,30 @@ class CiProductScopeTest(unittest.TestCase):
             git("-c", "user.name=Scope", "-c", "user.email=scope@example.invalid", "merge", "--quiet", "--no-ff",
                 "-m", "Merge", "pr")
             self.assertEqual(scope("pull_request", {"pull_request": {"base": {"sha": moved}}}), (tip, {"tooling"}))
+
+            before = git("rev-parse", "HEAD")
+            push = commit("Cargo.toml")
+            pr = main.PR | {"merge_commit_sha": push, "base": {"sha": before, "ref": "main"}}
+            api = main.answers(*main.workflow_results(), push=push, base=before, pr=pr, tree=git("rev-parse", "HEAD^{tree}"), ancestor=before)
+            (root / "api").write_text(json.dumps({f"repos/{main.REPO}/{key}": value for key, value in api.items()}))
+            stub = root / "gh"
+            stub.write_text("""#!/usr/bin/env python3
+import json, sys
+open('../called', 'a').write(sys.argv[1])
+print(json.dumps(json.load(open('../api'))[sys.argv[2]]))
+""")
+            stub.chmod(0o755)
+            env = dict(PATH=f"{root}:{os.environ['PATH']}", GITHUB_REF="refs/heads/main", GITHUB_SHA=push,
+                       GITHUB_REPOSITORY=main.REPO, RUST_HASH="rust", NATIVE_HASH="native")
+            self.assertEqual(scope("push", {"before": before}, **env), (before, set()))
+            (root / "called").unlink()
+            self.assertEqual(scope("pull_request", {"pull_request": {"base": {"sha": before}}}, **env), (before, EVERY))
+            self.assertEqual(scope("push", {"before": base}, **env), (base, EVERY))
+            for change in (dict(GITHUB_REF="refs/heads/other"), dict(GITHUB_SHA=base)):
+                self.assertEqual(scope("push", {"before": before}, **(env | change)), (before, EVERY))
+            env["GITHUB_SHA"] = commit("AGENTS.md")
+            self.assertEqual(scope("push", {"before": push}, **env), (push, set()))
+            self.assertFalse((root / "called").exists())
 
 
 class CiGateVerdictTest(unittest.TestCase):

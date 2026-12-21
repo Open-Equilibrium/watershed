@@ -42,10 +42,8 @@ jobs:
       tooling: ${{ steps.scope.outputs.tooling }}
       product: ${{ steps.scope.outputs.product }}
       rust: ${{ steps.scope.outputs.rust }}
-      rust_os: ${{ steps.scope.outputs.rust_os }}
       meta_harness: ${{ steps.scope.outputs.meta_harness }}
       flutter: ${{ steps.scope.outputs.flutter }}
-      flutter_os: ${{ steps.scope.outputs.flutter_os }}
       macos_app: ${{ steps.scope.outputs.macos_app }}
       installer: ${{ steps.scope.outputs.installer }}
     steps:
@@ -201,7 +199,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(needs.scope.outputs.rust_os || '["ubuntu-24.04","xcode-27"]') }}
+        os: [ubuntu-24.04, xcode-27]
     steps:
       - *checkout
       - *node
@@ -255,7 +253,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(needs.scope.outputs.flutter_os || '["ubuntu-24.04","xcode-27"]') }}
+        os: [ubuntu-24.04, xcode-27]
     steps:
       - *checkout
       - *node

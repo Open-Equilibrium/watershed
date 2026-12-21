@@ -121,9 +121,7 @@ class CiWorkflowContractTest(unittest.TestCase):
                           ("installer", "xcode-27"), ("windows", "windows-2025")):
             self.assertIn(f"    runs-on: {host}", jobs(workflow)[job])
             if host.startswith("$"):
-                key = "rust" if job == "test" else "flutter"
-                self.assertIn(f"""        os: ${{{{ fromJSON(needs.scope.outputs.{key}_os || '["ubuntu-24.04","xcode-27"]') }}}}""",
-                              jobs(workflow)[job])
+                self.assertIn("        os: [ubuntu-24.04, xcode-27]", jobs(workflow)[job])
         for name, (job, condition, command) in GATES.items():
             with self.subTest(step=name):
                 self.assertEqual([other for other in steps if name in steps[other]], [job])
