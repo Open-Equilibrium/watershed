@@ -27,6 +27,7 @@ Follow ADR-0350 for Liquid's agent surface.
 - **Liquid.** Report failed WAL truncation on purge. Preserve depth limits across charts over calculations, recover interrupted first opens between key and database creation, avoid overwriting unreadable `threads.json` and preserve linked rows on filter or Automation resave.
 - Agent grants and Proposals name the agent host of their thread, so a card shows only on the thread that asked; today only the thread ID is compared.
 - Read a Table cell again before a Link change writes it; today a Link added elsewhere in between is lost.
+- Keep a question asked from a repository menu with the thread open at the click; today it lands in the composer open when the pull request has loaded.
 
 ## Milestones
 
