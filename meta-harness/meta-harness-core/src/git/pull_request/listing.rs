@@ -165,9 +165,9 @@ impl Git {
             listing.add(answer, shell)?;
         }
         if batched {
-            let pulls = &mut listing.pull_requests;
-            pulls.sort_by(|a, b| b.updated.cmp(&a.updated));
-            pulls.truncate(PULL_REQUEST_LIST_LIMIT);
+            listing
+                .pull_requests
+                .sort_by(|a, b| b.updated.cmp(&a.updated));
         }
         Ok(listing)
     }
