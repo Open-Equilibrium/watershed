@@ -1,57 +1,36 @@
+use super::font_face::{Descriptors, NORMAL_WEIGHT};
+use super::installed;
 use crate::font::unpack;
-use read_fonts::{FontRef, TableProvider};
-use serde_json::Value as Json;
+use read_fonts::{
+    FontRef, TableProvider,
+    types::{Fixed, Tag},
+};
+use serde_json::{Value as Json, json};
+
+const BOLD: f64 = 600.0;
+pub const LEAN: f64 = 14.0;
+const SPACE: u32 = 0x20;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Face {
     pub zero: f64,
     pub ex: f64,
-    pub height: f64,
+    pub ascent: f64,
+    pub descent: f64,
+    pub gap: f64,
     pub underline: f64,
+    pub raise: f64,
 }
 
 const UNKNOWN: Face = Face {
     zero: 0.5,
     ex: 0.449,
-    height: 1.15,
+    ascent: 0.75,
+    descent: 0.25,
+    gap: 0.0,
     underline: 0.049,
+    raise: 0.15,
 };
-
-const INSTALLED: &[(&str, [f64; 4])] = &[
-    ("system-ui", [0.606, 0.508, 1.178, 0.058]),
-    ("blinkmacsystemfont", [0.606, 0.508, 1.178, 0.058]),
-    ("sans-serif", [0.556, 0.523, 1.15, 0.049]),
-    ("serif", [0.5, 0.449, 1.15, 0.049]),
-    ("monospace", [0.6, 0.451, 1.15, 0.057]),
-    ("cursive", [0.516, 0.467, 1.583, 0.049]),
-    ("fantasy", [0.663, 0.445, 1.543, 0.067]),
-    ("helvetica", [0.556, 0.523, 1.15, 0.049]),
-    ("times", [0.5, 0.449, 1.15, 0.049]),
-    ("courier", [0.6, 0.451, 1.15, 0.057]),
-    ("arial", [0.556, 0.519, 1.15, 0.073]),
-    ("helvetica neue", [0.556, 0.517, 1.193, 0.05]),
-    ("times new roman", [0.5, 0.447, 1.149, 0.048]),
-    ("georgia", [0.614, 0.481, 1.136, 0.049]),
-    ("verdana", [0.636, 0.545, 1.215, 0.058]),
-    ("tahoma", [0.546, 0.545, 1.207, 0.063]),
-    ("trebuchet ms", [0.524, 0.523, 1.161, 0.062]),
-    ("courier new", [0.6, 0.423, 1.133, 0.041]),
-    ("menlo", [0.602, 0.547, 1.164, 0.043]),
-    ("monaco", [0.6, 0.545, 1.333, 0.075]),
-    ("palatino", [0.5, 0.471, 1.1, 0.058]),
-    ("avenir", [0.556, 0.468, 1.366, 0.05]),
-    ("avenir next", [0.58, 0.468, 1.366, 0.05]),
-    ("futura", [0.617, 0.476, 1.329, 0.078]),
-    ("gill sans", [0.5, 0.449, 1.148, 0.049]),
-    ("optima", [0.556, 0.473, 1.212, 0.05]),
-    ("baskerville", [0.5, 0.4, 1.144, 0.049]),
-    ("didot", [0.556, 0.429, 1.264, 0.05]),
-    ("impact", [0.536, 0.648, 1.22, 0.049]),
-    ("arial black", [0.667, 0.519, 1.411, 0.06]),
-    ("comic sans ms", [0.61, 0.54, 1.394, 0.085]),
-    ("lucida grande", [0.632, 0.53, 1.178, 0.048]),
-    ("charter", [0.556, 0.481, 1.22, 0.061]),
-];
 
 impl Default for Face {
     fn default() -> Self {
@@ -59,7 +38,44 @@ impl Default for Face {
     }
 }
 
-fn measured(bytes: &[u8]) -> Option<Face> {
+impl Face {
+    pub fn line(self, size: f64) -> f64 {
+        let letters = (self.ascent * size).round() + (self.descent * size).round();
+        letters + (self.raise * letters).round() + (self.gap * size).round()
+    }
+
+    fn adjusted(self, by: &Descriptors) -> Self {
+        let scaled = |own: f64, given: Option<f64>| given.unwrap_or(own) * by.adjust;
+        Self {
+            zero: self.zero * by.adjust,
+            ex: self.ex * by.adjust,
+            ascent: scaled(self.ascent, by.ascent),
+            descent: scaled(self.descent, by.descent),
+            gap: scaled(self.gap, by.gap),
+            underline: self.underline * by.adjust,
+            raise: self.raise,
+        }
+    }
+}
+
+type Axes = [Option<[f64; 2]>; 3];
+
+fn axes(font: &FontRef) -> Axes {
+    let table = font.fvar().ok();
+    let axes = table.as_ref().and_then(|table| table.axes().ok());
+    [b"wght", b"wdth", b"slnt"].map(|tag| {
+        let mut found = axes.iter().flat_map(|axes| axes.iter());
+        let axis = found.find(|axis| axis.axis_tag() == Tag::new(tag))?;
+        let ends = [axis.min_value(), axis.max_value()].map(Fixed::to_f64);
+        Some(match tag {
+            b"slnt" => [-ends[1], -ends[0]],
+            _ => ends,
+        })
+        .filter(|[low, high]| low <= high)
+    })
+}
+
+fn measured(bytes: &[u8]) -> Option<(Face, Axes)> {
     let bytes = unpack::sfnt(bytes).ok()?;
     let font = FontRef::new(&bytes).ok()?;
     let units = f64::from(font.head().ok()?.units_per_em());
@@ -74,56 +90,171 @@ fn measured(bytes: &[u8]) -> Option<Face> {
             .get_glyf(glyph('x')?, &font.glyf().ok()?);
         Some(shape.ok()??.y_max())
     };
-    let ex = written.filter(|high| *high > 0).or_else(drawn);
+    let ex = drawn().or(written).filter(|high| *high > 0);
     let line = font.post().ok().map(|post| post.underline_thickness());
     let lines = font.hhea().ok()?;
     let [up, down, gap] = [lines.ascender(), lines.descender(), lines.line_gap()]
         .map(|part| f64::from(part.to_i16()));
-    (units > 0.0).then(|| Face {
+    let face = Face {
         zero: zero.map_or(UNKNOWN.zero, |wide| share(wide.into())),
         ex: ex.map_or(UNKNOWN.ex, |high| share(high.into())),
-        height: share(up - down + gap.max(0.0)),
+        ascent: share(up),
+        descent: share(-down),
+        gap: share(gap),
         underline: line.map_or(UNKNOWN.underline, |high| share(high.to_i16().into())),
-    })
+        raise: 0.0,
+    };
+    (units > 0.0).then(|| (face, axes(&font)))
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Wish {
+    pub weight: f64,
+    pub stretch: f64,
+    pub lean: f64,
+    pub bolds: bool,
+    pub leans: bool,
+}
+
+impl Default for Wish {
+    fn default() -> Self {
+        Self {
+            weight: NORMAL_WEIGHT,
+            stretch: 100.0,
+            lean: 0.0,
+            bolds: true,
+            leans: true,
+        }
+    }
+}
+
+impl Wish {
+    pub fn of<'v>(values: impl Fn(&str) -> Option<&'v Json>) -> Self {
+        let usual = Self::default();
+        let number = |name: &str| values(name).and_then(Json::as_f64);
+        let made = |name: &str| values(name).is_none_or(|value| value != "none");
+        Self {
+            weight: number("font-weight").unwrap_or(usual.weight),
+            stretch: number("font-stretch").unwrap_or(usual.stretch),
+            lean: number("font-style").unwrap_or(usual.lean),
+            bolds: made("font-synthesis-weight"),
+            leans: made("font-synthesis-style"),
+        }
+    }
+}
+
+fn miss([low, high]: [f64; 2], wanted: f64, lower_first: bool) -> (u8, f64) {
+    if (low..=high).contains(&wanted) {
+        (0, 0.0)
+    } else if high < wanted {
+        (2 - u8::from(lower_first), wanted - high)
+    } else {
+        (1 + u8::from(lower_first), low - wanted)
+    }
+}
+
+fn weight_miss(range: [f64; 2], wanted: f64) -> (u8, f64) {
+    let middle = (400.0..=500.0).contains(&wanted);
+    if middle && range[0] > wanted && range[0] <= 500.0 {
+        return (1, range[0] - wanted);
+    }
+    let (rank, far) = miss(range, wanted, wanted <= 500.0);
+    (rank + u8::from(middle && rank > 0), far)
+}
+
+#[derive(Debug)]
+struct Own {
+    index: usize,
+    by: Descriptors,
+    face: Option<Face>,
+    axes: Axes,
+}
+
+impl Own {
+    fn declared(&self) -> [[f64; 2]; 3] {
+        let by = &self.by;
+        [
+            by.weight.unwrap_or([NORMAL_WEIGHT; 2]),
+            by.stretch.unwrap_or([100.0; 2]),
+            by.lean.unwrap_or([0.0; 2]),
+        ]
+    }
+
+    fn reach(&self) -> [[f64; 2]; 3] {
+        let given = [self.by.weight, self.by.stretch, self.by.lean];
+        let usual = self.declared();
+        [0, 1, 2].map(|at| given[at].or(self.axes[at]).unwrap_or(usual[at]))
+    }
 }
 
 #[derive(Debug, Default)]
-pub struct Faces(Vec<(String, f64, Face)>);
+pub struct Faces(Vec<Own>);
 
 impl Faces {
-    pub fn learn(&mut self, font: &Json, bytes: &[u8]) {
-        let family = font["family"].as_str().unwrap_or_default();
-        let weight = match font["weight"].as_str().unwrap_or("normal") {
-            "bold" => 700.0,
-            text => text
-                .split(' ')
-                .next()
-                .and_then(|first| first.parse().ok())
-                .unwrap_or(400.0),
+    pub fn learn(&mut self, index: usize, by: Descriptors, bytes: Option<&[u8]>) {
+        let found = match (&by.local, bytes) {
+            (_, Some(bytes)) => measured(bytes),
+            (Some((family, ..)), _) => installed::face(family).map(|face| (face, [None; 3])),
+            _ => None,
         };
-        if let Some(face) = measured(bytes) {
-            self.0.push((family.to_owned(), weight, face));
-        }
+        let (face, axes) = found.unzip();
+        self.0.push(Own {
+            index,
+            face: face.map(|face: Face| face.adjusted(&by)),
+            by,
+            axes: axes.unwrap_or_default(),
+        });
     }
 
-    pub fn find(&self, families: Option<&Json>, weight: f64) -> Face {
-        let families = families.and_then(Json::as_array).into_iter().flatten();
-        let mut found = families.filter_map(Json::as_str).filter_map(|family| {
-            let own = self.0.iter().filter(|(name, ..)| name == family);
-            let far = |held: &&(String, f64, Face)| (held.1 - weight).abs();
-            let own = own.min_by(|one, other| far(one).total_cmp(&far(other)));
-            let family = family.to_ascii_lowercase();
-            own.map(|(.., face)| *face).or_else(|| {
-                let (_, [zero, ex, height, underline]) =
-                    *INSTALLED.iter().find(|(name, _)| *name == family)?;
-                Some(Face {
-                    zero,
-                    ex,
-                    height,
-                    underline,
-                })
+    fn chosen(&self, family: &str, wish: Wish) -> Vec<&Own> {
+        let own = self.0.iter().rev();
+        let own: Vec<_> = own
+            .filter(|own| own.by.family.eq_ignore_ascii_case(family))
+            .collect();
+        let rank = |own: &Own| {
+            let [weight, stretch, lean] = own.declared();
+            [
+                miss(stretch, wish.stretch, wish.stretch <= 100.0),
+                miss(lean, wish.lean, wish.lean < LEAN),
+                weight_miss(weight, wish.weight),
+            ]
+        };
+        let order = |one: &[(u8, f64); 3], other: &[(u8, f64); 3]| {
+            let pairs = one.iter().zip(other);
+            pairs.fold(std::cmp::Ordering::Equal, |held, (one, other)| {
+                held.then(one.0.cmp(&other.0))
+                    .then(one.1.total_cmp(&other.1))
             })
-        });
-        found.next().unwrap_or(UNKNOWN)
+        };
+        let best = own.iter().map(|own| rank(own)).min_by(order);
+        let fits = |own: &&&Own| best.is_some_and(|best| order(&rank(own), &best).is_eq());
+        own.iter().filter(fits).copied().collect()
+    }
+
+    pub fn find(&self, families: Option<&Json>, wish: Wish) -> (Face, Option<Json>) {
+        let families = families.and_then(Json::as_array).into_iter().flatten();
+        let (mut first, mut own, mut list) = (None, false, Vec::new());
+        for family in families.filter_map(Json::as_str) {
+            let chosen = self.chosen(family, wish);
+            if chosen.is_empty() {
+                first = first.or_else(|| installed::face(family));
+                list.push(json!(family));
+                continue;
+            }
+            own = true;
+            let plain = chosen.iter().find(|own| own.by.covers(SPACE));
+            first = first.or(plain.and_then(|own| own.face));
+            let [weight, stretch, lean] = chosen[0].reach();
+            let clamped = |[low, high]: [f64; 2], wanted: f64| wanted.clamp(low, high);
+            list.push(json!([
+                chosen.iter().map(|own| own.index).collect::<Vec<_>>(),
+                clamped(weight, wish.weight),
+                clamped(stretch, wish.stretch),
+                clamped(lean, wish.lean),
+                wish.bolds && wish.weight >= BOLD && weight[1] < BOLD,
+                wish.leans && wish.lean >= LEAN && lean[1] < LEAN,
+            ]));
+        }
+        (first.unwrap_or(UNKNOWN), own.then(|| json!(list)))
     }
 }

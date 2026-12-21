@@ -1,5 +1,6 @@
 use super::computed::{Computed, MemoKey};
 use super::elements::{At, Elements};
+use super::font_face::Descriptors;
 use super::media::Screen;
 use super::selector::{Element, Generated};
 use super::sheet::Declarations;
@@ -107,7 +108,8 @@ pub fn style(styles: &Styles, root: &Json, around: &Surroundings) -> Result<Json
             pass.effects
         )));
     }
-    tree["css"] = json!({"styles": pass.table, "fonts": styles.fonts, "canvases": pass.canvases});
+    let fonts: Vec<_> = styles.fonts.iter().map(Descriptors::json).collect();
+    tree["css"] = json!({"styles": pass.table, "fonts": fonts, "canvases": pass.canvases});
     Ok(tree)
 }
 

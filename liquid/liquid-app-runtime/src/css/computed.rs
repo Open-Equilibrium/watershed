@@ -1,7 +1,7 @@
 use super::cascade::Pass;
 use super::colour::{self, Rgba};
 use super::controls::{is_decor, settle};
-use super::faces::{Face, Faces};
+use super::faces::{Face, Faces, Wish};
 use super::property::{INHERITED, Props, declare, is_shorthand, longhands};
 use super::selector::Generated;
 use super::sheet::{Declaration, is_wide, step_ease};
@@ -48,6 +48,7 @@ pub struct Computed {
     pub size: f64,
     pub line: f64,
     pub face: Face,
+    pub own_faces: Option<Json>,
     pub colour: Rgba,
     pub decorated: bool,
     pub id: usize,
@@ -70,8 +71,9 @@ impl Computed {
             values: Values::new(),
             variables: Rc::new(variables),
             size: 16.0,
-            line: 19.0,
+            line: 18.0,
             face: Face::default(),
+            own_faces: None,
             colour: BLACK,
             decorated: false,
             id: usize::MAX,
@@ -84,8 +86,8 @@ impl Computed {
         let colour = colour.and_then(|text| colour::from_hex(text.trim_start_matches('#')));
         self.size = number("font-size").unwrap_or(16.0);
         self.colour = colour.unwrap_or(BLACK);
-        let weight = number("font-weight").unwrap_or(400.0);
-        self.face = faces.find(values.get("font-family"), weight);
+        (self.face, self.own_faces) =
+            faces.find(values.get("font-family"), Wish::of(|name| values.get(name)));
         (context.em, context.colour) = (self.size, self.colour);
         (context.zero, context.ex) = (self.face.zero * self.size, self.face.ex * self.size);
     }
@@ -132,8 +134,8 @@ fn attribute_length(value: &Json) -> Option<String> {
 
 fn line_height(value: Option<&Json>, size: f64, face: Face) -> f64 {
     let px = value.and_then(|value| value["px"].as_f64());
-    let times = value.and_then(Json::as_f64).unwrap_or(face.height);
-    px.unwrap_or(times * size)
+    let times = value.and_then(Json::as_f64).map(|times| times * size);
+    px.or(times).unwrap_or_else(|| face.line(size))
 }
 
 fn decorated(declared: &[&Match]) -> bool {
@@ -166,7 +168,14 @@ enum Stage {
 impl Stage {
     fn sets(self, name: &str) -> bool {
         let stage = match name {
-            "font-size" | "font-family" | "font-weight" | "color" => Self::Font,
+            "font-size"
+            | "font-family"
+            | "font-weight"
+            | "font-style"
+            | "font-stretch"
+            | "font-synthesis-weight"
+            | "font-synthesis-style"
+            | "color" => Self::Font,
             "line-height" => Self::Line,
             _ => Self::Rest,
         };
@@ -174,7 +183,7 @@ impl Stage {
     }
 
     fn touches(self, name: &str) -> bool {
-        matches!(name, "font" | "all") || self.sets(name)
+        matches!(name, "font" | "font-synthesis" | "all") || self.sets(name)
     }
 }
 
@@ -360,6 +369,7 @@ impl Pass<'_, '_> {
             size: parent.size,
             line: parent.line,
             face: parent.face,
+            own_faces: None,
             colour: parent.colour,
             decorated: false,
             id: 0,
@@ -384,6 +394,9 @@ impl Pass<'_, '_> {
             && *thick == "from-font"
         {
             *thick = json!(made.face.underline * made.size);
+        }
+        if let Some(faces) = made.own_faces.take() {
+            values.insert("font-faces", faces);
         }
         made.values = values;
         made.decorated = decorated(&declared);

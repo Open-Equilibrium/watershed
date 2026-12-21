@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/painting.dart';
@@ -11,25 +12,38 @@ const _probe = 1000.0;
 
 double snapped(double px) => (px * 64 - 1e-3).ceilToDouble() / 64;
 
+typedef Metrics = ({double ascent, double descent, double gap, bool raised});
+
 final class Shaped {
-  Shaped(this.text, this.paragraph, {bool raised = false, this.gap = 0}) {
-    final lines = paragraph.computeLineMetrics();
-    if (lines.isEmpty) return;
-    final line = lines.first;
-    exactAscent = line.ascent - gap / 2;
+  Shaped(this.text, this.paragraph, Metrics font, double size)
+    : exactAscent = font.ascent * size,
+      descent = (font.descent * size).roundToDouble(),
+      gap = font.gap * size,
+      baseline = paragraph.alphabeticBaseline {
     ascent = exactAscent.roundToDouble();
-    descent = (line.descent - gap / 2).roundToDouble();
-    if (raised) ascent += (0.15 * (ascent + descent)).roundToDouble();
-    baseline = paragraph.alphabeticBaseline;
+    if (font.raised) ascent += (0.15 * (ascent + descent)).roundToDouble();
+    final half = ((tall - ascent - descent) / 2).floorToDouble();
+    above = ascent + half;
+    below = tall - above;
+    final line = paragraph.computeLineMetrics().firstOrNull;
+    if (line == null) return;
+    final up = (line.ascent - gap / 2).roundToDouble();
+    final down = (line.descent - gap / 2).roundToDouble();
+    mixed = up > exactAscent.roundToDouble() || down > descent;
+    if (up > exactAscent.roundToDouble()) above = math.max(above, up);
+    if (down > descent) below = math.max(below, down);
   }
 
   final String text;
   final ui.Paragraph paragraph;
-  double exactAscent = 0;
-  double ascent = 0;
-  double descent = 0;
-  double baseline = 0;
+  final double exactAscent;
+  late double ascent;
+  final double descent;
   final double gap;
+  final double baseline;
+  late double above;
+  late double below;
+  bool mixed = false;
 
   double get tall => ascent + descent + gap.roundToDouble();
 
@@ -51,22 +65,27 @@ final class TextShaper {
   final AppInk ink;
   final _shapes = <(String, CssStyle, double, ui.Color?), Shaped>{};
 
-  final _gaps = <(String?, ui.FontWeight?, ui.FontStyle?), double>{};
+  final _metrics = <(String?, ui.FontWeight?, ui.FontStyle?), Metrics>{};
 
   void clear() {
     _shapes.clear();
-    _gaps.clear();
+    _metrics.clear();
   }
 
-  ui.Paragraph _set(String text, TextStyle font) =>
-      (ui.ParagraphBuilder(ui.ParagraphStyle())
-            ..pushStyle(font.getTextStyle())
-            ..addText(text))
-          .build()
-        ..layout(const ui.ParagraphConstraints(width: double.infinity));
+  ui.Paragraph _set(Iterable<(String, TextStyle)> spans) {
+    final builder = ui.ParagraphBuilder(ui.ParagraphStyle());
+    for (final (text, font) in spans) {
+      builder
+        ..pushStyle(font.getTextStyle())
+        ..addText(text)
+        ..pop();
+    }
+    return builder.build()
+      ..layout(const ui.ParagraphConstraints(width: double.infinity));
+  }
 
-  double _gapOf(TextStyle font) =>
-      _gaps[(font.fontFamily, font.fontWeight, font.fontStyle)] ??= () {
+  Metrics _measured(TextStyle font) =>
+      _metrics[(font.fontFamily, font.fontWeight, font.fontStyle)] ??= () {
         final plain = TextStyle(
           fontFamily: font.fontFamily,
           fontFamilyFallback: font.fontFamilyFallback,
@@ -75,16 +94,38 @@ final class TextShaper {
           fontVariations: font.fontVariations,
           fontSize: _probe,
         );
-        final whole = _set('x', plain).computeLineMetrics().firstOrNull;
-        final letters = _set(
-          'x',
-          plain.copyWith(height: 1),
-        ).getBoxesForRange(0, 1).firstOrNull;
-        if (whole == null || letters == null) return 0.0;
+        final whole = _set([(' ', plain)]).computeLineMetrics().firstOrNull;
+        final letters = _set([(' ', plain.copyWith(height: 1))])
+            .getBoxesForRange(0, 1)
+            .firstOrNull;
+        if (whole == null || letters == null) {
+          return (ascent: 0.0, descent: 0.0, gap: 0.0, raised: false);
+        }
         final tall = whole.ascent + whole.descent;
-        final gap = (tall - letters.bottom + letters.top) / _probe;
-        return gap < 1e-3 ? 0.0 : gap;
+        final all = (tall - letters.bottom + letters.top) / _probe;
+        final gap = all < 1e-3 ? 0.0 : all;
+        return (
+          ascent: whole.ascent / _probe - gap / 2,
+          descent: whole.descent / _probe - gap / 2,
+          gap: gap,
+          raised: CssFonts.raised.contains(font.fontFamily),
+        );
       }();
+
+  Metrics _metricsOf(CssStyle style) {
+    final font = style.text(ink.fonts);
+    final face = ink.fonts.pick(style.faces, 0x20).face;
+    final own = _measured(font);
+    if (face == null) return own;
+    double given(double? value, double measured) =>
+        (value ?? measured) * face.adjust;
+    return (
+      ascent: given(face.ascent, own.ascent),
+      descent: given(face.descent, own.descent),
+      gap: given(face.gap, own.gap),
+      raised: own.raised,
+    );
+  }
 
   Shaped shape(
     String text,
@@ -93,12 +134,12 @@ final class TextShaper {
     ui.Color? colour,
   }) {
     if (_shapes.length > maxShapes) _shapes.clear();
-    return _shapes[(text, style, spread, colour)] ??= () {
-      final font = style.text(ink.fonts, ink: colour, spread: spread);
-      final raised = CssFonts.raised.contains(font.fontFamily);
-      final gap = _gapOf(font) * font.fontSize!;
-      return Shaped(text, _set(text, font), raised: raised, gap: gap);
-    }();
+    return _shapes[(text, style, spread, colour)] ??= Shaped(
+      text,
+      _set(style.spans(text, ink.fonts, ink: colour, spread: spread)),
+      _metricsOf(style),
+      style.fontSize,
+    );
   }
 
   Shaped strut(CssStyle style) => shape('x', style);

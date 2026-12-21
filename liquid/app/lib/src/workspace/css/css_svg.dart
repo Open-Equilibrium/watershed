@@ -251,8 +251,10 @@ final class SvgPainter {
     );
     final painter = TextPainter(
       text: TextSpan(
-        text: words,
-        style: style.text(ink.fonts, ink: tint),
+        children: [
+          for (final (text, font) in style.spans(words, ink.fonts, ink: tint))
+            TextSpan(text: text, style: font),
+        ],
       ),
       textDirection: TextDirection.ltr,
     )..layout();

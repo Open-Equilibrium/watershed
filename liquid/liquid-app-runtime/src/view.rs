@@ -358,8 +358,7 @@ impl View {
         let mut draw = self.engine.act("frame", &asked)?;
         if !draw.is_null() {
             self.canvas.theme(self.around.dark);
-            let look = &self.look;
-            self.canvas.check(&mut draw, |name| look.file(name))?;
+            self.canvas.check(&mut draw, &self.look)?;
         }
         Ok(draw)
     }

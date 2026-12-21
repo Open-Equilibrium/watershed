@@ -1,10 +1,11 @@
 use super::assets;
 use super::faces::Faces;
+use super::font_face::{Descriptors, Source};
 use super::media::Screen;
 use super::selector::{Element, Generated, Selector};
 use super::sheet::{Declaration, Ids, Keyframes, Rule, Sheet, parse};
 use crate::AppError;
-use serde_json::Value as Json;
+use crate::error::build;
 use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 
@@ -30,7 +31,7 @@ pub struct Match {
 pub struct Styles {
     rules: Vec<(bool, Rule)>,
     keyframes: Vec<Keyframes>,
-    pub fonts: Vec<Json>,
+    pub fonts: Vec<Descriptors>,
     pub urls: Vec<(String, String)>,
     pub faces: Faces,
     index: HashMap<Key, Vec<(usize, usize)>>,
@@ -68,13 +69,34 @@ impl Styles {
         Ok(styles)
     }
 
-    pub fn learn(&mut self, files: &BTreeMap<String, String>) {
-        for font in &self.fonts {
-            let file = font["file"].as_str().and_then(|file| files.get(file));
-            if let Some(bytes) = file.and_then(|text| assets::decode(text)) {
-                self.faces.learn(font, &bytes);
+    pub fn learn(&mut self, files: &BTreeMap<String, String>) -> Result<(), AppError> {
+        for (index, font) in self.fonts.iter_mut().enumerate() {
+            for source in std::mem::take(&mut font.sources) {
+                match source {
+                    Source::Local(family, weight, italic) => {
+                        font.local = Some((family, weight, italic));
+                    }
+                    Source::File(name) => font.file = Some(name),
+                }
+                let held = font
+                    .file
+                    .as_ref()
+                    .is_none_or(|name| files.contains_key(name));
+                if held {
+                    break;
+                }
             }
+            let text =
+                match &font.file {
+                    Some(name) => Some(files.get(name).ok_or_else(|| {
+                        build(format!("{}: the App has no file {name}", font.place))
+                    })?),
+                    None => None,
+                };
+            let bytes = text.and_then(|text| assets::decode(text));
+            self.faces.learn(index, font.clone(), bytes.as_deref());
         }
+        Ok(())
     }
 
     fn add(&mut self, agent: bool, sheet: Sheet) {

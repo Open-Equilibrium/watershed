@@ -22,6 +22,9 @@ const maxImagePixels = 16777216;
 const maxImagesPixels = maxImagePixels * 4;
 const maxShapes = 4000;
 const maxAppFonts = 16;
+const maxFontChecks = 3;
+const maxFontTries = 4;
+const maxRanges = 1000;
 const maxAppFontBytes = 16 * 1024 * 1024;
 const maxFontBytes = 64 * 1024 * 1024;
 

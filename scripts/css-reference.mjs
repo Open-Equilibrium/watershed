@@ -63,7 +63,7 @@ async function mount({ css, view }) {
   const style = document.createElement("style");
   style.textContent = css;
   document.head.append(style);
-  await Promise.all([...document.fonts].map(face => face.load()));
+  await Promise.all([...document.fonts].map(face => face.load().catch(() => null)));
   document.body.append(make(source.documentElement, false));
 }
 
@@ -199,6 +199,7 @@ await Promise.all(Array.from({ length: PAGES }, async () => {
   const context = await browser.newContext({ deviceScaleFactor: 1 });
   await context.route("**/*", route => {
     const url = new URL(route.request().url());
+    if (url.pathname === "/nothing.eot") return route.abort();
     if (url.pathname === "/") return route.fulfill({ contentType: "text/html", body: "<!doctype html><title>Case</title>" });
     return route.fulfill({ contentType: TYPES[url.pathname.split(".").pop()], body: asset(url) });
   });

@@ -1,5 +1,6 @@
 use super::names::KEYWORDS;
-use super::{Outcome, Props, bounded, choice, declare_known, expression, keywords};
+use super::{Outcome, Props, bounded, choice, declare_known, expression, is, keywords};
+use crate::css::font_face::{lean, stretch};
 use crate::css::tokens::{Token, print, split, trimmed, words};
 use crate::css::value::{Context, Quantity, evaluate};
 use serde_json::{Value as Json, json};
@@ -13,6 +14,9 @@ pub fn declare(name: &'static str, value: &[Token], context: &Context, out: &mut
         "font-family" => families(value),
         "font-size" => json!(font_size(value, context)?),
         "font-weight" => json!(weight(value, context)?),
+        "font-style" => json!(lean(value, context)?),
+        "font-stretch" => json!(stretch(value, context)?),
+        "font-synthesis" => return synthesis(value, out),
         "line-height" => line_height(value, context)?,
         "content" => content(value)?,
         "vertical-align" => vertical_align(value, context)?,
@@ -29,6 +33,22 @@ fn families(value: &[Token]) -> Json {
         words => print(words),
     });
     json!(families.collect::<Vec<_>>())
+}
+
+fn synthesis(value: &[Token], out: &mut Props) -> Outcome {
+    let words: Vec<String> = words(value).iter().map(ToString::to_string).collect();
+    let known = ["weight", "style", "small-caps", "position"];
+    if words != ["none"] && !words.iter().all(|word| known.contains(&word.as_str())) {
+        return Err("use none, or weight, style and small-caps".into());
+    }
+    for (word, name) in [
+        ("weight", "font-synthesis-weight"),
+        ("style", "font-synthesis-style"),
+    ] {
+        let kept = words.iter().any(|given| given == word);
+        out.push((name, json!(if kept { "auto" } else { "none" })));
+    }
+    Ok(())
 }
 
 fn weight(value: &[Token], context: &Context) -> Outcome<f64> {
@@ -201,8 +221,17 @@ fn font(value: &[Token], context: &Context, out: &mut Props) -> Outcome {
     let mut props = Props::new();
     for word in &tokens[..at] {
         let word = std::slice::from_ref(*word);
-        if declare_known("font-style", word, context, &mut props).is_err() {
-            declare_known("font-weight", word, context, &mut props)?;
+        let named = matches!(word, [Token::Ident(_)]);
+        let normal = is(word, "normal");
+        if !normal
+            && declare_known("font-style", word, context, &mut props).is_err()
+            && declare_known("font-weight", word, context, &mut props).is_err()
+            && declare_known("font-variant-caps", word, context, &mut props).is_err()
+        {
+            match named {
+                true => declare_known("font-stretch", word, context, &mut props)?,
+                false => return Err(bad()),
+            }
         }
     }
     let size = font_size(std::slice::from_ref(tokens[at]), context)?;
@@ -227,9 +256,13 @@ fn font(value: &[Token], context: &Context, out: &mut Props) -> Outcome {
         context,
         &mut props,
     )?;
-    for (name, fallback) in [("font-style", json!("normal")), ("font-weight", json!(400))] {
+    for (name, fallback) in [
+        ("font-style", 0),
+        ("font-weight", 400),
+        ("font-stretch", 100),
+    ] {
         if !props.iter().any(|(set, _)| *set == name) {
-            props.push((name, fallback));
+            props.push((name, json!(fallback)));
         }
     }
     out.extend(props);

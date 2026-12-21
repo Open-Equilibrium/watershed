@@ -1,6 +1,10 @@
 use super::{Outcome, cff, characters, damaged, layout, outline, variation};
 use crate::font_check::Dropped;
-use read_fonts::{FontRef, TableProvider, types::*};
+use read_fonts::{
+    FontRef, TableProvider,
+    tables::{head::MacStyle, os2::SelectionFlags},
+    types::*,
+};
 use write_fonts::{
     FontBuilder,
     from_obj::ToOwnedTable,
@@ -83,19 +87,23 @@ pub fn rebuild(bytes: &[u8]) -> Outcome<(Vec<Dropped>, Vec<u8>)> {
     out.add_table(&glyf).map_err(write)?;
     out.add_table(&loca).map_err(write)?;
     head.index_to_loc_format = i16::from(format == LocaFormat::Long);
+    head.mac_style = MacStyle::empty();
     head.magic_number = Head::default().magic_number;
     out.add_table(&head).map_err(write)?;
     out.add_table(&most.table(count)).map_err(write)?;
 
-    let os2: Os2 = font
+    let mut os2: Os2 = font
         .os2()
         .map_err(|error| format!("its OS/2 table is missing or damaged: {error}"))?
         .to_owned_table();
+    os2.us_weight_class = 400;
+    os2.us_width_class = 5;
+    os2.fs_selection =
+        SelectionFlags::REGULAR | (os2.fs_selection & SelectionFlags::USE_TYPO_METRICS);
     out.add_table(&os2).map_err(write)?;
     let post = font.post().map_err(damaged("post"))?;
     out.add_table(&Post {
         version: Version16Dot16::VERSION_3_0,
-        italic_angle: post.italic_angle(),
         underline_position: post.underline_position(),
         underline_thickness: post.underline_thickness(),
         is_fixed_pitch: post.is_fixed_pitch(),

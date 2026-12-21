@@ -1,3 +1,4 @@
+use super::font_face::Descriptors;
 use super::media::{self, Media};
 use super::property::{Props, declare, ease, longhands, unknown};
 use super::selector::Selector;
@@ -38,7 +39,7 @@ pub struct Keyframes {
 pub struct Sheet {
     pub rules: Vec<Rule>,
     pub keyframes: Vec<Keyframes>,
-    pub fonts: Vec<Json>,
+    pub fonts: Vec<Descriptors>,
     pub urls: Vec<(String, String)>,
 }
 

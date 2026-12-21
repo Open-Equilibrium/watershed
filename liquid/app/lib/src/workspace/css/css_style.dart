@@ -257,27 +257,34 @@ final class CssStyle {
     _ => false,
   };
 
+  late final List<Object?> faces = map['font-faces'] is List
+      ? list('font-faces')
+      : list('font-family');
+
   TextStyle text(
     CssFonts fonts, {
     Color? ink,
     double spread = 0,
     double? height,
+    int code = 0x20,
   }) {
-    final families = [
-      for (final family in list('font-family')) fonts.name('$family'),
-      CssFonts.last,
-    ];
-    final weight = n('font-weight', 400);
+    final (:families, :face, :wish) = fonts.pick(faces, code);
+    final weight = wish?.weight ?? n('font-weight', 400);
+    final (thick, leaning) = switch ((face, wish)) {
+      (final face?, final wish?) => (
+        face.weight ?? (wish.bold ? 700 : 400),
+        face.italic || wish.leaning,
+      ),
+      _ => (weight, n('font-style') != 0),
+    };
     return TextStyle(
       inherit: false,
       color: ink ?? colour,
-      fontSize: fontSize,
+      fontSize: fontSize * (face?.adjust ?? 1),
       fontFamily: families.first,
       fontFamilyFallback: families.sublist(1),
-      fontWeight: FontWeight.values[(weight / 100).round().clamp(1, 9) - 1],
-      fontStyle: str('font-style', 'normal') == 'normal'
-          ? FontStyle.normal
-          : FontStyle.italic,
+      fontWeight: FontWeight.values[(thick / 100).round().clamp(1, 9) - 1],
+      fontStyle: leaning ? FontStyle.italic : FontStyle.normal,
       height: height,
       leadingDistribution: TextLeadingDistribution.even,
       letterSpacing: n('letter-spacing'),
@@ -296,11 +303,48 @@ final class CssStyle {
       ],
       fontVariations: [
         FontVariation('wght', weight),
+        if (wish != null) ...[
+          FontVariation('wdth', wish.stretch),
+          FontVariation('slnt', -wish.lean),
+        ],
         for (final pair in list('font-variation-settings'))
           FontVariation('${(pair! as List)[0]}', number((pair as List)[1])),
       ],
     );
   }
+
+  Iterable<(String, TextStyle)> spans(
+    String text,
+    CssFonts fonts, {
+    Color? ink,
+    double spread = 0,
+  }) sync* {
+    TextStyle at(int code) =>
+        this.text(fonts, ink: ink, spread: spread, code: code);
+    if (!fonts.varies(faces)) {
+      yield (text, at(0x20));
+      return;
+    }
+    final run = StringBuffer();
+    FontPick? held;
+    var first = 0x20;
+    for (final code in text.runes) {
+      final pick = fonts.pick(faces, code);
+      final joins = held == null || same(held.families, pick.families);
+      if (!joins && !_attached(code)) {
+        yield ('$run', at(first));
+        run.clear();
+      }
+      if (run.isEmpty) (first, held) = (code, pick);
+      run.writeCharCode(code);
+    }
+    yield ('$run', at(first));
+  }
+
+  static bool _attached(int code) =>
+      code >= 0x300 && code < 0x370 ||
+      code >= 0xfe00 && code < 0xfe10 ||
+      code == 0x200d;
 
   static const _numerics = {
     'tabular-nums': 'tnum',

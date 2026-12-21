@@ -350,16 +350,14 @@ final class LinePlacer {
           state.shift + state.strut.descent,
         );
       _keep(part, state.group);
-      if (piece.style.lineHeight == null) {
-        final shaped = shaper.shape(piece.text, piece.style);
-        final half = ((shaped.tall - shaped.ascent - shaped.descent) / 2)
-            .floorToDouble();
-        final above = shaped.ascent + half;
-        state.group.hold(
-          state.shift - above,
-          state.shift + shaped.tall - above,
-        );
+    }
+    if (piece.style.lineHeight == null && unit.to > unit.from) {
+      var shaped = shaper.shape(piece.text, piece.style);
+      if (shaped.mixed) {
+        final own = piece.text.substring(unit.from, unit.to);
+        shaped = shaper.shape(own, piece.style);
       }
+      state.group.hold(state.shift - shaped.above, state.shift + shaped.below);
     }
     _x += wide;
   }

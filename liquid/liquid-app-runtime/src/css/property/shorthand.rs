@@ -3,7 +3,11 @@ use super::names::{all_names, canonical, known};
 const SHORTHANDS: &[(&str, &str)] = &[
     (
         "font",
-        "font-style font-weight font-size line-height font-family font-variant-numeric font-variant-caps font-feature-settings font-variation-settings",
+        "font-style font-weight font-stretch font-size line-height font-family font-variant-numeric font-variant-caps font-feature-settings font-variation-settings",
+    ),
+    (
+        "font-synthesis",
+        "font-synthesis-weight font-synthesis-style",
     ),
     ("font-variant", "font-variant-numeric font-variant-caps"),
     ("list-style", "list-style-type list-style-position"),

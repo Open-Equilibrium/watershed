@@ -26,7 +26,7 @@ impl Look {
             .filter_map(|name| Some((name.as_str(), files.get(name)?.as_str())))
             .collect();
         let mut styles = Styles::new(&sheets)?;
-        styles.learn(files);
+        styles.learn(files)?;
         for (url, place) in &styles.urls {
             if !files.contains_key(url) {
                 return Err(build(format!("{place}: the App has no file {url}")));
