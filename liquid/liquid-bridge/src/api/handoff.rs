@@ -1,9 +1,8 @@
 use meta_harness_core::remote::Host;
-use meta_harness_core::{
-    Change, Difference, Direction, Handoff, HandoffOption, ProjectChoice, diff_blocks,
-};
+use meta_harness_core::{Change, Difference, Handoff, diff_blocks};
 
 use super::session::{AgentHost, AgentSession, run};
+use crate::mirror::Mirror;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BridgeHandoffState {
@@ -77,16 +76,13 @@ pub struct BridgeConfigChanges {
 
 impl BridgeConfigChanges {
     pub fn changes(&self) -> Vec<BridgeConfigChange> {
-        self.differences.iter().map(config_change).collect()
+        self.differences.iter().map(Mirror::mirror).collect()
     }
 }
 
 impl AgentSession {
     pub fn handoff_options(&self) -> Result<Vec<BridgeHandoffOption>, String> {
-        Ok(run(self.thread.handoff_options())?
-            .into_iter()
-            .map(handoff_option)
-            .collect())
+        run(self.thread.handoff_options()).map(Mirror::mirror)
     }
 
     pub fn handoff_start(
@@ -94,9 +90,10 @@ impl AgentSession {
         environment_id: String,
         project_id: Option<String>,
     ) -> Result<BridgeHandoff, String> {
-        Ok(handoff_of(run(self
+        run(self
             .thread
-            .handoff_start(&environment_id, project_id.as_deref()))?))
+            .handoff_start(&environment_id, project_id.as_deref()))
+        .map(handoff_of)
     }
 
     pub fn handoff_cancel(&self) -> Result<(), String> {
@@ -110,21 +107,15 @@ impl AgentSession {
 
 impl AgentHost {
     pub fn host_projects(&self) -> Result<Vec<BridgeHostProject>, String> {
-        Ok(run(self.host.projects())?
-            .into_iter()
-            .map(host_project)
-            .collect())
+        run(self.host.projects()).map(Mirror::mirror)
     }
 
     pub fn git_projects(&self) -> Result<Vec<BridgeHostProject>, String> {
-        Ok(run(self.host.git_projects())?
-            .into_iter()
-            .map(host_project)
-            .collect())
+        run(self.host.git_projects()).map(Mirror::mirror)
     }
 
     pub fn add_host_project(&self, root: String) -> Result<BridgeHostProject, String> {
-        Ok(host_project(run(self.host.add_project(&root))?))
+        run(self.host.add_project(&root)).map(Mirror::mirror)
     }
 
     pub fn clone_host_project(
@@ -132,9 +123,7 @@ impl AgentHost {
         remote_url: String,
         path: String,
     ) -> Result<BridgeHostProject, String> {
-        Ok(host_project(run(self
-            .host
-            .clone_project(&remote_url, &path))?))
+        run(self.host.clone_project(&remote_url, &path)).map(Mirror::mirror)
     }
 
     pub fn configuration_changes(&self, from: &AgentHost) -> Result<BridgeConfigChanges, String> {
@@ -176,31 +165,6 @@ pub(crate) fn unchanged(shown: &[Difference], now: &[Difference]) -> Result<(), 
         Ok(())
     } else {
         Err("The configuration changed after its changes were shown, so nothing was brought. Check the changes again.".to_owned())
-    }
-}
-
-pub(crate) fn config_change(difference: &Difference) -> BridgeConfigChange {
-    let (kind, name) = match &difference.change {
-        Change::Instruction { name, .. } => (BridgeConfigKind::Instruction, name),
-        Change::Skill { name, .. } => (BridgeConfigKind::Skill, name),
-        Change::McpServer { name, .. } => (BridgeConfigKind::McpServer, name),
-    };
-    BridgeConfigChange {
-        kind,
-        name: name.clone(),
-        direction: match difference.direction {
-            Direction::Add => BridgeDirection::Add,
-            Direction::Replace => BridgeDirection::Replace,
-            Direction::Remove => BridgeDirection::Remove,
-        },
-    }
-}
-
-fn host_project(project: meta_harness_core::HostProject) -> BridgeHostProject {
-    BridgeHostProject {
-        root: project.root,
-        title: project.title,
-        remote_url: project.remote_url,
     }
 }
 
@@ -274,30 +238,5 @@ pub(crate) fn handoff_of(handoff: Handoff) -> BridgeHandoff {
                 label,
             )
         },
-    }
-}
-
-fn handoff_option(option: HandoffOption) -> BridgeHandoffOption {
-    BridgeHandoffOption {
-        environment_id: option.environment_id,
-        label: option.label,
-        project_id: option.project_id,
-        reason: option.reason,
-        project_selection_required: option.project_selection_required,
-        project_choices: option
-            .project_choices
-            .into_iter()
-            .map(
-                |ProjectChoice {
-                     id,
-                     title,
-                     workspace_root,
-                 }| BridgeProjectChoice {
-                    id,
-                    title,
-                    workspace_root,
-                },
-            )
-            .collect(),
     }
 }

@@ -1,0 +1,102 @@
+use liquid_core::{Paragraph, Run, SectionEdit, TextMark};
+
+use super::{Mirror, mirrors};
+use crate::api::section::{
+    BridgeMark, BridgeMarkKind, BridgeParagraph, BridgeRun, BridgeSectionEdit,
+    BridgeSectionEditKind,
+};
+use crate::given::{each, given, units};
+
+mirrors! {
+    (paragraph: Paragraph) -> BridgeParagraph { id, style, indent, runs }
+    (run: Run) -> BridgeRun { text, marks }
+}
+
+impl Mirror<BridgeMark> for TextMark {
+    fn mirror(self) -> BridgeMark {
+        let plain = |kind| BridgeMark {
+            kind,
+            url: None,
+            formula: None,
+            shown: None,
+        };
+        match self {
+            Self::Bold => plain(BridgeMarkKind::Bold),
+            Self::Italic => plain(BridgeMarkKind::Italic),
+            Self::Strike => plain(BridgeMarkKind::Strike),
+            Self::Code => plain(BridgeMarkKind::Code),
+            Self::Link(url) => BridgeMark {
+                url: Some(url),
+                ..plain(BridgeMarkKind::Link)
+            },
+            Self::Value { formula, shown } => BridgeMark {
+                formula: Some(formula),
+                shown: Some(shown),
+                ..plain(BridgeMarkKind::Value)
+            },
+        }
+    }
+}
+
+impl BridgeMark {
+    pub(crate) fn to_core(&self) -> Result<TextMark, String> {
+        Ok(match self.kind {
+            BridgeMarkKind::Bold => TextMark::Bold,
+            BridgeMarkKind::Italic => TextMark::Italic,
+            BridgeMarkKind::Strike => TextMark::Strike,
+            BridgeMarkKind::Code => TextMark::Code,
+            BridgeMarkKind::Link => TextMark::Link(given(&self.url, "url")?),
+            BridgeMarkKind::Value => TextMark::Value {
+                formula: given(&self.formula, "formula")?,
+                shown: given(&self.shown, "shown")?,
+            },
+        })
+    }
+}
+
+impl BridgeSectionEdit {
+    pub(crate) fn to_core(&self) -> Result<SectionEdit, String> {
+        let at = units(self.at, "at")?;
+        let end = || units(self.end, "end");
+        let mark = || self.marks.first().ok_or("marks is empty")?.to_core();
+        let text = || self.text.clone();
+        let style = self.style.mirror();
+        Ok(match self.kind {
+            BridgeSectionEditKind::Splice => SectionEdit::Splice {
+                at,
+                delete: end()?.checked_sub(at).ok_or("end is before at")?,
+                insert: text(),
+            },
+            BridgeSectionEditKind::Insert => SectionEdit::Insert {
+                at,
+                text: text(),
+                marks: each(&self.marks, BridgeMark::to_core)?,
+            },
+            BridgeSectionEditKind::Split => SectionEdit::Split { at, style },
+            BridgeSectionEditKind::Style => SectionEdit::Style { at, style },
+            BridgeSectionEditKind::Append => SectionEdit::Append { style },
+            BridgeSectionEditKind::Mark => SectionEdit::Mark {
+                start: at,
+                end: end()?,
+                mark: mark()?,
+            },
+            BridgeSectionEditKind::Unmark => SectionEdit::Unmark {
+                start: at,
+                end: end()?,
+                mark: mark()?,
+            },
+            BridgeSectionEditKind::Clear => SectionEdit::Clear {
+                start: at,
+                end: end()?,
+            },
+            BridgeSectionEditKind::Value => SectionEdit::Value {
+                at,
+                formula: text(),
+            },
+            BridgeSectionEditKind::Indent => SectionEdit::Indent {
+                at,
+                level: self.level,
+            },
+        })
+    }
+}

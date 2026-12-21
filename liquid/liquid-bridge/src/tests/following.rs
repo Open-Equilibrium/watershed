@@ -1,0 +1,86 @@
+use super::space::{Space, all_of, mutation, query};
+use super::workspace::typed;
+use crate::api::workspace::{BridgeResource, BridgeResourceKind};
+
+#[test]
+fn followers_hear_each_change_once_with_its_page_and_sequence() {
+    let space = Space::new("heard");
+    let pages = space.hear(
+        1,
+        BridgeResource {
+            area: Some(space.area.clone()),
+            ..all_of(BridgeResourceKind::Pages)
+        },
+    );
+    let workspace = space.hear(2, all_of(BridgeResourceKind::Workspace));
+    space.make(mutation!(RenamePage, page = &space.page, text = "Porto"));
+    space.make(mutation!(CreatePage, area = &space.area, text = "Braga"));
+    space.make(mutation!(RenameWorkspace, text = "Home"));
+    space.make(mutation!(SetWorkspaceIcon, text = "🏡"));
+    let heard = pages.lock().unwrap();
+    let heard: Vec<_> = heard
+        .iter()
+        .map(|change| (change.resource.page.clone(), change.seq))
+        .collect();
+    assert_eq!(heard, [(None, 1), (Some(space.page.clone()), 2), (None, 3)]);
+    let heard = workspace.lock().unwrap();
+    let heard: Vec<_> = heard.iter().map(|change| change.seq).collect();
+    assert_eq!(heard, [0, 1, 2]);
+    let read = space.find(query!(Workspace));
+    assert_eq!(read.text.as_deref(), Some("Home"));
+    assert_eq!(read.icon.as_deref(), Some("🏡"));
+}
+
+#[test]
+fn every_way_a_subscription_ends_leaves_nothing_behind() {
+    let space = Space::new("ends");
+    let areas = || all_of(BridgeResourceKind::Areas);
+    let change = || space.make(mutation!(CreateArea, text = "Home"));
+    space.watch(1, areas(), |_| false).unwrap();
+    space.close(1);
+    let mut first = true;
+    let once = move |_| std::mem::take(&mut first);
+    space.watch(2, areas(), once).unwrap();
+    change();
+    space.close(2);
+
+    space.close(3);
+    let heard = space.hear(3, areas());
+    space.watch(4, areas(), |_| true).unwrap();
+    let taken = space.watch(4, areas(), |_| true);
+    assert!(taken.is_err(), "an open subscription keeps its id");
+    space.close(4);
+    change();
+    assert!(
+        heard.lock().unwrap().is_empty(),
+        "a close that overtook its subscription ends it quietly"
+    );
+
+    let nameless = || all_of(BridgeResourceKind::Views);
+    assert!(space.watch(5, nameless(), |_| true).is_err());
+    space.close(5);
+    space.close(6);
+    assert!(space.watch(6, nameless(), |_| true).is_err());
+    assert_eq!(space.lifecycle_markers(), 0);
+}
+
+#[test]
+fn a_page_nothing_follows_leaves_memory_after_each_call() {
+    let space = Space::new("release");
+    let loaded = || space.is_loaded(&space.page_id());
+    assert!(!loaded(), "after the write that made it");
+    let views = BridgeResource {
+        page: Some(space.page.clone()),
+        ..all_of(BridgeResourceKind::Views)
+    };
+    space.watch(1, views, |_| true).unwrap();
+    space.text(&space.block);
+    assert!(loaded(), "while followed");
+    space.close(1);
+    assert!(!loaded(), "after the last follower");
+    space.text(&space.block);
+    assert!(!loaded(), "after a read nothing follows");
+    let refused = space.apply(typed(&space.page, &space.block, 99, "x"));
+    assert_eq!(refused.unwrap_err(), "text position out of range");
+    assert!(!loaded(), "after a refused write");
+}

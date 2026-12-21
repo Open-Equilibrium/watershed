@@ -1,81 +1,96 @@
+use std::path::Path;
+
 use super::workspace::Folder;
+use crate::api::files::{BridgeFileContents, save_contents};
+use crate::api::record::{download_dir_in, record_name, write_folder};
+
+fn downloads(name: &str) -> Folder {
+    let downloads = Folder::new(name);
+    std::fs::create_dir_all(&downloads.0).unwrap();
+    downloads
+}
+
+fn copy(folder: &Path) -> Result<(), String> {
+    std::fs::write(folder.join("thread.json"), "copy").map_err(|error| error.to_string())
+}
 
 #[test]
-fn a_failed_export_leaves_no_folder_behind() {
-    let downloads = Folder::new("failed");
-    std::fs::create_dir_all(&downloads.0).expect("downloads");
-    let failed = crate::api::record::write_folder(&downloads.0, "Broken", |folder| {
-        std::fs::write(folder.join("thread.json"), "partial").expect("partial copy");
-        Err("disk full".to_owned())
+fn an_export_takes_a_free_name_and_never_deletes_what_it_did_not_create() {
+    let downloads = downloads("export");
+    let foreign = downloads.0.join(".Other.partial");
+    std::fs::create_dir(&foreign).unwrap();
+    std::fs::write(foreign.join("keep.txt"), "not ours").unwrap();
+    assert!(write_folder(&downloads.0, "Other", copy).is_err());
+    for name in ["Demo", "Demo 2"] {
+        let folder = write_folder(&downloads.0, "Demo", copy).unwrap();
+        assert_eq!(folder.file_name().unwrap(), name);
+        assert!(folder.join("thread.json").is_file());
+    }
+    assert!(foreign.join("keep.txt").is_file());
+}
+
+#[test]
+fn a_failed_export_leaves_nothing_behind() {
+    let downloads = downloads("failed");
+    let failed = write_folder(&downloads.0, "Broken", |folder| {
+        copy(folder).and(Err("disk full".to_owned()))
     });
     assert_eq!(failed, Err("disk full".to_owned()));
-    assert_eq!(
-        std::fs::read_dir(&downloads.0).expect("listed").count(),
-        0,
-        "neither the folder nor its temporary copy stays"
-    );
+    assert_eq!(std::fs::read_dir(&downloads.0).unwrap().count(), 0);
+    let missing = downloads.0.join("missing");
+    let failed = write_folder(&missing, "Demo", copy).unwrap_err();
+    assert!(failed.starts_with("could not create "), "{failed}");
+    assert!(!missing.exists());
 }
 
 #[test]
-fn an_export_never_deletes_a_folder_it_did_not_create() {
-    let downloads = Folder::new("foreign");
-    std::fs::create_dir_all(&downloads.0).expect("downloads");
-    let foreign = downloads.0.join(".Demo – record 2026-11-12.partial");
-    std::fs::create_dir(&foreign).expect("foreign folder");
-    std::fs::write(foreign.join("keep.txt"), "not ours").expect("foreign file");
-    let _ = crate::api::record::write_folder(&downloads.0, "Demo – record 2026-11-12", |folder| {
-        std::fs::write(folder.join("thread.json"), "copy").map_err(|error| error.to_string())
-    });
-    assert!(
-        foreign.join("keep.txt").is_file(),
-        "a folder the export did not create survives"
-    );
-}
-
-#[test]
-fn record_names_fit_a_file_name_and_name_an_untitled_session_by_its_day() {
-    let title = "語".repeat(80);
-    let name = crate::api::record::record_name(&title, "2026-11-11");
-    assert!(format!(".{name}.partial").len() <= 255, "{name}");
-    assert_eq!(
-        crate::api::record::record_name(" . ", "2026-11-15"),
-        "Untitled session – record 2026-11-15"
-    );
-}
-
-#[test]
-fn a_second_export_of_the_same_name_keeps_the_first_folder() {
-    let downloads = Folder::new("twice");
-    std::fs::create_dir_all(&downloads.0).expect("downloads");
-    let write = |folder: &std::path::Path| {
-        std::fs::write(folder.join("thread.json"), "copy").map_err(|error| error.to_string())
+fn a_saved_file_takes_a_free_name_and_a_truncated_one_is_refused() {
+    let downloads = downloads("save");
+    let contents = |text: &str, truncated| BridgeFileContents {
+        path: "notes.md".into(),
+        text: text.into(),
+        truncated,
+        read_only: false,
     };
-    let first = crate::api::record::write_folder(&downloads.0, "Demo", write).expect("first");
-    let second = crate::api::record::write_folder(&downloads.0, "Demo", write).expect("second");
-    assert_eq!(first.file_name().unwrap(), "Demo");
-    assert_eq!(second.file_name().unwrap(), "Demo 2");
-    assert!(first.join("thread.json").is_file() && second.join("thread.json").is_file());
+    for (name, text) in [("notes.md", "one"), ("notes 2.md", "two")] {
+        let saved = save_contents(&downloads.0, "notes.md", &contents(text, false)).unwrap();
+        assert_eq!(saved.file_name().unwrap(), name);
+        assert_eq!(std::fs::read_to_string(&saved).unwrap(), text);
+    }
+    let cut = save_contents(&downloads.0, "big.log", &contents("first part", true));
+    let refusal = cut.unwrap_err();
+    assert!(refusal.contains("big.log") && refusal.contains("nothing was saved"));
+    assert_eq!(std::fs::read_dir(&downloads.0).unwrap().count(), 2);
 }
 
 #[test]
-fn an_export_without_a_downloads_folder_says_so_and_writes_nothing() {
-    let missing = Folder::new("missing");
-    let failed = crate::api::record::write_folder(&missing.0, "Demo", |_| Ok(()));
-    assert!(
-        failed.is_err_and(|error| error.starts_with("could not create ")),
-        "the export names the folder it could not create"
-    );
-    assert!(!missing.0.exists());
+fn a_record_is_named_by_its_title_without_hidden_characters_or_by_its_day() {
+    let name = |title: &str| record_name(title, "2026-11-15");
+    assert!(format!(".{}.partial", name(&"語".repeat(80))).len() <= 255);
+    for (title, expected) in [
+        (" . ", "Untitled session – record 2026-11-15"),
+        (
+            "Trip\u{200B}\u{202E}Plan\u{FEFF}\u{E0001}",
+            "TripPlan – record 2026-11-15",
+        ),
+        (
+            "Trip\u{FE0F}\u{0301}",
+            "Trip\u{FE0F}\u{0301} – record 2026-11-15",
+        ),
+    ] {
+        assert_eq!(name(title), expected);
+    }
 }
 
 #[test]
-fn record_names_drop_format_characters_like_control_characters() {
-    assert_eq!(
-        crate::api::record::record_name("Trip\u{200B}\u{202E}Plan\u{FEFF}\u{E0001}", "2026-11-15"),
-        "TripPlan – record 2026-11-15"
-    );
-    assert_eq!(
-        crate::api::record::record_name("Trip\u{FE0F}\u{0301}", "2026-11-15"),
-        "Trip\u{FE0F}\u{0301} – record 2026-11-15"
-    );
+fn downloads_go_where_the_desktop_keeps_them() {
+    let home = Path::new("/home/ana");
+    for (user_dirs, expected) in [
+        (None, "/home/ana/Downloads"),
+        (Some("XDG_DOWNLOAD_DIR=\"$HOME/Get\\$\""), "/home/ana/Get$"),
+        (Some("XDG_DOWNLOAD_DIR=\"/data/in\""), "/data/in"),
+        (Some("XDG_DOWNLOAD_DIR=\"in\""), "/home/ana/Downloads"),
+    ] {
+        assert_eq!(download_dir_in(home, user_dirs), Path::new(expected));
+    }
 }

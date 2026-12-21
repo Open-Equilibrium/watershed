@@ -1,12 +1,14 @@
 use std::fs::File;
 use std::io::{Read, Write};
 
-use liquid_core::{Actor, AttachmentId, Media, PART, Upload};
+use liquid_core::{AttachmentId, PART, Upload};
 
 use super::replica::LiquidWorkspace;
-use super::workspace::message;
 use crate::frb_generated::StreamSink;
+use crate::given::stored;
 use crate::keys::random_hex;
+use crate::message::message;
+use crate::mirror::Mirror;
 
 pub const MAX_SHOWN: i64 = 100 << 20;
 
@@ -18,39 +20,11 @@ pub struct BridgeMedia {
     pub size: i64,
 }
 
-impl BridgeMedia {
-    pub(crate) fn to_core(&self) -> Result<Media, String> {
-        Ok(Media {
-            name: self.name.clone(),
-            media_type: self.media_type.clone(),
-            attachment: attachment(&self.attachment)?,
-            size: u64::try_from(self.size).unwrap_or(0),
-        })
-    }
-
-    pub(crate) fn of(media: Media) -> Self {
-        Self {
-            name: media.name,
-            media_type: media.media_type,
-            attachment: media.attachment.to_string(),
-            size: i64::try_from(media.size).unwrap_or(i64::MAX),
-        }
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeUpload {
     pub written: i64,
     pub size: i64,
     pub attachment: Option<String>,
-}
-
-fn attachment(name: &str) -> Result<AttachmentId, String> {
-    AttachmentId::parse(name).ok_or_else(|| "attachment is no attachment name".to_string())
-}
-
-fn bytes(size: u64) -> i64 {
-    i64::try_from(size).unwrap_or(i64::MAX)
 }
 
 impl LiquidWorkspace {
@@ -93,21 +67,15 @@ impl LiquidWorkspace {
                 break;
             }
             let written = self
-                .state()
-                .and_then(|mut inner| {
-                    inner
-                        .workspace
-                        .upload(&mut upload, &buffer[..read])
-                        .map_err(message)
-                })
+                .ask(|workspace| workspace.upload(&mut upload, &buffer[..read]))
                 .map(|()| upload.written());
             let written = match written {
                 Ok(written) => written,
                 Err(error) => return Err(self.discard(upload, error)),
             };
             let progress = BridgeUpload {
-                written: bytes(written),
-                size: bytes(size),
+                written: written.mirror(),
+                size: size.mirror(),
                 attachment: None,
             };
             if !deliver(progress) {
@@ -115,15 +83,11 @@ impl LiquidWorkspace {
                 return Ok(());
             }
         }
-        let finished = self
-            .state()?
-            .workspace
-            .finish_upload(upload)
-            .map_err(message)?;
+        let finished = self.ask(|workspace| workspace.finish_upload(upload))?;
         deliver(BridgeUpload {
-            written: bytes(finished.size),
-            size: bytes(finished.size),
-            attachment: Some(finished.id.to_string()),
+            written: finished.size.mirror(),
+            size: finished.size.mirror(),
+            attachment: Some(finished.id.mirror()),
         });
         Ok(())
     }
@@ -131,22 +95,16 @@ impl LiquidWorkspace {
     pub fn add_bytes(&self, bytes: Vec<u8>) -> Result<String, String> {
         let mut upload = self.begin(bytes.len() as u64)?;
         for part in bytes.chunks(PART) {
-            let mut inner = self.state()?;
-            if let Err(error) = inner.workspace.upload(&mut upload, part) {
-                drop(inner);
-                return Err(self.discard(upload, message(error)));
+            if let Err(error) = self.ask(|workspace| workspace.upload(&mut upload, part)) {
+                return Err(self.discard(upload, error));
             }
         }
-        let finished = self
-            .state()?
-            .workspace
-            .finish_upload(upload)
-            .map_err(message)?;
-        Ok(finished.id.to_string())
+        let finished = self.ask(|workspace| workspace.finish_upload(upload))?;
+        Ok(finished.id.mirror())
     }
 
     pub fn read_attachment(&self, attachment: String) -> Result<Vec<u8>, String> {
-        let id = self::attachment(&attachment)?;
+        let id = stored(&attachment)?;
         let size = self.size(&id)?;
         if size > MAX_SHOWN as u64 {
             return Err("too large to show".into());
@@ -165,7 +123,7 @@ impl LiquidWorkspace {
         start: i64,
         length: i64,
     ) -> Result<Vec<u8>, String> {
-        let id = self::attachment(&attachment)?;
+        let id = stored(&attachment)?;
         let size = self.size(&id)?;
         let start = u64::try_from(start).map_err(|_| "the range starts before the file")?;
         let length = u64::try_from(length).map_err(|_| "the range has a negative length")?;
@@ -185,10 +143,7 @@ impl LiquidWorkspace {
             let from = start.max(index * part);
             let to = end.min((index + 1) * part);
             let stored = self
-                .state()?
-                .workspace
-                .attachment_part(&id, index)
-                .map_err(message)?
+                .ask(|workspace| workspace.attachment_part(&id, index))?
                 .ok_or("the file changed while it was read")?;
             let within = stored
                 .get((from - index * part) as usize..(to - index * part) as usize)
@@ -199,7 +154,7 @@ impl LiquidWorkspace {
     }
 
     pub fn save_attachment(&self, attachment: String, path: String) -> Result<(), String> {
-        let id = self::attachment(&attachment)?;
+        let id = stored(&attachment)?;
         self.size(&id)?;
         let failed = |error: std::io::Error| format!("{path}: {error}");
         let target = std::path::Path::new(&path);
@@ -222,7 +177,7 @@ impl LiquidWorkspace {
 
     fn begin(&self, size: u64) -> Result<Upload, String> {
         let mut inner = self.state()?;
-        let owner = Actor::Person(inner.workspace.owner().clone());
+        let owner = inner.owner();
         inner.workspace.begin_upload(&owner, size).map_err(message)
     }
 
@@ -251,11 +206,7 @@ impl LiquidWorkspace {
         let mut index = 0;
         let mut total = 0;
         loop {
-            let part = self
-                .state()?
-                .workspace
-                .attachment_part(id, index)
-                .map_err(message)?;
+            let part = self.ask(|workspace| workspace.attachment_part(id, index))?;
             let Some(part) = part else {
                 break;
             };

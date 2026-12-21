@@ -1,0 +1,205 @@
+use liquid_core::{
+    Actor, AgentGrant, AgentProfileId, AppAction, AppConnection, AppDraft, AppEntry, AppSummary,
+    AppVersion, Applied, Area, BlockKind, ChangeKind, Created, Dependent, DraftChange, Found,
+    GrantState, Hit, PageEntry, Proposal, RoleId, TableEntry, TextStyle, Tile, View,
+};
+
+use super::{Mirror, mirrors, same_fields, same_kinds};
+use crate::api::role::BridgeAgentRole;
+use crate::api::workspace::{
+    BridgeAgentGrant, BridgeApp, BridgeAppAction, BridgeAppChange, BridgeAppChangeKind,
+    BridgeAppConnection, BridgeAppDraft, BridgeAppEntry, BridgeAppFile, BridgeAppVersion,
+    BridgeAppView, BridgeAppViewKind, BridgeApplied, BridgeArea, BridgeBlockKind, BridgeDependent,
+    BridgeDependentKind, BridgeDraftConnection, BridgeFound, BridgeGrantState, BridgeHit,
+    BridgePage, BridgeProposal, BridgeTable, BridgeTextStyle, BridgeTile, BridgeView,
+};
+use crate::subscriptions::ViewOutcome;
+
+same_kinds! {
+    BridgeGrantState = GrantState { Requested, Allowed, Denied, Revoked }
+    BridgeAppChangeKind = ChangeKind { Added, Changed, Removed }
+    BridgeFound = Found { Page, Table, Text, Source, Row, Media }
+}
+
+same_fields! {
+    BridgeTile = Tile { column, span, rows }
+}
+
+mirrors! {
+    (area: Area) -> BridgeArea { id, name }
+    (page: PageEntry) -> BridgePage { id, parent, title, icon, template, protected }
+    (table: TableEntry) -> BridgeTable { id, area, name, icon, protected }
+    (view: View) -> BridgeView {
+        kind_name: match &view.kind {
+            BlockKind::Unknown(name) => Some(name.clone()),
+            _ => None,
+        },
+        id, block, title, kind, tabs, tile,
+    }
+    (grant: AgentGrant) -> BridgeAgentGrant { thread, profile, role, area, expires, state }
+    (role: (AgentProfileId, RoleId)) -> BridgeAgentRole {
+        agent: role.0.to_string(),
+        role: role.1.to_string(),
+    }
+    (proposal: Proposal) -> BridgeProposal {
+        thread: match &proposal.actor {
+            Actor::Agent { thread, .. } => Some(thread.clone()),
+            _ => None,
+        },
+        sensitive: proposal
+            .steps
+            .iter()
+            .find_map(|step| liquid_core::sensitive_kind(&step.mutation))
+            .mirror(),
+        id, actor, at, description,
+    }
+    (hit: Hit) -> BridgeHit { found, id, page, text }
+    (app: AppEntry) -> BridgeAppEntry { id, page, name }
+    (summary: AppSummary) -> BridgeApp { actions, connections, draft, versions }
+    (action: AppAction) -> BridgeAppAction { name, description }
+    (connection: AppConnection) -> BridgeAppConnection { alias, table }
+    (version: AppVersion) -> BridgeAppVersion { number, action, at, author, summary, in_use }
+    (change: DraftChange) -> BridgeAppChange { path, kind, patch }
+    (draft: AppDraft) -> BridgeAppDraft {
+        files: draft
+            .files
+            .into_iter()
+            .map(|(path, text)| BridgeAppFile { path, text })
+            .collect(),
+        connections: draft
+            .connections
+            .into_iter()
+            .map(|connection| BridgeDraftConnection {
+                alias: connection.alias,
+                table: connection
+                    .table
+                    .map(|table| connection.table_name.unwrap_or_else(|| table.to_string())),
+            })
+            .collect(),
+        check, author, thread, changes,
+    }
+}
+
+impl Mirror<BridgeBlockKind> for BlockKind {
+    fn mirror(self) -> BridgeBlockKind {
+        match self {
+            Self::Section => BridgeBlockKind::Section,
+            Self::Database => BridgeBlockKind::Database,
+            Self::Code => BridgeBlockKind::Code,
+            Self::Media => BridgeBlockKind::Media,
+            Self::Whiteboard => BridgeBlockKind::Whiteboard,
+            Self::Calculation => BridgeBlockKind::Calculation,
+            Self::Chart => BridgeBlockKind::Chart,
+            Self::Math => BridgeBlockKind::Math,
+            Self::App => BridgeBlockKind::App,
+            Self::Unknown(_) => BridgeBlockKind::Unknown,
+        }
+    }
+}
+
+impl Mirror<TextStyle> for BridgeTextStyle {
+    fn mirror(self) -> TextStyle {
+        match self {
+            Self::Paragraph => TextStyle::Paragraph,
+            Self::Heading1 => TextStyle::Heading(1),
+            Self::Heading2 => TextStyle::Heading(2),
+            Self::Heading3 => TextStyle::Heading(3),
+            Self::Bullet => TextStyle::Bullet,
+            Self::Numbered => TextStyle::Numbered,
+            Self::Todo => TextStyle::Todo { done: false },
+            Self::Done => TextStyle::Todo { done: true },
+            Self::Quote => TextStyle::Quote,
+            Self::Toggle => TextStyle::Toggle { open: true },
+            Self::Folded => TextStyle::Toggle { open: false },
+        }
+    }
+}
+
+impl Mirror<BridgeTextStyle> for TextStyle {
+    fn mirror(self) -> BridgeTextStyle {
+        match self {
+            Self::Paragraph => BridgeTextStyle::Paragraph,
+            Self::Heading(1) => BridgeTextStyle::Heading1,
+            Self::Heading(2) => BridgeTextStyle::Heading2,
+            Self::Heading(_) => BridgeTextStyle::Heading3,
+            Self::Bullet => BridgeTextStyle::Bullet,
+            Self::Numbered => BridgeTextStyle::Numbered,
+            Self::Todo { done: false } => BridgeTextStyle::Todo,
+            Self::Todo { done: true } => BridgeTextStyle::Done,
+            Self::Quote => BridgeTextStyle::Quote,
+            Self::Toggle { open: true } => BridgeTextStyle::Toggle,
+            Self::Toggle { open: false } => BridgeTextStyle::Folded,
+        }
+    }
+}
+
+impl Mirror<BridgeDependent> for Dependent {
+    fn mirror(self) -> BridgeDependent {
+        let (kind, name) = match self {
+            Self::Chart(name) => (BridgeDependentKind::Chart, name),
+            Self::Calculation(name) => (BridgeDependentKind::Calculation, name),
+            Self::OwnAutomation(name) => (BridgeDependentKind::OwnAutomation, name),
+            Self::WorkspaceAutomation(name) => (BridgeDependentKind::WorkspaceAutomation, name),
+        };
+        BridgeDependent { kind, name }
+    }
+}
+
+impl Mirror<BridgeAppView> for ViewOutcome {
+    fn mirror(self) -> BridgeAppView {
+        let (kind, text) = match self {
+            Self::Tree(text) => (BridgeAppViewKind::Tree, text),
+            Self::Refused(text) => (BridgeAppViewKind::Refused, text),
+            Self::Crashed(text) => (BridgeAppViewKind::Crashed, text),
+        };
+        BridgeAppView { kind, text }
+    }
+}
+
+impl Mirror<BridgeApplied> for Applied {
+    fn mirror(self) -> BridgeApplied {
+        let mut answer = BridgeApplied {
+            action: self.action.mirror(),
+            area: None,
+            page: None,
+            block: None,
+            view: None,
+            field: None,
+            row: None,
+            option: None,
+            tab: None,
+            elements: Vec::new(),
+            line: None,
+            automation: None,
+            role: None,
+            ran: self.ran.mirror(),
+        };
+        match self.created {
+            Some(Created::Area(area)) => answer.area = Some(area.mirror()),
+            Some(Created::Page(page)) => answer.page = Some(page.mirror()),
+            Some(Created::Block { block, view }) => {
+                answer.block = Some(block.mirror());
+                answer.view = Some(view.mirror());
+            }
+            Some(Created::Table(block) | Created::Code(block)) => {
+                answer.block = Some(block.mirror());
+            }
+            Some(Created::Field(field)) => answer.field = Some(field.mirror()),
+            Some(Created::Row(row)) => answer.row = Some(row.mirror()),
+            Some(Created::Option(option)) => answer.option = Some(option.mirror()),
+            Some(Created::Tab(tab)) => answer.tab = Some(tab.mirror()),
+            Some(Created::Line(line)) => answer.line = Some(line.mirror()),
+            Some(Created::Automation(automation)) => answer.automation = Some(automation.mirror()),
+            Some(Created::Role(role)) => answer.role = Some(role.mirror()),
+            Some(Created::Elements(elements)) => answer.elements = elements.mirror(),
+            Some(
+                Created::Source(_)
+                | Created::Sources(_)
+                | Created::SourceTab(_)
+                | Created::Proposal(_),
+            )
+            | None => {}
+        }
+        answer
+    }
+}

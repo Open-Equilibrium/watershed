@@ -1,10 +1,9 @@
-use liquid_core::{
-    ActionId, Actor, AutomationId, BlockId, Entry, EntryQuery, Error, Origin, PageId, Permission,
-    Purge, ReviewState, SourceId, Version,
-};
+use liquid_core::{ActionId, Error, PageId, Purge};
 
 use super::replica::LiquidWorkspace;
-use super::workspace::{id, message};
+use crate::given::{each_given, given};
+use crate::message::message;
+use crate::mirror::Mirror;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BridgeActorKind {
@@ -130,296 +129,91 @@ pub struct BridgeReverted {
     pub later_title: Option<String>,
 }
 
-impl BridgeActor {
-    pub(crate) fn of(actor: &Actor) -> Self {
-        match actor {
-            Actor::Person(person) => Self {
-                kind: BridgeActorKind::Person,
-                id: person.as_str().to_string(),
-                person: None,
-            },
-            Actor::Automation(automation) => Self {
-                kind: BridgeActorKind::Automation,
-                id: automation.to_string(),
-                person: None,
-            },
-            Actor::Agent {
-                profile,
-                for_person,
-                ..
-            } => Self {
-                kind: BridgeActorKind::Agent,
-                id: profile.to_string(),
-                person: Some(for_person.as_str().to_string()),
-            },
-            Actor::App { caller, .. } => Self::of(caller),
-        }
-    }
-}
-
-impl BridgeOrigin {
-    fn of(origin: &Origin) -> Self {
-        match origin {
-            Origin::Ui => Self::App,
-            Origin::Api => Self::Api,
-            Origin::Automation => Self::Automation,
-            Origin::Cli => Self::Cli,
-        }
-    }
-
-    fn to_core(self) -> Origin {
-        match self {
-            Self::App => Origin::Ui,
-            Self::Api => Origin::Api,
-            Self::Automation => Origin::Automation,
-            Self::Cli => Origin::Cli,
-        }
-    }
-}
-
-fn role_name(roles: &[liquid_core::Role], role: &liquid_core::RoleId) -> String {
-    roles
-        .iter()
-        .find(|kept| kept.id == *role)
-        .map_or_else(|| "a deleted Role".into(), |kept| kept.setup.name.clone())
-}
-
-fn ids(texts: &[String]) -> Result<Vec<ActionId>, String> {
-    texts
-        .iter()
-        .map(|text| id(&Some(text.clone()), ActionId::parse, "action"))
-        .collect()
-}
-
 impl LiquidWorkspace {
     pub fn history(&self, asked: BridgeEntryQuery) -> Result<BridgeHistory, String> {
-        let query = EntryQuery {
-            page: asked
-                .page
-                .as_ref()
-                .map(|_| id(&asked.page, PageId::parse, "page"))
-                .transpose()?,
-            actor: asked
-                .automation
-                .as_ref()
-                .map(|_| id(&asked.automation, AutomationId::parse, "automation"))
-                .transpose()?
-                .map(Actor::Automation),
-            origin: asked.origin.map(BridgeOrigin::to_core),
-            before: asked
-                .before
-                .as_ref()
-                .map(|_| id(&asked.before, ActionId::parse, "before"))
-                .transpose()?,
-            block: asked
-                .block
-                .as_ref()
-                .map(|_| id(&asked.block, BlockId::parse, "block"))
-                .transpose()?,
-            agents: asked.agents,
-            to_review: asked.to_review,
-            limit: usize::try_from(asked.limit.clamp(1, 500)).unwrap_or(1),
-        };
-        let mut inner = self.state()?;
-        let listed = inner.workspace.entries(&query).map_err(message)?;
-        let roles = inner.workspace.roles().map_err(message)?;
-        let entries = listed
-            .entries
-            .into_iter()
-            .map(|entry: Entry| BridgeEntry {
-                actions: entry.actions.iter().map(ToString::to_string).collect(),
-                at: entry.at,
-                actor: BridgeActor::of(&entry.actor),
-                approver: entry.approver.as_ref().map(BridgeActor::of),
-                origin: BridgeOrigin::of(&entry.origin),
-                allowed_by: match &entry.permission {
-                    Permission::Owner => "Can manage".into(),
-                    Permission::Role(role) => role_name(&roles, role),
-                    Permission::Agent {
-                        role, grant_role, ..
-                    } => format!(
-                        "{} and {}",
-                        role_name(&roles, role),
-                        role_name(&roles, grant_role)
-                    ),
-                },
-                title: entry.title,
-                page: entry.page.map(|page| page.to_string()),
-                undone: entry.undone,
-                revertable: entry.revertable,
-                purged: entry.purged,
-                deleted_table: entry.deleted_table.map(|table| table.to_string()),
-                deleted_page: entry.deleted_page.map(|page| page.to_string()),
-                deleted_source: entry.deleted_source.map(|source| source.to_string()),
-                to_review: entry.review == Some(ReviewState::ToReview),
-                kept_by: match &entry.review {
-                    Some(ReviewState::Kept(actor)) => Some(BridgeActor::of(actor)),
-                    _ => None,
-                },
-            })
-            .collect();
+        let query = asked.to_core()?;
+        let (listed, roles) =
+            self.ask(|workspace| Ok((workspace.entries(&query)?, workspace.roles()?)))?;
+        let entries = listed.entries.into_iter();
         Ok(BridgeHistory {
-            entries,
+            entries: entries
+                .map(|entry| BridgeEntry::of(entry, &roles))
+                .collect(),
             more: listed.more,
         })
     }
 
     pub fn revert(&self, actions: Vec<String>) -> Result<BridgeReverted, String> {
-        let actions = ids(&actions)?;
-        let reverted = self.change(|workspace, actor| workspace.revert(actor, &actions));
-        let answer = |action, conflict, purged| BridgeReverted {
-            action,
-            conflict,
-            purged,
+        let actions = each_given(&actions, "action")?;
+        let mut answer = BridgeReverted {
+            action: None,
+            conflict: false,
+            purged: false,
             later_action: None,
             later_title: None,
         };
-        match reverted {
-            Ok(action) => Ok(answer(Some(action), false, false)),
+        match self.change(|workspace, owner| workspace.revert(owner, &actions)) {
+            Ok(applied) => answer.action = Some(applied.action.mirror()),
             Err(Error::Conflict) => {
-                let later = self
-                    .state()?
-                    .workspace
-                    .later_change(&actions)
-                    .map_err(message)?;
-                Ok(BridgeReverted {
-                    later_action: later.as_ref().map(|(id, _)| id.to_string()),
-                    later_title: later.map(|(_, title)| title),
-                    ..answer(None, true, false)
-                })
+                answer.conflict = true;
+                if let Some((id, title)) = self.ask(|workspace| workspace.later_change(&actions))? {
+                    answer.later_action = Some(id.mirror());
+                    answer.later_title = Some(title);
+                }
             }
-            Err(Error::Purged) => Ok(answer(None, false, true)),
-            Err(error) => Err(message(error)),
+            Err(Error::Purged) => answer.purged = true,
+            Err(error) => return Err(message(error)),
         }
+        Ok(answer)
     }
 
     pub fn to_review(&self) -> Result<Vec<BridgePending>, String> {
-        let pending = self.state()?.workspace.to_review().map_err(message)?;
-        Ok(pending
-            .into_iter()
-            .map(|item| BridgePending {
-                action: item.action.to_string(),
-                at: item.at,
-                actor: BridgeActor::of(&item.actor),
-                title: item.title,
-                pages: item.pages.iter().map(ToString::to_string).collect(),
-            })
-            .collect())
+        self.ask(|workspace| workspace.to_review())
+            .map(Mirror::mirror)
     }
 
     pub fn review_marks(&self, page: String) -> Result<BridgeReviewMarks, String> {
-        let page = id(&Some(page), PageId::parse, "page")?;
-        let found = self
-            .state()?
-            .workspace
-            .review_marks(&page)
-            .map_err(message)?;
-        let mark =
-            |kind, action: ActionId, block: BlockId, row: Option<String>, field| BridgeReviewMark {
-                kind,
-                action: action.to_string(),
-                block: block.to_string(),
-                row,
-                field,
-            };
-        let marks = found
-            .blocks
-            .into_iter()
-            .map(|(block, action)| mark(BridgeReviewMarkKind::Block, action, block, None, None))
-            .chain(found.rows.into_iter().map(|(block, row, action)| {
-                mark(
-                    BridgeReviewMarkKind::Row,
-                    action,
-                    block,
-                    Some(row.to_string()),
-                    None,
-                )
-            }))
-            .chain(found.cells.into_iter().map(|(block, row, field, action)| {
-                mark(
-                    BridgeReviewMarkKind::Cell,
-                    action,
-                    block,
-                    Some(row.to_string()),
-                    Some(field.to_string()),
-                )
-            }))
-            .chain(found.removed.into_iter().map(|(block, action)| {
-                mark(BridgeReviewMarkKind::Removed, action, block, None, None)
-            }))
-            .collect();
-        Ok(BridgeReviewMarks {
-            created: found.created.map(|action| action.to_string()),
-            marks,
-        })
+        let page = given(&page, "page")?;
+        self.ask(|workspace| workspace.review_marks(&page))
+            .map(Mirror::mirror)
     }
 
     pub fn keep(&self, actions: Vec<String>) -> Result<(), String> {
-        let actions = ids(&actions)?;
-        match self.change(|workspace, actor| workspace.keep(actor, &actions)) {
-            Ok(_) | Err(Error::NoChange) => Ok(()),
-            Err(error) => Err(message(error)),
-        }
+        let actions = each_given(&actions, "action")?;
+        self.change_maybe(|workspace, owner| workspace.keep(owner, &actions).map(Some))
+            .map(drop)
     }
 
     pub fn entry_changes(&self, actions: Vec<String>) -> Result<Vec<BridgeObjectChange>, String> {
-        let actions = ids(&actions)?;
-        let changes = self.state()?.workspace.changes(&actions).map_err(message)?;
-        Ok(changes
-            .into_iter()
-            .map(|change| BridgeObjectChange {
-                kind: change.kind,
-                name: change.name,
-                before: change.before,
-                after: change.after,
-            })
-            .collect())
+        let actions = each_given(&actions, "action")?;
+        self.ask(|workspace| workspace.changes(&actions))
+            .map(Mirror::mirror)
     }
 
     pub fn undo(&self) -> Result<bool, String> {
-        self.change_maybe(|workspace, actor| workspace.undo(actor))
+        self.change_maybe(|workspace, owner| workspace.undo(owner))
     }
 
     pub fn redo(&self) -> Result<bool, String> {
-        self.change_maybe(|workspace, actor| workspace.redo(actor))
+        self.change_maybe(|workspace, owner| workspace.redo(owner))
     }
 
     pub fn version_marks(&self, page: String, to: String) -> Result<BridgeVersionMarks, String> {
-        let page = id(&Some(page), PageId::parse, "page")?;
-        let to = id(&Some(to), ActionId::parse, "version")?;
-        let marks = self
-            .state()?
-            .workspace
-            .version_marks(&page, &to)
-            .map_err(message)?;
-        let texts = |blocks: Vec<BlockId>| blocks.iter().map(ToString::to_string).collect();
-        Ok(BridgeVersionMarks {
-            returning: texts(marks.returning),
-            changing: texts(marks.changing),
-            leaving: i64::try_from(marks.leaving).unwrap_or(i64::MAX),
-        })
+        let (page, to) = version_at(&page, &to)?;
+        self.ask(|workspace| workspace.version_marks(&page, &to))
+            .map(Mirror::mirror)
     }
 
     pub fn versions(&self, page: String) -> Result<Vec<BridgeVersion>, String> {
-        let page = id(&Some(page), PageId::parse, "page")?;
-        let mut inner = self.state()?;
-        let versions = inner.workspace.versions(&page).map_err(message)?;
-        Ok(versions
-            .into_iter()
-            .map(|version: Version| BridgeVersion {
-                after: version.after.to_string(),
-                at: version.at,
-                actor: BridgeActor::of(&version.actor),
-                save_point: version.save_point,
-            })
-            .collect())
+        let page = given(&page, "page")?;
+        self.ask(|workspace| workspace.versions(&page))
+            .map(Mirror::mirror)
     }
 
     pub fn restore(&self, page: String, to: String) -> Result<(), String> {
-        let page = id(&Some(page), PageId::parse, "page")?;
-        let to = id(&Some(to), ActionId::parse, "version")?;
-        self.change(|workspace, actor| workspace.restore(actor, &page, &to))
-            .map(|_| ())
+        let (page, to) = version_at(&page, &to)?;
+        self.change(|workspace, owner| workspace.restore(owner, &page, &to))
+            .map(drop)
             .map_err(message)
     }
 
@@ -431,25 +225,23 @@ impl LiquidWorkspace {
         app: Option<String>,
     ) -> Result<(), String> {
         let target = match (&page, &table, &source, &app) {
-            (Some(_), None, None, None) => Purge::Page(id(&page, PageId::parse, "page")?),
-            (None, Some(_), None, None) => Purge::Table(id(&table, BlockId::parse, "table")?),
-            (None, None, Some(_), None) => Purge::Source(id(&source, SourceId::parse, "source")?),
-            (None, None, None, Some(_)) => Purge::App(id(&app, BlockId::parse, "app")?),
+            (Some(page), None, None, None) => Purge::Page(given(page, "page")?),
+            (None, Some(table), None, None) => Purge::Table(given(table, "table")?),
+            (None, None, Some(source), None) => Purge::Source(given(source, "source")?),
+            (None, None, None, Some(app)) => Purge::App(given(app, "app")?),
             _ => return Err("purge one Page, Table, Source or App".into()),
         };
-        self.change(|workspace, actor| workspace.purge(actor, &target))
-            .map(|_| ())
+        self.change(|workspace, owner| workspace.purge(owner, &target))
+            .map(drop)
             .map_err(message)
     }
 
     pub fn preview(&self, page: String, to: String) -> Result<LiquidWorkspace, String> {
-        let page = id(&Some(page), PageId::parse, "page")?;
-        let to = id(&Some(to), ActionId::parse, "version")?;
-        let documents = self
-            .state()?
-            .workspace
-            .version_documents(&page, &to)
-            .map_err(message)?;
-        LiquidWorkspace::version(documents)
+        let (page, to) = version_at(&page, &to)?;
+        LiquidWorkspace::version(self.ask(|workspace| workspace.version_documents(&page, &to))?)
     }
+}
+
+fn version_at(page: &String, to: &String) -> Result<(PageId, ActionId), String> {
+    Ok((given(page, "page")?, given(to, "version")?))
 }

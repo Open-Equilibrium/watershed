@@ -1,9 +1,5 @@
-use meta_harness_core::{
-    WorkflowChoice, WorkflowDefinitions, WorkflowFile, WorkflowProblem, WorkflowQuestion,
-    WorkflowRunDetail, WorkflowRunSummary, WorkflowStepEntry, WorkflowWrite, visible, visible_name,
-};
-
 use crate::api::session::{AgentHost, run};
+use crate::mirror::Mirror;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeWorkflowRun {
@@ -90,22 +86,11 @@ pub struct BridgeWorkflowDefinitions {
 
 impl AgentHost {
     pub fn workflow_runs(&self) -> Result<BridgeWorkflowInbox, String> {
-        let inbox = run(self.host.workflow_runs())?;
-        Ok(BridgeWorkflowInbox {
-            runs: inbox.runs.into_iter().map(run_summary).collect(),
-            questions: inbox.questions.into_iter().map(question_of).collect(),
-        })
+        run(self.host.workflow_runs()).map(Mirror::mirror)
     }
 
     pub fn workflow_run(&self, run_id: String) -> Result<BridgeWorkflowDetail, String> {
-        let detail: WorkflowRunDetail = run(self.host.workflow_run(&run_id))?;
-        Ok(BridgeWorkflowDetail {
-            run: run_summary(detail.run),
-            steps: detail.steps.into_iter().map(step_entry).collect(),
-            questions: detail.questions.into_iter().map(question_of).collect(),
-            resumes_at: detail.resumes_at.as_deref().map(visible_name),
-            retired: detail.retired,
-        })
+        run(self.host.workflow_run(&run_id)).map(Mirror::mirror)
     }
 
     pub fn answer_workflow(
@@ -129,7 +114,7 @@ impl AgentHost {
     }
 
     pub fn workflow_definitions(&self) -> Result<BridgeWorkflowDefinitions, String> {
-        Ok(definitions_of(run(self.host.workflow_definitions())?))
+        run(self.host.workflow_definitions()).map(Mirror::mirror)
     }
 
     pub fn save_workflow_definition(
@@ -137,92 +122,10 @@ impl AgentHost {
         name: String,
         source: String,
     ) -> Result<BridgeWorkflowWrite, String> {
-        Ok(write_of(run(self
-            .host
-            .save_workflow_definition(&name, &source))?))
+        run(self.host.save_workflow_definition(&name, &source)).map(Mirror::mirror)
     }
 
     pub fn delete_workflow_definition(&self, name: String) -> Result<BridgeWorkflowWrite, String> {
-        Ok(write_of(run(self.host.delete_workflow_definition(&name))?))
-    }
-}
-
-pub(crate) fn run_summary(run: WorkflowRunSummary) -> BridgeWorkflowRun {
-    BridgeWorkflowRun {
-        run_id: run.run_id,
-        workflow: visible_name(&run.workflow),
-        title: visible(&run.title),
-        status: visible_name(&run.status),
-        detail: run.detail.as_deref().map(visible),
-        started: visible_name(&run.started),
-        updated: visible_name(&run.updated),
-        ended: run.ended.as_deref().map(visible_name),
-    }
-}
-
-pub(crate) fn step_entry(step: WorkflowStepEntry) -> BridgeWorkflowStep {
-    BridgeWorkflowStep {
-        name: visible(&step.name),
-        kind: visible_name(&step.kind),
-        status: visible_name(&step.status),
-        attempts: i64::from(step.attempts),
-        detail: step.detail.as_deref().map(visible),
-        ahead: step.ahead,
-    }
-}
-
-pub(crate) fn question_of(question: WorkflowQuestion) -> BridgeWorkflowQuestion {
-    BridgeWorkflowQuestion {
-        title: visible(&question.title),
-        choices: question.choices.into_iter().map(choice_of).collect(),
-        asked: visible_name(&question.asked),
-        run_id: question.run_id,
-        name: question.name,
-    }
-}
-
-fn choice_of(choice: WorkflowChoice) -> BridgeWorkflowChoice {
-    BridgeWorkflowChoice {
-        shown: visible_name(&choice.value),
-        description: choice.description.as_deref().map(visible),
-        require_reason: choice.require_reason,
-        value: choice.value,
-    }
-}
-
-fn problem_of(problem: WorkflowProblem) -> BridgeWorkflowProblem {
-    BridgeWorkflowProblem {
-        message: visible(&problem.message),
-        line: problem.line,
-    }
-}
-
-fn write_of(write: WorkflowWrite) -> BridgeWorkflowWrite {
-    BridgeWorkflowWrite {
-        changed: write.changed,
-        problems: write.problems.into_iter().map(problem_of).collect(),
-    }
-}
-
-fn file_of(file: WorkflowFile) -> BridgeWorkflowFile {
-    BridgeWorkflowFile {
-        shown_name: visible_name(&file.name),
-        workflows: file
-            .workflows
-            .iter()
-            .map(|name| visible_name(name))
-            .collect(),
-        problems: file.problems.into_iter().map(problem_of).collect(),
-        name: file.name,
-        source: file.source,
-    }
-}
-
-pub(crate) fn definitions_of(definitions: WorkflowDefinitions) -> BridgeWorkflowDefinitions {
-    BridgeWorkflowDefinitions {
-        directory: visible_name(&definitions.directory),
-        single: definitions.single,
-        files: definitions.files.into_iter().map(file_of).collect(),
-        problems: definitions.problems.into_iter().map(problem_of).collect(),
+        run(self.host.delete_workflow_definition(&name)).map(Mirror::mirror)
     }
 }

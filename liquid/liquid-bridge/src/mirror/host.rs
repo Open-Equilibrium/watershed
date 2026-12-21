@@ -1,0 +1,335 @@
+use meta_harness_core::{
+    AddedRoutine, Agent, AgentChange, AgentChangeKind, Attachment, AttachmentKind,
+    BranchNamingMode, Change, ContentMatch, ContentSearch, Difference, Direction, FileContents,
+    HandoffOption, HostProject, HostSettings, HostSettingsPatch, KeepWhen, Listing, Mention,
+    Permissions, ProjectChoice, ProjectFile, ProjectFileStatus, ProjectScriptConfig,
+    ProjectSettings, ProjectSettingsPatch, ProviderLimits, Retention, Schedule, ScheduleKind,
+    SettleAfter, SnoozeDay, SnoozePreset, Span, TokenSplit, UsageLimits, UsageModel, UsagePoint,
+    UsageProvider, UsageReport, WorkflowChoice, WorkflowDefinitions, WorkflowFile, WorkflowInbox,
+    WorkflowProblem, WorkflowQuestion, WorkflowRunDetail, WorkflowRunSummary, WorkflowStepEntry,
+    WorkflowWrite, WorktreeSubmodules, WritingMode, WritingStylePatch,
+};
+
+use super::visible::Visible;
+use super::{Mirror, fitting, from_mirror, mirrors, same_fields, same_kinds};
+use crate::api::agents::{
+    BridgeAddedRoutine, BridgeAgent, BridgeAgentChange, BridgeAgentChangeKind, BridgeMention,
+};
+use crate::api::attachments::{BridgeAttachment, BridgeAttachmentKind};
+use crate::api::details::{BridgeSchedule, BridgeScheduleKind, BridgeUsageLimits};
+use crate::api::files::{
+    BridgeContentMatch, BridgeContentSearch, BridgeFileContents, BridgeFileListing, BridgeTextSpan,
+};
+use crate::api::handoff::{
+    BridgeConfigChange, BridgeConfigKind, BridgeDirection, BridgeHandoffOption, BridgeHostProject,
+    BridgeProjectChoice,
+};
+use crate::api::host_settings::{
+    BridgeBranchNamingMode, BridgeHostSettings, BridgeHostSettingsPatch, BridgeKeepWhen,
+    BridgeRetention, BridgeSnoozeDay, BridgeSnoozeKind, BridgeSnoozePreset,
+    BridgeWorktreeSubmodules, BridgeWritingMode,
+};
+use crate::api::project_settings::{
+    BridgeProjectAction, BridgeProjectFile, BridgeProjectFileStatus, BridgeProjectSettings,
+    BridgeProjectSettingsPatch,
+};
+use crate::api::session::BridgePermissions;
+use crate::api::usage::{
+    BridgeProviderLimits, BridgeTokenSplit, BridgeUsageModel, BridgeUsagePoint,
+    BridgeUsageProvider, BridgeUsageReport,
+};
+use crate::api::workflows::{
+    BridgeWorkflowChoice, BridgeWorkflowDefinitions, BridgeWorkflowDetail, BridgeWorkflowFile,
+    BridgeWorkflowInbox, BridgeWorkflowProblem, BridgeWorkflowQuestion, BridgeWorkflowRun,
+    BridgeWorkflowStep, BridgeWorkflowWrite,
+};
+use crate::convert;
+use crate::given::each;
+
+same_kinds! {
+    BridgePermissions = Permissions { Supervised, AutoAcceptEdits, Auto, FullAccess }
+    BridgeAgentChangeKind = AgentChangeKind {
+        Name, Instructions, RoutineAdded, RoutineRemoved, RoutineChanged,
+    }
+    BridgeAttachmentKind = AttachmentKind { Image, File }
+    BridgeDirection = Direction { Add, Replace, Remove }
+    BridgeWorktreeSubmodules = WorktreeSubmodules { Inherit, Recursive, TopLevel, Skip }
+    BridgeBranchNamingMode = BranchNamingMode { Static, Semantic, Custom }
+    BridgeKeepWhen = KeepWhen { AnyLocalFiles, UncommittedChanges, TrackedChanges }
+    BridgeSnoozeDay = SnoozeDay {
+        Today, Tomorrow, Monday, Tuesday, Wednesday, Thursday, Friday, Saturday, Sunday,
+    }
+    BridgeWritingMode = WritingMode { RepoConventions, ConventionalCommits, Custom }
+    BridgeProjectFileStatus = ProjectFileStatus { Missing, Invalid, Valid }
+    BridgeScheduleKind = ScheduleKind { Interval, FixedTime, Once, Webhook }
+}
+
+same_fields! {
+    BridgeProjectAction = ProjectScriptConfig {
+        id, name, command, icon, run_on_worktree_create, wait_for_setup, run_on_settle,
+        stop_on_settle, preview_url, auto_open_preview,
+    }
+}
+
+from_mirror! {
+    BridgeAttachmentKind => AttachmentKind,
+    BridgeAttachment => Attachment,
+    Attachment => BridgeAttachment,
+    HostSettings => BridgeHostSettings,
+    BridgeHostSettingsPatch => HostSettingsPatch,
+    Listing => BridgeFileListing,
+    FileContents => BridgeFileContents,
+    ContentSearch => BridgeContentSearch,
+}
+
+mirrors! {
+    (agent: Agent) -> BridgeAgent {
+        id,
+        name: agent.name.name(),
+        title: agent.title.name(),
+        icon,
+        named,
+        root,
+        model: convert::model_choice(&agent.model),
+        permissions,
+        memory: agent.memory.display().to_string(),
+        thread,
+        threads,
+        next_run_ms: fitting(agent.next_run_ms),
+    }
+    (change: AgentChange) -> BridgeAgentChange {
+        id,
+        thread,
+        turn: fitting(change.turn),
+        kind,
+        before: change.before.text(),
+        after: change.after.text(),
+        routine: change
+            .routine
+            .and_then(|routine| convert::automations(vec![routine]).pop()),
+        undone,
+        held,
+    }
+    (mention: Mention) -> BridgeMention {
+        agent,
+        name: mention.name.name(),
+        title: mention.title.name(),
+        thread,
+        message,
+        text: mention.text.text(),
+        created_ms,
+        answered,
+        answer: mention.answer.text(),
+    }
+    (added: AddedRoutine) -> BridgeAddedRoutine { id, webhook }
+    (attachment: Attachment) -> BridgeAttachment { kind, id, name, mime_type, size_bytes }
+    (attachment: BridgeAttachment) -> Attachment {
+        kind, id, name, mime_type,
+        size_bytes: u64::try_from(attachment.size_bytes).unwrap_or_default(),
+    }
+    (listing: Listing) -> BridgeFileListing { entries, truncated }
+    (file: FileContents) -> BridgeFileContents { path, text, truncated, read_only }
+    (search: ContentSearch) -> BridgeContentSearch { matches, truncated, regex_error }
+    (found: ContentMatch) -> BridgeContentMatch { path, line, text, spans }
+    (span: Span) -> BridgeTextSpan { start, end }
+    (project: HostProject) -> BridgeHostProject { root, title, remote_url }
+    (choice: ProjectChoice) -> BridgeProjectChoice { id, title, workspace_root }
+    (option: HandoffOption) -> BridgeHandoffOption {
+        environment_id, label, project_id, reason, project_selection_required, project_choices,
+    }
+    (settings: ProjectSettings) -> BridgeProjectSettings {
+        actions: settings.scripts.mirror(), auto_pull, file,
+    }
+    (file: ProjectFile) -> BridgeProjectFile { status, actions: file.scripts.mirror() }
+    (patch: BridgeProjectSettingsPatch) -> ProjectSettingsPatch {
+        scripts: patch.actions.mirror(), auto_pull,
+    }
+    (settings: HostSettings) -> BridgeHostSettings {
+        settle_on_merge,
+        settle_after_days: match settings.settle_after {
+            SettleAfter::Off => None,
+            SettleAfter::Days(days) => Some(days),
+        },
+        keep_pull_requests,
+        start_from_remote,
+        writing_mode: settings.writing.mode.mirror(),
+        custom_instructions: settings.writing.custom_instructions,
+        follow_templates: settings.writing.follow_templates,
+        snooze_presets, auto_resume_limited_threads, snooze_limited_threads,
+        add_project_base_directory, ghq_clone_layout, thread_title_instructions,
+        worktrees_directory, worktree_submodules, branch_naming_mode, branch_name_prefix,
+        branch_name_instructions, worktree_keep_when, worktree_after, worktree_settled_after,
+        worktree_on_delete, worktree_on_merge, worktree_unchanged, worktree_policy_overrides,
+        workflows,
+    }
+    (patch: BridgeHostSettingsPatch) -> HostSettingsPatch {
+        settle_on_merge,
+        settle_after: if patch.settle_after_off {
+            Some(SettleAfter::Off)
+        } else {
+            patch.settle_after_days.map(SettleAfter::Days)
+        },
+        keep_pull_requests,
+        start_from_remote,
+        writing: WritingStylePatch {
+            mode: patch.writing_mode.mirror(),
+            custom_instructions: patch.custom_instructions,
+            follow_templates: patch.follow_templates,
+        },
+        snooze_presets, auto_resume_limited_threads, snooze_limited_threads,
+        add_project_base_directory, ghq_clone_layout, thread_title_instructions,
+        worktrees_directory, worktree_submodules, branch_naming_mode, branch_name_prefix,
+        branch_name_instructions, worktree_keep_when, worktree_after, worktree_settled_after,
+        worktree_on_delete, worktree_on_merge, worktree_unchanged, workflows,
+    }
+    (report: UsageReport) -> BridgeUsageReport {
+        cost_usd, total_tokens, providers, problems: report.problems.text(), sessions, records,
+        unpriced_records, split, cache_savings_usd, points,
+        pricing_source: report.pricing_source.name(),
+        priced_at_ms,
+    }
+    (split: TokenSplit) -> BridgeTokenSplit { uncached, cached, cache_creation, output }
+    (point: UsagePoint) -> BridgeUsagePoint {
+        at, provider: point.provider.name(), cost_usd, total_tokens,
+    }
+    (provider: UsageProvider) -> BridgeUsageProvider {
+        provider: provider.provider.name(), cost_usd, total_tokens, models, sessions,
+    }
+    (model: UsageModel) -> BridgeUsageModel {
+        model: model.model.name(), cost_usd, total_tokens, unpriced, records, unpriced_records,
+        split,
+    }
+    (limits: ProviderLimits) -> BridgeProviderLimits {
+        provider: limits.provider.name(), limits,
+    }
+    (inbox: WorkflowInbox) -> BridgeWorkflowInbox { runs, questions }
+    (detail: WorkflowRunDetail) -> BridgeWorkflowDetail {
+        run, steps, questions, resumes_at: detail.resumes_at.name(), retired,
+    }
+    (run: WorkflowRunSummary) -> BridgeWorkflowRun {
+        run_id,
+        workflow: run.workflow.name(),
+        title: run.title.text(),
+        status: run.status.name(),
+        detail: run.detail.text(),
+        started: run.started.name(),
+        updated: run.updated.name(),
+        ended: run.ended.name(),
+    }
+    (step: WorkflowStepEntry) -> BridgeWorkflowStep {
+        name: step.name.text(),
+        kind: step.kind.name(),
+        status: step.status.name(),
+        attempts,
+        detail: step.detail.text(),
+        ahead,
+    }
+    (question: WorkflowQuestion) -> BridgeWorkflowQuestion {
+        run_id, name, title: question.title.text(), choices, asked: question.asked.name(),
+    }
+    (choice: WorkflowChoice) -> BridgeWorkflowChoice {
+        shown: choice.value.clone().name(),
+        value,
+        description: choice.description.text(),
+        require_reason,
+    }
+    (problem: WorkflowProblem) -> BridgeWorkflowProblem { message: problem.message.text(), line }
+    (write: WorkflowWrite) -> BridgeWorkflowWrite { changed, problems }
+    (file: WorkflowFile) -> BridgeWorkflowFile {
+        shown_name: file.name.clone().name(), name, source, workflows: file.workflows.name(),
+        problems,
+    }
+    (definitions: WorkflowDefinitions) -> BridgeWorkflowDefinitions {
+        directory: definitions.directory.name(), single, files, problems,
+    }
+}
+
+impl Mirror<BridgeUsageLimits> for UsageLimits {
+    fn mirror(self) -> BridgeUsageLimits {
+        convert::usage_limits(self)
+    }
+}
+
+impl Mirror<BridgeRetention> for Retention {
+    fn mirror(self) -> BridgeRetention {
+        let (enabled, days) = match self {
+            Self::Off => (false, 0),
+            Self::Days(days) => (true, days),
+        };
+        BridgeRetention { enabled, days }
+    }
+}
+
+impl Mirror<Retention> for BridgeRetention {
+    fn mirror(self) -> Retention {
+        if self.enabled {
+            Retention::Days(self.days)
+        } else {
+            Retention::Off
+        }
+    }
+}
+
+impl Mirror<BridgeSnoozePreset> for SnoozePreset {
+    fn mirror(self) -> BridgeSnoozePreset {
+        let (kind, minutes, day, time) = match self {
+            Self::After { minutes } => (
+                BridgeSnoozeKind::After,
+                minutes,
+                SnoozeDay::Today,
+                String::new(),
+            ),
+            Self::At { day, time } => (BridgeSnoozeKind::At, 0, day, time),
+        };
+        BridgeSnoozePreset {
+            kind,
+            minutes,
+            day: day.mirror(),
+            time,
+        }
+    }
+}
+
+impl Mirror<SnoozePreset> for BridgeSnoozePreset {
+    fn mirror(self) -> SnoozePreset {
+        match self.kind {
+            BridgeSnoozeKind::After => SnoozePreset::After {
+                minutes: self.minutes,
+            },
+            BridgeSnoozeKind::At => SnoozePreset::At {
+                day: self.day.mirror(),
+                time: self.time,
+            },
+        }
+    }
+}
+
+impl Mirror<BridgeConfigChange> for &Difference {
+    fn mirror(self) -> BridgeConfigChange {
+        let (kind, name) = match &self.change {
+            Change::Instruction { name, .. } => (BridgeConfigKind::Instruction, name),
+            Change::Skill { name, .. } => (BridgeConfigKind::Skill, name),
+            Change::McpServer { name, .. } => (BridgeConfigKind::McpServer, name),
+        };
+        BridgeConfigChange {
+            kind,
+            name: name.clone(),
+            direction: self.direction.mirror(),
+        }
+    }
+}
+
+impl BridgeSchedule {
+    pub(crate) fn to_core(&self) -> Result<Schedule, String> {
+        let every = self.every_ms.map(u64::try_from).transpose();
+        Ok(Schedule {
+            kind: self.kind.mirror(),
+            every_ms: every.map_err(|_| "A routine's numbers are never negative.")?,
+            time_of_day: self.time_of_day.clone(),
+            weekdays: each(&self.weekdays, |day| {
+                u8::try_from(*day).map_err(|_| "A weekday is 0 to 6.".to_owned())
+            })?,
+            run_at: self.run_at.clone(),
+        })
+    }
+}

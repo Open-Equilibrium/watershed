@@ -5,168 +5,167 @@ mod common;
 use std::collections::BTreeMap;
 
 use common::*;
+use liquid_channel::Failure;
 use liquid_core::{
-    Actor, AgentProfileId, AreaId, BlockId, Capability, CapabilityRef, Created, EntryQuery, Error,
-    McpConnects, Mutation, Origin, PageId, PersonId, Request, Template,
+    Actor, AreaId, BlockId, Capability, CapabilityRef, CapabilityTree, Changed, Created, Error,
+    Grant, McpConnects, Mutation, Origin, PageId, Request, Target, Template,
 };
+use serde_json::{Value, json};
 
-fn capabilities(workspace: &mut Workspace) -> AreaId {
-    let Created::Area(area) = created(workspace, Mutation::CreateCapabilities { id: None }) else {
+const ORIGINAL: &str = "import sys\n\ndef main()\n    return 0\n";
+const FIXED: &str = "import sys\n\ndef main():\n    return 0\n";
+const LEAK: &str = "{\"command\": \"gh\", \"env\": {\"GITHUB_TOKEN\": \"ghp_s3cret\"}}";
+
+fn capabilities() -> (Workspace, AreaId) {
+    let mut w = workspace();
+    let Created::Area(area) = created(&mut w, Mutation::CreateCapabilities { id: None }) else {
         panic!("an Area")
     };
-    area
+    (w, area)
 }
 
-fn instruction(workspace: &mut Workspace) -> PageId {
-    let Created::Page(page) = created(workspace, Mutation::NewInstruction { id: None }) else {
+fn made(w: &mut Workspace, mutation: Mutation) -> Result<CapabilityRef, Error> {
+    Ok(match apply(w, mutation)?.created.unwrap() {
+        Created::Page(page) => CapabilityRef::Page(page),
+        Created::Code(code) => CapabilityRef::Code(code),
+        other => panic!("{other:?}"),
+    })
+}
+
+fn instruction(w: &mut Workspace) -> CapabilityRef {
+    made(w, Mutation::NewInstruction { id: None }).unwrap()
+}
+
+fn new_skill(name: &str) -> Mutation {
+    Mutation::NewSkill {
+        name: name.into(),
+        description: "Checks a budget.".into(),
+        id: None,
+    }
+}
+
+fn new_server(name: &str, connects: McpConnects) -> Mutation {
+    Mutation::NewMcpServer {
+        name: name.into(),
+        connects,
+        id: None,
+    }
+}
+
+fn add_file(skill: &CapabilityRef, path: &str) -> Mutation {
+    Mutation::AddSkillFile {
+        skill: page_of(skill),
+        path: path.into(),
+        page: None,
+        code: None,
+    }
+}
+
+fn page_of(item: &CapabilityRef) -> PageId {
+    let CapabilityRef::Page(page) = item else {
         panic!("a Page")
     };
-    page
+    page.clone()
 }
 
-fn skill(workspace: &mut Workspace, name: &str) -> PageId {
-    let Created::Page(page) = created(
-        workspace,
-        Mutation::NewSkill {
-            name: name.into(),
-            description: "Checks a budget.".into(),
-            id: None,
-        },
-    ) else {
-        panic!("a Page")
-    };
-    page
-}
-
-fn add_file(workspace: &mut Workspace, skill: &PageId, path: &str) -> Result<Created, Error> {
-    apply(
-        workspace,
-        Mutation::AddSkillFile {
-            skill: skill.clone(),
-            path: path.into(),
-            page: None,
-            code: None,
-        },
-    )
-    .map(|applied| applied.created.unwrap())
-}
-
-fn mcp_server(workspace: &mut Workspace, name: &str, connects: McpConnects) -> BlockId {
-    let Created::Code(code) = created(
-        workspace,
-        Mutation::NewMcpServer {
-            name: name.into(),
-            connects,
-            id: None,
-        },
-    ) else {
+fn code_of(item: &CapabilityRef) -> BlockId {
+    let CapabilityRef::Code(code) = item else {
         panic!("a Code document")
     };
-    code
+    code.clone()
 }
 
-fn rename(workspace: &mut Workspace, item: CapabilityRef, name: &str) -> Result<(), Error> {
-    apply(
-        workspace,
-        Mutation::RenameCapability {
-            item,
-            name: name.into(),
-        },
-    )
-    .map(|_| ())
+fn rename(item: &CapabilityRef, name: &str) -> Mutation {
+    Mutation::RenameCapability {
+        item: item.clone(),
+        name: name.into(),
+    }
 }
 
-fn set_text(workspace: &mut Workspace, code: &BlockId, text: &str) -> Result<(), Error> {
-    apply(
-        workspace,
-        Mutation::SetCodeText {
-            code: code.clone(),
-            text: text.into(),
-        },
-    )
-    .map(|_| ())
+fn set_text(code: &BlockId, text: &str) -> Mutation {
+    Mutation::SetCodeText {
+        code: code.clone(),
+        text: text.into(),
+    }
 }
 
-fn newest_title(workspace: &mut Workspace) -> String {
-    workspace
-        .entries(&EntryQuery {
-            page: None,
-            actor: None,
-            origin: None,
-            before: None,
-            block: None,
-            agents: false,
-            to_review: false,
-            limit: 1,
-        })
-        .unwrap()
-        .entries
-        .remove(0)
-        .title
+fn tree(w: &mut Workspace) -> CapabilityTree {
+    w.capabilities().unwrap().unwrap()
 }
 
-type HostSkills<'a> = &'a [(&'a str, Option<&'a [(&'a str, &'a str)]>)];
+fn names(w: &mut Workspace) -> Vec<String> {
+    let instructions = tree(w).instructions.into_iter();
+    instructions.map(|entry| entry.name).collect()
+}
 
-fn take_over(
-    workspace: &mut Workspace,
-    host: &str,
-    instructions: &[(&str, Option<&str>)],
-    skills: HostSkills,
-    mcp_servers: &[(&str, Option<&str>)],
-) -> Result<(), Error> {
-    apply(
-        workspace,
-        Mutation::TakeOver {
-            host: host.into(),
-            instructions: instructions
-                .iter()
-                .map(|(name, text)| ((*name).into(), text.map(Into::into)))
-                .collect(),
-            skills: skills
-                .iter()
-                .map(|(name, files)| {
-                    let files = files.map(|files| {
-                        files
-                            .iter()
-                            .map(|(path, text)| ((*path).into(), (*text).into()))
-                            .collect::<BTreeMap<String, String>>()
-                    });
-                    ((*name).into(), files)
-                })
-                .collect(),
-            mcp_servers: mcp_servers
-                .iter()
-                .map(|(name, text)| ((*name).into(), text.map(Into::into)))
-                .collect(),
-        },
-    )
-    .map(|_| ())
+type Texts<'a> = &'a [(&'a str, Option<&'a str>)];
+type Skills<'a> = &'a [(&'a str, &'a [(&'a str, &'a str)])];
+
+fn take_over(host: &str, instructions: Texts, skills: Skills, servers: Texts) -> Mutation {
+    let texts = |items: Texts| {
+        let owned = items.iter();
+        owned
+            .map(|(name, text)| ((*name).into(), text.map(Into::into)))
+            .collect()
+    };
+    let files = |files: &[(&str, &str)]| -> BTreeMap<String, String> {
+        let owned = files.iter();
+        owned
+            .map(|(path, text)| ((*path).into(), (*text).into()))
+            .collect()
+    };
+    Mutation::TakeOver {
+        host: host.into(),
+        instructions: texts(instructions),
+        skills: skills
+            .iter()
+            .map(|(name, held)| ((*name).into(), Some(files(held))))
+            .collect(),
+        mcp_servers: texts(servers),
+    }
+}
+
+fn script() -> (Workspace, CapabilityRef, BlockId) {
+    let (mut w, _) = capabilities();
+    let skill = made(&mut w, new_skill("budget")).unwrap();
+    let code = code_of(&made(&mut w, add_file(&skill, "budget_check.py")).unwrap());
+    apply(&mut w, set_text(&code, ORIGINAL)).unwrap();
+    (w, skill, code)
+}
+
+fn code_cli(
+    w: &mut Workspace,
+    actor: &Actor,
+    code: &str,
+    text: Option<&str>,
+) -> Result<(Value, Vec<Changed>), Failure> {
+    match text {
+        Some(text) => w.cli(
+            actor.clone(),
+            "code set",
+            json!({"code": code, "text": text}),
+        ),
+        None => w.cli(actor.clone(), "code read", json!({ "code": code })),
+    }
 }
 
 #[test]
 fn the_capabilities_area_is_one_fixed_area_outside_the_library() {
-    let mut workspace = workspace();
-    let library = area(&mut workspace, "Home");
-    let fixed = capabilities(&mut workspace);
+    let (mut w, fixed) = capabilities();
+    let library = area(&mut w, "Home");
+    assert_eq!(tree(&mut w).area, fixed);
+    assert!(apply(&mut w, Mutation::CreateCapabilities { id: None }).is_err());
+    let listed: Vec<AreaId> = w.areas().unwrap().into_iter().map(|area| area.id).collect();
+    assert_eq!(listed, [library]);
 
-    assert_eq!(workspace.capabilities().unwrap().unwrap().area, fixed);
-    assert!(apply(&mut workspace, Mutation::CreateCapabilities { id: None }).is_err());
-    let listed: Vec<AreaId> = workspace
-        .areas()
-        .unwrap()
-        .into_iter()
-        .map(|area| area.id)
-        .collect();
-    assert_eq!(listed, vec![library]);
-
-    let page = instruction(&mut workspace);
+    let page = page_of(&instruction(&mut w));
     for refused in [
         Mutation::RenameArea {
             area: fixed.clone(),
             name: "Mine".into(),
         },
         Mutation::CreatePage {
-            area: fixed.clone(),
+            area: fixed,
             parent: None,
             title: "Loose".into(),
             id: None,
@@ -177,225 +176,158 @@ fn the_capabilities_area_is_one_fixed_area_outside_the_library() {
             title: "Elsewhere".into(),
         },
     ] {
-        assert_eq!(apply(&mut workspace, refused), Err(Error::NotAllowed));
+        assert_eq!(apply(&mut w, refused), Err(Error::NotAllowed));
+    }
+    let loose = common::page(&mut w, &listed[0], "Loose");
+    for skill in [page, loose] {
+        let describe = Mutation::SetSkillDescription {
+            skill,
+            description: "Loose.".into(),
+        };
+        assert_eq!(apply(&mut w, describe), Err(Error::WrongKind));
     }
 }
 
 #[test]
-fn instructions_start_untitled_and_list_in_the_order_hosts_join_them() {
-    let mut workspace = workspace();
-    capabilities(&mut workspace);
-    let first = instruction(&mut workspace);
-    instruction(&mut workspace);
-    rename(&mut workspace, CapabilityRef::Page(first), "Code review").unwrap();
-    instruction(&mut workspace);
+fn instructions_start_untitled_and_a_version_preview_keeps_the_area() {
+    let (mut w, _) = capabilities();
+    let first = instruction(&mut w);
+    instruction(&mut w);
+    let point = apply(&mut w, rename(&first, "Code review")).unwrap().action;
+    instruction(&mut w);
+    let expected = ["Code review", "Untitled", "Untitled 2"];
+    assert_eq!(names(&mut w), expected);
+    let exported = w.export_capabilities().unwrap().instructions;
+    assert!(exported.into_keys().eq(expected));
 
-    let names: Vec<String> = workspace
-        .capabilities()
-        .unwrap()
-        .unwrap()
-        .instructions
-        .into_iter()
-        .map(|entry| entry.name)
-        .collect();
-    assert_eq!(names, ["Code review", "Untitled", "Untitled 2"]);
-    let exported: Vec<String> = workspace
-        .export_capabilities()
-        .unwrap()
-        .instructions
-        .into_keys()
-        .collect();
-    assert_eq!(exported, ["Code review", "Untitled", "Untitled 2"]);
+    apply(&mut w, rename(&first, "Testing")).unwrap();
+    let mut preview = w.preview(&page_of(&first), &point).unwrap();
+    let before = preview.capabilities().unwrap().unwrap().instructions;
+    assert_eq!(before[0].name, "Code review");
 }
 
 #[test]
-fn a_version_preview_of_a_capabilities_page_keeps_its_area() {
-    let mut workspace = workspace();
-    capabilities(&mut workspace);
-    let page = instruction(&mut workspace);
-    let point = apply(
-        &mut workspace,
-        Mutation::RenameCapability {
-            item: CapabilityRef::Page(page.clone()),
-            name: "Code review".into(),
-        },
-    )
-    .unwrap()
-    .action;
-    rename(&mut workspace, CapabilityRef::Page(page), "Testing").unwrap();
+fn names_and_paths_follow_the_agent_hosts_rules() {
+    let (mut w, _) = capabilities();
+    let skill = made(&mut w, new_skill("budget-check")).unwrap();
+    let server = made(&mut w, new_server("github", McpConnects::Url)).unwrap();
+    let page = instruction(&mut w);
+    let twin = instruction(&mut w);
+    apply(&mut w, rename(&page, "Code review")).unwrap();
+    apply(&mut w, rename(&twin, "Code-review")).unwrap();
+    let reference = made(&mut w, add_file(&skill, "reference.md")).unwrap();
+    let script = made(&mut w, add_file(&skill, "scripts/budget_check.py")).unwrap();
+    apply(&mut w, rename(&script, "scripts/check.py")).unwrap();
 
-    let page = workspace.capabilities().unwrap().unwrap().instructions[0]
-        .page
-        .clone();
-    let mut preview = workspace.preview(&page, &point).unwrap();
-    let names: Vec<String> = preview
-        .capabilities()
-        .unwrap()
-        .unwrap()
-        .instructions
-        .into_iter()
-        .map(|entry| entry.name)
-        .collect();
-    assert_eq!(names, ["Code review"]);
-}
-
-#[test]
-fn names_follow_the_agent_hosts_rules() {
-    let mut workspace = workspace();
-    capabilities(&mut workspace);
-    let budget = skill(&mut workspace, "budget-check");
-    for bad in ["Budget", "budget_check", "", &"a".repeat(65)] {
-        let refused = apply(
-            &mut workspace,
-            Mutation::NewSkill {
-                name: bad.into(),
-                description: "x".into(),
-                id: None,
-            },
-        );
-        assert!(refused.is_err(), "{bad:?}");
-    }
-    assert!(
-        apply(
-            &mut workspace,
-            Mutation::NewSkill {
-                name: "budget-check".into(),
-                description: "Again.".into(),
-                id: None,
-            },
-        )
-        .is_err()
-    );
-    assert!(rename(&mut workspace, CapabilityRef::Page(budget), "Budget").is_err());
-
-    let page = instruction(&mut workspace);
-    for bad in [" Code", "Code ", "Code/review", "Code\\review"] {
-        assert!(
-            rename(&mut workspace, CapabilityRef::Page(page.clone()), bad).is_err(),
-            "{bad:?}"
-        );
-    }
-    rename(
-        &mut workspace,
-        CapabilityRef::Page(page.clone()),
-        "Code review",
-    )
-    .unwrap();
-    let twin = instruction(&mut workspace);
-    assert!(
-        rename(
-            &mut workspace,
-            CapabilityRef::Page(twin.clone()),
-            "Code review"
-        )
-        .is_err()
-    );
-    rename(&mut workspace, CapabilityRef::Page(twin), "Code-review").unwrap();
-
-    assert!(
-        apply(
-            &mut workspace,
-            Mutation::NewMcpServer {
-                name: "git hub".into(),
-                connects: McpConnects::Command,
-                id: None,
-            },
-        )
-        .is_err()
-    );
-}
-
-#[test]
-fn a_skill_holds_markdown_pages_and_code_documents_by_path() {
-    let mut workspace = workspace();
-    capabilities(&mut workspace);
-    let budget = skill(&mut workspace, "budget-check");
-
-    let Created::Page(reference) = add_file(&mut workspace, &budget, "reference.md").unwrap()
-    else {
-        panic!("a Page")
-    };
-    let Created::Code(script) =
-        add_file(&mut workspace, &budget, "scripts/budget_check.py").unwrap()
-    else {
-        panic!("a Code document")
-    };
-    for bad in ["SKILL.md", "../up.py", ".hidden", "scripts", "reference.md"] {
-        assert!(add_file(&mut workspace, &budget, bad).is_err(), "{bad:?}");
+    let long = "a".repeat(65);
+    let bad_skills = ["Budget", "budget_check", "", &long, "budget-check"];
+    let bad_pages = [" Code", "Code ", "Code/review", "Code\\review", ""];
+    let bad_files = [
+        "SKILL.md",
+        "../up.py",
+        ".hidden",
+        "scripts",
+        "reference.md",
+        "scripts/check.py/x",
+    ];
+    let attempts = (bad_skills.iter().map(|name| new_skill(name)))
+        .chain([rename(&skill, "Budget"), rename(&twin, "Code review")])
+        .chain(bad_pages.iter().map(|name| rename(&page, name)))
+        .chain(["git hub", "github"].map(|name| new_server(name, McpConnects::Command)))
+        .chain([rename(&server, "git hub")])
+        .chain(bad_files.iter().map(|path| add_file(&skill, path)))
+        .chain([
+            rename(&reference, "scripts/check.py"),
+            rename(&script, "a.md"),
+        ]);
+    for attempt in attempts {
+        let shown = format!("{attempt:?}");
+        assert!(apply(&mut w, attempt).is_err(), "{shown}");
     }
 
-    let tree = workspace.capabilities().unwrap().unwrap();
-    let found = &tree.skills[0];
-    assert_eq!(found.name, "budget-check");
-    assert_eq!(found.description, "Checks a budget.");
-    let files: Vec<(CapabilityRef, String)> = found
-        .files
-        .iter()
-        .map(|file| (file.item.clone(), file.path.clone()))
-        .collect();
+    let found = tree(&mut w);
+    assert_eq!(found.skills[0].description, "Checks a budget.");
+    assert_eq!(found.mcp_servers[0].name, "github.json");
+    let files = found.skills[0].files.iter();
+    let files: Vec<_> = files.map(|file| (&file.item, file.path.as_str())).collect();
     assert_eq!(
         files,
-        vec![
-            (CapabilityRef::Page(reference), "reference.md".into()),
-            (
-                CapabilityRef::Code(script.clone()),
-                "scripts/budget_check.py".into()
-            ),
-        ]
+        [(&reference, "reference.md"), (&script, "scripts/check.py")]
     );
-    set_text(&mut workspace, &script, "print(1)\n").unwrap();
-    assert_eq!(workspace.code_text(&script).unwrap(), "print(1)\n");
-    assert!(workspace.pages(&tree.area).unwrap().len() == 2);
+
+    apply(&mut w, Mutation::DeleteCapability { item: skill }).unwrap();
+    assert!(tree(&mut w).skills.is_empty());
+    assert_eq!(w.pages(&found.area).unwrap().len(), 2);
+    assert!(w.code_text(&code_of(&script)).is_err());
+    assert_eq!(entries(&mut w)[0].title, "Deleted the skill “budget-check”");
 }
 
 #[test]
-fn deleting_a_skill_removes_its_files() {
-    let mut workspace = workspace();
-    capabilities(&mut workspace);
-    let budget = skill(&mut workspace, "budget-check");
-    add_file(&mut workspace, &budget, "reference.md").unwrap();
-    let Created::Code(script) = add_file(&mut workspace, &budget, "run.sh").unwrap() else {
-        panic!("a Code document")
-    };
+fn a_file_name_is_unique_in_its_skill_and_a_skill_name_among_all_skills() {
+    let (mut w, first, code) = script();
+    let second = made(&mut w, new_skill("report")).unwrap();
+    let file = made(&mut w, add_file(&second, "check.py")).unwrap();
+    apply(&mut w, rename(&file, "budget_check.py")).unwrap();
+    let found = tree(&mut w).skills;
+    assert!(
+        found
+            .iter()
+            .all(|skill| skill.files[0].path == "budget_check.py")
+    );
 
-    apply(
-        &mut workspace,
+    let deletion = apply(
+        &mut w,
         Mutation::DeleteCapability {
-            item: CapabilityRef::Page(budget),
+            item: first.clone(),
         },
     )
     .unwrap();
+    let twin = made(&mut w, new_skill("budget")).unwrap();
+    w.revert(&owner(), &[deletion.action]).unwrap();
+    assert_eq!(w.code_text(&code).unwrap(), ORIGINAL);
+    let taken = Error::Refused("Another skill has that name.".into());
+    for skill in [&first, &twin] {
+        assert_eq!(apply(&mut w, rename(skill, "budget")), Err(taken.clone()));
+    }
+}
 
-    let tree = workspace.capabilities().unwrap().unwrap();
-    assert!(tree.skills.is_empty());
-    assert!(workspace.pages(&tree.area).unwrap().is_empty());
-    assert!(workspace.code_text(&script).is_err());
-    assert_eq!(
-        newest_title(&mut workspace),
-        "Deleted the skill “budget-check”"
-    );
+#[test]
+fn files_of_one_name_are_told_apart_in_the_order_they_were_made() {
+    let (mut w, _) = capabilities();
+    let ids = ["f", "8", "0"].map(|digit| digit.repeat(32));
+    for (skill, id) in ["one", "two", "three"].iter().zip(&ids) {
+        let skill = made(&mut w, new_skill(skill)).unwrap();
+        let add = Mutation::AddSkillFile {
+            skill: page_of(&skill),
+            path: "same.py".into(),
+            page: None,
+            code: BlockId::parse(id),
+        };
+        apply(&mut w, add).unwrap();
+    }
+    let reader = scribe(&mut w, Template::CanView);
+    let failure = code_cli(&mut w, &reader, "same.py", None).unwrap_err();
+    assert_eq!(failure.code, "ambiguous");
+    assert!(failure.error.contains(&ids.join(", ")), "{}", failure.error);
 }
 
 #[test]
 fn values_under_env_and_headers_never_enter_the_workspace() {
-    let mut workspace = workspace();
-    capabilities(&mut workspace);
-    let github = mcp_server(&mut workspace, "github", McpConnects::Command);
-    let seeded = workspace.code_text(&github).unwrap();
-    assert_eq!(
-        seeded,
-        "{\n  \"command\": \"\",\n  \"args\": [],\n  \"env\": {}\n}\n"
-    );
-    let remote = mcp_server(&mut workspace, "linear", McpConnects::Url);
-    assert_eq!(
-        workspace.code_text(&remote).unwrap(),
-        "{\n  \"url\": \"https://\",\n  \"headers\": {}\n}\n"
-    );
+    let (mut w, _) = capabilities();
+    let mut server = |name: &str, connects, seed: &str| {
+        let code = code_of(&made(&mut w, new_server(name, connects)).unwrap());
+        assert_eq!(w.code_text(&code).unwrap(), seed);
+        code
+    };
+    let command = "{\n  \"command\": \"\",\n  \"args\": [],\n  \"env\": {}\n}\n";
+    let url = "{\n  \"url\": \"https://\",\n  \"headers\": {}\n}\n";
+    server("linear", McpConnects::Url, url);
+    let github = server("github", McpConnects::Command, command);
 
     let kept = "{\"command\": \"gh\", \"env\": {\"GITHUB_TOKEN\": null, \"HOST\": nu";
-    set_text(&mut workspace, &github, kept).unwrap();
+    apply(&mut w, set_text(&github, kept)).unwrap();
     for leaking in [
-        "{\"command\": \"gh\", \"env\": {\"GITHUB_TOKEN\": \"ghp_s3cret\"}}",
+        LEAK,
         "{\"command\": \"gh\", \"env\": {\"GITHUB_TOKEN\": \"ghp_s3cr",
         "{\"command\": \"gh\", \"env\": {\"PORT\": 8080}}",
         "{\"command\": \"gh\", \"env\": \"ghp_s3cret\"}",
@@ -406,444 +338,309 @@ fn values_under_env_and_headers_never_enter_the_workspace() {
         "{\"command\": \"gh\", \"\\u12\": 1, \"env\": {\"GITHUB_TOKEN\": \"ghp_s3cret\"}}",
         "[\"gh\", [], {\"GITHUB_TOKEN\": \"ghp_s3cret\"}]",
     ] {
-        let refused = set_text(&mut workspace, &github, leaking).unwrap_err();
-        assert!(!format!("{refused:?}").contains("s3cret"), "{refused:?}");
+        let refused = apply(&mut w, set_text(&github, leaking)).unwrap_err();
+        assert!(!format!("{refused:?}").contains("s3cr"), "{refused:?}");
         assert!(matches!(refused, Error::Refused(_)), "{leaking}");
     }
-    assert_eq!(workspace.code_text(&github).unwrap(), kept);
-    set_text(
-        &mut workspace,
-        &github,
-        "{\"command\": \"gh\", \"args\": [\"--token\", \"public\"], \"env\": {}}",
-    )
-    .unwrap();
+    let suggest = Grant {
+        target: Target::Workspace,
+        allows: SUGGEST,
+    };
+    let actor = scribe(&mut w, Template::CanEdit);
+    let suggest = role(&mut w, vec![suggest], Vec::new());
+    for proposes in [false, true] {
+        if proposes {
+            allow_role(&mut w, suggest.clone());
+        }
+        let failure = code_cli(&mut w, &actor, github.as_str(), Some(LEAK)).unwrap_err();
+        assert_eq!(failure.code, "refused");
+        assert!(!failure.error.contains("s3cret"));
+        assert!(w.proposals().unwrap().is_empty());
+        assert_eq!(w.code_text(&github).unwrap(), kept);
+    }
+    let public = "{\"command\": \"gh\", \"args\": [\"--token\", \"public\"], \"env\": {}}";
+    apply(&mut w, set_text(&github, public)).unwrap();
 
-    take_over(
-        &mut workspace,
-        "Build server",
-        &[],
-        &[],
-        &[(
-            "github",
-            Some(
-                "{\"command\": \"gh\", \"args\": [], \"env\": {\"GITHUB_TOKEN\": \"ghp_s3cret\"}}",
-            ),
-        )],
-    )
-    .unwrap();
-    let text = workspace.code_text(&github).unwrap();
-    assert!(!text.contains("s3cret"));
+    let servers = [("github", Some(LEAK)), ("fresh", Some(LEAK))];
+    apply(&mut w, take_over("Build server", &[], &[], &servers)).unwrap();
+    for (_, text) in w.export_capabilities().unwrap().mcp_servers {
+        assert!(!text.contains("s3cret"));
+    }
+    let text = w.code_text(&github).unwrap();
     assert!(text.contains("\"GITHUB_TOKEN\": null"));
 }
 
 #[test]
-fn export_and_take_over_round_trip_markdown_and_front_matter() {
-    let mut workspace = workspace();
-    capabilities(&mut workspace);
-    let review = "Review every change.\n\n- Check the tests\n- Check the docs\n";
-    let skill_md = "---\nname: budget-check\ndescription: \"Checks a budget: totals and limits.\"\n---\n\nRun the script before answering.\n";
-    let reference = "Budgets close **monthly**.\n";
-    let script = "import sys\nprint(sys.argv)\n";
-    let server = "{\n  \"args\": [],\n  \"command\": \"gh\",\n  \"env\": {\n    \"GITHUB_TOKEN\": null\n  }\n}";
-    take_over(
-        &mut workspace,
-        "This Mac",
-        &[("Code review", Some(review))],
-        &[(
-            "budget-check",
-            Some(&[
-                ("SKILL.md", skill_md),
-                ("reference.md", reference),
-                ("scripts/check.py", script),
-            ]),
-        )],
-        &[("github", Some(server))],
-    )
-    .unwrap();
-
-    let tree = workspace.capabilities().unwrap().unwrap();
-    assert_eq!(tree.instructions[0].name, "Code review");
-    assert_eq!(
-        tree.skills[0].description,
-        "Checks a budget: totals and limits."
-    );
-    assert_eq!(tree.mcp_servers[0].name, "github.json");
-
-    let exported = workspace.export_capabilities().unwrap();
-    assert_eq!(exported.instructions["Code review"], review);
-    let files = &exported.skills["budget-check"];
-    assert_eq!(files["SKILL.md"], skill_md);
-    assert_eq!(files["reference.md"], reference);
-    assert_eq!(files["scripts/check.py"], script);
-    assert_eq!(exported.mcp_servers["github"], server);
-}
-
-#[test]
-fn front_matter_keeps_its_other_keys_and_reads_the_description_as_yaml() {
+fn a_taken_over_skill_keeps_its_front_matter_and_reads_its_description_as_yaml() {
+    let skill_md = |head: &str| format!("---\n{head}---\n\nRun the checks.\n");
+    let same = |head: &str, description: &'static str| (skill_md(head), description, None);
+    let license = "name: review\ndescription: Reviews code.\nlicense: MIT\n";
     let cases = [
-        (
-            "---\nname: review\ndescription: Reviews code.\nlicense: MIT\nallowed-tools: Read Grep\nmetadata:\n  author: ada\n  version: \"1.0\"\n---\n\nRun the checks.\n",
+        same(
+            "name: review\ndescription: Reviews code.\nlicense: MIT\nallowed-tools: Read Grep\nmetadata:\n  author: ada\n  version: \"1.0\"\n",
             "Reviews code.",
-            None,
         ),
-        (
-            "---\nname: review\ndescription: >\n  Reviews code\n  in pull requests.\nlicense: MIT\n---\n\nRun the checks.\n",
+        same(
+            "name: review\ndescription: >\n  Reviews code\n  in pull requests.\nlicense: MIT\n",
             "Reviews code in pull requests.",
-            None,
         ),
-        (
-            "---\nname: review\ndescription: 'It''s a lint.'\n---\n\nRun the linter.\n",
+        same(
+            "name: review\ndescription: 'It''s a lint.'\n",
             "It's a lint.",
-            None,
         ),
-        (
-            "---\nname: review\ndescription: Reviews code.\n# kept for the host\nlicense: MIT\n---\n\nRun the checks.\n",
+        same(
+            "name: review\ndescription: Reviews code.\n# kept for the host\nlicense: MIT\n",
             "Reviews code.",
-            None,
         ),
-        (
-            "---\nname: review\ndescription: Lints code. # short form\n---\n\nRun the linter.\n",
+        same(
+            "name: review\ndescription: Lints code. # short form\n",
             "Lints code.",
-            None,
         ),
         (
-            "---\n\"name\": review\ndescription: Reviews code.\n---\n\nRun the checks.\n",
+            skill_md("license: MIT\n\"name\": review\ndescription: Reviews code.\n"),
             "Reviews code.",
-            Some("---\nname: review\ndescription: Reviews code.\n---\n\nRun the checks.\n"),
+            Some(skill_md(license)),
         ),
         (
-            "---\nlicense: MIT\nname: review\ndescription: Reviews code.\n---\n\nRun the checks.\n",
+            skill_md(license).replace('\n', "\r\n"),
             "Reviews code.",
-            Some(
-                "---\nname: review\ndescription: Reviews code.\nlicense: MIT\n---\n\nRun the checks.\n",
-            ),
+            Some(skill_md(license)),
         ),
         (
-            "---\r\nname: review\r\ndescription: Reviews code.\r\nlicense: MIT\r\n---\r\n\r\nRun the checks.\r\n",
-            "Reviews code.",
-            Some(
-                "---\nname: review\ndescription: Reviews code.\nlicense: MIT\n---\n\nRun the checks.\n",
-            ),
-        ),
-        (
-            "---\n---\n\nRun the checks.\n\n---\n\nThen merge.\n",
+            "---\n---\n\nRun the checks.\n\n---\n\nThen merge.\n".into(),
             "",
-            Some(
-                "---\nname: review\ndescription: \"\"\n---\n\nRun the checks.\n\n---\n\nThen merge.\n",
-            ),
+            Some(skill_md("name: review\ndescription: \"\"\n") + "\n---\n\nThen merge.\n"),
         ),
     ];
-    for (skill_md, description, exported) in cases {
-        let mut workspace = workspace();
-        capabilities(&mut workspace);
-        take_over(
-            &mut workspace,
-            "This Mac",
-            &[],
-            &[("review", Some(&[("SKILL.md", skill_md)]))],
-            &[],
-        )
-        .unwrap();
-        let tree = workspace.capabilities().unwrap().unwrap();
-        assert_eq!(tree.skills[0].description, description, "{skill_md}");
-        let back = workspace.export_capabilities().unwrap();
-        assert_eq!(
-            back.skills["review"]["SKILL.md"],
-            exported.unwrap_or(skill_md)
-        );
+    for (given, description, exported) in cases {
+        let (mut w, _) = capabilities();
+        let skills: Skills = &[("review", &[("SKILL.md", &given)])];
+        apply(&mut w, take_over("This Mac", &[], skills, &[])).unwrap();
+        assert_eq!(tree(&mut w).skills[0].description, description, "{given}");
+        let back = w.export_capabilities().unwrap();
+        assert_eq!(back.skills["review"]["SKILL.md"], exported.unwrap_or(given));
     }
-}
 
-#[test]
-fn an_edited_description_replaces_its_line_and_keeps_the_other_keys() {
-    let mut workspace = workspace();
-    capabilities(&mut workspace);
-    let skill_md = "---\nname: review\ndescription: >\n  Reviews code\n  in pull requests.\n# kept for the host\nlicense: MIT\n---\n\nRun the checks.\n";
-    take_over(
-        &mut workspace,
-        "This Mac",
-        &[],
-        &[("review", Some(&[("SKILL.md", skill_md)]))],
-        &[],
-    )
-    .unwrap();
-    let skill = workspace.capabilities().unwrap().unwrap().skills[0]
-        .page
-        .clone();
-    apply(
-        &mut workspace,
-        Mutation::SetSkillDescription {
-            skill,
-            description: "Reviews code.".into(),
-        },
-    )
-    .unwrap();
-    let exported = workspace.export_capabilities().unwrap();
+    let (mut w, _) = capabilities();
+    let kept = "# kept for the host\nlicense: MIT\n";
+    let given = skill_md(&format!(
+        "name: review\ndescription: >\n  Reviews code\n  in pull requests.\n{kept}"
+    ));
+    let skills: Skills = &[("review", &[("SKILL.md", &given)])];
+    apply(&mut w, take_over("This Mac", &[], skills, &[])).unwrap();
+    let edit = Mutation::SetSkillDescription {
+        skill: tree(&mut w).skills[0].page.clone(),
+        description: "Reviews code.".into(),
+    };
+    apply(&mut w, edit).unwrap();
     assert_eq!(
-        exported.skills["review"]["SKILL.md"],
-        "---\nname: review\ndescription: Reviews code.\n# kept for the host\nlicense: MIT\n---\n\nRun the checks.\n"
+        w.export_capabilities().unwrap().skills["review"]["SKILL.md"],
+        skill_md(&format!("name: review\ndescription: Reviews code.\n{kept}"))
     );
 }
 
 #[test]
-fn a_skill_md_too_large_to_hold_is_refused_whatever_its_body() {
-    let mut workspace = workspace();
-    capabilities(&mut workspace);
-    let big = format!(
-        "---\nname: review\ndescription: Reviews.\nnotes: {}\n---\n\nRun.\n",
-        "x".repeat(300 * 1024)
-    );
-    let refused = take_over(
-        &mut workspace,
+fn take_overs_round_trip_as_one_history_entry_each_that_undo_brings_back() {
+    let (mut w, _) = capabilities();
+    let review = "Review every change.\n\n- Check the tests\n- Check the docs\n";
+    let skill_md = "---\nname: budget-check\ndescription: \"Checks a budget: totals and limits.\"\n---\n\nRun the script before answering.\n";
+    let server = "{\n  \"args\": [],\n  \"command\": \"gh\",\n  \"env\": {\n    \"GITHUB_TOKEN\": null\n  }\n}";
+    let files = [
+        ("SKILL.md", skill_md),
+        ("reference.md", "Budgets close **monthly**.\n"),
+        ("scripts/check.py", "import sys\nprint(sys.argv)\n"),
+    ];
+    let instructions = [("Code review", Some(review)), ("General", Some("Brief.\n"))];
+    let skills: Skills = &[("budget-check", &files)];
+    let first = take_over(
         "This Mac",
-        &[],
-        &[("review", Some(&[("SKILL.md", big.as_str())]))],
-        &[],
+        &instructions,
+        skills,
+        &[("github", Some(server))],
     );
-    assert!(matches!(refused, Err(Error::TooLarge)), "{refused:?}");
+    apply(&mut w, first).unwrap();
+    let title = "Took over 2 instructions, 1 skill and 1 MCP server from This Mac";
+    assert_eq!(entries(&mut w)[0].title, title);
+    let exported = w.export_capabilities().unwrap();
+    assert_eq!(exported.instructions["Code review"], review);
+    let held = exported.skills["budget-check"].iter();
+    assert!(
+        held.map(|(path, text)| (path.as_str(), text.as_str()))
+            .eq(files)
+    );
+    assert_eq!(exported.mcp_servers["github"], server);
+
+    let newer = Some("{\"command\": \"gh-mcp\", \"args\": [], \"env\": {}}");
+    let updates: [(_, Skills, Texts, Texts); 3] = [
+        ("github.json", &[], &[], &[("github", newer)]),
+        ("budget-check", &[("budget-check", &files[..2])], &[], &[]),
+        ("General", &[], &[("General", None)], &[]),
+    ];
+    for (changed, skills, instructions, servers) in updates {
+        apply(&mut w, take_over("Laptop", instructions, skills, servers)).unwrap();
+        let title = format!("Took over {changed} from Laptop");
+        assert_eq!(entries(&mut w)[0].title, title);
+    }
+    let after = w.export_capabilities().unwrap();
+    assert!(after.mcp_servers["github"].contains("gh-mcp"));
+    assert_eq!(after.skills["budget-check"].len(), 2);
+    assert_eq!(names(&mut w), ["Code review"]);
+    for _ in 0..3 {
+        assert!(w.undo(&owner()).unwrap().is_some());
+    }
+    assert_eq!(w.export_capabilities().unwrap(), exported);
 }
 
 #[test]
-fn a_take_over_at_the_limit_removes_before_it_adds() {
-    let mut workspace = workspace();
-    capabilities(&mut workspace);
-    let names: Vec<String> = (0..256).map(|i| format!("rule-{i:03}")).collect();
-    let full: Vec<(&str, Option<&str>)> = names
+fn a_take_over_announces_each_kind_in_turn_and_a_new_server_once() {
+    let (mut w, _) = capabilities();
+    let server = [("github", Some("{\"command\": \"gh\"}"))];
+    let added = apply(&mut w, take_over("This Mac", &[], &[], &server)).unwrap();
+    let announced = added.changed.iter();
+    assert_eq!(
+        announced.filter(|c| **c == Changed::Capabilities).count(),
+        1,
+        "{:?}",
+        added.changed
+    );
+
+    let general = [("General", Some("Be brief.\n"))];
+    let gone = [("github", None)];
+    let swapped = apply(&mut w, take_over("This Mac", &general, &[], &gone)).unwrap();
+    assert!(
+        matches!(
+            swapped.changed[..],
+            [
+                Changed::Capabilities,
+                ..,
+                Changed::Block(..),
+                Changed::Pages(_)
+            ]
+        ),
+        "{:?}",
+        swapped.changed
+    );
+}
+
+#[test]
+fn a_take_over_removes_before_it_adds_and_refuses_large_texts_and_outside_paths() {
+    let (mut w, _) = capabilities();
+    let rules: Vec<String> = (0..256).map(|i| format!("rule-{i:03}")).collect();
+    let full: Vec<_> = rules
         .iter()
         .map(|name| (name.as_str(), Some("Text.\n")))
         .collect();
-    take_over(&mut workspace, "This Mac", &full, &[], &[]).unwrap();
+    apply(&mut w, take_over("This Mac", &full, &[], &[])).unwrap();
+    let one_more = take_over("This Mac", &[("added", Some("New.\n"))], &[], &[]);
+    assert_eq!(apply(&mut w, one_more), Err(Error::TooMany));
+    let swap = [("added", Some("New.\n")), ("rule-255", None)];
+    apply(&mut w, take_over("This Mac", &swap, &[], &[])).unwrap();
+    let held = names(&mut w);
+    assert_eq!(held.len(), 256);
+    assert!(held.contains(&"added".into()) && !held.contains(&"rule-255".into()));
 
-    take_over(
-        &mut workspace,
-        "This Mac",
-        &[("added", Some("New.\n")), ("rule-255", None)],
-        &[],
-        &[],
-    )
-    .unwrap();
-    let tree = workspace.capabilities().unwrap().unwrap();
-    assert_eq!(tree.instructions.len(), 256);
-    assert!(tree.instructions.iter().any(|item| item.name == "added"));
-    assert!(!tree.instructions.iter().any(|item| item.name == "rule-255"));
-}
-
-#[test]
-fn take_over_is_one_history_entry_that_undo_brings_back() {
-    let mut workspace = workspace();
-    capabilities(&mut workspace);
-    take_over(
-        &mut workspace,
-        "This Mac",
-        &[
-            ("General", Some("Be brief.\n")),
-            ("Code-review", Some("Review.\n")),
-            ("Writing-style", Some("Plain words.\n")),
-        ],
-        &[
-            (
-                "budget-check",
-                Some(&[(
-                    "SKILL.md",
-                    "---\nname: budget-check\ndescription: Budgets.\n---\n\nBody.\n",
-                )]),
-            ),
-            (
-                "release-notes",
-                Some(&[(
-                    "SKILL.md",
-                    "---\nname: release-notes\ndescription: Notes.\n---\n\nBody.\n",
-                )]),
-            ),
-        ],
-        &[
-            (
-                "github",
-                Some("{\"command\": \"gh\", \"args\": [], \"env\": {}}"),
-            ),
-            (
-                "calendar",
-                Some("{\"url\": \"https://cal\", \"headers\": {}}"),
-            ),
-        ],
-    )
-    .unwrap();
-    assert_eq!(
-        newest_title(&mut workspace),
-        "Took over 3 instructions, 2 skills and 2 MCP servers from This Mac"
-    );
-
-    take_over(
-        &mut workspace,
-        "Build server",
-        &[],
-        &[],
-        &[(
-            "github",
-            Some("{\"command\": \"gh-mcp\", \"args\": [], \"env\": {}}"),
-        )],
-    )
-    .unwrap();
-    assert_eq!(
-        newest_title(&mut workspace),
-        "Took over github.json from Build server"
-    );
-    let github = workspace.capabilities().unwrap().unwrap().mcp_servers[1]
-        .code
-        .clone();
-    assert!(workspace.code_text(&github).unwrap().contains("gh-mcp"));
-
-    take_over(&mut workspace, "Laptop", &[("General", None)], &[], &[]).unwrap();
-    assert_eq!(
-        newest_title(&mut workspace),
-        "Took over General from Laptop"
-    );
-    assert_eq!(
-        workspace
-            .capabilities()
-            .unwrap()
-            .unwrap()
-            .instructions
-            .len(),
-        2
-    );
-
-    assert!(workspace.undo(&owner()).unwrap().is_some());
-    assert!(workspace.undo(&owner()).unwrap().is_some());
-    assert_eq!(
-        workspace
-            .capabilities()
-            .unwrap()
-            .unwrap()
-            .instructions
-            .len(),
-        3
-    );
-    assert!(!workspace.code_text(&github).unwrap().contains("gh-mcp"));
-}
-
-fn agent(workspace: &mut Workspace, thread: &str, area: Option<AreaId>) -> Actor {
-    apply(
-        workspace,
-        Mutation::AllowAgentGrant {
-            thread: thread.into(),
-            profile: AgentProfileId::new(liquid_core::LIQUID_AI),
-            role: Template::CanEdit.id(),
-            area,
-            expires: None,
-        },
-    )
-    .unwrap();
-    Actor::Agent {
-        profile: AgentProfileId::new(liquid_core::LIQUID_AI),
-        for_person: PersonId::new("benni"),
-        thread: thread.into(),
+    let notes = "x".repeat(300 * 1024);
+    let big = format!("---\nname: review\ndescription: R.\nnotes: {notes}\n---\n\nRun.\n");
+    let skills: Skills = &[("review", &[("SKILL.md", &big)])];
+    let refused = apply(&mut w, take_over("This Mac", &[], skills, &[]));
+    assert_eq!(refused, Err(Error::TooLarge));
+    let skill_md = "---\nname: tool\ndescription: T.\n---\n\nRun.\n";
+    for (path, fine) in [
+        ("../up.py", false),
+        ("/etc/up.py", false),
+        ("a/up.py", true),
+    ] {
+        let files = [("SKILL.md", skill_md), (path, "x")];
+        let taken = apply(&mut w, take_over("This Mac", &[], &[("tool", &files)], &[]));
+        assert_eq!(taken.is_ok(), fine, "{path}: {taken:?}");
     }
 }
 
-fn act(workspace: &mut Workspace, actor: &Actor, mutation: Mutation) -> Result<(), Error> {
-    workspace
-        .apply(Request {
+#[test]
+fn an_agent_changes_only_code_it_may_apply_to() {
+    let (mut w, skill, code) = script();
+    let library = area(&mut w, "Library");
+    let item = CapabilityRef::Code(code.clone());
+    let editor = scribe(&mut w, Template::CanEdit);
+    let act = |w: &mut Workspace, actor: &Actor, mutation| {
+        w.apply(Request {
             actor: actor.clone(),
             origin: Origin::Cli,
             mutation,
         })
-        .map(|_| ())
-}
-
-fn script(workspace: &mut Workspace) -> BlockId {
-    capabilities(workspace);
-    let budget = skill(workspace, "budget");
-    let Created::Code(code) = add_file(workspace, &budget, "budget_check.py").unwrap() else {
-        panic!("a Code document")
     };
-    set_text(workspace, &code, "import sys\n\ndef main()\n    return 0\n").unwrap();
-    code
-}
-
-#[test]
-fn an_agent_changes_no_other_capability_and_no_code_outside_its_area() {
-    let mut workspace = workspace();
-    let code = script(&mut workspace);
-    let skill = workspace.capabilities().unwrap().unwrap().skills[0]
-        .page
-        .clone();
-    let tide = agent(&mut workspace, "tide", None);
     for mutation in [
         Mutation::NewInstruction { id: None },
-        Mutation::NewMcpServer {
-            name: "github".into(),
-            connects: McpConnects::Url,
-            id: None,
-        },
-        Mutation::RenameCapability {
-            item: CapabilityRef::Code(code.clone()),
-            name: "other.py".into(),
-        },
+        new_server("github", McpConnects::Url),
+        rename(&item, "other.py"),
         Mutation::SetSkillDescription {
-            skill,
+            skill: page_of(&skill),
             description: "Other.".into(),
         },
-        Mutation::DeleteCapability {
-            item: CapabilityRef::Code(code.clone()),
-        },
-        Mutation::TakeOver {
-            host: "This Mac".into(),
-            instructions: BTreeMap::from([("General".into(), Some("Be brief.\n".into()))]),
-            skills: BTreeMap::new(),
-            mcp_servers: BTreeMap::new(),
-        },
+        Mutation::DeleteCapability { item },
+        take_over("This Mac", &[("General", Some("Be brief.\n"))], &[], &[]),
     ] {
-        assert_eq!(act(&mut workspace, &tide, mutation), Err(Error::NotAllowed));
+        assert_eq!(act(&mut w, &editor, mutation), Err(Error::NotAllowed));
     }
-
-    let library = area(&mut workspace, "Library");
-    let elsewhere = agent(&mut workspace, "library", Some(library));
-    assert!(matches!(
-        act(
-            &mut workspace,
-            &elsewhere,
-            Mutation::SetCodeText {
-                code,
-                text: "print(1)\n".into(),
-            },
-        ),
-        Err(Error::Denied { .. })
-    ));
+    for (template, area) in [
+        (Template::CanEdit, Some(library)),
+        (Template::CanView, None),
+    ] {
+        let readable = area.is_none();
+        allow_grant(&mut w, "t", template, area, None);
+        let refused = Err(Error::Denied {
+            capability: Capability::Apply,
+            table: if readable { "Capabilities" } else { "" }.into(),
+        });
+        assert_eq!(act(&mut w, &editor, set_text(&code, FIXED)), refused);
+        let read = code_cli(&mut w, &editor, code.as_str(), None);
+        let set = code_cli(&mut w, &editor, code.as_str(), Some(FIXED)).unwrap_err();
+        if readable {
+            assert_eq!(read.unwrap().0["text"], ORIGINAL);
+            assert_eq!(set.code, "denied");
+        } else {
+            assert_eq!(read.unwrap_err().code, "not_found");
+            assert_eq!(set.code, "not_found");
+        }
+        assert_eq!(w.code_text(&code).unwrap(), ORIGINAL);
+        assert!(w.code_reviews().unwrap().is_empty());
+    }
 }
 
 #[test]
-fn a_denied_change_to_capabilities_names_the_area() {
-    let mut workspace = workspace();
-    let code = script(&mut workspace);
-    apply(
-        &mut workspace,
-        Mutation::AllowAgentGrant {
-            thread: "viewer".into(),
-            profile: AgentProfileId::new(liquid_core::LIQUID_AI),
-            role: Template::CanView.id(),
-            area: None,
-            expires: None,
-        },
-    )
-    .unwrap();
-    let viewer = Actor::Agent {
-        profile: AgentProfileId::new(liquid_core::LIQUID_AI),
-        for_person: PersonId::new("benni"),
-        thread: "viewer".into(),
-    };
-    assert_eq!(
-        act(
-            &mut workspace,
-            &viewer,
-            Mutation::SetCodeText {
-                code,
-                text: "print(1)\n".into(),
-            },
-        ),
-        Err(Error::Denied {
-            capability: Capability::Apply,
-            table: "Capabilities".into(),
-        })
-    );
+fn an_agents_code_set_is_a_review_change_the_person_keeps_or_reverts() {
+    let (mut w, _, code) = script();
+    let tide = scribe(&mut w, Template::CanEdit);
+    let reference = format!("liquid://code/{code}");
+    for given in [code.as_str(), &reference] {
+        let (read, _) = code_cli(&mut w, &tide, given, None).unwrap();
+        let expected = json!({
+            "code": code.to_string(), "name": "budget_check.py", "text": ORIGINAL
+        });
+        assert_eq!(read, expected);
+    }
+    for given in ["liquid://code/nothing", "0".repeat(32).as_str()] {
+        let failure = code_cli(&mut w, &tide, given, None).unwrap_err();
+        assert_eq!(failure.code, "not_found", "{given}");
+    }
+
+    for (given, keeps) in [(code.as_str(), false), (&reference, true)] {
+        assert!(w.code_reviews().unwrap().is_empty());
+        let (answer, changed) = code_cli(&mut w, &tide, given, Some(FIXED)).unwrap();
+        assert!(answer["action"].is_string() && answer.get("proposal").is_none());
+        assert!(changed.contains(&Changed::Capabilities));
+        assert_eq!(w.code_text(&code).unwrap(), FIXED);
+        let reviews = w.code_reviews().unwrap();
+        assert_eq!(reviews.len(), 1);
+        assert_eq!((&reviews[0].code, reviews[0].line), (&code, 3));
+        let action = [reviews[0].action.clone()];
+        if keeps {
+            w.keep(&owner(), &action).unwrap();
+        } else {
+            w.revert(&owner(), &action).unwrap();
+            assert_eq!(w.code_text(&code).unwrap(), ORIGINAL);
+        }
+    }
+    assert!(w.code_reviews().unwrap().is_empty());
+    assert_eq!(w.code_text(&code).unwrap(), FIXED);
 }

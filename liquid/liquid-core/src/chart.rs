@@ -497,7 +497,7 @@ fn source_points(name: &str, table: &SourceTable, setup: &ChartSetup) -> Vec<Cha
         let label = group.map_or(name, |at| row[at].trim());
         let number = match value {
             None => Some(1.0),
-            Some(at) => crate::source::number(&row[at], table.comma),
+            Some(at) => crate::source_file::number(&row[at], table.comma),
         };
         buckets.add(Key::Text(label), label, number);
     }

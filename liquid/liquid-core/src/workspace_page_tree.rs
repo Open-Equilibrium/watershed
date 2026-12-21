@@ -1,8 +1,7 @@
-use automerge::transaction::Transactable;
-use automerge::{ROOT, ReadDoc};
+use automerge::ROOT;
 
 use crate::connection;
-use crate::model::{self, PAGES, PARENT, SORT, TITLE, VIEWS};
+use crate::model::{self, PAGES, TITLE, VIEWS};
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
 use crate::workspace_index::removed;
@@ -90,24 +89,10 @@ impl<S: Store> Workspace<S> {
             }
         }
         let doc = self.doc(&Document::Area(area.clone()))?;
-        let entry = model::live(doc, PAGES, page.as_str()).ok_or(Error::NotFound)?;
-        let siblings: Vec<_> = model::sorted(doc, PAGES)
-            .into_iter()
-            .filter(|known| {
-                known.id != page.as_str() && known.get(PARENT) == parent.map(PageId::as_str)
-            })
-            .collect();
-        let sort = model::sort_at(&siblings, place.map(PageId::as_str))?;
-        match parent {
-            Some(parent) => doc.put(&entry, PARENT, parent.as_str())?,
-            None if doc.get(&entry, PARENT)?.is_some() => doc.delete(&entry, PARENT)?,
-            None => {}
-        }
-        doc.put(&entry, SORT, sort)?;
-        Ok(Written::new(
-            Document::Area(area.clone()),
-            Changed::Pages(area),
-        ))
+        let map = model::top(doc, PAGES)?;
+        let parent = parent.map(PageId::as_str);
+        model::move_under(doc, &map, page.as_str(), parent, place.map(PageId::as_str))?;
+        Ok(Written::pages(&area))
     }
 
     pub(crate) fn any_page(&mut self, page: &PageId) -> Option<(AreaId, String)> {

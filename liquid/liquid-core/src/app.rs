@@ -473,10 +473,7 @@ impl<S: Store> Workspace<S> {
         name: &str,
     ) -> Result<Written, Error> {
         let doc = self.doc(&Document::Workspace)?;
-        let map = match model::child(doc, &ROOT, APPS) {
-            Some(map) => map,
-            None => doc.put_object(ROOT, APPS, ObjType::Map)?,
-        };
+        let map = model::ensure_map(doc, APPS)?;
         if model::live_in(doc, &map, app.as_str()).is_some() {
             return Ok(Written::default());
         }
@@ -689,10 +686,7 @@ impl<S: Store> Workspace<S> {
         self.end_checks(block);
         let doc = self.app_doc(block)?;
         crate::app_draft::mirror_connection(doc, alias, Some(table))?;
-        let map = match model::child(doc, &ROOT, CONNECTIONS) {
-            Some(map) => map,
-            None => doc.put_object(ROOT, CONNECTIONS, ObjType::Map)?,
-        };
+        let map = model::ensure_map(doc, CONNECTIONS)?;
         doc.put(&map, alias, table.as_str())?;
         Ok(Written::app(block))
     }
