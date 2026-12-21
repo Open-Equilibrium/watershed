@@ -1,24 +1,19 @@
 use crate::{
-    AppError, CPU_TIME_LIMIT_MS, MEMORY_LIMIT_BYTES, STACK_LIMIT_BYTES,
+    AppError, MEMORY_LIMIT_BYTES, STACK_LIMIT_BYTES,
     bridge::Channel,
     css,
-    error::{build, limit, run, worker},
+    error::{build, worker},
+    fault::Faults,
     transform::{Modules, SDK_MODULE, SDK_SOURCE, resolve},
 };
 use rquickjs::{
-    Context, Ctx, Error as JsError, FromJs, Function, IntoJs, Module, Object, Persistent, Runtime,
-    Value,
-    convert::Coerced,
+    Context, Ctx, Error as JsError, Function, IntoJs, Module, Object, Persistent, Runtime, Value,
     loader::{ImportAttributes, Loader, Resolver},
     module::Declared,
     prelude::Rest,
 };
-use rustix::time::{ClockId, clock_gettime};
 use serde_json::Value as Json;
-use std::{
-    cell::{Cell, RefCell},
-    rc::Rc,
-};
+use std::{cell::RefCell, rc::Rc};
 
 const HOST_GLOBAL: &str = "__liquid_host";
 const CSS_GLOBAL: &str = "__liquid_css";
@@ -58,8 +53,7 @@ impl Loader for AppModules {
 pub struct Engine {
     namespace: Persistent<Object<'static>>,
     context: Context,
-    modules: Rc<Modules>,
-    deadline: Rc<Cell<u64>>,
+    faults: Faults,
     pub declaration: Json,
 }
 
@@ -75,9 +69,12 @@ impl Engine {
         let runtime = Runtime::new().map_err(unavailable)?;
         runtime.set_memory_limit(MEMORY_LIMIT_BYTES);
         runtime.set_max_stack_size(STACK_LIMIT_BYTES);
-        let deadline = Rc::new(Cell::new(cpu_deadline()));
-        let expiring = deadline.clone();
-        runtime.set_interrupt_handler(Some(Box::new(move || thread_cpu_nanos() > expiring.get())));
+        let faults = Faults::new(modules.clone(), entry.ends_with(".tsx"));
+        let (expiring, tracking) = (faults.clone(), faults.clone());
+        runtime.set_interrupt_handler(Some(Box::new(move || expiring.expired())));
+        runtime.set_host_promise_rejection_tracker(Some(Box::new(
+            move |ctx, promise, reason, handled| tracking.track(&ctx, &promise, &reason, handled),
+        )));
         runtime.set_loader(AppModules(modules.clone()), AppModules(modules.clone()));
         let context = Context::full(&runtime).map_err(unavailable)?;
         let (namespace, declaration) = context.with(|ctx| {
@@ -102,13 +99,12 @@ impl Engine {
                     json_of(&ctx, declaration)?,
                 ))
             })();
-            evaluated.map_err(|error| classify(&ctx, error, &modules, &deadline))
+            evaluated.map_err(|error| faults.classify(&ctx, error))
         })?;
         Ok(Self {
             namespace,
             context,
-            modules,
-            deadline,
+            faults,
             declaration,
         })
     }
@@ -147,22 +143,32 @@ impl Engine {
         })
     }
 
-    pub fn view(&mut self, method: &str, args: Json) -> Result<Json, AppError> {
-        if method != "mount" {
-            self.deadline.set(cpu_deadline());
-        }
-        self.run(|ctx, namespace| {
-            let args: Vec<Value> = match method {
-                "mount" => vec![default_export(&namespace)?.into_value()],
-                _ => ctx.json_parse(args.to_string())?.get()?,
-            };
-            let api: Object = ctx.globals().get("__liquid_view")?;
-            let rendered: Value = api.get::<_, Function>(method)?.call((Rest(args),))?;
-            match rendered.as_promise() {
-                Some(promise) => promise.finish(),
-                None => Ok(rendered),
+    pub fn renew(&self) {
+        self.faults.renew();
+    }
+
+    pub fn mount(&self) -> Result<(), AppError> {
+        let mounted = self.run(|ctx, namespace| {
+            let view = default_export(&namespace)?.into_value();
+            api(ctx, "mount")?.call((view,))
+        });
+        mounted.map(drop)
+    }
+
+    pub fn ask(&self, method: &str, args: &Json) -> Result<Json, AppError> {
+        self.run(|ctx, _| invoke(ctx, method, args))
+    }
+
+    pub fn act(&self, method: &str, args: &Json) -> Result<Json, AppError> {
+        let answer = self.run(|ctx, _| {
+            let answer = invoke(ctx, method, args)?;
+            match ctx.drain_jobs() {
+                Ok(()) => Ok(answer),
+                Err(error) => Err(ctx.throw(error.into_value(ctx)?)),
             }
-        })
+        });
+        let rejected = self.faults.rejection();
+        answer.and_then(|answer| rejected.map_or(Ok(answer), Err))
     }
 
     fn run(
@@ -172,9 +178,19 @@ impl Engine {
         self.context.with(|ctx| {
             let namespace = self.namespace.clone().restore(&ctx);
             let outcome = namespace.and_then(|namespace| json_of(&ctx, body(&ctx, namespace)?));
-            outcome.map_err(|error| classify(&ctx, error, &self.modules, &self.deadline))
+            outcome.map_err(|error| self.faults.classify(&ctx, error))
         })
     }
+}
+
+fn api<'js>(ctx: &Ctx<'js>, method: &str) -> rquickjs::Result<Function<'js>> {
+    let api: Object = ctx.globals().get("__liquid_view")?;
+    api.get(method)
+}
+
+fn invoke<'js>(ctx: &Ctx<'js>, method: &str, args: &Json) -> rquickjs::Result<Value<'js>> {
+    let args: Vec<Value> = ctx.json_parse(args.to_string())?.get()?;
+    api(ctx, method)?.call((Rest(args),))
 }
 
 fn default_export<'js>(namespace: &Object<'js>) -> rquickjs::Result<Object<'js>> {
@@ -198,85 +214,8 @@ fn throw(ctx: &Ctx<'_>, message: String) -> JsError {
     }
 }
 
-fn thread_cpu_nanos() -> u64 {
-    let time = clock_gettime(ClockId::ThreadCPUTime);
-    (time.tv_sec as u64)
-        .saturating_mul(1_000_000_000)
-        .saturating_add(time.tv_nsec as u64)
-}
-
-fn cpu_deadline() -> u64 {
-    thread_cpu_nanos().saturating_add(CPU_TIME_LIMIT_MS * 1_000_000)
-}
-
 fn unavailable(error: JsError) -> AppError {
     worker(format!("the JavaScript engine is unavailable: {error}"))
-}
-
-fn classify(ctx: &Ctx<'_>, error: JsError, modules: &Modules, deadline: &Cell<u64>) -> AppError {
-    let memory = format!("memory limit of {MEMORY_LIMIT_BYTES} bytes");
-    let exceeded = |what: &str| limit(format!("App exceeded its {what}"));
-    if thread_cpu_nanos() > deadline.get() {
-        return exceeded(&format!("CPU time limit of {CPU_TIME_LIMIT_MS} ms"));
-    }
-    match error {
-        JsError::Allocation => return exceeded(&memory),
-        JsError::Exception => {}
-        error => return run(error.to_string()),
-    }
-    let exception = ctx.catch();
-    let field = |key: &str| match exception.as_object() {
-        Some(object) => object
-            .get::<_, Option<Coerced<String>>>(key)
-            .ok()
-            .flatten()
-            .map(|text| text.0),
-        None if key == "message" => Coerced::<String>::from_js(ctx, exception.clone())
-            .ok()
-            .map(|text| text.0),
-        None => None,
-    };
-    let message = field("message").unwrap_or_default();
-    if message.contains("out of memory") {
-        return exceeded(&memory);
-    }
-    if message.contains("Maximum call stack size exceeded") {
-        return exceeded(&format!("stack limit of {STACK_LIMIT_BYTES} bytes"));
-    }
-    let location = field("stack")
-        .and_then(|stack| locate(&stack, modules))
-        .unwrap_or_default();
-    match field("name").filter(|name| !name.is_empty()) {
-        Some(name) => run(format!("{location}{name}: {message}")),
-        None => run(format!("{location}{message}")),
-    }
-}
-
-fn locate(stack: &str, modules: &Modules) -> Option<String> {
-    stack.lines().find_map(|frame| {
-        let mut parts = frame.trim_end_matches(')').rsplitn(3, ':');
-        let column: u32 = parts.next()?.parse().ok()?;
-        let line: u32 = parts.next()?.parse().ok()?;
-        let at = parts.next()?;
-        let (name, built) = modules
-            .iter()
-            .filter(|(name, _)| {
-                at.strip_suffix(name.as_str())
-                    .is_some_and(|before| before.ends_with(['(', ' ']))
-            })
-            .max_by_key(|(name, _)| name.len())?;
-        let map = oxc_sourcemap::SourceMap::from_json_string(&built.map).ok()?;
-        let token = map.lookup_token(
-            &map.generate_lookup_table(),
-            line.checked_sub(1)?,
-            column.checked_sub(1)?,
-        )?;
-        Some(format!(
-            "{name}:{}:{}: ",
-            token.get_src_line() + 1,
-            token.get_src_col() + 1
-        ))
-    })
 }
 
 #[cfg(test)]
@@ -293,7 +232,7 @@ mod tests {
         let modules = Rc::new(Modules::from([("app.ts".to_owned(), built)]));
         let channel = Channel::new(std::io::empty(), std::io::sink());
         let mut engine = Engine::new(modules, "app.ts", Rc::new(RefCell::new(channel))).unwrap();
-        engine.deadline.set(thread_cpu_nanos() - 1);
+        engine.faults.expire();
         let error = engine.call("spin", &[]).unwrap_err();
         assert_eq!(error.kind(), crate::AppErrorKind::Limit);
     }

@@ -9,8 +9,12 @@ mod css;
 #[cfg(feature = "worker")]
 mod engine;
 mod error;
+#[cfg(feature = "worker")]
+mod fault;
 mod host;
 mod limits;
+#[cfg(feature = "worker")]
+mod look;
 mod protocol;
 mod sandbox;
 #[cfg(all(test, feature = "worker"))]
