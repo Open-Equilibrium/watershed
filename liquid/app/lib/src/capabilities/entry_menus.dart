@@ -14,7 +14,6 @@ import 'area_state.dart';
 import 'catalog_changes.dart';
 import 'catalog_dialogs.dart';
 import 'dialogs.dart';
-import 'glyphs.dart';
 import 'tide_skill.dart';
 
 typedef Choose = ValueChanged<VoidCallback>;
@@ -273,7 +272,7 @@ List<MenuEntry> newSkillMenu(
 ) => [
   _row(
     choose,
-    CapabilityGlyphs.skill,
+    LucideIcons.bookText,
     'New skill…',
     () => unawaited(newSkillAsked(context, caps)),
   ),
@@ -292,7 +291,7 @@ List<MenuEntry> newEntryMenu(
 ) => [
   _row(
     choose,
-    CapabilityGlyphs.set,
+    LucideIcons.layers,
     'New capability set…',
     () => unawaited(newSetAsked(context, caps)),
   ),
@@ -304,13 +303,13 @@ List<MenuEntry> newEntryMenu(
   ),
   _row(
     choose,
-    CapabilityGlyphs.skill,
+    LucideIcons.bookText,
     'New skill…',
     () => unawaited(newSkillAsked(context, caps)),
   ),
   _row(
     choose,
-    CapabilityGlyphs.server,
+    LucideIcons.plug,
     'New MCP server…',
     () => unawaited(newMcpServerAsked(context, caps)),
   ),
