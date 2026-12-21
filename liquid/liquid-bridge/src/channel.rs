@@ -14,7 +14,8 @@ use liquid_channel::{
 use liquid_core::{Actor, Changed};
 use serde_json::Value;
 
-use crate::api::replica::{Inner, LiquidWorkspace, state_of};
+use crate::api::replica::LiquidWorkspace;
+use crate::state::{Inner, state_of};
 use crate::threads;
 
 pub(crate) fn link_liq(link: &Path, bundled: &Path) -> Option<String> {

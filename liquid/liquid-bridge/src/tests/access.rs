@@ -1,0 +1,357 @@
+use liquid_core::{AgentProfileId, Mutation, Place};
+
+use super::automation::{step, when};
+use super::space::{Space, all_of, every_entry, mutation, query};
+use crate::api::automation::{BridgeStep, BridgeStepKind, BridgeTriggerKind};
+use crate::api::history::{BridgeActor, BridgeActorKind, BridgeEntryQuery, BridgeReviewMarkKind};
+use crate::api::role::{
+    BridgeAgentRole, BridgeAllows, BridgeGrant, BridgeRoleSetup, BridgeSensitive, BridgeTargetKind,
+    BridgeTemplate,
+};
+use crate::api::workspace::{
+    BridgeAgentGrant, BridgeGrantState, BridgeProposal, BridgeResource, BridgeResourceKind,
+};
+
+const READ: BridgeAllows = BridgeAllows {
+    read: true,
+    propose: false,
+    apply: false,
+    approve: false,
+    manage: false,
+};
+
+pub(super) const EDIT: BridgeAllows = BridgeAllows {
+    apply: true,
+    ..READ
+};
+
+fn grant(kind: BridgeTargetKind, id: &str, allows: BridgeAllows) -> BridgeGrant {
+    BridgeGrant {
+        kind,
+        id: Some(id.into()),
+        allows,
+        actions: None,
+    }
+}
+
+pub(super) fn every_kind() -> Vec<BridgeSensitive> {
+    vec![
+        BridgeSensitive::Deletion,
+        BridgeSensitive::Permission,
+        BridgeSensitive::Grant,
+        BridgeSensitive::Automation,
+    ]
+}
+
+pub(super) fn setup(sensitive: Vec<BridgeSensitive>, grants: Vec<BridgeGrant>) -> BridgeRoleSetup {
+    BridgeRoleSetup {
+        name: "Budget editor".into(),
+        sensitive,
+        grants,
+    }
+}
+
+fn template(space: &Space, wanted: BridgeTemplate) -> String {
+    let mut roles = space.find(query!(Roles)).roles.into_iter();
+    let role = roles.find(|role| role.template == Some(wanted));
+    role.unwrap().id
+}
+
+fn proposals(space: &Space) -> Vec<BridgeProposal> {
+    space.find(query!(Proposals)).proposals
+}
+
+#[test]
+fn a_role_keeps_its_grants_and_protection_refuses_the_run_of_an_automation() {
+    let space = Space::new("roles");
+    let table = space.table("Expenses");
+    let csv = space.file("bank.csv", "Date\n");
+    let source = space.add_source(space.area.clone(), None, csv).unwrap();
+    let grants = vec![
+        grant(BridgeTargetKind::Area, &space.area, EDIT),
+        grant(BridgeTargetKind::Page, &space.page, EDIT),
+        grant(BridgeTargetKind::Source, &source, READ),
+        grant(BridgeTargetKind::Table, &table, EDIT),
+    ];
+    let given = setup(every_kind(), grants);
+    let editor = space.make(mutation!(CreateRole, role_setup = given.clone()));
+    let editor = editor.role.unwrap();
+    let roles = space.find(query!(Roles)).roles;
+    let templates: Vec<_> = roles.iter().map(|role| role.template).collect();
+    assert_eq!(
+        templates,
+        [
+            Some(BridgeTemplate::CanManage),
+            Some(BridgeTemplate::CanEdit),
+            Some(BridgeTemplate::CanView),
+            None
+        ]
+    );
+    assert_eq!(roles[3].setup, given);
+    let writes = vec![grant(BridgeTargetKind::Source, &source, EDIT)];
+    let writes = mutation!(SetRole, role = &editor, role_setup = setup(vec![], writes));
+    let refused = space.apply(writes).unwrap_err();
+    assert_eq!(refused, "the value is not of its kind or not valid");
+
+    let notify = BridgeStep {
+        message: Some("A row".into()),
+        table: Some(table.clone()),
+        ..step(BridgeStepKind::AddRow)
+    };
+    let round = when(BridgeTriggerKind::RowAdded, &table, None, vec![notify]);
+    let round = space.make(mutation!(CreateAutomation, automation_setup = round));
+    let round = round.automation.unwrap();
+    space.make(mutation!(
+        SetAutomationRole,
+        automation = &round,
+        role = &editor
+    ));
+    assert_eq!(space.find(query!(Automations)).automations[0].role, editor);
+    let allows = || space.find(query!(Allows, block = &table)).allows.remove(3);
+    assert_eq!((allows().role, allows().allows), (editor.clone(), EDIT));
+    let kept = || vec![editor.clone()];
+    space.make(mutation!(ProtectTable, block = &table));
+    space.make(mutation!(ProtectPage, page = &space.page, roles = kept()));
+    space.make(mutation!(ProtectSource, source = &source, roles = kept()));
+    let protected = || {
+        let source = &space.sources(space.area.clone()).unwrap()[0];
+        let table = &space.find(query!(Tables)).tables[0];
+        [
+            table.protected,
+            space.pages()[0].protected,
+            source.protected,
+        ]
+    };
+    assert_eq!(protected(), [true; 3]);
+    assert!(!allows().allows.apply);
+    let ran = space
+        .make(mutation!(AddRow, block = &table, last = true))
+        .ran;
+    let refused = "its Role allows no Apply on “Expenses”";
+    assert_eq!(ran[0].failure.as_deref(), Some(refused));
+    space.make(mutation!(UnprotectTable, block = &table));
+    space.make(mutation!(UnprotectPage, page = &space.page));
+    space.make(mutation!(UnprotectSource, source = &source));
+    assert_eq!(protected(), [false; 3]);
+    let used = space.apply(mutation!(RemoveRole, role = &editor));
+    assert!(used.is_err(), "an Automation runs under it");
+}
+
+#[test]
+fn an_agent_change_waits_as_a_proposal_until_a_person_decides() {
+    let space = Space::new("proposals");
+    let edit = template(&space, BridgeTemplate::CanEdit);
+    space.make(mutation!(SetAgentRole, agent = "scribe", role = &edit));
+    let role = |agent: &str| BridgeAgentRole {
+        agent: agent.into(),
+        role: edit.clone(),
+    };
+    let roles = space.find(query!(AgentRoles)).agent_roles;
+    assert_eq!(roles, ["scribe", "liquid-ai", "other-agents"].map(role));
+
+    let doomed = space.make(mutation!(CreatePage, area = &space.area, text = "Porto"));
+    let doomed = liquid_core::PageId::parse(&doomed.page.unwrap()).unwrap();
+    space.as_scribe(Mutation::DeletePage {
+        page: doomed.clone(),
+    });
+    let waiting = proposals(&space).remove(0);
+    assert_eq!(waiting.thread.as_deref(), Some("thread-scribe"));
+    assert_eq!(waiting.sensitive, Some(BridgeSensitive::Deletion));
+    assert_eq!(waiting.description, "Deleted the Page “Porto”");
+    let agent = &waiting.actor;
+    assert_eq!(
+        (agent.kind, agent.id.as_str()),
+        (BridgeActorKind::Agent, "scribe")
+    );
+    let newest = || space.entries(every_entry()).remove(0);
+    assert_eq!(newest().title, "Proposed: Deleted the Page “Porto”");
+    space.deny(waiting.id).unwrap();
+    assert!(proposals(&space).is_empty());
+    assert_eq!(space.pages().len(), 2);
+    let denied = newest();
+    assert_eq!(denied.title, "Denied: Deleted the Page “Porto”");
+
+    space.as_scribe(Mutation::DeletePage { page: doomed });
+    space.approve(proposals(&space).remove(0).id).unwrap();
+    assert_eq!(space.pages().len(), 1);
+    let approved = newest();
+    assert_eq!(approved.title, "Deleted the Page “Porto”");
+    assert_eq!(approved.actor, waiting.actor);
+    let person = BridgeActor {
+        kind: BridgeActorKind::Person,
+        id: waiting.actor.person.unwrap(),
+        person: None,
+    };
+    assert_eq!(approved.approver.as_ref(), Some(&person));
+    assert_eq!(denied.approver, Some(person));
+}
+
+#[test]
+fn approving_a_proposal_announces_each_write_once_with_what_its_automation_changed() {
+    for (name, events) in [("Log", 1), ("Asked", 2)] {
+        announced_once_per_write(name, events);
+    }
+}
+
+fn announced_once_per_write(name: &str, events: usize) {
+    let space = Space::new(&format!("proposal-automation-{name}"));
+    let asked = space.table("Asked");
+    let log = if name == "Asked" {
+        asked.clone()
+    } else {
+        space.table(name)
+    };
+    let copy = BridgeStep {
+        table: Some(log.clone()),
+        ..step(BridgeStepKind::AddRow)
+    };
+    let copy = when(BridgeTriggerKind::RowAdded, &asked, None, vec![copy]);
+    space.make(mutation!(CreateAutomation, automation_setup = copy));
+    let propose = BridgeAllows {
+        propose: true,
+        ..READ
+    };
+    let grants = vec![grant(BridgeTargetKind::Area, &space.area, propose)];
+    let role = mutation!(CreateRole, role_setup = setup(vec![], grants));
+    let role = space.make(role).role.unwrap();
+    space.make(mutation!(SetAgentRole, agent = "scribe", role = &role));
+    space.as_scribe(Mutation::AddRow {
+        block: liquid_core::BlockId::parse(&asked).unwrap(),
+        place: Place::Last,
+        cells: Vec::new(),
+    });
+    let heard = space.hear(
+        1,
+        BridgeResource {
+            block: Some(log.clone()),
+            ..all_of(BridgeResourceKind::Table)
+        },
+    );
+    let before = heard.lock().unwrap().len();
+    space.approve(proposals(&space).remove(0).id).unwrap();
+    assert_eq!(space.find(query!(Rows, block = &log)).count, events as i64);
+    assert_eq!(heard.lock().unwrap().len(), before + events, "{name}");
+}
+
+#[test]
+fn an_agent_thread_asks_and_the_person_allows_denies_or_revokes_it() {
+    let space = Space::new("grant-bridge");
+    let profile = AgentProfileId::new("scribe");
+    let asked = |thread: &str| BridgeAgentGrant {
+        thread: thread.into(),
+        profile: "scribe".into(),
+        role: None,
+        area: None,
+        expires: None,
+        state: BridgeGrantState::Requested,
+    };
+    for thread in ["thread-b", "thread-a"] {
+        let refused = space
+            .with_core(|core| core.agent_actor(thread, Some(&profile), &mut Vec::new()))
+            .unwrap();
+        assert_eq!(refused.unwrap_err().code, "no_grant");
+    }
+    let grants = || space.find(query!(AgentGrants)).agent_grants;
+    assert_eq!(grants(), [asked("thread-a"), asked("thread-b")]);
+    let edit = template(&space, BridgeTemplate::CanEdit);
+    let (thread, area) = ("thread-b".to_owned(), Some(space.area.clone()));
+    let allow = (edit.clone(), area.clone(), Some(9_000));
+    space
+        .allow_agent_grant(thread.clone(), "scribe".into(), allow.0, allow.1, allow.2)
+        .unwrap();
+    space.deny_agent_grant("thread-a".into()).unwrap();
+    let denied = BridgeAgentGrant {
+        state: BridgeGrantState::Denied,
+        ..asked("thread-a")
+    };
+    let allowed = BridgeAgentGrant {
+        role: Some(edit),
+        area,
+        expires: Some(9_000),
+        state: BridgeGrantState::Allowed,
+        ..asked("thread-b")
+    };
+    assert_eq!(grants(), [denied, allowed]);
+    space.revoke_agent_grant(thread).unwrap();
+    assert_eq!(grants()[1].state, BridgeGrantState::Revoked);
+}
+
+#[test]
+fn an_agents_change_waits_for_review_marked_on_its_page_until_kept() {
+    let space = Space::new("review");
+    let added = space.as_scribe(Mutation::AddSection {
+        id: None,
+        page: space.page_id(),
+        after: None,
+        text: "Tram 28".into(),
+    });
+    let action = added.action.to_string();
+    let pending = space.to_review().unwrap();
+    assert_eq!(pending.len(), 1);
+    assert_eq!(
+        (&pending[0].action, &pending[0].pages[0]),
+        (&action, &space.page)
+    );
+    let marks = space.review_marks(space.page.clone()).unwrap();
+    assert_eq!((marks.created, marks.marks.len()), (None, 1));
+    assert_eq!(marks.marks[0].kind, BridgeReviewMarkKind::Block);
+    assert_eq!(marks.marks[0].action, action);
+    let waiting = || {
+        space.entries(BridgeEntryQuery {
+            to_review: true,
+            ..every_entry()
+        })
+    };
+    assert_eq!(waiting().len(), 1);
+    let heard = space.hear(1, all_of(BridgeResourceKind::Reviews));
+    let before = heard.lock().unwrap().len();
+    space.keep(vec![action]).unwrap();
+    assert!(heard.lock().unwrap().len() > before);
+    assert!(space.to_review().unwrap().is_empty() && waiting().is_empty());
+    let agents = BridgeEntryQuery {
+        agents: true,
+        ..every_entry()
+    };
+    let kept_by = space.entries(agents).remove(0).kept_by.unwrap();
+    assert_eq!(kept_by.kind, BridgeActorKind::Person);
+}
+
+#[test]
+fn history_reverts_undoes_previews_restores_and_deletes_for_good() {
+    let space = Space::new("history");
+    let (page, block) = (&space.page, &space.block);
+    let splice = |text| super::workspace::typed(page, block, 1, text);
+    let typed = space.make(splice("Ours: ")).action;
+    let newest = || space.entries(every_entry()).remove(0);
+    let entry = newest();
+    assert_eq!(entry.actions, std::slice::from_ref(&typed));
+    assert_eq!(entry.actor.kind, BridgeActorKind::Person);
+    assert_eq!(entry.allowed_by, "Can manage");
+    assert!(entry.revertable);
+    let changed = space.entry_changes(vec![typed.clone()]).unwrap();
+    assert!(!changed.is_empty());
+    assert!(space.undo().unwrap() && space.redo().unwrap());
+    let reverted = space.revert(vec![typed.clone()]).unwrap();
+    assert!(!reverted.conflict && !reverted.purged);
+    assert_eq!(space.text(block), ["Five days"]);
+    let marks = space.version_marks(page.clone(), typed.clone()).unwrap();
+    assert_eq!(marks.changing.len(), 1);
+    let versions = space.versions(page.clone()).unwrap();
+    let preview = space.preview(page.clone(), versions[0].after.clone());
+    let preview = preview.unwrap();
+    assert_eq!(
+        preview.apply(splice("x")).unwrap_err(),
+        "a version is read-only"
+    );
+    let imported = preview.import_markdown(space.area.clone(), None, vec!["/nowhere".into()]);
+    assert_eq!(imported.unwrap_err(), "a version is read-only");
+    space.restore(page.clone(), typed.clone()).unwrap();
+    assert_eq!(space.text(block), ["Ours: Five days"]);
+    space.purge(Some(page.clone()), None, None, None).unwrap();
+    assert!(space.revert(vec![typed]).unwrap().purged);
+    let title = newest().title;
+    assert!(
+        title.starts_with("Deleted the earlier versions of"),
+        "{title}"
+    );
+}

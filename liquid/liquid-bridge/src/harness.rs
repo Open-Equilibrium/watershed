@@ -3,10 +3,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
 use liquid_app_runtime::Confinement;
-use liquid_core::{Actor, AppRuntime, Applied, Error, Mutation, Origin, Request};
+use liquid_core::{AppRuntime, Applied, Error, Mutation};
 
-use crate::api::replica::{LiquidWorkspace, state_of};
-use crate::api::workspace::message;
+use crate::api::replica::LiquidWorkspace;
 use crate::keys::Keys;
 use crate::threads;
 
@@ -83,15 +82,6 @@ impl Host {
     }
 
     pub fn apply(&self, mutation: Mutation) -> Result<Applied, String> {
-        let mut inner = state_of(&self.workspace.inner)?;
-        let actor = Actor::Person(inner.workspace.owner().clone());
-        inner
-            .workspace
-            .apply(Request {
-                actor,
-                origin: Origin::Ui,
-                mutation,
-            })
-            .map_err(message)
+        self.workspace.done(mutation)
     }
 }

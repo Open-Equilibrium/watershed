@@ -134,9 +134,9 @@ impl<S: Store> Workspace<S> {
                 parent,
                 name,
                 kind,
-            } => self.write_add_source(area, parent.as_ref(), name, kind.clone()),
-            Mutation::RenameSource { source, name } => self.write_source(source, Some(name)),
-            Mutation::RemoveSource { source } => self.write_source(source, None),
+            } => self.write_add_source(area, parent.as_ref(), name, kind),
+            Mutation::RenameSource { source, name } => self.write_rename_source(source, name),
+            Mutation::RemoveSource { source } => self.write_remove_source(source),
             Mutation::AddRepositories {
                 area,
                 parent,
@@ -667,7 +667,7 @@ impl<S: Store> Workspace<S> {
                 name,
                 description,
                 id,
-            } => self.write_new_skill(name, description, id.as_ref(), true),
+            } => self.write_new_skill(name, description, id.as_ref()),
             Mutation::AddSkillFile {
                 skill,
                 path,

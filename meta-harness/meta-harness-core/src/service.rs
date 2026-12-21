@@ -355,9 +355,10 @@ async fn converse(
     let (mut sink, mut frames) = socket.split();
     let (out, mut outgoing) = mpsc::channel::<Message>(OUTGOING);
     let mut tasks = tokio::task::JoinSet::new();
+    let stopped = stopping.clone();
     tasks.spawn(async move {
         while let Some(message) = outgoing.recv().await {
-            if sink.send(message).await.is_err() {
+            if *stopped.borrow() || sink.send(message).await.is_err() {
                 break;
             }
         }

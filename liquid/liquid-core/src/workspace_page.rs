@@ -3,14 +3,14 @@ use automerge::transaction::Transactable;
 
 use crate::id::taken;
 use crate::model::{
-    self, APP, AREAS, BLOCK, BLOCKS, KIND, LANGUAGE, NAME, PAGES, PARENT, SORT, TEXT, TITLE, VIEWS,
+    self, APP, AREAS, BLOCK, BLOCKS, KIND, LANGUAGE, NAME, PAGES, SORT, TEXT, TITLE, VIEWS,
 };
 use crate::order::Order;
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
 use crate::{
     AreaId, AttachmentId, BlockId, BlockKind, Changed, Created, Document, Error, Media, PageId,
-    View, ViewId,
+    Place, View, ViewId,
 };
 
 pub(crate) fn fresh_view(order: &Order, requested: Option<&ViewId>) -> Result<ViewId, Error> {
@@ -69,19 +69,12 @@ impl<S: Store> Workspace<S> {
         let mut doc = model::document(&self.device);
         model::create_maps(&mut doc, &[PAGES])?;
         let workspace = self.doc(&Document::Workspace)?;
-        let siblings = model::sorted(workspace, AREAS);
-        let last = siblings.last().map(|entry| entry.id.as_str());
-        let sort = model::sort_after(&siblings, last)?;
-        model::insert(
-            workspace,
-            AREAS,
-            id.as_str(),
-            &[(NAME, name), (SORT, &sort)],
-        )?;
+        let map = model::top(workspace, AREAS)?;
+        let fields = [(NAME, name)];
+        model::insert_under(workspace, &map, id.as_str(), None, Place::Last, &fields)?;
         let mut written = Written::new(Document::Workspace, Changed::Areas);
-        written.touched.push(Document::Area(id.clone()));
         written.created = Some(Created::Area(id.clone()));
-        written.new.push((Document::Area(id), doc));
+        written.hold(Document::Area(id), doc);
         Ok(written)
     }
 
@@ -118,24 +111,13 @@ impl<S: Store> Workspace<S> {
     ) -> Result<(PageId, AutoCommit, Written), Error> {
         let id = self.fresh_id(id, Document::Page, PageId::new)?;
         let area_doc = self.doc(&Document::Area(area.clone()))?;
-        if let Some(parent) = parent {
-            model::live(area_doc, PAGES, parent.as_str()).ok_or(Error::NotFound)?;
-        }
-        let siblings: Vec<_> = model::sorted(area_doc, PAGES)
-            .into_iter()
-            .filter(|entry| entry.get(PARENT) == parent.map(PageId::as_str))
-            .collect();
-        let after = after
-            .map(PageId::as_str)
-            .or_else(|| siblings.last().map(|entry| entry.id.as_str()));
-        let sort = model::sort_after(&siblings, after)?;
-        let mut all = vec![(SORT, sort.as_str())];
-        all.extend(parent.map(|parent| (PARENT, parent.as_str())));
-        all.extend_from_slice(fields);
-        model::insert(area_doc, PAGES, id.as_str(), &all)?;
+        let map = model::top(area_doc, PAGES)?;
+        let parent = model::live_parent(area_doc, parent)?;
+        let place = after.map_or(Place::Last, |after| Place::After(after.as_str()));
+        model::insert_under(area_doc, &map, id.as_str(), parent, place, fields)?;
         let mut doc = model::document(&self.device);
         model::create_maps(&mut doc, &[BLOCKS, VIEWS])?;
-        let mut written = Written::new(Document::Area(area.clone()), Changed::Pages(area.clone()));
+        let mut written = Written::pages(area);
         written.touched.push(Document::Page(id.clone()));
         written.created = Some(Created::Page(id.clone()));
         Ok((id, doc, written))
