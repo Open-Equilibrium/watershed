@@ -182,9 +182,9 @@ fn a_link_changes_only_itself_in_the_stored_cell() {
                 .collect()
         })
     };
-    assert_eq!(link(&lisbon, true), [lisbon.clone()]);
-    assert_eq!(link(&porto, true), [lisbon.clone(), porto.clone()]);
-    assert_eq!(link(&lisbon, false), [porto.clone()]);
+    assert_eq!(link(&lisbon, true), [&*lisbon]);
+    assert_eq!(link(&porto, true), [&*lisbon, &*porto]);
+    assert_eq!(link(&lisbon, false), [&*porto]);
     assert_eq!(link(&porto, false), Vec::<String>::new());
 }
 

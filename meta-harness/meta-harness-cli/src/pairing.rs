@@ -1,4 +1,4 @@
-use std::io::{BufRead, IsTerminal, Read, Write};
+use std::io::{BufRead, IsTerminal, Write};
 
 use tokio::sync::oneshot;
 
@@ -119,6 +119,8 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_terminal_shows_nothing_of_the_code_and_echoes_again_afterwards() {
+        use std::io::Read;
+
         use rustix::fs::{Mode, OFlags};
         use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
 
