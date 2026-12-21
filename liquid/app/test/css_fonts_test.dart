@@ -1,0 +1,159 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/workspace/app_view.dart';
+import 'package:liquid/src/workspace/css/css_assets.dart';
+import 'package:liquid/src/workspace/css/css_limits.dart';
+
+import 'css_kit.dart';
+
+final _ahem = File('test/css_conformance/Ahem.ttf').readAsBytesSync();
+
+Map<String, Object?> _face(String family, String file) => {
+  'family': family,
+  'file': file,
+  'weight': '400',
+  'style': 'normal',
+  'place': 'styles.css:1:1',
+};
+
+final _text = el('p', 0, 0, const ['XXXX']);
+
+List<Object?> _in(String family) => [
+  {
+    'display': 'inline-block',
+    'font-family': [family, 'serif'],
+    'font-size': 20,
+    'line-height': 1,
+  },
+];
+
+extension on CssKit {
+  String shown(String family) => state.scene.ink.fonts.name(family);
+
+  Future<void> settle() async {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
+    await tester.pump();
+  }
+}
+
+void main() {
+  testWidgets('text shows in the next family until its font is checked', (
+    tester,
+  ) async {
+    final kit = CssKit(tester);
+    final checked = Completer<BridgeAppFonts>();
+    final asked = <List<String>>[];
+    kit.workspace.fonts = (files, held) {
+      asked.add(files);
+      return checked.future;
+    };
+    await kit.show(
+      _text,
+      _in('Mark'),
+      fonts: [_face('Mark', 'a.ttf'), _face('Mark', 'b.ttf')],
+    );
+    expect(asked, [
+      ['a.ttf', 'b.ttf'],
+    ]);
+    expect(find.byKey(const Key('refused')), findsNothing);
+    expect(kit.shown('Mark'), 'Mark');
+    checked.complete(BridgeAppFonts(key: 'mark', fonts: [_ahem]));
+    await kit.settle();
+    expect(kit.shown('Mark'), startsWith('app-font-'));
+  });
+
+  testWidgets('a kept font is named again and not sent again', (tester) async {
+    final held = <List<String>>[];
+    Future<BridgeAppFonts> answer(List<String> files, List<String> kept) async {
+      held.add(kept);
+      return BridgeAppFonts(
+        key: 'kept',
+        fonts: kept.contains('kept') ? [] : [_ahem],
+      );
+    }
+
+    final first = CssKit(tester)..workspace.fonts = answer;
+    await first.show(_text, _in('Kept'), fonts: [_face('Kept', 'a.ttf')]);
+    await first.settle();
+    final name = first.shown('Kept');
+    await tester.pumpWidget(const SizedBox());
+
+    final second = CssKit(tester)..workspace.fonts = answer;
+    await second.show(_text, _in('Kept'), fonts: [_face('Kept', 'a.ttf')]);
+    await second.settle();
+    expect(second.shown('Kept'), name);
+    expect(held.last, contains('kept'));
+  });
+
+  testWidgets('a refused, failed or oversize font leaves the next family', (
+    tester,
+  ) async {
+    final kit = CssKit(tester);
+    kit.workspace.fonts = (files, held) async => switch (files.first) {
+      'refused.ttf' => const BridgeAppFonts(key: 'refused', fonts: []),
+      'failed.ttf' => throw 'the App worker did not start',
+      'large.ttf' => BridgeAppFonts(
+        key: 'large',
+        fonts: [Uint8List(maxAppFontBytes + 1)],
+      ),
+      _ => BridgeAppFonts(key: files.first, fonts: [_ahem]),
+    };
+    await kit.show(
+      _text,
+      _in('Last'),
+      fonts: [
+        _face('Refused', 'refused.ttf'),
+        _face('Failed', 'failed.ttf'),
+        _face('Large', 'large.ttf'),
+        for (var index = 3; index < maxAppFonts; index++)
+          _face('Last', 'last.ttf'),
+        _face('Beyond', 'beyond.ttf'),
+      ],
+    );
+    await kit.settle();
+    for (final family in ['Refused', 'Failed', 'Large', 'Beyond']) {
+      expect(kit.shown(family), family);
+    }
+    expect(kit.shown('Last'), startsWith('app-font-'));
+  });
+
+  testWidgets('a view that opens beside another waits for the same font', (
+    tester,
+  ) async {
+    final hand = File('assets/fonts/excalifont.ttf').readAsBytesSync();
+    final workspace = CssWorkspace()
+      ..fonts = (_, _) async => BridgeAppFonts(key: 'hand', fonts: [hand]);
+    double width(String family) {
+      final painter = TextPainter(
+        text: TextSpan(
+          text: 'mill',
+          style: TextStyle(fontFamily: family, fontSize: 20),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      return painter.width;
+    }
+
+    final widths = <double>[];
+    for (var view = 1; view <= 2; view++) {
+      final app = AppView(workspace, page: 'p', block: 'b', refused: (_) {});
+      CssAssets(
+        app,
+        (fonts) => widths.add(width(fonts.name('Hand'))),
+      ).declare([_face('Hand', 'a.ttf')]);
+    }
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+    );
+    expect(widths, hasLength(2));
+    expect(widths.toSet(), hasLength(1));
+    expect(widths.first, isNot(width('none')));
+  });
+}

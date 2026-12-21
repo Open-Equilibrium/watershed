@@ -14,7 +14,9 @@ final class AppWorker {
   final _answers = <Completer<Answer>>[];
   final _held = BytesBuilder();
 
-  static Future<AppWorker> start() async {
+  static final _fonts = <String, Future<Uint8List>>{};
+
+  static String _program() {
     final target = Platform.environment['CARGO_TARGET_DIR'] ?? '../../target';
     final program = File('$target/debug/liquid-app-worker');
     if (!program.existsSync()) {
@@ -23,13 +25,37 @@ final class AppWorker {
         '--features worker,unconfined-for-tests',
       );
     }
-    return AppWorker._(
-      await Process.start(program.absolute.path, const [
-        '--confinement',
-        'unconfined-for-tests',
-      ]),
-    );
+    return program.absolute.path;
   }
+
+  static Future<Process> _spawn([List<String> more = const []]) =>
+      Process.start(_program(), [
+        ...['--confinement', 'unconfined-for-tests'],
+        ...more,
+      ]);
+
+  static Future<AppWorker> start() async => AppWorker._(await _spawn());
+
+  static Future<Uint8List> font(String text) =>
+      _fonts[text] ??= _rebuilt(base64Decode(text));
+
+  static Future<Uint8List> _rebuilt(Uint8List font) async {
+    final process = await _spawn(const ['--font']);
+    process.stdin
+      ..add(_size(font.length))
+      ..add(font);
+    await process.stdin.close();
+    final held = await process.stdout.fold(
+      BytesBuilder(),
+      (held, part) => held..add(part),
+    );
+    final answer = held.takeBytes();
+    final start = 4 + ByteData.sublistView(answer).getUint32(0) + 4;
+    return Uint8List.sublistView(answer, start);
+  }
+
+  static Uint8List _size(int length) =>
+      Uint8List.sublistView(ByteData(4)..setUint32(0, length));
 
   bool get idle => _answers.isEmpty;
 
@@ -38,7 +64,7 @@ final class AppWorker {
   Future<Answer> ask(Answer request) {
     final body = utf8.encode(jsonEncode(request));
     _process.stdin
-      ..add(Uint8List.sublistView(ByteData(4)..setUint32(0, body.length)))
+      ..add(_size(body.length))
       ..add(body);
     final answer = Completer<Answer>();
     _answers.add(answer);

@@ -1,3 +1,5 @@
+use crate::font::unpack;
+use read_fonts::{FontRef, TableProvider};
 use serde_json::Value as Json;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -57,95 +59,32 @@ impl Default for Face {
     }
 }
 
-struct Font<'b>(&'b [u8]);
-
-impl Font<'_> {
-    fn u16(&self, at: usize) -> Option<usize> {
-        let bytes = self.0.get(at..at.checked_add(2)?)?;
-        Some(usize::from(u16::from_be_bytes([bytes[0], bytes[1]])))
-    }
-
-    fn i16(&self, at: usize) -> Option<f64> {
-        Some(f64::from(self.u16(at)? as u16 as i16))
-    }
-
-    fn u32(&self, at: usize) -> Option<usize> {
-        Some((self.u16(at)? << 16) | self.u16(at + 2)?)
-    }
-
-    fn table(&self, tag: &[u8]) -> Option<usize> {
-        let records = (0..self.u16(4)?).map(|index| 12 + 16 * index);
-        let mut found = records.filter(|at| self.0.get(*at..*at + 4) == Some(tag));
-        self.u32(found.next()? + 8)
-    }
-
-    fn glyph(&self, char: usize) -> Option<usize> {
-        let cmap = self.table(b"cmap")?;
-        (0..self.u16(cmap + 2)?).find_map(|index| {
-            let at = cmap.checked_add(self.u32(cmap + 8 + 8 * index)?)?;
-            match self.u16(at)? {
-                4 => self.segment(at, char),
-                12 => (0..self.u32(at + 12)?.min(0xffff)).find_map(|group| {
-                    let at = at + 16 + 12 * group;
-                    let (first, last) = (self.u32(at)?, self.u32(at + 4)?);
-                    let within = (first..=last).contains(&char);
-                    within.then(|| Some(self.u32(at + 8)? + char - first))?
-                }),
-                _ => None,
-            }
-        })
-    }
-
-    fn segment(&self, at: usize, char: usize) -> Option<usize> {
-        let size = self.u16(at + 6)?;
-        let (ends, starts) = (at + 14, at + 16 + size);
-        let segment = (0..size / 2).find(|index| self.u16(ends + 2 * index) >= Some(char))?;
-        let start = self.u16(starts + 2 * segment)?;
-        if start > char {
-            return None;
-        }
-        let delta = self.u16(starts + size + 2 * segment)?;
-        let place = starts + 2 * size + 2 * segment;
-        let glyph = match self.u16(place)? {
-            0 => char,
-            offset => self.u16(place + offset + 2 * (char - start))?,
-        };
-        Some((glyph + delta) & 0xffff).filter(|glyph| *glyph != 0)
-    }
-
-    fn face(&self) -> Option<Face> {
-        let (head, wide) = (self.table(b"head")?, self.table(b"hhea")?);
-        let units = self.u16(head + 18).filter(|units| *units > 0)? as f64;
-        let share = |units_high: f64| (units_high / units).clamp(0.0, 10.0);
-        let count = self.u16(wide + 34)?.checked_sub(1)?;
-        let widths = self.table(b"hmtx")?;
-        let zero = self.glyph(usize::from(b'0'));
-        let zero = zero.and_then(|glyph| self.i16(widths + 4 * glyph.min(count)));
-        let shape = self.table(b"OS/2");
-        let ex = shape
-            .filter(|at| self.u16(*at) >= Some(2))
-            .and_then(|at| self.i16(at + 86))
-            .filter(|height| *height > 0.0)
-            .or_else(|| self.top(usize::from(b'x')));
-        let line = self.table(b"post").and_then(|at| self.i16(at + 10));
-        let height = self.i16(wide + 4)? - self.i16(wide + 6)? + self.i16(wide + 8)?.max(0.0);
-        Some(Face {
-            zero: zero.map_or(UNKNOWN.zero, share),
-            ex: ex.map_or(UNKNOWN.ex, share),
-            height: share(height),
-            underline: line.map_or(UNKNOWN.underline, share),
-        })
-    }
-
-    fn top(&self, char: usize) -> Option<f64> {
-        let glyph = self.glyph(char)?;
-        let (places, shapes) = (self.table(b"loca")?, self.table(b"glyf")?);
-        let place = match self.u16(self.table(b"head")? + 50)? {
-            0 => 2 * self.u16(places + 2 * glyph)?,
-            _ => self.u32(places + 4 * glyph)?,
-        };
-        self.i16(shapes.checked_add(place)? + 8)
-    }
+fn measured(bytes: &[u8]) -> Option<Face> {
+    let bytes = unpack::sfnt(bytes).ok()?;
+    let font = FontRef::new(&bytes).ok()?;
+    let units = f64::from(font.head().ok()?.units_per_em());
+    let share = |high: f64| (high / units).clamp(0.0, 10.0);
+    let glyph = |letter: char| font.cmap().ok()?.map_codepoint(letter);
+    let zero = glyph('0').and_then(|zero| font.hmtx().ok()?.advance(zero));
+    let written = font.os2().ok().and_then(|shape| shape.sx_height());
+    let drawn = || {
+        let shape = font
+            .loca(None)
+            .ok()?
+            .get_glyf(glyph('x')?, &font.glyf().ok()?);
+        Some(shape.ok()??.y_max())
+    };
+    let ex = written.filter(|high| *high > 0).or_else(drawn);
+    let line = font.post().ok().map(|post| post.underline_thickness());
+    let lines = font.hhea().ok()?;
+    let [up, down, gap] = [lines.ascender(), lines.descender(), lines.line_gap()]
+        .map(|part| f64::from(part.to_i16()));
+    (units > 0.0).then(|| Face {
+        zero: zero.map_or(UNKNOWN.zero, |wide| share(wide.into())),
+        ex: ex.map_or(UNKNOWN.ex, |high| share(high.into())),
+        height: share(up - down + gap.max(0.0)),
+        underline: line.map_or(UNKNOWN.underline, |high| share(high.to_i16().into())),
+    })
 }
 
 #[derive(Debug, Default)]
@@ -162,7 +101,7 @@ impl Faces {
                 .and_then(|first| first.parse().ok())
                 .unwrap_or(400.0),
         };
-        if let Some(face) = Font(bytes).face() {
+        if let Some(face) = measured(bytes) {
             self.0.push((family.to_owned(), weight, face));
         }
     }

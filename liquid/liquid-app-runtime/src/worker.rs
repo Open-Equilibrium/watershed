@@ -4,6 +4,8 @@ use crate::{
     cache::BuildCache,
     engine::Engine,
     error::worker,
+    font,
+    font_check::FONT_FLAG,
     look::Look,
     protocol::{Request, Response},
     transform::{self, Modules},
@@ -60,7 +62,11 @@ pub fn worker_main(args: impl IntoIterator<Item = String>) -> ExitCode {
         );
         return ExitCode::from(2);
     }
-    match serve(io::stdin().lock(), io::stdout().lock()) {
+    let served = match args.next().as_deref() {
+        Some(FONT_FLAG) => font::serve(&mut io::stdin().lock(), &mut io::stdout().lock()),
+        _ => serve(io::stdin().lock(), io::stdout().lock()),
+    };
+    match served {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("liquid-app-worker: {error}");

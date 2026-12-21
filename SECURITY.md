@@ -129,8 +129,9 @@ Only the App worker executes App code. It refuses code without a declared Confin
 - Imports resolve only to App files and `liquid:app`. No host API, including `fetch`, `require`, `process`, `std` or `os`.
 - Calls get fresh JavaScript contexts. Each open App view retains a private context across renders. The worker and build cache persist across calls without sharing JavaScript state.
 - Memory, CPU time, stack, message size and wall time limits stop code with errors naming the limit. The host kills unresponsive workers.
+- **Fonts.** No font parser in Liquid's process reads a file an App brings. A [short-lived App worker](liquid/liquid-app-runtime/src/font_check.rs) per file, with the same Confinement, 256 MB of heap and five seconds, unpacks WOFF and WOFF2 within a size limit and [writes a new TrueType font](liquid/liquid-app-runtime/src/font) from the outlines, metrics, characters, variations and layout rules it parsed. Programs, colour, bitmaps, vertical and Apple-only tables never come through. A refusal, crash, timeout or missing Confinement gives no font. Liquid names a loaded family by the hash of its files and keeps it only in memory, never on disk.
 
-**Accepted risks.** Confinement bounds exposure to memory-safety flaws in QuickJS-NG's C code. Startup needs root directory access, revealing names in `/` without granting access to their contents.
+**Accepted risks.** The platform's text engine and HarfBuzz still read the rebuilt fonts, App-supplied layout rules included, in Liquid's key-holding process, which also decodes App images. Rebuilt fonts are tested on macOS only. Confinement bounds exposure to memory-safety flaws in QuickJS-NG's C code. Startup needs root directory access, revealing names in `/` without granting access to their contents.
 
 ## Liquid Browser tab
 

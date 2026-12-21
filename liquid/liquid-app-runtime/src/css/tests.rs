@@ -266,7 +266,7 @@ fn hostile_files_are_refused() {
     assert!(png(4_097, 4_096).unwrap_err().contains("pixels"));
     assert!(png(u32::MAX, u32::MAX).unwrap_err().contains("pixels"));
     assert!(
-        check_asset("x.ttf", &encoded(b"wOFF"))
+        check_asset("x.ttf", &encoded(b"%PDF"))
             .unwrap_err()
             .contains("font")
     );
@@ -502,4 +502,47 @@ fn lengths_references_and_stops_reach_the_painter_resolved() {
     let stops = mixed["background-image"][0]["s"].as_array().unwrap();
     assert!((8..=MAX_CSS_STOPS).contains(&stops.len()));
     assert_eq!(stops.last().unwrap()[1], json!([-10.0, 100.0]));
+}
+
+#[test]
+fn a_packed_font_measures_like_the_font_inside() {
+    const HAND: &[u8] = include_bytes!("../../../app/assets/fonts/excalifont.ttf");
+    let long = |at: usize| u32::from_be_bytes(HAND[at..at + 4].try_into().unwrap()) as usize;
+    let count = usize::from(HAND[5]);
+    let shift = 44 + 20 * count - (12 + 16 * count);
+    let size = ((HAND.len() + shift) as u32).to_be_bytes();
+    let counted = [0, count as u8, 0, 0];
+    let mut packed = [&b"wOFF\0\x01\0\0"[..], &size, &counted, &[0; 28]].concat();
+    for record in (0..count).map(|index| 12 + 16 * index) {
+        let place = (long(record + 8) + shift) as u32;
+        let length = &HAND[record + 12..record + 16];
+        let sum = &HAND[record + 4..record + 8];
+        packed.extend(
+            [
+                &HAND[record..record + 4],
+                &place.to_be_bytes(),
+                length,
+                length,
+                sum,
+            ]
+            .concat(),
+        );
+    }
+    packed.extend(&HAND[12 + 16 * count..]);
+
+    let height = |bytes: &[u8]| {
+        let css = "@font-face { font-family: Hand; src: url(\"./hand.woff\"); } .a { font: 100px Hand; width: 1ch; height: 1ex; }";
+        let mut styles = Styles::new(&[("a.css", css)]).unwrap();
+        styles.learn(&[("hand.woff".to_owned(), encoded(bytes))].into());
+        let made = style(
+            &styles,
+            &node("div", "a", json!([])),
+            &Surroundings::default(),
+        );
+        let made = made.unwrap();
+        let root = at(&made, &[]).clone();
+        (root["width"].clone(), root["height"].clone())
+    };
+    assert_eq!(height(&packed), height(HAND));
+    assert_ne!(height(&packed), height(b"wOFF"));
 }

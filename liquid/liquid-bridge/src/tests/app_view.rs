@@ -1,6 +1,8 @@
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use liquid_core::{BlockId, Mutation, PageId};
 use serde_json::{Value, json};
 
@@ -497,6 +499,46 @@ fn a_view_without_query_watches_fails_when_a_change_removes_its_app() {
         matches!(item, ViewOutcome::Refused(_) | ViewOutcome::Crashed(_))
     });
     workspace.close_app_view(2);
+}
+
+#[test]
+fn a_font_leaves_the_workspace_only_rebuilt_and_only_once() {
+    let ahem = include_bytes!("../../../app/test/css_conformance/Ahem.ttf");
+    let texts = [&ahem[..], b"wOF2 but nothing else"].map(|font| STANDARD.encode(font));
+    let (_folder, workspace) = open("app-view-fonts");
+    workspace
+        .with_core(|core| core.set_app_runtime(test_app_runtime()))
+        .unwrap();
+    let files = [
+        ("app.ts", TODO_APP),
+        ("ui.tsx", TODO_UI),
+        ("good.ttf", &texts[0]),
+        ("bad.woff2", &texts[1]),
+    ];
+    let (_, page, app) = app_on_new_page(&workspace, "Todos", &files);
+    let fonts = |files: &[&str], held: &[&String]| {
+        let files = files.iter().map(ToString::to_string).collect();
+        let held = held.iter().map(ToString::to_string).collect();
+        workspace.app_fonts(page.clone(), app.clone(), files, held)
+    };
+    let family = fonts(&["good.ttf", "bad.woff2", "missing.ttf"], &[]).unwrap();
+    let [font] = family.fonts.as_slice() else {
+        panic!("one font of three is readable");
+    };
+    assert!(font.starts_with(&[0, 1, 0, 0]) && font != ahem);
+    let again = fonts(&["good.ttf", "bad.woff2"], &[&family.key]).unwrap();
+    assert_eq!((again.key, again.fonts.len()), (family.key, 0));
+    assert!(fonts(&["bad.woff2"], &[]).unwrap().fonts.is_empty());
+    assert!(fonts(&["good.ttf"; 17], &[]).is_err());
+
+    workspace
+        .with_core(|core| {
+            let mut runtime = test_app_runtime();
+            runtime.program = "/nowhere".into();
+            core.set_app_runtime(runtime);
+        })
+        .unwrap();
+    assert!(fonts(&["good.ttf"], &[]).is_err());
 }
 
 #[test]

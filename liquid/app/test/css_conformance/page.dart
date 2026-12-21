@@ -83,6 +83,18 @@ final class CasePage {
 
   Future<void> open(Map<String, String> files) async {
     _workspace.files.addAll(files);
+    final fonts = await tester.runAsync(
+      () => Future.wait([
+        for (final MapEntry(key: name, value: text) in files.entries)
+          if (name.endsWith('.ttf'))
+            AppWorker.font(text).then((font) => MapEntry(name, font)),
+      ]),
+    );
+    final rebuilt = Map.fromEntries(fonts!);
+    _workspace.fonts = (names, _) async => BridgeAppFonts(
+      key: names.join('/'),
+      fonts: [for (final name in names) rebuilt[name]!],
+    );
     _workspace.answer = (handler, value) async =>
         _arrive(await worker.render('dispatch', [handler, value]));
     _app.open();
