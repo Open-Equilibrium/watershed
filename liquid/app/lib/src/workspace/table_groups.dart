@@ -5,9 +5,12 @@ import '../rust/api/database.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'calendar_layout.dart';
 import 'table_cells.dart';
 import 'table_tabs.dart';
+
+final _iso = DateFormat('yyyy-MM-dd');
+
+String isoDay(DateTime day) => _iso.format(day);
 
 const groupable = {
   BridgeFieldKind.select,

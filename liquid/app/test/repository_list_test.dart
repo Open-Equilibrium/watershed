@@ -13,7 +13,6 @@ import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
 import 'package:liquid/src/workspace/repository_columns.dart';
 import 'package:liquid/src/workspace/repository_rows.dart';
-import 'package:liquid/src/workspace/table_query.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_backend.dart';
@@ -849,7 +848,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(
       find.descendant(
-        of: find.byType(ChoiceMenu),
+        of: find.byKey(const Key('table query menu')),
         matching: find.text('Approved'),
       ),
     );
@@ -896,7 +895,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(
       find.descendant(
-        of: find.byType(ChoiceMenu),
+        of: find.byKey(const Key('table query menu')),
         matching: find.text('Checks'),
       ),
     );
@@ -956,7 +955,7 @@ void main() {
     await tester.tap(find.text('Filter'));
     await tester.pumpAndSettle();
 
-    final menu = find.byType(ChoiceMenu);
+    final menu = find.byKey(const Key('table query menu'));
     expect(
       find.descendant(of: menu, matching: find.text('bug')),
       findsOneWidget,
@@ -989,7 +988,7 @@ void main() {
     await tester.tap(find.text('Filter'));
     await tester.pumpAndSettle();
     await tester.tap(
-      find.descendant(of: find.byType(ChoiceMenu), matching: find.text('bug')),
+      find.descendant(of: find.byKey(const Key('table query menu')), matching: find.text('bug')),
     );
     await tester.pumpAndSettle();
 
@@ -1010,7 +1009,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(
       find.descendant(
-        of: find.byType(ChoiceMenu),
+        of: find.byKey(const Key('table query menu')),
         matching: find.text('Mentioning me'),
       ),
     );

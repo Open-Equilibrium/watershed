@@ -95,46 +95,38 @@ extension _TableBlockQuery on _TableBlockState {
         value: chosen?.name,
         onTap: toggle,
       ),
-      menu: (close) => ChoiceMenu(
-        title: calendar ? 'Date' : 'Group by',
-        onClose: close,
-        hint: calendar ? 'Date fields' : 'Fields to group by',
-        sections: [
-          (
-            label: null,
-            choices: [
-              if (!calendar && _tab.layout == BridgeLayout.table)
-                (
-                  icon: LucideIcons.x,
-                  label: 'None',
-                  checked: chosen == null,
-                  onTap: () => _setGroup(null),
-                ),
-              for (final field in eligible)
-                (
-                  icon: fieldKindIcon(field.kind),
-                  label: field.name,
-                  checked: field.id == chosen?.id,
-                  onTap: () =>
-                      calendar ? _setDate(field.id) : _setGroup(field.id),
-                ),
-            ],
+      menu: (close) => queryMenu([
+        MenuHeading(calendar ? 'Date' : 'Group by'),
+        if (!calendar && _tab.layout == BridgeLayout.table)
+          queryChoice(
+            close,
+            LucideIcons.x,
+            'None',
+            () => _setGroup(null),
+            checked: chosen == null,
           ),
-          if (!calendar && chosen?.kind == BridgeFieldKind.date)
-            (
-              label: 'Dates by',
-              choices: [
-                for (final unit in BridgeGroupUnit.values)
-                  (
-                    icon: LucideIcons.calendar,
-                    label: groupUnitName(unit),
-                    checked: unit == groupUnitOf(_tab),
-                    onTap: () => _setGroupUnit(unit),
-                  ),
-              ],
+        for (final field in eligible)
+          queryChoice(
+            close,
+            fieldKindIcon(field.kind),
+            field.name,
+            () => calendar ? _setDate(field.id) : _setGroup(field.id),
+            checked: field.id == chosen?.id,
+          ),
+        if (!calendar && chosen?.kind == BridgeFieldKind.date) ...[
+          const MenuHeading('Dates by'),
+          for (final unit in BridgeGroupUnit.values)
+            queryChoice(
+              close,
+              LucideIcons.calendar,
+              groupUnitName(unit),
+              () => _setGroupUnit(unit),
+              checked: unit == groupUnitOf(_tab),
             ),
         ],
-      ),
+        const MenuDivider(),
+        MenuHeading(calendar ? 'Date fields' : 'Fields to group by'),
+      ]),
     );
   }
 

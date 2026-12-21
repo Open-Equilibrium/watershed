@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
-import 'package:liquid/src/workspace/row_popover.dart';
+import 'package:liquid/src/workspace/table_data.dart';
 import 'package:liquid/src/workspace/table_groups.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 

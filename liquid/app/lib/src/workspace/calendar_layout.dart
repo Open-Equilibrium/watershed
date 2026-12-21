@@ -3,15 +3,14 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
-import '../controls.dart';
 import '../menu.dart';
 import '../rust/api/database.dart';
 import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'cell_pickers.dart';
-import 'row_popover.dart';
+import 'card_layout.dart';
+import 'table_data.dart';
 import 'table_cells.dart';
 import 'table_groups.dart';
 import 'table_tabs.dart';
@@ -23,10 +22,6 @@ const _shownPerDay = 3;
 const _rowsRead = 1000;
 const _listWidth = 260.0;
 
-final _iso = DateFormat('yyyy-MM-dd');
-
-String isoDay(DateTime day) => _iso.format(day);
-
 DateTime weekStart(DateTime day) =>
     DateTime(day.year, day.month, day.day - (day.weekday - DateTime.monday));
 
@@ -37,63 +32,39 @@ String weekLabel(DateTime day, String locale) {
       '${DateFormat.MMMd(locale).format(end)}';
 }
 
-class CalendarLayout extends StatefulWidget {
-  const CalendarLayout({
+class CalendarLayout extends CardLayout {
+  CalendarLayout({
     super.key,
-    required this.data,
-    required this.tab,
+    required super.data,
+    required super.tab,
     required this.date,
     required this.month,
-    required this.revision,
+    required super.revision,
     required this.onAddDate,
-    required this.inputs,
-    this.height,
+    required super.inputs,
+    super.height,
   });
 
-  final TableData data;
-  final BridgeTab tab;
   final BridgeField? date;
+  @override
+  BridgeField? get field => date;
   final DateTime month;
-  final int revision;
   final VoidCallback onAddDate;
-  final Listenable inputs;
-  final double? height;
 
   @override
   State<CalendarLayout> createState() => _CalendarLayoutState();
 }
 
-class _CalendarLayoutState extends State<CalendarLayout> {
+class _CalendarLayoutState extends CardLayoutState<CalendarLayout> {
   Map<String, List<BridgeRow>> _days = const {};
   List<BridgeRow> _undated = const [];
   int _undatedCount = 0;
   ({int shown, int count}) _dated = (shown: 0, count: 0);
   int _reads = 0;
-  String? _open;
-  String? _added;
-  Object? _adding;
-  final _popover = Object();
   String? _listed;
   String? _hovered;
   DateTime? _first;
   int _weeks = 5;
-
-  @override
-  void initState() {
-    super.initState();
-    widget.inputs.addListener(_forget);
-  }
-
-  @override
-  void dispose() {
-    widget.inputs.removeListener(_forget);
-    super.dispose();
-  }
-
-  void _forget() {
-    _adding = null;
-    _added = null;
-  }
 
   @override
   void didChangeDependencies() {
@@ -160,7 +131,7 @@ class _CalendarLayoutState extends State<CalendarLayout> {
       final undated = await data.read(
         within(
           BridgeFilter(field: date.id, matches: BridgeMatch.empty),
-          _listed == '' || _open != null ? _rowsRead : 0,
+          _listed == '' || openRow != null ? _rowsRead : 0,
         ),
       );
       if (!mounted || read != _reads) return;
@@ -174,59 +145,24 @@ class _CalendarLayoutState extends State<CalendarLayout> {
         _undated = undated.rows;
         _undatedCount = undated.count;
         _dated = (shown: dated.rows.length, count: dated.count);
-        _showAdded();
+        showAdded();
       });
     } on Object {
       return;
     }
   }
 
-  void _showAdded() {
-    final added = _added;
-    if (added == null || !_shows(added)) return;
-    _added = null;
-    _open = added;
-  }
-
-  bool _shows(String id) =>
+  @override
+  bool shows(String id) =>
       _undated.any((row) => row.id == id) ||
       _days.values.any((rows) => rows.any((row) => row.id == id));
-
-  void _write(Future<Object?> write) =>
-      unawaited(write.then((_) {}, onError: (Object _) {}));
 
   void _moveTo(BridgeRow row, String day) {
     final date = widget.date!;
     if (cellOf(row, date.id)?.text == day) return;
-    _write(
-      widget.data.setCell(row.id, date.id, textValue(BridgeCellKind.date, day)),
-    );
-  }
-
-  Future<void> _add(String day) async {
-    final adding = _adding = Object();
-    try {
-      final row = await widget.data.addRow({
-        widget.date!.id: textValue(BridgeCellKind.date, day),
-        for (final filter in widget.tab.filters)
-          if (filter
-              case BridgeFilter(
-                :final field,
-                value: final shown?,
-                matches: BridgeMatch.is_,
-              )
-              when field != widget.date!.id)
-            field: shown,
-      });
-      if (mounted && row != null) {
-        setState(() {
-          if (_adding == adding) _added = row;
-          _showAdded();
-        });
-      }
-    } on Object {
-      return;
-    }
+    widget.data
+        .setCell(row.id, date.id, textValue(BridgeCellKind.date, day))
+        .ignore();
   }
 
   void _openList(String? day) {
@@ -239,13 +175,9 @@ class _CalendarLayoutState extends State<CalendarLayout> {
     return [
       rowTitle(row, data.database),
       if (widget.tab.cards != null)
-        for (final field in cardFieldsOf(
-          widget.tab,
-          data.database.fields,
-          widget.date?.id,
-        ))
+        for (final field in widget.cardFields)
           if (cellOf(row, field.id) case final cell?)
-            cellPlainText(field, cell, data.numbers, shownDays(data.days)),
+            cellPlainText(field, cell, data.numbers, data.dayFormat),
     ].where((text) => text.isNotEmpty).join(' · ');
   }
 
@@ -282,7 +214,7 @@ class _CalendarLayoutState extends State<CalendarLayout> {
         onTap: () {
           setState(() {
             _listed = null;
-            _open = row.id;
+            openRow = row.id;
           });
         },
         child: face(),
@@ -291,22 +223,9 @@ class _CalendarLayoutState extends State<CalendarLayout> {
   }
 
   Widget _withPopover(List<BridgeRow> rows, Widget child, {Key? key}) {
-    final open = rows.where((row) => row.id == _open).firstOrNull;
+    final open = rows.where((row) => row.id == openRow).firstOrNull;
     if (open == null) return child;
-    return AnchoredMenu(
-      key: key ?? ValueKey('open $_open'),
-      beside: RowPopover.width,
-      group: _popover,
-      height: 60 + 30.0 * widget.data.database.fields.length,
-      onTapOutside: (_) => setState(() => _open = null),
-      menu: (_) => RowPopover(
-        data: widget.data,
-        row: open,
-        onClose: () => setState(() => _open = null),
-        group: _popover,
-      ),
-      child: child,
-    );
+    return withPopover(open, child, key: key);
   }
 
   Widget _list(String title, List<BridgeRow> rows, Widget child) {
@@ -407,7 +326,9 @@ class _CalendarLayoutState extends State<CalendarLayout> {
                               'Add a row on ${DateFormat.MMMd().format(day)}',
                           child: GestureDetector(
                             key: Key('add on $key'),
-                            onTap: () => unawaited(_add(key)),
+                            onTap: () => unawaited(
+                              addRow(textValue(BridgeCellKind.date, key)),
+                            ),
                             child: Icon(
                               LucideIcons.plus,
                               size: 14,
@@ -433,29 +354,10 @@ class _CalendarLayoutState extends State<CalendarLayout> {
   Widget build(BuildContext context) {
     final ws = context.ws;
     if (widget.date == null) {
-      return Container(
-        padding: const EdgeInsets.all(WsMetrics.space4),
-        decoration: BoxDecoration(
-          color: ws.subtle,
-          borderRadius: BorderRadius.circular(WsMetrics.radius),
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                'A Calendar places its rows on the days of a Date field.',
-                style: TextStyle(
-                  fontSize: WsMetrics.fsCompact,
-                  color: ws.textMuted,
-                ),
-              ),
-            ),
-            SecondaryButton(
-              label: 'Add a date field',
-              onPressed: widget.onAddDate,
-            ),
-          ],
-        ),
+      return missingField(
+        'A Calendar places its rows on the days of a Date field.',
+        'Add a date field',
+        widget.onAddDate,
       );
     }
     final locale = Localizations.localeOf(context).toString();

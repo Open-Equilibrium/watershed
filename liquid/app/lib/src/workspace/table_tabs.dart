@@ -1,11 +1,12 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../rust/api/database.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../menu.dart';
+import 'tab_name.dart';
 import 'table_query.dart';
 
 const layouts = [
@@ -89,46 +90,14 @@ class TabStrip extends StatefulWidget {
   State<TabStrip> createState() => _TabStripState();
 }
 
-class _TabStripState extends State<TabStrip> {
-  String? _renaming;
-  final _name = TextEditingController();
-  final _nameFocus = FocusNode(debugLabel: 'Tab name');
+class _TabStripState extends State<TabStrip> with TabName<TabStrip> {
+  @override
+  String get focusLabel => 'Tab name';
 
   @override
-  void initState() {
-    super.initState();
-    _nameFocus.addListener(() {
-      if (!_nameFocus.hasFocus) _finishRename();
-    });
-  }
-
-  @override
-  void dispose() {
-    _name.dispose();
-    _nameFocus.dispose();
-    super.dispose();
-  }
-
-  void _startRename(BridgeTab tab) {
-    setState(() => _renaming = tab.id);
-    _name.value = TextEditingValue(
-      text: tab.name,
-      selection: TextSelection(baseOffset: 0, extentOffset: tab.name.length),
-    );
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _nameFocus.requestFocus();
-    });
-  }
-
-  void _finishRename({bool keep = true}) {
-    final tab = _renaming;
-    if (tab == null) return;
-    setState(() => _renaming = null);
-    final name = _name.text.trim();
-    final before = widget.tabs.where((shown) => shown.id == tab).firstOrNull;
-    if (keep && name.isNotEmpty && before != null && name != before.name) {
-      widget.onRename(tab, name);
-    }
+  void rename(String id, String name) {
+    final tab = widget.tabs.where((shown) => shown.id == id).firstOrNull;
+    if (tab != null && name != tab.name) widget.onRename(id, name);
   }
 
   void _dropped(String moved, BridgeTab onto) {
@@ -145,75 +114,41 @@ class _TabStripState extends State<TabStrip> {
     widget.onMove(moved, at == 0 ? null : rest[at - 1]);
   }
 
-  Widget _menu(BridgeTab tab, VoidCallback close) => ChoiceMenu(
-    onClose: close,
-    sections: [
-      (
-        label: null,
-        choices: [
-          (
-            icon: LucideIcons.pencil,
-            label: 'Rename',
-            checked: false,
-            onTap: () => _startRename(tab),
-          ),
-        ],
+  Widget _menu(BridgeTab tab, VoidCallback close) => queryMenu([
+    queryChoice(
+      close,
+      LucideIcons.pencil,
+      'Rename',
+      () => startRename(tab.id, tab.name),
+    ),
+    const MenuHeading('Layout'),
+    for (final (layout, icon, name) in layouts)
+      queryChoice(close, icon, name, () {
+        if (tab.layout != layout) widget.onLayout(tab.id, layout);
+      }, checked: tab.layout == layout),
+    const MenuDivider(),
+    queryChoice(
+      close,
+      LucideIcons.copy,
+      'Duplicate tab',
+      () => widget.onDuplicate(tab.id),
+    ),
+    if (widget.tabs.length > 1)
+      queryChoice(
+        close,
+        LucideIcons.trash,
+        'Delete tab',
+        () => widget.onDelete(tab.id),
       ),
-      (
-        label: 'Layout',
-        choices: [
-          for (final (layout, icon, name) in layouts)
-            (
-              icon: icon,
-              label: name,
-              checked: tab.layout == layout,
-              onTap: () {
-                if (tab.layout != layout) widget.onLayout(tab.id, layout);
-              },
-            ),
-        ],
-      ),
-      (
-        label: null,
-        choices: [
-          (
-            icon: LucideIcons.copy,
-            label: 'Duplicate tab',
-            checked: false,
-            onTap: () => widget.onDuplicate(tab.id),
-          ),
-          if (widget.tabs.length > 1)
-            (
-              icon: LucideIcons.trash,
-              label: 'Delete tab',
-              checked: false,
-              onTap: () => widget.onDelete(tab.id),
-            ),
-        ],
-      ),
-    ],
-  );
+  ]);
 
   Widget _tab(BridgeTab tab) {
     final ws = context.ws;
     final on = tab.id == widget.active;
-    final label = _renaming == tab.id
-        ? SizedBox(
-            width: 120,
-            child: CallbackShortcuts(
-              bindings: {
-                const SingleActivator(LogicalKeyboardKey.escape): () =>
-                    _finishRename(keep: false),
-              },
-              child: TextField(
-                key: const Key('tab name'),
-                controller: _name,
-                focusNode: _nameFocus,
-                onSubmitted: (_) => _finishRename(),
-                style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
-                decoration: const InputDecoration.collapsed(hintText: ''),
-              ),
-            ),
+    final label = renaming == tab.id
+        ? nameEditor(
+            const Key('tab name'),
+            TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
           )
         : Text(
             tab.name,
@@ -261,7 +196,7 @@ class _TabStripState extends State<TabStrip> {
                 key: Key('tab ${tab.id}'),
                 behavior: HitTestBehavior.opaque,
                 onTap: () {
-                  if (_renaming == tab.id) return;
+                  if (renaming == tab.id) return;
                   if (on) {
                     toggle();
                   } else {
@@ -319,24 +254,11 @@ class _TabStripState extends State<TabStrip> {
                   ),
                 ),
               ),
-              menu: (close) => ChoiceMenu(
-                title: 'New tab',
-                onClose: close,
-                sections: [
-                  (
-                    label: null,
-                    choices: [
-                      for (final (layout, icon, name) in layouts)
-                        (
-                          icon: icon,
-                          label: name,
-                          checked: false,
-                          onTap: () => widget.onAdd(layout),
-                        ),
-                    ],
-                  ),
-                ],
-              ),
+              menu: (close) => queryMenu([
+                const MenuHeading('New tab'),
+                for (final (layout, icon, name) in layouts)
+                  queryChoice(close, icon, name, () => widget.onAdd(layout)),
+              ]),
             ),
           ],
         ),

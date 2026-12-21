@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../agent/pull_request_checks.dart' show reviewDecisions;
 import '../controls.dart';
+import '../menu.dart';
 import '../rust/api/git.dart';
 import '../rust/api/source.dart';
 import '../theme/icons.dart';
@@ -162,30 +163,25 @@ class RepositoryToolbar extends StatelessWidget {
                     icon: LucideIcons.listFilter,
                     onPressed: toggle,
                   ),
-                  menu: (close) => ChoiceMenu(
-                    onClose: close,
-                    sections: [
-                      for (final section in filters)
-                        (
-                          label: section.title,
-                          choices: [
-                            for (final (value, label) in section.choices)
-                              (
-                                icon: LucideIcons.circleDot,
-                                label: label,
-                                checked: values[section.field] == value,
-                                onTap: () => onFilter(
-                                  section.field,
-                                  values[section.field] == value &&
-                                          !_scopeFields.contains(section.field)
-                                      ? null
-                                      : value,
-                                ),
-                              ),
-                          ],
+                  menu: (close) => queryMenu([
+                    for (final section in filters) ...[
+                      MenuHeading(section.title),
+                      for (final (value, label) in section.choices)
+                        queryChoice(
+                          close,
+                          LucideIcons.circleDot,
+                          label,
+                          () => onFilter(
+                            section.field,
+                            values[section.field] == value &&
+                                    !_scopeFields.contains(section.field)
+                                ? null
+                                : value,
+                          ),
+                          checked: values[section.field] == value,
                         ),
                     ],
-                  ),
+                  ]),
                 ),
               QueryAnchor(
                 anchor: (toggle, open) => SecondaryButton(
@@ -194,34 +190,29 @@ class RepositoryToolbar extends StatelessWidget {
                   icon: LucideIcons.arrowUp,
                   onPressed: toggle,
                 ),
-                menu: (close) => ChoiceMenu(
-                  onClose: close,
-                  sections: [
-                    (
-                      label: 'Sorts the loaded rows',
-                      choices: [
-                        (
-                          icon: LucideIcons.clock,
-                          label: kind == BridgeSourceList.branches
-                              ? 'Default order'
-                              : 'Recently updated',
-                          checked: sort == null,
-                          onTap: () => onSort(null),
-                        ),
-                        for (final column in columns)
-                          if (column.sortable)
-                            (
-                              icon: LucideIcons.arrowUp,
-                              label: column.id == 'number'
-                                  ? 'Number'
-                                  : '${column.label} A–Z',
-                              checked: sort == column.id,
-                              onTap: () => onSort(column.id),
-                            ),
-                      ],
-                    ),
-                  ],
-                ),
+                menu: (close) => queryMenu([
+                  const MenuHeading('Sorts the loaded rows'),
+                  queryChoice(
+                    close,
+                    LucideIcons.clock,
+                    kind == BridgeSourceList.branches
+                        ? 'Default order'
+                        : 'Recently updated',
+                    () => onSort(null),
+                    checked: sort == null,
+                  ),
+                  for (final column in columns)
+                    if (column.sortable)
+                      queryChoice(
+                        close,
+                        LucideIcons.arrowUp,
+                        column.id == 'number'
+                            ? 'Number'
+                            : '${column.label} A–Z',
+                        () => onSort(column.id),
+                        checked: sort == column.id,
+                      ),
+                ]),
               ),
               QueryAnchor(
                 anchor: (toggle, open) => SecondaryButton(
@@ -229,24 +220,18 @@ class RepositoryToolbar extends StatelessWidget {
                   icon: LucideIcons.slidersHorizontal,
                   onPressed: toggle,
                 ),
-                menu: (close) => ChoiceMenu(
-                  onClose: close,
-                  sections: [
-                    (
-                      label: 'Columns',
-                      choices: [
-                        for (final column in columns)
-                          if (column.id != 'title')
-                            (
-                              icon: LucideIcons.list,
-                              label: column.label,
-                              checked: !hidden.contains(column.id),
-                              onTap: () => onToggleColumn(column.id),
-                            ),
-                      ],
-                    ),
-                  ],
-                ),
+                menu: (close) => queryMenu([
+                  const MenuHeading('Columns'),
+                  for (final column in columns)
+                    if (column.id != 'title')
+                      queryChoice(
+                        close,
+                        LucideIcons.list,
+                        column.label,
+                        () => onToggleColumn(column.id),
+                        checked: !hidden.contains(column.id),
+                      ),
+                ]),
               ),
               LiquidIconButton(
                 key: const Key('refresh'),

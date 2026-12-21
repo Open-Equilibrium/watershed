@@ -3,15 +3,13 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../controls.dart';
-import '../menu.dart';
 import '../rust/api/database.dart';
 import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'cell_pickers.dart';
-import 'row_popover.dart';
+import 'card_layout.dart';
+import 'table_data.dart';
 import 'table_cells.dart';
 import 'table_groups.dart';
 import 'table_tabs.dart';
@@ -20,27 +18,24 @@ import 'workspace_state.dart';
 const _columnWidth = 224.0;
 const _cardsShown = 50;
 
-class BoardLayout extends StatefulWidget {
-  const BoardLayout({
+class BoardLayout extends CardLayout {
+  BoardLayout({
     super.key,
-    required this.data,
-    required this.tab,
+    required super.data,
+    required super.tab,
     required this.group,
     required this.search,
-    required this.revision,
+    required super.revision,
     required this.onAddGroup,
-    required this.inputs,
-    this.height,
+    required super.inputs,
+    super.height,
   });
 
-  final TableData data;
-  final BridgeTab tab;
   final BridgeField? group;
+  @override
+  BridgeField? get field => group;
   final String? search;
-  final int revision;
   final VoidCallback onAddGroup;
-  final Listenable inputs;
-  final double? height;
 
   @override
   State<BoardLayout> createState() => _BoardLayoutState();
@@ -51,31 +46,14 @@ typedef _Column = ({BridgeGroup group, List<BridgeRow> rows});
 Widget _scrolled(double? height, Widget child) =>
     height == null ? child : SingleChildScrollView(child: child);
 
-class _BoardLayoutState extends State<BoardLayout> {
+class _BoardLayoutState extends CardLayoutState<BoardLayout> {
   List<_Column>? _columns;
   final _limits = <String, int>{};
   int _reads = 0;
-  String? _open;
-  String? _added;
-  Object? _adding;
-  final _popover = Object();
-
   @override
   void initState() {
     super.initState();
-    widget.inputs.addListener(_forget);
     unawaited(_load());
-  }
-
-  @override
-  void dispose() {
-    widget.inputs.removeListener(_forget);
-    super.dispose();
-  }
-
-  void _forget() {
-    _adding = null;
-    _added = null;
   }
 
   @override
@@ -126,7 +104,7 @@ class _BoardLayoutState extends State<BoardLayout> {
       if (mounted && read == _reads) {
         setState(() {
           _columns = columns;
-          _showAdded();
+          showAdded();
         });
       }
     } on Object {
@@ -134,20 +112,10 @@ class _BoardLayoutState extends State<BoardLayout> {
     }
   }
 
-  void _showAdded() {
-    final added = _added;
-    if (added == null ||
-        !(_columns ?? const <_Column>[]).any(
-          (column) => column.rows.any((row) => row.id == added),
-        )) {
-      return;
-    }
-    _added = null;
-    _open = added;
-  }
-
-  void _write(Future<Object?> write) =>
-      unawaited(write.then((_) {}, onError: (Object _) {}));
+  @override
+  bool shows(String id) =>
+      _columns?.any((column) => column.rows.any((row) => row.id == id)) ??
+      false;
 
   void _dropped(BridgeRow row, _Column onto, BridgeRow? before) {
     final group = widget.group!;
@@ -159,7 +127,7 @@ class _BoardLayoutState extends State<BoardLayout> {
     if (!same) {
       final value = onto.group.value;
       if (sameGroup(held, value)) return;
-      _write(widget.data.setCell(row.id, group.id, value));
+      widget.data.setCell(row.id, group.id, value).ignore();
       return;
     }
     if (widget.tab.sorts.isNotEmpty || before == null || before.id == row.id) {
@@ -170,54 +138,33 @@ class _BoardLayoutState extends State<BoardLayout> {
         if (shown.id != row.id) shown,
     ];
     final at = rows.indexWhere((shown) => shown.id == before.id);
-    _write(
-      widget.data.write(
-        widget.data.change(
-          BridgeMutationKind.moveRow,
-          row: row.id,
-          after: at <= 0 ? null : rows[at - 1].id,
-        ),
-      ),
-    );
+    widget.data
+        .write(
+          widget.data.change(
+            BridgeMutationKind.moveRow,
+            row: row.id,
+            after: at <= 0 ? null : rows[at - 1].id,
+          ),
+        )
+        .ignore();
   }
 
-  Future<void> _add(_Column column) async {
+  Future<void> _add(_Column column) {
     final value = column.group.value;
-    final cells = {
-      if (value.kind != BridgeCellKind.empty &&
-          !(value.kind == BridgeCellKind.checkbox && !value.checked))
-        widget.group!.id: value,
-      for (final filter in widget.tab.filters)
-        if (filter
-            case BridgeFilter(
-              :final field,
-              value: final shown?,
-              matches: BridgeMatch.is_,
-            )
-            when field != widget.group!.id)
-          field: shown,
-    };
-    final adding = _adding = Object();
-    try {
-      final row = await widget.data.addRow(cells);
-      if (mounted && row != null) {
-        setState(() {
-          if (_adding == adding) _added = row;
-          _showAdded();
-        });
-      }
-    } on Object {
-      return;
-    }
+    return addRow(
+      value.kind == BridgeCellKind.empty ||
+              value.kind == BridgeCellKind.checkbox && !value.checked
+          ? null
+          : value,
+    );
   }
 
   Widget _card(BridgeRow row, _Column column) {
     final ws = context.ws;
     final data = widget.data;
-    final days = shownDays(data.days);
-    final fields = data.database.fields;
+    final days = data.dayFormat;
     final shownFields = [
-      for (final field in cardFieldsOf(widget.tab, fields, widget.group?.id))
+      for (final field in widget.cardFields)
         if (field.kind == BridgeFieldKind.button ||
             cellOf(row, field.id) != null)
           field,
@@ -279,25 +226,12 @@ class _BoardLayoutState extends State<BoardLayout> {
       key: const Key('board card'),
       behavior: HitTestBehavior.opaque,
       onTap: () {
-        setState(() => _open = row.id);
+        setState(() => openRow = row.id);
       },
       child: face(),
     );
-    if (_open == row.id) {
-      shown = AnchoredMenu(
-        key: ValueKey('open ${row.id}'),
-        beside: RowPopover.width,
-        group: _popover,
-        height: 60 + 30.0 * fields.length,
-        onTapOutside: (_) => setState(() => _open = null),
-        menu: (_) => RowPopover(
-          data: data,
-          row: row,
-          onClose: () => setState(() => _open = null),
-          group: _popover,
-        ),
-        child: shown,
-      );
+    if (openRow == row.id) {
+      shown = withPopover(row, shown);
     }
     return Padding(
       padding: const EdgeInsets.only(bottom: WsMetrics.space2),
@@ -359,7 +293,7 @@ class _BoardLayoutState extends State<BoardLayout> {
                       child: GroupLabel(
                         field: group,
                         value: column.group.value,
-                        days: shownDays(data.days),
+                        days: data.dayFormat,
                         numbers: data.numbers,
                         unit: groupUnitOf(widget.tab),
                       ),
@@ -415,31 +349,11 @@ class _BoardLayoutState extends State<BoardLayout> {
 
   @override
   Widget build(BuildContext context) {
-    final ws = context.ws;
     if (widget.group == null) {
-      return Container(
-        padding: const EdgeInsets.all(WsMetrics.space4),
-        decoration: BoxDecoration(
-          color: ws.subtle,
-          borderRadius: BorderRadius.circular(WsMetrics.radius),
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                'A Board groups its rows by a Select field.',
-                style: TextStyle(
-                  fontSize: WsMetrics.fsCompact,
-                  color: ws.textMuted,
-                ),
-              ),
-            ),
-            SecondaryButton(
-              label: 'Add a select field',
-              onPressed: widget.onAddGroup,
-            ),
-          ],
-        ),
+      return missingField(
+        'A Board groups its rows by a Select field.',
+        'Add a select field',
+        widget.onAddGroup,
       );
     }
     final columns = _columns;

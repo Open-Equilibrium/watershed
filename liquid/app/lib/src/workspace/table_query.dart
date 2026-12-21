@@ -211,55 +211,27 @@ class _PanelState extends State<_Panel> {
   }
 }
 
-typedef Choice = ({
+Menu queryMenu(List<MenuEntry> entries) => Menu(
+  key: const Key('table query menu'),
+  width: _menuWidth,
+  entries: entries,
+);
+
+MenuRow queryChoice(
+  VoidCallback close,
   IconData icon,
   String label,
-  bool checked,
-  VoidCallback onTap,
-});
-
-typedef Choices = ({String? label, List<Choice> choices});
-
-class ChoiceMenu extends StatelessWidget {
-  const ChoiceMenu({
-    super.key,
-    this.title,
-    required this.sections,
-    this.hint,
-    required this.onClose,
-  });
-
-  final String? title;
-  final List<Choices> sections;
-  final String? hint;
-  final VoidCallback onClose;
-
-  @override
-  Widget build(BuildContext context) => Menu(
-    key: const Key('table query menu'),
-    width: _menuWidth,
-    entries: [
-      if (title case final title?) MenuHeading(title),
-      for (final (index, section) in sections.indexed) ...[
-        if (section.label case final label?)
-          MenuHeading(label)
-        else if (index > 0)
-          const MenuDivider(),
-        for (final choice in section.choices)
-          MenuRow(
-            icon: choice.icon,
-            label: choice.label,
-            checked: choice.checked,
-            onTap: () {
-              onClose();
-              choice.onTap();
-            },
-          ),
-      ],
-      if (hint case final hint?) ...[const MenuDivider(), MenuHeading(hint)],
-    ],
-  );
-}
+  VoidCallback select, {
+  bool checked = false,
+}) => MenuRow(
+  icon: icon,
+  label: label,
+  checked: checked,
+  onTap: () {
+    close();
+    select();
+  },
+);
 
 class SortMenu extends StatelessWidget {
   const SortMenu({
@@ -286,48 +258,40 @@ class SortMenu extends StatelessWidget {
       for (final field in sortable)
         if (!sorted.contains(field.id)) field,
     ];
-    return Menu(
-      key: const Key('table query menu'),
-      width: _menuWidth,
-      entries: [
-        for (final (at, sort) in sorts.indexed)
-          if (fields.where((field) => field.id == sort.field).firstOrNull
-              case final field?)
-            MenuRow(
-              icon: fieldKindIcon(field.kind),
-              label: field.name,
-              detail: sort.descending ? 'Descending' : 'Ascending',
-              onTap: () => onSet([
-                ...sorts.take(at),
-                BridgeSort(field: sort.field, descending: !sort.descending),
-                ...sorts.skip(at + 1),
-              ]),
-              trailing: GestureDetector(
-                key: Key('remove sort $at'),
-                behavior: HitTestBehavior.opaque,
-                onTap: () => onSet([...sorts]..removeAt(at)),
-                child: Icon(
-                  LucideIcons.x,
-                  size: 14,
-                  color: context.ws.textMuted,
-                ),
-              ),
+    return queryMenu([
+      for (final (at, sort) in sorts.indexed)
+        if (fields.where((field) => field.id == sort.field).firstOrNull
+            case final field?)
+          MenuRow(
+            icon: fieldKindIcon(field.kind),
+            label: field.name,
+            detail: sort.descending ? 'Descending' : 'Ascending',
+            onTap: () => onSet([
+              ...sorts.take(at),
+              BridgeSort(field: sort.field, descending: !sort.descending),
+              ...sorts.skip(at + 1),
+            ]),
+            trailing: GestureDetector(
+              key: Key('remove sort $at'),
+              behavior: HitTestBehavior.opaque,
+              onTap: () => onSet([...sorts]..removeAt(at)),
+              child: Icon(LucideIcons.x, size: 14, color: context.ws.textMuted),
             ),
-        if (addable.isNotEmpty) ...[
-          if (sorts.isNotEmpty) const MenuDivider(),
-          const MenuHeading('Add a sort'),
-          for (final field in addable)
-            MenuRow(
-              icon: fieldKindIcon(field.kind),
-              label: field.name,
-              onTap: () => onSet([
-                ...sorts,
-                BridgeSort(field: field.id, descending: false),
-              ]),
-            ),
-        ],
+          ),
+      if (addable.isNotEmpty) ...[
+        if (sorts.isNotEmpty) const MenuDivider(),
+        const MenuHeading('Add a sort'),
+        for (final field in addable)
+          MenuRow(
+            icon: fieldKindIcon(field.kind),
+            label: field.name,
+            onTap: () => onSet([
+              ...sorts,
+              BridgeSort(field: field.id, descending: false),
+            ]),
+          ),
       ],
-    );
+    ]);
   }
 }
 
@@ -348,34 +312,30 @@ class CardFieldsMenu extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ids = {for (final field in shown) field.id};
-    return Menu(
-      key: const Key('table query menu'),
-      width: _menuWidth,
-      entries: [
-        for (final field in fields)
-          MenuRow(
-            key: Key('card field ${field.id}'),
-            icon: fieldKindIcon(field.kind),
-            label: field.name,
-            checked: ids.contains(field.id),
-            onTap: () => onSet([
-              for (final each in fields)
-                if (each.id == field.id
-                    ? !ids.contains(each.id)
-                    : ids.contains(each.id))
-                  each.id,
-            ]),
-          ),
-        if (custom) ...[
-          const MenuDivider(),
-          MenuRow(
-            icon: LucideIcons.undo2,
-            label: 'Default fields',
-            onTap: () => onSet(null),
-          ),
-        ],
+    return queryMenu([
+      for (final field in fields)
+        MenuRow(
+          key: Key('card field ${field.id}'),
+          icon: fieldKindIcon(field.kind),
+          label: field.name,
+          checked: ids.contains(field.id),
+          onTap: () => onSet([
+            for (final each in fields)
+              if (each.id == field.id
+                  ? !ids.contains(each.id)
+                  : ids.contains(each.id))
+                each.id,
+          ]),
+        ),
+      if (custom) ...[
+        const MenuDivider(),
+        MenuRow(
+          icon: LucideIcons.undo2,
+          label: 'Default fields',
+          onTap: () => onSet(null),
+        ),
       ],
-    );
+    ]);
   }
 }
 
@@ -462,31 +422,27 @@ class _FilterMenuState extends State<FilterMenu> {
             case final label?)
           (at, label),
     ];
-    return Menu(
-      key: const Key('table query menu'),
-      width: _menuWidth,
-      entries: [
-        for (final (at, label) in named)
-          MenuRow(
-            label: label,
-            onTap: () => _open(at),
-            trailing: GestureDetector(
-              key: Key('remove filter $at'),
-              behavior: HitTestBehavior.opaque,
-              onTap: () => widget.onSet([...widget.filters]..removeAt(at)),
-              child: Icon(LucideIcons.x, size: 14, color: context.ws.textMuted),
-            ),
+    return queryMenu([
+      for (final (at, label) in named)
+        MenuRow(
+          label: label,
+          onTap: () => _open(at),
+          trailing: GestureDetector(
+            key: Key('remove filter $at'),
+            behavior: HitTestBehavior.opaque,
+            onTap: () => widget.onSet([...widget.filters]..removeAt(at)),
+            child: Icon(LucideIcons.x, size: 14, color: context.ws.textMuted),
           ),
-        if (widget.fields.isNotEmpty) ...[
-          if (named.isNotEmpty) const MenuDivider(),
-          MenuRow(
-            icon: LucideIcons.plus,
-            label: 'Add a filter',
-            onTap: () => _open(null),
-          ),
-        ],
+        ),
+      if (widget.fields.isNotEmpty) ...[
+        if (named.isNotEmpty) const MenuDivider(),
+        MenuRow(
+          icon: LucideIcons.plus,
+          label: 'Add a filter',
+          onTap: () => _open(null),
+        ),
       ],
-    );
+    ]);
   }
 }
 

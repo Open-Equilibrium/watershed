@@ -33,6 +33,7 @@ import 'page_icon.dart';
 import 'row_menu.dart';
 import 'row_popover.dart';
 import 'table_cells.dart';
+import 'table_data.dart';
 import 'table_query.dart';
 import 'table_groups.dart';
 import 'table_pickers.dart';

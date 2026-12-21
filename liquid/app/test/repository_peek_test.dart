@@ -13,7 +13,6 @@ import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
 import 'package:liquid/src/workspace/repository_list.dart';
 import 'package:liquid/src/workspace/repository_rows.dart';
-import 'package:liquid/src/workspace/table_query.dart' show ChoiceMenu;
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_backend.dart';
@@ -222,7 +221,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(
       find.descendant(
-        of: find.byType(ChoiceMenu),
+        of: find.byKey(const Key('table query menu')),
         matching: find.text('Checks'),
       ),
     );
