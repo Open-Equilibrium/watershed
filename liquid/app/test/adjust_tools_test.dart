@@ -166,4 +166,22 @@ void main() {
     await tester.pumpAndSettle();
     expectNone(_dialog);
   });
+
+  testWidgets('a host without MCP servers has no heading for them', (
+    tester,
+  ) async {
+    final sets = hostSetsOf(sets: const [], defaultSet: null);
+    final host = SetsHost(
+      sets: BridgeHostSets(
+        sets: const [],
+        skills: sets.skills,
+        servers: const [],
+        liquidSkills: sets.liquidSkills,
+      ),
+    );
+    await showThread(tester, host, tools: toolsOf());
+    await _adjust(tester);
+    expectOne(find.text('Skills'));
+    expectNone(find.text('MCP servers'));
+  });
 }
