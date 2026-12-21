@@ -41,29 +41,42 @@ fn entry(line: &str) -> Option<(&str, &str)> {
 }
 
 fn merged(text: &str) -> String {
+    let generated = [format!("{POLICY}:"), format!("  {IMPLICIT}: false")];
     if text.trim_start().starts_with('{') {
-        return in_json(text).unwrap_or_else(|| text.to_owned());
+        return in_json(text).unwrap_or_else(|| generated.join("\n") + "\n");
     }
     let mut lines: Vec<String> = text.lines().map(str::to_owned).collect();
     let policy = lines
         .iter()
         .position(|line| entry(line).is_some_and(|(key, _)| key == POLICY));
     match policy {
-        None => lines.extend([format!("{POLICY}:"), format!("  {IMPLICIT}: false")]),
+        None => lines.extend(generated),
         Some(at) => {
-            let (head, value) = lines[at].split_once(':').expect("an entry has a colon");
-            match value.trim_start().strip_prefix('{') {
-                Some(flow) => lines[at] = format!("{head}: {{{}", in_flow(flow)),
-                None => {
-                    if !value.trim_start().starts_with('#') {
-                        lines[at] = format!("{head}:");
-                    }
-                    in_block(&mut lines, at + 1);
-                }
+            let more = lines[at + 1..].iter();
+            let end = at + 1 + more.take_while(|line| entry(line).is_none()).count();
+            if is_block(&lines[at..end]) {
+                in_block(&mut lines, at + 1);
+            } else {
+                lines.splice(at..end, generated);
             }
         }
     }
     lines.join("\n") + "\n"
+}
+
+fn is_blank(line: &str) -> bool {
+    line.trim().is_empty() || line.trim_start().starts_with('#')
+}
+
+fn is_block(policy: &[String]) -> bool {
+    let value = entry(&policy[0]).map_or("", |(_, value)| value);
+    let first = policy[1..].iter().find(|line| !is_blank(line));
+    let is_plain = |line: &String| {
+        let line = line.trim_start();
+        line.starts_with(|c: char| c.is_ascii_alphabetic() || c == '"' || c == '\'')
+            && entry(line).is_some()
+    };
+    is_blank(value) && first.is_none_or(is_plain)
 }
 
 fn in_json(text: &str) -> Option<String> {
@@ -76,31 +89,14 @@ fn in_json(text: &str) -> Option<String> {
     serde_json::to_string_pretty(&document).ok()
 }
 
-fn in_flow(flow: &str) -> String {
-    if let Some(at) = flow.find(IMPLICIT) {
-        let (before, after) = flow.split_at(at + IMPLICIT.len());
-        let end = after.find([',', '}']).unwrap_or(after.len());
-        let quote = after.chars().next().filter(|c| ['"', '\''].contains(c));
-        let quote = quote.map(String::from).unwrap_or_default();
-        return format!("{before}{quote}: false{}", &after[end..]);
-    }
-    let more = if flow.trim_start().starts_with('}') {
-        ""
-    } else {
-        ", "
-    };
-    format!("{IMPLICIT}: false{more}{}", flow.trim_start())
-}
-
 fn in_block(lines: &mut Vec<String>, first: usize) {
     let indent = |line: &str| line.len() - line.trim_start().len();
-    let blank = |line: &str| line.trim().is_empty() || line.trim_start().starts_with('#');
     let children = lines[first..]
         .iter()
-        .take_while(|line| blank(line) || indent(line) > 0)
+        .take_while(|line| is_blank(line) || indent(line) > 0)
         .count();
     let block = first..first + children;
-    let child = lines[block.clone()].iter().find(|line| !blank(line));
+    let child = lines[block.clone()].iter().find(|line| !is_blank(line));
     let space = " ".repeat(child.map_or(2, |line| indent(line)));
     let line = format!("{space}{IMPLICIT}: false");
     let own = lines[block].iter().position(|line| {
@@ -108,7 +104,13 @@ fn in_block(lines: &mut Vec<String>, first: usize) {
             && entry(line.trim_start()).is_some_and(|(key, _)| key == IMPLICIT)
     });
     match own {
-        Some(at) => lines[first + at] = line,
+        Some(at) => {
+            let at = first + at;
+            let rest = lines[at + 1..].iter();
+            let more = rest.take_while(|line| indent(line) > space.len() && !is_blank(line));
+            let end = at + 1 + more.count();
+            lines.splice(at..end, [line]);
+        }
         None => lines.insert(first, line),
     }
 }
