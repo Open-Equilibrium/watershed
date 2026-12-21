@@ -36,7 +36,7 @@ pub(super) fn once_departed(
             }
             if let Err(error) = departed {
                 eprintln!(
-                    "meta: the agent of thread {} did not move with it: {error}",
+                    "meta: the agent or capability set of thread {} did not move with it: {error}",
                     thread.id()
                 );
             }
@@ -148,7 +148,9 @@ pub(crate) async fn retry_until_resumed<F, Fut>(
     loop {
         match attempt().await {
             Ok(()) => return,
-            Err(error) => eprintln!("meta: the moves of the agents wait to be resumed: {error}"),
+            Err(error) => eprintln!(
+                "meta: the moves of agents and capability sets wait to be resumed: {error}"
+            ),
         }
         tokio::select! {
             () = tokio::time::sleep(every) => {}
@@ -280,7 +282,7 @@ async fn carry(
                     }
                 }
                 eprintln!(
-                    "meta: the agent of thread {} waits to move: {error}",
+                    "meta: the agent or capability set of thread {} waits to move: {error}",
                     thread.id()
                 );
             }
