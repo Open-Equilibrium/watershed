@@ -247,14 +247,14 @@ impl LiquidWorkspace {
     }
 
     pub fn capabilities_export(&self) -> Result<BridgeCapabilities, String> {
-        let set = self.ask(|workspace| workspace.export_capabilities())?;
-        let mut skills: Vec<BridgeSkill> = set.skills.mirror();
+        let export = self.ask(|workspace| workspace.export_capabilities())?;
+        let mut skills: Vec<BridgeSkill> = export.skills.mirror();
         skills.extend(liquid_skills()?);
         skills.sort_by(|a, b| a.name.cmp(&b.name));
         Ok(BridgeCapabilities {
-            instructions: set.instructions.mirror(),
+            instructions: export.instructions.mirror(),
             skills,
-            mcp_servers: set.mcp_servers.mirror(),
+            mcp_servers: export.mcp_servers.mirror(),
         })
     }
 

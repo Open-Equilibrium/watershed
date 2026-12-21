@@ -16,7 +16,7 @@ pub(crate) type Items = BTreeMap<String, Option<String>>;
 pub(crate) type Skills = BTreeMap<String, Option<BTreeMap<String, String>>>;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct CapabilitySet {
+pub struct CapabilityExport {
     pub instructions: BTreeMap<String, String>,
     pub skills: BTreeMap<String, BTreeMap<String, String>>,
     pub mcp_servers: BTreeMap<String, String>,
@@ -74,14 +74,14 @@ impl<S: Store> Workspace<S> {
         }
     }
 
-    pub fn export_capabilities(&mut self) -> Result<CapabilitySet, Error> {
-        let mut set = CapabilitySet::default();
+    pub fn export_capabilities(&mut self) -> Result<CapabilityExport, Error> {
+        let mut export = CapabilityExport::default();
         let Some(content) = self.capability_content()? else {
-            return Ok(set);
+            return Ok(export);
         };
         for held in content.of_kind(Kind::Instruction) {
             let text = self.exported(&held.id)?;
-            set.instructions.insert(held.name.clone(), text);
+            export.instructions.insert(held.name.clone(), text);
         }
         for held in content.of_kind(Kind::Skill) {
             let body = self.exported(&held.id)?;
@@ -91,16 +91,16 @@ impl<S: Store> Workspace<S> {
             for file in content.files(held.id.page()?) {
                 files.insert(file.name.clone(), self.exported(&file.id)?);
             }
-            set.skills.insert(held.name.clone(), files);
+            export.skills.insert(held.name.clone(), files);
         }
         for held in content.of_kind(Kind::McpServer) {
             let name = held.name.strip_suffix(".json").unwrap_or(&held.name);
             let text = self.exported(&held.id)?;
-            set.mcp_servers.insert(name.to_string(), text);
+            export.mcp_servers.insert(name.to_string(), text);
         }
-        let texts = (set.instructions.values())
-            .chain(set.skills.values().flat_map(BTreeMap::values))
-            .chain(set.mcp_servers.values());
+        let texts = (export.instructions.values())
+            .chain(export.skills.values().flat_map(BTreeMap::values))
+            .chain(export.mcp_servers.values());
         let mut total = 0;
         for text in texts {
             check_text(text)?;
@@ -109,7 +109,7 @@ impl<S: Store> Workspace<S> {
         if total > MAX_TOTAL {
             return Err(Error::TooLarge);
         }
-        Ok(set)
+        Ok(export)
     }
 
     pub(crate) fn write_take_over(

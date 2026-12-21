@@ -93,7 +93,7 @@ pub use capability::{
     CapabilityEdit, CapabilityRef, CapabilityTree, InstructionEntry, McpConnects, McpServerEntry,
     SkillEntry, SkillFile,
 };
-pub use capability_transfer::CapabilitySet;
+pub use capability_transfer::CapabilityExport;
 pub use chart::{
     Chart, ChartKind, ChartPoint, ChartSetup, ChartSource, ChartValue, MAX_CHART_POINTS,
 };
