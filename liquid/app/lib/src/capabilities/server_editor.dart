@@ -19,6 +19,7 @@ import 'dialog_form.dart';
 import 'server_config.dart';
 import 'sync_report.dart';
 import 'value_chips.dart';
+import 'value_slots.dart';
 import 'versions.dart';
 
 const _fieldWidth = 500.0;

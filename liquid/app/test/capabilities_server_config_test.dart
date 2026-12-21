@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/capabilities/server_config.dart';
-import 'package:liquid/src/capabilities/value_chips.dart' show ValueSection;
+import 'package:liquid/src/capabilities/value_slots.dart';
 
 const _own = '''
 {

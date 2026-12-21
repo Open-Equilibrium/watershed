@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'value_chips.dart';
+import 'value_slots.dart';
 
 const _command = 'command';
 const _args = 'args';
