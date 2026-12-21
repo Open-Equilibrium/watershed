@@ -336,6 +336,12 @@ pub(super) async fn start(
     Ok(thread)
 }
 
+pub(super) async fn note_begun(shared: &Shared, thread: &Thread, id: &str) {
+    if let Err(error) = begun(shared, thread, id).await {
+        eprintln!("meta: the instruction sources of thread {id} are recorded later: {error}");
+    }
+}
+
 pub(super) async fn begun(shared: &Shared, thread: &Thread, id: &str) -> Result<(), String> {
     let found = instructions(shared, thread, id).await?;
     instruction_sources::record(&shared.store.db(), id, &thread.folder(), &found)
