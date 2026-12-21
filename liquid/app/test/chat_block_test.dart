@@ -211,12 +211,14 @@ void main() {
     final kit = _Kit(tester);
     kit.on('thread-2', title: 'Add tests', messages: 1);
     await kit.show([null]);
+    await tester.enterText(composerIn(tiles), 'Look here first');
     await tap(tester, find.byKey(const Key('choose thread')));
     expect(find.byKey(const ValueKey('chat thread-3')), findsNothing);
     await tap(tester, find.byKey(const ValueKey('chat thread-2')));
     expect(kit.chatOn(0).thread, chatAt('thread-2', 'Add tests'));
     expect(kit.kinds, [BridgeMutationKind.setChat]);
     expect(find.text('Line 0 of thread-2'), findsOneWidget);
+    expect(find.text('Look here first'), findsOneWidget);
   });
 
   testWidgets('a deleted, an archived and a restored thread say so', (
@@ -401,6 +403,38 @@ void main() {
       isEmpty,
     );
     semantics.dispose();
+  });
+
+  testWidgets('a question answered elsewhere leaves the focus on the Page', (
+    tester,
+  ) async {
+    final kit = _Kit(tester);
+    final login = kit.on('thread-1', title: 'Fix login', messages: 1);
+    await kit.show([chatAt('thread-1', 'Fix login')], text: 'Above');
+    login.emit(
+      event(
+        BridgeEventKind.requestOpened,
+        1,
+        request: questionsOf('q1', const [
+          BridgeQuestion(
+            id: 'where',
+            header: 'where',
+            question: 'Where to?',
+            options: ['Here'],
+            descriptions: [''],
+            multiSelect: false,
+            custom: true,
+          ),
+        ]),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(section(0));
+    await tester.pumpAndSettle();
+    final before = FocusManager.instance.primaryFocus;
+    login.emit(event(BridgeEventKind.requestResolved, 2, requestId: 'q1'));
+    await tester.pumpAndSettle();
+    expect(FocusManager.instance.primaryFocus, before);
   });
 
   testWidgets('the height is kept on the Page', (tester) async {

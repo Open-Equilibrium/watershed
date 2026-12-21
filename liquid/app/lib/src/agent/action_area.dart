@@ -24,6 +24,7 @@ class ActionArea extends StatefulWidget {
     required this.composer,
     this.composerFocus,
     this.chatSettings,
+    this.keepsFocus,
   });
 
   final SessionState state;
@@ -31,6 +32,8 @@ class ActionArea extends StatefulWidget {
   final FocusNode? composerFocus;
 
   final ChatSettingsController? chatSettings;
+
+  final bool Function()? keepsFocus;
 
   @override
   State<ActionArea> createState() => _ActionAreaState();
@@ -48,7 +51,7 @@ class _ActionAreaState extends State<ActionArea> with Listening {
 
   void _changed() {
     final questioning = _asksQuestions(widget.state.thread.request.value);
-    if (_questioning && !questioning) {
+    if (_questioning && !questioning && (widget.keepsFocus?.call() ?? true)) {
       afterBuild(() => widget.composerFocus?.requestFocus());
     }
     _questioning = questioning;

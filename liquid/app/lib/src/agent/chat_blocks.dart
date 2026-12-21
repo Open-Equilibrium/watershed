@@ -147,6 +147,13 @@ class ChatBlockSession extends ChangeNotifier {
   Future<void> choose(HostThread listed) {
     final environment = main.environmentOf(listed.address);
     if (environment == null) return Future.value();
+    final unsent = isNew ? _session?.composerDrafts.composer.text.trim() : null;
+    if (unsent != null && unsent.isNotEmpty) {
+      main.composerDrafts.merge(
+        draftOfThread((environment: environment, thread: listed.thread.id)),
+        unsent,
+      );
+    }
     return _keep(
       BridgeChatThread(
         address: listed.address,

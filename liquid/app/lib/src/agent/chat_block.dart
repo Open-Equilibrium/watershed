@@ -97,6 +97,7 @@ class _ChatBlockState extends State<ChatBlock>
   }
 
   void _changed() {
+    if (!_live || _held.isNew) _scrolls = false;
     _rebuild();
     afterBuild(_takeFocus);
   }
@@ -251,6 +252,7 @@ class _ChatBlockState extends State<ChatBlock>
                   composer: session.composerDrafts.composer,
                   composerFocus: _composer,
                   chatSettings: chats.chatSettings,
+                  keepsFocus: () => _tile.hasFocus,
                 ),
               ),
             ),
@@ -449,22 +451,27 @@ class _ChatBlockState extends State<ChatBlock>
         child: Focus(
           focusNode: _tile,
           descendantsAreTraversable: inside || !_live,
-          child: Container(
-            key: Key('chat ${_view.id}'),
-            height: _height,
-            margin: const EdgeInsets.symmetric(vertical: WsMetrics.space1),
-            decoration: roundedBox(ws.card, border: ws.border),
-            foregroundDecoration: _tile.hasPrimaryFocus
-                ? roundedBox(null, border: ws.accent, width: 2)
-                : null,
-            clipBehavior: Clip.antiAlias,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _header(),
-                Expanded(child: _body()),
-                _handle(),
-              ],
+          child: Listener(
+            onPointerDown: (_) {
+              if (!_tile.hasFocus) _tile.requestFocus();
+            },
+            child: Container(
+              key: Key('chat ${_view.id}'),
+              height: _height,
+              margin: const EdgeInsets.symmetric(vertical: WsMetrics.space1),
+              decoration: roundedBox(ws.card, border: ws.border),
+              foregroundDecoration: _tile.hasPrimaryFocus
+                  ? roundedBox(null, border: ws.accent, width: 2)
+                  : null,
+              clipBehavior: Clip.antiAlias,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _header(),
+                  Expanded(child: _body()),
+                  _handle(),
+                ],
+              ),
             ),
           ),
         ),
