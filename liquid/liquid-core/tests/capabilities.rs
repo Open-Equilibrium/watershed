@@ -293,15 +293,7 @@ fn values_under_env_and_headers_never_enter_the_workspace() {
     let suggest = role(&mut w, vec![suggest], Vec::new());
     for proposes in [false, true] {
         if proposes {
-            set_agent_role(&mut w, suggest.clone());
-            let grant = Mutation::AllowAgentGrant {
-                thread: "t".into(),
-                profile: AgentProfileId::new("scribe"),
-                role: suggest.clone(),
-                area: None,
-                expires: None,
-            };
-            apply(&mut w, grant).unwrap();
+            allow_role(&mut w, suggest.clone());
         }
         let failure = code_cli(&mut w, &actor, github.as_str(), Some(LEAK)).unwrap_err();
         assert_eq!(failure.code, "refused");
@@ -443,7 +435,7 @@ fn take_overs_round_trip_as_one_history_entry_each_that_undo_brings_back() {
 }
 
 #[test]
-fn a_take_over_removes_before_it_adds_and_refuses_what_is_too_large() {
+fn a_take_over_removes_before_it_adds_and_refuses_large_texts_and_outside_paths() {
     let (mut w, _) = capabilities();
     let rules: Vec<String> = (0..256).map(|i| format!("rule-{i:03}")).collect();
     let full: Vec<_> = rules
@@ -462,6 +454,16 @@ fn a_take_over_removes_before_it_adds_and_refuses_what_is_too_large() {
     let skills: Skills = &[("review", &[("SKILL.md", &big)])];
     let refused = apply(&mut w, take_over("This Mac", &[], skills, &[]));
     assert_eq!(refused, Err(Error::TooLarge));
+    let skill_md = "---\nname: tool\ndescription: T.\n---\n\nRun.\n";
+    for (path, fine) in [
+        ("../up.py", false),
+        ("/etc/up.py", false),
+        ("a/up.py", true),
+    ] {
+        let files = [("SKILL.md", skill_md), (path, "x")];
+        let taken = apply(&mut w, take_over("This Mac", &[], &[("tool", &files)], &[]));
+        assert_eq!(taken.is_ok(), fine, "{path}: {taken:?}");
+    }
 }
 
 #[test]

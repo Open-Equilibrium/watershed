@@ -179,6 +179,7 @@ fn a_folder_source_shows_its_files_and_nothing_outside_it() {
     let outside = [
         "../secret.txt",
         "drafts/../../secret.txt",
+        "drafts/../packing-list.md",
         &secret,
         "link.txt",
     ];

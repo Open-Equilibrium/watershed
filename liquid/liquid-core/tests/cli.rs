@@ -3,7 +3,7 @@
 mod common;
 
 use common::*;
-use liquid_core::{FieldKind, Grant, Mutation, Repository, Target, Template};
+use liquid_core::{Actor, FieldKind, Grant, Mutation, Repository, Target, Template};
 use serde_json::{Value, json};
 
 #[test]
@@ -91,6 +91,22 @@ fn liq_refuses_with_a_code_an_agent_can_act_on_and_changes_nothing() {
             assert_eq!(listed.as_array().unwrap().len(), count, "{command}");
         }
     }
-    let whole = w.cli(actor, "history", json!({})).unwrap_err();
+    let whole = w.cli(actor.clone(), "history", json!({})).unwrap_err();
     assert_eq!(whole.code, "denied");
+
+    let suggest_rows = Grant {
+        target: Target::Table(table),
+        allows: SUGGEST,
+    };
+    let suggests = role(&mut w, vec![suggest_rows], Vec::new());
+    allow_role(&mut w, suggests);
+    let (answer, _) = w.cli(actor.clone(), "row set", set("Cost=9")).unwrap();
+    allow_grant(&mut w, "another", Template::CanView, None, None);
+    let mut other = actor.clone();
+    if let Actor::Agent { thread, .. } = &mut other {
+        *thread = "another".into();
+    }
+    let (own, _) = w.cli(actor, "proposals", json!({})).unwrap();
+    let (none, _) = w.cli(other, "proposals", json!({})).unwrap();
+    assert_eq!((&own[0]["id"], none), (&answer["proposal"], json!([])));
 }

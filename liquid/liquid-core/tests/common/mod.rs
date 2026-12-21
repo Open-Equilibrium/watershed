@@ -308,6 +308,18 @@ pub fn set_agent_role(w: &mut Workspace, role: RoleId) {
     .unwrap();
 }
 
+pub fn allow_role(w: &mut Workspace, role: RoleId) {
+    set_agent_role(w, role.clone());
+    let grant = Mutation::AllowAgentGrant {
+        thread: "t".into(),
+        profile: AgentProfileId::new("scribe"),
+        role,
+        area: None,
+        expires: None,
+    };
+    apply(w, grant).unwrap();
+}
+
 pub fn allow_grant(
     w: &mut Workspace,
     thread: &str,
