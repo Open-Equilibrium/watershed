@@ -9,7 +9,8 @@ use crate::service::sets::ThreadSets;
 use crate::store::Store;
 use crate::thread_sets::{self, Binding, Offered};
 use crate::{
-    Blocks, CapabilitySet, Current, Follows, SetChoice, Sets, ThreadSet, ThreadTools, ToolChanges,
+    Blocks, CapabilitySet, CarriedTools, Current, Follows, SetChoice, Sets, ThreadSet, ThreadTools,
+    ToolChanges,
 };
 
 const SHELL: &str = "orchestration.subscribeShell";
@@ -299,4 +300,54 @@ async fn an_apply_switches_idle_threads_on_before_it_returns() {
     let (threads, client) = (ThreadSets::default(), fake.client().await);
     threads.settle(&client, &store).await.unwrap();
     assert_eq!(pushed(&fake), [("idle".to_owned(), json!({"mail": true}))]);
+}
+
+#[test]
+fn a_moved_thread_keeps_a_set_its_new_host_knows_and_otherwise_says_that_it_has_none() {
+    let dir = Dir::new();
+    let store = Store::open(&dir.join("meta-harness.sqlite")).unwrap();
+    let carried = |workspace: &str, set: Option<&str>| CarriedTools {
+        workspace: workspace.to_owned(),
+        set: set.map(str::to_owned),
+        changes: changes(&[], &[("beta", true)]),
+    };
+    let mut offered = Offered::default();
+    let arrive = |offered: &Offered, thread: &str, carried: CarriedTools| {
+        thread_sets::arrive(&store.db(), offered, Some("w1"), thread, 2, carried).unwrap();
+        let bound = thread_sets::bound(&store.db(), thread).unwrap();
+        (bound, thread_sets::notice(&store.db(), thread).unwrap())
+    };
+    let known = carried("w1", Some("everyday"));
+    let without_sets = arrive(&offered, "t", known.clone());
+    assert_eq!(without_sets, (None, None));
+
+    offered.sets = Some(sets(None, &[("everyday", &[], &["alpha"])]));
+    let nothing = Some(Binding::default());
+    let own = |set: Option<&str>| Binding {
+        set: set.map(str::to_owned),
+        changes: changes(&[], &[("beta", true)]),
+    };
+    for (thread, carried, bound, notice) in [
+        ("known", known, Some(own(Some("everyday"))), None),
+        ("none", carried("w1", None), Some(own(None)), None),
+        (
+            "gone",
+            carried("w1", Some("gone")),
+            nothing.clone(),
+            Some(2),
+        ),
+        ("other", carried("w2", Some("everyday")), nothing, Some(2)),
+    ] {
+        assert_eq!(
+            arrive(&offered, thread, carried),
+            (bound, notice),
+            "{thread}"
+        );
+    }
+    let again = arrive(&offered, "known", carried("w1", Some("gone")));
+    assert_eq!(
+        again,
+        (Some(own(Some("everyday"))), None),
+        "a replay changes nothing"
+    );
 }

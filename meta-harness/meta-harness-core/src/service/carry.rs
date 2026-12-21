@@ -7,7 +7,7 @@ use std::time::Duration;
 use serde_json::Value;
 use tokio::sync::watch;
 
-use super::{Shared, agents};
+use super::{Shared, agents, sets};
 use crate::Permissions;
 use crate::agents::{Agent, Snapshot};
 use crate::handoff::Handoff;
@@ -282,6 +282,7 @@ async fn deliver(
         return Ok(());
     };
     carried.handoff = handoff.handoff_id().to_owned();
+    carried.set = sets::carried(shared, thread.id()).map_err(Failure::Lasting)?;
     let linked = hosts::linked_environment(&shared.store.db(), handoff.environment_id())
         .map_err(|error| match tries {
             Tries::Once => Failure::Lasting(error),
@@ -418,6 +419,10 @@ async fn place(
         let copy = crate::agents::adopted_routine(routine, permissions);
         routines.push(thread.save_routine(&copy, false).await?);
     }
+    if let Some(tools) = carry.set.take() {
+        let set = sets::arrive(shared, thread, tools)?;
+        crate::agents::set_tools(&shared.store.db(), &agent.id, set.as_deref())?;
+    }
     crate::agents::set_seen(
         &shared.store.db(),
         &agent.id,
@@ -512,7 +517,7 @@ pub(super) async fn moved_away(shared: &Shared, thread: &Thread) -> Result<(), S
     crate::agents::remove(&shared.store.db(), &agent.id)?;
     shared.agents.stop(&agent.id);
     agents::announce(shared);
-    Ok(())
+    sets::forget(shared, thread.id())
 }
 
 #[cfg(test)]

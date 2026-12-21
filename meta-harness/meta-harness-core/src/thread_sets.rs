@@ -6,11 +6,13 @@ use serde_json::{Value, json};
 use crate::config::json as text_of;
 use crate::config::tools::skill_names;
 use crate::store::failed;
-use crate::{CapabilitySet, Current, SetChoice, Sets, ThreadSet, ThreadTools, ToolChanges};
+use crate::{
+    CapabilitySet, CarriedTools, Current, SetChoice, Sets, ThreadSet, ThreadTools, ToolChanges,
+};
 
 pub(crate) const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS thread_set (
-    thread TEXT PRIMARY KEY, set_id TEXT, changes TEXT NOT NULL);
+    thread TEXT PRIMARY KEY, set_id TEXT, changes TEXT NOT NULL, notice INTEGER);
 CREATE TABLE IF NOT EXISTS existing_bound (once INTEGER PRIMARY KEY);
 ";
 
@@ -196,6 +198,44 @@ pub(crate) fn set(db: &Connection, thread: &str, binding: Option<&Binding>) -> R
 
 pub(crate) fn copy(db: &Connection, from: &str, to: &str) -> Result<(), String> {
     set(db, to, bound(db, from)?.as_ref())
+}
+
+pub(crate) fn arrive(
+    db: &Connection,
+    offered: &Offered,
+    workspace: Option<&str>,
+    thread: &str,
+    turn: u64,
+    carried: CarriedTools,
+) -> Result<(), String> {
+    if offered.sets.is_none() || bound(db, thread)?.is_some() {
+        return Ok(());
+    }
+    let here = workspace == Some(carried.workspace.as_str());
+    let CarriedTools { set, changes, .. } = carried;
+    let binding = Binding { set, changes };
+    if here && (binding.set.is_none() || offered.set(&binding).is_some()) {
+        return bind(db, thread, &binding);
+    }
+    bind(db, thread, &Binding::default())?;
+    if binding == Binding::default() {
+        return Ok(());
+    }
+    db.execute(
+        "UPDATE thread_set SET notice = ?2 WHERE thread = ?1",
+        params![thread, crate::store::sql(turn)],
+    )
+    .map_err(failed)
+    .map(|_| ())
+}
+
+pub(crate) fn notice(db: &Connection, thread: &str) -> Result<Option<u64>, String> {
+    let sql = "SELECT notice FROM thread_set WHERE thread = ?1";
+    let turn: Option<Option<i64>> = db
+        .query_row(sql, [thread], |row| row.get(0))
+        .optional()
+        .map_err(failed)?;
+    Ok(turn.flatten().map(crate::store::count))
 }
 
 pub(crate) fn forget(db: &Connection, thread: &str) -> Result<(), String> {

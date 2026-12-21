@@ -11,7 +11,10 @@ use crate::instruction_sources::{self, Found};
 use crate::store::Store;
 use crate::t3::Client;
 use crate::thread_sets::{self, Binding, Offered};
-use crate::{Project, SetChoice, Snapshot, StartThread, Thread, ToolChanges};
+use crate::{
+    CarriedTools, ChatItem, ItemDetail, ItemId, ItemKind, Project, SetChoice, Snapshot,
+    StartThread, Thread, ToolChanges, TurnId,
+};
 
 #[derive(Default)]
 pub(crate) struct ThreadSets {
@@ -262,6 +265,34 @@ fn instructions(shared: &Shared, thread: &Thread, id: &str) -> Result<Vec<Found>
     Ok(found)
 }
 
+pub(super) fn carried(shared: &Shared, thread: &str) -> Result<Option<CarriedTools>, String> {
+    let offered = offered(shared)?;
+    let (Some(follows), Some(_)) = (shared.store.follows()?, &offered.sets) else {
+        return Ok(None);
+    };
+    let bound = thread_sets::bound(&shared.store.db(), thread)?;
+    Ok(bound.map(|bound| CarriedTools {
+        workspace: follows.workspace,
+        set: offered.set(&bound).map(|set| set.id.clone()),
+        changes: bound.changes,
+    }))
+}
+
+pub(super) fn arrive(
+    shared: &Shared,
+    thread: &Thread,
+    carried: CarriedTools,
+) -> Result<Option<String>, String> {
+    let (offered, follows) = (offered(shared)?, shared.store.follows()?);
+    let workspace = follows.as_ref().map(|follows| follows.workspace.as_str());
+    let (id, turn) = (thread.id(), thread.snapshot().turns.len() as u64);
+    begun(shared, thread, id)?;
+    let db = shared.store.db();
+    thread_sets::arrive(&db, &offered, workspace, id, turn, carried)?;
+    shared.thread_sets.wake();
+    Ok(thread_sets::bound(&db, id)?.and_then(|bound| bound.set))
+}
+
 pub(super) fn chosen(
     shared: &Shared,
     choice: &SetChoice,
@@ -282,6 +313,19 @@ pub(super) fn forget(shared: &Shared, thread: &str) -> Result<(), String> {
     thread_sets::forget(&shared.store.db(), thread)
 }
 
+fn set_missing(turn: u64) -> ChatItem {
+    ChatItem {
+        id: ItemId(u32::MAX.into()),
+        turn: TurnId(turn),
+        kind: ItemKind::SystemNotice,
+        detail: ItemDetail::Notice { warning: false },
+        text: "This thread's capability set is not on this agent host. It continues with No set."
+            .to_owned(),
+        status: None,
+        duration_ms: None,
+    }
+}
+
 pub(super) fn described(
     shared: &Shared,
     thread: &Thread,
@@ -289,6 +333,13 @@ pub(super) fn described(
 ) -> Result<Value, String> {
     let bound = thread_sets::bound(&shared.store.db(), thread.id())?;
     snapshot.tools = offered(shared)?.shown(bound.as_ref(), &thread.tools());
+    if let Some(turn) = thread_sets::notice(&shared.store.db(), thread.id())? {
+        let before = |item: &ChatItem| item.turn.0 <= turn;
+        let at = snapshot.transcript.iter().rposition(before);
+        snapshot
+            .transcript
+            .insert(at.map_or(0, |at| at + 1), set_missing(turn));
+    }
     let found = instructions(shared, thread, thread.id())?;
     snapshot.instructions =
         instruction_sources::since_start(&shared.store.db(), thread.id(), &thread.folder(), found)?;
