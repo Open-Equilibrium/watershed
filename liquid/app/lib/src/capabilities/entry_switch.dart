@@ -109,7 +109,10 @@ class _EntrySwitchState extends State<EntrySwitch> {
 
   @override
   Widget build(BuildContext context) {
+    final ws = context.ws;
     final round = BorderRadius.circular(WsMetrics.radius);
+    final floating = widget.inset > 0;
+    final lit = floating && (_hovered || _focused);
     return Semantics(
       container: true,
       toggled: widget.on,
@@ -120,7 +123,7 @@ class _EntrySwitchState extends State<EntrySwitch> {
           focusNode: widget.focusNode,
           mouseCursor: SystemMouseCursors.click,
           onShowHoverHighlight: (hovered) => setState(() => _hovered = hovered),
-          onShowFocusHighlight: (focused) => setState(() => _focused = focused),
+          onFocusChange: (focused) => setState(() => _focused = focused),
           shortcuts: const {
             SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
             SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
@@ -134,13 +137,14 @@ class _EntrySwitchState extends State<EntrySwitch> {
             behavior: HitTestBehavior.opaque,
             onTap: _flip,
             child: FocusRing(
-              shown: _focused,
+              shown: _focused && !floating,
               shape: RoundedRectangleBorder(borderRadius: round),
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  color: _hovered && widget.inset > 0
-                      ? context.ws.glassHighlight
-                      : null,
+                  color: lit ? ws.glassHighlight : null,
+                  border: Border.all(
+                    color: lit ? ws.glassHighlightRim : Colors.transparent,
+                  ),
                   borderRadius: round,
                 ),
                 child: EntryLine(

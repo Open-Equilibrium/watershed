@@ -104,6 +104,7 @@ class _SetsButtonState extends State<SetsButton> {
       controller: _popover,
       end: true,
       width: _width,
+      gap: WsMetrics.space3,
       onTapOutside: (_) => _close(),
       menu: (_) => CallbackShortcuts(
         bindings: {const SingleActivator(LogicalKeyboardKey.escape): _close},

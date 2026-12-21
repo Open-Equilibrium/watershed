@@ -78,24 +78,31 @@ class AreaHeader extends StatelessWidget {
         child: Row(
           spacing: WsMetrics.space2,
           children: [
-            for (final (index, crumb) in crumbs.indexed) ...[
-              if (index > 0) Text('›', style: TextStyle(color: ws.textMuted)),
-              if (index == crumbs.length - 1)
-                Flexible(
-                  child: Text(
-                    crumb,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: ws.text,
-                      fontWeight: WsMetrics.fwMedium,
-                    ),
-                  ),
-                )
-              else
-                Text(crumb, style: TextStyle(color: ws.textMuted)),
-            ],
-            const Spacer(),
+            Expanded(
+              child: Row(
+                spacing: WsMetrics.space2,
+                children: [
+                  for (final (index, crumb) in crumbs.indexed) ...[
+                    if (index > 0)
+                      Text('›', style: TextStyle(color: ws.textMuted)),
+                    if (index == crumbs.length - 1)
+                      Flexible(
+                        child: Text(
+                          crumb,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: ws.text,
+                            fontWeight: WsMetrics.fwMedium,
+                          ),
+                        ),
+                      )
+                    else
+                      Text(crumb, style: TextStyle(color: ws.textMuted)),
+                  ],
+                ],
+              ),
+            ),
             ?slot,
             if (ask case final ask? when askLiquid != null)
               GhostButton(

@@ -86,39 +86,45 @@ class AreaBar extends StatelessWidget {
         color: ws.hoverCard,
         borderRadius: BorderRadius.circular(WsMetrics.radius),
       ),
-      child: Row(
-        spacing: 10,
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        runAlignment: WrapAlignment.center,
+        spacing: WsMetrics.space3,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          leading,
-          Expanded(
-            child: Text.rich(
-              key: const Key('capability bar'),
-              TextSpan(
-                children: [
-                  for (final (text, strong) in line)
-                    TextSpan(
-                      text: text,
-                      style: strong
-                          ? TextStyle(
-                              color: ws.text,
-                              fontWeight: WsMetrics.fwSemibold,
-                            )
-                          : null,
-                    ),
-                ],
-              ),
-              style: TextStyle(
-                fontSize: WsMetrics.fsUi,
-                height: WsMetrics.lhUi / WsMetrics.fsUi,
-                color: ws.textMuted,
-              ),
-            ),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 10,
+            children: [
+              leading,
+              Flexible(child: _text(ws)),
+            ],
           ),
           ?action,
         ],
       ),
     );
   }
+
+  Widget _text(WsPalette ws) => Text.rich(
+    key: const Key('capability bar'),
+    TextSpan(
+      children: [
+        for (final (text, strong) in line)
+          TextSpan(
+            text: text,
+            style: strong
+                ? TextStyle(color: ws.text, fontWeight: WsMetrics.fwSemibold)
+                : null,
+          ),
+      ],
+    ),
+    style: TextStyle(
+      fontSize: WsMetrics.fsUi,
+      height: WsMetrics.lhUi / WsMetrics.fsUi,
+      color: ws.textMuted,
+    ),
+  );
 }
 
 List<(String, bool)> strongNames(List<String> names, {String between = ', '}) =>
