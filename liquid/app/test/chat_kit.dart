@@ -1,0 +1,286 @@
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/diff/diff_model.dart';
+import 'package:liquid/src/workspace/markdown_view.dart';
+import 'package:liquid/src/workspace/section/section_editor.dart';
+import 'package:liquid/src/agent/chat_settings.dart';
+import 'package:liquid/src/agent/chat_view.dart';
+import 'package:liquid/src/agent/shell.dart';
+import 'package:liquid/src/controls.dart';
+import 'package:liquid/src/rust/api/events.dart';
+import 'package:liquid/src/rust/api/git.dart';
+import 'package:liquid/src/rust/api/handoff.dart';
+import 'package:liquid/src/rust/api/session.dart';
+import 'package:liquid/src/rust/api/thread.dart';
+import 'package:liquid/src/session/session_state.dart';
+
+import 'fake_backend.dart';
+import 'fake_browser.dart';
+import 'focus_kit.dart';
+
+BridgeTurn runningTurn(int number, {String prompt = '', int? startedMs}) =>
+    turnOf(
+      number,
+      status: BridgeTurnStatus.running,
+      prompt: prompt,
+      startedMs: startedMs,
+    );
+
+BridgeTurn queuedTurn(int number, String prompt) =>
+    turnOf(number, status: BridgeTurnStatus.queued, prompt: prompt);
+
+BridgeItem commandItem(
+  int id,
+  String line, {
+  bool ended = true,
+  bool stopped = false,
+}) => item(
+  id,
+  BridgeItemKind.commandExecution,
+  tool: 'bash',
+  target: line,
+  ended: ended,
+  stopped: stopped,
+);
+
+BridgeTranscriptItem command(
+  int id,
+  int turn,
+  String line, {
+  String out = '',
+  bool stopped = false,
+}) => chatItem(commandItem(id, line, stopped: stopped), turn, out);
+
+BridgeTranscriptItem thought(int id, String text) =>
+    chatItem(item(id, BridgeItemKind.reasoning, ended: true), 1, text);
+
+void readPlainMarkdown() {
+  SectionMarkdown.read = plainMarkdown;
+  ChatMarkdown.read = (text) => plainMarkdown(text, true);
+}
+
+Future<ChatBench> showChat(
+  WidgetTester tester, {
+  List<BridgeTranscriptItem> transcript = const [],
+  List<BridgeTurn> turns = const [],
+  List<BridgeRequest> requests = const [],
+  Size size = const Size(1600, 900),
+  bool builtIn = false,
+  List<BridgeThreadSummary> threads = const [],
+  ChatSettingsController? chat,
+  String root = acmeRoot,
+  List<BridgeHostProject> gitProjects = const [acmeGitProject],
+}) async {
+  await tester.binding.setSurfaceSize(size);
+  final host = FakeAgentHost()
+    ..threadList = threads
+    ..gitProjectList = gitProjects;
+  host.session
+    ..current = snapshotOf(
+      transcript: transcript,
+      turns: turns,
+      requests: requests,
+    )
+    ..turnList = turns
+    ..chosen = choiceOf('claude-opus-5-5')
+    ..sessionTitle = 'Login work'
+    ..isBuiltIn = builtIn;
+  final bench = ChatBench(tester, host, SessionState(host));
+  await tester.pump();
+  await bench.state.openThread('thread-1', root: root);
+  await bench.show(chat);
+  return bench;
+}
+
+Future<ChatBench> showTwoThreads(
+  WidgetTester tester, {
+  List<BridgeTranscriptItem> transcript = const [],
+}) => showChat(
+  tester,
+  transcript: transcript,
+  threads: [
+    threadOf('thread-1', title: 'Fix login'),
+    threadOf('thread-2', title: 'Add tests'),
+  ],
+);
+
+class ChatBench {
+  ChatBench(this.tester, this.host, this.state);
+
+  final WidgetTester tester;
+  final FakeAgentHost host;
+  final SessionState state;
+  final engines = <FakeBrowserEngine>[];
+  var _sequence = 0;
+
+  FakeSession get session => host.session;
+
+  FakeGit get git => session.gitBackend;
+
+  List<String> get actions => actionsOf(session);
+
+  static List<String> actionsOf(FakeSession session) => [
+    for (final call in session.calls)
+      if (!call.startsWith('changes')) call,
+  ];
+
+  Future<void> show([ChatSettingsController? chat]) => pumpApp(
+    tester,
+    AgentShell(
+      state: state,
+      parseDiff: parsePatch,
+      chatSettings: chat,
+      browserEngine: (report) {
+        engines.add(FakeBrowserEngine(report));
+        return engines.last;
+      },
+    ),
+  );
+
+  Future<void> emit(
+    BridgeEventKind kind, {
+    int? turn,
+    BridgeItem? item,
+    String? text,
+    BridgeRequest? request,
+    String? requestId,
+  }) async {
+    session.emit(
+      event(
+        kind,
+        ++_sequence,
+        turn: turn,
+        item: item,
+        text: text,
+        request: request,
+        requestId: requestId,
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> setTurns(List<BridgeTurn> turns) {
+    session.turnList = turns;
+    return emit(BridgeEventKind.turnsChanged);
+  }
+
+  Future<void> setGit(BridgeGitStatus status) async {
+    git.change(status);
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> open(String thread, [FakeSession? opened]) async {
+    host.session = opened ?? FakeSession(id: thread);
+    await state.openThread(thread, root: acmeRoot);
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> pick(String title, FakeSession opened) {
+    host.session = opened;
+    return tap(tester, find.text(title));
+  }
+
+  Future<void> startDraft() async {
+    await press(LogicalKeyboardKey.keyN);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    state.chooseStartRoot(acmeRoot);
+  }
+
+  Finder get composer => find.byKey(const Key('composer'));
+
+  Finder inComposer(Finder finder) =>
+      find.descendant(of: composer, matching: finder);
+
+  TextEditingController get draft =>
+      tester.widget<TextField>(composer).controller!;
+
+  bool get composerFocused => tester
+      .widget<EditableText>(inComposer(find.byType(EditableText)))
+      .focusNode
+      .hasFocus;
+
+  SendButton get submitButton =>
+      tester.widget<SendButton>(find.byType(SendButton));
+
+  Future<void> type(String text) async {
+    await tester.enterText(composer, text);
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> submit([String? text]) async {
+    if (text != null) await type(text);
+    await tap(tester, find.byTooltip('Submit message'));
+  }
+
+  Future<void> enter(String text) async {
+    await type(text);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> press(LogicalKeyboardKey key, {bool option = false}) async {
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+    if (option) await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+    await tester.sendKeyEvent(key);
+    if (option) await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> hover(Finder finder) async {
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: tester.getCenter(finder));
+    addTearDown(mouse.removePointer);
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> wheel(double by) async {
+    tester.binding.handlePointerEvent(
+      PointerScrollEvent(
+        position: tester.getCenter(find.byType(ChatView)),
+        scrollDelta: Offset(0, by),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  Finder tab(String label) => find.byKey(Key('right panel tab $label'));
+
+  Future<void> openPanel(String label) async {
+    await press(LogicalKeyboardKey.keyB, option: true);
+    await tester.ensureVisible(tab(label));
+    await tap(tester, tab(label));
+  }
+
+  static final address = find.byKey(const Key('browser address'));
+
+  String get addressText => tester.widget<TextField>(address).controller!.text;
+
+  Future<void> browseTo(String url) async {
+    await tap(tester, address);
+    await tester.enterText(address, url);
+    await tester.testTextInput.receiveAction(TextInputAction.go);
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> pickElement(String comment) async {
+    await openPanel('Browser');
+    await browseTo('example.com');
+    await tap(tester, find.byKey(const Key('browser annotate')));
+    engines.single.postPick(pickSelection());
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('browser annotation comment')),
+      comment,
+    );
+  }
+
+  Future<void> attachPick(String comment) async {
+    await pickElement(comment);
+    await tap(tester, find.byKey(const Key('browser annotation attach')));
+    await tester.pumpAndSettle();
+  }
+}

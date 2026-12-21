@@ -1,0 +1,285 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/action_area.dart';
+import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/agent/browser_tab.dart';
+import 'package:liquid/src/agent/chat_settings.dart';
+import 'package:liquid/src/agent/composer_attachments.dart';
+import 'package:liquid/src/agent/server_browser_tab.dart';
+import 'package:liquid/src/browser/browser_engine.dart';
+import 'package:liquid/src/rust/api/browser.dart';
+
+import 'chat_kit.dart';
+import 'fake_backend.dart';
+import 'focus_kit.dart';
+
+const _page = 'https://example.com';
+final _chip = find.text('Make this larger.');
+final _miniPlayer = find.byKey(const Key('browser mini player'));
+final _serverStatus = find.byKey(const Key('server browser status'));
+
+void main() {
+  setUp(readPlainMarkdown);
+
+  bool uploaded(ChatBench chat) =>
+      chat.host.calls.any((call) => call.startsWith('upload '));
+
+  Future<void> listServerTabs(
+    ChatBench chat,
+    List<BridgeServerBrowserTab> tabs,
+  ) async {
+    chat.session.browserTabUpdates.add(tabs);
+    await chat.tester.pumpAndSettle();
+  }
+
+  testWidgets('⌘L in the Browser selects its address, as T3’s does, and '
+      'elsewhere focuses the composer', (tester) async {
+    final chat = await showChat(tester);
+    await chat.openPanel('Browser');
+    await chat.browseTo('example.com');
+    await tap(tester, find.byKey(const Key('browser annotate')));
+    await chat.press(LogicalKeyboardKey.keyL);
+    final address = tester.widget<TextField>(ChatBench.address);
+    expect(address.focusNode!.hasFocus, isTrue);
+    expect(address.controller!.selection.extentOffset, chat.addressText.length);
+    address.focusNode!.unfocus();
+    await tester.pumpAndSettle();
+    await chat.press(LogicalKeyboardKey.keyL);
+    expect(chat.composerFocused, isTrue);
+  });
+
+  testWidgets('each thread has its own Browser page, which ends when the '
+      'thread is deleted or archived and drops late reports', (tester) async {
+    final chat = await showTwoThreads(tester);
+    final first = chat.session;
+    await chat.openPanel('Browser');
+    await chat.browseTo('example.com');
+    expect(chat.engines.single.loads, [Uri.parse(_page)]);
+
+    final second = FakeSession(id: 'thread-2');
+    await chat.pick('Add tests', second);
+    expect(chat.addressText, isEmpty);
+    await chat.browseTo('example.org');
+    final archived = chat.engines.last;
+    await chat.pick('Fix login', first);
+    expect(chat.addressText, _page);
+
+    await chat.state.archive('thread-2', root: acmeRoot, archived: true);
+    await tester.pumpAndSettle();
+    expect(archived.disposed, isTrue);
+
+    await chat.state.archive('thread-2', root: acmeRoot, archived: false);
+    await chat.open('thread-2');
+    await chat.browseTo('example.org');
+    final deleted = chat.engines.last;
+    expect(deleted, isNot(same(archived)));
+    await chat.state.delete('thread-2', worktree: false, root: acmeRoot);
+    await tester.pumpAndSettle();
+    expect(deleted.disposed, isTrue);
+    expect(
+      () => deleted.navigated(
+        BrowserStatus(url: Uri.parse('https://late.example'), loading: true),
+      ),
+      returnsNormally,
+    );
+
+    await tester.pumpWidget(const SizedBox());
+    expect(chat.engines.first.disposed, isTrue);
+  });
+
+  testWidgets('archiving the thread on screen keeps its Browser page', (
+    tester,
+  ) async {
+    final chat = await showTwoThreads(tester);
+    await chat.openPanel('Browser');
+    await chat.browseTo('example.com');
+    await chat.state.archive('thread-1', root: acmeRoot, archived: true);
+    await tester.pumpAndSettle();
+    expect(chat.engines.last.disposed, isFalse);
+    expect(chat.addressText, _page);
+  });
+
+  testWidgets('a draft’s Browser page and chip move to the thread the draft '
+      'starts', (tester) async {
+    final chat = await showTwoThreads(tester);
+    await chat.startDraft();
+    await chat.attachPick('Make this larger.');
+    chat.engines.last.navigated(BrowserStatus(url: Uri.parse(_page)));
+    await tester.pump();
+    expect(await chat.state.thread.send('Start it.'), isTrue);
+    await tester.pumpAndSettle();
+    expect(chat.addressText, _page);
+    expect(chat.engines, hasLength(1));
+    expectOne(_chip);
+  });
+
+  testWidgets('a picked element makes a chip above the text field, which keeps '
+      'its height; removing the chip takes its screenshot with it', (
+    tester,
+  ) async {
+    final chat = await showChat(tester);
+    final height = tester.getSize(chat.composer).height;
+    await chat.attachPick('Make this larger.');
+    expectOne(_chip);
+    expect(tester.getSize(chat.composer).height, height);
+    await tap(tester, find.byTooltip('Remove annotation'));
+    expectNone(_chip);
+    await chat.submit('Please fix it');
+    expect(chat.actions, contains('send Please fix it'));
+    expect(uploaded(chat), isFalse);
+  });
+
+  testWidgets('a chip and its screenshot stay with their thread', (
+    tester,
+  ) async {
+    final chat = await showTwoThreads(tester);
+    await chat.attachPick('Make this larger.');
+    final first = chat.session;
+    await chat.pick('Add tests', FakeSession(id: 'thread-2'));
+    expectNone(_chip);
+    await chat.submit('Please fix it');
+    expect(chat.actions, contains('send Please fix it'));
+    expect(chat.session.previewAnnotations, isEmpty);
+    expect(uploaded(chat), isFalse);
+
+    await chat.pick('Fix login', first);
+    expectOne(_chip);
+    await chat.submit();
+    expect(chat.actions.last, 'send $attachmentOnlyPrompt attachments=att-1');
+    expect(chat.host.calls, contains(startsWith('upload preview-annotation-')));
+  });
+
+  testWidgets('a sent chip leaves the composer at once, and a send that fails '
+      'discards its screenshot and brings it back', (tester) async {
+    final chat = await showChat(tester);
+    await chat.attachPick('Make this larger.');
+    final sending = chat.session.gates['send'] = Completer<void>();
+    chat.session.sendError = StateError('offline');
+    await chat.submit('Please fix it');
+    expectNone(_chip);
+    sending.complete();
+    await tester.pumpAndSettle();
+    expect(chat.host.discarded, ['att-1']);
+    expectOne(_chip);
+
+    chat.session.sendError = null;
+    await chat.submit();
+    expect(chat.actions, contains('send Please fix it attachments=att-2'));
+    expectNone(_chip);
+  });
+
+  testWidgets('Cmd-Enter in the comment box sends the annotation at once with '
+      'the composer text, under the name of its screenshot', (tester) async {
+    final chat = await showChat(tester);
+    await chat.type('Please fix it');
+    await chat.pickElement('Make this larger.');
+    await chat.press(LogicalKeyboardKey.enter);
+    expect(chat.actions, contains('send Please fix it attachments=att-1'));
+    final sent = chat.session.previewAnnotations.single;
+    expect(sent.comment, 'Make this larger.');
+    expect(
+      chat.host.calls,
+      contains(startsWith('upload ${sent.screenshot} image image/png')),
+    );
+    expectNone(_chip);
+  });
+
+  testWidgets('Cmd-Enter in the comment box while a queued message is edited '
+      'keeps the queued message and the annotation', (tester) async {
+    final chat = await showChat(
+      tester,
+      transcript: [userMessage(1, 'Run the build')],
+      turns: [runningTurn(1), queuedTurn(2, 'Add a test')],
+    );
+    await tap(tester, find.byTooltip('Edit in the composer'));
+    await chat.pickElement('Make this larger.');
+    await chat.press(LogicalKeyboardKey.enter);
+    expect(chat.actions, isNot(contains(startsWith('edit '))));
+    expectOne(find.text(browserAnnotationsWhileEditing));
+    await tap(tester, find.text('Cancel'));
+    expectOne(_chip);
+  });
+
+  testWidgets('T3’s server browser tabs sit after the Browser tab, titled like '
+      'T3’s, and close there', (tester) async {
+    final chat = await showChat(tester);
+    await chat.openPanel('Browser');
+    await listServerTabs(chat, [
+      browserTabOf('t1', title: 'Dashboard', url: 'http://localhost:3000/'),
+      browserTabOf('t2', url: 'http://localhost:5173/'),
+      browserTabOf('t3', agent: true, hidden: true),
+    ]);
+    expectOne(find.byKey(const Key('right panel server t1')));
+    expectOne(find.text('localhost:5173'));
+    expectNone(find.byKey(const Key('right panel server t3')));
+    await tap(tester, find.text('Dashboard'));
+    expectOne(_serverStatus);
+    await tap(tester, find.byTooltip('Close Dashboard'));
+    expect(chat.actions, contains('browser close t1'));
+    expectNone(find.text('Dashboard'));
+    expectOne(ChatBench.address);
+  });
+
+  testWidgets('an agent’s reveal floats its server tab over the chat unless '
+      'Auto-show floating preview is off and the agent does not insist', (
+    tester,
+  ) async {
+    final settings = ChatSettingsController();
+    final chat = await showChat(tester, chat: settings);
+    BridgeServerBrowserTab tab(
+      String id, {
+      String? reveal,
+      bool force = false,
+    }) => browserTabOf(
+      id,
+      agent: true,
+      hidden: reveal == null,
+      reveal: reveal,
+      revealForce: force,
+    );
+    await listServerTabs(chat, [tab('t1')]);
+    await listServerTabs(chat, [tab('t1', reveal: 'r1')]);
+    expectOne(_miniPlayer);
+    expectOne(find.text('Connecting...'));
+    await tap(tester, find.byTooltip('Close floating preview'));
+
+    settings.change(settings.value.copyWith(autoShowFloatingPreview: false));
+    await listServerTabs(chat, [tab('t1', reveal: 'r1'), tab('t2')]);
+    await listServerTabs(chat, [
+      tab('t1', reveal: 'r1'),
+      tab('t2', reveal: 'r2'),
+    ]);
+    expectNone(_miniPlayer);
+    await listServerTabs(chat, [
+      tab('t1', reveal: 'r3', force: true),
+      tab('t2', reveal: 'r2'),
+    ]);
+    expectOne(_serverStatus);
+  });
+
+  testWidgets('the Browser page moves to the agent host’s browser and back to '
+      'this computer', (tester) async {
+    final chat = await showChat(tester);
+    await chat.openPanel('Browser');
+    await chat.browseTo('localhost:3000');
+    final here = Uri.parse('http://localhost:3000');
+    chat.engines.single.navigated(BrowserStatus(url: here));
+    await tester.pump();
+    chat.session.onBrowserOpen = (url, _) =>
+        browserTabOf('t9', url: url, title: 'App');
+    await tap(tester, find.byKey(const Key('browser menu')));
+    await tap(tester, find.text(openInServerBrowser));
+    expect(chat.actions, contains('browser open $here'));
+    expectOne(_serverStatus);
+    expect(chat.engines.single.disposed, isTrue);
+
+    await tap(tester, find.byKey(const Key('server browser menu')));
+    await tap(tester, find.text(openOnThisComputer));
+    expect(chat.engines.last.loads, [here]);
+    expect(chat.actions, contains('browser close t9'));
+    expectOne(ChatBench.address);
+  });
+}
