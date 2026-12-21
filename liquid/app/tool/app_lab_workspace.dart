@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
 
@@ -10,6 +11,7 @@ final class LabWorkspace implements LiquidWorkspace {
 
   final Process _server;
   final _files = Completer<String>();
+  final _fonts = Queue<Completer<String>>();
   final _views = StreamController<BridgeAppView>();
   final frames = <int>[];
   Map<String, Object?> style = const {};
@@ -31,6 +33,7 @@ final class LabWorkspace implements LiquidWorkspace {
     final said = jsonDecode(line) as Map<String, Object?>;
     final text = said['text']! as String;
     if (said['kind'] == 'files') return _files.complete(text);
+    if (said['kind'] == 'fonts') return _fonts.removeFirst().complete(text);
     final kind = BridgeAppViewKind.values.byName(said['kind']! as String);
     if (text.startsWith('{"canvas":')) {
       frames.add((jsonDecode(text) as Map<String, Object?>)['canvas']! as int);
@@ -69,6 +72,26 @@ final class LabWorkspace implements LiquidWorkspace {
   @override
   Future<String> appFiles({required String page, required String block}) =>
       _files.future;
+
+  @override
+  Future<BridgeAppFonts> appFonts({
+    required String page,
+    required String block,
+    required List<String> files,
+    required List<String> held,
+  }) async {
+    final answer = Completer<String>();
+    _fonts.add(answer);
+    final asked = {'op': 'fonts', 'files': files, 'held': held};
+    _server.stdin.writeln('[0,${jsonEncode(asked)}]');
+    final family = jsonDecode(await answer.future) as Map<String, Object?>;
+    return BridgeAppFonts(
+      key: family['key']! as String,
+      fonts: [
+        for (final font in family['fonts']! as List) base64Decode('$font'),
+      ],
+    );
+  }
 
   @override
   Future<void> confirmAppView({

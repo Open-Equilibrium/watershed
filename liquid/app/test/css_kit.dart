@@ -46,6 +46,16 @@ final class CssWorkspace implements LiquidWorkspace {
     required String block,
   }) async => jsonEncode({'files': files});
 
+  Future<BridgeAppFonts> Function(List<String> files, List<String> held)? fonts;
+
+  @override
+  Future<BridgeAppFonts> appFonts({
+    required String page,
+    required String block,
+    required List<String> files,
+    required List<String> held,
+  }) => fonts!(files, held);
+
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -87,6 +97,7 @@ final class CssKit {
     Map<String, Object?> tree,
     List<Object?> styles, {
     Object? timers,
+    List<Object?> fonts = const [],
   }) {
     final turn = asked('style').last['turn'];
     arrive(
@@ -94,7 +105,7 @@ final class CssKit {
         ...tree,
         'css': {
           'styles': styles,
-          'fonts': <Object?>[],
+          'fonts': fonts,
           'version': 1,
           'turn': turn,
           'timers': timers,
@@ -117,7 +128,11 @@ final class CssKit {
     BridgeAppView(kind: BridgeAppViewKind.tree, text: text),
   );
 
-  Future<void> show(Map<String, Object?> tree, List<Object?> styles) async {
+  Future<void> show(
+    Map<String, Object?> tree,
+    List<Object?> styles, {
+    List<Object?> fonts = const [],
+  }) async {
     await tester.pumpWidget(
       MaterialApp(
         theme: liquidTheme(Brightness.light),
@@ -153,7 +168,7 @@ final class CssKit {
       ),
     );
     await tester.pump();
-    answer(tree, styles);
+    answer(tree, styles, fonts: fonts);
     await tester.pump();
     await tester.pump();
   }

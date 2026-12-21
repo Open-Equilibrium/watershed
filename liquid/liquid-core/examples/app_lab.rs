@@ -16,7 +16,9 @@ use serde_json::{Value, json};
 type Failure = Box<dyn std::error::Error>;
 
 const VIEW: u64 = 1;
-const BINARY: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "ttf", "otf"];
+const BINARY: &[&str] = &[
+    "png", "jpg", "jpeg", "gif", "webp", "ttf", "otf", "woff", "woff2",
+];
 
 fn read(folder: &Path, root: &Path, files: &mut BTreeMap<String, String>) -> Result<(), Failure> {
     for entry in fs::read_dir(folder)? {
@@ -280,6 +282,9 @@ fn check(folder: &Path, presses: &[String]) -> Result<bool, Failure> {
     for error in &errors {
         println!("error: {}", error.as_str().unwrap_or_default());
     }
+    for note in report["notes"].as_array().into_iter().flatten() {
+        println!("note: {}", note.as_str().unwrap_or_default());
+    }
     if errors.is_empty() {
         println!("The draft check passed.");
     }
@@ -292,7 +297,7 @@ fn serve(folder: &Path) -> Result<bool, Failure> {
     let app = bench.workspace.app(&bench.page, &block).map_err(shown)?;
     let runtime = bench.workspace.app_runtime().map_err(shown)?;
     let mut worker = AppWorker::spawn(&runtime.program, runtime.confinement)?;
-    if let Err(error) = worker.load(&app.entry, app.files) {
+    if let Err(error) = worker.load(&app.entry, app.files.clone()) {
         say("crashed", error.message())?;
         return Ok(false);
     }
@@ -308,6 +313,21 @@ fn serve(folder: &Path) -> Result<bool, Failure> {
     served.refresh(&mut worker)?;
     for line in std::io::stdin().lock().lines() {
         let (handler, value): (u64, Value) = serde_json::from_str(&line?)?;
+        if value["op"] == "fonts" {
+            let files: Vec<String> = serde_json::from_value(value["files"].clone())?;
+            let held: Vec<String> = serde_json::from_value(value["held"].clone())?;
+            let family = runtime.font_family(&app, &files, &held)?;
+            let fonts: Vec<_> = family
+                .fonts
+                .iter()
+                .map(|font| STANDARD.encode(font))
+                .collect();
+            say(
+                "fonts",
+                &json!({"key": family.key, "fonts": fonts}).to_string(),
+            )?;
+            continue;
+        }
         let answer = worker.view_event(VIEW, handler, value, &mut served);
         served.answer(answer)?;
         served.refresh(&mut worker)?;

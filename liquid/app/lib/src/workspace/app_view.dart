@@ -70,6 +70,9 @@ class AppView extends ChangeNotifier {
     return app['files']! as Map<String, Object?>;
   }
 
+  Future<BridgeAppFonts> fonts(List<String> files, List<String> held) =>
+      _workspace.appFonts(page: page, block: block, files: files, held: held);
+
   void open() {
     _stream ??= _workspace
         .openAppView(view: view, page: page, block: block)
