@@ -367,3 +367,30 @@ async fn a_permission_change_is_recorded_on_the_thread_for_its_next_turn() {
     })
     .await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_permission_change_during_a_turn_is_refused_and_the_turn_goes_on() {
+    let (_dir, repo, home) = fixture();
+    let (_service, host) = start_service(&home).await;
+    let project = host.project(&repo).await.unwrap();
+    let thread = project
+        .start(start("first", worktree(), Permissions::Supervised))
+        .await
+        .unwrap();
+    wait(&thread, completed(1)).await;
+    thread.send("wait", false).await.unwrap();
+    let running = |s: &Snapshot| s.turns.iter().any(|t| t.status == TurnStatus::Running);
+    wait(&thread, running).await;
+
+    let refused = thread.set_permissions(Permissions::FullAccess).await;
+
+    let error = refused.unwrap_err();
+    assert!(error.contains("Stop the current turn"), "{error}");
+    assert!(running(&wait(&thread, |_| true).await));
+    thread.stop().await.unwrap();
+    wait(&thread, |s| !running(s)).await;
+    settle(&thread, "full access after the stop", |thread| async move {
+        thread.set_permissions(Permissions::FullAccess).await.ok()
+    })
+    .await;
+}

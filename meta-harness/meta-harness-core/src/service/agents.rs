@@ -274,8 +274,10 @@ pub(crate) async fn retune(
                 before.mode()
             )
         };
+        if thread.permissions() != Some(permissions) {
+            thread.set_permissions(permissions).await.map_err(kept)?;
+        }
         thread.set_model(model).await.map_err(kept)?;
-        thread.set_permissions(permissions).await.map_err(kept)?;
         thread
             .retune_routines(model, permissions)
             .await

@@ -651,6 +651,45 @@ async fn an_agent_never_records_narrower_access_than_its_thread_or_routines_keep
                 error.contains(kept) && error.contains(before.mode()),
                 "{error}"
             );
+            let changed_model = fake
+                .payloads("orchestration.dispatchCommand")
+                .iter()
+                .any(|p| p["type"] == "thread.model-selection.set");
+            assert_eq!(changed_model, kept == "routines", "{refused}");
         }
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_agent_changes_its_model_while_t3_refuses_an_access_change_during_a_turn() {
+    use super::fake_t3::{chunk, fail, ok};
+    use super::thread::{follow_answering, projection};
+    let home = Dir::new();
+    let store = Store::open(&home.join("meta-harness.sqlite")).unwrap();
+    let agent = agents::create(&store.db(), &home, &new_agent("news-bot"), "thread-1").unwrap();
+    let (_fake, thread) = follow_answering(
+        projection(serde_json::json!({"thread": {
+            "id": "thread-1", "runtimeMode": agent.permissions.mode(),
+        }})),
+        1,
+        |tag, payload, id| match tag {
+            "scheduledTasks.subscribe" => vec![chunk(id, vec![serde_json::json!({"tasks": []})])],
+            _ if payload["type"] == "thread.runtime-mode.set" => {
+                vec![fail(id, serde_json::json!("active turn"))]
+            }
+            _ => vec![ok(id, serde_json::json!({}))],
+        },
+    )
+    .await;
+    let mut model = agent.model.clone();
+    model.model = "another-model".to_owned();
+
+    crate::service::agents::retune(&store, &agent, &[thread], &model, agent.permissions)
+        .await
+        .unwrap();
+
+    let stored = agents::get(&store.db(), &home, "news-bot")
+        .unwrap()
+        .unwrap();
+    assert_eq!(stored.model, model);
 }
