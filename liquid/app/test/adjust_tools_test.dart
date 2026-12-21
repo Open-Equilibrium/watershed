@@ -38,6 +38,17 @@ void main() {
       [true, true, false],
     );
     expectNone(find.text('Reset to Hiring'));
+    final semantics = tester.ensureSemantics();
+    expect(
+      tester.getSemantics(toolSwitch('github')),
+      isSemantics(
+        label: 'github in this thread',
+        hasToggledState: true,
+        isToggled: false,
+        isFocusable: true,
+      ),
+    );
+    semantics.dispose();
 
     await tap(tester, toolSwitch('github'));
     expectOne(find.text('On here'));
@@ -154,21 +165,5 @@ void main() {
     await state.openThread('thread-2', root: acmeRoot);
     await tester.pumpAndSettle();
     expectNone(_dialog);
-  });
-
-  testWidgets('each switch names its tool and its scope', (tester) async {
-    final semantics = tester.ensureSemantics();
-    await showThread(tester, SetsHost(), tools: toolsOf(set: 'set-hiring'));
-    await _adjust(tester);
-    expect(
-      tester.getSemantics(toolSwitch('github')),
-      isSemantics(
-        label: 'github in this thread',
-        hasToggledState: true,
-        isToggled: false,
-        isFocusable: true,
-      ),
-    );
-    semantics.dispose();
   });
 }

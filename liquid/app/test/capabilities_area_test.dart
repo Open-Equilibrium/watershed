@@ -9,18 +9,6 @@ import 'package:liquid/src/workspace/history_dialog.dart';
 
 import 'capabilities_workspace_fake.dart';
 
-Finder _inSidebar(String text) => find.descendant(
-  of: find.byType(CapabilitiesSidebar),
-  matching: find.text(text),
-);
-
-Finder _header() => find.byKey(const Key('capability header'));
-
-String _meta(WidgetTester tester) => tester
-    .widget<Text>(find.byKey(const Key('capability meta')))
-    .textSpan!
-    .toPlainText();
-
 String _titleText(WidgetTester tester) => tester
     .widget<EditableText>(
       find.descendant(
@@ -32,7 +20,7 @@ String _titleText(WidgetTester tester) => tester
     .text;
 
 Future<void> _focusRow(WidgetTester tester, String name) async {
-  await tester.tap(_inSidebar(name));
+  await tester.tap(inSidebar(name));
   await tester.pumpAndSettle();
 }
 
@@ -97,7 +85,7 @@ void main() {
   testWidgets('a skill folder expands to its files and its row opens '
       'SKILL.md', (tester) async {
     await kit.show(tester);
-    expect(_inSidebar('budget_check.py'), findsNothing);
+    expect(inSidebar('budget_check.py'), findsNothing);
     expect(
       find.bySemanticsLabel('budget-check, skill, collapsed'),
       findsOneWidget,
@@ -105,8 +93,8 @@ void main() {
 
     await tester.tap(find.byTooltip('Show budget-check files'));
     await tester.pumpAndSettle();
-    expect(_inSidebar('budget_check.py'), findsOneWidget);
-    expect(_inSidebar('reference.md'), findsOneWidget);
+    expect(inSidebar('budget_check.py'), findsOneWidget);
+    expect(inSidebar('reference.md'), findsOneWidget);
     expect(
       find.bySemanticsLabel('scripts/budget_check.py in budget-check'),
       findsOneWidget,
@@ -116,14 +104,14 @@ void main() {
       findsOneWidget,
     );
 
-    await tester.tap(_inSidebar('budget-check'));
+    await tester.tap(inSidebar('budget-check'));
     await tester.pumpAndSettle();
     expect(
-      find.descendant(of: _header(), matching: find.text('Skills')),
+      find.descendant(of: areaHeader, matching: find.text('Skills')),
       findsOneWidget,
     );
     expect(
-      find.descendant(of: _header(), matching: find.text('budget-check')),
+      find.descendant(of: areaHeader, matching: find.text('budget-check')),
       findsOneWidget,
     );
   });
@@ -136,7 +124,7 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
     await tester.pumpAndSettle();
-    expect(_inSidebar('liquid-apps'), findsNothing);
+    expect(inSidebar('liquid-apps'), findsNothing);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.pumpAndSettle();
     expect(
@@ -146,30 +134,30 @@ void main() {
 
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
     await tester.pumpAndSettle();
-    expect(_inSidebar('budget_check.py'), findsOneWidget);
+    expect(inSidebar('budget_check.py'), findsOneWidget);
 
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
     expect(
-      find.descendant(of: _header(), matching: find.text('budget_check.py')),
+      find.descendant(of: areaHeader, matching: find.text('budget_check.py')),
       findsOneWidget,
     );
 
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
     await tester.pumpAndSettle();
-    expect(_inSidebar('budget_check.py'), findsOneWidget);
+    expect(inSidebar('budget_check.py'), findsOneWidget);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
     await tester.pumpAndSettle();
-    expect(_inSidebar('budget_check.py'), findsNothing);
+    expect(inSidebar('budget_check.py'), findsNothing);
 
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
     expect(
-      find.descendant(of: _header(), matching: find.text('Writing style')),
+      find.descendant(of: areaHeader, matching: find.text('Writing style')),
       findsOneWidget,
     );
   });
@@ -177,47 +165,47 @@ void main() {
   testWidgets('an instruction opens as a Page with its breadcrumb and says '
       'where it ends up', (tester) async {
     await kit.show(tester);
-    await tester.tap(_inSidebar('Code review'));
+    await tester.tap(inSidebar('Code review'));
     await tester.pumpAndSettle();
     for (final crumb in ['Capabilities', 'Instructions', 'Code review']) {
       expect(
-        find.descendant(of: _header(), matching: find.text(crumb)),
+        find.descendant(of: areaHeader, matching: find.text(crumb)),
         findsOneWidget,
       );
     }
     expect(find.byTooltip('More actions'), findsWidgets);
     expect(
-      find.descendant(of: _header(), matching: find.text('Ask Tide')),
+      find.descendant(of: areaHeader, matching: find.text('Ask Tide')),
       findsOneWidget,
     );
     expect(
-      _meta(tester),
+      metaOf(tester),
       'Instruction · 1st of 3 in CLAUDE.md and AGENTS.md · '
       'edited 11:20 by Mara',
     );
     expect(_titleText(tester), 'Code review');
 
-    await tester.tap(_inSidebar('Writing style'));
+    await tester.tap(inSidebar('Writing style'));
     await tester.pumpAndSettle();
-    expect(_meta(tester), startsWith('Instruction · 3rd of 3 in'));
+    expect(metaOf(tester), startsWith('Instruction · 3rd of 3 in'));
   });
 
   testWidgets('a title the model refuses stays as typed, with the reason under '
       'it until a name is accepted', (tester) async {
     await kit.show(tester);
-    await tester.tap(_inSidebar('General'));
+    await tester.tap(inSidebar('General'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('page-title')), 'Code review');
     await tester.pumpAndSettle();
     expect(_titleText(tester), 'Code review');
     expect(find.text('Another instruction has that name.'), findsOneWidget);
-    expect(_inSidebar('General'), findsOneWidget);
+    expect(inSidebar('General'), findsOneWidget);
 
     await tester.enterText(find.byKey(const Key('page-title')), 'Basics');
     await tester.pumpAndSettle();
     expect(find.text('Another instruction has that name.'), findsNothing);
     expect(kit.api.calls.last, 'rename ${kit.api.idOf('Basics')} Basics');
-    expect(_inSidebar('Basics'), findsOneWidget);
+    expect(inSidebar('Basics'), findsOneWidget);
   });
 
   testWidgets('the list reads again when the model announces a Capabilities '
@@ -228,7 +216,7 @@ void main() {
       const BridgeResource(kind: BridgeResourceKind.capabilities),
     );
     await tester.pumpAndSettle();
-    expect(_inSidebar('deploy'), findsOneWidget);
+    expect(inSidebar('deploy'), findsOneWidget);
   });
 
   testWidgets('New instruction adds Untitled in name order with its title '
@@ -238,12 +226,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(kit.api.calls, ['new instruction']);
     expect(
-      tester.getTopLeft(_inSidebar('Untitled')).dy,
-      greaterThan(tester.getTopLeft(_inSidebar('General')).dy),
+      tester.getTopLeft(inSidebar('Untitled')).dy,
+      greaterThan(tester.getTopLeft(inSidebar('General')).dy),
     );
     expect(
-      tester.getTopLeft(_inSidebar('Untitled')).dy,
-      lessThan(tester.getTopLeft(_inSidebar('Writing style')).dy),
+      tester.getTopLeft(inSidebar('Untitled')).dy,
+      lessThan(tester.getTopLeft(inSidebar('Writing style')).dy),
     );
     final title = tester.widget<EditableText>(
       find.descendant(
@@ -256,15 +244,15 @@ void main() {
       title.controller.selection,
       const TextSelection(baseOffset: 0, extentOffset: 8),
     );
-    expect(_meta(tester), startsWith('Instruction · 3rd of 4 in'));
+    expect(metaOf(tester), startsWith('Instruction · 3rd of 4 in'));
   });
 
   testWidgets('SKILL.md shows the name as written and its description under '
       'the metadata line', (tester) async {
     await kit.show(tester);
-    await tester.tap(_inSidebar('budget-check'));
+    await tester.tap(inSidebar('budget-check'));
     await tester.pumpAndSettle();
-    expect(_meta(tester), 'Skill · SKILL.md · edited 11:20 by Mara');
+    expect(metaOf(tester), 'Skill · SKILL.md · edited 11:20 by Mara');
     final description = find.byKey(const Key('skill description'));
     expect(
       tester.widget<TextField>(description).controller!.text,
@@ -281,16 +269,16 @@ void main() {
     await kit.show(tester);
     await tester.tap(find.byTooltip('Show budget-check files'));
     await tester.pumpAndSettle();
-    await tester.tap(_inSidebar('budget_check.py'));
+    await tester.tap(inSidebar('budget_check.py'));
     await tester.pumpAndSettle();
     expect(
-      _meta(tester),
+      metaOf(tester),
       'scripts/budget_check.py in budget-check · Python · '
       'edited 11:20 by Mara',
     );
     for (final crumb in ['Capabilities', 'budget-check', 'budget_check.py']) {
       expect(
-        find.descendant(of: _header(), matching: find.text(crumb)),
+        find.descendant(of: areaHeader, matching: find.text(crumb)),
         findsOneWidget,
       );
     }
@@ -307,9 +295,9 @@ void main() {
 
   testWidgets('an MCP server says where it goes', (tester) async {
     await kit.show(tester);
-    await tester.tap(_inSidebar('github'));
+    await tester.tap(inSidebar('github'));
     await tester.pumpAndSettle();
-    expect(_meta(tester), 'MCP server · edited 11:20 by Mara');
+    expect(metaOf(tester), 'MCP server · edited 11:20 by Mara');
   });
 
   testWidgets('the first-open seam replaces the content and dims the + '
@@ -320,8 +308,8 @@ void main() {
       seams: CapabilitySeams(firstOpen: () => const Text('first open')),
     );
     expect(find.text('first open'), findsOneWidget);
-    expect(_inSidebar('No instructions yet'), findsOneWidget);
-    expect(_inSidebar('No MCP servers yet'), findsOneWidget);
+    expect(inSidebar('No instructions yet'), findsOneWidget);
+    expect(inSidebar('No MCP servers yet'), findsOneWidget);
     expect(
       find.byTooltip('Take over a host’s configuration first'),
       findsNWidgets(5),
@@ -336,10 +324,10 @@ void main() {
   testWidgets('History in More actions opens Workspace History for the '
       'item', (tester) async {
     await kit.show(tester);
-    await tester.tap(_inSidebar('github'));
+    await tester.tap(inSidebar('github'));
     await tester.pumpAndSettle();
     await tester.tap(
-      find.descendant(of: _header(), matching: find.byTooltip('More actions')),
+      find.descendant(of: areaHeader, matching: find.byTooltip('More actions')),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.text('History'));

@@ -36,8 +36,7 @@ void main() {
     await tap(tester, row('Hiring'));
     expectOne(inPicker('Hiring'));
     await typeInComposer(tester, 'Screen the applicants');
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pumpAndSettle();
+    await key(tester, LogicalKeyboardKey.enter);
     expect(host.startTools, [(_hiring, noToolChanges)]);
   });
 
@@ -80,8 +79,7 @@ void main() {
     expectNone(find.text('Adjust for this thread…'));
     await tap(tester, row('Hiring'));
     await typeInComposer(tester, 'Screen applicants.');
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pumpAndSettle();
+    await key(tester, LogicalKeyboardKey.enter);
     expect(host.agentChoices, [_hiring]);
   });
 
@@ -152,20 +150,9 @@ void main() {
         isFocusable: true,
       ),
     );
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pumpAndSettle();
+    await key(tester, LogicalKeyboardKey.enter);
     expectNone(row('Everyday'));
     semantics.dispose();
-  });
-
-  testWidgets("T3's refusal is shown and the set stays", (tester) async {
-    final host = SetsHost();
-    await showThread(tester, host, tools: toolsOf(set: 'set-hiring'));
-    host.session.failures['setTools'] = _refusal;
-    await tap(tester, picker);
-    await tap(tester, row('Everyday'));
-    expectOne(find.textContaining(_refusal));
-    expectOne(inPicker('Hiring'));
   });
 
   testWidgets('a message waits for the set it is sent with, and stays in the '
@@ -184,6 +171,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(host.session.calls.where((call) => call.startsWith('send')), []);
     expectOne(find.text('Go on'));
+    expectOne(find.textContaining(_refusal));
+    expectOne(inPicker('Hiring'));
   });
 
   testWidgets('a menu left open never switches the thread that replaced its '
@@ -364,8 +353,7 @@ void main() {
     await showThread(tester, SetsHost(), tools: toolsOf(set: 'set-hiring'));
     await tester.tap(find.byKey(const Key('composer')));
     await tabTo(tester, picker);
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pumpAndSettle();
+    await key(tester, LogicalKeyboardKey.enter);
     expect(
       tester.getSemantics(row('Hiring')),
       isSemantics(
@@ -375,15 +363,12 @@ void main() {
         isInMutuallyExclusiveGroup: true,
       ),
     );
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pumpAndSettle();
+    await key(tester, LogicalKeyboardKey.escape);
     expectNone(row('Hiring'));
 
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pumpAndSettle();
+    await key(tester, LogicalKeyboardKey.enter);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pumpAndSettle();
+    await key(tester, LogicalKeyboardKey.enter);
     expectOne(inPicker('Everyday'));
     semantics.dispose();
   });

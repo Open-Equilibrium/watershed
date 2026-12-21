@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/agent_hosts/agent_hosts.dart';
 import 'package:liquid/src/capabilities/connected.dart';
-import 'package:liquid/src/capabilities/sidebar.dart';
 import 'package:liquid/src/capabilities/sync_report.dart';
 import 'package:liquid/src/rust/api/capabilities.dart';
 import 'package:liquid/src/rust/api/capabilities_area.dart';
@@ -22,16 +21,6 @@ class _Workspace extends FakeWorkspace {
   @override
   Future<List<BridgeCodeReview>> capabilitiesCodeReviews() async => const [];
 }
-
-Finder inSidebar(String text) => find.descendant(
-  of: find.byType(CapabilitiesSidebar),
-  matching: find.text(text),
-);
-
-String metaOf(WidgetTester tester) => tester
-    .widget<Text>(find.byKey(const Key('capability meta')))
-    .textSpan!
-    .toPlainText();
 
 class ConnectedKit {
   late FakeCapabilities api;

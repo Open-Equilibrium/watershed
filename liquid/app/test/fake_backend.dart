@@ -900,8 +900,10 @@ BridgeAgent agentOf(
   String? thread,
   List<String>? threads,
   int? nextRunMs,
+  String? set,
 }) => BridgeAgent(
   id: 'agent-$name',
+  setId: set,
   name: name,
   title: title ?? name,
   icon: icon,

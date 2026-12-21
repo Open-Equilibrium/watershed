@@ -12,20 +12,9 @@ import 'capabilities_workspace_fake.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 
-Finder _bar() => find.byKey(const Key('command center'));
-
 Future<void> _commandCenter(WidgetTester tester, [String typed = '']) async {
-  await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
-  await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
-  await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
-  await tester.pumpAndSettle();
-  if (typed.isEmpty) return;
-  await tester.enterText(
-    find.descendant(of: _bar(), matching: find.byType(TextField)),
-    typed,
-  );
-  await tester.pump(const Duration(milliseconds: 300));
-  await tester.pumpAndSettle();
+  await chord(tester, LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.keyK);
+  if (typed.isNotEmpty) await searchCommandCenter(tester, typed);
 }
 
 void main() {
@@ -51,20 +40,12 @@ void main() {
       'each instruction, skill and MCP server by name', (tester) async {
     await kit.show(tester, open: false);
     await _commandCenter(tester);
-    expect(
-      find.descendant(of: _bar(), matching: find.text('Open')),
-      findsOneWidget,
-    );
-    await tester.tap(
-      find.descendant(of: _bar(), matching: find.text('Capabilities')),
-    );
+    expect(inCommandCenter(find.text('Open')), findsOneWidget);
+    await tester.tap(inCommandCenter(find.text('Capabilities')));
     await tester.pumpAndSettle();
     expect(find.byType(CapabilitiesSidebar), findsOneWidget);
     await _commandCenter(tester, 'gith');
-    expect(
-      find.descendant(of: _bar(), matching: find.text('github')),
-      findsOneWidget,
-    );
+    expect(inCommandCenter(find.text('github')), findsOneWidget);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
     expect(find.byType(CapabilitiesSidebar), findsOneWidget);
@@ -77,17 +58,11 @@ void main() {
     );
 
     await _commandCenter(tester, 'budget');
-    expect(
-      find.descendant(of: _bar(), matching: find.text('budget-check')),
-      findsOneWidget,
-    );
+    expect(inCommandCenter(find.text('budget-check')), findsOneWidget);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
     await _commandCenter(tester, 'writing');
-    expect(
-      find.descendant(of: _bar(), matching: find.text('Writing style')),
-      findsOneWidget,
-    );
+    expect(inCommandCenter(find.text('Writing style')), findsOneWidget);
   });
 
   testWidgets('a code link in a sent message shows as the file and opens it '
