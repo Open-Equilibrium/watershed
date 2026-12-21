@@ -53,6 +53,8 @@ pub(crate) fn from_t3(overrides: &Value) -> ToolChanges {
     }
 }
 
+type Ids = BTreeMap<String, String>;
+
 #[derive(Debug, Default)]
 pub(crate) struct Offered {
     pub sets: Option<Sets>,
@@ -194,6 +196,36 @@ pub(crate) fn set(db: &Connection, thread: &str, binding: Option<&Binding>) -> R
         Some(binding) => bind(db, thread, binding),
         None => forget(db, thread),
     }
+}
+
+pub(crate) fn follow_names(db: &Connection, before: &Sets, after: &Sets) -> Result<(), String> {
+    let renamed = |changes: &BTreeMap<String, bool>, before: &Ids, after: &Ids| {
+        let named = |name: &String| match before.get(name) {
+            None => Some(name.clone()),
+            Some(id) => {
+                let mut names = after.iter().filter(|(_, other)| *other == id);
+                names.next().map(|(name, _)| name.clone())
+            }
+        };
+        let changes = changes.iter();
+        changes
+            .filter_map(|(name, on)| Some((named(name)?, *on)))
+            .collect()
+    };
+    for (thread, Binding { changes, .. }) in all(db)? {
+        let next = ToolChanges {
+            skills: renamed(&changes.skills, &before.skill_ids, &after.skill_ids),
+            servers: renamed(&changes.servers, &before.server_ids, &after.server_ids),
+        };
+        if next != changes {
+            db.execute(
+                "UPDATE thread_set SET changes = ?2 WHERE thread = ?1",
+                params![thread, text_of(&next)],
+            )
+            .map_err(failed)?;
+        }
+    }
+    Ok(())
 }
 
 pub(crate) fn copy(db: &Connection, from: &str, to: &str) -> Result<(), String> {
