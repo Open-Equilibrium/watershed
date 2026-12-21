@@ -7,7 +7,6 @@ import '../rust/api/handoff.dart' show BridgeConfigKind;
 import '../theme/icons.dart';
 import 'area_meta.dart' show changesToReview;
 import 'area_state.dart';
-import 'glyphs.dart';
 import 'sync_report.dart';
 
 class CapabilityRow {
@@ -68,7 +67,7 @@ class CapabilityRows {
           'capability set',
           if (set.id == tree.defaultSet) 'Default',
         ].join(', '),
-        icon: CapabilityGlyphs.set,
+        icon: LucideIcons.layers,
         note: set.id == tree.defaultSet ? 'Default' : null,
       ),
   ];
@@ -101,11 +100,11 @@ class CapabilityRows {
       tree.mcpServers,
       (entry) => entry.folder,
       (entry, depth, parent) => [
-        _entry(entry, CapabilityGlyphs.server, depth, parent),
+        _entry(entry, LucideIcons.plug, depth, parent),
       ],
       (entry) => entry.id,
     ),
-    ..._hostOnly(BridgeConfigKind.mcpServer, CapabilityGlyphs.server),
+    ..._hostOnly(BridgeConfigKind.mcpServer, LucideIcons.plug),
   ];
 
   late final List<CapabilityRow> clis = [

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
+import '../agent_hosts/agent_hosts.dart';
 import '../rust/api/capabilities_area.dart';
 import '../rust/api/thread_tools.dart';
 import 'sync.dart';
@@ -24,6 +25,8 @@ class ServerVersions extends ChangeNotifier {
   final _reads = <String?, _Read>{};
   final _reading = <String?>{};
   bool _disposed = false;
+
+  AgentHostLinks get _links => sync.hosts.links;
 
   void look() {
     for (final address in sync.followers) {
@@ -51,7 +54,10 @@ class ServerVersions extends ChangeNotifier {
     final applied = sync.appliedOn(address);
     BridgeVersions? versions = _reads[address]?.versions;
     try {
-      versions = await sync.hosts.links.versions(address);
+      versions = await _links.versions(
+        address,
+        environment: _links.environmentOf(address),
+      );
     } on Object catch (error) {
       debugPrint('Liquid could not read the versions on a host: $error');
     }
@@ -94,9 +100,13 @@ class ServerVersions extends ChangeNotifier {
   Future<List<String>?> fix(String server) async {
     for (final address in _online) {
       try {
-        return await sync.hosts.links.fixVersion(address, server);
+        return await _links.fixVersion(
+          address,
+          server,
+          environment: _links.environmentOf(address),
+        );
       } on Object {
-        continue;
+        return null;
       }
     }
     return null;
@@ -105,8 +115,8 @@ class ServerVersions extends ChangeNotifier {
   Future<int?> threadsWith(String set) async {
     final counts = await Future.wait([
       for (final address in _online)
-        sync.hosts.links
-            .setThreads(address)
+        _links
+            .setThreads(address, environment: _links.environmentOf(address))
             .timeout(_patience)
             .then<int?>(
               (threads) => threads[set] ?? 0,

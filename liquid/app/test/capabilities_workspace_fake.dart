@@ -109,6 +109,8 @@ class FakeCapabilities implements LiquidWorkspace {
   final folders = <String, ({BridgeFolderKind kind, String name})>{};
   final placed = <String, String>{};
   String? defaultSet;
+  Object? writeError;
+  int exports = 0;
   final code = <String, String>{};
   final codePaths = <String, String>{};
   final liquid = <BridgeSkill>[
@@ -462,7 +464,9 @@ class FakeCapabilities implements LiquidWorkspace {
     calls.add('new MCP server $name ${url ? 'URL' : 'Command'}');
     final server = _id();
     mcp[server] = '$name.json';
-    code[server] = url ? '{"url": ""}' : '{"command": ""}';
+    code[server] = url
+        ? '{"url": "https://", "headers": {}}'
+        : '{"command": "", "args": [], "env": {}}';
     return server;
   }
 
@@ -526,12 +530,18 @@ class FakeCapabilities implements LiquidWorkspace {
     required String code,
     required String text,
   }) async {
+    if (writeError case final error?) throw error;
     calls.add('set code $code');
     this.code[code] = text;
   }
 
   @override
-  Future<BridgeCapabilities> capabilitiesExport() async => BridgeCapabilities(
+  Future<BridgeCapabilities> capabilitiesExport() async {
+    exports++;
+    return _exported();
+  }
+
+  BridgeCapabilities _exported() => BridgeCapabilities(
     instructions: [
       for (final page in _pages)
         if (page.parent == null && !skills.containsKey(page.id))

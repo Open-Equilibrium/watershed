@@ -52,6 +52,9 @@ class CodeChecks extends ChangeNotifier {
   List<BridgeDiagnostic> errorsOf(String item) =>
       _results[item]?.diagnostics ?? const [];
 
+  List<BridgeDiagnostic> errorsIn(String item, String text) =>
+      _texts[item] == text && !_pending(item) ? errorsOf(item) : const [];
+
   bool _pending(String item) =>
       (_revisions[item] ?? 0) != (_answered[item] ?? 0);
 

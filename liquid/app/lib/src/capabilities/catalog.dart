@@ -210,7 +210,6 @@ class SkillNotes {
       ..sort((a, b) => b.length.compareTo(a.length));
     final mention = RegExp('(?<![\\w.-])(?:${names.join('|')})(?![\\w-])');
     for (final skill in skills) {
-      if (names.isEmpty) break;
       final found = {
         for (final file in skill.files)
           for (final match in mention.allMatches(file.text)) match[0]!,

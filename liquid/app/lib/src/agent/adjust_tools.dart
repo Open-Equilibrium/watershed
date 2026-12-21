@@ -12,7 +12,7 @@ import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'set_picker.dart';
+import 'set_rules.dart';
 
 void showAdjustTools(BuildContext context, ThreadSession thread) => unawaited(
   showOwnedDialog<void>(
@@ -93,6 +93,7 @@ class _AdjustToolsState extends State<_AdjustTools> {
     final set = setNamed(sets, shown.setId);
     final base = setName(sets, shown.setId);
     final BridgeToolChanges(:skills, :servers) = shown.changes;
+    final serverNames = _names(sets.servers, set?.servers, servers);
     final instructions = [
       for (final source in _tools.instructions)
         if (source.origin == BridgeInstructionOrigin.everyAgent) source.name,
@@ -188,8 +189,8 @@ class _AdjustToolsState extends State<_AdjustTools> {
                 for (final name in _names(sets.skills, set?.skills, skills))
                   if (!sets.liquidSkills.contains(name))
                     _switch(name, set?.skills, skills, server: false),
-                const _Heading('MCP servers'),
-                for (final name in _names(sets.servers, set?.servers, servers))
+                if (serverNames.isNotEmpty) const _Heading('MCP servers'),
+                for (final name in serverNames)
                   _switch(name, set?.servers, servers, server: true),
               ],
             ),

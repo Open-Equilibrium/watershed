@@ -140,6 +140,18 @@ void main() {
         () => links.apply(studio, north, desired, [], environment: 'env-old'),
         () => links.compare(studio, 'area', desired, environment: 'env-old'),
         () => links.current(studio, environment: 'env-old'),
+        () => links.follows(studio, environment: 'env-old'),
+        () => links.versions(studio, environment: 'env-old'),
+        () => links.setVersionCheck(studio, on: false, environment: 'env-old'),
+        () => links.fixVersion(studio, '{}', environment: 'env-old'),
+        () => links.setThreads(studio, environment: 'env-old'),
+        () => links.check(
+          studio,
+          'mail.json',
+          '{}',
+          mcpServer: true,
+          environment: 'env-old',
+        ),
       ]) {
         await expectLater(send(), throwsStateError);
       }

@@ -16,6 +16,7 @@ import 'add_agent_host_dialog.dart';
 import 'agent_hosts.dart';
 
 typedef _Check = ({BridgeReach? reach, String? error});
+typedef _VersionCheck = ({String? environment, bool on});
 
 class AgentHostsPane extends StatefulWidget {
   const AgentHostsPane({
@@ -37,7 +38,8 @@ class _AgentHostsPaneState extends State<AgentHostsPane> {
 
   final _checking = <String?>{};
 
-  final _versionChecks = <String?, bool>{};
+  final _versionChecks = <String?, _VersionCheck>{};
+  int _versionChanges = 0;
 
   late final Timer _recheck;
   late final AppLifecycleListener _lifecycle;
@@ -79,29 +81,48 @@ class _AgentHostsPaneState extends State<AgentHostsPane> {
     setState(() => _checks[address] = check);
     if (check.reach == BridgeReach.connected) {
       unawaited(widget.hosts.refreshFollows(address).catchError((Object _) {}));
-      if (!_versionChecks.containsKey(address)) {
-        unawaited(_readVersionCheck(address));
-      }
+      unawaited(_readVersionCheck(address));
     }
   }
 
   Future<void> _readVersionCheck(String? address) async {
+    final changes = _versionChanges;
+    final environment = widget.hosts.links.environmentOf(address);
     try {
-      final versions = await widget.hosts.links.versions(address);
-      if (mounted) setState(() => _versionChecks[address] = versions.check);
+      final versions = await widget.hosts.links.versions(
+        address,
+        environment: environment,
+      );
+      if (!mounted || changes != _versionChanges) return;
+      setState(
+        () => _versionChecks[address] = (
+          environment: environment,
+          on: versions.check,
+        ),
+      );
     } on Object catch (error) {
       debugPrint('Liquid could not read the version check of a host: $error');
     }
   }
 
   Future<void> _setVersionCheck(String? address, String name, bool on) async {
-    setState(() => _versionChecks[address] = on);
+    final environment = _versionChecks[address]?.environment;
+    void show(bool on) => setState(() {
+      _versionChanges++;
+      _versionChecks[address] = (environment: environment, on: on);
+    });
+    show(on);
     try {
-      await widget.hosts.links.setVersionCheck(address, on: on);
+      await widget.hosts.links.setVersionCheck(
+        address,
+        on: on,
+        environment: environment,
+      );
+      _versionChanges++;
       if (mounted) widget.saveOutcome(null);
     } on Object catch (error) {
       if (!mounted) return;
-      setState(() => _versionChecks[address] = !on);
+      show(!on);
       widget.saveOutcome(
         'Liquid did not change the version check on $name: '
         '${messageOf(error)}',
@@ -132,7 +153,7 @@ class _AgentHostsPaneState extends State<AgentHostsPane> {
           for (final host in hosts)
             (host.address, host.name, LucideIcons.server),
         ])
-          if (_versionChecks[address] case final on?)
+          if (_versionChecks[address] case (environment: _, :final on)?)
             EntrySwitch(
               key: Key('version check $name'),
               icon: icon,
@@ -198,12 +219,15 @@ class _AgentHostsPaneState extends State<AgentHostsPane> {
     BridgeFollows to,
   ) async {
     if (to.workspace == from.workspace) return;
+    final environment = widget.hosts.links.environmentOf(address);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (_) => _FollowDialog(host: host, from: from, to: to),
     );
     if (confirmed != true || !mounted) return;
-    await _report(() => widget.hosts.follow(address, to));
+    await _report(
+      () => widget.hosts.follow(address, to, environment: environment),
+    );
   }
 
   Widget? _follows(String? address, String name) {

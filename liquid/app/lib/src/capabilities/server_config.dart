@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'value_chips.dart';
+import 'value_slots.dart';
 
 const _command = 'command';
 const _args = 'args';
@@ -22,7 +22,7 @@ class ServerConfig {
           ...args,
         ].map(_shellQuoted).join(' ');
 
-  bool get empty => (target ?? '').isEmpty && args.isEmpty;
+  bool get empty => const ['', 'https://'].contains(target) && args.isEmpty;
 
   static ServerConfig? read(String text) {
     final Object? held;

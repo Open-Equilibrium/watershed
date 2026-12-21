@@ -5,6 +5,7 @@ import 'package:liquid/src/rust/api/capabilities.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/thread_tools.dart';
 import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/theme/icons.dart';
 
 import 'capabilities_workspace_fake.dart';
 import 'fake_backend.dart';
@@ -145,6 +146,15 @@ void main() {
       ),
     );
     expectOne(find.descendant(of: card, matching: find.text('Everyday')));
+  });
+
+  testWidgets('an agent whose set was deleted has No set checked', (
+    tester,
+  ) async {
+    final host = SetsHost()..agentList = [scoutOf(set: 'set-gone')];
+    await showThread(tester, host, tools: toolsOf());
+    await tap(tester, find.byKey(const Key('agent capability set')));
+    expectOne(inRow('No set', find.byIcon(LucideIcons.check)));
   });
 
   testWidgets('the Name row shows the round agent icon', (tester) async {

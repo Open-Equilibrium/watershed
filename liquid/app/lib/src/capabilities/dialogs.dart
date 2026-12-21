@@ -12,6 +12,32 @@ import 'sync_report.dart';
 
 final _skillName = RegExp(r'^[a-z0-9-]{1,64}$');
 
+const _skillRule = 'Lowercase letters, numbers and hyphens';
+
+final _serverName = RegExp(r'^[a-z][a-z0-9_-]{0,47}$');
+const _serverRule =
+    'Up to 48 lowercase letters, numbers, - or _, starting with a letter';
+
+String? _skillProblem(CapabilitiesState caps, String typed, [String? except]) =>
+    _skillName.hasMatch(typed)
+    ? takenName(typed, [
+        for (final skill in caps.tree.value?.skills ?? <BridgeSkillEntry>[])
+          if (skill.id != except) skill.name,
+      ], 'skill')
+    : _skillRule;
+
+String? _serverProblem(
+  CapabilitiesState caps,
+  String typed, [
+  String? except,
+]) => _serverName.hasMatch(typed)
+    ? takenName(typed, [
+        for (final server
+            in caps.tree.value?.mcpServers ?? <BridgeCapabilityEntry>[])
+          if (server.id != except) serverName(server.name),
+      ], 'MCP server')
+    : _serverRule;
+
 const _startsOff = 'Starts off in every set.';
 
 String oneLine(String text) => text.trim().replaceAll(RegExp(r'\s+'), ' ');
@@ -26,7 +52,8 @@ Future<void> newSkillAsked(BuildContext context, CapabilitiesState caps) async {
       fields: [name, description],
       build: (context, changed) {
         final typed = name.text;
-        final fine = _skillName.hasMatch(typed);
+        final wrong = _skillProblem(caps, typed);
+        final fine = wrong == null;
         final said = oneLine(description.text);
         return ActionDialog(
           title: 'New skill',
@@ -40,7 +67,7 @@ Future<void> newSkillAsked(BuildContext context, CapabilitiesState caps) async {
                   : null,
               disabledReason: fine
                   ? 'Say what the skill does and when to use it'
-                  : 'Name it with lowercase letters, numbers and hyphens',
+                  : wrong,
             ),
           ],
           children: [
@@ -50,7 +77,7 @@ Future<void> newSkillAsked(BuildContext context, CapabilitiesState caps) async {
               autofocus: true,
               prefix: byName ? '/' : null,
               problem: typed.isNotEmpty && !fine,
-              hint: 'Lowercase letters, numbers and hyphens',
+              hint: wrong ?? _skillRule,
             ),
             DialogField(
               label: 'Description',
@@ -98,19 +125,26 @@ Future<void> newMcpServerAsked(
       fields: [name],
       build: (context, changed) {
         final typed = name.text.trim();
+        final problem = typed.isEmpty ? null : _serverProblem(caps, typed);
         return ActionDialog(
           title: 'New MCP server',
           actions: [
             PrimaryButton(
               label: 'Create MCP server',
-              onPressed: typed.isEmpty
+              onPressed: typed.isEmpty || problem != null
                   ? null
                   : () => Navigator.of(context).pop(name.text.trim()),
-              disabledReason: 'Name the MCP server',
+              disabledReason: problem ?? 'Name the MCP server',
             ),
           ],
           children: [
-            DialogField(label: 'Name', controller: name, autofocus: true),
+            DialogField(
+              label: 'Name',
+              controller: name,
+              autofocus: true,
+              hint: problem ?? _serverRule,
+              problem: problem != null,
+            ),
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: WsMetrics.space2,
@@ -170,12 +204,27 @@ Future<void> renameAsked(
   final before = item.kind == BridgeCapabilityKind.mcpServer
       ? serverName(item.name)
       : item.name;
+  final (rule, problem) = switch (item.kind) {
+    BridgeCapabilityKind.skill => (
+      _skillRule,
+      (String typed) => _skillProblem(caps, typed, item.id),
+    ),
+    BridgeCapabilityKind.mcpServer => (
+      _serverRule,
+      (String typed) => _serverProblem(caps, typed, item.id),
+    ),
+    _ => (null, null),
+  };
   final name = await nameAsked(
     context,
     title: 'Rename “$before”',
     action: 'Rename',
     label: file ? 'Path in the skill' : 'Name',
     before: before,
+    hint: rule,
+    problem: problem == null
+        ? null
+        : (typed) => typed.isEmpty ? null : problem(typed),
   );
   if (name != null) await caps.renameAsked(item.id, name);
 }

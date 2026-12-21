@@ -96,6 +96,8 @@ class FakeHost {
   }
 }
 
+final _noCommand = RegExp(r'"command":\s*""');
+
 class FakeHostLinks implements AgentHostLinks {
   final hosts = <String?, FakeHost>{};
   final up = <String?>{};
@@ -152,7 +154,10 @@ class FakeHostLinks implements AgentHostLinks {
   }
 
   @override
-  Future<BridgeFollows?> follows(String? address) async => following[address];
+  Future<BridgeFollows?> follows(
+    String? address, {
+    String? environment,
+  }) async => following[address];
 
   @override
   Future<void> follow(
@@ -216,9 +221,20 @@ class FakeHostLinks implements AgentHostLinks {
     String file,
     String text, {
     required bool mcpServer,
+    String? environment,
   }) async {
-    _on(address);
-    return answer(text);
+    _on(address, environment);
+    return mcpServer && _noCommand.hasMatch(text)
+        ? const BridgeCheck(
+            checked: true,
+            diagnostics: [
+              BridgeDiagnostic(
+                line: 1,
+                message: 'An MCP server needs a command.',
+              ),
+            ],
+          )
+        : answer(text);
   }
 
   final versionsOn = <String?, BridgeVersions>{};
@@ -228,15 +244,22 @@ class FakeHostLinks implements AgentHostLinks {
   Completer<void>? stallFix;
 
   @override
-  Future<BridgeVersions> versions(String? address) async {
-    _on(address);
+  Future<BridgeVersions> versions(
+    String? address, {
+    String? environment,
+  }) async {
+    _on(address, environment);
     return versionsOn[address] ??
         const BridgeVersions(check: true, servers: []);
   }
 
   @override
-  Future<void> setVersionCheck(String? address, {required bool on}) async {
-    _on(address);
+  Future<void> setVersionCheck(
+    String? address, {
+    required bool on,
+    String? environment,
+  }) async {
+    _on(address, environment);
     versionsOn[address] = BridgeVersions(
       check: on,
       servers: versionsOn[address]?.servers ?? const [],
@@ -244,16 +267,23 @@ class FakeHostLinks implements AgentHostLinks {
   }
 
   @override
-  Future<List<String>> fixVersion(String? address, String server) async {
+  Future<List<String>> fixVersion(
+    String? address,
+    String server, {
+    String? environment,
+  }) async {
     asked.add((address, server));
     await stallFix?.future;
-    _on(address);
+    _on(address, environment);
     return fixes[server] ?? (throw StateError('no registry'));
   }
 
   @override
-  Future<Map<String, int>> setThreads(String? address) async {
-    _on(address);
+  Future<Map<String, int>> setThreads(
+    String? address, {
+    String? environment,
+  }) async {
+    _on(address, environment);
     return threadsOn[address] ?? const {};
   }
 
