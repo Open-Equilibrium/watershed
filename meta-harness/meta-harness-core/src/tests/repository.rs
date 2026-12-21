@@ -1,169 +1,86 @@
 use serde_json::{Value, json};
 
-use super::fake_t3::{Fake, fail, ok};
-use crate::ReadProblem;
-use crate::git::repository::{
-    GitHubRepository, GitHubRepositoryLookup, GitHubStatus, repository_lookup,
-    source_control_status,
-};
-
-fn auth(status: &str, account: Value) -> Value {
-    json!({"status": status, "account": account, "host": {"_tag": "Some", "value": "github.com"},
-        "detail": {"_tag": "None"}})
-}
-
-fn github(status: &str, auth: Value) -> Value {
-    json!({"kind": "github", "label": "GitHub", "executable": "gh", "status": status,
-        "installHint": "Install the GitHub command-line tool.", "detail": {"_tag": "None"},
-        "version": {"_tag": "Some", "value": "gh version 2.102.0"}, "auth": auth})
-}
-
-fn discovery(providers: Vec<Value>) -> Value {
-    json!({"versionControlSystems": [], "sourceControlProviders": providers})
-}
+use super::git::{Reply, answering};
+use crate::git::repository::{repository_lookup, source_control_status};
 
 #[tokio::test(flavor = "multi_thread")]
 async fn github_status_names_the_signed_in_login_and_keeps_each_state_apart() {
-    let cases = [
+    let github = |status: &str, auth: &str, account: Value| json!({"kind": "github", "status": status, "auth": {"status": auth, "account": account}});
+    let octo = json!({"_tag": "Some", "value": "octo"});
+    let nobody = json!({"_tag": "None"});
+    for (provider, expected) in [
         (
-            github(
-                "available",
-                auth("authenticated", json!({"_tag": "Some", "value": "octo"})),
-            ),
-            GitHubStatus::SignedIn {
-                login: "octo".to_owned(),
-            },
+            github("available", "authenticated", octo),
+            json!({"signed_in": {"login": "octo"}}),
         ),
         (
-            github(
-                "available",
-                auth("unauthenticated", json!({"_tag": "None"})),
-            ),
-            GitHubStatus::SignedOut,
+            github("available", "authenticated", nobody.clone()),
+            json!("unknown"),
         ),
         (
-            github("missing", auth("unknown", json!({"_tag": "None"}))),
-            GitHubStatus::CliMissing,
+            github("available", "unauthenticated", nobody.clone()),
+            json!("signed_out"),
         ),
         (
-            github("available", auth("unknown", json!({"_tag": "None"}))),
-            GitHubStatus::Unknown,
+            github("missing", "unknown", nobody.clone()),
+            json!("cli_missing"),
         ),
+        (github("available", "unknown", nobody), json!("unknown")),
         (
-            json!({"kind": "gitlab", "label": "GitLab", "status": "missing"}),
-            GitHubStatus::Unknown,
+            json!({"kind": "gitlab", "status": "missing"}),
+            json!("unknown"),
         ),
-    ];
-    for (provider, expected) in cases {
-        let fake = Fake::start(move |tag, _, id| match tag {
-            "server.discoverSourceControl" => {
-                vec![ok(id, discovery(vec![provider.clone()]))]
-            }
-            other => panic!("the GitHub status asked T3 for {other}"),
-        })
-        .await;
-        assert_eq!(
-            source_control_status(&fake.client().await).await.unwrap(),
-            expected
-        );
+    ] {
+        let discovery = Reply::Value(json!({"sourceControlProviders": [provider]}));
+        let fake = answering(vec![("server.discoverSourceControl", discovery)]).await;
+        let status = source_control_status(&fake.client().await).await.unwrap();
+        assert_eq!(json!(status), expected);
     }
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_repository_lookup_names_the_repository_t3_found_and_whether_github_renamed_it() {
+async fn a_repository_lookup_names_a_renamed_repository_or_why_github_did_not_answer() {
+    const LOOKUP: &str = "sourceControl.lookupRepository";
     for (requested, found, renamed) in [
         ("cli/cli", "cli/cli", false),
-        ("CLI/CLI", "cli/cli", false),
+        (" CLI/CLI ", "cli/cli", false),
         ("old-owner/repo", "new-owner/repo", true),
     ] {
-        let fake = Fake::start(move |tag, _, id| match tag {
-            "sourceControl.lookupRepository" => vec![ok(
-                id,
-                json!({"provider": "github", "nameWithOwner": found,
-                    "url": format!("https://github.com/{found}"),
-                    "sshUrl": format!("git@github.com:{found}.git")}),
-            )],
-            other => panic!("the repository lookup asked T3 for {other}"),
-        })
-        .await;
-        let lookup = repository_lookup(&fake.client().await, requested)
-            .await
-            .unwrap();
+        let answer = json!({"nameWithOwner": found, "url": "web", "sshUrl": "ssh"});
+        let fake = answering(vec![(LOOKUP, Reply::Value(answer))]).await;
+        let lookup = repository_lookup(&fake.client().await, requested).await;
         assert_eq!(
-            lookup,
-            GitHubRepositoryLookup {
-                repository: Some(GitHubRepository {
-                    name_with_owner: found.to_owned(),
-                    url: format!("https://github.com/{found}"),
-                    ssh_url: format!("git@github.com:{found}.git"),
-                    renamed,
-                }),
-                reason: None,
-                detail: None,
-            }
+            json!(lookup.unwrap()),
+            json!({"repository": {"name_with_owner": found, "url": "web", "ssh_url": "ssh",
+                "renamed": renamed}, "reason": null, "detail": null})
         );
         assert_eq!(
-            fake.payloads("sourceControl.lookupRepository")[0]["repository"],
-            requested
+            fake.payloads(LOOKUP),
+            [json!({"provider": "github", "repository": requested.trim()})]
         );
     }
-}
-
-fn lookup_failure(github_error: &str, detail: &str) -> Value {
-    json!([{"_tag": "Fail", "error": {"_tag": "SourceControlRepositoryError",
-        "cause": {"message": "Source control provider github failed.",
-            "name": "SourceControlProviderError",
-            "cause": {"message": "", "name": "GitHubRepositoryLookupError",
-                "cause": {"message": "GitHub answered.", "name": github_error}}},
-        "detail": detail, "operation": "lookupRepository", "provider": "github"}}])
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_failed_repository_lookup_names_its_reason_from_the_github_error_inside_it() {
-    let detail = "Repository owner/repo was not found. Check the owner and name and try again.";
-    let cases = [
-        ("GitHubApiNotFoundError", ReadProblem::NotFound),
-        ("GitHubApiRateLimitError", ReadProblem::RateLimited),
-        ("GitHubNotSignedInError", ReadProblem::SignedOut),
-        ("GitHubApiAuthenticationError", ReadProblem::SignedOut),
-        ("GitHubCliMissingError", ReadProblem::CliMissing),
-        ("GitHubApiRequestError", ReadProblem::Unreachable),
-        ("GitHubCliFailedError", ReadProblem::Other),
-    ];
-    for (github_error, expected) in cases {
-        let cause = lookup_failure(github_error, detail);
-        let fake = Fake::start(move |tag, _, id| match tag {
-            "sourceControl.lookupRepository" => vec![fail(id, cause.clone())],
-            other => panic!("the repository lookup asked T3 for {other}"),
-        })
-        .await;
-        let lookup = repository_lookup(&fake.client().await, "owner/repo")
-            .await
-            .unwrap();
+    for (github_error, reason) in [
+        ("GitHubApiNotFoundError", "not_found"),
+        ("GitHubApiRateLimitError", "rate_limited"),
+        ("GitHubNotSignedInError", "signed_out"),
+        ("GitHubApiAuthenticationError", "signed_out"),
+        ("GitHubCliMissingError", "cli_missing"),
+        ("GitHubApiRequestError", "unreachable"),
+        ("GitHubCliFailedError", "other"),
+    ] {
+        let cause = json!({"name": "SourceControlProviderError", "cause": {
+            "name": "GitHubRepositoryLookupError", "cause": {"name": github_error}}});
+        let failure = json!({"_tag": "SourceControlRepositoryError", "cause": cause,
+            "detail": "GitHub answered."});
+        let fake = answering(vec![(LOOKUP, Reply::Fail(failure))]).await;
+        let lookup = repository_lookup(&fake.client().await, "owner/repo").await;
         assert_eq!(
-            lookup,
-            GitHubRepositoryLookup {
-                repository: None,
-                reason: Some(expected),
-                detail: Some(detail.to_owned()),
-            },
-            "{github_error}"
+            json!(lookup.unwrap()),
+            json!({"repository": null, "reason": reason, "detail": "GitHub answered."})
         );
     }
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_failure_that_is_not_a_repository_lookup_stays_an_error_for_the_caller() {
-    let cause = json!([{"_tag": "Fail", "error": {"_tag": "EnvironmentAuthorizationError",
-        "message": "The environment refused the request."}}]);
-    let fake = Fake::start(move |tag, _, id| match tag {
-        "sourceControl.lookupRepository" => vec![fail(id, cause.clone())],
-        other => panic!("the repository lookup asked T3 for {other}"),
-    })
-    .await;
-    assert!(
-        repository_lookup(&fake.client().await, "owner/repo")
-            .await
-            .is_err()
-    );
+    let refused = json!({"_tag": "EnvironmentAuthorizationError", "message": "refused"});
+    let fake = answering(vec![(LOOKUP, Reply::Fail(refused))]).await;
+    let lookup = repository_lookup(&fake.client().await, "owner/repo").await;
+    assert!(lookup.unwrap_err().contains("refused"));
 }

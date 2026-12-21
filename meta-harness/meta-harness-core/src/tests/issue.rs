@@ -1,64 +1,10 @@
 use serde_json::{Value, json};
 
-use super::fake_t3::{chunk, fail, ok};
-use super::git::checkout_in;
-use crate::git::ReadProblem;
+use super::git::{Reply, SHELL, checkout, extended, shell, shell_on};
 use crate::git::issue::{IssueEdit, IssueQuery, IssueRef};
 
-fn shell() -> Value {
-    json!({"snapshot": {
-        "projects": [{"id": "project-1", "title": "repo", "workspaceRoot": "/repo", "deletedAt": null,
-            "repositoryIdentity": {"canonicalKey": "github.com/owner/repo", "provider": "github",
-                "owner": "owner", "name": "repo"}}],
-        "threads": [{"id": "thread-1", "projectId": "project-1", "deletedAt": null}],
-    }})
-}
-
-fn issue() -> Value {
-    json!({
-        "tracker": "github", "host": "github.com", "scope": "owner/repo", "key": "7",
-        "displayKey": "#7", "title": "Crash on start", "url": "https://github.com/owner/repo/issues/7",
-        "author": {"login": "octo", "name": null, "avatarUrl": null},
-        "state": {"category": "open", "name": "Open"},
-        "createdAt": "2026-11-15T09:00:00.000Z", "updatedAt": "2026-11-16T10:00:00.000Z",
-        "closedAt": null,
-        "assignees": [{"login": "ana", "name": null, "avatarUrl": null}],
-        "labels": [{"name": "bug", "color": "d73a4a"}],
-        "commentCount": 3,
-        "body": "It crashes when the app starts.",
-    })
-}
-
-fn detail() -> Value {
-    let mut detail = issue();
-    detail["projectId"] = json!("project-1");
-    detail["projectTitle"] = json!("repo");
-    detail["writable"] = json!(true);
-    detail["viewer"] = json!("ana");
-    detail["capabilities"] = json!({"create": true, "edit": true, "comment": true,
-        "labels": true, "assignees": true, "reactions": true, "templates": false,
-        "linkedPullRequests": true, "events": true, "search": true});
-    detail["viewerPermissions"] = json!({"setState": true, "comment": true, "edit": true,
-        "labels": false, "assignees": true});
-    detail["states"] = json!([{"category": "open", "name": "Open"},
-        {"category": "closed", "name": "Closed", "closeReason": "completed"}]);
-    detail["reactions"] = json!([{"content": "heart", "count": 2, "actors": ["ana", "bo"],
-        "viewerHasReacted": true}, {"content": "rocket", "count": 0, "actors": [],
-        "viewerHasReacted": false}]);
-    detail["commentAudiences"] = json!(true);
-    detail["comments"] = json!([{"id": "c1", "author": {"login": "bo", "name": null,
-        "avatarUrl": null}, "body": "Same here.", "createdAt": "2026-11-15T10:00:00.000Z",
-        "url": null, "reactions": [{"content": "eyes", "count": 1, "actors": ["cy"],
-        "viewerHasReacted": false}]}]);
-    detail["commentsCursor"] = json!("older");
-    detail["events"] = json!([{"id": "e1", "kind": "labeled", "actor": {"login": "ana",
-        "name": null, "avatarUrl": null}, "createdAt": "2026-11-15T11:00:00.000Z",
-        "detail": "bug"}]);
-    detail["linkedPullRequests"] = json!([{"repository": "owner/repo", "number": 9,
-        "title": "Fix the crash", "url": "https://github.com/owner/repo/pull/9", "state": "open",
-        "isDraft": false, "closesIssue": true}]);
-    detail
-}
+const LIST: &str = "issues.list";
+const LOOKUP: &str = "sourceControl.lookupRepository";
 
 fn reference() -> IssueRef {
     IssueRef {
@@ -70,459 +16,279 @@ fn reference() -> IssueRef {
     }
 }
 
-fn with_reference(extra: Value) -> Value {
-    let mut payload = json!({"projectId": "project-1", "tracker": "github",
-        "host": "github.com", "scope": "owner/repo", "key": "7"});
-    payload
-        .as_object_mut()
-        .unwrap()
-        .extend(extra.as_object().unwrap().clone());
-    payload
+fn scope(extra: Value) -> Value {
+    let scope = json!({"projectId": "project-1", "tracker": "github", "host": "github.com",
+        "scope": "owner/repo"});
+    extended(scope, extra)
+}
+
+fn issue(extra: Value) -> Value {
+    let issue = scope(json!({
+        "key": "7", "displayKey": "#7", "title": "Crash on start", "url": "web",
+        "projectTitle": "repo", "author": {"login": "octo"},
+        "state": {"category": "open", "name": "Open"}, "createdAt": "2026-11-15",
+        "updatedAt": "2026-11-16", "closedAt": null, "assignees": [{"login": "ana"}],
+        "labels": [{"name": "bug"}], "commentCount": 3,
+    }));
+    extended(issue, extra)
+}
+
+fn summary() -> Value {
+    json!({
+        "reference": reference(), "project_title": "repo", "display_key": "#7",
+        "title": "Crash on start", "url": "web", "state": "open", "state_name": "Open",
+        "author": "octo", "created": "2026-11-15", "updated": "2026-11-16", "closed": null,
+        "labels": ["bug"], "assignees": ["ana"], "comments": 3,
+    })
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn the_issue_list_asks_t3_across_the_hosts_projects_with_t3s_filters() {
-    let mut entry = issue();
-    entry["projectId"] = json!("project-1");
-    entry["projectTitle"] = json!("repo");
     let listing = json!({
-        "viewers": {},
-        "trackers": [{"tracker": "github", "host": "github.com", "projectCount": 1,
-            "configured": true, "detail": null},
-            {"tracker": "linear", "host": "linear.app", "projectCount": 1,
-            "configured": false, "detail": "Linear is not signed in."}],
+        "trackers": [{"tracker": "github", "host": "github.com", "projectCount": 1},
+            {"tracker": "linear", "host": "linear.app", "projectCount": 1, "configured": false,
+                "detail": "Linear is not signed in."}],
         "nextCursors": {"github.com project-1": "page-3"},
-        "entries": [entry],
+        "entries": [issue(json!({})), issue(json!({"key": "8", "closedAt": "2026-11-17"}))],
         "errors": [{"projectId": "project-2", "projectTitle": "other", "message": "No token."}],
-        "scopes": [{"projectId": "project-1", "tracker": "github", "host": "github.com",
-            "scope": "owner/repo"}],
+        "scopes": [scope(json!({}))],
     });
-    let (fake, git) = checkout_in(
-        move |tag, _, id| match tag {
-            "orchestration.subscribeShell" => vec![chunk(id, vec![shell()])],
-            "issues.list" => vec![ok(id, listing.clone())],
-            other => panic!("the issues page asked T3 for {other}"),
-        },
-        Some("thread-1"),
-    )
-    .await;
+    let (fake, git) = checkout(vec![(SHELL, shell()), (LIST, Reply::Value(listing))]).await;
     let query = IssueQuery {
         state: "open".to_owned(),
         involvement: "assigned".to_owned(),
-        query: Some("crash".to_owned()),
+        query: Some(" crash ".to_owned()),
         labels: vec!["bug".to_owned()],
         assignee: Some("ana".to_owned()),
         sort: Some("created".to_owned()),
         hidden_projects: vec!["project-2".to_owned()],
         host: Some("github.com".to_owned()),
-        cursors: Default::default(),
-        project: None,
+        ..IssueQuery::default()
     };
     let listed = git.issues(&query).await.unwrap();
-    let first = &listed.issues[0];
+    let mut closed = summary();
+    closed["reference"]["key"] = json!("8");
+    closed["closed"] = json!("2026-11-17");
     assert_eq!(
-        (first.display_key.as_str(), first.state.as_str()),
-        ("#7", "open")
-    );
-    assert_eq!(first.reference, reference());
-    assert_eq!(first.project_title, "repo");
-    assert_eq!(first.assignees, ["ana"]);
-    assert_eq!(first.labels, ["bug"]);
-    assert_eq!(first.comments, 3);
-    assert_eq!(
-        listed.problems,
-        ["other: No token.", "Linear is not signed in."]
-    );
-    assert_eq!(
-        listed
-            .trackers
-            .iter()
-            .map(|t| (t.host.as_str(), t.projects, t.configured))
-            .collect::<Vec<_>>(),
-        [("github.com", 1, true), ("linear.app", 1, false)]
-    );
-    assert_eq!(
-        listed.next_cursors,
-        [("github.com project-1".to_owned(), "page-3".to_owned())].into()
-    );
-    assert_eq!(
-        listed.projects,
-        [("project-1".to_owned(), "repo".to_owned())]
-    );
-    assert_eq!(listed.scopes[0].scope, "owner/repo");
-    let later = git
-        .issues(&IssueQuery {
-            cursors: listed.next_cursors.clone(),
-            ..query.clone()
+        json!(listed),
+        json!({
+            "issues": [summary(), closed],
+            "problems": ["other: No token.", "Linear is not signed in."],
+            "projects": [["project-1", "repo"]],
+            "scopes": [reference().scope_ref()],
+            "trackers": [
+                {"tracker": "github", "host": "github.com", "projects": 1, "configured": true,
+                    "detail": null},
+                {"tracker": "linear", "host": "linear.app", "projects": 1, "configured": false,
+                    "detail": "Linear is not signed in."}],
+            "next_cursors": {"github.com project-1": "page-3"},
+            "reason": null,
         })
-        .await
-        .unwrap();
-    assert_eq!(later.issues.len(), 1);
+    );
+    let later = IssueQuery {
+        cursors: listed.next_cursors,
+        ..query
+    };
+    assert_eq!(git.issues(&later).await.unwrap().issues.len(), 2);
     assert_eq!(
-        fake.payloads("orchestration.subscribeShell").len(),
+        fake.payloads(SHELL).len(),
         1,
         "a later page needs no project names"
     );
-    let assigned = IssueQuery {
-        project: Some("/repo".to_owned()),
+    let of = |root: &str| IssueQuery {
+        project: Some(root.to_owned()),
         ..IssueQuery::default()
     };
-    git.issues(&assigned).await.unwrap();
+    git.issues(&of("/repo")).await.unwrap();
     assert_eq!(
-        fake.payloads("orchestration.subscribeShell").len(),
-        2,
-        "a project's list reads T3's projects once"
-    );
-    assert_eq!(
-        git.issues(&IssueQuery {
-            project: Some("/elsewhere".to_owned()),
-            ..IssueQuery::default()
-        })
-        .await
-        .unwrap_err(),
+        git.issues(&of("/elsewhere")).await.unwrap_err(),
         "T3 has no project at /elsewhere."
     );
+    let first = json!({"state": "open", "involvement": "assigned", "limit": 50, "query": "crash",
+        "labels": ["bug"], "assignee": "ana", "sort": "created",
+        "excludeProjectIds": ["project-2"], "host": "github.com"});
+    let cursors = json!({"cursors": {"github.com project-1": "page-3"}});
     assert_eq!(
-        fake.payloads("issues.list"),
-        vec![
-            json!({
-                "state": "open", "involvement": "assigned", "limit": 50, "query": "crash",
-                "labels": ["bug"], "assignee": "ana", "sort": "created",
-                "excludeProjectIds": ["project-2"], "host": "github.com",
-            }),
-            json!({
-                "state": "open", "involvement": "assigned", "limit": 50, "query": "crash",
-                "labels": ["bug"], "assignee": "ana", "sort": "created",
-                "excludeProjectIds": ["project-2"], "host": "github.com",
-                "cursors": {"github.com project-1": "page-3"},
-            }),
+        fake.payloads(LIST),
+        [
+            first.clone(),
+            extended(first, cursors),
             json!({"state": "", "involvement": "", "limit": 50, "projectId": "project-1"}),
         ]
     );
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn an_issue_row_keeps_when_it_was_opened_and_when_it_was_closed() {
-    let mut open = issue();
-    open["projectId"] = json!("project-1");
-    open["projectTitle"] = json!("repo");
-    let mut closed = open.clone();
-    closed["key"] = json!("8");
-    closed["state"] = json!({"category": "closed", "name": "Closed"});
-    closed["closedAt"] = json!("2026-11-17T08:00:00.000Z");
-    let listing = json!({
-        "viewers": {}, "trackers": [], "nextCursors": {}, "errors": [],
-        "entries": [open, closed],
-    });
-    let (_fake, git) = checkout_in(
-        move |tag, _, id| match tag {
-            "orchestration.subscribeShell" => vec![chunk(id, vec![shell()])],
-            "issues.list" => vec![ok(id, listing.clone())],
-            other => panic!("the issues page asked T3 for {other}"),
-        },
-        Some("thread-1"),
-    )
-    .await;
-    let listed = git
-        .issues(&IssueQuery {
-            state: "all".to_owned(),
-            involvement: "all".to_owned(),
+async fn a_failed_read_keeps_the_other_issues_and_asks_only_github_com_why() {
+    let listing = json!({"entries": [issue(json!({}))],
+        "errors": [{"projectId": "project-1", "projectTitle": "repo", "message": "HTTP 404"}]});
+    let missing = json!({"_tag": "SourceControlRepositoryError",
+        "cause": {"name": "GitHubApiNotFoundError"}});
+    for (host, provider, reason, asked) in [
+        ("github.com", "github", json!("not_found"), 1),
+        ("gitlab.example.com", "gitlab", Value::Null, 0),
+        ("github.example.com", "github", Value::Null, 0),
+        ("example.ghe.com", "github", Value::Null, 0),
+    ] {
+        let (fake, git) = checkout(vec![
+            (SHELL, shell_on(host, provider)),
+            (LIST, Reply::Value(listing.clone())),
+            (LOOKUP, Reply::Fail(missing.clone())),
+        ])
+        .await;
+        let query = IssueQuery {
+            project: Some("/repo".to_owned()),
             ..IssueQuery::default()
+        };
+        let listed = git.issues(&query).await.unwrap();
+        assert_eq!(
+            (listed.issues.len(), json!(listed.reason)),
+            (1, reason),
+            "{host}"
+        );
+        assert_eq!(listed.problems, ["repo: HTTP 404"]);
+        assert_eq!(fake.payloads(LOOKUP).len(), asked, "{host}");
+    }
+    let (_fake, git) = checkout(vec![
+        (SHELL, Reply::Fail(json!("shell down"))),
+        (LIST, Reply::Value(json!({"entries": [issue(json!({}))]}))),
+    ])
+    .await;
+    let listed = git.issues(&IssueQuery::default()).await.unwrap();
+    assert_eq!((listed.issues.len(), listed.projects.len()), (1, 0));
+    assert!(listed.problems[0].contains("Could not read the projects"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_issue_detail_reads_its_conversation_and_what_the_viewer_may_do() {
+    let mut detail = issue(json!({
+        "body": "It crashes.", "writable": true, "commentAudiences": true,
+        "capabilities": {"edit": true, "comment": true, "labels": true, "assignees": true,
+            "reactions": true},
+        "viewerPermissions": {"setState": true, "comment": true, "labels": false},
+        "states": [{"name": "Open"}, {"name": "Closed"}],
+        "reactions": [{"content": "heart", "count": 2, "actors": ["ana", "bo"],
+            "viewerHasReacted": true}, {"content": "rocket", "count": 0, "actors": []}],
+        "comments": [{"id": "c1", "author": {"login": "bo"}, "body": "Same here.",
+            "createdAt": "2026-11-15", "reactions": [{"content": "eyes", "count": 1,
+                "actors": ["cy"]}]}],
+        "commentsCursor": "older",
+        "events": [{"id": "e1", "kind": "labeled", "actor": {"login": "ana"},
+            "createdAt": "2026-11-15", "detail": "bug"}],
+        "linkedPullRequests": [{"repository": "owner/repo", "number": 9, "title": "Fix",
+            "url": "pull", "state": "open", "closesIssue": true}],
+    }));
+    detail.as_object_mut().unwrap().remove("projectId");
+    let read_only = extended(detail.clone(), json!({"writable": false}));
+    let (_fake, git) = checkout(vec![
+        ("issues.detail", Reply::Value(detail)),
+        ("issues.detail", Reply::Value(read_only)),
+    ])
+    .await;
+    assert_eq!(
+        json!(git.issue(&reference()).await.unwrap()),
+        json!({
+            "summary": summary(), "body": "It crashes.",
+            "reactions": [{"content": "heart", "count": 2, "actors": ["ana", "bo"], "mine": true}],
+            "comments": [{"id": "c1", "author": "bo", "body": "Same here.", "at": "2026-11-15",
+                "internal": false, "reactions": [{"content": "eyes", "count": 1, "actors": ["cy"],
+                    "mine": false}]}],
+            "comments_cursor": "older", "comments_unavailable": false, "comment_audiences": true,
+            "events": [{"id": "e1", "kind": "labeled", "actor": "ana", "at": "2026-11-15",
+                "detail": "bug", "reference_url": null}],
+            "linked": [{"repository": "owner/repo", "number": 9, "title": "Fix", "url": "pull",
+                "state": "open", "draft": false, "closes": true}],
+            "states": ["Open", "Closed"],
+            "can": {"comment": true, "edit": true, "labels": false, "assignees": true,
+                "set_state": true, "react": true},
         })
-        .await
-        .unwrap();
-    let [still_open, done] = listed.issues.as_slice() else {
-        panic!("{listed:?}");
-    };
-    assert_eq!(still_open.created, "2026-11-15T09:00:00.000Z");
-    assert_eq!(still_open.closed, None);
-    assert_eq!(done.closed.as_deref(), Some("2026-11-17T08:00:00.000Z"));
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn an_issue_detail_reads_its_conversation_events_links_states_and_what_the_viewer_may_do() {
-    let (fake, git) = checkout_in(
-        move |tag, _, id| match tag {
-            "issues.detail" => vec![ok(id, detail())],
-            other => panic!("the issue page asked T3 for {other}"),
-        },
-        Some("thread-1"),
-    )
-    .await;
-    let read = git.issue(&reference()).await.unwrap();
-    assert_eq!(read.body, "It crashes when the app starts.");
-    assert_eq!(read.comments.len(), 1);
-    assert_eq!(read.comments[0].author.as_deref(), Some("bo"));
-    assert_eq!(read.comments_cursor.as_deref(), Some("older"));
-    assert_eq!(read.events[0].kind, "labeled");
-    assert_eq!(read.events[0].detail.as_deref(), Some("bug"));
-    assert_eq!(read.linked[0].number, 9);
-    assert!(read.linked[0].closes);
-    assert_eq!(read.states, ["Open", "Closed"]);
-    assert!(read.can.comment && read.can.edit && read.can.set_state && read.can.assignees);
-    assert!(read.can.react && read.comment_audiences);
-    assert_eq!(read.reactions.as_ref().unwrap().len(), 1, "no empty rocket");
-    let hearts = &read.reactions.as_ref().unwrap()[0];
-    assert_eq!(
-        (hearts.content.as_str(), hearts.count, hearts.mine),
-        ("heart", 2, true)
     );
-    assert_eq!(hearts.actors, ["ana", "bo"]);
-    assert_eq!(read.comments[0].reactions[0].content, "eyes");
-    assert!(!read.comments[0].reactions[0].mine);
-    assert!(!read.can.labels, "the viewer may not label");
+    let locked = git.issue(&reference()).await.unwrap();
     assert_eq!(
-        fake.payloads("issues.detail"),
-        vec![with_reference(json!({}))]
+        json!(locked.can),
+        json!(crate::git::IssueAbilities::default())
     );
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn an_issue_takes_comments_edits_and_a_new_state_and_pages_older_comments() {
-    let (fake, git) = checkout_in(
-        move |tag, _, id| match tag {
-            "issues.comments" => vec![ok(
-                id,
-                json!({"comments": [{"id": "c0", "author": null, "body": "First.",
-                    "createdAt": "2026-11-14T10:00:00.000Z", "url": null}],
-                    "nextCursor": null}),
-            )],
-            "issues.candidates" => vec![ok(
-                id,
-                json!({"labels": [{"name": "bug", "color": "d73a4a", "description": null}],
-                    "assignees": [{"id": "ana", "login": "ana", "name": "Ana",
-                        "avatarUrl": null}], "truncated": false}),
-            )],
-            "issues.comment" | "issues.update" | "issues.setState" => vec![ok(id, Value::Null)],
-            other => panic!("the issue page asked T3 for {other}"),
-        },
-        Some("thread-1"),
-    )
+async fn each_issue_command_names_its_issue_and_sends_only_what_was_given() {
+    let comments = json!({"comments": [{"id": "c0", "body": "First."}], "nextCursor": null});
+    let people = json!({"labels": [{"name": "bug"}], "assignees": [{"id": "1", "login": "ana"}]});
+    let linked = json!({"threads": [{"id": "thread-2", "projectId": "project-1",
+        "title": "Old try", "archivedAt": "2026-11-20", "settled": true}]});
+    let done = || Reply::Value(Value::Null);
+    let (fake, git) = checkout(vec![
+        ("issues.comments", Reply::Value(comments)),
+        ("issues.candidates", Reply::Value(people)),
+        ("issues.linkedThreads", Reply::Value(linked)),
+        ("issues.comment", done()),
+        ("issues.update", done()),
+        ("issues.setState", done()),
+        ("issues.react", done()),
+    ])
     .await;
-    let (older, next) = git.issue_comments(&reference(), "older").await.unwrap();
+    let issue = &reference();
+    let (older, next) = git.issue_comments(issue, "older").await.unwrap();
     assert_eq!((older[0].body.as_str(), next), ("First.", None));
-    git.comment_on_issue(&reference(), "On it.", None)
+    git.comment_on_issue(issue, "On it.", None).await.unwrap();
+    git.comment_on_issue(issue, "Seen.", Some("internal"))
         .await
         .unwrap();
-    git.comment_on_issue(&reference(), "Seen.", Some("internal"))
+    let edit = IssueEdit {
+        title: Some("Crash at start".to_owned()),
+        labels: Some(Vec::new()),
+        ..IssueEdit::default()
+    };
+    git.update_issue(issue, &edit).await.unwrap();
+    git.set_issue_state(issue, "Closed").await.unwrap();
+    git.react_to_issue(issue, None, "heart", true)
         .await
         .unwrap();
-    git.update_issue(
-        &reference(),
-        &IssueEdit {
-            title: Some("Crash at start".to_owned()),
-            body: None,
-            labels: Some(vec!["bug".to_owned()]),
-            assignees: None,
-        },
-    )
-    .await
-    .unwrap();
-    git.set_issue_state(&reference(), "Closed").await.unwrap();
-    let candidates = git
-        .issue_candidates(&reference().scope_ref(), Some("an"))
+    git.react_to_issue(issue, Some("c1"), "eyes", false)
         .await
         .unwrap();
-    assert_eq!(candidates.labels, ["bug"]);
-    assert_eq!(candidates.assignees, [("ana".to_owned(), "ana".to_owned())]);
+    for (tag, sent) in [
+        ("comments", vec![json!({"cursor": "older"})]),
+        (
+            "comment",
+            vec![
+                json!({"body": "On it."}),
+                json!({"body": "Seen.", "audience": "internal"}),
+            ],
+        ),
+        (
+            "update",
+            vec![json!({"title": "Crash at start", "labels": []})],
+        ),
+        ("setState", vec![json!({"state": "Closed"})]),
+        (
+            "react",
+            vec![
+                json!({"content": "heart", "reacted": true}),
+                json!({"subjectId": "c1", "content": "eyes", "reacted": false}),
+            ],
+        ),
+    ] {
+        let named = |fields| extended(scope(json!({"key": "7"})), fields);
+        let sent: Vec<Value> = sent.into_iter().map(named).collect();
+        assert_eq!(fake.payloads(&format!("issues.{tag}")), sent, "{tag}");
+    }
+    let candidates = git.issue_candidates(&issue.scope_ref(), Some("an")).await;
     assert_eq!(
-        fake.payloads("issues.comments"),
-        vec![with_reference(json!({"cursor": "older"}))]
-    );
-    assert_eq!(
-        fake.payloads("issues.comment"),
-        vec![
-            with_reference(json!({"body": "On it."})),
-            with_reference(json!({"body": "Seen.", "audience": "internal"})),
-        ]
-    );
-    assert_eq!(
-        fake.payloads("issues.update"),
-        vec![with_reference(
-            json!({"title": "Crash at start", "labels": ["bug"]})
-        )]
-    );
-    assert_eq!(
-        fake.payloads("issues.setState"),
-        vec![with_reference(json!({"state": "Closed"}))]
+        json!(candidates.unwrap()),
+        json!({"labels": ["bug"], "assignees": [["1", "ana"]], "truncated": false})
     );
     assert_eq!(
         fake.payloads("issues.candidates"),
-        vec![
-            json!({"projectId": "project-1", "tracker": "github", "host": "github.com",
-            "scope": "owner/repo", "query": "an"})
-        ]
-    );
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn the_issue_list_keeps_its_issues_when_the_projects_cannot_be_read() {
-    let mut entry = issue();
-    entry["projectId"] = json!("project-1");
-    entry["projectTitle"] = json!("repo");
-    let listing = json!({"viewers": {}, "trackers": [], "nextCursors": {},
-        "entries": [entry], "errors": []});
-    let (_, git) = checkout_in(
-        move |tag, _, id| match tag {
-            "orchestration.subscribeShell" => vec![fail(id, json!("shell down"))],
-            "issues.list" => vec![ok(id, listing.clone())],
-            other => panic!("the issues page asked T3 for {other}"),
-        },
-        None,
-    )
-    .await;
-    let listed = git.issues(&IssueQuery::default()).await.unwrap();
-    assert_eq!(listed.issues.len(), 1);
-    assert!(listed.projects.is_empty());
-    assert_eq!(listed.problems.len(), 1, "{:?}", listed.problems);
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_failed_issue_read_of_one_project_takes_its_reason_from_a_repository_lookup() {
-    let listing = json!({"viewers": {}, "trackers": [], "nextCursors": {}, "entries": [],
-        "errors": [{"projectId": "project-1", "projectTitle": "repo", "message": "HTTP 404"}],
-        "scopes": []});
-    let missing = json!([{"_tag": "Fail", "error": {"_tag": "SourceControlRepositoryError",
-        "cause": {"name": "GitHubApiNotFoundError"}, "detail": "Not found.",
-        "operation": "lookupRepository", "provider": "github"}}]);
-    let (fake, git) = checkout_in(
-        move |tag, _, id| match tag {
-            "orchestration.subscribeShell" => vec![chunk(id, vec![shell()])],
-            "issues.list" => vec![ok(id, listing.clone())],
-            "sourceControl.lookupRepository" => vec![fail(id, missing.clone())],
-            other => panic!("the issues page asked T3 for {other}"),
-        },
-        None,
-    )
-    .await;
-    let listed = git
-        .issues(&IssueQuery {
-            project: Some("/repo".into()),
-            ..IssueQuery::default()
-        })
-        .await
-        .unwrap();
-    assert_eq!(listed.reason, Some(ReadProblem::NotFound));
-    assert_eq!(
-        fake.payloads("sourceControl.lookupRepository")[0]["repository"],
-        "owner/repo"
-    );
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_failed_issue_read_of_a_project_off_github_is_never_looked_up_on_github() {
-    for (host, provider) in [
-        ("gitlab.example.com", "gitlab"),
-        ("github.example.com", "github"),
-        ("example.ghe.com", "github"),
-    ] {
-        never_looked_up(host, provider).await;
-    }
-}
-
-async fn never_looked_up(host: &str, provider: &str) {
-    let mut elsewhere = shell();
-    elsewhere["snapshot"]["projects"][0]["repositoryIdentity"] = json!({
-        "canonicalKey": format!("{host}/group/private-repo"), "provider": provider,
-        "owner": "group", "name": "private-repo"});
-    let listing = json!({"viewers": {}, "trackers": [], "nextCursors": {}, "entries": [],
-        "errors": [{"projectId": "project-1", "projectTitle": "repo", "message": "HTTP 404"}],
-        "scopes": []});
-    let missing = json!([{"_tag": "Fail", "error": {"_tag": "SourceControlRepositoryError",
-        "cause": {"name": "GitHubApiNotFoundError"}, "detail": "Not found.",
-        "operation": "lookupRepository", "provider": "github"}}]);
-    let (fake, git) = checkout_in(
-        move |tag, _, id| match tag {
-            "orchestration.subscribeShell" => vec![chunk(id, vec![elsewhere.clone()])],
-            "issues.list" => vec![ok(id, listing.clone())],
-            "sourceControl.lookupRepository" => vec![fail(id, missing.clone())],
-            other => panic!("the issues page asked T3 for {other}"),
-        },
-        None,
-    )
-    .await;
-    let listed = git
-        .issues(&IssueQuery {
-            project: Some("/repo".into()),
-            ..IssueQuery::default()
-        })
-        .await
-        .unwrap();
-    assert_eq!(listed.reason, None, "{host}");
-    assert!(
-        fake.payloads("sourceControl.lookupRepository").is_empty(),
-        "{host}"
-    );
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_project_that_fails_is_named_beside_the_issues_of_the_others() {
-    let mut entry = issue();
-    entry["projectId"] = json!("project-1");
-    entry["projectTitle"] = json!("repo");
-    let listing = json!({"viewers": {}, "trackers": [], "nextCursors": {},
-        "entries": [entry],
-        "errors": [{"projectId": "project-2", "projectTitle": "other", "message": "No token."}],
-        "scopes": []});
-    let (_, git) = checkout_in(
-        move |tag, _, id| match tag {
-            "orchestration.subscribeShell" => vec![chunk(id, vec![shell()])],
-            "issues.list" => vec![ok(id, listing.clone())],
-            other => panic!("the issues page asked T3 for {other}"),
-        },
-        None,
-    )
-    .await;
-    let listed = git.issues(&IssueQuery::default()).await.unwrap();
-    assert_eq!(listed.issues.len(), 1);
-    assert_eq!(listed.problems, ["other: No token."]);
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn an_issue_takes_reactions_on_itself_and_its_comments_and_lists_the_threads_linking_it() {
-    let (fake, git) = checkout_in(
-        move |tag, _, id| match tag {
-            "issues.react" => vec![ok(id, Value::Null)],
-            "issues.linkedThreads" => vec![ok(
-                id,
-                json!({"threads": [
-                    {"id": "thread-1", "projectId": "project-1", "title": "Fix it",
-                        "archivedAt": null, "settled": false},
-                    {"id": "thread-2", "projectId": "project-1", "title": "Old try",
-                        "archivedAt": "2026-11-20T10:00:00.000Z", "settled": true},
-                ]}),
-            )],
-            other => panic!("the issue page asked T3 for {other}"),
-        },
-        Some("thread-1"),
-    )
-    .await;
-    git.react_to_issue(&reference(), None, "heart", true)
-        .await
-        .unwrap();
-    git.react_to_issue(&reference(), Some("c1"), "eyes", false)
-        .await
-        .unwrap();
-    let threads = git.issue_threads(&reference()).await.unwrap();
-    assert_eq!(
-        threads
-            .iter()
-            .map(|t| (t.id.as_str(), t.title.as_str(), t.archived, t.settled))
-            .collect::<Vec<_>>(),
-        [
-            ("thread-1", "Fix it", false, false),
-            ("thread-2", "Old try", true, true)
-        ]
+        [scope(json!({"query": "an"}))]
     );
     assert_eq!(
-        fake.payloads("issues.react"),
-        vec![
-            with_reference(json!({"content": "heart", "reacted": true})),
-            with_reference(json!({"subjectId": "c1", "content": "eyes", "reacted": false})),
-        ]
+        json!(git.issue_threads(issue).await.unwrap()),
+        json!([{"id": "thread-2", "project_id": "project-1", "title": "Old try",
+            "archived": true, "settled": true}])
     );
     assert_eq!(
         fake.payloads("issues.linkedThreads"),
-        vec![json!({"tracker": "github", "host": "github.com", "scope": "owner/repo", "key": "7"})]
+        [json!({"tracker": "github", "host": "github.com", "scope": "owner/repo", "key": "7"})]
     );
 }
