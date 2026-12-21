@@ -6,6 +6,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
     show Int64List;
 
 import '../controls.dart';
+import '../owned_subtree.dart';
 import '../workspace/page_icon.dart';
 import '../rust/api/details.dart';
 import '../session/agents_state.dart';
@@ -18,7 +19,7 @@ Future<void> showRenameAgent(
   HostAgent hosted,
 ) async {
   final name = hosted.agent.title;
-  final typed = await showDialog<String>(
+  final typed = await showOwnedDialog<String>(
     context: context,
     builder: (_) => _TextDialog(
       title: 'Rename agent',
@@ -38,7 +39,7 @@ Future<void> showAgentIcon(
   AgentsState agents,
   HostAgent hosted,
 ) async {
-  final icon = await showDialog<String>(
+  final icon = await showOwnedDialog<String>(
     context: context,
     builder: (dialog) => Dialog(
       child: SizedBox(
@@ -61,7 +62,7 @@ void showEditInstructions(
   AgentsState agents,
   HostAgent hosted,
 ) => unawaited(
-  showDialog<void>(
+  showOwnedDialog<void>(
     context: context,
     builder: (_) => _InstructionsDialog(agents: agents, hosted: hosted),
   ),
@@ -168,7 +169,7 @@ Future<void> showAddRoutine(
   BuildContext context,
   AgentsState agents,
   HostAgent hosted,
-) => showDialog<void>(
+) => showOwnedDialog<void>(
   context: context,
   builder: (_) => AddRoutineDialog(agents: agents, hosted: hosted),
 );

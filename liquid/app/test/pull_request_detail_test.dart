@@ -1305,4 +1305,26 @@ void main() {
     expectOne(find.text('Done'));
     expectOne(find.text('Submit review (1)'));
   });
+
+  testWidgets('a merge armed on one checkout is not armed on the next one that '
+      'already shows the same pull request', (tester) async {
+    BridgePullRequestDetail mergeable() =>
+        pullRequestDetailOf(actions: const ['merge']);
+    final (state, git) = await pumpTab(tester, detail: mergeable());
+    final other = FakeGit(status: gitStatusOf(pullRequest: _pr))
+      ..detail = mergeable();
+    final next = GitState(other, onError: (_, _) {});
+    next.pullRequest.addListener(() {});
+    await tester.pumpAndSettle();
+    expect(next.pullRequest.value, isNotNull);
+
+    await tap(tester, find.text('Squash and merge'));
+    expectOne(find.text('Confirm merge?'));
+    state.thread.git.value = next;
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Squash and merge'));
+    expect([...git.calls, ...other.calls], isEmpty);
+    expectOne(find.text('Confirm merge?'));
+    await tester.pump(closeConfirmWindow);
+  });
 }

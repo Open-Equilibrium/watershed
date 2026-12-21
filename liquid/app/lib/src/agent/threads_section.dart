@@ -16,12 +16,15 @@ import 'thread_list.dart';
 
 final _noPage = ValueNotifier<OpenPage?>(null);
 
-List<HostThread> _visibleThreads(SessionState state) => [
-  for (final listed in state.recent.value)
-    if (!listed.thread.archived &&
-        state.agents.ofThread(listed.thread.id, listed.address) == null)
-      listed,
-];
+List<HostThread> _visibleThreads(SessionState state) {
+  final agentThreads = state.agents.threads;
+  return [
+    for (final listed in state.recent.value)
+      if (!listed.thread.archived &&
+          !agentThreads.contains((listed.host, listed.thread.id)))
+        listed,
+  ];
+}
 
 List<HostThread> sidebarThreads(SessionState state) =>
     partitionThreads(_visibleThreads(state), state.clock()).ordered;

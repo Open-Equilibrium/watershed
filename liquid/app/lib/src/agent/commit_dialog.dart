@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../owned_subtree.dart';
 import '../rust/api/events.dart';
 import '../rust/api/git.dart';
 import '../session/session_state.dart';
@@ -10,7 +11,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
 Future<void> showCommitDialog(BuildContext context, GitState git) =>
-    showDialog<void>(
+    showOwnedDialog<void>(
       context: context,
       builder: (_) => _CommitDialog(git: git),
     );

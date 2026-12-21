@@ -1,14 +1,67 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/browser.dart';
 import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/events.dart';
+import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/terminal.dart';
 import 'package:liquid/src/session/backend.dart';
 
+class _Host implements AgentHost {
+  _Host(this.reached);
+
+  final List<Symbol> reached;
+  late final session = _Session(reached);
+
+  @override
+  Future<AgentProject> project({required String root}) async => _Project(this);
+
+  @override
+  void dispose() {}
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      reached.add(invocation.memberName);
+}
+
+class _Project implements AgentProject {
+  _Project(this._host);
+
+  final _Host _host;
+
+  @override
+  Future<AgentSession> open({required String id}) async => _host.session;
+
+  @override
+  Future<GitCheckout> git() async => _Checkout(_host.reached);
+
+  @override
+  void dispose() {}
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => _host.noSuchMethod(invocation);
+}
+
+class _Checkout implements GitCheckout {
+  _Checkout(this.reached);
+
+  final List<Symbol> reached;
+
+  @override
+  void dispose() {}
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      reached.add(invocation.memberName);
+}
+
 class _Session implements AgentSession {
+  _Session(this.reached);
+
+  final List<Symbol> reached;
   final _tabs = StreamController<List<BridgeServerBrowserTab>>();
   var stops = 0;
   var _disposed = false;
@@ -83,13 +136,27 @@ class _Session implements AgentSession {
   bool get isDisposed => _disposed;
 
   @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+  Future<GitCheckout> git() async => _Checkout(reached);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      reached.add(invocation.memberName);
 }
 
 void main() {
+  late _Host rust;
+  late HostBackend host;
+  late _Session session;
+  late SessionBackend backend;
+
+  setUp(() async {
+    rust = _Host([]);
+    host = HostBackend(rust);
+    session = rust.session;
+    backend = await host.open('/work', 'thread-1');
+  });
+
   test('cancelling a browser-tabs stream stops the session stream', () async {
-    final session = _Session();
-    final backend = await SessionBackend.of(session);
     final subscription = backend.browserTabChanges().listen((_) {});
     await subscription.cancel();
     expect(session.stops, 1);
@@ -97,8 +164,6 @@ void main() {
 
   test('cancelling any session stream after its session was closed does not '
       'stop the disposed session', () async {
-    final session = _Session();
-    final backend = await SessionBackend.of(session);
     final subscriptions = [
       backend.events(1).listen((_) {}),
       backend.serverChanges().listen((_) {}),
@@ -115,5 +180,48 @@ void main() {
       for (final subscription in subscriptions) subscription.cancel(),
     ]);
     expect(session.stops, 0);
+  });
+
+  for (final name in ['thread', 'agent host']) {
+    test('once the $name is closed, every handle opened from it refuses and '
+        'nothing reaches the agent host', () async {
+      final threadGit = backend.git();
+      final projectGit = host.git('/work');
+      final byThread = <Future<void> Function()>[
+        () => backend.respond('r1', 'accept'),
+        () => backend.stop(),
+        () => threadGit.publish('github', 'acme/api', public: true),
+      ];
+      final byHost = <Future<void> Function()>[
+        () => host.agentUpdate('scribe', rename: 'Bob'),
+        () => host.delete('/work', 'thread-1', worktree: true),
+        () => projectGit.switchTo('main'),
+      ];
+      name == 'thread' ? backend.close() : host.close();
+      for (final call in [...byThread, if (name != 'thread') ...byHost]) {
+        await expectLater(Future(call), throwsStateError);
+      }
+      expect(rust.reached, isEmpty);
+    });
+  }
+
+  test('every handle of an agent host is held behind a Live, so a new action '
+      'cannot miss the refusal', () {
+    final handle = RegExp(
+      r'\b(AgentHost|AgentProject|AgentSession|GitCheckout)\b(?!\.connect)',
+    );
+    final held = [
+      for (final file in Directory('lib').listSync(recursive: true))
+        if (file is File &&
+            file.path.endsWith('.dart') &&
+            !file.path.startsWith('lib/src/rust/'))
+          for (final line in file.readAsLinesSync())
+            if (handle.hasMatch(line) &&
+                (!file.path.endsWith('session/backend.dart') ||
+                    RegExp(r'^  (late )?(final|var) ').hasMatch(line)))
+              line.trim(),
+    ];
+    expect(held, hasLength(3));
+    expect(held, everyElement(startsWith('final Live<')));
   });
 }

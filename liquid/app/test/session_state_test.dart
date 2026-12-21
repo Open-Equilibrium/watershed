@@ -698,18 +698,20 @@ void main() {
       provider: 'anthropic',
       model: 'claude-opus-5-5',
     );
-    await state.toggleFavorite(opus);
+    await state.thread.toggleFavorite(opus);
     expect(project.favoriteList, [opus]);
-    await state.toggleFavorite(opus);
+    await state.thread.toggleFavorite(opus);
     expect(state.thread.favorites.value, isEmpty);
     expect(project.favoriteList, isEmpty);
   });
 
   test('a thread that is archived or deleted forgets the Browser annotations '
       'it has not sent', () async {
+    project.threadList = [threadOf('thread-1')];
+    await state.loadStart();
     for (final end in [
-      () => state.archive('thread-1', root: acmeRoot, archived: true),
-      () => state.delete('thread-1', worktree: false, root: acmeRoot),
+      () => state.archive(state.thread.listed!, archived: true),
+      () => state.delete(state.thread.listed!, worktree: false),
     ]) {
       await open();
       state.thread.annotate(

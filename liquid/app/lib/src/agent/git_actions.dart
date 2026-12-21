@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../menu.dart';
+import '../owned_subtree.dart';
 import '../rust/api/git.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
@@ -40,7 +41,7 @@ class GitActionsControl extends StatelessWidget {
             description: result.description,
           );
         }
-        return _SplitRow(git: git);
+        return _SplitRow(state: state, git: git);
       },
     ),
   );
@@ -123,8 +124,9 @@ class _StatusRow extends StatelessWidget {
 }
 
 class _SplitRow extends StatelessWidget {
-  const _SplitRow({required this.git});
+  const _SplitRow({required this.state, required this.git});
 
+  final SessionState state;
   final GitState git;
 
   @override
@@ -138,7 +140,7 @@ class _SplitRow extends StatelessWidget {
         action == null ? null : () => unawaited(_run(context, git, action)),
       QuickKind.runPull => () => unawaited(git.pull()),
       QuickKind.openPublish => () => unawaited(
-        showPublishDialog(context, git.backend),
+        showPublishDialog(context, state, git.backend),
       ),
       QuickKind.showHint => null,
     };
@@ -157,7 +159,7 @@ class _SplitRow extends StatelessWidget {
     );
     final entries = status == null
         ? const <_Entry>[]
-        : _menu(context, git, status);
+        : _menu(context, state, git, status);
     return Row(
       children: [
         Expanded(
@@ -227,7 +229,12 @@ class _EntryLabel extends StatelessWidget {
   );
 }
 
-List<_Entry> _menu(BuildContext context, GitState git, BridgeGitStatus status) {
+List<_Entry> _menu(
+  BuildContext context,
+  SessionState state,
+  GitState git,
+  BridgeGitStatus status,
+) {
   final terms = terminologyFor(status);
   return [
     for (final (item, reason) in git.menuItems())
@@ -256,7 +263,7 @@ List<_Entry> _menu(BuildContext context, GitState git, BridgeGitStatus status) {
       _Entry(
         'Publish repository…',
         LucideIcons.cloudUpload,
-        () => unawaited(showPublishDialog(context, git.backend)),
+        () => unawaited(showPublishDialog(context, state, git.backend)),
       ),
   ];
 }
@@ -358,7 +365,7 @@ Future<void> _run(
     branch,
     changes: status.changes.isNotEmpty,
   );
-  final featureBranch = await showDialog<bool>(
+  final featureBranch = await showOwnedDialog<bool>(
     context: context,
     builder: (context) => ActionDialog(
       title: copy.title,

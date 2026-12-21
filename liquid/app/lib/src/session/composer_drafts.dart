@@ -26,6 +26,7 @@ class ComposerDrafts extends ChangeNotifier {
   var _composer = TextEditingController();
   final _stored = <DraftKey, TextEditingValue>{};
   final _storedFiles = <DraftKey, ComposerAttachments>{};
+  final _dropped = <DraftKey>{};
   DraftKey _key;
   late var _files = _newFiles();
 
@@ -60,11 +61,17 @@ class ComposerDrafts extends ChangeNotifier {
       ComposerAttachments(upload: upload, discard: discard);
 
   void _keepFiles(DraftKey target, ComposerAttachments files) {
-    if (files.idle) {
+    if (files.idle || _dropped.contains(target)) {
       _storedFiles.remove(target);
     } else {
       _storedFiles[target] = files;
     }
+  }
+
+  void drop(DraftKey key) {
+    _dropped.add(key);
+    _stored.remove(key);
+    _storedFiles.remove(key)?.clear();
   }
 
   void rekey(DraftKey from, DraftKey to) {
@@ -101,7 +108,7 @@ class ComposerDrafts extends ChangeNotifier {
   }
 
   void _keep(DraftKey target, TextEditingValue value) {
-    if (value.text.isEmpty) {
+    if (value.text.isEmpty || _dropped.contains(target)) {
       _stored.remove(target);
     } else {
       _stored[target] = value;

@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/checkout_pull_request.dart';
 import 'package:liquid/src/agent/git_actions.dart';
+import 'package:liquid/src/agent/publish_dialog.dart';
 import 'package:liquid/src/agent/pull_request_rows.dart';
 import 'package:liquid/src/controls.dart';
+import 'package:liquid/src/owned_subtree.dart';
 import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
@@ -291,5 +295,71 @@ void main() {
       );
       expectNone(find.text('Checkout pull request'));
     });
+  });
+
+  testWidgets('a publish or a checkout that fails after its thread was left '
+      'says so', (tester) async {
+    final git = FakeGit(status: gitStatusOf(remote: false, upstream: false));
+    final state = SessionState(
+      FakeAgentHost(session: FakeSession()..gitBackend = git),
+    );
+    addTearDown(state.dispose);
+    await state.loadStart();
+    await state.openThread('thread-1', root: acmeRoot);
+    await pumpApp(
+      tester,
+      Scaffold(
+        body: OwnedSubtree(
+          owner: state.current,
+          builder: (context, thread) => Column(
+            children: [
+              TextButton(
+                onPressed: () =>
+                    showPublishDialog(context, state, thread.git.value.backend),
+                child: const Text('Open publish'),
+              ),
+              TextButton(
+                onPressed: () => showCheckoutPullRequestDialog(
+                  context,
+                  state,
+                  gitStatusOf(),
+                  reference: '42',
+                ),
+                child: const Text('Open checkout'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    Future<void> failAfterLeaving(String call, Finder button) async {
+      final running = git.gates[call] = Completer<void>();
+      git.failures[call] = Exception('offline');
+      await tester.tap(button);
+      await tester.pump();
+      state.newSession();
+      await tester.pumpAndSettle();
+      expectNone(button);
+      running.complete();
+      await tester.pumpAndSettle();
+    }
+
+    await tap(tester, find.text('Open publish'));
+    await tester.enterText(find.byType(TextField).last, 'owner/repo');
+    await tester.pumpAndSettle();
+    await failAfterLeaving('publish', find.text('Publish'));
+    await state.openThread('thread-1', root: acmeRoot);
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Open checkout'));
+    await tester.pump(const Duration(milliseconds: 450));
+    await tester.pumpAndSettle();
+    await failAfterLeaving(
+      'checkOutPullRequest',
+      find.widgetWithText(SecondaryButton, 'Local'),
+    );
+    expect(state.notices.value.map((notice) => notice.text), [
+      'Publish failed. Exception: offline',
+      'Failed to prepare pull request thread. Exception: offline',
+    ]);
   });
 }

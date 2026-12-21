@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../owned_subtree.dart';
 import '../session/agents_state.dart';
 import '../session/session_state.dart';
 import '../theme/theme.dart';
@@ -108,7 +109,7 @@ class _AgentRow extends StatelessWidget {
     final state = this.state!;
     final agent = hosted!.agent;
     final ws = context.ws;
-    final listed = state.listedThread(agent.thread, hosted!.address);
+    final listed = state.listedThread(agent.thread, hosted!.host);
     final status = selected
         ? state.thread.status.value
         : listed?.thread.running == true
@@ -123,7 +124,7 @@ class _AgentRow extends StatelessWidget {
 
   bool _unread(SessionState state, bool selected) {
     if (selected) return false;
-    final listed = state.listedThread(hosted!.agent.thread, hosted!.address);
+    final listed = state.listedThread(hosted!.agent.thread, hosted!.host);
     final updated = listed?.thread.updatedMs;
     final visited = listed?.thread.visitedMs;
     return updated != null && (visited == null || updated > visited);
@@ -148,7 +149,7 @@ class _AgentRow extends StatelessWidget {
         state.agents.isOpen(hosted) && !state.agents.composing.value;
     final label = _label(context, selected);
     final unread = _unread(state, selected);
-    final listed = state.listedThread(agent.thread, hosted.address);
+    final listed = state.listedThread(agent.thread, hosted.host);
     return RowMenu(
       actions: [
         RowAction(
@@ -322,7 +323,7 @@ Future<void> confirmRemoveAgent(
   BuildContext context,
   SessionState state,
   HostAgent hosted,
-) => showDialog<void>(
+) => showOwnedDialog<void>(
   context: context,
   builder: (context) => DangerDialog(
     title: 'Remove agent “${hosted.name}”?',

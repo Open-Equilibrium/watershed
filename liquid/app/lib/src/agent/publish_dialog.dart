@@ -3,20 +3,27 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../owned_subtree.dart';
 import '../session/backend.dart';
+import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'failures.dart';
 
-Future<void> showPublishDialog(BuildContext context, GitBackend git) =>
-    showDialog<void>(
-      context: context,
-      builder: (_) => _PublishDialog(git: git),
-    );
+Future<void> showPublishDialog(
+  BuildContext context,
+  SessionState state,
+  GitBackend git,
+) => showOwnedDialog<void>(
+  context: context,
+  builder: (_) => _PublishDialog(state: state, git: git),
+);
 
 class _PublishDialog extends StatefulWidget {
-  const _PublishDialog({required this.git});
+  const _PublishDialog({required this.state, required this.git});
 
+  final SessionState state;
   final GitBackend git;
 
   @override
@@ -64,7 +71,7 @@ class _PublishDialogState extends State<_PublishDialog> {
         });
       }
     } on Object catch (error) {
-      if (!mounted) return;
+      if (!mounted) return widget.state.failed('Publish failed', error);
       setState(() {
         _publishing = false;
         _error = 'Publish failed. $error';

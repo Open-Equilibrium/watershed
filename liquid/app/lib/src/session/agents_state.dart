@@ -10,8 +10,13 @@ import 'session_state.dart';
 
 @immutable
 class HostAgent {
-  const HostAgent({required this.address, required this.agent});
+  const HostAgent({
+    required this.host,
+    required this.address,
+    required this.agent,
+  });
 
+  final HostBackend host;
   final String? address;
   final BridgeAgent agent;
 
@@ -43,23 +48,24 @@ class AgentsState {
     return agent != null && _state.thread.key.thread != agent.thread;
   }
 
-  HostAgent? _find(String? address, bool Function(BridgeAgent agent) match) =>
+  Set<(HostBackend, String)> get threads => {
+    for (final hosted in list.value)
+      for (final thread in hosted.agent.threads) (hosted.host, thread),
+  };
+
+  HostAgent? on(HostBackend? host, bool Function(BridgeAgent agent) match) =>
       list.value
-          .where((hosted) => hosted.address == address && match(hosted.agent))
+          .where(
+            (hosted) => identical(hosted.host, host) && match(hosted.agent),
+          )
           .firstOrNull;
 
-  HostAgent? ofThread(String? id, String? address) =>
-      _find(address, (agent) => agent.threads.contains(id));
-
   HostAgent? hostedOf(ThreadSession thread) =>
-      ofThread(thread.key.thread, thread.address);
+      on(thread.host, (agent) => agent.threads.contains(thread.key.thread));
 
   bool isOpen(HostAgent hosted) =>
       open.value?.agent.id == hosted.agent.id &&
-      open.value?.address == hosted.address;
-
-  HostAgent? named(String name, String? address) =>
-      _find(address, (agent) => agent.name == name);
+      identical(open.value?.host, hosted.host);
 
   Future<void> load() async {
     final loading = ++_loads;
@@ -69,7 +75,7 @@ class AgentsState {
       if (host == null) continue;
       try {
         for (final agent in await host.agents()) {
-          found.add(HostAgent(address: address, agent: agent));
+          found.add(HostAgent(host: host, address: address, agent: agent));
         }
       } on Object catch (_) {}
     }
@@ -79,6 +85,7 @@ class AgentsState {
 
   Future<void> show(HostAgent hosted, [String? thread]) => _state.openThread(
     thread ?? hosted.agent.thread,
+    host: hosted.host,
     address: hosted.address,
     root: hosted.agent.root,
   );
@@ -130,10 +137,7 @@ class AgentsState {
     draft.starting.value = true;
     _creating = true;
     try {
-      final host = _state.hostOf(draft.startHostAddress);
-      if (host == null) {
-        throw StateError('Liquid is not connected to the agent host.');
-      }
+      final host = draft.hostToStart(draft.startHostAddress);
       final listed = draft.startAttempted
           ? await _listedAgent(host, draft.key.thread)
           : null;
@@ -159,7 +163,9 @@ class AgentsState {
       _state.markStarted(draft);
       await load();
       if (identical(_state.thread, draft)) {
-        await show(HostAgent(address: draft.startHostAddress, agent: agent));
+        await show(
+          HostAgent(host: host, address: draft.startHostAddress, agent: agent),
+        );
       }
       if (listed == null) return true;
       _state.notify(
@@ -201,7 +207,7 @@ class AgentsState {
     if (found == null || id == null || root == null) return false;
     final (hosted, said) = found;
     return _state.act(() async {
-      await hostFor(hosted).agentMention(root, hosted.agent.id, id, said);
+      await hosted.host.agentMention(root, hosted.agent.id, id, said);
       await thread.readAgentMentions();
     }, 'send the message to ${hosted.name}');
   }
@@ -210,7 +216,7 @@ class AgentsState {
     final match = RegExp(r'^@([a-z][a-z0-9-]*)\s+(\S[\s\S]*)$')
         .firstMatch(text);
     if (match == null) return null;
-    final hosted = named(match.group(1)!, thread.address);
+    final hosted = on(thread.host, (agent) => agent.name == match.group(1));
     if (hosted == null || hosted.agent.threads.contains(thread.session?.id)) {
       return null;
     }
@@ -260,7 +266,7 @@ class AgentsState {
   );
 
   Future<String?> instructions(HostAgent hosted) => _state.attempt(
-    () => hostFor(hosted).agentInstructions(hosted.agent.id),
+    () => hosted.host.agentInstructions(hosted.agent.id),
     'read the instructions',
   );
 
@@ -276,8 +282,12 @@ class AgentsState {
     String prompt,
     BridgeSchedule schedule,
   ) => _state.attempt(() async {
-    final added = await hostFor(hosted)
-        .agentRoutineAdd(hosted.agent.id, title, prompt, schedule);
+    final added = await hosted.host.agentRoutineAdd(
+      hosted.agent.id,
+      title,
+      prompt,
+      schedule,
+    );
     await load();
     return added;
   }, 'add the routine');
@@ -285,7 +295,7 @@ class AgentsState {
   Future<void> remove(HostAgent hosted) async {
     if (isOpen(hosted)) _state.newSession();
     await _state.act(() async {
-      final memory = await hostFor(hosted).agentRemove(hosted.agent.id);
+      final memory = await hosted.host.agentRemove(hosted.agent.id);
       await load();
       _state.notify(
         NoticeLevel.info,
@@ -301,15 +311,11 @@ class AgentsState {
   ) async {
     final thread = _state.thread;
     await _state.act(() async {
-      await action(hostFor(hosted), hosted.agent.id);
+      await action(hosted.host, hosted.agent.id);
       await load();
       await thread.readAgentChanges();
     }, what);
   }
-
-  HostBackend hostFor(HostAgent hosted) =>
-      _state.hostOf(hosted.address) ??
-      (throw StateError('Liquid is not connected to the agent host.'));
 }
 
 final class _OpenAgent implements ValueListenable<HostAgent?> {

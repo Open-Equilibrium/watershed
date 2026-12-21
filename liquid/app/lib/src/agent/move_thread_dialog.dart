@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../owned_subtree.dart';
 import '../rust/api/handoff.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
@@ -33,7 +34,7 @@ Future<void> moveThreadToProject(
           return const <BridgeHostProject>[];
         },
       );
-  final target = await showDialog<String>(
+  final target = await showOwnedDialog<String>(
     context: context,
     builder: (context) => _MoveThreadDialog(
       current: listed.thread.worktree ?? listed.root,

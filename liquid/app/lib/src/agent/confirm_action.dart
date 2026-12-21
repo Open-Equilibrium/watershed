@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../owned_subtree.dart';
 
 Future<bool> confirmAction(
   BuildContext context, {
@@ -8,7 +9,7 @@ Future<bool> confirmAction(
   required String action,
   required String text,
 }) async =>
-    await showDialog<bool>(
+    await showOwnedDialog<bool>(
       context: context,
       builder: (context) => ActionDialog(
         title: title,

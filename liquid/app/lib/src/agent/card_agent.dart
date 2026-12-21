@@ -3,9 +3,9 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import '../listening.dart';
 import '../menu.dart';
 import '../theme/icons.dart';
-import '../rust/api/agents.dart';
 import '../rust/api/session.dart';
 import '../rust/api/workspace.dart';
 import '../session/agents_state.dart';
@@ -37,58 +37,18 @@ class AgentSection extends StatefulWidget {
   State<AgentSection> createState() => _AgentSectionState();
 }
 
-class _AgentSectionState extends State<AgentSection> {
+class _AgentSectionState extends State<AgentSection> with Listening {
   String? _instructions;
   int _reads = 0;
 
   AgentsState get agents => widget.state.agents;
 
-  ValueNotifier<List<BridgeAgentChange>>? _changes;
-
   @override
   void initState() {
     super.initState();
-    _attach(widget.state);
+    listen(agents.open, _read);
+    listen(agents.changes, _read);
     _read();
-  }
-
-  @override
-  void didUpdateWidget(AgentSection old) {
-    super.didUpdateWidget(old);
-    final switched = old.state != widget.state;
-    if (switched) {
-      _detach(old.state);
-      _attach(widget.state);
-    }
-    if (switched ||
-        old.hosted.address != widget.hosted.address ||
-        old.hosted.agent.id != widget.hosted.agent.id) {
-      _read();
-    }
-  }
-
-  @override
-  void dispose() {
-    _detach(widget.state);
-    super.dispose();
-  }
-
-  void _attach(SessionState state) {
-    state.current.addListener(_bind);
-    state.agents.open.addListener(_read);
-    _bind();
-  }
-
-  void _detach(SessionState state) {
-    state.current.removeListener(_bind);
-    state.agents.open.removeListener(_read);
-    _changes?.removeListener(_read);
-    _changes = null;
-  }
-
-  void _bind() {
-    _changes?.removeListener(_read);
-    _changes = agents.changes..addListener(_read);
   }
 
   void _read() {
@@ -276,11 +236,9 @@ class _Earlier extends StatelessWidget {
   Widget build(BuildContext context) {
     final ws = context.ws;
     String title(String id) =>
-        state.listedThread(id, hosted.address)?.thread.title ?? id;
+        state.listedThread(id, hosted.host)?.thread.title ?? id;
     return MenuButton<String>(
-      onSelected: (id) => unawaited(
-        state.openThread(id, address: hosted.address, root: hosted.agent.root),
-      ),
+      onSelected: (id) => unawaited(state.agents.show(hosted, id)),
       entries: (choose) => [
         for (final id in earlier)
           MenuRow(label: title(id), onTap: () => choose(id)),

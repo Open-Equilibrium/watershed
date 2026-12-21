@@ -84,12 +84,14 @@ const noticeLimit = 50;
 @immutable
 class HostThread {
   const HostThread({
+    required this.host,
     required this.address,
     required this.root,
     required this.thread,
     this.machine,
   });
 
+  final HostBackend host;
   final String? address;
   final String root;
   final BridgeThreadSummary thread;
@@ -258,6 +260,7 @@ class SessionState {
   final statisticsOpen = ValueNotifier(false);
   final annotations = ValueNotifier<List<BridgePreviewAnnotation>>(const []);
   final _pending = <ThreadKey, List<BridgePreviewAnnotation>>{};
+  final _sending = <ThreadKey, Object>{};
   final _shots = Expando<Uint8List>();
 
   final scrollChatTo = ValueNotifier<int?>(null);
@@ -307,19 +310,12 @@ class SessionState {
 
   void _moveKept(ThreadKey from, ThreadKey? to) {
     final kept = _pending.remove(from);
+    final sending = _sending.remove(from);
     if (kept != null && to != null) _pending[to] = kept;
+    if (sending != null && to != null) _sending[to] = sending;
     _showPending();
     _moves.add((from: from, to: to));
   }
-
-  void removeAnnotations(ThreadKey key, List<BridgePreviewAnnotation> gone) =>
-      _setPending(key, [
-        for (final annotation in _pending[key] ?? const [])
-          if (!gone.any((sent) => identical(sent, annotation))) annotation,
-      ]);
-
-  void restoreAnnotations(ThreadKey key, List<BridgePreviewAnnotation> back) =>
-      _setPending(key, [...back, ...?_pending[key]]);
 
   void clearNotices() {
     notice.value = null;

@@ -1,5 +1,7 @@
 part of 'session_state.dart';
 
+const _notConnected = 'Liquid is not connected to the agent host.';
+
 typedef GitScope = ({
   String? address,
   String? project,
@@ -114,14 +116,13 @@ extension SessionHosts on SessionState {
   HostBackend _connected(String? address) =>
       _agents[address] ?? (throw StateError(_unanswered(address)));
 
+  HostBackend _in(String? environment) =>
+      _agents.inEnvironment(environment) ?? (throw StateError(_notConnected));
+
   String? environmentOf(String? address) => _agents.environmentOf(address);
 
-  String _environmentFor(String? address) =>
-      environmentOf(address) ?? (throw StateError(_unanswered(address)));
-
   String _unanswered(String? address) =>
-      hostProblems.value[address] ??
-      'Liquid is not connected to the agent host.';
+      hostProblems.value[address] ?? _notConnected;
 
   Future<void> readSnoozePresets() async {
     final host = startHost;
@@ -190,6 +191,7 @@ extension SessionHosts on SessionState {
       return [
         for (final listed in await host.threads())
           HostThread(
+            host: host,
             address: address,
             root: listed.root,
             thread: listed.thread,
@@ -220,12 +222,14 @@ extension SessionHosts on SessionState {
     _setProblem(address, null);
     _checkoutIfIdle(address);
     final current = thread;
-    if (current._lost &&
-        current.session != null &&
-        address == current.address) {
-      unawaited(
-        openThread(current.key.thread, address: address, root: current.root!),
-      );
+    if (current.session != null && address == current.address) {
+      if (environment == current.key.environment) {
+        unawaited(
+          openThread(current.key.thread, address: address, root: current.root!),
+        );
+      } else {
+        current._end('Another agent host answers at this address now.');
+      }
     }
     await loadStart();
   }

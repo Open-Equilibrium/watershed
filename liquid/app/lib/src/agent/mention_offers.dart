@@ -54,10 +54,7 @@ class MentionOffers extends ChangeNotifier {
         unawaited(_find(mention.trigger, mention.query));
       }
     }
-    final own = state.agents.ofThread(
-      state.thread.session?.id,
-      state.thread.address,
-    );
+    final own = state.agents.hostedOf(state.thread);
     final choices = value.text == _dismissedFor || state.thread.session == null
         ? const <MentionChoice>[]
         : [
@@ -65,7 +62,7 @@ class MentionOffers extends ChangeNotifier {
               value,
               agents: [
                 for (final hosted in state.agents.list.value)
-                  if (hosted.address == state.thread.address &&
+                  if (identical(hosted.host, state.thread.host) &&
                       hosted.agent.named &&
                       hosted != own)
                     (

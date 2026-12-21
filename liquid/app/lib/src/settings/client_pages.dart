@@ -79,7 +79,7 @@ class ChatPane extends StatelessWidget {
                     chat.copyWith(newThreadModel: () => next),
                   ),
                   onFavorite: (model) =>
-                      unawaited(threads.toggleFavorite(model)),
+                      unawaited(threads.thread.toggleFavorite(model)),
                 ),
               ),
             ),

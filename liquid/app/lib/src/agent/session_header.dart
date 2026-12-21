@@ -85,7 +85,6 @@ class SessionHeader extends StatelessWidget {
                 ),
                 Flexible(
                   child: SessionTitle(
-                    key: ObjectKey(state.thread),
                     state: state,
                     style: Theme.of(context).textTheme.labelMedium
                         ?.copyWith(fontWeight: WsMetrics.fwSemibold),

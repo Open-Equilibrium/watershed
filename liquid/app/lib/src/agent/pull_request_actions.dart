@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../controls.dart';
 import '../menu.dart';
+import '../owned_subtree.dart';
 import '../rust/api/git.dart';
 import '../session/backend.dart';
 import '../session/session_state.dart';
@@ -267,7 +268,7 @@ class _PullRequestMoreMenuState extends State<PullRequestMoreMenu> {
 
   Future<void> _deleteBranch() async {
     final PullRequestMoreMenu(:state, :git, :detail, :refresh) = widget;
-    final delete = await showDialog<bool>(
+    final delete = await showOwnedDialog<bool>(
       context: context,
       builder: (context) => DangerDialog(
         title: 'Delete branch ${detail.head}?',

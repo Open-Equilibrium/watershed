@@ -102,12 +102,7 @@ class DiffPanel extends StatelessWidget {
                 ),
               ),
               Expanded(
-                child: DiffView(
-                  key: ObjectKey(state.thread),
-                  state: state,
-                  settings: settings,
-                  parse: parse,
-                ),
+                child: DiffView(state: state, settings: settings, parse: parse),
               ),
             ],
           ),

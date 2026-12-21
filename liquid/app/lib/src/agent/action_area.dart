@@ -77,7 +77,7 @@ class _ActionAreaState extends State<ActionArea> with Listening {
                     state: state,
                     handoff: move,
                     onRetry: () {
-                      final listed = state.thread.handoffListing;
+                      final listed = state.thread.listed;
                       if (listed != null) {
                         unawaited(
                           handoffSession(

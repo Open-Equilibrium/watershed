@@ -19,6 +19,7 @@ import '../rust/api/terminal.dart';
 import '../rust/api/thread.dart';
 import '../rust/api/usage.dart';
 import '../rust/api/workflows.dart';
+import 'live.dart';
 import 'project_handles.dart';
 
 typedef HostOpener = Future<HostBackend> Function(String? address);
@@ -27,14 +28,19 @@ typedef RepositoryCheckout = ({GitBackend git, String? address, String root});
 
 class HostBackend {
   HostBackend(AgentHost host)
-    : _host = host,
-      _projects = ProjectHandles<AgentProject>(
-        open: (root) => host.project(root: root),
-        dispose: (project) async => project.dispose(),
-      );
+    : _live = Live((
+        host: host,
+        projects: ProjectHandles<AgentProject>(
+          open: (root) => host.project(root: root),
+          dispose: (project) async => project.dispose(),
+        ),
+      ), 'This agent host connection has ended.');
 
-  final AgentHost _host;
-  final ProjectHandles<AgentProject> _projects;
+  final Live<({AgentHost host, ProjectHandles<AgentProject> projects})> _live;
+
+  AgentHost get _host => _live.use.host;
+
+  ProjectHandles<AgentProject> get _projects => _live.use.projects;
 
   Future<List<BridgeHostThread>> threads() => _host.threads();
 
@@ -196,7 +202,8 @@ class HostBackend {
     List<BridgeAttachment> attachments = const [],
     List<BridgeReviewComment> reviewComments = const [],
     List<BridgePreviewAnnotation> previewAnnotations = const [],
-  }) async => SessionBackend.of(
+  }) async => SessionBackend._of(
+    _live,
     await _projects.use(
       root,
       (project) => builtIn
@@ -241,7 +248,8 @@ class HostBackend {
 
   Future<void> discardAttachment(String id) => _host.discardAttachment(id: id);
   Future<SessionBackend> open(String root, String id) async =>
-      SessionBackend.of(
+      SessionBackend._of(
+        _live,
         await _projects.use(root, (project) => project.open(id: id)),
       );
   Future<bool> onlySessionInWorktree(String root, String id) =>
@@ -310,9 +318,12 @@ class HostBackend {
         root,
         (project) => project.snoozeThread(id: id, untilMs: untilMs),
       );
-  GitBackend git(String root) =>
-      GitBackend(_projects.use(root, (project) => project.git()));
-  GitBackend listedGit(String root) => GitBackend(_host.git(root: root));
+  GitBackend git(String root) => GitBackend._(
+    _projects.use(root, (project) => project.git()),
+    within: _live,
+  );
+  GitBackend listedGit(String root) =>
+      GitBackend._(_host.git(root: root), within: _live);
   Future<List<BridgeProvider>> providers() => _host.providers();
   Future<List<BridgeProviderStatus>> providerStatuses() =>
       _host.providerStatuses();
@@ -370,7 +381,11 @@ class HostBackend {
   Future<void> setFavorites(List<BridgeModelFavorite> favorites) =>
       _host.setFavorites(favorites: favorites);
   Future<String> environmentName() => _host.environmentName();
-  void close() => unawaited(_projects.close().whenComplete(_host.dispose));
+  void close() {
+    if (_live.close() case (:final host, :final projects)?) {
+      unawaited(projects.close().whenComplete(host.dispose));
+    }
+  }
 }
 
 class ConfigurationChanges {
@@ -381,25 +396,37 @@ class ConfigurationChanges {
 }
 
 class SessionBackend {
-  SessionBackend._(this._session, this.id);
+  SessionBackend._(this._live, this.id);
 
-  static Future<SessionBackend> of(AgentSession session) async =>
-      SessionBackend._(session, await session.id());
-
-  final AgentSession _session;
-  final String id;
-
-  Stream<T> _sessionStream<T>(
-    Stream<T> changes,
-    Future<void> Function() stop,
-  ) => stopOnCancel(
-    changes,
-    () => _session.isDisposed ? Future.value() : stop(),
+  static Future<SessionBackend> _of(
+    Live<Object> host,
+    AgentSession session,
+  ) async => SessionBackend._(
+    Live(session, 'This thread is no longer open.', within: host),
+    await session.id(),
   );
 
+  final Live<AgentSession> _live;
+  final String id;
+
+  AgentSession get _session => _live.use;
+
+  Stream<T> _sessionStream<T>(
+    Stream<T> Function(AgentSession session) changes,
+    Future<void> Function(AgentSession session) stop,
+  ) {
+    final session = _session;
+    return stopOnCancel(
+      changes(session),
+      () => session.isDisposed ? Future.value() : stop(session),
+    );
+  }
+
   Future<BridgeSubscription> subscribe() => _session.subscribe();
-  Stream<BridgeEvent> events(int subscription) =>
-      _sessionStream(_session.events(id: subscription), _session.eventsStop);
+  Stream<BridgeEvent> events(int subscription) => _sessionStream(
+    (session) => session.events(id: subscription),
+    (session) => session.eventsStop(),
+  );
   Future<void> confirmApplied(int applied) =>
       _session.confirmApplied(applied: applied);
   Future<BridgeSnapshot> snapshot() => _session.snapshot();
@@ -463,7 +490,7 @@ class SessionBackend {
   Future<String> title() => _session.title();
   Future<bool> builtIn() => _session.builtIn();
   Future<String?> worktree() => _session.worktree();
-  GitBackend git() => GitBackend(_session.git());
+  GitBackend git() => GitBackend._(_session.git(), within: _live);
   Future<void> setBranch(String branch, {String? worktree}) =>
       _session.setBranch(branch: branch, worktree: worktree);
   Future<String> exportRecord({required String host, required String day}) =>
@@ -472,16 +499,20 @@ class SessionBackend {
   Future<List<BridgeProjectScript>> projectScripts() =>
       _session.projectScripts();
   Future<List<BridgeLocalServer>> servers() => _session.serversSubscribe();
-  Stream<List<BridgeLocalServer>> serverChanges() =>
-      _sessionStream(_session.serversEvents(), _session.serversStop);
+  Stream<List<BridgeLocalServer>> serverChanges() => _sessionStream(
+    (session) => session.serversEvents(),
+    (session) => session.serversStop(),
+  );
   Future<void> stopServer(int pid, int port) =>
       _session.stopServer(pid: pid, port: port);
   Future<void> previewOpen(int port) => _session.previewOpen(port: port);
   Future<void> previewClose() => _session.previewClose();
   Future<List<BridgeServerBrowserTab>> browserTabs() =>
       _session.browserTabsSubscribe();
-  Stream<List<BridgeServerBrowserTab>> browserTabChanges() =>
-      _sessionStream(_session.browserTabsEvents(), _session.browserTabsStop);
+  Stream<List<BridgeServerBrowserTab>> browserTabChanges() => _sessionStream(
+    (session) => session.browserTabsEvents(),
+    (session) => session.browserTabsStop(),
+  );
   Future<BridgeServerBrowserTab> browserOpen({
     String? url,
     BridgeBrowserViewport? viewport,
@@ -508,13 +539,13 @@ class SessionBackend {
     required int width,
     required int height,
   }) => _sessionStream(
-    _session.browserView(
+    (session) => session.browserView(
       connection: connection,
       tab: tab,
       width: width,
       height: height,
     ),
-    () => _session.browserViewStop(connection: connection),
+    (session) => session.browserViewStop(connection: connection),
   );
   Future<void> browserInput(String connection, Map<String, Object?> message) =>
       _session.browserInput(
@@ -523,15 +554,19 @@ class SessionBackend {
       );
   Future<List<BridgeAutomation>> automations() =>
       _session.automationsSubscribe();
-  Stream<List<BridgeAutomation>> automationChanges() =>
-      _sessionStream(_session.automationsEvents(), _session.automationsStop);
+  Stream<List<BridgeAutomation>> automationChanges() => _sessionStream(
+    (session) => session.automationsEvents(),
+    (session) => session.automationsStop(),
+  );
   Future<void> setAutomationEnabled(String id, {required bool enabled}) =>
       _session.setAutomationEnabled(id: id, enabled: enabled);
   Future<void> runAutomationNow(String id) => _session.runAutomationNow(id: id);
   Future<void> visit() => _session.visit();
   Future<BridgeLineage> lineage() => _session.lineageSubscribe();
-  Stream<BridgeLineage> lineageChanges() =>
-      _sessionStream(_session.lineageEvents(), _session.lineageStop);
+  Stream<BridgeLineage> lineageChanges() => _sessionStream(
+    (session) => session.lineageEvents(),
+    (session) => session.lineageStop(),
+  );
   Future<void> mergeBack() => _session.mergeBack();
   Future<void> disconnect() => _session.disconnect();
   Future<void> stopSubagent(String id) => _session.stopSubagent(id: id);
@@ -551,8 +586,9 @@ class SessionBackend {
     required int cols,
     required int rows,
   }) => _sessionStream(
-    _session.terminalEvents(terminal: terminal, cols: cols, rows: rows),
-    () => _session.terminalStop(terminal: terminal),
+    (session) =>
+        session.terminalEvents(terminal: terminal, cols: cols, rows: rows),
+    (session) => session.terminalStop(terminal: terminal),
   );
   Future<void> terminalWrite(String terminal, String data) =>
       _session.terminalWrite(terminal: terminal, data: data);
@@ -591,24 +627,33 @@ class SessionBackend {
   Future<String> htmlRenderPage(String attachment, String title) =>
       _session.htmlRenderPage(attachment: attachment, title: title);
 
-  void close() => _session.dispose();
+  void close() => _live.close()?.dispose();
 }
 
 class GitBackend {
-  GitBackend(this._git);
+  GitBackend._(Future<GitCheckout> git, {Live<Object>? within})
+    : _live = Live(git, 'This checkout is no longer open.', within: within);
 
   GitBackend.unanswered()
-    : _git = Future<GitCheckout>.error(
-        StateError('No agent host answers, so there is no checkout.'),
-      )..ignore();
+    : this._(
+        Future<GitCheckout>.error(
+          StateError('No agent host answers, so there is no checkout.'),
+        )..ignore(),
+      );
 
-  final Future<GitCheckout> _git;
+  final Live<Future<GitCheckout>> _live;
+
+  Future<GitCheckout> get _git => _live.use;
 
   Future<BridgeGitStatus> status() async => (await _git).status();
-  Stream<BridgeGitStatus> watch() => stopOnCancel(
-    Stream.fromFuture(_git).asyncExpand((git) => git.watch()),
-    () => _git.then((git) => git.watchStop(), onError: (Object _) {}),
-  );
+  Stream<BridgeGitStatus> watch() {
+    final git = _git;
+    return stopOnCancel(
+      Stream.fromFuture(git).asyncExpand((git) => git.watch()),
+      () => git.then((git) => git.watchStop(), onError: (Object _) {}),
+    );
+  }
+
   Future<BridgeRefs> refs(
     String query, {
     int cursor = 0,
@@ -817,8 +862,9 @@ class GitBackend {
       (await _git).commentOnPullRequest(number: number, body: body);
   Future<BridgeCheckedOut> pullRequestWorktree(String url) async =>
       (await _git).pullRequestWorktree(url: url);
-  void close() =>
-      unawaited(_git.then((git) => git.dispose(), onError: (Object _) {}));
+  void close() => unawaited(
+    _live.close()?.then((git) => git.dispose(), onError: (Object _) {}),
+  );
 }
 
 Stream<T> stopOnCancel<T>(Stream<T> changes, Future<void> Function() stop) {

@@ -152,7 +152,7 @@ class _ComposerState extends State<Composer> with Listening {
   }
 
   bool _attachmentsCanSend() {
-    if (_attachments.elsewhere(widget.state.composerAddress)) {
+    if (_attachments.elsewhere(widget.state.composerEnvironment)) {
       widget.state.notify(
         NoticeLevel.error,
         'These files are on another agent host. Remove them to send.',
@@ -173,7 +173,7 @@ class _ComposerState extends State<Composer> with Listening {
   Future<void> _addFiles(Future<List<MediaSource>> sources) async {
     final refused = await _attachments.add(
       sources,
-      widget.state.composerAddress,
+      widget.state.composerEnvironment,
     );
     for (final reason in refused) {
       widget.state.notify(NoticeLevel.error, reason);
@@ -317,7 +317,7 @@ class _ComposerState extends State<Composer> with Listening {
     List<BridgePreviewAnnotation> previewAnnotations = const [],
   }) async {
     final typedIn = taken.key == draftOfThread(owner.key);
-    widget.state.removeAnnotations(owner.key, previewAnnotations);
+    final restoreAnnotations = owner.takeAnnotations(previewAnnotations);
     _keepReviews(owner, owner.diff.comments.value, sent: reviewComments);
     setState(() => _submitting.add(owner));
     final sent = await owner.send(
@@ -340,9 +340,7 @@ class _ComposerState extends State<Composer> with Listening {
         ...owner.diff.comments.value,
       ];
     }
-    if (previewAnnotations.isNotEmpty) {
-      widget.state.restoreAnnotations(owner.key, previewAnnotations);
-    }
+    restoreAnnotations();
     widget.state.composerDrafts.merge(
       typedIn ? draftOfThread(owner.key) : taken.key,
       taken.text,
@@ -351,13 +349,12 @@ class _ComposerState extends State<Composer> with Listening {
 
   void _sendInNewThread(SessionState state) {
     final drafts = state.composerDrafts;
-    if (!identical(widget.controller, drafts.composer)) return;
     final typed = drafts.composer.text.trim();
     final files = _attachments.ready;
     final root = _thread.root;
     if ((typed.isEmpty && files.isEmpty) ||
         !_attachments.canSend ||
-        _attachments.elsewhere(state.composerAddress) ||
+        _attachments.elsewhere(state.composerEnvironment) ||
         _thread.session == null ||
         root == null) {
       return;
@@ -421,7 +418,6 @@ class _ComposerState extends State<Composer> with Listening {
               _thread.turns,
               _thread.request,
               state.agents.open,
-              state.open,
               state.annotations,
               _thread.diff.comments,
               _thread.starting,
@@ -535,10 +531,7 @@ class _ComposerState extends State<Composer> with Listening {
                                     items: state.annotations,
                                     label: browserAnnotationLabel,
                                     removeTooltip: 'Remove annotation',
-                                    onRemove: (annotation) =>
-                                        state.removeAnnotations(_thread.key, [
-                                          annotation,
-                                        ]),
+                                    onRemove: _thread.removeAnnotation,
                                   ),
                                   AttachmentStrip(attachments: _attachments),
                                 ],

@@ -262,9 +262,13 @@ ComposerFill fixFindings(
   );
 }
 
-bool fixesHere(SessionState state, StartPlace? project) =>
-    !state.thread.draft &&
-    (project == null || project == startOf(state.thread));
+bool fixesHere(SessionState state, StartPlace? project) {
+  final thread = state.thread;
+  return !thread.draft &&
+      (project == null ||
+          identical(state.hostOf(project.address), thread.host) &&
+              project.root == thread.root);
+}
 
 Future<void> fillOrCheckOut(
   SessionState state,

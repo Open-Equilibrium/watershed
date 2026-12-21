@@ -172,14 +172,7 @@ class ThreadCard extends StatelessWidget {
       null,
       RowAction(
         thread.archived ? 'Unarchive' : 'Archive thread',
-        () => unawaited(
-          state.archive(
-            thread.id,
-            address: listed.address,
-            root: listed.root,
-            archived: !thread.archived,
-          ),
-        ),
+        () => unawaited(state.archive(listed, archived: !thread.archived)),
         enabled: !thread.running,
       ),
       RowAction(

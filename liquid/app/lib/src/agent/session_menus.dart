@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../menu.dart';
+import '../owned_subtree.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
 
@@ -123,17 +124,12 @@ Future<void> confirmDeleteSession(
   SessionState state,
   HostThread listed,
 ) async {
-  final deleteWorktree = await showDialog<bool>(
+  final deleteWorktree = await showOwnedDialog<bool>(
     context: context,
     builder: (context) => _DeleteThreadDialog(state: state, listed: listed),
   );
   if (deleteWorktree == null || !context.mounted) return;
-  await state.delete(
-    listed.thread.id,
-    worktree: deleteWorktree,
-    root: listed.root,
-    address: listed.address,
-  );
+  await state.delete(listed, worktree: deleteWorktree);
 }
 
 class _DeleteThreadDialog extends StatefulWidget {
@@ -161,11 +157,7 @@ class _DeleteThreadDialogState extends State<_DeleteThreadDialog> {
   Future<void> _askWorktree() async {
     final listed = widget.listed;
     try {
-      final only = await widget.state.onlySessionInWorktree(
-        listed.thread.id,
-        address: listed.address,
-        root: listed.root,
-      );
+      final only = await widget.state.onlySessionInWorktree(listed);
       if (mounted) setState(() => _onlyInWorktree = only);
     } on Object catch (error) {
       if (!mounted) return;

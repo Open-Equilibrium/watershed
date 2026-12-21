@@ -3,11 +3,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../owned_subtree.dart';
 import '../rust/api/git.dart';
 import '../session/backend.dart';
 import '../session/session_state.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'failures.dart';
 
 final _command = RegExp(r'^gh\s+pr\s+checkout\s+(\S+)$');
 final _number = RegExp(r'^#?(\d+)$');
@@ -45,7 +47,7 @@ Future<void> showCheckoutPullRequestDialog(
   final shown = thread ?? state.thread;
   final checkout = git ?? shown.git.value.backend;
   final place = start ?? startOf(shown);
-  return showDialog<void>(
+  return showOwnedDialog<void>(
     context: context,
     builder: (_) => _CheckoutPullRequest(
       state: state,
@@ -171,14 +173,15 @@ class _CheckoutPullRequestState extends State<_CheckoutPullRequest> {
         reference,
         worktree: worktree,
       );
+      if (mounted) Navigator.of(context).pop();
       state.newSession(start: widget.start);
       state.draftFor(state.thread, checked);
-      if (mounted) Navigator.of(context).pop();
     } on Object catch (error) {
-      if (!mounted) return;
+      final failure = 'Failed to prepare $singular thread';
+      if (!mounted) return state.failed(failure, error);
       setState(() {
         _preparing = null;
-        _prepareError = 'Failed to prepare $singular thread. $error';
+        _prepareError = '$failure. $error';
       });
     }
   }

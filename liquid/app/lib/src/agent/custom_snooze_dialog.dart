@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../controls.dart';
+import '../owned_subtree.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
@@ -10,7 +11,7 @@ enum _Mode { date, duration }
 enum _Unit { minutes, hours, days }
 
 Future<DateTime?> showCustomSnooze(BuildContext context, DateTime now) =>
-    showDialog<DateTime>(
+    showOwnedDialog<DateTime>(
       context: context,
       builder: (context) => _CustomSnoozeDialog(now: now),
     );

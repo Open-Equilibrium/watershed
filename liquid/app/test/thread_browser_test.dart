@@ -67,16 +67,17 @@ void main() {
     await chat.pick('Fix login', first);
     expect(chat.addressText, _page);
 
-    await chat.state.archive('thread-2', root: acmeRoot, archived: true);
+    final listed = chat.state.listedThread('thread-2', chat.state.thread.host)!;
+    await chat.state.archive(listed, archived: true);
     await tester.pumpAndSettle();
     expect(archived.disposed, isTrue);
 
-    await chat.state.archive('thread-2', root: acmeRoot, archived: false);
+    await chat.state.archive(listed, archived: false);
     await chat.open('thread-2');
     await chat.browseTo('example.org');
     final deleted = chat.engines.last;
     expect(deleted, isNot(same(archived)));
-    await chat.state.delete('thread-2', worktree: false, root: acmeRoot);
+    await chat.state.delete(chat.state.thread.listed!, worktree: false);
     await tester.pumpAndSettle();
     expect(deleted.disposed, isTrue);
     expect(
@@ -98,7 +99,7 @@ void main() {
     await chat.browseTo('example.com');
     chat.engines.last.navigated(BrowserStatus(url: Uri.parse(_page)));
     await tester.pump();
-    await chat.state.archive('thread-1', root: acmeRoot, archived: true);
+    await chat.state.archive(chat.state.thread.listed!, archived: true);
     await tester.pumpAndSettle();
     expect(chat.engines.last.disposed, isFalse);
     expect(chat.addressText, _page);

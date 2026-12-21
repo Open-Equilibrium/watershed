@@ -8,6 +8,8 @@ import 'package:liquid/src/agent/threads_section.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/git.dart';
+import 'package:liquid/src/rust/api/session.dart';
+import 'package:liquid/src/workspace/media_block.dart';
 import 'package:liquid/src/agent/mention_menu.dart';
 
 import 'chat_kit.dart';
@@ -81,6 +83,38 @@ void main() {
       await tap(tester, thread('Feeds'));
       expect(chat.draft.text, isEmpty);
     }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+    testWidgets('deleted for good takes its unsent text, failed upload and '
+        'permission choice with it', (tester) async {
+      final pickFiles = MediaPlatform.pickFiles;
+      addTearDown(() => MediaPlatform.pickFiles = pickFiles);
+      MediaPlatform.pickFiles = () async => [
+        MediaSource.bytes('notes.txt', Uint8List(3)),
+      ];
+      final notes = find.text('notes.txt');
+      for (final left in [true, false]) {
+        final chat = await show(tester);
+        final listed = chat.state.thread.listed!;
+        chat.host.failures['upload notes.txt'] = 'the host is busy';
+        await tap(tester, find.byTooltip('Attach files'));
+        await chat.type(_feedsDraft);
+        await chat.state.thread.setPermissions(BridgePermissions.fullAccess);
+        if (left) await tap(tester, thread('Ops'));
+        await chat.state.archive(listed, archived: true);
+        await chat.open('thread-1');
+        expect(chat.draft.text, _feedsDraft);
+        expectOne(notes);
+        if (left) await tap(tester, thread('Ops'));
+        await chat.state.delete(listed, worktree: false);
+        await chat.open('thread-1');
+        expect(chat.draft.text, isEmpty);
+        expectNone(notes);
+        expect(
+          chat.state.thread.permissions.value,
+          isNot(BridgePermissions.fullAccess),
+        );
+      }
+    });
 
     testWidgets('gets back the text of a send that fails after it was left or '
         'while a question replaced its composer', (tester) async {

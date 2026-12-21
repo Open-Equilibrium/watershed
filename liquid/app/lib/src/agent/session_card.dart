@@ -140,10 +140,7 @@ class _SessionCardState extends State<SessionCard> {
     final git = state.thread.git.value;
     final problem = git.problem.value;
     final repository = git.gitThread;
-    final listed = state.listedThread(
-      state.thread.session?.id,
-      state.thread.address,
-    );
+    final listed = state.thread.listed;
     final host = state.thread.hostName.value;
     final hasWorkspace =
         shown.shows(CardItem.workspace) &&

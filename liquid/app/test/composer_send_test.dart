@@ -240,7 +240,7 @@ void main() {
       'message, which keeps its draft and files', (tester) async {
     _pickNotes();
     final chat = await showApprovals(tester);
-    final origin = chat.session..failsAfterClose = true;
+    final origin = chat.session;
     final declined = origin.gates['respond a1'] = Completer<void>();
     await tap(tester, find.byTooltip('Attach files'));
     await chat.type('Use the other flag');

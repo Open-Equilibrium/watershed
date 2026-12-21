@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../controls.dart';
 import '../menu.dart';
+import '../owned_subtree.dart';
 import '../rust/api/git.dart';
 import '../session/backend.dart';
 import '../session/session_state.dart';
@@ -161,10 +162,9 @@ final class _Checkout extends _Pick {
 Future<void> showBranchMenu(BuildContext context, SessionState state) async {
   final thread = state.thread;
   final git = thread.git.value;
-  final navigator = Navigator.of(context, rootNavigator: true);
   final status = git.status.value;
   if (status == null) return;
-  final picked = await showDialog<_Pick>(
+  final picked = await showOwnedDialog<_Pick>(
     context: context,
     barrierColor: Colors.transparent,
     builder: (_) => _BranchPicker(
@@ -174,16 +174,16 @@ Future<void> showBranchMenu(BuildContext context, SessionState state) async {
       status: status,
     ),
   );
-  if (!navigator.mounted || picked == null) return;
+  if (!context.mounted || picked == null) return;
   if (refusedWhileRunning(state, thread)) return;
   switch (picked) {
     case _Switch(:final ref):
-      await _switchTo(navigator, state, thread, git, ref);
+      await _switchTo(context, state, thread, git, ref);
     case _Create(:final name):
-      await _create(navigator, state, thread, git, name);
+      await _create(context, state, thread, git, name);
     case _Checkout(:final reference):
       await showCheckoutPullRequestDialog(
-        navigator.context,
+        context,
         state,
         status,
         thread: thread,
@@ -193,7 +193,7 @@ Future<void> showBranchMenu(BuildContext context, SessionState state) async {
 }
 
 Future<void> _switchTo(
-  NavigatorState navigator,
+  BuildContext context,
   SessionState state,
   ThreadSession thread,
   GitState git,
@@ -207,34 +207,34 @@ Future<void> _switchTo(
     final branch = ref.remote == null
         ? ref.name
         : ref.name.substring(ref.name.indexOf('/') + 1);
-    if (!await _carryChanges(navigator, git, branch)) return;
+    if (!await _carryChanges(context, git, branch)) return;
     if (refusedWhileRunning(state, thread)) return;
     await git.backend.switchTo(branch);
   });
 }
 
 Future<void> _create(
-  NavigatorState navigator,
+  BuildContext context,
   SessionState state,
   ThreadSession thread,
   GitState git,
   String name,
 ) async {
   await state.reported('Failed to create and switch ref', () async {
-    if (!await _carryChanges(navigator, git, name)) return;
+    if (!await _carryChanges(context, git, name)) return;
     if (refusedWhileRunning(state, thread)) return;
     await git.backend.createBranch(name);
   });
 }
 
 Future<bool> _carryChanges(
-  NavigatorState navigator,
+  BuildContext context,
   GitState git,
   String branch,
 ) async {
   if (git.status.value?.changes.isEmpty ?? true) return true;
   return confirmAction(
-    navigator.context,
+    context,
     title: 'Switch to $branch?',
     action: 'Switch branch',
     text: 'You have uncommitted changes. They’ll carry over to the other branch, or block the switch if they conflict.',
