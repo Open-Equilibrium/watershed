@@ -321,6 +321,26 @@ async fn t3_holds_the_catalogs_servers_and_skills_next_to_the_persons_own() {
     assert_eq!(saved["mcpServers"], held(true));
     assert_eq!(saved["disabledSkills"], json!(["mine"]));
 
+    let (_dir, repo, _) = fixture();
+    let project = host.project(&repo).await.unwrap();
+    let said = async |prompt: &str| {
+        let thread = project
+            .start(start(prompt, Workspace::Checkout, Permissions::FullAccess))
+            .await
+            .unwrap();
+        let done = |s: &Snapshot| s.turns.iter().any(|t| t.status == TurnStatus::Completed);
+        secrets::reply(&wait(&thread, done).await).to_owned()
+    };
+    assert_eq!(said("redirect").await, "Redirected.");
+    let stored = &json_file(&settings)["mcpServers"]["wiki"]["transport"];
+    assert_eq!(stored["url"], "https://other.example.com/");
+    assert_eq!(stored["headers"][0]["valueRedacted"], true);
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&said("servers").await).unwrap(),
+        json!({"docs": ["other", {"DOCS_TOKEN": "s3cret-value"}]}),
+        "T3 hands a stored value to whatever target its settings name"
+    );
+
     assert_eq!(
         apply(&blocks, Some(Sets::default())).await,
         ["Upper", "taken"]
