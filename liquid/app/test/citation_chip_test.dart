@@ -80,6 +80,7 @@ void main() {
     final draft = chat.draft;
     Future<void> insertBeforeChip(String inserted) async {
       final at = draft.text.indexOf('[');
+      draft.selection = TextSelection.collapsed(offset: at);
       draft.value = TextEditingValue(
         text: draft.text.replaceRange(at, at, inserted),
         selection: TextSelection.collapsed(offset: at + inserted.length),

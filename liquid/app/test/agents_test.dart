@@ -255,7 +255,16 @@ void main() {
     (tester) async {
       String update(String change) =>
           'agent update agent-news-bot $change model=null permissions=null';
-      final chat = await show(tester);
+      var chat = await show(tester);
+      await tap(tester, find.text('Rename'));
+      await tester.enterText(_agentText, 'morning-news');
+      await tap(tester, find.text('Rename').last);
+      expect(chat.host.calls, contains(update('rename=morning-news')));
+      await tap(tester, find.byKey(const Key('add page icon')));
+      await pickMoneyIcon(tester);
+      expect(chat.host.calls, contains(update('rename=null icon=💰')));
+
+      chat = await show(tester);
       await rightClick(tester, _row);
       await tap(tester, find.text('Rename…'));
       await tester.enterText(_agentText, ' Avalon  ');
@@ -263,15 +272,6 @@ void main() {
       expect(chat.host.calls, contains(update('rename=Avalon')));
       await rightClick(tester, _row);
       await tap(tester, find.text('Change icon…'));
-      await pickMoneyIcon(tester);
-      expect(chat.host.calls, contains(update('rename=null icon=💰')));
-
-      chat.host.calls.clear();
-      await tap(tester, find.text('Rename'));
-      await tester.enterText(_agentText, 'morning-news');
-      await tap(tester, find.text('Rename').last);
-      expect(chat.host.calls, contains(update('rename=morning-news')));
-      await tap(tester, find.byKey(const Key('add page icon')));
       await pickMoneyIcon(tester);
       expect(chat.host.calls, contains(update('rename=null icon=💰')));
     },
@@ -343,13 +343,16 @@ void main() {
     for (final text in [
       'Named itself news-bot',
       'Instructions saved · 3 lines',
-      'Routine added: Morning news · Every 60 min',
       'Undone',
       'Waiting for you · Instructions saved · 3 lines',
       'Discarded',
     ]) {
       expectOne(find.text(text));
     }
+    expect(
+      find.text('Routine added: Morning news · Every 60 min'),
+      findsNWidgets(2),
+    );
     expectNone(action(1, 'Undo'));
     expectNone(action(6, 'Run now'));
     await tap(tester, action(3, 'Run now'));

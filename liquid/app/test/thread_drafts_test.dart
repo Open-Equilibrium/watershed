@@ -43,7 +43,9 @@ void main() {
     final creating = Completer<void>();
     if (gated) chat.host.gates['agentStart'] = creating;
     if (failure != null) chat.host.failures['agentStart'] = failure;
+    final started = chat.host.agentStartThreads.length;
     await chat.enter(_job);
+    expect(chat.host.agentStartThreads, hasLength(started + 1));
     return creating;
   }
 
@@ -72,8 +74,7 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       await chat.show();
       expect(chat.draft.text, _feedsDraft);
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-      await tester.pumpAndSettle();
+      await chat.submit();
       expect(chat.actions, ['send $_feedsDraft']);
       await tap(tester, thread('news-bot'));
       await tap(tester, thread('Feeds'));
@@ -288,6 +289,7 @@ void main() {
       expect(id, matches(RegExp(r'^thread-[0-9a-f]{24}$')));
       expect(chat.state.open.value.thread, id);
       expectOne(chat.inHeader('New agent'));
+      await tester.pump(const Duration(seconds: 1));
       expectOne(find.text('Loading…'));
       expectNone(_question);
       expect(chat.submitButton.onPressed, isNull);

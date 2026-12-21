@@ -5,7 +5,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/agent/primary_action.dart';
-import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/agent/start_page.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/session.dart';
@@ -13,6 +12,7 @@ import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/theme/icons.dart';
 
+import 'chat_kit.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 
@@ -230,46 +230,44 @@ void expectNothingClipped(WidgetTester tester) {
   expect(tester.takeException(), isNull);
 }
 
+Future<void> _type(WidgetTester tester, String text) async {
+  await tester.enterText(find.byKey(const Key('composer')), text);
+  await tester.pumpAndSettle();
+}
+
 void main() {
   late FakeAgentHost host;
   late SessionState state;
 
-  Future<void> show(
+  Future<ChatBench> show(
     WidgetTester tester, {
     List<BridgeProvider>? providers,
     List<BridgeModelFavorite> favorites = const [],
     List<BridgeTurn>? turns,
-    BridgeModelChoice? choice,
     Size size = const Size(1600, 900),
     ChatSettingsController? chat,
   }) async {
-    await tester.binding.setSurfaceSize(size);
     tester.view
       ..physicalSize = size
       ..devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    chat ??= ChatSettingsController();
-    host = FakeAgentHost()
-      ..providerList = providers ?? [codex, claude, acp, plain, offline]
-      ..favoriteList = favorites;
-    state = SessionState(host, chatSettings: chat);
-    await tester.pump();
-    if (turns == null) {
-      state.chooseStartRoot(acmeRoot);
-      await state.loadStart();
-    } else {
-      host.session
-        ..current = snapshotOf(
-          transcript: [userMessage(1, 'Run it')],
-          turns: turns,
-        )
-        ..turnList = turns
-        ..chosen = choice ?? choiceOf('claude-opus-5-5')
-        ..mode = BridgePermissions.fullAccess
-        ..sessionTitle = 'Login work';
-      await state.openThread('thread-1', root: acmeRoot);
-    }
-    await pumpApp(tester, AgentShell(state: state, chatSettings: chat));
+    final bench = await showChat(
+      tester,
+      open: turns == null ? null : 'thread-1',
+      size: size,
+      transcript: [if (turns != null) userMessage(1, 'Run it')],
+      turns: turns ?? const [],
+      chat: chat ?? ChatSettingsController(),
+      prepare: (host) {
+        host
+          ..providerList = providers ?? [codex, claude, acp, plain, offline]
+          ..favoriteList = favorites;
+        host.session.mode = BridgePermissions.fullAccess;
+      },
+    );
+    host = bench.host;
+    state = bench.state;
+    return bench;
   }
 
   Future<void> openPicker(WidgetTester tester) => tap(
@@ -280,18 +278,10 @@ void main() {
     ),
   );
 
-  Future<void> type(WidgetTester tester, String text) async {
-    await tester.enterText(find.byKey(const Key('composer')), text);
-    await tester.pumpAndSettle();
-  }
-
   Future<void> press(WidgetTester tester, LogicalKeyboardKey key) async {
     await tester.sendKeyEvent(key);
     await tester.pumpAndSettle();
   }
-
-  BridgeTurn running(int number) =>
-      turnOf(number, status: BridgeTurnStatus.running);
 
   SendButton sendButton(WidgetTester tester) =>
       tester.widget<SendButton>(find.byType(SendButton));
@@ -584,7 +574,7 @@ void main() {
 
     testWidgets('is a round Stop while a turn runs and nothing is typed, and '
         'stops once', (tester) async {
-      await show(tester, turns: [running(1)]);
+      await show(tester, turns: [runningTurn(1)]);
       expectNone(find.byType(SendButton));
       expectNone(find.text('Stop generation'));
       expect(tester.getSize(find.byType(StopButton)), const Size(32, 32));
@@ -604,7 +594,7 @@ void main() {
 
     testWidgets('keeps Stop in place while it stops, and the action that '
         'follows ignores a repeated click', (tester) async {
-      await show(tester, turns: [running(1)]);
+      await show(tester, turns: [runningTurn(1)]);
       final at = tester.getCenter(find.byType(StopButton));
       await tester.tap(find.byType(StopButton));
       await tester.pump();
@@ -644,10 +634,10 @@ void main() {
       ]) {
         await show(
           tester,
-          turns: [running(1)],
+          turns: [runningTurn(1)],
           chat: ChatSettingsController(ChatSettings(followUp: follow)),
         );
-        await type(tester, 'A');
+        await _type(tester, 'A');
         expect(sendButton(tester).icon, plain.$1);
         expect(sendButton(tester).label, plain.$2);
         expectOne(find.byTooltip(tooltip));
@@ -661,22 +651,15 @@ void main() {
         await tester.pumpAndSettle();
         expect(sent(), [other.$3]);
 
-        await type(tester, 'A');
+        await _type(tester, 'A');
         expect(sendButton(tester).icon, plain.$1);
         await tap(tester, find.byType(SendButton));
         expect(sent(), [other.$3, plain.$3]);
-        await tester.pumpWidget(const SizedBox());
       }
     }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
     testWidgets('is a check while a queued message is edited', (tester) async {
-      await show(
-        tester,
-        turns: [
-          running(1),
-          turnOf(2, status: BridgeTurnStatus.queued, prompt: 'Add a test'),
-        ],
-      );
+      await show(tester, turns: [runningTurn(1), queuedTurn(2, 'Add a test')]);
       await tap(tester, find.byTooltip('Edit in the composer'));
       expect(sendButton(tester).icon, LucideIcons.check);
       expect(sendButton(tester).label, 'Update queued message');
@@ -687,7 +670,7 @@ void main() {
       await show(tester, turns: [turnOf(1)]);
       final sending = Completer<void>();
       host.session.gates['send'] = sending;
-      await type(tester, 'Hello');
+      await _type(tester, 'Hello');
       await tester.tap(find.byType(SendButton));
       await tester.pump();
       expect(sendButton(tester).busy, isTrue);

@@ -74,7 +74,9 @@ Future<ChatBench> showChat(
   List<BridgeHostProject> gitProjects = const [acmeGitProject],
   String? open = 'thread-1',
   void Function(FakeAgentHost host)? prepare,
+  DateTime Function()? clock,
 }) async {
+  await tester.pumpWidget(const SizedBox());
   await tester.binding.setSurfaceSize(size);
   final host = FakeAgentHost()
     ..threadList = threads
@@ -90,14 +92,12 @@ Future<ChatBench> showChat(
     ..sessionTitle = 'Login work'
     ..isBuiltIn = builtIn;
   prepare?.call(host);
-  final bench = ChatBench(tester, host, SessionState(host));
+  final bench = ChatBench(tester, host, SessionState(host, chatSettings: chat));
+  if (clock != null) bench.state.clock = clock;
   await tester.pump();
-  if (open == null) {
-    bench.state.chooseStartRoot(root);
-    await bench.state.loadStart();
-  } else {
-    await bench.state.openThread(open, root: root);
-  }
+  bench.state.chooseStartRoot(root);
+  await bench.state.loadStart();
+  if (open != null) await bench.state.openThread(open, root: root);
   await bench.show(chat);
   return bench;
 }
@@ -195,6 +195,7 @@ class ChatBench {
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
     state.chooseStartRoot(acmeRoot);
+    await tester.pumpAndSettle();
   }
 
   Finder get composer => find.byKey(const Key('composer'));
@@ -229,13 +230,29 @@ class ChatBench {
     await tester.pumpAndSettle();
   }
 
-  Future<void> press(LogicalKeyboardKey key, {bool option = false}) async {
+  Future<void> press(
+    LogicalKeyboardKey key, {
+    bool option = false,
+    bool shift = false,
+  }) async {
     await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
     if (option) await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+    if (shift) await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
     await tester.sendKeyEvent(key);
+    if (shift) await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
     if (option) await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
     await tester.pumpAndSettle();
+  }
+
+  Future<void> openMenu(String title) =>
+      tap(tester, find.text(title).first, buttons: kSecondaryButton);
+
+  Future<void> choose(String title, List<String> entries) async {
+    await openMenu(title);
+    for (final entry in entries) {
+      await tap(tester, find.text(entry));
+    }
   }
 
   Future<void> hover(Finder finder) async {

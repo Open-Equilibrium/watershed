@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -21,8 +22,12 @@ Future<void> tabTo(WidgetTester tester, Finder target) async {
   fail('Tab never reached $target');
 }
 
-Future<void> tap(WidgetTester tester, Finder finder) async {
-  await tester.tap(finder);
+Future<void> tap(
+  WidgetTester tester,
+  Finder finder, {
+  int buttons = kPrimaryButton,
+}) async {
+  await tester.tap(finder, buttons: buttons);
   await tester.pumpAndSettle();
 }
 

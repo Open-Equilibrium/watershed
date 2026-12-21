@@ -96,6 +96,8 @@ void main() {
     final chat = await showTwoThreads(tester);
     await chat.openPanel('Browser');
     await chat.browseTo('example.com');
+    chat.engines.last.navigated(BrowserStatus(url: Uri.parse(_page)));
+    await tester.pump();
     await chat.state.archive('thread-1', root: acmeRoot, archived: true);
     await tester.pumpAndSettle();
     expect(chat.engines.last.disposed, isFalse);

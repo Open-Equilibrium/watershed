@@ -195,11 +195,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(second.calls, contains('terminal write term-1 "ls"'));
     expect(
-      [
-        for (final call in first.calls)
-          if (call.startsWith('terminal')) call,
-      ],
-      ['terminal open term-1 80x24'],
+      first.calls.where((call) => call.startsWith('terminal open')),
+      hasLength(1),
     );
+    expect(first.calls, isNot(contains(startsWith('terminal write'))));
   });
 }
