@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:intl/intl.dart';
 
 import '../controls.dart';
 import '../menu.dart';
@@ -10,9 +9,11 @@ import '../rust/api/git.dart';
 import '../session/backend.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
+import '../diff/review_styles.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/markdown_view.dart';
+import 'issue_list.dart';
 import 'issue_reactions.dart';
 
 final _drafts = <String, ({String body, String audience})>{};
@@ -37,11 +38,6 @@ String issueEventSentence(BridgeIssueEvent event) {
     'state-changed' => 'moved this to $detail',
     _ => event.kind,
   };
-}
-
-String _when(String at) {
-  final time = DateTime.tryParse(at)?.toLocal();
-  return time == null ? at : DateFormat('MMM d, HH:mm').format(time);
 }
 
 class IssueDetailView extends StatefulWidget {
@@ -274,12 +270,8 @@ class _IssueDetailViewState extends State<IssueDetailView> {
   Widget build(BuildContext context) {
     final ws = context.ws;
     final summary = _detail.summary;
-    final muted = TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textMuted);
-    final heading = TextStyle(
-      fontSize: WsMetrics.fsCompact,
-      fontWeight: WsMetrics.fwMedium,
-      color: ws.text,
-    );
+    final muted = ws.reviewMeta;
+    final heading = ws.reviewTitle;
     final activity = [
       for (final comment in {
         for (final comment in [..._older, ..._detail.comments])
@@ -541,7 +533,7 @@ class _IssueDetailViewState extends State<IssueDetailView> {
                     spacing: WsMetrics.space2,
                     children: [
                       Text(
-                        '${comment.author ?? 'Someone'} · ${_when(comment.at)}',
+                        '${comment.author ?? 'Someone'} · ${activityTime(comment.at)}',
                         style: muted.copyWith(fontWeight: WsMetrics.fwMedium),
                       ),
                       if (comment.internal)
@@ -567,7 +559,7 @@ class _IssueDetailViewState extends State<IssueDetailView> {
               padding: const EdgeInsets.only(top: WsMetrics.space2),
               child: Text(
                 '${event.actor ?? 'Someone'} ${issueEventSentence(event)} · '
-                '${_when(event.at)}',
+                '${activityTime(event.at)}',
                 style: muted,
               ),
             ),
@@ -660,13 +652,7 @@ class _IssueDetailViewState extends State<IssueDetailView> {
     if (!enabled) {
       return Tooltip(
         message: disabledReason,
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: WsMetrics.fsSmall,
-            color: context.ws.textMuted,
-          ),
-        ),
+        child: Text(label, style: context.ws.reviewMeta),
       );
     }
     return FutureBuilder<BridgeIssueCandidates?>(

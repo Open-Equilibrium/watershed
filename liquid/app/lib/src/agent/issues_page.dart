@@ -9,9 +9,11 @@ import '../rust/api/git.dart';
 import '../session/backend.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
+import '../diff/review_styles.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'git_scope_notice.dart';
+import 'issue_list.dart';
 import 'issue_detail.dart';
 import 'issue_links.dart';
 import 'issue_views.dart';
@@ -24,6 +26,11 @@ const _involvements = [
   ('authored', 'Opened by me'),
   ('mentioned', 'Mentioning me'),
 ];
+
+List<String> _toggle(List<String> values, String value) =>
+    values.contains(value)
+    ? values.where((held) => held != value).toList()
+    : [...values, value];
 
 const _choiceScopes = 10;
 
@@ -57,13 +64,14 @@ class IssuesPage extends StatefulWidget {
   State<IssuesPage> createState() => _IssuesPageState();
 }
 
-class _IssuesPageState extends State<IssuesPage> {
+class _IssuesPageState extends GitListState<IssuesPage> {
   var _filters = issueViews.remembered;
   late String? _active = issueViews.value
       .where((view) => view.filters == _filters)
       .firstOrNull
       ?.name;
-  Timer? _search;
+  @override
+  SessionState get session => widget.state;
   late final _searchText = TextEditingController(text: _filters.query);
   late Future<BridgeIssueListing?> _listing = _read();
   BridgeIssueListing? _last;
@@ -87,9 +95,7 @@ class _IssuesPageState extends State<IssuesPage> {
   void dispose() {
     issueViews.removeListener(_redraw);
     _choices.dispose();
-    _search?.cancel();
     _searchText.dispose();
-    _pages.close();
     super.dispose();
   }
 
@@ -98,11 +104,10 @@ class _IssuesPageState extends State<IssuesPage> {
   }
 
   var _listReads = 0;
-  late final _pages = widget.state.gitPages();
   GitScope? _scope;
 
   GitBackend get _git => switch (_scope) {
-    final scope? => _pages.checkout(scope),
+    final scope? => pages.checkout(scope),
     null => const NoCheckout(),
   };
 
@@ -112,14 +117,14 @@ class _IssuesPageState extends State<IssuesPage> {
     if (!deep) _depth.clear();
     final depth = {..._depth};
     final filters = _filters;
-    return _pages
+    return pages
         .scope()
         .then<BridgeIssueListing>((scope) async {
           if (read != _listReads || !mounted) return _noListing;
           _scope = scope;
           return scope == null
               ? _noListing
-              : _pages
+              : pages
                     .checkout(scope)
                     .issues(filters.bridgeQuery(project: scope.project));
         })
@@ -279,18 +284,8 @@ class _IssuesPageState extends State<IssuesPage> {
   var _reads = 0;
   var _detailReads = 0;
 
-  Future<BridgeIssueDetail?> _readDetail(BridgeIssueRef reference) => _git
-      .issue(reference)
-      .then<BridgeIssueDetail?>(
-        (detail) => detail,
-        onError: (Object error) {
-          widget.state.notify(
-            NoticeLevel.error,
-            'Could not read this issue. $error',
-          );
-          return null;
-        },
-      );
+  Future<BridgeIssueDetail?> _readDetail(BridgeIssueRef reference) =>
+      readDetail(_git.issue(reference), 'issue');
 
   Future<void> _refreshDetail() async {
     final open = _open;
@@ -357,76 +352,44 @@ class _IssuesPageState extends State<IssuesPage> {
 
   @override
   Widget build(BuildContext context) {
-    final ws = context.ws;
     final open = _open;
-    return ColoredBox(
-      color: ws.card,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Container(
-            height: 38,
-            padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space4),
-            decoration: BoxDecoration(
-              border: Border(bottom: BorderSide(color: ws.border)),
-            ),
-            child: Row(
-              spacing: WsMetrics.space2,
-              children: [
-                if (open != null)
-                  LiquidIconButton(
-                    icon: LucideIcons.arrowLeft,
-                    tooltip: 'Back to the list',
-                    onPressed: () {
-                      setState(() => _open = null);
-                      if (_stale) _refresh();
-                    },
-                  ),
-                Text(
-                  'Issues',
-                  style: TextStyle(
-                    fontWeight: WsMetrics.fwMedium,
-                    color: ws.text,
-                  ),
-                ),
-                const Spacer(),
-                if (open != null)
-                  FutureBuilder<BridgeIssueDetail?>(
-                    future: _detail,
-                    builder: (context, snapshot) => switch (snapshot.data) {
-                      final detail? => IssueThreadLinks(
-                        key: ValueKey(detail.summary.reference),
-                        state: widget.state,
-                        git: _git,
-                        detail: detail,
-                      ),
-                      null => const SizedBox.shrink(),
-                    },
-                  ),
-                LiquidIconButton(
-                  icon: LucideIcons.refreshCw,
-                  tooltip: open == null ? 'Refresh issues' : 'Refresh issue',
-                  onPressed: open == null
-                      ? _refresh
-                      : () => unawaited(_refreshDetail()),
-                ),
-                LiquidIconButton(
-                  icon: LucideIcons.x,
-                  tooltip: 'Close',
-                  onPressed: widget.onClose,
-                ),
-              ],
-            ),
+    return page(
+      title: 'Issues',
+      onClose: widget.onClose,
+      back: open == null
+          ? null
+          : () {
+              setState(() => _open = null);
+              if (_stale) _refresh();
+            },
+      body: open == null ? _list() : _detailView(),
+      filters: open == null ? _controls() : null,
+      actions: [
+        if (open != null)
+          FutureBuilder<BridgeIssueDetail?>(
+            future: _detail,
+            builder: (context, snapshot) => switch (snapshot.data) {
+              final detail? => IssueThreadLinks(
+                key: ValueKey(detail.summary.reference),
+                state: widget.state,
+                git: _git,
+                detail: detail,
+              ),
+              null => const SizedBox.shrink(),
+            },
           ),
-          if (open == null) _controls(context),
-          Expanded(child: open == null ? _list(context) : _detailView()),
-        ],
-      ),
+        LiquidIconButton(
+          icon: LucideIcons.refreshCw,
+          tooltip: open == null ? 'Refresh issues' : 'Refresh issue',
+          onPressed: open == null
+              ? _refresh
+              : () => unawaited(_refreshDetail()),
+        ),
+      ],
     );
   }
 
-  Widget _controls(BuildContext context) {
-    final ws = context.ws;
+  List<Widget> _controls() {
     final projects = _last?.projects ?? const <BridgeIssueProject>[];
     final hidden = _filters.hidden;
     final count = _filters.count;
@@ -440,337 +403,268 @@ class _IssuesPageState extends State<IssuesPage> {
       }
     }
     final host = _filters.host;
-    return Padding(
-      padding: const EdgeInsets.all(WsMetrics.space4),
-      child: Wrap(
-        spacing: WsMetrics.space2,
-        runSpacing: WsMetrics.space2,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          SizedBox(
-            width: 220,
-            child: TextField(
-              key: const Key('issues search'),
-              controller: _searchText,
-              onChanged: (text) {
-                _search?.cancel();
-                _search = Timer(const Duration(milliseconds: 300), () {
-                  if (mounted) _apply(_filters.copyWith(query: text.trim()));
-                });
-              },
-              style: TextStyle(fontSize: WsMetrics.fsProse, color: ws.text),
-              decoration: InputDecoration.collapsed(
-                hintText: 'Search issues',
-                hintStyle: TextStyle(color: ws.textFaint),
-              ),
-            ),
+    return [
+      searchField(
+        'issues',
+        (query) => _apply(_filters.copyWith(query: query)),
+        controller: _searchText,
+      ),
+      Builder(
+        builder: (context) => MenuButton<IssueFilters>(
+          key: const Key('issue filters'),
+          listenable: _choices,
+          onOpen: () => unawaited(_readChoices()),
+          tooltip: 'Filters',
+          trigger: (show) => SecondaryButton(
+            label: count == 0 ? 'Filters' : 'Filters ($count)',
+            icon: LucideIcons.listFilter,
+            onPressed: show,
           ),
-          Builder(
-            builder: (context) => MenuButton<IssueFilters>(
-              key: const Key('issue filters'),
-              listenable: _choices,
-              onOpen: () => unawaited(_readChoices()),
-              tooltip: 'Filters',
-              trigger: (show) => SecondaryButton(
-                label: count == 0 ? 'Filters' : 'Filters ($count)',
-                icon: LucideIcons.listFilter,
-                onPressed: show,
-              ),
-              width: 240,
-              onSelected: _apply,
-              entries: (choose) => [
-                MenuRow.submenu(
-                  label: 'State',
-                  submenu: [
-                    for (final (value, label) in _states)
-                      MenuRow(
-                        label: label,
-                        checked: _filters.state == value,
-                        onTap: () => choose(_filters.copyWith(state: value)),
-                      ),
-                  ],
-                ),
-                MenuRow.submenu(
-                  label: 'Involvement',
-                  submenu: [
-                    for (final (value, label) in _involvements)
-                      MenuRow(
-                        label: label,
-                        checked: _filters.involvement == value,
-                        onTap: () =>
-                            choose(_filters.copyWith(involvement: value)),
-                      ),
-                  ],
-                ),
-                MenuRow.submenu(
-                  label: 'Labels',
-                  submenu: [
-                    for (final (label, shown) in {
-                      for (final held in _filters.labels)
-                        held: _filters.shownLabel(held),
-                      for (final choice
-                          in _choices.value?.labels ??
-                              const <BridgeIssueChoice>[])
-                        choice.value: choice.shown,
-                    }.entries.map((entry) => (entry.key, entry.value)))
-                      MenuRow(
-                        label: shown,
-                        checked: _filters.labels.contains(label),
-                        onTap: () => choose(
-                          _filters.copyWith(
-                            labels: _filters.labels.contains(label)
-                                ? [
-                                    for (final held in _filters.labels)
-                                      if (held != label) held,
-                                  ]
-                                : [..._filters.labels, label],
-                            shown: {label: shown},
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-                MenuRow.submenu(
-                  label: 'Assignee',
-                  submenu: [
-                    MenuRow(
-                      label: 'Anyone',
-                      checked: _filters.assignee == null,
-                      onTap: () =>
-                          choose(_filters.copyWith(assignee: () => null)),
-                    ),
-                    for (final person
-                        in _choices.value?.assignees ??
-                            const <BridgeIssueChoice>[])
-                      MenuRow(
-                        label: person.shown,
-                        checked: _filters.assignee == person.value,
-                        onTap: () => choose(
-                          _filters.copyWith(assignee: () => person.value),
-                        ),
-                      ),
-                  ],
-                ),
+          width: 240,
+          onSelected: _apply,
+          entries: (choose) => [
+            MenuRow.submenu(
+              label: 'State',
+              submenu: [
+                for (final (value, label) in _states)
+                  MenuRow(
+                    label: label,
+                    checked: _filters.state == value,
+                    onTap: () => choose(_filters.copyWith(state: value)),
+                  ),
               ],
             ),
-          ),
-          MenuButton<String>(
-            key: const Key('issue sort'),
-            tooltip: 'Sort',
-            trigger: (show) => SecondaryButton(
-              label: _sorts.firstWhere((s) => s.$1 == _filters.sort).$2,
-              onPressed: show,
-            ),
-            onSelected: (sort) => _apply(_filters.copyWith(sort: sort)),
-            entries: (choose) => [
-              for (final (value, label) in _sorts)
-                MenuRow(
-                  label: label,
-                  checked: _filters.sort == value,
-                  onTap: () => choose(value),
-                ),
-            ],
-          ),
-          MenuButton<List<String>>(
-            key: const Key('issue projects'),
-            tooltip: 'Projects',
-            trigger: (show) => SecondaryButton(
-              label: hidden.isEmpty
-                  ? 'All projects'
-                  : '${hidden.length} hidden',
-              onPressed: show,
-            ),
-            onSelected: (next) => _apply(_filters.copyWith(hidden: next)),
-            entries: (choose) => [
-              MenuRow(label: 'Show all', onTap: () => choose(const [])),
-              const MenuDivider(),
-              for (final project in projects)
-                MenuRow(
-                  label: project.title,
-                  checked: !hidden.contains(project.id),
-                  onTap: () => choose(
-                    hidden.contains(project.id)
-                        ? [
-                            for (final id in hidden)
-                              if (id != project.id) id,
-                          ]
-                        : [...hidden, project.id],
-                  ),
-                ),
-            ],
-          ),
-          MenuButton<VoidCallback>(
-            key: const Key('issue views'),
-            tooltip: 'Saved issue views',
-            trigger: (show) => SecondaryButton(
-              label: active == null
-                  ? 'Views'
-                  : modified
-                  ? '${active.name} *'
-                  : active.name,
-              semanticsLabel: modified ? '${active.name}, Modified view' : null,
-              onPressed: show,
-            ),
-            onSelected: (run) => run(),
-            entries: (choose) => [
-              for (final view in issueViews.value)
-                MenuRow(
-                  label: view.name,
-                  checked: view.name == active?.name && !modified,
-                  onTap: () => choose(() {
-                    writeSearch(view.filters.query);
-                    _active = view.name;
-                    _apply(view.filters);
-                  }),
-                ),
-              if (issueViews.value.isNotEmpty) const MenuDivider(),
-              MenuRow(
-                label: 'Save current view…',
-                onTap: () => choose(() => unawaited(_saveView())),
-              ),
-              if (active != null) ...[
-                if (modified)
+            MenuRow.submenu(
+              label: 'Involvement',
+              submenu: [
+                for (final (value, label) in _involvements)
                   MenuRow(
-                    label: 'Update saved view',
+                    label: label,
+                    checked: _filters.involvement == value,
+                    onTap: () => choose(_filters.copyWith(involvement: value)),
+                  ),
+              ],
+            ),
+            MenuRow.submenu(
+              label: 'Labels',
+              submenu: [
+                for (final MapEntry(key: label, value: shown) in {
+                  for (final held in _filters.labels)
+                    held: _filters.shownLabel(held),
+                  for (final choice
+                      in _choices.value?.labels ?? const <BridgeIssueChoice>[])
+                    choice.value: choice.shown,
+                }.entries)
+                  MenuRow(
+                    label: shown,
+                    checked: _filters.labels.contains(label),
+                    onTap: () => choose(
+                      _filters.copyWith(
+                        labels: _toggle(_filters.labels, label),
+                        shown: {label: shown},
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            MenuRow.submenu(
+              label: 'Assignee',
+              submenu: [
+                MenuRow(
+                  label: 'Anyone',
+                  checked: _filters.assignee == null,
+                  onTap: () => choose(_filters.copyWith(assignee: () => null)),
+                ),
+                for (final person
+                    in _choices.value?.assignees ?? const <BridgeIssueChoice>[])
+                  MenuRow(
+                    label: person.shown,
+                    checked: _filters.assignee == person.value,
                     onTap: () =>
-                        choose(() => unawaited(_updateView(active.name))),
-                  ),
-                MenuRow(
-                  label: 'Rename view…',
-                  onTap: () =>
-                      choose(() => unawaited(_renameView(active.name))),
-                ),
-                MenuRow(
-                  label: 'Delete view',
-                  danger: true,
-                  onTap: () => choose(() {
-                    setState(() => _active = null);
-                    unawaited(
-                      issueViews.change([
-                        for (final view in issueViews.value)
-                          if (view.name != active.name) view,
-                      ]),
-                    );
-                  }),
-                ),
-              ],
-            ],
-          ),
-          if (trackers.isNotEmpty || host != null)
-            MenuButton<String?>(
-              key: const Key('issue trackers'),
-              tooltip:
-                  'Filter by tracker: ${host == null ? 'All' : _trackerLabel(trackers[host], host, trackers.length)}',
-              trigger: (show) => SecondaryButton(
-                label: host == null
-                    ? 'All'
-                    : _trackerLabel(trackers[host], host, trackers.length),
-                onPressed: show,
-              ),
-              onSelected: (picked) =>
-                  _apply(_filters.copyWith(host: () => picked)),
-              entries: (choose) => [
-                MenuRow(
-                  label: 'All',
-                  checked: host == null,
-                  onTap: () => choose(null),
-                ),
-                if (host != null && !trackers.containsKey(host))
-                  MenuRow(
-                    label: escapeHidden(host),
-                    checked: true,
-                    onTap: () => choose(host),
-                  ),
-                for (final tracker in trackers.values)
-                  MenuRow(
-                    label: _trackerLabel(
-                      tracker,
-                      tracker.host,
-                      trackers.length,
-                    ),
-                    checked: host == tracker.host,
-                    disabledReason: tracker.configured
-                        ? null
-                        : tracker.detail ?? 'Unavailable',
-                    onTap: tracker.configured
-                        ? () => choose(tracker.host)
-                        : null,
+                        choose(_filters.copyWith(assignee: () => person.value)),
                   ),
               ],
+            ),
+          ],
+        ),
+      ),
+      MenuButton<String>(
+        key: const Key('issue sort'),
+        tooltip: 'Sort',
+        trigger: (show) => SecondaryButton(
+          label: _sorts.firstWhere((s) => s.$1 == _filters.sort).$2,
+          onPressed: show,
+        ),
+        onSelected: (sort) => _apply(_filters.copyWith(sort: sort)),
+        entries: (choose) => [
+          for (final (value, label) in _sorts)
+            MenuRow(
+              label: label,
+              checked: _filters.sort == value,
+              onTap: () => choose(value),
             ),
         ],
       ),
-    );
+      MenuButton<List<String>>(
+        key: const Key('issue projects'),
+        tooltip: 'Projects',
+        trigger: (show) => SecondaryButton(
+          label: hidden.isEmpty ? 'All projects' : '${hidden.length} hidden',
+          onPressed: show,
+        ),
+        onSelected: (next) => _apply(_filters.copyWith(hidden: next)),
+        entries: (choose) => [
+          MenuRow(label: 'Show all', onTap: () => choose(const [])),
+          const MenuDivider(),
+          for (final project in projects)
+            MenuRow(
+              label: project.title,
+              checked: !hidden.contains(project.id),
+              onTap: () => choose(_toggle(hidden, project.id)),
+            ),
+        ],
+      ),
+      MenuButton<VoidCallback>(
+        key: const Key('issue views'),
+        tooltip: 'Saved issue views',
+        trigger: (show) => SecondaryButton(
+          label: active == null
+              ? 'Views'
+              : modified
+              ? '${active.name} *'
+              : active.name,
+          semanticsLabel: modified ? '${active.name}, Modified view' : null,
+          onPressed: show,
+        ),
+        onSelected: (run) => run(),
+        entries: (choose) => [
+          for (final view in issueViews.value)
+            MenuRow(
+              label: view.name,
+              checked: view.name == active?.name && !modified,
+              onTap: () => choose(() {
+                writeSearch(view.filters.query);
+                _active = view.name;
+                _apply(view.filters);
+              }),
+            ),
+          if (issueViews.value.isNotEmpty) const MenuDivider(),
+          MenuRow(
+            label: 'Save current view…',
+            onTap: () => choose(() => unawaited(_saveView())),
+          ),
+          if (active != null) ...[
+            if (modified)
+              MenuRow(
+                label: 'Update saved view',
+                onTap: () => choose(() => unawaited(_updateView(active.name))),
+              ),
+            MenuRow(
+              label: 'Rename view…',
+              onTap: () => choose(() => unawaited(_renameView(active.name))),
+            ),
+            MenuRow(
+              label: 'Delete view',
+              danger: true,
+              onTap: () => choose(() {
+                setState(() => _active = null);
+                unawaited(
+                  issueViews.change([
+                    for (final view in issueViews.value)
+                      if (view.name != active.name) view,
+                  ]),
+                );
+              }),
+            ),
+          ],
+        ],
+      ),
+      if (trackers.isNotEmpty || host != null)
+        MenuButton<String?>(
+          key: const Key('issue trackers'),
+          tooltip:
+              'Filter by tracker: ${host == null ? 'All' : _trackerLabel(trackers[host], host, trackers.length)}',
+          trigger: (show) => SecondaryButton(
+            label: host == null
+                ? 'All'
+                : _trackerLabel(trackers[host], host, trackers.length),
+            onPressed: show,
+          ),
+          onSelected: (picked) => _apply(_filters.copyWith(host: () => picked)),
+          entries: (choose) => [
+            MenuRow(
+              label: 'All',
+              checked: host == null,
+              onTap: () => choose(null),
+            ),
+            if (host != null && !trackers.containsKey(host))
+              MenuRow(
+                label: escapeHidden(host),
+                checked: true,
+                onTap: () => choose(host),
+              ),
+            for (final tracker in trackers.values)
+              MenuRow(
+                label: _trackerLabel(tracker, tracker.host, trackers.length),
+                checked: host == tracker.host,
+                disabledReason: tracker.configured
+                    ? null
+                    : tracker.detail ?? 'Unavailable',
+                onTap: tracker.configured ? () => choose(tracker.host) : null,
+              ),
+          ],
+        ),
+    ];
   }
 
   void writeSearch(String query) {
-    _search?.cancel();
+    cancelSearch();
     _searchText.text = query;
   }
 
-  Widget _list(BuildContext context) => FutureBuilder<BridgeIssueListing?>(
-    future: _listing,
-    builder: (context, snapshot) {
-      if (snapshot.connectionState != ConnectionState.done) {
-        return const _Notice('Loading…');
-      }
-      final listed = snapshot.data;
-      if (listed == null) return const _Notice('Could not list issues.');
-      if (_scope == null) {
-        return GitScopeNotice.unscoped(
-          widget.state,
-          title: 'No trackers to read',
-          detail: 'Add a project whose remote is on a supported tracker.',
-        );
-      }
-      final allHidden =
-          listed.projects.isNotEmpty &&
-          listed.projects.every((p) => _filters.hidden.contains(p.id));
-      final trackers = <String, BridgeIssueTracker?>{
-        for (final tracker in listed.trackers)
-          if (_filters.host == null || tracker.host == _filters.host)
-            tracker.host: tracker,
-      };
-      for (final issue in _issues) {
-        trackers.putIfAbsent(issue.reference.host, () => null);
-      }
-      return ListView(
-        children: [
-          for (final problem in [...listed.problems, ..._moreProblems])
-            Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: WsMetrics.space4,
-                vertical: WsMetrics.space2,
-              ),
-              child: Text(
-                problem,
-                style: TextStyle(
-                  fontSize: WsMetrics.fsSmall,
-                  color: context.ws.textMuted,
-                ),
-              ),
-            ),
-          if (allHidden) ...[
-            const _Notice('Every project is hidden'),
-            Center(
-              child: SecondaryButton(
-                label: 'Show all projects',
-                onPressed: () => _apply(_filters.copyWith(hidden: const [])),
-              ),
-            ),
-          ] else if (_issues.isEmpty)
-            _Notice(
-              _filters.query.isEmpty
-                  ? 'No issues under these filters.'
-                  : 'Nothing matches that.',
-            )
-          else
-            for (final MapEntry(key: host, value: tracker) in trackers.entries)
-              ..._section(context, host, tracker, sections: trackers.length),
-        ],
+  Widget _list() => listing(_listing, 'issues', (listed) {
+    if (_scope == null) {
+      return GitScopeNotice.unscoped(
+        widget.state,
+        title: 'No trackers to read',
+        detail: 'Add a project whose remote is on a supported tracker.',
       );
-    },
-  );
+    }
+    final allHidden =
+        listed.projects.isNotEmpty &&
+        listed.projects.every((p) => _filters.hidden.contains(p.id));
+    final trackers = <String, BridgeIssueTracker?>{
+      for (final tracker in listed.trackers)
+        if (_filters.host == null || tracker.host == _filters.host)
+          tracker.host: tracker,
+    };
+    for (final issue in _issues) {
+      trackers.putIfAbsent(issue.reference.host, () => null);
+    }
+    return ListView(
+      children: [
+        for (final problem in [...listed.problems, ..._moreProblems])
+          GitProblem(problem),
+        if (allHidden) ...[
+          const GitNotice('Every project is hidden'),
+          Center(
+            child: SecondaryButton(
+              label: 'Show all projects',
+              onPressed: () => _apply(_filters.copyWith(hidden: const [])),
+            ),
+          ),
+        ] else if (_issues.isEmpty)
+          GitNotice(
+            _filters.query.isEmpty
+                ? 'No issues under these filters.'
+                : 'Nothing matches that.',
+          )
+        else
+          for (final MapEntry(key: host, value: tracker) in trackers.entries)
+            ..._section(context, host, tracker, sections: trackers.length),
+      ],
+    );
+  });
 
   List<Widget> _section(
     BuildContext context,
@@ -781,7 +675,7 @@ class _IssuesPageState extends State<IssuesPage> {
     final ws = context.ws;
     final more = _cursors.keys.any((key) => key.startsWith('$host '));
     final failed = _moreFailed[host];
-    final muted = TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textMuted);
+    final muted = ws.reviewMeta;
     return [
       if (sections > 1)
         Padding(
@@ -802,7 +696,12 @@ class _IssuesPageState extends State<IssuesPage> {
         ),
       for (final issue in _issues)
         if (issue.reference.host == host)
-          _IssueRow(issue: issue, onTap: () => _openIssue(issue.reference)),
+          GitSummaryRow(
+            title: issue.title,
+            metadata: _meta(issue),
+            updated: issue.updated,
+            onTap: () => _openIssue(issue.reference),
+          ),
       if (more) ...[
         if (failed != null)
           Padding(
@@ -844,9 +743,9 @@ class _IssuesPageState extends State<IssuesPage> {
         );
       }
       if (snapshot.connectionState != ConnectionState.done) {
-        return const _Notice('Loading…');
+        return const GitNotice('Loading…');
       }
-      return const _Notice('Could not read this issue.');
+      return const GitNotice('Could not read this issue.');
     },
   );
 }
@@ -858,77 +757,12 @@ String _trackerLabel(BridgeIssueTracker? tracker, String host, int count) {
   return count > 1 && provider == host ? shown : '$provider ($shown)';
 }
 
-String _meta(BridgeIssueSummary issue) {
-  final updated = DateTime.tryParse(issue.updated);
-  return [
-    issue.displayKey,
-    issue.projectTitle,
-    issue.stateName,
-    ?issue.author,
-    if (issue.labels.isNotEmpty) issue.labels.join(', '),
-    if (issue.assignees.isNotEmpty) 'assigned to ${issue.assignees.join(', ')}',
-    plural(issue.comments, 'comment'),
-    if (updated != null)
-      formatAgo(updated.millisecondsSinceEpoch, DateTime.now()),
-  ].join(' · ');
-}
-
-class _IssueRow extends StatelessWidget {
-  const _IssueRow({required this.issue, required this.onTap});
-
-  final BridgeIssueSummary issue;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    return InkWell(
-      onTap: onTap,
-      hoverColor: ws.hover,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: WsMetrics.space4,
-          vertical: WsMetrics.space2,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              issue.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: WsMetrics.fsCompact,
-                fontWeight: WsMetrics.fwMedium,
-                color: ws.text,
-              ),
-            ),
-            Text(
-              _meta(issue),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: WsMetrics.fsSmall,
-                color: ws.textMuted,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _Notice extends StatelessWidget {
-  const _Notice(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(WsMetrics.space4),
-      child: Text(text, style: TextStyle(color: context.ws.textMuted)),
-    ),
-  );
-}
+List<String> _meta(BridgeIssueSummary issue) => [
+  issue.displayKey,
+  issue.projectTitle,
+  issue.stateName,
+  ?issue.author,
+  if (issue.labels.isNotEmpty) issue.labels.join(', '),
+  if (issue.assignees.isNotEmpty) 'assigned to ${issue.assignees.join(', ')}',
+  plural(issue.comments, 'comment'),
+];

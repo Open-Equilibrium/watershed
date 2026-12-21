@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 
 import '../rust/api/git.dart';
 import '../theme/icons.dart';
+import '../diff/review_styles.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/markdown_view.dart';
+import 'issue_list.dart';
 
 class PullRequestTimeline extends StatelessWidget {
   const PullRequestTimeline({super.key, required this.events});
@@ -47,10 +48,7 @@ class _EventRow extends StatelessWidget {
       ),
       _ => (LucideIcons.messagesSquare, 'commented'),
     };
-    final time = DateTime.tryParse(event.at)?.toLocal();
-    final when = time == null
-        ? event.at
-        : DateFormat('MMM d, HH:mm').format(time);
+    final when = activityTime(event.at);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: WsMetrics.space2),
       child: Row(
@@ -68,10 +66,7 @@ class _EventRow extends StatelessWidget {
               children: [
                 Text(
                   '${event.author ?? 'Someone'} $verb · $when',
-                  style: TextStyle(
-                    fontSize: WsMetrics.fsSmall,
-                    color: ws.textMuted,
-                  ),
+                  style: ws.reviewMeta,
                 ),
                 if (event.kind == 'commit')
                   Text(event.text, style: TextStyle(color: ws.text))

@@ -15,6 +15,8 @@ import 'focus_kit.dart';
 const _problem =
     'Meta-Harness speaks API version 1; this client needs 2. Restart Meta-Harness, or update whichever side is older.';
 
+final crash = issueOf(number: 7, title: 'Crash on start');
+
 BridgeIssueSummary issueOf({
   required int number,
   required String title,
@@ -67,23 +69,26 @@ BridgeIssueDetail detailOf({
   String? cursor,
   String body = 'It crashes when the app starts.',
   List<String> added = const [],
+  List<BridgeIssueComment>? comments,
   bool react = false,
   bool audiences = false,
   List<BridgeIssueReaction>? reactions,
   List<BridgeIssueReaction> commentReactions = const [],
 }) => BridgeIssueDetail(
-  summary: summary ?? issueOf(number: 7, title: 'Crash on start'),
+  summary: summary ?? crash,
   body: body,
-  comments: [
-    BridgeIssueComment(
-      id: 'c1',
-      author: 'bo',
-      body: 'Same here.',
-      at: '2026-11-15T10:00:00.000Z',
-      internal: false,
-      reactions: commentReactions,
-    ),
-  ],
+  comments:
+      comments ??
+      [
+        BridgeIssueComment(
+          id: 'c1',
+          author: 'bo',
+          body: 'Same here.',
+          at: '2026-11-15T10:00:00.000Z',
+          internal: false,
+          reactions: commentReactions,
+        ),
+      ],
   commentsCursor: cursor,
   commentsUnavailable: false,
   events: const [
@@ -110,8 +115,8 @@ BridgeIssueDetail detailOf({
     BridgeIssueChoice(value: 'Open', shown: 'Open'),
     BridgeIssueChoice(value: 'Closed', shown: 'Closed'),
   ],
-  rawTitle: 'Crash on start',
-  rawBody: 'It crashes when the app starts.',
+  rawTitle: summary?.title ?? 'Crash on start',
+  rawBody: body,
   labels: [
     const BridgeIssueChoice(
       value: 'good\u200dfirst',
@@ -138,11 +143,12 @@ void main() {
       ..remembered = const IssueFilters();
   });
 
+  late SessionState state;
+
   Future<FakeGit> pumpPage(
     WidgetTester tester, {
     BridgeIssueListing? listing,
     Completer<void>? gate,
-    void Function(SessionState state)? onState,
     bool repository = true,
     String? root = acmeRoot,
     List<BridgeHostProject> gitProjects = const [acmeGitLabProject],
@@ -152,13 +158,12 @@ void main() {
       status: gitStatusOf(repository: repository, provider: null),
     )..issueListing = listing ?? listingOf(const []);
     if (gate != null) git.gates['issues'] = gate;
-    final state = SessionState(
+    state = SessionState(
       FakeAgentHost(git: git)
         ..gitProjectList = gitProjects
         ..gitProjectsError = gitProjectsError,
     )..chooseStartRoot(root);
     addTearDown(state.dispose);
-    onState?.call(state);
     await pumpApp(
       tester,
       Scaffold(
@@ -166,6 +171,29 @@ void main() {
       ),
       size: const Size(1000, 1200),
     );
+    return git;
+  }
+
+  const olderComments = BridgeIssueCommentPage(
+    comments: [
+      BridgeIssueComment(
+        id: 'c0',
+        author: 'cy',
+        body: 'First report.',
+        at: '2026-11-14T10:00:00.000Z',
+        internal: false,
+        reactions: [],
+      ),
+    ],
+  );
+
+  Future<FakeGit> openCrash(
+    WidgetTester tester, {
+    BridgeIssueDetail? detail,
+  }) async {
+    final git = await pumpPage(tester, listing: listingOf([crash]));
+    git.issueDetail = detail ?? detailOf();
+    await tap(tester, find.text('Crash on start'));
     return git;
   }
 
@@ -188,11 +216,7 @@ void main() {
 
   testWidgets('an issue opened on the start page without a project is read, '
       'commented on and shows its linked threads', (tester) async {
-    final git = await pumpPage(
-      tester,
-      root: null,
-      listing: listingOf([issueOf(number: 7, title: 'Crash on start')]),
-    );
+    final git = await pumpPage(tester, root: null, listing: listingOf([crash]));
     git
       ..issueDetail = detailOf()
       ..issueThreadList = [
@@ -214,10 +238,7 @@ void main() {
   testWidgets('the list asks T3 across the host\'s projects and narrows it '
       'with T3\'s state, involvement, sort, label, assignee and project '
       'filters', (tester) async {
-    final git = await pumpPage(
-      tester,
-      listing: listingOf([issueOf(number: 7, title: 'Crash on start')]),
-    );
+    final git = await pumpPage(tester, listing: listingOf([crash]));
     git.issueChoices = const BridgeIssueCandidates(
       labels: [
         BridgeIssueChoice(value: 'bug', shown: 'bug'),
@@ -287,14 +308,8 @@ void main() {
 
   testWidgets('a host that goes offline is named with its problem once the '
       'list reads again', (tester) async {
-    late SessionState session;
-    await pumpPage(
-      tester,
-      repository: false,
-      gitProjects: const [],
-      onState: (state) => session = state,
-    );
-    session.failHost(null, _problem);
+    await pumpPage(tester, repository: false, gitProjects: const []);
+    state.failHost(null, _problem);
     await tester.enterText(find.byKey(const Key('issues search')), 'crash');
     await tester.pumpAndSettle();
     expectOne(find.text("Can’t reach This Mac"));
@@ -306,24 +321,10 @@ void main() {
       'comments, takes a comment and a new state, and is edited in place', (
     tester,
   ) async {
-    final git = await pumpPage(
-      tester,
-      listing: listingOf([issueOf(number: 7, title: 'Crash on start')]),
-    );
+    final git = await pumpPage(tester, listing: listingOf([crash]));
     git
       ..issueDetail = detailOf(cursor: 'older')
-      ..issuePage = const BridgeIssueCommentPage(
-        comments: [
-          BridgeIssueComment(
-            id: 'c0',
-            author: 'cy',
-            body: 'First report.',
-            at: '2026-11-14T10:00:00.000Z',
-            internal: false,
-            reactions: [],
-          ),
-        ],
-      )
+      ..issuePage = olderComments
       ..issueChoices = const BridgeIssueCandidates(
         labels: [BridgeIssueChoice(value: 'perf', shown: 'perf')],
         assignees: [],
@@ -356,8 +357,7 @@ void main() {
     await tap(tester, find.text('Save'));
     expect(git.calls, contains('issue 7 update title=Crash at start'));
 
-    await tap(tester, find.byKey(const Key('issue labels')));
-    await tap(tester, find.text('perf').last);
+    await pick(tester, 'issue labels', ['perf']);
     expect(
       git.calls,
       contains('issue 7 update labels=good\u200dfirst,perf'),
@@ -449,7 +449,7 @@ void main() {
       tester,
       listing: pagedOf(
         [
-          onHost(issueOf(number: 7, title: 'Crash on start'), 'github.com'),
+          onHost(crash, 'github.com'),
           onHost(issueOf(number: 8, title: 'Slow merge'), 'gitlab.com'),
         ],
         next: {'github.com project-1': 'g2'},
@@ -487,7 +487,7 @@ void main() {
     final git = await pumpPage(
       tester,
       listing: pagedOf(
-        [onHost(issueOf(number: 7, title: 'Crash on start'), 'github.com')],
+        [onHost(crash, 'github.com')],
         next: {'github.com project-1': 'g2'},
       ),
     );
@@ -538,9 +538,7 @@ void main() {
   ) async {
     final git = await pumpPage(
       tester,
-      listing: pagedOf([
-        onHost(issueOf(number: 7, title: 'Crash on start'), 'github.com'),
-      ]),
+      listing: pagedOf([onHost(crash, 'github.com')]),
     );
     await tap(tester, find.byKey(const Key('issue trackers')));
     expectOne(find.text('GitHub (github.com)'));
@@ -597,32 +595,28 @@ void main() {
 
   testWidgets('reactions on an issue and its comments change at once, name '
       'who reacted, and go back when the tracker refuses', (tester) async {
-    late SessionState state;
-    final git = await pumpPage(
+    final git = await openCrash(
       tester,
-      listing: listingOf([issueOf(number: 7, title: 'Crash on start')]),
-      onState: (made) => state = made,
+      detail: detailOf(
+        react: true,
+        reactions: const [
+          BridgeIssueReaction(
+            content: 'heart',
+            count: 4,
+            actors: ['ana', 'bo', 'cy'],
+            mine: true,
+          ),
+        ],
+        commentReactions: const [
+          BridgeIssueReaction(
+            content: 'eyes',
+            count: 1,
+            actors: ['dee'],
+            mine: true,
+          ),
+        ],
+      ),
     );
-    git.issueDetail = detailOf(
-      react: true,
-      reactions: const [
-        BridgeIssueReaction(
-          content: 'heart',
-          count: 4,
-          actors: ['ana', 'bo', 'cy'],
-          mine: true,
-        ),
-      ],
-      commentReactions: const [
-        BridgeIssueReaction(
-          content: 'eyes',
-          count: 1,
-          actors: ['dee'],
-          mine: true,
-        ),
-      ],
-    );
-    await tap(tester, find.text('Crash on start'));
     expectOne(
       find.byTooltip('You, ana, bo, and 1 other reacted with heart emoji'),
     );
@@ -647,12 +641,7 @@ void main() {
   testWidgets('a comment goes as an internal note or a reply to the customer '
       'where the tracker has both, and its draft waits while the issue is '
       'closed', (tester) async {
-    final git = await pumpPage(
-      tester,
-      listing: listingOf([issueOf(number: 7, title: 'Crash on start')]),
-    );
-    git.issueDetail = detailOf(audiences: true);
-    await tap(tester, find.text('Crash on start'));
+    final git = await openCrash(tester, detail: detailOf(audiences: true));
     await tester.enterText(find.byKey(const Key('issue comment')), 'Fixed.');
     await pick(tester, 'issue comment audience', ['Reply to customer']);
     await tap(tester, find.byTooltip('Back to the list'));
@@ -682,7 +671,7 @@ void main() {
   testWidgets('an issue opened beside a thread links to it and back, and '
       'names the threads linking it', (tester) async {
     final git = FakeGit(status: gitStatusOf(provider: null))
-      ..issueListing = listingOf([issueOf(number: 7, title: 'Crash on start')])
+      ..issueListing = listingOf([crash])
       ..issueDetail = detailOf();
     final host = FakeAgentHost(
       session: FakeSession()..gitBackend = git,
@@ -725,12 +714,7 @@ void main() {
 
   testWidgets('without a thread open, an issue is linked to one chosen from '
       'the active threads of its host', (tester) async {
-    late SessionState state;
-    final git = await pumpPage(
-      tester,
-      listing: listingOf([issueOf(number: 7, title: 'Crash on start')]),
-      onState: (made) => state = made,
-    );
+    final git = await pumpPage(tester, listing: listingOf([crash]));
     git
       ..issueDetail = detailOf()
       ..issueThreadList = [
@@ -773,10 +757,7 @@ void main() {
 
   testWidgets('a label picker whose choices cannot be read says so and asks '
       'again when opened', (tester) async {
-    final git = await pumpPage(
-      tester,
-      listing: listingOf([issueOf(number: 7, title: 'Crash on start')]),
-    );
+    final git = await pumpPage(tester, listing: listingOf([crash]));
     git
       ..issueDetail = detailOf()
       ..failures['issueCandidates'] = StateError('no token');
@@ -791,10 +772,7 @@ void main() {
 
   testWidgets('an edit saved while a comment is posting still reaches the '
       'tracker', (tester) async {
-    final git = await pumpPage(
-      tester,
-      listing: listingOf([issueOf(number: 7, title: 'Crash on start')]),
-    );
+    final git = await pumpPage(tester, listing: listingOf([crash]));
     git.issueDetail = detailOf();
     final posting = Completer<void>();
     git.gates['commentOnIssue'] = posting;
@@ -814,7 +792,7 @@ void main() {
 
   testWidgets('filter choices merge the trackers that answer and skip one '
       'that fails', (tester) async {
-    final listing = listingOf([issueOf(number: 7, title: 'Crash on start')]);
+    final listing = listingOf([crash]);
     final git = await pumpPage(
       tester,
       listing: BridgeIssueListing(
@@ -848,10 +826,7 @@ void main() {
 
   testWidgets('quick label picks build on each other, and a second press '
       'does not post a comment twice', (tester) async {
-    final git = await pumpPage(
-      tester,
-      listing: listingOf([issueOf(number: 7, title: 'Crash on start')]),
-    );
+    final git = await pumpPage(tester, listing: listingOf([crash]));
     git
       ..issueDetail = detailOf()
       ..issueChoices = const BridgeIssueCandidates(
@@ -865,10 +840,8 @@ void main() {
     final updating = Completer<void>();
     git.gates['updateIssue'] = updating;
     await tap(tester, find.text('Crash on start'));
-    await tap(tester, find.byKey(const Key('issue labels')));
-    await tap(tester, find.text('perf').last);
-    await tap(tester, find.byKey(const Key('issue labels')));
-    await tap(tester, find.text('docs').last);
+    await pick(tester, 'issue labels', ['perf']);
+    await pick(tester, 'issue labels', ['docs']);
     updating.complete();
     await tester.pumpAndSettle();
     expect(
@@ -890,10 +863,7 @@ void main() {
 
   testWidgets('a label edit the tracker refuses reads the issue again, so the '
       'picker shows what the tracker holds', (tester) async {
-    final git = await pumpPage(
-      tester,
-      listing: listingOf([issueOf(number: 7, title: 'Crash on start')]),
-    );
+    final git = await pumpPage(tester, listing: listingOf([crash]));
     git
       ..issueDetail = detailOf()
       ..issueChoices = const BridgeIssueCandidates(
@@ -903,8 +873,7 @@ void main() {
       );
     await tap(tester, find.text('Crash on start'));
     git.failures['updateIssue'] = StateError('refused');
-    await tap(tester, find.byKey(const Key('issue labels')));
-    await tap(tester, find.text('perf').last);
+    await pick(tester, 'issue labels', ['perf']);
     expectOne(find.text('good<U+200D>first'));
     expect(git.calls.where((call) => call == 'issue 7').length, 2);
   });
@@ -913,33 +882,14 @@ void main() {
       'leaves the open issue on screen', (tester) async {
     final git = await pumpPage(
       tester,
-      listing: listingOf([
-        issueOf(number: 7, title: 'Crash on start'),
-        issueOf(number: 9, title: 'Slow search'),
-      ]),
+      listing: listingOf([crash, issueOf(number: 9, title: 'Slow search')]),
     );
-    final other = detailOf();
     git
       ..issueDetail = detailOf()
-      ..issueDetails['9'] = BridgeIssueDetail(
+      ..issueDetails['9'] = detailOf(
         summary: issueOf(number: 9, title: 'Slow search'),
         body: 'Search takes seconds.',
         comments: const [],
-        commentsUnavailable: false,
-        events: const [],
-        linked: const [],
-        states: other.states,
-        rawTitle: 'Slow search',
-        rawBody: 'Search takes seconds.',
-        labels: const [],
-        assignees: const [],
-        canComment: true,
-        canEdit: true,
-        canLabel: true,
-        canAssign: true,
-        canSetState: true,
-        canReact: false,
-        commentAudiences: false,
       );
     await tap(tester, find.text('Crash on start'));
     final late = Completer<void>();
@@ -992,10 +942,7 @@ void main() {
 
   testWidgets('a label picked while earlier picks are still being saved keeps '
       'them, whatever the tracker answers in between', (tester) async {
-    final git = await pumpPage(
-      tester,
-      listing: listingOf([issueOf(number: 7, title: 'Crash on start')]),
-    );
+    final git = await pumpPage(tester, listing: listingOf([crash]));
     git
       ..issueDetail = detailOf()
       ..issueChoices = const BridgeIssueCandidates(
@@ -1032,12 +979,7 @@ void main() {
   testWidgets('an older refresh of the issue does not replace a newer one', (
     tester,
   ) async {
-    final git = await pumpPage(
-      tester,
-      listing: listingOf([issueOf(number: 7, title: 'Crash on start')]),
-    );
-    git.issueDetail = detailOf();
-    await tap(tester, find.text('Crash on start'));
+    final git = await openCrash(tester);
     final late = git.gates['issue'] = Completer<void>();
     await tap(tester, find.byTooltip('Refresh issue'));
     git.issueDetail = detailOf(body: 'It no longer crashes.');
@@ -1050,12 +992,7 @@ void main() {
 
   testWidgets('a title or description the tracker refuses stays in its '
       'editor', (tester) async {
-    final git = await pumpPage(
-      tester,
-      listing: listingOf([issueOf(number: 7, title: 'Crash on start')]),
-    );
-    git.issueDetail = detailOf();
-    await tap(tester, find.text('Crash on start'));
+    final git = await openCrash(tester);
     await tap(tester, find.byTooltip('Edit title'));
     await tester.enterText(find.byKey(const Key('issue title')), 'New title');
     git.failures['updateIssue'] = StateError('offline');
@@ -1071,14 +1008,7 @@ void main() {
 
   testWidgets('a refused description is named in the notice when the issue '
       'is closed by then', (tester) async {
-    late SessionState state;
-    final git = await pumpPage(
-      tester,
-      listing: listingOf([issueOf(number: 7, title: 'Crash on start')]),
-      onState: (made) => state = made,
-    );
-    git.issueDetail = detailOf();
-    await tap(tester, find.text('Crash on start'));
+    final git = await openCrash(tester);
     await tap(tester, find.text('Edit description'));
     await tester.enterText(find.byKey(const Key('issue body')), 'New words.');
     final saving = git.gates['updateIssue'] = Completer<void>();
@@ -1095,14 +1025,7 @@ void main() {
 
   testWidgets('a refused comment comes back before what was typed since, and '
       'is named in the notice once the issue is closed', (tester) async {
-    late SessionState state;
-    final git = await pumpPage(
-      tester,
-      listing: listingOf([issueOf(number: 7, title: 'Crash on start')]),
-      onState: (made) => state = made,
-    );
-    git.issueDetail = detailOf();
-    await tap(tester, find.text('Crash on start'));
+    final git = await openCrash(tester);
     final comment = find.byKey(const Key('issue comment'));
     Future<Completer<void>> post(String text) async {
       final posting = git.gates['commentOnIssue'] = Completer<void>();
@@ -1135,10 +1058,7 @@ void main() {
     tester,
   ) async {
     final slow = issueOf(number: 8, title: 'Slow search');
-    final git = await pumpPage(
-      tester,
-      listing: listingOf([issueOf(number: 7, title: 'Crash on start'), slow]),
-    );
+    final git = await pumpPage(tester, listing: listingOf([crash, slow]));
     git
       ..issueDetail = detailOf()
       ..issueDetails[slow.reference.key] = detailOf(summary: slow);
@@ -1159,12 +1079,7 @@ void main() {
   });
 
   testWidgets('the list is read again after an issue changed', (tester) async {
-    final git = await pumpPage(
-      tester,
-      listing: listingOf([issueOf(number: 7, title: 'Crash on start')]),
-    );
-    git.issueDetail = detailOf();
-    await tap(tester, find.text('Crash on start'));
+    final git = await openCrash(tester);
     await tap(tester, find.byKey(const Key('issue state')));
     await tap(tester, find.text('Closed').last);
     git.issueListing = listingOf(const []);
@@ -1174,24 +1089,10 @@ void main() {
 
   testWidgets('older comments stay after a comment is posted, and Load older '
       'comments works while a write runs', (tester) async {
-    final git = await pumpPage(
-      tester,
-      listing: listingOf([issueOf(number: 7, title: 'Crash on start')]),
-    );
+    final git = await pumpPage(tester, listing: listingOf([crash]));
     git
       ..issueDetail = detailOf(cursor: 'older')
-      ..issuePage = const BridgeIssueCommentPage(
-        comments: [
-          BridgeIssueComment(
-            id: 'c0',
-            author: 'cy',
-            body: 'First report.',
-            at: '2026-11-14T10:00:00.000Z',
-            internal: false,
-            reactions: [],
-          ),
-        ],
-      );
+      ..issuePage = olderComments;
     await tap(tester, find.text('Crash on start'));
     final posting = Completer<void>();
     git.gates['commentOnIssue'] = posting;
@@ -1207,10 +1108,7 @@ void main() {
 
   testWidgets('a comment pushed off the first page stays in Activity after '
       'a refresh, and picking a view cancels a pending search', (tester) async {
-    final git = await pumpPage(
-      tester,
-      listing: listingOf([issueOf(number: 7, title: 'Crash on start')]),
-    );
+    final git = await pumpPage(tester, listing: listingOf([crash]));
     BridgeIssueComment comment(String id, String body) => BridgeIssueComment(
       id: id,
       author: 'bo',
@@ -1225,26 +1123,9 @@ void main() {
       ..issuePage = BridgeIssueCommentPage(comments: [comment('0', 'Zero.')]);
     await tap(tester, find.text('Crash on start'));
     await tap(tester, find.text('Load older comments'));
-    git.issueDetail = BridgeIssueDetail(
-      summary: first.summary,
-      body: first.body,
+    git.issueDetail = detailOf(
+      cursor: 'newer-cursor',
       comments: [comment('2', 'On it.')],
-      commentsCursor: 'newer-cursor',
-      commentsUnavailable: false,
-      events: const [],
-      linked: const [],
-      states: first.states,
-      rawTitle: first.rawTitle,
-      rawBody: first.rawBody,
-      labels: first.labels,
-      assignees: first.assignees,
-      canComment: true,
-      canEdit: true,
-      canLabel: true,
-      canAssign: true,
-      canSetState: true,
-      canReact: false,
-      commentAudiences: false,
     );
     await tester.enterText(find.byKey(const Key('issue comment')), 'On it.');
     await tap(tester, find.text('Comment'));

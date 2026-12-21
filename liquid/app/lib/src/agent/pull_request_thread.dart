@@ -2,16 +2,17 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:intl/intl.dart';
 
 import '../controls.dart';
 import '../rust/api/git.dart';
 import '../session/backend.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
+import '../diff/review_styles.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/markdown_view.dart';
+import 'issue_list.dart';
 import 'pull_request_actions.dart';
 import 'pull_request_prompts.dart';
 
@@ -215,18 +216,14 @@ class _PullRequestThreadViewState extends State<PullRequestThreadView> {
     final comments = _comments;
     final remarks = threadText(comments).isNotEmpty;
     final count = thread.commentCount;
-    final muted = TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textMuted);
+    final muted = ws.reviewMeta;
     final heading =
         '${thread.resolved ? 'Resolved' : 'Open'} · '
         '$count ${count == 1 ? 'comment' : 'comments'}';
     return Container(
       margin: const EdgeInsets.all(WsMetrics.space3),
       padding: const EdgeInsets.all(WsMetrics.space3),
-      decoration: BoxDecoration(
-        color: ws.surface,
-        border: Border.all(color: ws.border),
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
-      ),
+      decoration: ws.reviewSurface,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: WsMetrics.space2,
@@ -309,7 +306,7 @@ class _PullRequestThreadViewState extends State<PullRequestThreadView> {
                 onChanged: (text) => widget.state.replyDrafts[_draft] = text,
                 minLines: 1,
                 maxLines: 4,
-                style: TextStyle(fontSize: WsMetrics.fsCompact, color: ws.text),
+                style: ws.reviewText,
                 decoration: InputDecoration.collapsed(
                   hintText: 'Reply',
                   hintStyle: TextStyle(color: ws.textMuted),
@@ -349,10 +346,7 @@ class _Comment extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final time = DateTime.tryParse(comment.at)?.toLocal();
-    final when = time == null
-        ? comment.at
-        : DateFormat('MMM d, HH:mm').format(time);
+    final when = activityTime(comment.at);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -408,7 +402,7 @@ class _CommentEditor extends StatelessWidget {
           minLines: 1,
           maxLines: 8,
           inputFormatters: [LengthLimitingTextInputFormatter(commentMaxLength)],
-          style: TextStyle(fontSize: WsMetrics.fsCompact, color: ws.text),
+          style: ws.reviewText,
           decoration: InputDecoration.collapsed(
             hintText: 'Edit comment',
             hintStyle: TextStyle(color: ws.textMuted),
