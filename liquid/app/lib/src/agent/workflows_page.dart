@@ -12,6 +12,8 @@ import '../theme/icons.dart';
 import '../theme/text_figures.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'git_list.dart';
+import 'page_notice.dart';
 import 'workflow_definitions.dart';
 import 'workflow_question.dart';
 
@@ -328,11 +330,11 @@ class _WorkflowsPageState extends State<WorkflowsPage> {
 
   Widget _body(BuildContext context) {
     final on = _on;
-    if (on == null) return const _Notice('Loading workflow runs…');
+    if (on == null) return const PageNotice('Loading workflow runs…');
     if (!on) return _Off(onOpenLabs: widget.onOpenLabs);
     if (_view == _View.definitions) {
       final host = _host;
-      if (host == null) return const _Notice('No environment connected');
+      if (host == null) return const PageNotice('No environment connected');
       return WorkflowDefinitionsView(
         host: host,
         file: _file,
@@ -343,7 +345,7 @@ class _WorkflowsPageState extends State<WorkflowsPage> {
     if (_open != null) return _detailView(context);
     final inbox = _inbox;
     if (inbox == null) {
-      return _Notice(
+      return PageNotice(
         _inboxFailed
             ? 'Could not load workflow runs'
             : 'Loading workflow runs…',
@@ -388,7 +390,9 @@ class _WorkflowsPageState extends State<WorkflowsPage> {
         for (final question in [...open, ...done])
           _question(question, _runTitle(inbox, question.runId)),
         if (waiting == 0)
-          _Notice(_answered.isEmpty ? 'Nothing waits on you.' : 'Queue clear.'),
+          PageNotice(
+            _answered.isEmpty ? 'Nothing waits on you.' : 'Queue clear.',
+          ),
       ],
     );
   }
@@ -416,13 +420,18 @@ class _WorkflowsPageState extends State<WorkflowsPage> {
         ),
         Expanded(
           child: runs.isEmpty
-              ? const _Notice('No workflow runs yet')
+              ? const PageNotice('No workflow runs yet')
               : shown.isEmpty
-              ? const _Notice('No run matches the filter.')
+              ? const PageNotice('No run matches the filter.')
               : ListView(
                   children: [
                     for (final run in shown)
-                      _RunRow(run: run, onTap: () => _openRun(run.runId)),
+                      GitSummaryRow(
+                        title: run.title,
+                        metadata: [run.workflow, run.status, ?run.detail],
+                        updated: run.updated,
+                        onTap: () => _openRun(run.runId),
+                      ),
                   ],
                 ),
         ),
@@ -433,7 +442,9 @@ class _WorkflowsPageState extends State<WorkflowsPage> {
   Widget _detailView(BuildContext context) {
     final detail = _detail;
     if (detail == null) {
-      return _Notice(_detailFailed ? 'Could not read this run.' : 'Loading…');
+      return PageNotice(
+        _detailFailed ? 'Could not read this run.' : 'Loading…',
+      );
     }
     final ws = context.ws;
     final run = detail.run;
@@ -647,59 +658,6 @@ class _Crumb extends StatelessWidget {
     child: GestureDetector(
       onTap: onTap,
       child: Text(text, style: style),
-    ),
-  );
-}
-
-class _RunRow extends StatelessWidget {
-  const _RunRow({required this.run, required this.onTap});
-
-  final BridgeWorkflowRun run;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    return InkWell(
-      onTap: onTap,
-      hoverColor: ws.hover,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: WsMetrics.space4,
-          vertical: WsMetrics.space2,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              run.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: compactStyle(ws.text, WsMetrics.fwMedium),
-            ),
-            Text(
-              _meta(run),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: smallStyle(ws.textMuted),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _Notice extends StatelessWidget {
-  const _Notice(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(WsMetrics.space4),
-      child: Text(text, style: TextStyle(color: context.ws.textMuted)),
     ),
   );
 }

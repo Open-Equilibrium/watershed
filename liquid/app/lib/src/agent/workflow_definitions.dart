@@ -10,6 +10,7 @@ import '../theme/icons.dart';
 import '../theme/text_figures.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'page_notice.dart';
 
 final _script = RegExp(r'\.(ts|mts|js|mjs)$');
 final _version = RegExp(r'@\d+$');
@@ -135,8 +136,14 @@ class _WorkflowDefinitionsViewState extends State<WorkflowDefinitionsView> {
     final files = _files;
     if (files == null) {
       return _error == null
-          ? const _Notice('Loading the workflow files…')
-          : _Notice('Could not read the workflow files. $_error');
+          ? const PageNotice(
+              'Loading the workflow files…',
+              align: TextAlign.center,
+            )
+          : PageNotice(
+              'Could not read the workflow files. $_error',
+              align: TextAlign.center,
+            );
     }
     final refusal = _refusal != null && _refusal!.at == widget.file
         ? _refusal
@@ -248,8 +255,9 @@ class _WorkflowDefinitionsViewState extends State<WorkflowDefinitionsView> {
         ),
         const SizedBox(height: WsMetrics.space3),
         if (files.files.isEmpty)
-          const _Notice(
+          const PageNotice(
             'No workflows yet. Make the first file here, or ask an agent to write one in that folder.',
+            align: TextAlign.center,
           )
         else
           DecoratedBox(
@@ -536,22 +544,4 @@ class ProblemList extends StatelessWidget {
       ),
     );
   }
-}
-
-class _Notice extends StatelessWidget {
-  const _Notice(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(WsMetrics.space4),
-      child: Text(
-        text,
-        textAlign: TextAlign.center,
-        style: TextStyle(color: context.ws.textMuted),
-      ),
-    ),
-  );
 }

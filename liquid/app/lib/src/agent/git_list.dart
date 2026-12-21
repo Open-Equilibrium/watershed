@@ -9,6 +9,7 @@ import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'page_notice.dart';
 
 String activityTime(String at) {
   final time = DateTime.tryParse(at)?.toLocal();
@@ -132,11 +133,11 @@ abstract class GitListState<W extends StatefulWidget> extends State<W> {
     future: future,
     builder: (context, snapshot) {
       if (snapshot.connectionState != ConnectionState.done) {
-        return const GitNotice('Loading…');
+        return const PageNotice('Loading…');
       }
       final data = snapshot.data;
       return data == null
-          ? GitNotice('Could not list $items.')
+          ? PageNotice('Could not list $items.')
           : buildList(data);
     },
   );
@@ -209,20 +210,6 @@ class GitSummaryRow extends StatelessWidget {
       ),
     );
   }
-}
-
-class GitNotice extends StatelessWidget {
-  const GitNotice(this.text, {super.key});
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(WsMetrics.space4),
-      child: Text(text, style: TextStyle(color: context.ws.textMuted)),
-    ),
-  );
 }
 
 class GitProblem extends StatelessWidget {

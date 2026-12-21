@@ -11,11 +11,12 @@ import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'git_list.dart';
 import 'git_scope_notice.dart';
-import 'issue_list.dart';
 import 'issue_detail.dart';
 import 'issue_links.dart';
 import 'issue_views.dart';
+import 'page_notice.dart';
 
 const _states = [('open', 'Open'), ('closed', 'Closed'), ('all', 'All')];
 
@@ -645,7 +646,7 @@ class _IssuesPageState extends GitListState<IssuesPage> {
         for (final problem in [...listed.problems, ..._moreProblems])
           GitProblem(problem),
         if (allHidden) ...[
-          const GitNotice('Every project is hidden'),
+          const PageNotice('Every project is hidden'),
           Center(
             child: SecondaryButton(
               label: 'Show all projects',
@@ -653,7 +654,7 @@ class _IssuesPageState extends GitListState<IssuesPage> {
             ),
           ),
         ] else if (_issues.isEmpty)
-          GitNotice(
+          PageNotice(
             _filters.query.isEmpty
                 ? 'No issues under these filters.'
                 : 'Nothing matches that.',
@@ -742,9 +743,9 @@ class _IssuesPageState extends GitListState<IssuesPage> {
         );
       }
       if (snapshot.connectionState != ConnectionState.done) {
-        return const GitNotice('Loading…');
+        return const PageNotice('Loading…');
       }
-      return const GitNotice('Could not read this issue.');
+      return const PageNotice('Could not read this issue.');
     },
   );
 }

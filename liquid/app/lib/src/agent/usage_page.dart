@@ -10,6 +10,7 @@ import '../theme/icons.dart';
 import '../theme/text_figures.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'page_notice.dart';
 import 'segment_bar.dart';
 import 'usage_chart.dart';
 import 'usage_limits_view.dart';
@@ -241,16 +242,16 @@ class _UsagePageState extends State<UsagePage> {
                       future: _limits,
                       builder: (context, snapshot) {
                         if (snapshot.hasError) {
-                          return _Notice(
+                          return PageNotice(
                             'Could not read limits. ${snapshot.error}',
                           );
                         }
                         if (snapshot.connectionState != ConnectionState.done) {
-                          return const _Notice('Loading…');
+                          return const PageNotice('Loading…');
                         }
                         final limits = snapshot.data;
                         if (limits == null) {
-                          return const _Notice(
+                          return const PageNotice(
                             'No agent host to read limits from.',
                           );
                         }
@@ -273,18 +274,18 @@ class _UsagePageState extends State<UsagePage> {
     AsyncSnapshot<BridgeUsageReport?> snapshot,
   ) {
     if (snapshot.connectionState != ConnectionState.done) {
-      return const _Notice('Loading…');
+      return const PageNotice('Loading…');
     }
     final report = snapshot.data;
     if (report == null) {
-      return _Notice(
+      return PageNotice(
         widget.state.startHost == null
             ? 'No agent host to read usage from.'
             : 'Could not read usage.',
       );
     }
     final ranked = _ranked(report);
-    if (ranked.isEmpty) return const _Notice('No activity in this window.');
+    if (ranked.isEmpty) return const PageNotice('No activity in this window.');
     final ws = context.ws;
     final cost = _metric == _Metric.cost;
     final muted = smallStyle(ws.textMuted);
@@ -578,18 +579,4 @@ class _ModelTable extends StatelessWidget {
       ],
     );
   }
-}
-
-class _Notice extends StatelessWidget {
-  const _Notice(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(WsMetrics.space4),
-      child: Text(text, style: TextStyle(color: context.ws.textMuted)),
-    ),
-  );
 }

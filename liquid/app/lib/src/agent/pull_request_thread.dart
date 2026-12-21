@@ -11,7 +11,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/markdown_view.dart';
-import 'issue_list.dart';
+import 'git_list.dart';
 import 'pull_request_actions.dart';
 import 'pull_request_prompts.dart';
 

@@ -12,7 +12,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/markdown_view.dart';
-import 'issue_list.dart';
+import 'git_list.dart';
 import 'issue_reactions.dart';
 
 final _drafts = <String, ({String body, String audience})>{};

@@ -11,6 +11,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/markdown_view.dart';
+import 'page_notice.dart';
 import 'pull_request_actions.dart';
 import 'pull_request_checks.dart';
 import 'pull_request_code.dart';
@@ -33,7 +34,10 @@ class PullRequestTab extends StatelessWidget {
       builder: (context, status, _) {
         final pr = status?.pullRequest;
         if (pr == null) {
-          return const _Notice('This thread’s branch has no pull request yet.');
+          return const PageNotice(
+            'This thread’s branch has no pull request yet.',
+            align: TextAlign.center,
+          );
         }
         return ValueListenableBuilder<BridgePullRequestDetail?>(
           valueListenable: git.pullRequest,
@@ -47,24 +51,6 @@ class PullRequestTab extends StatelessWidget {
           ),
         );
       },
-    ),
-  );
-}
-
-class _Notice extends StatelessWidget {
-  const _Notice(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(WsMetrics.space4),
-      child: Text(
-        text,
-        textAlign: TextAlign.center,
-        style: TextStyle(color: context.ws.textMuted),
-      ),
     ),
   );
 }

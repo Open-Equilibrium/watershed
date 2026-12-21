@@ -6,8 +6,9 @@ import '../rust/api/git.dart';
 import '../session/backend.dart';
 import '../session/session_state.dart';
 import '../theme/theme.dart';
+import 'git_list.dart';
 import 'git_scope_notice.dart';
-import 'issue_list.dart';
+import 'page_notice.dart';
 import 'pull_request_checks.dart';
 import 'pull_request_tab.dart';
 
@@ -196,7 +197,7 @@ class _PullRequestsPageState extends GitListState<PullRequestsPage> {
         for (final problem in listed.problems) GitProblem(problem),
         Expanded(
           child: pulls.isEmpty
-              ? GitNotice(unfiltered ? 'No pull requests yet.' : 'No results')
+              ? PageNotice(unfiltered ? 'No pull requests yet.' : 'No results')
               : ListView(
                   children: [
                     for (final summary in pulls)
@@ -217,7 +218,7 @@ class _PullRequestsPageState extends GitListState<PullRequestsPage> {
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.done &&
               snapshot.data == null) {
-            return const GitNotice('Could not read this pull request.');
+            return const PageNotice('Could not read this pull request.');
           }
           final project = _openProject!;
           return PullRequestView(
