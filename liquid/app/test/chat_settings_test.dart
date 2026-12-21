@@ -4,18 +4,27 @@ import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/settings/client_pages.dart';
 
-import 'fake_backend.dart';
 import 'focus_kit.dart';
 
 void main() {
   test('new-thread defaults survive a chat.json round trip', () {
     final restored = ChatSettings.fromJson(
-      ChatSettings(
-        newThreadModel: choiceOf('claude-sonnet-5-5'),
+      const ChatSettings(
+        newThreadModel: BridgeModelChoice(
+          instance: 'claudeAgent',
+          model: 'claude-sonnet-5-5',
+          optionIds: ['effort', 'fastMode'],
+          values: ['high', 'true'],
+          toggleIds: ['fastMode'],
+        ),
         newThreadPermissions: BridgePermissions.auto,
       ).toJson(),
     );
-    expect(restored.newThreadModel?.model, 'claude-sonnet-5-5');
+    final model = restored.newThreadModel!;
+    expect(model.model, 'claude-sonnet-5-5');
+    expect(model.optionIds, ['effort', 'fastMode']);
+    expect(model.values, ['high', 'true']);
+    expect(model.toggleIds, ['fastMode']);
     expect(restored.newThreadPermissions, BridgePermissions.auto);
   });
 

@@ -354,15 +354,27 @@ void main() {
     );
   });
 
-  testWidgets('the model picker footer picks the permission mode, and a mode '
-      'other than the default shows its chip in the row', (tester) async {
+  testWidgets('the model picker footer picks the permission mode, and the '
+      'strip under a new thread names it', (tester) async {
     await show(tester);
-    expect(find.byType(PermissionsMenu), findsNothing);
+    final strip = find.byType(PermissionsMenu);
+    expect(
+      find.descendant(of: strip, matching: find.text('Full access')),
+      findsOneWidget,
+    );
     await tap(tester, find.text('Claude Opus 5.5'));
-    await tap(tester, find.text('Full access'));
+    await tap(
+      tester,
+      find.descendant(
+        of: find.byKey(const Key('model picker')),
+        matching: find.text('Full access'),
+      ),
+    );
     await tap(tester, find.text('Auto-accept edits'));
-    await tap(tester, find.textContaining('What should we build'));
-    expect(find.byType(PermissionsMenu), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('model picker')), findsNothing);
+    expect(strip, findsOneWidget);
     expect(find.text('Auto-accept edits'), findsOneWidget);
 
     await sendFirst(tester, 'Fix login');
@@ -418,7 +430,9 @@ void main() {
 
     await tap(tester, find.text('Claude Opus 5.5'));
     await tap(tester, find.text('Low'));
-    await tap(tester, find.textContaining('What should we build'));
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('model picker')), findsNothing);
     expectOne(find.descendant(of: chip, matching: find.text('Low')));
     expect(state.thread.model.value?.values, ['low']);
   });
@@ -551,10 +565,15 @@ void main() {
         ),
       ],
     );
-    final chip = tester.getRect(find.text('Claude 1'));
+    final chip = tester.getRect(
+      find.ancestor(
+        of: find.text('Claude 1'),
+        matching: find.byType(StartChip),
+      ),
+    );
     await tap(tester, find.text('Claude 1'));
     final panel = tester.getRect(find.byKey(const Key('model picker')));
-    expect((panel.left - chip.left).abs(), lessThan(40));
+    expect((panel.right - chip.right).abs(), lessThan(1));
     final above = chip.top - panel.bottom;
     final below = panel.top - chip.bottom;
     expect(
@@ -618,7 +637,13 @@ void main() {
         ),
       ),
     );
-    expect(find.byType(PermissionsMenu), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byType(PermissionsMenu),
+        matching: find.text('Auto'),
+      ),
+      findsOneWidget,
+    );
     await sendFirst(tester, 'Fix login');
     expect(project.calls.single, contains('claude-sonnet-5-5'));
     expect(project.calls.single, endsWith(' auto'));

@@ -598,16 +598,31 @@ class BridgeHostThread {
 class BridgeModel {
   final String id;
   final String name;
+  final String? shortName;
+  final String? subProvider;
+  final bool isNew;
+  final bool isLegacy;
   final List<BridgeModelOption> options;
 
   const BridgeModel({
     required this.id,
     required this.name,
+    this.shortName,
+    this.subProvider,
+    this.isNew = false,
+    this.isLegacy = false,
     required this.options,
   });
 
   @override
-  int get hashCode => id.hashCode ^ name.hashCode ^ options.hashCode;
+  int get hashCode =>
+      id.hashCode ^
+      name.hashCode ^
+      shortName.hashCode ^
+      subProvider.hashCode ^
+      isNew.hashCode ^
+      isLegacy.hashCode ^
+      options.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -616,6 +631,10 @@ class BridgeModel {
           runtimeType == other.runtimeType &&
           id == other.id &&
           name == other.name &&
+          shortName == other.shortName &&
+          subProvider == other.subProvider &&
+          isNew == other.isNew &&
+          isLegacy == other.isLegacy &&
           options == other.options;
 }
 
@@ -624,17 +643,23 @@ class BridgeModelChoice {
   final String model;
   final List<String> optionIds;
   final List<String> values;
+  final List<String> toggleIds;
 
   const BridgeModelChoice({
     required this.instance,
     required this.model,
     required this.optionIds,
     required this.values,
+    this.toggleIds = const [],
   });
 
   @override
   int get hashCode =>
-      instance.hashCode ^ model.hashCode ^ optionIds.hashCode ^ values.hashCode;
+      instance.hashCode ^
+      model.hashCode ^
+      optionIds.hashCode ^
+      values.hashCode ^
+      toggleIds.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -644,7 +669,8 @@ class BridgeModelChoice {
           instance == other.instance &&
           model == other.model &&
           optionIds == other.optionIds &&
-          values == other.values;
+          values == other.values &&
+          toggleIds == other.toggleIds;
 }
 
 class BridgeModelFavorite {
@@ -668,25 +694,37 @@ class BridgeModelFavorite {
 class BridgeModelOption {
   final String id;
   final String label;
+  final String? role;
+  final bool toggle;
   final List<String> choices;
   final List<String> labels;
+  final List<String> descriptions;
   final String? default_;
+  final String? current;
 
   const BridgeModelOption({
     required this.id,
     required this.label,
+    this.role,
+    this.toggle = false,
     required this.choices,
     required this.labels,
+    this.descriptions = const [],
     this.default_,
+    this.current,
   });
 
   @override
   int get hashCode =>
       id.hashCode ^
       label.hashCode ^
+      role.hashCode ^
+      toggle.hashCode ^
       choices.hashCode ^
       labels.hashCode ^
-      default_.hashCode;
+      descriptions.hashCode ^
+      default_.hashCode ^
+      current.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -695,9 +733,13 @@ class BridgeModelOption {
           runtimeType == other.runtimeType &&
           id == other.id &&
           label == other.label &&
+          role == other.role &&
+          toggle == other.toggle &&
           choices == other.choices &&
           labels == other.labels &&
-          default_ == other.default_;
+          descriptions == other.descriptions &&
+          default_ == other.default_ &&
+          current == other.current;
 }
 
 enum BridgePermissions { supervised, autoAcceptEdits, auto, fullAccess }

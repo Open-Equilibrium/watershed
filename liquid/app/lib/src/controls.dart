@@ -965,6 +965,9 @@ class SendButton extends StatelessWidget {
     super.key,
     required this.label,
     required this.onPressed,
+    this.icon = LucideIcons.arrowUp,
+    this.tooltip,
+    this.busy = false,
     this.shortcut,
     this.disabledReason,
   }) : assert(
@@ -973,6 +976,9 @@ class SendButton extends StatelessWidget {
        );
 
   final String label;
+  final IconData icon;
+  final String? tooltip;
+  final bool busy;
   final VoidCallback? onPressed;
   final String? shortcut;
   final String? disabledReason;
@@ -981,26 +987,25 @@ class SendButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final ws = context.ws;
     final enabled = onPressed != null;
-    final button = Tooltip(
-      message: enabled ? label : disabledReason!,
-      child: Semantics(
-        button: true,
-        enabled: enabled,
-        label: label,
-        child: _Pressable(
-          onTap: onPressed,
-          shape: const CircleBorder(),
-          fill: enabled ? ws.key : ws.hoverCard,
-          child: SizedBox.square(
-            dimension: WsMetrics.sizeSend,
-            child: Icon(
-              LucideIcons.arrowUp,
+    final button = _RoundButton(
+      label: label,
+      tooltip: enabled ? tooltip ?? label : disabledReason!,
+      fill: enabled ? ws.key : ws.hoverCard,
+      onPressed: onPressed,
+      child: busy
+          ? SizedBox.square(
+              dimension: WsMetrics.iconSm,
+              child: CircularProgressIndicator(
+                value: MediaQuery.disableAnimationsOf(context) ? 0.75 : null,
+                strokeWidth: 1.5,
+                color: ws.textMuted,
+              ),
+            )
+          : Icon(
+              icon,
               size: WsMetrics.iconMd,
               color: enabled ? ws.onKey : ws.textDisabled,
             ),
-          ),
-        ),
-      ),
     );
     final hint = shortcut;
     if (!enabled ||
@@ -1011,6 +1016,75 @@ class SendButton extends StatelessWidget {
     }
     return BadgedAction(hint: hint, child: button);
   }
+}
+
+class StopButton extends StatelessWidget {
+  const StopButton({super.key, required this.onPressed, this.shortcut = ''});
+
+  final VoidCallback? onPressed;
+  final String shortcut;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    final stopping = onPressed == null;
+    return Opacity(
+      opacity: stopping ? 0.64 : 1,
+      child: _RoundButton(
+        label: stopping ? 'Stopping' : 'Stop generation',
+        tooltip: stopping
+            ? 'Stopping…'
+            : shortcut.isEmpty
+            ? 'Interrupt'
+            : 'Interrupt ($shortcut)',
+        fill: ws.danger,
+        onPressed: onPressed,
+        child: Container(
+          width: 9,
+          height: 9,
+          decoration: BoxDecoration(
+            color: ws.onKey,
+            borderRadius: BorderRadius.circular(2),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RoundButton extends StatelessWidget {
+  const _RoundButton({
+    required this.label,
+    required this.tooltip,
+    required this.fill,
+    required this.onPressed,
+    required this.child,
+  });
+
+  final String label;
+  final String tooltip;
+  final Color fill;
+  final VoidCallback? onPressed;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: tooltip,
+    child: Semantics(
+      button: true,
+      enabled: onPressed != null,
+      label: label,
+      child: _Pressable(
+        onTap: onPressed,
+        shape: const CircleBorder(),
+        fill: fill,
+        child: SizedBox.square(
+          dimension: WsMetrics.sizeSend,
+          child: Center(child: child),
+        ),
+      ),
+    ),
+  );
 }
 
 const activateKeys = <ShortcutActivator, Intent>{

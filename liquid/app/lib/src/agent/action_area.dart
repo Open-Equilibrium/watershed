@@ -35,6 +35,7 @@ import 'issue_picker.dart';
 import 'mention_menu.dart';
 import 'handoff_notice.dart';
 import 'handoff_dialog.dart';
+import 'primary_action.dart';
 import 'question_card.dart';
 import 'start_page.dart';
 
@@ -240,6 +241,8 @@ class Composer extends StatefulWidget {
 
 class _ComposerState extends State<Composer> {
   BridgeTurn? _editing;
+  final _primary = GlobalKey<PrimaryActionState>();
+  final _submitting = <ThreadSession>[];
   final _menu = OverlayPortalController();
   var _choices = const <MentionChoice>[];
   var _found = const <MentionChoice>[];
@@ -610,6 +613,9 @@ class _ComposerState extends State<Composer> {
     if (editing != null) {
       unawaited(widget.state.thread.editQueued(editing, text));
     } else {
+      if (steer || widget.state.thread.status.value == RunStatus.idle) {
+        widget.state.scrollChatToEnd.value++;
+      }
       unawaited(
         _deliver(
           widget.state.thread,
@@ -654,6 +660,8 @@ class _ComposerState extends State<Composer> {
     final thread = owner.key.thread;
     final typedIn = taken.key == draftOfThread(owner.key);
     widget.state.removeAnnotations(previewAnnotations);
+    _keepReviews(owner, owner.diff.comments.value, sent: reviewComments);
+    setState(() => _submitting.add(owner));
     final sent = await owner.send(
       text,
       steer: steer,
@@ -662,9 +670,14 @@ class _ComposerState extends State<Composer> {
       previewAnnotations: previewAnnotations,
       decline: decline,
     );
+    _submitting.remove(owner);
+    if (mounted) setState(() {});
     if (sent) from.forget(attachments);
-    if (sent && reviewComments.isNotEmpty) {
-      _keepReviews(owner, owner.diff.comments.value, sent: reviewComments);
+    if (!sent && reviewComments.isNotEmpty) {
+      owner.diff.comments.value = [
+        ...reviewComments,
+        ...owner.diff.comments.value,
+      ];
     }
     if (!sent && previewAnnotations.isNotEmpty) {
       widget.state.restoreAnnotations(thread, previewAnnotations);
@@ -758,10 +771,12 @@ class _ComposerState extends State<Composer> {
               state.thread.status,
               state.thread.items,
               state.thread.queued,
+              state.thread.turns,
               state.thread.request,
               state.agents.open,
               state.open,
               state.annotations,
+              state.thread.diff.comments,
               state.thread.starting,
               state.thread.openFailed,
               state.thread.issue,
@@ -800,6 +815,8 @@ class _ComposerState extends State<Composer> {
                       state.thread.issue.value != null) &&
                   _attachments.canSend &&
                   !attaching;
+              final submitting =
+                  !sendable && _submitting.contains(state.thread);
               final blocked = _attachments.uploading
                   ? 'Wait for the uploads to finish'
                   : _attachments.failed
@@ -810,6 +827,8 @@ class _ComposerState extends State<Composer> {
                   ? openFailure
                   : attaching
                   ? 'Loading the thread…'
+                  : submitting
+                  ? 'Submitting message'
                   : 'Type a message first';
               final pending = state.thread.request.value;
               final approval = pending?.approval;
@@ -818,7 +837,6 @@ class _ComposerState extends State<Composer> {
               final editing = queued
                   .where((turn) => turn.number == _editing?.number)
                   .firstOrNull;
-              final stopOnly = busy && !sendable && editing == null;
               return Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -916,7 +934,9 @@ class _ComposerState extends State<Composer> {
                               Command.steerQueued: () => _sendQueuedNow(state),
                               Command.sendInNewThread: () =>
                                   _sendInNewThread(state),
-                              if (busy) Command.stop: state.thread.stop,
+                              if (busy)
+                                Command.stop: () =>
+                                    _primary.currentState?.requestStop(),
                             }),
                             child: Focus(
                               canRequestFocus: false,
@@ -992,53 +1012,32 @@ class _ComposerState extends State<Composer> {
                   ),
                   Row(
                     children: [
-                      Expanded(
-                        child: Row(
-                          children: [
-                            Flexible(child: ComposerChips(state: state)),
-                          ],
-                        ),
-                      ),
                       LiquidIconButton(
                         icon: LucideIcons.paperclip,
                         tooltip: 'Attach files',
                         onPressed: () => unawaited(_pickFiles()),
                       ),
+                      const SizedBox(width: WsMetrics.space2),
+                      Expanded(child: ComposerChips(state: state)),
                       const SizedBox(width: WsMetrics.space3),
-                      if (stopOnly)
-                        Tooltip(
-                          message: 'Interrupt',
-                          child: SecondaryButton(
-                            label: 'Stop generation',
-                            shortcut: keys.label(Command.stop),
-                            onPressed: state.thread.stop,
-                          ),
-                        )
-                      else ...[
-                        if (busy) ...[
-                          Hint(
-                            keys.hint(
-                              Command.queue,
-                              steerFirst ? 'queue' : 'steer',
-                            ),
-                          ),
-                          const SizedBox(width: WsMetrics.space3),
-                        ],
-                        SendButton(
-                          label: editing != null
-                              ? 'Update queued message'
-                              : busy && !steerFirst
-                              ? 'Queue'
-                              : busy
-                              ? 'Steer'
-                              : 'Submit message',
-                          shortcut: keys.label(Command.send),
-                          onPressed: sendable
-                              ? () => _send(steer: busy && steerFirst)
-                              : null,
-                          disabledReason: blocked,
-                        ),
-                      ],
+                      PrimaryAction(
+                        key: _primary,
+                        thread: state.thread,
+                        running: busy,
+                        turn: state.thread.turns.value
+                            .where(
+                              (turn) => turn.status == BridgeTurnStatus.running,
+                            )
+                            .firstOrNull
+                            ?.number,
+                        sendable: sendable,
+                        editing: editing != null,
+                        sending: state.thread.starting.value || submitting,
+                        steerFirst: steerFirst,
+                        blocked: blocked,
+                        onSend: _send,
+                        onStop: () => unawaited(state.thread.stop()),
+                      ),
                     ],
                   ),
                 ],
