@@ -28,6 +28,7 @@ import 'app_embed.dart';
 import 'chat_settings.dart';
 import 'citation_text.dart';
 import 'git_actions.dart';
+import 'held_list.dart';
 import 'html_render.dart';
 import 'html_render_webkit.dart';
 import 'agent_chat.dart';
@@ -289,10 +290,15 @@ class _ChatViewState extends State<ChatView> {
               children: [
                 Align(
                   alignment: Alignment.topCenter,
-                  child: ListView.builder(
+                  child: HeldList.builder(
                     controller: _scroll,
-                    shrinkWrap: true,
-                    reverse: true,
+                    onMetrics: _scrolled,
+                    findChildIndexCallback: (key) {
+                      final at = rows.indexWhere(
+                        (row) => _itemKeys[row.first.id] == key,
+                      );
+                      return at < 0 ? null : offset + rows.length - 1 - at;
+                    },
                     padding: EdgeInsets.only(
                       top: WsMetrics.space5,
                       bottom:
