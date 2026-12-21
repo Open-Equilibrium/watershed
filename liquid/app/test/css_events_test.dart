@@ -1,0 +1,587 @@
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/workspace/css/css_limits.dart';
+import 'package:liquid/src/workspace/css/css_view.dart';
+
+import 'css_kit.dart';
+
+const _block = {'display': 'block', 'font-size': 10, 'line-height': 1};
+
+Map<String, Object?> _on(Map<String, int> handlers) => {
+  for (final MapEntry(key: name, value: id) in handlers.entries)
+    name: {'handler': id},
+};
+
+Offset _at(WidgetTester tester, double x, double y) =>
+    tester.getTopLeft(find.byType(CssView)) + Offset(x, y);
+
+Map<String, Object?> _sent(Map<String, Object?> event) =>
+    event['sent']! as Map<String, Object?>;
+
+void main() {
+  testWidgets('a press climbs to every listener and submits its form last', (
+    tester,
+  ) async {
+    final kit = CssKit(tester);
+    await kit.show(
+      el('html', 0, 0, [
+        el('form', 1, 1, [
+          el('button', 2, 1, ['Go'], _on({'onClick': 7})),
+        ], _on({'onClick': 8, 'onSubmit': 9})),
+      ]),
+      [
+        _block,
+        {..._block, 'padding-left': 10, 'height': 20},
+      ],
+    );
+    await tester.tapAt(_at(tester, 25, 5));
+    final press = kit.events('onClick').single;
+    expect((press['x'], press['clientX']), (15, 25));
+    expect(_sent(press), containsPair('target', 2));
+    expect(_sent(press)['path'], [
+      [8, 25, 5, 200, 20],
+    ]);
+    final then = (_sent(press)['then']! as List).single as Map;
+    expect(
+      (then['on'], then['default'], (then['path'] as List).single[0]),
+      ('onSubmit', true, 9),
+    );
+  });
+
+  testWidgets('keys reach the focused element one by one and climb from it', (
+    tester,
+  ) async {
+    final kit = CssKit(tester);
+    await kit.show(
+      el(
+        'main',
+        0,
+        0,
+        [
+          el('div', 1, 1, [], {
+            'tabIndex': 0,
+            ..._on({'onKeyDown': 5}),
+          }),
+        ],
+        {
+          'tabIndex': 0,
+          ..._on({'onKeyDown': 6}),
+        },
+      ),
+      [
+        {..._block, 'height': 40},
+        {..._block, 'height': 20},
+      ],
+    );
+    await tester.tapAt(_at(tester, 5, 5));
+    await tester.pump();
+    for (final key in [
+      LogicalKeyboardKey.arrowUp,
+      LogicalKeyboardKey.keyA,
+      LogicalKeyboardKey.arrowUp,
+    ]) {
+      await tester.sendKeyEvent(key);
+    }
+    final keys = kit.events('onKeyDown').toList();
+    expect(
+      [for (final key in keys) (key['key'], key['code'])],
+      [('ArrowUp', 'ArrowUp'), ('a', 'KeyA'), ('ArrowUp', 'ArrowUp')],
+    );
+    expect([for (final key in keys) _sent(key)['seq']], [1, 2, 3]);
+    expect(_sent(keys.first)['path'], [
+      [6],
+    ]);
+  });
+
+  testWidgets('Enter waits for the App, which may refuse the new line', (
+    tester,
+  ) async {
+    final kit = CssKit(tester);
+    await kit.show(
+      el('html', 0, 0, [
+        el('textarea', 1, 1, [], {
+          'value': 'ab',
+          ..._on({'onKeyDown': 5, 'onChange': 6}),
+        }),
+      ]),
+      [
+        _block,
+        {..._block, 'height': 60},
+      ],
+    );
+    TextEditingController text() =>
+        tester.widget<TextField>(find.byType(TextField)).controller!;
+    await tester.tap(find.byType(TextField));
+    await tester.pump();
+    text().selection = const TextSelection.collapsed(offset: 1);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    final asked = _sent(kit.events('onKeyDown').single);
+    expect(asked['reply'], true);
+    kit.tell({
+      'heard': asked['seq'],
+      'held': [asked['seq']],
+    });
+    await tester.pump();
+    expect(text().text, 'ab');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    kit.tell({'heard': _sent(kit.events('onKeyDown').last)['seq']});
+    expect(text().text, 'a\nb');
+    expect(kit.events('onChange').single['value'], 'a\nb');
+  });
+
+  testWidgets('a click works every form field once', (tester) async {
+    final kit = CssKit(tester);
+    Map<String, Object?> field(int id, Map<String, Object?> props) =>
+        el('input', id, 1, [], {
+          ...props,
+          ..._on({'onClick': id * 10, 'onChange': id * 10 + 1}),
+        });
+    await kit.show(
+      el('html', 0, 0, [
+        field(1, {'value': 'ab'}),
+        field(2, {'type': 'checkbox', 'value': 'on', 'checked': false}),
+        field(3, {'type': 'range', 'value': 10}),
+      ]),
+      [
+        _block,
+        {..._block, 'height': 20},
+      ],
+    );
+    Future<void> click(double x, double y) =>
+        tester.tapAt(_at(tester, x, y), kind: PointerDeviceKind.mouse);
+    await click(5, 10);
+    await tester.pump();
+    final text = tester.widget<TextField>(find.byType(TextField));
+    expect(text.focusNode!.hasFocus, isTrue);
+    await click(5, 25);
+    await tester.pump();
+    expect(text.focusNode!.hasFocus, isFalse);
+    final ticked = kit.events('onClick').last;
+    expect((ticked['checked'], ticked['x'], ticked['y']), (true, 5, 5));
+    expect(kit.events('onClick'), hasLength(2));
+    expect((_sent(ticked)['then']! as List).single, {
+      'on': 'onChange',
+      'target': 2,
+      'path': [
+        [21],
+      ],
+      'value': isA<Map<String, Object?>>(),
+      'default': true,
+    });
+    await click(100, 50);
+    expect(kit.events('onChange').single['value'], '50');
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+  testWidgets('a press between a new tree and its layout is not lost', (
+    tester,
+  ) async {
+    final kit = CssKit(tester);
+    Map<String, Object?> page(int handler) => el('html', 0, 0, [
+      el('div', 1, 1, [], _on({'onClick': handler})),
+    ]);
+    await kit.show(page(7), [
+      _block,
+      {..._block, 'height': 20},
+    ]);
+    kit.answer(page(8), [
+      _block,
+      {..._block, 'height': 40},
+    ]);
+    await tester.idle();
+    expect(kit.state.scene.relayout, isTrue);
+    await tester.tapAt(_at(tester, 5, 10));
+    await tester.pump();
+    expect(kit.events('onClick').single['y'], 10);
+  });
+
+  testWidgets('a field goes back to the text the App keeps', (tester) async {
+    final kit = CssKit(tester);
+    await kit.show(
+      el('html', 0, 0, [
+        el('input', 1, 1, [], {
+          'value': 'abc',
+          ..._on({'onChange': 6}),
+        }),
+      ]),
+      [
+        _block,
+        {..._block, 'height': 20},
+      ],
+    );
+    await tester.enterText(find.byType(TextField), 'abcd');
+    await tester.pump();
+    expect(find.text('abcd'), findsOneWidget);
+    kit.tell({'heard': _sent(kit.events('onChange').single)['seq']});
+    await tester.pump();
+    expect(find.text('abc'), findsOneWidget);
+  });
+
+  testWidgets('focus stays with its element when another comes before it', (
+    tester,
+  ) async {
+    final kit = CssKit(tester);
+    Map<String, Object?> field(int id, String key) => el('input', id, 1, [], {
+      'key': key,
+      'aria-label': key,
+      'value': key,
+      ..._on({'onChange': id + 10}),
+    });
+    const styles = [
+      _block,
+      {..._block, 'height': 20},
+    ];
+    await kit.show(el('html', 0, 0, [field(1, 'one')]), styles);
+    await tester.tap(find.byType(TextField));
+    await tester.pump();
+    kit.answer(el('html', 0, 0, [field(1, 'new'), field(2, 'one')]), styles);
+    await tester.pump();
+    await tester.enterText(find.widgetWithText(TextField, 'one'), 'one!');
+    final focused = tester
+        .widgetList<TextField>(find.byType(TextField))
+        .where((field) => field.focusNode!.hasFocus);
+    expect(focused.single.controller!.text, 'one!');
+    expect(_sent(kit.events('onChange').single)['target'], 2);
+  });
+
+  testWidgets('a mouse press is held only while an element captures it', (
+    tester,
+  ) async {
+    final kit = CssKit(tester);
+    final tree = el('html', 0, 0, [
+      el('div', 1, 1, [], {
+        'ref': 4,
+        ..._on({'onPointerMove': 5, 'onPointerUp': 6}),
+      }),
+    ]);
+    final styles = [
+      {..._block, 'height': 60},
+      {..._block, 'height': 20},
+    ];
+    await kit.show(tree, styles);
+    final mouse = await tester.startGesture(
+      _at(tester, 5, 5),
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pump();
+    await mouse.moveTo(_at(tester, 5, 50));
+    await tester.pump();
+    expect(kit.events('onPointerMove'), isEmpty);
+    kit.tell({
+      'asks': [
+        [1, 4, 'capture'],
+      ],
+    });
+    await tester.pump();
+    await mouse.moveTo(_at(tester, 9, 50));
+    await tester.pump();
+    final move = kit.events('onPointerMove').single;
+    expect((move['x'], move['y'], move['buttons']), (9, 50, 1));
+    await mouse.up();
+    expect(kit.events('onPointerUp'), hasLength(1));
+    await mouse.moveTo(_at(tester, 12, 50));
+    await tester.pump();
+    expect(kit.events('onPointerMove'), hasLength(1));
+  });
+
+  testWidgets('a wheel that the App refuses scrolls nothing', (tester) async {
+    final kit = CssKit(tester);
+    await kit.show(
+      el('html', 0, 0, [
+        el('div', 1, 1, [el('p', 2, 2)], _on({'onWheel': 5})),
+      ]),
+      [
+        _block,
+        {..._block, 'height': 50, 'overflow-y': 'auto', 'overflow-x': 'auto'},
+        {..._block, 'height': 300},
+      ],
+    );
+    final box = kit.state.scene.root!.children.single;
+    final mouse = TestPointer(1, PointerDeviceKind.mouse);
+    mouse.hover(_at(tester, 5, 5));
+    Future<void> wheel({required bool refused}) async {
+      await tester.sendEventToBinding(mouse.scroll(const Offset(0, 30)));
+      final seq = _sent(kit.events('onWheel').last)['seq'];
+      expect(kit.events('onWheel').last['deltaY'], 30);
+      kit.tell({
+        'heard': seq,
+        'held': [if (refused) seq],
+      });
+      await tester.pump();
+    }
+
+    await wheel(refused: true);
+    expect(box.scroll.dy, 0);
+    await wheel(refused: false);
+    expect(box.scroll.dy, 30);
+  });
+
+  testWidgets('a followed element is measured where it is drawn', (
+    tester,
+  ) async {
+    final kit = CssKit(tester);
+    final tree = el('html', 0, 0, [
+      el(
+        'div',
+        1,
+        1,
+        [
+          el('p', 2, 2, [], {'ref': 2}),
+        ],
+        {'ref': 1},
+      ),
+    ]);
+    final styles = [
+      _block,
+      {
+        ..._block,
+        'height': 50,
+        'width': 100,
+        'overflow-y': 'auto',
+        'overflow-x': 'auto',
+        'border-left-width': 2,
+        'border-left-style': 'solid',
+        'transform': [
+          ['translate', 20, 0, 0],
+        ],
+      },
+      {..._block, 'height': 300},
+    ];
+    await kit.show(tree, styles, state: {'wait': true, 'render': 3});
+    final measure = kit.asked('measure').single;
+    final [outer as List, inner as List] = measure['boxes']! as List;
+    expect(measure['render'], 3);
+    expect(outer.sublist(0, 5), [1, 20, 0, 102, 50]);
+    expect(outer.sublist(9, 17), [2, 0, 100, 50, 0, 0, 100, 300]);
+    expect(inner.sublist(1, 5), [22, 0, 100, 300]);
+    expect(inner.sublist(21), [22, 0, 100, 50]);
+    kit.tell({
+      'asks': [
+        [1, 1, 'scroll', null, 40, false],
+        [2, 2, 'focus'],
+      ],
+    });
+    await tester.pump();
+    await tester.pump();
+    final after = kit.asked('measure').last;
+    expect(after['ran'], 2);
+    expect((after['boxes']! as List).first[14], 40);
+    kit.tell({
+      'asks': [
+        [1, 1, 'scroll', null, 10, false],
+      ],
+    });
+    await tester.pump();
+    expect(kit.state.scene.root!.children.single.scroll.dy, 40);
+  });
+
+  testWidgets('code moves focus only after the person used the App', (
+    tester,
+  ) async {
+    final kit = CssKit(tester);
+    await kit.show(
+      el('html', 0, 0, [
+        el('input', 1, 1, [], {'ref': 1, 'value': ''}),
+      ]),
+      [
+        {..._block, 'height': 60},
+        {..._block, 'height': 20},
+      ],
+    );
+    bool focused() =>
+        tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus;
+    Future<void> ask(int turn) async {
+      kit.tell({
+        'asks': [
+          [turn, 1, 'focus'],
+        ],
+      });
+      await tester.pump();
+      await tester.pump();
+    }
+
+    await ask(1);
+    expect(focused(), isFalse);
+    await tester.tapAt(_at(tester, 5, 50));
+    await ask(2);
+    expect(focused(), isTrue);
+    FocusManager.instance.primaryFocus!.unfocus();
+    await tester.tapAt(tester.getCenter(find.byKey(const Key('header'))));
+    await ask(3);
+    expect(focused(), isFalse);
+  });
+
+  testWidgets('a timer fires once or again and ends with its App', (
+    tester,
+  ) async {
+    final kit = CssKit(tester);
+    const styles = [_block];
+    await kit.show(el('p', 0, 0), styles);
+    List<int> fired() => [
+      for (final (id, value) in kit.workspace.sent)
+        if (id != 0 && value == null) id,
+    ];
+    kit.tell({
+      'timers': [
+        [3, 100],
+        [4, 60, 1],
+      ],
+    });
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 1)),
+    );
+    await tester.pump(const Duration(milliseconds: 70));
+    kit.tell({
+      'timers': [
+        [3, 100],
+        [4, 60, 1],
+      ],
+    });
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(fired().where((id) => id == 4), hasLength(1));
+    expect(fired().where((id) => id == 3).length, greaterThanOrEqualTo(1));
+    final before = fired().length;
+    kit.tell({'timers': <Object?>[]});
+    await tester.pump(const Duration(seconds: 1));
+    expect(fired(), hasLength(before));
+  });
+
+  testWidgets('a canvas is drawn again when the theme changes', (tester) async {
+    final kit = CssKit(tester);
+    final tree = el('html', 0, 0, [
+      el('canvas', 1, 0, [], {
+        'draw': {'canvas': 0},
+      }),
+    ]);
+    const styles = [
+      {..._block, 'height': 50},
+    ];
+    await kit.show(tree, styles);
+    kit.draw(const []);
+    await tester.pump();
+    final frames = kit.asked('frame').length;
+    await kit.place(Brightness.dark);
+    await tester.pumpAndSettle();
+    final around = kit.asked('style').last['around']! as Map;
+    expect(around['dark'], true);
+    kit.answer(tree, styles);
+    await tester.pump();
+    expect(kit.asked('frame').length, greaterThan(frames));
+  });
+
+  testWidgets('a failing handler is reported once and the App stays', (
+    tester,
+  ) async {
+    final kit = CssKit(tester);
+    await kit.show(el('p', 0, 0), [_block]);
+    for (var again = 0; again < 2; again++) {
+      kit.tell({
+        'asks': [
+          [1, 0, 'failed', 'ui.tsx:5:3: Error: mine'],
+          [2, 0, 'failed', 'Your Role cannot change this App.'],
+        ],
+      });
+      await tester.pump();
+      await tester.pump();
+    }
+    expect(kit.reported, [
+      'This App had a problem. “ui.tsx:5:3: Error: mine”',
+      'Your Role cannot change this App.',
+    ]);
+    expect(find.byType(CssView), findsOneWidget);
+  });
+
+  testWidgets('a view that starts over is styled again and hears its asks', (
+    tester,
+  ) async {
+    final kit = CssKit(tester);
+    await kit.show(el('p', 0, 0), [_block]);
+    kit.tell({
+      'asks': [
+        [9, 0, 'failed', 'before'],
+      ],
+    });
+    await tester.pump();
+    await tester.pump();
+    final styles = kit.asked('style').length;
+    kit.arrive(
+      '{"type":"p","id":0,"s":0,"props":{},"children":[],"css":{"styles":'
+      '[{"display":"block"}],"fonts":[],"turn":null,"version":1}}',
+    );
+    await tester.pump();
+    expect(kit.asked('style'), hasLength(styles + 1));
+    kit.answer(
+      el('p', 0, 0),
+      [_block],
+      state: {
+        'asks': [
+          [1, 0, 'failed', 'after'],
+        ],
+      },
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(kit.reported, ['before', 'after']);
+  });
+
+  for (final (name, state) in <(String, Map<String, Object?>)>[
+    (
+      'too many asks',
+      {
+        'asks': List.filled(maxAsks + 1, [1, 1, 'focus']),
+      },
+    ),
+    (
+      'an ask of the wrong shape',
+      {
+        'asks': [
+          ['1', 1, 'focus'],
+        ],
+      },
+    ),
+    (
+      'a timer without a name',
+      {
+        'timers': [
+          [null, 100],
+        ],
+      },
+    ),
+    (
+      'a timer beyond every clock',
+      {
+        'timers': [
+          [1, maxTimerMs + 1],
+        ],
+      },
+    ),
+  ]) {
+    testWidgets('$name shows an error instead of the App', (tester) async {
+      final kit = CssKit(tester);
+      await kit.show(el('p', 0, 0), [_block]);
+      kit.tell(state);
+      await tester.pump();
+      await tester.pump();
+      expect(find.byKey(const Key('refused')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('more followed elements than a view may have are refused', (
+    tester,
+  ) async {
+    final kit = CssKit(tester);
+    await kit.show(el('p', 0, 0), [_block]);
+    kit.answer(
+      el('html', 0, 0, [
+        for (var id = 1; id <= maxWatched + 1; id++)
+          el('p', id, 0, [], {'ref': id}),
+      ]),
+      [_block],
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(find.byKey(const Key('refused')), findsOneWidget);
+  });
+}

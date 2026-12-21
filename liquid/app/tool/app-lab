@@ -6,7 +6,7 @@ target=${CARGO_TARGET_DIR:-$root/target}
 lab=$target/app-lab
 usage="usage: app-lab build
        app-lab check <folder> [label[=value]]…
-       app-lab render <folder> <out.png> [--dark] [--width 760] [--wait 0.8] [--reduced] [--speak] [--do \"click:Label;hover:X;key:Space*3;wait:1\"]
+       app-lab render <folder> <out.png> [--dark] [--width 760] [--wait 0.8] [--reduced] [--speak] [--do \"click:Label;hover:X;key:Space*3;drag:X>40,0;scroll:X>200;type:X>text;wait:1\"]
        app-lab measure <folder> [--dark] [--width 760] [--seconds 8]"
 
 build() {

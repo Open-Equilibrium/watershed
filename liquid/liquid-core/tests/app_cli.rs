@@ -233,3 +233,41 @@ export default () => {
         "{error}"
     );
 }
+
+#[test]
+fn a_check_lays_the_view_out_and_reports_what_fails_in_events_timers_and_effects() {
+    let mut session = Session::new();
+    let ui = r#"import { useEffect, useInterval, useRef, useState } from "liquid:app";
+export default () => {
+  const box = useRef(null);
+  const [said, say] = useState("new");
+  useEffect(() => say(`${box.current.clientWidth} wide`), []);
+  useEffect(() => { const id = setTimeout(() => { throw new Error("late"); }, 900); return () => clearTimeout(id); }, []);
+  useInterval(() => say("tick"), 2000);
+  return <main><p ref={box}>{said}</p>
+    <button onClick={() => { say("pressed"); throw new Error("early"); }}>Go</button>
+    <input aria-label="Name" onKeyDown={(event) => say(event.key)} />
+  </main>;
+};"#;
+    session.write("ui.tsx", ui).unwrap();
+    let check = session.run("app check", json!({})).unwrap();
+    let shown = check["ui"].as_str().unwrap().to_owned();
+    assert_eq!(
+        shown,
+        "p\n  \"300 wide\"\nbutton (onClick #2)\n  \"Go\"\ninput \"Name\" (onKeyDown #3)\ntimer #1 every 2000 ms\ntimer #4 after 900 ms"
+    );
+    let failed = |check: &Value, line: &str| {
+        let errors = check["errors"].as_array().unwrap().clone();
+        let found = errors
+            .iter()
+            .filter(|error| error.as_str().unwrap().contains(line));
+        assert_eq!(found.count(), 1, "{line}: {errors:?}");
+    };
+    failed(&check, "ui.tsx:6:");
+    let pressed = session.run("app press", json!({"element": "#2"})).unwrap();
+    assert!(pressed["ui"].as_str().unwrap().contains("pressed"));
+    failed(&pressed, "ui.tsx:9:");
+    let key = json!({"element": "#3", "value": "Enter"});
+    let typed = session.run("app press", key).unwrap();
+    assert!(typed["ui"].as_str().unwrap().contains("Enter"), "{typed}");
+}

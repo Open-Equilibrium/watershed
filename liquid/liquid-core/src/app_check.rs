@@ -11,6 +11,8 @@ use crate::workspace::{Loaded, Workspace};
 use crate::{AppCall, BlockId, Document, Error, MemoryStore, PageId};
 
 const VIEW: u64 = 1;
+const REHEARSAL: u64 = 2;
+const MAX_LAYOUTS: usize = 8;
 
 pub const MAX_CHECK_SESSIONS: usize = 8;
 
@@ -28,6 +30,7 @@ pub(crate) struct AppCheck {
     presses: usize,
     actions: usize,
     errors: Vec<String>,
+    heard: u64,
 }
 
 impl AppCheck {
@@ -55,6 +58,7 @@ impl AppCheck {
             presses: 0,
             actions: 0,
             errors: Vec::new(),
+            heard: 0,
         };
         if let Err(message) = check.start() {
             check.errors.push(message);
@@ -73,7 +77,53 @@ impl AppCheck {
         self.worker = Some(worker);
         self.tree = tree.map_err(|error| error.message().to_owned())?;
         self.exercise();
+        self.rehearse();
         Ok(())
+    }
+
+    fn rehearse(&mut self) {
+        let timers = match self.tree["css"]["timers"].as_array() {
+            Some(timers) if !timers.is_empty() => timers.clone(),
+            _ => return,
+        };
+        let Some(mut worker) = self.worker.take() else {
+            return;
+        };
+        let (shown, actions) = (self.tree.clone(), self.actions);
+        let heard = std::mem::take(&mut self.heard);
+        let opened = worker.open_view(REHEARSAL, self);
+        self.render(opened);
+        self.lay_out(&mut worker, REHEARSAL);
+        for timer in timers {
+            let handler = timer[0].as_u64().unwrap_or(0);
+            let fired = worker.view_event(REHEARSAL, handler, Value::Null, self);
+            self.render(fired);
+        }
+        self.lay_out(&mut worker, REHEARSAL);
+        worker.close_view(REHEARSAL);
+        (self.tree, self.heard, self.actions) = (shown, heard, actions);
+        self.worker = Some(worker);
+    }
+
+    fn lay_out(&mut self, worker: &mut AppWorker, view: u64) {
+        for _ in 0..MAX_LAYOUTS {
+            let state = &self.tree["css"];
+            let boxes: Vec<Value> = refs(&self.tree)
+                .into_iter()
+                .map(|id| json!([vec![id], [0, 0, 300, 150].repeat(6)].concat()))
+                .collect();
+            if state["wait"] != true && boxes.is_empty() {
+                return;
+            }
+            let (render, wait) = (state["render"].clone(), state["wait"] == true);
+            let message =
+                json!({"op": "measure", "render": render, "ran": self.heard, "boxes": boxes});
+            let measured = worker.view_event(view, 0, message, self);
+            self.render(measured);
+            if !wait {
+                return;
+            }
+        }
     }
 
     fn exercise(&mut self) {
@@ -83,6 +133,7 @@ impl AppCheck {
         let Some(mut worker) = self.worker.take() else {
             return;
         };
+        self.lay_out(&mut worker, VIEW);
         let nodes: Vec<usize> = (0..count_nodes(&self.tree)).collect();
         let version = self.tree["css"]["version"].clone();
         let around = |changed: Value| json!({"op": "style", "version": version, "around": changed});
@@ -95,8 +146,10 @@ impl AppCheck {
             around(json!({})),
         ];
         for message in styles.into_iter().chain(frames) {
-            if let Err(error) = worker.view_event(VIEW, 0, message, self) {
-                self.errors.push(error.message().to_owned());
+            let answer = worker.view_event(VIEW, 0, message, self);
+            let failed = answer.is_err();
+            self.render(answer);
+            if failed {
                 break;
             }
         }
@@ -164,9 +217,38 @@ fn refusal(error: Error) -> AppError {
 impl AppCheck {
     fn render(&mut self, result: Result<Value, AppError>) {
         match result {
-            Ok(tree) if tree["type"] == "same" => {}
-            Ok(tree) => self.tree = tree,
-            Err(error) => self.errors.push(error.message().to_owned()),
+            Ok(answer) if answer["type"] == "same" => {}
+            Ok(mut answer) => {
+                self.hear(&answer["css"]);
+                if answer["type"] != "frame" {
+                    self.tree = answer;
+                } else if answer["tree"].is_object() {
+                    self.tree = answer["tree"].take();
+                } else {
+                    for name in ["timers", "render", "wait"] {
+                        self.tree["css"][name] = answer["css"][name].take();
+                    }
+                }
+            }
+            Err(error) => self.fault(error.message()),
+        }
+    }
+
+    fn hear(&mut self, css: &Value) {
+        for ask in css["asks"].as_array().into_iter().flatten() {
+            let turn = ask[0].as_u64().unwrap_or(0);
+            if turn > self.heard {
+                self.heard = turn;
+                if ask[2] == "failed" {
+                    self.fault(ask[3].as_str().unwrap_or_default());
+                }
+            }
+        }
+    }
+
+    fn fault(&mut self, message: &str) {
+        if self.errors.last().is_none_or(|last| last != message) {
+            self.errors.push(message.to_owned());
         }
     }
 
@@ -235,6 +317,7 @@ fn typed(kind: Option<&str>, value: Option<String>) -> Result<Value, Error> {
     Ok(match kind {
         Some("NumberField" | "Table") => json!(text.parse::<f64>().map_err(|_| wrong())?),
         Some("Checkbox") => json!(text.parse::<bool>().map_err(|_| wrong())?),
+        Some("Key") => json!({"key": text}),
         Some("Tick") => json!({"checked": text.parse::<bool>().map_err(|_| wrong())?}),
         _ => json!(text),
     })
@@ -264,9 +347,20 @@ fn canvases(node: &Value) -> Vec<u64> {
         .collect()
 }
 
+fn refs(node: &Value) -> Vec<u64> {
+    let own = node["props"]["ref"].as_u64();
+    own.into_iter()
+        .chain(children(node).flat_map(refs))
+        .collect()
+}
+
 fn element_kind(tree: &Value, handler: u64) -> Option<&str> {
     let kind = tree["type"].as_str();
-    if kind.is_some() && handlers(&tree["props"]).any(|(_, id)| id == handler) {
+    let held = handlers(&tree["props"]).find(|(_, id)| *id == handler);
+    if let (Some(_), Some((name, _))) = (kind, held) {
+        if name.starts_with("onKey") {
+            return Some("Key");
+        }
         return match tree["props"]["type"].as_str() {
             Some("checkbox" | "radio") => Some("Tick"),
             _ => kind,
@@ -390,11 +484,10 @@ fn free_lines(node: &Value, kind: &str, depth: usize, lines: &mut Vec<String>) {
     }
     speak(&mut run, inner, lines);
     if let Some(timers) = node["css"]["timers"].as_array() {
-        lines.extend(
-            timers
-                .iter()
-                .map(|timer| format!("timer #{} every {} ms", timer[0], timer[1])),
-        );
+        lines.extend(timers.iter().map(|timer| {
+            let often = if timer[2].is_null() { "every" } else { "after" };
+            format!("timer #{} {often} {} ms", timer[0], timer[1])
+        }));
     }
 }
 

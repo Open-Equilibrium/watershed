@@ -27,7 +27,7 @@ CASES = (
     ({"tooling", "installer"}, "meta-harness/install.sh scripts/package-meta-harness.mjs scripts/package_meta_harness.py "
                                "tests/test_meta_harness_install.py"),
     (LIQUID, "liquid/liquid-core/src/lib.rs liquid/liquid-core/README.md liquid/liquid-bridge/rust-toolchain.toml "
-             "liquid/liquid-app-runtime/src/sdk.js liquid/liquid-cli/skills/liquid-apps/SKILL.md"),
+             "liquid/liquid-app-runtime/src/sdk/view.js liquid/liquid-cli/skills/liquid-apps/SKILL.md"),
     ({"tooling", "rust", "macos_app"}, "liquid/liquid-cli/src/main.rs"),
     ({"tooling", "rust", "meta_harness"}, "meta-harness/meta-harness-cli/src/main.rs"),
     (LIQUID | {"meta_harness"}, "meta-harness/meta-harness-core/src/lib.rs"),

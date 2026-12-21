@@ -11,9 +11,17 @@ const NOT_A_NUMBER: &str = "a <canvas> command got a value that is not a finite 
 #[derive(Default)]
 pub struct Canvas {
     colours: HashMap<String, Option<u32>>,
+    dark: bool,
 }
 
 impl Canvas {
+    pub fn theme(&mut self, dark: bool) {
+        if self.dark != dark {
+            self.dark = dark;
+            self.colours.clear();
+        }
+    }
+
     pub fn check(
         &mut self,
         draw: &mut Value,
@@ -94,7 +102,7 @@ impl Canvas {
                 if self.colours.len() >= KNOWN_COLOURS {
                     self.colours.clear();
                 }
-                let known = css::colour(text);
+                let known = css::colour(text, self.dark);
                 self.colours.insert(text.to_owned(), known);
                 known
             }
