@@ -3,19 +3,20 @@ part of 'session_state.dart';
 extension SessionLifecycle on SessionState {
   ThreadSession _newDraft({
     required String? address,
+    required String? environment,
     required String? root,
     String? base,
     bool newWorktree = true,
   }) {
-    final host = root == null ? null : address;
     final next = ThreadSession._(
       this,
-      (environment: environmentOf(host), thread: _newThreadId()),
+      (environment: root == null ? null : environment, thread: _newThreadId()),
       null,
       null,
       draft: true,
     );
     next.startAddress = address;
+    next.startEnvironment = environment;
     next.startRoot.value = root;
     next.base.value = base;
     next.newWorktree.value = newWorktree;
@@ -28,9 +29,9 @@ extension SessionLifecycle on SessionState {
     _drafts.remove(started);
   }
 
-  void _rekeyDraft(ThreadSession draft, String? address) {
+  void _rekeyDraft(ThreadSession draft, String? environment) {
     final from = draft.key;
-    draft.key = (environment: environmentOf(address), thread: from.thread);
+    draft.key = (environment: environment, thread: from.thread);
     if (draft.key == from) return;
     composerDrafts.rekey(draftOfThread(from), draftOfThread(draft.key));
     _moveKept(from, draft.key);
@@ -41,6 +42,7 @@ extension SessionLifecycle on SessionState {
     bool builtIn = false,
     bool agent = false,
     ({String? address, String? root})? start,
+    String? environment,
   }) {
     agents.composing.value = false;
     final previous = thread;
@@ -52,7 +54,18 @@ extension SessionLifecycle on SessionState {
         ? null
         : chosen;
     final address = start == null ? source.startAddress : start.address;
-    final unsent = _unsentDraft(address, root, agent: agent, builtIn: builtIn);
+    final home =
+        environment ??
+        (start == null && root != null
+            ? source.startEnvironment
+            : environmentOf(address));
+    final unsent = _unsentDraft(
+      address,
+      home,
+      root,
+      agent: agent,
+      builtIn: builtIn,
+    );
     if (unsent != null) {
       _adopt(unsent);
     } else {
@@ -61,6 +74,7 @@ extension SessionLifecycle on SessionState {
       final kept = previous.permissions.value;
       final next = _newDraft(
         address: address,
+        environment: home,
         root: root,
         base: start == null ? source.base.value : null,
         newWorktree: source.newWorktree.value,
@@ -85,6 +99,7 @@ extension SessionLifecycle on SessionState {
 
   ThreadSession? _unsentDraft(
     String? address,
+    String? environment,
     String? root, {
     required bool agent,
     required bool builtIn,
@@ -93,7 +108,7 @@ extension SessionLifecycle on SessionState {
       if (!draft.starting.value &&
           (agent || !draft.newAgent) &&
           draft.builtIn == builtIn &&
-          draft.hasStart(address, root)) {
+          draft.hasStart(address, environment, root)) {
         return draft;
       }
     }
@@ -112,7 +127,8 @@ extension SessionLifecycle on SessionState {
     final ThreadKey key;
     final HostBackend on;
     try {
-      on = host ?? _connected(address);
+      final answering = _connected(address);
+      on = host ?? answering;
       key = _keyOn(on, id);
     } on Object catch (error) {
       notify(NoticeLevel.error, '$openFailure: $error');
@@ -209,7 +225,7 @@ extension SessionLifecycle on SessionState {
     _adopt(session);
     try {
       for (final address in hosts) {
-        final host = _agents[address];
+        final host = _agents.at(address, environment);
         if (host == null) continue;
         final listed = await _listedThread(host, id);
         if (session._left) return;

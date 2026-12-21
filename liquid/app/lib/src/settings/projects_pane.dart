@@ -100,15 +100,17 @@ class _ProjectSettingsState
   Future<BridgeProjectSettings> load() =>
       widget.host.projectSettings(widget.project.root);
 
-  void _save(BridgeProjectSettings current, BridgeProjectSettingsPatch patch) =>
-      save(
-        BridgeProjectSettings(
-          actions: patch.actions ?? current.actions,
-          autoPull: patch.autoPull ?? current.autoPull,
-          file: current.file,
-        ),
-        () => widget.host.updateProjectSettings(widget.project.root, patch),
-      );
+  void _save(BridgeProjectSettings current, BridgeProjectSettingsPatch patch) {
+    final _ProjectSettings(:host, :project) = widget;
+    save(
+      BridgeProjectSettings(
+        actions: patch.actions ?? current.actions,
+        autoPull: patch.autoPull ?? current.autoPull,
+        file: current.file,
+      ),
+      () => host.updateProjectSettings(project.root, patch),
+    );
+  }
 
   Future<void> _edit(
     BridgeProjectSettings current,

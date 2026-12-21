@@ -4,6 +4,7 @@ const _notConnected = 'Liquid is not connected to the agent host.';
 
 typedef GitScope = ({
   String? address,
+  String? environment,
   String? project,
   List<String> projects,
   GitBackend? own,
@@ -25,7 +26,7 @@ class GitPages {
   GitBackend checkout(GitScope scope, [String? root]) {
     if (scope.own case final own?) return own;
     final at = root ?? scope.projects.first;
-    final host = _state._agents[scope.address];
+    final host = _state._agents.at(scope.address, scope.environment);
     if (host == null) return GitBackend.unanswered();
     final key = (scope.address, at);
     if (_opened[key] case (final from, final git) when identical(from, host)) {
@@ -56,10 +57,12 @@ class GitPages {
     BridgeSourceRepository repository,
     String? address,
   ) async {
+    final environment = _state.environmentOf(address);
     final root = (await rootsOf(repository, address)).firstOrNull;
     if (root == null) return null;
     final git = checkout((
       address: address,
+      environment: environment,
       project: root,
       projects: [root],
       own: null,
@@ -111,8 +114,6 @@ extension SessionHosts on SessionState {
   String? get viewAddress =>
       thread.draft ? thread.startHostAddress : thread.address;
 
-  HostBackend? get _viewProject => _agents[viewAddress];
-
   HostBackend _connected(String? address) =>
       _agents[address] ?? (throw StateError(_unanswered(address)));
 
@@ -159,7 +160,7 @@ extension SessionHosts on SessionState {
     }
     final draft = thread;
     try {
-      final view = _viewProject;
+      final view = draft.viewHost;
       if (view != null) {
         final listed = await view.providers();
         final starred = await view.favorites();
@@ -219,6 +220,9 @@ extension SessionHosts on SessionState {
       rethrow;
     }
     _agents.put(address, host, machine, environment);
+    for (final draft in _drafts) {
+      if (draft.startAddress == address) draft.startEnvironment ??= environment;
+    }
     _setProblem(address, null);
     _checkoutIfIdle(address);
     final current = thread;
@@ -270,22 +274,30 @@ extension SessionHosts on SessionState {
     final git = thread.git.value;
     final root = composerRoot;
     final address = viewAddress;
+    final host = thread.viewHost;
+    if (host == null) return null;
+    final environment = _agents.environmentAt(host);
     if (root != null && await inGitRepository(git) && !await _onGitHub(git)) {
       return (
         address: address,
+        environment: environment,
         project: root,
         projects: const <String>[],
         own: git.backend,
       );
     }
-    final host = _agents[address];
-    if (host == null) return null;
     final known = _gitProjects[address];
     final roots = fresh || known == null
         ? await _readGitProjects(address, host)
         : known;
     if (roots.isEmpty) return null;
-    return (address: address, project: null, projects: roots, own: null);
+    return (
+      address: address,
+      environment: environment,
+      project: null,
+      projects: roots,
+      own: null,
+    );
   }
 
   Future<bool> _onGitHub(GitState git) async {
@@ -320,10 +332,13 @@ extension SessionHosts on SessionState {
 
   Future<void> startOn(String? address) async {
     final draft = _startDraft;
-    if (address != draft.startAddress && draft.startRoot.value != null) {
+    final environment = environmentOf(address);
+    if (draft.startRoot.value != null &&
+        !draft.hasStart(address, environment, draft.startRoot.value)) {
       chooseStartRoot(null);
     }
     draft.startAddress = address;
+    draft.startEnvironment = environment;
     draft.worktree.value = null;
     draft.base.value = null;
     draft.issue.value = null;
@@ -345,7 +360,7 @@ extension SessionHosts on SessionState {
 
   void _showStartCheckout() {
     final root = thread.startRoot.value;
-    final host = _agents[thread.startHostAddress];
+    final host = thread.viewHost;
     thread._setGit(
       root == null || host == null ? GitBackend.unanswered() : host.git(root),
     );

@@ -65,6 +65,7 @@ class _PullRequestsPageState extends GitListState<PullRequestsPage> {
   SessionState get session => widget.state;
   late Future<BridgePullRequestListing?> _listing = _read();
   GitScope? _scope;
+  GitScope? _openScope;
   BridgeBranchPullRequest? _open;
   String? _openProject;
   late GitBackend _openGit;
@@ -112,6 +113,7 @@ class _PullRequestsPageState extends GitListState<PullRequestsPage> {
       return;
     }
     setState(() {
+      _openScope = scope;
       _openProject = project;
       _openGit = pages.checkout(scope, project);
       _open = BridgeBranchPullRequest(
@@ -222,8 +224,8 @@ class _PullRequestsPageState extends GitListState<PullRequestsPage> {
           return PullRequestView(
             state: widget.state,
             git: _openGit,
-            environment: widget.state.environmentOf(_scope?.address),
-            project: (address: _scope?.address, root: project),
+            environment: _openScope?.environment,
+            project: (address: _openScope?.address, root: project),
             pr: pr,
             detail: snapshot.data,
             onRefresh: () => _refreshDetail(project, pr.number),

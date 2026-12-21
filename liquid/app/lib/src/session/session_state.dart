@@ -111,7 +111,7 @@ class SessionState {
   }) : projects = projects ?? ProjectList(),
        reviewDrafts = reviewDrafts ?? ReviewDrafts(),
        otherGitHosts = otherGitHosts ?? OtherGitHosts() {
-    _current = _newDraft(address: startsOn, root: null);
+    _current = _newDraft(address: startsOn, environment: null, root: null);
     _lastDraft = _current;
     if (thisMac != null) {
       unawaited(addHost(null, thisMac).catchError((Object _) {}));
@@ -237,7 +237,8 @@ class SessionState {
 
   HostBackend? get startHost => _agents[_startDraft.startHostAddress];
 
-  HostBackend? hostOf(String? address) => _agents[address];
+  HostBackend? hostOf(String? address, [String? environment]) =>
+      _agents.at(address, environment);
 
   List<String?> get hostAddresses => _agents.addresses;
 

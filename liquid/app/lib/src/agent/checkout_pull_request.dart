@@ -47,6 +47,9 @@ Future<void> showCheckoutPullRequestDialog(
   final shown = thread ?? state.thread;
   final checkout = git ?? shown.git.value.backend;
   final place = start ?? startOf(shown);
+  final environment = start == null
+      ? shown.environment
+      : state.environmentOf(start.address);
   return showOwnedDialog<void>(
     context: context,
     builder: (_) => _CheckoutPullRequest(
@@ -56,6 +59,7 @@ Future<void> showCheckoutPullRequestDialog(
       reference: reference,
       git: checkout,
       start: place,
+      environment: environment,
     ),
   );
 }
@@ -68,6 +72,7 @@ class _CheckoutPullRequest extends StatefulWidget {
     required this.reference,
     required this.git,
     required this.start,
+    required this.environment,
   });
 
   final SessionState state;
@@ -76,6 +81,7 @@ class _CheckoutPullRequest extends StatefulWidget {
   final String? reference;
   final GitBackend git;
   final StartPlace start;
+  final String? environment;
 
   @override
   State<_CheckoutPullRequest> createState() => _CheckoutPullRequestState();
@@ -174,7 +180,7 @@ class _CheckoutPullRequestState extends State<_CheckoutPullRequest> {
         worktree: worktree,
       );
       if (mounted) Navigator.of(context).pop();
-      state.newSession(start: widget.start);
+      state.newSession(start: widget.start, environment: widget.environment);
       state.draftFor(state.thread, checked);
     } on Object catch (error) {
       final failure = 'Failed to prepare $singular thread';

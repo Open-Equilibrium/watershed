@@ -231,6 +231,37 @@ void main() {
     expect(outside.issueProjects, [null]);
   });
 
+  testWidgets('a comment typed for an issue never reaches another agent host '
+      'at its address', (tester) async {
+    final git = await pumpPage(tester, root: null, listing: listingOf([crash]));
+    git.issueDetail = detailOf();
+    await tap(tester, find.text('Crash on start'));
+    final field = find.byKey(const Key('issue comment'));
+    String typed() => tester.widget<TextField>(field).controller!.text;
+    await tester.enterText(field, 'For A only');
+    final other = FakeAgentHost()
+      ..environment = 'other-env'
+      ..gitProjectList = [acmeGitLabProject];
+    other.gitBackend
+      ..issueListing = listingOf([crash])
+      ..issueDetail = detailOf();
+    await state.addHost(null, other);
+    await tester.pumpAndSettle();
+    await tap(tester, find.byTooltip('Refresh issue'));
+    await tap(tester, find.text('Comment'));
+    expect(other.gitBackend.calls, isEmpty);
+    expect(typed(), 'For A only');
+
+    state.newSession();
+    await tap(tester, find.byTooltip('Back to the list'));
+    await tap(tester, find.byTooltip('Refresh issues'));
+    await tap(tester, find.text('Crash on start'));
+    expect(typed(), isEmpty);
+    await tester.enterText(field, 'For B');
+    await tap(tester, find.text('Comment'));
+    expect(other.gitBackend.calls, contains('issue 7 comment For B'));
+  });
+
   testWidgets('an issue opened on the start page without a project is read, '
       'commented on and shows its linked threads', (tester) async {
     final git = await pumpPage(tester, root: null, listing: listingOf([crash]));

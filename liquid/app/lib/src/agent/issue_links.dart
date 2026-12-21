@@ -19,12 +19,14 @@ class IssueThreadLinks extends StatefulWidget {
     required this.state,
     required this.git,
     required this.address,
+    required this.environment,
     required this.detail,
   });
 
   final SessionState state;
   final GitBackend git;
   final String? address;
+  final String? environment;
   final BridgeIssueDetail detail;
 
   @override
@@ -32,8 +34,7 @@ class IssueThreadLinks extends StatefulWidget {
 }
 
 class _IssueThreadLinksState extends State<IssueThreadLinks> {
-  late final _host = _state.hostOf(widget.address);
-  late final _environment = _state.environmentOf(widget.address);
+  late final _host = _state.hostOf(widget.address, widget.environment);
   late Future<List<BridgeIssueThread>?> _threads = _read();
   var _busy = false;
 
@@ -95,7 +96,7 @@ class _IssueThreadLinksState extends State<IssueThreadLinks> {
   void _open(String id) {
     if (_state.listedThread(id, _host) case final listed?) {
       unawaited(_state.openListed(listed));
-    } else if (_environment case final environment?) {
+    } else if (widget.environment case final environment?) {
       unawaited(_state.openSource(id, environment: environment));
     }
   }

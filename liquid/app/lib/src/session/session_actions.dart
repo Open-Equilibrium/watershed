@@ -14,10 +14,7 @@ typedef StartIssue = ({
 });
 
 extension SessionActions on SessionState {
-  String? get composerAddress =>
-      thread.draft ? thread.startAddress : thread.address;
-
-  String? get composerEnvironment => environmentOf(composerAddress);
+  String? get composerEnvironment => thread.environment;
 
   String? get composerRoot =>
       thread.draft ? thread.startRoot.value : thread.root;
@@ -87,11 +84,17 @@ extension SessionActions on SessionState {
     await act(() => projects.remove(root), 'remove the project');
   }
 
-  void chooseStartRoot(String? root) {
-    final draft = _startDraft;
-    final host = draft.startHostAddress;
+  void chooseStartRoot(String? root, {ThreadSession? of, String? environment}) {
+    if (of != null && !of._picking) return;
+    final draft = of ?? _startDraft;
+    final before = (draft.startHostAddress, draft.startEnvironment);
     draft.startRoot.value = root;
-    if (draft.startHostAddress != host && draft.draft) {
+    draft.startEnvironment =
+        environment ??
+        environmentOf(draft.startAddress) ??
+        draft.startEnvironment;
+    if (before != (draft.startHostAddress, draft.startEnvironment) &&
+        draft.draft) {
       draft.model.value = null;
     } else if (_offeredDefault(draft.providers.value) case final choice?) {
       draft.model.value = choice;
@@ -101,7 +104,7 @@ extension SessionActions on SessionState {
     draft.issue.value = null;
     draft.permissions.value = defaultPermissionsFor(root);
     if (draft.draft) {
-      _rekeyDraft(draft, draft.startHostAddress);
+      _rekeyDraft(draft, root == null ? null : draft.startEnvironment);
       if (identical(draft, thread)) _showStartCheckout();
     }
     unawaited(loadStart());
@@ -253,17 +256,14 @@ extension ThreadActions on ThreadSession {
     return _left;
   }
 
-  HostBackend hostToStart(String? address) {
-    final host = _state._connected(address);
-    if (key.environment case final chosen?
-        when chosen != _state._agents.environmentAt(host)) {
-      throw StateError(
-        'Another agent host answers at this address now. '
-        'Choose the project again.',
-      );
-    }
-    return host;
-  }
+  HostBackend hostToStart(String? address) =>
+      hostAt(address) ??
+      (throw StateError(
+        _state.answers(address)
+            ? 'Another agent host answers at this address now. '
+                  'Choose the project again.'
+            : _state._unanswered(address),
+      ));
 
   void annotate(
     BridgePreviewAnnotation annotation, {
@@ -293,7 +293,7 @@ extension ThreadActions on ThreadSession {
   Future<void> toggleFavorite(BridgeModelFavorite model) async {
     final next = toggleModelFavorite(favorites.value, model);
     favorites.value = next;
-    final host = draft ? _state._agents[startHostAddress] : this.host;
+    final host = viewHost;
     if (host == null) return;
     await _state.act(() => host.setFavorites(next), 'save the favorite models');
   }
@@ -408,7 +408,7 @@ extension ThreadActions on ThreadSession {
         final HostBackend host;
         try {
           host = this.host = hostToStart(address);
-          _state._rekeyDraft(this, address);
+          _state._rekeyDraft(this, _state.environmentOf(address));
           if (startAttempted && await _startedOn(host)) {
             resumed = true;
             next = await host.open(root!, key.thread);

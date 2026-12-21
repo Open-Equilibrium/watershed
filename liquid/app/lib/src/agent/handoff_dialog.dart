@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../agent_hosts/agent_hosts.dart';
 import '../controls.dart';
 import '../format.dart';
+import '../owned_subtree.dart';
 import '../rust/api/handoff.dart';
 import '../session/handoff_model.dart';
 import '../session/session_state.dart';
@@ -26,16 +27,16 @@ Future<void> handoffSession(
     targetHost: state.targetHost,
   );
   unawaited(model.load());
-  await showDialog<void>(
+  await showOwnedDialog<void>(
     context: context,
     builder: (dialogContext) => HandoffDialog(
       model: model,
       onStarted: (label) {
-        Navigator.of(dialogContext).pop();
+        if (dialogContext.mounted) Navigator.of(dialogContext).pop();
         state.notify(NoticeLevel.info, 'Moving the thread to $label.');
       },
       onFailed: (label, message) {
-        Navigator.of(dialogContext).pop();
+        if (dialogContext.mounted) Navigator.of(dialogContext).pop();
         state.notify(
           NoticeLevel.error,
           'Could not move the thread to $label: $message',

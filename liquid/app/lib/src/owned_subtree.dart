@@ -40,7 +40,9 @@ void ownTopRoute(BuildContext context) {
   final owned = context.findAncestorStateOfType<_OwnedState>();
   if (owned == null) return;
   Navigator.of(context, rootNavigator: true).popUntil((route) {
-    owned._routes.add(route);
+    if (owned._routes.add(route)) {
+      route.popped.whenComplete(() => owned._routes.remove(route)).ignore();
+    }
     return true;
   });
 }
@@ -98,7 +100,7 @@ class _OwnedState extends State<_Owned> with Listening {
     _left = true;
     FocusManager.instance.addEarlyKeyEventHandler(_swallow);
     _pointers.forEach(GestureBinding.instance.cancelPointer);
-    for (final route in _routes) {
+    for (final route in [..._routes]) {
       if (route.isActive) route.navigator?.removeRoute(route);
     }
   }

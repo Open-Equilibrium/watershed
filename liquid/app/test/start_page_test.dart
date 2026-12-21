@@ -14,6 +14,7 @@ import 'package:liquid/src/rust/api/host_settings.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings/host_settings_pane.dart';
+import 'package:liquid/src/workspace/workspace_state.dart' show SourcePlatform;
 
 import 'chat_kit.dart';
 import 'fake_backend.dart';
@@ -132,6 +133,26 @@ void main() {
       project.calls.single,
       'start Fix login claude-opus-5-5 base=develop worktree=null fullAccess',
     );
+  });
+
+  testWidgets('the project picker and a folder still being picked belong to '
+      'their new thread', (tester) async {
+    final chat = await show(tester);
+    final first = chat.state.thread;
+    final pickFolder = SourcePlatform.pickFolder;
+    addTearDown(() => SourcePlatform.pickFolder = pickFolder);
+    final picked = Completer<String?>();
+    SourcePlatform.pickFolder = () => picked.future;
+    await tap(tester, find.byKey(const Key('start project')));
+    await tap(tester, find.byKey(const Key('project add')));
+    await tap(tester, find.byKey(const Key('start project')));
+    chat.state.newSession(start: (address: null, root: '/work/other'));
+    await tester.pumpAndSettle();
+    expectNone(find.byKey(const Key('project picker')));
+    picked.complete('/work/late');
+    await tester.pumpAndSettle();
+    expect(chat.state.thread.startRoot.value, '/work/other');
+    expect(first.startRoot.value, '/work/late');
   });
 
   testWidgets('a project outside Git offers no workspace, ref or issue and '

@@ -39,6 +39,23 @@ void main() {
     },
   );
 
+  testWidgets(
+    'a queued setting is saved on the agent host it was changed for',
+    (tester) async {
+      final a = FakeAgentHost();
+      final b = FakeAgentHost()..environment = 'other-env';
+      await show(tester, SourceControlPane(host: a));
+      final gate = a.gates['updateHostSettings'] = Completer<void>();
+      await tap(tester, find.text('Custom instructions'));
+      await edit(tester, 'source-control-instructions', 'For A only');
+      await show(tester, SourceControlPane(host: b));
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(a.hostSettingsValue.customInstructions, 'For A only');
+      expect(b.hostSettingsValue.customInstructions, isEmpty);
+    },
+  );
+
   testWidgets('inactive cleanup refuses zero days and can be turned off', (
     tester,
   ) async {

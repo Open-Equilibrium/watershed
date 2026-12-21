@@ -125,6 +125,29 @@ void main() {
     ]);
   });
 
+  testWidgets('a listed pull request never opens on another agent host at its '
+      'address', (tester) async {
+    await pumpPage(
+      tester,
+      repository: false,
+      projectGits: {
+        acmeRoot: FakeGit()
+          ..listed = [
+            summaryOf(number: 7, title: 'Add a feature', project: acmeRoot),
+          ],
+      },
+    );
+    final there = FakeGit();
+    final other = FakeAgentHost()
+      ..environment = 'other-env'
+      ..gitProjectList = const [acmeGitLabProject]
+      ..projectGits[acmeRoot] = there;
+    await state.addHost(null, other);
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Add a feature'));
+    expectOne(find.text('Could not read this pull request.'));
+  });
+
   for (final githubThread in [false, true]) {
     testWidgets(
       'GitHub Sources stay out of project listings (GitHub thread: $githubThread)',
