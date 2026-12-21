@@ -319,63 +319,47 @@ class _BoardToolBarsState extends State<BoardToolBars> {
   _Options _options(BuildContext context, bool pointer) {
     final tools = boardTools;
     final tool = tools.tool;
-    final selection = board.selection;
     void pickTool(String color) =>
         tools.update(() => tools.colors[tool] = color);
     switch (tool) {
-      case BoardTool.pen:
+      case BoardTool.pen ||
+          BoardTool.highlighter ||
+          BoardTool.shape ||
+          BoardTool.text:
+        final palette = tool == BoardTool.highlighter
+            ? highlightColors
+            : inkColors;
+        final sizes = tool == BoardTool.text ? _textSizes : _widths;
         return (
           [
-            ..._inks(context, inkColors, tools.colorOf(tool), pickTool, tool),
+            if (tool == BoardTool.shape) ...[
+              for (final (kind, icon, name, key) in const [
+                (
+                  ShapeKind.snap,
+                  LucideIcons.lineSquiggle,
+                  'Snap a drawn shape',
+                  null,
+                ),
+                (ShapeKind.rectangle, LucideIcons.square, 'Rectangle', 'R'),
+                (ShapeKind.ellipse, LucideIcons.circle, 'Ellipse', 'O'),
+                (ShapeKind.line, LucideIcons.slash, 'Line', 'L'),
+                (ShapeKind.arrow, LucideIcons.moveUpRight, 'Arrow', 'A'),
+              ])
+                LiquidIconButton(
+                  key: ValueKey('shape ${kind.name}'),
+                  icon: icon,
+                  tooltip: key == null ? name : '$name ($key)',
+                  caption: key != null && pointer ? key : null,
+                  on: tools.shape == kind,
+                  onPressed: () {
+                    tools.update(() => tools.shape = kind);
+                  },
+                ),
+              const _Separator(),
+            ],
+            ..._inks(context, palette, tools.colorOf(tool), pickTool, tool),
             const _Separator(),
-            _widths(tools.widthOf(tool), (width) => _setWidth(tool, width)),
-          ],
-          (color) => tools.keepInk(tool, color),
-        );
-      case BoardTool.shape:
-        return (
-          [
-            for (final (kind, icon, name, key) in const [
-              (
-                ShapeKind.snap,
-                LucideIcons.lineSquiggle,
-                'Snap a drawn shape',
-                null,
-              ),
-              (ShapeKind.rectangle, LucideIcons.square, 'Rectangle', 'R'),
-              (ShapeKind.ellipse, LucideIcons.circle, 'Ellipse', 'O'),
-              (ShapeKind.line, LucideIcons.slash, 'Line', 'L'),
-              (ShapeKind.arrow, LucideIcons.moveUpRight, 'Arrow', 'A'),
-            ])
-              LiquidIconButton(
-                key: ValueKey('shape ${kind.name}'),
-                icon: icon,
-                tooltip: key == null ? name : '$name ($key)',
-                caption: key != null && pointer ? key : null,
-                on: tools.shape == kind,
-                onPressed: () {
-                  tools.update(() => tools.shape = kind);
-                },
-              ),
-            const _Separator(),
-            ..._inks(context, inkColors, tools.colorOf(tool), pickTool, tool),
-            const _Separator(),
-            _widths(tools.widthOf(tool), (width) => _setWidth(tool, width)),
-          ],
-          (color) => tools.keepInk(tool, color),
-        );
-      case BoardTool.highlighter:
-        return (
-          [
-            ..._inks(
-              context,
-              highlightColors,
-              tools.colorOf(tool),
-              pickTool,
-              tool,
-            ),
-            const _Separator(),
-            _widths(tools.widthOf(tool), (width) => _setWidth(tool, width)),
+            sizes(tools.widthOf(tool), (width) => _setWidth(tool, width)),
           ],
           (color) => tools.keepInk(tool, color),
         );
@@ -394,116 +378,108 @@ class _BoardToolBarsState extends State<BoardToolBars> {
           ],
           null,
         );
-      case BoardTool.text:
-        return (
-          [
-            ..._inks(context, inkColors, tools.colorOf(tool), pickTool, tool),
-            const _Separator(),
-            _textSizes(tools.widthOf(tool), (size) => _setWidth(tool, size)),
-          ],
-          (color) => tools.keepInk(tool, color),
-        );
       case BoardTool.note:
         return (
           _swatches(
             context,
             noteColors,
             tools.colorOf(tool),
-            (color) => tools.update(() => tools.colors[tool] = color),
+            pickTool,
             noteColor,
           ),
           null,
         );
-      case BoardTool.lasso when selection.isNotEmpty:
-        final first = selection.first;
-        final shapes = [
-          for (final element in selection)
-            if (element.kind == BridgeElementKind.shape ||
-                element.kind == BridgeElementKind.stroke)
-              element,
-        ];
-        final notes = selection.every(
-          (element) => element.kind == BridgeElementKind.note,
-        );
-        final texts = [
-          for (final element in selection)
-            if (element.kind == BridgeElementKind.text) element,
-        ];
-        final lines = [
-          for (final element in shapes)
-            if (element.kind == BridgeElementKind.shape &&
-                element.shape == BridgeShape.line)
-              element,
-        ];
-        final strokes = [
-          for (final element in selection)
-            if (element.kind == BridgeElementKind.stroke &&
-                element.pen != BridgePen.highlighter)
-              element,
-        ];
-        void pickSelected(String color) => _edit(selection, color: color);
-        return (
-          [
-            if (notes)
-              ..._swatches(
-                context,
-                noteColors,
-                first.color,
-                pickSelected,
-                noteColor,
-              )
-            else
-              ..._inks(context, inkColors, first.color, pickSelected, null),
-            if (shapes.isNotEmpty) ...[
-              const _Separator(),
-              _widths(
-                shapes.first.width,
-                (width) => _edit(shapes, width: width),
-              ),
-            ],
-            if (texts.isNotEmpty) ...[
-              const _Separator(),
-              _textSizes(
-                texts.first.width,
-                (size) => _edit(texts, width: size),
-              ),
-            ],
-            if (lines.isNotEmpty) ...[
-              const _Separator(),
-              Segments<bool>(
-                options: const [(false, 'No arrowhead'), (true, 'Arrowhead')],
-                selected: lines.first.arrowhead,
-                onSelect: (on) => _edit(lines, arrowhead: on),
-              ),
-            ],
-            if (strokes.isNotEmpty) ...[
-              const _Separator(),
-              LiquidIconButton(
-                key: const Key('whiteboard convert to text'),
-                icon: LucideIcons.scanText,
-                tooltip: 'Convert to text',
-                disabledReason: InkPlatform.macOS
-                    ? null
-                    : 'Converting ink to text needs macOS for now',
-                onPressed: InkPlatform.macOS
-                    ? () => unawaited(convertInkToText(board, strokes))
-                    : null,
-              ),
-            ],
-            const _Separator(),
-            LiquidIconButton(
-              key: const Key('whiteboard delete'),
-              icon: LucideIcons.trash,
-              tooltip: 'Delete',
-              onPressed: () =>
-                  unawaited(board.edit(remove: [...board.selected])),
-            ),
-          ],
-          pickSelected,
-        );
-      case BoardTool.lasso || BoardTool.hand || BoardTool.selectText:
+      case BoardTool.lasso:
+        return _selectionOptions(context, board.selection);
+      case BoardTool.hand || BoardTool.selectText:
         return (const [], null);
     }
+  }
+
+  _Options _selectionOptions(
+    BuildContext context,
+    List<BridgeElement> selection,
+  ) {
+    if (selection.isEmpty) return (const [], null);
+    final first = selection.first;
+    final shapes = [
+      for (final element in selection)
+        if (element.kind == BridgeElementKind.shape ||
+            element.kind == BridgeElementKind.stroke)
+          element,
+    ];
+    final notes = selection.every(
+      (element) => element.kind == BridgeElementKind.note,
+    );
+    final texts = [
+      for (final element in selection)
+        if (element.kind == BridgeElementKind.text) element,
+    ];
+    final lines = [
+      for (final element in shapes)
+        if (element.kind == BridgeElementKind.shape &&
+            element.shape == BridgeShape.line)
+          element,
+    ];
+    final strokes = [
+      for (final element in selection)
+        if (element.kind == BridgeElementKind.stroke &&
+            element.pen != BridgePen.highlighter)
+          element,
+    ];
+    void pickSelected(String color) => _edit(selection, color: color);
+    return (
+      [
+        if (notes)
+          ..._swatches(
+            context,
+            noteColors,
+            first.color,
+            pickSelected,
+            noteColor,
+          )
+        else
+          ..._inks(context, inkColors, first.color, pickSelected, null),
+        if (shapes.isNotEmpty) ...[
+          const _Separator(),
+          _widths(shapes.first.width, (width) => _edit(shapes, width: width)),
+        ],
+        if (texts.isNotEmpty) ...[
+          const _Separator(),
+          _textSizes(texts.first.width, (size) => _edit(texts, width: size)),
+        ],
+        if (lines.isNotEmpty) ...[
+          const _Separator(),
+          Segments<bool>(
+            options: const [(false, 'No arrowhead'), (true, 'Arrowhead')],
+            selected: lines.first.arrowhead,
+            onSelect: (on) => _edit(lines, arrowhead: on),
+          ),
+        ],
+        if (strokes.isNotEmpty) ...[
+          const _Separator(),
+          LiquidIconButton(
+            key: const Key('whiteboard convert to text'),
+            icon: LucideIcons.scanText,
+            tooltip: 'Convert to text',
+            disabledReason: InkPlatform.macOS
+                ? null
+                : 'Converting ink to text needs macOS for now',
+            onPressed: InkPlatform.macOS
+                ? () => unawaited(convertInkToText(board, strokes))
+                : null,
+          ),
+        ],
+        const _Separator(),
+        LiquidIconButton(
+          key: const Key('whiteboard delete'),
+          icon: LucideIcons.trash,
+          tooltip: 'Delete',
+          onPressed: () => unawaited(board.edit(remove: [...board.selected])),
+        ),
+      ],
+      pickSelected,
+    );
   }
 
   List<Widget> _swatches(
