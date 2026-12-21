@@ -38,7 +38,6 @@ class RepositoryListPage extends StatefulWidget {
     required this.open,
     required this.session,
     this.reads,
-    this.onOpenRow,
     required this.onChangeRepository,
     required this.onRemoveSource,
   });
@@ -48,7 +47,6 @@ class RepositoryListPage extends StatefulWidget {
   final SessionState session;
   final RepositoryReads? reads;
 
-  final ValueChanged<RepositoryRow>? onOpenRow;
   final VoidCallback onChangeRepository;
   final VoidCallback onRemoveSource;
 
@@ -94,6 +92,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
   String? _environment;
   List<CheckoutHost>? _checkoutHosts;
   late final StreamSubscription<String> _rereads;
+  late final AppLifecycleListener _front;
 
   BridgeSourceList get _kind => widget.open.list!;
 
@@ -116,6 +115,10 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     _rereads = widget.state.rereads.listen((source) {
       if (source == widget.open.source) unawaited(_reread());
     });
+    _front = AppLifecycleListener(
+      onHide: () => _list?.watch(false),
+      onShow: _shown,
+    );
     unawaited(_load());
   }
 
@@ -123,6 +126,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
   void dispose() {
     widget.state.sources(widget.open.area).removeListener(_sourcesChanged);
     unawaited(_rereads.cancel());
+    _front.dispose();
     _list?.watch(false);
     _list?.removeListener(_changed);
     _searchDelay?.cancel();
@@ -286,6 +290,16 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
       _list = list;
     });
     _refresh();
+  }
+
+  void _shown() {
+    final list = _list;
+    if (list == null) return;
+    list.watch(true);
+    final read = list.refreshedAt;
+    if (read == null || DateTime.now().difference(read) >= list.interval) {
+      _refresh();
+    }
   }
 
   void _bind(RepositoryList list, BridgeSource source) => list.bind(
@@ -489,7 +503,6 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
   }
 
   void _open(RepositoryRow row) {
-    widget.onOpenRow?.call(row);
     if (peekRowOf(row) != null) {
       _setPeek(row);
       return;

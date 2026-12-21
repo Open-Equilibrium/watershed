@@ -336,6 +336,42 @@ void main() {
     expect(h.reads_, opened + 1);
   });
 
+  testWidgets(
+    'a hidden Liquid stops re-reading the list and catches up once it '
+    'shows again',
+    (tester) async {
+      void enter(List<AppLifecycleState> states) =>
+          states.forEach(tester.binding.handleAppLifecycleStateChanged);
+      addTearDown(
+        () => enter([AppLifecycleState.inactive, AppLifecycleState.resumed]),
+      );
+      final h = harness(tester);
+      await h.mount();
+      final opened = h.reads_;
+      enter([AppLifecycleState.inactive, AppLifecycleState.hidden]);
+      await tester.pump(const Duration(minutes: 20));
+      expect(h.reads_, opened);
+
+      enter([AppLifecycleState.inactive, AppLifecycleState.resumed]);
+      await tester.pumpAndSettle();
+      expect(h.reads_, opened);
+      await tester.pump(const Duration(minutes: 5));
+      await tester.pump();
+      expect(h.reads_, opened + 1);
+
+      enter([AppLifecycleState.inactive, AppLifecycleState.hidden]);
+      h.workspace.repositoryLists
+          .of('$repositorySource/pullRequests/${_pullTabs().first.id}')
+          .refreshedAt = DateTime.now().subtract(
+        const Duration(minutes: 6),
+      );
+      enter([AppLifecycleState.inactive, AppLifecycleState.resumed]);
+      await tester.pumpAndSettle();
+      expect(h.reads_, opened + 2);
+      await h.unmount();
+    },
+  );
+
   testWidgets('the read-only grid ignores typing', (tester) async {
     final h = harness(tester);
     await h.mount();
