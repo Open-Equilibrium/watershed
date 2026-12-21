@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
+import '../after_build.dart';
 import '../controls.dart';
 import '../text.dart';
 import '../menu.dart';
@@ -11,6 +12,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'cell_values.dart';
 import 'field_panel.dart';
+import 'lookup.dart';
 import 'table_cells.dart';
 
 const _menuWidth = 280.0;
@@ -113,7 +115,7 @@ String? filterLabel(
   NumberFormat numbers,
   DateFormat days,
 ) {
-  final field = fields.where((field) => field.id == filter.field).firstOrNull;
+  final field = fields.byId(filter.field);
   if (field == null) return null;
   final value = filter.value;
   final name = field.name;
@@ -169,8 +171,8 @@ class _PanelState extends State<_Panel> {
   }
 
   void _takeKeys() {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && widget.takesKeys) _focus.requestFocus();
+    afterBuild(() {
+      if (widget.takesKeys) _focus.requestFocus();
     });
   }
 
@@ -260,8 +262,7 @@ class SortMenu extends StatelessWidget {
     ];
     return queryMenu([
       for (final (at, sort) in sorts.indexed)
-        if (fields.where((field) => field.id == sort.field).firstOrNull
-            case final field?)
+        if (fields.byId(sort.field) case final field?)
           MenuRow(
             icon: fieldKindIcon(field.kind),
             label: field.name,
@@ -524,8 +525,8 @@ class _FilterEditorState extends State<FilterEditor> {
   }
 
   void _focusValue() {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _types && _choosing == _Choosing.value) {
+    afterBuild(() {
+      if (_types && _choosing == _Choosing.value) {
         _typing.requestFocus();
       }
     });
@@ -533,9 +534,7 @@ class _FilterEditorState extends State<FilterEditor> {
 
   void _load() {
     final filter = widget.filter;
-    final field = widget.fields
-        .where((field) => field.id == filter?.field)
-        .firstOrNull;
+    final field = widget.fields.byId(filter?.field);
     if (filter == null || field == null) {
       _pick(widget.fields.first);
       return;

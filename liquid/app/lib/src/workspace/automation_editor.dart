@@ -17,6 +17,7 @@ import 'automation_tokens.dart';
 import 'automations.dart';
 import 'explorer.dart' show untitled;
 import 'follow.dart';
+import 'lookup.dart';
 import 'roles.dart' show RunsAs;
 import 'table_view_parts.dart' show MoreMenu;
 import 'workspace_state.dart';
@@ -162,9 +163,7 @@ class _AutomationEditorState extends State<AutomationEditor> {
     }());
   }
 
-  void _mutate(BridgeMutation change) => unawaited(
-    _state.apply(change).then<void>((_) {}, onError: (Object _) {}),
-  );
+  void _mutate(BridgeMutation change) => _state.apply(change).ignore();
 
   void _write({
     String? name,

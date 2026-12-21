@@ -15,6 +15,7 @@ import '../theme/tokens.g.dart';
 import 'block_title_field.dart';
 import 'explorer.dart' show untitled;
 import 'follow.dart';
+import 'lookup.dart';
 import 'page_block.dart';
 import 'source_kind.dart';
 import '../rust/api/source.dart';
@@ -172,9 +173,7 @@ class _ChartBlockState extends NamedBlockState<ChartBlock> {
       final view = views.where((known) => known.block == reader.block);
       users.add(
         ChartUser(
-          view.isEmpty || view.first.title.isEmpty
-              ? untitled
-              : view.first.title,
+          titled(view.firstOrNull?.title),
           'Calculation · ${_state.titleOf(reader.page!)}',
         ),
       );
@@ -209,7 +208,7 @@ class _ChartBlockState extends NamedBlockState<ChartBlock> {
           for (final (page, view) in views)
             if (view.kind == BridgeBlockKind.calculation)
               ChartSourceChoice(
-                view.title.isEmpty ? untitled : view.title,
+                titled(view.title),
                 page == _page
                     ? 'Calculation'
                     : 'Calculation · ${_state.titleOf(page)}',
@@ -365,8 +364,7 @@ class _ChartBlockState extends NamedBlockState<ChartBlock> {
                   behavior: HitTestBehavior.opaque,
                   onTap: _togglePanel,
                   child: Text(switch (chart?.source) {
-                    final source? =>
-                      'from ${source.isEmpty ? untitled : source}',
+                    final source? => 'from ${titled(source)}',
                     null => 'Choose data',
                   }, style: faint),
                 ),
@@ -485,7 +483,7 @@ class ChartPanel extends StatelessWidget {
     final setup = chart?.setup;
     final fields = database?.fields ?? const <BridgeField>[];
     String? nameOf(String? field) =>
-        fields.where((known) => known.id == field).firstOrNull?.name ??
+        fields.byId(field)?.name ??
         columns.where((known) => known.id == field).firstOrNull?.name;
     final groups = <({String id, String name})>[
       for (final field in fields)
@@ -533,7 +531,7 @@ class ChartPanel extends StatelessWidget {
                   const SizedBox(width: WsMetrics.space3),
                   Expanded(
                     child: Text(
-                      title.isEmpty ? untitled : title,
+                      titled(title),
                       style: const TextStyle(
                         fontSize: WsMetrics.fsUi,
                         fontWeight: WsMetrics.fwSemibold,

@@ -4,7 +4,7 @@ import '../controls.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'explorer.dart' show untitled;
+import 'lookup.dart';
 import 'page_views.dart';
 
 class ArrangeBar extends StatelessWidget {
@@ -52,7 +52,7 @@ class ArrangeBar extends StatelessWidget {
           const SizedBox(width: WsMetrics.space3),
           Flexible(
             child: Text(
-              'Arranging ${title.isEmpty ? untitled : title}',
+              'Arranging ${titled(title)}',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(

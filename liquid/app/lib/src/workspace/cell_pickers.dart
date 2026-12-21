@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
+import '../after_build.dart';
 import '../controls.dart';
 import '../menu.dart';
 import '../rust/api/database.dart';
@@ -66,9 +67,7 @@ class _SelectPickerState extends State<SelectPicker> {
     super.initState();
     _text.addListener(_filtered);
     widget.onKeys?.call((event) => _key(_focus, event));
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _focus.requestFocus();
-    });
+    afterBuild(_focus.requestFocus);
   }
 
   void _filtered() => _choose(0);
@@ -246,9 +245,7 @@ class _DatePickerState extends State<DatePicker> {
     super.initState();
     _text.addListener(_typed);
     widget.onKeys?.call((event) => _key(_focus, event));
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _focus.requestFocus();
-    });
+    afterBuild(_focus.requestFocus);
   }
 
   void _typed() => setState(() {

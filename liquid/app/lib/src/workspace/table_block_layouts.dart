@@ -131,7 +131,6 @@ extension _TableBlockLayouts on _TableBlockState {
     final dates = database.fields.where(
       (field) => field.kind == BridgeFieldKind.date,
     );
-    return dates.where((field) => field.id == _tab.date).firstOrNull ??
-        dates.firstOrNull;
+    return dates.byId(_tab.date) ?? dates.firstOrNull;
   }
 }

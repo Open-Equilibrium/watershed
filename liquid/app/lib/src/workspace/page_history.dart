@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../after_build.dart';
 import '../controls.dart';
 import '../rust/api/history.dart';
 import '../rust/api/workspace.dart' show BridgeQueryKind;
@@ -11,8 +12,8 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'automations.dart' show DialogHeader;
-import 'explorer.dart' show untitled;
 import 'history_dialog.dart' show actorName, dayOf;
+import 'lookup.dart';
 import 'page_view.dart';
 import 'table_view_parts.dart' show MoreMenu;
 import 'workspace_state.dart';
@@ -59,16 +60,14 @@ class _PageHistoryDialogState extends State<PageHistoryDialog> {
 
   String get _title {
     final title = _page?.title ?? '';
-    return title.isEmpty ? untitled : title;
+    return titled(title);
   }
 
   @override
   void initState() {
     super.initState();
     unawaited(_readVersions());
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _root.requestFocus();
-    });
+    afterBuild(_root.requestFocus);
   }
 
   @override

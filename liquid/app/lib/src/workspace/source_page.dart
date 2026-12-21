@@ -13,6 +13,7 @@ import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'lookup.dart';
 import 'source_cards.dart';
 import 'markdown_view.dart';
 import 'source_kind.dart';
@@ -65,11 +66,8 @@ class _SourcePageState extends State<SourcePage> {
   String get _source => widget.open.source!;
   String get _inside => widget.open.inside;
 
-  BridgeSource? get _entry => _state
-      .sources(widget.open.area)
-      .value
-      .where((source) => source.id == _source)
-      .firstOrNull;
+  BridgeSource? get _entry =>
+      _state.sources(widget.open.area).value.byId(_source);
 
   @override
   void initState() {
@@ -292,9 +290,7 @@ class _SourcePageState extends State<SourcePage> {
 
   Widget _header(BuildContext context, BridgeSource? entry) {
     final ws = context.ws;
-    final area = _state.areas.value
-        .where((area) => area.id == widget.open.area)
-        .firstOrNull;
+    final area = _state.areas.value.byId(widget.open.area);
     final parts = _inside.isEmpty ? const <String>[] : _inside.split('/');
     final crumbs = <(String, String?)>[
       (area?.name ?? '', null),

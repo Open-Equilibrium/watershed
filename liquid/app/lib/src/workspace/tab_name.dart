@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../after_build.dart';
+
 mixin TabName<T extends StatefulWidget> on State<T> {
   String? renaming;
   final _name = TextEditingController();
@@ -18,9 +20,7 @@ mixin TabName<T extends StatefulWidget> on State<T> {
       text: name,
       selection: TextSelection(baseOffset: 0, extentOffset: name.length),
     );
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _focus.requestFocus();
-    });
+    afterBuild(_focus.requestFocus);
   }
 
   void _finish({bool keep = true}) {

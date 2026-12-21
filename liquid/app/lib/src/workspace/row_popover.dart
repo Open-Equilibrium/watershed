@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../after_build.dart';
 import '../controls.dart';
 import '../menu.dart';
 import '../rust/api/database.dart';
@@ -50,9 +51,7 @@ class _RowPopoverState extends State<RowPopover> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _focus.requestFocus();
-    });
+    afterBuild(_focus.requestFocus);
   }
 
   @override
@@ -70,11 +69,8 @@ class _RowPopoverState extends State<RowPopover> {
 
   TableData get _data => widget.data;
 
-  void _write(BridgeField field, BridgeCell cell) => unawaited(
-    _data
-        .typeCell(widget.row.id, field, cell)
-        .then((_) {}, onError: (Object _) {}),
-  );
+  void _write(BridgeField field, BridgeCell cell) =>
+      _data.typeCell(widget.row.id, field, cell).ignore();
 
   void _typed(BridgeField field, String text) {
     final trimmed = text.trim();
@@ -354,16 +350,14 @@ class _RowPopoverState extends State<RowPopover> {
                         'Delete row',
                         () {
                           widget.onClose();
-                          unawaited(
-                            _data
-                                .write(
-                                  _data.change(
-                                    BridgeMutationKind.removeRow,
-                                    row: widget.row.id,
-                                  ),
-                                )
-                                .then((_) {}, onError: (Object _) {}),
-                          );
+                          _data
+                              .write(
+                                _data.change(
+                                  BridgeMutationKind.removeRow,
+                                  row: widget.row.id,
+                                ),
+                              )
+                              .ignore();
                         },
                       ),
                     ],
@@ -499,17 +493,15 @@ class _LinkMenuState extends State<LinkMenu> {
   void _chooseTable(String table) {
     _table = table;
     _choices = null;
-    unawaited(
-      widget.data
-          .write(
-            widget.data.change(
-              BridgeMutationKind.setFieldLink,
-              field: widget.field.id,
-              link: table,
-            ),
-          )
-          .then((_) {}, onError: (Object _) {}),
-    );
+    widget.data
+        .write(
+          widget.data.change(
+            BridgeMutationKind.setFieldLink,
+            field: widget.field.id,
+            link: table,
+          ),
+        )
+        .ignore();
     unawaited(_load());
   }
 

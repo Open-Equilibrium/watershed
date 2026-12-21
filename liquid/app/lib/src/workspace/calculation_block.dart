@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../after_build.dart';
 import '../text.dart';
 import '../rust/api/calculation.dart';
 import '../rust/api/workspace.dart';
@@ -310,9 +311,7 @@ class _LineState extends State<_Line> {
   void _takeLabel() {
     if (!widget.focusLabel) return;
     widget.onLabelled();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _labelFocus.requestFocus();
-    });
+    afterBuild(_labelFocus.requestFocus);
   }
 
   void _leftLabel() {

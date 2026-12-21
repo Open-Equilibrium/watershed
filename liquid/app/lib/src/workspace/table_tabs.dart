@@ -6,6 +6,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../menu.dart';
+import 'lookup.dart';
 import 'tab_name.dart';
 import 'table_query.dart';
 
@@ -96,7 +97,7 @@ class _TabStripState extends State<TabStrip> with TabName<TabStrip> {
 
   @override
   void rename(String id, String name) {
-    final tab = widget.tabs.where((shown) => shown.id == id).firstOrNull;
+    final tab = widget.tabs.byId(id);
     if (tab != null && name != tab.name) widget.onRename(id, name);
   }
 

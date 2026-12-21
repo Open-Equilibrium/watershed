@@ -221,9 +221,7 @@ class _WorkspaceGeneralPaneState extends State<WorkspaceGeneralPane> {
                   dir: widget.dir,
                   name: named.name,
                   icon: named.icon,
-                  onPick: (icon) => unawaited(
-                    _state.setWorkspaceIcon(icon).catchError((_) {}),
-                  ),
+                  onPick: (icon) => _state.setWorkspaceIcon(icon).ignore(),
                 ),
               ),
             ),

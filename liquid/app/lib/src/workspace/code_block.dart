@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../after_build.dart';
 import '../controls.dart';
 import '../menu.dart';
 import '../highlight.dart';
@@ -189,9 +190,7 @@ class _CodeBlockState extends TextBlockState<CodeBlock> {
     }
     if (!_editable) {
       setState(() {});
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) takeCaret();
-      });
+      afterBuild(takeCaret);
       return;
     }
     widget.views.caret.value = null;
@@ -233,11 +232,7 @@ class _CodeBlockState extends TextBlockState<CodeBlock> {
       case LogicalKeyboardKey.escape:
         _leave();
       case LogicalKeyboardKey.backspace when text.isEmpty:
-        unawaited(
-          widget.views
-              .turnIntoSection(widget.view, widget.index)
-              .then<void>((_) {}, onError: (Object _) {}),
-        );
+        widget.views.turnIntoSection(widget.view, widget.index).ignore();
       default:
         return moveAtEdge(key, widget.index);
     }

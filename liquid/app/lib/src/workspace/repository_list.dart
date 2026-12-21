@@ -18,6 +18,7 @@ import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'lookup.dart';
 import 'paste.dart' show writeClipboard;
 import 'repository_columns.dart';
 import 'repository_menus.dart';
@@ -138,7 +139,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
   }
 
   BridgeSource? _sourceIn(List<BridgeSource> sources) =>
-      sources.where((source) => source.id == widget.open.source).firstOrNull;
+      sources.byId(widget.open.source);
 
   Future<BridgeSource?> _readSource() async =>
       _sourceIn(await widget.state.workspace.sources(area: widget.open.area));
@@ -191,7 +192,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     super.didUpdateWidget(old);
     final want = widget.open.tab;
     if (want != null && !identical(widget.open, old.open) && want != _tab?.id) {
-      if (_tabs.where((tab) => tab.id == want).firstOrNull case final tab?) {
+      if (_tabs.byId(want) case final tab?) {
         _select(tab);
       }
     }
@@ -245,8 +246,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     setState(() => _tabs = tabs);
     if (tabs.isEmpty) return;
     final want = select ?? widget.open.tab;
-    final chosen =
-        tabs.where((tab) => tab.id == want).firstOrNull ?? tabs.first;
+    final chosen = tabs.byId(want) ?? tabs.first;
     if (!keep || chosen.id != _tab?.id) return _select(chosen);
     final before = _query();
     setState(() => _tab = chosen);
@@ -898,7 +898,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     ];
     setState(() {
       _tabs = tabs;
-      _tab = tabs.where((tab) => tab.id == _tab?.id).firstOrNull ?? _tab;
+      _tab = tabs.byId(_tab?.id) ?? _tab;
     });
   }
 

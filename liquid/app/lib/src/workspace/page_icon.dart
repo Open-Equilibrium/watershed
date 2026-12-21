@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../after_build.dart';
 import '../controls.dart';
 import '../menu.dart';
 import '../theme/icons.dart';
@@ -383,9 +384,7 @@ class _IconPickerState extends State<IconPicker> {
   void initState() {
     super.initState();
     unawaited(_readRecent());
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _search.requestFocus();
-    });
+    afterBuild(_search.requestFocus);
   }
 
   @override
@@ -410,11 +409,9 @@ class _IconPickerState extends State<IconPicker> {
     final recent = [icon, ..._recent.where((kept) => kept != icon)].take(9);
     final state = widget.state;
     if (state != null) {
-      unawaited(
-        state.workspace
-            .remember(key: _recentKey, value: recent.join(' '))
-            .then((_) {}, onError: (Object _) {}),
-      );
+      state.workspace
+          .remember(key: _recentKey, value: recent.join(' '))
+          .ignore();
     }
     widget.onIcon(icon);
   }

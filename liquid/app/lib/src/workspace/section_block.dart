@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../after_build.dart';
 import '../menu.dart';
 import '../rust/api/markdown.dart';
 import '../rust/api/section.dart';
@@ -99,9 +100,7 @@ class SectionBlockState extends State<SectionBlock>
     widget.views.ready.addListener(_readied);
     _loads.addListener(_placeAfterLoad);
     _focus.addListener(_focusChanged);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _takeCaret();
-    });
+    afterBuild(_takeCaret);
   }
 
   @override
@@ -287,8 +286,7 @@ class SectionBlockState extends State<SectionBlock>
   }
 
   void _placeAfterLoad() {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
+    afterBuild(() {
       if (_valueAt case final at?) {
         _valueAt = null;
         if (model.valueAt(at) case final value?) {

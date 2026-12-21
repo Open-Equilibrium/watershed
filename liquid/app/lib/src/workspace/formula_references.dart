@@ -1,9 +1,9 @@
 import '../rust/api/calculation.dart';
 import '../rust/api/database.dart';
 import '../rust/api/workspace.dart';
-import 'explorer.dart' show untitled;
 import 'formula_text.dart';
 import 'link_cells.dart';
+import 'lookup.dart';
 import 'source_kind.dart';
 import 'workspace_state.dart';
 
@@ -66,7 +66,7 @@ Future<FormulaReferences> loadFormulaReferences(
     } on Object catch (_) {}
   }
   for (final (page, view) in await state.viewsOfPages()) {
-    final title = view.title.isEmpty ? untitled : view.title;
+    final title = titled(view.title);
     if (view.kind == BridgeBlockKind.chart) {
       found.add(
         Suggestion(

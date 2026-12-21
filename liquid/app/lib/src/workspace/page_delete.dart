@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import 'lookup.dart';
 import 'workspace_state.dart';
 
 Future<void> deletePageAsked(
@@ -11,14 +12,12 @@ Future<void> deletePageAsked(
 ) async {
   final subpages = state.branchOf(area, page).length - 1;
   if (subpages > 0) {
-    final title = state.pages(area).value
-        .where((known) => known.id == page)
-        .firstOrNull
-        ?.title;
+    final title = state.pages(area).value.byId(page)?.title;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (_) => DangerDialog(
-        title: 'Delete the Page “${title?.isEmpty ?? true ? 'Untitled' : title}”?',
+        title:
+            'Delete the Page “${title?.isEmpty ?? true ? 'Untitled' : title}”?',
         action: 'Delete Page',
         children: [
           Text(

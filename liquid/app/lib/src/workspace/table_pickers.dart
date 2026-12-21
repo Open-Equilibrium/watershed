@@ -11,14 +11,12 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'chooser.dart';
 import 'block_insert.dart';
-import 'explorer.dart' show untitled;
+import 'lookup.dart';
 import 'page_icon.dart';
 import 'table_tabs.dart';
 import 'workspace_state.dart';
 
 typedef _Offered = ({String title, String detail, List<BridgeTab> tabs});
-
-String _named(String name) => name.isEmpty ? untitled : name;
 
 Future<TableChoice?> pickTable(
   BuildContext context,
@@ -39,7 +37,7 @@ Future<TableChoice?> pickTable(
     context: context,
     builder: (_) => LoadedDialog(
       onError: state.readFailed,
-      title: 'Add a View of “${_named(table.name)}”',
+      title: 'Add a View of “${titled(table.name)}”',
       load: state
           .read(query(BridgeQueryKind.tableViews, block: table.id))
           .then((answer) => answer.shown),
@@ -51,7 +49,7 @@ Future<TableChoice?> pickTable(
           for (final view in shown)
             (
               title:
-                  '${_named(pages[view.page] ?? '')} › ${_named(view.title)}',
+                  '${titled(pages[view.page] ?? '')} › ${titled(view.title)}',
               detail: view.tabs.length == 1
                   ? '1 tab'
                   : '${view.tabs.length} tabs',
@@ -89,7 +87,7 @@ Future<Choice<BridgeTable>?> pickTableChoice(
   none: 'No Tables yet',
   items: state.tables.value,
   withNew: newTable,
-  label: (table) => table == null ? 'New Table' : _named(table.name),
+  label: (table) => table == null ? 'New Table' : titled(table.name),
   icon: (table) => table == null
       ? Icon(
           LucideIcons.plus,
@@ -130,7 +128,7 @@ class _AddView extends StatelessWidget {
       ),
     );
     return ActionDialog(
-      title: 'Add a View of “${_named(table.name)}”',
+      title: 'Add a View of “${titled(table.name)}”',
       actions: const [],
       dismiss: 'Cancel',
       children: [

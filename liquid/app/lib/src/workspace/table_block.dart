@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
+import '../after_build.dart';
 import '../controls.dart';
 import 'agent_review.dart';
 import '../menu.dart';
@@ -22,12 +23,12 @@ import 'block_handle.dart';
 import 'block_title_field.dart';
 import 'board_layout.dart';
 import 'calendar_layout.dart';
-import 'explorer.dart' show untitled;
 import 'field_menu.dart';
 import 'field_panel.dart';
 import 'formula_field.dart';
 import 'formula_text.dart';
 import 'link_cells.dart';
+import 'lookup.dart';
 import 'media_block.dart';
 import 'page_icon.dart';
 import 'row_menu.dart';
@@ -265,9 +266,7 @@ class _TableBlockState extends NamedBlockState<TableBlock> implements CellDrop {
     final row = widget.row;
     if (row == null) return;
     _pendingRow = row;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _findPendingRow();
-    });
+    afterBuild(_findPendingRow);
   }
 
   @override
@@ -288,9 +287,7 @@ class _TableBlockState extends NamedBlockState<TableBlock> implements CellDrop {
         .where((settled) => settled == _block)
         .listen((_) => unawaited(_read()));
     widget.views.caret.addListener(_takeCaret);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _takeCaret();
-    });
+    afterBuild(_takeCaret);
     unawaited(_recall());
     _followed = follow(
       _state.workspace,
@@ -316,9 +313,7 @@ class _TableBlockState extends NamedBlockState<TableBlock> implements CellDrop {
     super.didChangeDependencies();
     final window = MediaQuery.sizeOf(context);
     if (_window != null && window != _window) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _moved();
-      });
+      afterBuild(_moved);
     }
     _window = window;
     final scroll = Scrollable.maybeOf(context)?.position;
@@ -368,8 +363,7 @@ class _TableBlockState extends NamedBlockState<TableBlock> implements CellDrop {
 
   late final _fieldMenus = FieldMenus(
     linked: (field) => _linkedFields[field] ?? const [],
-    fieldOf: (id) =>
-        _database?.fields.where((field) => field.id == id).firstOrNull,
+    fieldOf: (id) => _database?.fields.byId(id),
     fields: () => _database?.fields ?? const [],
     table: () => (_block, _database?.name ?? ''),
     formula: (field, formula) => _writeField(
@@ -447,8 +441,7 @@ class _TableBlockState extends NamedBlockState<TableBlock> implements CellDrop {
     if (_toLastRow || _toLastField) {
       final (down, sideways) = (_toLastRow, _toLastField);
       _toLastRow = _toLastField = false;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
+      afterBuild(() {
         if (down && _down.hasClients) {
           _silently(
             () => _down.jumpTo(

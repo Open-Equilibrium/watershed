@@ -11,7 +11,7 @@ extension _TableBlockTabs on _TableBlockState {
   BridgeTab get _tab => _tabIn(widget.view);
 
   BridgeTab _tabIn(BridgeView view) =>
-      view.tabs.where((tab) => tab.id == _tabId).firstOrNull ??
+      view.tabs.byId(_tabId) ??
       view.tabs.firstOrNull ??
       tabOfLayout(BridgeLayout.table);
 
@@ -36,11 +36,7 @@ extension _TableBlockTabs on _TableBlockState {
 
   void _select(String id) {
     _choose(id);
-    unawaited(
-      _state.workspace
-          .remember(key: _remembered, value: id)
-          .then((_) {}, onError: (Object _) {}),
-    );
+    _state.workspace.remember(key: _remembered, value: id).ignore();
   }
 
   void _tabChanged() {

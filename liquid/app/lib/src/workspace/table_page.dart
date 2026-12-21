@@ -10,6 +10,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'explorer.dart' show untitled;
 import 'follow.dart';
+import 'lookup.dart';
 import 'page_icon.dart';
 import 'page_views.dart';
 import 'stored_name.dart';
@@ -64,9 +65,7 @@ class _TablePageState extends State<TablePage> {
   StreamSubscription<BridgeChange>? _followed;
   int _reads = 0;
 
-  BridgeTable? get _table => widget.state.tables.value
-      .where((table) => table.id == widget.table)
-      .firstOrNull;
+  BridgeTable? get _table => widget.state.tables.value.byId(widget.table);
 
   @override
   void initState() {
@@ -119,18 +118,14 @@ class _TablePageState extends State<TablePage> {
 
   (String?, String) _pageOf(String page) {
     for (final area in widget.state.areas.value) {
-      final found = widget.state
-          .pages(area.id)
-          .value
-          .where((shown) => shown.id == page)
-          .firstOrNull;
+      final found = widget.state.pages(area.id).value.byId(page);
       if (found != null) return (area.id, found.title);
     }
     return (null, '');
   }
 
   Future<void> _purge() async {
-    final name = _named(_table?.name ?? '');
+    final name = titled(_table?.name ?? '');
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (_) => DangerDialog(
@@ -165,8 +160,8 @@ class _TablePageState extends State<TablePage> {
   );
 
   Future<void> _delete() async {
-    final title = 'Delete the Table “${_named(_table?.name ?? '')}”?';
-    final pages = {for (final shown in _shown) _named(shown.pageTitle)};
+    final title = 'Delete the Table “${titled(_table?.name ?? '')}”?';
+    final pages = {for (final shown in _shown) titled(shown.pageTitle)};
     final views = _shown.length;
     final confirmed = await showDialog<bool>(
       context: context,
@@ -396,8 +391,6 @@ class _TablePageState extends State<TablePage> {
   }
 }
 
-String _named(String name) => name.isEmpty ? untitled : name;
-
 String _list(List<String> names) => switch (names) {
   [] => '',
   [final one] => one,
@@ -440,7 +433,7 @@ class _ShownIn extends StatelessWidget {
                   children: [
                     Expanded(
                       child: Text(
-                        _named(at.title),
+                        titled(at.title),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: compactStyle(ws.text),
@@ -449,7 +442,7 @@ class _ShownIn extends StatelessWidget {
                     const SizedBox(width: WsMetrics.space3),
                     Flexible(
                       child: Text(
-                        _named(at.pageTitle),
+                        titled(at.pageTitle),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: smallStyle(ws.textFaint),

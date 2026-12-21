@@ -4,7 +4,7 @@ import '../rust/api/calculation.dart';
 import '../rust/api/database.dart';
 import '../rust/api/workspace.dart';
 import 'cell_values.dart';
-import 'explorer.dart' show untitled;
+import 'lookup.dart';
 import 'page_views.dart';
 import 'workspace_state.dart';
 
@@ -146,5 +146,5 @@ BridgeCell? cellOf(BridgeRow row, String field) {
 String rowTitle(BridgeRow row, BridgeDatabase database) {
   final first = database.fields.firstOrNull;
   final text = first == null ? null : cellOf(row, first.id)?.text;
-  return text == null || text.isEmpty ? untitled : text;
+  return titled(text);
 }

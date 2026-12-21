@@ -7,6 +7,7 @@ import '../rust/api/source.dart';
 import '../session/github_remote.dart';
 import '../session/session_state.dart';
 import '../theme/theme.dart';
+import 'lookup.dart';
 import 'repository_add_model.dart';
 import 'workspace_state.dart';
 
@@ -79,11 +80,7 @@ Future<void> removeRepositorySource(
   WorkspaceState workspace,
   OpenPage open,
 ) async {
-  final source = workspace
-      .sources(open.area)
-      .value
-      .where((source) => source.id == open.source)
-      .firstOrNull;
+  final source = workspace.sources(open.area).value.byId(open.source);
   if (source == null) return;
   final confirmed = await showDialog<bool>(
     context: context,

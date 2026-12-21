@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
+import '../after_build.dart';
 import '../controls.dart';
 import '../menu.dart';
 import '../rust/api/history.dart';
@@ -12,7 +13,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'automations.dart' show DialogHeader;
 import '../session/agents_state.dart' show HostAgent;
-import 'explorer.dart' show untitled;
+import 'lookup.dart';
 import 'page_icon.dart';
 import 'workspace_state.dart';
 
@@ -118,9 +119,7 @@ class _HistoryDialogState extends State<HistoryDialog> {
   void initState() {
     super.initState();
     unawaited(_read(fresh: true));
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _root.requestFocus();
-    });
+    afterBuild(_root.requestFocus);
   }
 
   @override
@@ -325,13 +324,12 @@ class _HistoryDialogState extends State<HistoryDialog> {
         ),
       ),
     );
-    String titled(String title) => title.isEmpty ? untitled : title;
     return Wrap(
       spacing: WsMetrics.space2,
       children: [
         filter(
           'page',
-          switch (pages.where((page) => page.id == _page).firstOrNull) {
+          switch (pages.byId(_page)) {
             final page? => titled(page.title),
             null => 'All Pages',
           },
@@ -517,7 +515,7 @@ class _HistoryDialogState extends State<HistoryDialog> {
         '${dayOf(at, DateTime.now())} ${DateFormat.Hm('en_US').format(at)}',
       ),
       ('Allowed by', entry.allowedBy),
-      if (pageTitle != null) ('On', pageTitle.isEmpty ? untitled : pageTitle),
+      if (pageTitle != null) ('On', titled(pageTitle)),
       if (_review(entry) case final review?) ('Review', review),
     ];
     return ListView(

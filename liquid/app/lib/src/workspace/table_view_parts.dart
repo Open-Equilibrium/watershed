@@ -7,7 +7,7 @@ import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'explorer.dart' show untitled;
+import 'lookup.dart';
 
 bool get touchFirst => switch (defaultTargetPlatform) {
   TargetPlatform.iOS || TargetPlatform.android => true,
@@ -25,7 +25,7 @@ class TableNote extends StatelessWidget {
     final ws = context.ws;
     return Semantics(
       link: true,
-      label: 'Open the Table ${name.isEmpty ? untitled : name}',
+      label: 'Open the Table ${titled(name)}',
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
         child: GestureDetector(
@@ -38,7 +38,7 @@ class TableNote extends StatelessWidget {
                 text: 'Table: ',
                 children: [
                   TextSpan(
-                    text: name.isEmpty ? untitled : name,
+                    text: titled(name),
                     style: TextStyle(color: ws.textMuted),
                   ),
                 ],
@@ -203,7 +203,7 @@ class LastViewDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final named = name.isEmpty ? untitled : name;
+    final named = titled(name);
     return ActionDialog(
       title: 'Delete the last View of “$named”?',
       actions: [
@@ -257,7 +257,7 @@ class DependentsList extends StatelessWidget {
   );
 
   static String dependentLine(BridgeDependent dependent) {
-    final name = dependent.name.isEmpty ? untitled : dependent.name;
+    final name = titled(dependent.name);
     return switch (dependent.kind) {
       BridgeDependentKind.chart => 'Chart “$name”, shows no data',
       BridgeDependentKind.calculation => 'Calculation “$name”, shows an error',

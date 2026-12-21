@@ -28,7 +28,7 @@ extension _TableBlockTitle on _TableBlockState {
   }
 
   Future<void> _deleteView() async {
-    final view = widget.view.title.isEmpty ? untitled : widget.view.title;
+    final view = titled(widget.view.title);
     final chosen = await showDialog<LastView>(
       context: context,
       builder: (_) => LoadedDialog(
@@ -87,7 +87,7 @@ extension _TableBlockTitle on _TableBlockState {
           page: _page,
           after: widget.view.id,
           block: _block,
-          text: '${name.isEmpty ? untitled : name} copy',
+          text: '${titled(name)} copy',
           tabs: widget.view.tabs,
         ),
       ),
@@ -111,7 +111,7 @@ extension _TableBlockTitle on _TableBlockState {
 
   Future<void> _copy() async {
     final name = _database?.name ?? widget.view.title;
-    final text = name.isEmpty ? untitled : name;
+    final text = titled(name);
     _state.copiedView = null;
     _state.copiedBlock = null;
     try {
@@ -198,8 +198,7 @@ extension _TableBlockTitle on _TableBlockState {
             ValueListenableBuilder(
               valueListenable: _state.tables,
               builder: (context, tables, _) => PageIcon(
-                tables.where((table) => table.id == _block).firstOrNull?.icon ??
-                    '',
+                tables.byId(_block)?.icon ?? '',
                 fallback: LucideIcons.table,
                 size: 16,
                 color: ws.textFaint,

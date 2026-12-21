@@ -6,7 +6,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../controls.dart';
 import '../menu.dart';
-import 'explorer.dart' show untitled;
+import 'lookup.dart';
 import 'page_icon.dart';
 import 'workspace_state.dart';
 
@@ -92,7 +92,10 @@ class SourceTable extends StatelessWidget {
                   Icon(LucideIcons.barChart3, size: 14, color: ws.textFaint),
                   const SizedBox(width: WsMetrics.space2),
                   Expanded(child: Text(title)),
-                  Text('Chart · ${_pageTitle(page)}', style: caption),
+                  Text(
+                    'Chart · ${titled(state.titleOf(page))}',
+                    style: caption,
+                  ),
                 ],
               ),
             ),
@@ -124,17 +127,6 @@ class SourceTable extends StatelessWidget {
         ),
       ],
     );
-  }
-
-  String _pageTitle(String page) {
-    for (final area in state.areas.value) {
-      for (final known in state.pages(area.id).value) {
-        if (known.id == page) {
-          return known.title.isEmpty ? untitled : known.title;
-        }
-      }
-    }
-    return untitled;
   }
 }
 
@@ -175,7 +167,7 @@ class _PagePicker extends StatelessWidget {
           MenuRow(
             key: ValueKey('use in ${page.id}'),
             leading: PageIcon(page.icon, size: WsMetrics.iconMd),
-            label: page.title.isEmpty ? untitled : page.title,
+            label: titled(page.title),
             onTap: () => choose(page.id),
           ),
     ],

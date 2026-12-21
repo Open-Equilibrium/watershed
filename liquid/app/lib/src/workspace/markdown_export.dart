@@ -9,7 +9,7 @@ import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'explorer.dart' show untitled;
+import 'lookup.dart';
 import 'workspace_state.dart';
 
 abstract final class ExportPlatform {
@@ -56,7 +56,7 @@ Future<void> exportMarkdown(
       page: page,
       subpages: subpages,
     );
-    final named = title.isEmpty ? untitled : title;
+    final named = titled(title);
     final target = await ExportPlatform.saveLocation(
       subpages ? named : '$named.md',
     );
@@ -120,7 +120,7 @@ class _ExportDialogState extends State<ExportDialog> {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final named = widget.title.isEmpty ? untitled : widget.title;
+    final named = titled(widget.title);
     final leftOut = _leftOut;
     return ActionDialog(
       title: 'Export as Markdown',

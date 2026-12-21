@@ -160,9 +160,7 @@ extension _TableBlockQuery on _TableBlockState {
     String days,
   ) {
     String? sortLabel(BridgeSort sort) {
-      final field = database.fields
-          .where((field) => field.id == sort.field)
-          .firstOrNull;
+      final field = database.fields.byId(sort.field);
       if (field == null) return null;
       return '${field.name}, ${sort.descending ? 'descending' : 'ascending'}';
     }

@@ -12,6 +12,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'automation_tokens.dart' show Token;
 import 'explorer.dart' show untitled;
+import 'lookup.dart';
 import 'table_view_parts.dart' show MoreMenu;
 import 'workspace_state.dart';
 
@@ -215,17 +216,15 @@ class _RolesPaneState extends State<RolesPane> {
     }
   }
 
-  void _assign(BridgeWorkspaceAutomation automation, String role) => unawaited(
-    _state
-        .apply(
-          mutation(
-            BridgeMutationKind.setAutomationRole,
-            automation: automation.id,
-            role: role,
-          ),
-        )
-        .then<void>((_) {}, onError: (Object _) {}),
-  );
+  void _assign(BridgeWorkspaceAutomation automation, String role) => _state
+      .apply(
+        mutation(
+          BridgeMutationKind.setAutomationRole,
+          automation: automation.id,
+          role: role,
+        ),
+      )
+      .ignore();
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -340,7 +339,7 @@ class _RolesPaneState extends State<RolesPane> {
         ? const <_Target>[]
         : _targets(_state);
     String title(BridgeWorkspaceAutomation automation) =>
-        automation.setup.name.isEmpty ? untitled : automation.setup.name;
+        titled(automation.setup.name);
     void setGrants(List<BridgeGrant> grants) => _write(
       role,
       BridgeRoleSetup(
@@ -395,16 +394,14 @@ class _RolesPaneState extends State<RolesPane> {
                   (
                     LucideIcons.trash,
                     'Delete Role',
-                    () => unawaited(
-                      _state
-                          .apply(
-                            mutation(
-                              BridgeMutationKind.removeRole,
-                              role: role.id,
-                            ),
-                          )
-                          .then<void>((_) {}, onError: (Object _) {}),
-                    ),
+                    () => _state
+                        .apply(
+                          mutation(
+                            BridgeMutationKind.removeRole,
+                            role: role.id,
+                          ),
+                        )
+                        .ignore(),
                   ),
                 ],
               ),
@@ -553,17 +550,15 @@ class _AgentRow extends StatelessWidget {
                 (
                   listed.setup.name,
                   listed.id == current,
-                  () => unawaited(
-                    state
-                        .apply(
-                          mutation(
-                            BridgeMutationKind.setAgentRole,
-                            agent: agent,
-                            role: listed.id,
-                          ),
-                        )
-                        .then<void>((_) {}, onError: (Object _) {}),
-                  ),
+                  () => state
+                      .apply(
+                        mutation(
+                          BridgeMutationKind.setAgentRole,
+                          agent: agent,
+                          role: listed.id,
+                        ),
+                      )
+                      .ignore(),
                 ),
             ],
           ),
@@ -605,7 +600,7 @@ class _RoleRow extends StatelessWidget {
           children: [
             Expanded(
               child: Text(
-                role.setup.name.isEmpty ? untitled : role.setup.name,
+                titled(role.setup.name),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
@@ -641,7 +636,7 @@ Future<void> protectTable(
   String table,
   String name,
 ) async {
-  final shown = name.isEmpty ? untitled : name;
+  final shown = titled(name);
   final kept = await showDialog<List<String>>(
     context: context,
     builder: (_) => LoadedDialog(
@@ -819,10 +814,7 @@ class _RunsAsState extends State<RunsAs> {
     for (final (capability, table) in _needs) {
       final allows = _allows[table]?[role];
       if (allows != null && !allowed(allows, capability)) {
-        final name = widget.state.tables.value
-            .where((known) => known.id == table)
-            .firstOrNull
-            ?.name;
+        final name = widget.state.tables.value.byId(table)?.name;
         missing = 'allows no $capability on ${name ?? 'a deleted Table'}';
         break;
       }
@@ -839,17 +831,15 @@ class _RunsAsState extends State<RunsAs> {
               (
                 listed.setup.name,
                 listed.id == role,
-                () => unawaited(
-                  widget.state
-                      .apply(
-                        mutation(
-                          BridgeMutationKind.setAutomationRole,
-                          automation: widget.automation.id,
-                          role: listed.id,
-                        ),
-                      )
-                      .then<void>((_) {}, onError: (Object _) {}),
-                ),
+                () => widget.state
+                    .apply(
+                      mutation(
+                        BridgeMutationKind.setAutomationRole,
+                        automation: widget.automation.id,
+                        role: listed.id,
+                      ),
+                    )
+                    .ignore(),
               ),
           ],
         ),

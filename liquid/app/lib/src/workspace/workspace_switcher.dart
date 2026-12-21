@@ -251,8 +251,7 @@ class _CurrentState extends State<_Current> {
     if (mounted && _menu.isShowing) setState(_menu.hide);
   }
 
-  void _icon(String icon) =>
-      unawaited(widget.state?.setWorkspaceIcon(icon).catchError((_) {}));
+  void _icon(String icon) => widget.state?.setWorkspaceIcon(icon).ignore();
 
   @override
   Widget build(BuildContext context) {

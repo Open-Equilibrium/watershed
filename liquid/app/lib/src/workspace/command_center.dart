@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../after_build.dart';
 import '../controls.dart';
 import '../menu.dart';
 import '../rust/api/section.dart';
@@ -14,7 +15,7 @@ import '../theme/tokens.g.dart';
 import '../session/session_state.dart';
 import '../shortcuts/keymap.dart';
 import 'block_insert.dart';
-import 'explorer.dart' show untitled;
+import 'lookup.dart';
 import 'markdown_export.dart';
 import 'media_block.dart';
 import 'page_views.dart';
@@ -154,9 +155,7 @@ class _CommandCenterState extends State<CommandCenter> {
   void initState() {
     super.initState();
     _text.addListener(_typed);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _focus.requestFocus();
-    });
+    afterBuild(_focus.requestFocus);
   }
 
   @override
@@ -239,26 +238,13 @@ class _CommandCenterState extends State<CommandCenter> {
         null => null,
       };
 
-  String _titleOf(String page) {
-    for (final area in _state.areas.value) {
-      for (final shown in _state.pages(area.id).value) {
-        if (shown.id == page) {
-          return shown.title.isEmpty ? untitled : shown.title;
-        }
-      }
-    }
-    return untitled;
-  }
+  String _titleOf(String page) => titled(_state.titleOf(page));
 
   Future<void> _openPage(String page) async => _state.openPageById(page);
 
   String _tableNameOf(String id) {
     final table = id.split('/').first;
-    final name = _state.tables.value
-        .where((shown) => shown.id == table)
-        .firstOrNull
-        ?.name;
-    return name == null || name.isEmpty ? untitled : name;
+    return titled(_state.tables.value.byId(table)?.name);
   }
 
   String? get _areaName => _nameOf(_state.open.value?.area);
@@ -280,10 +266,7 @@ class _CommandCenterState extends State<CommandCenter> {
   }
 
   String? _nameOf(String? area) {
-    return _state.areas.value
-        .where((shown) => shown.id == area)
-        .firstOrNull
-        ?.name;
+    return _state.areas.value.byId(area)?.name;
   }
 
   List<_Item> _actions(String filter) {
@@ -339,8 +322,7 @@ class _CommandCenterState extends State<CommandCenter> {
           _Item(
             group: 'Workspace',
             icon: LucideIcons.filePlus,
-            label:
-                'New Page from ${template.title.isEmpty ? untitled : template.title}',
+            label: 'New Page from ${titled(template.title)}',
             detail: 'in ${_nameOf(area)}',
             keys: null,
             run: () => _state.newPageFrom(area, template.id),
@@ -656,7 +638,7 @@ class _CommandCenterState extends State<CommandCenter> {
               BridgeFound.page => _Item(
                 group: 'Pages',
                 icon: _state.iconOf(hit.id),
-                label: hit.text.isEmpty ? untitled : hit.text,
+                label: titled(hit.text),
                 detail: _nameOf(_state.areaOfPage(hit.id)),
                 keys: null,
                 run: () => _openPage(hit.id),
@@ -667,7 +649,7 @@ class _CommandCenterState extends State<CommandCenter> {
                   final icon? when icon.isNotEmpty => icon,
                   _ => LucideIcons.table,
                 },
-                label: hit.text.isEmpty ? untitled : hit.text,
+                label: titled(hit.text),
                 detail: 'Table',
                 keys: null,
                 run: () async {

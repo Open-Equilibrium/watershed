@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../after_build.dart';
 import '../menu.dart';
 import '../shortcuts/keymap.dart' show escapeKey;
 import '../theme/icons.dart';
@@ -73,9 +74,7 @@ class _ChooserState<T extends Object> extends State<_Chooser<T>> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _search.requestFocus();
-    });
+    afterBuild(_search.requestFocus);
   }
 
   @override

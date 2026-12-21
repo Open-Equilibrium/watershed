@@ -69,8 +69,7 @@ extension _SentenceEditing on _AutomationEditorState {
   Iterable<BridgeField> _fields(bool Function(BridgeField) keep) =>
       (_database?.fields ?? const <BridgeField>[]).where(keep);
 
-  BridgeField? _fieldOf(String? id) =>
-      _database?.fields.where((field) => field.id == id).firstOrNull;
+  BridgeField? _fieldOf(String? id) => _database?.fields.byId(id);
 
   void _setCondition(int index, BridgeFilter condition) => _write(
     conditions: [
@@ -92,7 +91,7 @@ extension _SentenceEditing on _AutomationEditorState {
     final tables = [
       for (final known in _state.tables.value)
         (
-          known.name.isEmpty ? untitled : known.name,
+          titled(known.name),
           known.id == table,
           () => _setTrigger(table: known.id),
         ),
@@ -274,9 +273,7 @@ extension _SentenceEditing on _AutomationEditorState {
     List<BridgeStepCell> replaced(BridgeStepCell next) => [
       for (final (k, kept) in cells.indexed) k == at ? next : kept,
     ];
-    final field = target?.fields
-        .where((known) => known.id == cell.field)
-        .firstOrNull;
+    final field = target?.fields.byId(cell.field);
     final from = _fieldOf(cell.from);
     return _Line(
       keyword: at == 0 ? 'with' : 'and',
@@ -442,7 +439,7 @@ extension _SentenceEditing on _AutomationEditorState {
                   choices: [
                     for (final known in _state.tables.value)
                       (
-                        known.name.isEmpty ? untitled : known.name,
+                        titled(known.name),
                         known.id == table,
                         () => _setStep(
                           index,
@@ -490,12 +487,8 @@ extension _SentenceEditing on _AutomationEditorState {
         final chosen = _state.templates
             .where((known) => known.$2.id == step.template)
             .firstOrNull;
-        final area = _state.areas.value
-            .where((known) => known.id == step.area)
-            .firstOrNull;
-        final parent = _pagesIn(step.area)
-            .where((known) => known.id == step.parent)
-            .firstOrNull;
+        final area = _state.areas.value.byId(step.area);
+        final parent = _pagesIn(step.area).byId(step.parent);
         final title = _fieldOf(step.field);
         BridgeStep page({
           required String? template,
@@ -524,7 +517,7 @@ extension _SentenceEditing on _AutomationEditorState {
               choices: [
                 for (final (templateArea, known) in _state.templates)
                   (
-                    known.title.isEmpty ? untitled : known.title,
+                    titled(known.title),
                     known.id == step.template,
                     () => _setStep(
                       index,
@@ -547,7 +540,7 @@ extension _SentenceEditing on _AutomationEditorState {
               choices: [
                 for (final known in _state.areas.value)
                   (
-                    known.name.isEmpty ? untitled : known.name,
+                    titled(known.name),
                     known.id == step.area,
                     () => _setStep(
                       index,
@@ -583,7 +576,7 @@ extension _SentenceEditing on _AutomationEditorState {
                 for (final known in _pagesIn(step.area))
                   if (!known.template)
                     (
-                      known.title.isEmpty ? untitled : known.title,
+                      titled(known.title),
                       known.id == step.parent,
                       () => _setStep(
                         index,

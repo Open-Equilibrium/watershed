@@ -5,6 +5,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../after_build.dart';
 import '../rust/api/drawing.dart';
 import '../theme/theme.dart';
 import 'board.dart';
@@ -409,9 +410,7 @@ class BoardSurfaceState extends State<BoardSurface> {
       _text = element;
       _typed.text = element.text;
     });
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _typing.requestFocus();
-    });
+    afterBuild(_typing.requestFocus);
   }
 
   void _endText() {

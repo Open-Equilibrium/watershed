@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../after_build.dart';
 import '../controls.dart';
 import '../menu.dart';
 import '../rust/api/media.dart';
@@ -152,9 +153,7 @@ class _FilesPickerState extends State<FilesPicker> {
   void initState() {
     super.initState();
     widget.onKeys?.call((event) => _key(_focus, event));
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _focus.requestFocus();
-    });
+    afterBuild(_focus.requestFocus);
   }
 
   @override

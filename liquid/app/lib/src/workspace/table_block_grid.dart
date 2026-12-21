@@ -86,9 +86,7 @@ extension _TableBlockGrid on _TableBlockState {
     final fields = _database?.fields ?? const <BridgeField>[];
     return tokenNames(
       formula,
-      (ids, _) => ids.length == 1
-          ? fields.where((other) => other.id == ids.single).firstOrNull?.name
-          : null,
+      (ids, _) => ids.length == 1 ? fields.byId(ids.single)?.name : null,
     );
   }
 
@@ -249,28 +247,26 @@ extension _TableBlockGrid on _TableBlockState {
 
   void _placed(RenderObject cell) => _silently(() => cell.showOnScreen());
 
-  void _reveal(int row, int field) =>
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        if (_down.hasClients) {
-          final top = (_rows.lines?.lineOf(row) ?? row) * WsMetrics.rowTable;
-          final view = _down.position.viewportDimension;
-          if (top < _down.offset) {
-            _silently(() => _down.jumpTo(top));
-          } else if (top + WsMetrics.rowTable > _down.offset + view) {
-            _silently(() => _down.jumpTo(top + WsMetrics.rowTable - view));
-          }
-        }
-        if (_sideways.hasClients && field > 0 && field + 1 < _starts.length) {
-          final view = _sideways.position.viewportDimension;
-          final (left, right) = (_starts[field], _starts[field + 1]);
-          if (left < _sideways.offset + _first) {
-            _silently(() => _sideways.jumpTo(left - _first));
-          } else if (right > _sideways.offset + view) {
-            _silently(() => _sideways.jumpTo(right - view));
-          }
-        }
-      });
+  void _reveal(int row, int field) => afterBuild(() {
+    if (_down.hasClients) {
+      final top = (_rows.lines?.lineOf(row) ?? row) * WsMetrics.rowTable;
+      final view = _down.position.viewportDimension;
+      if (top < _down.offset) {
+        _silently(() => _down.jumpTo(top));
+      } else if (top + WsMetrics.rowTable > _down.offset + view) {
+        _silently(() => _down.jumpTo(top + WsMetrics.rowTable - view));
+      }
+    }
+    if (_sideways.hasClients && field > 0 && field + 1 < _starts.length) {
+      final view = _sideways.position.viewportDimension;
+      final (left, right) = (_starts[field], _starts[field + 1]);
+      if (left < _sideways.offset + _first) {
+        _silently(() => _sideways.jumpTo(left - _first));
+      } else if (right > _sideways.offset + view) {
+        _silently(() => _sideways.jumpTo(right - view));
+      }
+    }
+  });
 
   Widget _grid(
     List<BridgeField> fields,

@@ -150,11 +150,9 @@ class PageViews extends ChangeNotifier {
     for (final MapEntry(key: view, :value) in _floors.entries) {
       if (_floorsKept[view] == value) continue;
       _floorsKept[view] = value;
-      unawaited(
-        state.workspace
-            .remember(key: 'flow height/$view', value: value.round().toString())
-            .then((_) {}, onError: (Object _) {}),
-      );
+      state.workspace
+          .remember(key: 'flow height/$view', value: value.round().toString())
+          .ignore();
     }
   }
 
@@ -489,18 +487,16 @@ class PageViews extends ChangeNotifier {
       final id = newId();
       seekTo(Caret(id, 0));
       _adding = true;
-      _unawaitedWrite(
-        write(
-          mutation(
-            BridgeMutationKind.addSection,
-            page: page,
-            after: last.id,
-            id: id,
-            text: '',
-          ),
-          const [],
-        ).whenComplete(() => _adding = false).then((_) => viewAt(count)),
-      );
+      write(
+        mutation(
+          BridgeMutationKind.addSection,
+          page: page,
+          after: last.id,
+          id: id,
+          text: '',
+        ),
+        const [],
+      ).whenComplete(() => _adding = false).then((_) => viewAt(count)).ignore();
       return;
     }
     if (keyFor(last.id).currentState case final ParagraphTail section
@@ -508,11 +504,8 @@ class PageViews extends ChangeNotifier {
       return;
     }
     seekTo(Caret(last.id, caretEnd));
-    _unawaitedWrite(_tail(last.block));
+    _tail(last.block).ignore();
   }
-
-  void _unawaitedWrite(Future<Object?> work) =>
-      unawaited(work.then<void>((_) {}, onError: (Object _) {}));
 
   Future<void> _tail(String block) async {
     await settle(block);

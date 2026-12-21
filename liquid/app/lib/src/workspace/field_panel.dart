@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../after_build.dart';
 import '../menu.dart';
 import '../rust/api/database.dart';
 import '../theme/icons.dart';
@@ -66,9 +67,7 @@ class _FieldPanelState extends State<FieldPanel> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _focus.requestFocus();
-    });
+    afterBuild(_focus.requestFocus);
   }
 
   @override

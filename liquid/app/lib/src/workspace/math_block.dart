@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_math_fork/flutter_math.dart';
 
+import '../after_build.dart';
 import '../rust/api/workspace.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -103,8 +104,8 @@ class _MathBlockState extends TextBlockState<MathBlock> {
     if (!loaded) return;
     setState(() => _editing = true);
     _opening = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_opening) return;
+    afterBuild(() {
+      if (!_opening) return;
       _opening = false;
       focus.requestFocus();
       controller.selection = TextSelection.collapsed(
@@ -126,14 +127,12 @@ class _MathBlockState extends TextBlockState<MathBlock> {
       case LogicalKeyboardKey.escape:
         focus.unfocus();
       case LogicalKeyboardKey.backspace when controller.text.isEmpty:
-        unawaited(
-          widget.views
-              .turnIntoSection(
-                widget.view,
-                widget.views.indexOf(widget.view.id) ?? 0,
-              )
-              .then<void>((_) {}, onError: (Object _) {}),
-        );
+        widget.views
+            .turnIntoSection(
+              widget.view,
+              widget.views.indexOf(widget.view.id) ?? 0,
+            )
+            .ignore();
       default:
         if (keys.isShiftPressed || keys.isMetaPressed || keys.isAltPressed) {
           return KeyEventResult.ignored;

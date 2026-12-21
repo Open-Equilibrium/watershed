@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../after_build.dart';
 import '../controls.dart';
 import '../menu.dart';
 import '../rust/api/git.dart';
@@ -59,9 +60,7 @@ class _RepositoryAddDialogState extends State<RepositoryAddDialog> {
   void initState() {
     super.initState();
     widget.model.addListener(_closeWhenDone);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _search.requestFocus();
-    });
+    afterBuild(_search.requestFocus);
   }
 
   @override

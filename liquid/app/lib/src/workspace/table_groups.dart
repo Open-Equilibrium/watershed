@@ -5,6 +5,7 @@ import '../rust/api/database.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'lookup.dart';
 import 'table_cells.dart';
 import 'table_tabs.dart';
 
@@ -33,10 +34,7 @@ List<BridgeField> cardFieldsOf(
         if (field.id != exclude) field,
     ];
   }
-  return [
-    for (final id in chosen)
-      ?fields.where((field) => field.id == id).firstOrNull,
-  ];
+  return [for (final id in chosen) ?fields.byId(id)];
 }
 
 BridgeGroupUnit groupUnitOf(BridgeTab tab) =>

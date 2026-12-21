@@ -12,6 +12,7 @@ import '../theme/theme.dart';
 import 'cell_values.dart';
 import 'cell_pickers.dart';
 import 'file_cells.dart';
+import 'lookup.dart';
 import 'media_block.dart';
 import 'paste.dart';
 import 'table_cells.dart';
@@ -211,7 +212,7 @@ class CellSelection extends ChangeNotifier {
     String fieldId,
     List<MediaSource> sources,
   ) async {
-    final column = fields().where((field) => field.id == fieldId).firstOrNull;
+    final column = fields().byId(fieldId);
     final read = _rowById(rowId);
     if (read == null ||
         column == null ||

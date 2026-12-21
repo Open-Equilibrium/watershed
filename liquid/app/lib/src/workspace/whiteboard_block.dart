@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../after_build.dart';
 import '../controls.dart';
 import '../menu.dart';
 import '../rust/api/drawing.dart';
@@ -435,9 +436,7 @@ class _DrawingFullScreenState extends State<DrawingFullScreen> {
     super.initState();
     _board.addListener(_followPages);
     _board.addListener(_closeIfRemoved);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _focus.requestFocus();
-    });
+    afterBuild(_focus.requestFocus);
   }
 
   void _followPages() {

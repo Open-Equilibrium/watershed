@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
+import '../after_build.dart';
 import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -61,9 +62,7 @@ class _ArrangedPageState extends State<ArrangedPage> {
     _views.narrowPreview.addListener(_changed);
     _selected = _views.takeArrangeFrom();
     if (_views.arranging.value) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _keys.requestFocus();
-      });
+      afterBuild(_keys.requestFocus);
     }
     unawaited(_read());
   }
@@ -137,8 +136,7 @@ class _ArrangedPageState extends State<ArrangedPage> {
     if ((_heights[key] ?? -1) - height case final diff when diff.abs() < 1) {
       return;
     }
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
+    afterBuild(() {
       setState(() => _heights[key] = height);
       _keep?.cancel();
       _keep = Timer(const Duration(seconds: 1), _keepHeights);
@@ -151,19 +149,15 @@ class _ArrangedPageState extends State<ArrangedPage> {
       final key = measured.substring(1);
       if (_remembered[key] == value) continue;
       _remembered[key] = value;
-      unawaited(
-        _views.state.workspace
-            .remember(key: 'height/$key', value: value.round().toString())
-            .then((_) {}, onError: (Object _) {}),
-      );
+      _views.state.workspace
+          .remember(key: 'height/$key', value: value.round().toString())
+          .ignore();
     }
   }
 
   double _estimate(TileSpec tile) => tile.section ? 120 : 320;
 
-  void _write(BridgeMutation change) => unawaited(
-    _views.write(change, const []).then((_) {}, onError: (Object _) {}),
-  );
+  void _write(BridgeMutation change) => _views.write(change, const []).ignore();
 
   BridgeTile? _tileOf(int column, int span, int? rows) =>
       column == 0 && span == gridColumns && rows == null

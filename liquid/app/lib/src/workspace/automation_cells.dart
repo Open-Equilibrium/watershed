@@ -100,9 +100,7 @@ final _braced = RegExp(r'\{([^{}]+)\}');
 
 String shownMessage(String stored, BridgeDatabase? database) =>
     stored.replaceAllMapped(_braced, (match) {
-      final field = database?.fields
-          .where((known) => known.id == match[1])
-          .firstOrNull;
+      final field = database?.fields.byId(match[1]);
       return field == null ? match[0]! : '{${field.name}}';
     });
 

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../after_build.dart';
 import '../menu.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -66,9 +67,7 @@ class _FormulaFieldState extends State<FormulaField> {
       ..load(text, chips);
     _text.addListener(_typed);
     _focus.addListener(_left);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _focus.requestFocus();
-    });
+    afterBuild(_focus.requestFocus);
   }
 
   @override

@@ -3,8 +3,8 @@ part of 'table_block.dart';
 extension _TableBlockEdits on _TableBlockState {
   void _panelOutOfView() {
     if (!_panel.isShowing || _fieldsWriting > 0) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_sideways.hasClients) return;
+    afterBuild(() {
+      if (!_sideways.hasClients) return;
       final position = _sideways.position;
       if (position.pixels <= position.maxScrollExtent - _addWidth) {
         _closePanel();
