@@ -37,15 +37,11 @@ void main() {
 
 Finder bar() => find.byKey(const Key('command center'));
 
-Finder inBar(String text) =>
-    find.descendant(of: bar(), matching: find.text(text));
+Finder inBar(String text) => inside(bar(), find.text(text));
 
 Future<void> open(WidgetTester tester) async {
-  await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
-  await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
-  await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
-  await tester.pumpAndSettle();
-  expect(bar(), findsOneWidget);
+  await chord(tester, LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.keyK);
+  expectOne(bar());
 }
 
 void _actions() {
@@ -76,31 +72,39 @@ void _actions() {
 
   Future<void> actions(WidgetTester tester, [String typed = '']) async {
     await open(tester);
-    await tester.enterText(
-      find.descendant(of: bar(), matching: find.byType(TextField)),
-      '>$typed',
-    );
-    await tester.pumpAndSettle();
+    await typeInto(tester, inside(bar(), find.byType(TextField)), '>$typed');
   }
 
-  testWidgets('without a Git project Do lists Workflows but not Pull '
-      'requests or Issues', (tester) async {
-    await show(tester, gitProjects: const []);
-    await actions(tester);
-    expectOne(inBar('Do'));
-    expectNone(inBar('Pull requests'));
-    expectNone(inBar('Issues'));
-    await tap(tester, inBar('Workflows'));
-    expectOne(find.byType(WorkflowsPage));
+  testWidgets('Do lists only the Git entries that fit the open thread', (
+    tester,
+  ) async {
+    const pages = ['Pull requests', 'Issues'];
+    const checkout = ['Pull request of this thread', 'Checkout pull request…'];
+    for (final (projects, repository, typed, listed, left) in [
+      (const <BridgeHostProject>[], true, '', 'Do', pages),
+      (const [acmeGitProject], true, '', 'Workflows', pages),
+      (const [acmeGitProject], false, 'pull request', null, checkout),
+      (const [acmeGitProject], true, 'git', null, const ['Initialize Git']),
+    ]) {
+      await show(
+        tester,
+        gitProjects: projects,
+        status: gitStatusOf(repository: repository),
+      );
+      await actions(tester, typed);
+      if (listed != null) expectOne(inBar(listed));
+      for (final entry in left) {
+        expectNone(inBar(entry));
+      }
+      await key(tester, LogicalKeyboardKey.escape);
+    }
   });
 
-  testWidgets('with only GitHub projects Do lists Workflows but not Pull '
-      'requests or Issues', (tester) async {
-    await show(tester, gitProjects: const [acmeGitProject]);
+  testWidgets('Do opens Workflows', (tester) async {
+    await show(tester, gitProjects: const []);
     await actions(tester);
-    expectNone(inBar('Pull requests'));
-    expectNone(inBar('Issues'));
-    expectOne(inBar('Workflows'));
+    await tap(tester, inBar('Workflows'));
+    expectOne(find.byType(WorkflowsPage));
   });
 
   testWidgets('with a Git project outside GitHub Do opens the Pull requests '
@@ -123,14 +127,6 @@ void _actions() {
     expectOne(find.text('Checkout pull request'));
   });
 
-  testWidgets('a thread outside Git offers neither its pull request nor '
-      'Checkout pull request…', (tester) async {
-    await show(tester, status: gitStatusOf(repository: false));
-    await actions(tester, 'pull request');
-    expectNone(inBar('Pull request of this thread'));
-    expectNone(inBar('Checkout pull request…'));
-  });
-
   testWidgets('Initialize Git starts Git in a project thread outside Git and '
       'is disabled while the thread runs', (tester) async {
     final (state, host) = await show(
@@ -143,8 +139,7 @@ void _actions() {
     expect(host.session.gitBackend.calls, isNot(contains('init')));
 
     state.thread.status.value = RunStatus.idle;
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pumpAndSettle();
+    await key(tester, LogicalKeyboardKey.escape);
     await actions(tester, 'git');
     await tap(tester, inBar('Initialize Git'));
     expect(host.session.gitBackend.calls, contains('init'));
@@ -164,21 +159,12 @@ void _actions() {
     await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
     await tester.pump();
-    await tester.enterText(
-      find.descendant(of: bar(), matching: find.byType(TextField)),
-      '>git',
-    );
+    await tester.enterText(inside(bar(), find.byType(TextField)), '>git');
     await tester.pump();
     expectOne(find.byTooltip('Initializing…'));
 
     init.complete();
     await tester.pumpAndSettle();
-  });
-
-  testWidgets('a Git thread offers no Initialize Git', (tester) async {
-    await show(tester);
-    await actions(tester, 'git');
-    expectNone(inBar('Initialize Git'));
   });
 }
 
@@ -187,27 +173,20 @@ void _search() {
   final withRail = PageKit(statusBar: true);
 
   Future<void> type(WidgetTester tester, String text) async {
-    await tester.enterText(
-      find.descendant(of: bar(), matching: find.byType(TextField)),
-      text,
-    );
+    await tester.enterText(inside(bar(), find.byType(TextField)), text);
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
   }
 
   Future<void> enter(WidgetTester tester) async {
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pumpAndSettle();
+    await key(tester, LogicalKeyboardKey.enter);
   }
 
   testWidgets('the empty query teaches the prefixes', (tester) async {
     await kit.show(tester, [const TextPart('Plan')]);
     await open(tester);
     const hint = 'Search or ask Tide. / blocks, > actions, @ people and agents';
-    expect(
-      find.descendant(of: bar(), matching: find.text(hint, findRichText: true)),
-      findsOneWidget,
-    );
+    expectOne(inside(bar(), find.text(hint, findRichText: true)));
   });
 
   testWidgets('Escape or a click outside closes it and gives the focus back', (
@@ -217,16 +196,15 @@ void _search() {
     await place(tester, 0, (para: 0, offset: 2));
     await open(tester);
     expect(editorOf(tester, 0).focus.hasFocus, isFalse);
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pumpAndSettle();
-    expect(bar(), findsNothing);
+    await key(tester, LogicalKeyboardKey.escape);
+    expectNone(bar());
     expect(editorOf(tester, 0).focus.hasFocus, isTrue);
 
     await open(tester);
     await tester.tapAt(const Offset(20, 880));
     await tester.pumpAndSettle();
-    expect(bar(), findsNothing);
-    expect(find.byKey(const Key('settings')), findsNothing);
+    expectNone(bar());
+    expectNone(find.byKey(const Key('settings')));
     expect(editorOf(tester, 0).focus.hasFocus, isTrue);
   });
 
@@ -243,11 +221,11 @@ void _search() {
     await kit.show(tester, const [], session: state);
     await open(tester);
     await type(tester, 'log');
-    expect(inBar('Threads'), findsOneWidget);
-    expect(inBar('Fix login'), findsOneWidget);
-    expect(inBar('Add tests'), findsNothing);
+    expectOne(inBar('Threads'));
+    expectOne(inBar('Fix login'));
+    expectNone(inBar('Add tests'));
     await enter(tester);
-    expect(bar(), findsNothing);
+    expectNone(bar());
     expect(host.calls, contains('open one'));
   });
 
@@ -264,8 +242,7 @@ void _search() {
     await kit.show(tester, const [], session: state);
     await open(tester);
     await type(tester, 'log');
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
-    await tester.pumpAndSettle();
+    await key(tester, LogicalKeyboardKey.arrowDown);
     await enter(tester);
     expect(host.calls, contains('open two'));
     expect(host.calls, isNot(contains('open one')));
@@ -287,7 +264,7 @@ void _search() {
       await open(tester);
       await type(tester, 'login');
       await enter(tester);
-      expect(bar(), findsNothing);
+      expectNone(bar());
       expect(workspace.open.value, isNull);
     },
   );
@@ -311,7 +288,7 @@ void _search() {
       tester.getSemantics(find.bySemanticsLabel('Messages')),
       isSemantics(isSelected: true),
     );
-    expect(find.byKey(const Key('session-one')).hitTestable(), findsOneWidget);
+    expectOne(find.byKey(const Key('session-one')).hitTestable());
   });
 
   testWidgets('a Page opened from the Command Center selects Library', (
@@ -319,8 +296,7 @@ void _search() {
   ) async {
     await withRail.show(tester, const [TextPart('Plan')]);
     withRail.workspace.open.value = null;
-    await tester.tap(find.bySemanticsLabel('Messages'));
-    await tester.pumpAndSettle();
+    await tap(tester, find.bySemanticsLabel('Messages'));
     expect(
       tester.getSemantics(find.bySemanticsLabel('Messages')),
       isSemantics(isSelected: true),
@@ -350,10 +326,10 @@ void _search() {
     await kit.show(tester, [const TextPart('We expect rain on Tuesday.')]);
     await open(tester);
     await type(tester, '>Automations');
-    expect(inBar('Automations'), findsOneWidget);
+    expectOne(inBar('Automations'));
     await enter(tester);
-    expect(bar(), findsNothing);
-    expect(find.byKey(const Key('automations')), findsOneWidget);
+    expectNone(bar());
+    expectOne(find.byKey(const Key('automations')));
   });
 
   testWidgets(
@@ -363,9 +339,9 @@ void _search() {
       final table = kit.fake.tables.single.id;
       await open(tester);
       await type(tester, 'electric');
-      expect(inBar('Row in Expenses'), findsOneWidget);
+      expectOne(inBar('Row in Expenses'));
       await enter(tester);
-      expect(bar(), findsNothing);
+      expectNone(bar());
       expect(kit.workspace.open.value?.table, table);
       expect(kit.workspace.open.value?.row, 'r2');
     },
@@ -384,10 +360,10 @@ void _search() {
       );
       await open(tester);
       await type(tester, 'rental');
-      expect(inBar('Media'), findsOneWidget);
-      expect(inBar('Rental agreement.pdf'), findsOneWidget);
+      expectOne(inBar('Media'));
+      expectOne(inBar('Rental agreement.pdf'));
       await enter(tester);
-      expect(bar(), findsNothing);
+      expectNone(bar());
       expect(kit.workspace.open.value?.page, page);
       expect(kit.workspace.currentPage.value?.selected.value, media.id);
     },
@@ -398,13 +374,13 @@ void _search() {
     await open(tester);
     await type(tester, '/');
     expect(
-      find.descendant(of: bar(), matching: find.textContaining('Add to ')),
+      inside(bar(), find.textContaining('Add to ')),
       findsOneWidget,
       reason: 'one heading over all the new Blocks',
     );
     await type(tester, '/white');
-    expect(inBar('Whiteboard'), findsOneWidget);
-    expect(inBar('Text'), findsNothing);
+    expectOne(inBar('Whiteboard'));
+    expectNone(inBar('Text'));
     await enter(tester);
     final added = kit.applied(BridgeMutationKind.addWhiteboardBlock).single;
     expect(
@@ -423,8 +399,8 @@ void _search() {
       await open(tester);
       await type(tester, '/app');
       await enter(tester);
-      expect(bar(), findsNothing);
-      expect(find.byKey(const Key('app picker')), findsOneWidget);
+      expectNone(bar());
+      expectOne(find.byKey(const Key('app picker')));
       await enter(tester);
       final added = kit.applied(BridgeMutationKind.addAppView).single;
       expect((added.page, added.block), (kit.page, kit.fake.apps.single.id));
@@ -441,7 +417,7 @@ void _search() {
     await tester.sendKeyDownEvent(liquidKey, platform: 'macos');
     await tester.sendKeyUpEvent(liquidKey, platform: 'macos');
     await tester.pumpAndSettle();
-    expect(bar(), findsOneWidget);
+    expectOne(bar());
     await tester.sendKeyEvent(LogicalKeyboardKey.escape, platform: 'macos');
     await tester.pumpAndSettle();
     await tester.sendKeyDownEvent(liquidKey, platform: 'macos');
@@ -454,12 +430,11 @@ void _search() {
     await tester.sendKeyUpEvent(liquidKey, platform: 'macos');
     await tester.pumpAndSettle();
     expect(bar(), findsNothing, reason: 'a hold shows the shortcuts instead');
-    await tester.tap(find.text('Search, run or ask'));
-    await tester.pumpAndSettle();
-    expect(bar(), findsOneWidget);
+    await tap(tester, find.text('Search, run or ask'));
+    expectOne(bar());
     await type(tester, '/table');
     await enter(tester);
-    expect(find.byType(Dialog), findsOneWidget);
+    expectOne(find.byType(Dialog));
     await tester.sendKeyDownEvent(liquidKey, platform: 'macos');
     await tester.sendKeyUpEvent(liquidKey, platform: 'macos');
     await tester.pumpAndSettle();
@@ -587,9 +562,7 @@ void _search() {
         final editor = find.byKey(const Key('cell editor'));
         expectNone(editor);
         await enter(tester);
-        expectOne(
-          find.descendant(of: editor, matching: find.text('Electricity')),
-        );
+        expectOne(inside(editor, find.text('Electricity')));
       },
     );
   }
