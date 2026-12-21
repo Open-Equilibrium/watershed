@@ -1635,7 +1635,7 @@ abstract class RustLibApi extends BaseApi {
     required String to,
   });
 
-  Future<void> crateApiReplicaLiquidWorkspacePurge({
+  Future<String?> crateApiReplicaLiquidWorkspacePurge({
     required LiquidWorkspace that,
     String? page,
     String? table,
@@ -13053,7 +13053,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<void> crateApiReplicaLiquidWorkspacePurge({
+  Future<String?> crateApiReplicaLiquidWorkspacePurge({
     required LiquidWorkspace that,
     String? page,
     String? table,
@@ -13080,7 +13080,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
+          decodeSuccessData: sse_decode_opt_String,
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiReplicaLiquidWorkspacePurgeConstMeta,
@@ -43042,7 +43042,7 @@ class LiquidWorkspaceImpl extends RustOpaque implements LiquidWorkspace {
         to: to,
       );
 
-  Future<void> purge({
+  Future<String?> purge({
     String? page,
     String? table,
     String? source,

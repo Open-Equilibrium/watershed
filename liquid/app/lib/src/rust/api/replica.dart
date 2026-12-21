@@ -287,7 +287,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<LiquidWorkspace> preview({required String page, required String to});
 
-  Future<void> purge({
+  Future<String?> purge({
     String? page,
     String? table,
     String? source,
