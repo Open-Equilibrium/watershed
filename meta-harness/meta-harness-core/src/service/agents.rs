@@ -650,7 +650,7 @@ async fn open_agent(
     let thread = project
         .launch_as(agent.thread.clone(), left, start, &tools)
         .await?;
-    sets::begun(shared, &thread, thread.id())?;
+    sets::begun(shared, &thread, thread.id()).await?;
     Ok(thread)
 }
 

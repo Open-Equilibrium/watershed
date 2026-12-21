@@ -61,3 +61,31 @@ fn a_thread_marks_each_instruction_source_that_changed_since_its_start() {
         "a thread's worktree has files of its own"
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn a_repository_can_neither_block_nor_flood_the_host_with_its_instruction_files() {
+    let dir = Dir::new();
+    let (agents, claude) = (dir.join("AGENTS.md"), dir.join("CLAUDE.md"));
+    let names = || {
+        let (found, wait) = std::sync::mpsc::channel();
+        let folder = dir.to_path_buf();
+        std::thread::spawn(move || found.send(find(&Blocks::default(), &folder, None)));
+        let found = wait.recv_timeout(std::time::Duration::from_secs(10));
+        let shown = |found| serde_json::to_value(found).unwrap()["name"].clone();
+        let found = found.expect("the files are read at once");
+        found.iter().map(shown).collect::<Vec<_>>()
+    };
+    let made = std::process::Command::new("mkfifo").arg(&agents).status();
+    assert!(made.unwrap().success());
+    std::os::unix::fs::symlink("/dev/zero", &claude).unwrap();
+    assert!(names().is_empty());
+
+    std::fs::remove_file(&agents).unwrap();
+    std::fs::remove_file(&claude).unwrap();
+    put(&agents, "Test first.");
+    std::os::unix::fs::symlink("AGENTS.md", &claude).unwrap();
+    assert_eq!(names(), ["AGENTS.md", "CLAUDE.md"]);
+    put(&agents, "x".repeat(1024 * 1024 + 1));
+    assert!(names().is_empty());
+}

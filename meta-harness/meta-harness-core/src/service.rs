@@ -680,7 +680,7 @@ impl Session {
             }
             HostsCall::CarryTools { thread, tools } => {
                 let (_, handle) = self.arrived(&thread).await?;
-                to(sets::arrive(shared, &handle, tools).map(|_| ())?)
+                to(sets::arrive(shared, &handle, tools).await.map(|_| ())?)
             }
             HostsCall::Revoke(name) => {
                 let had_client = shared.links.revoke(&shared.store, &name).await?;
@@ -883,7 +883,7 @@ impl Session {
                 .input(root, id, &connection)?
                 .send(&message)
                 .await?),
-            ThreadCall::Snapshot => sets::described(&self.shared, &thread, thread.snapshot()),
+            ThreadCall::Snapshot => sets::described(&self.shared, &thread, thread.snapshot()).await,
             ThreadCall::Fork { turn, thread: id } => {
                 sets::fork(&self.shared, &thread, turn, id).await
             }
@@ -909,7 +909,7 @@ impl Session {
                 let followed = self.thread(&root, &thread).await?;
                 let (snapshot, events) = followed.subscribe();
                 let items = thread_items(events, self.shared.announced.subscribe());
-                let snapshot = sets::described(&self.shared, &followed, snapshot)?;
+                let snapshot = sets::described(&self.shared, &followed, snapshot).await?;
                 answer(out, id, snapshot, items).await;
             }
             Stream::AgentAnnouncements => {

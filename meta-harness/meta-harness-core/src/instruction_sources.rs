@@ -1,3 +1,4 @@
+use std::io::Read;
 use std::path::Path;
 
 use rusqlite::{Connection, OptionalExtension, params};
@@ -15,6 +16,8 @@ CREATE TABLE IF NOT EXISTS thread_start (
 
 const PROJECT_FILES: [&str; 2] = ["AGENTS.md", "CLAUDE.md"];
 
+const MAX_BYTES: u64 = 1024 * 1024;
+
 #[derive(Serialize, Deserialize, Debug, PartialEq, Eq)]
 pub(crate) struct Found {
     origin: InstructionOrigin,
@@ -31,14 +34,31 @@ pub(crate) fn find(blocks: &Blocks, folder: &Path, agent: Option<&Agent>) -> Vec
     let every = blocks.instructions.iter();
     let every = every.map(|(name, text)| found(InstructionOrigin::EveryAgent, name, text));
     let project = PROJECT_FILES.iter().filter_map(|name| {
-        let text = std::fs::read_to_string(folder.join(name)).ok()?;
+        let text = plain_text(&folder.join(name))?;
         Some(found(InstructionOrigin::Project, name, &text))
     });
-    let own = agent.and_then(|agent| {
-        let text = agents::instructions(agent).ok()?;
-        Some(found(InstructionOrigin::Agent, agents::INSTRUCTIONS, &text))
+    let own = agent.map(|agent| {
+        let text = plain_text(&agents::instructions_file(agent)).unwrap_or_default();
+        found(InstructionOrigin::Agent, agents::INSTRUCTIONS, &text)
     });
     every.chain(project).chain(own).collect()
+}
+
+fn plain_text(path: &Path) -> Option<String> {
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::custom_flags(
+        &mut options,
+        rustix::fs::OFlags::NONBLOCK.bits() as i32,
+    );
+    let file = options.open(path).ok()?;
+    if !file.metadata().ok()?.is_file() {
+        return None;
+    }
+    let mut text = String::new();
+    file.take(MAX_BYTES + 1).read_to_string(&mut text).ok()?;
+    (text.len() as u64 <= MAX_BYTES).then_some(text)
 }
 
 pub(crate) fn record(

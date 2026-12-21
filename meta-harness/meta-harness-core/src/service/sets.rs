@@ -273,7 +273,7 @@ pub(super) async fn fork(
 ) -> Result<Value, String> {
     let id = thread.fork(turn, id).await?;
     thread_sets::copy(&shared.store.db(), thread.id(), &id)?;
-    begun(shared, thread, &id)?;
+    begun(shared, thread, &id).await?;
     shared.thread_sets.wake();
     to(id)
 }
@@ -305,21 +305,24 @@ pub(super) async fn start(
         let _ = forget_unlisted(shared, project, &id).await;
     }
     let thread = launched?;
-    begun(shared, &thread, thread.id())?;
+    begun(shared, &thread, thread.id()).await?;
     Ok(thread)
 }
 
-pub(super) fn begun(shared: &Shared, thread: &Thread, id: &str) -> Result<(), String> {
-    let found = instructions(shared, thread, id)?;
+pub(super) async fn begun(shared: &Shared, thread: &Thread, id: &str) -> Result<(), String> {
+    let found = instructions(shared, thread, id).await?;
     instruction_sources::record(&shared.store.db(), id, &thread.folder(), &found)
 }
 
-fn instructions(shared: &Shared, thread: &Thread, id: &str) -> Result<Vec<Found>, String> {
+async fn instructions(shared: &Shared, thread: &Thread, id: &str) -> Result<Vec<Found>, String> {
     let blocks = shared.store.current()?.blocks;
     let agent = crate::agents::of_thread(&shared.store.db(), &shared.home, id)?;
     let folder = thread.folder();
-    let found = instruction_sources::find(&blocks, Path::new(&folder), agent.as_ref());
-    Ok(found)
+    tokio::task::spawn_blocking(move || {
+        instruction_sources::find(&blocks, Path::new(&folder), agent.as_ref())
+    })
+    .await
+    .map_err(|error| error.to_string())
 }
 
 pub(super) fn carried(shared: &Shared, thread: &str) -> Result<Option<CarriedTools>, String> {
@@ -335,7 +338,7 @@ pub(super) fn carried(shared: &Shared, thread: &str) -> Result<Option<CarriedToo
     }))
 }
 
-pub(super) fn arrive(
+pub(super) async fn arrive(
     shared: &Shared,
     thread: &Thread,
     mut carried: CarriedTools,
@@ -347,7 +350,7 @@ pub(super) fn arrive(
     let offered = offered(shared)?;
     let workspace = follows.as_ref().map(|follows| follows.workspace.as_str());
     let (id, turn) = (thread.id(), thread.snapshot().turns.len() as u64);
-    begun(shared, thread, id)?;
+    begun(shared, thread, id).await?;
     let db = shared.store.db();
     thread_sets::arrive(&db, &offered, workspace, id, turn, carried)?;
     shared.thread_sets.wake();
@@ -404,7 +407,7 @@ fn set_missing(turn: u64) -> ChatItem {
     }
 }
 
-pub(super) fn described(
+pub(super) async fn described(
     shared: &Shared,
     thread: &Thread,
     mut snapshot: Snapshot,
@@ -418,7 +421,7 @@ pub(super) fn described(
             .transcript
             .insert(at.map_or(0, |at| at + 1), set_missing(turn));
     }
-    let found = instructions(shared, thread, thread.id())?;
+    let found = instructions(shared, thread, thread.id()).await?;
     snapshot.instructions =
         instruction_sources::since_start(&shared.store.db(), thread.id(), &thread.folder(), found)?;
     to(snapshot)
