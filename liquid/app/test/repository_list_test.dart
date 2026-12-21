@@ -605,6 +605,27 @@ void main() {
     await h.unmount();
   });
 
+  testWidgets('a failed read of the host’s threads still shows the rows', (
+    tester,
+  ) async {
+    reads.threadsError = StateError('The host closed the connection');
+    final h = harness(tester);
+    await h.mount();
+    expect(find.text('Fix login timeout'), findsOneWidget);
+    await h.unmount();
+  });
+
+  testWidgets('the rows are read while the host’s threads are still read', (
+    tester,
+  ) async {
+    reads.threadsGate = Completer<void>();
+    final h = harness(tester);
+    await h.mount();
+    expect(find.text('Fix login timeout'), findsOneWidget);
+    reads.threadsGate!.complete();
+    await h.unmount();
+  });
+
   testWidgets('a repository GitHub did not rename is not followed', (
     tester,
   ) async {

@@ -145,20 +145,34 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
       sourceId: widget.open.source!,
     );
     final environment = readThrough ?? _reads.threadsEnvironment;
-    final repository = source?.repository;
-    final threads = repository == null
-        ? const <BridgeHostThread>[]
-        : await _reads.threads(repository, environment);
     if (!mounted) return;
     setState(() {
       _source = source;
       _environment = environment;
-      _threads = threads;
+      _threads = const [];
       _checkoutHosts = null;
     });
+    unawaited(_readThreads());
     unawaited(_followRename());
     await _reloadTabs(null);
     if (widget.open.peek case final row? when mounted) _showFound(row);
+  }
+
+  Future<void> _readThreads() async {
+    final repository = _source?.repository;
+    final environment = _environment;
+    if (repository == null) return;
+    final List<BridgeHostThread> threads;
+    try {
+      threads = await _reads.threads(repository, environment);
+    } on Object {
+      return;
+    }
+    if (mounted &&
+        repository == _source?.repository &&
+        environment == _environment) {
+      setState(() => _threads = threads);
+    }
   }
 
   @override
@@ -200,6 +214,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     }
     widget.state.inform('Followed GitHub’s rename of the repository.');
     await _reloadSource();
+    unawaited(_readThreads());
     final list = _list;
     final renamed = _source;
     if (list == null || renamed == null || !mounted) return;
