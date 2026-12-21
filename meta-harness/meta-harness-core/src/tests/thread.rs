@@ -664,3 +664,35 @@ async fn terminal_commands_stay_in_the_worktree_and_only_close_discards_history(
         assert_eq!(fake.payloads(tag), [expected], "{tag}");
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_late_answer_keeps_the_tools_someone_chose_in_t3_meanwhile() {
+    let waiting = std::sync::Mutex::new(Vec::new());
+    let answer = move |tag: &str, command: &Value, id: &str| {
+        let mut waiting = waiting.lock().unwrap();
+        waiting.push(id.to_owned());
+        if tag == COMMAND && command["type"] == "thread.tool-overrides.set" {
+            return Vec::new();
+        }
+        waiting.drain(..).map(|id| ok(&id, json!({}))).collect()
+    };
+    let (fake, thread) = follow_answering(projection(json!({})), 1, answer).await;
+    let own = crate::thread_sets::from_t3(&json!({"mcpServers": {"wiki": true}}));
+    let chosen = json!({"mcpServers": {"mail": true}, "skills": {}});
+    let mut updated = projection(json!({}))["thread"].clone();
+    updated["toolOverrides"] = chosen.clone();
+    let later = async {
+        fake.received(COMMAND, 1).await;
+        fake.push(
+            SUBSCRIBE,
+            vec![event(2, "thread.tool-overrides-updated", updated)],
+        );
+        let shown = || crate::thread_sets::to_t3(&thread.tools()) == chosen;
+        super::until("the tools chosen in T3".to_owned(), shown).await;
+        thread.set_permissions(Permissions::FullAccess).await
+    };
+    let (set, answered) = tokio::join!(thread.set_tools(&own), later);
+    set.unwrap();
+    answered.unwrap();
+    assert_eq!(crate::thread_sets::to_t3(&thread.tools()), chosen);
+}
