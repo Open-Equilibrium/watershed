@@ -693,6 +693,10 @@ impl Session {
             HostCall::EnvironmentId => to(host.environment_id().await?),
             HostCall::Projects => to(host.projects().await?),
             HostCall::GitProjects => to(host.git_projects().await?),
+            HostCall::GitHubStatus => to(host.github_status().await?),
+            HostCall::LookupRepository { repository } => {
+                to(host.lookup_repository(&repository).await?)
+            }
             HostCall::Threads => to(host.threads().await?),
             HostCall::CloneProject { remote_url, path } => {
                 to(host.clone_project(&remote_url, &path).await?)

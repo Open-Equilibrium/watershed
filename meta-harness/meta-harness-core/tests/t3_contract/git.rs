@@ -113,6 +113,47 @@ pub(super) async fn project_operations(host: &remote::Host) {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn remote_branches_are_the_checkouts_remote_refs_with_their_default_as_t3_names_them() {
+    let (dir, repo, home) = fixture();
+    let origin = dir.path().join("origin.git");
+    git(
+        dir.path(),
+        &["init", "-q", "--bare", "-b", "main", "origin.git"],
+    );
+    git(
+        &repo,
+        &["remote", "add", "origin", &origin.to_string_lossy()],
+    );
+    git(&repo, &["push", "-q", "-u", "origin", "main"]);
+    git(&repo, &["remote", "set-head", "origin", "main"]);
+    git(&repo, &["checkout", "-q", "-b", "feature"]);
+    git(&repo, &["push", "-q", "-u", "origin", "feature"]);
+    let (service, host) = start_service(&home).await;
+    let checkout = host.project(&repo).await.unwrap().git();
+    let listed = checkout.remote_branches("", 0, 50).await.unwrap();
+    let mut branches: Vec<(String, String, bool)> = listed
+        .branches
+        .iter()
+        .map(|branch| (branch.name.clone(), branch.remote.clone(), branch.default))
+        .collect();
+    branches.sort();
+    assert_eq!(
+        branches,
+        [
+            ("feature".to_owned(), "origin".to_owned(), false),
+            ("main".to_owned(), "origin".to_owned(), true),
+        ]
+    );
+    assert!(
+        listed
+            .branches
+            .iter()
+            .all(|branch| branch.pull_request.is_none())
+    );
+    service.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn issue_and_pull_request_calls_reach_the_offline_github_project() {
     let (dir, repo, home) = fixture();
     git(
@@ -253,4 +294,21 @@ pub(super) async fn initial_branches(host: &remote::Host) {
         assert_eq!(branch(thread.id()), None, "{name}");
         assert_eq!(branch(later.id()), status.branch, "{name}");
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn github_status_and_repository_lookup_are_read_from_pinned_t3_without_a_login() {
+    let (_dir, _repo, home) = fixture();
+    let (service, host) = start_service(&home).await;
+    match host.github_status().await.unwrap() {
+        meta_harness_core::GitHubStatus::SignedIn { login } => assert!(!login.is_empty()),
+        meta_harness_core::GitHubStatus::SignedOut
+        | meta_harness_core::GitHubStatus::CliMissing
+        | meta_harness_core::GitHubStatus::Unknown => {}
+    }
+    let lookup = host.lookup_repository("owner/").await.unwrap();
+    assert_eq!(lookup.repository, None);
+    assert_eq!(lookup.reason, Some(meta_harness_core::ReadProblem::Other));
+    assert!(lookup.detail.is_some());
+    service.stop().await;
 }

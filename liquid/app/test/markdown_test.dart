@@ -36,7 +36,7 @@ void main() {
     };
     await tester.tap(find.byTooltip('New Page or Source').first);
     await settle(tester);
-    expect(find.text('Add Source…'), findsOneWidget);
+    expect(find.text('Add Source'), findsOneWidget);
     await tester.tap(find.byKey(const Key('import markdown')));
     await settle(tester);
     expect(kit.fake.imported, [

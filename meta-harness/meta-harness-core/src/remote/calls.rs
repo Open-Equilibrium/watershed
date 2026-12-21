@@ -9,10 +9,10 @@ use crate::hosts::{Access, ClientKind, HostList};
 use base64::Engine as _;
 
 use crate::{
-    Attachment, AttachmentKind, HostProject, HostSettings, HostSettingsPatch, HostThread,
-    ModelChoice, ModelFavorite, ProjectSettings, ProjectSettingsPatch, Provider, ProviderLimits,
-    ProviderStatus, UsageReport, WorkflowDefinitions, WorkflowInbox, WorkflowRunDetail,
-    WorkflowWrite,
+    Attachment, AttachmentKind, GitHubRepositoryLookup, GitHubStatus, HostProject, HostSettings,
+    HostSettingsPatch, HostThread, ModelChoice, ModelFavorite, ProjectSettings,
+    ProjectSettingsPatch, Provider, ProviderLimits, ProviderStatus, UsageReport,
+    WorkflowDefinitions, WorkflowInbox, WorkflowRunDetail, WorkflowWrite,
 };
 
 use super::Host;
@@ -37,6 +37,9 @@ impl Host {
         environment_id() -> String => Call::Host(HostCall::EnvironmentId);
         projects() -> Vec<HostProject> => Call::Host(HostCall::Projects);
         git_projects() -> Vec<HostProject> => Call::Host(HostCall::GitProjects);
+        github_status() -> GitHubStatus => Call::Host(HostCall::GitHubStatus);
+        lookup_repository(repository: &str) -> GitHubRepositoryLookup =>
+            Call::Host(HostCall::LookupRepository { repository: repository.to_owned() });
         add_project(root: &str) -> HostProject =>
             Call::Host(HostCall::AddProject { root: root.to_owned() });
         clone_project(remote_url: &str, path: &str) -> HostProject =>

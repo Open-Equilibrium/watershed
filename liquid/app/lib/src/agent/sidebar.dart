@@ -231,7 +231,7 @@ class Sidebar extends StatelessWidget {
     final ws = context.ws;
     return _list(
       [
-        Explorer(state: workspace, underRow: true),
+        Explorer(state: workspace, underRow: true, sessions: state),
         SliverToBoxAdapter(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -350,11 +350,11 @@ class Sidebar extends StatelessWidget {
       ],
       [
         ValueListenableBuilder(
-          valueListenable: state.gitHosts,
+          valueListenable: state.otherGitHosts,
           builder: (context, _, _) => Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (state.gitHosts.any) ...[
+              if (state.otherGitHosts.any) ...[
                 if (onPullRequests case final onPullRequests?)
                   _FootRow(
                     key: const Key('sidebar pull requests'),

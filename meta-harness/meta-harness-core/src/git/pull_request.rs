@@ -1,9 +1,11 @@
 use std::path::PathBuf;
 
+use std::collections::BTreeMap;
+
 use serde_json::{Value, json};
 
 use super::review_guide::ReviewGuideState;
-use super::{Git, LineCount, count, problem_of, text};
+use super::{Git, LineCount, ReadProblem, count, names, problem_of, text};
 
 const FINDING_LIMIT: usize = 20;
 const DIFF_PAGE_LIMIT: usize = 20;
@@ -358,6 +360,8 @@ pub struct PullRequestQuery {
     pub query: Option<String>,
     #[serde(default)]
     pub projects: Vec<String>,
+    #[serde(default)]
+    pub cursors: BTreeMap<String, String>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -375,12 +379,18 @@ pub struct PullRequestSummary {
     pub review_decision: Option<String>,
     #[serde(default)]
     pub project: Option<String>,
+    pub repository: String,
+    pub created: String,
+    pub labels: Vec<String>,
+    pub review_requested: bool,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Default, PartialEq, Eq)]
 pub struct PullRequestListing {
     pub pull_requests: Vec<PullRequestSummary>,
     pub problems: Vec<String>,
+    pub next_cursors: BTreeMap<String, String>,
+    pub reason: Option<ReadProblem>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
@@ -441,9 +451,17 @@ impl Git {
         query: &PullRequestQuery,
     ) -> Result<PullRequestListing, String> {
         let shell = crate::host::shell_snapshot(&self.client).await?;
-        let projects = super::projects_of(&shell);
+        self.pull_requests_in(&shell, query).await
+    }
+
+    pub(crate) async fn pull_requests_in(
+        &self,
+        shell: &Value,
+        query: &PullRequestQuery,
+    ) -> Result<PullRequestListing, String> {
+        let projects = super::projects_of(shell);
         let scopes = if query.projects.is_empty() {
-            vec![json!({"projectId": self.pull_request_project_in(&shell)?.0})]
+            vec![json!({"projectId": self.pull_request_project_in(shell)?.0})]
         } else {
             let mut ids: Vec<Value> = Vec::new();
             for id in query
@@ -488,6 +506,9 @@ impl Git {
             {
                 payload["query"] = json!(search);
             }
+            if !query.cursors.is_empty() {
+                payload["cursors"] = json!(query.cursors);
+            }
             let (result, unavailable) = match self.client.call("pullRequests.list", payload).await {
                 Ok(result) => (result, None),
                 Err(error) => {
@@ -500,7 +521,10 @@ impl Git {
                     }
                     (
                         unavailable["listResult"].clone(),
-                        Some(text(&unavailable["requirement"])).filter(|r| !r.is_empty()),
+                        Some((
+                            Some(text(&unavailable["requirement"])).filter(|r| !r.is_empty()),
+                            ReadProblem::of(&text(&unavailable["reason"])),
+                        )),
                     )
                 }
             };
@@ -511,10 +535,18 @@ impl Git {
                     .flatten()
                     .map(|entry| summary(entry, projects)),
             );
-            if let Some(requirement) =
-                unavailable.filter(|requirement| !listing.problems.contains(requirement))
-            {
-                listing.problems.push(requirement);
+            if let Some((requirement, reason)) = unavailable {
+                listing.reason = listing.reason.or(Some(reason));
+                if let Some(requirement) =
+                    requirement.filter(|requirement| !listing.problems.contains(requirement))
+                {
+                    listing.problems.push(requirement);
+                }
+            }
+            for error in result["errors"].as_array().into_iter().flatten() {
+                listing.reason = listing
+                    .reason
+                    .or(Some(ReadProblem::of(&text(&error["reason"]))));
             }
             listing.problems.extend(
                 result["errors"]
@@ -522,6 +554,13 @@ impl Git {
                     .into_iter()
                     .flatten()
                     .map(problem_of),
+            );
+            listing.next_cursors.extend(
+                result["nextCursors"]
+                    .as_object()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|(key, cursor)| Some((key.clone(), cursor.as_str()?.to_owned()))),
             );
         }
         if batched {
@@ -785,31 +824,11 @@ impl Git {
     }
 
     fn pull_request_project_in(&self, shell: &Value) -> Result<(Value, String), String> {
-        let threads = shell["snapshot"]["threads"]
-            .as_array()
-            .map_or(&[][..], Vec::as_slice);
-        let projects = super::projects_of(shell);
-        let project_id = match &self.thread {
-            Some(thread) => threads
-                .iter()
-                .find(|t| t["id"] == thread.as_str())
-                .map(|t| t["projectId"].clone()),
-            None => super::project_at(projects, &self.cwd),
-        }
-        .ok_or("T3 has no project for this checkout")?;
-        let identity = projects
-            .iter()
-            .find(|p| p["id"] == project_id)
-            .map_or(&Value::Null, |p| &p["repositoryIdentity"]);
-        let repository = identity["displayName"]
-            .as_str()
-            .map(str::to_owned)
-            .or_else(|| {
-                identity["owner"]
-                    .as_str()
-                    .zip(identity["name"].as_str())
-                    .map(|(owner, name)| format!("{owner}/{name}"))
-            })
+        let project_id = self
+            .project_in(shell)
+            .map(|project| project["id"].clone())
+            .ok_or("T3 has no project for this checkout")?;
+        let repository = super::repository_of(shell, &project_id)
             .ok_or("T3 knows no repository for this checkout's project")?;
         Ok((project_id, repository))
     }
@@ -1022,6 +1041,10 @@ fn summary(entry: &Value, projects: &[Value]) -> PullRequestSummary {
         updated: text(&entry["updatedAt"]),
         checks_state: entry["checksState"].as_str().map(str::to_owned),
         review_decision: entry["reviewDecision"].as_str().map(str::to_owned),
+        repository: text(&entry["repository"]),
+        created: text(&entry["createdAt"]),
+        labels: names(&entry["labels"], "name"),
+        review_requested: entry["viewerReviewRequested"] == true,
         project: projects
             .iter()
             .find(|p| p["id"] == entry["projectId"] && p["deletedAt"].is_null())

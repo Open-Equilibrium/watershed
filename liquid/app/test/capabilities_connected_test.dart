@@ -7,6 +7,7 @@ import 'package:liquid/src/capabilities/sidebar.dart';
 import 'package:liquid/src/capabilities/sync_report.dart';
 import 'package:liquid/src/rust/api/capabilities.dart';
 import 'package:liquid/src/rust/api/capabilities_area.dart';
+import 'package:liquid/src/rust/api/github.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
@@ -259,6 +260,26 @@ void main() {
     await settle(tester);
     expect(find.byKey(const Key('held back')), findsNothing);
   });
+
+  testWidgets(
+    'a Page that links GitHub says which host cannot read the links',
+    (tester) async {
+      await show(tester);
+      api.githubLinks.add(api.idOf('Code review'));
+      links.githubStatuses[null] = const BridgeGitHubStatus(
+        state: BridgeGitHubState.signedOut,
+      );
+      await connected.state.load();
+      await settle(tester);
+
+      expect(
+        find.text(
+          'This Mac can’t read GitHub links: Sign in with gh auth login on This Mac.',
+        ),
+        findsOneWidget,
+      );
+    },
+  );
 }
 
 Future<void> settle(WidgetTester tester) async {

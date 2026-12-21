@@ -30,6 +30,7 @@ mod order;
 mod patch;
 mod proposal;
 mod purge;
+mod repository_link;
 mod review;
 mod revision;
 mod revision_changes;
@@ -43,6 +44,8 @@ mod section_value;
 mod skill_file;
 mod sort_key;
 mod source;
+mod source_repository;
+mod source_tab;
 mod store;
 mod tab;
 mod text_diff;
@@ -104,7 +107,7 @@ pub use formula::{
 pub use history::{Action, Document, Operation, Permission, Purge, RevertKind};
 pub use id::{
     ActionId, AgentProfileId, AreaId, AutomationId, BlockId, ElementId, FieldId, LineId, OptionId,
-    PageId, ParagraphId, PersonId, ProposalId, RoleId, RowId, SourceId, TabId, ViewId,
+    PageId, ParagraphId, PersonId, ProposalId, RoleId, RowId, SourceId, SourceTabId, TabId, ViewId,
 };
 pub use markdown::{
     Item as MarkdownItem, Line as MarkdownLine, chat_task_markers, copy as markdown_of,
@@ -119,6 +122,7 @@ pub use mutation::{
     Request, TextStyle,
 };
 pub use proposal::Proposal;
+pub use repository_link::{GithubView, Qualifier, github_view, qualifier};
 pub use review::{
     CodeReview, Pending, ReviewMarks, ReviewState, by_agent, reverting, reviewable, settled,
 };
@@ -136,12 +140,15 @@ pub use source::{
     Column, FileEntry, MAX_SOURCE_CELLS, MAX_SOURCE_FILE, Shown, SourceEntry, SourceFile,
     SourceKind, SourceTable, SourceUser, list_source, read_source,
 };
+pub use source_repository::Repository;
+pub use source_tab::{SourceFilter, SourceList, SourceTab, SourceTabSetup};
 pub use store::{Commit, MemoryStore, Store, Write};
 pub use tab::{Layout, MAX_TABS, Tab, TabSetup};
 pub use total::{FieldTotal, Total};
 pub use workspace::{MAX_DEVICE_KEY, MAX_DEVICE_VALUE, MAX_DEVICE_VALUES, Workspace};
 pub use workspace_markdown::{
-    Export, LeftOut, MarkdownFile, MarkdownImage, PAGE_LINK, resolve as resolve_markdown_path,
+    Export, LeftOut, MarkdownFile, MarkdownImage, PAGE_LINK, SOURCE_LINK, SourceLink,
+    resolve as resolve_markdown_path, source_link, source_reference,
 };
 pub use workspace_table::Dependent;
 

@@ -93,6 +93,17 @@ class PullRequestCheckRow extends StatelessWidget {
       _ => (LucideIcons.checkCircle, ws.success),
     };
 
+const reviewDecisions = [
+  ('approved', 'Approved'),
+  ('changes-requested', 'Changes requested'),
+  ('review-required', 'Review required'),
+  ('none', 'No reviews'),
+];
+
+String reviewDecisionLabel(String? decision) =>
+    reviewDecisions.where((known) => known.$1 == decision).firstOrNull?.$2 ??
+    reviewDecisions.last.$2;
+
 String rollupLabel(String checksState) => switch (checksState) {
   'failing' => 'Some checks were not successful',
   'pending' => 'Some checks haven’t completed yet',

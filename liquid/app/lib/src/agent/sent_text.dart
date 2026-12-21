@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import '../theme/theme.dart';
 import '../workspace/section/section_links.dart';
 
-final _links = RegExp(r'\[([^\]\n]+)\]\((liquid://(?:page|code)/[^\s)]+)\)');
+final _links = RegExp(
+  r'\[([^\]\n]+)\]\((liquid://(?:page|code|source)/[^\s)]+)\)',
+);
 
 class SentText extends StatefulWidget {
   const SentText(
@@ -13,12 +15,14 @@ class SentText extends StatefulWidget {
     this.style,
     this.openPage,
     this.openCode,
+    this.openSource,
   });
 
   final String text;
   final TextStyle? style;
   final void Function(String page)? openPage;
   final void Function(String code)? openCode;
+  final OpenSourceTab? openSource;
 
   @override
   State<SentText> createState() => _SentTextState();
@@ -45,7 +49,8 @@ class _SentTextState extends State<SentText> {
     _drop();
     final openPage = widget.openPage;
     final openCode = widget.openCode;
-    if (openPage == null && openCode == null) {
+    final openSource = widget.openSource;
+    if (openPage == null && openCode == null && openSource == null) {
       return Text(widget.text, style: widget.style);
     }
     final text = widget.text;
@@ -56,9 +61,13 @@ class _SentTextState extends State<SentText> {
       final VoidCallback? open = switch ((
         liquidReference(url)?.page,
         codeReference(url),
+        sourceReference(url),
       )) {
-        (final page?, _) when openPage != null => () => openPage(page),
-        (_, final code?) when openCode != null => () => openCode(code),
+        (final page?, _, _) when openPage != null => () => openPage(page),
+        (_, final code?, _) when openCode != null => () => openCode(code),
+        (_, _, (:final source, :final list, :final tab))
+            when openSource != null =>
+          () => openSource(source, list, tab),
         _ => null,
       };
       if (open == null) continue;

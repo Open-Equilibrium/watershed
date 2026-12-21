@@ -21,6 +21,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/markdown_view.dart';
+import '../workspace/section/section_links.dart';
 import '../workspace/section/section_paragraph.dart' show markedStyle;
 import '../workspace/workspace_state.dart';
 import 'agent_cards.dart';
@@ -1080,6 +1081,7 @@ class ItemTile extends StatelessWidget {
             style: prose,
             openPage: _openPage,
             openCode: openCode,
+            openSource: _openSource,
           ),
       ],
     );
@@ -1091,6 +1093,16 @@ class ItemTile extends StatelessWidget {
     return (page) {
       if (!workspace.openPageById(page)) {
         workspace.report('This Page is no longer in the Workspace.');
+      }
+    };
+  }
+
+  OpenSourceTab? get _openSource {
+    final workspace = this.workspace;
+    if (workspace == null) return null;
+    return (source, list, tab) {
+      if (!workspace.openSourceTab(source, list, tab)) {
+        workspace.report('This Source is no longer in the Workspace.');
       }
     };
   }
@@ -1111,6 +1123,7 @@ class ItemTile extends StatelessWidget {
             ),
       openPage: _openPage,
       openCode: openCode,
+      openSource: _openSource,
     );
   }
 

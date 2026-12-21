@@ -393,6 +393,20 @@ impl<S: Store> Workspace<S> {
             (Mutation::RemoveSource { source }, _) => {
                 writes.push(crate::source::source_entry(source, None));
             }
+            (Mutation::AddRepositories { .. }, Some(Created::Sources(sources))) => {
+                for source in sources {
+                    writes.push(self.source_index(source));
+                }
+            }
+            (
+                Mutation::ChangeRepository { source, .. }
+                | Mutation::FollowRepositoryRename { source, .. }
+                | Mutation::AddSourceTab { source, .. }
+                | Mutation::UpdateSourceTab { source, .. }
+                | Mutation::MoveSourceTab { source, .. }
+                | Mutation::RemoveSourceTab { source, .. },
+                _,
+            ) => writes.push(self.source_index(source)),
             (
                 Mutation::AddSection { page, .. }
                 | Mutation::BreakSection { page, .. }

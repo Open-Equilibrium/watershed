@@ -11,11 +11,16 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tumbled.dart';
 import '../theme/tokens.g.dart';
+import '../session/session_state.dart';
 import '../shortcuts/keymap.dart';
 import 'explorer.dart' show untitled;
 import 'markdown_export.dart';
 import 'media_block.dart';
 import 'page_views.dart';
+import 'repository_add_dialog.dart';
+import 'repository_reads.dart';
+import 'repository_rows.dart';
+import 'repository_search.dart';
 import 'slash_commands.dart';
 import 'app_picker.dart';
 import 'table_pickers.dart';
@@ -100,6 +105,7 @@ class CommandCenter extends StatefulWidget {
   const CommandCenter({
     super.key,
     required this.state,
+    this.sessions,
     required this.onClose,
     required this.onNewPage,
     required this.onSettings,
@@ -108,9 +114,12 @@ class CommandCenter extends StatefulWidget {
     this.threads = _noThreads,
     this.actions = _noActions,
     this.opens = _noOpens,
+    this.reads,
   });
 
   final WorkspaceState state;
+  final SessionState? sessions;
+  final RepositoryReads? reads;
   final VoidCallback onClose;
   final VoidCallback onNewPage;
   final VoidCallback onSettings;
@@ -133,6 +142,7 @@ class _CommandCenterState extends State<CommandCenter> {
   final _before = FocusManager.instance.primaryFocus;
   var _taken = false;
   (String, List<BridgeHit>) _hits = ('', const []);
+  (String, List<RepositoryFind>) _found = ('', const []);
   int _chosen = 0;
   Timer? _settle;
   int _searches = 0;
@@ -182,7 +192,51 @@ class _CommandCenterState extends State<CommandCenter> {
         setState(() => _hits = (typed, const []));
       }
     }
+    bool current() => mounted && search == _searches;
+    final sources = [
+      for (final area in _state.areas.value)
+        for (final source in await _state.workspace.sources(area: area.id))
+          if (source.repository != null) (area.id, source),
+    ];
+    final number = typedNumber(typed);
+    final reads = _reads;
+    final List<RepositoryFind> found;
+    if (number == null) {
+      found = findLoadedRows(
+        cache: _state.repositoryLists,
+        sources: sources,
+        text: typed,
+      );
+    } else if (reads == null) {
+      return;
+    } else {
+      try {
+        found = await findNumberedRows(
+          reads: reads,
+          sources: [
+            for (final (area, source) in sources)
+              (
+                area,
+                source,
+                await _state.workspace.readThrough(sourceId: source.id),
+              ),
+          ],
+          number: number,
+          current: current,
+        );
+      } on Object {
+        return;
+      }
+    }
+    if (current()) setState(() => _found = (typed, found));
   }
+
+  late final RepositoryReads? _reads =
+      widget.reads ??
+      switch (widget.sessions) {
+        final sessions? => SessionRepositoryReads(sessions),
+        null => null,
+      };
 
   String _titleOf(String page) {
     for (final area in _state.areas.value) {
@@ -308,6 +362,20 @@ class _CommandCenterState extends State<CommandCenter> {
           keys: null,
           run: () => _state.addSource(area),
         ),
+        if (widget.sessions case final sessions?)
+          _Item(
+            group: 'Workspace',
+            icon: LucideIcons.folderGit,
+            label: 'Add GitHub repository…',
+            detail: 'in ${_nameOf(area)}',
+            keys: null,
+            run: () => showRepositoryAddDialog(
+              context,
+              sessions: sessions,
+              workspace: _state,
+              area: area,
+            ),
+          ),
         _Item(
           group: 'Workspace',
           icon: LucideIcons.download,
@@ -604,6 +672,29 @@ class _CommandCenterState extends State<CommandCenter> {
       final opened = {for (final open in widget.opens()) ?open.id};
       return [
         ..._opens(needle),
+        for (final found
+            in _found.$1 == typed ? _found.$2 : const <RepositoryFind>[])
+          _Item(
+            group: found.source.name,
+            icon: found.row is PullRequestRow
+                ? LucideIcons.gitPullRequest
+                : LucideIcons.circleDot,
+            label: found.row.title,
+            detail: switch (found.row) {
+              PullRequestRow(:final summary) => '#${summary.number}',
+              IssueRow(:final summary) => summary.displayKey,
+              _ => null,
+            },
+            keys: null,
+            run: () async {
+              _state.open.value = OpenPage.repository(
+                found.area,
+                found.source.id,
+                found.list,
+                peek: found.row,
+              );
+            },
+          ),
         for (final hit in _hits.$1 == typed ? _hits.$2 : const <BridgeHit>[])
           if (!(hit.found == BridgeFound.page && opened.contains(hit.id)))
             switch (hit.found) {
@@ -640,7 +731,11 @@ class _CommandCenterState extends State<CommandCenter> {
                 keys: null,
                 run: () async {
                   if (_sourceOf(hit.id) case final found?) {
-                    _state.open.value = OpenPage.source(found.area, hit.id);
+                    _state.open.value = OpenPage.ofSource(
+                      found.area,
+                      hit.id,
+                      found.source.kind,
+                    );
                   }
                 },
               ),

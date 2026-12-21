@@ -210,6 +210,26 @@ extension SessionActions on SessionState {
   Future<List<BridgeHostProject>> hostProjectsOf(String? address) async =>
       _connected(address).hostProjects();
 
+  Future<List<BridgeHostProject>> gitProjectsOf(String? address) async =>
+      _connected(address).gitProjects();
+
+  Future<BridgeGitHubStatus> githubStatusOf(String? address) =>
+      _connected(address).githubStatus();
+
+  Future<List<BridgeHostThread>> hostThreadsOf(String? address) =>
+      _connected(address).threads();
+
+  Future<BridgeGitHubRepositoryLookup> lookupRepositoryOf(
+    String? address,
+    String repository,
+  ) => _connected(address).lookupGithubRepository(repository);
+
+  Future<BridgeHostProject> cloneProjectOf(
+    String? address,
+    String remoteUrl,
+    String path,
+  ) => _connected(address).cloneProject(remoteUrl, path);
+
   Future<bool> moveThread({
     required String? address,
     required String root,

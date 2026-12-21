@@ -172,6 +172,10 @@ pub(crate) enum HostCall {
     },
     Projects,
     GitProjects,
+    GitHubStatus,
+    LookupRepository {
+        repository: String,
+    },
     Threads,
     CloneProject {
         remote_url: String,
@@ -411,6 +415,12 @@ pub(crate) enum GitCall {
         cursor: u64,
         limit: u64,
     },
+    RemoteBranches {
+        query: String,
+        cursor: u64,
+        limit: u64,
+    },
+    BranchPullRequests,
     SearchEntries {
         query: String,
         limit: u64,

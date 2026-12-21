@@ -16,6 +16,7 @@ class RowAction {
     this.enabled = true,
     this.disabledReason,
     this.detail,
+    this.checked = false,
   }) : children = null;
 
   const RowAction.submenu(this.label, List<RowAction?> this.children)
@@ -23,11 +24,14 @@ class RowAction {
       danger = false,
       enabled = true,
       disabledReason = null,
-      detail = null;
+      detail = null,
+      checked = false;
 
   final String label;
   final VoidCallback onSelected;
   final bool danger;
+
+  final bool checked;
 
   final bool enabled;
 
@@ -75,6 +79,7 @@ class _RowMenuState extends State<RowMenu> {
     label: action.label,
     danger: action.danger,
     detail: action.detail,
+    checked: action.checked,
     disabledReason: action.disabledReason,
     onTap: action.enabled ? () => choose(action) : null,
   );

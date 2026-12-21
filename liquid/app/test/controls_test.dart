@@ -9,6 +9,32 @@ import 'package:liquid/src/theme/theme.dart';
 import 'focus_kit.dart';
 
 void main() {
+  testWidgets('segments wrap onto more lines at large text, never overflow', (
+    tester,
+  ) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await pumpApp(
+      tester,
+      Scaffold(
+        body: SizedBox(
+          width: 200,
+          child: Segments<String>(
+            options: const [
+              ('build', 'Read through Build box'),
+              ('mac', 'Check This Mac again'),
+            ],
+            selected: 'build',
+            onSelect: (_) {},
+            wrap: true,
+          ),
+        ),
+      ),
+    );
+    expect(tester.takeException(), isNull);
+    expect(find.text('Check This Mac again'), findsOneWidget);
+  });
+
   testWidgets('a floating panel is glass, neutral unless it is Tide\'s', (
     tester,
   ) async {

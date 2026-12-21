@@ -20,21 +20,25 @@ use crate::{
 
 pub const MAX_SOURCE_FILE: u64 = 50 * 1024 * 1024;
 pub const MAX_SOURCE_CELLS: usize = 1_000_000;
+const MAX_HOST: usize = 256;
 
 pub(crate) const SOURCES: &str = "sources";
+pub(crate) const REPOSITORY: &str = "repository";
 const USED: &str = "used:";
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SourceKind {
     File,
     Folder,
+    Repository { owner: String, name: String },
 }
 
 impl SourceKind {
-    fn key(self) -> &'static str {
+    fn key(&self) -> &'static str {
         match self {
             Self::File => "file",
             Self::Folder => "folder",
+            Self::Repository { .. } => REPOSITORY,
         }
     }
 }
@@ -401,6 +405,26 @@ pub fn read_source(root: &Path, inside: &str) -> Result<SourceFile, Error> {
     })
 }
 
+pub(crate) fn place_source(
+    doc: &mut AutoCommit,
+    parent: Option<&PageId>,
+    id: &SourceId,
+) -> Result<(), Error> {
+    let map = sources_map(doc)?;
+    let siblings: Vec<_> = model::sorted_in(doc, &map)
+        .into_iter()
+        .filter(|entry| entry.get(PARENT) == parent.map(PageId::as_str))
+        .collect();
+    let last = siblings.last().map(|entry| entry.id.as_str());
+    let sort = model::sort_after(&siblings, last)?;
+    let mut fields = vec![(SORT, sort.as_str())];
+    if let Some(parent) = parent {
+        fields.push((PARENT, parent.as_str()));
+    }
+    model::insert_in(doc, &map, id.as_str(), &fields)?;
+    Ok(())
+}
+
 fn sources_map(doc: &mut AutoCommit) -> Result<automerge::ObjId, Error> {
     match model::child(doc, &ROOT, SOURCES) {
         Some(map) => Ok(map),
@@ -456,11 +480,19 @@ impl<S: Store> Workspace<S> {
             .collect()
     }
 
-    fn source_content(&mut self, source: &SourceId) -> Result<(String, SourceKind), Error> {
+    pub(crate) fn source_content(
+        &mut self,
+        source: &SourceId,
+    ) -> Result<(String, SourceKind), Error> {
         let doc = self.doc(&Document::Source(source.clone()))?;
         let name = model::string(doc, &ROOT, NAME).unwrap_or_default();
         let kind = match model::string(doc, &ROOT, KIND).as_deref() {
             Some("folder") => SourceKind::Folder,
+            Some(REPOSITORY) => SourceKind::Repository {
+                owner: model::string(doc, &ROOT, crate::source_repository::REPO_OWNER)
+                    .unwrap_or_default(),
+                name: name.clone(),
+            },
             _ => SourceKind::File,
         };
         Ok((name, kind))
@@ -537,12 +569,42 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn source_index(&mut self, source: &SourceId) -> IndexWrite {
-        let name = self.source_name(source).ok();
-        source_entry(source, name.as_deref())
+        let text = self.source_text(source).ok();
+        source_entry(source, text.as_deref())
+    }
+
+    fn source_text(&mut self, source: &SourceId) -> Result<String, Error> {
+        self.area_of_source(source)?;
+        let (name, kind) = self.source_content(source)?;
+        let mut words = vec![name];
+        if let SourceKind::Repository { owner, .. } = kind {
+            words.push(owner);
+        }
+        words.extend(self.source_tabs(source)?.into_iter().map(|tab| tab.name));
+        Ok(words.join(" "))
     }
 
     pub fn source_path(&mut self, source: &SourceId) -> Result<Option<String>, Error> {
         self.store.source_path(source)
+    }
+
+    pub fn read_through(&mut self, source: &SourceId) -> Result<Option<String>, Error> {
+        self.store.read_through(source)
+    }
+
+    pub fn set_read_through(
+        &mut self,
+        actor: &crate::Actor,
+        source: &SourceId,
+        host: Option<&str>,
+    ) -> Result<(), Error> {
+        self.permit(actor)?;
+        self.area_of_source(source)?;
+        self.repository_of(source)?;
+        if host.is_some_and(|host| host.is_empty() || host.len() > MAX_HOST) {
+            return Err(Error::WrongKind);
+        }
+        self.store.set_read_through(source, host)
     }
 
     pub fn add_source(
@@ -687,23 +749,15 @@ impl<S: Store> Workspace<S> {
         name: &str,
         kind: SourceKind,
     ) -> Result<Written, Error> {
+        if matches!(kind, SourceKind::Repository { .. }) {
+            return Err(Error::WrongKind);
+        }
         let id = SourceId::new()?;
         let doc = self.doc(&Document::Area(area.clone()))?;
         if let Some(parent) = parent {
             model::live(doc, PAGES, parent.as_str()).ok_or(Error::NotFound)?;
         }
-        let map = sources_map(doc)?;
-        let siblings: Vec<_> = model::sorted_in(doc, &map)
-            .into_iter()
-            .filter(|entry| entry.get(PARENT) == parent.map(PageId::as_str))
-            .collect();
-        let last = siblings.last().map(|entry| entry.id.as_str());
-        let sort = model::sort_after(&siblings, last)?;
-        let mut fields = vec![(SORT, sort.as_str())];
-        if let Some(parent) = parent {
-            fields.push((PARENT, parent.as_str()));
-        }
-        model::insert_in(doc, &map, id.as_str(), &fields)?;
+        place_source(doc, parent, &id)?;
         let mut content = model::document(&self.device);
         content.put(ROOT, NAME, name)?;
         content.put(ROOT, KIND, kind.key())?;
@@ -721,6 +775,14 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Written, Error> {
         let area = self.area_of_source(source)?;
         match name {
+            Some(_)
+                if matches!(
+                    self.source_content(source)?.1,
+                    SourceKind::Repository { .. }
+                ) =>
+            {
+                Err(Error::WrongKind)
+            }
             Some(name) => {
                 let content = self.doc(&Document::Source(source.clone()))?;
                 content.put(ROOT, NAME, name)?;

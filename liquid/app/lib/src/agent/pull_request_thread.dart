@@ -94,7 +94,7 @@ class _PullRequestThreadViewState extends State<PullRequestThreadView> {
         comment,
   ];
 
-  Terminology get _terms => pullRequestTerms(widget.state);
+  Terminology get _terms => pullRequestTerms(widget.state, widget.url);
 
   Future<void> _fix(BridgePullRequestDetail detail) async {
     if (_preparing) return;
