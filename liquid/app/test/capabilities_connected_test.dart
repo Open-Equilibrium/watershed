@@ -6,6 +6,7 @@ import 'package:liquid/src/theme/theme.dart';
 
 import 'capabilities_connected_kit.dart';
 import 'capabilities_host_fake.dart';
+import 'capabilities_workspace_fake.dart';
 
 const before = githubJson;
 const broken = '{"command":"gh" oops';
@@ -16,12 +17,7 @@ void main() {
   final show = kit.show;
 
   Future<void> editAs(WidgetTester tester, String choice) async {
-    await tester.tap(
-      find.descendant(
-        of: find.byKey(const Key('capability header')),
-        matching: find.byTooltip('More actions'),
-      ),
-    );
+    await tester.tap(moreActions);
     await settle(tester);
     await tester.tap(find.text(choice));
     await settle(tester);

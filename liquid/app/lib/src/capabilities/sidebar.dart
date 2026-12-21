@@ -53,9 +53,8 @@ class _CapabilitiesSidebarState extends State<CapabilitiesSidebar> {
   FocusNode _node(String id) =>
       _nodes.putIfAbsent(id, () => FocusNode(debugLabel: 'Capability $id'));
 
-  void _open(CapabilityRow row) => row.folder ? _toggle(row) : _select(row.id);
-
-  void _select(String id) => _caps.select(id);
+  void _open(CapabilityRow row) =>
+      row.folder ? _toggle(row) : _caps.select(row.id);
 
   void _toggle(CapabilityRow row, {bool? open}) =>
       _caps.toggle(row.id, open: open, folder: row.folder);
@@ -179,11 +178,7 @@ class _CapabilitiesSidebarState extends State<CapabilitiesSidebar> {
             Expanded(
               child: Text(
                 'Capabilities',
-                style: TextStyle(
-                  color: ws.text,
-                  fontSize: WsMetrics.fsCompact,
-                  fontWeight: WsMetrics.fwSemibold,
-                ),
+                style: compactStyle(ws.text, WsMetrics.fwSemibold),
               ),
             ),
             if (_caps.seams.firstOpen() == null)

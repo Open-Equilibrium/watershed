@@ -11,6 +11,8 @@ import 'package:liquid/src/rust/api/thread_tools.dart';
 
 import 'capabilities_connected_kit.dart';
 import 'capabilities_host_fake.dart';
+import 'capabilities_workspace_fake.dart';
+import 'focus_kit.dart' show expectNone, expectOne;
 
 const _id = 'github.json';
 const _pinned =
@@ -77,13 +79,7 @@ void main() {
   }
 
   Future<void> choose(WidgetTester tester, String item) async {
-    await _tap(
-      tester,
-      find.descendant(
-        of: find.byKey(const Key('capability header')),
-        matching: find.byTooltip('More actions'),
-      ),
-    );
+    await _tap(tester, moreActions);
     await _tap(tester, find.text(item));
   }
 
@@ -94,13 +90,12 @@ void main() {
       tester.widget<TextField>(_target).controller!.text,
       'npx -y @acme/github@1.4.2',
     );
-    expect(
+    expectOne(
       find.text(
         'Fixed at 1.4.2. This does not fix the packages it depends on.',
       ),
-      findsOneWidget,
     );
-    expect(find.text('Set on This Mac'), findsOneWidget);
+    expectOne(find.text('Set on This Mac'));
     expect(
       tester.getTopRight(find.text('Change…')).dx,
       moreOrLessEquals(
@@ -127,14 +122,11 @@ void main() {
       'untouched switch changes nothing', (tester) async {
     await open(tester);
     await _tap(tester, find.text('URL'));
-    expect(find.text('Headers'), findsOneWidget);
-    expect(
-      find.text('The server’s operator sets its version.'),
-      findsOneWidget,
-    );
+    expectOne(find.text('Headers'));
+    expectOne(find.text('The server’s operator sets its version.'));
     await _tap(tester, find.text('Command'));
     expect(saved(), githubJson);
-    expect(find.text('No fixed version'), findsOneWidget);
+    expectOne(find.text('No fixed version'));
 
     await _tap(tester, find.text('URL'));
     await type(tester, 'https://mcp.example.com/');
@@ -147,7 +139,7 @@ void main() {
     await tester.pump();
     await _tap(tester, find.widgetWithText(PrimaryButton, 'Add'));
     expect(saved(), contains('"Authorization": null'));
-    expect(find.text('No agent host has a value'), findsOneWidget);
+    expectOne(find.text('No agent host has a value'));
   });
 
   testWidgets('a value is changed on the host with the command Liquid copies', (
@@ -155,14 +147,13 @@ void main() {
   ) async {
     await open(tester);
     await _tap(tester, find.text('Change…'));
-    expect(find.text('Change GITHUB_TOKEN'), findsOneWidget);
-    expect(
+    expectOne(find.text('Change GITHUB_TOKEN'));
+    expectOne(
       find.textContaining('meta config mcp set-env github GITHUB_TOKEN'),
-      findsOneWidget,
     );
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await settle(tester);
-    expect(find.text('Change GITHUB_TOKEN'), findsNothing);
+    expectNone(find.text('Change GITHUB_TOKEN'));
   });
 
   testWidgets('“Edit as JSON” opens the file, and “Edit as form” comes back', (
@@ -170,13 +161,13 @@ void main() {
   ) async {
     await open(tester);
     await choose(tester, 'Edit as JSON');
-    expect(_target, findsNothing);
+    expectNone(_target);
     expect(
       tester.widget<TextField>(_code).controller!.text,
       startsWith('{"command":"gh"'),
     );
     await choose(tester, 'Edit as form');
-    expect(_target, findsOneWidget);
+    expectOne(_target);
   });
 
   testWidgets('broken JSON opens as JSON with its error and stays there once '
@@ -186,12 +177,12 @@ void main() {
       text: '{"command":"gh" oops',
       size: const Size(700, 900),
     );
-    expect(_target, findsNothing);
-    expect(find.text('1 error'), findsOneWidget);
+    expectNone(_target);
+    expectOne(find.text('1 error'));
     await tester.enterText(_code, githubJson);
     await settle(tester);
-    expect(find.text('1 error'), findsNothing);
-    expect(_code, findsOneWidget);
+    expectNone(find.text('1 error'));
+    expectOne(_code);
   });
 
   group('the current version', () {
@@ -214,11 +205,11 @@ void main() {
         saved(),
         '{"command": "npx", "args": ["-y", "@acme/github@1.4.2"]}',
       );
-      expect(find.textContaining('Fixed at 1.4.2.'), findsOneWidget);
+      expectOne(find.textContaining('Fixed at 1.4.2.'));
 
       await type(tester, 'npx -y @acme/github');
       expect(kit.links.asked, hasLength(1));
-      expect(find.text('No fixed version'), findsOneWidget);
+      expectOne(find.text('No fixed version'));
     });
 
     testWidgets('stays open while no host answers', (tester) async {
@@ -226,7 +217,7 @@ void main() {
       await type(tester, 'npx -y @acme/github');
       expect(kit.links.asked, [(null, typed)]);
       expect(saved(), typed);
-      expect(find.text('No fixed version'), findsOneWidget);
+      expectOne(find.text('No fixed version'));
     });
 
     testWidgets('is dropped when the command changed meanwhile', (
@@ -235,7 +226,7 @@ void main() {
       final answer = Completer<void>();
       await start(tester, () => kit.links.stallFix = answer);
       await type(tester, 'npx -y @acme/github');
-      expect(find.text('Finding the current version…'), findsOneWidget);
+      expectOne(find.text('Finding the current version…'));
       await type(tester, 'npx -y @acme/other');
       final now = saved();
       answer.complete();
@@ -256,16 +247,15 @@ void main() {
         found: [_found(releasedMs: day.millisecondsSinceEpoch)],
       );
       expect(metaOf(tester), 'MCP server · 1 change to review');
-      expect(
+      expectOne(
         find.text(
           '1.4.2 → 1.5.0, released Sep 14, ${day.year}. Hosts stay on 1.4.2 '
           'until you keep it.',
         ),
-        findsOneWidget,
       );
-      expect(find.text('Couldn’t check'), findsNothing);
-      expect(find.text('Update'), findsOneWidget);
-      expect(
+      expectNone(find.text('Couldn’t check'));
+      expectOne(find.text('Update'));
+      expectOne(
         find.descendant(
           of: find.ancestor(
             of: inSidebar('github'),
@@ -273,18 +263,14 @@ void main() {
           ),
           matching: find.text('1'),
         ),
-        findsOneWidget,
       );
-      expect(
-        find.bySemanticsLabel(RegExp('github, 1 change to review')),
-        findsOneWidget,
-      );
+      expectOne(find.bySemanticsLabel(RegExp('github, 1 change to review')));
       expect(kit.links.hosts[null]!.blocks[github], _pinned);
 
       await _tap(tester, find.text('Keep'));
       expect(saved(), _pinned.replaceFirst('1.4.2', '1.5.0'));
       expect(kit.links.hosts[null]!.blocks[github], saved());
-      expect(find.textContaining('Fixed at 1.5.0.'), findsOneWidget);
+      expectOne(find.textContaining('Fixed at 1.5.0.'));
       expect(metaOf(tester), startsWith('MCP server · edited'));
     });
 
@@ -292,12 +278,12 @@ void main() {
       tester,
     ) async {
       await open(tester, text: _pinned, found: [_found()]);
-      expect(find.textContaining('1.4.2 → 1.5.0. Hosts stay'), findsOneWidget);
+      expectOne(find.textContaining('1.4.2 → 1.5.0. Hosts stay'));
       await _tap(tester, find.text('Revert'));
       expect(kit.api.calls.last, 'skip 1.5.0 of github.json');
       expect(saved(), _pinned);
-      expect(find.text('Update'), findsNothing);
-      expect(_target, findsOneWidget);
+      expectNone(find.text('Update'));
+      expectOne(_target);
 
       kit.links.versionsOn[null] = BridgeVersions(
         check: true,
@@ -309,7 +295,7 @@ void main() {
       kit.links.up.add(null);
       kit.connected.sync.edited();
       await settle(tester);
-      expect(find.textContaining('1.4.2 → 1.5.1'), findsOneWidget);
+      expectOne(find.textContaining('1.4.2 → 1.5.1'));
     });
 
     testWidgets('and a check that failed since show together', (tester) async {
@@ -318,8 +304,8 @@ void main() {
         text: _pinned,
         found: [_found(error: 'The registry did not answer.')],
       );
-      expect(find.text('Update'), findsOneWidget);
-      expect(find.text('Last check failed'), findsOneWidget);
+      expectOne(find.text('Update'));
+      expectOne(find.text('Last check failed'));
     });
 
     testWidgets('that is not newer or belongs to an earlier command is not '
@@ -332,8 +318,8 @@ void main() {
           _found(current: '1.3.0', checkedMs: 5, error: 'old'),
         ],
       );
-      expect(find.text('Update'), findsNothing);
-      expect(find.text('Couldn’t check'), findsNothing);
+      expectNone(find.text('Update'));
+      expectNone(find.text('Couldn’t check'));
     });
 
     testWidgets('that could not be looked up says so beside the version', (
@@ -344,8 +330,8 @@ void main() {
         text: _pinned,
         found: [_found(latest: null, newer: false, error: 'No answer.')],
       );
-      expect(find.textContaining('Fixed at 1.4.2.'), findsOneWidget);
-      expect(find.byTooltip('No answer.'), findsOneWidget);
+      expectOne(find.textContaining('Fixed at 1.4.2.'));
+      expectOne(find.byTooltip('No answer.'));
     });
   });
 

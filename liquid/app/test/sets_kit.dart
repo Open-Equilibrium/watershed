@@ -72,23 +72,12 @@ BridgeThreadTools toolsOf({
   pending: pending,
 );
 
-BridgeAgent scoutOf({String? set = 'set-hiring', String thread = 'thread-1'}) {
-  final agent = agentOf('hiring-scout', title: 'Hiring Scout', thread: thread);
-  return BridgeAgent(
-    id: agent.id,
-    name: agent.name,
-    title: agent.title,
-    icon: agent.icon,
-    named: agent.named,
-    root: agent.root,
-    model: agent.model,
-    permissions: agent.permissions,
-    memory: agent.memory,
-    thread: agent.thread,
-    threads: agent.threads,
-    setId: set,
-  );
-}
+BridgeAgent scoutOf({String? set = 'set-hiring'}) => agentOf(
+  'hiring-scout',
+  title: 'Hiring Scout',
+  thread: 'thread-1',
+  set: set,
+);
 
 class SetsHost extends FakeAgentHost {
   SetsHost({BridgeHostSets? sets, super.session}) {

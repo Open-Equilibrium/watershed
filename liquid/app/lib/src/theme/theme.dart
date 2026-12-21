@@ -179,6 +179,12 @@ BoxDecoration ruledBox(WsPalette ws, [Color? fill]) => BoxDecoration(
 TextStyle smallStyle(Color color, [FontWeight? weight]) =>
     TextStyle(fontSize: WsMetrics.fsSmall, fontWeight: weight, color: color);
 
+TextStyle captionStyle(
+  Color color, {
+  double line = WsMetrics.lhSmall,
+  FontWeight? weight,
+}) => smallStyle(color, weight).copyWith(height: line / WsMetrics.fsSmall);
+
 TextStyle compactStyle(Color color, [FontWeight? weight]) =>
     TextStyle(fontSize: WsMetrics.fsCompact, fontWeight: weight, color: color);
 

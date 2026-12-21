@@ -96,7 +96,6 @@ pub struct Snapshot {
     pub transcript: Vec<ChatItem>,
     pub requests: Vec<PendingRequest>,
     pub handoff: Option<Handoff>,
-    #[serde(default)]
     pub tools: Option<crate::ThreadTools>,
     #[serde(default)]
     pub instructions: Vec<crate::InstructionSource>,

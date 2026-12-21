@@ -3,9 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/capabilities/area_page.dart';
 import 'package:liquid/src/capabilities/area_state.dart';
-import 'package:liquid/src/capabilities/sidebar.dart';
 import 'package:liquid/src/controls.dart';
-import 'package:liquid/src/rust/api/agents.dart';
 import 'package:liquid/src/session/agents_state.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/theme/icons.dart';
@@ -13,55 +11,23 @@ import 'package:liquid/src/theme/theme.dart';
 
 import 'capabilities_workspace_fake.dart';
 import 'fake_backend.dart';
+import 'focus_kit.dart';
+import 'sets_kit.dart';
 
-Finder _inSidebar(String text) => find.descendant(
-  of: find.byType(CapabilitiesSidebar),
-  matching: find.text(text),
-);
-
-Finder _header() => find.byKey(const Key('capability header'));
-
-String _bar(WidgetTester tester) => tester
-    .widget<Text>(find.byKey(const Key('capability bar')))
-    .textSpan!
-    .toPlainText();
+String _bar(WidgetTester tester) => metaOf(tester, 'bar');
 
 String? _focused() => FocusManager.instance.primaryFocus?.debugLabel;
 
-Future<void> _tap(WidgetTester tester, Finder target) async {
-  await tester.tap(target);
-  await tester.pumpAndSettle();
-}
-
 Future<void> _more(WidgetTester tester, String label) async {
-  await _tap(
-    tester,
-    find.descendant(of: _header(), matching: find.byTooltip('More actions')),
-  );
-  await _tap(tester, find.text(label).last);
+  await tap(tester, moreActions);
+  await tap(tester, find.text(label).last);
 }
 
-HostAgent _hiringScout(String set) {
-  final agent = agentOf('hiring-scout', title: 'Hiring Scout');
-  return HostAgent(
-    host: FakeAgentHost(),
-    address: null,
-    agent: BridgeAgent(
-      id: agent.id,
-      name: agent.name,
-      title: agent.title,
-      icon: agent.icon,
-      named: agent.named,
-      root: agent.root,
-      model: agent.model,
-      permissions: agent.permissions,
-      memory: agent.memory,
-      thread: agent.thread,
-      threads: agent.threads,
-      setId: set,
-    ),
-  );
-}
+HostAgent _hiringScout(String set) => HostAgent(
+  host: FakeAgentHost(),
+  address: null,
+  agent: scoutOf(set: set),
+);
 
 void main() {
   final kit = CapsKit();
@@ -88,27 +54,22 @@ void main() {
   testWidgets('a new MCP server is in no set until its popover puts it in '
       'one, and the set’s page follows', (tester) async {
     await show(tester);
-    await _tap(tester, find.byTooltip('New MCP server…'));
-    await tester.enterText(find.byKey(const Key('Name field')), 'linear');
-    await tester.pumpAndSettle();
-    expect(find.text('Starts off in every set.'), findsOneWidget);
-    await _tap(tester, find.widgetWithText(PrimaryButton, 'Create MCP server'));
+    await tap(tester, find.byTooltip('New MCP server…'));
+    await typeInto(tester, find.byKey(const Key('Name field')), 'linear');
+    expectOne(find.text('Starts off in every set.'));
+    await tap(tester, find.widgetWithText(PrimaryButton, 'Create MCP server'));
     expect(_bar(tester), 'In no set');
 
-    await _tap(
+    await tap(
       tester,
       find.bySemanticsLabel('Sets: choose which include linear'),
     );
-    expect(
-      find.bySemanticsLabel('Capability sets that include linear'),
-      findsOneWidget,
-    );
-    expect(
+    expectOne(find.bySemanticsLabel('Capability sets that include linear'));
+    expectOne(
       find.text(
         'Off: linear doesn’t start in that set’s threads, unless someone '
         'turns it on for one thread.',
       ),
-      findsOneWidget,
     );
     expect(_focused(), 'linear in Hiring');
     expect(
@@ -127,11 +88,11 @@ void main() {
     );
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
-    expect(find.bySemanticsLabel('linear in Hiring'), findsNothing);
+    expectNone(find.bySemanticsLabel('linear in Hiring'));
     expect(_focused(), 'Sets');
     expect(_bar(tester), 'In sets: Hiring');
 
-    await _tap(tester, _inSidebar('Hiring'));
+    await tap(tester, inSidebar('Hiring'));
     expect(
       tester.getSemantics(find.bySemanticsLabel('linear in Hiring')),
       toggled(true),
@@ -141,68 +102,53 @@ void main() {
   testWidgets('a set’s page switches its entries and says what is not a '
       'matter of the set', (tester) async {
     await show(tester);
-    await _tap(tester, _inSidebar('Hiring'));
+    await tap(tester, inSidebar('Hiring'));
     for (final crumb in ['Capabilities', 'Capability sets', 'Hiring']) {
-      expect(
-        find.descendant(of: _header(), matching: find.text(crumb)),
-        findsOneWidget,
-      );
+      expectOne(find.descendant(of: areaHeader, matching: find.text(crumb)));
     }
     expect(find.text('Every agent'), findsNWidgets(3));
-    expect(find.text('Always on'), findsOneWidget);
-    expect(
-      find.text('liquid-apps, liquid-tables, liquid-workspace'),
-      findsOneWidget,
-    );
-    expect(
+    expectOne(find.text('Always on'));
+    expectOne(find.text('liquid-apps, liquid-tables, liquid-workspace'));
+    expectOne(
       find.text(
         'Off: a server doesn’t start; a skill is hidden, its files and CLIs '
         'stay readable. Threads that use Hiring get a change from their next '
         'message.',
       ),
-      findsOneWidget,
     );
 
-    await _tap(tester, find.bySemanticsLabel('budget-check in Hiring'));
-    await _tap(tester, _inSidebar('budget-check'));
+    await tap(tester, find.bySemanticsLabel('budget-check in Hiring'));
+    await tap(tester, inSidebar('budget-check'));
     expect(_bar(tester), 'In sets: Everyday');
   });
 
   testWidgets('Default moves between sets and can be dropped', (tester) async {
     await show(tester);
-    expect(
-      find.bySemanticsLabel('Everyday, capability set, Default'),
-      findsOneWidget,
-    );
-    await _tap(tester, _inSidebar('Hiring'));
+    expectOne(find.bySemanticsLabel('Everyday, capability set, Default'));
+    await tap(tester, inSidebar('Hiring'));
     expect(_bar(tester), 'No agent’s threads start with this set');
-    await _tap(tester, find.text('Make default for new threads'));
+    await tap(tester, find.text('Make default for new threads'));
     expect(_bar(tester), 'Default for new threads without an agent');
-    expect(find.text('Make default for new threads'), findsNothing);
-    expect(
-      find.bySemanticsLabel('Hiring, capability set, Default'),
-      findsOneWidget,
-    );
-    expect(find.bySemanticsLabel('Everyday, capability set'), findsOneWidget);
+    expectNone(find.text('Make default for new threads'));
+    expectOne(find.bySemanticsLabel('Hiring, capability set, Default'));
+    expectOne(find.bySemanticsLabel('Everyday, capability set'));
 
     await _more(tester, 'Use No set for new threads');
     expect(kit.api.calls.last, 'default set null');
-    expect(find.bySemanticsLabel('Hiring, capability set'), findsOneWidget);
+    expectOne(find.bySemanticsLabel('Hiring, capability set'));
   });
 
   testWidgets('New capability set refuses a taken name as it is typed and '
       'opens the empty set', (tester) async {
     await show(tester);
-    await _tap(tester, find.byTooltip('New capability set…'));
+    await tap(tester, find.byTooltip('New capability set…'));
     final create = find.widgetWithText(PrimaryButton, 'Create set');
-    await tester.enterText(find.byKey(const Key('Name field')), 'hiring');
-    await tester.pumpAndSettle();
-    expect(find.text('Another capability set has that name.'), findsOneWidget);
+    await typeInto(tester, find.byKey(const Key('Name field')), 'hiring');
+    expectOne(find.text('Another capability set has that name.'));
     expect(tester.widget<PrimaryButton>(create).onPressed, isNull);
 
-    await tester.enterText(find.byKey(const Key('Name field')), 'Release');
-    await tester.pumpAndSettle();
-    await _tap(tester, create);
+    await typeInto(tester, find.byKey(const Key('Name field')), 'Release');
+    await tap(tester, create);
     expect(kit.api.calls.last, 'new set Release');
     expect(
       tester.getSemantics(find.bySemanticsLabel('budget-check in Release')),
@@ -210,10 +156,9 @@ void main() {
     );
 
     await _more(tester, 'Rename…');
-    await tester.enterText(find.byKey(const Key('Name field')), 'Releases');
-    await tester.pumpAndSettle();
-    await _tap(tester, find.widgetWithText(PrimaryButton, 'Rename'));
-    expect(_inSidebar('Releases'), findsOneWidget);
+    await typeInto(tester, find.byKey(const Key('Name field')), 'Releases');
+    await tap(tester, find.widgetWithText(PrimaryButton, 'Rename'));
+    expectOne(inSidebar('Releases'));
   });
 
   testWidgets('deleting a set names the agents that fall back to No set', (
@@ -222,20 +167,19 @@ void main() {
     final session = SessionState(null);
     await show(tester, session: session);
     session.agents.list.value = [_hiringScout(kit.api.setNamed('Hiring'))];
-    await _tap(tester, _inSidebar('Hiring'));
+    await tap(tester, inSidebar('Hiring'));
     expect(_bar(tester), 'Default for Hiring Scout');
 
     await _more(tester, 'Delete capability set…');
-    expect(find.text('Delete the capability set “Hiring”?'), findsOneWidget);
-    expect(
+    expectOne(find.text('Delete the capability set “Hiring”?'));
+    expectOne(
       find.text(
         'Hiring Scout and the threads that use it continue with No set.',
       ),
-      findsOneWidget,
     );
-    await _tap(tester, find.widgetWithText(DangerButton, 'Delete'));
+    await tap(tester, find.widgetWithText(DangerButton, 'Delete'));
     expect(kit.api.calls.last, 'delete set Hiring');
-    expect(_inSidebar('Hiring'), findsNothing);
+    expectNone(inSidebar('Hiring'));
   });
 
   for (final (threads, agent, line) in const [
@@ -252,9 +196,9 @@ void main() {
         final hiring = kit.api.setNamed('Hiring');
         session.agents.list.value = [_hiringScout(hiring)];
       }
-      await _tap(tester, _inSidebar('Hiring'));
+      await tap(tester, inSidebar('Hiring'));
       await _more(tester, 'Delete capability set…');
-      expect(find.text(line), findsOneWidget);
+      expectOne(find.text(line));
     });
   }
 
@@ -268,18 +212,12 @@ void main() {
               .last,
         )
         .dy;
-    await _tap(tester, _inSidebar('Hiring'));
-    expect(
-      tester
-          .widget<Text>(find.byKey(const Key('capability meta')))
-          .textSpan!
-          .toPlainText(),
-      'Capability set · edited 11:20 by Mara',
-    );
+    await tap(tester, inSidebar('Hiring'));
+    expect(metaOf(tester), 'Capability set · edited 11:20 by Mara');
     final hiring = top('Hiring');
-    await _tap(tester, _inSidebar('calendar'));
+    await tap(tester, inSidebar('calendar'));
     expect(top('calendar'), hiring);
-    await _tap(tester, _inSidebar('budget-check'));
+    await tap(tester, inSidebar('budget-check'));
     expect(tester.getTopLeft(find.byKey(const Key('page-title'))).dy, hiring);
   });
 
@@ -312,25 +250,22 @@ void main() {
 
   testWidgets('deleting an entry names the sets that lose it', (tester) async {
     await show(tester);
-    await _tap(tester, _inSidebar('budget-check'));
+    await tap(tester, inSidebar('budget-check'));
     await _more(tester, 'Delete skill…');
-    expect(find.text('The sets Hiring and Everyday lose it.'), findsOneWidget);
-    expect(
-      find.text('It and its files leave This Mac and Build server.'),
-      findsOneWidget,
-    );
+    expectOne(find.text('The sets Hiring and Everyday lose it.'));
+    expectOne(find.text('It and its files leave This Mac and Build server.'));
   });
 
   testWidgets('Instructions and Liquid’s own skills say they are on without '
       'a set', (tester) async {
     await show(tester);
-    await _tap(tester, _inSidebar('General'));
+    await tap(tester, inSidebar('General'));
     expect(
       _bar(tester),
       'For every agent and project on hosts that follow this Workspace.',
     );
-    await _tap(tester, _inSidebar('liquid-apps'));
+    await tap(tester, inSidebar('liquid-apps'));
     expect(_bar(tester), 'Always on, in every set and with No set');
-    expect(find.text('Sets'), findsNothing);
+    expectNone(find.text('Sets'));
   });
 }

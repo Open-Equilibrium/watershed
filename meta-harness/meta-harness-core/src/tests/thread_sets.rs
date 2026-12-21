@@ -76,7 +76,6 @@ fn offered(sets: Option<Sets>) -> Offered {
         },
         values: Default::default(),
         sets,
-        versions: Default::default(),
     })
 }
 
@@ -136,6 +135,12 @@ fn apply(store: &Store, sets: &Sets) {
         .unwrap();
 }
 
+fn opened() -> (Dir, Store) {
+    let dir = Dir::new();
+    let store = Store::open(&dir.join("meta-harness.sqlite")).unwrap();
+    (dir, store)
+}
+
 struct Following {
     _dir: Dir,
     store: Arc<Store>,
@@ -145,8 +150,8 @@ struct Following {
 
 impl Following {
     async fn start(fake: &Fake, bound: &[(&str, &str)], first: Option<Sets>) -> Self {
-        let dir = Dir::new();
-        let store = Arc::new(Store::open(&dir.join("meta-harness.sqlite")).unwrap());
+        let (dir, store) = opened();
+        let store = Arc::new(store);
         for (thread, set) in bound {
             thread_sets::set(&store.db(), thread, Some(&to(set))).unwrap();
         }
@@ -234,8 +239,7 @@ async fn an_edited_set_reaches_an_idle_thread_now_and_a_busy_one_when_its_turn_e
 
 #[test]
 fn a_host_counts_the_threads_that_use_each_set() {
-    let dir = Dir::new();
-    let store = Store::open(&dir.join("meta-harness.sqlite")).unwrap();
+    let (_dir, store) = opened();
     let db = store.db();
     for (thread, set) in [("a", "s1"), ("b", "s1"), ("c", "s2"), ("d", "s2")] {
         thread_sets::set(&db, thread, Some(&to(set))).unwrap();
@@ -248,8 +252,7 @@ fn a_host_counts_the_threads_that_use_each_set() {
 
 #[test]
 fn a_renamed_entry_keeps_a_threads_own_change_and_a_removed_one_drops_it() {
-    let dir = Dir::new();
-    let store = Store::open(&dir.join("meta-harness.sqlite")).unwrap();
+    let (_dir, store) = opened();
     let named = |servers: &[(&str, &str)], skills: &[(&str, &str)]| {
         let ids = |entries: &[(&str, &str)]| {
             let owned = |(name, id): &(&str, &str)| ((*name).to_owned(), (*id).to_owned());
@@ -273,10 +276,9 @@ fn a_renamed_entry_keeps_a_threads_own_change_and_a_removed_one_drops_it() {
         ),
     };
     thread_sets::set(&store.db(), "thread-1", Some(&own)).unwrap();
-    let bound = || {
-        thread_sets::bound(&store.db(), "thread-1")
-            .unwrap()
-            .unwrap()
+    let own_now = || {
+        let bound = thread_sets::bound(&store.db(), "thread-1").unwrap();
+        bound.unwrap().changes
     };
 
     apply(
@@ -284,7 +286,7 @@ fn a_renamed_entry_keeps_a_threads_own_change_and_a_removed_one_drops_it() {
         &named(&[("post", "m1"), ("mail", "w1")], &[("audit", "r1")]),
     );
     assert_eq!(
-        bound().changes,
+        own_now(),
         changes(
             &[("audit", false), ("repo-skill", true)],
             &[("post", false), ("mail", true)]
@@ -292,7 +294,7 @@ fn a_renamed_entry_keeps_a_threads_own_change_and_a_removed_one_drops_it() {
     );
     apply(&store, &named(&[("post", "m1")], &[]));
     assert_eq!(
-        bound().changes,
+        own_now(),
         changes(&[("repo-skill", true)], &[("post", false)])
     );
 }
@@ -310,8 +312,7 @@ async fn a_switch_shows_at_once_and_a_refused_one_returns_t3_s_words_and_keeps_t
         }]
     })
     .await;
-    let dir = Dir::new();
-    let store = Store::open(&dir.join("meta-harness.sqlite")).unwrap();
+    let (_dir, store) = opened();
     let offered = offered(Some(sets(
         None,
         &[("everyday", &[], &["mail"]), ("hiring", &[], &["wiki"])],
@@ -362,8 +363,7 @@ async fn the_first_sets_bind_existing_threads_and_agents_to_the_default_once() {
 async fn an_apply_switches_idle_threads_on_before_it_returns() {
     let idle = row("idle", json!({}), Value::Null);
     let fake = Fake::start(answering(vec![idle])).await;
-    let dir = Dir::new();
-    let store = Store::open(&dir.join("meta-harness.sqlite")).unwrap();
+    let (_dir, store) = opened();
     let everyday: &[(&str, &[&str], &[&str])] = &[("everyday", &[], &["mail"])];
     apply(&store, &sets(Some("everyday"), everyday));
     let (threads, client) = (ThreadSets::default(), fake.client().await);
@@ -373,8 +373,7 @@ async fn an_apply_switches_idle_threads_on_before_it_returns() {
 
 #[test]
 fn a_moved_thread_keeps_a_set_its_new_host_knows_and_otherwise_says_that_it_has_none() {
-    let dir = Dir::new();
-    let store = Store::open(&dir.join("meta-harness.sqlite")).unwrap();
+    let (_dir, store) = opened();
     let carried = |workspace: &str, set: Option<&str>| CarriedTools {
         workspace: workspace.to_owned(),
         set: set.map(str::to_owned),
@@ -391,7 +390,7 @@ fn a_moved_thread_keeps_a_set_its_new_host_knows_and_otherwise_says_that_it_has_
     assert_eq!(without_sets, (None, None));
 
     offered.sets = Some(sets(None, &[("everyday", &[], &["alpha"])]));
-    let nothing = Some(Binding::default());
+    let (nothing, left) = (Some(Binding::default()), Some(2));
     let own = |set: Option<&str>| Binding {
         set: set.map(str::to_owned),
         changes: changes(&[], &[("beta", true)]),
@@ -399,19 +398,11 @@ fn a_moved_thread_keeps_a_set_its_new_host_knows_and_otherwise_says_that_it_has_
     for (thread, carried, bound, notice) in [
         ("known", known, Some(own(Some("everyday"))), None),
         ("none", carried("w1", None), Some(own(None)), None),
-        (
-            "gone",
-            carried("w1", Some("gone")),
-            nothing.clone(),
-            Some(2),
-        ),
-        ("other", carried("w2", Some("everyday")), nothing, Some(2)),
+        ("gone", carried("w1", Some("gone")), nothing.clone(), left),
+        ("other", carried("w2", Some("everyday")), nothing, left),
     ] {
-        assert_eq!(
-            arrive(&offered, thread, carried),
-            (bound, notice),
-            "{thread}"
-        );
+        let arrived = arrive(&offered, thread, carried);
+        assert_eq!(arrived, (bound, notice), "{thread}");
     }
     let again = arrive(&offered, "known", carried("w1", Some("gone")));
     assert_eq!(

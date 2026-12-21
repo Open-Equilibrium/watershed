@@ -87,15 +87,8 @@ class _CapabilitySideRowState extends State<CapabilitySideRow> {
       overflow: TextOverflow.ellipsis,
       textAlign: TextAlign.end,
       style: widget.mark == null
-          ? TextStyle(
-              color: widget.selected ? ws.text : ws.textFaint,
-              fontSize: WsMetrics.fsSmall,
-            )
-          : TextStyle(
-              color: ws.warning,
-              fontSize: WsMetrics.fsSmall,
-              fontWeight: WsMetrics.fwSemibold,
-            ),
+          ? smallStyle(widget.selected ? ws.text : ws.textFaint)
+          : smallStyle(ws.warning, WsMetrics.fwSemibold),
     ),
   );
 

@@ -215,7 +215,7 @@ EntryMenu? cliMenu(
               ),
             ],
           ),
-          style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
+          style: uiStyle(ws.text),
         ),
       ),
     _row(choose, LucideIcons.copy, 'Copy name', copy),

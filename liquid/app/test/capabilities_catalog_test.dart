@@ -3,33 +3,24 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/capabilities/area_state.dart';
-import 'package:liquid/src/capabilities/sidebar.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/capability_sets.dart';
 
 import 'capabilities_workspace_fake.dart';
+import 'focus_kit.dart';
 
-Finder _inSidebar(String text) => find.descendant(
-  of: find.byType(CapabilitiesSidebar),
-  matching: find.text(text),
-);
+Future<void> _menu(WidgetTester tester, String row) =>
+    tap(tester, inSidebar(row), buttons: kSecondaryButton);
 
-Finder _field(String label) => find.byKey(Key('$label field'));
-
-Future<void> _tap(WidgetTester tester, Finder target) async {
-  await tester.tap(target);
-  await tester.pumpAndSettle();
+Future<void> _office(FakeCapabilities api) async {
+  const kind = BridgeFolderKind.mcpServer;
+  final folder = await api.capabilitiesNewFolder(kind: kind, name: 'Office');
+  await api.capabilitiesMoveToFolder(
+    item: api.idOf('calendar.json'),
+    kind: kind,
+    folder: folder,
+  );
 }
-
-Future<void> _menu(WidgetTester tester, String row) async {
-  await tester.tap(_inSidebar(row), buttons: kSecondaryButton);
-  await tester.pumpAndSettle();
-}
-
-String _meta(WidgetTester tester) => tester
-    .widget<Text>(find.byKey(const Key('capability meta')))
-    .textSpan!
-    .toPlainText();
 
 void main() {
   final kit = CapsKit();
@@ -49,6 +40,7 @@ void main() {
       command: '~/bin/sync_invoices.sh',
       description: 'Copies invoices to the budget Table.',
     );
+    api.edited[api.clis.keys.first] = byMara();
     api.calls.clear();
   }
 
@@ -78,54 +70,49 @@ void main() {
         'gh',
         'sync_invoices.sh',
       ])
-        tester.getTopLeft(_inSidebar(text)).dy,
+        tester.getTopLeft(inSidebar(text)).dy,
     ];
     expect(tops, [...tops]..sort());
-    expect(
-      find.bySemanticsLabel('liquid-apps, Liquid’s skill, read-only'),
-      findsOneWidget,
-    );
-    expect(_inSidebar('Default'), findsOneWidget);
-    expect(_inSidebar('reaches this Workspace'), findsOneWidget);
-    expect(_inSidebar('named by release-notes'), findsOneWidget);
-    expect(_inSidebar('no skill'), findsOneWidget);
+    expectOne(find.bySemanticsLabel('liquid-apps, Liquid’s skill, read-only'));
+    expectOne(inSidebar('Default'));
+    expectOne(inSidebar('reaches this Workspace'));
+    expectOne(inSidebar('named by release-notes'));
+    expectOne(inSidebar('no skill'));
   });
 
   testWidgets('folders hold entries of one section and keep them when they '
       'go', (tester) async {
     await kit.show(tester, arrange: catalog);
-    await _tap(tester, find.byTooltip('New skill or folder'));
-    await _tap(tester, find.text('New folder…'));
-    await tester.enterText(_field('Name'), 'Finance');
-    await tester.pumpAndSettle();
-    await _tap(tester, find.widgetWithText(PrimaryButton, 'Create folder'));
+    await tap(tester, find.byTooltip('New skill or folder'));
+    await tap(tester, find.text('New folder…'));
+    await typeInto(tester, field('Name'), 'Finance');
+    await tap(tester, find.widgetWithText(PrimaryButton, 'Create folder'));
     expect(kit.api.calls, ['new folder Finance for skill']);
 
     await _menu(tester, 'budget-check');
-    await _tap(tester, find.text('Move to folder'));
-    await _tap(tester, find.text('Finance').last);
+    await tap(tester, find.text('Move to folder'));
+    await tap(tester, find.text('Finance').last);
     expect(kit.api.calls.last, endsWith('to Finance'));
     expect(
-      tester.getTopLeft(_inSidebar('budget-check')).dx,
-      greaterThan(tester.getTopLeft(_inSidebar('Finance')).dx),
+      tester.getTopLeft(inSidebar('budget-check')).dx,
+      greaterThan(tester.getTopLeft(inSidebar('Finance')).dx),
     );
 
-    await _tap(tester, _inSidebar('Finance'));
-    expect(_inSidebar('budget-check'), findsNothing);
-    expect(find.bySemanticsLabel('Finance, folder, collapsed'), findsOneWidget);
+    await tap(tester, inSidebar('Finance'));
+    expectNone(inSidebar('budget-check'));
+    expectOne(find.bySemanticsLabel('Finance, folder, collapsed'));
 
     await _menu(tester, 'Finance');
-    await _tap(tester, find.text('Delete folder…'));
-    expect(find.text('Its entries stay, outside the folder.'), findsOneWidget);
-    await _tap(tester, find.widgetWithText(DangerButton, 'Delete'));
-    expect(_inSidebar('budget-check'), findsOneWidget);
+    await tap(tester, find.text('Delete folder…'));
+    expectOne(find.text('Its entries stay, outside the folder.'));
+    await tap(tester, find.widgetWithText(DangerButton, 'Delete'));
+    expectOne(inSidebar('budget-check'));
     expect(kit.api.folders, isEmpty);
   });
 
   testWidgets('a closed folder says that an entry in it differs', (
     tester,
   ) async {
-    late final String folder;
     late final String calendar;
     await kit.show(
       tester,
@@ -134,26 +121,15 @@ void main() {
       ),
       arrange: (api) async {
         calendar = api.idOf('calendar.json');
-        folder = await api.capabilitiesNewFolder(
-          kind: BridgeFolderKind.mcpServer,
-          name: 'Office',
-        );
-        await api.capabilitiesMoveToFolder(
-          item: calendar,
-          kind: BridgeFolderKind.mcpServer,
-          folder: folder,
-        );
+        await _office(api);
       },
     );
-    double markTop() => tester.getCenter(_inSidebar('Differs')).dy;
-    double rowTop(String row) => tester.getCenter(_inSidebar(row)).dy;
+    double markTop() => tester.getCenter(inSidebar('Differs')).dy;
+    double rowTop(String row) => tester.getCenter(inSidebar(row)).dy;
     expect(markTop(), rowTop('calendar'));
-    await _tap(tester, _inSidebar('Office'));
+    await tap(tester, inSidebar('Office'));
     expect(markTop(), rowTop('Office'));
-    expect(
-      find.bySemanticsLabel('Office, folder, collapsed, differs'),
-      findsOneWidget,
-    );
+    expectOne(find.bySemanticsLabel('Office, folder, collapsed, differs'));
   });
 
   testWidgets('Liquid’s own entries offer no edits', (tester) async {
@@ -164,34 +140,26 @@ void main() {
       expect(find.text('Edit…'), findsNothing, reason: own);
       expect(find.text('Move to folder'), findsNothing, reason: own);
     }
-    await _tap(tester, _inSidebar('liq'));
-    expect(_meta(tester), 'CLI · Taught by Liquid’s skills');
-    expect(
-      find.descendant(
-        of: find.byKey(const Key('capability header')),
-        matching: find.byTooltip('More actions'),
-      ),
-      findsNothing,
-    );
-    expect(find.text('Edit…'), findsNothing);
+    await tap(tester, inSidebar('liq'));
+    expect(metaOf(tester), 'CLI · Taught by Liquid’s skills');
+    expectNone(moreActions);
+    expectNone(find.text('Edit…'));
   });
 
   testWidgets('a CLI is added and edited by hand and promises nothing about '
       'access', (tester) async {
     await kit.show(tester, arrange: catalog);
-    await _tap(tester, find.byTooltip('Add CLI or script…'));
-    await tester.enterText(_field('Name'), 'stripe');
-    await tester.enterText(_field('Command'), 'stripe');
-    await tester.pumpAndSettle();
-    await _tap(tester, find.widgetWithText(PrimaryButton, 'Add'));
+    await tap(tester, find.byTooltip('Add CLI or script…'));
+    await tester.enterText(field('Name'), 'stripe');
+    await typeInto(tester, field('Command'), 'stripe');
+    await tap(tester, find.widgetWithText(PrimaryButton, 'Add'));
     expect(kit.api.calls.last, 'new CLI stripe: stripe');
-    expect(_meta(tester), 'CLI · no skill names it');
-    expect(
+    expect(metaOf(tester), 'CLI · no skill names it');
+    expectOne(
       find.text(
         'Sets don’t hold CLIs: an agent can run any CLI its account can '
         'reach.',
       ),
-      findsOneWidget,
     );
 
     expect(
@@ -201,21 +169,21 @@ void main() {
         epsilon: 1,
       ),
     );
-    await _tap(tester, find.text('Edit…'));
-    await tester.enterText(_field('Command'), '/opt/bin/stripe');
-    await tester.pumpAndSettle();
-    await _tap(tester, find.widgetWithText(PrimaryButton, 'Save'));
+    await tap(tester, find.text('Edit…'));
+    await typeInto(tester, field('Command'), '/opt/bin/stripe');
+    await tap(tester, find.widgetWithText(PrimaryButton, 'Save'));
     expect(kit.api.calls.last, 'edit CLI stripe: /opt/bin/stripe');
-    expect(find.text('/opt/bin/stripe'), findsOneWidget);
+    expectOne(find.text('/opt/bin/stripe'));
 
+    await tap(tester, inSidebar('gh'));
+    expect(metaOf(tester), endsWith(' · edited 11:20 by Mara'));
     await _menu(tester, 'gh');
-    await _tap(tester, find.text('Delete CLI…'));
-    expect(
+    await tap(tester, find.text('Delete CLI…'));
+    expectOne(
       find.text(
         'It leaves this list, not the agent hosts. release-notes still '
         'names it.',
       ),
-      findsOneWidget,
     );
   });
 
@@ -225,16 +193,13 @@ void main() {
     await kit.show(tester, arrange: catalog);
     kit.workspace.askTide = (request) async => asked.add(request);
     await _menu(tester, 'gh');
-    expect(
-      find.text('Make a skill with Tide', findRichText: true),
-      findsNothing,
-    );
+    expectNone(find.text('Make a skill with Tide', findRichText: true));
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
 
     await _menu(tester, 'sync_invoices.sh');
-    expect(find.text('Copy name'), findsOneWidget);
-    await _tap(tester, find.text('Make a skill with Tide', findRichText: true));
+    expectOne(find.text('Copy name'));
+    await tap(tester, find.text('Make a skill with Tide', findRichText: true));
     expect(kit.api.calls, [
       'new skill sync-invoices: Copies invoices to the budget Table.',
     ]);
@@ -251,24 +216,10 @@ void main() {
   testWidgets('“prompt” and “command” find every skill in the Command Center, '
       'the ones called by name first', (tester) async {
     await kit.show(tester, arrange: catalog);
-    final bar = find.byKey(const Key('command center'));
-    Finder inBar(String text) =>
-        find.descendant(of: bar, matching: find.text(text));
-    Future<void> type(String text) async {
-      await tester.enterText(
-        find.descendant(of: bar, matching: find.byType(TextField)),
-        text,
-      );
-      await tester.pump(const Duration(milliseconds: 300));
-      await tester.pumpAndSettle();
-    }
-
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
-    await tester.pumpAndSettle();
+    Finder inBar(String text) => inCommandCenter(find.text(text));
+    await chord(tester, LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.keyK);
     for (final word in ['command', 'Prompt']) {
-      await type(word);
+      await searchCommandCenter(tester, word);
       final tops = [
         for (final text in [
           'Skills',
@@ -280,9 +231,9 @@ void main() {
           tester.getTopLeft(inBar(text)).dy,
       ];
       expect(tops, [...tops]..sort());
-      expect(inBar('Flags a milestone over budget.'), findsOneWidget);
+      expectOne(inBar('Flags a milestone over budget.'));
     }
-    await _tap(tester, inBar('/release-notes'));
+    await tap(tester, inBar('/release-notes'));
     expect(kit.caps.selected.value, kit.api.idOf('release-notes'));
   });
 
@@ -302,37 +253,11 @@ void main() {
         );
       },
     );
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
-    await tester.pumpAndSettle();
+    await chord(tester, LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.keyK);
+    await searchCommandCenter(tester, 'prompt');
     final bar = find.byKey(const Key('command center'));
-    await tester.enterText(
-      find.descendant(of: bar, matching: find.byType(TextField)),
-      'prompt',
-    );
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.pumpAndSettle();
     final detail = tester.getRect(find.text(said));
     expect(detail.width, greaterThan(tester.getSize(bar).width * 0.7));
-  });
-
-  testWidgets('a CLI says who edited it last', (tester) async {
-    await kit.show(
-      tester,
-      arrange: (api) async {
-        await catalog(api);
-        api.edited[api.clis.keys.first] = byMara();
-      },
-    );
-    await _tap(tester, _inSidebar(kit.api.clis.values.first.name));
-    expect(
-      tester
-          .widget<Text>(find.byKey(const Key('capability meta')))
-          .textSpan!
-          .toPlainText(),
-      endsWith(' · edited 11:20 by Mara'),
-    );
   });
 
   testWidgets('a folder of MCP servers groups them on a set’s page too', (
@@ -342,21 +267,13 @@ void main() {
       tester,
       arrange: (api) async {
         await catalog(api);
-        final folder = await api.capabilitiesNewFolder(
-          kind: BridgeFolderKind.mcpServer,
-          name: 'Office',
-        );
-        await api.capabilitiesMoveToFolder(
-          item: api.idOf('calendar.json'),
-          kind: BridgeFolderKind.mcpServer,
-          folder: folder,
-        );
+        await _office(api);
       },
     );
-    await _tap(tester, _inSidebar('Hiring'));
+    await tap(tester, inSidebar('Hiring'));
     final folder = find.text('Office').last;
     final calendar = find.bySemanticsLabel('calendar in Hiring');
-    expect(folder, findsOneWidget);
+    expectOne(folder);
     expect(
       tester.getTopLeft(calendar).dy,
       greaterThan(tester.getTopLeft(folder).dy),

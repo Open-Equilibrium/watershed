@@ -10,16 +10,7 @@ async fn change_at(host: &remote::Host, key: &str, index: usize) -> AgentChange 
 pub(super) async fn rollover(service: Service, host: &remote::Host, home: &Path) {
     let (_dir, repo, _) = fixture();
     let created = host.agent_create(news_bot(&repo)).await.unwrap();
-    host.agent_update(
-        "news-bot",
-        Some("Avalon".to_owned()),
-        None,
-        None,
-        None,
-        None,
-    )
-    .await
-    .unwrap();
+    rename(host, "Avalon").await.unwrap();
     let project = host.project(&repo).await.unwrap();
     let first = project.open(&created.thread).await.unwrap();
     wait(&first, completed(1)).await;
@@ -30,10 +21,7 @@ pub(super) async fn rollover(service: Service, host: &remote::Host, home: &Path)
 
     let mut announcements = host.agent_announcements().await.unwrap();
 
-    first
-        .send_with("fill", false, Default::default())
-        .await
-        .unwrap();
+    tell(&first, "fill").await;
     let moved = tokio::time::timeout(Duration::from_secs(60), async {
         loop {
             announcements
@@ -257,16 +245,7 @@ async fn held_rename(host: &remote::Host, thread: &remote::Thread) {
             .find(|c| c.kind == AgentChangeKind::Name && c.held)
     })
     .await;
-    host.agent_update(
-        "news-bot",
-        Some("news-room".to_owned()),
-        None,
-        None,
-        None,
-        None,
-    )
-    .await
-    .unwrap();
+    rename(host, "news-room").await.unwrap();
     assert!(
         host.agent_apply("news-bot", stale.id).await.is_err(),
         "a held rename does not overwrite a newer rename"
@@ -322,16 +301,7 @@ pub(super) async fn changes(host: &remote::Host) {
     host.agent_update("news-bot", None, None, None, None, None)
         .await
         .unwrap();
-    host.agent_update(
-        "news-bot",
-        Some("Avalon".to_owned()),
-        None,
-        None,
-        None,
-        None,
-    )
-    .await
-    .unwrap();
+    rename(host, "Avalon").await.unwrap();
     let changed = |event: &meta_harness_core::ThreadEvent| {
         matches!(event.event, meta_harness_core::AgentEvent::AgentChanged)
     };
@@ -363,10 +333,7 @@ pub(super) async fn changes(host: &remote::Host) {
 }
 
 async fn said(thread: &remote::Thread, turns: usize) -> String {
-    thread
-        .send_with("offered", false, Default::default())
-        .await
-        .unwrap();
+    tell(thread, "offered").await;
     let snapshot = wait(thread, completed(turns)).await;
     snapshot.transcript.last().unwrap().text.clone()
 }
@@ -408,10 +375,7 @@ async fn threads_and_agents_follow_their_capability_set_through_every_change() {
     let copy = project.open(&old.fork(1, None).await.unwrap()).await;
     on_set(&copy.unwrap(), everyday(), &["alpha"]).await;
 
-    first
-        .send_with("wait", false, Default::default())
-        .await
-        .unwrap();
+    tell(&first, "wait").await;
     until_running(&first).await;
     let update = async |set| {
         let update = host.agent_update("news-bot", None, None, None, None, set);
@@ -431,10 +395,7 @@ async fn threads_and_agents_follow_their_capability_set_through_every_change() {
     let updated = update(hire()).await.unwrap();
     assert_eq!(updated.set.as_deref(), Some("hiring"));
     on_set(&first, hiring(), &["beta"]).await;
-    first
-        .send_with("fill", false, Default::default())
-        .await
-        .unwrap();
+    tell(&first, "fill").await;
     let next = settle("the agent has its next thread", async || {
         let agent = host.agents().await.unwrap().remove(0);
         (agent.generation == 1 && agent.previous.is_none()).then_some(agent)

@@ -883,9 +883,13 @@ impl Session {
                 .input(root, id, &connection)?
                 .send(&message)
                 .await?),
-            call @ (ThreadCall::Snapshot
-            | ThreadCall::Fork { .. }
-            | ThreadCall::SetTools { .. }) => sets::call(&self.shared, &thread, call).await,
+            ThreadCall::Snapshot => sets::described(&self.shared, &thread, thread.snapshot()),
+            ThreadCall::Fork { turn, thread: id } => {
+                sets::fork(&self.shared, &thread, turn, id).await
+            }
+            ThreadCall::SetTools { set, changes } => {
+                to(sets::switch(&self.shared, &thread, &set, changes).await?)
+            }
             call => calls::thread_call(&thread, call).await,
         }
     }

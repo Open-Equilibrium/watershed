@@ -80,12 +80,9 @@ async fn place(
     let placement = catalog.placed_in(&config["settings"]);
     if !placement.patch.is_empty() {
         let mut either = catalog.managed;
-        either
-            .servers
-            .extend(placement.managed.servers.iter().cloned());
-        either
-            .skills
-            .extend(placement.managed.skills.iter().cloned());
+        let placed = placement.managed.clone();
+        either.servers.extend(placed.servers);
+        either.skills.extend(placed.skills);
         store.hold(&either)?;
         t3.call("server.updateSettings", json!({"patch": placement.patch}))
             .await

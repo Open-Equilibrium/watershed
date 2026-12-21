@@ -136,7 +136,7 @@ class FakeHostLinks implements AgentHostLinks {
   String? environmentOf(String? address) =>
       up.contains(address) ? environments[address] ?? 'env-$address' : null;
 
-  FakeHost _on(String? address, String? environment) {
+  FakeHost _on(String? address, [String? environment]) {
     if (!up.contains(address)) throw StateError('not connected');
     if (environment != null && environment != environmentOf(address)) {
       throw StateError('another host');
@@ -217,7 +217,7 @@ class FakeHostLinks implements AgentHostLinks {
     String text, {
     required bool mcpServer,
   }) async {
-    if (!up.contains(address)) throw StateError('not connected');
+    _on(address);
     return answer(text);
   }
 
@@ -229,14 +229,14 @@ class FakeHostLinks implements AgentHostLinks {
 
   @override
   Future<BridgeVersions> versions(String? address) async {
-    if (!up.contains(address)) throw StateError('not connected');
+    _on(address);
     return versionsOn[address] ??
         const BridgeVersions(check: true, servers: []);
   }
 
   @override
   Future<void> setVersionCheck(String? address, {required bool on}) async {
-    if (!up.contains(address)) throw StateError('not connected');
+    _on(address);
     versionsOn[address] = BridgeVersions(
       check: on,
       servers: versionsOn[address]?.servers ?? const [],
@@ -247,13 +247,13 @@ class FakeHostLinks implements AgentHostLinks {
   Future<List<String>> fixVersion(String? address, String server) async {
     asked.add((address, server));
     await stallFix?.future;
-    if (!up.contains(address)) throw StateError('not connected');
+    _on(address);
     return fixes[server] ?? (throw StateError('no registry'));
   }
 
   @override
   Future<Map<String, int>> setThreads(String? address) async {
-    if (!up.contains(address)) throw StateError('not connected');
+    _on(address);
     return threadsOn[address] ?? const {};
   }
 

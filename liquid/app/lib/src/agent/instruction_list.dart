@@ -86,9 +86,8 @@ class InstructionList extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.end,
-            style: TextStyle(
-              color: open == null ? context.ws.textFaint : context.ws.accent,
-              fontSize: WsMetrics.fsSmall,
+            style: smallStyle(
+              open == null ? context.ws.textFaint : context.ws.accent,
             ),
           ),
         ),
@@ -111,13 +110,7 @@ class _Note extends StatelessWidget {
     offset: const Offset(0, -WsMetrics.space1),
     child: Padding(
       padding: const EdgeInsets.symmetric(horizontal: 10),
-      child: Text(
-        text,
-        style: TextStyle(
-          color: context.ws.textMuted,
-          fontSize: WsMetrics.fsSmall,
-        ),
-      ),
+      child: Text(text, style: smallStyle(context.ws.textMuted)),
     ),
   );
 }

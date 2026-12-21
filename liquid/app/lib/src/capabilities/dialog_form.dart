@@ -10,14 +10,8 @@ class DialogLabel extends StatelessWidget {
   final String text;
 
   @override
-  Widget build(BuildContext context) => Text(
-    text,
-    style: TextStyle(
-      fontSize: WsMetrics.fsCompact,
-      fontWeight: WsMetrics.fwMedium,
-      color: context.ws.text,
-    ),
-  );
+  Widget build(BuildContext context) =>
+      Text(text, style: compactStyle(context.ws.text, WsMetrics.fwMedium));
 }
 
 class DialogField extends StatelessWidget {

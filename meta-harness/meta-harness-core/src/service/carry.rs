@@ -28,18 +28,16 @@ pub(super) fn once_departed(
     started: bool,
     tries: Tries,
 ) {
-    detach(&shared.clone(), {
-        async move {
-            let departed = depart(&shared, &thread, &handoff, started, tries).await;
-            if tries == Tries::Once {
-                retried(&shared, thread.id());
-            }
-            if let Err(error) = departed {
-                eprintln!(
-                    "meta: the agent or capability set of thread {} did not move with it: {error}",
-                    thread.id()
-                );
-            }
+    detach(&shared.clone(), async move {
+        let departed = depart(&shared, &thread, &handoff, started, tries).await;
+        if tries == Tries::Once {
+            retried(&shared, thread.id());
+        }
+        if let Err(error) = departed {
+            eprintln!(
+                "meta: the agent or capability set of thread {} did not move with it: {error}",
+                thread.id()
+            );
         }
     });
 }
@@ -78,15 +76,14 @@ async fn rearm_pass(shared: &Arc<Shared>, armed: &Mutex<HashSet<String>>) -> Res
             Err(error) => waiting.push(format!("{}: {error}", agent.name)),
         }
     }
-    let mut moving = crate::thread_sets::all(&shared.store.db())?;
-    let leaving = shared.host.leaving().await?;
-    moving.retain(|thread, _| leaving.contains_key(thread));
-    for thread in moving.into_keys() {
+    let bound = crate::thread_sets::all(&shared.store.db())?;
+    for (thread, root) in shared.host.leaving().await? {
         let agent = crate::agents::of_thread(&shared.store.db(), &shared.home, &thread)?;
-        if agent.is_some() || crate::util::lock(armed).contains(&thread) {
+        let skipped = agent.is_some() || !bound.contains_key(&thread);
+        if skipped || crate::util::lock(armed).contains(&thread) {
             continue;
         }
-        match rearm_thread(shared, &leaving[&thread], &thread).await {
+        match rearm_thread(shared, &root, &thread).await {
             Ok(()) => {
                 crate::util::lock(armed).insert(thread);
             }

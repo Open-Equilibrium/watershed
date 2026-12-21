@@ -10,6 +10,26 @@ import 'package:liquid/src/rust/api/thread_tools.dart';
 
 import 'capabilities_host_fake.dart';
 
+BridgeHostSets _sets({
+  String name = 'Hiring',
+  String? defaultSet,
+  List<String> servers = const ['github'],
+  List<BridgeHostSet> more = const [],
+  List<BridgeSetEntry> catalog = const [
+    BridgeSetEntry(name: 'github', id: 'm1'),
+    BridgeSetEntry(name: 'linear', id: 'm2'),
+  ],
+}) => BridgeHostSets(
+  defaultSet: defaultSet,
+  sets: [
+    BridgeHostSet(id: 's1', name: name, skills: [], servers: servers),
+    ...more,
+  ],
+  skills: [],
+  servers: catalog,
+  liquidSkills: const [],
+);
+
 void main() {
   late FakeHostLinks links;
   late FakeArea model;
@@ -101,22 +121,14 @@ void main() {
     'a change to a capability set alone goes to the hosts, also while '
     'an entry is held back, and a host that refuses it says so',
     (tester) async {
-      BridgeHostSets named(String name) => BridgeHostSets(
-        sets: [
-          BridgeHostSet(id: 's1', name: name, skills: [], servers: ['github']),
-        ],
-        skills: [],
-        servers: [const BridgeSetEntry(name: 'github', id: 'm1')],
-        liquidSkills: const [],
-      );
-      model.sets = named('Everyday');
+      model.sets = _sets(name: 'Everyday');
       final s = start(saved: [saved('Laptop', laptop)]);
       await s.start();
       await settle(tester);
       expect(links.hosts[laptop]!.sets, model.sets);
 
       model
-        ..sets = named('Hiring')
+        ..sets = _sets()
         ..reviews = () async => [
           BridgeCodeReview(code: FakeArea.idOf(github), action: 'a1', line: 1),
         ];
@@ -167,24 +179,6 @@ void main() {
 
   testWidgets('a capability set change alone waits for an offline host like '
       'any other change', (tester) async {
-    BridgeHostSets sets({
-      String? defaultSet,
-      List<String> servers = const ['github'],
-      List<BridgeHostSet> more = const [],
-      List<BridgeSetEntry> catalog = const [
-        BridgeSetEntry(name: 'github', id: 'm1'),
-        BridgeSetEntry(name: 'linear', id: 'm2'),
-      ],
-    }) => BridgeHostSets(
-      defaultSet: defaultSet,
-      sets: [
-        BridgeHostSet(id: 's1', name: 'Hiring', skills: [], servers: servers),
-        ...more,
-      ],
-      skills: [],
-      servers: catalog,
-      liquidSkills: const [],
-    );
     Future<void> change(BridgeHostSets to) async {
       model.sets = to;
       sync!.edited();
@@ -194,16 +188,16 @@ void main() {
 
     String? result() => hosts.capabilitiesResults.value[laptop]?.text;
 
-    model.sets = sets();
+    model.sets = _sets();
     final s = start(saved: [saved('Laptop', laptop)]);
     await s.start();
     await settle(tester);
     links.reach(laptop, online: false);
     await settle(tester);
-    await change(sets());
+    await change(_sets());
     expect(result(), 'Capabilities applied 09:10');
 
-    await change(sets(servers: ['github', 'linear']));
+    await change(_sets(servers: ['github', 'linear']));
     expect(result(), '1 change waits');
     expect(s.foot.single.text, 'Offline · 1 change waits');
 
@@ -213,16 +207,16 @@ void main() {
       skills: [],
       servers: [],
     );
-    await change(sets(servers: [], more: [release], defaultSet: 's2'));
+    await change(_sets(servers: [], more: [release], defaultSet: 's2'));
     expect(result(), '3 changes wait');
 
     const renamed = [BridgeSetEntry(name: 'gh', id: 'm1')];
-    await change(sets(servers: ['gh'], catalog: renamed));
+    await change(_sets(servers: ['gh'], catalog: renamed));
     expect(result(), 'Capabilities applied 09:10');
-    await change(sets(servers: [], catalog: []));
+    await change(_sets(servers: [], catalog: []));
     expect(result(), 'Capabilities applied 09:10');
 
-    await change(sets(servers: []));
+    await change(_sets(servers: []));
     links.reach(laptop);
     await settle(tester);
     expect(links.hosts[laptop]!.sets, model.sets);

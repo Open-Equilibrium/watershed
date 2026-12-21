@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/capabilities/area_state.dart';
+import 'package:liquid/src/capabilities/sidebar.dart';
 import 'package:liquid/src/rust/api/capabilities.dart';
 import 'package:liquid/src/rust/api/capabilities_area.dart';
 import 'package:liquid/src/rust/api/capability_sets.dart';
@@ -16,6 +17,34 @@ import 'fake_workspace.dart';
 
 const _byName = 'disable-model-invocation: true\n';
 const capsArea = 'capsarea00000000';
+
+Finder inSidebar(String text) => find.descendant(
+  of: find.byType(CapabilitiesSidebar),
+  matching: find.text(text),
+);
+
+Finder get areaHeader => find.byKey(const Key('capability header'));
+
+Finder get moreActions =>
+    find.descendant(of: areaHeader, matching: find.byTooltip('More actions'));
+
+Finder field(String label) => find.byKey(Key('$label field'));
+
+String metaOf(WidgetTester tester, [String line = 'meta']) => tester
+    .widget<Text>(find.byKey(Key('capability $line')))
+    .textSpan!
+    .toPlainText();
+
+Finder inCommandCenter(Finder matching) => find.descendant(
+  of: find.byKey(const Key('command center')),
+  matching: matching,
+);
+
+Future<void> searchCommandCenter(WidgetTester tester, String text) async {
+  await tester.enterText(inCommandCenter(find.byType(TextField)), text);
+  await tester.pump(const Duration(milliseconds: 300));
+  await tester.pumpAndSettle();
+}
 
 BridgeCapabilityEdit byMara([int? at]) => BridgeCapabilityEdit(
   actor: const BridgeActor(

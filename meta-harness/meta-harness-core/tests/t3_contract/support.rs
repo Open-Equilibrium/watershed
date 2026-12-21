@@ -65,6 +65,17 @@ pub(crate) fn news_bot(root: &Path) -> NewAgent {
     }
 }
 
+pub(crate) async fn rename(host: &remote::Host, title: &str) -> Result<Agent, String> {
+    let title = Some(title.to_owned());
+    host.agent_update("news-bot", title, None, None, None, None)
+        .await
+}
+
+pub(crate) async fn tell(thread: &remote::Thread, text: &str) {
+    let sent = thread.send_with(text, false, Default::default());
+    sent.await.unwrap();
+}
+
 pub(crate) fn completed(n: usize) -> impl Fn(&Snapshot) -> bool {
     move |s| {
         s.turns

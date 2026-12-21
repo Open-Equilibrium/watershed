@@ -127,14 +127,14 @@ class _SetLabel extends StatelessWidget {
       name,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
-      style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
+      style: uiStyle(ws.text),
     );
     final note = Text(
       detail,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       textAlign: TextAlign.end,
-      style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textFaint),
+      style: smallStyle(ws.textFaint),
     );
     return Semantics(
       label: detail.isEmpty ? name : '$name, $detail',
@@ -178,11 +178,7 @@ class _Caption extends StatelessWidget {
     ),
     child: Text(
       text,
-      style: TextStyle(
-        fontSize: WsMetrics.fsSmall,
-        height: WsMetrics.lhSmallDense / WsMetrics.fsSmall,
-        color: context.ws.textFaint,
-      ),
+      style: captionStyle(context.ws.textFaint, line: WsMetrics.lhSmallDense),
     ),
   );
 }
@@ -252,9 +248,7 @@ class _SetPickerState extends State<SetPicker> {
           label: 'Adjust for this thread…',
           onTap: _tools.closed
               ? null
-              : () => choose(
-                  () => showAdjustTools(context, widget.state, widget.thread),
-                ),
+              : () => choose(() => showAdjustTools(context, widget.thread)),
         ),
         const MenuDivider(),
       ]);
@@ -321,10 +315,7 @@ class _SetPickerState extends State<SetPicker> {
                           : Text(
                               '· ${changesText(count)}',
                               maxLines: 1,
-                              style: TextStyle(
-                                color: context.ws.textFaint,
-                                fontSize: WsMetrics.fsCompact,
-                              ),
+                              style: compactStyle(context.ws.textFaint),
                             ),
                     ),
                   ),
@@ -351,8 +342,7 @@ class AgentSetRow extends StatelessWidget {
     final sets = thread.tools.sets;
     if (sets == null) return const SizedBox.shrink();
     final agent = hosted.agent;
-    TextStyle small(Color color) =>
-        TextStyle(color: color, fontSize: WsMetrics.fsSmall);
+    TextStyle small(Color color) => smallStyle(color);
     return MenuButton<String?>(
       end: true,
       fromChecked: true,

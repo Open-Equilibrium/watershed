@@ -328,7 +328,7 @@ async fn t3_holds_the_catalogs_servers_and_skills_next_to_the_persons_own() {
         .await
         .unwrap();
     assert!(apply(&pinned("docs-mcp@1.3.0"), None).await.is_empty());
-    let version = &host.config().await.unwrap().versions["docs"];
+    let version = &host.versions().await.unwrap().servers["docs"];
     assert_eq!(
         (version.package.as_str(), version.current.as_str()),
         ("docs-mcp", "1.3.0")

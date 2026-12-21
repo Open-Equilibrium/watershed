@@ -96,7 +96,6 @@ pub(crate) enum AgentsCall {
         icon: Option<String>,
         model: Option<crate::ModelChoice>,
         permissions: Option<crate::Permissions>,
-        #[serde(default)]
         set: Option<SetChoice>,
     },
     Instructions(String),

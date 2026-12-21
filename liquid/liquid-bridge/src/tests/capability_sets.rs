@@ -190,13 +190,8 @@ fn liquids_own_agent_never_carries_a_set_even_while_it_works_when_the_first_sets
     let working = send(&project, 2, "wait", before_sets(), unchanged());
     crate::threads::remember(folder, &ordinary.id(), "agent-1").unwrap();
     crate::threads::remember(folder, &working.id(), liquid_core::LIQUID_AI).unwrap();
-    until(|| {
-        working
-            .turns()
-            .unwrap()
-            .iter()
-            .any(|turn| turn.started_ms.is_some())
-    });
+    let turns = || working.turns().unwrap().into_iter();
+    until(|| turns().any(|turn| turn.started_ms.is_some()));
 
     shared.apply(&host);
     let set = Some(shared.set.clone());
@@ -206,13 +201,7 @@ fn liquids_own_agent_never_carries_a_set_even_while_it_works_when_the_first_sets
     );
     let without = (BridgeThreadSetKind::NoSet, None, Vec::new());
     assert_eq!(shown(&working), without);
-    assert!(
-        working
-            .turns()
-            .unwrap()
-            .iter()
-            .all(|turn| turn.ended_ms.is_none())
-    );
+    assert!(turns().all(|turn| turn.ended_ms.is_none()));
     let later = project.start_built_in_in(
         folder,
         thread(3),

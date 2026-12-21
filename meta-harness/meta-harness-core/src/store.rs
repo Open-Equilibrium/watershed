@@ -390,7 +390,6 @@ fn record(
         blocks: blocks.clone(),
         values: values::load(tx)?.keys(blocks),
         sets: sets::load(tx)?,
-        versions: versions::report(tx, blocks)?.servers,
     })
 }
 
@@ -407,7 +406,6 @@ fn current(db: &Connection) -> Result<Current, String> {
         revision: count(revision),
         values: values::load(db)?.keys(&blocks),
         sets: sets::load(db)?,
-        versions: versions::report(db, &blocks)?.servers,
         blocks,
     })
 }

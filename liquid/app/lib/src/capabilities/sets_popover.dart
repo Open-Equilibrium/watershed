@@ -140,10 +140,9 @@ class _SetsButtonState extends State<SetsButton> {
                   ),
                   Text(
                     'Sets',
-                    style: TextStyle(
-                      fontSize: WsMetrics.fsCompact,
-                      fontWeight: WsMetrics.fwMedium,
-                      color: open ? ws.text : ws.textMuted,
+                    style: compactStyle(
+                      open ? ws.text : ws.textMuted,
+                      WsMetrics.fwMedium,
                     ),
                   ),
                   Icon(
@@ -219,18 +218,14 @@ class _SetsPanelState extends State<_SetsPanel> {
             widget.item.title,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: WsMetrics.fsCompact,
-              fontWeight: WsMetrics.fwSemibold,
-              color: ws.text,
-            ),
+            style: compactStyle(ws.text, WsMetrics.fwSemibold),
           ),
         ),
         Text(switch (on) {
           0 => 'In no set',
           1 => 'In 1 set',
           _ => 'In $on sets',
-        }, style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textFaint)),
+        }, style: smallStyle(ws.textFaint)),
       ],
     ),
   );
@@ -296,11 +291,7 @@ class _SetsPanelState extends State<_SetsPanel> {
                       padding: const EdgeInsets.fromLTRB(_inset, 2, _inset, 6),
                       child: Text(
                         _offMeans,
-                        style: TextStyle(
-                          fontSize: WsMetrics.fsSmall,
-                          height: 17 / WsMetrics.fsSmall,
-                          color: ws.textFaint,
-                        ),
+                        style: captionStyle(ws.textFaint, line: 17),
                       ),
                     ),
                   ],

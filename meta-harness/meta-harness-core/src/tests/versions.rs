@@ -13,12 +13,12 @@ const HOUR_MS: u64 = 60 * 60 * 1000;
 const NPM: &str = r#"echo '{"version":"1.3.0","time":{"1.3.0":"2026-12-01T10:00:00.000Z"}}'"#;
 const UV: &str = "echo 'Demo_Server==2.0.0 \\'";
 
-fn server(name: &str, command: &str, args: &[&str], env: &[&str]) -> Change {
+fn server(name: &str, command: &str, args: &str, env: &[&str]) -> Change {
     Change::McpServer {
         name: name.to_owned(),
         server: Some(McpServer::Command {
             command: command.to_owned(),
-            args: args.iter().map(|arg| (*arg).to_owned()).collect(),
+            args: args.split_whitespace().map(str::to_owned).collect(),
             env: keys(env),
         }),
     }
@@ -70,7 +70,7 @@ impl Host {
     }
 
     fn versions(&self) -> BTreeMap<String, ServerVersion> {
-        self.fixture.store.current().unwrap().versions
+        self.fixture.store.versions().unwrap().servers
     }
 
     fn switch(&self, on: bool) {
@@ -86,30 +86,25 @@ impl Host {
 
 #[test]
 fn only_an_exact_version_of_a_registry_package_is_a_fixed_version() {
-    let host = Host::new(vec![server("s", "node", &[], &[])]);
-    let current = |command: &str, args: &[&str]| {
+    let host = Host::new(vec![server("s", "node", "", &[])]);
+    let current = |command: &str, args: &str| {
         approve(&host.fixture.store, vec![server("s", command, args, &[])]);
         let found = host.versions().remove("s");
         found.map(|version| (version.package, version.current))
     };
     for (command, args, package, version) in [
-        ("npx", &["demo@1.2.3"][..], "demo", "1.2.3"),
+        ("npx", "demo@1.2.3", "demo", "1.2.3"),
         (
             "npx",
-            &["-y", "@acme/demo@1.2.3-rc.1", "--registry", "x"],
+            "-y @acme/demo@1.2.3-rc.1 --registry x",
             "@acme/demo",
             "1.2.3-rc.1",
         ),
-        ("npx", &["--yes", "demo@0.0.1"], "demo", "0.0.1"),
+        ("npx", "--yes demo@0.0.1", "demo", "0.0.1"),
+        ("uvx", "demo-server==1.2.3 --stdio", "demo-server", "1.2.3"),
         (
             "uvx",
-            &["demo-server==1.2.3", "--stdio"],
-            "demo-server",
-            "1.2.3",
-        ),
-        (
-            "uvx",
-            &["demo.server@2026.7rc1.post2"],
+            "demo.server@2026.7rc1.post2",
             "demo.server",
             "2026.7rc1.post2",
         ),
@@ -118,25 +113,25 @@ fn only_an_exact_version_of_a_registry_package_is_a_fixed_version() {
         assert_eq!(current(command, args), Some(expected), "{args:?}");
     }
     for (command, args) in [
-        ("npx", &["demo"][..]),
-        ("npx", &["@acme/demo"]),
-        ("npx", &["demo@latest"]),
-        ("npx", &["demo@^1.2.3"]),
-        ("npx", &["demo@1.2"]),
-        ("npx", &["demo@npm:other@1.2.3"]),
-        ("npx", &["acme/demo@1.2.3"]),
-        ("npx", &["./demo@1.2.3"]),
-        ("npx", &["demo@1.2.3-a.tgz"]),
-        ("npx", &["demo.tgz@1.2.3"]),
-        ("npx", &["--registry=https://x", "demo@1.2.3"]),
-        ("npx", &["--demo@1.2.3"]),
-        ("npx", &["-y"]),
-        ("uvx", &["demo==1.2.*"]),
-        ("uvx", &["demo>=1.2.3"]),
-        ("uvx", &["demo@1.2.3-a.tgz"]),
-        ("uvx", &["--from", "demo==1.2.3", "demo"]),
-        ("uvx", &["-r==1.2.3"]),
-        ("node", &["demo@1.2.3"]),
+        ("npx", "demo"),
+        ("npx", "@acme/demo"),
+        ("npx", "demo@latest"),
+        ("npx", "demo@^1.2.3"),
+        ("npx", "demo@1.2"),
+        ("npx", "demo@npm:other@1.2.3"),
+        ("npx", "acme/demo@1.2.3"),
+        ("npx", "./demo@1.2.3"),
+        ("npx", "demo@1.2.3-a.tgz"),
+        ("npx", "demo.tgz@1.2.3"),
+        ("npx", "--registry=https://x demo@1.2.3"),
+        ("npx", "--demo@1.2.3"),
+        ("npx", "-y"),
+        ("uvx", "demo==1.2.*"),
+        ("uvx", "demo>=1.2.3"),
+        ("uvx", "demo@1.2.3-a.tgz"),
+        ("uvx", "--from demo==1.2.3 demo"),
+        ("uvx", "-r==1.2.3"),
+        ("node", "demo@1.2.3"),
     ] {
         assert_eq!(current(command, args), None, "{args:?}");
     }
@@ -148,12 +143,12 @@ async fn a_check_sends_only_the_package_name_and_reads_no_project_configuration(
         server(
             "web",
             "npx",
-            &["-y", "@acme/demo@1.2.3", "--key=private"],
+            "-y @acme/demo@1.2.3 --key=private",
             &["TOKEN"],
         ),
-        server("again", "npx", &["@acme/demo@1.3.0"], &[]),
-        server("py", "uvx", &["demo-server==1.2.3", "--key=private"], &[]),
-        server("loose", "npx", &["loose-package"], &[]),
+        server("again", "npx", "@acme/demo@1.3.0", &[]),
+        server("py", "uvx", "demo-server==1.2.3 --key=private", &[]),
+        server("loose", "npx", "loose-package", &[]),
     ]);
     host.install("npm", NPM);
     host.install("uv", UV);
@@ -201,7 +196,7 @@ async fn a_check_sends_only_the_package_name_and_reads_no_project_configuration(
 
 #[tokio::test]
 async fn a_failed_check_says_so_asks_nobody_else_and_keeps_the_version_found_before() {
-    let host = Host::new(vec![server("web", "npx", &["demo@1.2.3"], &[])]);
+    let host = Host::new(vec![server("web", "npx", "demo@1.2.3", &[])]);
     let failure = async |host: &Host| {
         host.look().await;
         host.versions().remove("web").unwrap().error.unwrap()
@@ -238,7 +233,7 @@ async fn a_failed_check_says_so_asks_nobody_else_and_keeps_the_version_found_bef
 
 #[tokio::test]
 async fn a_check_that_hangs_ends_with_every_process_it_started() {
-    let mut host = Host::new(vec![server("web", "npx", &["demo@1.2.3"], &[])]);
+    let mut host = Host::new(vec![server("web", "npx", "demo@1.2.3", &[])]);
     let pid = host.fixture.dir().join("pid");
     host.install(
         "npm",
@@ -261,7 +256,7 @@ async fn a_check_that_hangs_ends_with_every_process_it_started() {
 
 #[tokio::test]
 async fn a_package_is_asked_for_once_a_day_and_never_while_the_check_is_off() {
-    let host = Host::new(vec![server("web", "npx", &["demo@1.2.3"], &[])]);
+    let host = Host::new(vec![server("web", "npx", "demo@1.2.3", &[])]);
     host.install("npm", NPM);
     host.switch(false);
     host.look().await;
@@ -297,8 +292,8 @@ async fn a_package_is_asked_for_once_a_day_and_never_while_the_check_is_off() {
 #[tokio::test]
 async fn a_server_that_sets_its_own_registry_is_not_asked_for_at_the_hosts() {
     let host = Host::new(vec![
-        server("web", "npx", &["@acme/a@1.2.3"], &["NPM_CONFIG_REGISTRY"]),
-        server("py", "uvx", &["acme-b==1.2.3"], &["UV_DEFAULT_INDEX"]),
+        server("web", "npx", "@acme/a@1.2.3", &["NPM_CONFIG_REGISTRY"]),
+        server("py", "uvx", "acme-b==1.2.3", &["UV_DEFAULT_INDEX"]),
     ]);
     host.install("npm", NPM);
     host.install("uv", UV);
@@ -312,43 +307,43 @@ async fn a_server_that_sets_its_own_registry_is_not_asked_for_at_the_hosts() {
 
 #[tokio::test]
 async fn a_new_servers_package_gets_its_current_version_and_nothing_else_changes() {
-    let host = Host::new(vec![server("other", "node", &[], &[])]);
+    let host = Host::new(vec![server("other", "node", "", &[])]);
     host.install("npm", NPM);
     host.install("uv", UV);
-    let fix = async |command: &str, args: &[&str], env: &[&str]| {
+    let fix = async |command: &str, args: &str, env: &[&str]| {
         let Change::McpServer { server, .. } = server("s", command, args, env) else {
             unreachable!()
         };
         let fixed = host.registry.fix(&host.fixture.store, server.unwrap());
         fixed.await.map(|server| match server {
-            McpServer::Command { args, .. } => args,
+            McpServer::Command { args, .. } => args.join(" "),
             McpServer::Url { .. } => unreachable!(),
         })
     };
     for (command, args, fixed) in [
         (
             "npx",
-            &["-y", "@acme/demo", "--stdio"][..],
-            &["-y", "@acme/demo@1.3.0", "--stdio"][..],
+            "-y @acme/demo --stdio",
+            "-y @acme/demo@1.3.0 --stdio",
         ),
-        ("uvx", &["demo-server"], &["demo-server@2.0.0"]),
+        ("uvx", "demo-server", "demo-server@2.0.0"),
     ] {
         assert_eq!(fix(command, args, &["TOKEN"]).await.unwrap(), fixed);
     }
     for (command, args) in [
-        ("npx", &["demo@1.2.3"][..]),
-        ("npx", &["demo@latest"]),
-        ("npx", &["-p", "demo", "run"]),
-        ("npx", &["./demo"]),
-        ("uvx", &["--from", "demo", "run"]),
-        ("node", &["demo"]),
-        ("npx", &[]),
+        ("npx", "demo@1.2.3"),
+        ("npx", "demo@latest"),
+        ("npx", "-p demo run"),
+        ("npx", "./demo"),
+        ("uvx", "--from demo run"),
+        ("node", "demo"),
+        ("npx", ""),
     ] {
         assert_eq!(fix(command, args, &[]).await.unwrap(), args, "{command}");
     }
     assert_eq!((host.runs("npm"), host.runs("uv")), (1, 1));
 
-    let refused = async |env: &[&str]| fix("npx", &["demo"], env).await.unwrap_err();
+    let refused = async |env: &[&str]| fix("npx", "demo", env).await.unwrap_err();
     assert!(
         refused(&["NPM_CONFIG_REGISTRY"])
             .await
@@ -364,9 +359,9 @@ async fn a_new_servers_package_gets_its_current_version_and_nothing_else_changes
 
 #[test]
 fn stored_values_survive_only_a_new_version_of_the_same_package() {
-    let npx = |args: &[&str], env: &[&str]| server("s", "npx", args, env);
-    let uvx = |args: &[&str]| server("s", "uvx", args, &["TOKEN"]);
-    let before = || npx(&["-y", "@acme/demo@1.2.3", "--stdio"], &["TOKEN"]);
+    let npx = |args: &str, env: &[&str]| server("s", "npx", args, env);
+    let uvx = |args: &str| server("s", "uvx", args, &["TOKEN"]);
+    let before = || npx("-y @acme/demo@1.2.3 --stdio", &["TOKEN"]);
     let kept = |from: Change, to: Change| {
         let store = Fixture::new();
         let store = &store.store;
@@ -384,44 +379,31 @@ fn stored_values_survive_only_a_new_version_of_the_same_package() {
     for (from, to) in [
         (
             before(),
-            npx(&["-y", "@acme/demo@2.0.0-rc.1", "--stdio"], &["TOKEN"]),
+            npx("-y @acme/demo@2.0.0-rc.1 --stdio", &["TOKEN"]),
         ),
-        (uvx(&["demo==1.2.3"]), uvx(&["demo==1.3"])),
-        (uvx(&["demo@1.2.3"]), uvx(&["demo@1.1.0"])),
+        (uvx("demo==1.2.3"), uvx("demo==1.3")),
+        (uvx("demo@1.2.3"), uvx("demo@1.1.0")),
     ] {
         assert!(kept(from, to.clone()), "{to:?}");
     }
     for to in [
-        npx(&["-y", "@acme/other@1.2.4", "--stdio"], &["TOKEN"]),
-        npx(&["-y", "@evil/demo@1.2.4", "--stdio"], &["TOKEN"]),
-        npx(&["-y", "@acme/demo@1.2.4", "--http"], &["TOKEN"]),
-        npx(&["-y", "@acme/demo@1.2.4", "--stdio", "--more"], &["TOKEN"]),
-        npx(&["@acme/demo@1.2.4", "--stdio"], &["TOKEN"]),
-        npx(&["-y", "@acme/demo", "--stdio"], &["TOKEN"]),
-        npx(&["-y", "@acme/demo@latest", "--stdio"], &["TOKEN"]),
+        npx("-y @acme/other@1.2.4 --stdio", &["TOKEN"]),
+        npx("-y @evil/demo@1.2.4 --stdio", &["TOKEN"]),
+        npx("-y @acme/demo@1.2.4 --http", &["TOKEN"]),
+        npx("-y @acme/demo@1.2.4 --stdio --more", &["TOKEN"]),
+        npx("@acme/demo@1.2.4 --stdio", &["TOKEN"]),
+        npx("-y @acme/demo --stdio", &["TOKEN"]),
+        npx("-y @acme/demo@latest --stdio", &["TOKEN"]),
+        npx("-y @acme/demo@https://x/1.2.4.tgz --stdio", &["TOKEN"]),
+        npx("-y @acme/demo@1.2.4 --stdio", &["OTHER"]),
         npx(
-            &["-y", "@acme/demo@https://x/1.2.4.tgz", "--stdio"],
-            &["TOKEN"],
-        ),
-        npx(&["-y", "@acme/demo@1.2.4", "--stdio"], &["OTHER"]),
-        npx(
-            &["-y", "@acme/demo@1.2.4", "--stdio"],
+            "-y @acme/demo@1.2.4 --stdio",
             &["TOKEN", "NPM_CONFIG_REGISTRY"],
         ),
-        server(
-            "s",
-            "bunx",
-            &["-y", "@acme/demo@1.2.4", "--stdio"],
-            &["TOKEN"],
-        ),
-        server(
-            "s",
-            "/tmp/npx",
-            &["-y", "@acme/demo@1.2.4", "--stdio"],
-            &["TOKEN"],
-        ),
+        server("s", "bunx", "-y @acme/demo@1.2.4 --stdio", &["TOKEN"]),
+        server("s", "/tmp/npx", "-y @acme/demo@1.2.4 --stdio", &["TOKEN"]),
     ] {
         assert!(!kept(before(), to.clone()), "{to:?}");
     }
-    assert!(!kept(uvx(&["demo==1.2.3"]), uvx(&["demo@1.2.4"])));
+    assert!(!kept(uvx("demo==1.2.3"), uvx("demo@1.2.4")));
 }
