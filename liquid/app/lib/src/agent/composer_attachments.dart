@@ -199,6 +199,44 @@ class ComposerAttachments extends ChangeNotifier {
   Future<Uint8List> contentOf(int key) async =>
       _bytes[key] ?? await File(_paths[key]!).readAsBytes();
 
+  Uint8List? imageOf(ComposerAttachment item) =>
+      item.image ? _bytes[item.key] : null;
+
+  Future<void> redraw(int key, String name, Uint8List bytes) async {
+    final item = _find(key);
+    if (item == null || bytes.length > _maxImageBytes) {
+      throw StateError('The drawing does not fit.');
+    }
+    final mimeType = _mimeTypeOf(name);
+    final uploaded = await upload(
+      item.environment,
+      item.kind,
+      name,
+      mimeType,
+      bytes,
+    );
+    final now = _find(key);
+    if (now == null || _closed) {
+      unawaited(discard(item.environment, uploaded.id).catchError((_) {}));
+      return;
+    }
+    _bytes[key] = bytes;
+    _items[_items.indexOf(now)] = ComposerAttachment(
+      key: key,
+      name: name,
+      mimeType: mimeType,
+      size: bytes.length,
+      kind: item.kind,
+      environment: item.environment,
+      state: ComposerAttachmentState.ready,
+      uploaded: uploaded,
+    );
+    notifyListeners();
+    if (now.uploaded case final before?) {
+      unawaited(discard(item.environment, before.id).catchError((_) {}));
+    }
+  }
+
   void _release(int key) {
     _bytes.remove(key);
     _paths.remove(key);
