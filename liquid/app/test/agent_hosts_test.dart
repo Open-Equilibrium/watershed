@@ -20,6 +20,7 @@ import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/shortcuts/keymap.dart';
 import 'package:liquid/src/shortcuts/shortcut_store.dart';
 import 'package:liquid/src/theme/icons.dart';
+import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/workspaces.dart';
 
 import 'fake_backend.dart';
@@ -775,6 +776,28 @@ void main() {
     expectOne(find.text('permission denied (os error 13)'));
     await tap(tester, find.widgetWithText(SecondaryButton, 'Retry'));
     expect(retried, 1);
+  });
+
+  testWidgets('a host whose sets would be lost says so in warning and gets the '
+      'Capabilities on Apply', (tester) async {
+    final hosts = controller(settings: const AgentHostsSettings([mini]));
+    var applied = 0;
+    await show(tester, hosts);
+    hosts.capabilitiesResults.value = {
+      remote: CapabilitiesResult(
+        'Capabilities not applied',
+        message: '2 capability sets are not taken over.',
+        apply: () => applied++,
+      ),
+    };
+    await tester.pumpAndSettle();
+
+    final warning = find.text('2 capability sets are not taken over.');
+    final color = tester.element(warning).ws.warning;
+    expect(tester.widget<Text>(warning).style!.color, color);
+    expectNone(find.widgetWithText(SecondaryButton, 'Retry'));
+    await tap(tester, find.widgetWithText(SecondaryButton, 'Apply'));
+    expect(applied, 1);
   });
 
   test('a paired host that follows no Workspace follows the one it was paired '
