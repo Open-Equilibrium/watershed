@@ -183,7 +183,11 @@ void main() {
             BridgePullRequestCheck(name: 'lint', status: 'failure'),
           ],
         );
-      await pump(tester, readThrough: 'env-build', threadRoot: _root);
+      await pump(tester, readThrough: 'env-build');
+      await session.loadStart();
+      await session.openThread('thread-1', root: _root);
+      await tester.pumpAndSettle();
+      expect(session.thread.session, isNotNull);
       await open(tester);
       expect(git.calls, contains('pr worktree ${git.detail!.url}'));
       expect(
