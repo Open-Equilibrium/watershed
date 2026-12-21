@@ -29,11 +29,13 @@ final class AppInk {
   var _dashes = maxDashes;
   var _tilePixels = maxTilePixels;
   var _marks = maxMarks;
+  var _glows = maxGlows;
 
   void renew() {
     _dashes = maxDashes;
     _tilePixels = maxTilePixels;
     _marks = maxMarks;
+    _glows = maxGlows;
   }
 
   Upright upright(Float64List matrix) {
@@ -59,6 +61,8 @@ final class AppInk {
       place.bottom.roundToDouble(),
     ).shift(-away);
   }
+
+  bool spendGlows(int glyphs) => (_glows -= glyphs) >= 0;
 
   bool spendMarks(int shapes) => (_marks -= shapes) >= 0;
 

@@ -247,8 +247,8 @@ final class CssStyle {
   }
 
   late final double? lineHeight = switch (map['line-height']) {
-    final num times => times.toDouble(),
-    {'px': final num px} => px / fontSize,
+    final num times => ((fontSize * 64).round() * times).floor() / 64,
+    {'px': final num px} => px.toDouble(),
     _ => null,
   };
 

@@ -21,8 +21,35 @@ div.page 0 0 240 45
  div.g 0 30 10 5
  div.h 0 35 10 5
  div.i 0 40 10 5
+# 400 2x
+div.page 0 0 400 45
+ div.a 0 0 10 5
+ div.b 0 5 10 5
+ div.c 0 10 10 5
+ div.d 0 15 10 5
+ div.e 0 20 10 5
+ div.f 0 25 10 5
+ div.g 0 30 10 5
+ div.h 0 35 10 5
+ div.i 0 40 10 5
+# 240 2x
+div.page 0 0 240 45
+ div.a 0 0 10 5
+ div.b 0 5 10 5
+ div.c 0 10 10 5
+ div.d 0 15 10 5
+ div.e 0 20 10 5
+ div.f 0 25 10 5
+ div.g 0 30 10 5
+ div.h 0 35 10 5
+ div.i 0 40 10 5
 === media-height 9eaabbaa
 # 400
+div.page 0 0 400 15
+ div.a 0 0 10 5
+ div.b 0 5 10 5
+ div.c 0 10 10 5
+# 400 2x
 div.page 0 0 400 15
  div.a 0 0 10 5
  div.b 0 5 10 5
@@ -40,8 +67,23 @@ div.page 0 0 400 40
  div.b 0 10 10 10
  div.c 0 20 10 10
  div.d 0 30 10 10
+# 400 2x
+div.page 0 0 400 40
+ div.a 0 0 10 10
+ div.b 0 10 10 10
+ div.c 0 20 10 10
+ div.d 0 30 10 10
+# 400 2x dark
+div.page 0 0 400 40
+ div.a 0 0 10 10
+ div.b 0 10 10 10
+ div.c 0 20 10 10
+ div.d 0 30 10 10
 === media-reduced 716b664d
 # 400
+div.page 0 0 400 10
+ div.a 0 0 10 10
+# 400 2x
 div.page 0 0 400 10
  div.a 0 0 10 10
 === media-order 7e2c7b80
@@ -50,6 +92,14 @@ div.page 0 0 400 10
  div.a 0 0 30 5
  div.b 0 5 10 5
 # 240
+div.page 0 0 240 10
+ div.a 0 0 20 5
+ div.b 0 5 20 5
+# 400 2x
+div.page 0 0 400 10
+ div.a 0 0 30 5
+ div.b 0 5 10 5
+# 240 2x
 div.page 0 0 240 10
  div.a 0 0 20 5
  div.b 0 5 20 5

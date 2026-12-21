@@ -175,16 +175,17 @@ final class TextInk {
         }
         const solid = Color(0xff000000);
         final space = ink.upright(canvas.getTransform());
-        space.layer(
-          canvas,
-          Paint()
-            ..imageFilter = shaded(blur, space)
-            ..colorFilter = ColorFilter.mode(shade, BlendMode.srcIn),
-          () {
+        final paint = Paint()
+          ..imageFilter = shaded(blur, space)
+          ..colorFilter = ColorFilter.mode(shade, BlendMode.srcIn);
+        for (final glyph in _glyphs(part, pieces, style)) {
+          final place = glyph.shift(at + offset);
+          space.layer(canvas, paint, bounds: place, () {
+            canvas.clipRect(place);
             draw(solid);
             draw(solid);
-          },
-        );
+          });
+        }
       }
     }
     void draw({required bool stroked}) {
@@ -209,6 +210,38 @@ final class TextInk {
     final first = style.list('paint-order').firstOrNull == 'stroke';
     draw(stroked: first);
     draw(stroked: !first);
+  }
+
+  List<Rect> _glyphs(TextPart part, List<Piece> pieces, CssStyle style) {
+    final words = part.text(pieces);
+    final shaped = shaper.shape(words, style, spread: part.spread);
+    final from = part.rect.left - style.tracking / 2;
+    final (reach, y) = (style.fontSize * 2, part.baseline);
+    final found = <Rect>[];
+    for (var at = 0; at < words.length;) {
+      final glyph = shaped.paragraph.getGlyphInfoAt(at);
+      if (glyph == null) break;
+      final range = glyph.graphemeClusterCodeUnitRange;
+      at = math.max(at + 1, range.end);
+      if (range.textInside(words).trim().isEmpty) continue;
+      final Rect(:left, :right) = glyph.graphemeClusterLayoutBounds;
+      if (right <= left) continue;
+      found.add(Rect.fromLTRB(from + left, y - reach, from + right, y + reach));
+    }
+    if (found.isEmpty) return const [];
+    found.sort((a, b) => a.left.compareTo(b.left));
+    Rect wider(Rect rect, double left, double right) => Rect.fromLTRB(
+      rect.left - left,
+      rect.top,
+      rect.right + right,
+      rect.bottom,
+    );
+    if (!ink.spendGlows(found.length)) {
+      return [wider(found.first.expandToInclude(found.last), reach, reach)];
+    }
+    found.first = wider(found.first, reach, 0);
+    found.last = wider(found.last, 0, reach);
+    return found;
   }
 
   List<_Rule> _rules(Box host, Box text) => [

@@ -73,7 +73,7 @@ final class ContentPainter {
       case markerTag:
         paintSymbol(canvas, at, box.style, measure.shaper);
       case 'textarea':
-        paintHandle(canvas, box.inner.shift(at));
+        paintHandle(canvas, box, box.inner.shift(at));
     }
     if (box.marked) _marker(canvas, at, box);
   }

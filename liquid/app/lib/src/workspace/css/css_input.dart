@@ -211,7 +211,8 @@ final class CssInput {
     _pressed = hit;
     _captured = event.kind == PointerDeviceKind.mouse ? null : hit;
     final target = _chain(hit).where(focusable).firstOrNull;
-    if (target != null && (target.ticks || !target.isWidget)) {
+    final mouse = event.kind == PointerDeviceKind.mouse;
+    if (target != null && (mouse || target.ticks || !target.isWidget)) {
       focusOf(target).requestFocus();
     } else if (target == null && _focused != null) {
       focusOf(_focused!).unfocus();

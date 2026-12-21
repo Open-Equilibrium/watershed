@@ -167,12 +167,31 @@ double _contrast(Color a, Color b) {
   return (turns ? other : own, accent);
 }
 
+Rect _unzoomed(Canvas canvas, Box box, Rect rect) {
+  final zoom = box.style.zoom;
+  canvas.scale(zoom);
+  return Rect.fromLTRB(
+    rect.left / zoom,
+    rect.top / zoom,
+    rect.right / zoom,
+    rect.bottom / zoom,
+  );
+}
+
 final class NativePainter {
-  NativePainter(this.canvas, this.box, this.rect);
+  NativePainter(this.canvas, this.box, Rect rect) {
+    canvas.save();
+    this.rect = _unzoomed(canvas, box, rect);
+  }
 
   final Canvas canvas;
   final Box box;
-  final Rect rect;
+  late final Rect rect;
+
+  double _snapped(double value) {
+    final zoom = box.style.zoom;
+    return (value * zoom).roundToDouble() / zoom;
+  }
 
   int get _state => box.disabled ? 3 : box.touch;
 
@@ -188,17 +207,9 @@ final class NativePainter {
     final own = isDark(box.style) ? _dark : _light;
     switch (control) {
       case Control.push:
-        final shape = RRect.fromRectAndRadius(
-          rect.deflate(0.5),
-          const Radius.circular(2),
-        );
-        _fill(
-          own.button[_state],
-          (paint) => canvas.drawRRect(shape.deflate(0.5), paint),
-        );
-        canvas.drawRRect(shape, _pen(own.buttonLine[_state]));
+        _frame(own.button, own.buttonLine);
       case Control.text || Control.area || Control.menu:
-        _field(own);
+        _frame(own.field, own.fieldLine);
       case Control.tick:
         box.props['type'] == 'radio' ? _radio(own) : _check(own);
       case Control.range:
@@ -206,20 +217,25 @@ final class NativePainter {
       case Control.bar:
         box.tag == 'meter' ? _meter(own) : _progress();
     }
+    canvas.restore();
   }
 
-  void _field(_Palette own) {
-    _fill(
-      own.field[_state],
-      (paint) => canvas.drawRect(rect.deflate(1), paint),
+  void _frame(List<Color> fill, List<Color> line) {
+    final shape = RRect.fromRectAndRadius(
+      rect.deflate(0.5),
+      const Radius.circular(2),
     );
-    final Rect(:left, :top, :right, :bottom) = rect;
-    final lines = Path()
-      ..addRect(Rect.fromLTRB(left + 1, top, right - 1, top + 1))
-      ..addRect(Rect.fromLTRB(left + 1, bottom - 1, right - 1, bottom))
-      ..addRect(Rect.fromLTRB(left, top + 1, left + 1, bottom - 1))
-      ..addRect(Rect.fromLTRB(right - 1, top + 1, right, bottom - 1));
-    _fill(own.fieldLine[_state], (paint) => canvas.drawPath(lines, paint));
+    _fill(fill[_state], (paint) => canvas.drawRRect(shape, paint));
+    _fill(
+      line[_state],
+      (paint) => canvas.drawPath(
+        Path()
+          ..fillType = PathFillType.evenOdd
+          ..addRRect(shape.inflate(0.5))
+          ..addRRect(shape.deflate(0.5)),
+        paint,
+      ),
+    );
   }
 
   Rect get _square =>
@@ -264,7 +280,7 @@ final class NativePainter {
         ? theme.tickOff
         : accent ?? theme.accent[_state];
     _fill(theme.field[_state], (paint) => canvas.drawOval(ring, paint));
-    canvas.drawOval(ring, _pen(box.disabled ? theme.tickLine[_state] : colour));
+    canvas.drawOval(ring, _pen(colour));
     _fill(
       colour,
       (paint) => canvas.drawOval(square.deflate(square.width * 0.2), paint),
@@ -289,6 +305,11 @@ final class NativePainter {
   }
 
   void thumb() {
+    _thumbOn();
+    canvas.restore();
+  }
+
+  void _thumbOn() {
     final (theme, accent) = _themed(box);
     final colour = box.disabled ? theme.accent[3] : accent;
     _fill(
@@ -296,7 +317,7 @@ final class NativePainter {
       (paint) => canvas.drawOval(
         Rect.fromLTWH(
           rect.left + shareOf(box) * (rect.width - _thumb),
-          (rect.center.dy - _thumb / 2).roundToDouble(),
+          _snapped(rect.center.dy - _thumb / 2),
           _thumb,
           _thumb,
         ),
@@ -310,10 +331,11 @@ final class NativePainter {
     final (theme, accent) = _themed(box);
     final colour = box.disabled ? theme.accent[3] : accent;
     final from = rect.left + shareOf(box) * (rect.width - _thumb);
+    final edge = 1 / box.style.zoom;
     final track = Rect.fromLTRB(
-      rect.left + 1,
+      rect.left + edge,
       rect.center.dy - thick / 2,
-      rect.right - 1,
+      rect.right - edge,
       rect.center.dy + thick / 2,
     );
     _bar(
@@ -322,7 +344,7 @@ final class NativePainter {
       theme,
       colour ?? theme.accent[_state],
     );
-    thumb();
+    _thumbOn();
   }
 
   void _progress() {
@@ -340,9 +362,8 @@ final class NativePainter {
 
   void _meter(_Palette own) {
     const line = Color(0xffcbcbcb);
-    final tall = (rect.height / 2).roundToDouble();
-    final top = (rect.top + (rect.height - rect.height / 2) / 2)
-        .roundToDouble();
+    final tall = _snapped(rect.height / 2);
+    final top = _snapped(rect.top + (rect.height - rect.height / 2) / 2);
     final shape = RRect.fromRectAndRadius(
       Rect.fromLTWH(rect.left, top, rect.width, tall),
       Radius.circular(tall / 2),
@@ -406,8 +427,11 @@ void paintPlainBar(Canvas canvas, Box box, Rect space) {
     );
 }
 
-void paintArrow(Canvas canvas, Box box, Rect inner) {
-  final tip = Offset(inner.right - 6, inner.center.dy);
+void paintArrow(Canvas canvas, Box box, Rect space) {
+  canvas.save();
+  final inner = _unzoomed(canvas, box, space);
+  final pixel = 1 / box.style.zoom;
+  final tip = Offset(inner.right - 5 - pixel, inner.center.dy);
   canvas.drawPath(
     Path()
       ..moveTo(tip.dx - 4, tip.dy - 2)
@@ -416,12 +440,14 @@ void paintArrow(Canvas canvas, Box box, Rect inner) {
     Paint()
       ..color = box.style.colour
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 2,
+      ..strokeWidth = 2 * pixel,
   );
+  canvas.restore();
 }
 
-void paintHandle(Canvas canvas, Rect inner) {
-  final Rect(right: x, bottom: y) = inner;
+void paintHandle(Canvas canvas, Box box, Rect space) {
+  canvas.save();
+  final Rect(right: x, bottom: y) = _unzoomed(canvas, box, space);
   void line(int length, double right, Color colour) {
     final path = Path();
     for (var step = 0; step < length; step++) {
@@ -438,4 +464,5 @@ void paintHandle(Canvas canvas, Rect inner) {
   line(6, 3, shine);
   line(3, 3, shade);
   line(2, 3, shine);
+  canvas.restore();
 }

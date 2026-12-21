@@ -50,7 +50,16 @@ impl Element for At<'_, '_> {
     }
 
     fn attribute(self, name: &str) -> Option<String> {
-        match &self.node().json["props"][name] {
+        let props = &self.node().json["props"];
+        let same = |(key, _): &(&String, &Json)| {
+            key.eq_ignore_ascii_case(match name {
+                "class" => "className",
+                "for" => "htmlFor",
+                name => name,
+            })
+        };
+        let held = props.as_object().and_then(|props| props.iter().find(same));
+        match held?.1 {
             Json::String(text) => Some(text.clone()),
             Json::Number(number) => Some(number.to_string()),
             Json::Bool(true) => Some(String::new()),

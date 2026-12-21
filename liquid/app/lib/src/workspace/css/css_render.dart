@@ -205,7 +205,7 @@ class RenderScene extends RenderBox
       (context, offset) {
         if (scene.relayout) return;
         final whole = Upright(getTransformTo(null).storage);
-        scene.ink.scale = whole.scale * whole.grow;
+        scene.ink.scale = whole.scale * whole.grow * scene.scale;
         guard(() => scene.paint(context, offset));
       },
       oldLayer: _clip.layer,

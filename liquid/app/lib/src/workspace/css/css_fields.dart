@@ -190,7 +190,7 @@ class _TextState extends State<_Text> implements CssTextControl {
         _ => TextAlign.left,
       },
       style: style,
-      cursorWidth: 2 * box.style.zoom,
+      cursorWidth: box.style.zoom,
       cursorColor: colourOf(box.style.map['caret-color']) ?? box.style.colour,
       inputFormatters: [
         if (box.props['type'] == 'number')

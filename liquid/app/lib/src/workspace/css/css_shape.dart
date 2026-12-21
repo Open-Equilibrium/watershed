@@ -153,10 +153,7 @@ final class TextShaper {
 
   Shaped strut(CssStyle style) => shape('x', style);
 
-  double lineHeight(CssStyle style) => switch (style.lineHeight) {
-    final times? => times * style.fontSize,
-    null => strut(style).tall,
-  };
+  double lineHeight(CssStyle style) => style.lineHeight ?? strut(style).tall;
 }
 
 double tabAt(TextShaper shaper, CssStyle style, double x) {

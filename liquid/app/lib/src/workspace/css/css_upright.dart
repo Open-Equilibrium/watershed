@@ -30,11 +30,11 @@ final class Upright {
   bool matches(Upright other) =>
       scale == other.scale && grow == other.grow && redo == other.redo;
 
-  void layer(Canvas canvas, Paint paint, void Function() draw) {
+  void layer(Canvas canvas, Paint paint, void Function() draw, {Rect? bounds}) {
     canvas.save();
     if (undo case final undo?) canvas.transform(undo.storage);
     canvas
-      ..saveLayer(null, paint)
+      ..saveLayer(redo == null ? bounds : null, paint)
       ..save();
     if (redo case final redo?) canvas.transform(redo.storage);
     draw();

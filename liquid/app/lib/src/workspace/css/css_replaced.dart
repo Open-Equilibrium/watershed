@@ -13,7 +13,7 @@ Json replacedStyle(Box box, Natural? natural) => {
   if (natural == null)
     'shrinks': true
   else
-    'natural': [natural.width, natural.height, natural.ratio],
+    'natural': [natural.width, natural.height, natural.ratio, box.style.zoom],
 };
 
 Natural? naturalOf(Box box, ImageSource images) {

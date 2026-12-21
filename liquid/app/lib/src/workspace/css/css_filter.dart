@@ -28,9 +28,17 @@ const _halves = [
   (0.84, 0.84),
 ];
 
+const _near = {8: 1.04, 9: 1.02, 13: 0.94, 15: 1.05};
+
+const _wides = [
+  1, 1, 1.02, 1.05, 1.03, 1.02, 1.018, 0.972, 0.975, 0.985, //
+  0.988, 0.988, 0.987, 0.99, 0.993, 0.98, 0.971, 0.96, 0.955, 0.995, //
+  1.025, 1.028, 1.01, 1, 1, 0.99, 0.975,
+];
+
 double _shrunk(double sigma) {
   final steps = (math.log(4 / sigma) / math.ln2).round();
-  return math.pow(2, steps.clamp(sigma < 93 ? -3 : -4, 0)).toDouble();
+  return math.pow(2, steps.clamp(sigma < 186 ? -3 : -4, 0)).toDouble();
 }
 
 ui.ImageFilter blurred(num radius, Upright space) {
@@ -42,7 +50,10 @@ ui.ImageFilter blurred(num radius, Upright space) {
     tileMode: TileMode.decal,
   );
   if (!_short || whole == 0) return blur(whole);
-  final drawn = whole * scale;
+  final asked = whole * scale;
+  final wide = _wides.elementAtOrNull(math.max(0, (asked / 4).round() - 7));
+  final fit = asked < 30 ? _near[asked.round()] : wide;
+  final drawn = asked * (fit ?? 1);
   final (first, second) = switch (drawn) {
     > 13 => (0.88, 0.76),
     > 6.75 => (0.8, 0.88),
@@ -50,19 +61,20 @@ ui.ImageFilter blurred(num radius, Upright space) {
   };
   double made(double sigma) => sigma * (1 + 0.0034 * sigma);
   return ui.ImageFilter.compose(
-    outer: blur(made(whole * second) * _shrunk(first * drawn)),
-    inner: blur(made(whole * first)),
+    outer: blur(made(drawn / scale * second) * _shrunk(first * drawn)),
+    inner: blur(made(drawn / scale * first)),
   );
 }
+
+final _marked = _short
+    ? const [1.02, 1.07, 1.13, 1.04, 0.91, 0.92, 0.94, 0.95, 0.95, 0.98]
+    : const [1.08, 1.16, 1.12, 1.1, 0.95, 0.96, 0.98, 0.98, 0.99, 0.99];
 
 ui.ImageFilter shaded(num blur, Upright space) {
   final sigma = blurOf(blur) / 2;
   final whole = sigma * space.grow * space.scale;
-  if (whole < 2) return blurred(sigma, space);
-  final box = (whole * 0.75 * math.sqrt(2 * math.pi) + 0.5).floor();
-  final last = box.isEven ? box + 1 : box;
-  final held = math.sqrt((2 * box * box + last * last - 3) / 12);
-  return blurred(sigma * held / whole, space);
+  final wide = _marked.elementAtOrNull(math.max(0, whole.round() - 1)) ?? 1;
+  return blurred(sigma * wide, space);
 }
 
 double soft(num radius) => blurOf(radius) * _spread;

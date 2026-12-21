@@ -476,7 +476,7 @@ textarea, input, select { font-family: Ahem; font-size: 20px; line-height: 1.5; 
 
 === pressed-field active=.a dark paint=2
 .page { padding: 4px; }
-.a { display: block; font: 10px Ahem; }
+.a { display: block; font: 10px Ahem; caret-color: transparent; }
 ---
 <div className="page"><input className="a" value="X" /></div>
 

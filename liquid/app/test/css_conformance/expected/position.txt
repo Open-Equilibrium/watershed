@@ -5,8 +5,32 @@ div.page 0 0 400 80
  div.b 0 20 40 20
  div.c 10 35 40 20
  div.share 40 60 40 20
+# 400 2x
+div.page 0 0 400 80
+ div.a 10 5 40 20
+ div.b 0 20 40 20
+ div.c 10 35 40 20
+ div.share 40 60 40 20
 === absolute 12a87cc5
 # 400
+div.page 0 0 400 710
+ div.frame 0 0 200 80
+  div.tl 10 5 20 20
+ div.frame 0 90 200 80
+  div.br 170 145 20 20
+ div.frame 0 180 200 80
+  div.inset 20 190 160 60
+ div.frame 0 270 200 80
+  div.share 80 278 80 48
+ div.frame 0 360 200 80
+  div.wide 0 360 200 10
+ div.frame 0 450 200 80
+  div.both 10 450 50 10
+ div.frame 0 540 200 80
+  div.auto 0 540 15 15
+ div.frame 0 630 200 80
+  div.axes 5 650 145 40
+# 400 2x
 div.page 0 0 400 710
  div.frame 0 0 200 80
   div.tl 10 5 20 20
@@ -31,8 +55,22 @@ div.page 0 0 400 170
   div.margin 70 30 60 20
  div.frame 0 90 200 80
   div.shift 70 120 60 20
+# 400 2x
+div.page 0 0 400 170
+ div.frame 0 0 200 80
+  div.margin 70 30 60 20
+ div.frame 0 90 200 80
+  div.shift 70 120 60 20
 === absolute-shrink 051141db
 # 400
+div.page 0 0 400 260
+ div.frame 0 0 200 80
+  div.text 20 0 100 30 | 20 5 100 20
+ div.frame 0 90 200 80
+  div.right 160 90 40 30 | 160 95 40 20
+ div.frame 0 180 200 80
+  div.narrow 150 180 50 90 | 150 185 40 20, 150 215 40 20, 150 245 40 20
+# 400 2x
 div.page 0 0 400 260
  div.frame 0 0 200 80
   div.text 20 0 100 30 | 20 5 100 20
@@ -47,8 +85,22 @@ div.page 0 0 400 70
   div.a 15 15 370 20
   div.pin 15 35 10 10
   div.a 15 35 370 20
+# 400 2x
+div.page 0 0 400 70
+ div.frame 0 0 400 70
+  div.a 15 15 370 20
+  div.pin 15 35 10 10
+  div.a 15 35 370 20
 === containing-block bc7ffa13
 # 400
+div.page 0 0 400 260
+ div.outer 0 0 230 130
+  div.plain 25 25 50 50
+   div.pin 215 115 10 10
+ div.outer 0 130 230 130
+  div.turned 15 145 50 30
+   div.pin 55 165 10 10
+# 400 2x
 div.page 0 0 400 260
  div.outer 0 0 230 130
   div.plain 25 25 50 50
@@ -62,14 +114,35 @@ div.page 0 30 400 60
  div.a 0 30 400 60
  div.box 0 90 400 0
   div.pin 20 10 50 20
+# 400 2x
+div.page 0 30 400 60
+ div.a 0 30 400 60
+ div.box 0 90 400 0
+  div.pin 20 10 50 20
 === percent-size a5df2ba9
 # 400
 div.page 0 0 400 80
  div.frame 0 0 200 80
   div.pin 50 20 100 20
   div.pad 0 0 40 40
+# 400 2x
+div.page 0 0 400 80
+ div.frame 0 0 200 80
+  div.pin 50 20 100 20
+  div.pad 0 0 40 40
 === z-index 7ca79dac
 # 400
+div.page 0 0 400 60
+ div.frame 0 0 400 60
+  div.a 0 0 40 40
+  div.b 20 10 40 40
+  div.c 40 0 40 40
+  div.under 60 10 40 40
+:
+1x f00*4 00f*4
+3x f00*4 0f0*2 00f*2
+1x fff*2 0f0*4
+# 400 2x
 div.page 0 0 400 60
  div.frame 0 0 400 60
   div.a 0 0 40 40
@@ -92,8 +165,56 @@ div.page 0 0 400 60
 3x f00*2 0f0*2 00f*2 0f0*2
 1x fff*2 0f0*2 00f*2 0f0*2
 1x fff*4 00f*2
+# 400 2x
+div.page 0 0 400 60
+ div.frame 0 0 400 60
+  div.low 0 0 60 40
+   div.high 20 10 60 40
+  div.next 40 0 20 60
+:
+1x f00*4 00f*2
+3x f00*2 0f0*2 00f*2 0f0*2
+1x fff*2 0f0*2 00f*2 0f0*2
+1x fff*4 00f*2
 === stacking-triggers bafc02f9
 # 400
+div.page 0 0 400 250
+ div.frame 0 0 400 50
+  div.fade 0 0 400 0
+   div.child 0 0 60 30
+  div.over 30 0 60 40
+ div.frame 0 50 400 50
+  div.turn 0 50 400 0
+   div.child 0 50 60 30
+  div.over 30 50 60 40
+ div.frame 0 100 400 50
+  div.isolate 0 100 400 0
+   div.child 0 100 60 30
+  div.over 30 100 60 40
+ div.frame 0 150 400 50
+  div.auto 0 150 400 0
+   div.child 0 150 60 30
+  div.over 30 150 60 40
+ div.frame 0 200 400 50
+  div.blur 0 200 400 0
+   div.child 0 200 60 30
+  div.over 30 200 60 40
+:
+3x ff0303*3 00f*6
+1x fff*3 00f*6
+1x fff
+3x f00*3 00f*6
+1x fff*3 00f*6
+1x fff
+3x f00*3 00f*6
+1x fff*3 00f*6
+1x fff
+3x f00*6 00f*3
+1x fff*3 00f*6
+1x fff
+3x f00*3 00f*6
+1x fff*3 00f*6
+# 400 2x
 div.page 0 0 400 250
  div.frame 0 0 400 50
   div.fade 0 0 400 0
@@ -153,8 +274,37 @@ div.page 0 0 400 150
 2x 0f0*2 f00*8 ccc*30
 1x ccc*2 f00*8 ccc*30
 1x ccc*40
+# 400 2x
+div.page 0 0 400 150
+ div.frame 0 0 400 50
+  div.card 0 0 60 30
+   div.under 20 10 80 30
+ div.frame.own 0 50 400 50
+  div.card 0 50 60 30
+   div.under 20 60 80 30
+ div.frame 0 100 400 50
+  div.card.own 0 100 60 30
+   div.under 20 110 80 30
+:
+3x 0f0*6 ccc*34
+2x ccc*40
+1x 0f0*6 ccc*34
+2x 0f0*6 f00*4 ccc*30
+1x ccc*2 f00*8 ccc*30
+1x ccc*40
+1x 0f0*6 ccc*34
+2x 0f0*2 f00*8 ccc*30
+1x ccc*2 f00*8 ccc*30
+1x ccc*40
 === flex-item-z 4f8466a4
 # 400
+div.page 0 0 400 50
+ div.frame 0 0 400 50
+  div.a 0 0 40 50
+  div.b 20 0 40 50
+:
+5x f00*4 00f*2
+# 400 2x
 div.page 0 0 400 50
  div.frame 0 0 400 50
   div.a 0 0 40 50
@@ -173,6 +323,17 @@ div.page 0 0 400 50
 1x 00f*3 000 0f0*36
 1x 00f*3 - ff0*36
 2x ff0*40
+# 400 2x
+div.page 0 0 400 50
+ div.a 0 0 400 30 | 0 5 40 20
+ div.b 0 10 400 30
+ div.c 0 10 30 20
+ div.d 0 20 400 30
+:
+1x -*4 f00*36
+1x 00f*3 000 0f0*36
+1x 00f*3 - ff0*36
+2x ff0*40
 === auto-insets 5808fbcb
 # 400
 div.page 0 0 400 100
@@ -180,8 +341,28 @@ div.page 0 0 400 100
  div.left 370 10 20 20
  div.late 10 10 20 20
  div.none 0 0 20 20
+# 400 2x
+div.page 0 0 400 100
+ div.top 10 70 20 20
+ div.left 370 10 20 20
+ div.late 10 10 20 20
+ div.none 0 0 20 20
 === flex-item-layers 23d97e57
 # 400
+div.page 0 0 400 60
+ div.frame 0 0 60 30
+  div.a 0 0 30 30
+  div.b 0 0 60 30
+  div.c 0 0 45 30
+  div.d 0 0 50 30
+ div.block 0 40 400 20
+  div.a 0 40 30 20
+  div.b 0 40 60 20
+:
+6x f00*6 00f*6
+2x fff
+4x fc0003*6 00f*6
+# 400 2x
 div.page 0 0 400 60
  div.frame 0 0 60 30
   div.a 0 0 30 30

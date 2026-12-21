@@ -121,7 +121,7 @@
 
 === mix-blend-mode paint=10
 .row { height: 20px; width: 80px; background: #48c; }
-.page { background: linear-gradient(90deg, #6a3 40px, #c84 40px); width: 80px; }
+.page { background: #6a3; box-shadow: inset -40px 0 #c84; width: 80px; }
 .v1 { mix-blend-mode: normal; }
 .v2 { mix-blend-mode: multiply; }
 .v3 { mix-blend-mode: screen; }
