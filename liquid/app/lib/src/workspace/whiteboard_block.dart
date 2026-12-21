@@ -301,19 +301,7 @@ class _DrawingFrameState extends State<DrawingFrame> implements CellDrop {
                     bottom: 12,
                     child: PageCounter(board: _board, size: _size),
                   ),
-                if (focused && widget.framed) ...[
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: 12,
-                    child: Center(child: BoardToolBars(board: _board)),
-                  ),
-                  Positioned(
-                    right: 10,
-                    bottom: 12,
-                    child: ZoomBar(board: _board, size: _size),
-                  ),
-                ],
+                if (focused && widget.framed) ..._boardTools(_board, _size),
                 if (widget.bar)
                   Positioned(
                     key: ValueKey('$name bar'),
@@ -371,6 +359,20 @@ class _DrawingFrameState extends State<DrawingFrame> implements CellDrop {
     );
   }
 }
+
+List<Widget> _boardTools(BoardController board, Size Function() size) => [
+  Positioned(
+    left: 0,
+    right: 0,
+    bottom: 12,
+    child: Center(child: BoardToolBars(board: board)),
+  ),
+  Positioned(
+    right: 10,
+    bottom: 12,
+    child: ZoomBar(board: board, size: size),
+  ),
+];
 
 void followPages(BoardController board, Size size) {
   final view = Rect.fromLTWH(
@@ -569,17 +571,7 @@ class _DrawingFullScreenState extends State<DrawingFullScreen> {
                       onLeave: _done,
                     ),
                   ),
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: 12,
-                    child: Center(child: BoardToolBars(board: _board)),
-                  ),
-                  Positioned(
-                    right: 10,
-                    bottom: 12,
-                    child: ZoomBar(board: _board, size: _size),
-                  ),
+                  ..._boardTools(_board, _size),
                 ],
               ),
             ),
