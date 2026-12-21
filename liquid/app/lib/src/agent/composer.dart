@@ -38,6 +38,7 @@ import 'mention_menu.dart';
 import 'mention_offers.dart';
 import 'model_picker.dart';
 import 'primary_action.dart';
+import 'prompt_history.dart';
 import 'start_page.dart';
 
 const double actionAreaHeight = 150;
@@ -76,6 +77,7 @@ class _ComposerState extends State<Composer> with Listening {
     widget.state,
     onModel: () => _models.currentState?.show(),
   );
+  final _history = PromptHistory();
   late DraftKey _draftKey;
   ComposerAttachments get _attachments =>
       widget.state.composerDrafts.attachments;
@@ -201,6 +203,7 @@ class _ComposerState extends State<Composer> with Listening {
     if (key == _draftKey) return;
     _draftKey = key;
     _mentions.reset();
+    _history.reset();
     _rebuild();
   }
 
@@ -230,6 +233,32 @@ class _ComposerState extends State<Composer> with Listening {
     }
     _edit(latest);
     return KeyEventResult.handled;
+  }
+
+  bool _recall(KeyEvent event) {
+    final back = event.logicalKey == LogicalKeyboardKey.arrowUp;
+    final keyboard = HardwareKeyboard.instance;
+    if (event is KeyUpEvent ||
+        !back && event.logicalKey != LogicalKeyboardKey.arrowDown ||
+        keyboard.isShiftPressed ||
+        keyboard.isAltPressed ||
+        keyboard.isMetaPressed ||
+        keyboard.isControlPressed ||
+        !_attachments.idle ||
+        _editing != null ||
+        _thread.diff.comments.value.isNotEmpty ||
+        widget.state.annotations.value.isNotEmpty ||
+        !caretOnEdgeLine(widget.focusNode, first: back)) {
+      return false;
+    }
+    final prompt = _history.step(
+      _thread.items.value,
+      back: back,
+      typed: widget.controller.text,
+    );
+    if (prompt == null) return false;
+    _mentions.write(textAtEnd(prompt));
+    return true;
   }
 
   void _toolsChanged() {
@@ -571,7 +600,9 @@ class _ComposerState extends State<Composer> with Listening {
                               canRequestFocus: false,
                               skipTraversal: true,
                               onKeyEvent: (node, event) =>
-                                  _mentions.key(event) == KeyEventResult.handled
+                                  _mentions.key(event) ==
+                                          KeyEventResult.handled ||
+                                      _recall(event)
                                   ? KeyEventResult.handled
                                   : event is KeyRepeatEvent &&
                                         [
