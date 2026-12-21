@@ -62,6 +62,9 @@ class AppView extends ChangeNotifier {
   String? error;
   StreamSubscription<BridgeAppView>? _stream;
   int _received = 0;
+  var _closed = false;
+  int events = 0;
+  int ran = 0;
   void Function(Map<String, Object?> frame)? onFrame;
 
   Future<Map<String, Object?>> files() async {
@@ -76,13 +79,18 @@ class AppView extends ChangeNotifier {
         .listen(_arrived, onError: _failed);
   }
 
-  void send(int handler, Object? value) => unawaited(
-    _workspace.sendAppEvent(
-      view: view,
-      handlerId: handler,
-      value: jsonEncode(value),
-    ),
-  );
+  void send(int handler, Object? value) {
+    if (_closed) return;
+    unawaited(
+      _workspace
+          .sendAppEvent(
+            view: view,
+            handlerId: handler,
+            value: jsonEncode(value),
+          )
+          .catchError((Object error) => fail('$error')),
+    );
+  }
 
   void _arrived(BridgeAppView event) {
     _received++;
@@ -90,17 +98,14 @@ class AppView extends ChangeNotifier {
     switch (event.kind) {
       case BridgeAppViewKind.tree:
         final sent = jsonDecode(event.text) as Map<String, Object?>;
-        if (sent['type'] == 'frame') {
-          if (sent['tree'] case final Map<String, Object?> next) {
-            tree = next;
-            notifyListeners();
-          }
-          onFrame?.call(sent);
-          return;
+        final framed = sent['type'] == 'frame';
+        if (framed ? sent['tree'] : sent case final Map<String, Object?> next) {
+          if (next['css'] case {'turn': null}) ran = 0;
+          tree = next;
+          error = null;
+          notifyListeners();
         }
-        tree = sent;
-        error = null;
-        notifyListeners();
+        if (framed) onFrame?.call(sent);
       case BridgeAppViewKind.refused when tree != null:
         refused(event.text);
       case BridgeAppViewKind.refused || BridgeAppViewKind.crashed:
@@ -115,6 +120,7 @@ class AppView extends ChangeNotifier {
   }
 
   void fail(String message) {
+    if (_closed) return;
     tree = null;
     error = message;
     notifyListeners();
@@ -122,6 +128,7 @@ class AppView extends ChangeNotifier {
 
   @override
   void dispose() {
+    _closed = true;
     unawaited(_stream?.cancel());
     unawaited(_workspace.closeAppView(view: view));
     super.dispose();

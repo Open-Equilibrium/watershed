@@ -79,15 +79,22 @@ class RenderScene extends RenderBox
   late final _pan =
       PanGestureRecognizer(supportedDevices: {PointerDeviceKind.trackpad})
         ..onUpdate = (details) {
-          if (_scrolled case final box?) input.scroll(box, -details.delta);
+          _panned(-details.delta);
         }
         ..onEnd = (details) => _fling(-details.velocity.pixelsPerSecond);
+  PointerEvent? _wheeling;
   final _eager = EagerGestureRecognizer();
+  final _late = <PointerEvent>[];
   Box? _scrolled;
   var _heavy = false;
 
+  void _panned(Offset by) {
+    if (_wheeling case final event?) return input.wheel(event, by);
+    if (_scrolled case final box?) input.scrolls.by(input.now(box), by);
+  }
+
   void _fling(Offset speed) {
-    final box = _scrolled;
+    final box = _wheeling == null ? _scrolled : null;
     if (box == null || speed.distance < 50) return;
     final (x, y) = (
       FrictionSimulation(0.135, 0, speed.dx),
@@ -104,7 +111,7 @@ class RenderScene extends RenderBox
           ..dispose();
         return;
       }
-      input.scroll(box, at - before);
+      input.scrolls.by(input.now(box), at - before);
       before = at;
     });
     unawaited(ticker.start());
@@ -220,13 +227,34 @@ class RenderScene extends RenderBox
 
   @override
   void handleEvent(PointerEvent event, HitTestEntry entry) {
-    if (!scene.relayout) guard(() => _handle(event, entry));
+    final late = scene.relayout || _late.isNotEmpty;
+    if (event is PointerDownEvent &&
+        (late || scene.hit(event.localPosition)?.child == null)) {
+      _eager.addPointer(event);
+    }
+    if (!late) {
+      guard(() => _handle(event));
+    } else if (event is! PointerSignalEvent &&
+        event is! PointerPanZoomStartEvent) {
+      _late.add(event);
+      if (_late.length == 1) {
+        SchedulerBinding.instance.addPostFrameCallback((_) => _catchUp());
+      }
+    }
   }
 
-  void _handle(PointerEvent event, HitTestEntry entry) {
+  void _catchUp() {
+    final events = _late.toList();
+    _late.clear();
+    if (!attached || scene.relayout) return;
+    for (final event in events) {
+      guard(() => _handle(event));
+    }
+  }
+
+  void _handle(PointerEvent event) {
     switch (event) {
       case PointerDownEvent():
-        _eager.addPointer(event);
         input.down(event);
       case PointerHoverEvent() || PointerMoveEvent():
         input.move(event);
@@ -235,12 +263,12 @@ class RenderScene extends RenderBox
       case PointerCancelEvent():
         input.cancel();
       case PointerScrollEvent():
-        if (input.scrollable(event.localPosition, event.scrollDelta) != null) {
+        final delta = event.scrollDelta;
+        if (input.wheels(event.localPosition) ||
+            input.scrollable(event.localPosition, delta) != null) {
           GestureBinding.instance.pointerSignalResolver.register(
             event,
-            (event) => input.wheel(
-              (event as PointerScrollEvent).transformed(entry.transform),
-            ),
+            (_) => input.wheel(event, delta),
           );
         }
       case PointerPanZoomStartEvent():
@@ -249,7 +277,10 @@ class RenderScene extends RenderBox
             input.scrollable(event.localPosition, const Offset(0, -1)) ??
             input.scrollable(event.localPosition, const Offset(1, 0)) ??
             input.scrollable(event.localPosition, const Offset(-1, 0));
-        if (_scrolled != null) _pan.addPointerPanZoom(event);
+        _wheeling = input.wheels(event.localPosition) ? event : null;
+        if (_scrolled != null || _wheeling != null) {
+          _pan.addPointerPanZoom(event);
+        }
     }
   }
 
@@ -261,7 +292,7 @@ class RenderScene extends RenderBox
 
   @override
   PointerExitEventListener? get onExit =>
-      (_) => input.hover(null);
+      (event) => input.hover(event, left: true);
 
   @override
   bool get validForMouseTracker => attached;

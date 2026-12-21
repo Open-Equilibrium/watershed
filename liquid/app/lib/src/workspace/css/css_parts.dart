@@ -28,13 +28,13 @@ final class SceneParts {
     return [
       for (final box in scene.widgetBoxes)
         ScenePart(
-          key: ValueKey(('widget', box.id)),
+          key: ValueKey(('widget', box.token)),
           box: box,
           content: true,
           child: _inOrder(
             box,
             box.kit != null && box.tag != 'select'
-                ? AppKit(node: box.kit!, send: input.send)
+                ? AppKit(node: box.kit!, send: input.events.app.send)
                 : CssField(box: box, input: input, fonts: scene.ink.fonts),
           ),
         ),
@@ -131,11 +131,10 @@ final class SceneParts {
       skipTraversal: number(box.props['tabIndex']) < 0,
       includeSemantics: !silent,
       onFocusChange: (on) => input.focused(box, on: on),
-      onKeyEvent: (_, event) => input.key(box, event),
       child: const SizedBox.expand(),
     );
     return ScenePart(
-      key: ValueKey(('focus', box.id)),
+      key: ValueKey(('focus', box.token)),
       box: box,
       child: silent
           ? focus

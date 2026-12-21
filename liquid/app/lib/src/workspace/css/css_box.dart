@@ -24,6 +24,7 @@ final class Box {
   CssStyle? placeholder;
   int sensitive = 0;
 
+  Object token = Object();
   Box? parent;
   List<Box> children = [];
   List<Box> inlines = const [];
