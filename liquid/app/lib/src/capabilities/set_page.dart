@@ -192,9 +192,12 @@ class _Heading extends StatelessWidget {
       top: WsMetrics.space3,
       bottom: WsMetrics.space1,
     ),
-    child: Text(
-      text,
-      style: captionStyle(context.ws.textMuted, weight: WsMetrics.fwSemibold),
+    child: Semantics(
+      header: true,
+      child: Text(
+        text,
+        style: captionStyle(context.ws.textMuted, weight: WsMetrics.fwSemibold),
+      ),
     ),
   );
 }
