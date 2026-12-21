@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/session.dart';
+import 'package:liquid/src/session/session_state.dart';
 
 import 'chat_kit.dart';
 import 'composer_row_test.dart' show codex;
 import 'fake_backend.dart';
 import 'focus_kit.dart';
+import 'page_kit.dart';
 
 void main() {
   setUp(readPlainMarkdown);
@@ -94,5 +96,23 @@ void main() {
     await chat.press(LogicalKeyboardKey.keyA, shift: true);
     expectOne(picker);
     expect(find.text('Supervised'), findsWidgets);
+  });
+
+  testWidgets('a menu key pressed with text selected on a Page opens the '
+      'thread’s menu and leaves the text alone', (tester) async {
+    final session = SessionState(FakeAgentHost());
+    session.chooseStartRoot(acmeRoot);
+    await session.loadStart();
+    final kit = PageKit();
+    await kit.show(tester, const [TextPart('Plan')], session: session);
+    await place(tester, 0, (para: 0, offset: 0));
+    editorOf(tester, 0).selectAll();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await chord(tester, LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.keyX);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    expect(find.text('Current checkout'), findsWidgets);
+    expect(kit.fake.sectionsOf(kit.page), [
+      ['Plan'],
+    ]);
   });
 }
