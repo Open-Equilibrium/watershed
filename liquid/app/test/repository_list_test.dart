@@ -11,6 +11,7 @@ import 'package:liquid/src/rust/api/github.dart';
 import 'package:liquid/src/rust/api/source.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
+import 'package:liquid/src/workspace/repository_columns.dart';
 import 'package:liquid/src/workspace/repository_rows.dart';
 import 'package:liquid/src/workspace/table_query.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
@@ -660,6 +661,13 @@ void main() {
 
     expect(h.fake.tabUpdates.single.$3.sort, 'title');
     await h.unmount();
+  });
+
+  test('issues sorted by number count up', () {
+    final rows = [
+      for (final number in [100, 9, 10]) IssueRow(_issue(number, 'Issue')),
+    ]..sort((a, b) => compareRows('number', a, b));
+    expect([for (final row in rows) row.key], ['9', '10', '100']);
   });
 
   testWidgets('a column hidden on a View tab is saved on that tab', (

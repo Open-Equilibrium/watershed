@@ -66,6 +66,16 @@ final class RemoteBranchRow extends RepositoryRow {
   String get url => branch.pullRequest?.url ?? '';
 }
 
+final _trailingNumber = RegExp(r'(\d+)$');
+
+int? numberOf(RepositoryRow row) => switch (row) {
+  PullRequestRow(:final summary) => summary.number,
+  IssueRow(:final summary) => int.tryParse(
+    _trailingNumber.firstMatch(summary.displayKey)?.group(1) ?? '',
+  ),
+  RemoteBranchRow() => null,
+};
+
 class RepositoryQuery {
   const RepositoryQuery({
     required this.list,

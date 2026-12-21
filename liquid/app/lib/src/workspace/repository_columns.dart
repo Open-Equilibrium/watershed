@@ -59,9 +59,8 @@ List<RepositoryColumn> columnsOf(BridgeSourceList list) => switch (list) {
 
 int compareRows(String column, RepositoryRow a, RepositoryRow b) {
   Comparable<dynamic> value(RepositoryRow row) => switch ((row, column)) {
-    (PullRequestRow pr, 'number') => pr.summary.number,
+    (_, 'number') => numberOf(row) ?? 0,
     (PullRequestRow pr, 'author') => pr.summary.author ?? '',
-    (IssueRow issue, 'number') => issue.summary.displayKey,
     (IssueRow issue, 'author') => issue.summary.author ?? '',
     (_, _) => row.title.toLowerCase(),
   };
