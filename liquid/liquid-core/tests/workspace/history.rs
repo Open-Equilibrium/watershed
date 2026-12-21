@@ -1,9 +1,9 @@
 use std::slice::from_ref;
 
 use liquid_core::{
-    ActionId, Actor, AgentProfileId, BlockId, Cell, Changed, Created, EntryQuery, Error, FieldId,
-    FieldKind, Mutation, Operation, Origin, PageId, PersonId, Place, Purge, Request, RevertKind,
-    ReviewState, RowId, Template,
+    ActionId, Actor, AgentProfileId, AreaId, BlockId, Cell, Changed, Created, EntryQuery, Error,
+    FieldId, FieldKind, Mutation, Operation, Origin, PageId, PersonId, Place, Purge, Request,
+    RevertKind, ReviewState, RowId, SourceId, SourceKind, Template,
 };
 
 use super::{entries, texts};
@@ -365,7 +365,7 @@ fn deleting_for_good_drops_what_only_earlier_versions_held() {
         area,
         parent: Some(page.clone()),
         name: "list.txt".into(),
-        kind: liquid_core::SourceKind::File,
+        kind: SourceKind::File,
     };
     let source = apply(&mut budget.workspace, source).unwrap().action;
     let stranger = Actor::Person(PersonId::new("someone"));
@@ -534,8 +534,8 @@ fn query() -> EntryQuery {
 }
 
 #[test]
-fn a_deleted_page_refuses_writes_until_undo_and_a_page_cycle_deletes_only_what_is_shown() {
-    let (mut workspace, area, trip) = private_page("Trip");
+fn a_deleted_page_refuses_writes_until_undo() {
+    let (mut workspace, _, trip) = private_page("Trip");
     let (plan, _) = section(&mut workspace, &trip, None, "Plan");
     apply(&mut workspace, Mutation::DeletePage { page: trip.clone() }).unwrap();
     assert_eq!(
@@ -545,24 +545,87 @@ fn a_deleted_page_refuses_writes_until_undo_and_a_page_cycle_deletes_only_what_i
     workspace.undo(&owner()).unwrap().unwrap();
     apply(&mut workspace, splice(&trip, &plan, 1, 0, "Our ")).unwrap();
     assert_eq!(texts(&mut workspace, &trip), [["Our Plan"]]);
+}
 
-    let other = page(&mut workspace, &area, "Other");
-    let move_page = |page: &PageId, parent: Option<&PageId>| Mutation::MovePage {
-        page: page.clone(),
-        parent: parent.cloned(),
-        place: Place::Last,
+fn removed_source(workspace: &mut Workspace, area: &AreaId, parent: &PageId) -> SourceId {
+    let add = Mutation::AddSource {
+        area: area.clone(),
+        parent: Some(parent.clone()),
+        name: "list.txt".into(),
+        kind: SourceKind::File,
     };
-    apply(&mut workspace, move_page(&trip, Some(&other))).unwrap();
-    let to_top = apply(&mut workspace, move_page(&trip, None))
-        .unwrap()
-        .action;
-    apply(&mut workspace, move_page(&other, Some(&trip))).unwrap();
-    workspace.revert(&owner(), &[to_top]).unwrap();
-    assert_eq!(workspace.pages(&area).unwrap().len(), 2);
-    apply(&mut workspace, Mutation::DeletePage { page: trip.clone() }).unwrap();
+    let Created::Source(source) = created(workspace, add) else {
+        panic!("a Source")
+    };
+    let remove = Mutation::RemoveSource {
+        source: source.clone(),
+    };
+    apply(workspace, remove).unwrap();
+    source
+}
+
+#[test]
+fn deleting_a_page_for_good_keeps_the_sources_of_a_subpage_brought_back_from_it() {
+    let (mut workspace, area, trip) = private_page("Trip");
+    let create = Mutation::CreatePage {
+        id: None,
+        area: area.clone(),
+        parent: Some(trip.clone()),
+        title: "Packing list".into(),
+    };
+    let Created::Page(child) = created(&mut workspace, create) else {
+        panic!("a Page")
+    };
+    let source = removed_source(&mut workspace, &area, &child);
+    let mut delete = |page: &PageId| {
+        let delete = Mutation::DeletePage { page: page.clone() };
+        apply(&mut workspace, delete).unwrap().action
+    };
+    let deleted = delete(&child);
+    delete(&trip);
+    workspace.revert(&owner(), &[deleted]).unwrap();
     workspace.purge(&owner(), &Purge::Page(trip)).unwrap();
-    let left: Vec<_> = workspace.pages(&area).unwrap();
-    assert_eq!((left.len(), &left[0].id), (1, &other));
+    let left = workspace.pages(&area).unwrap();
+    assert_eq!((left.len(), &left[0].id), (1, &child));
+    workspace.purge(&owner(), &Purge::Source(source)).unwrap();
+}
+
+#[test]
+fn deleting_one_page_of_a_cycle_for_good_keeps_the_other_page_and_its_sources() {
+    for other_deleted in [false, true] {
+        let (mut workspace, area, trip) = private_page("Trip");
+        let other = page(&mut workspace, &area, "Other");
+        let source = removed_source(&mut workspace, &area, &other);
+
+        let move_page = |page: &PageId, parent: Option<&PageId>| Mutation::MovePage {
+            page: page.clone(),
+            parent: parent.cloned(),
+            place: Place::Last,
+        };
+        apply(&mut workspace, move_page(&trip, Some(&other))).unwrap();
+        let to_top = apply(&mut workspace, move_page(&trip, None))
+            .unwrap()
+            .action;
+        apply(&mut workspace, move_page(&other, Some(&trip))).unwrap();
+        workspace.revert(&owner(), &[to_top]).unwrap();
+        assert_eq!(workspace.pages(&area).unwrap().len(), 2);
+
+        apply(&mut workspace, Mutation::DeletePage { page: trip.clone() }).unwrap();
+        let deleted = other_deleted.then(|| {
+            let delete = Mutation::DeletePage {
+                page: other.clone(),
+            };
+            apply(&mut workspace, delete).unwrap().action
+        });
+        workspace.purge(&owner(), &Purge::Page(trip)).unwrap();
+        let mut workspace = Workspace::open(workspace.into_store()).unwrap();
+        if let Some(deleted) = deleted {
+            workspace.revert(&owner(), &[deleted]).unwrap();
+        }
+        let left = workspace.pages(&area).unwrap();
+        assert_eq!((left.len(), &left[0].id), (1, &other));
+        workspace.purge(&owner(), &Purge::Source(source)).unwrap();
+    }
 }
 
 #[test]

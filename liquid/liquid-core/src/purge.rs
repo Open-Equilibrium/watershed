@@ -252,12 +252,24 @@ impl<S: Store> Workspace<S> {
         };
         let doc = self.doc(&Document::Area(area))?;
         let pages = model::placements(doc, PAGES);
+        let mut above = Vec::new();
+        let mut child = page.as_str();
+        while let Some((_, Some(parent), _)) = pages.iter().find(|(id, _, _)| id == child)
+            && !above.contains(parent)
+        {
+            above.push(parent.clone());
+            child = parent;
+        }
         let mut under = vec![page.as_str().to_string()];
         let mut at = 0;
         while let Some(parent) = under.get(at).cloned() {
             at += 1;
-            for (id, up, _) in &pages {
-                if up.as_deref() == Some(parent.as_str()) && !under.contains(id) {
+            for (id, up, deleted) in &pages {
+                if *deleted
+                    && up.as_deref() == Some(parent.as_str())
+                    && !under.contains(id)
+                    && !above.contains(id)
+                {
                     under.push(id.clone());
                 }
             }
