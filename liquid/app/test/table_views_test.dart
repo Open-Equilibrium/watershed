@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -376,5 +378,84 @@ void main() {
     await tap(tester, menuText('Category'));
     expect(view().tabs.single.group, 'category');
     expectOne(shows('table group', 'Category'));
+  });
+
+  Future<void> group(WidgetTester tester, String choice) async {
+    await tap(tester, find.byKey(const Key('table group')));
+    await tap(tester, menuText(choice));
+  }
+
+  Future<void> release(WidgetTester tester, {int refused = 0}) async {
+    kit.fake.refuseNext = refused;
+    kit.fake.gate!.complete();
+    kit.fake.gate = null;
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> holdFilters(WidgetTester tester) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    await kit.workspace.apply(
+      mutation(
+        BridgeMutationKind.setTabFilter,
+        page: kit.page,
+        view: view().id,
+        tab: view().tabs.single.id,
+        filters: [
+          for (final field in ['name', 'date', 'paid'])
+            BridgeFilter(field: field, matches: BridgeMatch.notEmpty),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+    kit.fake.gate = Completer();
+    await tap(tester, find.byKey(const Key('table filter')));
+    await tap(tester, find.byKey(const Key('remove filter 0')));
+    await tap(tester, find.byKey(const Key('remove filter 0')));
+  }
+
+  Iterable<String> filtered() =>
+      view().tabs.single.filters.map((filter) => filter.field);
+
+  testWidgets('a group taken back while its save waits ends as it was', (
+    tester,
+  ) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    kit.fake.gate = Completer();
+    await group(tester, 'Category');
+    expectOne(shows('table group', 'Category'));
+    await group(tester, 'None');
+    await release(tester);
+    expect(view().tabs.single.group, isNull);
+    expectOne(shows('table group', 'Group'));
+  });
+
+  testWidgets('a refused View setting keeps the one chosen after it', (
+    tester,
+  ) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    kit.fake.gate = Completer();
+    await group(tester, 'Category');
+    await tap(tester, find.byKey(const Key('table sort')));
+    await tap(tester, menuText('Amount'));
+    await release(tester, refused: 1);
+    expect(view().tabs.single.group, isNull);
+    expect(view().tabs.single.sorts.single.field, 'amount');
+    expectOne(shows('table group', 'Group'));
+    expectOne(shows('table sort', 'Amount, ascending'));
+  });
+
+  testWidgets('two filters removed while a save waits are both gone', (
+    tester,
+  ) async {
+    await holdFilters(tester);
+    await release(tester);
+    expect(filtered(), ['paid']);
+  });
+
+  testWidgets('a refused filter removal keeps the next one', (tester) async {
+    await holdFilters(tester);
+    await release(tester, refused: 1);
+    expect(filtered(), ['name', 'paid']);
+    expectOne(shows('table filter', '2 filters'));
   });
 }

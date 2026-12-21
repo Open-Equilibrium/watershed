@@ -14,7 +14,7 @@ extension _TableBlockQuery on _TableBlockState {
   void _sortBy(BridgeField field) {
     final sorts = _liveSorts;
     final only = sorts.length == 1 ? sorts.first : null;
-    _setSorts(switch (only) {
+    _setSorts(sorts, switch (only) {
       final sort? when sort.field == field.id && !sort.descending => [
         BridgeSort(field: field.id, descending: true),
       ],
@@ -23,7 +23,7 @@ extension _TableBlockQuery on _TableBlockState {
     });
   }
 
-  void _setSorts(List<BridgeSort> sorts) {
+  void _setSorts(List<BridgeSort> shown, List<BridgeSort> sorts) {
     if (widget.fullPage) {
       if (listEquals(sorts, _pageSorts)) return;
       _update(() => _pageSorts = sorts);
@@ -31,50 +31,72 @@ extension _TableBlockQuery on _TableBlockState {
       unawaited(_rows.reread());
       return;
     }
-    if (listEquals(sorts, _tab.sorts)) return;
-    _setQuery(_tabWrite(BridgeMutationKind.setTabSort, sorts: sorts));
+    _edit(BridgeMutationKind.setTabSort, (now) {
+      final next = merged(_live(now.sorts, _sortField), shown, sorts);
+      return listEquals(next, now.sorts) ? now : copiedTab(now, sorts: next);
+    });
   }
 
-  void _setFilters(List<BridgeFilter> filters) {
-    if (sameFilters(filters, _tab.filters)) return;
-    _setQuery(_tabWrite(BridgeMutationKind.setTabFilter, filters: filters));
-  }
+  void _setFilters(List<BridgeFilter> shown, List<BridgeFilter> filters) =>
+      _edit(BridgeMutationKind.setTabFilter, (now) {
+        final next = merged(_live(now.filters, _filterField), shown, filters);
+        return sameFilters(next, now.filters)
+            ? now
+            : copiedTab(now, filters: next);
+      });
 
-  void _setGroup(String? field) {
-    if (field == _tab.group) return;
-    _setQuery(_tabWrite(BridgeMutationKind.setTabGroup, field: field));
-  }
+  void _setGroup(String? field) => _edit(
+    BridgeMutationKind.setTabGroup,
+    (now) => field == now.group ? now : copiedTab(now, group: (field,)),
+  );
 
-  void _setCards(List<String>? cards) {
-    if (listEquals(cards, _tab.cards)) return;
-    _setQuery(_tabWrite(BridgeMutationKind.setTabCards, cardFields: cards));
-  }
+  void _setCards(
+    BridgeDatabase database,
+    String? excluded,
+    List<BridgeField> shown,
+    List<String>? cards,
+  ) => _edit(BridgeMutationKind.setTabCards, (now) {
+    List<String> ids(List<BridgeField> fields) => [
+      for (final field in fields) field.id,
+    ];
+    final next = cards == null
+        ? null
+        : merged(
+            ids(cardFieldsOf(now, database.fields, excluded)),
+            ids(shown),
+            cards,
+          );
+    return listEquals(next, now.cards) ? now : copiedTab(now, cards: (next,));
+  });
 
-  void _setWeek(bool week) {
-    if (week == _tab.week) return;
-    _setQuery(_tabWrite(BridgeMutationKind.setTabWeek, on: week));
-  }
+  void _setWeek(bool week) => _edit(
+    BridgeMutationKind.setTabWeek,
+    (now) => week == now.week ? now : copiedTab(now, week: week),
+  );
 
-  void _setGroupUnit(BridgeGroupUnit unit) {
-    if (unit == groupUnitOf(_tab)) return;
-    _setQuery(_tabWrite(BridgeMutationKind.setTabGroupUnit, groupUnit: unit));
-  }
+  void _setGroupUnit(BridgeGroupUnit unit) => _edit(
+    BridgeMutationKind.setTabGroupUnit,
+    (now) => unit == groupUnitOf(now) ? now : copiedTab(now, groupUnit: unit),
+  );
 
-  void _setDate(String? field) {
-    if (field == _tab.date) return;
-    _setQuery(_tabWrite(BridgeMutationKind.setTabDate, field: field));
-  }
+  void _setDate(String? field) => _edit(
+    BridgeMutationKind.setTabDate,
+    (now) => field == now.date ? now : copiedTab(now, date: (field,)),
+  );
 
   bool _isField(String id) =>
       _database?.fields.any((field) => field.id == id) ?? false;
 
-  List<BridgeSort> get _liveSorts => [
-    for (final sort in widget.fullPage ? _pageSorts : _tab.sorts)
-      if (_isField(sort.field)) sort,
-  ];
-  List<BridgeFilter> get _liveFilters => [
-    for (final filter in _tab.filters)
-      if (_isField(filter.field)) filter,
+  String _sortField(BridgeSort sort) => sort.field;
+  String _filterField(BridgeFilter filter) => filter.field;
+
+  List<BridgeSort> get _liveSorts =>
+      _live(widget.fullPage ? _pageSorts : _tab.sorts, _sortField);
+  List<BridgeFilter> get _liveFilters => _live(_tab.filters, _filterField);
+
+  List<T> _live<T>(List<T> items, String Function(T) fieldOf) => [
+    for (final item in items)
+      if (_isField(fieldOf(item))) item,
   ];
 
   Widget _groupControl(BridgeDatabase database) {
@@ -147,7 +169,7 @@ extension _TableBlockQuery on _TableBlockState {
         fields: database.fields.skip(1).toList(),
         shown: shown,
         custom: _tab.cards != null,
-        onSet: _setCards,
+        onSet: (cards) => _setCards(database, excluded, shown, cards),
       ),
     );
   }
@@ -201,7 +223,7 @@ extension _TableBlockQuery on _TableBlockState {
                         menu: (close) => SortMenu(
                           fields: database.fields,
                           sorts: sorts,
-                          onSet: _setSorts,
+                          onSet: (next) => _setSorts(sorts, next),
                         ),
                       ),
                     ),
@@ -230,7 +252,7 @@ extension _TableBlockQuery on _TableBlockState {
                         filters: filters,
                         numbers: numbers,
                         locale: days,
-                        onSet: _setFilters,
+                        onSet: (next) => _setFilters(filters, next),
                         onClose: close,
                       ),
                     ),

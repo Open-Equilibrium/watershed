@@ -88,7 +88,7 @@ extension _TableBlockTitle on _TableBlockState {
           after: widget.view.id,
           block: _block,
           text: '${titled(name)} copy',
-          tabs: widget.view.tabs,
+          tabs: _tabs,
         ),
       ),
     );
@@ -122,7 +122,7 @@ extension _TableBlockTitle on _TableBlockState {
         change: written.change,
         table: _block,
         title: widget.view.title,
-        tabs: widget.view.tabs,
+        tabs: _tabs,
       );
     } on Object catch (error) {
       _state.report('Liquid could not copy the View: $error');

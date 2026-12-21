@@ -49,6 +49,7 @@ import 'follow.dart';
 import 'page_block.dart';
 import 'page_views.dart';
 import 'paste.dart';
+import 'pending_setup.dart';
 import 'workspace_state.dart';
 
 part 'table_block_data.dart';
@@ -202,6 +203,8 @@ class _TableBlockState extends NamedBlockState<TableBlock> implements CellDrop {
   int _reads = 0;
 
   String? _tabId;
+  final _pendingTabs = <String, PendingSetup<BridgeTab>>{};
+  late BridgeTab _shownTab;
 
   WorkspaceState get _state => widget.views.state;
   String get _page => widget.views.page;
@@ -273,6 +276,7 @@ class _TableBlockState extends NamedBlockState<TableBlock> implements CellDrop {
   @override
   void initState() {
     super.initState();
+    _shownTab = _tab;
     _rows.addListener(_changed);
     _lookUpRow();
     widget.views.cellDrops[widget.view.id] = this;
@@ -300,10 +304,11 @@ class _TableBlockState extends NamedBlockState<TableBlock> implements CellDrop {
   void didUpdateWidget(TableBlock oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.rowReveal != oldWidget.rowReveal) _lookUpRow();
-    final before = _tabIn(oldWidget.view);
-    if (!sameTotals(before.totals, _tab.totals)) unawaited(_totalsChanged());
-    if (sameSetup(before, _tab)) return;
-    _tabChanged();
+    for (final MapEntry(key: id, value: pending) in _pendingTabs.entries) {
+      final tab = widget.view.tabs.byId(id);
+      if (!identical(tab, oldWidget.view.tabs.byId(id))) pending.accept();
+    }
+    _compareShown();
   }
 
   ScrollPosition? _pageScroll;

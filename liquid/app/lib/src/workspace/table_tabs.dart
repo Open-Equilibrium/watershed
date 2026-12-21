@@ -34,17 +34,29 @@ BridgeTab tabOfLayout(BridgeLayout layout) => BridgeTab(
   totals: const [],
 );
 
-BridgeTab copiedTab(BridgeTab tab, {List<BridgeCell>? folded}) => BridgeTab(
+BridgeTab copiedTab(
+  BridgeTab tab, {
+  String? name,
+  BridgeLayout? layout,
+  (String?,)? group,
+  (String?,)? date,
+  bool? week,
+  BridgeGroupUnit? groupUnit,
+  (List<String>?,)? cards,
+  List<BridgeSort>? sorts,
+  List<BridgeFilter>? filters,
+  List<BridgeCell>? folded,
+}) => BridgeTab(
   id: tab.id,
-  name: tab.name,
-  layout: tab.layout,
-  group: tab.group,
-  date: tab.date,
-  week: tab.week,
-  groupUnit: tab.groupUnit,
-  cards: tab.cards,
-  sorts: tab.sorts,
-  filters: tab.filters,
+  name: name ?? tab.name,
+  layout: layout ?? tab.layout,
+  group: group == null ? tab.group : group.$1,
+  date: date == null ? tab.date : date.$1,
+  week: week ?? tab.week,
+  groupUnit: groupUnit ?? tab.groupUnit,
+  cards: cards == null ? tab.cards : cards.$1,
+  sorts: sorts ?? tab.sorts,
+  filters: filters ?? tab.filters,
   folded: folded ?? tab.folded,
   totals: tab.totals,
 );
@@ -58,6 +70,7 @@ bool sameSetup(BridgeTab a, BridgeTab b) =>
     a.group == b.group &&
     a.date == b.date &&
     a.week == b.week &&
+    a.groupUnit == b.groupUnit &&
     listEquals(a.sorts, b.sorts) &&
     sameFilters(a.filters, b.filters) &&
     a.folded.length == b.folded.length &&
