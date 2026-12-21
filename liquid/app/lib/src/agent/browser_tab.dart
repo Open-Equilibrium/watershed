@@ -294,8 +294,14 @@ class _BrowserTabState extends State<BrowserTab> {
   }
 
   Future<void> _hardReload() async {
-    await widget.page.clearCache();
-    if (mounted) _refresh();
+    final BrowserTab(:page, :relay) = widget;
+    await page.clearCache();
+    if (!mounted ||
+        !identical(page, widget.page) ||
+        !identical(relay, widget.relay)) {
+      return;
+    }
+    _refresh();
   }
 
   String? _captured;

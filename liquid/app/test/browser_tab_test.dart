@@ -1499,6 +1499,7 @@ void main() {
     tester,
   ) async {
     await show(tester);
+    await showTab(tester, page);
     await page.load(Uri.parse('https://example.com/docs'));
     await tester.pumpAndSettle();
     await tap(tester, find.byTooltip('Capture screenshot'));
@@ -1508,4 +1509,52 @@ void main() {
     await showTab(tester, other);
     expectNone(find.text('Screenshot saved'));
   });
+
+  testWidgets('a screenshot that finishes after the page changed adds no '
+      'notice to the other page and lets that one be captured', (tester) async {
+    await show(tester);
+    await showTab(tester, page);
+    await page.load(Uri.parse('https://example.com/docs'));
+    await tester.pumpAndSettle();
+    final capturing = engine.snapshotGate = Completer<void>();
+    await tester.tap(find.byTooltip('Capture screenshot'));
+    await tester.pump();
+    final other = newPage();
+    addTearDown(other.dispose);
+    await other.load(Uri.parse('https://example.com/other'));
+    await showTab(tester, other);
+    capturing.complete();
+    await tester.pumpAndSettle();
+    expect(captured, [(4, Uri.parse('https://example.com/docs'))]);
+    expectNone(find.text('Screenshot saved'));
+    await tap(tester, find.byTooltip('Capture screenshot'));
+    expectOne(find.text('Screenshot saved'));
+  });
+
+  for (final (name, replace) in [('page', true), ('relay', false)]) {
+    testWidgets('a hard reload whose cache clears after the $name changed '
+        'reloads nothing', (tester) async {
+      await show(tester);
+      await showTab(tester, page, remote: true, relay: FakeSession());
+      await page.load(Uri.parse('https://example.com/docs'));
+      await tester.pumpAndSettle();
+      final clearing = engine.cacheGate = Completer<void>();
+      await choose(tester, 'Hard reload');
+      late FakeBrowserEngine otherEngine;
+      final other = BrowserPage(
+        (report) => otherEngine = FakeBrowserEngine(report),
+      );
+      addTearDown(other.dispose);
+      await other.load(Uri.parse('https://example.com/other'));
+      await showTab(
+        tester,
+        replace ? other : page,
+        remote: true,
+        relay: FakeSession(),
+      );
+      clearing.complete();
+      await tester.pumpAndSettle();
+      expect((engine.reloads, otherEngine.reloads), (0, 0));
+    });
+  }
 }
