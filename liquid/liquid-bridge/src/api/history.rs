@@ -223,7 +223,7 @@ impl LiquidWorkspace {
         table: Option<String>,
         source: Option<String>,
         app: Option<String>,
-    ) -> Result<(), String> {
+    ) -> Result<Option<String>, String> {
         let target = match (&page, &table, &source, &app) {
             (Some(page), None, None, None) => Purge::Page(given(page, "page")?),
             (None, Some(table), None, None) => Purge::Table(given(table, "table")?),
@@ -233,12 +233,7 @@ impl LiquidWorkspace {
         };
         self.change(|workspace, owner| workspace.purge(owner, &target))
             .map_err(message)?;
-        self.ask(Workspace::clear_log).map_err(|error| {
-            format!(
-                "it left the Workspace, but the database log of this device still holds it. \
-                 Quit and reopen Liquid to clear the log: {error}"
-            )
-        })
+        Ok(self.ask(Workspace::clear_log).err())
     }
 
     pub fn preview(&self, page: String, to: String) -> Result<LiquidWorkspace, String> {
