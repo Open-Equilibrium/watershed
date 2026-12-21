@@ -13,29 +13,30 @@ import 'follow.dart';
 import 'formula_field.dart';
 import 'formula_references.dart';
 import 'formula_text.dart';
-import 'page_views.dart';
-import 'stored_name.dart';
+import 'page_block.dart';
 import 'table_view_parts.dart' show MoreMenu, touchFirst;
 import 'workspace_state.dart';
 
 const lineHeight = 30.0;
 const valueWidth = 120.0;
 
-class CalculationBlock extends StatefulWidget {
-  const CalculationBlock({super.key, required this.views, required this.view});
-
-  final PageViews views;
-  final BridgeView view;
+class CalculationBlock extends PageBlock {
+  const CalculationBlock({
+    super.key,
+    required super.views,
+    required super.view,
+  });
 
   @override
   State<CalculationBlock> createState() => _CalculationBlockState();
 }
 
-class _CalculationBlockState extends State<CalculationBlock> {
+class _CalculationBlockState extends NamedBlockState<CalculationBlock> {
+  _CalculationBlockState() : super('Calculation title');
+
   List<BridgeLine>? _lines;
   int _reads = 0;
-  StreamSubscription<BridgeChange>? _followed;
-  StreamSubscription<String>? _settled;
+  late final BlockWatch _changes;
   String? _editing;
   String? _labelled;
   Object? _adding;
@@ -51,70 +52,21 @@ class _CalculationBlockState extends State<CalculationBlock> {
   String get _page => widget.views.page;
   String get _block => widget.view.block;
 
-  late final _name = StoredName(
-    widget.view.title,
-    rename: (title) => widget.views.write(
-      mutation(
-        BridgeMutationKind.renameView,
-        page: _page,
-        view: widget.view.id,
-        text: title,
-      ),
-      [widget.view.id],
-    ),
-    restore: () async => mounted ? widget.view.title : null,
-    quitting: () => _state.quitting,
-    replaced: () {
-      if (mounted) setState(() {});
-    },
-  );
-  final _nameFocus = FocusNode(debugLabel: 'Calculation title');
   Future<void> _writes = Future.value();
 
   @override
   void initState() {
     super.initState();
-    _state.finishing.add(_name.typed);
     _state.pendingPlacementsDropped.addListener(_forgetAdd);
-    _nameFocus.addListener(_leftName);
-    _followed = follow(
-      _state.workspace,
-      BridgeResource(
-        kind: BridgeResourceKind.block,
-        page: _page,
-        block: _block,
-      ),
-    ).listen((_) => unawaited(_read()), onError: _report);
-    _settled = widget.views.settled
-        .where((settled) => settled == _block)
-        .listen((_) => unawaited(_read()));
-  }
-
-  @override
-  void didUpdateWidget(CalculationBlock old) {
-    super.didUpdateWidget(old);
-    if (widget.view.title != old.view.title &&
-        !_nameFocus.hasFocus &&
-        widget.views.pending(widget.view.id) == 0) {
-      _name.show(widget.view.title);
-    }
+    _changes = BlockWatch(widget.views, widget.view.block, _read, _report);
   }
 
   @override
   void dispose() {
     _state.pendingPlacementsDropped.removeListener(_forgetAdd);
-    _state.finishing.remove(_name.typed);
-    unawaited(_followed?.cancel());
-    unawaited(_settled?.cancel());
+    _changes.dispose();
     _sourcesFollowed.dispose();
-    _name.dispose();
-    _nameFocus.dispose();
     super.dispose();
-  }
-
-  void _leftName() {
-    if (_nameFocus.hasFocus) return;
-    _name.write();
   }
 
   void _report(Object error) {
@@ -248,8 +200,8 @@ class _CalculationBlockState extends State<CalculationBlock> {
               const SizedBox(width: WsMetrics.space3),
               Expanded(
                 child: BlockTitleField(
-                  controller: _name.controller,
-                  focusNode: _nameFocus,
+                  controller: name.controller,
+                  focusNode: nameFocus,
                 ),
               ),
             ],

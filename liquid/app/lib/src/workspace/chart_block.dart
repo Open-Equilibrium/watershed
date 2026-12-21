@@ -15,9 +15,8 @@ import '../theme/tokens.g.dart';
 import 'block_title_field.dart';
 import 'explorer.dart' show untitled;
 import 'follow.dart';
-import 'page_views.dart';
+import 'page_block.dart';
 import 'source_kind.dart';
-import 'stored_name.dart';
 import '../rust/api/source.dart';
 import 'workspace_state.dart';
 
@@ -58,17 +57,16 @@ class ChartUser {
   final bool table;
 }
 
-class ChartBlock extends StatefulWidget {
-  const ChartBlock({super.key, required this.views, required this.view});
-
-  final PageViews views;
-  final BridgeView view;
+class ChartBlock extends PageBlock {
+  const ChartBlock({super.key, required super.views, required super.view});
 
   @override
   State<ChartBlock> createState() => _ChartBlockState();
 }
 
-class _ChartBlockState extends State<ChartBlock> {
+class _ChartBlockState extends NamedBlockState<ChartBlock> {
+  _ChartBlockState() : super('Chart title');
+
   BridgeChart? _chart;
   BridgeDatabase? _database;
   List<BridgeColumn> _columns = const [];
@@ -78,7 +76,7 @@ class _ChartBlockState extends State<ChartBlock> {
   List<ChartSourceChoice> _sources = const [];
   List<ChartUser> _users = const [];
   int _reads = 0;
-  StreamSubscription<BridgeChange>? _followed;
+  late final BlockWatch _changes;
   StreamSubscription<String>? _located;
   late final FollowedSources _sourcesFollowed = FollowedSources(
     _state.workspace,
@@ -92,40 +90,16 @@ class _ChartBlockState extends State<ChartBlock> {
   String get _page => widget.views.page;
   String get _block => widget.view.block;
 
-  late final _name = StoredName(
-    widget.view.title,
-    rename: (title) => widget.views.write(
-      mutation(
-        BridgeMutationKind.renameView,
-        page: _page,
-        view: widget.view.id,
-        text: title,
-      ),
-      [widget.view.id],
-    ),
-    restore: () async => mounted ? widget.view.title : null,
-    quitting: () => _state.quitting,
-    replaced: () {
-      if (mounted) setState(() {});
-    },
-  );
-  final _nameFocus = FocusNode(debugLabel: 'Chart title');
-
   @override
   void initState() {
     super.initState();
-    _state.finishing.add(_name.typed);
-    _nameFocus.addListener(() {
-      if (!_nameFocus.hasFocus) _name.write();
-    });
-    _followed = follow(
-      _state.workspace,
-      BridgeResource(
-        kind: BridgeResourceKind.block,
-        page: _page,
-        block: _block,
-      ),
-    ).listen((_) => unawaited(_read()), onError: _report);
+    _changes = BlockWatch(
+      widget.views,
+      widget.view.block,
+      _read,
+      _report,
+      settled: false,
+    );
     _located = _state.located.listen((source) {
       if (source != _watched) return;
       _follow(source, again: true);
@@ -134,25 +108,12 @@ class _ChartBlockState extends State<ChartBlock> {
   }
 
   @override
-  void didUpdateWidget(ChartBlock old) {
-    super.didUpdateWidget(old);
-    if (widget.view.title != old.view.title &&
-        !_nameFocus.hasFocus &&
-        widget.views.pending(widget.view.id) == 0) {
-      _name.show(widget.view.title);
-    }
-  }
-
-  @override
   void dispose() {
-    _state.finishing.remove(_name.typed);
-    unawaited(_followed?.cancel());
+    _changes.dispose();
     unawaited(_watch?.cancel());
     unawaited(_located?.cancel());
     _settle?.cancel();
     _sourcesFollowed.dispose();
-    _name.dispose();
-    _nameFocus.dispose();
     super.dispose();
   }
 
@@ -374,8 +335,8 @@ class _ChartBlockState extends State<ChartBlock> {
                 const SizedBox(width: WsMetrics.space3),
                 Expanded(
                   child: BlockTitleField(
-                    controller: _name.controller,
-                    focusNode: _nameFocus,
+                    controller: name.controller,
+                    focusNode: nameFocus,
                   ),
                 ),
                 AnchoredMenu(

@@ -17,7 +17,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'block_bar.dart';
 import 'document_block.dart';
-import 'follow.dart';
+import 'page_block.dart';
 import 'page_views.dart';
 import 'workspace_state.dart';
 
@@ -353,16 +353,14 @@ class _FileLine extends StatelessWidget {
   }
 }
 
-class MediaBlock extends StatefulWidget {
+class MediaBlock extends PageBlock {
   const MediaBlock({
     super.key,
-    required this.views,
-    required this.view,
+    required super.views,
+    required super.view,
     this.readsFiles = true,
   });
 
-  final PageViews views;
-  final BridgeView view;
   final bool readsFiles;
 
   @override
@@ -373,7 +371,7 @@ class _MediaBlockState extends State<MediaBlock> {
   BridgeMedia? _media;
 
   (Uint8List, Size)? _image;
-  StreamSubscription<BridgeChange>? _followed;
+  late final BlockWatch _changes;
   bool _hovered = false;
   final _more = OverlayPortalController();
 
@@ -384,20 +382,19 @@ class _MediaBlockState extends State<MediaBlock> {
   @override
   void initState() {
     super.initState();
-    _followed = follow(
-      _state.workspace,
-      BridgeResource(
-        kind: BridgeResourceKind.block,
-        page: widget.views.page,
-        block: widget.view.block,
-      ),
-    ).listen((_) => unawaited(_read()), onError: _report);
+    _changes = BlockWatch(
+      widget.views,
+      widget.view.block,
+      _read,
+      _report,
+      settled: false,
+    );
     widget.views.blockRows[widget.view.id] = _rows;
   }
 
   @override
   void dispose() {
-    unawaited(_followed?.cancel());
+    _changes.dispose();
     if (widget.views.blockRows[widget.view.id] == _rows) {
       widget.views.blockRows.remove(widget.view.id);
     }

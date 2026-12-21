@@ -12,13 +12,6 @@ extension _TableBlockTitle on _TableBlockState {
     }
   }
 
-  void _left() {
-    if (_nameFocus.hasFocus) return;
-    _name.write();
-    if (widget.views.pending(widget.view.id) > 0) return;
-    _name.show(widget.view.title);
-  }
-
   void _openTable() => _state.openTable(_block);
 
   Future<({bool isLast, List<BridgeDependent> dependents})> _lastView() async {
@@ -223,8 +216,8 @@ extension _TableBlockTitle on _TableBlockState {
             const SizedBox(width: WsMetrics.space3),
             Expanded(
               child: BlockTitleField(
-                controller: _name.controller,
-                focusNode: _nameFocus,
+                controller: name.controller,
+                focusNode: nameFocus,
                 selectAllOnFocus: false,
               ),
             ),

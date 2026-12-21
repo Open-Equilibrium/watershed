@@ -32,7 +32,6 @@ import 'media_block.dart';
 import 'page_icon.dart';
 import 'row_menu.dart';
 import 'row_popover.dart';
-import 'stored_name.dart';
 import 'table_cells.dart';
 import 'table_query.dart';
 import 'table_groups.dart';
@@ -44,6 +43,7 @@ import 'roles.dart' show ProtectedMark;
 import 'table_view_parts.dart';
 import 'total_menu.dart';
 import 'follow.dart';
+import 'page_block.dart';
 import 'page_views.dart';
 import 'paste.dart';
 import 'workspace_state.dart';
@@ -63,18 +63,15 @@ const _firstWidth = 200.0;
 
 const _addWidth = 40.0;
 
-class TableBlock extends StatefulWidget {
+class TableBlock extends PageBlock {
   const TableBlock({
     super.key,
-    required this.views,
-    required this.view,
+    required super.views,
+    required super.view,
     this.fullPage = false,
     this.row,
     this.rowReveal,
   });
-
-  final PageViews views;
-  final BridgeView view;
 
   final bool fullPage;
 
@@ -86,7 +83,9 @@ class TableBlock extends StatefulWidget {
   State<TableBlock> createState() => _TableBlockState();
 }
 
-class _TableBlockState extends State<TableBlock> implements CellDrop {
+class _TableBlockState extends NamedBlockState<TableBlock> implements CellDrop {
+  _TableBlockState() : super('View title');
+
   BridgeDatabase? _database;
   late final _rows = TableRows(
     state: _state,
@@ -182,25 +181,6 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
   var _toLastField = false;
   StreamSubscription<BridgeChange>? _followed;
 
-  late final _name = StoredName(
-    widget.view.title,
-    rename: (title) => widget.views.write(
-      mutation(
-        BridgeMutationKind.renameView,
-        page: _page,
-        view: widget.view.id,
-        text: title,
-      ),
-      [widget.view.id],
-    ),
-    restore: () async => mounted ? widget.view.title : null,
-    quitting: () => _state.quitting,
-    replaced: () {
-      if (mounted) setState(() {});
-    },
-  );
-  final _nameFocus = FocusNode(debugLabel: 'View title');
-
   String _search = '';
   bool _searching = false;
   final _searchText = TextEditingController();
@@ -245,11 +225,17 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
     _cells.closePick();
   }
 
+  @override
+  void finishName() {
+    super.finishName();
+    if (widget.views.pending(widget.view.id) == 0) name.show(widget.view.title);
+  }
+
   void _takeCaret() {
     final caret = widget.views.caret.value;
     if (caret == null || caret.view != widget.view.id) return;
     widget.views.caret.value = null;
-    _nameFocus.requestFocus();
+    nameFocus.requestFocus();
   }
 
   String? _pendingRow;
@@ -293,10 +279,8 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
       ..addListener(_closePanel)
       ..addListener(_scrolled);
     _down.addListener(_scrolled);
-    _state.finishing.add(_name.typed);
     _state.finishing.add(_cells.finish);
     _state.finishing.add(_fieldMenus.renameTyped);
-    _nameFocus.addListener(_left);
     _state.pendingPlacementsDropped.addListener(_forgetRow);
     _settled = widget.views.settled
         .where((settled) => settled == _block)
@@ -313,15 +297,10 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
   }
 
   @override
-  void didUpdateWidget(TableBlock old) {
-    super.didUpdateWidget(old);
-    if (widget.rowReveal != old.rowReveal) _lookUpRow();
-    if (widget.view.title != old.view.title &&
-        !_nameFocus.hasFocus &&
-        widget.views.pending(widget.view.id) == 0) {
-      _name.show(widget.view.title);
-    }
-    final before = _tabIn(old.view);
+  void didUpdateWidget(TableBlock oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.rowReveal != oldWidget.rowReveal) _lookUpRow();
+    final before = _tabIn(oldWidget.view);
     if (!sameTotals(before.totals, _tab.totals)) unawaited(_totalsChanged());
     if (sameSetup(before, _tab)) return;
     _tabChanged();
@@ -353,7 +332,6 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
       widget.views.blockRows.remove(widget.view.id);
     }
     _pageScroll?.removeListener(_moved);
-    _state.finishing.remove(_name.typed);
     unawaited(_followed?.cancel());
     unawaited(_settled?.cancel());
     widget.views.caret.removeListener(_takeCaret);
@@ -361,8 +339,6 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
     _rows.dispose();
     _sideways.dispose();
     _down.dispose();
-    _name.dispose();
-    _nameFocus.dispose();
     _searchSettle?.cancel();
     _searchText.dispose();
     _searchFocus.dispose();

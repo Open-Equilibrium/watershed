@@ -11,11 +11,11 @@ import '../shortcuts/keymap.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'explorer.dart' show untitled;
-import 'follow.dart';
 import 'formula_field.dart';
 import 'formula_references.dart';
 import 'formula_text.dart';
 import 'media_block.dart';
+import 'page_block.dart';
 import 'page_views.dart';
 import 'paste.dart';
 import 'section/section_editor.dart';
@@ -71,8 +71,7 @@ class SectionBlockState extends State<SectionBlock>
   final _loads = ValueNotifier<int>(0);
   int _reads = 0;
 
-  StreamSubscription<BridgeChange>? _followed;
-  StreamSubscription<String>? _settled;
+  BlockWatch? _changes;
 
   final _menu = OverlayPortalController();
   final _formulaCard = OverlayPortalController();
@@ -118,22 +117,14 @@ class SectionBlockState extends State<SectionBlock>
 
   void _follow(String block) {
     _block = block;
-    unawaited(_followed?.cancel());
-    unawaited(_settled?.cancel());
-    _followed = follow(
-      _state.workspace,
-      BridgeResource(kind: BridgeResourceKind.block, page: _page, block: block),
-    ).listen((_) => unawaited(_read()), onError: _report);
-    _settled = widget.views.settled
-        .where((settled) => settled == block)
-        .listen((_) => unawaited(_read()));
+    _changes?.dispose();
+    _changes = BlockWatch(widget.views, block, _read, _report);
     unawaited(_read());
   }
 
   @override
   void dispose() {
-    unawaited(_followed?.cancel());
-    unawaited(_settled?.cancel());
+    _changes?.dispose();
     widget.views.caret.removeListener(_takeCaret);
     widget.views.state.pendingPlacementsDropped.removeListener(_forgetPending);
     widget.views.ready.removeListener(_readied);
