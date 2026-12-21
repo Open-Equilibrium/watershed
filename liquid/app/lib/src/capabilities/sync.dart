@@ -787,6 +787,7 @@ class CapabilitiesSync extends ChangeNotifier {
     if (items == null || follows == null || items.items.isNotEmpty) return;
     final held = <String?, Map<CapabilityBlock, Object>>{};
     final compared = <String?, _Host>{};
+    final lost = <String?, int?>{};
     for (final address in followers) {
       if (!online(address)) continue;
       final host = compared[address] = _hostAt(address);
@@ -799,7 +800,11 @@ class CapabilitiesSync extends ChangeNotifier {
           capabilitiesOf(_desired),
           environment: environment,
         );
-        held[address] = configOf(report, items);
+        final config = configOf(report, items);
+        lost[address] = config.isEmpty
+            ? 0
+            : await _lostSets(address, environment);
+        held[address] = config;
       } on Object catch (error) {
         host
           ..failure = messageOf(error)
@@ -823,16 +828,35 @@ class CapabilitiesSync extends ChangeNotifier {
     final agree = versions.every(
       (version) => sameConfig(version, versions.first),
     );
-    if (agree) {
+    final all = {
+      for (final address in holding.keys) address: compared[address]!,
+    };
+    if (agree && holding.keys.every((address) => lost[address] == 0)) {
       final from = threadsFirst(holding.keys.toList()).first;
-      await _import(from, holding[from]!, {
-        for (final address in holding.keys) address: compared[address]!,
-      });
+      await _import(from, holding[from]!, all);
       return;
     }
     _setFirstOpen(
-      _firstOpenOf(held, compared, threadsFirst(held.keys.toList())),
+      _firstOpenOf(
+        held,
+        lost,
+        threadsFirst(held.keys.toList()),
+        (address) => agree && all.containsKey(address)
+            ? all
+            : {address: compared[address]!},
+      ),
     );
+  }
+
+  Future<int?> _lostSets(String? address, String? environment) async {
+    try {
+      final held = await hosts.links.sets(address, environment: environment);
+      final ours = {for (final set in _sets?.sets ?? const []) set.id};
+      final sets = held.sets?.sets ?? const [];
+      return sets.where((set) => !ours.contains(set.id)).length;
+    } on Object {
+      return null;
+    }
   }
 
   List<String?> threadsFirst(List<String?> addresses) {
@@ -846,8 +870,9 @@ class CapabilitiesSync extends ChangeNotifier {
 
   FirstOpen _firstOpenOf(
     Map<String?, Map<CapabilityBlock, Object>> held,
-    Map<String?, _Host> compared,
+    Map<String?, int?> lost,
     List<String?> order,
+    Map<String?, _Host> Function(String? address) agreed,
   ) {
     final primary = order.first;
     return FirstOpen(
@@ -865,8 +890,8 @@ class CapabilitiesSync extends ChangeNotifier {
                 ? null
                 : differenceCount(held[address]!, held[primary]!),
             differsFrom: nameOf(primary),
-            takeOver: () =>
-                _import(address, held[address]!, {address: compared[address]!}),
+            lostSets: lost[address],
+            takeOver: () => _import(address, held[address]!, agreed(address)),
           ),
         for (final address in followers)
           if (!held.containsKey(address))

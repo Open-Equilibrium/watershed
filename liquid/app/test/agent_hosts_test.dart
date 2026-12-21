@@ -156,6 +156,10 @@ class FakeLinks implements AgentHostLinks {
   }) => throw UnimplementedError();
 
   @override
+  Future<BridgeFollowedSets> sets(String? address, {String? environment}) =>
+      throw UnimplementedError();
+
+  @override
   Future<Map<String, int>> setThreads(String? address, {String? environment}) =>
       throw UnimplementedError();
 
