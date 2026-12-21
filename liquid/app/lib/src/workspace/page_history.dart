@@ -166,11 +166,7 @@ class _PageHistoryDialogState extends State<PageHistoryDialog> {
           'their own versions; delete those in their menu.',
     );
     if (!confirmed || !mounted) return;
-    try {
-      await _state.workspace.purge(page: widget.page);
-    } on Object catch (error) {
-      _state.report('Liquid did not delete the earlier versions: $error');
-    }
+    await _state.purge('the earlier versions', page: widget.page);
     await _readVersions();
   }
 

@@ -457,13 +457,18 @@ class FakeWorkspace implements LiquidWorkspace {
 
   final purged = <(String?, String?, String?)>[];
 
+  String? heldByLog;
+
   @override
-  Future<void> purge({
+  Future<String?> purge({
     String? app,
     String? page,
     String? table,
     String? source,
-  }) async => purged.add((page, table, source));
+  }) async {
+    purged.add((page, table, source));
+    return heldByLog;
+  }
 
   final marksAt = <String, BridgeVersionMarks>{};
 
