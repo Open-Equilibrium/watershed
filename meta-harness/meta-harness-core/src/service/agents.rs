@@ -273,9 +273,7 @@ fn assign(shared: &Shared, agent: &Agent, choice: &SetChoice) -> Result<(), Stri
 
 async fn reassign(shared: &Shared, agent: &Agent, choice: &SetChoice) -> Result<(), String> {
     if let Some(thread) = existing(shared, &agent.root, &agent.thread).await? {
-        let offered = sets::offered(shared)?;
-        let binding = offered.chosen(choice, Default::default());
-        sets::switch(shared, &thread, &offered, binding.as_ref()).await?;
+        sets::switch(shared, &thread, choice, Default::default()).await?;
     }
     assign(shared, agent, choice)
 }

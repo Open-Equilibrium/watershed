@@ -113,16 +113,10 @@ pub(crate) fn skill_names<'a>(
     folder: &'a str,
     files: &'a BTreeMap<String, String>,
 ) -> impl Iterator<Item = &'a str> {
-    let named = files.get("SKILL.md").and_then(|text| {
-        text.strip_prefix("---")?
-            .lines()
-            .skip(1)
-            .take_while(|line| line.trim_end() != "---")
-            .find_map(|line| line.strip_prefix("name:"))
-            .map(|name| name.trim().trim_matches(['"', '\'']).trim())
-            .filter(|name| !name.is_empty())
-    });
-    std::iter::once(folder).chain(named)
+    let named = files.get("SKILL.md");
+    let named = named.and_then(|text| super::by_name::front_matter(text, "name"));
+    let named = named.map(|name| name.trim().trim_matches(['"', '\'']).trim());
+    std::iter::once(folder).chain(named.filter(|name| !name.is_empty()))
 }
 
 fn refusal(name: &str, server: &McpServer) -> Option<String> {

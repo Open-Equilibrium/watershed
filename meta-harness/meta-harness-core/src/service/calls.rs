@@ -78,10 +78,10 @@ pub(super) async fn thread_call(thread: &Thread, call: ThreadCall) -> Result<Val
         ThreadCall::MergeBack => to(thread.merge_back().await?),
         ThreadCall::Disconnect => to(thread.disconnect().await?),
         ThreadCall::StopSubagent(id) => to(thread.stop_subagent(&id).await?),
-        ThreadCall::Snapshot | ThreadCall::Fork { .. } | ThreadCall::SetTools { .. } => {
-            Err("The service answers for a thread's tools itself.".to_owned())
-        }
-        ThreadCall::HandoffStart { .. } => Err("The service starts a handoff itself.".to_owned()),
+        ThreadCall::Snapshot
+        | ThreadCall::Fork { .. }
+        | ThreadCall::SetTools { .. }
+        | ThreadCall::HandoffStart { .. } => Err("The service answers this itself.".to_owned()),
         call => thread.forward(call).await,
     }
 }

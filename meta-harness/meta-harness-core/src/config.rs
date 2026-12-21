@@ -115,10 +115,7 @@ pub struct Current {
     pub blocks: Blocks,
     #[serde(default)]
     pub values: BTreeMap<String, ValueKeys>,
-    #[serde(default)]
     pub sets: Option<Sets>,
-    #[serde(default)]
-    pub versions: BTreeMap<String, ServerVersion>,
 }
 
 pub(crate) fn apply(blocks: &mut Blocks, change: Change) {

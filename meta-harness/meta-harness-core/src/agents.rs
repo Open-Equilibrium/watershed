@@ -80,7 +80,6 @@ pub struct Agent {
     pub generation: u64,
     pub next_run_ms: Option<u64>,
     pub threads: Vec<String>,
-    #[serde(default)]
     pub set: Option<String>,
 }
 
@@ -159,7 +158,6 @@ pub struct AgentCarry {
     pub routines: Vec<Value>,
     #[serde(default)]
     pub handoff: String,
-    #[serde(default)]
     pub set: Option<crate::CarriedTools>,
 }
 

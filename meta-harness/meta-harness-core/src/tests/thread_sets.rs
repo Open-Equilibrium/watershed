@@ -76,7 +76,6 @@ fn offered(sets: Option<Sets>) -> Offered {
         },
         values: Default::default(),
         sets,
-        versions: Default::default(),
     })
 }
 

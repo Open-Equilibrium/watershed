@@ -199,8 +199,8 @@ impl<S: Store> Workspace<S> {
             FolderItem::Server(_) => FolderKind::McpServer,
             FolderItem::Cli(_) => FolderKind::Cli,
         };
-        let (entry, written) = self.catalog_entry(item)?;
-        let (doc, _) = self.catalog_doc()?;
+        let entry = self.catalog_entry(item)?;
+        let (doc, written) = self.catalog_doc()?;
         match folder {
             Some(folder) => {
                 let held = FOLDERS.find(doc, folder.as_str())?;
@@ -221,26 +221,21 @@ impl<S: Store> Workspace<S> {
         version: &str,
     ) -> Result<Written, Error> {
         check_line("A version", version, MAX_VERSION)?;
-        let (entry, written) = self.catalog_entry(&FolderItem::Server(server.clone()))?;
-        let (doc, _) = self.catalog_doc()?;
+        let entry = self.catalog_entry(&FolderItem::Server(server.clone()))?;
+        let (doc, written) = self.catalog_doc()?;
         doc.put(&entry, SKIPPED_VERSION, version)?;
         Ok(written)
     }
 
-    fn catalog_entry(&mut self, item: &FolderItem) -> Result<(ObjId, Written), Error> {
+    fn catalog_entry(&mut self, item: &FolderItem) -> Result<ObjId, Error> {
         let (item, map, kind) = match item {
             FolderItem::Skill(page) => (CapabilityRef::Page(page.clone()), PAGES, Kind::Skill),
             FolderItem::Server(code) => (CapabilityRef::Code(code.clone()), CODES, Kind::McpServer),
-            FolderItem::Cli(cli) => {
-                let (doc, written) = self.catalog_doc()?;
-                return Ok((CLIS.find(doc, cli.as_str())?, written));
-            }
+            FolderItem::Cli(cli) => return CLIS.find(self.catalog_doc()?.0, cli.as_str()),
         };
         if self.content()?.find(&item)?.kind != kind {
             return Err(Error::WrongKind);
         }
-        let (doc, written) = self.catalog_doc()?;
-        let entry = model::live(doc, map, item.as_str()).ok_or(Error::NotFound)?;
-        Ok((entry, written))
+        model::live(self.catalog_doc()?.0, map, item.as_str()).ok_or(Error::NotFound)
     }
 }

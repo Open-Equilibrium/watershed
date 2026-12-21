@@ -6,7 +6,6 @@ use serde_json::{Value, json};
 use tokio::sync::{Mutex, Notify};
 
 use super::{Shared, agents, to};
-use crate::api::ThreadCall;
 use crate::instruction_sources::{self, Found};
 use crate::store::Store;
 use crate::t3::Client;
@@ -198,38 +197,30 @@ pub(super) async fn keep(shared: Arc<Shared>) {
     }
 }
 
-pub(super) async fn call(
+pub(super) async fn fork(
     shared: &Shared,
     thread: &Thread,
-    call: ThreadCall,
+    turn: u64,
+    id: Option<String>,
 ) -> Result<Value, String> {
-    match call {
-        ThreadCall::Snapshot => described(shared, thread, thread.snapshot()),
-        ThreadCall::SetTools { set, changes } => {
-            let offered = offered(shared)?;
-            let binding = offered.chosen(&set, changes);
-            to(switch(shared, thread, &offered, binding.as_ref()).await?)
-        }
-        ThreadCall::Fork { turn, thread: id } => {
-            let id = thread.fork(turn, id).await?;
-            thread_sets::copy(&shared.store.db(), thread.id(), &id)?;
-            begun(shared, thread, &id)?;
-            shared.thread_sets.wake();
-            to(id)
-        }
-        _ => Err("This thread operation has nothing to do with its tools.".to_owned()),
-    }
+    let id = thread.fork(turn, id).await?;
+    thread_sets::copy(&shared.store.db(), thread.id(), &id)?;
+    begun(shared, thread, &id)?;
+    shared.thread_sets.wake();
+    to(id)
 }
 
 pub(super) async fn switch(
     shared: &Shared,
     thread: &Thread,
-    offered: &Offered,
-    binding: Option<&Binding>,
+    choice: &SetChoice,
+    changes: ToolChanges,
 ) -> Result<(), String> {
-    shared
-        .thread_sets
-        .switch(&shared.store, offered, thread, binding)
+    let offered = offered(shared)?;
+    let binding = offered.chosen(choice, changes);
+    let threads = &shared.thread_sets;
+    threads
+        .switch(&shared.store, &offered, thread, binding.as_ref())
         .await
 }
 

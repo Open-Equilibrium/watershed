@@ -70,7 +70,7 @@ impl Host {
     }
 
     fn versions(&self) -> BTreeMap<String, ServerVersion> {
-        self.fixture.store.current().unwrap().versions
+        self.fixture.store.versions().unwrap().servers
     }
 
     fn switch(&self, on: bool) {

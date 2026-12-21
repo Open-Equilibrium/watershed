@@ -16,19 +16,20 @@ pub(super) fn codex_file(files: &BTreeMap<String, String>) -> Option<(&str, Stri
     Some((path, merged(&files[path])))
 }
 
-fn by_name(skill_md: &str) -> bool {
-    skill_md
-        .strip_prefix("---")
-        .into_iter()
-        .flat_map(|text| text.lines().skip(1))
+pub(super) fn front_matter<'a>(skill_md: &'a str, key: &str) -> Option<&'a str> {
+    let lines = skill_md.strip_prefix("---")?.lines().skip(1);
+    lines
         .take_while(|line| line.trim_end() != "---")
         .filter_map(entry)
-        .find(|(key, _)| *key == "disable-model-invocation")
-        .is_some_and(|(_, value)| {
-            let value = value.split(" #").next().unwrap_or_default().trim();
-            let value = value.trim_matches(['"', '\'']).to_ascii_lowercase();
-            ["true", "yes", "on", "y", "1"].contains(&value.as_str())
-        })
+        .find_map(|(found, value)| (found == key).then_some(value))
+}
+
+fn by_name(skill_md: &str) -> bool {
+    front_matter(skill_md, "disable-model-invocation").is_some_and(|value| {
+        let value = value.split(" #").next().unwrap_or_default().trim();
+        let value = value.trim_matches(['"', '\'']).to_ascii_lowercase();
+        ["true", "yes", "on", "y", "1"].contains(&value.as_str())
+    })
 }
 
 fn entry(line: &str) -> Option<(&str, &str)> {
