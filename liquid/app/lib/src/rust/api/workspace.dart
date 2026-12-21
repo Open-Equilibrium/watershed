@@ -922,6 +922,7 @@ enum BridgeMutationKind {
   removeRow,
   moveRow,
   setCell,
+  linkRow,
   setFirstCell,
   createAutomation,
   setAutomation,
