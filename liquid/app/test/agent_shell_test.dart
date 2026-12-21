@@ -921,8 +921,8 @@ void main() {
       requests: [approvalOf('a1')],
     );
     await typeInComposer(tester, 'Use the other flag');
-    expectOne(find.byTooltip('Steer'));
-    expectNone(find.byTooltip('Queue'));
+    expectOne(find.bySemanticsLabel('Steer message'));
+    expectNone(find.bySemanticsLabel('Queue message'));
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
     expect(actions(), ['respond a1 decline', 'steer Use the other flag']);
