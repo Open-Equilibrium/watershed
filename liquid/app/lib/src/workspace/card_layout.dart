@@ -25,8 +25,6 @@ abstract class CardLayout extends StatefulWidget {
   final Listenable inputs;
   final double? height;
   BridgeField? get field;
-  List<BridgeField> get cardFields =>
-      cardFieldsOf(tab, data.database.fields, field?.id);
 }
 
 abstract class CardLayoutState<T extends CardLayout> extends State<T> {
@@ -34,6 +32,16 @@ abstract class CardLayoutState<T extends CardLayout> extends State<T> {
   String? _added;
   Object? _adding;
   final _popover = Object();
+  late List<BridgeField> cardFields = _cardFields;
+
+  List<BridgeField> get _cardFields =>
+      cardFieldsOf(widget.tab, widget.data.database.fields, widget.field?.id);
+
+  @override
+  void didUpdateWidget(T oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    cardFields = _cardFields;
+  }
 
   @override
   void initState() {

@@ -167,7 +167,7 @@ class _TabStripState extends State<TabStrip> with TabName<TabStrip> {
         );
         return movable(
           tab.id,
-          ids: [for (final tab in widget.tabs) tab.id],
+          ids: () => [for (final tab in widget.tabs) tab.id],
           onMove: widget.onMove,
           shown: shown,
           child: Semantics(

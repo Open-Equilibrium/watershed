@@ -176,7 +176,7 @@ class _CalendarLayoutState extends CardLayoutState<CalendarLayout> {
     return [
       rowTitle(row, data.database),
       if (widget.tab.cards != null)
-        for (final field in widget.cardFields)
+        for (final field in cardFields)
           if (cellOf(row, field.id) case final cell?)
             cellPlainText(field, cell, data.numbers, data.dayFormat),
     ].where((text) => text.isNotEmpty).join(' · ');

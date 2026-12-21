@@ -83,7 +83,7 @@ class _RepositoryTabStripState extends State<RepositoryTabStrip>
         );
         return movable(
           tab.id,
-          ids: [for (final tab in tabs) tab.id],
+          ids: () => [for (final tab in tabs) tab.id],
           onMove: widget.onMove,
           shown: shown,
           child: Semantics(

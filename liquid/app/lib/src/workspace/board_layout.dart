@@ -165,7 +165,7 @@ class _BoardLayoutState extends CardLayoutState<BoardLayout> {
     final data = widget.data;
     final days = data.dayFormat;
     final shownFields = [
-      for (final field in widget.cardFields)
+      for (final field in cardFields)
         if (field.kind == BridgeFieldKind.button ||
             cellOf(row, field.id) != null)
           field,
