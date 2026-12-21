@@ -14,25 +14,39 @@ double snapped(double px) => (px * 64 - 1e-3).ceilToDouble() / 64;
 
 typedef Metrics = ({double ascent, double descent, double gap, bool raised});
 
+(double, double) _reach(Metrics font, double size) {
+  var up = (font.ascent * size).roundToDouble();
+  final down = (font.descent * size).roundToDouble();
+  if (font.raised) up += (0.15 * (up + down)).roundToDouble();
+  final gap = (font.gap * size).roundToDouble();
+  final above = up + (gap / 2).floorToDouble();
+  return (above, up + down + gap - above);
+}
+
 final class Shaped {
-  Shaped(this.text, this.paragraph, Metrics font, double size, {this.lead = 0})
-    : exactAscent = font.ascent * size,
-      exactDescent = font.descent * size,
-      descent = (font.descent * size).roundToDouble(),
-      gap = font.gap * size,
-      baseline = paragraph.alphabeticBaseline {
+  Shaped(
+    this.text,
+    this.paragraph,
+    Metrics font,
+    double size, {
+    this.lead = 0,
+    Iterable<(Metrics, double)> others = const [],
+  }) : exactAscent = font.ascent * size,
+       exactDescent = font.descent * size,
+       descent = (font.descent * size).roundToDouble(),
+       gap = font.gap * size,
+       baseline = paragraph.alphabeticBaseline {
     ascent = exactAscent.roundToDouble();
     if (font.raised) ascent += (0.15 * (ascent + descent)).roundToDouble();
-    final half = ((tall - ascent - descent) / 2).floorToDouble();
-    above = ascent + half;
-    below = tall - above;
-    final line = paragraph.computeLineMetrics().firstOrNull;
-    if (line == null) return;
-    final up = (line.ascent - gap / 2).roundToDouble();
-    final down = (line.descent - gap / 2).roundToDouble();
-    mixed = up > exactAscent.roundToDouble() || down > descent;
-    if (up > exactAscent.roundToDouble()) above = math.max(above, up);
-    if (down > descent) below = math.max(below, down);
+    var (most, least) = _reach(font, size);
+    for (final (other, scale) in others) {
+      final (up, down) = _reach(other, size * scale);
+      mixed = mixed || up > most || down > least;
+      most = math.max(most, up);
+      least = math.max(least, down);
+    }
+    above = most;
+    below = least;
   }
 
   final String text;
@@ -71,7 +85,8 @@ final class TextShaper {
   final AppInk ink;
   final _shapes = <(String, CssStyle, double, ui.Color?, bool), Shaped>{};
 
-  final _metrics = <(String?, ui.FontWeight?, ui.FontStyle?), Metrics>{};
+  final _metrics =
+      <(String?, ui.FontWeight?, ui.FontStyle?, String), Metrics>{};
   final _drifts = <(double, double, ui.FontStyle?, int), double>{};
 
   void clear() {
@@ -92,8 +107,13 @@ final class TextShaper {
       ..layout(const ui.ParagraphConstraints(width: double.infinity));
   }
 
-  Metrics _measured(TextStyle font) =>
-      _metrics[(font.fontFamily, font.fontWeight, font.fontStyle)] ??= () {
+  Metrics _measured(TextStyle font, [String sample = ' ']) =>
+      _metrics[(
+        font.fontFamily,
+        font.fontWeight,
+        font.fontStyle,
+        sample,
+      )] ??= () {
         final plain = TextStyle(
           fontFamily: font.fontFamily,
           fontFamilyFallback: font.fontFamilyFallback,
@@ -102,9 +122,9 @@ final class TextShaper {
           fontVariations: font.fontVariations,
           fontSize: _probe,
         );
-        final whole = _set([(' ', plain)]).computeLineMetrics().firstOrNull;
-        final letters = _set([(' ', plain.copyWith(height: 1))])
-            .getBoxesForRange(0, 1)
+        final whole = _set([(sample, plain)]).computeLineMetrics().firstOrNull;
+        final letters = _set([(sample, plain.copyWith(height: 1))])
+            .getBoxesForRange(0, sample.length)
             .firstOrNull;
         if (whole == null || letters == null) {
           return (ascent: 0.0, descent: 0.0, gap: 0.0, raised: false);
@@ -120,10 +140,15 @@ final class TextShaper {
         );
       }();
 
-  Metrics _metricsOf(CssStyle style) {
-    final font = style.text(ink.fonts);
-    final face = ink.fonts.pick(style.faces, 0x20).face;
-    final own = _measured(font);
+  Metrics _metricsOf(
+    CssStyle style, {
+    int code = 0x20,
+    bool emoji = false,
+    String sample = ' ',
+  }) {
+    final font = style.text(ink.fonts, code: code, emoji: emoji);
+    final face = ink.fonts.pick(style.faces, code, emoji: emoji).face;
+    final own = _measured(font, sample);
     if (face == null) return own;
     double given(double? value, double measured) =>
         (value ?? measured) * face.adjust;
@@ -133,6 +158,43 @@ final class TextShaper {
       gap: given(face.gap, own.gap),
       raised: own.raised,
     );
+  }
+
+  static String _sample(int code) => switch (code) {
+    0x23 || 0x2a || >= 0x30 && < 0x3a => '1\ufe0f\u20e3',
+    >= 0x3400 && < 0xa000 => '水',
+    >= 0xac00 && < 0xd7a4 => '한',
+    >= 0x3040 && < 0x3100 => 'か',
+    >= 0x1f1e6 && < 0x1f200 => '🇦🇹',
+    _ => String.fromCharCode(code),
+  };
+
+  Map<int, (Metrics, double)> _strangers(String text, CssStyle style) {
+    final found = <int, (Metrics, double)>{};
+    final ranged = ink.fonts.ranged(style.faces);
+    if (!ranged && !text.codeUnits.any((code) => code >= 0x300)) return found;
+    if (_metrics.length > maxShapes) _metrics.clear();
+    final own = _metricsOf(style);
+    final codes = text.runes.toList();
+    for (final (index, code) in codes.indexed) {
+      final emoji = index + 1 < codes.length && codes[index + 1] == 0xfe0f;
+      if (code < 0x300 && !emoji && !ranged || CssStyle.attached(code)) {
+        continue;
+      }
+      if (found.containsKey(code)) continue;
+      final pick = ink.fonts.pick(style.faces, code, emoji: emoji);
+      final metrics = _metricsOf(
+        style,
+        code: code,
+        emoji: emoji,
+        sample: pick.face != null ? ' ' : _sample(code),
+      );
+      if ((metrics.ascent - own.ascent).abs() > 1e-3 ||
+          (metrics.descent - own.descent).abs() > 1e-3) {
+        found[code] = (metrics, pick.scale);
+      }
+    }
+    return found;
   }
 
   double _drift(String text, CssStyle style) {
@@ -171,6 +233,7 @@ final class TextShaper {
     ui.Paint? brush,
   }) {
     Shaped made() {
+      final strangers = _strangers(text, style);
       final spans = [
         ...style.spans(
           text,
@@ -180,6 +243,7 @@ final class TextShaper {
           stroked: stroked,
           brush: brush,
           drift: _drift(text, style),
+          strangers: strangers.keys.toSet(),
         ),
       ];
       return Shaped(
@@ -188,6 +252,7 @@ final class TextShaper {
         _metricsOf(style),
         style.fontSize,
         lead: spans.first.$2.letterSpacing! / 2,
+        others: strangers.values,
       );
     }
 

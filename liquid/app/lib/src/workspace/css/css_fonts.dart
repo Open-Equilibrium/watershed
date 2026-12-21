@@ -1,6 +1,7 @@
 import 'dart:ui' as ui;
 
 import 'css_limits.dart';
+import 'css_symbols.dart';
 import 'css_value.dart';
 
 final class CssFace {
@@ -41,7 +42,12 @@ typedef FaceWish = ({
   bool leaning,
 });
 
-typedef FontPick = ({List<String> families, CssFace? face, FaceWish? wish});
+typedef FontPick = ({
+  List<String> families,
+  CssFace? face,
+  FaceWish? wish,
+  double scale,
+});
 
 final class CssFonts {
   const CssFonts([this._own = const {}]);
@@ -104,6 +110,36 @@ final class CssFonts {
     return value.toDouble();
   }
 
+  static const _heavier = {
+    'Helvetica Neue': {600: 700},
+    'Futura': {600: 700},
+    'YuGothic': {600: 700},
+    'YuMincho': {700: 800},
+    'Avenir': {600: 900, 700: 900, 800: 900, 900: 800},
+    'Avenir Next': {300: 200},
+    'Avenir Next Condensed': {300: 200},
+    'Charter': {800: 900},
+    'Gill Sans': {800: 900},
+    'Optima': {800: 900},
+    'Snell Roundhand': {800: 900},
+    'Hiragino Sans': {
+      300: 400,
+      400: 500,
+      500: 600,
+      600: 700,
+      700: 800,
+      800: 900,
+    },
+  };
+
+  static int hundreds(String family, double weight) {
+    final wanted = (weight / 100).round().clamp(1, 9) * 100;
+    return _heavier[family]?[wanted] ?? wanted;
+  }
+
+  static bool leans(String family, double weight, {required bool wanted}) =>
+      family == 'Marker Felt' ? weight < 600 : wanted;
+
   static final _present = <String, bool>{};
 
   static double _wide(String family, String other) {
@@ -134,7 +170,10 @@ final class CssFonts {
       ? _generic['system-ui']!
       : _generic[family.toLowerCase()] ?? family;
 
-  bool varies(List<Object?> faces) => faces.any(
+  bool varies(List<Object?> faces, String text) =>
+      text.runes.any(isSymbol) || ranged(faces);
+
+  bool ranged(List<Object?> faces) => faces.any(
     (entry) =>
         entry is List &&
         (entry.firstOrNull as List? ?? const []).any(
@@ -145,10 +184,11 @@ final class CssFonts {
   bool isSystem(List<Object?> faces) =>
       pick(faces, 0x20).families.first == system;
 
-  FontPick pick(List<Object?> faces, int code) {
-    final families = <String>[];
+  FontPick pick(List<Object?> faces, int code, {bool emoji = false}) {
+    final families = <String>[if (emoji) emojiFont];
     CssFace? first;
     FaceWish? wish;
+    var scale = 1.0;
     for (final entry in faces) {
       if (entry is String) {
         final family = _named(entry);
@@ -179,6 +219,18 @@ final class CssFonts {
         }
       }
     }
-    return (families: families..add(last), face: first, wish: wish);
+    if (!emoji) {
+      final base = families.firstOrNull ?? last;
+      final own = base == system;
+      final symbol = symbolFont(code, base, system: own);
+      if (symbol != null) families.insert(own ? 0 : families.length, symbol);
+      if (own && symbol == interfaceFont) scale = interfaceScale;
+    }
+    return (
+      families: families..add(last),
+      face: first,
+      wish: wish,
+      scale: scale,
+    );
   }
 }

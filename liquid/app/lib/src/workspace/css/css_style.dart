@@ -5,6 +5,7 @@ import 'package:vector_math/vector_math_64.dart' show Matrix4;
 
 import 'css_fonts.dart';
 import 'css_path.dart';
+import 'css_symbols.dart';
 import 'css_transform.dart';
 import 'css_value.dart';
 
@@ -285,9 +286,15 @@ final class CssStyle {
     bool stroked = false,
     Paint? brush,
     int code = 0x20,
+    bool emoji = false,
+    bool strange = false,
     double drift = 0,
   }) {
-    final (:families, :face, :wish) = fonts.pick(faces, code);
+    final (:families, :face, :wish, :scale) = fonts.pick(
+      faces,
+      code,
+      emoji: emoji,
+    );
     final size = fontSize / zoom;
     final weight = wish?.weight ?? n('font-weight', 400);
     final (thick, leaning) = switch ((face, wish)) {
@@ -308,15 +315,25 @@ final class CssStyle {
                   ..style = PaintingStyle.stroke
                   ..strokeWidth = strokeWidth)
               : null),
-      fontSize: fontSize * (face?.adjust ?? 1),
+      fontSize: fontSize * (face?.adjust ?? scale),
       fontFamily: families.first,
       fontFamilyFallback: families.sublist(1),
-      fontWeight: FontWeight.values[(thick / 100).round().clamp(1, 9) - 1],
-      fontStyle: leaning ? FontStyle.italic : FontStyle.normal,
+      fontWeight:
+          FontWeight.values[CssFonts.hundreds(
+                    families.first,
+                    thick.toDouble(),
+                  ) ~/
+                  100 -
+              1],
+      fontStyle:
+          CssFonts.leans(families.first, thick.toDouble(), wanted: leaning)
+          ? FontStyle.italic
+          : FontStyle.normal,
       height: height,
       leadingDistribution: TextLeadingDistribution.even,
       letterSpacing:
-          tracking + (fonts.track(families.first, size) + drift) * fontSize,
+          tracking +
+          (strange ? 0 : fonts.track(families.first, size) + drift) * fontSize,
       wordSpacing: resolve(map['word-spacing'], fontSize) + spread,
       textBaseline: TextBaseline.alphabetic,
       fontFeatures: [
@@ -352,39 +369,49 @@ final class CssStyle {
     bool stroked = false,
     Paint? brush,
     double drift = 0,
+    Set<int> strangers = const {},
   }) sync* {
-    TextStyle at(int code) => this.text(
+    TextStyle at(int code, {bool emoji = false}) => this.text(
       fonts,
       ink: ink,
       spread: spread,
       stroked: stroked,
       brush: brush,
       code: code,
+      emoji: emoji,
+      strange: strangers.contains(code) && !tracked(code),
       drift: drift,
     );
-    if (!fonts.varies(faces)) {
+    if (strangers.isEmpty && !fonts.varies(faces, text)) {
       yield (text, at(0x20));
       return;
     }
     final run = StringBuffer();
     FontPick? held;
-    var first = 0x20;
-    for (final code in text.runes) {
-      final pick = fonts.pick(faces, code);
-      final joins = held == null || same(held.families, pick.families);
-      if (!joins && !_attached(code)) {
-        yield ('$run', at(first));
+    var (first, shown) = (0x20, false);
+    final codes = text.runes.toList();
+    for (final (index, code) in codes.indexed) {
+      final emoji = index + 1 < codes.length && codes[index + 1] == 0xfe0f;
+      final pick = fonts.pick(faces, code, emoji: emoji);
+      final joins =
+          held == null ||
+          same(held.families, pick.families) &&
+              strangers.contains(first) == strangers.contains(code);
+      final joined = index > 0 && codes[index - 1] == 0x200d;
+      if (!joins && !joined && !attached(code)) {
+        yield ('$run', at(first, emoji: shown));
         run.clear();
       }
-      if (run.isEmpty) (first, held) = (code, pick);
+      if (run.isEmpty) (first, held, shown) = (code, pick, emoji);
       run.writeCharCode(code);
     }
-    yield ('$run', at(first));
+    yield ('$run', at(first, emoji: shown));
   }
 
-  static bool _attached(int code) =>
+  static bool attached(int code) =>
       code >= 0x300 && code < 0x370 ||
       code >= 0xfe00 && code < 0xfe10 ||
+      code == 0x20e3 ||
       code == 0x200d;
 
   Matrix4 transform(Size size) {
