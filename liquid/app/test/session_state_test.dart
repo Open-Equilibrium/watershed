@@ -762,6 +762,19 @@ void main() {
     expect(studio.startRoots, isEmpty);
   });
 
+  test('a thread without a project waits for This Mac when a remembered agent '
+      'host connects first', () async {
+    final started = SessionState(null, startsOn: 'studio');
+    addTearDown(started.dispose);
+    await started.addHost(
+      'studio',
+      FakeAgentHost()..environment = 'env-studio',
+    );
+    expect(started.composerEnvironment, isNull);
+    await started.addHost(null, project);
+    expect(started.composerEnvironment, project.environment);
+  });
+
   test('a thread that is archived or deleted forgets the Browser annotations '
       'it has not sent', () async {
     project.threadList = [threadOf('thread-1')];
