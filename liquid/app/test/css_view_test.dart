@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart';
@@ -11,7 +10,6 @@ import 'package:liquid/src/rust/api/replica.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/app_view.dart';
-import 'package:liquid/src/workspace/css/css_layout.dart';
 import 'package:liquid/src/workspace/css/css_view.dart';
 
 final class _Workspace implements LiquidWorkspace {
@@ -164,12 +162,6 @@ final class _Kit {
 }
 
 void main() {
-  setUpAll(() {
-    final ending = Platform.isMacOS ? 'dylib' : 'so';
-    layoutLibraryPath =
-        '${Directory.current.path}/../../target/debug/libliquid_app_layout.$ending';
-  });
-
   testWidgets('no style lets an App draw over the header Liquid owns', (
     tester,
   ) async {
