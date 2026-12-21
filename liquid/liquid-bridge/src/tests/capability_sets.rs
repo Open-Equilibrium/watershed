@@ -3,7 +3,7 @@ use liquid_core::{CapabilityExport, ExportedSet};
 use super::space::{Space, all_of};
 use super::t3::{Home, scripted, start, stop, until};
 use crate::api::capabilities::{
-    BridgeCapabilities, BridgeCapabilityText, BridgeFollows, BridgeSkill,
+    BridgeBlock, BridgeCapabilities, BridgeCapabilityText, BridgeFollows, BridgeSkill,
 };
 use crate::api::capability_sets::{BridgeFolderKind, BridgeSetLeft};
 use crate::api::session::{AgentHost, AgentProject, AgentSession, BridgePermissions};
@@ -378,6 +378,13 @@ fn a_new_workspace_that_takes_a_host_over_leaves_its_threads_and_agents_their_to
     assert_eq!(after, before);
     let agents = host.agents().unwrap();
     assert_eq!(agents[0].set_id.as_ref(), Some(&shared.set));
+
+    let names = |blocks: Vec<BridgeBlock>| blocks.into_iter().map(|block| block.name);
+    new.undo().unwrap();
+    let gone = new.capabilities_gone().unwrap();
+    assert_eq!(names(gone.removed).count(), 0);
+    assert_eq!(names(gone.undone).collect::<Vec<_>>(), ["review", "mail"]);
+    new.redo().unwrap();
 
     let mail = new.capabilities().unwrap().mcp_servers[0].id.clone();
     new.capabilities_rename(mail, "post".into()).unwrap();
