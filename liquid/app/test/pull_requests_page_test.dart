@@ -388,6 +388,17 @@ void main() {
     expectOne(find.text('After'));
   });
 
+  testWidgets('a pull request listed for the open project opens after its '
+      'agent host reconnected', (tester) async {
+    final listed = [summaryOf(number: 1, title: 'Before')];
+    await pumpPage(tester, listed: listed);
+    final fresh = FakeGit()
+      ..detail = pullRequestDetailOf(number: 1, title: 'After');
+    await state.addHost(null, FakeAgentHost(git: fresh));
+    await tap(tester, find.text('Before'));
+    expectOne(find.text('After'));
+  });
+
   testWidgets('a failed read of the host’s Git projects keeps the host '
       'connected and the page readable', (tester) async {
     final git = FakeGit(status: gitStatusOf(repository: false));

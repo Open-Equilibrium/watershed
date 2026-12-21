@@ -89,12 +89,12 @@ extension SessionActions on SessionState {
     final draft = of ?? _startDraft;
     final before = (draft.startHostAddress, draft.startEnvironment);
     draft.startRoot.value = root;
+    final at = draft.startHostAddress;
     draft.startEnvironment =
-        environment ??
-        environmentOf(draft.startAddress) ??
-        draft.startEnvironment;
-    if (before != (draft.startHostAddress, draft.startEnvironment) &&
-        draft.draft) {
+        (root == null ? null : environment) ??
+        environmentOf(at) ??
+        (at == before.$1 ? before.$2 : null);
+    if (before != (at, draft.startEnvironment) && draft.draft) {
       draft.model.value = null;
     } else if (_offeredDefault(draft.providers.value) case final choice?) {
       draft.model.value = choice;
@@ -257,13 +257,7 @@ extension ThreadActions on ThreadSession {
   }
 
   HostBackend hostToStart(String? address) =>
-      hostAt(address) ??
-      (throw StateError(
-        _state.answers(address)
-            ? 'Another agent host answers at this address now. '
-                  'Choose the project again.'
-            : _state._unanswered(address),
-      ));
+      _state.liveHost(address, environment, ' Choose the project again.');
 
   void annotate(
     BridgePreviewAnnotation annotation, {

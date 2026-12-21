@@ -235,10 +235,24 @@ class SessionState {
 
   ThreadSession get thread => _current;
 
-  HostBackend? get startHost => _agents[_startDraft.startHostAddress];
+  String? get startHostAddress => _startDraft.startHostAddress;
+
+  HostBackend? get startHost => _agents[startHostAddress];
 
   HostBackend? hostOf(String? address, [String? environment]) =>
       _agents.at(address, environment);
+
+  HostBackend liveHost(
+    String? address,
+    String? environment, [
+    String advice = '',
+  ]) =>
+      hostOf(address, environment) ??
+      (throw StateError(
+        answers(address)
+            ? 'Another agent host answers at this address now.$advice'
+            : _unanswered(address),
+      ));
 
   List<String?> get hostAddresses => _agents.addresses;
 

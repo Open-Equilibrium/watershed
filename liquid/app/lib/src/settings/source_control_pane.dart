@@ -92,30 +92,22 @@ String _writingDescription(BridgeWritingMode mode) => switch (mode) {
   BridgeWritingMode.custom => 'Your instructions shape commit messages and pull request titles and descriptions.',
 };
 
-class _WriterModelRow extends StatefulWidget {
-  const _WriterModelRow({required this.host});
-
-  final HostBackend host;
+class _WriterModelRow extends HostPane {
+  const _WriterModelRow({required super.host});
 
   @override
   State<_WriterModelRow> createState() => _WriterModelRowState();
 }
 
-class _WriterModelRowState extends State<_WriterModelRow> {
+class _WriterModelRowState extends HostPaneState<_WriterModelRow> {
   List<BridgeProvider>? _providers;
   List<BridgeModelFavorite> _favorites = const [];
   BridgeModelChoice? _writer;
   BridgeModelChoice? _textGeneration;
   String? _problem;
-  Future<void> _saves = Future.value();
 
   @override
-  void initState() {
-    super.initState();
-    unawaited(_read());
-  }
-
-  Future<void> _read() async {
+  Future<void> read() async {
     try {
       final providers = await widget.host.providers();
       final writer = await widget.host.sourceControlWriterModel();
@@ -123,13 +115,14 @@ class _WriterModelRowState extends State<_WriterModelRow> {
       final favorites = await widget.host.favorites();
       if (!mounted) return;
       setState(() {
+        if (_providers == null) _problem = null;
         _providers = providers;
         _writer = writer;
         _textGeneration = textGeneration;
         _favorites = favorites;
       });
     } on Object catch (error) {
-      if (mounted) {
+      if (mounted && _providers == null) {
         setState(
           () => _problem =
               'Could not read the source control writer model: $error',
@@ -143,11 +136,8 @@ class _WriterModelRowState extends State<_WriterModelRow> {
       _writer = next;
       _problem = null;
     });
-    final host = widget.host;
-    final save = _saves.then((_) => host.setSourceControlWriterModel(next));
-    _saves = save.catchError((_) {});
     try {
-      await save;
+      await queue((host) => host.setSourceControlWriterModel(next));
     } on Object catch (error) {
       if (mounted) {
         setState(
@@ -162,7 +152,7 @@ class _WriterModelRowState extends State<_WriterModelRow> {
     final next = toggleModelFavorite(_favorites, model);
     setState(() => _favorites = next);
     try {
-      await widget.host.setFavorites(next);
+      await queue((host) => host.setFavorites(next));
     } on Object catch (error) {
       if (mounted) {
         setState(() => _problem = 'Could not save the favorite models: $error');

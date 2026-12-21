@@ -24,8 +24,8 @@ class GitPages {
   }
 
   GitBackend checkout(GitScope scope, [String? root]) {
-    if (scope.own case final own?) return own;
-    final at = root ?? scope.projects.first;
+    if (scope.own case final own? when own.open) return own;
+    final at = root ?? scope.project ?? scope.projects.first;
     final host = _state._agents.at(scope.address, scope.environment);
     if (host == null) return GitBackend.unanswered();
     final key = (scope.address, at);
@@ -221,7 +221,9 @@ extension SessionHosts on SessionState {
     }
     _agents.put(address, host, machine, environment);
     for (final draft in _drafts) {
-      if (draft.startAddress == address) draft.startEnvironment ??= environment;
+      if (draft.startHostAddress == address) {
+        draft.startEnvironment ??= environment;
+      }
     }
     _setProblem(address, null);
     _checkoutIfIdle(address);
@@ -332,13 +334,13 @@ extension SessionHosts on SessionState {
 
   Future<void> startOn(String? address) async {
     final draft = _startDraft;
-    final environment = environmentOf(address);
-    if (draft.startRoot.value != null &&
-        !draft.hasStart(address, environment, draft.startRoot.value)) {
+    if (draft.startRoot.value case final root?
+        when !draft.hasStart(address, environmentOf(address), root)) {
       chooseStartRoot(null);
     }
     draft.startAddress = address;
-    draft.startEnvironment = environment;
+    draft.startEnvironment =
+        environmentOf(draft.startHostAddress) ?? draft.startEnvironment;
     draft.worktree.value = null;
     draft.base.value = null;
     draft.issue.value = null;

@@ -28,6 +28,7 @@ import '../session/turn_scope.dart';
 import '../settings/client_pages.dart';
 import '../settings/first_start.dart';
 import '../settings/host_pages.dart';
+import '../settings/host_settings_pane.dart' show LiveHost;
 import '../settings/projects_pane.dart';
 import '../settings/providers_pane.dart';
 import '../settings/source_control_pane.dart';
@@ -722,7 +723,6 @@ class _AgentShellState extends State<AgentShell> with Listening {
 
   Widget _build(BuildContext context, ShortcutSettings keys) {
     final ws = context.ws;
-    final host = widget.state?.startHost;
     return AppMenuBar(
       keys: keys,
       actions: _actions,
@@ -751,7 +751,6 @@ class _AgentShellState extends State<AgentShell> with Listening {
                 autofocus: true,
                 skipTraversal: true,
                 child: _withSettings(
-                  host,
                   _withCommandCenter(
                     Material(
                       key: const Key('window'),
@@ -962,72 +961,102 @@ class _AgentShellState extends State<AgentShell> with Listening {
       ? null
       : KeyedSubtree(key: ObjectKey(owner), child: build(owner));
 
-  Widget _withSettings(HostBackend? host, Widget child) => ListenableBuilder(
-    listenable: _settings,
-    builder: (context, _) => Stack(
-      children: [
-        ExcludeFocus(excluding: _settings.value != null, child: child),
-        if (_settings.value case final section?)
-          Positioned.fill(
-            child: SettingsDialog(
-              onClose: _toggleSettings,
-              child: SettingsPage(
-                shortcuts: _shortcuts,
-                section: section,
-                onSection: (next) => _settings.value = next,
-                appearance: widget.appearance,
-                cardSettings: _cardSettings,
+  (SettingsSection?, String?, String, HostBackend)? _hosted;
+
+  void _followHost() {
+    final state = widget.state;
+    final section = _settings.value;
+    final address = state?.startHostAddress;
+    final environment = state?.environmentOf(address);
+    if (_hosted case (final shown?, final at, final known, _)
+        when shown == section && at == address && known != environment) {
+      return;
+    }
+    final host = state?.startHost;
+    _hosted = host == null ? null : (section, address, environment!, host);
+  }
+
+  Widget? _hostPane(Widget Function(HostBackend host) build) {
+    final state = widget.state;
+    if (_hosted case (_, final address, final environment, final host)
+        when state != null) {
+      return LiveHost(
+        key: ValueKey((state, address, environment)),
+        find: () => state.liveHost(address, environment),
+        child: build(host),
+      );
+    }
+    return null;
+  }
+
+  Widget _withSettings(Widget child) => ListenableBuilder(
+    listenable: Listenable.merge([_settings, ?widget.state?.hostProblems]),
+    builder: (context, _) {
+      _followHost();
+      return Stack(
+        children: [
+          ExcludeFocus(excluding: _settings.value != null, child: child),
+          if (_settings.value case final section?)
+            Positioned.fill(
+              child: SettingsDialog(
                 onClose: _toggleSettings,
-                saveFailure: _saveFailure,
-                onDismissSaveFailure: () => _saveFailure.value = null,
-                chat: ChatPane(settings: _chatSettings, state: widget.state),
-                diffs: DiffsPane(settings: _diffSettings),
-                providers: _pane(host, (host) => ProvidersPane(host: host)),
-                threads: _pane(
-                  host,
-                  (host) => ThreadsPane(
-                    host: host,
-                    onSaved: () => unawaited(widget.state?.readSnoozePresets()),
+                child: SettingsPage(
+                  shortcuts: _shortcuts,
+                  section: section,
+                  onSection: (next) => _settings.value = next,
+                  appearance: widget.appearance,
+                  cardSettings: _cardSettings,
+                  onClose: _toggleSettings,
+                  saveFailure: _saveFailure,
+                  onDismissSaveFailure: () => _saveFailure.value = null,
+                  chat: ChatPane(settings: _chatSettings, state: widget.state),
+                  diffs: DiffsPane(settings: _diffSettings),
+                  providers: _hostPane((host) => ProvidersPane(host: host)),
+                  threads: _hostPane(
+                    (host) => ThreadsPane(
+                      host: host,
+                      onSaved: () =>
+                          unawaited(widget.state?.readSnoozePresets()),
+                    ),
                   ),
-                ),
-                projects: _pane(host, (host) => ProjectsPane(host: host)),
-                sourceControl: _pane(
-                  host,
-                  (host) => SourceControlPane(host: host),
-                ),
-                worktrees: _pane(host, (host) => WorktreesPane(host: host)),
-                labs: _pane(host, (host) => LabsPane(host: host)),
-                general: _pane(
-                  widget.workspace,
-                  (workspace) => WorkspaceGeneralPane(
-                    state: workspace,
-                    dir: switch (widget.workspaces) {
-                      final workspaces? when workspaces.entries.isNotEmpty =>
-                        workspaces.entries[workspaces.at].dir,
-                      _ => 'Workspace',
-                    },
+                  projects: _hostPane((host) => ProjectsPane(host: host)),
+                  sourceControl: _hostPane(
+                    (host) => SourceControlPane(host: host),
                   ),
-                ),
-                roles: _pane(
-                  widget.workspace,
-                  (workspace) => RolesPane(state: workspace),
-                ),
-                archive: _pane(
-                  widget.state,
-                  (state) => ArchivedThreadsPane(state: state),
-                ),
-                agentHosts: _pane(
-                  widget.agentHosts,
-                  (hosts) => AgentHostsPane(
-                    hosts: hosts,
-                    saveOutcome: (failure) => _saveOutcome(hosts, failure),
+                  worktrees: _hostPane((host) => WorktreesPane(host: host)),
+                  labs: _hostPane((host) => LabsPane(host: host)),
+                  general: _pane(
+                    widget.workspace,
+                    (workspace) => WorkspaceGeneralPane(
+                      state: workspace,
+                      dir: switch (widget.workspaces) {
+                        final workspaces? when workspaces.entries.isNotEmpty =>
+                          workspaces.entries[workspaces.at].dir,
+                        _ => 'Workspace',
+                      },
+                    ),
+                  ),
+                  roles: _pane(
+                    widget.workspace,
+                    (workspace) => RolesPane(state: workspace),
+                  ),
+                  archive: _pane(
+                    widget.state,
+                    (state) => ArchivedThreadsPane(state: state),
+                  ),
+                  agentHosts: _pane(
+                    widget.agentHosts,
+                    (hosts) => AgentHostsPane(
+                      hosts: hosts,
+                      saveOutcome: (failure) => _saveOutcome(hosts, failure),
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-      ],
-    ),
+        ],
+      );
+    },
   );
 
   void _closeOverlay<T>(ValueNotifier<T> overlay, T closed) {

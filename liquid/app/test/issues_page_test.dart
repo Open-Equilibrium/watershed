@@ -262,6 +262,23 @@ void main() {
     expect(other.gitBackend.calls, contains('issue 7 comment For B'));
   });
 
+  testWidgets('a comment on an issue of the open project is posted once its '
+      'agent host has reconnected', (tester) async {
+    final git = await pumpPage(tester, listing: listingOf([crash]));
+    git.issueDetail = detailOf();
+    await tap(tester, find.text('Crash on start'));
+    await tester.enterText(find.byKey(const Key('issue comment')), 'Seen');
+    final again = FakeAgentHost();
+    again.gitBackend
+      ..issueListing = listingOf([crash])
+      ..issueDetail = detailOf();
+    await state.addHost(null, again);
+    await tester.pumpAndSettle();
+    await tap(tester, find.byTooltip('Refresh issue'));
+    await tap(tester, find.text('Comment'));
+    expect(again.gitBackend.calls, contains('issue 7 comment Seen'));
+  });
+
   testWidgets('an issue opened on the start page without a project is read, '
       'commented on and shows its linked threads', (tester) async {
     final git = await pumpPage(tester, root: null, listing: listingOf([crash]));

@@ -3,8 +3,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
+import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/diff/diff_settings.dart';
 import 'package:liquid/src/rust/api/host_settings.dart';
+import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings/client_pages.dart';
 import 'package:liquid/src/settings/host_pages.dart';
 import 'package:liquid/src/settings/source_control_pane.dart';
@@ -55,6 +57,87 @@ void main() {
       expect(b.hostSettingsValue.customInstructions, isEmpty);
     },
   );
+
+  for (final lost in [
+    '',
+    'the agent host is offline',
+    'another agent host answers',
+  ]) {
+    testWidgets(
+      'instructions typed before a reconnect '
+      '${lost.isEmpty ? 'are saved once, through the new connection' : 'stay with their failure while $lost'}',
+      (tester) async {
+        final a = FakeAgentHost();
+        final b = FakeAgentHost();
+        final state = SessionState(null);
+        addTearDown(state.dispose);
+        await state.addHost(null, a);
+        Future<void> show() => pumpApp(
+          tester,
+          AgentShell(state: state),
+          size: const Size(1600, 1200),
+        );
+        await show();
+        await tap(tester, find.byTooltip('Settings'));
+        await tap(tester, find.text('Source control & issues'));
+        final gate = a.gates['updateHostSettings'] = Completer<void>();
+        await tap(tester, find.text('Custom instructions'));
+        await edit(tester, 'source-control-instructions', 'Keep this');
+        Future<void> reconnect() async {
+          b.hostSettingsValue = a.hostSettingsValue;
+          await state.addHost(null, b);
+          await show();
+        }
+
+        final other = FakeAgentHost()..environment = 'other-env';
+        if (lost.isEmpty) {
+          await reconnect();
+        } else {
+          lost.contains('offline')
+              ? state.failHost(null, 'offline')
+              : await state.addHost(null, other);
+          await show();
+        }
+        gate.complete();
+        await tester.pumpAndSettle();
+        int saves(FakeAgentHost host) =>
+            host.calls.where((call) => call == 'host settings').length;
+        expect(saves(a), 1);
+        if (lost.isNotEmpty) {
+          expectOne(find.textContaining('Could not save the Source control'));
+          await reconnect();
+          expectOne(find.text('Keep this'));
+          await tap(
+            tester,
+            find.byKey(const Key('source-control-instructions')),
+          );
+          tester.binding.focusManager.primaryFocus?.unfocus();
+          await tester.pumpAndSettle();
+          expectNone(find.textContaining('Could not save'));
+        }
+        expect((saves(b), saves(other)), (1, 0));
+        expect(b.hostSettingsValue.customInstructions, 'Keep this');
+      },
+    );
+  }
+
+  testWidgets('settings opened while their agent host is lost are read once it '
+      'answers again', (tester) async {
+    final a = FakeAgentHost();
+    final state = SessionState(null);
+    addTearDown(state.dispose);
+    await state.addHost(null, a);
+    Future<void> show() =>
+        pumpApp(tester, AgentShell(state: state), size: const Size(1600, 1200));
+    await show();
+    a.close();
+    await tap(tester, find.byTooltip('Settings'));
+    await tap(tester, find.text('Providers'));
+    expectOne(find.textContaining('Could not read the text generation model'));
+    await state.addHost(null, FakeAgentHost());
+    await show();
+    expectNone(find.textContaining('Could not read'));
+  });
 
   testWidgets('inactive cleanup refuses zero days and can be turned off', (
     tester,
