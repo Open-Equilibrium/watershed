@@ -397,6 +397,36 @@ enum Command {
     Area.app,
     Keys(LogicalKeyboardKey.keyF, meta: true, shift: true),
   ),
+  chooseModel(
+    'Choose the model',
+    Area.app,
+    Keys(LogicalKeyboardKey.keyM, meta: true, shift: true),
+  ),
+  chooseEffort(
+    'Choose the effort',
+    Area.app,
+    Keys(LogicalKeyboardKey.keyE, meta: true, shift: true),
+  ),
+  choosePermissions(
+    'Choose the permissions',
+    Area.app,
+    Keys(LogicalKeyboardKey.keyA, meta: true, shift: true),
+  ),
+  chooseWorkspace(
+    'Choose the checkout or a new worktree',
+    Area.app,
+    Keys(LogicalKeyboardKey.keyX, meta: true, shift: true),
+  ),
+  chooseBranch(
+    'Choose the branch',
+    Area.app,
+    Keys(LogicalKeyboardKey.keyG, meta: true, shift: true),
+  ),
+  chooseHost(
+    'Choose the agent host',
+    Area.app,
+    Keys(LogicalKeyboardKey.keyH, meta: true, shift: true),
+  ),
   dismissNotice(
     'Dismiss a notification',
     Area.app,

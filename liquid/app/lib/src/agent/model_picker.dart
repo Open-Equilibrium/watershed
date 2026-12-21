@@ -68,6 +68,7 @@ class ModelMenuState extends State<ModelMenu> {
   final _menu = OverlayPortalController();
   final _query = TextEditingController();
   final _options = GlobalKey<ModelOptionsColumnState>();
+  final _permissionsMenu = GlobalKey<MenuButtonState<BridgePermissions>>();
   var _chosen = 0;
   var _section = _favoritesSection;
   var _legacy = false;
@@ -290,7 +291,17 @@ class ModelMenuState extends State<ModelMenu> {
     _field.requestFocus();
   }
 
-  void _toggle() => _menu.isShowing ? _close() : show();
+  void toggle() => _menu.isShowing ? _close() : show();
+
+  void showLevels() {
+    show();
+    afterBuild(() => _options.currentState?.focusLevels(orOptions: true));
+  }
+
+  void showPermissions() {
+    show();
+    afterBuild(() => _permissionsMenu.currentState?.toggle());
+  }
 
   void show() {
     if (_menu.isShowing) return;
@@ -618,6 +629,7 @@ class ModelMenuState extends State<ModelMenu> {
           note: widget.permissionsNote,
           onChanged: onChanged,
           group: modelPickerGroup,
+          menu: _permissionsMenu,
         ),
         _ => null,
       };
@@ -658,7 +670,7 @@ class ModelMenuState extends State<ModelMenu> {
         borderRadius: BorderRadius.circular(
           widget.docked ? WsMetrics.radiusRound : WsMetrics.radius,
         ),
-        onTap: _toggle,
+        onTap: toggle,
         child: _chip(),
       ),
     ),

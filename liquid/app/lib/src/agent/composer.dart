@@ -35,7 +35,6 @@ import 'files_panel.dart';
 import 'issue_picker.dart';
 import 'mention_menu.dart';
 import 'mention_offers.dart';
-import 'model_picker.dart';
 import 'primary_action.dart';
 import 'prompt_history.dart';
 import 'start_page.dart';
@@ -71,10 +70,10 @@ class _ComposerState extends State<Composer> with Listening {
   BridgeTurn? _editing;
   final _primary = GlobalKey<PrimaryActionState>();
   var _submitting = 0;
-  final _models = GlobalKey<ModelMenuState>();
+  final _menus = ComposerMenus();
   late final _mentions = MentionOffers(
     widget.state,
-    onModel: () => _models.currentState?.show(),
+    onModel: () => _menus.model.currentState?.show(),
   );
   final _history = PromptHistory();
   late DraftKey _draftKey;
@@ -106,8 +105,15 @@ class _ComposerState extends State<Composer> with Listening {
     listen(widget.state.annotationSend, _sendAnnotated);
     listen(widget.state.attachPaths, _attachRequested);
     listen(widget.state.lastCitation, _citeAdded);
+    listen(widget.state.composerMenu, _toggleMenu);
     widget.focusNode?.onKeyEvent = _keyEvent;
     HardwareKeyboard.instance.addHandler(_watchPaste);
+  }
+
+  void _toggleMenu() {
+    final menu = widget.state.composerMenu.value;
+    if (menu == null) return;
+    _menus.toggle(menu, context, widget.state);
   }
 
   void _citeAdded() {
@@ -665,7 +671,7 @@ class _ComposerState extends State<Composer> with Listening {
                     ),
                     const SizedBox(width: WsMetrics.space2),
                     Expanded(
-                      child: ComposerChips(state: state, models: _models),
+                      child: ComposerChips(state: state, menus: _menus),
                     ),
                     const SizedBox(width: WsMetrics.space3),
                     PrimaryAction(
@@ -709,7 +715,7 @@ class _ComposerState extends State<Composer> with Listening {
           builder: (context, _) => _thread.items.value.isEmpty
               ? Padding(
                   padding: const EdgeInsets.only(top: WsMetrics.space2),
-                  child: StartStrip(state: state),
+                  child: StartStrip(state: state, menus: _menus),
                 )
               : const SizedBox.shrink(),
         ),

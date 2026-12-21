@@ -39,6 +39,7 @@ class PermissionsMenu extends StatelessWidget {
     required this.onChanged,
     this.note,
     this.group,
+    this.menu,
     this.iconOnly = false,
   });
 
@@ -46,12 +47,14 @@ class PermissionsMenu extends StatelessWidget {
   final ValueChanged<BridgePermissions> onChanged;
   final String? note;
   final Object? group;
+  final GlobalKey<MenuButtonState<BridgePermissions>>? menu;
   final bool iconOnly;
 
   @override
   Widget build(BuildContext context) {
     final (name, description) = permissionsText(value);
     return MenuButton<BridgePermissions>(
+      key: menu,
       group: group,
       above: true,
       end: true,

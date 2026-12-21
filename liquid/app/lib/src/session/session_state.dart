@@ -22,6 +22,7 @@ import '../rust/api/thread_tools.dart';
 import 'agent_host_set.dart';
 import 'assistant_citation.dart';
 import 'composer_drafts.dart';
+import 'composer_menu.dart';
 import 'model_favorites.dart';
 import 'agents_state.dart';
 import 'projects.dart';
@@ -270,6 +271,7 @@ class SessionState {
 
   final annotationSend = ValueNotifier<int>(0);
   final toolsChanged = ValueNotifier<int>(0);
+  final composerMenu = ValueNotifier<ComposerMenu?>(null);
   final attachPaths = ValueNotifier<List<String>>(const []);
   final statisticsOpen = ValueNotifier(false);
   final annotations = ValueNotifier<List<BridgePreviewAnnotation>>(const []);

@@ -25,6 +25,7 @@ import '../owned_subtree.dart';
 import '../session/agents_state.dart';
 import '../session/assistant_citation.dart';
 import '../session/backend.dart';
+import '../session/composer_menu.dart';
 import '../session/projects.dart';
 import '../session/session_state.dart';
 import '../session/turn_scope.dart';
@@ -496,6 +497,13 @@ class _AgentShellState extends State<AgentShell> with Listening {
     }
   }
 
+  void _toggleMenu(ComposerMenu menu) {
+    _showSession();
+    widget.state!.composerMenu
+      ..value = menu
+      ..value = null;
+  }
+
   void _toggleCard() {
     _showSession();
     _card.toggle();
@@ -609,6 +617,12 @@ class _AgentShellState extends State<AgentShell> with Listening {
         _showSession();
         _composerFocus.requestFocus();
       },
+      Command.chooseModel: () => _toggleMenu(ComposerMenu.model),
+      Command.chooseEffort: () => _toggleMenu(ComposerMenu.effort),
+      Command.choosePermissions: () => _toggleMenu(ComposerMenu.permissions),
+      Command.chooseWorkspace: () => _toggleMenu(ComposerMenu.workspace),
+      Command.chooseBranch: () => _toggleMenu(ComposerMenu.branch),
+      Command.chooseHost: () => _toggleMenu(ComposerMenu.host),
       Command.newSession: _newSession,
       Command.newBuiltInThread: _newBuiltInThread,
       Command.dismissNotice: () => _escape(state),
