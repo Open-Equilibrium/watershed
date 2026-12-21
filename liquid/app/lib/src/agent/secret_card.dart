@@ -67,7 +67,7 @@ class _SecretCardState extends State<SecretCard> with Listening<SecretCard> {
   }
 
   void _changed() {
-    if (!_pending && !_saving && _settled == null) _forget();
+    if (!_pending) _forget();
   }
 
   void _forget() {
@@ -111,10 +111,8 @@ class _SecretCardState extends State<SecretCard> with Listening<SecretCard> {
     setState(() {
       _saving = false;
       _failed = !done;
-      if (done) {
-        _settled = outcome;
-        _forget();
-      }
+      if (done) _settled = outcome;
+      if (done || !_pending) _forget();
     });
   }
 
@@ -385,7 +383,9 @@ class _Input {
       field.optional ? '${field.label} (optional)' : field.label;
 
   void dispose() {
-    controller.dispose();
+    controller
+      ..clear()
+      ..dispose();
     focus.dispose();
   }
 }

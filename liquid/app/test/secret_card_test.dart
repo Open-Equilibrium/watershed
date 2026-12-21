@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -59,7 +60,7 @@ BridgeRequest _request(
   ),
 );
 
-Future<void> _show(
+Future<SessionState> _show(
   WidgetTester tester,
   BridgeRequest request, [
   FakeSession? session,
@@ -81,6 +82,7 @@ Future<void> _show(
       ),
     ),
   );
+  return state;
 }
 
 EditableText _field(WidgetTester tester) =>
@@ -145,18 +147,74 @@ void main() {
     );
   });
 
-  testWidgets('a failed answer shows the alert and keeps the value in the '
-      'field', (tester) async {
-    await _show(
-      tester,
-      _request('s1'),
-      FakeSession()
-        ..failures['answerSecret s1'] = StateError('host unreachable'),
-    );
+  testWidgets('a failed answer shows the alert, keeps the value for a retry of '
+      'the same request, and repeats neither value nor error elsewhere', (
+    tester,
+  ) async {
+    final session = FakeSession();
+    final state = await _show(tester, _request('s1'), session);
     await _type(tester, find.byType(TextField), 'ghp_secret');
+    final typed = _field(tester).controller;
+    for (final button in ['Save securely', 'Decline']) {
+      for (final call in ['answerSecret s1', 'declineSecret s1']) {
+        session.failures[call] = StateError('refused ghp_secret');
+      }
+      await tap(tester, find.text(button));
+      expectOne(find.text('Could not answer the request. Try again.'));
+      expect(typed.text, 'ghp_secret');
+      expect(state.notices.value, isEmpty);
+      final read = _semanticsText(tester.getSemantics(find.byType(SecretCard)));
+      expect(read, isNot(contains('ghp_secret')));
+      expect(read, isNot(contains('refused')));
+    }
+    session.failures.clear();
     await tap(tester, find.text('Save securely'));
-    expectOne(find.text('Could not answer the request. Try again.'));
-    expect(_field(tester).controller.text, 'ghp_secret');
+    expect(_answers(session), [
+      for (var sent = 0; sent < 2; sent++)
+        'answerSecret s1 GITHUB_TOKEN=ghp_secret',
+    ]);
+    expect(typed.text, isEmpty);
+  });
+
+  testWidgets('the typed value is erased when the request is saved, declined, '
+      'ends, or leaves the screen', (tester) async {
+    for (final end in <Future<void> Function(FakeSession)>[
+      (_) => tap(tester, find.text('Save securely')),
+      (_) => tap(tester, find.text('Decline')),
+      (session) async => session.emit(
+        event(BridgeEventKind.requestResolved, 2, requestId: 's1'),
+      ),
+      (_) => tester.pumpWidget(const SizedBox()),
+    ]) {
+      final session = FakeSession();
+      await tester.pumpWidget(const SizedBox());
+      await _show(tester, _request('s1'), session);
+      await _type(tester, find.byType(TextField), 'ghp_secret');
+      final typed = _field(tester).controller;
+      await end(session);
+      await tester.pumpAndSettle();
+      expect(typed.text, isEmpty);
+    }
+  });
+
+  testWidgets('a request that ends during a save which then fails erases the '
+      'value at once and offers no retry', (tester) async {
+    final session = FakeSession();
+    final saving = session.gates['answerSecret s1'] = Completer<void>();
+    session.failures['answerSecret s1'] = StateError('host unreachable');
+    await _show(tester, _request('s1'), session);
+    await _type(tester, find.byType(TextField), 'ghp_secret');
+    final typed = _field(tester).controller;
+    await tester.tap(find.text('Save securely'));
+    await tester.pump();
+    session.emit(event(BridgeEventKind.requestResolved, 2, requestId: 's1'));
+    await tester.pump();
+    expect(typed.text, isEmpty);
+    await tester.enterText(find.byType(TextField), 'ghp_again');
+    saving.complete();
+    await tester.pumpAndSettle();
+    expect(typed.text, isEmpty);
+    expectOne(find.text('GITHUB_TOKEN · Request ended'));
   });
 
   for (final (url, opens) in [
