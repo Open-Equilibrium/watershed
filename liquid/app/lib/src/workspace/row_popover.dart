@@ -116,193 +116,158 @@ class _RowPopoverState extends State<RowPopover> {
     }
   }
 
-  Widget _value(BridgeField field) {
-    final ws = context.ws;
-    final held = cellOf(widget.row, field.id);
-    final days = _data.dayFormat;
-    switch (field.kind) {
-      case BridgeFieldKind.text || BridgeFieldKind.number:
-        final text = _texts.putIfAbsent(
-          field.id,
-          () => TextEditingController(
-            text: field.kind == BridgeFieldKind.number
-                ? (held == null ? '' : numberText(_data.numbers, held.number))
-                : held?.text ?? '',
-          ),
-        );
-        return Focus(
-          onFocusChange: (focused) {
-            if (!focused) _typed(field, text.text);
-          },
-          child: TextField(
-            controller: text,
-            onSubmitted: (typed) {
-              _typed(field, typed);
-              _focus.requestFocus();
-            },
-            textAlign: TextAlign.left,
-            style: compactStyle(ws.text),
-            decoration: InputDecoration.collapsed(
-              hintText: 'Empty',
-              hintStyle: TextStyle(color: ws.textFaint),
-            ),
-          ),
-        );
-      case BridgeFieldKind.checkbox:
-        return Align(
-          alignment: Alignment.centerLeft,
-          child: GestureDetector(
-            onTap: () => _write(field, checkedValue(!(held?.checked ?? false))),
-            child: CellView(
-              cell: held ?? checkedValue(false),
-              kind: field.kind,
-              options: const {},
-              format: field.format,
-              numbers: _data.numbers,
-              days: days,
-            ),
-          ),
-        );
-      case BridgeFieldKind.select || BridgeFieldKind.date:
-        final date = field.kind == BridgeFieldKind.date;
-        final shown = held == null
-            ? Text('Empty', style: compactStyle(ws.textFaint))
-            : CellView(
-                cell: held,
-                kind: field.kind,
-                options: _data.options,
-                numbers: _data.numbers,
-                days: days,
-                format: field.format,
-              );
-        return AnchoredMenu(
-          controller: _picks.putIfAbsent(field.id, OverlayPortalController.new),
-          group: widget.group,
-          height: date
-              ? DatePicker.height
-              : SelectPicker.heightFor(field.options.length),
-          onTapOutside: (_) => _closePick(),
-          menu: (_) => date
-              ? DatePicker(
-                  text: _pickText,
-                  locale: _data.days,
-                  onDay: (day) {
-                    _write(
-                      field,
-                      textValue(BridgeCellKind.date, storedDays.format(day)),
-                    );
-                    _closePick();
-                  },
-                  onEnter: () {
-                    final typed = _pickText.text.trim();
-                    final day = parseDay(typed, _data.days);
-                    if (typed.isEmpty) {
-                      if (held != null) _write(field, emptyValue);
-                    } else if (day != null) {
-                      _write(
-                        field,
-                        textValue(BridgeCellKind.date, storedDays.format(day)),
-                      );
-                    }
-                    _closePick();
-                  },
-                  onClear: () {
-                    _write(field, emptyValue);
-                    _closePick();
-                  },
-                  onClose: _closePick,
-                  onTab: (_) => _closePick(),
-                )
-              : SelectPicker(
-                  field: field,
-                  text: _pickText,
-                  onPick: (option) {
-                    _write(field, textValue(BridgeCellKind.select, option.id));
-                    _closePick();
-                  },
-                  onCreate: (name) {
-                    unawaited(_create(field, name));
-                    _closePick();
-                  },
-                  onClose: _closePick,
-                  onTab: (_) => _closePick(),
-                ),
-          child: GestureDetector(
-            key: Key('pick ${field.id}'),
-            behavior: HitTestBehavior.opaque,
-            onTap: () {
-              _closePick();
-              final day = date ? DateTime.tryParse(held?.text ?? '') : null;
-              final typed = day == null ? '' : days.format(day);
-              _pickText.text = typed;
-              _picks[field.id]?.show();
-            },
-            child: Align(alignment: Alignment.centerLeft, child: shown),
-          ),
-        );
-      case BridgeFieldKind.link:
-        return AnchoredMenu(
-          controller: _picks.putIfAbsent(field.id, OverlayPortalController.new),
-          group: widget.group,
-          height: 320,
-          onTapOutside: (_) => _closePick(),
-          menu: (_) => LinkMenu(
-            key: ValueKey('link menu ${field.id}'),
-            data: _data,
-            field: field,
-            row: widget.row.id,
-            held: held?.links ?? const [],
-            done: _closePick,
-          ),
-          child: GestureDetector(
-            key: Key('pick ${field.id}'),
-            behavior: HitTestBehavior.opaque,
-            onTap: () {
-              _closePick();
-              _picks[field.id]?.show();
-            },
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: held == null || held.links.isEmpty
-                  ? Text('Empty', style: compactStyle(ws.textFaint))
-                  : LinkChips(links: held.links),
-            ),
-          ),
-        );
-      case BridgeFieldKind.button:
-        return Align(
-          alignment: Alignment.centerLeft,
-          child: CellButton(
-            label: field.name,
-            onPressed: () => unawaited(_data.press(widget.row.id, field.id)),
-          ),
-        );
-      case BridgeFieldKind.formula:
-        return Align(
-          alignment: Alignment.centerLeft,
-          child: CellView(
+  void _pickDay(BridgeField field, DateTime? day) {
+    _write(
+      field,
+      day == null
+          ? emptyValue
+          : textValue(BridgeCellKind.date, storedDays.format(day)),
+    );
+    _closePick();
+  }
+
+  Widget _shown(BridgeField field, BridgeCell? held) {
+    final empty = switch (field.kind) {
+      BridgeFieldKind.checkbox || BridgeFieldKind.formula => false,
+      BridgeFieldKind.link => held == null || held.links.isEmpty,
+      _ => held == null,
+    };
+    return empty
+        ? Text('Empty', style: compactStyle(context.ws.textFaint))
+        : CellView(
             cell: held,
             kind: field.kind,
-            options: const {},
+            options: _data.options,
             numbers: _data.numbers,
-            days: days,
+            days: _data.dayFormat,
             format: field.format,
-          ),
-        );
-      case BridgeFieldKind.file:
-        return Align(
-          alignment: Alignment.centerLeft,
-          child: held == null
-              ? Text('Empty', style: compactStyle(ws.textFaint))
-              : CellView(
-                  cell: held,
-                  kind: field.kind,
-                  options: const {},
-                  numbers: _data.numbers,
-                  days: days,
-                ),
-        );
-    }
+          );
+  }
+
+  Widget _picked(
+    BridgeField field,
+    BridgeCell? held, {
+    required double height,
+    required Widget Function() menu,
+  }) => AnchoredMenu(
+    controller: _picks.putIfAbsent(field.id, OverlayPortalController.new),
+    group: widget.group,
+    height: height,
+    onTapOutside: (_) => _closePick(),
+    menu: (_) => menu(),
+    child: GestureDetector(
+      key: Key('pick ${field.id}'),
+      behavior: HitTestBehavior.opaque,
+      onTap: () {
+        _closePick();
+        final day = field.kind == BridgeFieldKind.date
+            ? DateTime.tryParse(held?.text ?? '')
+            : null;
+        _pickText.text = day == null ? '' : _data.dayFormat.format(day);
+        _picks[field.id]?.show();
+      },
+      child: Align(alignment: Alignment.centerLeft, child: _shown(field, held)),
+    ),
+  );
+
+  Widget _typedValue(BridgeField field, BridgeCell? held) {
+    final ws = context.ws;
+    final text = _texts.putIfAbsent(
+      field.id,
+      () => TextEditingController(
+        text: field.kind == BridgeFieldKind.number
+            ? (held == null ? '' : numberText(_data.numbers, held.number))
+            : held?.text ?? '',
+      ),
+    );
+    return Focus(
+      onFocusChange: (focused) {
+        if (!focused) _typed(field, text.text);
+      },
+      child: TextField(
+        controller: text,
+        onSubmitted: (typed) {
+          _typed(field, typed);
+          _focus.requestFocus();
+        },
+        textAlign: TextAlign.left,
+        style: compactStyle(ws.text),
+        decoration: InputDecoration.collapsed(
+          hintText: 'Empty',
+          hintStyle: TextStyle(color: ws.textFaint),
+        ),
+      ),
+    );
+  }
+
+  Widget _value(BridgeField field) {
+    final held = cellOf(widget.row, field.id);
+    final value = switch (field.kind) {
+      BridgeFieldKind.text ||
+      BridgeFieldKind.number => _typedValue(field, held),
+      BridgeFieldKind.checkbox => GestureDetector(
+        onTap: () => _write(field, checkedValue(!(held?.checked ?? false))),
+        child: _shown(field, held),
+      ),
+      BridgeFieldKind.date => _picked(
+        field,
+        held,
+        height: DatePicker.height,
+        menu: () => DatePicker(
+          text: _pickText,
+          locale: _data.days,
+          onDay: (day) => _pickDay(field, day),
+          onEnter: () {
+            final typed = _pickText.text.trim();
+            final day = parseDay(typed, _data.days);
+            day != null || (typed.isEmpty && held != null)
+                ? _pickDay(field, day)
+                : _closePick();
+          },
+          onClear: () => _pickDay(field, null),
+          onClose: _closePick,
+          onTab: (_) => _closePick(),
+        ),
+      ),
+      BridgeFieldKind.select => _picked(
+        field,
+        held,
+        height: SelectPicker.heightFor(field.options.length),
+        menu: () => SelectPicker(
+          field: field,
+          text: _pickText,
+          onPick: (option) {
+            _write(field, textValue(BridgeCellKind.select, option.id));
+            _closePick();
+          },
+          onCreate: (name) {
+            unawaited(_create(field, name));
+            _closePick();
+          },
+          onClose: _closePick,
+          onTab: (_) => _closePick(),
+        ),
+      ),
+      BridgeFieldKind.link => _picked(
+        field,
+        held,
+        height: 320,
+        menu: () => LinkMenu(
+          key: ValueKey('link menu ${field.id}'),
+          data: _data,
+          field: field,
+          row: widget.row.id,
+          held: held?.links ?? const [],
+          done: _closePick,
+        ),
+      ),
+      BridgeFieldKind.button => CellButton(
+        label: field.name,
+        onPressed: () => unawaited(_data.press(widget.row.id, field.id)),
+      ),
+      BridgeFieldKind.formula || BridgeFieldKind.file => _shown(field, held),
+    };
+    return Align(alignment: Alignment.centerLeft, child: value);
   }
 
   @override
@@ -521,9 +486,7 @@ class _LinkMenuState extends State<LinkMenu> {
           BridgeLinkedRow(id: link, name: _names[link] ?? ''),
       ],
     );
-    widget.data
-        .setCell(widget.row, widget.field.id, cell)
-        .then<void>((_) {}, onError: (Object _) {});
+    widget.data.setCell(widget.row, widget.field.id, cell).ignore();
     setState(() {});
   }
 
