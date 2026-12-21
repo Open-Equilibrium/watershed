@@ -15,7 +15,7 @@ import '../theme/tokens.g.dart';
 import 'git_actions.dart';
 import 'session_card_area.dart';
 import 'session_card_layout.dart';
-import 'sidebar.dart';
+import 'session_title.dart';
 
 class SessionHeader extends StatelessWidget {
   const SessionHeader({

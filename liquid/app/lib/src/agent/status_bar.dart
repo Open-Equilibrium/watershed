@@ -10,7 +10,7 @@ import '../shortcuts/shortcut_reveal.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'sidebar.dart';
+import 'thread_card.dart';
 
 const noticeFade = Duration(seconds: 6);
 

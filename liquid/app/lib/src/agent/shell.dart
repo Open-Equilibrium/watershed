@@ -82,6 +82,7 @@ import 'session_card_area.dart';
 import 'session_card_settings.dart';
 import 'archive_pane.dart';
 import 'sidebar.dart';
+import 'threads_section.dart';
 import 'statistics_panel.dart';
 import 'status_bar.dart';
 import 'agent_cards.dart';
@@ -490,16 +491,7 @@ class _AgentShellState extends State<AgentShell> with Listening {
     if (index >= threads.length) return;
     final listed = threads[index];
     _showSession();
-    if (state.thread.session?.id != listed.thread.id ||
-        state.thread.address != listed.address) {
-      unawaited(
-        state.openThread(
-          listed.thread.id,
-          address: listed.address,
-          root: listed.root,
-        ),
-      );
-    }
+    if (!state.isOpenThread(listed)) unawaited(state.openListed(listed));
   }
 
   void _toggleCard() {
@@ -890,22 +882,8 @@ class _AgentShellState extends State<AgentShell> with Listening {
       final caps? => CapabilitiesSidebar(caps: caps),
       null => null,
     },
-    onPullRequests: widget.state == null
-        ? null
-        : () => _showPage(AgentPage.pullRequests),
-    onIssues: widget.state == null ? null : () => _showPage(AgentPage.issues),
-    onUsage: widget.state == null ? null : () => _showPage(AgentPage.usage),
-    onWorkflows: widget.state == null
-        ? null
-        : () => _showPage(AgentPage.workflows),
-    onAutomations: widget.workspace == null ? null : _showAutomations,
-    onHistory: widget.workspace == null
-        ? null
-        : () => widget.workspace!.history.value = (
-            block: null,
-            name: '',
-            page: null,
-          ),
+    onPage: _showPage,
+    onAutomations: _showAutomations,
     onNewSession: _newSession,
     onNewBuiltInThread: _newBuiltInThread,
     onShowSession: _showSession,
@@ -1183,11 +1161,7 @@ class _AgentShellState extends State<AgentShell> with Listening {
                         project: projectName(listed.root),
                         open: () async {
                           _showSession();
-                          await state.openThread(
-                            listed.thread.id,
-                            address: listed.address,
-                            root: listed.root,
-                          );
+                          await state.openListed(listed);
                         },
                       ),
                 ],

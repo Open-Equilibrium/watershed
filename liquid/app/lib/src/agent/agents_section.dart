@@ -12,7 +12,7 @@ import '../workspace/page_icon.dart';
 import 'agent_dialogs.dart';
 import 'session_menus.dart';
 import 'side_row.dart';
-import 'sidebar.dart';
+import 'thread_card.dart';
 
 class AgentsSection extends StatefulWidget {
   const AgentsSection({
@@ -189,48 +189,44 @@ class _AgentRow extends StatelessWidget {
       ],
       builder: (context, menu, shown) => Semantics(
         selected: selected,
-        child: Shortcuts(
-          shortcuts: activateKeys,
-          child: InkWell(
-            key: Key('agent-${agent.id}'),
-            onTap: () {
-              if (state.thread.session?.id != agent.thread) {
-                unawaited(state.agents.show(hosted));
-              }
-              onShow?.call();
-            },
-            customBorder: sideRowShape,
-            child: _Row(
-              selected: selected,
-              initial: agent.named
-                  ? agent.title.characters.first.toUpperCase()
-                  : '?',
-              empty: !agent.named,
-              name: agent.named ? agent.title : 'New agent',
-              icon: agent.named ? agent.icon : '',
-              trailing: Stack(
-                alignment: Alignment.centerRight,
-                children: [
-                  Opacity(
-                    opacity: shown ? 0 : 1,
-                    child: unread
-                        ? Container(
-                            key: const Key('agent-unread'),
-                            width: 7,
-                            height: 7,
-                            decoration: BoxDecoration(
-                              color: ws.accent,
-                              shape: BoxShape.circle,
-                            ),
-                          )
-                        : Text(
-                            label?.$1 ?? '',
-                            style: smallStyle(label?.$2 ?? ws.textFaint),
+        child: SideTap(
+          key: Key('agent-${agent.id}'),
+          onTap: () {
+            if (state.thread.session?.id != agent.thread) {
+              unawaited(state.agents.show(hosted));
+            }
+            onShow?.call();
+          },
+          child: _Row(
+            selected: selected,
+            initial: agent.named
+                ? agent.title.characters.first.toUpperCase()
+                : '?',
+            empty: !agent.named,
+            name: agent.named ? agent.title : 'New agent',
+            icon: agent.named ? agent.icon : '',
+            trailing: Stack(
+              alignment: Alignment.centerRight,
+              children: [
+                Opacity(
+                  opacity: shown ? 0 : 1,
+                  child: unread
+                      ? Container(
+                          key: const Key('agent-unread'),
+                          width: 7,
+                          height: 7,
+                          decoration: BoxDecoration(
+                            color: ws.accent,
+                            shape: BoxShape.circle,
                           ),
-                  ),
-                  menu,
-                ],
-              ),
+                        )
+                      : Text(
+                          label?.$1 ?? '',
+                          style: smallStyle(label?.$2 ?? ws.textFaint),
+                        ),
+                ),
+                menu,
+              ],
             ),
           ),
         ),

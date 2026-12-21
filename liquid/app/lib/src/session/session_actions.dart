@@ -158,37 +158,35 @@ extension SessionActions on SessionState {
     await loadStart();
   }, 'delete the thread');
 
-  Future<bool> changeThread({
-    required String? address,
-    required String root,
-    required String id,
-    required BridgeThreadChange change,
-  }) => act(() async {
-    await _connected(address).changeThread(root, id, change);
-    await loadStart();
-  }, 'change the thread');
+  Future<bool> changeThread(HostThread listed, BridgeThreadChange change) =>
+      act(() async {
+        await _connected(listed.address)
+            .changeThread(listed.root, listed.thread.id, change);
+        await loadStart();
+      }, 'change the thread');
 
-  Future<void> snoozeThread({
-    required String? address,
-    required String root,
-    required String id,
-    required DateTime until,
-  }) => act(() async {
-    await _connected(address)
-        .snoozeThread(root, id, untilMs: until.millisecondsSinceEpoch);
+  Future<void> snoozeThread(HostThread listed, DateTime until) => act(() async {
+    await _connected(listed.address).snoozeThread(
+      listed.root,
+      listed.thread.id,
+      untilMs: until.millisecondsSinceEpoch,
+    );
     await loadStart();
   }, 'snooze the thread');
 
-  Future<bool> reorderThread({
-    required String? address,
-    required String root,
-    required String id,
+  Future<bool> reorderThread(
+    HostThread listed, {
     required bool pinned,
     String? before,
     String? after,
   }) => act(() async {
-    await _connected(address)
-        .reorderThread(root, id, pinned: pinned, before: before, after: after);
+    await _connected(listed.address).reorderThread(
+      listed.root,
+      listed.thread.id,
+      pinned: pinned,
+      before: before,
+      after: after,
+    );
     await loadStart();
   }, pinned ? 'reorder pinned threads' : 'reorder active threads');
 
@@ -215,12 +213,9 @@ extension SessionActions on SessionState {
     String path,
   ) => _connected(address).cloneProject(remoteUrl, path);
 
-  Future<bool> moveThread({
-    required String? address,
-    required String root,
-    required String id,
-    required String? target,
-  }) async {
+  Future<bool> moveThread(HostThread listed, String? target) async {
+    final HostThread(:address, :root, thread: BridgeThreadSummary(:id)) =
+        listed;
     try {
       await _connected(address).moveThread(root, id, target);
     } on Object catch (error) {
@@ -669,15 +664,9 @@ extension ThreadActions on ThreadSession {
   Future<void> _changeOpen(
     BridgeThreadChange Function(BridgeThreadPlacement placement) choose,
   ) async {
-    final id = _session?.id;
     final listed = handoffListing;
-    if (id == null || root == null || listed == null) return;
-    await _state.changeThread(
-      address: address,
-      root: root!,
-      id: id,
-      change: choose(listed.thread.placement),
-    );
+    if (_session == null || listed == null) return;
+    await _state.changeThread(listed, choose(listed.thread.placement));
   }
 
   Future<void> renameSession(String title) => _state.act(() async {

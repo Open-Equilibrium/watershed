@@ -156,6 +156,14 @@ extension SessionLifecycle on SessionState {
     _updateSessionProblem();
   }
 
+  Future<bool> openListed(HostThread listed, {bool renameOnAttach = false}) =>
+      openThread(
+        listed.thread.id,
+        address: listed.address,
+        root: listed.root,
+        renameOnAttach: renameOnAttach,
+      );
+
   bool isOpenThread(HostThread listed) {
     final key = open.value;
     return key.thread == listed.thread.id &&

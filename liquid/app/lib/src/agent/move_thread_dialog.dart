@@ -42,12 +42,7 @@ Future<void> moveThreadToProject(
     ),
   );
   if (target == null) return;
-  await state.moveThread(
-    address: listed.address,
-    root: listed.root,
-    id: listed.thread.id,
-    target: target == _noProject ? null : target,
-  );
+  await state.moveThread(listed, target == _noProject ? null : target);
 }
 
 class _MoveThreadDialog extends StatefulWidget {
