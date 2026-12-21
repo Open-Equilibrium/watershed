@@ -6,6 +6,7 @@ import 'package:liquid/src/capabilities/sidebar.dart';
 import 'package:liquid/src/capabilities/sync.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/tabs/tab_strip.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
 
 import 'capabilities_workspace_fake.dart';
@@ -63,6 +64,28 @@ void main() {
     await tester.pumpAndSettle();
     await _commandCenter(tester, 'writing');
     expect(inCommandCenter(find.text('Writing style')), findsOneWidget);
+  });
+
+  testWidgets('no tab is selected while Capabilities shows, and ⌘W goes back '
+      'to the tab', (tester) async {
+    await kit.show(tester, open: false);
+    int selected() => tester
+        .widgetList<Semantics>(
+          find.descendant(
+            of: find.byType(TabStrip),
+            matching: find.byType(Semantics),
+          ),
+        )
+        .where((node) => node.properties.selected ?? false)
+        .length;
+    expect(selected(), 1);
+    await _commandCenter(tester);
+    await tester.tap(inCommandCenter(find.text('Capabilities')));
+    await tester.pumpAndSettle();
+    expect(selected(), 0);
+    await chord(tester, LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.keyW);
+    expect(find.byType(CapabilitiesSidebar), findsNothing);
+    expect(selected(), 1);
   });
 
   testWidgets('a code link in a sent message shows as the file and opens it '

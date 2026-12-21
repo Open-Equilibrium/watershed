@@ -7,6 +7,7 @@ import '../format.dart';
 import '../rust/api/session.dart';
 import '../session/projects.dart';
 import '../session/session_state.dart';
+import '../tabs/open_aside.dart';
 import '../theme/icons.dart';
 import '../theme/machine_icon.dart';
 import '../theme/theme.dart';
@@ -81,6 +82,11 @@ class ThreadCard extends StatelessWidget {
   void _change(BridgeThreadChange change) =>
       unawaited(state.changeThread(listed, change));
 
+  void _open() {
+    if (!state.isOpenThread(listed)) unawaited(state.openListed(listed));
+    onShow?.call();
+  }
+
   void _rename() {
     if (state.isOpenThread(listed)) {
       state.thread.renaming.value = true;
@@ -108,6 +114,8 @@ class ThreadCard extends StatelessWidget {
         thread.state == BridgeThreadState.pendingApproval ||
         thread.state == BridgeThreadState.awaitingInput;
     return [
+      openInNewTab(context, _open),
+      null,
       RowAction(
         placement.pinned ? 'Unpin thread' : 'Pin thread',
         () => _change(
@@ -237,12 +245,7 @@ class ThreadCard extends StatelessWidget {
           selected: selected,
           child: SideTap(
             key: Key('session-${thread.id}'),
-            onTap: () {
-              if (!state.isOpenThread(listed)) {
-                unawaited(state.openListed(listed));
-              }
-              onShow?.call();
-            },
+            onTap: _open,
             child: Ink(
               decoration: ShapeDecoration(
                 color: selected && !tide ? ws.hover : null,

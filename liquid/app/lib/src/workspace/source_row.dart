@@ -268,19 +268,11 @@ List<Widget> repositoryListRows({
   required OpenPage? opened,
   required ValueChanged<OpenPage> open,
 }) => [
-  for (final (list, name, icon) in [
-    (
-      BridgeSourceList.pullRequests,
-      'Pull requests',
-      LucideIcons.gitPullRequest,
-    ),
-    (BridgeSourceList.issues, 'Issues', LucideIcons.circleDot),
-    (BridgeSourceList.branches, 'Branches', LucideIcons.gitBranch),
-  ])
+  for (final list in BridgeSourceList.values)
     _SourceRow(
       key: ValueKey('${source.id}/${list.name}'),
-      name: name,
-      icon: icon,
+      name: sourceListName(list),
+      icon: sourceListIcon(list),
       depth: depth,
       folder: false,
       expanded: false,

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../tabs/open_aside.dart';
 import '../theme/glass.dart' show increaseContrast;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -21,7 +22,11 @@ class SideTap extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Shortcuts(
     shortcuts: activateKeys,
-    child: InkWell(onTap: onTap, customBorder: sideRowShape, child: child),
+    child: OpensRow(
+      onOpen: onTap,
+      builder: (context, onTap) =>
+          InkWell(onTap: onTap, customBorder: sideRowShape, child: child),
+    ),
   );
 }
 
