@@ -1,10 +1,14 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/rust/api/agents.dart';
 import 'package:liquid/src/rust/api/events.dart';
+import 'package:liquid/src/rust/api/handoff.dart';
+import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/session/session_state.dart';
 
 import 'fake_backend.dart';
+import 'sets_kit.dart' show hiring, hostSetsOf;
 
 void main() {
   late FakeAgentHost host;
@@ -141,5 +145,216 @@ void main() {
     expect(beside.thread.key.environment, fakeEnvironment);
     expect(state.thread.key.thread, 'thread-1');
     await tester.pump();
+  });
+
+  group('one thread in two views', () {
+    Future<void> placeTwice() async {
+      await state.openListed(listed('thread-1'));
+      await beside.place(listed('thread-1'));
+    }
+
+    List<String> writes() => [
+      for (final call in login.calls)
+        if (RegExp('^(permissions|send) ').hasMatch(call)) call,
+    ];
+
+    BridgePermissions shownIn(SessionState view) =>
+        view.thread.permissions.value;
+
+    testWidgets('permissions turned down in one view stay down in the other', (
+      tester,
+    ) async {
+      await start(tester);
+      login.mode = BridgePermissions.fullAccess;
+      await placeTwice();
+      await beside.thread.setPermissions(BridgePermissions.supervised);
+      expect(shownIn(state), BridgePermissions.supervised);
+      expect(await beside.thread.send('Careful'), isTrue);
+      expect(await state.thread.send('Go on'), isTrue);
+      expect(writes(), [
+        'permissions supervised',
+        'send Careful',
+        'send Go on',
+      ]);
+    });
+
+    testWidgets('permissions turned down but not sent yet survive the view '
+        'they were chosen in', (tester) async {
+      await start(tester);
+      login.mode = BridgePermissions.fullAccess;
+      await beside.place(listed('thread-1'));
+      await beside.thread.setPermissions(BridgePermissions.supervised);
+      await beside.dispose();
+      await state.openListed(listed('thread-1'));
+      expect(await state.thread.send('Go on'), isTrue);
+      expect(writes(), ['permissions supervised', 'send Go on']);
+    });
+
+    testWidgets('only the view where more permissions were chosen turns them '
+        'up', (tester) async {
+      await start(tester);
+      login.mode = BridgePermissions.supervised;
+      await state.openListed(listed('thread-1'));
+      await state.thread.setPermissions(BridgePermissions.fullAccess);
+      await beside.place(listed('thread-1'));
+      expect(shownIn(beside), BridgePermissions.supervised);
+      expect(await beside.thread.send('From the Page'), isTrue);
+      expect(shownIn(state), BridgePermissions.fullAccess);
+      expect(await state.thread.send('From Messages'), isTrue);
+      expect(shownIn(beside), BridgePermissions.fullAccess);
+      expect(writes(), [
+        'send From the Page',
+        'permissions fullAccess',
+        'send From Messages',
+      ]);
+    });
+
+    testWidgets(
+      'permissions turned down elsewhere are taken over, not undone',
+      (tester) async {
+        await start(tester);
+        login.mode = BridgePermissions.fullAccess;
+        await placeTwice();
+        login.mode = BridgePermissions.supervised;
+        expect(await beside.thread.send('Go on'), isTrue);
+        expect(writes(), ['send Go on']);
+        expect(shownIn(beside), BridgePermissions.supervised);
+        expect(shownIn(state), BridgePermissions.supervised);
+      },
+    );
+
+    testWidgets('a thread of an agent keeps permissions turned down in it', (
+      tester,
+    ) async {
+      await start(tester);
+      host.agentList = [
+        agentOf(
+          'news-bot',
+          thread: 'thread-1',
+          permissions: BridgePermissions.fullAccess,
+        ),
+      ];
+      await state.agents.load();
+      login.mode = BridgePermissions.supervised;
+      await beside.place(listed('thread-1'));
+      expect(await beside.thread.send('Go on'), isTrue);
+      expect(writes(), ['send Go on']);
+    });
+
+    testWidgets('the model, its favorites, the tools, the name and the branch '
+        'chosen in one view show in both', (tester) async {
+      await start(tester);
+      host.hostSets = hostSetsOf();
+      await placeTwice();
+      await tester.pump();
+      final (shown, other) = (state.thread, beside.thread);
+      await other.setModel(choiceOf('claude-haiku'));
+      expect(shown.model.value, choiceOf('claude-haiku'));
+      login.modelError = 'gone';
+      await shown.setModel(choiceOf('gone'));
+      expect(shown.model.value, choiceOf('claude-haiku'));
+
+      BridgeModelFavorite star(String model) =>
+          BridgeModelFavorite(provider: 'anthropic', model: model);
+      await other.toggleFavorite(star('one'));
+      await shown.toggleFavorite(star('two'));
+      expect(host.favoriteList, unorderedEquals([star('one'), star('two')]));
+
+      expect(await other.tools.pick(hiring.id), isTrue);
+      expect(shown.tools.shown?.setId, hiring.id);
+
+      await other.renameSession('Fix the login');
+      expect(shown.sessionTitle.value, 'Fix the login');
+
+      final before = shown.git.value;
+      await other.setBranch('main');
+      expect(shown.git.value, isNot(same(before)));
+    });
+
+    testWidgets('a moved thread opens again in both views', (tester) async {
+      await start(tester);
+      await placeTwice();
+      await beside.moveThread(listed('thread-1'), '/work/other');
+      expect(
+        (state.thread.root, beside.thread.root),
+        ('/work/other', '/work/other'),
+      );
+      expect((state.thread.session, beside.thread.session), (login, login));
+    });
+
+    testWidgets('a message to another agent shows in both views', (
+      tester,
+    ) async {
+      await start(tester);
+      host.agentList = [agentOf('news-bot', thread: 'thread-2')];
+      await state.agents.load();
+      await placeTwice();
+      await tester.pump();
+      host.mentionList = const [
+        BridgeMention(
+          agent: 'agent-news-bot',
+          name: 'news-bot',
+          title: 'news-bot',
+          icon: '',
+          thread: 'thread-2',
+          message: 'msg-1',
+          text: 'Any news?',
+          createdMs: 0,
+          answered: true,
+          answer: 'None',
+        ),
+      ];
+      expect(await beside.thread.send('@news-bot Any news?'), isTrue);
+      expect(state.thread.mentions.value, hasLength(1));
+      expect(beside.thread.mentions.value, hasLength(1));
+    });
+  });
+
+  testWidgets('leaving a thread for another one happens in Messages, never in '
+      'the second session', (tester) async {
+    await start(tester);
+    await placeBoth();
+    var shown = 0;
+    state.showThread = () => shown++;
+    await beside.openHandoffTarget(
+      const BridgeHandoff(
+        state: BridgeHandoffState.departed,
+        handoffId: 'handoff-1',
+        environmentId: fakeEnvironment,
+        label: 'Studio',
+        threadId: 'thread-1',
+      ),
+    );
+    expect((state.thread.key.thread, shown), ('thread-1', 1));
+    beside.agents.compose();
+    expect((state.agents.composing.value, shown), (true, 2));
+    expect(beside.agents.composing.value, isFalse);
+    beside.thread.model.value = choiceOf('claude-haiku');
+    final next = beside.newSession(start: (address: null, root: '/work/other'));
+    expect((next, shown), (state.thread, 3));
+    expect(next.model.value, choiceOf('claude-haiku'));
+    expect(beside.thread.key.thread, 'thread-2');
+  });
+
+  testWidgets('deleting from the second session leaves Messages alone unless '
+      'it shows that thread', (tester) async {
+    await start(tester);
+    await placeBoth();
+    var shown = 0;
+    state.showThread = () => shown++;
+    await beside.delete(listed('thread-2'), worktree: false);
+    expect((state.thread.key.thread, shown), ('thread-1', 0));
+    await beside.delete(listed('thread-1'), worktree: false);
+    expect((state.thread.draft, shown), (true, 0));
+  });
+
+  testWidgets('a removed project is no start of either session', (
+    tester,
+  ) async {
+    await start(tester);
+    state.chooseStartRoot(acmeRoot);
+    beside.chooseStartRoot(acmeRoot);
+    await beside.removeProject(acmeRoot);
+    expect((state.startRoot.value, beside.startRoot.value), (null, null));
   });
 }

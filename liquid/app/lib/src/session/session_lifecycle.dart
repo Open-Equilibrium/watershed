@@ -38,11 +38,12 @@ extension SessionLifecycle on SessionState {
     open.value = this.thread.key;
   }
 
-  void newSession({
+  ThreadSession newSession({
     bool builtIn = false,
     bool agent = false,
     ({String? address, String? root})? start,
     String? environment,
+    ThreadSession? from,
   }) {
     if (main case final main?) {
       main.showThread?.call();
@@ -51,11 +52,12 @@ extension SessionLifecycle on SessionState {
         agent: agent,
         start: start,
         environment: environment,
+        from: from ?? thread,
       );
     }
     agents.composing.value = false;
-    final previous = thread;
-    final source = _startDraft;
+    final previous = from ?? thread;
+    final source = previous.draft ? previous : _startDraft;
     final chosen = start?.root;
     final root = start == null
         ? source.startRoot.value
@@ -94,8 +96,8 @@ extension SessionLifecycle on SessionState {
       next.permissions.value = left || start != null
           ? defaultPermissionsFor(root)
           : kept;
-      final from = left ? previous.address : source.startHostAddress;
-      if (from != next.startHostAddress) {
+      final before = left ? previous.address : source.startHostAddress;
+      if (before != next.startHostAddress) {
         next.model.value = null;
       } else if (_offeredDefault(source.providers.value) case final choice?) {
         next.model.value = choice;
@@ -105,6 +107,7 @@ extension SessionLifecycle on SessionState {
     }
     _showStartCheckout();
     unawaited(loadStart());
+    return thread;
   }
 
   ThreadSession? _unsentDraft(

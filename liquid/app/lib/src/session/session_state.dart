@@ -149,6 +149,13 @@ class SessionState {
 
   List<SessionState> get together => [this, ..._beside];
 
+  List<ThreadSession> viewsOf(ThreadSession thread) => [
+    thread,
+    for (final SessionState(thread: other) in (main ?? this).together)
+      if (!identical(other, thread) && !other.draft && other.key == thread.key)
+        other,
+  ];
+
   VoidCallback? showThread;
 
   void _start() {
@@ -192,8 +199,8 @@ class SessionState {
   late final Map<String?, int> _gitProjectReads = main?._gitProjectReads ?? {};
 
   final _drafts = <ThreadSession>[];
-  late final Map<ThreadKey, BridgePermissions> _pendingPermissions =
-      main?._pendingPermissions ?? {};
+  late final Map<ThreadKey, Map<SessionState, BridgePermissions>>
+  _permissionPicks = main?._permissionPicks ?? {};
 
   ValueNotifier<String?> get startRoot => _startDraft.startRoot;
 

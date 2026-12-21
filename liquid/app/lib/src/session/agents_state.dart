@@ -99,6 +99,10 @@ class AgentsState {
   bool get creating => _creating;
 
   void compose() {
+    if (_state.main case final main?) {
+      main.showThread?.call();
+      return main.agents.compose();
+    }
     if (composing.value) return;
     _back = _state.thread.session == null ? null : _state.thread.key;
     _state.newSession(agent: true);
@@ -202,7 +206,9 @@ class AgentsState {
     final (hosted, said) = found;
     return _state.act(() async {
       await hosted.host.agentMention(root, hosted.agent.id, id, said);
-      await thread.readAgentMentions();
+      await Future.wait([
+        for (final view in _state.viewsOf(thread)) view.readAgentMentions(),
+      ]);
     }, 'send the message to ${hosted.name}');
   }
 
@@ -281,6 +287,7 @@ class AgentsState {
   }, 'add the routine');
 
   Future<void> remove(HostAgent hosted) async {
+    if (_state.main case final main?) return main.agents.remove(hosted);
     if (isOpen(hosted)) _state.newSession();
     await _state.act(() async {
       final memory = await hosted.host.agentRemove(hosted.agent.id);
@@ -301,7 +308,9 @@ class AgentsState {
     await _state.act(() async {
       await action(hosted.host, hosted.agent.id);
       await load();
-      await thread.readAgentChanges();
+      await Future.wait([
+        for (final view in _state.viewsOf(thread)) view.readAgentChanges(),
+      ]);
     }, what);
   }
 }
