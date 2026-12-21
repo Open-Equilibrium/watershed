@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/html_render.dart';
 import 'package:liquid/src/agent/html_render_webkit.dart';
+import 'package:liquid/src/agent/notebook_html_webkit.dart';
 import 'package:liquid/src/agent/sealed_navigation.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:webview_flutter/webview_flutter.dart';
@@ -23,6 +24,14 @@ const sales = BridgeHtmlRender(
 
 class _LoadedPage implements WebViewController {
   String? html;
+  JavaScriptMode? scripts;
+  final gate = Completer<void>();
+
+  @override
+  Future<void> setJavaScriptMode(JavaScriptMode mode) async {
+    await gate.future;
+    scripts = mode;
+  }
 
   @override
   Future<void> loadHtmlString(String html, {String? baseUrl}) async {
@@ -43,6 +52,17 @@ void main() {
       HtmlRenderPage(html: source, theme: const {}, zoom: 1, onHeight: (_) {}),
     );
     expect(loaded.html, source);
+  });
+
+  test('a notebook page loads only once its scripts are off', () async {
+    final page = _LoadedPage();
+    final loading = loadNotebookHtml(page, '<p>Cell output</p>');
+    await pumpEventQueue();
+    expect((page.scripts, page.html), (null, null));
+    page.gate.complete();
+    await loading;
+    expect(page.scripts, JavaScriptMode.disabled);
+    expect(page.html, '<p>Cell output</p>');
   });
 
   test('a rendered page loads its own document once and goes nowhere else', () {

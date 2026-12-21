@@ -11,6 +11,14 @@ const _maxHeight = 20000.0;
 Widget webKitNotebookHtmlView(String document, String label) =>
     _NotebookHtmlView(document: document, label: label);
 
+Future<void> loadNotebookHtml(
+  WebViewController controller,
+  String document,
+) async {
+  await controller.setJavaScriptMode(JavaScriptMode.disabled);
+  await controller.loadHtmlString(document);
+}
+
 class _NotebookHtmlView extends StatefulWidget {
   const _NotebookHtmlView({required this.document, required this.label});
 
@@ -26,10 +34,9 @@ class _NotebookHtmlViewState extends State<_NotebookHtmlView> {
   var _height = _minHeight;
   final _controller = WebViewController();
 
-  Future<void> _load() async {
+  Future<void> _load() {
     _loaded = false;
-    await _controller.setJavaScriptMode(JavaScriptMode.disabled);
-    await _controller.loadHtmlString(widget.document);
+    return loadNotebookHtml(_controller, widget.document);
   }
 
   @override
