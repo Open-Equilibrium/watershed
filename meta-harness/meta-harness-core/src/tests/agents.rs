@@ -93,6 +93,45 @@ fn routine_changes_are_found_by_what_the_person_sees() {
 }
 
 #[test]
+fn a_moving_routine_keeps_how_it_sends_and_leaves_an_unknown_mode_out() {
+    let task = |mode: Option<&str>| {
+        let mut task = serde_json::json!({"title": "Morning", "runtimeMode": "auto"});
+        if let Some(mode) = mode {
+            task["sendMode"] = mode.into();
+        }
+        agents::adopted_routine(&agents::routine_copy(&task), Permissions::Auto)
+    };
+    assert_eq!(task(Some("auto"))["sendMode"], "auto");
+    assert!(task(None).get("sendMode").is_none());
+}
+
+#[test]
+fn a_moving_routine_keeps_its_gate_script_and_is_on_only_where_the_agent_may_run_it_unasked() {
+    let moved = |script: Option<&str>, enabled: bool, cap: Permissions| {
+        let mut task = serde_json::json!({
+            "title": "Morning", "runtimeMode": "full-access", "enabled": enabled,
+        });
+        if let Some(script) = script {
+            task["gateScript"] = script.into();
+        }
+        agents::adopted_routine(&agents::routine_copy(&task), cap)
+    };
+    let free = moved(Some("test -f news"), true, Permissions::FullAccess);
+    assert_eq!(free["gateScript"], "test -f news");
+    assert_eq!(free["enabled"], true);
+
+    let capped = moved(Some("test -f news"), true, Permissions::Auto);
+    assert_eq!(capped["gateScript"], "test -f news");
+    assert_eq!(capped["enabled"], false);
+
+    let off = moved(Some("test -f news"), false, Permissions::FullAccess);
+    assert_eq!(off["enabled"], false);
+    let plain = moved(None, true, Permissions::Supervised);
+    assert_eq!(plain["enabled"], true);
+    assert!(plain.get("gateScript").is_none());
+}
+
+#[test]
 fn a_moving_agent_carries_its_memory_files_and_refuses_unsafe_paths() {
     let home = Dir::new();
     let store = Store::open(&home.join("meta-harness.sqlite")).unwrap();
@@ -651,6 +690,83 @@ async fn an_agent_never_records_narrower_access_than_its_thread_or_routines_keep
                 error.contains(kept) && error.contains(before.mode()),
                 "{error}"
             );
+            let changed_model = fake
+                .payloads("orchestration.dispatchCommand")
+                .iter()
+                .any(|p| p["type"] == "thread.model-selection.set");
+            assert_eq!(changed_model, kept == "routines", "{refused}");
         }
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_refused_model_names_the_access_the_thread_already_runs_with() {
+    use super::fake_t3::{chunk, fail, ok};
+    use super::thread::{follow_answering, projection};
+    let home = Dir::new();
+    let store = Store::open(&home.join("meta-harness.sqlite")).unwrap();
+    let mut new = new_agent("news-bot");
+    new.permissions = Permissions::FullAccess;
+    let agent = agents::create(&store.db(), &home, &new, "thread-1").unwrap();
+    let (_fake, thread) = follow_answering(
+        projection(serde_json::json!({})),
+        1,
+        |tag, payload, id| match tag {
+            "scheduledTasks.subscribe" => {
+                vec![chunk(id, vec![serde_json::json!({"tasks": []})])]
+            }
+            _ if payload["type"] == "thread.model-selection.set" => {
+                vec![fail(id, serde_json::json!("refused"))]
+            }
+            _ => vec![ok(id, serde_json::json!({}))],
+        },
+    )
+    .await;
+
+    let error = crate::service::agents::retune(
+        &store,
+        &agent,
+        &[thread],
+        &agent.model,
+        Permissions::Supervised,
+    )
+    .await
+    .unwrap_err();
+
+    assert!(error.contains(Permissions::Supervised.mode()), "{error}");
+    assert!(!error.contains(Permissions::FullAccess.mode()), "{error}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_agent_changes_its_model_while_t3_refuses_an_access_change_during_a_turn() {
+    use super::fake_t3::{chunk, fail, ok};
+    use super::thread::{follow_answering, projection};
+    let home = Dir::new();
+    let store = Store::open(&home.join("meta-harness.sqlite")).unwrap();
+    let agent = agents::create(&store.db(), &home, &new_agent("news-bot"), "thread-1").unwrap();
+    let (_fake, thread) = follow_answering(
+        projection(serde_json::json!({"thread": {
+            "id": "thread-1", "runtimeMode": agent.permissions.mode(),
+        }})),
+        1,
+        |tag, payload, id| match tag {
+            "scheduledTasks.subscribe" => vec![chunk(id, vec![serde_json::json!({"tasks": []})])],
+            _ if payload["type"] == "thread.runtime-mode.set" => {
+                vec![fail(id, serde_json::json!("active turn"))]
+            }
+            _ => vec![ok(id, serde_json::json!({}))],
+        },
+    )
+    .await;
+    let mut model = agent.model.clone();
+    model.model = "another-model".to_owned();
+
+    crate::service::agents::retune(&store, &agent, &[thread], &model, agent.permissions)
+        .await
+        .unwrap();
+
+    let stored = agents::get(&store.db(), &home, "news-bot")
+        .unwrap()
+        .unwrap();
+    assert_eq!(stored.model, model);
 }

@@ -18093,13 +18093,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeSecretField dco_decode_bridge_secret_field(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 4)
-      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
     return BridgeSecretField(
       name: dco_decode_String(arr[0]),
       label: dco_decode_String(arr[1]),
       placeholder: dco_decode_opt_String(arr[2]),
       secret: dco_decode_bool(arr[3]),
+      optional: dco_decode_bool(arr[4]),
     );
   }
 
@@ -25965,11 +25966,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_label = sse_decode_String(deserializer);
     var var_placeholder = sse_decode_opt_String(deserializer);
     var var_secret = sse_decode_bool(deserializer);
+    var var_optional = sse_decode_bool(deserializer);
     return BridgeSecretField(
       name: var_name,
       label: var_label,
       placeholder: var_placeholder,
       secret: var_secret,
+      optional: var_optional,
     );
   }
 
@@ -34730,6 +34733,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.label, serializer);
     sse_encode_opt_String(self.placeholder, serializer);
     sse_encode_bool(self.secret, serializer);
+    sse_encode_bool(self.optional, serializer);
   }
 
   @protected

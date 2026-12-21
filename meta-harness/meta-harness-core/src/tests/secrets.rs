@@ -31,6 +31,7 @@ fn asked() -> Value {
             secret("s2", "pending", json!({"delivery": "file", "fields": [
                 {"name": "user", "label": "User", "secret": false},
                 {"name": "password", "label": "Password", "placeholder": "hidden"},
+                {"name": "code", "label": "Code", "optional": true},
             ]})),
             secret("s3", "saved", json!({})),
         ],
@@ -43,6 +44,7 @@ fn field(name: &str, label: &str, placeholder: Option<&str>, secret: bool) -> Se
         label: label.to_owned(),
         placeholder: placeholder.map(str::to_owned),
         secret,
+        optional: false,
     }
 }
 
@@ -88,6 +90,10 @@ async fn a_secret_request_waits_for_the_person_until_t3_resolves_it() {
                 vec![
                     field("user", "User", None, false),
                     field("password", "Password", Some("hidden"), true),
+                    SecretField {
+                        optional: true,
+                        ..field("code", "Code", None, true)
+                    },
                 ],
             ),
         ]
@@ -129,7 +135,11 @@ async fn a_secret_answer_and_a_decline_reach_t3_as_its_own_client_sends_them() {
     thread
         .answer_secret(
             &id("s2"),
-            values(&[("user", "octocat"), ("password", "fake-password")]),
+            values(&[
+                ("user", "octocat"),
+                ("password", "fake-password"),
+                ("code", " "),
+            ]),
         )
         .await
         .unwrap();
@@ -147,10 +157,13 @@ async fn a_secret_answer_and_a_decline_reach_t3_as_its_own_client_sends_them() {
         ]
     );
 
-    let blank = thread
-        .answer_secret(&id("s2"), values(&[("user", "octocat"), ("password", " ")]))
-        .await;
-    assert_eq!(blank.unwrap_err(), "Enter every value.");
+    for incomplete in [
+        &[("user", "octocat"), ("password", " "), ("code", "1")][..],
+        &[("user", "octocat")][..],
+    ] {
+        let refused = thread.answer_secret(&id("s2"), values(incomplete)).await;
+        assert_eq!(refused.unwrap_err(), "Enter every value.");
+    }
     let gone = thread
         .answer_secret(&id("s9"), values(&[("", "fake-token")]))
         .await;
@@ -168,7 +181,7 @@ async fn a_secret_value_shows_in_no_debug_output_or_error() {
     assert!(!format!("{call:?}").contains(value), "{call:?}");
 
     let (_fake, thread) = follow_answering(asked(), 1, |tag, payload, id| match tag {
-        ANSWER if payload["turnItemId"] == "s1" => vec![fail(
+        ANSWER if payload["answer"]["values"]["user"] != "octocat" => vec![fail(
             id,
             json!({"_tag": "Fail", "error": {"message": format!("Expected less than {}", payload["answer"])}}),
         )],
@@ -192,10 +205,58 @@ async fn a_secret_value_shows_in_no_debug_output_or_error() {
         .await
         .unwrap_err();
     assert_eq!(refused, "This secret request was already answered.");
+    let echoed_field = thread
+        .answer_secret(
+            &id("s2"),
+            values(&[("user", "someone"), ("password", value)]),
+        )
+        .await
+        .unwrap_err();
+    assert!(!echoed_field.contains(value), "{echoed_field}");
     let quoted = "fake \"secret\" \\ token";
     let echoed_escaped = thread
         .answer_secret(&id("s1"), values(&[("", quoted)]))
         .await
         .unwrap_err();
     assert!(!echoed_escaped.contains("secret"), "{echoed_escaped}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_request_with_only_optional_fields_needs_one_value() {
+    let optional = json!({"fields": [
+        {"name": "user", "label": "User", "optional": true},
+        {"name": "code", "label": "Code", "optional": true},
+    ]});
+    let (fake, thread) = follow(
+        projection(json!({
+            "runs": [run("r1", 1, "running", "m1")],
+            "turnItems": [secret("s1", "pending", optional)],
+        })),
+        1,
+    )
+    .await;
+    let empty = thread
+        .answer_secret(&id("s1"), values(&[("user", ""), ("code", " ")]))
+        .await;
+    assert_eq!(empty.unwrap_err(), "Enter at least one value.");
+    thread
+        .answer_secret(&id("s1"), values(&[("user", ""), ("code", "123")]))
+        .await
+        .unwrap();
+    assert_eq!(
+        fake.payloads(ANSWER),
+        vec![json!({
+            "threadId": "thread-1", "turnItemId": "s1",
+            "answer": {"type": "save", "values": {"code": "123"}},
+        })]
+    );
+}
+
+#[test]
+fn a_secret_field_from_a_host_that_knows_no_optional_fields_is_required() {
+    let field: SecretField = serde_json::from_value(json!({
+        "name": "user", "label": "User", "placeholder": null, "secret": false,
+    }))
+    .unwrap();
+    assert!(!field.optional);
 }

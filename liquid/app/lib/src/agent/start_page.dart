@@ -73,7 +73,8 @@ class ComposerChips extends StatelessWidget {
       final permissions = state.thread.permissions.value;
       final note = state.thread.status.value == RunStatus.idle
           ? null
-          : 'Applies from your next message';
+          : 'Applies from your next message. '
+                'Some providers need the turn stopped first.';
       return SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: Row(

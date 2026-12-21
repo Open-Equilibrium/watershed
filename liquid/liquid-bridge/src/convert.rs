@@ -261,6 +261,7 @@ pub(crate) fn request(pending: PendingRequest) -> BridgeRequest {
                         label: visible_name(&f.label),
                         placeholder: f.placeholder.map(|p| visible_name(&p)),
                         secret: f.secret,
+                        optional: f.optional,
                     })
                     .collect(),
             }),

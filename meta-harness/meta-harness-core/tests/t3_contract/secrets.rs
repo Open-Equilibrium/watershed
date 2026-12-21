@@ -23,6 +23,7 @@ fn field(name: &str, label: &str, placeholder: Option<&str>, secret: bool) -> Se
         label: label.to_owned(),
         placeholder: placeholder.map(str::to_owned),
         secret,
+        optional: false,
     }
 }
 
@@ -68,6 +69,10 @@ async fn an_agent_asks_for_a_secret_and_t3_takes_the_answer_or_the_decline() {
             vec![
                 field("user", "User", None, false),
                 field("password", "Password", None, true),
+                SecretField {
+                    optional: true,
+                    ..field("code", "Code", None, true)
+                },
             ]
         )
     );
@@ -75,4 +80,18 @@ async fn an_agent_asks_for_a_secret_and_t3_takes_the_answer_or_the_decline() {
     let declined = wait(&thread, completed(2)).await;
     assert!(declined.requests.is_empty());
     assert_eq!(reply(&declined), "declined");
+
+    thread.send("secrets", false).await.unwrap();
+    let (pending, _) = asked(&wait(&thread, |s| !s.requests.is_empty()).await);
+    let entered = [("user", "octocat"), ("password", value), ("code", "")];
+    thread
+        .answer_secret(
+            &pending.id,
+            entered
+                .map(|(name, value)| (name.to_owned(), Secret::from(value.to_owned())))
+                .to_vec(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(reply(&wait(&thread, completed(3)).await), "saved");
 }
