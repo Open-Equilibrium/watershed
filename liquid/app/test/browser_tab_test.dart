@@ -14,6 +14,7 @@ import 'package:liquid/src/theme/icons.dart';
 import 'package:liquid/src/workspace/document_find.dart';
 
 import 'fake_backend.dart';
+import 'file_clipboard.dart';
 import 'fake_browser.dart';
 import 'focus_kit.dart';
 
@@ -132,17 +133,34 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('the … menu hard reloads past the cache, and clears cookies '
-      'and the cache without reloading', (tester) async {
+  Future<void> choose(WidgetTester tester, String label) async {
+    await openMenu(tester);
+    await tap(tester, find.text(label));
+  }
+
+  Future<void> openExample(
+    WidgetTester tester, {
+    bool device = false,
+    bool annotate = false,
+  }) async {
     await show(tester);
     await typeAddress(tester, 'example.com');
-    await openMenu(tester);
-    await tap(tester, find.text('Hard reload'));
+    if (device) await choose(tester, 'Show device toolbar');
+    if (annotate) await tap(tester, find.byKey(const Key('browser annotate')));
+  }
+
+  testWidgets('the … menu hard reloads an open page past the cache, and clears '
+      'cookies and the cache without reloading', (tester) async {
+    await show(tester);
+    await choose(tester, 'Hard reload');
+    expect(engine.cacheClears, 0);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    await typeAddress(tester, 'example.com');
+    await choose(tester, 'Hard reload');
     expect((engine.cacheClears, engine.reloads), (1, 1));
-    await openMenu(tester);
-    await tap(tester, find.text('Clear cookies'));
-    await openMenu(tester);
-    await tap(tester, find.text('Clear cache'));
+    await choose(tester, 'Clear cookies');
+    await choose(tester, 'Clear cache');
     expect(
       (engine.cookieClears, engine.cacheClears, engine.reloads),
       (1, 2, 1),
@@ -152,15 +170,12 @@ void main() {
   testWidgets('Open DevTools lets Safari inspect the page and says where', (
     tester,
   ) async {
-    await show(tester);
-    await typeAddress(tester, 'example.com');
-    await openMenu(tester);
-    await tap(tester, find.text('Open DevTools'));
+    await openExample(tester);
+    await choose(tester, 'Open DevTools');
     expect(engine.inspectable, isTrue);
     expect(notes.single, contains("Safari's Develop menu"));
     engine.inspectError = UnsupportedError('macOS 13.2');
-    await openMenu(tester);
-    await tap(tester, find.text('Open DevTools'));
+    await choose(tester, 'Open DevTools');
     expect(notes, hasLength(1));
     expect(errors.single, startsWith('Could not open DevTools'));
   });
@@ -171,15 +186,13 @@ void main() {
   testWidgets('Open separate preview window moves the page into its own '
       'window once the Browser has let go of it, and Close brings it '
       'back', (tester) async {
-    await show(tester);
-    await typeAddress(tester, 'example.com');
+    await openExample(tester);
     engine.navigated(
       BrowserStatus(url: Uri.parse('https://example.com'), title: 'Example'),
     );
     final shownWhenAsked = <bool>[];
     engine.onSeparate = (open) => shownWhenAsked.add(pageShown());
-    await openMenu(tester);
-    await tap(tester, find.text('Open separate preview window'));
+    await choose(tester, 'Open separate preview window');
     expect(engine.separates, [(true, 'Example')]);
     expect(shownWhenAsked, [false]);
     expect(pageShown(), isFalse);
@@ -193,17 +206,14 @@ void main() {
 
   testWidgets('closing the separate window brings the page back, and the '
       'placeholder\'s button closes it too', (tester) async {
-    await show(tester);
-    await typeAddress(tester, 'example.com');
-    await openMenu(tester);
-    await tap(tester, find.text('Open separate preview window'));
+    await openExample(tester);
+    await choose(tester, 'Open separate preview window');
     engine.closeSeparate();
     await tester.pumpAndSettle();
     expect(pageShown(), isTrue);
     expect(engine.separates, hasLength(1));
 
-    await openMenu(tester);
-    await tap(tester, find.text('Open separate preview window'));
+    await choose(tester, 'Open separate preview window');
     await tap(
       tester,
       find.widgetWithText(GhostButton, 'Close separate preview window'),
@@ -214,11 +224,9 @@ void main() {
 
   testWidgets('a separate window that cannot open leaves the page in the '
       'Browser and says so', (tester) async {
-    await show(tester);
-    await typeAddress(tester, 'example.com');
+    await openExample(tester);
     engine.separateError = StateError('no view');
-    await openMenu(tester);
-    await tap(tester, find.text('Open separate preview window'));
+    await choose(tester, 'Open separate preview window');
     expect(pageShown(), isTrue);
     expect(
       errors.single,
@@ -231,11 +239,8 @@ void main() {
 
   testWidgets('a page in a separate window ends pick mode and cannot be '
       'annotated, and disposing the page closes its window', (tester) async {
-    await show(tester);
-    await typeAddress(tester, 'example.com');
-    await tap(tester, find.byKey(const Key('browser annotate')));
-    await openMenu(tester);
-    await tap(tester, find.text('Open separate preview window'));
+    await openExample(tester, annotate: true);
+    await choose(tester, 'Open separate preview window');
     expect(page.picking, isFalse);
     expect(engine.stopPicks, 1);
     await tap(tester, find.byKey(const Key('browser annotate')));
@@ -347,8 +352,7 @@ void main() {
   testWidgets(
     'the Annotate button starts and stops pick mode, and leaving the Browser ends it',
     (tester) async {
-      await show(tester);
-      await typeAddress(tester, 'example.com');
+      await openExample(tester);
       final annotate = find.byKey(const Key('browser annotate'));
       expect(
         tester.widget<LiquidIconButton>(annotate).tooltip,
@@ -373,8 +377,7 @@ void main() {
 
   testWidgets('pick mode shows T3\'s tools; a tool asks the page, and the '
       'tool the page reports is the one shown on', (tester) async {
-    await show(tester);
-    await typeAddress(tester, 'example.com');
+    await openExample(tester);
     expectNone(find.byTooltip('Select elements (V)'));
     await tap(tester, find.byKey(const Key('browser annotate')));
     for (final tip in [
@@ -399,9 +402,7 @@ void main() {
 
   testWidgets('a marked region or drawing alone opens the comment box, which '
       'counts them as T3 does', (tester) async {
-    await show(tester);
-    await typeAddress(tester, 'example.com');
-    await tap(tester, find.byKey(const Key('browser annotate')));
+    await openExample(tester, annotate: true);
     engine.postPick(
       pickSelection(
         elements: [],
@@ -420,8 +421,7 @@ void main() {
 
   testWidgets('Escape cancels pick mode from the Browser, from the page and '
       'from the comment box', (tester) async {
-    await show(tester);
-    await typeAddress(tester, 'example.com');
+    await openExample(tester);
     final annotate = find.byKey(const Key('browser annotate'));
     await tap(tester, annotate);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
@@ -452,14 +452,12 @@ void main() {
     'a picked element opens a comment box with focus, Enter attaches a '
     'comment, and Cmd-Enter sends one',
     (tester) async {
-      await show(tester);
-      await typeAddress(tester, 'example.com');
-      await tap(tester, find.byKey(const Key('browser annotate')));
+      await openExample(tester, annotate: true);
       final comment = find.byKey(const Key('browser annotation comment'));
-      expect(comment, findsNothing);
+      expectNone(comment);
       engine.postPick(pickSelection());
       await tester.pumpAndSettle();
-      expect(comment, findsOneWidget);
+      expectOne(comment);
       final field = tester.widget<EditableText>(
         find.descendant(of: comment, matching: find.byType(EditableText)),
       );
@@ -469,7 +467,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(annotated.single.annotation.comment, 'Make this larger.');
       expect(annotated.single.send, isFalse);
-      expect(comment, findsNothing);
+      expectNone(comment);
       await tap(tester, find.byKey(const Key('browser annotate')));
       engine.postPick(pickSelection());
       await tester.pumpAndSettle();
@@ -481,9 +479,7 @@ void main() {
 
   testWidgets('the comment box ignores Attach and Enter until it has been '
       'shown for a moment, and again after each new selection', (tester) async {
-    await show(tester);
-    await typeAddress(tester, 'example.com');
-    await tap(tester, find.byKey(const Key('browser annotate')));
+    await openExample(tester, annotate: true);
     engine.postPick(pickSelection());
     await tester.pump();
     await tester.pump();
@@ -517,9 +513,7 @@ void main() {
 
   testWidgets('the comment box offers Attach only, with T3\'s hint, and '
       'lists each picked element by its tag and text', (tester) async {
-    await show(tester);
-    await typeAddress(tester, 'example.com');
-    await tap(tester, find.byKey(const Key('browser annotate')));
+    await openExample(tester, annotate: true);
     engine.postPick(
       pickSelection(
         elements: [
@@ -540,28 +534,22 @@ void main() {
         matching: find.byKey(const Key('browser annotation send')),
       ),
     );
-    expect(
+    expectOne(
       find.descendant(
         of: box,
         matching: find.byTooltip(
           'Attach annotation and screenshot (Enter). Send with Cmd/Ctrl+Enter.',
         ),
       ),
-      findsOneWidget,
     );
     for (final text in ['button', 'Save changes', 'h1', 'Docs']) {
-      expect(
-        find.descendant(of: box, matching: find.text(text)),
-        findsOneWidget,
-      );
+      expectOne(find.descendant(of: box, matching: find.text(text)));
     }
   });
 
   testWidgets('Expand annotation editor opens T3\'s style panel, filled from '
       'the first element, and each edit asks the page', (tester) async {
-    await show(tester);
-    await typeAddress(tester, 'example.com');
-    await tap(tester, find.byKey(const Key('browser annotate')));
+    await openExample(tester, annotate: true);
     engine.postPick(
       pickSelection(
         style: {
@@ -617,9 +605,7 @@ void main() {
   });
 
   testWidgets('the style panel needs a selected element', (tester) async {
-    await show(tester);
-    await typeAddress(tester, 'example.com');
-    await tap(tester, find.byKey(const Key('browser annotate')));
+    await openExample(tester, annotate: true);
     engine.postPick(pickSelection(elements: [], regions: [pickedRect]));
     await tester.pumpAndSettle();
     expectNone(find.byTooltip('Expand annotation editor'));
@@ -631,9 +617,7 @@ void main() {
   testWidgets('Attach reads Capturing… while the screenshot is taken', (
     tester,
   ) async {
-    await show(tester);
-    await typeAddress(tester, 'example.com');
-    await tap(tester, find.byKey(const Key('browser annotate')));
+    await openExample(tester, annotate: true);
     engine.postPick(pickSelection());
     await tester.pumpAndSettle();
     engine.snapshotGate = Completer();
@@ -787,45 +771,38 @@ void main() {
     expect(other!.loads, isEmpty);
   });
 
-  testWidgets('while a page loads, Refresh becomes Stop under a progress line, '
-      'and Stop ends the load, keeping the address it was asked for', (
-    tester,
-  ) async {
-    await show(tester);
-    await typeAddress(tester, 'example.com');
-    expectOne(find.byTooltip('Stop'));
-    expectOne(find.byKey(const Key('browser progress')));
-    await tap(tester, find.byKey(const Key('browser refresh')));
-    expect(engine.stops, 1);
-    engine.navigated(const BrowserStatus());
-    await tester.pumpAndSettle();
-    expect(page.status.url, Uri.parse('https://example.com'));
-    engine.navigated(BrowserStatus(url: Uri.parse('https://example.com')));
-    await tester.pumpAndSettle();
-    expectOne(find.byTooltip('Refresh'));
-    expectNone(find.byKey(const Key('browser progress')));
-  });
-
-  testWidgets('under reduced motion, a loading page holds its progress line '
-      'at 90% and its Refresh does not spin', (tester) async {
-    await show(tester);
-    await typeAddress(tester, 'example.com');
-    final progress = find.byKey(const Key('browser progress'));
-    final spin = find.descendant(
-      of: find.byKey(const Key('browser refresh')),
-      matching: find.byType(RotationTransition),
-    );
-    for (var pass = 0; pass < 2; pass++) {
-      expect(tester.widget<LinearProgressIndicator>(progress).value, 0.9);
-      expect(tester.widget<RotationTransition>(spin).turns.value, 0);
-      await tester.pump(const Duration(seconds: 2));
-    }
-  });
+  testWidgets(
+    'while a page loads, reduced motion keeps Stop and progress still, '
+    'and Stop ends the load, keeping the address it was asked for',
+    (tester) async {
+      await openExample(tester);
+      expectOne(find.byTooltip('Stop'));
+      final progress = find.byKey(const Key('browser progress'));
+      final spin = find.descendant(
+        of: find.byKey(const Key('browser refresh')),
+        matching: find.byType(RotationTransition),
+      );
+      for (var pass = 0; pass < 2; pass++) {
+        expect(tester.widget<LinearProgressIndicator>(progress).value, 0.9);
+        expect(tester.widget<RotationTransition>(spin).turns.value, 0);
+        await tester.pump(const Duration(seconds: 2));
+      }
+      expectOne(progress);
+      await tap(tester, find.byKey(const Key('browser refresh')));
+      expect(engine.stops, 1);
+      engine.navigated(const BrowserStatus());
+      await tester.pumpAndSettle();
+      expect(page.status.url, Uri.parse('https://example.com'));
+      engine.navigated(BrowserStatus(url: Uri.parse('https://example.com')));
+      await tester.pumpAndSettle();
+      expectOne(find.byTooltip('Refresh'));
+      expectNone(find.byKey(const Key('browser progress')));
+    },
+  );
 
   testWidgets('Back and Forward work only with history, and Refresh reloads '
       'the page', (tester) async {
-    await show(tester);
-    await typeAddress(tester, 'example.com');
+    await openExample(tester);
     await tap(tester, find.byKey(const Key('browser back')));
     expect(engine.backs, 0);
 
@@ -845,8 +822,7 @@ void main() {
       'a moment, Reset zoom returns to 100%, and zoom stops at 25% and 500%', (
     tester,
   ) async {
-    await show(tester);
-    await typeAddress(tester, 'example.com');
+    await openExample(tester);
     await openMenu(tester);
     await tap(tester, find.byTooltip('Zoom in'));
     expect(indicatorLabel(tester), '110%');
@@ -900,8 +876,7 @@ void main() {
   testWidgets('each thread keeps its own zoom and device toolbar', (
     tester,
   ) async {
-    await show(tester);
-    await typeAddress(tester, 'example.com');
+    await openExample(tester);
     await openMenu(tester);
     await tap(tester, find.byTooltip('Zoom in'));
     await tap(tester, find.text('Show device toolbar'));
@@ -940,9 +915,7 @@ void main() {
 
   testWidgets('Find on page in the … menu opens a bar named Find in page that '
       'announces the current match of the total', (tester) async {
-    final semantics = tester.ensureSemantics();
-    await show(tester);
-    await typeAddress(tester, 'example.com');
+    await openExample(tester);
     engine.matchCount = 3;
     await openFind(tester);
     expectOne(find.bySemanticsLabel('Find in page'));
@@ -954,14 +927,11 @@ void main() {
       matchesSemantics(isLiveRegion: true),
     );
     expect(engine.finds, [('needle', BrowserFindStep.fresh)]);
-    semantics.dispose();
   });
 
   testWidgets('the … menu is named Preview menu, with a vertical ellipsis, '
       'and its Find on page row shows ⌘F without an icon', (tester) async {
-    final semantics = tester.ensureSemantics();
-    await show(tester);
-    await typeAddress(tester, 'example.com');
+    await openExample(tester);
     expectOne(find.bySemanticsLabel('Preview menu'));
     expect(
       tester
@@ -982,15 +952,13 @@ void main() {
         matching: find.byType(Icon),
       ),
     );
-    semantics.dispose();
   });
 
   testWidgets('Enter steps to the next match and Shift+Enter to the previous '
       'one; a query without a match reads 0/0 with its step buttons off', (
     tester,
   ) async {
-    await show(tester);
-    await typeAddress(tester, 'example.com');
+    await openExample(tester);
     engine.matchCount = 3;
     await openFind(tester);
     await findFor(tester, 'needle');
@@ -1012,8 +980,7 @@ void main() {
   testWidgets('a page action the engine fails is shown as an error', (
     tester,
   ) async {
-    await show(tester);
-    await typeAddress(tester, 'example.com');
+    await openExample(tester);
     engine.findError = StateError('no document');
     await openFind(tester);
     await findFor(tester, 'needle');
@@ -1024,8 +991,7 @@ void main() {
     'Escape, switching to another thread and leaving the Browser each '
     'close the find bar and clear its match',
     (tester) async {
-      await show(tester);
-      await typeAddress(tester, 'example.com');
+      await openExample(tester);
       engine.matchCount = 2;
       await openFind(tester);
       await findFor(tester, 'needle');
@@ -1065,8 +1031,7 @@ void main() {
 
   testWidgets('the page can zoom and find from its own keys, and any other '
       'message it posts does nothing', (tester) async {
-    await show(tester);
-    await typeAddress(tester, 'example.com');
+    await openExample(tester);
     engine.postFromPage('zoom-in');
     await tester.pumpAndSettle();
     expect(engine.zooms, [1.1]);
@@ -1087,8 +1052,7 @@ void main() {
 
   testWidgets('⌘F takes focus into the new find field, and again while the bar '
       'is open focuses it and selects its query', (tester) async {
-    await show(tester);
-    await typeAddress(tester, 'example.com');
+    await openExample(tester);
     engine.matchCount = 2;
     await tap(tester, find.byKey(const Key('browser address')));
     await sendCommand(tester, LogicalKeyboardKey.keyF);
@@ -1106,11 +1070,6 @@ void main() {
     );
   });
 
-  Future<void> showDeviceToolbar(WidgetTester tester) async {
-    await openMenu(tester);
-    await tap(tester, find.text('Show device toolbar'));
-  }
-
   Size pageSize(WidgetTester tester) =>
       tester.getSize(find.byKey(const Key('browser view')));
 
@@ -1126,10 +1085,7 @@ void main() {
 
   testWidgets('the … menu shows T3\'s device toolbar, which sizes the page to '
       'the panel, and hides it again', (tester) async {
-    final semantics = tester.ensureSemantics();
-    await show(tester);
-    await typeAddress(tester, 'example.com');
-    await showDeviceToolbar(tester);
+    await openExample(tester, device: true);
     expectOne(find.byKey(const Key('browser device toolbar')));
     expectOne(find.bySemanticsLabel('Browser device toolbar'));
     expectOne(find.bySemanticsLabel('Browser device preset'));
@@ -1146,18 +1102,14 @@ void main() {
       isTrue,
     );
     expect(pageSize(tester), const Size(880, 514));
-    await openMenu(tester);
-    await tap(tester, find.text('Hide device toolbar'));
+    await choose(tester, 'Hide device toolbar');
     expectNone(find.byKey(const Key('browser device toolbar')));
     expect(pageSize(tester), const Size(900, 562));
-    semantics.dispose();
   });
 
   testWidgets('the device toolbar names its sizes only when it is at least '
       '560 points wide', (tester) async {
-    await show(tester);
-    await typeAddress(tester, 'example.com');
-    await showDeviceToolbar(tester);
+    await openExample(tester, device: true);
     expectOne(find.text('Dimensions'));
     await tester.binding.setSurfaceSize(const Size(559, 600));
     await tester.pumpAndSettle();
@@ -1169,9 +1121,7 @@ void main() {
 
   testWidgets('the comment box is docked at the bottom right of the Browser, '
       '352 points wide, and a picked element does not move it', (tester) async {
-    await show(tester);
-    await typeAddress(tester, 'example.com');
-    await tap(tester, find.byKey(const Key('browser annotate')));
+    await openExample(tester, annotate: true);
     engine.postPick(
       pickSelection(
         elements: [
@@ -1203,9 +1153,7 @@ void main() {
 
   testWidgets('the docked comment box stays put while a device frame is '
       'resized', (tester) async {
-    await show(tester);
-    await typeAddress(tester, 'example.com');
-    await showDeviceToolbar(tester);
+    await openExample(tester, device: true);
     await tap(tester, find.byKey(const Key('browser annotate')));
     engine.postPick(pickSelection());
     await tester.pumpAndSettle();
@@ -1227,9 +1175,7 @@ void main() {
   testWidgets('the resize handles stay on the frame edges while it scrolls', (
     tester,
   ) async {
-    await show(tester);
-    await typeAddress(tester, 'example.com');
-    await showDeviceToolbar(tester);
+    await openExample(tester, device: true);
     await tap(tester, find.byKey(const Key('device preset')));
     await tap(tester, find.text('iPad Pro'));
     final before = tester.getRect(find.byKey(const Key('browser view')));
@@ -1245,9 +1191,7 @@ void main() {
 
   testWidgets('a preset larger than the panel is shown at its size, and '
       'dragging each edge moves that edge with the pointer', (tester) async {
-    await show(tester);
-    await typeAddress(tester, 'example.com');
-    await showDeviceToolbar(tester);
+    await openExample(tester, device: true);
     await tap(tester, find.byKey(const Key('device preset')));
     await tap(tester, find.text('iPad Pro'));
     final view = find.byKey(const Key('browser view'));
@@ -1299,9 +1243,7 @@ void main() {
   testWidgets('a device preset lays the page out at its size, Rotate swaps '
       'its width and height and keeps the preset, and Responsive keeps that '
       'size', (tester) async {
-    await show(tester);
-    await typeAddress(tester, 'example.com');
-    await showDeviceToolbar(tester);
+    await openExample(tester, device: true);
     await tap(tester, find.byKey(const Key('device preset')));
     await tap(tester, find.text('iPhone SE'));
     expect(pageSize(tester), const Size(375, 667));
@@ -1319,7 +1261,7 @@ void main() {
       'of range is refused', (tester) async {
     await show(tester, beside: const TextField(key: Key('outside field')));
     await typeAddress(tester, 'example.com');
-    await showDeviceToolbar(tester);
+    await choose(tester, 'Show device toolbar');
     await tap(tester, find.byKey(const Key('viewport width')));
     await tester.enterText(find.byKey(const Key('viewport width')), '800');
     await tap(tester, find.byKey(const Key('viewport height')));
@@ -1356,7 +1298,7 @@ void main() {
     String height,
   ) async {
     await typeAddress(tester, 'example.com');
-    await showDeviceToolbar(tester);
+    await choose(tester, 'Show device toolbar');
     await typeField(tester, 'viewport width', width);
     await typeField(tester, 'viewport height', height);
   }
@@ -1365,7 +1307,6 @@ void main() {
     'the aspect-ratio lock keeps the ratio when a typed width changes '
     'the height, and Rotate turns the locked ratio with the page',
     (tester) async {
-      final semantics = tester.ensureSemantics();
       await show(tester);
       await showSized(tester, '800', '600');
       expectOne(find.bySemanticsLabel('Lock viewport aspect ratio'));
@@ -1377,7 +1318,6 @@ void main() {
       await tap(tester, find.byTooltip('Rotate viewport'));
       await typeField(tester, 'viewport width', '600');
       expect(fieldText(tester, 'viewport height'), '800');
-      semantics.dispose();
     },
   );
 
@@ -1396,9 +1336,7 @@ void main() {
   testWidgets('a preset chosen under the lock locks the preset\'s ratio', (
     tester,
   ) async {
-    await show(tester);
-    await typeAddress(tester, 'example.com');
-    await showDeviceToolbar(tester);
+    await openExample(tester, device: true);
     await tap(tester, find.byTooltip('Lock aspect ratio'));
     await tap(tester, find.byKey(const Key('device preset')));
     await tap(tester, find.text('iPad Mini'));
@@ -1413,21 +1351,18 @@ void main() {
     await tap(tester, find.byTooltip('Lock aspect ratio'));
     await tap(tester, find.byTooltip('Close device toolbar'));
     expectNone(find.byKey(const Key('browser device toolbar')));
-    await showDeviceToolbar(tester);
+    await choose(tester, 'Show device toolbar');
     expectOne(find.byTooltip('Lock aspect ratio'));
 
     await tap(tester, find.byTooltip('Lock aspect ratio'));
-    await openMenu(tester);
-    await tap(tester, find.text('Hide device toolbar'));
-    await showDeviceToolbar(tester);
+    await choose(tester, 'Hide device toolbar');
+    await choose(tester, 'Show device toolbar');
     expectOne(find.byTooltip('Lock aspect ratio'));
   });
 
   testWidgets('dragging an edge resizes the page within 240 to 3840 pixels, '
       'and the preset becomes Responsive', (tester) async {
-    await show(tester);
-    await typeAddress(tester, 'example.com');
-    await showDeviceToolbar(tester);
+    await openExample(tester, device: true);
     await tap(tester, find.byKey(const Key('device preset')));
     await tap(tester, find.text('iPhone SE'));
     await tester.drag(
@@ -1447,9 +1382,7 @@ void main() {
 
   testWidgets('an arrow key on a focused edge handle steps the page by 10 '
       'pixels, or by 50 with Shift', (tester) async {
-    await show(tester);
-    await typeAddress(tester, 'example.com');
-    await showDeviceToolbar(tester);
+    await openExample(tester, device: true);
     await tabTo(tester, find.byKey(const Key('viewport resize east')));
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
     await tester.pump();
@@ -1484,9 +1417,7 @@ void main() {
 
   testWidgets('a drag shows the viewport size over the page until it is '
       'released', (tester) async {
-    await show(tester);
-    await typeAddress(tester, 'example.com');
-    await showDeviceToolbar(tester);
+    await openExample(tester, device: true);
     final gesture = await tester.startGesture(
       tester.getCenter(find.byKey(const Key('viewport resize east'))),
     );
@@ -1505,16 +1436,7 @@ void main() {
       await show(tester);
       await page.load(Uri.parse('https://example.com/docs'));
       await tester.pumpAndSettle();
-      final copied = <String>[];
-      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        SystemChannels.platform,
-        (call) async {
-          if (call.method == 'Clipboard.setData') {
-            copied.add((call.arguments as Map)['text'] as String);
-          }
-          return null;
-        },
-      );
+      final copied = recordClipboard(tester);
       await tap(tester, find.byTooltip('Capture screenshot'));
       expect(engine.snapshots, 1);
       expect(captured, [(4, Uri.parse('https://example.com/docs'))]);
@@ -1577,6 +1499,7 @@ void main() {
     tester,
   ) async {
     await show(tester);
+    await showTab(tester, page);
     await page.load(Uri.parse('https://example.com/docs'));
     await tester.pumpAndSettle();
     await tap(tester, find.byTooltip('Capture screenshot'));
@@ -1586,4 +1509,53 @@ void main() {
     await showTab(tester, other);
     expectNone(find.text('Screenshot saved'));
   });
+
+  testWidgets('a screenshot that finishes after the page changed adds no '
+      'notice to the other page and lets that one be captured', (tester) async {
+    await show(tester);
+    await showTab(tester, page);
+    await page.load(Uri.parse('https://example.com/docs'));
+    await tester.pumpAndSettle();
+    final capturing = engine.snapshotGate = Completer<void>();
+    await tester.tap(find.byTooltip('Capture screenshot'));
+    await tester.pump();
+    final other = newPage();
+    addTearDown(other.dispose);
+    await other.load(Uri.parse('https://example.com/other'));
+    await showTab(tester, other);
+    capturing.complete();
+    await tester.pumpAndSettle();
+    expect(captured, [(4, Uri.parse('https://example.com/docs'))]);
+    expectNone(find.text('Screenshot saved'));
+    await tap(tester, find.byTooltip('Capture screenshot'));
+    expectOne(find.text('Screenshot saved'));
+  });
+
+  for (final (name, replace) in [('page', true), ('relay', false)]) {
+    testWidgets('a hard reload whose cache clears after the $name changed '
+        'reloads nothing', (tester) async {
+      await show(tester);
+      final relay = FakeSession();
+      await showTab(tester, page, remote: true, relay: relay);
+      await page.load(Uri.parse('https://example.com/docs'));
+      await tester.pumpAndSettle();
+      final clearing = engine.cacheGate = Completer<void>();
+      await choose(tester, 'Hard reload');
+      late FakeBrowserEngine otherEngine;
+      final other = BrowserPage(
+        (report) => otherEngine = FakeBrowserEngine(report),
+      );
+      addTearDown(other.dispose);
+      await other.load(Uri.parse('https://example.com/other'));
+      await showTab(
+        tester,
+        replace ? other : page,
+        remote: true,
+        relay: replace ? relay : FakeSession(),
+      );
+      clearing.complete();
+      await tester.pumpAndSettle();
+      expect((engine.reloads, otherEngine.reloads), (0, 0));
+    });
+  }
 }

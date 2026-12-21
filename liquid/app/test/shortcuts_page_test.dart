@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/settings/shortcuts_page.dart';
 import 'package:liquid/src/shortcuts/keymap.dart';
 import 'package:liquid/src/shortcuts/shortcut_store.dart';
 
@@ -80,7 +81,7 @@ void main() {
     await openSettings(tester);
 
     await record(tester, '⌘L', LogicalKeyboardKey.keyN);
-    expect(find.textContaining('already runs'), findsOneWidget);
+    expectOne(find.textContaining('already runs'));
     expect(shortcuts.value.changed(Command.focusInput), isFalse);
 
     await tapText(tester, clearNew);
@@ -102,7 +103,7 @@ void main() {
       await tapText(tester, clearNew);
 
       await tapText(tester, 'Reset to ⇪N');
-      expect(find.textContaining('already runs Diff'), findsOneWidget);
+      expectOne(find.textContaining('already runs Diff'));
       expect(shortcuts.value.bindings(Command.newSession), [
         metaN,
       ], reason: 'nothing changes before the user agrees');
@@ -124,7 +125,7 @@ void main() {
     await tapText(tester, 'Standard');
     expect(store.saved, ShortcutSettings.standard());
     expect(host.calls, [true, false]);
-    expect(find.text('tap ⇪'), findsNothing);
+    expectNone(find.text('tap ⇪'));
 
     await tapText(tester, 'Custom');
     await tester.tap(find.byType(Switch));
@@ -137,46 +138,55 @@ void main() {
     await show(tester, ShortcutSettings.standard());
     await openSettings(tester);
 
-    expect(find.text('Move the selected Block up'), findsOneWidget);
-    expect(find.text('Move the selected Block down'), findsOneWidget);
-    expect(find.text('Delete the selected Block'), findsOneWidget);
-  });
-
-  testWidgets('the first start asks for a profile', (tester) async {
-    await show(tester, null);
-
-    expect(find.text('How do you want to use the keyboard?'), findsOneWidget);
-    await tapText(tester, 'Use Liquid key');
-    expect(find.text('How do you want to use the keyboard?'), findsNothing);
-    expect(store.saved, ShortcutSettings.liquidKey());
-    expect(host.calls, [true]);
-  });
-
-  testWidgets('a question at the first start does not close the keyboard '
-      'prompt', (tester) async {
-    await show(tester, null);
-    const asks = 'How do you want to use the keyboard?';
-    project.session.emit(
-      event(
-        BridgeEventKind.requestOpened,
-        901,
-        request: questionsOf('q1', [questionOf('q1', 'Sure?')]),
-      ),
+    expectOne(find.text('Move the selected Block up'));
+    expectOne(find.text('Move the selected Block down'));
+    expectOne(find.text('Delete the selected Block'));
+    final search = find.descendant(
+      of: find.byType(ShortcutsPane),
+      matching: find.byType(TextField),
     );
+    await tester.enterText(search, '  DELETE THE SELECTED  ');
     await tester.pumpAndSettle();
-    expect(
-      find.text(asks),
-      findsOneWidget,
-      reason: 'a question does not pop it',
-    );
-    expect(store.saved, isNull, reason: 'nobody chose a profile');
-
-    project.session.emit(
-      event(BridgeEventKind.requestResolved, 900, requestId: 'q1'),
-    );
+    expectOne(find.text('Delete the selected Block'));
+    expectNone(find.text('Move the selected Block up'));
+    await tester.enterText(search, '⌘n');
     await tester.pumpAndSettle();
-    expect(find.text(asks), findsOneWidget);
+    expectOne(find.text('New thread'));
+    expectNone(find.text('Delete the selected Block'));
   });
+
+  testWidgets(
+    'the first-start profile choice survives an intervening question',
+    (tester) async {
+      await show(tester, null);
+      const asks = 'How do you want to use the keyboard?';
+      expectOne(find.text(asks));
+      project.session.emit(
+        event(
+          BridgeEventKind.requestOpened,
+          901,
+          request: questionsOf('q1', [questionOf('q1', 'Sure?')]),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text(asks),
+        findsOneWidget,
+        reason: 'a question does not pop it',
+      );
+      expect(store.saved, isNull, reason: 'nobody chose a profile');
+
+      project.session.emit(
+        event(BridgeEventKind.requestResolved, 900, requestId: 'q1'),
+      );
+      await tester.pumpAndSettle();
+      expectOne(find.text(asks));
+      await tapText(tester, 'Use Liquid key');
+      expectNone(find.text(asks));
+      expect(store.saved, ShortcutSettings.liquidKey());
+      expect(host.calls, [true]);
+    },
+  );
 
   group('a change that would replace a kept Custom profile', () {
     final kept = ShortcutSettings.liquidKey().change(
@@ -190,6 +200,7 @@ void main() {
         (tester) async {
           await show(tester, kept.choose(Profile.standard));
           await recordDiff(tester);
+          expectOne(find.text(replaceAsk));
           if (byKeyboard) {
             await press(tester, LogicalKeyboardKey.tab);
             await press(tester, LogicalKeyboardKey.enter);

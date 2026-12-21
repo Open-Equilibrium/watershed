@@ -5,9 +5,9 @@ import '../rust/api/events.dart';
 import '../rust/api/session.dart';
 
 class DiffState {
-  DiffState({required this.hideWhitespace});
+  DiffState({required this.comments, required this.hideWhitespace});
 
-  final comments = ValueNotifier<List<BridgeReviewComment>>(const []);
+  final ValueNotifier<List<BridgeReviewComment>> comments;
 
   final scope = ValueNotifier<DiffScope>(const LatestTurn());
   final shown = ValueNotifier<Compared?>(null);

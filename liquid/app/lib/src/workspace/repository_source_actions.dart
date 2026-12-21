@@ -7,6 +7,8 @@ import '../rust/api/source.dart';
 import '../session/github_remote.dart';
 import '../session/session_state.dart';
 import '../theme/theme.dart';
+import 'confirm_danger.dart';
+import 'lookup.dart';
 import 'repository_add_model.dart';
 import 'workspace_state.dart';
 
@@ -79,27 +81,17 @@ Future<void> removeRepositorySource(
   WorkspaceState workspace,
   OpenPage open,
 ) async {
-  final source = workspace
-      .sources(open.area)
-      .value
-      .where((source) => source.id == open.source)
-      .firstOrNull;
+  final source = workspace.sources(open.area).value.byId(open.source);
   if (source == null) return;
-  final confirmed = await showDialog<bool>(
-    context: context,
-    builder: (_) => DangerDialog(
-      title: 'Remove the Source “${source.name}”?',
-      action: 'Remove Source',
-      children: [
-        Text(
-          'Its View tabs go, and Liquid stops showing its rows. Nothing on '
-          'GitHub changes.',
-          style: DangerDialog.text(context),
-        ),
-      ],
-    ),
+  final confirmed = await confirmDanger(
+    context,
+    title: 'Remove the Source “${source.name}”?',
+    action: 'Remove Source',
+    text:
+        'Its View tabs go, and Liquid stops showing its rows. Nothing on '
+        'GitHub changes.',
   );
-  if (confirmed == true) await workspace.removeSource(source.id);
+  if (confirmed) await workspace.removeSource(source.id);
 }
 
 class _ChangeRepositoryDialog extends StatefulWidget {

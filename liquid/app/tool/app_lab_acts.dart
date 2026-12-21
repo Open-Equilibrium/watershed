@@ -2,6 +2,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:liquid/src/workspace/css/css_box.dart';
+import 'package:liquid/src/workspace/css/css_kinds.dart';
 import 'package:liquid/src/workspace/css/css_view.dart';
 import 'package:liquid/src/workspace/css/css_words.dart';
 

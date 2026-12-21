@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../controls.dart';
+import '../owned_subtree.dart';
 import '../session/assistant_citation.dart';
 
 void askCitationComment(
@@ -11,7 +12,7 @@ void askCitationComment(
   String? comment,
   ValueChanged<String> onSave,
 ) => unawaited(
-  showDialog<void>(
+  showOwnedDialog<void>(
     context: context,
     builder: (_) =>
         _CitationCommentDialog(initial: comment ?? '', onSave: onSave),

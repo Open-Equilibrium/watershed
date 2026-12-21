@@ -7,7 +7,7 @@ import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'explorer.dart' show untitled;
+import 'lookup.dart';
 
 bool get touchFirst => switch (defaultTargetPlatform) {
   TargetPlatform.iOS || TargetPlatform.android => true,
@@ -25,7 +25,7 @@ class TableNote extends StatelessWidget {
     final ws = context.ws;
     return Semantics(
       link: true,
-      label: 'Open the Table ${name.isEmpty ? untitled : name}',
+      label: 'Open the Table ${titled(name)}',
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
         child: GestureDetector(
@@ -38,17 +38,14 @@ class TableNote extends StatelessWidget {
                 text: 'Table: ',
                 children: [
                   TextSpan(
-                    text: name.isEmpty ? untitled : name,
+                    text: titled(name),
                     style: TextStyle(color: ws.textMuted),
                   ),
                 ],
               ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: WsMetrics.fsSmall,
-                color: ws.textFaint,
-              ),
+              style: smallStyle(ws.textFaint),
             ),
           ),
         ),
@@ -88,10 +85,7 @@ class SetupControl extends StatelessWidget {
           child: Container(
             height: 26,
             padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
-            decoration: BoxDecoration(
-              color: value == null ? null : ws.accentSubtle,
-              borderRadius: BorderRadius.circular(WsMetrics.radius),
-            ),
+            decoration: roundedBox(value == null ? null : ws.accentSubtle),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -103,10 +97,7 @@ class SetupControl extends StatelessWidget {
                 const SizedBox(width: WsMetrics.space2),
                 Text(
                   value == null ? label : '$label:',
-                  style: TextStyle(
-                    fontSize: WsMetrics.fsCompact,
-                    color: ws.textMuted,
-                  ),
+                  style: compactStyle(ws.textMuted),
                 ),
                 if (value != null) ...[
                   const SizedBox(width: WsMetrics.space1),
@@ -115,10 +106,7 @@ class SetupControl extends StatelessWidget {
                       value,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: WsMetrics.fsCompact,
-                        color: ws.text,
-                      ),
+                      style: compactStyle(ws.text),
                     ),
                   ),
                 ],
@@ -215,7 +203,7 @@ class LastViewDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final named = name.isEmpty ? untitled : name;
+    final named = titled(name);
     return ActionDialog(
       title: 'Delete the last View of “$named”?',
       actions: [
@@ -269,7 +257,7 @@ class DependentsList extends StatelessWidget {
   );
 
   static String dependentLine(BridgeDependent dependent) {
-    final name = dependent.name.isEmpty ? untitled : dependent.name;
+    final name = titled(dependent.name);
     return switch (dependent.kind) {
       BridgeDependentKind.chart => 'Chart “$name”, shows no data',
       BridgeDependentKind.calculation => 'Calculation “$name”, shows an error',
@@ -295,14 +283,11 @@ class TablePlaceholder extends StatelessWidget {
       margin: const EdgeInsets.only(top: WsMetrics.space2),
       padding: const EdgeInsets.all(WsMetrics.space4),
       alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: ws.subtle,
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
-      ),
+      decoration: roundedBox(ws.subtle),
       child: Text(
         text,
         textAlign: TextAlign.center,
-        style: TextStyle(fontSize: WsMetrics.fsCompact, color: ws.textMuted),
+        style: compactStyle(ws.textMuted),
       ),
     );
   }

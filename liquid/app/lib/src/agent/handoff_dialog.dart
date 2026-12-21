@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../agent_hosts/agent_hosts.dart';
 import '../controls.dart';
 import '../format.dart';
+import '../owned_subtree.dart';
 import '../rust/api/handoff.dart';
 import '../session/handoff_model.dart';
 import '../session/session_state.dart';
@@ -18,32 +19,24 @@ Future<void> handoffSession(
   HostThread listed, {
   required String Function(String? address) nameOf,
 }) async {
-  final source = state.hostOf(listed.address);
-  if (source == null) {
-    state.notify(
-      NoticeLevel.error,
-      'Could not move the thread: its agent host does not answer.',
-    );
-    return;
-  }
   final model = HandoffModel(
-    source: source,
+    source: listed.host,
     root: listed.root,
     threadId: listed.thread.id,
     sourceName: nameOf(listed.address),
     targetHost: state.targetHost,
   );
   unawaited(model.load());
-  await showDialog<void>(
+  await showOwnedDialog<void>(
     context: context,
     builder: (dialogContext) => HandoffDialog(
       model: model,
       onStarted: (label) {
-        Navigator.of(dialogContext).pop();
+        if (dialogContext.mounted) Navigator.of(dialogContext).pop();
         state.notify(NoticeLevel.info, 'Moving the thread to $label.');
       },
       onFailed: (label, message) {
-        Navigator.of(dialogContext).pop();
+        if (dialogContext.mounted) Navigator.of(dialogContext).pop();
         state.notify(
           NoticeLevel.error,
           'Could not move the thread to $label: $message',
@@ -92,10 +85,7 @@ class HandoffDialog extends StatelessWidget {
         children: [
           Text(
             'The thread moves with its conversation and its code, including commits you have not pushed and uncommitted changes. This copy becomes read-only.',
-            style: TextStyle(
-              color: context.ws.textMuted,
-              fontSize: WsMetrics.fsCompact,
-            ),
+            style: compactStyle(context.ws.textMuted),
           ),
           _Machines(model: model),
           if (model.problem case final problem?)
@@ -125,7 +115,7 @@ class _Machines extends StatelessWidget {
     if (!model.loaded) {
       return Text(
         'Asking linked agent hosts…',
-        style: TextStyle(color: ws.textFaint, fontSize: WsMetrics.fsCompact),
+        style: compactStyle(ws.textFaint),
       );
     }
     if (model.options.isEmpty) {
@@ -133,7 +123,7 @@ class _Machines extends StatelessWidget {
         model.problem == null
             ? 'No linked agent host. Link one in Settings.'
             : '',
-        style: TextStyle(color: ws.textFaint, fontSize: WsMetrics.fsCompact),
+        style: compactStyle(ws.textFaint),
       );
     }
     final selected = model.selected;
@@ -198,20 +188,13 @@ class _MachineRow extends StatelessWidget {
                 children: [
                   Text(
                     label,
-                    style: TextStyle(
-                      color: disabled ? ws.textFaint : ws.text,
-                      fontWeight: FontWeight.w600,
-                      fontSize: WsMetrics.fsCompact,
+                    style: compactStyle(
+                      disabled ? ws.textFaint : ws.text,
+                      FontWeight.w600,
                     ),
                   ),
                   if (reason case final reason?)
-                    Text(
-                      reason,
-                      style: TextStyle(
-                        color: ws.textFaint,
-                        fontSize: WsMetrics.fsSmall,
-                      ),
-                    ),
+                    Text(reason, style: smallStyle(ws.textFaint)),
                 ],
               ),
             ),
@@ -236,10 +219,7 @@ class _Projects extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: WsMetrics.space2,
       children: [
-        Text(
-          'Choose a project',
-          style: TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsSmall),
-        ),
+        Text('Choose a project', style: smallStyle(ws.textMuted)),
         for (final choice in choices)
           InkWell(
             onTap: () => model.pickProject(choice),
@@ -247,9 +227,8 @@ class _Projects extends StatelessWidget {
               padding: const EdgeInsets.symmetric(vertical: WsMetrics.space1),
               child: Text(
                 '${choice.title} · ${choice.workspaceRoot}',
-                style: TextStyle(
-                  color: model.project?.id == choice.id ? ws.accent : ws.text,
-                  fontSize: WsMetrics.fsSmall,
+                style: smallStyle(
+                  model.project?.id == choice.id ? ws.accent : ws.text,
                 ),
               ),
             ),
@@ -287,7 +266,7 @@ class _ConfigCheckState extends State<_ConfigCheck> {
     if (differences.isEmpty) {
       return Text(
         '$target’s configuration matches ${model.sourceName}’s',
-        style: TextStyle(color: ws.textFaint, fontSize: WsMetrics.fsSmall),
+        style: smallStyle(ws.textFaint),
       );
     }
     return Column(
@@ -296,7 +275,7 @@ class _ConfigCheckState extends State<_ConfigCheck> {
       children: [
         Text(
           '$target’s configuration differs: ${describeDifferences(differences)}',
-          style: TextStyle(color: ws.text, fontSize: WsMetrics.fsCompact),
+          style: compactStyle(ws.text),
         ),
         Row(
           children: [
@@ -316,7 +295,7 @@ class _ConfigCheckState extends State<_ConfigCheck> {
               for (final change in differences)
                 '${change.name} (${_kindName(change.kind)}, ${change.direction.name})',
             ].join('\n'),
-            style: TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsSmall),
+            style: smallStyle(ws.textMuted),
           ),
         Segments<bool>(
           options: [

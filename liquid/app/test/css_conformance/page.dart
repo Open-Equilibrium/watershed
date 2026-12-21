@@ -12,15 +12,13 @@ import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/app_view.dart';
 import 'package:liquid/src/workspace/css/css_box.dart';
-import 'package:liquid/src/workspace/css/css_geometry.dart';
 import 'package:liquid/src/workspace/css/css_input.dart';
-import 'package:liquid/src/workspace/css/css_lines.dart';
 import 'package:liquid/src/workspace/css/css_render.dart';
-import 'package:liquid/src/workspace/css/css_shape.dart';
 import 'package:liquid/src/workspace/css/css_view.dart';
 
 import '../css_kit.dart';
 import 'cases.dart';
+import 'drawn.dart';
 import 'worker.dart';
 
 const _tall = 3000.0;
@@ -194,10 +192,7 @@ final class CasePage {
     return _boxes.firstWhere((box) => box.id == id + 1);
   }
 
-  Rect bounds(Box box, [Rect? inner]) => MatrixUtils.transformRect(
-    placeOf(_state.scene.root!, box),
-    inner ?? Offset.zero & box.size,
-  );
+  Rect bounds(Box box) => boundsOf(_state.scene.root!, box);
 
   Future<void> settle() async {
     final options = item.options;
@@ -235,43 +230,10 @@ final class CasePage {
       }
       made.add((
         head: '$width${dark ? ' dark' : ''}${time == null ? '' : ' at=$time'}',
-        elements: _elements(),
+        elements: drawnOf(_state.scene, _app.tree!),
         paint: item.step == null ? null : await _paint(item.step!),
       ));
     }
-    return made;
-  }
-
-  List<Drawn> _elements() {
-    final boxes = {
-      for (final box in _boxes)
-        if (box.id != null) box.id!: box,
-    };
-    final words = _Words(bounds);
-    for (final text in _boxes.where((box) => box.isText)) {
-      words.read(text, _state.scene.measure.shaper);
-    }
-    final made = <Drawn>[];
-    void visit(Map<String, Object?> node) {
-      final box = boxes[node['id']];
-      final tag = node['type']! as String;
-      made.add((
-        name: tag,
-        box: box == null ? null : bounds(box),
-        lines: words.lines[box] ?? const [],
-      ));
-      if (const {'svg', 'select', 'img'}.contains(tag)) return;
-      final inside = [
-        for (final child in (node['children'] as List? ?? const []))
-          if (child case {'id': int(), 'type': final String type}
-              when type != 'br' && !type.startsWith(':'))
-            child as Map<String, Object?>,
-      ]..sort((one, other) => (one['id']! as int) - (other['id']! as int));
-      inside.forEach(visit);
-    }
-
-    final page = _app.tree!['children']! as List;
-    visit(page.cast<Map<String, Object?>>().firstWhere((n) => n['id'] == 1));
     return made;
   }
 
@@ -299,45 +261,5 @@ final class CasePage {
             bytes.getUint32((y.toInt() * wide + x.toInt()) * 4) >> 8,
         ],
     ];
-  }
-}
-
-final class _Words {
-  _Words(this.bounds);
-
-  final Rect Function(Box box, [Rect? inner]) bounds;
-  final lines = Map<Box, List<Rect>>.identity();
-
-  void read(Box text, TextShaper shaper) {
-    final pieces = text.pieces!;
-    for (final part in text.lines!.parts.whereType<TextPart>()) {
-      if (part.ellipsis) continue;
-      double at(int offset) =>
-          part.rect.left + placeIn(shaper, pieces, part, part.from + offset);
-      for (final word in RegExp(r'\S+').allMatches(part.text(pieces))) {
-        final rect = Rect.fromLTRB(
-          at(word.start),
-          part.rect.top,
-          at(word.end),
-          part.rect.bottom,
-        );
-        var host = pieces[part.piece].host;
-        while (host.tag.startsWith('#table') && host.parent != null) {
-          host = host.parent!;
-        }
-        _add(lines.putIfAbsent(host, () => []), bounds(text, rect));
-      }
-    }
-  }
-
-  void _add(List<Rect> held, Rect rect) {
-    final last = held.lastOrNull;
-    if (last != null &&
-        (last.top - rect.top).abs() < 1 &&
-        rect.left >= last.left) {
-      held.last = Rect.fromLTRB(last.left, last.top, rect.right, last.bottom);
-    } else {
-      held.add(rect);
-    }
   }
 }

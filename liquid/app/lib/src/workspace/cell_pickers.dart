@@ -2,13 +2,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
+import '../after_build.dart';
 import '../controls.dart';
 import '../menu.dart';
 import '../rust/api/database.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'cell_values.dart';
 import 'table_cells.dart';
+
+export 'cell_values.dart' show parseDay, shownDays, storedDays;
 
 int nextColor(BridgeField field) =>
     ((field.options.lastOrNull?.color ?? -1) + 1) % 10;
@@ -63,9 +67,7 @@ class _SelectPickerState extends State<SelectPicker> {
     super.initState();
     _text.addListener(_filtered);
     widget.onKeys?.call((event) => _key(_focus, event));
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _focus.requestFocus();
-    });
+    afterBuild(_focus.requestFocus);
   }
 
   void _filtered() => _choose(0);
@@ -135,15 +137,12 @@ class _SelectPickerState extends State<SelectPicker> {
             height: SelectPicker._filterHeight,
             padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
             alignment: Alignment.centerLeft,
-            decoration: BoxDecoration(
-              color: ws.subtle,
-              border: Border(bottom: BorderSide(color: ws.border)),
-            ),
+            decoration: ruledBox(ws, ws.subtle),
             child: TextField(
               controller: _text,
               focusNode: _focus,
               selectAllOnFocus: false,
-              style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
+              style: uiStyle(ws.text),
               decoration: const InputDecoration.collapsed(hintText: null),
             ),
           ),
@@ -178,76 +177,6 @@ class _SelectPickerState extends State<SelectPicker> {
       ),
     );
   }
-}
-
-DateFormat shownDays(String locale) => DateFormat.yMMMd(locale);
-
-final storedDays = DateFormat('yyyy-MM-dd', 'en_US');
-
-({BridgeFieldKind kind, BridgeCell cell})? firstValueKind(
-  String typed,
-  NumberFormat numbers,
-  String locale,
-) {
-  final text = typed.trim();
-  switch (text.toLowerCase()) {
-    case 'true' || 'yes':
-      return (kind: BridgeFieldKind.checkbox, cell: _ticked(true));
-    case 'false' || 'no':
-      return (kind: BridgeFieldKind.checkbox, cell: _ticked(false));
-  }
-  if (parseDay(text, locale) case final day?) {
-    return (
-      kind: BridgeFieldKind.date,
-      cell: BridgeCell(
-        links: const [],
-        kind: BridgeCellKind.date,
-        text: storedDays.format(day),
-        number: 0,
-        checked: false,
-        files: const [],
-      ),
-    );
-  }
-  if (numbers.tryParse(text) case final number?) {
-    return (
-      kind: BridgeFieldKind.number,
-      cell: BridgeCell(
-        links: const [],
-        kind: BridgeCellKind.number,
-        number: number.toDouble(),
-        checked: false,
-        files: const [],
-      ),
-    );
-  }
-  return null;
-}
-
-BridgeCell _ticked(bool checked) => BridgeCell(
-  links: const [],
-  kind: BridgeCellKind.checkbox,
-  number: 0,
-  checked: checked,
-  files: const [],
-);
-
-DateTime? parseDay(String typed, String locale) {
-  for (final format in [
-    DateFormat.yMd(locale),
-    shownDays(locale),
-    storedDays,
-  ]) {
-    try {
-      final day = format.parseStrict(typed.trim());
-      return day.year >= 1000 && day.year <= 9999 ? day : null;
-    } on FormatException {
-      continue;
-    } on ArgumentError {
-      continue;
-    }
-  }
-  return null;
 }
 
 class DatePicker extends StatefulWidget {
@@ -316,9 +245,7 @@ class _DatePickerState extends State<DatePicker> {
     super.initState();
     _text.addListener(_typed);
     widget.onKeys?.call((event) => _key(_focus, event));
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _focus.requestFocus();
-    });
+    afterBuild(_focus.requestFocus);
   }
 
   void _typed() => setState(() {
@@ -386,9 +313,8 @@ class _DatePickerState extends State<DatePicker> {
         color: on ? ws.accent : null,
         child: Text(
           '${day.day}',
-          style: TextStyle(
-            fontSize: WsMetrics.fsSmall,
-            color: on
+          style: smallStyle(
+            on
                 ? ws.onAccent
                 : day.month == _month.month
                 ? ws.text
@@ -404,7 +330,7 @@ class _DatePickerState extends State<DatePicker> {
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(WsMetrics.space2),
         child: DefaultTextStyle.merge(
-          style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
+          style: uiStyle(ws.text),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -416,16 +342,12 @@ class _DatePickerState extends State<DatePicker> {
                   horizontal: WsMetrics.space2,
                 ),
                 alignment: Alignment.centerLeft,
-                decoration: BoxDecoration(
-                  color: ws.card,
-                  borderRadius: BorderRadius.circular(WsMetrics.radius),
-                  border: Border.all(color: ws.accent, width: 1.5),
-                ),
+                decoration: roundedBox(ws.card, border: ws.accent, width: 1.5),
                 child: TextField(
                   controller: _text,
                   focusNode: _focus,
                   selectAllOnFocus: false,
-                  style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
+                  style: uiStyle(ws.text),
                   decoration: const InputDecoration.collapsed(hintText: null),
                 ),
               ),
@@ -482,10 +404,7 @@ class _DatePickerState extends State<DatePicker> {
                                             at) %
                                         7],
                                   ),
-                                  style: TextStyle(
-                                    fontSize: WsMetrics.fsSmall,
-                                    color: ws.textFaint,
-                                  ),
+                                  style: smallStyle(ws.textFaint),
                                 ),
                               ),
                             ),
@@ -573,9 +492,8 @@ class _HoveredState extends State<_Hovered> {
             ? null
             : const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
         alignment: widget.alignment,
-        decoration: BoxDecoration(
-          color: widget.color ?? (_hovered ? context.ws.hover : null),
-          borderRadius: BorderRadius.circular(WsMetrics.radius),
+        decoration: roundedBox(
+          widget.color ?? (_hovered ? context.ws.hover : null),
         ),
         child: widget.child,
       ),

@@ -3,8 +3,8 @@ part of 'table_block.dart';
 extension _TableBlockEdits on _TableBlockState {
   void _panelOutOfView() {
     if (!_panel.isShowing || _fieldsWriting > 0) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_sideways.hasClients) return;
+    afterBuild(() {
+      if (!_sideways.hasClients) return;
       final position = _sideways.position;
       if (position.pixels <= position.maxScrollExtent - _addWidth) {
         _closePanel();
@@ -20,16 +20,10 @@ extension _TableBlockEdits on _TableBlockState {
 
   Future<void> _insertRow(String? after) async {
     try {
-      final added = await widget.views.write(
-        mutation(
-          BridgeMutationKind.addRow,
-          page: _page,
-          block: _block,
-          after: after,
-        ),
-        const [],
+      final added = await _table.write(
+        _table.change(BridgeMutationKind.addRow, after: after),
       );
-      await _takeFilterValue(added.row);
+      await _takeFilterValue(added.row!);
     } on Object catch (_) {}
   }
 
@@ -58,10 +52,8 @@ extension _TableBlockEdits on _TableBlockState {
         return;
       }
       await _write(
-        mutation(
+        _table.change(
           BridgeMutationKind.moveRow,
-          page: _page,
-          block: _block,
           row: row,
           after: after?.id,
           field: regroup ? grouped.id : null,
@@ -81,48 +73,29 @@ extension _TableBlockEdits on _TableBlockState {
     } on Object catch (_) {}
   }
 
-  Future<void> _removeRow(String row) => _write(
-    mutation(
-      BridgeMutationKind.removeRow,
-      page: _page,
-      block: _block,
-      row: row,
-    ),
-  );
+  Future<void> _removeRow(String row) =>
+      _write(_table.change(BridgeMutationKind.removeRow, row: row));
 
-  Future<void> _takeFilterValue(String? row) async {
+  Future<void> _takeFilterValue(String row) async {
     for (final filter in _liveFilters) {
       if (filter
           case BridgeFilter(:final field, :final matches, value: final value?)
           when (matches == BridgeMatch.is_ ||
                   matches == BridgeMatch.contains) &&
               (value.kind != BridgeCellKind.checkbox || value.checked)) {
-        await widget.views.write(
-          mutation(
-            BridgeMutationKind.setCell,
-            page: _page,
-            block: _block,
-            row: row,
-            field: field,
-            cell: value,
-          ),
-          const [],
-        );
+        await _table.setCell(row, field, value);
       }
     }
   }
 
   Future<String> _addOption(BridgeField field, String name, int color) async {
-    final added = await widget.views.write(
-      mutation(
+    final added = await _table.write(
+      _table.change(
         BridgeMutationKind.addOption,
-        page: _page,
-        block: _block,
         field: field.id,
         text: name,
         color: color,
       ),
-      const [],
     );
     return added.option!;
   }
@@ -130,17 +103,11 @@ extension _TableBlockEdits on _TableBlockState {
   Future<void> _addRow() async {
     _rowsWriting++;
     try {
-      final added = await widget.views.write(
-        mutation(
-          BridgeMutationKind.addRow,
-          page: _page,
-          block: _block,
-          last: true,
-        ),
-        const [],
+      final added = await _table.write(
+        _table.change(BridgeMutationKind.addRow, last: true),
       );
       _rowAdded = true;
-      await _takeFilterValue(added.row);
+      await _takeFilterValue(added.row!);
     } on Object catch (_) {
     } finally {
       _rowsWriting--;

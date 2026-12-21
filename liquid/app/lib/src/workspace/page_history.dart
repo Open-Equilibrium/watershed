@@ -1,9 +1,9 @@
 import 'dart:async';
 
-
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../after_build.dart';
 import '../controls.dart';
 import '../rust/api/history.dart';
 import '../rust/api/workspace.dart' show BridgeQueryKind;
@@ -12,8 +12,9 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'automations.dart' show DialogHeader;
-import 'explorer.dart' show untitled;
+import 'confirm_danger.dart';
 import 'history_dialog.dart' show actorName, dayOf;
+import 'lookup.dart';
 import 'page_view.dart';
 import 'table_view_parts.dart' show MoreMenu;
 import 'workspace_state.dart';
@@ -60,16 +61,14 @@ class _PageHistoryDialogState extends State<PageHistoryDialog> {
 
   String get _title {
     final title = _page?.title ?? '';
-    return title.isEmpty ? untitled : title;
+    return titled(title);
   }
 
   @override
   void initState() {
     super.initState();
     unawaited(_readVersions());
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _root.requestFocus();
-    });
+    afterBuild(_root.requestFocus);
   }
 
   @override
@@ -154,25 +153,19 @@ class _PageHistoryDialogState extends State<PageHistoryDialog> {
   }
 
   Future<void> _purge() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (_) => DangerDialog(
-        title: 'Delete the earlier versions of “$_title”?',
-        action: 'Delete earlier versions',
-        children: [
-          Text(
-            'The Page stays as it is now. Its ${_versions.length} '
-            '${_versions.length == 1 ? 'version' : 'versions'}, and everything '
-            'only they still hold, such as deleted text, leave this device '
-            'for good. History keeps its entries without their content, and '
-            'none of them can be reverted afterwards. Tables it shows keep '
-            'their own versions; delete those in their menu.',
-            style: DangerDialog.text(context),
-          ),
-        ],
-      ),
+    final confirmed = await confirmDanger(
+      context,
+      title: 'Delete the earlier versions of “$_title”?',
+      action: 'Delete earlier versions',
+      text:
+          'The Page stays as it is now. Its ${_versions.length} '
+          '${_versions.length == 1 ? 'version' : 'versions'}, and everything '
+          'only they still hold, such as deleted text, leave this device '
+          'for good. History keeps its entries without their content, and '
+          'none of them can be reverted afterwards. Tables it shows keep '
+          'their own versions; delete those in their menu.',
     );
-    if (confirmed != true || !mounted) return;
+    if (!confirmed || !mounted) return;
     try {
       await _state.workspace.purge(page: widget.page);
     } on Object catch (error) {
@@ -278,10 +271,7 @@ class _PageHistoryDialogState extends State<PageHistoryDialog> {
                                 '${_marks!.leaving == 1 ? 'Block' : 'Blocks'} '
                                 'added since',
                         ].join(' · '),
-                  style: TextStyle(
-                    fontSize: WsMetrics.fsCompact,
-                    color: ws.textMuted,
-                  ),
+                  style: compactStyle(ws.textMuted),
                 ),
               ),
               PrimaryButton(
@@ -330,10 +320,7 @@ class _PageHistoryDialogState extends State<PageHistoryDialog> {
             WsMetrics.space2,
             WsMetrics.space2,
           ),
-          child: Text(
-            'Versions of $_title',
-            style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textFaint),
-          ),
+          child: Text('Versions of $_title', style: smallStyle(ws.textFaint)),
         ),
         for (final version in _versions)
           InkWell(
@@ -344,10 +331,7 @@ class _PageHistoryDialogState extends State<PageHistoryDialog> {
                 horizontal: WsMetrics.space3,
                 vertical: WsMetrics.space2,
               ),
-              decoration: BoxDecoration(
-                color: version == _chosen ? ws.selected : null,
-                borderRadius: BorderRadius.circular(WsMetrics.radius),
-              ),
+              decoration: roundedBox(version == _chosen ? ws.selected : null),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -356,10 +340,7 @@ class _PageHistoryDialogState extends State<PageHistoryDialog> {
                     version.savePoint
                         ? 'Save point'
                         : actorName(_state, version.actor, widget.agents),
-                    style: TextStyle(
-                      fontSize: WsMetrics.fsSmall,
-                      color: ws.textFaint,
-                    ),
+                    style: smallStyle(ws.textFaint),
                   ),
                 ],
               ),

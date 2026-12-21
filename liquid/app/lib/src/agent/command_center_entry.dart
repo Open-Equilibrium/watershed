@@ -16,7 +16,7 @@ class CommandCenterEntry extends StatelessWidget {
   Widget build(BuildContext context) {
     final ws = context.ws;
     final shortcut = Keymap.of(context).label(Command.commandCenter);
-    final text = TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsCompact);
+    final text = compactStyle(ws.textMuted);
     return ChromeButton(
       key: const Key('command center entry'),
       label: label,
@@ -31,10 +31,7 @@ class CommandCenterEntry extends StatelessWidget {
           width: WsMetrics.widthCommandEntry,
           height: WsMetrics.heightCommandEntry,
           padding: const EdgeInsetsDirectional.only(start: 10, end: 9),
-          decoration: BoxDecoration(
-            color: hovered ? ws.hover : ws.field,
-            borderRadius: BorderRadius.circular(WsMetrics.radius),
-          ),
+          decoration: roundedBox(hovered ? ws.hover : ws.field),
           child: Row(
             spacing: WsMetrics.space3,
             children: [

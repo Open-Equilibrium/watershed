@@ -1,11 +1,11 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
+import '../after_build.dart';
 import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -62,9 +62,7 @@ class _ArrangedPageState extends State<ArrangedPage> {
     _views.narrowPreview.addListener(_changed);
     _selected = _views.takeArrangeFrom();
     if (_views.arranging.value) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _keys.requestFocus();
-      });
+      afterBuild(_keys.requestFocus);
     }
     unawaited(_read());
   }
@@ -138,8 +136,7 @@ class _ArrangedPageState extends State<ArrangedPage> {
     if ((_heights[key] ?? -1) - height case final diff when diff.abs() < 1) {
       return;
     }
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
+    afterBuild(() {
       setState(() => _heights[key] = height);
       _keep?.cancel();
       _keep = Timer(const Duration(seconds: 1), _keepHeights);
@@ -152,19 +149,15 @@ class _ArrangedPageState extends State<ArrangedPage> {
       final key = measured.substring(1);
       if (_remembered[key] == value) continue;
       _remembered[key] = value;
-      unawaited(
-        _views.state.workspace
-            .remember(key: 'height/$key', value: value.round().toString())
-            .then((_) {}, onError: (Object _) {}),
-      );
+      _views.state.workspace
+          .remember(key: 'height/$key', value: value.round().toString())
+          .ignore();
     }
   }
 
   double _estimate(TileSpec tile) => tile.section ? 120 : 320;
 
-  void _write(BridgeMutation change) => unawaited(
-    _views.write(change, const []).then((_) {}, onError: (Object _) {}),
-  );
+  void _write(BridgeMutation change) => _views.write(change, const []).ignore();
 
   BridgeTile? _tileOf(int column, int span, int? rows) =>
       column == 0 && span == gridColumns && rows == null
@@ -372,12 +365,10 @@ class _ArrangedPageState extends State<ArrangedPage> {
         SizedBox(
           width: width,
           child: Container(
-            foregroundDecoration: BoxDecoration(
-              border: Border.all(
-                color: selected ? ws.accent : ws.borderStrong,
-                width: selected ? 2 : 1,
-              ),
-              borderRadius: BorderRadius.circular(WsMetrics.radius),
+            foregroundDecoration: roundedBox(
+              null,
+              border: selected ? ws.accent : ws.borderStrong,
+              width: selected ? 2 : 1,
             ),
             child: AbsorbPointer(child: measured),
           ),
@@ -402,10 +393,9 @@ class _ArrangedPageState extends State<ArrangedPage> {
             Container(
               width: 40,
               height: 18,
-              decoration: BoxDecoration(
-                color: selected ? ws.accent : ws.surface,
-                border: Border.all(color: selected ? ws.accent : ws.border),
-                borderRadius: BorderRadius.circular(WsMetrics.radius),
+              decoration: roundedBox(
+                selected ? ws.accent : ws.surface,
+                border: selected ? ws.accent : ws.border,
               ),
               alignment: Alignment.center,
               child: Icon(
@@ -427,10 +417,7 @@ class _ArrangedPageState extends State<ArrangedPage> {
               child: Container(
                 width: 6,
                 height: 32,
-                decoration: BoxDecoration(
-                  color: selected ? ws.accent : ws.borderStrong,
-                  borderRadius: BorderRadius.circular(WsMetrics.radius),
-                ),
+                decoration: roundedBox(selected ? ws.accent : ws.borderStrong),
               ),
             ),
           ),
@@ -445,10 +432,7 @@ class _ArrangedPageState extends State<ArrangedPage> {
               Container(
                 width: 40,
                 height: 6,
-                decoration: BoxDecoration(
-                  color: selected ? ws.accent : ws.borderStrong,
-                  borderRadius: BorderRadius.circular(WsMetrics.radius),
-                ),
+                decoration: roundedBox(selected ? ws.accent : ws.borderStrong),
               ),
             ),
           ),
@@ -462,16 +446,10 @@ class _ArrangedPageState extends State<ArrangedPage> {
                 horizontal: WsMetrics.space2,
                 vertical: 2,
               ),
-              decoration: BoxDecoration(
-                color: ws.accent,
-                borderRadius: BorderRadius.circular(WsMetrics.radius),
-              ),
+              decoration: roundedBox(ws.accent),
               child: Text(
                 '$span of $gridColumns',
-                style: TextStyle(
-                  fontSize: WsMetrics.fsSmall,
-                  color: ws.surface,
-                ),
+                style: smallStyle(ws.surface),
               ),
             ),
           ),

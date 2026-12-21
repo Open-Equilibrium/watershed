@@ -110,9 +110,7 @@ class RightPanel extends StatelessWidget {
         Container(
           height: 38,
           padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space4),
-          decoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: ws.border)),
-          ),
+          decoration: ruledBox(ws),
           child: SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(

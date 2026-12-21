@@ -1,11 +1,11 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
+import '../after_build.dart';
 import '../controls.dart';
 import 'agent_review.dart';
 import '../menu.dart';
@@ -17,23 +17,24 @@ import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'cell_values.dart';
+import 'choice_anchor.dart';
 import 'block_handle.dart';
 import 'block_title_field.dart';
 import 'board_layout.dart';
 import 'calendar_layout.dart';
-import 'cell_pickers.dart';
-import 'explorer.dart' show untitled;
 import 'field_menu.dart';
 import 'field_panel.dart';
 import 'formula_field.dart';
 import 'formula_text.dart';
 import 'link_cells.dart';
+import 'lookup.dart';
 import 'media_block.dart';
 import 'page_icon.dart';
 import 'row_menu.dart';
 import 'row_popover.dart';
-import 'stored_name.dart';
 import 'table_cells.dart';
+import 'table_data.dart';
 import 'table_query.dart';
 import 'table_groups.dart';
 import 'table_pickers.dart';
@@ -44,8 +45,11 @@ import 'roles.dart' show ProtectedMark;
 import 'table_view_parts.dart';
 import 'total_menu.dart';
 import 'follow.dart';
+import 'page_block.dart';
 import 'page_views.dart';
 import 'paste.dart';
+import 'pending_setup.dart';
+import 'same_content.dart';
 import 'workspace_state.dart';
 
 part 'table_block_data.dart';
@@ -63,18 +67,15 @@ const _firstWidth = 200.0;
 
 const _addWidth = 40.0;
 
-class TableBlock extends StatefulWidget {
+class TableBlock extends PageBlock {
   const TableBlock({
     super.key,
-    required this.views,
-    required this.view,
+    required super.views,
+    required super.view,
     this.fullPage = false,
     this.row,
     this.rowReveal,
   });
-
-  final PageViews views;
-  final BridgeView view;
 
   final bool fullPage;
 
@@ -86,7 +87,9 @@ class TableBlock extends StatefulWidget {
   State<TableBlock> createState() => _TableBlockState();
 }
 
-class _TableBlockState extends State<TableBlock> implements CellDrop {
+class _TableBlockState extends NamedBlockState<TableBlock> implements CellDrop {
+  _TableBlockState() : super('View title');
+
   BridgeDatabase? _database;
   late final _rows = TableRows(
     state: _state,
@@ -136,12 +139,11 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
         ),
     insertBelow: (row) => unawaited(_insertRow(row)),
     removeRow: (row) => unawaited(_removeRow(row)),
-    linkMenu: (field, row, held, done) => LinkMenu(
+    linkMenu: (field, row, done) => LinkMenu(
       key: ValueKey('link menu ${field.id}'),
       data: _data(_database!, _cells.numbers, _cells.days),
       field: field,
       row: row,
-      held: held,
       done: done,
     ),
   )..addListener(_changed);
@@ -182,25 +184,6 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
   var _toLastField = false;
   StreamSubscription<BridgeChange>? _followed;
 
-  late final _name = StoredName(
-    widget.view.title,
-    rename: (title) => widget.views.write(
-      mutation(
-        BridgeMutationKind.renameView,
-        page: _page,
-        view: widget.view.id,
-        text: title,
-      ),
-      [widget.view.id],
-    ),
-    restore: () async => mounted ? widget.view.title : null,
-    quitting: () => _state.quitting,
-    replaced: () {
-      if (mounted) setState(() {});
-    },
-  );
-  final _nameFocus = FocusNode(debugLabel: 'View title');
-
   String _search = '';
   bool _searching = false;
   final _searchText = TextEditingController();
@@ -219,10 +202,12 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
   int _reads = 0;
 
   String? _tabId;
+  late BridgeTab _shownTab;
 
   WorkspaceState get _state => widget.views.state;
   String get _page => widget.views.page;
   String get _block => widget.view.block;
+  TableWriter get _table => TableWriter(widget.views, _block);
 
   void _update(VoidCallback change) => setState(change);
 
@@ -245,11 +230,17 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
     _cells.closePick();
   }
 
+  @override
+  void finishName() {
+    super.finishName();
+    if (widget.views.pending(widget.view.id) == 0) name.show(widget.view.title);
+  }
+
   void _takeCaret() {
     final caret = widget.views.caret.value;
     if (caret == null || caret.view != widget.view.id) return;
     widget.views.caret.value = null;
-    _nameFocus.requestFocus();
+    nameFocus.requestFocus();
   }
 
   String? _pendingRow;
@@ -277,14 +268,13 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
     final row = widget.row;
     if (row == null) return;
     _pendingRow = row;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _findPendingRow();
-    });
+    afterBuild(_findPendingRow);
   }
 
   @override
   void initState() {
     super.initState();
+    _shownTab = _tab;
     _rows.addListener(_changed);
     _lookUpRow();
     widget.views.cellDrops[widget.view.id] = this;
@@ -293,18 +283,14 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
       ..addListener(_closePanel)
       ..addListener(_scrolled);
     _down.addListener(_scrolled);
-    _state.finishing.add(_name.typed);
     _state.finishing.add(_cells.finish);
     _state.finishing.add(_fieldMenus.renameTyped);
-    _nameFocus.addListener(_left);
     _state.pendingPlacementsDropped.addListener(_forgetRow);
     _settled = widget.views.settled
         .where((settled) => settled == _block)
         .listen((_) => unawaited(_read()));
     widget.views.caret.addListener(_takeCaret);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _takeCaret();
-    });
+    afterBuild(_takeCaret);
     unawaited(_recall());
     _followed = follow(
       _state.workspace,
@@ -313,18 +299,10 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
   }
 
   @override
-  void didUpdateWidget(TableBlock old) {
-    super.didUpdateWidget(old);
-    if (widget.rowReveal != old.rowReveal) _lookUpRow();
-    if (widget.view.title != old.view.title &&
-        !_nameFocus.hasFocus &&
-        widget.views.pending(widget.view.id) == 0) {
-      _name.show(widget.view.title);
-    }
-    final before = _tabIn(old.view);
-    if (!sameTotals(before.totals, _tab.totals)) unawaited(_totalsChanged());
-    if (sameSetup(before, _tab)) return;
-    _tabChanged();
+  void didUpdateWidget(TableBlock oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.rowReveal != oldWidget.rowReveal) _lookUpRow();
+    _compareShown();
   }
 
   ScrollPosition? _pageScroll;
@@ -335,9 +313,7 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
     super.didChangeDependencies();
     final window = MediaQuery.sizeOf(context);
     if (_window != null && window != _window) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _moved();
-      });
+      afterBuild(_moved);
     }
     _window = window;
     final scroll = Scrollable.maybeOf(context)?.position;
@@ -353,7 +329,6 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
       widget.views.blockRows.remove(widget.view.id);
     }
     _pageScroll?.removeListener(_moved);
-    _state.finishing.remove(_name.typed);
     unawaited(_followed?.cancel());
     unawaited(_settled?.cancel());
     widget.views.caret.removeListener(_takeCaret);
@@ -361,8 +336,6 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
     _rows.dispose();
     _sideways.dispose();
     _down.dispose();
-    _name.dispose();
-    _nameFocus.dispose();
     _searchSettle?.cancel();
     _searchText.dispose();
     _searchFocus.dispose();
@@ -390,36 +363,25 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
 
   late final _fieldMenus = FieldMenus(
     linked: (field) => _linkedFields[field] ?? const [],
-    fieldOf: (id) =>
-        _database?.fields.where((field) => field.id == id).firstOrNull,
+    fieldOf: (id) => _database?.fields.byId(id),
     fields: () => _database?.fields ?? const [],
     table: () => (_block, _database?.name ?? ''),
     formula: (field, formula) => _writeField(
-      mutation(
+      _table.change(
         BridgeMutationKind.setFieldFormula,
-        page: _page,
-        block: _block,
         field: field,
         text: formula,
       ),
     ),
     rename: (field, name) => unawaited(
       _writeField(
-        mutation(
-          BridgeMutationKind.renameField,
-          page: _page,
-          block: _block,
-          field: field,
-          text: name,
-        ),
+        _table.change(BridgeMutationKind.renameField, field: field, text: name),
       ),
     ),
     kind: (field, kind) => unawaited(
       _writeField(
-        mutation(
+        _table.change(
           BridgeMutationKind.setFieldKind,
-          page: _page,
-          block: _block,
           field: field,
           fieldKind: kind,
         ),
@@ -427,10 +389,8 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
     ),
     format: (field, format) => unawaited(
       _writeField(
-        mutation(
+        _table.change(
           BridgeMutationKind.setFieldFormat,
-          page: _page,
-          block: _block,
           field: field,
           format: format,
         ),
@@ -438,10 +398,8 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
     ),
     option: (field, option, name, color) => unawaited(
       _writeField(
-        mutation(
+        _table.change(
           BridgeMutationKind.setOption,
-          page: _page,
-          block: _block,
           field: field,
           option: option,
           text: name,
@@ -450,21 +408,14 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
       ),
     ),
     remove: (field) => _writeField(
-      mutation(
-        BridgeMutationKind.removeField,
-        page: _page,
-        block: _block,
-        field: field,
-      ),
+      _table.change(BridgeMutationKind.removeField, field: field),
     ),
     confirm: (field) => confirmDeleteField(context, field, _rows.allRows),
     removeOption: (field, option) async {
       if (!await confirmRemoveOption(context, option)) return;
       await _writeField(
-        mutation(
+        _table.change(
           BridgeMutationKind.removeOption,
-          page: _page,
-          block: _block,
           field: field,
           option: option.id,
         ),
@@ -490,8 +441,7 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
     if (_toLastRow || _toLastField) {
       final (down, sideways) = (_toLastRow, _toLastField);
       _toLastRow = _toLastField = false;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
+      afterBuild(() {
         if (down && _down.hasClients) {
           _silently(
             () => _down.jumpTo(
@@ -577,9 +527,9 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(WsMetrics.radius),
                       child: Container(
-                        foregroundDecoration: BoxDecoration(
-                          border: Border.all(color: ws.border),
-                          borderRadius: BorderRadius.circular(WsMetrics.radius),
+                        foregroundDecoration: roundedBox(
+                          null,
+                          border: ws.border,
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -631,10 +581,7 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
                                     _rows.lines?.total ?? count,
                                     filters,
                                   ),
-                                  style: TextStyle(
-                                    fontSize: WsMetrics.fsCompact,
-                                    color: ws.textFaint,
-                                  ),
+                                  style: compactStyle(ws.textFaint),
                                 ),
                               ),
                             ReviewRemoved(table: _block),
@@ -647,13 +594,7 @@ class _TableBlockState extends State<TableBlock> implements CellDrop {
                 if (_cells.error case final error?)
                   Padding(
                     padding: const EdgeInsets.only(top: WsMetrics.space2),
-                    child: Text(
-                      error,
-                      style: TextStyle(
-                        fontSize: WsMetrics.fsSmall,
-                        color: ws.danger,
-                      ),
-                    ),
+                    child: Text(error, style: smallStyle(ws.danger)),
                   ),
               ],
             ),

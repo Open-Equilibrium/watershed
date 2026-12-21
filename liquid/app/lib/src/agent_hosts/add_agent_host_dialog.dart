@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../after_build.dart';
 import '../controls.dart';
 import '../theme/tokens.g.dart';
 import 'agent_hosts.dart';
@@ -25,9 +26,7 @@ class _AddAgentHostDialogState extends State<AddAgentHostDialog> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _addressFocus.requestFocus();
-    });
+    afterBuild(_addressFocus.requestFocus);
   }
 
   @override

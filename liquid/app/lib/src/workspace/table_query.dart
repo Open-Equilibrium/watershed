@@ -1,7 +1,10 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
+import '../after_build.dart';
 import '../controls.dart';
 import '../text.dart';
 import '../menu.dart';
@@ -9,39 +12,14 @@ import '../rust/api/database.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'cell_pickers.dart';
+import 'cell_values.dart';
 import 'field_panel.dart';
+import 'lookup.dart';
+import 'same_content.dart';
 import 'table_cells.dart';
 
 const _menuWidth = 280.0;
 const _menuHeight = 360.0;
-
-class QueryAnchor extends StatefulWidget {
-  const QueryAnchor({super.key, required this.anchor, required this.menu});
-
-  final Widget Function(VoidCallback toggle, bool open) anchor;
-  final Widget Function(VoidCallback close) menu;
-
-  @override
-  State<QueryAnchor> createState() => _QueryAnchorState();
-}
-
-class _QueryAnchorState extends State<QueryAnchor> {
-  final _menu = OverlayPortalController();
-
-  void _close() {
-    if (mounted && _menu.isShowing) setState(_menu.hide);
-  }
-
-  @override
-  Widget build(BuildContext context) => AnchoredMenu(
-    controller: _menu,
-    height: _menuHeight,
-    onTapOutside: (_) => _close(),
-    menu: (_) => widget.menu(_close),
-    child: widget.anchor(() => setState(_menu.toggle), _menu.isShowing),
-  );
-}
 
 class QueryChip extends StatelessWidget {
   const QueryChip({
@@ -81,7 +59,7 @@ class QueryChip extends StatelessWidget {
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.accent),
+                style: smallStyle(ws.accent),
               ),
             ),
           ],
@@ -91,29 +69,13 @@ class QueryChip extends StatelessWidget {
   }
 }
 
-bool sameFilter(BridgeFilter? a, BridgeFilter? b) {
-  if (a == null || b == null) return a == b;
-  final (x, y) = (a.value, b.value);
-  return a.field == b.field &&
-      a.matches == b.matches &&
-      x?.kind == y?.kind &&
-      x?.text == y?.text &&
-      x?.number == y?.number &&
-      x?.checked == y?.checked &&
-      a.until == b.until;
-}
-
-bool sameFilters(List<BridgeFilter> a, List<BridgeFilter> b) =>
-    a.length == b.length &&
-    a.indexed.every((entry) => sameFilter(entry.$2, b[entry.$1]));
-
 String? filterLabel(
   BridgeFilter filter,
   List<BridgeField> fields,
   NumberFormat numbers,
   DateFormat days,
 ) {
-  final field = fields.where((field) => field.id == filter.field).firstOrNull;
+  final field = fields.byId(filter.field);
   if (field == null) return null;
   final value = filter.value;
   final name = field.name;
@@ -169,8 +131,8 @@ class _PanelState extends State<_Panel> {
   }
 
   void _takeKeys() {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && widget.takesKeys) _focus.requestFocus();
+    afterBuild(() {
+      if (widget.takesKeys) _focus.requestFocus();
     });
   }
 
@@ -199,7 +161,7 @@ class _PanelState extends State<_Panel> {
         constraints: const BoxConstraints(maxHeight: _menuHeight),
         padding: const EdgeInsets.all(WsMetrics.space2),
         child: DefaultTextStyle.merge(
-          style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
+          style: uiStyle(ws.text),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -211,55 +173,35 @@ class _PanelState extends State<_Panel> {
   }
 }
 
-typedef Choice = ({
+Menu queryMenu(List<MenuEntry> entries) => Menu(
+  key: const Key('table query menu'),
+  width: _menuWidth,
+  entries: entries,
+);
+
+MenuRow queryChoice(
+  VoidCallback close,
   IconData icon,
   String label,
-  bool checked,
-  VoidCallback onTap,
-});
+  VoidCallback select, {
+  bool checked = false,
+}) => MenuRow(
+  icon: icon,
+  label: label,
+  checked: checked,
+  onTap: () {
+    close();
+    select();
+  },
+);
 
-typedef Choices = ({String? label, List<Choice> choices});
-
-class ChoiceMenu extends StatelessWidget {
-  const ChoiceMenu({
-    super.key,
-    this.title,
-    required this.sections,
-    this.hint,
-    required this.onClose,
-  });
-
-  final String? title;
-  final List<Choices> sections;
-  final String? hint;
-  final VoidCallback onClose;
-
-  @override
-  Widget build(BuildContext context) => Menu(
-    key: const Key('table query menu'),
-    width: _menuWidth,
-    entries: [
-      if (title case final title?) MenuHeading(title),
-      for (final (index, section) in sections.indexed) ...[
-        if (section.label case final label?)
-          MenuHeading(label)
-        else if (index > 0)
-          const MenuDivider(),
-        for (final choice in section.choices)
-          MenuRow(
-            icon: choice.icon,
-            label: choice.label,
-            checked: choice.checked,
-            onTap: () {
-              onClose();
-              choice.onTap();
-            },
-          ),
-      ],
-      if (hint case final hint?) ...[const MenuDivider(), MenuHeading(hint)],
-    ],
-  );
-}
+Widget _remove(BuildContext context, String key, VoidCallback onTap) =>
+    GestureDetector(
+      key: Key(key),
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Icon(LucideIcons.x, size: 14, color: context.ws.textMuted),
+    );
 
 class SortMenu extends StatelessWidget {
   const SortMenu({
@@ -271,7 +213,7 @@ class SortMenu extends StatelessWidget {
 
   final List<BridgeField> fields;
   final List<BridgeSort> sorts;
-  final ValueChanged<List<BridgeSort>> onSet;
+  final void Function(String field, bool? descending) onSet;
 
   @override
   Widget build(BuildContext context) {
@@ -286,48 +228,31 @@ class SortMenu extends StatelessWidget {
       for (final field in sortable)
         if (!sorted.contains(field.id)) field,
     ];
-    return Menu(
-      key: const Key('table query menu'),
-      width: _menuWidth,
-      entries: [
-        for (final (at, sort) in sorts.indexed)
-          if (fields.where((field) => field.id == sort.field).firstOrNull
-              case final field?)
-            MenuRow(
-              icon: fieldKindIcon(field.kind),
-              label: field.name,
-              detail: sort.descending ? 'Descending' : 'Ascending',
-              onTap: () => onSet([
-                ...sorts.take(at),
-                BridgeSort(field: sort.field, descending: !sort.descending),
-                ...sorts.skip(at + 1),
-              ]),
-              trailing: GestureDetector(
-                key: Key('remove sort $at'),
-                behavior: HitTestBehavior.opaque,
-                onTap: () => onSet([...sorts]..removeAt(at)),
-                child: Icon(
-                  LucideIcons.x,
-                  size: 14,
-                  color: context.ws.textMuted,
-                ),
-              ),
+    return queryMenu([
+      for (final (at, sort) in sorts.indexed)
+        if (fields.byId(sort.field) case final field?)
+          MenuRow(
+            icon: fieldKindIcon(field.kind),
+            label: field.name,
+            detail: sort.descending ? 'Descending' : 'Ascending',
+            onTap: () => onSet(sort.field, !sort.descending),
+            trailing: _remove(
+              context,
+              'remove sort $at',
+              () => onSet(sort.field, null),
             ),
-        if (addable.isNotEmpty) ...[
-          if (sorts.isNotEmpty) const MenuDivider(),
-          const MenuHeading('Add a sort'),
-          for (final field in addable)
-            MenuRow(
-              icon: fieldKindIcon(field.kind),
-              label: field.name,
-              onTap: () => onSet([
-                ...sorts,
-                BridgeSort(field: field.id, descending: false),
-              ]),
-            ),
-        ],
+          ),
+      if (addable.isNotEmpty) ...[
+        if (sorts.isNotEmpty) const MenuDivider(),
+        const MenuHeading('Add a sort'),
+        for (final field in addable)
+          MenuRow(
+            icon: fieldKindIcon(field.kind),
+            label: field.name,
+            onTap: () => onSet(field.id, false),
+          ),
       ],
-    );
+    ]);
   }
 }
 
@@ -343,39 +268,29 @@ class CardFieldsMenu extends StatelessWidget {
   final List<BridgeField> fields;
   final List<BridgeField> shown;
   final bool custom;
-  final ValueChanged<List<String>?> onSet;
+  final void Function(String? field, {bool on}) onSet;
 
   @override
   Widget build(BuildContext context) {
     final ids = {for (final field in shown) field.id};
-    return Menu(
-      key: const Key('table query menu'),
-      width: _menuWidth,
-      entries: [
-        for (final field in fields)
-          MenuRow(
-            key: Key('card field ${field.id}'),
-            icon: fieldKindIcon(field.kind),
-            label: field.name,
-            checked: ids.contains(field.id),
-            onTap: () => onSet([
-              for (final each in fields)
-                if (each.id == field.id
-                    ? !ids.contains(each.id)
-                    : ids.contains(each.id))
-                  each.id,
-            ]),
-          ),
-        if (custom) ...[
-          const MenuDivider(),
-          MenuRow(
-            icon: LucideIcons.undo2,
-            label: 'Default fields',
-            onTap: () => onSet(null),
-          ),
-        ],
+    return queryMenu([
+      for (final field in fields)
+        MenuRow(
+          key: Key('card field ${field.id}'),
+          icon: fieldKindIcon(field.kind),
+          label: field.name,
+          checked: ids.contains(field.id),
+          onTap: () => onSet(field.id, on: !ids.contains(field.id)),
+        ),
+      if (custom) ...[
+        const MenuDivider(),
+        MenuRow(
+          icon: LucideIcons.undo2,
+          label: 'Default fields',
+          onTap: () => onSet(null),
+        ),
       ],
-    );
+    ]);
   }
 }
 
@@ -396,7 +311,7 @@ class FilterMenu extends StatefulWidget {
   final List<BridgeFilter> filters;
   final NumberFormat numbers;
   final String locale;
-  final ValueChanged<List<BridgeFilter>> onSet;
+  final void Function(int at, BridgeFilter? filter) onSet;
   final VoidCallback onClose;
 
   @override
@@ -417,22 +332,11 @@ class _FilterMenuState extends State<FilterMenu> {
   void _back() => setState(() => _editingOne = false);
 
   void _set(BridgeFilter? filter) {
-    final at = _editing;
-    final kept = [...widget.filters];
-    if (filter == null) {
-      if (at != null && at < kept.length) {
-        kept.removeAt(at);
-        widget.onSet(kept);
-      }
-      return;
-    }
-    if (at == null || at >= kept.length) {
-      kept.add(filter);
-      _editing = kept.length - 1;
-    } else {
-      kept[at] = filter;
-    }
-    widget.onSet(kept);
+    final count = widget.filters.length;
+    final at = math.min(_editing ?? count, count);
+    if (filter == null && at == count) return;
+    _editing = filter == null ? null : at;
+    widget.onSet(at, filter);
   }
 
   @override
@@ -462,31 +366,26 @@ class _FilterMenuState extends State<FilterMenu> {
             case final label?)
           (at, label),
     ];
-    return Menu(
-      key: const Key('table query menu'),
-      width: _menuWidth,
-      entries: [
-        for (final (at, label) in named)
-          MenuRow(
-            label: label,
-            onTap: () => _open(at),
-            trailing: GestureDetector(
-              key: Key('remove filter $at'),
-              behavior: HitTestBehavior.opaque,
-              onTap: () => widget.onSet([...widget.filters]..removeAt(at)),
-              child: Icon(LucideIcons.x, size: 14, color: context.ws.textMuted),
-            ),
+    return queryMenu([
+      for (final (at, label) in named)
+        MenuRow(
+          label: label,
+          onTap: () => _open(at),
+          trailing: _remove(
+            context,
+            'remove filter $at',
+            () => widget.onSet(at, null),
           ),
-        if (widget.fields.isNotEmpty) ...[
-          if (named.isNotEmpty) const MenuDivider(),
-          MenuRow(
-            icon: LucideIcons.plus,
-            label: 'Add a filter',
-            onTap: () => _open(null),
-          ),
-        ],
+        ),
+      if (widget.fields.isNotEmpty) ...[
+        if (named.isNotEmpty) const MenuDivider(),
+        MenuRow(
+          icon: LucideIcons.plus,
+          label: 'Add a filter',
+          onTap: () => _open(null),
+        ),
       ],
-    );
+    ]);
   }
 }
 
@@ -568,8 +467,8 @@ class _FilterEditorState extends State<FilterEditor> {
   }
 
   void _focusValue() {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _types && _choosing == _Choosing.value) {
+    afterBuild(() {
+      if (_types && _choosing == _Choosing.value) {
         _typing.requestFocus();
       }
     });
@@ -577,9 +476,7 @@ class _FilterEditorState extends State<FilterEditor> {
 
   void _load() {
     final filter = widget.filter;
-    final field = widget.fields
-        .where((field) => field.id == filter?.field)
-        .firstOrNull;
+    final field = widget.fields.byId(filter?.field);
     if (filter == null || field == null) {
       _pick(widget.fields.first);
       return;
@@ -621,8 +518,8 @@ class _FilterEditorState extends State<FilterEditor> {
         _refused = false;
       });
     } else if (filter != null &&
-        !sameFilter(filter, old.filter) &&
-        !sameFilter(filter, _built())) {
+        !sameContent(filter, old.filter) &&
+        !sameContent(filter, _built())) {
       setState(_load);
     }
   }
@@ -635,45 +532,29 @@ class _FilterEditorState extends State<FilterEditor> {
     super.dispose();
   }
 
-  BridgeCell _cell(
-    BridgeCellKind kind, {
-    String? text,
-    double number = 0,
-    bool checked = false,
-  }) => BridgeCell(
-    links: const [],
-    kind: kind,
-    text: text,
-    number: number,
-    checked: checked,
-    files: const [],
-  );
-
   BridgeCell? _parsed() {
     final typed = _typed.text.trim();
     if (typed.isEmpty) return null;
     if (_match == BridgeMatch.contains) {
-      return _cell(BridgeCellKind.text, text: typed);
+      return textValue(BridgeCellKind.text, typed);
     }
     switch (_field.kind) {
       case BridgeFieldKind.number || BridgeFieldKind.formula:
         try {
           final number = widget.numbers.parse(typed).toDouble();
-          return number.isFinite
-              ? _cell(BridgeCellKind.number, number: number)
-              : null;
+          return number.isFinite ? numberValue(number) : null;
         } on FormatException {
           return _field.kind == BridgeFieldKind.formula
-              ? _cell(BridgeCellKind.text, text: typed)
+              ? textValue(BridgeCellKind.text, typed)
               : null;
         }
       case BridgeFieldKind.date:
         final day = parseDay(typed, widget.locale);
         return day == null
             ? null
-            : _cell(BridgeCellKind.date, text: storedDays.format(day));
+            : textValue(BridgeCellKind.date, storedDays.format(day));
       default:
-        return _cell(BridgeCellKind.text, text: typed);
+        return textValue(BridgeCellKind.text, typed);
     }
   }
 
@@ -691,7 +572,7 @@ class _FilterEditorState extends State<FilterEditor> {
 
   void _commit() {
     final built = _built();
-    if (built != null && !sameFilter(built, widget.filter)) {
+    if (built != null && !sameContent(built, widget.filter)) {
       widget.onSet(built);
     }
   }
@@ -728,10 +609,7 @@ class _FilterEditorState extends State<FilterEditor> {
       child: Container(
         height: 26,
         padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
-        decoration: BoxDecoration(
-          border: Border.all(color: ws.border),
-          borderRadius: BorderRadius.circular(WsMetrics.radius),
-        ),
+        decoration: roundedBox(null, border: ws.border),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -759,11 +637,7 @@ class _FilterEditorState extends State<FilterEditor> {
               height: 28,
               alignment: Alignment.centerLeft,
               padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
-              decoration: BoxDecoration(
-                color: ws.card,
-                border: Border.all(color: ws.borderStrong),
-                borderRadius: BorderRadius.circular(WsMetrics.radius),
-              ),
+              decoration: roundedBox(ws.card, border: ws.borderStrong),
               child: TextField(
                 key: const Key('filter value'),
                 controller: _typed,
@@ -773,7 +647,7 @@ class _FilterEditorState extends State<FilterEditor> {
                 onChanged: (_) {
                   if (_refused) setState(() => _refused = false);
                 },
-                style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
+                style: uiStyle(ws.text),
                 decoration: InputDecoration.collapsed(
                   hintText: 'Value',
                   hintStyle: TextStyle(color: ws.textFaint),
@@ -787,10 +661,7 @@ class _FilterEditorState extends State<FilterEditor> {
                   _field.kind == BridgeFieldKind.date
                       ? 'This is not a date.'
                       : 'This is not a number.',
-                  style: TextStyle(
-                    fontSize: WsMetrics.fsSmall,
-                    color: ws.danger,
-                  ),
+                  style: smallStyle(ws.danger),
                 ),
               ),
           ],
@@ -798,42 +669,41 @@ class _FilterEditorState extends State<FilterEditor> {
       );
     }
     if (_match != BridgeMatch.is_) return const SizedBox.shrink();
-    void choose(BridgeCell value) {
-      setState(() => _value = value);
-      _commit();
-    }
+    final choices = _field.kind == BridgeFieldKind.checkbox
+        ? [
+            for (final (checked, label) in const [
+              (true, 'Ticked'),
+              (false, 'Not ticked'),
+            ])
+              MenuRow(
+                label: label,
+                checked: _value?.checked == checked,
+                onTap: () => _choose(() => _value = checkedValue(checked)),
+              ),
+          ]
+        : [
+            for (final option in _field.options)
+              MenuRow.custom(
+                child: OptionTag(option),
+                checked: _value?.text == option.id,
+                onTap: () => _choose(
+                  () => _value = textValue(BridgeCellKind.select, option.id),
+                ),
+              ),
+          ];
+    return _choices(choices);
+  }
 
-    if (_field.kind == BridgeFieldKind.checkbox) {
-      return Menu(
-        framed: false,
-        entries: [
-          for (final (checked, label) in const [
-            (true, 'Ticked'),
-            (false, 'Not ticked'),
-          ])
-            MenuRow(
-              label: label,
-              checked: _value?.checked == checked && _value != null,
-              onTap: () =>
-                  choose(_cell(BridgeCellKind.checkbox, checked: checked)),
-            ),
-        ],
-      );
-    }
-    return Flexible(
-      child: Menu(
-        framed: false,
-        entries: [
-          for (final option in _field.options)
-            MenuRow.custom(
-              child: OptionTag(option),
-              checked: _value?.text == option.id,
-              onTap: () =>
-                  choose(_cell(BridgeCellKind.select, text: option.id)),
-            ),
-        ],
-      ),
-    );
+  Widget _choices(List<MenuEntry> entries) =>
+      Flexible(child: Menu(framed: false, entries: entries));
+
+  void _choose(VoidCallback change) {
+    setState(() {
+      change();
+      _choosing = _Choosing.value;
+    });
+    _focusValue();
+    _commit();
   }
 
   @override
@@ -842,7 +712,6 @@ class _FilterEditorState extends State<FilterEditor> {
       _replaced = false;
       _typed = adoptController(_typed);
     }
-    final matches = _matchesOf(_field.kind);
     return _Panel(
       takesKeys: !_types || _choosing != _Choosing.value,
       onEscape: () {
@@ -889,47 +758,25 @@ class _FilterEditorState extends State<FilterEditor> {
               ),
             ),
             switch (_choosing) {
-              _Choosing.field => Flexible(
-                child: Menu(
-                  framed: false,
-                  entries: [
-                    for (final field in widget.fields)
-                      MenuRow(
-                        icon: fieldKindIcon(field.kind),
-                        label: field.name,
-                        checked: field.id == _field.id,
-                        onTap: () {
-                          setState(() {
-                            if (field.id != _field.id) _pick(field);
-                            _choosing = _Choosing.value;
-                          });
-                          _focusValue();
-                          _commit();
-                        },
-                      ),
-                  ],
-                ),
-              ),
-              _Choosing.match => Flexible(
-                child: Menu(
-                  framed: false,
-                  entries: [
-                    for (final match in matches)
-                      MenuRow(
-                        label: _matchLabel(match),
-                        checked: match == _match,
-                        onTap: () {
-                          setState(() {
-                            _match = match;
-                            _choosing = _Choosing.value;
-                          });
-                          _focusValue();
-                          _commit();
-                        },
-                      ),
-                  ],
-                ),
-              ),
+              _Choosing.field => _choices([
+                for (final field in widget.fields)
+                  MenuRow(
+                    icon: fieldKindIcon(field.kind),
+                    label: field.name,
+                    checked: field.id == _field.id,
+                    onTap: () => _choose(() {
+                      if (field.id != _field.id) _pick(field);
+                    }),
+                  ),
+              ]),
+              _Choosing.match => _choices([
+                for (final match in _matchesOf(_field.kind))
+                  MenuRow(
+                    label: _matchLabel(match),
+                    checked: match == _match,
+                    onTap: () => _choose(() => _match = match),
+                  ),
+              ]),
               _Choosing.value => _values(),
             },
             if (widget.filter != null)

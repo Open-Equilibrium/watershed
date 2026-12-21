@@ -102,7 +102,10 @@ void main() {
       await state.loadStart();
       host.failures['agentStart'] = 'the host is busy';
 
-      expect(await state.agents.start('Watch the feeds'), isFalse);
+      expect(
+        await state.agents.start(state.thread, 'Watch the feeds'),
+        isFalse,
+      );
       expect(folders.listSync(), isEmpty);
     },
   );

@@ -4,7 +4,7 @@ import '../controls.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'explorer.dart' show untitled;
+import 'lookup.dart';
 import 'page_views.dart';
 
 class ArrangeBar extends StatelessWidget {
@@ -31,16 +31,10 @@ class ArrangeBar extends StatelessWidget {
               height: 26,
               padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
               alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: on ? ws.surface : null,
-                borderRadius: BorderRadius.circular(WsMetrics.radius),
-              ),
+              decoration: roundedBox(on ? ws.surface : null),
               child: Text(
                 label,
-                style: TextStyle(
-                  fontSize: WsMetrics.fsCompact,
-                  color: on ? ws.text : ws.textMuted,
-                ),
+                style: compactStyle(on ? ws.text : ws.textMuted),
               ),
             ),
           ),
@@ -58,7 +52,7 @@ class ArrangeBar extends StatelessWidget {
           const SizedBox(width: WsMetrics.space3),
           Flexible(
             child: Text(
-              'Arranging ${title.isEmpty ? untitled : title}',
+              'Arranging ${titled(title)}',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
@@ -72,10 +66,7 @@ class ArrangeBar extends StatelessWidget {
           const SizedBox(width: WsMetrics.space3),
           Container(
             padding: const EdgeInsets.all(2),
-            decoration: BoxDecoration(
-              color: ws.subtle,
-              borderRadius: BorderRadius.circular(WsMetrics.radius),
-            ),
+            decoration: roundedBox(ws.subtle),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [segment('Desktop', false), segment('Narrow', true)],
@@ -101,9 +92,8 @@ class _Hint extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = DefaultTextStyle.of(context).style.merge(
-      TextStyle(fontSize: WsMetrics.fsCompact, color: context.ws.accent),
-    );
+    final style = DefaultTextStyle.of(context).style
+        .merge(compactStyle(context.ws.accent));
     return LayoutBuilder(
       builder: (context, room) {
         final whole = TextPainter(

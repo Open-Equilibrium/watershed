@@ -5,7 +5,9 @@ import 'package:flutter/services.dart';
 
 import '../controls.dart';
 import '../menu.dart';
+import '../owned_subtree.dart';
 import '../rust/api/git.dart';
+import '../session/backend.dart';
 import '../session/session_state.dart';
 import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
@@ -13,6 +15,8 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/row_menu.dart';
 import 'checkout_pull_request.dart';
+import 'confirm_action.dart';
+import 'failures.dart';
 import 'session_card_rows.dart';
 
 class BranchRow extends StatefulWidget {
@@ -129,12 +133,10 @@ Future<void> _copyName(
 }
 
 Future<void> _copy(SessionState state, String name) async {
-  try {
+  await state.reported('Failed to copy branch name', () async {
     await Clipboard.setData(ClipboardData(text: name));
     state.notify(NoticeLevel.info, 'Branch name copied: $name');
-  } on Object catch (error) {
-    state.notify(NoticeLevel.error, 'Failed to copy branch name. $error');
-  }
+  });
 }
 
 sealed class _Pick {}
@@ -158,25 +160,33 @@ final class _Checkout extends _Pick {
 }
 
 Future<void> showBranchMenu(BuildContext context, SessionState state) async {
-  final status = state.thread.git.value.status.value;
+  final thread = state.thread;
+  final git = thread.git.value;
+  final status = git.status.value;
   if (status == null) return;
-  final picked = await showDialog<_Pick>(
+  final picked = await showOwnedDialog<_Pick>(
     context: context,
     barrierColor: Colors.transparent,
-    builder: (_) => _BranchPicker(state: state, status: status),
+    builder: (_) => _BranchPicker(
+      state: state,
+      thread: thread,
+      git: git.backend,
+      status: status,
+    ),
   );
   if (!context.mounted || picked == null) return;
-  if (refusedWhileRunning(state)) return;
+  if (refusedWhileRunning(state, thread)) return;
   switch (picked) {
     case _Switch(:final ref):
-      await _switchTo(context, state, ref);
+      await _switchTo(context, state, thread, git, ref);
     case _Create(:final name):
-      await _create(context, state, name);
+      await _create(context, state, thread, git, name);
     case _Checkout(:final reference):
       await showCheckoutPullRequestDialog(
         context,
         state,
         status,
+        thread: thread,
         reference: reference,
       );
   }
@@ -185,73 +195,63 @@ Future<void> showBranchMenu(BuildContext context, SessionState state) async {
 Future<void> _switchTo(
   BuildContext context,
   SessionState state,
+  ThreadSession thread,
+  GitState git,
   BridgeRef ref,
 ) async {
-  try {
+  await state.reported('Failed to switch ref', () async {
     if (ref.worktree case final worktree?) {
-      await state.thread.setBranch(ref.name, worktree: worktree);
+      await thread.setBranch(ref.name, worktree: worktree);
       return;
     }
     final branch = ref.remote == null
         ? ref.name
         : ref.name.substring(ref.name.indexOf('/') + 1);
-    if (!await _carryChanges(context, state, branch) || !context.mounted) {
-      return;
-    }
-    if (refusedWhileRunning(state)) return;
-    await state.thread.git.value.backend.switchTo(branch);
-  } on Object catch (error) {
-    state.notify(NoticeLevel.error, 'Failed to switch ref. $error');
-  }
+    if (!await _carryChanges(context, git, branch)) return;
+    if (refusedWhileRunning(state, thread)) return;
+    await git.backend.switchTo(branch);
+  });
 }
 
 Future<void> _create(
   BuildContext context,
   SessionState state,
+  ThreadSession thread,
+  GitState git,
   String name,
 ) async {
-  try {
-    if (!await _carryChanges(context, state, name) || !context.mounted) {
-      return;
-    }
-    if (refusedWhileRunning(state)) return;
-    await state.thread.git.value.backend.createBranch(name);
-  } on Object catch (error) {
-    state.notify(NoticeLevel.error, 'Failed to create and switch ref. $error');
-  }
+  await state.reported('Failed to create and switch ref', () async {
+    if (!await _carryChanges(context, git, name)) return;
+    if (refusedWhileRunning(state, thread)) return;
+    await git.backend.createBranch(name);
+  });
 }
 
 Future<bool> _carryChanges(
   BuildContext context,
-  SessionState state,
+  GitState git,
   String branch,
 ) async {
-  if (state.thread.git.value.status.value?.changes.isEmpty ?? true) return true;
-  final confirmed = await showDialog<bool>(
-    context: context,
-    builder: (context) => ActionDialog(
-      title: 'Switch to $branch?',
-      actions: [
-        PrimaryButton(
-          label: 'Switch branch',
-          onPressed: () => Navigator.of(context).pop(true),
-        ),
-      ],
-      children: [
-        Text(
-          'You have uncommitted changes. They’ll carry over to the other branch, or block the switch if they conflict.',
-          style: DangerDialog.text(context),
-        ),
-      ],
-    ),
+  if (git.status.value?.changes.isEmpty ?? true) return true;
+  return confirmAction(
+    context,
+    title: 'Switch to $branch?',
+    action: 'Switch branch',
+    text: 'You have uncommitted changes. They’ll carry over to the other branch, or block the switch if they conflict.',
   );
-  return confirmed ?? false;
 }
 
 class _BranchPicker extends StatefulWidget {
-  const _BranchPicker({required this.state, required this.status});
+  const _BranchPicker({
+    required this.state,
+    required this.thread,
+    required this.git,
+    required this.status,
+  });
 
   final SessionState state;
+  final ThreadSession thread;
+  final GitBackend git;
   final BridgeGitStatus status;
 
   @override
@@ -284,7 +284,7 @@ class _BranchPickerState extends State<_BranchPicker> {
     final attempt = ++_attempt;
     final query = _query.text.trim();
     try {
-      final refs = await widget.state.thread.git.value.backend.refs(query);
+      final refs = await widget.git.refs(query);
       if (mounted && attempt == _attempt) {
         setState(() {
           _refs = refs;
@@ -310,7 +310,7 @@ class _BranchPickerState extends State<_BranchPicker> {
   }
 
   void _submit() {
-    if (widget.state.thread.status.value != RunStatus.idle) return;
+    if (widget.thread.status.value != RunStatus.idle) return;
     final checkout = pullRequestReference(_query.text);
     final first = _current?.refs.firstOrNull;
     final create = _newName();
@@ -348,7 +348,7 @@ class _BranchPickerState extends State<_BranchPicker> {
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxHeight: 420),
                     child: ValueListenableBuilder<RunStatus>(
-                      valueListenable: widget.state.thread.status,
+                      valueListenable: widget.thread.status,
                       builder: (context, status, _) {
                         final running = status != RunStatus.idle;
                         return ListView(
@@ -358,10 +358,7 @@ class _BranchPickerState extends State<_BranchPicker> {
                               key: const Key('branch-search'),
                               controller: _query,
                               autofocus: true,
-                              style: TextStyle(
-                                fontSize: WsMetrics.fsCompact,
-                                color: ws.text,
-                              ),
+                              style: compactStyle(ws.text),
                               decoration: InputDecoration(
                                 isDense: true,
                                 hintText: 'Search refs…',
@@ -498,10 +495,7 @@ class _MenuRow extends StatelessWidget {
                 Flexible(
                   child: Text(
                     detail,
-                    style: TextStyle(
-                      color: ws.textFaint,
-                      fontSize: WsMetrics.fsSmall,
-                    ),
+                    style: smallStyle(ws.textFaint),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -527,12 +521,6 @@ class _Foot extends StatelessWidget {
       WsMetrics.space3,
       WsMetrics.space1,
     ),
-    child: Text(
-      text,
-      style: TextStyle(
-        color: context.ws.textFaint,
-        fontSize: WsMetrics.fsSmall,
-      ),
-    ),
+    child: Text(text, style: smallStyle(context.ws.textFaint)),
   );
 }

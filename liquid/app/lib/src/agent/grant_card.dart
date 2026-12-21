@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../format.dart';
+import '../owned_subtree.dart';
 import '../rust/api/workspace.dart';
 import '../workspace/roles.dart' show agentRoleOf;
 import 'agent_card_frame.dart';
@@ -152,7 +153,7 @@ class _GrantCardState extends State<GrantCard> {
 
   Future<void> _revoke(BuildContext context) async {
     final name = widget.name;
-    final revoke = await showDialog<bool>(
+    final revoke = await showOwnedDialog<bool>(
       context: context,
       builder: (context) => DangerDialog(
         title: 'Revoke $name’s access?',

@@ -6,13 +6,14 @@ import 'package:liquid/src/agent/sidebar.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
+import 'focus_kit.dart';
 import 'page_kit.dart';
 
 void main() {
   final kit = PageKit(statusBar: true);
 
   Finder inSidebar(String text) =>
-      find.descendant(of: find.byType(Sidebar), matching: find.text(text));
+      inside(find.byType(Sidebar), find.text(text));
 
   Future<void> rowMenu(WidgetTester tester, String row, String action) async {
     await tester.tapAt(
@@ -20,8 +21,7 @@ void main() {
       buttons: kSecondaryButton,
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text(action).last);
-    await tester.pumpAndSettle();
+    await tap(tester, find.text(action).last);
   }
 
   Future<String> titled(WidgetTester tester, String title) async {
@@ -39,33 +39,27 @@ void main() {
     await rowMenu(tester, 'Weekly review', 'Save as template');
     final template = kit.fake.pages[area]!.last;
     expect(template.template, isTrue);
-    expect(find.byKey(const Key('fold Templates')), findsOneWidget);
+    expectOne(find.byKey(const Key('fold Templates')));
     expect(
       find.byKey(ValueKey('template ${template.id}')),
       findsOneWidget,
       reason: 'listed under Templates',
     );
     expect(
-      find.descendant(
-        of: find.byType(Sidebar),
-        matching: find.byKey(ValueKey(template.id)),
-      ),
+      inside(find.byType(Sidebar), find.byKey(ValueKey(template.id))),
       findsNothing,
       reason: 'not among the area’s Pages',
     );
     expect(kit.workspace.open.value?.page, template.id);
     expect(find.text('Template'), findsWidgets);
 
-    await tester.tap(find.byKey(const Key('use template')));
-    await tester.pumpAndSettle();
+    await tap(tester, find.byKey(const Key('use template')));
     final made = kit.fake.pages[area]!.last;
     expect((made.title, made.template), ('Weekly review', false));
     expect(kit.workspace.open.value?.page, made.id);
 
-    await tester.tap(find.byTooltip('New Page or Source').first);
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(ValueKey('new from ${template.id}')));
-    await tester.pumpAndSettle();
+    await tap(tester, find.byTooltip('New Page or Source').first);
+    await tap(tester, find.byKey(ValueKey('new from ${template.id}')));
     final again = kit.fake.pages[area]!.last;
     expect(again.id, isNot(made.id));
     expect(

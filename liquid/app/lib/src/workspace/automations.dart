@@ -1,8 +1,8 @@
 import 'dart:async';
 
-
 import 'package:flutter/material.dart';
 
+import '../after_build.dart';
 import '../controls.dart';
 import '../rust/api/automation.dart';
 import '../rust/api/database.dart';
@@ -11,7 +11,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'automation_editor.dart';
-import 'explorer.dart' show untitled;
+import 'lookup.dart';
 import 'workspace_state.dart';
 
 const automationsWidth = 1000.0;
@@ -22,18 +22,14 @@ const newAutomation = BridgeAutomationSetup(
   steps: [],
 );
 
-String tableName(WorkspaceState state, String table) => switch (state
-    .tables
-    .value
-    .where((known) => known.id == table)
-    .firstOrNull) {
-  final known? => known.name.isEmpty ? untitled : known.name,
-  null => 'a deleted Table',
-};
+String tableName(WorkspaceState state, String table) =>
+    switch (state.tables.value.byId(table)) {
+      final known? => titled(known.name),
+      null => 'a deleted Table',
+    };
 
 String fieldName(BridgeDatabase? database, String? field) =>
-    database?.fields.where((known) => known.id == field).firstOrNull?.name ??
-    'a removed field';
+    database?.fields.byId(field)?.name ?? 'a removed field';
 
 String whenText(
   WorkspaceState state,
@@ -76,9 +72,7 @@ class _AutomationsDialogState extends State<AutomationsDialog> {
     _state.automations.addListener(_readDatabases);
     _state.roles.addListener(_rolesChanged);
     _readDatabases();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _root.requestFocus();
-    });
+    afterBuild(_root.requestFocus);
   }
 
   @override
@@ -158,16 +152,14 @@ class _AutomationsDialogState extends State<AutomationsDialog> {
 
   Widget _list(BuildContext context) {
     final ws = context.ws;
-    final head = TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textFaint);
+    final head = smallStyle(ws.textFaint);
     Widget row(List<Widget> cells, {VoidCallback? onTap, Key? key}) => InkWell(
       key: key,
       onTap: onTap,
       child: Container(
         height: WsMetrics.rowTable,
         padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
-        decoration: BoxDecoration(
-          border: Border(bottom: BorderSide(color: ws.border)),
-        ),
+        decoration: ruledBox(ws),
         child: Row(
           children: [
             for (final (index, cell) in cells.indexed)
@@ -180,7 +172,7 @@ class _AutomationsDialogState extends State<AutomationsDialog> {
       shown,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
-      style: TextStyle(fontSize: WsMetrics.fsUi, color: color ?? ws.text),
+      style: uiStyle(color ?? ws.text),
     );
     return ValueListenableBuilder(
       valueListenable: _state.automations,
@@ -220,11 +212,7 @@ class _AutomationsDialogState extends State<AutomationsDialog> {
                     key: Key('automation ${automation.id}'),
                     onTap: () => setState(() => _open = automation.id),
                     [
-                      text(
-                        automation.setup.name.isEmpty
-                            ? untitled
-                            : automation.setup.name,
-                      ),
+                      text(titled(automation.setup.name)),
                       Row(
                         children: [
                           if (automation.owner != null) ...[
@@ -309,7 +297,7 @@ class AutomationStatus extends StatelessWidget {
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: WsMetrics.fsUi, color: color),
+            style: uiStyle(color),
           ),
         ),
       ],
@@ -342,9 +330,7 @@ class DialogHeader extends StatelessWidget {
         WsMetrics.space4,
         0,
       ),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: ws.border)),
-      ),
+      decoration: ruledBox(ws),
       child: Row(
         spacing: WsMetrics.space3,
         children: [

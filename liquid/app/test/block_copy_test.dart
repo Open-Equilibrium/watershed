@@ -40,10 +40,7 @@ void main() {
     await mouse.moveTo(tester.getCenter(handle(view)));
     await tester.pumpAndSettle();
     await tap(tester, handle(view));
-    await tap(
-      tester,
-      find.descendant(of: find.byType(Menu), matching: find.text(action)),
-    );
+    await tap(tester, inside(find.byType(Menu), find.text(action)));
     await mouse.removePointer();
   }
 
@@ -90,5 +87,65 @@ void main() {
     kit.fake.views[kit.page]!.removeAt(1);
     await pasteIn(tester, 0);
     expect(editorOf(tester, 0).model.paras.single.text, 'Planx');
+  });
+
+  List<BridgeView> tables() => [
+    for (final view in views())
+      if (view.kind == BridgeBlockKind.database) view,
+  ];
+
+  Future<void> viewAction(WidgetTester tester, String action) async {
+    await tap(tester, find.byKey(const Key('view actions')));
+    await tap(tester, find.text(action));
+  }
+
+  testWidgets('Duplicate puts a new Table with the same tabs right below', (
+    tester,
+  ) async {
+    await kit.show(tester, [TablePart(expenses), const TextPart('Below')]);
+    final original = tables().single;
+    await viewAction(tester, 'Duplicate');
+    final duplicated = kit.applied(BridgeMutationKind.duplicateTable).single;
+    expect(
+      (duplicated.after, duplicated.block, duplicated.text),
+      (original.id, original.block, 'Expenses copy'),
+    );
+    expect(tables(), hasLength(2));
+    expect(kit.fake.views[kit.page]![1].block, isNot(original.block));
+    expect(kit.fake.tables.map((table) => table.name), [
+      'Expenses',
+      'Expenses copy',
+    ]);
+  });
+
+  testWidgets('Copy, then ⌘V pastes a copy; the chip offers Paste as View', (
+    tester,
+  ) async {
+    await kit.show(tester, [TablePart(expenses), const TextPart('')]);
+    final original = tables().single;
+    await viewAction(tester, 'Copy');
+    expect(copied, 'Expenses');
+    await pasteIn(tester, 0);
+    final pasted = kit.applied(BridgeMutationKind.duplicateTable).single;
+    expect(pasted.block, original.block);
+    expectOne(find.text('Pasted as a copy'));
+    final copy = tables().last.block;
+    await tap(tester, find.text('Paste as View'));
+    final added = kit.applied(BridgeMutationKind.addTableView).single;
+    expect((added.block, added.text), (original.block, original.title));
+    expect(kit.applied(BridgeMutationKind.deleteTable).single.block, copy);
+    expect(tables().map((view) => view.block), [
+      original.block,
+      original.block,
+    ]);
+    expectNone(find.text('Pasted as a copy'));
+  });
+
+  testWidgets('a copy of a Table deleted since pastes as text', (tester) async {
+    await kit.show(tester, [TablePart(expenses), const TextPart('')]);
+    await viewAction(tester, 'Copy');
+    kit.fake.dropTable(tables().single.block);
+    await pasteIn(tester, 0);
+    expect(editorOf(tester, 0).model.paras.single.text, 'Expenses');
   });
 }

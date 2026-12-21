@@ -5,9 +5,13 @@ import '../rust/api/database.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'calendar_layout.dart';
+import 'lookup.dart';
 import 'table_cells.dart';
 import 'table_tabs.dart';
+
+final _iso = DateFormat('yyyy-MM-dd');
+
+String isoDay(DateTime day) => _iso.format(day);
 
 const groupable = {
   BridgeFieldKind.select,
@@ -30,10 +34,7 @@ List<BridgeField> cardFieldsOf(
         if (field.id != exclude) field,
     ];
   }
-  return [
-    for (final id in chosen)
-      ?fields.where((field) => field.id == id).firstOrNull,
-  ];
+  return [for (final id in chosen) ?fields.byId(id)];
 }
 
 BridgeGroupUnit groupUnitOf(BridgeTab tab) =>
@@ -193,7 +194,7 @@ class GroupLabel extends StatelessWidget {
     return switch (value.kind) {
       BridgeCellKind.empty => Text(
         'No ${field.name}',
-        style: TextStyle(fontSize: WsMetrics.fsCompact, color: ws.textFaint),
+        style: compactStyle(ws.textFaint),
       ),
       BridgeCellKind.checkbox => Row(
         mainAxisSize: MainAxisSize.min,
@@ -206,18 +207,12 @@ class GroupLabel extends StatelessWidget {
             days: days,
           ),
           const SizedBox(width: WsMetrics.space2),
-          Text(
-            field.name,
-            style: TextStyle(
-              fontSize: WsMetrics.fsCompact,
-              color: ws.textMuted,
-            ),
-          ),
+          Text(field.name, style: compactStyle(ws.textMuted)),
         ],
       ),
       BridgeCellKind.date => Text(
         _dateLabel(value.text ?? ''),
-        style: TextStyle(fontSize: WsMetrics.fsCompact, color: ws.text),
+        style: compactStyle(ws.text),
       ),
       _ => CellView(
         cell: value,
@@ -253,10 +248,7 @@ class GroupHeader extends StatelessWidget {
       key: const Key('group header'),
       height: WsMetrics.rowTable,
       padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
-      decoration: BoxDecoration(
-        color: ws.card,
-        border: Border(bottom: BorderSide(color: ws.border)),
-      ),
+      decoration: ruledBox(ws, ws.card),
       child: Row(
         children: [
           Semantics(
@@ -279,13 +271,7 @@ class GroupHeader extends StatelessWidget {
           const SizedBox(width: WsMetrics.space1),
           Flexible(child: label),
           const SizedBox(width: WsMetrics.space2),
-          Text(
-            numbers.format(count),
-            style: TextStyle(
-              fontSize: WsMetrics.fsCompact,
-              color: ws.textFaint,
-            ),
-          ),
+          Text(numbers.format(count), style: compactStyle(ws.textFaint)),
         ],
       ),
     );

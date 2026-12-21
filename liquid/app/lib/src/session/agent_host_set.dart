@@ -10,15 +10,26 @@ class AgentHostSet {
   AgentHostSet(this._announced);
 
   final void Function() _announced;
-  final _hosts = <String?, HostBackend>{};
-  final _announcements = <String?, StreamSubscription<BridgeEvent>>{};
+  final _hosts =
+      <
+        String?,
+        ({
+          HostBackend backend,
+          String environment,
+          StreamSubscription<BridgeEvent> announcements,
+        })
+      >{};
   final _machines = <String?, String>{};
   final _names = <String?, String>{};
-  final _environments = <String?, String>{};
 
   final problems = ValueNotifier<Map<String?, String>>(const {});
 
-  HostBackend? operator [](String? address) => _hosts[address];
+  HostBackend? operator [](String? address) => _hosts[address]?.backend;
+
+  HostBackend? at(String? address, String? environment) =>
+      environment == null || environment == environmentOf(address)
+      ? this[address]
+      : null;
 
   bool answers(String? address) => _hosts.containsKey(address);
 
@@ -27,7 +38,17 @@ class AgentHostSet {
   List<String?> get addresses =>
       {..._hosts.keys, ...problems.value.keys}.toList();
 
-  String? environmentOf(String? address) => _environments[address];
+  String? environmentOf(String? address) => _hosts[address]?.environment;
+
+  String? environmentAt(HostBackend host) => _hosts.values
+      .where((known) => identical(known.backend, host))
+      .firstOrNull
+      ?.environment;
+
+  HostBackend? inEnvironment(String? environment) => _hosts.values
+      .where((known) => known.environment == environment)
+      .firstOrNull
+      ?.backend;
 
   String? machineOf(String? address) => _machines[address];
 
@@ -44,11 +65,11 @@ class AgentHostSet {
     String? machine,
     String environment,
   ) {
-    _drop(address);
-    _hosts[address] = host;
-    _environments[address] = environment;
-    _announcements[address] = host.agentAnnouncements().listen(
-      (_) => _announced(),
+    close(address);
+    _hosts[address] = (
+      backend: host,
+      environment: environment,
+      announcements: host.agentAnnouncements().listen((_) => _announced()),
     );
     if (machine == null) {
       _machines.remove(address);
@@ -57,19 +78,13 @@ class AgentHostSet {
     }
   }
 
-  void close(String? address) => _drop(address);
-
-  void closeAll() {
-    for (final address in _hosts.keys.toList()) {
-      _drop(address);
-    }
+  void close(String? address) {
+    final host = _hosts.remove(address);
+    host?.announcements.cancel();
+    host?.backend.close();
   }
 
-  void _drop(String? address) {
-    _announcements.remove(address)?.cancel();
-    _environments.remove(address);
-    _hosts.remove(address)?.close();
-  }
+  void closeAll() => connected.forEach(close);
 
   void setProblem(String? address, String? problem) {
     final next = {...problems.value};

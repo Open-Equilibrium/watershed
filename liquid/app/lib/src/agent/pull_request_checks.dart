@@ -37,21 +37,15 @@ class PullRequestCheckRow extends StatelessWidget {
                 check.name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: WsMetrics.fsCompact, color: ws.text),
+                style: compactStyle(ws.text),
               ),
             ),
           ),
-          Text(
-            checkLabel(check),
-            style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textMuted),
-          ),
+          Text(checkLabel(check), style: smallStyle(ws.textMuted)),
           if (url case final link?)
             InkWell(
               onTap: () => unawaited(openInBrowser(state, link)),
-              child: Text(
-                'Details',
-                style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.accent),
-              ),
+              child: Text('Details', style: smallStyle(ws.accent)),
             ),
         ],
       ),

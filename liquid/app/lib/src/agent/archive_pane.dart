@@ -67,24 +67,15 @@ class ArchivedThreadsPane extends StatelessWidget {
                           ].join(' · '),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: ws.textMuted,
-                            fontSize: WsMetrics.fsSmall,
-                          ),
+                          style: smallStyle(ws.textMuted),
                         ),
                       ],
                     ),
                   ),
                   SecondaryButton(
                     label: 'Unarchive',
-                    onPressed: () => unawaited(
-                      state.archive(
-                        listed.thread.id,
-                        address: listed.address,
-                        root: listed.root,
-                        archived: false,
-                      ),
-                    ),
+                    onPressed: () =>
+                        unawaited(state.archive(listed, archived: false)),
                   ),
                   const SizedBox(width: WsMetrics.space2),
                   LiquidIconButton(

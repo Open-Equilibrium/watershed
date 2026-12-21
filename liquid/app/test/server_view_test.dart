@@ -8,6 +8,7 @@ import 'package:liquid/src/browser/server_view.dart';
 import 'package:liquid/src/rust/api/browser.dart';
 
 import 'fake_backend.dart';
+import 'file_clipboard.dart';
 
 BridgeBrowserViewItem message(Map<String, Object?> json) =>
     BridgeBrowserViewItem(
@@ -240,6 +241,29 @@ void main() {
     view = viewOf();
   });
 
+  testWidgets('only a controlling viewer accepts page clipboard writes', (
+    tester,
+  ) async {
+    final copied = recordClipboard(tester);
+    view.show(box, 1);
+    await tester.pump();
+    final stream = session.browserViews[connection()]!;
+    void copy(String text) =>
+        stream.add(message({'type': 'clipboard', 'text': text}));
+    copy('before control');
+    stream.add(message(control('you')));
+    copy('selected');
+    stream.add(message(control('another-viewer')));
+    copy('after handoff');
+    stream.add(message({...control('you'), 'canOperate': false}));
+    copy('read-only');
+    await tester.pump();
+    expect(copied, ['selected']);
+    expect(view.toggleControl(), isFalse);
+    view.dispose();
+    view = viewOf();
+  });
+
   test('a select menu and a dialog come from T3 and answer it', () async {
     view.show(box, 1);
     await pumpEventQueue();
@@ -271,8 +295,17 @@ void main() {
       {'type': 'selectMenu', 'id': 'm1', 'index': 1},
       {'type': 'dialog', 'accept': true, 'promptText': 'Bob'},
     ]);
-    session.browserViews[connection()]!
+    final stream = session.browserViews[connection()]!;
+    stream
       ..add(message({...menu, 'id': 'm2'}))
+      ..add(message({'type': 'selectMenuClosed', 'id': 'm1'}));
+    await pumpEventQueue();
+    expect(view.selectMenu?.id, 'm2');
+    stream.add(message({'type': 'selectMenuClosed', 'id': 'm2'}));
+    await pumpEventQueue();
+    expect(view.selectMenu, isNull);
+    stream
+      ..add(message(menu))
       ..add(message(control('agent')));
     await pumpEventQueue();
     expect(view.selectMenu, isNull);

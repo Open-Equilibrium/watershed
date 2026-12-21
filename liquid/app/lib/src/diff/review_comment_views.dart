@@ -25,11 +25,7 @@ class ReviewCommentBlock extends StatelessWidget {
     final ws = context.ws;
     return Container(
       padding: const EdgeInsets.all(WsMetrics.space3),
-      decoration: BoxDecoration(
-        color: ws.surface,
-        border: Border.all(color: ws.border),
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
-      ),
+      decoration: roundedBox(ws.surface, border: ws.border),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -40,20 +36,10 @@ class ReviewCommentBlock extends StatelessWidget {
                 if (note case final note?)
                   Text(
                     note,
-                    style: TextStyle(
-                      color: ws.textMuted,
-                      fontSize: WsMetrics.fsSmall,
-                      fontWeight: WsMetrics.fwMedium,
-                    ),
+                    style: smallStyle(ws.textMuted, WsMetrics.fwMedium),
                   ),
                 Text(comment.text),
-                Text(
-                  comment.rangeLabel,
-                  style: TextStyle(
-                    color: ws.textMuted,
-                    fontSize: WsMetrics.fsSmall,
-                  ),
-                ),
+                Text(comment.rangeLabel, style: smallStyle(ws.textMuted)),
               ],
             ),
           ),
@@ -119,11 +105,7 @@ class _ReviewCommentBoxState extends State<ReviewCommentBox> {
       },
       child: Container(
         padding: const EdgeInsets.all(WsMetrics.space3),
-        decoration: BoxDecoration(
-          color: ws.surface,
-          border: Border.all(color: ws.border),
-          borderRadius: BorderRadius.circular(WsMetrics.radius),
-        ),
+        decoration: roundedBox(ws.surface, border: ws.border),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -151,10 +133,7 @@ class _ReviewCommentBoxState extends State<ReviewCommentBox> {
               children: [
                 Text(
                   '$modifier + Enter to send',
-                  style: TextStyle(
-                    color: ws.textFaint,
-                    fontSize: WsMetrics.fsSmall,
-                  ),
+                  style: smallStyle(ws.textFaint),
                 ),
                 GhostButton(label: 'Cancel', onPressed: widget.onCancel),
                 PrimaryButton(label: widget.submitLabel, onPressed: _send),

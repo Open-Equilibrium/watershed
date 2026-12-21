@@ -241,16 +241,12 @@ class _Tip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final small = TextStyle(fontSize: WsMetrics.fsSmall, color: ws.text);
+    final small = smallStyle(ws.text);
     final total = rows.fold(0.0, (sum, row) => sum + row.$2);
     return Container(
       width: 170,
       padding: const EdgeInsets.all(WsMetrics.space2),
-      decoration: BoxDecoration(
-        color: ws.surface,
-        border: Border.all(color: ws.border),
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
-      ),
+      decoration: roundedBox(ws.surface, border: ws.border),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: WsMetrics.space1,

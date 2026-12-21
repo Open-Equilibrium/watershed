@@ -46,11 +46,7 @@ class _BrowserCaptureToastState extends State<BrowserCaptureToast> {
           Icon(LucideIcons.check, size: 16, color: ws.success),
           Text(
             'Screenshot saved',
-            style: TextStyle(
-              fontSize: WsMetrics.fsCompact,
-              fontWeight: WsMetrics.fwMedium,
-              color: ws.text,
-            ),
+            style: compactStyle(ws.text, WsMetrics.fwMedium),
           ),
           if (widget.onAttach case final attach?)
             PrimaryButton(label: 'Attach to chat', onPressed: attach),

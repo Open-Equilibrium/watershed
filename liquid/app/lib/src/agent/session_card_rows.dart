@@ -30,11 +30,7 @@ class CardRow extends StatelessWidget {
           height: 32,
           padding: const EdgeInsets.symmetric(horizontal: 10),
           child: DefaultTextStyle.merge(
-            style: TextStyle(
-              fontSize: WsMetrics.fsCompact,
-              fontWeight: WsMetrics.fwMedium,
-              color: ws.text,
-            ),
+            style: compactStyle(ws.text, WsMetrics.fwMedium),
             child: Row(spacing: 10, children: children),
           ),
         ),
@@ -231,10 +227,7 @@ class CardChoice<T> extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.end,
-                    style: TextStyle(
-                      color: ws.textFaint,
-                      fontSize: WsMetrics.fsSmall,
-                    ),
+                    style: smallStyle(ws.textFaint),
                   ),
                 ),
                 Icon(

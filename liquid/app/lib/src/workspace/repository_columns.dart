@@ -91,7 +91,7 @@ Widget repositoryCell(
   required DateTime now,
 }) {
   final ws = context.ws;
-  final muted = TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsCompact);
+  final muted = compactStyle(ws.textMuted);
   Widget text(String value, [TextStyle? style]) => Text(
     value,
     maxLines: 1,
@@ -103,7 +103,7 @@ Widget repositoryCell(
     spacing: WsMetrics.space1,
     children: [
       Icon(icon, size: WsMetrics.iconSm, color: color),
-      text(label, TextStyle(color: color, fontSize: WsMetrics.fsCompact)),
+      text(label, compactStyle(color)),
     ],
   );
   final faint = ws.textFaint;
@@ -112,19 +112,11 @@ Widget repositoryCell(
     (_, 'title') => Row(
       spacing: WsMetrics.space2,
       children: [
-        Flexible(
-          child: text(
-            row.title,
-            TextStyle(color: ws.text, fontSize: WsMetrics.fsUi),
-          ),
-        ),
+        Flexible(child: text(row.title, uiStyle(ws.text))),
         if (row case RemoteBranchRow(:final branch) when branch.default_)
           Container(
             padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
-            decoration: BoxDecoration(
-              color: ws.subtle,
-              borderRadius: BorderRadius.circular(WsMetrics.radius),
-            ),
+            decoration: roundedBox(ws.subtle),
             child: text('Default'),
           ),
       ],
@@ -157,7 +149,7 @@ Widget repositoryCell(
     (PullRequestRow pr, 'updated') => text(_age(pr.summary.updated, now)),
     (PullRequestRow pr, 'thread') => text(
       threadTitleOf(pr, threads) ?? '—',
-      TextStyle(color: faint, fontSize: WsMetrics.fsCompact),
+      compactStyle(faint),
     ),
     (IssueRow issue, 'number') => text(issue.summary.displayKey),
     (IssueRow issue, 'labels') => text(issue.summary.labels.join(', ')),
@@ -183,7 +175,7 @@ Widget repositoryCell(
     ),
     (RemoteBranchRow branch, 'thread') => text(
       threadTitleOf(branch, threads) ?? '—',
-      TextStyle(color: faint, fontSize: WsMetrics.fsCompact),
+      compactStyle(faint),
     ),
     _ => const SizedBox.shrink(),
   };
@@ -204,10 +196,7 @@ Widget _checks(WsPalette ws, String? state) {
     spacing: WsMetrics.space1,
     children: [
       Icon(icon, size: WsMetrics.iconSm, color: color),
-      Text(
-        label,
-        style: TextStyle(color: color, fontSize: WsMetrics.fsCompact),
-      ),
+      Text(label, style: compactStyle(color)),
     ],
   );
 }

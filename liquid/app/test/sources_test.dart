@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -17,6 +16,7 @@ import 'package:liquid/src/workspace/source_page.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 import 'package:liquid/src/agent/sidebar.dart';
 
+import 'focus_kit.dart';
 import 'page_kit.dart';
 
 BridgeSourceFile csv(List<List<String>> rows) => BridgeSourceFile(
@@ -46,11 +46,6 @@ BridgeSourceFile text(String name, String content) => BridgeSourceFile(
 BridgeFileEntry entry(String name, {bool folder = false}) =>
     BridgeFileEntry(name: name, folder: folder, size: BigInt.from(2048));
 
-final receiptPng = base64Decode(
-  'iVBORw0KGgoAAAANSUhEUgAAACgAAAAeCAIAAADRv8uKAAAAK0lEQVR4nO3NMQ0AAAgDsMlBNnKQ'
-  'hQw4mvRvputExGKxWCwWi8VisVj8N158a1NqSEcsCQAAAABJRU5ErkJggg==',
-);
-
 Future<ui.Image> pixel(WidgetTester tester) async => (await tester.runAsync(() {
   final drawn = Completer<ui.Image>();
   ui.decodeImageFromPixels(
@@ -74,11 +69,9 @@ BridgeSourceFile pdfFile(String path, Uint8List bytes) => BridgeSourceFile(
   bytes: bytes,
 );
 
-Finder inSidebar(String text) =>
-    find.descendant(of: find.byType(Sidebar), matching: find.text(text));
+Finder inSidebar(String text) => inside(find.byType(Sidebar), find.text(text));
 
-Finder inSource(Finder finder) =>
-    find.descendant(of: find.byType(SourcePage), matching: finder);
+Finder inSource(Finder finder) => inside(find.byType(SourcePage), finder);
 
 Future<void> settle(WidgetTester tester) async {
   await tester.pumpAndSettle();
@@ -127,9 +120,9 @@ void main() {
     await tester.tap(inSidebar('bank-export.csv'));
     await settle(tester);
 
-    expect(inSidebar('bank-export.csv'), findsOneWidget);
-    expect(inSource(find.text('REWE')), findsNothing);
-    expect(inSource(find.text('-84.20')), findsOneWidget);
+    expectOne(inSidebar('bank-export.csv'));
+    expectNone(inSource(find.text('REWE')));
+    expectOne(inSource(find.text('-84.20')));
     expect(
       tester.widget<Text>(find.byKey(const Key('source caption'))).data,
       contains('1 row'),
@@ -143,7 +136,7 @@ void main() {
     changed.add(null);
     await tester.pump(const Duration(milliseconds: 300));
     await settle(tester);
-    expect(inSource(find.text('-950.00')), findsOneWidget);
+    expectOne(inSource(find.text('-950.00')));
 
     await tester.tap(find.text('Use in a Block…'));
     await settle(tester);
@@ -183,12 +176,12 @@ void main() {
     await settle(tester);
     await tester.pump(const Duration(milliseconds: 400));
     await settle(tester);
-    expect(inSource(find.byKey(const Key('source listing'))), findsOneWidget);
+    expectOne(inSource(find.byKey(const Key('source listing'))));
 
     await tester.tap(find.byKey(const Key('source disclosure')).first);
     await settle(tester);
-    expect(inSidebar('packing-list.md'), findsOneWidget);
-    expect(inSidebar('drafts'), findsOneWidget);
+    expectOne(inSidebar('packing-list.md'));
+    expectOne(inSidebar('drafts'));
 
     final read = <(String, bool)>[];
     BridgePasted line(String text, BridgeTextStyle style) => BridgePasted(
@@ -225,26 +218,20 @@ void main() {
     await tester.tap(inSidebar('packing-list.md'));
     await settle(tester);
     expect(read, [('# Packing list', true)], reason: 'read as Markdown');
-    expect(inSource(find.text('# Packing list')), findsNothing);
-    expect(
-      inSource(find.text('Packing list', findRichText: true)),
-      findsOneWidget,
-    );
-    expect(inSource(find.text('zip bag', findRichText: true)), findsOneWidget);
+    expectNone(inSource(find.text('# Packing list')));
+    expectOne(inSource(find.text('Packing list', findRichText: true)));
+    expectOne(inSource(find.text('zip bag', findRichText: true)));
     expect(kit.workspace.open.value?.inside, 'packing-list.md');
 
     await tester.tap(
-      find.descendant(
-        of: find.byKey(const Key('source-header')),
-        matching: find.text('docs'),
-      ),
+      inside(find.byKey(const Key('source-header')), find.text('docs')),
     );
     await settle(tester);
     await tester.tap(find.byKey(const ValueKey('source entry drafts')));
     await settle(tester);
     await tester.tap(find.byKey(const ValueKey('source entry idea.md')));
     await settle(tester);
-    expect(inSource(find.text('Later', findRichText: true)), findsOneWidget);
+    expectOne(inSource(find.text('Later', findRichText: true)));
   });
 
   testWidgets('an unfolded folder Source lists the files that appear while it '
@@ -258,8 +245,8 @@ void main() {
     await settle(tester);
     await tester.tap(find.byKey(const Key('source disclosure')).first);
     await settle(tester);
-    expect(inSidebar('packing-list.md'), findsOneWidget);
-    expect(inSidebar('receipt.md'), findsNothing);
+    expectOne(inSidebar('packing-list.md'));
+    expectNone(inSidebar('receipt.md'));
 
     final source = kit.fake.sourceList.values.single.single.id;
     kit.fake.sourceFolders[(source, '')] = [
@@ -269,7 +256,7 @@ void main() {
     changed.add(null);
     await tester.pump(const Duration(milliseconds: 300));
     await settle(tester);
-    expect(inSidebar('receipt.md'), findsOneWidget);
+    expectOne(inSidebar('receipt.md'));
     expect(watched, contains(path));
   });
 
@@ -287,7 +274,7 @@ void main() {
     await addFrom(tester, 'add file source');
     await tester.tap(inSidebar('gone.csv'));
     await settle(tester);
-    expect(find.byKey(const Key('source missing')), findsOneWidget);
+    expectOne(find.byKey(const Key('source missing')));
 
     final source = kit.fake.sourceList.values.single.single.id;
     const moved = '/Users/benni/Documents/schema.sql';
@@ -310,14 +297,17 @@ void main() {
     await settle(tester);
     expect(opened.last, [moved]);
 
-    await tester.tap(find.byKey(const Key('source actions')));
-    await settle(tester);
-    await tester.tap(find.text('Remove Source…'));
-    await settle(tester);
-    await tester.tap(find.text('Remove Source').last);
-    await settle(tester);
+    for (final answer in ['Cancel', 'Remove Source']) {
+      expect(kit.fake.sourceList.values.single, isNot(isEmpty));
+      await tester.tap(find.byKey(const Key('source actions')));
+      await settle(tester);
+      await tester.tap(find.text('Remove Source…'));
+      await settle(tester);
+      await tester.tap(find.text(answer).last);
+      await settle(tester);
+    }
     expect(kit.fake.sourceList.values.single, isEmpty);
-    expect(inSidebar('gone.csv'), findsNothing);
+    expectNone(inSidebar('gone.csv'));
   });
 
   testWidgets('a long PDF renders only the pages near the view', (

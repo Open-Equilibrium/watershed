@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../after_build.dart';
 import '../menu.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -66,9 +67,7 @@ class _FormulaFieldState extends State<FormulaField> {
       ..load(text, chips);
     _text.addListener(_typed);
     _focus.addListener(_left);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _focus.requestFocus();
-    });
+    afterBuild(_focus.requestFocus);
   }
 
   @override
@@ -179,11 +178,7 @@ class _FormulaFieldState extends State<FormulaField> {
         height: 26,
         padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
         alignment: Alignment.centerLeft,
-        decoration: BoxDecoration(
-          color: ws.card,
-          borderRadius: BorderRadius.circular(WsMetrics.radius),
-          border: Border.all(color: ws.accent, width: 1.5),
-        ),
+        decoration: roundedBox(ws.card, border: ws.accent, width: 1.5),
         child: TextField(
           controller: _text,
           focusNode: _focus,
@@ -216,10 +211,7 @@ class _FormulaFieldState extends State<FormulaField> {
           ? LucideIcons.functionSquare
           : LucideIcons.hash,
       label: suggestion.name,
-      trailing: Text(
-        suggestion.detail,
-        style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textFaint),
-      ),
+      trailing: Text(suggestion.detail, style: smallStyle(ws.textFaint)),
       onTap: take,
     );
   }, framed: true);

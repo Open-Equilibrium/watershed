@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../after_build.dart';
 import '../controls.dart';
 import '../menu.dart';
 import '../rust/api/section.dart';
@@ -13,7 +14,8 @@ import '../theme/tumbled.dart';
 import '../theme/tokens.g.dart';
 import '../session/session_state.dart';
 import '../shortcuts/keymap.dart';
-import 'explorer.dart' show untitled;
+import 'block_insert.dart';
+import 'lookup.dart';
 import 'markdown_export.dart';
 import 'media_block.dart';
 import 'page_views.dart';
@@ -51,8 +53,8 @@ class _Item {
     required this.group,
     required this.icon,
     required this.label,
-    required this.detail,
-    required this.keys,
+    this.detail,
+    this.keys,
     required this.run,
     this.disabled,
   });
@@ -153,9 +155,7 @@ class _CommandCenterState extends State<CommandCenter> {
   void initState() {
     super.initState();
     _text.addListener(_typed);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _focus.requestFocus();
-    });
+    afterBuild(_focus.requestFocus);
   }
 
   @override
@@ -238,26 +238,13 @@ class _CommandCenterState extends State<CommandCenter> {
         null => null,
       };
 
-  String _titleOf(String page) {
-    for (final area in _state.areas.value) {
-      for (final shown in _state.pages(area.id).value) {
-        if (shown.id == page) {
-          return shown.title.isEmpty ? untitled : shown.title;
-        }
-      }
-    }
-    return untitled;
-  }
+  String _titleOf(String page) => titled(_state.titleOf(page));
 
   Future<void> _openPage(String page) async => _state.openPageById(page);
 
   String _tableNameOf(String id) {
     final table = id.split('/').first;
-    final name = _state.tables.value
-        .where((shown) => shown.id == table)
-        .firstOrNull
-        ?.name;
-    return name == null || name.isEmpty ? untitled : name;
+    return titled(_state.tables.value.byId(table)?.name);
   }
 
   String? get _areaName => _nameOf(_state.open.value?.area);
@@ -279,10 +266,7 @@ class _CommandCenterState extends State<CommandCenter> {
   }
 
   String? _nameOf(String? area) {
-    return _state.areas.value
-        .where((shown) => shown.id == area)
-        .firstOrNull
-        ?.name;
+    return _state.areas.value.byId(area)?.name;
   }
 
   List<_Item> _actions(String filter) {
@@ -293,8 +277,6 @@ class _CommandCenterState extends State<CommandCenter> {
           group: 'Do',
           icon: action.icon,
           label: action.label,
-          detail: null,
-          keys: null,
           run: action.run,
           disabled: action.disabled,
         ),
@@ -303,8 +285,6 @@ class _CommandCenterState extends State<CommandCenter> {
           group: 'This Page',
           icon: LucideIcons.layoutGrid,
           label: 'Arrange',
-          detail: null,
-          keys: null,
           run: () async => views.startArranging(),
         ),
       _Item(
@@ -320,16 +300,12 @@ class _CommandCenterState extends State<CommandCenter> {
           group: 'This Page',
           icon: LucideIcons.copy,
           label: 'Duplicate Page',
-          detail: null,
-          keys: null,
           run: () => _state.duplicatePage(views.page),
         ),
         _Item(
           group: 'This Page',
           icon: LucideIcons.filePlus,
           label: 'Save as template',
-          detail: null,
-          keys: null,
           run: () => _state.duplicatePage(views.page, template: true),
         ),
       ],
@@ -338,10 +314,8 @@ class _CommandCenterState extends State<CommandCenter> {
           _Item(
             group: 'Workspace',
             icon: LucideIcons.filePlus,
-            label:
-                'New Page from ${template.title.isEmpty ? untitled : template.title}',
+            label: 'New Page from ${titled(template.title)}',
             detail: 'in ${_nameOf(area)}',
-            keys: null,
             run: () => _state.newPageFrom(area, template.id),
           ),
       if (views != null)
@@ -349,8 +323,6 @@ class _CommandCenterState extends State<CommandCenter> {
           group: 'This Page',
           icon: LucideIcons.fileText,
           label: 'Export as Markdown…',
-          detail: null,
-          keys: null,
           run: () => exportMarkdown(context, _state, views.page),
         ),
       if (_sourceArea case final area?) ...[
@@ -359,7 +331,6 @@ class _CommandCenterState extends State<CommandCenter> {
           icon: LucideIcons.folderOpen,
           label: 'Add Source…',
           detail: 'in ${_nameOf(area)}',
-          keys: null,
           run: () => _state.addSource(area),
         ),
         if (widget.sessions case final sessions?)
@@ -368,7 +339,6 @@ class _CommandCenterState extends State<CommandCenter> {
             icon: LucideIcons.folderGit,
             label: 'Add GitHub repository…',
             detail: 'in ${_nameOf(area)}',
-            keys: null,
             run: () => showRepositoryAddDialog(
               context,
               sessions: sessions,
@@ -381,7 +351,6 @@ class _CommandCenterState extends State<CommandCenter> {
           icon: LucideIcons.download,
           label: 'Import Markdown…',
           detail: 'in ${_nameOf(area)}',
-          keys: null,
           run: () => _state.importMarkdown(area),
         ),
       ],
@@ -389,8 +358,6 @@ class _CommandCenterState extends State<CommandCenter> {
         group: 'Workspace',
         icon: LucideIcons.clock,
         label: 'History',
-        detail: null,
-        keys: null,
         run: () async =>
             _state.history.value = (block: null, name: '', page: null),
       ),
@@ -398,8 +365,6 @@ class _CommandCenterState extends State<CommandCenter> {
         group: 'Workspace',
         icon: LucideIcons.zap,
         label: 'Automations',
-        detail: null,
-        keys: null,
         run: () async => widget.onAutomations(),
       ),
       if (views != null)
@@ -407,15 +372,12 @@ class _CommandCenterState extends State<CommandCenter> {
           group: 'This Page',
           icon: LucideIcons.clock,
           label: 'Page history',
-          detail: null,
-          keys: null,
           run: () async => _state.pageHistory.value = views.page,
         ),
       _Item(
         group: 'Workspace',
         icon: LucideIcons.settings,
         label: 'Settings',
-        detail: null,
         keys: Keymap.of(context).label(Command.settings),
         run: () async => widget.onSettings(),
       ),
@@ -453,7 +415,6 @@ class _CommandCenterState extends State<CommandCenter> {
       icon: agent.icon,
       label: 'Ask ${agent.name}',
       detail: detail.isEmpty ? null : detail,
-      keys: null,
       run: () => agent.ask('$link$question'),
     );
   }
@@ -465,17 +426,7 @@ class _CommandCenterState extends State<CommandCenter> {
       page: views.page,
     );
     if (app == null) return;
-    final after = await _after(views);
-    await views.write(
-      mutation(
-        BridgeMutationKind.addAppView,
-        page: views.page,
-        after: after,
-        block: app.id,
-        text: app.name,
-      ),
-      const [],
-    );
+    await views.addAppView(app, await _after(views));
   }
 
   Future<void> _add(SlashCommand command) async {
@@ -488,59 +439,22 @@ class _CommandCenterState extends State<CommandCenter> {
         : null;
     if (command.block == BridgeBlockKind.database && picked == null) return;
     final after = await _after(views);
-    BridgeMutation change(BridgeMutationKind kind, {String text = ''}) =>
-        mutation(kind, page: views.page, after: after, text: text);
+    Future<BridgeApplied> add(BridgeMutationKind kind) =>
+        views.addBlock(kind, after, text: '');
     try {
       switch (command) {
         case SlashCommand(:final template?):
-          await views.write(
-            mutation(
-              BridgeMutationKind.insertTemplate,
-              page: views.page,
-              after: after,
-              template: template,
-            ),
-            const [],
-          );
+          await views.insertTemplate(template, after);
         case SlashCommand(block: BridgeBlockKind.database, :final layout):
-          await views.write(switch (picked) {
-            (table: final table?, :final tabs) => mutation(
-              BridgeMutationKind.addTableView,
-              page: views.page,
-              after: after,
-              block: table.id,
-              text: table.name,
-              tabs: tabs,
-            ),
-            _ => mutation(
-              BridgeMutationKind.addDatabaseBlock,
-              page: views.page,
-              after: after,
-              text: '',
-              layout: layout,
-            ),
-          }, const []);
-        case SlashCommand(block: BridgeBlockKind.whiteboard):
-          await views.write(
-            change(BridgeMutationKind.addWhiteboardBlock),
-            const [],
-          );
-        case SlashCommand(block: BridgeBlockKind.chart):
-          await views.write(change(BridgeMutationKind.addChartBlock), const []);
-        case SlashCommand(block: BridgeBlockKind.calculation):
-          await views.write(
-            change(BridgeMutationKind.addCalculationBlock),
-            const [],
-          );
+          await views.addTable(picked, layout, after);
+        case SlashCommand(:final block) when addedBlocks[block] != null:
+          await add(addedBlocks[block]!);
         case SlashCommand(block: BridgeBlockKind.media):
           final files = await MediaPlatform.pickFiles();
           if (files.isNotEmpty) await addMedia(views, files, after: after);
         case SlashCommand(block: final kind?)
             when kind == BridgeBlockKind.code || kind == BridgeBlockKind.math:
-          final added = await views.write(
-            change(BridgeMutationKind.addSection),
-            const [],
-          );
+          final added = await add(BridgeMutationKind.addSection);
           await views.write(
             mutation(
               kind == BridgeBlockKind.code
@@ -552,10 +466,7 @@ class _CommandCenterState extends State<CommandCenter> {
             const [],
           );
         case SlashCommand(:final style):
-          final added = await views.write(
-            change(BridgeMutationKind.addSection),
-            const [],
-          );
+          final added = await add(BridgeMutationKind.addSection);
           if (style != null && style != BridgeTextStyle.paragraph) {
             await views.write(
               mutation(
@@ -591,7 +502,6 @@ class _CommandCenterState extends State<CommandCenter> {
           icon: LucideIcons.messagesSquare,
           label: thread.title,
           detail: thread.project,
-          keys: null,
           run: thread.open,
         ),
   ];
@@ -607,7 +517,6 @@ class _CommandCenterState extends State<CommandCenter> {
           icon: agent.icon,
           label: agent.name,
           detail: agent.slug == agent.name ? null : agent.slug,
-          keys: null,
           run: () => agent.ask(''),
         ),
     ..._threads(needle),
@@ -623,7 +532,6 @@ class _CommandCenterState extends State<CommandCenter> {
           icon: open.icon,
           label: open.label,
           detail: open.detail,
-          keys: null,
           run: open.run,
         ),
   ];
@@ -661,7 +569,6 @@ class _CommandCenterState extends State<CommandCenter> {
             icon: command.icon,
             label: command.label,
             detail: command.description,
-            keys: null,
             run: () => _add(command),
           ),
       ];
@@ -685,7 +592,6 @@ class _CommandCenterState extends State<CommandCenter> {
               IssueRow(:final summary) => summary.displayKey,
               _ => null,
             },
-            keys: null,
             run: () async {
               _state.open.value = OpenPage.repository(
                 found.area,
@@ -701,9 +607,8 @@ class _CommandCenterState extends State<CommandCenter> {
               BridgeFound.page => _Item(
                 group: 'Pages',
                 icon: _state.iconOf(hit.id),
-                label: hit.text.isEmpty ? untitled : hit.text,
+                label: titled(hit.text),
                 detail: _nameOf(_state.areaOfPage(hit.id)),
-                keys: null,
                 run: () => _openPage(hit.id),
               ),
               BridgeFound.table => _Item(
@@ -712,9 +617,8 @@ class _CommandCenterState extends State<CommandCenter> {
                   final icon? when icon.isNotEmpty => icon,
                   _ => LucideIcons.table,
                 },
-                label: hit.text.isEmpty ? untitled : hit.text,
+                label: titled(hit.text),
                 detail: 'Table',
-                keys: null,
                 run: () async {
                   if (tables.containsKey(hit.id)) _state.openTable(hit.id);
                 },
@@ -728,7 +632,6 @@ class _CommandCenterState extends State<CommandCenter> {
                 ),
                 label: hit.text,
                 detail: _nameOf(_sourceOf(hit.id)?.area),
-                keys: null,
                 run: () async {
                   if (_sourceOf(hit.id) case final found?) {
                     _state.open.value = OpenPage.ofSource(
@@ -744,7 +647,6 @@ class _CommandCenterState extends State<CommandCenter> {
                 icon: LucideIcons.text,
                 label: hit.text,
                 detail: hit.page == null ? null : _titleOf(hit.page!),
-                keys: null,
                 run: () async {
                   if (hit.page case final page?) {
                     _state.reveal.value = _state.openPageById(page)
@@ -758,7 +660,6 @@ class _CommandCenterState extends State<CommandCenter> {
                 icon: LucideIcons.table,
                 label: hit.text,
                 detail: 'Row in ${_tableNameOf(hit.id)}',
-                keys: null,
                 run: () async {
                   final [table, row] = hit.id.split('/');
                   if (tables.containsKey(table)) {
@@ -771,7 +672,6 @@ class _CommandCenterState extends State<CommandCenter> {
                 icon: LucideIcons.image,
                 label: hit.text,
                 detail: hit.page == null ? null : _titleOf(hit.page!),
-                keys: null,
                 run: () async {
                   if (hit.page case final page?) {
                     _state.reveal.value = _state.openPageById(page)
@@ -794,7 +694,6 @@ class _CommandCenterState extends State<CommandCenter> {
           icon: _state.iconOf(page),
           label: _titleOf(page),
           detail: _nameOf(_state.areaOfPage(page)),
-          keys: null,
           run: () => _openPage(page),
         ),
       ..._opens(null),
@@ -940,10 +839,7 @@ class _CommandCenterState extends State<CommandCenter> {
                                     ? null
                                     : Text(
                                         item.keys!,
-                                        style: TextStyle(
-                                          fontSize: WsMetrics.fsCompact,
-                                          color: ws.textFaint,
-                                        ),
+                                        style: compactStyle(ws.textFaint),
                                       ),
                                 onTap: item.disabled == null ? take : null,
                                 disabledReason: item.disabled,
