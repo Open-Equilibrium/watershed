@@ -683,6 +683,35 @@ impl<S: Store> Workspace<S> {
             Mutation::SetSkillDescription { skill, description } => {
                 self.write_skill_description(skill, description)
             }
+            Mutation::CreateSet { name, id } => self.write_create_set(name, id.as_ref()),
+            Mutation::RenameSet { set, name } => self.write_rename_set(set, name),
+            Mutation::DeleteSet { set } => self.write_delete_set(set),
+            Mutation::SwitchSetEntry { set, entry, on } => {
+                self.write_switch_set_entry(set, entry, *on)
+            }
+            Mutation::SetDefaultSet { set } => self.write_default_set(set.as_ref()),
+            Mutation::NewCli {
+                name,
+                command,
+                description,
+                id,
+            } => self.write_new_cli(name, command, description, id.as_ref()),
+            Mutation::EditCli {
+                cli,
+                name,
+                command,
+                description,
+            } => self.write_edit_cli(cli, name, command, description),
+            Mutation::DeleteCli { cli } => self.write_delete_cli(cli),
+            Mutation::NewFolder { kind, name, id } => {
+                self.write_new_folder(*kind, name, id.as_ref())
+            }
+            Mutation::RenameFolder { folder, name } => self.write_rename_folder(folder, name),
+            Mutation::DeleteFolder { folder } => self.write_delete_folder(folder),
+            Mutation::MoveToFolder { item, folder } => {
+                self.write_move_to_folder(item, folder.as_ref())
+            }
+            Mutation::SkipVersion { server, version } => self.write_skip_version(server, version),
             Mutation::TakeOver {
                 instructions,
                 skills,

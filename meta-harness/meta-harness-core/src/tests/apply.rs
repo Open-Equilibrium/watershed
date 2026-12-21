@@ -149,6 +149,7 @@ fn sets(default: Option<&str>, sets: Vec<CapabilitySet>) -> Sets {
     Sets {
         default: default.map(str::to_owned),
         sets,
+        ..Sets::default()
     }
 }
 

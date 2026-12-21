@@ -8,6 +8,7 @@ import 'automation.dart';
 import 'calculation.dart';
 import 'capabilities.dart';
 import 'capabilities_area.dart';
+import 'capability_sets.dart';
 import 'chart.dart';
 import 'database.dart';
 import 'drawing.dart';
@@ -21,6 +22,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'role.dart';
 import 'section.dart';
 import 'source.dart';
+import 'thread_tools.dart';
 import 'workspace.dart';
 
 // These functions are ignored because they are not marked as `pub`: `acted`, `app_at`
@@ -93,11 +95,43 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<void> capabilitiesDelete({required String item});
 
+  Future<void> capabilitiesDeleteCli({required String cli});
+
+  Future<void> capabilitiesDeleteFolder({required String folder});
+
+  Future<void> capabilitiesDeleteSet({required String setId});
+
+  Future<void> capabilitiesEditCli({
+    required String cli,
+    required String name,
+    required String command,
+    required String description,
+  });
+
   Future<BridgeCapabilities> capabilitiesExport();
 
   Future<void> capabilitiesImport({
     required String host,
     required BridgeCapabilities desired,
+  });
+
+  Future<void> capabilitiesMoveToFolder({
+    required String item,
+    required BridgeFolderKind kind,
+    String? folder,
+  });
+
+  Future<String> capabilitiesNewCli({
+    required String name,
+    required String command,
+    required String description,
+    String? id,
+  });
+
+  Future<String> capabilitiesNewFolder({
+    required BridgeFolderKind kind,
+    required String name,
+    String? id,
   });
 
   Future<String> capabilitiesNewInstruction({String? id});
@@ -108,6 +142,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     String? id,
   });
 
+  Future<String> capabilitiesNewSet({required String name, String? id});
+
   Future<String> capabilitiesNewSkill({
     required String name,
     required String description,
@@ -116,14 +152,37 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<void> capabilitiesRename({required String item, required String name});
 
+  Future<void> capabilitiesRenameFolder({
+    required String folder,
+    required String name,
+  });
+
+  Future<void> capabilitiesRenameSet({
+    required String setId,
+    required String name,
+  });
+
   Future<void> capabilitiesSetCodeText({
     required String code,
     required String text,
   });
 
+  Future<void> capabilitiesSetDefaultSet({String? setId});
+
   Future<void> capabilitiesSetDescription({
     required String skill,
     required String description,
+  });
+
+  Future<void> capabilitiesSkipVersion({
+    required String server,
+    required String version,
+  });
+
+  Future<void> capabilitiesSwitchInSet({
+    required String setId,
+    required String item,
+    required bool enabled,
   });
 
   Future<void> capabilitiesTakeOver({

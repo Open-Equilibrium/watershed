@@ -196,7 +196,10 @@ impl Mirror<BridgeApplied> for Applied {
                 Created::Source(_)
                 | Created::Sources(_)
                 | Created::SourceTab(_)
-                | Created::Proposal(_),
+                | Created::Proposal(_)
+                | Created::Set(_)
+                | Created::Cli(_)
+                | Created::Folder(_),
             )
             | None => {}
         }

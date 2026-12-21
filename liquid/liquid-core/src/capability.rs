@@ -1,11 +1,15 @@
 use automerge::{AutoCommit, ROOT, ReadDoc};
 use serde::{Deserialize, Serialize};
 
+use crate::capability_folder::{
+    CapabilityFolder, CliEntry, FolderKind, clis, folder_in, folders, skipped_version,
+};
+use crate::capability_set::{CapabilitySet, default_set, sets};
 use crate::model::{self, AREAS, KIND, NAME, PAGES, PARENT, TEXT, TITLE};
 use crate::source::SOURCES;
 use crate::store::Store;
 use crate::workspace::Workspace;
-use crate::{Actor, AreaId, BlockId, Document, Error, Mutation, PageId};
+use crate::{Actor, AreaId, BlockId, Document, Error, FolderId, Mutation, PageId, SetId};
 
 pub(crate) const CODES: &str = "codes";
 pub(crate) const CAPABILITIES: &str = "capabilities";
@@ -77,6 +81,7 @@ pub struct SkillEntry {
     pub description: String,
     pub edited: Option<CapabilityEdit>,
     pub files: Vec<SkillFile>,
+    pub folder: Option<FolderId>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -84,6 +89,8 @@ pub struct McpServerEntry {
     pub code: BlockId,
     pub name: String,
     pub edited: Option<CapabilityEdit>,
+    pub folder: Option<FolderId>,
+    pub skipped_version: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -92,6 +99,10 @@ pub struct CapabilityTree {
     pub instructions: Vec<InstructionEntry>,
     pub skills: Vec<SkillEntry>,
     pub mcp_servers: Vec<McpServerEntry>,
+    pub sets: Vec<CapabilitySet>,
+    pub default_set: Option<SetId>,
+    pub clis: Vec<CliEntry>,
+    pub folders: Vec<CapabilityFolder>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -127,6 +138,13 @@ impl Kind {
             _ => name.to_owned(),
         }
     }
+
+    pub(crate) fn shown_name(self, stored: &str) -> &str {
+        match self {
+            Self::McpServer => stored.strip_suffix(".json").unwrap_or(stored),
+            _ => stored,
+        }
+    }
 }
 
 pub(crate) struct Held {
@@ -136,6 +154,8 @@ pub(crate) struct Held {
     pub(crate) kind: Kind,
     pub(crate) description: String,
     pub(crate) front_matter: String,
+    pub(crate) folder: Option<FolderId>,
+    pub(crate) skipped_version: Option<String>,
 }
 
 pub(crate) struct Content {
@@ -185,6 +205,7 @@ impl<S: Store> Workspace<S> {
         let doc = self.doc(&Document::Area(area.clone()))?;
         let pages = model::sorted(doc, PAGES);
         let codes = model::sorted(doc, CODES);
+        let live = folders(doc);
         let mut items = Vec::new();
         for (entry, code) in
             (pages.iter().map(|page| (page, false))).chain(codes.iter().map(|code| (code, true)))
@@ -203,6 +224,16 @@ impl<S: Store> Workspace<S> {
                 kind: Kind::of(&id, entry.get(CAPABILITY), parent.is_some()),
                 description: text(DESCRIPTION),
                 front_matter: text(FRONT_MATTER),
+                folder: folder_in(
+                    &live,
+                    entry,
+                    if code {
+                        FolderKind::McpServer
+                    } else {
+                        FolderKind::Skill
+                    },
+                ),
+                skipped_version: skipped_version(entry),
                 id,
                 parent,
                 name,
@@ -219,11 +250,16 @@ impl<S: Store> Workspace<S> {
         let Some(content) = self.capability_content()? else {
             return Ok(None);
         };
+        let doc = self.doc(&Document::Area(content.area.clone()))?;
         let mut tree = CapabilityTree {
             area: content.area.clone(),
             instructions: Vec::new(),
             skills: Vec::new(),
             mcp_servers: Vec::new(),
+            sets: sets(doc, &content),
+            default_set: default_set(doc),
+            clis: clis(doc),
+            folders: folders(doc),
         };
         for held in content.of_kind(Kind::Instruction) {
             tree.instructions.push(InstructionEntry {
@@ -248,6 +284,7 @@ impl<S: Store> Workspace<S> {
                 description: held.description.clone(),
                 edited: self.edited(&held.id)?,
                 files,
+                folder: held.folder.clone(),
             });
         }
         for held in content.of_kind(Kind::McpServer) {
@@ -255,6 +292,8 @@ impl<S: Store> Workspace<S> {
                 code: held.id.code()?.clone(),
                 name: held.name.clone(),
                 edited: self.edited(&held.id)?,
+                folder: held.folder.clone(),
+                skipped_version: held.skipped_version.clone(),
             });
         }
         Ok(Some(tree))

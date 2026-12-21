@@ -68,6 +68,9 @@ ids! {
     SourceId,
     SourceTabId,
     ParagraphId,
+    SetId,
+    CliId,
+    FolderId,
     #[derive(Default)]
     TabId,
 }

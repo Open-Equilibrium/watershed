@@ -6,6 +6,7 @@ import 'package:liquid/src/capabilities/check.dart';
 import 'package:liquid/src/capabilities/sync.dart';
 import 'package:liquid/src/rust/api/capabilities.dart';
 import 'package:liquid/src/rust/api/capabilities_area.dart';
+import 'package:liquid/src/rust/api/thread_tools.dart';
 
 import 'capabilities_host_fake.dart';
 
@@ -95,6 +96,44 @@ void main() {
     expect(links.hosts[laptop]!.blocks[codeReview], 'Review twice');
     expect(links.applied.where((address) => address == build), isEmpty);
   });
+
+  testWidgets(
+    'a change to a capability set alone goes to the hosts, also while '
+    'an entry is held back, and a host that refuses it says so',
+    (tester) async {
+      BridgeHostSets named(String name) => BridgeHostSets(
+        sets: [
+          BridgeHostSet(id: 's1', name: name, skills: [], servers: ['github']),
+        ],
+        skills: [],
+        servers: [const BridgeSetEntry(name: 'github', id: 'm1')],
+      );
+      model.sets = named('Everyday');
+      final s = start(saved: [saved('Laptop', laptop)]);
+      await s.start();
+      await settle(tester);
+      expect(links.hosts[laptop]!.sets, model.sets);
+
+      model
+        ..sets = named('Hiring')
+        ..reviews = () async => [
+          BridgeCodeReview(code: FakeArea.idOf(github), action: 'a1', line: 1),
+        ];
+      s.edited();
+      await tester.pump(const Duration(seconds: 1));
+      await settle(tester);
+      expect(links.hosts[null]!.sets, model.sets);
+      expect(links.hosts[laptop]!.sets, model.sets);
+
+      links.hosts[laptop]!.setsError = 'Two capability sets share the name.';
+      s.edited();
+      await tester.pump(const Duration(seconds: 1));
+      await settle(tester);
+      final result = hosts.capabilitiesResults.value[laptop]!;
+      expect(result.failed, isTrue);
+      expect(result.message, 'Two capability sets share the name.');
+    },
+  );
 
   testWidgets('a host that is offline waits for the change and gets it when '
       'it is back', (tester) async {
@@ -449,6 +488,9 @@ void main() {
         ],
         liquidSkills: const [liquidSkill],
         githubLinks: const [],
+        sets: const [],
+        clis: const [],
+        folders: const [],
       ),
     );
 

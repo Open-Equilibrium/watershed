@@ -170,6 +170,9 @@ class FakeCapabilities implements LiquidWorkspace {
       mcpServers: servers,
       liquidSkills: liquid,
       githubLinks: githubLinks,
+      sets: const [],
+      clis: const [],
+      folders: const [],
     );
   }
 

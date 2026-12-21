@@ -29,6 +29,7 @@ fn sets(default: Option<&str>, listed: &[(&str, &[&str], &[&str])]) -> Sets {
                 servers: names(servers),
             })
             .collect(),
+        ..Sets::default()
     }
 }
 
@@ -227,6 +228,57 @@ async fn an_edited_set_reaches_an_idle_thread_now_and_a_busy_one_when_its_turn_e
         pushed(&fake)[2..]
             .iter()
             .all(|(_, servers)| *servers == json!({}))
+    );
+}
+
+#[test]
+fn a_renamed_entry_keeps_a_threads_own_change_and_a_removed_one_drops_it() {
+    let dir = Dir::new();
+    let store = Store::open(&dir.join("meta-harness.sqlite")).unwrap();
+    let named = |servers: &[(&str, &str)], skills: &[(&str, &str)]| {
+        let ids = |entries: &[(&str, &str)]| {
+            let owned = |(name, id): &(&str, &str)| ((*name).to_owned(), (*id).to_owned());
+            entries.iter().map(owned).collect()
+        };
+        Sets {
+            server_ids: ids(servers),
+            skill_ids: ids(skills),
+            ..sets(None, &[])
+        }
+    };
+    apply(
+        &store,
+        &named(&[("mail", "m1"), ("wiki", "w1")], &[("review", "r1")]),
+    );
+    let own = Binding {
+        set: None,
+        changes: changes(
+            &[("review", false), ("repo-skill", true)],
+            &[("mail", false), ("wiki", true)],
+        ),
+    };
+    thread_sets::set(&store.db(), "thread-1", Some(&own)).unwrap();
+    let bound = || {
+        thread_sets::bound(&store.db(), "thread-1")
+            .unwrap()
+            .unwrap()
+    };
+
+    apply(
+        &store,
+        &named(&[("post", "m1"), ("mail", "w1")], &[("audit", "r1")]),
+    );
+    assert_eq!(
+        bound().changes,
+        changes(
+            &[("audit", false), ("repo-skill", true)],
+            &[("post", false), ("mail", true)]
+        )
+    );
+    apply(&store, &named(&[("post", "m1")], &[]));
+    assert_eq!(
+        bound().changes,
+        changes(&[("repo-skill", true)], &[("post", false)])
     );
 }
 

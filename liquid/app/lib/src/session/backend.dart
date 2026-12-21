@@ -17,9 +17,14 @@ import '../rust/api/project_settings.dart';
 import '../rust/api/session.dart';
 import '../rust/api/terminal.dart';
 import '../rust/api/thread.dart';
+import '../rust/api/thread_tools.dart';
 import '../rust/api/usage.dart';
 import '../rust/api/workflows.dart';
 import 'project_handles.dart';
+
+const defaultSet = BridgeSetChoice(kind: BridgeSetChoiceKind.defaultSet);
+const noSet = BridgeSetChoice(kind: BridgeSetChoiceKind.noSet);
+const noToolChanges = BridgeToolChanges(skills: [], servers: []);
 
 typedef HostOpener = Future<HostBackend> Function(String? address);
 
@@ -44,6 +49,8 @@ abstract interface class HostBackend {
     List<BridgeAttachment> attachments = const [],
     List<BridgeReviewComment> reviewComments = const [],
     List<BridgePreviewAnnotation> previewAnnotations = const [],
+    BridgeSetChoice choice = defaultSet,
+    BridgeToolChanges changes = noToolChanges,
   });
   Future<SessionBackend> open(String root, String id);
 
@@ -114,7 +121,12 @@ abstract interface class HostBackend {
     BridgeProjectSettingsPatch patch,
   );
   Future<List<BridgeModelFavorite>> favorites();
-  Future<BridgeCatalog> catalog(String cwd, String instance);
+  Future<BridgeCatalog> catalog(
+    String cwd,
+    String instance, {
+    BridgeSetChoice choice = defaultSet,
+    BridgeToolChanges changes = noToolChanges,
+  });
   Future<void> setFavorites(List<BridgeModelFavorite> favorites);
 
   Future<String> environmentName();
@@ -157,6 +169,9 @@ abstract interface class HostBackend {
     BridgeCapabilities desired,
   );
   Future<BridgeCapabilities> capabilitiesCurrent();
+  Future<BridgeHostSets?> capabilitiesSets();
+  Future<BridgeVersions> capabilitiesVersions();
+  Future<void> capabilitiesSetVersionCheck(bool enabled);
   Future<BridgeCheck> capabilitiesCheck(
     String file,
     String text, {
@@ -170,6 +185,7 @@ abstract interface class HostBackend {
     BridgePermissions permissions,
     String request, {
     required String thread,
+    BridgeSetChoice choice = defaultSet,
   });
   Future<String> agentRemove(String name);
   Future<BridgeAgent> agentUpdate(
@@ -178,6 +194,7 @@ abstract interface class HostBackend {
     String? icon,
     BridgeModelChoice? model,
     BridgePermissions? permissions,
+    BridgeSetChoice? choice,
   });
   Future<String> agentInstructions(String name);
   Future<void> agentSetInstructions(String name, String text);
@@ -246,6 +263,7 @@ abstract interface class SessionBackend {
   Future<BridgePermissions?> permissions();
   Future<void> setModel(BridgeModelChoice model);
   Future<void> setPermissions(BridgePermissions permissions);
+  Future<void> setTools(BridgeSetChoice choice, BridgeToolChanges changes);
   Future<void> sendQueuedNow(int turn);
   Future<void> editQueued(int turn, String text);
   Future<void> cancelQueued(int turn);
@@ -578,6 +596,16 @@ class RustHostBackend implements HostBackend {
       _host.capabilitiesCurrent();
 
   @override
+  Future<BridgeHostSets?> capabilitiesSets() => _host.capabilitiesSets();
+
+  @override
+  Future<BridgeVersions> capabilitiesVersions() => _host.capabilitiesVersions();
+
+  @override
+  Future<void> capabilitiesSetVersionCheck(bool enabled) =>
+      _host.capabilitiesSetVersionCheck(enabled: enabled);
+
+  @override
   Future<BridgeCheck> capabilitiesCheck(
     String file,
     String text, {
@@ -596,12 +624,14 @@ class RustHostBackend implements HostBackend {
     BridgePermissions permissions,
     String request, {
     required String thread,
+    BridgeSetChoice choice = defaultSet,
   }) => _host.agentStart(
     root: root,
     model: model,
     permissions: permissions,
     request: request,
     thread: thread,
+    choice: choice,
   );
   @override
   Future<String> agentRemove(String name) => _host.agentRemove(name: name);
@@ -612,12 +642,14 @@ class RustHostBackend implements HostBackend {
     String? icon,
     BridgeModelChoice? model,
     BridgePermissions? permissions,
+    BridgeSetChoice? choice,
   }) => _host.agentUpdate(
     name: name,
     rename: rename,
     icon: icon,
     model: model,
     permissions: permissions,
+    choice: choice,
   );
   @override
   Future<String> agentInstructions(String name) =>
@@ -676,6 +708,8 @@ class RustHostBackend implements HostBackend {
     List<BridgeAttachment> attachments = const [],
     List<BridgeReviewComment> reviewComments = const [],
     List<BridgePreviewAnnotation> previewAnnotations = const [],
+    BridgeSetChoice choice = defaultSet,
+    BridgeToolChanges changes = noToolChanges,
   }) async => RustSessionBackend.of(
     await _projects.use(
       root,
@@ -703,6 +737,8 @@ class RustHostBackend implements HostBackend {
               attachments: attachments,
               reviewComments: reviewComments,
               previewAnnotations: previewAnnotations,
+              choice: choice,
+              changes: changes,
             ),
     ),
   );
@@ -882,8 +918,17 @@ class RustHostBackend implements HostBackend {
   @override
   Future<List<BridgeModelFavorite>> favorites() => _host.favorites();
   @override
-  Future<BridgeCatalog> catalog(String cwd, String instance) =>
-      _host.catalog(cwd: cwd, instance: instance);
+  Future<BridgeCatalog> catalog(
+    String cwd,
+    String instance, {
+    BridgeSetChoice choice = defaultSet,
+    BridgeToolChanges changes = noToolChanges,
+  }) => _host.catalog(
+    cwd: cwd,
+    instance: instance,
+    choice: choice,
+    changes: changes,
+  );
   @override
   Future<void> setFavorites(List<BridgeModelFavorite> favorites) =>
       _host.setFavorites(favorites: favorites);
@@ -1000,6 +1045,9 @@ class RustSessionBackend implements SessionBackend {
   @override
   Future<void> setPermissions(BridgePermissions permissions) =>
       _session.setPermissions(permissions: permissions);
+  @override
+  Future<void> setTools(BridgeSetChoice choice, BridgeToolChanges changes) =>
+      _session.setTools(choice: choice, changes: changes);
   @override
   Future<void> sendQueuedNow(int turn) => _session.sendQueuedNow(turn: turn);
   @override

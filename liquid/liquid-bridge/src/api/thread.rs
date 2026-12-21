@@ -1,4 +1,5 @@
 use crate::api::events::{BridgeItem, BridgeRequest, BridgeUsage};
+use crate::api::thread_tools::{BridgeInstructionSource, BridgeThreadTools};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeSnapshot {
@@ -7,6 +8,8 @@ pub struct BridgeSnapshot {
     pub transcript: Vec<BridgeTranscriptItem>,
     pub requests: Vec<BridgeRequest>,
     pub handoff: Option<crate::api::handoff::BridgeHandoff>,
+    pub tools: Option<BridgeThreadTools>,
+    pub instructions: Vec<BridgeInstructionSource>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

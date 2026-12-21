@@ -11,6 +11,7 @@ use crate::api::session::{
     BridgeSecretValue,
 };
 use crate::api::thread::{BridgeTurn, BridgeTurnStatus};
+use crate::api::thread_tools::{BridgeSetChoice, BridgeToolChanges};
 
 const THREAD: &str = "thread-0000000000000000000000a1";
 
@@ -27,6 +28,7 @@ fn a_persistent_agent_keeps_its_instructions_routines_and_mentions_until_removed
         full,
         "hello".into(),
         None,
+        BridgeSetChoice::no_set(),
     );
     let agent = agent.unwrap();
     let name = || agent.name.clone();
@@ -163,6 +165,8 @@ fn started(home: &Home, host: &AgentHost) -> (AgentProject, AgentSession) {
         Vec::new(),
         Vec::new(),
         Vec::new(),
+        BridgeSetChoice::no_set(),
+        BridgeToolChanges::default(),
     );
     let session = session.unwrap();
     let ended = |turn: &BridgeTurn| turn.status == BridgeTurnStatus::Completed;

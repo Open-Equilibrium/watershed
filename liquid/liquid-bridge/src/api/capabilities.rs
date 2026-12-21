@@ -1,8 +1,13 @@
-use meta_harness_core::{Block, BlockKind, BlockState};
+use std::path::Path;
+
+use liquid_core::LIQUID_AI;
+use meta_harness_core::{Block, BlockKind, BlockState, SetChoice, Sets, ToolChanges};
 
 use crate::api::handoff::BridgeConfigKind;
 use crate::api::session::{AgentHost, run};
+use crate::api::thread_tools::BridgeHostSets;
 use crate::mirror::Mirror;
+use crate::threads;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeFollows {
@@ -27,6 +32,7 @@ pub struct BridgeCapabilities {
     pub instructions: Vec<BridgeCapabilityText>,
     pub skills: Vec<BridgeSkill>,
     pub mcp_servers: Vec<BridgeCapabilityText>,
+    pub sets: Option<BridgeHostSets>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -95,6 +101,20 @@ impl AgentHost {
         desired: BridgeCapabilities,
         overwrite: Vec<BridgeBlock>,
     ) -> Result<BridgeApplyReport, String> {
+        self.capabilities_apply_in(&threads::folder()?, follows, desired, overwrite)
+    }
+
+    pub(crate) fn capabilities_apply_in(
+        &self,
+        folder: &Path,
+        follows: BridgeFollows,
+        desired: BridgeCapabilities,
+        overwrite: Vec<BridgeBlock>,
+    ) -> Result<BridgeApplyReport, String> {
+        let sets: Option<Sets> = desired.sets.clone().mirror();
+        if sets.is_some() {
+            self.keep_built_in_threads_without_a_set(folder)?;
+        }
         let (mut blocks, invalid) = desired.blocks();
         let mut overwrite: Vec<Block> = overwrite.mirror();
         overwrite.retain(|block| {
@@ -113,7 +133,7 @@ impl AgentHost {
                 }
             }
         }
-        let report = run(self.host.apply(follows.mirror(), blocks, None, overwrite))?;
+        let report = run(self.host.apply(follows.mirror(), blocks, sets, overwrite))?;
         BridgeApplyReport::of(report, invalid)
     }
 
@@ -127,7 +147,7 @@ impl AgentHost {
     }
 
     pub fn capabilities_current(&self) -> Result<BridgeCapabilities, String> {
-        BridgeCapabilities::of(run(self.host.config())?.blocks)
+        BridgeCapabilities::of(run(self.host.config())?)
     }
 
     pub fn capabilities_check(
@@ -137,5 +157,21 @@ impl AgentHost {
         mcp_server: bool,
     ) -> Result<BridgeCheck, String> {
         run(self.host.check(&file, &text, mcp_server)).map(Mirror::mirror)
+    }
+
+    fn keep_built_in_threads_without_a_set(&self, folder: &Path) -> Result<(), String> {
+        let built_in = threads::threads_of(folder, LIQUID_AI);
+        if built_in.is_empty() || run(self.host.config())?.sets.is_some() {
+            return Ok(());
+        }
+        for listed in run(self.host.threads())? {
+            if listed.thread.archived || !built_in.contains(&listed.thread.id) {
+                continue;
+            }
+            let project = run(self.host.project(Path::new(&listed.root)))?;
+            let thread = run(project.open(&listed.thread.id))?;
+            run(thread.set_tools(SetChoice::None, ToolChanges::default()))?;
+        }
+        Ok(())
     }
 }

@@ -5,11 +5,13 @@ use liquid_core::{Applied, CapabilityRef, Created, Error, McpConnects, Mutation,
 use super::capabilities::{
     BridgeBlockReport, BridgeBlockState, BridgeCapabilities, BridgeCapabilityText, BridgeSkill,
 };
+use super::capability_sets::{BridgeCapabilityFolder, BridgeCapabilitySet, BridgeCliEntry};
 use super::handoff::BridgeConfigKind;
 use super::history::BridgeActor;
 use super::replica::LiquidWorkspace;
 use super::skills::{is_ours, liq_path, skills};
 use crate::given::{given, known};
+use crate::host_sets::host_sets;
 use crate::message::message;
 use crate::mirror::Mirror;
 
@@ -34,6 +36,8 @@ pub struct BridgeCapabilityEntry {
     pub kind: BridgeCapabilityKind,
     pub name: String,
     pub edited: Option<BridgeCapabilityEdit>,
+    pub folder: Option<String>,
+    pub skipped_version: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -43,6 +47,7 @@ pub struct BridgeSkillEntry {
     pub description: String,
     pub edited: Option<BridgeCapabilityEdit>,
     pub files: Vec<BridgeCapabilityEntry>,
+    pub folder: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -59,6 +64,10 @@ pub struct BridgeCapabilityTree {
     pub skills: Vec<BridgeSkillEntry>,
     pub mcp_servers: Vec<BridgeCapabilityEntry>,
     pub liquid_skills: Vec<BridgeSkill>,
+    pub sets: Vec<BridgeCapabilitySet>,
+    pub default_set: Option<String>,
+    pub clis: Vec<BridgeCliEntry>,
+    pub folders: Vec<BridgeCapabilityFolder>,
     pub github_links: Vec<String>,
 }
 
@@ -76,10 +85,13 @@ fn not_ours(name: &str) -> Result<(), String> {
     }
 }
 
-fn created(applied: Applied) -> Result<String, String> {
+pub(super) fn created(applied: Applied) -> Result<String, String> {
     match applied.created {
         Some(Created::Page(page)) => Ok(page.mirror()),
         Some(Created::Code(code)) => Ok(code.mirror()),
+        Some(Created::Set(set)) => Ok(set.mirror()),
+        Some(Created::Cli(cli)) => Ok(cli.mirror()),
+        Some(Created::Folder(folder)) => Ok(folder.mirror()),
         _ => Err("nothing was created".into()),
     }
 }
@@ -145,6 +157,10 @@ impl LiquidWorkspace {
             skills: tree.skills.mirror(),
             mcp_servers: tree.mcp_servers.mirror(),
             liquid_skills: liquid_skills()?,
+            sets: tree.sets.mirror(),
+            default_set: tree.default_set.mirror(),
+            clis: tree.clis.mirror(),
+            folders: tree.folders.mirror(),
             github_links: github_links.mirror(),
         })
     }
@@ -247,14 +263,16 @@ impl LiquidWorkspace {
     }
 
     pub fn capabilities_export(&self) -> Result<BridgeCapabilities, String> {
-        let set = self.ask(|workspace| workspace.export_capabilities())?;
-        let mut skills: Vec<BridgeSkill> = set.skills.mirror();
+        let export = self.ask(|workspace| workspace.export_capabilities())?;
+        let sets = host_sets(&export);
+        let mut skills: Vec<BridgeSkill> = export.skills.mirror();
         skills.extend(liquid_skills()?);
         skills.sort_by(|a, b| a.name.cmp(&b.name));
         Ok(BridgeCapabilities {
-            instructions: set.instructions.mirror(),
+            instructions: export.instructions.mirror(),
             skills,
-            mcp_servers: set.mcp_servers.mirror(),
+            mcp_servers: export.mcp_servers.mirror(),
+            sets: Some(sets),
         })
     }
 
@@ -316,7 +334,7 @@ impl LiquidWorkspace {
         self.done(take).map(drop)
     }
 
-    fn item(&self, item: &str) -> Result<CapabilityRef, String> {
+    pub(super) fn item(&self, item: &str) -> Result<CapabilityRef, String> {
         self.ask(|workspace| workspace.capability_item(item))
     }
 

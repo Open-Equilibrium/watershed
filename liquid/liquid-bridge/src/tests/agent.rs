@@ -17,6 +17,7 @@ use crate::api::session::{
     BridgePreviewAnnotation, BridgeReviewComment, BridgeThreadChange, BridgeThreadSummary,
 };
 use crate::api::thread::{BridgeSnapshot, BridgeTurnStatus};
+use crate::api::thread_tools::{BridgeSetChoice, BridgeToolChanges};
 
 const STREAM_DEADLINE: Duration = Duration::from_secs(60);
 
@@ -91,6 +92,8 @@ fn begin(project: &AgentProject, prompt: &str) -> AgentSession {
             Vec::new(),
             Vec::new(),
             Vec::new(),
+            BridgeSetChoice::no_set(),
+            BridgeToolChanges::default(),
         )
         .expect("session starts")
 }
@@ -237,6 +240,8 @@ fn a_session_starts_under_its_given_id_branch_and_title_and_only_a_built_in_one_
             Vec::new(),
             Vec::new(),
             Vec::new(),
+            BridgeSetChoice::no_set(),
+            BridgeToolChanges::default(),
         )
         .expect("session starts");
     assert_eq!(ordinary.id(), given);
@@ -267,6 +272,7 @@ fn an_agent_whose_registry_write_fails_is_removed_and_a_retry_creates_one_named_
             BridgePermissions::FullAccess,
             "hello".to_owned(),
             None,
+            BridgeSetChoice::no_set(),
         )
     };
     assert!(start(&blocked).is_err());
@@ -277,6 +283,7 @@ fn an_agent_whose_registry_write_fails_is_removed_and_a_retry_creates_one_named_
         .agent_update(
             created.name,
             Some("Plan<U+200B>x".to_owned()),
+            None,
             None,
             None,
             None,
@@ -502,6 +509,8 @@ fn a_project_starts_finds_opens_archives_and_deletes_its_sessions() {
             Vec::new(),
             Vec::new(),
             Vec::new(),
+            BridgeSetChoice::no_set(),
+            BridgeToolChanges::default(),
         )
         .expect("session starts in the existing worktree");
     follow_turns(&second, 1);
@@ -537,6 +546,8 @@ fn a_project_starts_finds_opens_archives_and_deletes_its_sessions() {
             Vec::new(),
             Vec::new(),
             Vec::new(),
+            BridgeSetChoice::no_set(),
+            BridgeToolChanges::default(),
         )
         .expect("session starts in the project folder");
     follow_turns(&checkout, 1);
@@ -594,6 +605,8 @@ fn a_draft_start_carries_its_annotations_and_diff_comments_into_the_first_messag
             Vec::new(),
             vec![comment],
             vec![annotation],
+            BridgeSetChoice::no_set(),
+            BridgeToolChanges::default(),
         )
         .expect("session starts");
     follow_turns(&session, 1);
@@ -846,6 +859,8 @@ fn a_session_queues_edits_cancels_and_stops_turns_through_the_bridge() {
             Vec::new(),
             Vec::new(),
             Vec::new(),
+            BridgeSetChoice::no_set(),
+            BridgeToolChanges::default(),
         )
         .expect("session starts");
     follow(&asked, |s| {
@@ -1113,6 +1128,8 @@ fn a_host_keeps_its_settings_favorites_and_models_through_the_bridge() {
     host.catalog(
         fixture.repo().to_string_lossy().into_owned(),
         "scripted".to_owned(),
+        BridgeSetChoice::no_set(),
+        BridgeToolChanges::default(),
     )
     .expect("the provider's catalog");
 

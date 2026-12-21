@@ -336,9 +336,10 @@ class MentionBlock extends StatelessWidget {
             children: [
               AgentIcon(
                 title: title,
-                icon: hosted != null && hosted.agent.named
-                    ? hosted.agent.icon
-                    : '',
+                icon: switch (hosted?.agent) {
+                  final agent? => agent.named ? agent.icon : '',
+                  null => mention.icon,
+                },
               ),
               Text(
                 title,

@@ -1,0 +1,157 @@
+use liquid_core::{CapabilityRef, FolderItem, Mutation};
+
+use super::capabilities_area::created;
+use super::replica::LiquidWorkspace;
+use crate::given::given;
+use crate::mirror::Mirror;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeCapabilitySet {
+    pub id: String,
+    pub name: String,
+    pub skill_ids: Vec<String>,
+    pub server_ids: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeCliEntry {
+    pub id: String,
+    pub name: String,
+    pub command: String,
+    pub description: String,
+    pub folder: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeFolderKind {
+    Skill,
+    McpServer,
+    Cli,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeCapabilityFolder {
+    pub id: String,
+    pub kind: BridgeFolderKind,
+    pub name: String,
+}
+
+impl LiquidWorkspace {
+    pub fn capabilities_new_set(&self, name: String, id: Option<String>) -> Result<String, String> {
+        let id = given(&id, "set")?;
+        created(self.done(Mutation::CreateSet { name, id })?)
+    }
+
+    pub fn capabilities_rename_set(&self, set_id: String, name: String) -> Result<(), String> {
+        let set = given(&set_id, "set")?;
+        self.done(Mutation::RenameSet { set, name }).map(drop)
+    }
+
+    pub fn capabilities_delete_set(&self, set_id: String) -> Result<(), String> {
+        let set = given(&set_id, "set")?;
+        self.done(Mutation::DeleteSet { set }).map(drop)
+    }
+
+    pub fn capabilities_switch_in_set(
+        &self,
+        set_id: String,
+        item: String,
+        enabled: bool,
+    ) -> Result<(), String> {
+        let set = given(&set_id, "set")?;
+        let entry = self.item(&item)?;
+        self.done(Mutation::SwitchSetEntry {
+            set,
+            entry,
+            on: enabled,
+        })
+        .map(drop)
+    }
+
+    pub fn capabilities_set_default_set(&self, set_id: Option<String>) -> Result<(), String> {
+        let set = given(&set_id, "set")?;
+        self.done(Mutation::SetDefaultSet { set }).map(drop)
+    }
+
+    pub fn capabilities_new_cli(
+        &self,
+        name: String,
+        command: String,
+        description: String,
+        id: Option<String>,
+    ) -> Result<String, String> {
+        created(self.done(Mutation::NewCli {
+            name,
+            command,
+            description,
+            id: given(&id, "CLI")?,
+        })?)
+    }
+
+    pub fn capabilities_edit_cli(
+        &self,
+        cli: String,
+        name: String,
+        command: String,
+        description: String,
+    ) -> Result<(), String> {
+        self.done(Mutation::EditCli {
+            cli: given(&cli, "CLI")?,
+            name,
+            command,
+            description,
+        })
+        .map(drop)
+    }
+
+    pub fn capabilities_delete_cli(&self, cli: String) -> Result<(), String> {
+        let cli = given(&cli, "CLI")?;
+        self.done(Mutation::DeleteCli { cli }).map(drop)
+    }
+
+    pub fn capabilities_new_folder(
+        &self,
+        kind: BridgeFolderKind,
+        name: String,
+        id: Option<String>,
+    ) -> Result<String, String> {
+        created(self.done(Mutation::NewFolder {
+            kind: kind.mirror(),
+            name,
+            id: given(&id, "folder")?,
+        })?)
+    }
+
+    pub fn capabilities_rename_folder(&self, folder: String, name: String) -> Result<(), String> {
+        let folder = given(&folder, "folder")?;
+        self.done(Mutation::RenameFolder { folder, name }).map(drop)
+    }
+
+    pub fn capabilities_delete_folder(&self, folder: String) -> Result<(), String> {
+        let folder = given(&folder, "folder")?;
+        self.done(Mutation::DeleteFolder { folder }).map(drop)
+    }
+
+    pub fn capabilities_move_to_folder(
+        &self,
+        item: String,
+        kind: BridgeFolderKind,
+        folder: Option<String>,
+    ) -> Result<(), String> {
+        let item = match kind {
+            BridgeFolderKind::Skill => FolderItem::Skill(given(&item, "skill")?),
+            BridgeFolderKind::McpServer => FolderItem::Server(given(&item, "MCP server")?),
+            BridgeFolderKind::Cli => FolderItem::Cli(given(&item, "CLI")?),
+        };
+        let folder = given(&folder, "folder")?;
+        self.done(Mutation::MoveToFolder { item, folder }).map(drop)
+    }
+
+    pub fn capabilities_skip_version(&self, server: String, version: String) -> Result<(), String> {
+        let CapabilityRef::Code(server) = self.item(&server)? else {
+            return Err("Only an MCP server has a version to skip.".into());
+        };
+        self.done(Mutation::SkipVersion { server, version })
+            .map(drop)
+    }
+}

@@ -1,12 +1,12 @@
 use std::collections::BTreeMap;
 
 use liquid_core::{
-    CapabilityEdit, CapabilityRef, CodeReview, InstructionEntry, McpServerEntry, SkillEntry,
-    SkillFile,
+    CapabilityEdit, CapabilityFolder, CapabilityRef, CapabilitySet, CliEntry, CodeReview,
+    FolderKind, InstructionEntry, McpServerEntry, SkillEntry, SkillFile,
 };
 use meta_harness_core::{
-    ApplyReport, Block, BlockKind, BlockReport, BlockState, Blocks, Change, Diagnostic, Follows,
-    McpServer, SyntaxCheck, ValueKeys,
+    ApplyReport, Block, BlockKind, BlockReport, BlockState, Blocks, Change, Current, Diagnostic,
+    Follows, McpServer, SyntaxCheck, ValueKeys,
 };
 
 use super::{Mirror, mirrors, same_fields, same_kinds};
@@ -19,10 +19,14 @@ use crate::api::capabilities_area::{
     BridgeCapabilityEdit, BridgeCapabilityEntry, BridgeCapabilityKind, BridgeCodeReview,
     BridgeSkillEntry,
 };
+use crate::api::capability_sets::{
+    BridgeCapabilityFolder, BridgeCapabilitySet, BridgeCliEntry, BridgeFolderKind,
+};
 use crate::api::handoff::BridgeConfigKind;
 
 same_kinds! {
     BridgeConfigKind = BlockKind { Instruction, Skill, McpServer }
+    BridgeFolderKind = FolderKind { Skill, McpServer, Cli }
 }
 
 same_fields! {
@@ -44,14 +48,21 @@ mirrors! {
     (edit: CapabilityEdit) -> BridgeCapabilityEdit { actor, at }
     (review: CodeReview) -> BridgeCodeReview { code, action, line }
     (skill: SkillEntry) -> BridgeSkillEntry {
-        id: skill.page.mirror(), name, description, edited, files,
+        id: skill.page.mirror(), name, description, edited, files, folder,
     }
     (found: InstructionEntry) -> BridgeCapabilityEntry {
         id: found.page.mirror(), kind: BridgeCapabilityKind::Instruction, name, edited,
+        folder: None, skipped_version: None,
     }
     (found: McpServerEntry) -> BridgeCapabilityEntry {
         id: found.code.mirror(), kind: BridgeCapabilityKind::McpServer, name, edited,
+        folder, skipped_version,
     }
+    (set: CapabilitySet) -> BridgeCapabilitySet {
+        id, name, skill_ids: set.skills.mirror(), server_ids: set.servers.mirror(),
+    }
+    (cli: CliEntry) -> BridgeCliEntry { id, name, command, description, folder }
+    (folder: CapabilityFolder) -> BridgeCapabilityFolder { id, kind, name }
 }
 
 impl Mirror<(String, String)> for BridgeCapabilityText {
@@ -71,6 +82,8 @@ impl Mirror<BridgeCapabilityEntry> for SkillFile {
             kind,
             name: self.path,
             edited: self.edited.mirror(),
+            folder: None,
+            skipped_version: None,
         }
     }
 }
@@ -99,7 +112,8 @@ fn server_text(server: &McpServer) -> Result<String, String> {
 }
 
 impl BridgeCapabilities {
-    pub(crate) fn of(blocks: Blocks) -> Result<Self, String> {
+    pub(crate) fn of(current: Current) -> Result<Self, String> {
+        let blocks = current.blocks;
         let servers = blocks.mcp_servers.into_iter();
         Ok(Self {
             instructions: blocks.instructions.mirror(),
@@ -110,6 +124,7 @@ impl BridgeCapabilities {
                     Ok(BridgeCapabilityText { name, text })
                 })
                 .collect::<Result<_, String>>()?,
+            sets: current.sets.mirror(),
         })
     }
 

@@ -268,6 +268,7 @@ void main() {
           agent: 'agent-news-bot',
           name: 'news-bot',
           title: 'Morning Desk',
+          icon: '',
           thread: 'thread-7',
           message: 'msg-1',
           text: 'is main green?',
@@ -1423,6 +1424,7 @@ void main() {
           agent: 'agent-news-bot',
           name: 'news-bot',
           title: 'Morning Desk',
+          icon: '',
           thread: 'thread-7',
           message: 'msg-1',
           text: 'is main green?',
@@ -1463,6 +1465,7 @@ void main() {
           agent: 'agent-news-bot',
           name: 'news-bot',
           title: 'Morning Desk',
+          icon: '',
           thread: 'thread-7',
           message: 'msg-1',
           text: 'is main green?',
@@ -1484,6 +1487,40 @@ void main() {
     expectNone(find.descendant(of: card, matching: find.text('Morning Desk')));
   });
 
+  testWidgets('a mention keeps the icon of an agent that is no longer listed', (
+    tester,
+  ) async {
+    await show(
+      tester,
+      agents: const [],
+      transcript: [
+        chatItem(
+          item(1, BridgeItemKind.userMessage, ended: true),
+          1,
+          'Fix the move dialog.',
+        ),
+      ],
+      turns: [turnOf(1, startedMs: 1000)],
+      mentions: [
+        BridgeMention(
+          agent: 'agent-news-bot',
+          name: 'news-bot',
+          title: 'Morning Desk',
+          icon: '🦊',
+          thread: 'thread-7',
+          message: 'msg-1',
+          text: 'is main green?',
+          createdMs: 2000,
+          answered: true,
+          answer: 'Yes, CI passed at 10:12.',
+        ),
+      ],
+    );
+    expectOne(
+      find.descendant(of: find.byType(MentionBlock), matching: find.text('🦊')),
+    );
+  });
+
   testWidgets('a message starting with an agent goes to that agent and shows '
       'its answer', (tester) async {
     await show(
@@ -1502,6 +1539,7 @@ void main() {
           agent: 'agent-release-watch',
           name: 'release-watch',
           title: 'release-watch',
+          icon: '',
           thread: 'thread-7',
           message: 'msg-1',
           text: 'is main green?',

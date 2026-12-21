@@ -96,6 +96,7 @@ mirrors! {
         thread,
         threads,
         next_run_ms: fitting(agent.next_run_ms),
+        set_id: agent.set,
     }
     (change: AgentChange) -> BridgeAgentChange {
         id,
@@ -114,6 +115,7 @@ mirrors! {
         agent,
         name: mention.name.name(),
         title: mention.title.name(),
+        icon,
         thread,
         message,
         text: mention.text.text(),

@@ -841,6 +841,63 @@ pub enum Mutation {
         skill: PageId,
         description: String,
     },
+    CreateSet {
+        name: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<crate::SetId>,
+    },
+    RenameSet {
+        set: crate::SetId,
+        name: String,
+    },
+    DeleteSet {
+        set: crate::SetId,
+    },
+    SwitchSetEntry {
+        set: crate::SetId,
+        entry: crate::CapabilityRef,
+        on: bool,
+    },
+    SetDefaultSet {
+        set: Option<crate::SetId>,
+    },
+    NewCli {
+        name: String,
+        command: String,
+        description: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<crate::CliId>,
+    },
+    EditCli {
+        cli: crate::CliId,
+        name: String,
+        command: String,
+        description: String,
+    },
+    DeleteCli {
+        cli: crate::CliId,
+    },
+    NewFolder {
+        kind: crate::FolderKind,
+        name: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<crate::FolderId>,
+    },
+    RenameFolder {
+        folder: crate::FolderId,
+        name: String,
+    },
+    DeleteFolder {
+        folder: crate::FolderId,
+    },
+    MoveToFolder {
+        item: crate::FolderItem,
+        folder: Option<crate::FolderId>,
+    },
+    SkipVersion {
+        server: BlockId,
+        version: String,
+    },
     TakeOver {
         host: String,
         instructions: BTreeMap<String, Option<String>>,
@@ -1016,6 +1073,9 @@ pub enum Created {
     SourceTab(crate::SourceTabId),
     Proposal(crate::ProposalId),
     Code(BlockId),
+    Set(crate::SetId),
+    Cli(crate::CliId),
+    Folder(crate::FolderId),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
