@@ -2,6 +2,7 @@ use liquid_core::{CapabilityRef, CliId, FolderItem, Mutation, SetId};
 
 use super::capabilities_area::{BridgeCapabilityEdit, created};
 use super::replica::LiquidWorkspace;
+use super::thread_tools::BridgeToolSwitch;
 use crate::given::given;
 use crate::message::message;
 use crate::mirror::Mirror;
@@ -12,7 +13,22 @@ pub struct BridgeCapabilitySet {
     pub name: String,
     pub skill_ids: Vec<String>,
     pub server_ids: Vec<String>,
+    pub tools: Vec<BridgeToolChoice>,
     pub edited: Option<BridgeCapabilityEdit>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgeToolMode {
+    All,
+    ReadOnly,
+    Selected,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeToolChoice {
+    pub server: String,
+    pub mode: BridgeToolMode,
+    pub tools: Vec<BridgeToolSwitch>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -79,6 +95,18 @@ impl LiquidWorkspace {
             on: enabled,
         })
         .map(drop)
+    }
+
+    pub fn capabilities_set_tools(
+        &self,
+        set_id: String,
+        choice: BridgeToolChoice,
+    ) -> Result<(), String> {
+        let set = given(&set_id, "set")?;
+        let server = given(&choice.server, "MCP server")?;
+        let (_, tools) = choice.mirror();
+        self.done(Mutation::SetTools { set, server, tools })
+            .map(drop)
     }
 
     pub fn capabilities_set_default_set(&self, set_id: Option<String>) -> Result<(), String> {
