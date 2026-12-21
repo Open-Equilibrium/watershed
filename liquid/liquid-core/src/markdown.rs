@@ -80,6 +80,7 @@ pub fn images(text: &str) -> Vec<String> {
 struct Reader {
     pasted: bool,
     literal: bool,
+    pictures: bool,
     skipping: usize,
     items: Vec<Item>,
     line: Option<Line>,
@@ -158,9 +159,16 @@ pub fn parse(text: &str) -> Vec<Item> {
 }
 
 pub fn paste(text: &str, ours: bool) -> Vec<Item> {
-    paste_blocks(text, ours)
-        .into_iter()
+    let reader = Reader {
+        pasted: true,
+        literal: !ours,
+        ..Reader::default()
+    };
+    blocks(text, reader)
         .flat_map(|item| match item {
+            Item::Image { path, alt } => {
+                vec![Item::Line(Line::plain(&format!("![{alt}]({path})")))]
+            }
             Item::Table(rows) => table(&rows)
                 .lines()
                 .map(|row| Item::Line(Line::plain(row)))
@@ -170,21 +178,20 @@ pub fn paste(text: &str, ours: bool) -> Vec<Item> {
         .collect()
 }
 
-pub fn paste_blocks(text: &str, ours: bool) -> Vec<Item> {
+pub fn chat_blocks(text: &str) -> Vec<Item> {
     let reader = Reader {
         pasted: true,
-        literal: !ours,
+        pictures: true,
         ..Reader::default()
     };
+    blocks(text, reader).collect()
+}
+
+fn blocks(text: &str, reader: Reader) -> impl Iterator<Item = Item> {
     read_all(text, reader)
         .items
         .into_iter()
         .filter(|item| !matches!(item, Item::Break))
-        .map(|item| match item {
-            Item::Image { path, alt } => Item::Line(Line::plain(&format!("![{alt}]({path})"))),
-            item => item,
-        })
-        .collect()
 }
 
 pub fn copy(lines: &[Line]) -> String {
@@ -443,7 +450,13 @@ fn end(reader: &mut Reader, tag: TagEnd) {
                     .line
                     .as_ref()
                     .is_none_or(|line| line.text().trim().is_empty());
-                if local(&url) && alone && reader.cell.is_none() {
+                if reader.pictures && !url.is_empty() && reader.cell.is_none() {
+                    if alone {
+                        reader.line = None;
+                    }
+                    reader.close();
+                    reader.items.push(Item::Image { path: url, alt });
+                } else if local(&url) && alone && reader.cell.is_none() {
                     reader.line = None;
                     reader.items.push(Item::Image { path: url, alt });
                 } else {
