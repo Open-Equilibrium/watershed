@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use base64::Engine as _;
 use futures_util::{SinkExt, StreamExt};
@@ -14,6 +15,7 @@ use crate::util::lock;
 
 const MAX_TUNNELS: usize = 32;
 const QUEUED: usize = 64;
+const DRAIN: Duration = Duration::from_secs(30);
 
 type Key = (String, String);
 
@@ -153,7 +155,11 @@ pub(super) async fn pump(socket: Socket, mut admitted: Admitted, items: Credited
     let (mut sink, mut stream) = socket.split();
     let write = async {
         while let Some(sent) = admitted.bytes.recv().await {
-            let _ = sink.send(Message::Binary(sent.into())).await;
+            if sink.send(Message::Binary(sent.into())).await.is_err() {
+                admitted.bytes.close();
+                tokio::time::sleep(DRAIN).await;
+                return;
+            }
         }
     };
     tokio::select! {
@@ -188,8 +194,6 @@ pub(super) fn decode(data: &str) -> Result<Vec<u8>, String> {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
-
     use super::*;
     use crate::api::PREVIEW_QUEUE;
     use crate::service::{Credit, Relay};
@@ -262,13 +266,43 @@ mod tests {
             .await
             .expect("the write waited for a credit")
             .unwrap();
-        for _ in 0..3 {
-            input.send(b"late".to_vec()).await.unwrap();
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        }
+        write_until_refused(&input).await;
 
         credit.give_back();
         assert_eq!(unread.next().await, Some(Ok(Value::from("AA=="))));
         assert_eq!(unread.next().await, None);
+    }
+
+    #[tokio::test]
+    async fn a_broken_tunnel_frees_its_place_even_if_the_rest_is_never_read() {
+        let (socket, host) = tunnel(async |mut socket| {
+            let large = vec![0; PREVIEW_QUEUE * CHUNK + 1];
+            socket.send(Message::Binary(large.into())).await.unwrap();
+        })
+        .await;
+        let previews = Previews::default();
+        previews.open("/repo", "thread", 3000).unwrap();
+        let admitted = previews.admit("/repo", "thread", "c1", 3000).unwrap();
+        let input = previews.input("/repo", "thread", "c1").unwrap();
+        let (items, mut unread) = Credited::new(Credit::new());
+        let _relay = Relay::start(pump(socket, admitted, items));
+        assert_eq!(relayed(&mut unread).await, 16);
+        host.await.unwrap();
+        write_until_refused(&input).await;
+        assert!(previews.admit("/repo", "thread", "c1", 3000).is_err());
+
+        tokio::time::pause();
+        tokio::time::sleep(DRAIN + Duration::from_secs(1)).await;
+        assert!(previews.admit("/repo", "thread", "c1", 3000).is_ok());
+    }
+
+    async fn write_until_refused(input: &mpsc::Sender<Vec<u8>>) {
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while input.send(b"late".to_vec()).await.is_ok() {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        })
+        .await
+        .expect("writes to a broken tunnel are refused");
     }
 }
