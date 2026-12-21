@@ -85,7 +85,8 @@ class _ProvidersPaneState extends State<ProvidersPane> {
       _choice = next;
       _problem = null;
     });
-    final save = _saves.then((_) => widget.host.setTextGenerationModel(next));
+    final host = widget.host;
+    final save = _saves.then((_) => host.setTextGenerationModel(next));
     _saves = save.catchError((_) {});
     try {
       await save;

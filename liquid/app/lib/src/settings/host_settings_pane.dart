@@ -123,11 +123,14 @@ class _HostSettingsPaneState
   @override
   Future<BridgeHostSettings> load() => widget.host.hostSettings();
 
-  void _save(BridgeHostSettingsPatch patch) => save(
-    applyHostSettingsPatch(settings!, patch),
-    () => widget.host.updateHostSettings(patch),
-    onSaved: () => widget.onSaved?.call(),
-  );
+  void _save(BridgeHostSettingsPatch patch) {
+    final host = widget.host;
+    save(
+      applyHostSettingsPatch(settings!, patch),
+      () => host.updateHostSettings(patch),
+      onSaved: () => widget.onSaved?.call(),
+    );
+  }
 
   @override
   Widget build(BuildContext context) => SettingsPane(

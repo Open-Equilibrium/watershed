@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 
 import '../agent/citation_text.dart';
 import '../agent/composer_attachments.dart';
+import '../rust/api/session.dart';
 import '../text.dart';
 
 typedef DraftKey = ({String? environment, String? thread, bool newAgent});
@@ -26,6 +27,7 @@ class ComposerDrafts extends ChangeNotifier {
   var _composer = TextEditingController();
   final _stored = <DraftKey, TextEditingValue>{};
   final _storedFiles = <DraftKey, ComposerAttachments>{};
+  final _reviews = <DraftKey, ValueNotifier<List<BridgeReviewComment>>>{};
   final _dropped = <DraftKey>{};
   DraftKey _key;
   late var _files = _newFiles();
@@ -35,6 +37,9 @@ class ComposerDrafts extends ChangeNotifier {
   ComposerAttachments get attachments => _files;
 
   DraftKey get key => _key;
+
+  ValueNotifier<List<BridgeReviewComment>> reviewsOf(DraftKey key) =>
+      _reviews.putIfAbsent(key, () => ValueNotifier(const []));
 
   void createWith(
     TextEditingController Function(TextEditingValue value) create,
@@ -72,10 +77,12 @@ class ComposerDrafts extends ChangeNotifier {
     _dropped.add(key);
     _stored.remove(key);
     _storedFiles.remove(key)?.clear();
+    _reviews.remove(key);
   }
 
   void rekey(DraftKey from, DraftKey to) {
     if (from == to) return;
+    if (_reviews.remove(from) case final reviews?) _reviews[to] = reviews;
     if (_key == from) {
       _stored.remove(to);
       _storedFiles.remove(to);

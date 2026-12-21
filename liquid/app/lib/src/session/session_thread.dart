@@ -16,8 +16,7 @@ class ThreadSession {
     this.root, {
     this.host,
     this.draft = false,
-  }) : diff = DiffState(hideWhitespace: _state.hideWhitespace),
-       permissions = ValueNotifier(_state.defaultPermissionsFor(null));
+  }) : permissions = ValueNotifier(_state.defaultPermissionsFor(null));
 
   final SessionState _state;
   ThreadKey key;
@@ -35,7 +34,10 @@ class ThreadSession {
   String? address;
   String? root;
 
-  final DiffState diff;
+  late final diff = DiffState(
+    comments: _state.composerDrafts.reviewsOf(draftOfThread(key)),
+    hideWhitespace: _state.hideWhitespace,
+  );
   final status = ValueNotifier(RunStatus.idle);
   final items = ValueNotifier<List<ItemView>>(const []);
   final readingChat = ValueNotifier(false);
@@ -63,6 +65,7 @@ class ThreadSession {
   final model = ValueNotifier<BridgeModelChoice?>(null);
   final ValueNotifier<BridgePermissions> permissions;
   String? startAddress;
+  String? startEnvironment;
   final startRoot = ValueNotifier<String?>(null);
   final base = ValueNotifier<String?>(null);
   final worktree = ValueNotifier<String?>(null);
@@ -98,8 +101,21 @@ class ThreadSession {
 
   String? get startHostAddress => startRoot.value == null ? null : startAddress;
 
-  bool hasStart(String? address, String? root) =>
-      startAddress == address && startRoot.value == root;
+  bool hasStart(String? address, String? environment, String? root) =>
+      startAddress == address &&
+      startRoot.value == root &&
+      (startEnvironment == environment ||
+          startEnvironment == null ||
+          environment == null);
+
+  String? get environment => draft ? startEnvironment : key.environment;
+
+  HostBackend? hostAt(String? address) => _state._agents.at(
+    address,
+    draft && address != startAddress ? null : environment,
+  );
+
+  HostBackend? get viewHost => hostAt(draft ? startHostAddress : address);
 
   void leave() {
     _left = true;

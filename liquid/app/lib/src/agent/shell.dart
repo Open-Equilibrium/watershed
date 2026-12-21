@@ -527,7 +527,11 @@ class _AgentShellState extends State<AgentShell> with Listening {
       if (!mounted) return;
       _showSession();
       _composerFocus.requestFocus();
-      state.newSession(builtIn: builtIn, start: chosen);
+      state.newSession(
+        builtIn: builtIn,
+        start: (address: chosen.address, root: chosen.root),
+        environment: chosen.environment,
+      );
       if (draft != null && draft.isNotEmpty) {
         state.composerDrafts.merge(draftOfThread(state.thread.key), draft);
       }
@@ -553,6 +557,7 @@ class _AgentShellState extends State<AgentShell> with Listening {
     afterBuild(_composerFocus.requestFocus);
     await state.openThread(
       hosted.agent.thread,
+      host: hosted.host,
       address: hosted.address,
       root: hosted.agent.root,
       draft: draft,
@@ -953,7 +958,9 @@ class _AgentShellState extends State<AgentShell> with Listening {
   }
 
   Widget? _pane<T extends Object>(T? owner, Widget Function(T owner) build) =>
-      owner == null ? null : build(owner);
+      owner == null
+      ? null
+      : KeyedSubtree(key: ObjectKey(owner), child: build(owner));
 
   Widget _withSettings(HostBackend? host, Widget child) => ListenableBuilder(
     listenable: _settings,

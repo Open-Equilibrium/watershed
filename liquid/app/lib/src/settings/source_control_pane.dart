@@ -143,9 +143,8 @@ class _WriterModelRowState extends State<_WriterModelRow> {
       _writer = next;
       _problem = null;
     });
-    final save = _saves.then(
-      (_) => widget.host.setSourceControlWriterModel(next),
-    );
+    final host = widget.host;
+    final save = _saves.then((_) => host.setSourceControlWriterModel(next));
     _saves = save.catchError((_) {});
     try {
       await save;

@@ -48,7 +48,7 @@ class ItemTile extends StatelessWidget {
 
   void _cite(String selected) {
     final thread = state.thread.session?.id;
-    final environment = state.environmentOf(state.thread.address);
+    final environment = state.thread.key.environment;
     final message = item.messageId;
     if (thread == null || environment == null) return;
     final cite = message == null

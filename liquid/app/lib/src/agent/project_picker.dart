@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../menu.dart';
+import '../owned_subtree.dart';
 import '../session/projects.dart';
 import '../session/session_state.dart';
 import '../shortcuts/keymap.dart' show escapeKey;
@@ -12,36 +13,42 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/workspace_state.dart' show SourcePlatform;
 
-typedef ProjectChoice = ({String? address, String? root});
+typedef ProjectChoice = ({String? address, String? environment, String? root});
 
 Future<void> pickProject(
   BuildContext context,
   SessionState state, {
   required void Function(ProjectChoice chosen) choose,
-}) => showDialog<void>(
-  context: context,
-  barrierColor: context.ws.scrim,
-  builder: (dialog) => _ProjectPicker(
-    state: state,
-    choose: (chosen) {
-      if (chosen.add) {
-        unawaited(_addProject(state, choose));
-      } else {
-        choose((address: state.startAddress, root: chosen.root));
-      }
-      Navigator.of(dialog).pop();
-    },
-  ),
-);
+}) {
+  final address = state.startAddress;
+  final environment = state.environmentOf(address);
+  void chose(String? root) =>
+      choose((address: address, environment: environment, root: root));
+  return showOwnedDialog<void>(
+    context: context,
+    barrierColor: context.ws.scrim,
+    builder: (dialog) => _ProjectPicker(
+      state: state,
+      choose: (chosen) {
+        if (chosen.add) {
+          unawaited(_addProject(state, chose));
+        } else {
+          chose(chosen.root);
+        }
+        Navigator.of(dialog).pop();
+      },
+    ),
+  );
+}
 
 Future<void> _addProject(
   SessionState state,
-  void Function(ProjectChoice chosen) choose,
+  void Function(String? root) choose,
 ) async {
   final root = await SourcePlatform.pickFolder();
   if (root == null) return;
   await state.addProject(root);
-  choose((address: state.startAddress, root: root));
+  choose(root);
 }
 
 class _ProjectPicker extends StatefulWidget {

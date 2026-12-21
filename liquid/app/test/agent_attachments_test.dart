@@ -238,6 +238,37 @@ void main() {
       }
     });
 
+    for (final opened in [null, 'thread-1']) {
+      testWidgets('files and text of ${opened ?? 'a new thread'} never reach '
+          'another agent host at its address, and the text waits for a new '
+          'choice', (tester) async {
+        final chat = await showChat(tester, open: opened);
+        final shown = chat.state.thread;
+        final other = FakeAgentHost()..environment = 'other-env';
+        Iterable<String> received() =>
+            other.calls.where((c) => c.startsWith(RegExp('upload |start ')));
+        await chat.state.addHost(null, other);
+        await tester.pumpAndSettle();
+        expect(chat.state.thread, same(shown));
+
+        await tap(tester, attach);
+        expectOne(notes);
+        await tap(tester, find.byTooltip('Remove notes.txt'));
+        expectNone(notes);
+        await chat.type('For A only');
+        if (opened == null) await chat.submit();
+        expect(received(), isEmpty);
+        expect(chat.draft.text, 'For A only');
+        if (opened != null) return;
+
+        chat.state.chooseStartRoot(acmeRoot);
+        await tester.pumpAndSettle();
+        await tap(tester, attach);
+        await chat.submit('For B');
+        expect(received(), hasLength(2));
+      });
+    }
+
     testWidgets('files added while a new thread’s send waits stay in that '
         'thread’s draft, and only the sent file leaves it', (tester) async {
       final chat = await showChat(tester);

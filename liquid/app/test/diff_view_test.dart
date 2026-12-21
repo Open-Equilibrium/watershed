@@ -242,6 +242,59 @@ void main() {
     );
   });
 
+  testWidgets('an unsent comment on a line survives a reconnect, returns when '
+      'its send fails, and goes with its deleted thread', (tester) async {
+    await show(
+      tester,
+      turns: twoTurns,
+      changes: [fileOf('a.txt')],
+      patches: {'a.txt': '@@ -1 +1,3 @@\n a\n+b\n+c\n'},
+    );
+    final state = tester.widget<AgentShell>(find.byType(AgentShell)).state!;
+    final chip = find.text('a.txt +2');
+    await tester.tap(find.bySemanticsLabel('Comment on line 2'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('diff-comment-field')),
+      'Rename this.',
+    );
+    await tap(tester, find.text('Comment'));
+    expectOne(chip);
+
+    Future<void> reconnect() async {
+      final next = FakeAgentHost()..threadList = [threadOf('thread-1')];
+      next.session
+        ..turnList = twoTurns
+        ..changes = project.session.changes
+        ..patches = project.session.patches;
+      project.session.fail('offline');
+      await tester.pump();
+      project = next;
+      await state.addHost(null, next);
+      await tester.pumpAndSettle();
+    }
+
+    await reconnect();
+    expectOne(chip);
+
+    final sending = project.session.gates['send'] = Completer<void>();
+    project.session.sendError = StateError('offline');
+    await tester.enterText(find.byKey(const Key('composer')), 'Fix it');
+    await tester.pumpAndSettle();
+    await tap(tester, find.byTooltip('Submit message'));
+    expectNone(chip);
+    await reconnect();
+    sending.complete();
+    await tester.pumpAndSettle();
+    expectOne(chip);
+
+    final listed = state.thread.listed!;
+    await state.delete(listed, worktree: false);
+    await state.openListed(listed);
+    await tester.pumpAndSettle();
+    expectNone(chip);
+  });
+
   testWidgets('reverts the shown turn, but not all turns', (tester) async {
     await show(tester, turns: twoTurns, changes: [fileOf('a.txt')]);
     await tester.tap(find.text('Revert files to before this turn…'));

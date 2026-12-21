@@ -91,9 +91,45 @@ Future<SessionState> pumpCheckout(
   return state;
 }
 
+class _SlowCheckout extends FakeGit {
+  final done = Completer<void>();
+
+  @override
+  Future<BridgeCheckedOut> checkOutPullRequest(
+    String reference, {
+    required bool worktree,
+  }) async {
+    final checked = await super.checkOutPullRequest(
+      reference,
+      worktree: worktree,
+    );
+    await done.future;
+    return checked;
+  }
+}
+
 void main() {
   setUp(() {
     ChatMarkdown.read = (text) => plainMarkdown(text, true);
+  });
+
+  testWidgets('a checkout that ends after another agent host took the address '
+      'starts nothing there', (tester) async {
+    final git = _SlowCheckout();
+    final state = await pumpCheckout(tester, git, reference: '42');
+    final home = state.thread.key.environment;
+    await tap(tester, find.text('Worktree'));
+    expect(git.calls, contains('check out 42 worktree=true'));
+    final other = FakeAgentHost()..environment = 'other-env';
+    await state.addHost(null, other);
+    await tester.pumpAndSettle();
+    git.done.complete();
+    await tester.pumpAndSettle();
+    expect(state.thread.worktree.value, '/worktrees/feature');
+    expect(state.thread.key.environment, home);
+    state.thread.model.value = choiceOf('claude-opus-5-5');
+    expect(await state.thread.send('Fix the checkout'), isFalse);
+    expect(other.calls.where((call) => call.startsWith('start ')), isEmpty);
   });
 
   testWidgets(

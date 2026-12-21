@@ -26,6 +26,11 @@ class AgentHostSet {
 
   HostBackend? operator [](String? address) => _hosts[address]?.backend;
 
+  HostBackend? at(String? address, String? environment) =>
+      environment == null || environment == environmentOf(address)
+      ? this[address]
+      : null;
+
   bool answers(String? address) => _hosts.containsKey(address);
 
   List<String?> get connected => _hosts.keys.toList();

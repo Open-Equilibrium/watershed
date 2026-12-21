@@ -96,6 +96,21 @@ void main() {
     expectNone(bar());
   });
 
+  testWidgets('an Ask offered for an agent never opens on another agent host '
+      'at its address', (tester) async {
+    final (kit, state, _) = await show(tester);
+    await ask(tester, kit, '>ask mu');
+    final other = FakeAgentHost()..environment = 'other-env';
+    final listing = other.gates['agents'] = Completer<void>();
+    await state.addHost(null, other);
+    await tester.pumpAndSettle();
+    expectOne(inBar('Ask Muse'));
+    await key(tester, LogicalKeyboardKey.enter);
+    listing.complete();
+    await tester.pumpAndSettle();
+    expect(other.calls, isNot(contains('open thread-muse')));
+  });
+
   testWidgets('an Ask switches to its agent thread on the click, before the '
       'thread opens', (tester) async {
     final (kit, session, host) = await show(tester);

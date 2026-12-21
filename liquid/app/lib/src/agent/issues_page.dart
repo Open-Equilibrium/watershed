@@ -107,8 +107,9 @@ class _IssuesPageState extends GitListState<IssuesPage> with Listening {
 
   var _listReads = 0;
   GitScope? _scope;
+  GitScope? _openScope;
 
-  GitBackend get _git => switch (_scope) {
+  GitBackend get _git => switch (_openScope ?? _scope) {
     final scope? => pages.checkout(scope),
     null => GitBackend.unanswered(),
   };
@@ -276,6 +277,7 @@ class _IssuesPageState extends GitListState<IssuesPage> with Listening {
     _detailReads++;
     setState(() {
       _open = reference;
+      _openScope = _scope;
       _detail = _readDetail(reference);
     });
   }
@@ -358,7 +360,7 @@ class _IssuesPageState extends GitListState<IssuesPage> with Listening {
       back: open == null
           ? null
           : () {
-              setState(() => _open = null);
+              setState(() => _open = _openScope = null);
               if (_stale) _refresh();
             },
       body: open == null ? _list() : _detailView(),
@@ -372,7 +374,8 @@ class _IssuesPageState extends GitListState<IssuesPage> with Listening {
                 key: ValueKey((_git, detail.summary.reference)),
                 state: widget.state,
                 git: _git,
-                address: _scope?.address,
+                address: _openScope?.address,
+                environment: _openScope?.environment,
                 detail: detail,
               ),
               null => const SizedBox.shrink(),
@@ -719,10 +722,10 @@ class _IssuesPageState extends GitListState<IssuesPage> with Listening {
     builder: (context, snapshot) {
       if (snapshot.data case final detail?) {
         return IssueDetailView(
-          key: ValueKey(detail.summary.reference),
+          key: ValueKey((_openScope, detail.summary.reference)),
           state: widget.state,
           git: _git,
-          environment: widget.state.environmentOf(_scope?.address),
+          environment: _openScope?.environment,
           detail: detail,
           reads: _reads,
           onChanged: _changed,
