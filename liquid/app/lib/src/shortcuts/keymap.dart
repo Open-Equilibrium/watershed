@@ -438,7 +438,7 @@ enum Command {
     Keys(LogicalKeyboardKey.enter),
   ),
   queue(
-    'Queue a follow-up',
+    'Queue, or send and move on',
     Area.input,
     Keys(LogicalKeyboardKey.enter, meta: true),
   ),

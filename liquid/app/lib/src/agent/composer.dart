@@ -35,6 +35,7 @@ import 'files_panel.dart';
 import 'issue_picker.dart';
 import 'mention_menu.dart';
 import 'mention_offers.dart';
+import 'next_thread.dart';
 import 'primary_action.dart';
 import 'prompt_history.dart';
 import 'start_page.dart';
@@ -277,9 +278,63 @@ class _ComposerState extends State<Composer> with Listening {
     _send(steer: _thread.status.value != RunStatus.idle && steerFirst);
   }
 
-  void _send({required bool steer}) {
+  Future<void> _sendAndMoveOn() async {
+    final state = widget.state;
+    final sent = _thread;
+    if (sent.newAgent ||
+        state.agents.composing.value ||
+        state.agents.open.value != null) {
+      await _send(steer: false);
+      return;
+    }
+    if (sent.draft) {
+      if (sent.starting.value) return;
+      final delivered = _send(
+        steer: false,
+        openFailed: () => state.openDraft(sent),
+      );
+      if (!sent.starting.value) return;
+      state.newSession();
+      if (!await delivered) return;
+      state.notify(
+        NoticeLevel.info,
+        'Started in background',
+        open: () => unawaited(
+          state.openThread(
+            sent.key.thread,
+            address: sent.address,
+            root: sent.root!,
+          ),
+        ),
+      );
+      return;
+    }
+    final moveOn = planNextThread(state);
+    if (await _send(steer: false) && identical(state.thread, sent)) moveOn();
+  }
+
+  void _queue() {
+    if (_thread.status.value == RunStatus.idle) {
+      unawaited(_sendAndMoveOn());
+      return;
+    }
     final drafts = widget.state.composerDrafts;
-    if (!identical(widget.controller, drafts.composer)) return;
+    if (!steerFirst &&
+        _editing == null &&
+        identical(widget.controller, drafts.composer) &&
+        drafts.composer.text.trim().isEmpty &&
+        _attachments.idle &&
+        _thread.diff.comments.value.isEmpty &&
+        widget.state.annotations.value.isEmpty) {
+      _sendQueuedNow();
+      return;
+    }
+    unawaited(_send(steer: !steerFirst));
+  }
+
+  Future<bool> _send({required bool steer, VoidCallback? openFailed}) async {
+    final drafts = widget.state.composerDrafts;
+    if (!identical(widget.controller, drafts.composer)) return false;
     final typed = drafts.composer.text.trim();
     final files = _attachments.ready;
     final reviews = _thread.diff.comments.value;
@@ -291,7 +346,7 @@ class _ComposerState extends State<Composer> with Listening {
             annotations.isEmpty &&
             !issued) ||
         !_attachmentsCanSend()) {
-      return;
+      return false;
     }
     if (_editing == null &&
         _waitingApprovals.isEmpty &&
@@ -300,7 +355,7 @@ class _ComposerState extends State<Composer> with Listening {
         annotations.isEmpty &&
         isForkCommand(typed)) {
       forkLatest(widget.state, clear: () => drafts.replace(''));
-      return;
+      return false;
     }
     final text = typed.isEmpty && !issued ? attachmentOnlyPrompt : typed;
     final from = _attachments;
@@ -312,24 +367,23 @@ class _ComposerState extends State<Composer> with Listening {
     if (target != null) setState(() => _editing = null);
     if (editing != null) {
       unawaited(_thread.editQueued(editing, text));
-    } else {
-      if (steer || _thread.status.value == RunStatus.idle) {
-        widget.state.scrollChatToEnd.value++;
-      }
-      unawaited(
-        _deliver(
-          _thread,
-          text,
-          steer: steer,
-          decline: _waitingApprovals,
-          taken: taken,
-          from: from,
-          attachments: files,
-          reviewComments: reviews,
-          previewAnnotations: annotations,
-        ),
-      );
+      return false;
     }
+    if (steer || _thread.status.value == RunStatus.idle) {
+      widget.state.scrollChatToEnd.value++;
+    }
+    return _deliver(
+      _thread,
+      text,
+      steer: steer,
+      decline: _waitingApprovals,
+      taken: taken,
+      from: from,
+      attachments: files,
+      reviewComments: reviews,
+      previewAnnotations: annotations,
+      openFailed: openFailed,
+    );
   }
 
   void _keepReviews(
@@ -346,7 +400,7 @@ class _ComposerState extends State<Composer> with Listening {
     ];
   }
 
-  Future<void> _deliver(
+  Future<bool> _deliver(
     ThreadSession owner,
     String text, {
     required bool steer,
@@ -356,6 +410,7 @@ class _ComposerState extends State<Composer> with Listening {
     List<BridgeAttachment> attachments = const [],
     List<BridgeReviewComment> reviewComments = const [],
     List<BridgePreviewAnnotation> previewAnnotations = const [],
+    VoidCallback? openFailed,
   }) async {
     final typedIn = taken.key == draftOfThread(owner.key);
     final restoreAnnotations = owner.takeAnnotations(previewAnnotations);
@@ -368,12 +423,13 @@ class _ComposerState extends State<Composer> with Listening {
       reviewComments: reviewComments,
       previewAnnotations: previewAnnotations,
       decline: decline,
+      openFailed: openFailed,
     );
     _submitting--;
     if (mounted) setState(() {});
     if (sent) {
       from.forget(attachments);
-      return;
+      return true;
     }
     if (reviewComments.isNotEmpty) {
       owner.diff.comments.value = [
@@ -386,9 +442,14 @@ class _ComposerState extends State<Composer> with Listening {
       typedIn ? draftOfThread(owner.key) : taken.key,
       taken.text,
     );
+    return false;
   }
 
   void _sendInNewThread(SessionState state) {
+    if (_thread.draft) {
+      unawaited(_sendAndMoveOn());
+      return;
+    }
     final drafts = state.composerDrafts;
     final typed = drafts.composer.text.trim();
     final files = _attachments.ready;
@@ -416,7 +477,7 @@ class _ComposerState extends State<Composer> with Listening {
     );
   }
 
-  void _sendQueuedNow(SessionState state) {
+  void _sendQueuedNow() {
     final first = _thread.queued.value.firstOrNull;
     if (first != null) unawaited(_thread.sendQueuedNow(first));
   }
@@ -581,9 +642,8 @@ class _ComposerState extends State<Composer> with Listening {
                           bindings: keys.bind({
                             Command.send: () =>
                                 _send(steer: busy && steerFirst),
-                            Command.queue: () =>
-                                _send(steer: busy && !steerFirst),
-                            Command.steerQueued: () => _sendQueuedNow(state),
+                            Command.queue: _queue,
+                            Command.steerQueued: _sendQueuedNow,
                             Command.sendInNewThread: () =>
                                 _sendInNewThread(state),
                             if (busy)
