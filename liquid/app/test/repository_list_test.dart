@@ -495,6 +495,64 @@ void main() {
     },
   );
 
+  test('an older row that fills the place of a closed one joins the end and is '
+      'not new', () async {
+    const query = RepositoryQuery(list: BridgeSourceList.pullRequests);
+    git
+      ..listed = [prOf(9, 'A'), prOf(8, 'B')]
+      ..listNext = [const BridgeListCursor(key: 'page', cursor: 'next')]
+      ..listedNext = [prOf(7, 'C'), prOf(6, 'D')];
+    final list = boundList();
+    await list.refresh(query);
+    await list.loadMore();
+    git.listedNext = [prOf(6, 'D'), prOf(5, 'E')];
+    await list.refresh(query);
+    expect(keysOf(list), ['9', '8', '6', '5']);
+    expect(list.waitingCount, 0);
+
+    git.listed = [prOf(10, 'F'), prOf(9, 'A')];
+    await list.refresh(query);
+    expect(list.waitingCount, 1);
+
+    git
+      ..listed = [prOf(20, 'X')]
+      ..listNext = null;
+    await list.refresh(query);
+    expect(keysOf(list), ['20']);
+    expect(list.waitingCount, 0);
+  });
+
+  test('a new search shows only its own rows when its first read failed or was '
+      'overtaken', () async {
+    const open = RepositoryQuery(list: BridgeSourceList.pullRequests);
+    const closed = RepositoryQuery(
+      list: BridgeSourceList.pullRequests,
+      filters: {'state': 'closed'},
+    );
+    git
+      ..listed = [prOf(1, 'A'), prOf(2, 'B')]
+      ..listNext = [const BridgeListCursor(key: 'page', cursor: 'next')];
+    final list = boundList();
+    await list.refresh(open);
+    expect(list.hasMore, isTrue);
+
+    git
+      ..listed = [prOf(2, 'B'), prOf(8, 'H')]
+      ..listReason = BridgeReadProblem.unreachable;
+    await list.refresh(closed);
+    expect(list.hasMore, isFalse);
+
+    git.listReason = null;
+    await list.refresh(closed);
+    expect(keysOf(list), ['2', '8']);
+    expect(list.waitingCount, 0);
+
+    git.listed = [prOf(1, 'A')];
+    await (list.refresh(open), list.refresh(open)).wait;
+    expect(keysOf(list), ['1']);
+    expect(list.waitingCount, 0);
+  });
+
   test('a refresh whose later page fails keeps every row, and a new search '
       'reads one page again', () async {
     const query = RepositoryQuery(list: BridgeSourceList.pullRequests);

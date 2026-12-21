@@ -33,7 +33,7 @@ void main() {
       opened.stop();
       expect(find.byKey(const Key('row 1')), findsOneWidget);
 
-      git.listed = [...git.listed, prOf(51, 'Pull request 51')];
+      git.listed = [prOf(51, 'Pull request 51'), ...git.listed];
       final refreshed = Stopwatch()..start();
       await tester.tap(find.byKey(const Key('refresh')));
       await tester.pumpAndSettle();

@@ -130,6 +130,7 @@ class RepositoryList extends ChangeNotifier {
   int _threadsGeneration = 0;
 
   RepositoryQuery? _query;
+  RepositoryQuery? _shown;
   List<RepositoryRow> _rows = const [];
   List<RepositoryRow>? _waiting;
   int _pages = 1;
@@ -147,7 +148,7 @@ class RepositoryList extends ChangeNotifier {
   DateTime? refreshedAt;
 
   List<RepositoryRow> get rows => _rows;
-  bool get hasMore => _next != null;
+  bool get hasMore => _next != null && _query == _shown;
   bool get rateLimited => _limitedUntil?.isAfter(DateTime.now()) ?? false;
   BridgeSourceRepository? get repository => _repository;
   RepositoryCheckout? get checkout => _checkout;
@@ -226,23 +227,22 @@ class RepositoryList extends ChangeNotifier {
 
   Future<void> refresh(RepositoryQuery query) async {
     if (_reads == null || rateLimited) return;
-    final same = query == _query;
+    if (query != _query) _pages = 1;
     _query = query;
-    if (!same) _pages = 1;
     final generation = ++_generation;
     loading = true;
     notifyListeners();
     final read = await _readPages(query, generation);
     if (_disposed || generation != _generation) return;
     loading = false;
-    _apply(read, same: same);
+    _apply(read);
     notifyListeners();
   }
 
   Future<void> loadMore() async {
     final query = _query;
     final next = _next;
-    if (query == null || next == null || loading) return;
+    if (query == null || next == null || !hasMore || loading) return;
     final generation = _generation;
     loading = true;
     notifyListeners();
@@ -443,7 +443,7 @@ class RepositoryList extends ChangeNotifier {
     };
   }
 
-  void _apply(_Read read, {required bool same}) {
+  void _apply(_Read read) {
     problem = read.problem;
     problemText = read.text;
     if (read.problem == RepositoryProblem.rateLimited) _startLimit();
@@ -462,18 +462,25 @@ class RepositoryList extends ChangeNotifier {
         return;
     }
     final fresh = {for (final row in read.rows) row.key: row};
-    if (!same || _rows.isEmpty) {
+    final kept = [
+      if (_query == _shown)
+        for (final row in _rows) ?fresh[row.key],
+    ];
+    if (kept.isEmpty) {
       _rows = fresh.values.toList();
       _waiting = null;
     } else {
-      final known = {for (final row in _rows) row.key};
+      final known = {for (final row in kept) row.key};
+      final added = fresh.values.toList();
+      final older = 1 + added.lastIndexWhere((row) => known.contains(row.key));
       final arrived = [
-        for (final row in fresh.values)
+        for (final row in added.take(older))
           if (!known.contains(row.key)) row,
       ];
-      _rows = [for (final row in _rows) ?fresh[row.key]];
+      _rows = [...kept, ...added.skip(older)];
       _waiting = arrived.isEmpty ? null : arrived;
     }
+    _shown = _query;
     _next = read.next;
     refreshedAt = DateTime.now();
   }
