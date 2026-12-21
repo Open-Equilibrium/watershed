@@ -390,6 +390,10 @@ fn a_taken_over_skill_keeps_its_front_matter_and_reads_its_description_as_yaml()
             "It's a lint.",
         ),
         same(
+            "name: review\ndescription: 'It''s a '' # lint.' # short form\n",
+            "It's a ' # lint.",
+        ),
+        same(
             "name: review\ndescription: Reviews code.\n# kept for the host\nlicense: MIT\n",
             "Reviews code.",
         ),
@@ -438,6 +442,31 @@ fn a_taken_over_skill_keeps_its_front_matter_and_reads_its_description_as_yaml()
         w.export_capabilities().unwrap().skills["review"]["SKILL.md"],
         skill_md(&format!("name: review\ndescription: Reviews code.\n{kept}"))
     );
+}
+
+#[test]
+fn an_exported_description_is_valid_yaml_that_reads_back_the_same() {
+    for description in [
+        "Says \"now\" # and later.",
+        "Ends with \\\" # not here.",
+        "Lists\tcolumns.",
+        "Splits\u{b}lines.",
+    ] {
+        let (mut w, _) = capabilities();
+        let new = Mutation::NewSkill {
+            name: "review".into(),
+            description: description.into(),
+            by_name: false,
+            id: None,
+        };
+        made(&mut w, new).unwrap();
+        let text = w.export_capabilities().unwrap().skills["review"]["SKILL.md"].clone();
+        assert!(text.lines().all(|line| !line.contains(char::is_control)));
+        let (mut w, _) = capabilities();
+        let skills: Skills = &[("review", &[("SKILL.md", &text)])];
+        apply(&mut w, take_over("This Mac", &[], skills, &[])).unwrap();
+        assert_eq!(tree(&mut w).skills[0].description, description);
+    }
 }
 
 #[test]

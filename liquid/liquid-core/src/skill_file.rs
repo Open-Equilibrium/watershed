@@ -151,10 +151,14 @@ fn scalar(raw: &str) -> String {
 
 fn quoted(text: &str) -> &str {
     let quote = &text[..1];
+    let escape = if quote == "\"" { '\\' } else { '\'' };
     let end = text.match_indices(quote).skip(1).find(|(at, _)| {
         let rest = &text[at + 1..];
-        rest.trim().is_empty()
-            || rest.trim_start_matches(' ').len() < rest.len() && rest.trim_start().starts_with('#')
+        let ends = rest.trim().is_empty()
+            || rest.trim_start_matches(' ').len() < rest.len()
+                && rest.trim_start().starts_with('#');
+        let inner = &text[1..*at];
+        ends && (inner.len() - inner.trim_end_matches(escape).len()).is_multiple_of(2)
     });
     end.map_or(text, |(at, _)| &text[..=at])
 }
@@ -188,6 +192,7 @@ fn yaml(text: &str) -> String {
         && !text.starts_with(|c: char| "-?:,[]{}#&*!|>'\"%@`".contains(c))
         && !text.contains(": ")
         && !text.contains(" #")
+        && !text.contains(char::is_control)
         && !text.ends_with(':')
         && !special.contains(&text.to_ascii_lowercase().as_str())
         && text.parse::<f64>().is_err();
