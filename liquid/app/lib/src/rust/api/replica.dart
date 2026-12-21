@@ -10,6 +10,7 @@ import 'capabilities.dart';
 import 'capabilities_area.dart';
 import 'capability_sets.dart';
 import 'chart.dart';
+import 'chat.dart';
 import 'database.dart';
 import 'drawing.dart';
 import 'handoff.dart';
