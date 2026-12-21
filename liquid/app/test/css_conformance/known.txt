@@ -1,1 +1,1 @@
-effects backdrop-filter: the renderer of the test tool ignores the edge of a blur, which takes in the page around the glass
+effects backdrop-filter: the test renderer ignores where a blur ends; the renderer of the macOS app matches, which the gate checks there

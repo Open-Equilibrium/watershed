@@ -57,7 +57,7 @@ void drawInsetShadows(Canvas canvas, Box box, RRect shape) {
       final paint = Paint()
         ..color = colourOf(colour) ?? const Color(0x00000000);
       if (blur > 0) {
-        paint.maskFilter = MaskFilter.blur(BlurStyle.normal, sigma(blur));
+        paint.maskFilter = MaskFilter.blur(BlurStyle.normal, soft(blur) / 2);
       }
       canvas
         ..save()

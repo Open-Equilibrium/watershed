@@ -8,6 +8,10 @@ import 'css_value.dart';
 
 double blurOf(num radius) => radius.clamp(0, maxBlur).toDouble();
 
+final _spread = ui.ImageFilter.isShaderFilterSupported ? 1.14 : 1.0;
+
+double soft(num radius) => blurOf(radius) * _spread;
+
 double sigma(num radius) => blurOf(radius) / 2;
 
 ColorFilter? _colourFilter(String name, double amount) {
@@ -153,8 +157,8 @@ ui.ImageFilter? imageFilter(List<Object?> filters, {Rect? within}) {
     if (name == 'blur' && amount <= 0) continue;
     final ui.ImageFilter? next = name == 'blur'
         ? ui.ImageFilter.blur(
-            sigmaX: blurOf(amount),
-            sigmaY: blurOf(amount),
+            sigmaX: soft(amount),
+            sigmaY: soft(amount),
             tileMode: TileMode.decal,
             bounds: within,
           )

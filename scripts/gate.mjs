@@ -111,6 +111,9 @@ async function main([mode, arg, extra]) {
     run("flutter", "analyze");
   }
   if (flutter) await test("flutter", "test", "--concurrency=3", ...plan.flutter);
+  if (flutter && process.platform === "darwin") {
+    await test("flutter", "test", "--enable-impeller", "test/css_glass_test.dart", "test/css_conformance_paint_test.dart", "test/css_conformance_replaced_test.dart");
+  }
 }
 
 if (import.meta.main) await main(process.argv.slice(2));

@@ -84,7 +84,10 @@ final class _Replay {
             alpha: _state.shadow.a * _state.alpha,
           )
           ..blendMode = _state.blend
-          ..maskFilter = MaskFilter.blur(BlurStyle.normal, sigma(_state.blur)),
+          ..maskFilter = MaskFilter.blur(
+            BlurStyle.normal,
+            soft(_state.blur) / 2,
+          ),
       );
     }
     draw(_ready(source));

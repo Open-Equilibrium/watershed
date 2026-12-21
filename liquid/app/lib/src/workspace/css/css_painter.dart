@@ -10,10 +10,12 @@ import 'css_control.dart';
 import 'css_decor.dart';
 import 'css_filter.dart';
 import 'css_geometry.dart';
+import 'css_glass.dart';
 import 'css_gradient.dart';
 import 'css_ink.dart';
 import 'css_record.dart';
 import 'css_space.dart';
+import 'css_style.dart';
 import 'css_value.dart';
 
 final class ScenePainter {
@@ -103,7 +105,7 @@ final class ScenePainter {
         ..restore();
     }
 
-    if (style.opacity >= 1 && style.blend == null) return masked(context, at);
+    if (_veil(style) >= 1 && style.blend == null) return masked(context, at);
     if (box.heavy) {
       context.pushOpacity(at, (style.opacity * 255).round(), masked);
       return;
@@ -125,17 +127,29 @@ final class ScenePainter {
     context.canvas.saveLayer(
       null,
       Paint()
-        ..color = Color.fromRGBO(0, 0, 0, style.opacity)
+        ..color = Color.fromRGBO(0, 0, 0, _veil(style))
         ..blendMode = style.blend ?? BlendMode.srcOver,
     );
     masked(context, at);
     context.canvas.restore();
   }
 
+  bool _folded(CssStyle style) =>
+      style.opacity < 1 &&
+      style.mask is! Map &&
+      imageFilter(style.filters) != null &&
+      !style.filters.any((filter) => (filter! as List).first == 'drop-shadow');
+
+  double _veil(CssStyle style) => _folded(style) ? 1 : style.opacity;
+
   void _filtered(PaintingContext context, Offset at, Box box) {
-    final filters = box.style.filters;
+    final style = box.style;
+    final filters = style.filters;
     if (filters.isEmpty) return _backed(context, at, box);
-    final filter = imageFilter(filters);
+    final filter = imageFilter([
+      ...filters,
+      if (_folded(style)) ['opacity', style.opacity],
+    ]);
     if (box.heavy) {
       if (filter == null) return _backed(context, at, box);
       context.pushLayer(
@@ -155,8 +169,8 @@ final class ScenePainter {
             null,
             Paint()
               ..imageFilter = ui.ImageFilter.blur(
-                sigmaX: blurOf(blur),
-                sigmaY: blurOf(blur),
+                sigmaX: soft(blur),
+                sigmaY: soft(blur),
                 tileMode: TileMode.decal,
               )
               ..colorFilter = ColorFilter.mode(
@@ -177,8 +191,8 @@ final class ScenePainter {
   }
 
   void _backed(PaintingContext context, Offset at, Box box) {
-    final filter = imageFilter(box.style.backdrop, within: at & box.size);
-    if (filter == null) {
+    final filters = box.style.backdrop;
+    if (imageFilter(filters) == null) {
       final grouped = box.layers.any((layer) => layer.style.blend != null);
       return _group(context, at, box, grouped);
     }
@@ -188,7 +202,7 @@ final class ScenePainter {
       _,
     ) {
       context.pushLayer(
-        BackdropFilterLayer(filter: filter),
+        GlassLayer(filters, at & box.size),
         (_, _) {},
         Offset.zero,
       );

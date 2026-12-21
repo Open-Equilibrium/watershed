@@ -9,7 +9,7 @@ void conform(List<String> topics) {
   late AppWorker worker;
   setUpAll(() async => worker = await AppWorker.start());
   tearDownAll(() => worker.stop());
-  final known = knownDifferences();
+  final known = onScreen ? const <String, String>{} : knownDifferences();
   for (final topic in topics) {
     final expected = expectedOf(topic);
     for (final item in casesOf(topic)) {
