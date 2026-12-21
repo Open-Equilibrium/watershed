@@ -37,6 +37,7 @@ pub(super) async fn thread_call(thread: &Thread, call: ThreadCall) -> Result<Val
         ThreadCall::Fork { turn, thread: id } => to(thread.fork(turn, id).await?),
         ThreadCall::SetPermissions(permissions) => to(thread.set_permissions(permissions).await?),
         ThreadCall::SetModel(model) => to(thread.set_model(&model).await?),
+        ThreadCall::SetTools { .. } => Err(crate::config::sets::NOT_YET.to_owned()),
         ThreadCall::SendQueuedNow(turn) => to(thread.send_queued_now(turn).await?),
         ThreadCall::EditQueued { turn, text } => to(thread.edit_queued(turn, &text).await?),
         ThreadCall::CancelQueued(turn) => to(thread.cancel_queued(turn).await?),

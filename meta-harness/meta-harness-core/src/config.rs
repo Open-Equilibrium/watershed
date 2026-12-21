@@ -14,12 +14,19 @@ mod check;
 pub(crate) mod desired;
 mod homes;
 mod keys;
+pub(crate) mod sets;
+pub(crate) mod tools;
 pub(crate) mod values;
 
 pub(crate) use check::Checker;
 pub use check::{Diagnostic, SyntaxCheck};
 pub use desired::{ApplyReport, Block, BlockKind, BlockReport, BlockState, Follows};
 pub(crate) use homes::{Homes, provider_instances};
+pub use sets::{
+    CapabilitySet, CarriedTools, InstructionOrigin, InstructionSource, ServerVersion, SetChoice,
+    Sets, ThreadSet, ThreadTools, ToolChanges, Versions,
+};
+pub(crate) use tools::{Catalog, Managed};
 pub(crate) use values::HostValues;
 pub use values::{ValueKeys, ValueKind};
 
@@ -104,6 +111,10 @@ pub struct Current {
     pub blocks: Blocks,
     #[serde(default)]
     pub values: BTreeMap<String, ValueKeys>,
+    #[serde(default)]
+    pub sets: Option<Sets>,
+    #[serde(default)]
+    pub versions: BTreeMap<String, ServerVersion>,
 }
 
 pub(crate) fn apply(blocks: &mut Blocks, change: Change) {

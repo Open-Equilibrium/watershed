@@ -59,6 +59,8 @@ pub struct NewAgent {
     pub request: Option<String>,
     #[serde(default)]
     pub thread: Option<String>,
+    #[serde(default)]
+    pub set: crate::SetChoice,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -78,6 +80,8 @@ pub struct Agent {
     pub generation: u64,
     pub next_run_ms: Option<u64>,
     pub threads: Vec<String>,
+    #[serde(default)]
+    pub set: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -153,6 +157,8 @@ pub struct AgentCarry {
     pub routines: Vec<Value>,
     #[serde(default)]
     pub handoff: String,
+    #[serde(default)]
+    pub set: Option<crate::CarriedTools>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -335,6 +341,7 @@ pub(crate) fn pack(agent: &Agent, routines: Vec<Value>) -> Result<AgentCarry, St
         files,
         routines,
         handoff: String::new(),
+        set: None,
     })
 }
 
@@ -1096,6 +1103,7 @@ fn row_of(row: &rusqlite::Row<'_>, home: &Path) -> rusqlite::Result<Result<Agent
             generation: u64::try_from(generation).map_err(|e| e.to_string())?,
             next_run_ms: None,
             threads: Vec::new(),
+            set: None,
             id,
         })
     })())

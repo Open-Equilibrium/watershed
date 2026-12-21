@@ -52,6 +52,22 @@ impl HostValues {
             .insert((server.to_owned(), kind, key.to_owned()), value.to_owned());
     }
 
+    pub fn hide_in(&self, error: String) -> String {
+        let shown = self
+            .0
+            .values()
+            .filter(|value| !value.is_empty())
+            .any(|value| {
+                let quoted = json!(value).to_string();
+                error.contains(value) || error.contains(&quoted[1..quoted.len() - 1])
+            });
+        if shown {
+            "T3 refused the MCP servers, and its reason repeats a stored value.".to_owned()
+        } else {
+            error
+        }
+    }
+
     pub fn keys(&self, blocks: &Blocks) -> BTreeMap<String, ValueKeys> {
         let mut keys: BTreeMap<String, ValueKeys> = BTreeMap::new();
         for (server, kind, key) in self.0.keys() {

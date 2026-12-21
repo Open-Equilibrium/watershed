@@ -61,6 +61,7 @@ pub(crate) fn news_bot(root: &Path) -> NewAgent {
         instructions: "Keep the news page current.".to_owned(),
         request: None,
         thread: None,
+        set: Default::default(),
     }
 }
 

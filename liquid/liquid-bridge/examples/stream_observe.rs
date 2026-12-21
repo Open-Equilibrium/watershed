@@ -73,6 +73,8 @@ fn main() {
                 message_id: None,
                 thread: None,
                 title: None,
+                set: Default::default(),
+                changes: Default::default(),
                 outgoing: Default::default(),
             }))
             .expect("thread starts");

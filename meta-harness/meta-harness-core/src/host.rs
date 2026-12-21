@@ -641,6 +641,10 @@ pub struct StartThread {
     pub thread: Option<String>,
     #[serde(default)]
     pub title: Option<String>,
+    #[serde(default)]
+    pub set: crate::SetChoice,
+    #[serde(default)]
+    pub changes: crate::ToolChanges,
     #[serde(flatten)]
     pub outgoing: crate::Outgoing,
 }

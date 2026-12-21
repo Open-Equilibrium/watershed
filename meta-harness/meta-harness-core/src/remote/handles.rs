@@ -15,9 +15,9 @@ use crate::{
     IssueScope, IssueThread, LineComment, Lineage, LineageChanges, Listing, LocalServer,
     ModelChoice, Outgoing, Permissions, ProjectScript, PullRequestDetail, PullRequestDiff,
     PullRequestListing, PullRequestQuery, Refs, RemoteBranches, Repository, RequestId,
-    ResolvedPullRequest, ReviewGuideState, ReviewThread, ReviewVerdict, ServerBrowserTab, Snapshot,
-    StartThread, Statistics, TerminalEvent, ThreadChange, ThreadComment, ThreadEvent, ThreadMatch,
-    ThreadSummary, TimelineEvent, Turn, UsageLimits, Watch,
+    ResolvedPullRequest, ReviewGuideState, ReviewThread, ReviewVerdict, ServerBrowserTab,
+    SetChoice, Snapshot, StartThread, Statistics, TerminalEvent, ThreadChange, ThreadComment,
+    ThreadEvent, ThreadMatch, ThreadSummary, TimelineEvent, ToolChanges, Turn, UsageLimits, Watch,
 };
 
 fn text_path(path: &Path) -> Result<String, String> {
@@ -216,6 +216,7 @@ impl Thread {
             ThreadCall::Revert { turn, restore_files };
         set_permissions(permissions: Permissions) -> () => ThreadCall::SetPermissions(permissions);
         set_model(model: &ModelChoice) -> () => ThreadCall::SetModel(model.clone());
+        set_tools(set: SetChoice, changes: ToolChanges) -> () => ThreadCall::SetTools { set, changes };
         send_queued_now(turn: u64) -> () => ThreadCall::SendQueuedNow(turn);
         edit_queued(turn: u64, text: &str) -> () =>
             ThreadCall::EditQueued { turn, text: text.to_owned() };

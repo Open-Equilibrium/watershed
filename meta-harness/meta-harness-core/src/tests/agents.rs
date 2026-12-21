@@ -18,6 +18,7 @@ pub(super) fn new_agent(permissions: Permissions) -> NewAgent {
         instructions: "Keep the news page current.".to_owned(),
         request: None,
         thread: None,
+        set: Default::default(),
     }
 }
 

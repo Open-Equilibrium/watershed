@@ -103,7 +103,7 @@ fn a_proposal_takes_effect_only_once_approved_and_every_step_is_logged() {
     let pending: Vec<u64> = store.pending().unwrap().iter().map(|p| p.number).collect();
     assert_eq!(pending, vec![number]);
 
-    let current = store.approve("liquid", number, |_, _| Ok(())).unwrap();
+    let current = store.approve("liquid", number, |_| Ok(())).unwrap();
     assert_eq!(current.revision, 1);
     assert_eq!(current.blocks.instructions["Code review"], "Run the tests.");
     assert!(current.blocks.skills["review"].contains_key("SKILL.md"));
@@ -129,7 +129,7 @@ fn a_proposal_takes_effect_only_once_approved_and_every_step_is_logged() {
     store.reject("cli", rejected).unwrap();
     for number in [approved, rejected, 99] {
         assert!(
-            store.approve("cli", number, |_, _| Ok(())).is_err(),
+            store.approve("cli", number, |_| Ok(())).is_err(),
             "{number}"
         );
         assert!(store.reject("cli", number).is_err(), "{number}");
@@ -189,10 +189,7 @@ fn an_invalid_change_is_refused_with_its_reason() {
     assert!(fixture.store.pending().unwrap().is_empty());
 
     let both = propose(&fixture.store, vec![skill("review"), skill("Review")]);
-    let error = fixture
-        .store
-        .approve("cli", both, |_, _| Ok(()))
-        .unwrap_err();
+    let error = fixture.store.approve("cli", both, |_| Ok(())).unwrap_err();
     assert!(error.contains("only in case"), "{error}");
 }
 
@@ -217,7 +214,7 @@ fn a_failure_after_the_homes_took_the_revision_puts_the_current_one_back() {
         }
         let before = store.current().unwrap();
         let written = RefCell::new(Vec::new());
-        let result = store.approve("cli", number, |blocks, _| {
+        let result = store.approve("cli", number, |blocks| {
             written.borrow_mut().push(blocks.clone());
             if fault == "homes" && !blocks.instructions.is_empty() {
                 Err("The disk is full.".to_owned())
@@ -250,7 +247,7 @@ fn a_failed_rollback_leaves_the_homes_unreconciled_until_an_approval_writes_them
     )
     .unwrap();
     let calls = Cell::new(0);
-    let failed = store.approve("cli", first, |_, _| {
+    let failed = store.approve("cli", first, |_| {
         calls.set(calls.get() + 1);
         if calls.get() == 1 {
             Ok(())
@@ -267,16 +264,14 @@ fn a_failed_rollback_leaves_the_homes_unreconciled_until_an_approval_writes_them
 
     raw.execute_batch("DROP TRIGGER refuse").unwrap();
     let refused = store
-        .approve("cli", second, |_, _| {
-            Err("the homes refuse writes".to_owned())
-        })
+        .approve("cli", second, |_| Err("the homes refuse writes".to_owned()))
         .unwrap_err();
     assert!(refused.contains("the homes refuse writes"), "{refused}");
     assert!(!store.reconciled());
 
     let written = RefCell::new(Vec::new());
     store
-        .approve("cli", second, |blocks, _| {
+        .approve("cli", second, |blocks| {
             written.borrow_mut().push(blocks.clone());
             Ok(())
         })
@@ -292,7 +287,7 @@ fn a_failed_rollback_leaves_the_homes_unreconciled_until_an_approval_writes_them
         .unwrap();
     let written = RefCell::new(Vec::new());
     let approved = store
-        .approve("cli", revert, |blocks, _| {
+        .approve("cli", revert, |blocks| {
             written.borrow_mut().push(blocks.clone());
             if blocks.instructions.is_empty() {
                 Ok(())
@@ -357,7 +352,7 @@ fn a_proposal_that_would_change_nothing_is_refused() {
     let fixture = Fixture::new();
     let store = &fixture.store;
     let rules = propose(store, vec![instruction("rules", "x")]);
-    store.approve("cli", rules, |_, _| Ok(())).unwrap();
+    store.approve("cli", rules, |_| Ok(())).unwrap();
     for changes in [
         vec![],
         vec![instruction("rules", "x")],

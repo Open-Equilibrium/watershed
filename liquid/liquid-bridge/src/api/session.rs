@@ -683,6 +683,8 @@ impl AgentProject {
             message_id: None,
             thread: Some(thread),
             title,
+            set: Default::default(),
+            changes: Default::default(),
             outgoing: outgoing_of(attachments, review_comments, preview_annotations),
         }))?;
         Ok(AgentSession::new(thread, self.root.clone()))

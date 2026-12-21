@@ -10,9 +10,16 @@ async fn change_at(host: &remote::Host, key: &str, index: usize) -> AgentChange 
 pub(super) async fn rollover(service: Service, host: &remote::Host, home: &Path) {
     let (_dir, repo, _) = fixture();
     let created = host.agent_create(news_bot(&repo)).await.unwrap();
-    host.agent_update("news-bot", Some("Avalon".to_owned()), None, None, None)
-        .await
-        .unwrap();
+    host.agent_update(
+        "news-bot",
+        Some("Avalon".to_owned()),
+        None,
+        None,
+        None,
+        None,
+    )
+    .await
+    .unwrap();
     let project = host.project(&repo).await.unwrap();
     let first = project.open(&created.thread).await.unwrap();
     wait(&first, completed(1)).await;
@@ -95,6 +102,7 @@ pub(super) async fn chat(host: &remote::Host) {
             instructions: String::new(),
             request: Some("instruct".to_owned()),
             thread: None,
+            set: Default::default(),
         })
         .await
         .unwrap();
@@ -249,9 +257,16 @@ async fn held_rename(host: &remote::Host, thread: &remote::Thread) {
             .find(|c| c.kind == AgentChangeKind::Name && c.held)
     })
     .await;
-    host.agent_update("news-bot", Some("news-room".to_owned()), None, None, None)
-        .await
-        .unwrap();
+    host.agent_update(
+        "news-bot",
+        Some("news-room".to_owned()),
+        None,
+        None,
+        None,
+        None,
+    )
+    .await
+    .unwrap();
     assert!(
         host.agent_apply("news-bot", stale.id).await.is_err(),
         "a held rename does not overwrite a newer rename"
@@ -282,7 +297,7 @@ pub(super) async fn changes(host: &remote::Host) {
     let agent = host.agent_create(news_bot(&repo)).await.unwrap();
     announced(&mut announcements).await;
     assert!(
-        host.agent_update("news-bot", None, None, Some(invalid.model), None)
+        host.agent_update("news-bot", None, None, Some(invalid.model), None, None)
             .await
             .is_err()
     );
@@ -295,6 +310,7 @@ pub(super) async fn changes(host: &remote::Host) {
             Some("x".repeat(201)),
             None,
             None,
+            None,
         )
         .await;
     assert!(rejected.is_err(), "the icon is refused");
@@ -303,12 +319,19 @@ pub(super) async fn changes(host: &remote::Host) {
     let project = host.project(&repo).await.unwrap();
     let thread = project.open(&agent.thread).await.unwrap();
     let (_, mut events) = thread.subscribe().await.unwrap();
-    host.agent_update("news-bot", None, None, None, None)
+    host.agent_update("news-bot", None, None, None, None, None)
         .await
         .unwrap();
-    host.agent_update("news-bot", Some("Avalon".to_owned()), None, None, None)
-        .await
-        .unwrap();
+    host.agent_update(
+        "news-bot",
+        Some("Avalon".to_owned()),
+        None,
+        None,
+        None,
+        None,
+    )
+    .await
+    .unwrap();
     let changed = |event: &meta_harness_core::ThreadEvent| {
         matches!(event.event, meta_harness_core::AgentEvent::AgentChanged)
     };

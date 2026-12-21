@@ -105,6 +105,7 @@ impl AgentHost {
             instructions: String::new(),
             request: Some(request),
             thread,
+            set: Default::default(),
         }))?;
         if let Err(error) = threads::remember(folder, &created.thread, &created.id) {
             let _ = run(self.host.agent_remove(&created.name));
@@ -127,9 +128,14 @@ impl AgentHost {
     ) -> Result<BridgeAgent, String> {
         let rename = rename.map(|title| from_visible(&title));
         let model = model.map(convert::to_model_choice).transpose()?;
-        run(self
-            .host
-            .agent_update(&name, rename, icon, model, permissions.map(permissions_of)))
+        run(self.host.agent_update(
+            &name,
+            rename,
+            icon,
+            model,
+            permissions.map(permissions_of),
+            None,
+        ))
         .map(agent)
     }
 

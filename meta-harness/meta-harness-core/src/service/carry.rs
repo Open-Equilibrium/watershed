@@ -368,6 +368,7 @@ pub(super) async fn adopt(
             instructions: String::new(),
             request: None,
             thread: None,
+            set: Default::default(),
         },
         thread.id(),
     )?;
