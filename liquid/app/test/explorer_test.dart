@@ -79,19 +79,6 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  void deferPages() {
-    kit.fake.deferredKinds = {BridgeQueryKind.pages};
-    kit.fake.deferred = [];
-  }
-
-  Future<void> answerPages(WidgetTester tester) async {
-    kit.fake.deferredKinds = {};
-    for (final release in [...kit.fake.deferred!]) {
-      release.complete();
-    }
-    await tester.pumpAndSettle();
-  }
-
   void renameElsewhere(String title) {
     final MapEntry(key: area, value: pages) = kit.fake.pages.entries.single;
     final page = pages.single;
@@ -145,7 +132,7 @@ void main() {
       'title typed since', (tester) async {
     await show(tester);
     await tap(tester, title());
-    deferPages();
+    kit.fake.deferReads(BridgeQueryKind.pages);
     unawaited(kit.workspace.readPages(kit.fake.areas.single.id));
     await typeTitle(tester, 'A');
     await typeTitle(tester, 'AB');
@@ -265,7 +252,7 @@ void main() {
     await tap(tester, title());
     kit.fake.gate = Completer<void>();
     kit.fake.gatedKinds = {BridgeMutationKind.renamePage};
-    deferPages();
+    kit.fake.deferReads(BridgeQueryKind.pages);
     await tester.enterText(title(), 'Porto');
     await tester.pump();
     unawaited(kit.workspace.readPages(kit.fake.areas.single.id));
@@ -283,11 +270,12 @@ void main() {
 
   testWidgets('a refused rename shows the stored title', (tester) async {
     await show(tester);
-    deferPages();
+    kit.fake.deferReads(BridgeQueryKind.pages);
     await typeInto(tester, title(), 'P');
     kit.fake.refuseNext = 1;
     await typeInto(tester, title(), 'Pl');
-    await answerPages(tester);
+    kit.fake.resumeReads();
+    await tester.pumpAndSettle();
     expect(storedTitle(), 'P');
     expect(shownTitle(tester), 'P');
   });
@@ -319,13 +307,14 @@ void main() {
     kit.fake.ackGate = Completer<void>();
     await typeInto(tester, title(), 'Porto');
 
-    deferPages();
+    kit.fake.deferReads(BridgeQueryKind.pages);
     renameElsewhere('Lisbon');
     await tester.pump();
     kit.fake.ackGate!.complete();
     await tester.pumpAndSettle();
 
-    await answerPages(tester);
+    kit.fake.resumeReads();
+    await tester.pumpAndSettle();
     expect(shownTitle(tester), 'Lisbon');
   });
 

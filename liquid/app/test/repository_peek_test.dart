@@ -163,16 +163,21 @@ void main() {
     expect(await fixIn('Rate limit headers', '218'), 1);
   });
 
-  testWidgets('↓ moves the peek to the next row through the same checkout, and '
-      'focus stays on the row', (tester) async {
-    await pump(tester);
-    await tap(tester, find.text('Fix login timeout'));
-    final checked = reads.checkedAt.length;
-    await key(tester, LogicalKeyboardKey.arrowDown);
-    expect(_peekHeader('#218'), findsOne);
-    expect(_focusLabel, 'repository grid');
-    expect(reads.checkedAt, hasLength(checked));
-  });
+  testWidgets(
+    '↓ and ↑ move the peek between rows through the same checkout, and '
+    'focus stays on the row',
+    (tester) async {
+      await pump(tester);
+      await tap(tester, find.text('Fix login timeout'));
+      final checked = reads.checkedAt.length;
+      await key(tester, LogicalKeyboardKey.arrowDown);
+      expect(_peekHeader('#218'), findsOne);
+      expect(_focusLabel, 'repository grid');
+      await key(tester, LogicalKeyboardKey.arrowUp);
+      expect(_peekHeader('#212'), findsOne);
+      expect(reads.checkedAt, hasLength(checked));
+    },
+  );
 
   testWidgets('hiding a column keeps the peek open and reads nothing', (
     tester,
