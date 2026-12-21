@@ -40,6 +40,33 @@ void main() {
     expect(host.startTools, [(_hiring, noToolChanges)]);
   });
 
+  testWidgets('a new thread follows the Default set until the person picks one '
+      'or sends it', (tester) async {
+    final host = SetsHost();
+    Future<void> makeDefault(String? set) async {
+      host
+        ..hostSets = hostSetsOf(defaultSet: set)
+        ..announceAgentChange();
+      await tester.pumpAndSettle();
+    }
+
+    await showThread(tester, host, open: null);
+    await makeDefault('set-hiring');
+    expectOne(inPicker('Hiring'));
+    await makeDefault(null);
+    expectOne(inPicker('No set'));
+    await makeDefault('set-hiring');
+    await typeInComposer(tester, 'Screen the applicants');
+    await key(tester, LogicalKeyboardKey.enter);
+    expect(host.startTools, [(defaultSet, noToolChanges)]);
+
+    await showThread(tester, host, open: null);
+    await tap(tester, picker);
+    await tap(tester, row('Everyday'));
+    await makeDefault(null);
+    expectOne(inPicker('Everyday'));
+  });
+
   testWidgets('without a Default set a new thread shows No set', (
     tester,
   ) async {
@@ -322,6 +349,27 @@ void main() {
     await tap(tester, picker);
     await tap(tester, row('Everyday'));
     expectOne(find.text('Run review-pr'));
+  });
+
+  testWidgets('news of the thread keeps the open menu’s entries and its '
+      'highlight', (tester) async {
+    final host = SetsHost();
+    await showThread(tester, host, tools: toolsOf(set: 'set-hiring'));
+    await typeInComposer(tester, r'$');
+    await key(tester, LogicalKeyboardKey.arrowDown);
+    host.session
+      ..emit(event(BridgeEventKind.threadChanged, 1))
+      ..emit(event(BridgeEventKind.agentChanged, 0));
+    await tester.pumpAndSettle();
+    expectOne(find.text('About review-pr'));
+    await key(tester, LogicalKeyboardKey.tab);
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const Key('composer')))
+          .controller!
+          .text,
+      r'$budget-check ',
+    );
   });
 
   testWidgets('a thread with its own tools reads Custom and follows no set', (

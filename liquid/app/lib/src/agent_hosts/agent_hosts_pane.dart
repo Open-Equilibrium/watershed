@@ -155,7 +155,7 @@ class _AgentHostsPaneState extends State<AgentHostsPane> {
         ])
           if (_versionChecks[address] case (environment: _, :final on)?)
             EntrySwitch(
-              key: Key('version check $name'),
+              key: Key('version check $address'),
               icon: icon,
               name: name,
               label: 'Check for new versions on $name',

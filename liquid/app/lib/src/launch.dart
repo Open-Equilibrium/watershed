@@ -253,6 +253,12 @@ class RustAgentHostLinks implements AgentHostLinks {
   }) async => _connected(address, environment).capabilitiesFixVersion(server);
 
   @override
+  Future<BridgeFollowedSets> sets(
+    String? address, {
+    String? environment,
+  }) async => _connected(address, environment).capabilitiesSets();
+
+  @override
   Future<Map<String, int>> setThreads(
     String? address, {
     String? environment,

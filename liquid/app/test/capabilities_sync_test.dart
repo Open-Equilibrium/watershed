@@ -145,6 +145,14 @@ void main() {
       final result = hosts.capabilitiesResults.value[laptop]!;
       expect(result.failed, isTrue);
       expect(result.message, 'Two capability sets share the name.');
+
+      model.sets = _sets(name: 'Team', defaultSet: 's1');
+      s.edited();
+      await tester.pump(const Duration(seconds: 1));
+      await settle(tester);
+      expect(s.foot.single.name, 'Laptop');
+      expect(s.foot.single.kind, FootKind.failed);
+      expect(s.foot.single.text, 'Can’t write · 2 failed');
     },
   );
 
@@ -766,6 +774,96 @@ void main() {
         ('Laptop', 0),
         ('Build', 1),
       ]);
+    });
+
+    testWidgets('a host whose sets would be lost waits for the person, who '
+        'can go on', (tester) async {
+      model = FakeArea();
+      links.hosts[laptop] = FakeHost({...mine})..sets = _sets(name: 'Hiring');
+      final s = start(saved: [saved('Laptop', laptop)]);
+      links.up.remove(null);
+      await s.start();
+      await settle(tester);
+
+      final page = s.firstOpen!;
+      expect(model.log, isEmpty);
+      expect(links.applied, isEmpty);
+      expect(page.differ, isFalse);
+      expect(
+        page.setsWarning(page.hosts.first),
+        '1 capability set of Laptop is not taken over. Threads and agents '
+        'that use it lose its tools until you give them a set again.',
+      );
+
+      await page.hosts.first.takeOver!();
+      await settle(tester);
+      expect(s.firstOpen, isNull);
+      expect(model.log, ['import from Laptop']);
+      expect(links.applied, [laptop]);
+    });
+
+    testWidgets('hosts that agree wait too while one of them has sets, and '
+        'say so whichever is chosen', (tester) async {
+      model = FakeArea();
+      model.taken = (text) => '$text\n';
+      links.hosts[null] = FakeHost({...mine});
+      links.hosts[laptop] = FakeHost({...mine})
+        ..sets = _sets(
+          name: 'Hiring',
+          more: const [
+            BridgeHostSet(id: 's2', name: 'Review', skills: [], servers: []),
+          ],
+        );
+      final s = start(saved: [saved('Laptop', laptop)]);
+      await s.start();
+      await settle(tester);
+
+      final page = s.firstOpen!;
+      expect(model.log, isEmpty);
+      expect(page.hosts.map(page.setsWarning), [
+        null,
+        '2 capability sets of Laptop are not taken over, whichever host you '
+            'choose. Threads and agents that use one lose its tools until you '
+            'give them a set again.',
+      ]);
+
+      await page.hosts.first.takeOver!();
+      await settle(tester);
+      expect(links.hosts[laptop]!.blocks[codeReview], 'Review\n');
+      expect(s.resultOf(codeReview).differs, isEmpty);
+    });
+
+    testWidgets('a host whose sets this Workspace has is taken over at once', (
+      tester,
+    ) async {
+      model = FakeArea()..sets = _sets(name: 'Hiring');
+      links.hosts[laptop] = FakeHost({...mine})..sets = _sets(name: 'Renamed');
+      final s = start(saved: [saved('Laptop', laptop)]);
+      links.up.remove(null);
+      await s.start();
+      await settle(tester);
+      expect(s.firstOpen, isNull);
+      expect(model.log, ['import from Laptop']);
+    });
+
+    testWidgets('a host that does not tell its sets waits for the person', (
+      tester,
+    ) async {
+      model = FakeArea();
+      links.hosts[laptop] = FakeHost({...mine})..readSetsError = 'no answer';
+      final s = start(saved: [saved('Laptop', laptop)]);
+      links.up.remove(null);
+      await s.start();
+      await settle(tester);
+
+      final page = s.firstOpen!;
+      expect(model.log, isEmpty);
+      expect(
+        page.setsWarning(page.hosts.first),
+        'Liquid could not read whether Laptop has capability sets. They are '
+        'not taken over. Threads and agents that use one lose its tools until '
+        'you give them a set again.',
+      );
     });
 
     testWidgets('a host that comes back to a first open whose import fails '
