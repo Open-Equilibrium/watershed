@@ -779,7 +779,10 @@ fn source_value(cell: &str, number: bool, comma: bool) -> Value {
     if cell.trim().is_empty() {
         return Value::Blank;
     }
-    match number.then(|| crate::source::number(cell, comma)).flatten() {
+    match number
+        .then(|| crate::source_file::number(cell, comma))
+        .flatten()
+    {
         Some(parsed) => Value::Number(parsed),
         None => Value::Text(cell.to_string()),
     }

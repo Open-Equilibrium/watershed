@@ -8,8 +8,8 @@ use liquid_app_runtime::{AppError, AppErrorKind, AppWorker, Host, ViewRequest};
 use liquid_core::{AppBlock, AppCall, AppRuntime, BlockId, PageId};
 use serde_json::{Value, json};
 
-use crate::api::replica::{Inner, STOPPED, State, state_of};
-use crate::api::workspace::message;
+use crate::message::message;
+use crate::state::{Inner, STOPPED, State, state_of};
 use crate::subscriptions::{AppQuery, Delivery, Latest, Results, ViewOutcome};
 
 const REOPEN_ATTEMPTS: u8 = 2;

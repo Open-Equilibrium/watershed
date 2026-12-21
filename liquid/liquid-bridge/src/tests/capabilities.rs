@@ -4,12 +4,12 @@ use crate::api::capabilities::{
     BridgeBlock, BridgeBlockState, BridgeCapabilities, BridgeCapabilityText, BridgeFollows,
     BridgeSkill,
 };
-use crate::api::handoff::BridgeConfigKind;
-use crate::api::session::{RUNTIME, run};
+use crate::api::handoff::{BridgeConfigKind, BridgeDirection};
+use crate::api::session::{AgentHost, run};
 
-use super::skills::{Home, start};
+use super::t3::{Home, start, stop};
 
-fn text(name: &str, text: &str) -> BridgeCapabilityText {
+pub(super) fn text(name: &str, text: &str) -> BridgeCapabilityText {
     BridgeCapabilityText {
         name: name.to_owned(),
         text: text.to_owned(),
@@ -37,6 +37,63 @@ fn desired(rules: &str) -> BridgeCapabilities {
     }
 }
 
+fn edit(host: &AgentHost, name: &str, written: &str) {
+    let edited = vec![Change::Instruction {
+        name: name.to_owned(),
+        text: Some(written.to_owned()),
+    }];
+    let number = run(host.host.propose("Edited on the host", edited)).unwrap();
+    run(host.host.approve(number)).unwrap();
+}
+
+#[test]
+fn a_configuration_is_brought_to_another_host_only_as_it_was_shown() {
+    let homes = [Home::new("bring-from"), Home::new("bring-to")];
+    let (first, from) = start(&homes[0].0);
+    let (second, to) = start(&homes[1].0);
+    from.capabilities_apply(north(), desired("Run the tests."), Vec::new())
+        .unwrap();
+    edit(&to, "rules", "Rest.");
+    edit(&to, "tone", "Be kind.");
+    let held = |host: &AgentHost| run(host.host.config()).unwrap().blocks;
+    let before = held(&to);
+    let shown = to.configuration_changes(&from).unwrap();
+    let changes = shown.changes().into_iter();
+    let changes: Vec<_> = changes
+        .map(|change| (change.kind, change.name, change.direction))
+        .collect();
+    let change = |kind, name: &str, direction| (kind, name.to_owned(), direction);
+    assert_eq!(
+        changes,
+        [
+            change(
+                BridgeConfigKind::Instruction,
+                "rules",
+                BridgeDirection::Replace
+            ),
+            change(
+                BridgeConfigKind::Instruction,
+                "tone",
+                BridgeDirection::Remove
+            ),
+            change(BridgeConfigKind::Skill, "review", BridgeDirection::Add),
+            change(BridgeConfigKind::McpServer, "github", BridgeDirection::Add),
+        ]
+    );
+    edit(&from, "rules", "Run all tests.");
+    let refused = to.bring_configuration(&from, &shown).unwrap_err();
+    assert!(
+        refused.starts_with("The configuration changed after its changes were shown"),
+        "{refused}"
+    );
+    assert_eq!(held(&to), before, "nothing is written");
+    let shown = to.configuration_changes(&from).unwrap();
+    to.bring_configuration(&from, &shown).unwrap();
+    assert_eq!(held(&to), held(&from));
+    stop(first);
+    stop(second);
+}
+
 #[test]
 fn a_workspace_applies_its_capabilities_and_sees_what_changed_on_the_host() {
     let home = Home::new("capabilities");
@@ -58,12 +115,7 @@ fn a_workspace_applies_its_capabilities_and_sees_what_changed_on_the_host() {
     let current = run(host.host.config()).unwrap().blocks;
     assert!(current.mcp_servers.contains_key("github"));
 
-    let edited = vec![Change::Instruction {
-        name: "rules".to_owned(),
-        text: Some("Run all tests.".to_owned()),
-    }];
-    let number = run(host.host.propose("Edited on the host", edited)).unwrap();
-    run(host.host.approve(number)).unwrap();
+    edit(&host, "rules", "Run all tests.");
     let current = host.capabilities_current().unwrap();
     assert_eq!(current.instructions, vec![text("rules", "Run all tests.")]);
     assert_eq!(current.skills, desired("x").skills);
@@ -156,5 +208,5 @@ fn a_workspace_applies_its_capabilities_and_sees_what_changed_on_the_host() {
         .capabilities_check("notes.txt".to_owned(), "x".to_owned(), false)
         .unwrap();
     assert!(!check.checked && check.reason.is_some());
-    RUNTIME.block_on(service.stop());
+    stop(service);
 }

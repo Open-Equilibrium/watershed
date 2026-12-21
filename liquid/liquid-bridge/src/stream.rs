@@ -1,5 +1,5 @@
 use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use meta_harness_core::remote::connection_lost;
 use meta_harness_core::{ThreadEvent, Watch};
@@ -7,6 +7,7 @@ use tokio::sync::{Notify, mpsc, watch};
 
 use crate::api::events::{BridgeEvent, BridgeEventKind};
 use crate::frb_generated::{SseEncode, StreamSink};
+use crate::state::locked;
 
 pub(crate) fn push(batch: &mut Vec<BridgeEvent>, event: BridgeEvent, merge_point: Option<i64>) {
     if let Some(last) = batch.last_mut()
@@ -190,7 +191,7 @@ impl Generation {
     }
 
     fn lock(&self) -> MutexGuard<'_, watch::Sender<u64>> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        locked(&self.0)
     }
 }
 

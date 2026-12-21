@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 
+use automerge::ROOT;
 use automerge::transaction::Transactable;
-use automerge::{AutoCommit, ObjId, ObjType, ROOT};
 
 use crate::formula::Formula;
 use crate::model::{self, NAME};
@@ -413,13 +413,6 @@ impl<S: Store> Workspace<S> {
     }
 }
 
-fn top(doc: &mut AutoCommit) -> Result<ObjId, Error> {
-    match model::child(doc, &ROOT, AGENTS) {
-        Some(map) => Ok(map),
-        None => Ok(doc.put_object(ROOT, AGENTS, ObjType::Map)?),
-    }
-}
-
 impl<S: Store> Workspace<S> {
     pub fn agent_roles(&mut self) -> Result<Vec<(AgentProfileId, RoleId)>, Error> {
         let doc = self.doc(&Document::Workspace)?;
@@ -453,7 +446,7 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Written, Error> {
         self.role(role)?;
         let doc = self.doc(&Document::Workspace)?;
-        let map = top(doc)?;
+        let map = model::ensure_map(doc, AGENTS)?;
         let entry = match model::live_in(doc, &map, profile.as_str()) {
             Some(entry) => entry,
             None => model::insert_in(doc, &map, profile.as_str(), &[])?,
