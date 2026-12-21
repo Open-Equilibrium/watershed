@@ -1,0 +1,220 @@
+=== linear paint=10
+.row { width: 80px; height: 60px; margin-bottom: 10px; }
+.v1 { background: linear-gradient(#f00, #00f); }
+.v2 { background: linear-gradient(to right, #f00, #0f0 50%, #00f); }
+.v3 { background: linear-gradient(45deg, #f00, #00f); }
+.v4 { background: linear-gradient(to bottom right, #f00, #00f); }
+.v5 { background: linear-gradient(90deg, #f00 20px, #00f 60px); }
+.v6 { background: linear-gradient(90deg, #f00 50%, #00f 50%); }
+.v7 { background: linear-gradient(90deg, #f00 0 30%, #00f 30% 100%); }
+.v8 { background: linear-gradient(0.25turn, transparent, #00f); }
+.v9 { background: linear-gradient(in oklab, #f00, #00f); }
+---
+<div className="page">
+  <div className="row v1" />
+  <div className="row v2" />
+  <div className="row v3" />
+  <div className="row v4" />
+  <div className="row v5" />
+  <div className="row v6" />
+  <div className="row v7" />
+  <div className="row v8" />
+  <div className="row v9" />
+</div>
+
+=== radial paint=10
+.row { width: 80px; height: 60px; margin-bottom: 10px; }
+.v1 { background: radial-gradient(#f00, #00f); }
+.v2 { background: radial-gradient(circle, #f00, #00f); }
+.v3 { background: radial-gradient(circle at 20px 20px, #f00, #00f 40px); }
+.v4 { background: radial-gradient(circle closest-side, #f00, #00f); }
+.v5 { background: radial-gradient(30px 20px at center, #f00, #00f); }
+.v6 { background: radial-gradient(farthest-side at 0 0, #f00, #00f); }
+.v7 { background: radial-gradient(circle closest-corner at 20% 30%, #f00, #00f); }
+.v8 { background: radial-gradient(circle 25px, #f00 50%, #00f 50%); }
+---
+<div className="page">
+  <div className="row v1" />
+  <div className="row v2" />
+  <div className="row v3" />
+  <div className="row v4" />
+  <div className="row v5" />
+  <div className="row v6" />
+  <div className="row v7" />
+  <div className="row v8" />
+</div>
+
+=== conic paint=10
+.row { width: 80px; height: 60px; margin-bottom: 10px; }
+.v1 { background: conic-gradient(#f00, #0f0, #00f); }
+.v2 { background: conic-gradient(from 90deg at 20px 20px, #f00, #00f); }
+.v3 { background: conic-gradient(#f00 25%, #0f0 25% 50%, #00f 50%); }
+.v4 { background: conic-gradient(#f00 90deg, #00f 90deg); }
+---
+<div className="page">
+  <div className="row v1" />
+  <div className="row v2" />
+  <div className="row v3" />
+  <div className="row v4" />
+</div>
+
+=== repeating paint=5
+.row { width: 80px; height: 60px; margin-bottom: 10px; }
+.v1 { background: repeating-linear-gradient(90deg, #f00 0 10px, #00f 10px 20px); }
+.v2 { background: repeating-radial-gradient(circle, #f00 0 8px, #00f 8px 16px); }
+.v3 { background: repeating-conic-gradient(#f00 0 25%, #00f 25% 50%); }
+---
+<div className="page"><div className="row v1" /><div className="row v2" /><div className="row v3" /></div>
+
+=== layers paint=5
+.row { width: 80px; height: 60px; margin-bottom: 10px; }
+.v1 { background: linear-gradient(#f00, #f00) 10px 10px / 20px 20px no-repeat, linear-gradient(#0f0, #0f0) right bottom / 50% 50% no-repeat, #00f; }
+.v2 { background-image: linear-gradient(90deg, #f00 50%, transparent 50%), linear-gradient(#0f0, #0f0); background-color: #00f; }
+.v3 { background: none; }
+.v4 { background: #f00; background-image: none; }
+---
+<div className="page">
+  <div className="row v1" />
+  <div className="row v2" />
+  <div className="row v3" />
+  <div className="row v4" />
+</div>
+
+=== size paint=5
+.row { width: 80px; height: 60px; margin-bottom: 10px; }
+.row { background-image: url("./photo.png"); background-repeat: no-repeat; background-color: #ccc; }
+.v1 { background-size: auto; }
+.v2 { background-size: cover; }
+.v3 { background-size: contain; }
+.v4 { background-size: 20px 10px; }
+.v5 { background-size: 50%; }
+.v6 { background-size: auto 30px; }
+.v7 { background-size: 100% 100%; }
+---
+<div className="page">
+  <div className="row v1" />
+  <div className="row v2" />
+  <div className="row v3" />
+  <div className="row v4" />
+  <div className="row v5" />
+  <div className="row v6" />
+  <div className="row v7" />
+</div>
+
+=== position paint=5
+.row { width: 80px; height: 60px; margin-bottom: 10px; }
+.row { background-image: linear-gradient(#f00, #f00); background-size: 20px 20px; background-repeat: no-repeat; background-color: #ccc; }
+.v1 { background-position: left; }
+.v2 { background-position: right; }
+.v3 { background-position: top; }
+.v4 { background-position: bottom; }
+.v5 { background-position: center; }
+.v6 { background-position: right bottom; }
+.v7 { background-position: 10px 20px; }
+.v8 { background-position: 25% 75%; }
+.v9 { background-position: right 10px bottom 5px; }
+---
+<div className="page">
+  <div className="row v1" />
+  <div className="row v2" />
+  <div className="row v3" />
+  <div className="row v4" />
+  <div className="row v5" />
+  <div className="row v6" />
+  <div className="row v7" />
+  <div className="row v8" />
+  <div className="row v9" />
+</div>
+
+=== repeat paint=5
+.row { width: 80px; height: 60px; margin-bottom: 10px; }
+.row { background-image: linear-gradient(#f00, #f00), linear-gradient(#0f0, #0f0); background-size: 20px 20px; background-position: 5px 5px; background-color: #ccc; }
+.row { background-image: linear-gradient(90deg, #f00 50%, #0f0 50%); }
+.v1 { background-repeat: repeat; }
+.v2 { background-repeat: no-repeat; }
+.v3 { background-repeat: repeat-x; }
+.v4 { background-repeat: repeat-y; }
+.v5 { background-repeat: no-repeat repeat; }
+---
+<div className="page">
+  <div className="row v1" />
+  <div className="row v2" />
+  <div className="row v3" />
+  <div className="row v4" />
+  <div className="row v5" />
+</div>
+
+=== clip paint=5
+.row { width: 80px; height: 60px; margin-bottom: 10px; }
+.row { box-sizing: border-box; padding: 10px; border: 10px dashed transparent; background-color: #f00; color: transparent; font-size: 20px; }
+.v1 { background-clip: border-box; }
+.v2 { background-clip: padding-box; }
+.v3 { background-clip: content-box; }
+.v4 { background-clip: text; }
+---
+<div className="page">
+  <div className="row v1">x</div>
+  <div className="row v2">x</div>
+  <div className="row v3">x</div>
+  <div className="row v4">x</div>
+</div>
+
+=== clip-text-gradient paint=10
+.a { font-size: 60px; line-height: 1; width: max-content; background: linear-gradient(90deg, #f00, #00f); -webkit-background-clip: text; color: transparent; }
+---
+<div className="page"><div className="a">xp</div></div>
+
+=== blend paint=10
+.row { height: 20px; width: 80px; background-image: linear-gradient(90deg, #c84 50%, #48c 50%); background-color: #6a3; }
+.v1 { background-blend-mode: normal; }
+.v2 { background-blend-mode: multiply; }
+.v3 { background-blend-mode: screen; }
+.v4 { background-blend-mode: overlay; }
+.v5 { background-blend-mode: darken; }
+.v6 { background-blend-mode: lighten; }
+.v7 { background-blend-mode: color-dodge; }
+.v8 { background-blend-mode: color-burn; }
+.v9 { background-blend-mode: hard-light; }
+.v10 { background-blend-mode: soft-light; }
+.v11 { background-blend-mode: difference; }
+.v12 { background-blend-mode: exclusion; }
+.v13 { background-blend-mode: hue; }
+.v14 { background-blend-mode: saturation; }
+.v15 { background-blend-mode: color; }
+.v16 { background-blend-mode: luminosity; }
+---
+<div className="page">
+  <div className="row v1" />
+  <div className="row v2" />
+  <div className="row v3" />
+  <div className="row v4" />
+  <div className="row v5" />
+  <div className="row v6" />
+  <div className="row v7" />
+  <div className="row v8" />
+  <div className="row v9" />
+  <div className="row v10" />
+  <div className="row v11" />
+  <div className="row v12" />
+  <div className="row v13" />
+  <div className="row v14" />
+  <div className="row v15" />
+  <div className="row v16" />
+</div>
+
+=== image paint=5
+.a { width: 80px; height: 40px; background: url("./photo.png") center / cover; }
+.b { width: 80px; height: 40px; background: url("./photo.png"); }
+---
+<div className="page"><div className="a" /><div className="b" /></div>
+
+=== radius-under-border paint=5
+.a { width: 60px; height: 60px; border-radius: 20px; background: #f00; border: 10px solid rgb(0 0 255 / 50%); }
+---
+<div className="page"><div className="a" /></div>
+
+=== root paint=10
+html { background: #ff0; }
+.page { height: 40px; width: 50px; background: #f00; }
+---
+<div className="page" />

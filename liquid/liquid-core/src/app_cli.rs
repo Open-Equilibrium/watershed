@@ -4,11 +4,11 @@ use liquid_channel::Failure;
 use serde_json::{Value, json};
 
 use crate::app_check::AppCheck;
-use crate::cli::{answer, pick, required};
+use crate::cli::{Answer, Call, answer, missing, pick, usage};
 use crate::role::Scope;
 use crate::store::Store;
 use crate::workspace::Workspace;
-use crate::{Actor, AppCall, AppEntry, BlockId, Changed, Created, Mutation, Origin, Permission};
+use crate::{Actor, AppCall, AppEntry, Created, Mutation, Origin};
 
 const ENTRY: &str = "app.ts";
 const UI: &str = "ui.tsx";
@@ -60,39 +60,29 @@ fn no_check() -> Failure {
 
 macro_rules! draft_command {
     ($method:ident, $mutation:ident, $($field:ident),+) => {
-        pub(crate) fn $method(
-            &mut self,
-            actor: &Actor,
-            permission: &Permission,
-            args: &Value,
-            changed: &mut Vec<Changed>,
-        ) -> Result<Value, Failure> {
-            let app = self.app_pick(permission, args)?;
+        pub(crate) fn $method(&mut self, call: &mut Call) -> Answer {
+            let app = self.app_pick(call)?;
             let mutation = Mutation::$mutation {
                 page: app.page,
                 block: app.id,
-                $($field: required(args, stringify!($field))?.to_owned(),)+
+                $($field: call.required(stringify!($field))?.to_owned(),)+
             };
-            Ok(answer(&self.write_as(actor, mutation, changed)?))
+            Ok(answer(&self.write_as(call, mutation)?))
         }
     };
 }
 
 impl<S: Store> Workspace<S> {
-    fn app_pick(&mut self, permission: &Permission, args: &Value) -> Result<AppEntry, Failure> {
-        let given = required(args, "app")?;
+    fn app_pick(&mut self, call: &Call) -> Result<AppEntry, Failure> {
+        let given = call.required("app")?;
         let apps = self.apps()?;
-        let found: Vec<(String, String)> = apps
-            .iter()
-            .map(|app| (app.id.to_string(), app.name.clone()))
-            .collect();
-        let chosen = BlockId::parse(&pick(given, "App", &found)?)
-            .ok_or_else(|| Failure::new("not_found", "No such App."))?;
+        let named = apps.iter().map(|app| (app.id.clone(), app.name.clone()));
+        let chosen = pick(given, "App", named.collect())?;
         let app = apps
             .into_iter()
             .find(|app| app.id == chosen)
-            .ok_or_else(|| Failure::new("not_found", "No such App."))?;
-        if !self.app_readable(permission, &chosen)? {
+            .ok_or_else(|| missing("App"))?;
+        if !self.app_readable(call.permission, &chosen)? {
             return Err(Failure::new(
                 "denied",
                 "The agent's Role does not allow reading that App.",
@@ -101,29 +91,23 @@ impl<S: Store> Workspace<S> {
         Ok(app)
     }
 
-    fn app_call(actor: &Actor, permission: &Permission) -> AppCall {
+    fn app_call(call: &Call) -> AppCall {
         AppCall {
-            actor: actor.clone(),
-            permission: permission.clone(),
+            actor: call.actor.clone(),
+            permission: call.permission.clone(),
             origin: Origin::Cli,
         }
     }
 
-    pub(crate) fn app_new(
-        &mut self,
-        actor: &Actor,
-        permission: &Permission,
-        args: &Value,
-        changed: &mut Vec<Changed>,
-    ) -> Result<Value, Failure> {
-        let page = self.page_id(permission, required(args, "page")?)?;
-        let name = required(args, "name")?.to_owned();
+    pub(crate) fn app_new(&mut self, call: &mut Call) -> Answer {
+        let page = self.page_id(call, call.required("page")?)?;
+        let name = call.required("name")?.to_owned();
         let files = BTreeMap::from([
             (ENTRY.to_owned(), STARTER_APP.to_owned()),
             (UI.to_owned(), STARTER_UI.to_owned()),
         ]);
         let made = self.write_as(
-            actor,
+            call,
             Mutation::CreateApp {
                 page: page.clone(),
                 after: None,
@@ -131,7 +115,6 @@ impl<S: Store> Workspace<S> {
                 entry: ENTRY.into(),
                 files,
             },
-            changed,
         )?;
         let Some(Created::Block { block, .. }) = made.created else {
             return Err(Failure::new("failed", "Liquid could not make the App."));
@@ -144,10 +127,10 @@ impl<S: Store> Workspace<S> {
         }))
     }
 
-    pub(crate) fn apps_listed(&mut self, permission: &Permission) -> Result<Value, Failure> {
+    pub(crate) fn apps_listed(&mut self, call: &Call) -> Answer {
         let mut listed = Vec::new();
         for app in self.apps()? {
-            if !self.app_readable(permission, &app.id)? {
+            if !self.app_readable(call.permission, &app.id)? {
                 continue;
             }
             self.app_on(&app.page, &app.id)?;
@@ -171,16 +154,12 @@ impl<S: Store> Workspace<S> {
         Ok(Value::Array(listed))
     }
 
-    pub(crate) fn app_read(
-        &mut self,
-        permission: &Permission,
-        args: &Value,
-    ) -> Result<Value, Failure> {
+    pub(crate) fn app_read(&mut self, call: &Call) -> Answer {
         let AppEntry {
             page,
             id: block,
             name,
-        } = self.app_pick(permission, args)?;
+        } = self.app_pick(call)?;
         let app = self.app(&page, &block)?;
         let summary = self.summarize_app(&block, &app)?;
         let versions: Vec<Value> = summary
@@ -201,10 +180,7 @@ impl<S: Store> Workspace<S> {
                 let mut connections = Vec::new();
                 for change in &draft.connections {
                     let readable = match &change.table {
-                        Some(table) => {
-                            self.permission_allows(permission, &Scope::Table(table.clone()))?
-                                .read
-                        }
+                        Some(table) => self.may_read(call, &Scope::Table(table.clone()))?,
                         None => false,
                     };
                     connections.push(json!({
@@ -240,42 +216,29 @@ impl<S: Store> Workspace<S> {
     draft_command!(app_draft_disconnect, RemoveAppDraftConnection, alias);
     draft_command!(app_draft_summary, SetAppDraftSummary, summary);
 
-    pub(crate) fn app_draft_connect(
-        &mut self,
-        actor: &Actor,
-        permission: &Permission,
-        args: &Value,
-        changed: &mut Vec<Changed>,
-    ) -> Result<Value, Failure> {
+    pub(crate) fn app_draft_connect(&mut self, call: &mut Call) -> Answer {
         let AppEntry {
             page, id: block, ..
-        } = self.app_pick(permission, args)?;
-        let table = self.table_id(permission, required(args, "table")?)?;
+        } = self.app_pick(call)?;
+        let table = self.table_id(call)?;
         let applied = self.write_as(
-            actor,
+            call,
             Mutation::SetAppDraftConnection {
                 page,
                 block,
-                alias: required(args, "alias")?.to_owned(),
+                alias: call.required("alias")?.to_owned(),
                 table,
             },
-            changed,
         )?;
         Ok(answer(&applied))
     }
 
-    pub(crate) fn app_check(
-        &mut self,
-        actor: &Actor,
-        permission: &Permission,
-        args: &Value,
-        changed: &mut Vec<Changed>,
-    ) -> Result<Value, Failure> {
-        let thread = thread_of(actor)?.to_owned();
+    pub(crate) fn app_check(&mut self, call: &mut Call) -> Answer {
+        let thread = thread_of(call.actor)?.to_owned();
         let AppEntry {
             page, id: block, ..
-        } = self.app_pick(permission, args)?;
-        if args.get("done").and_then(Value::as_bool).unwrap_or(false) {
+        } = self.app_pick(call)?;
+        if call.is_set("done") {
             let (actions, presses) = self
                 .checks
                 .get(&(thread.clone(), block.clone()))
@@ -285,13 +248,12 @@ impl<S: Store> Workspace<S> {
             let summary =
                 format!("built, {actions} actions and {presses} clicks passed on test data");
             self.write_as(
-                actor,
+                call,
                 Mutation::SetAppDraftCheck {
                     page,
                     block,
                     summary: summary.clone(),
                 },
-                changed,
             )?;
             return Ok(json!({"check": summary}));
         }
@@ -304,7 +266,7 @@ impl<S: Store> Workspace<S> {
             self,
             page,
             block.clone(),
-            Self::app_call(actor, permission),
+            Self::app_call(call),
             (&files, &bindings),
             &app.entry,
         )?;
@@ -313,46 +275,34 @@ impl<S: Store> Workspace<S> {
         Ok(report)
     }
 
-    pub(crate) fn app_press(
-        &mut self,
-        actor: &Actor,
-        permission: &Permission,
-        args: &Value,
-    ) -> Result<Value, Failure> {
-        let thread = thread_of(actor)?.to_owned();
-        let block = self.app_pick(permission, args)?.id;
-        let element = required(args, "element")?;
+    pub(crate) fn app_press(&mut self, call: &Call) -> Answer {
+        let thread = thread_of(call.actor)?.to_owned();
+        let block = self.app_pick(call)?.id;
+        let element = call.required("element")?;
         let handler: u64 = element
             .trim_start_matches('#')
             .parse()
-            .map_err(|_| Failure::new("usage", "An element is #id, as app check lists it."))?;
-        let value = args.get("value").and_then(Value::as_str).map(str::to_owned);
+            .map_err(|_| usage("An element is #id, as app check lists it."))?;
+        let value = call.text("value").map(str::to_owned);
         let session = self.checks.get_mut(&(thread, block)).ok_or_else(no_check)?;
         session.press(handler, value)?;
         Ok(session.report())
     }
 
-    pub(crate) fn app_run(
-        &mut self,
-        actor: &Actor,
-        permission: &Permission,
-        args: &Value,
-        changed: &mut Vec<Changed>,
-    ) -> Result<Value, Failure> {
+    pub(crate) fn app_run(&mut self, call: &mut Call) -> Answer {
         let AppEntry {
             page, id: block, ..
-        } = self.app_pick(permission, args)?;
-        let call = Self::app_call(actor, permission);
+        } = self.app_pick(call)?;
         let run = self.run_action(
             &page,
             &block,
-            &call,
-            required(args, "action")?,
-            args.get("args").cloned().unwrap_or_else(|| json!({})),
+            &Self::app_call(call),
+            call.required("action")?,
+            call.args.get("args").cloned().unwrap_or_else(|| json!({})),
         )?;
         let mut answer = json!({"result": run.value});
         if let Some(applied) = &run.applied {
-            changed.extend(applied.changed.iter().cloned());
+            call.changed.extend(applied.changed.iter().cloned());
             answer["action"] = json!(applied.action.to_string());
             if let Some(Created::Proposal(proposal)) = &applied.created {
                 answer["proposal"] = json!(proposal.to_string());

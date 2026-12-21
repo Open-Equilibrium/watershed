@@ -49,42 +49,6 @@ fn delta_at(sequence: u64, text: &str) -> BridgeEvent {
     })
 }
 
-fn pending_text(outbox: &Outbox) -> Vec<String> {
-    outbox
-        .pending
-        .iter()
-        .filter_map(|event| event.text.clone())
-        .collect()
-}
-
-fn start_forwarding(
-    credit: Arc<Credit>,
-) -> (
-    tokio::sync::mpsc::Sender<ThreadEvent>,
-    tokio::sync::mpsc::UnboundedReceiver<BridgeEvent>,
-) {
-    let (events, receiver) = tokio::sync::mpsc::channel(4096);
-    let (delivered, deliveries) = tokio::sync::mpsc::unbounded_channel();
-    tokio::spawn(forward(
-        receiver,
-        || std::future::ready(Some(never())),
-        credit,
-        move |event| delivered.send(event).is_ok(),
-    ));
-    (events, deliveries)
-}
-
-fn taken(deliveries: &mut tokio::sync::mpsc::UnboundedReceiver<BridgeEvent>) -> Vec<BridgeEvent> {
-    std::iter::from_fn(|| deliveries.try_recv().ok()).collect()
-}
-
-fn kinds(events: &[BridgeEvent]) -> Vec<(BridgeEventKind, Option<i64>)> {
-    events
-        .iter()
-        .map(|event| (event.kind, event.item.as_ref().map(|item| item.id)))
-        .collect()
-}
-
 async fn settle() {
     tokio::time::sleep(Duration::from_millis(100)).await;
 }
@@ -95,12 +59,8 @@ async fn within<T>(next: impl Future<Output = T>) -> T {
         .expect("delivered within a second")
 }
 
-fn current_thread() -> tokio::runtime::Builder {
-    tokio::runtime::Builder::new_current_thread()
-}
-
 fn paused_runtime() -> tokio::runtime::Runtime {
-    current_thread()
+    tokio::runtime::Builder::new_current_thread()
         .enable_time()
         .start_paused(true)
         .build()
@@ -142,25 +102,17 @@ fn forwards_streaming_text_once_its_window_passed() {
 }
 
 #[test]
-fn deltas_on_either_side_of_a_recovery_snapshot_stay_apart() {
+fn deltas_before_during_and_after_a_recovery_snapshot_stay_apart() {
     let credit = Credit::default();
     let mut outbox = Outbox::default();
     outbox.admit(delta_at(1, "A"), &credit);
     credit.begin_snapshot();
-    credit.end_snapshot(Some(1));
-    outbox.admit(delta_at(2, "B"), &credit);
-    assert_eq!(pending_text(&outbox), ["A", "B"]);
-}
-
-#[test]
-fn deltas_taken_while_a_recovery_snapshot_is_taken_stay_apart() {
-    let credit = Credit::default();
-    let mut outbox = Outbox::default();
-    credit.begin_snapshot();
-    outbox.admit(delta_at(1, "A"), &credit);
     outbox.admit(delta_at(2, "B"), &credit);
     credit.end_snapshot(Some(2));
-    assert_eq!(pending_text(&outbox), ["A", "B"]);
+    outbox.admit(delta_at(3, "C"), &credit);
+    let pending = outbox.pending.iter();
+    let pending: Vec<_> = pending.filter_map(|event| event.text.as_deref()).collect();
+    assert_eq!(pending, ["A", "B", "C"]);
 }
 
 #[test]
@@ -251,30 +203,24 @@ fn closing_the_credit_ends_a_resubscription_that_is_still_pending() {
 fn events_other_than_partial_output_wait_for_liquid_and_are_never_dropped() {
     paused_runtime().block_on(async {
         let credit = Arc::new(Credit::default());
-        let (events, mut deliveries) = start_forwarding(credit.clone());
+        let (events, receiver) = tokio::sync::mpsc::channel(4096);
+        let (sender, mut deliveries) = tokio::sync::mpsc::unbounded_channel();
+        let resubscribe = || std::future::ready(Some(never()));
+        let deliver = move |event: BridgeEvent| sender.send(event.item.unwrap().id).is_ok();
+        tokio::spawn(forward(receiver, resubscribe, credit.clone(), deliver));
         for item in 1..=1000 {
             events.send(started(item)).await.expect("sent");
         }
         settle().await;
-        let mut delivered = taken(&mut deliveries);
-        assert_eq!(
-            delivered.len(),
-            WINDOW,
-            "the sink never holds more than the window unconfirmed"
-        );
-        for applied in [256u64, 512, 768] {
+        let mut delivered = Vec::new();
+        for applied in [0, 256u64, 512, 768] {
             credit.confirm(applied);
             settle().await;
-            delivered.extend(taken(&mut deliveries));
+            delivered.extend(std::iter::from_fn(|| deliveries.try_recv().ok()));
+            let held = delivered.len() - applied as usize;
+            assert!(held <= WINDOW, "the sink never holds more than the window");
         }
-        let expected: Vec<_> = (1..=1000i64)
-            .map(|item| (BridgeEventKind::ItemStarted, Some(item)))
-            .collect();
-        assert_eq!(
-            kinds(&delivered),
-            expected,
-            "a queue past its bound waits for confirmations, in order, and drops nothing"
-        );
+        assert_eq!(delivered, (1..=1000).collect::<Vec<i64>>());
     });
 }
 

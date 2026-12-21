@@ -1,11 +1,11 @@
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex};
 
 use liquid_app_runtime::{AppError, AppErrorKind, Host};
 use liquid_core::{BlockId, QueryLease};
 use serde_json::Value;
 
-use crate::api::replica::{Inner, STOPPED};
-use crate::api::workspace::message;
+use crate::message::message;
+use crate::state::{Inner, STOPPED, locked};
 use crate::subscriptions::{Rerun, Settled};
 
 const ABANDONED: &str = "the App query stopped";
@@ -16,13 +16,9 @@ pub(crate) fn start(shared: &Arc<Mutex<Inner>>) {
         .name("liquid-app-reruns".into())
         .spawn(move || drain(runner))
     {
-        Ok(thread) => lock(shared).keep_thread(thread),
-        Err(_) => lock(shared).stop_runner(),
+        Ok(thread) => locked(shared).keep_thread(thread),
+        Err(_) => locked(shared).stop_runner(),
     }
-}
-
-fn lock(shared: &Arc<Mutex<Inner>>) -> MutexGuard<'_, Inner> {
-    shared.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 fn drain(shared: Arc<Mutex<Inner>>) {
@@ -34,7 +30,7 @@ pub(crate) fn drain_with(
     run: impl Fn(&Arc<Mutex<Inner>>, &Rerun) -> Settled,
 ) {
     loop {
-        let next = lock(&shared).next_rerun();
+        let next = locked(&shared).next_rerun();
         let Some(rerun) = next else {
             return;
         };
@@ -44,7 +40,7 @@ pub(crate) fn drain_with(
         };
         let outcome = run(&shared, &rerun);
         taken.rerun = None;
-        lock(&shared).complete_rerun(rerun.subscription, &rerun.block, outcome);
+        locked(&shared).complete_rerun(rerun.subscription, &rerun.block, outcome);
     }
 }
 
@@ -58,7 +54,7 @@ impl Drop for Taken<'_> {
         let Some((subscription, block)) = self.rerun.take() else {
             return;
         };
-        let mut inner = lock(self.shared);
+        let mut inner = locked(self.shared);
         inner.complete_rerun(subscription, &block, (None, Err(ABANDONED.to_owned())));
         inner.stop_runner();
         let claimed = inner.claim_runner();

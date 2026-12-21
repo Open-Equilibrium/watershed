@@ -1,0 +1,219 @@
+=== keyframes at=0,250,500,1000 paint=10
+.a { width: 40px; height: 20px; background: #f00; animation: grow 1s linear both; }
+@keyframes grow { from { width: 40px; } 50% { width: 100px; } to { width: 60px; background: #00f; } }
+---
+<div className="page"><div className="a" /></div>
+
+=== easings at=0,200,500,900
+.row { height: 5px; animation-name: grow; animation-duration: 1s; animation-fill-mode: both; }
+@keyframes grow { from { width: 0; } to { width: 200px; } }
+.v1 { animation-timing-function: ease; }
+.v2 { animation-timing-function: linear; }
+.v3 { animation-timing-function: ease-in; }
+.v4 { animation-timing-function: ease-out; }
+.v5 { animation-timing-function: ease-in-out; }
+.v6 { animation-timing-function: step-start; }
+.v7 { animation-timing-function: step-end; }
+.v8 { animation-timing-function: cubic-bezier(0.3, 1.5, 0.6, 1); }
+.v9 { animation-timing-function: steps(4); }
+.v10 { animation-timing-function: steps(4, start); }
+.v11 { animation-timing-function: linear(0, 0.5 25%, 1); }
+---
+<div className="page">
+  <div className="row v1" />
+  <div className="row v2" />
+  <div className="row v3" />
+  <div className="row v4" />
+  <div className="row v5" />
+  <div className="row v6" />
+  <div className="row v7" />
+  <div className="row v8" />
+  <div className="row v9" />
+  <div className="row v10" />
+  <div className="row v11" />
+</div>
+
+=== transition-easings hover=.page at=200,500,900
+.page { width: 200px; background: #eee; }
+.row { height: 5px; width: 0; transition-property: width; transition-duration: 1s; }
+.page:hover .row { width: 200px; }
+.v1 { transition-timing-function: ease; }
+.v2 { transition-timing-function: linear; }
+.v3 { transition-timing-function: ease-in; }
+.v4 { transition-timing-function: ease-out; }
+.v5 { transition-timing-function: ease-in-out; }
+.v6 { transition-timing-function: step-start; }
+.v7 { transition-timing-function: step-end; }
+.v8 { transition-timing-function: cubic-bezier(0.3, 1.5, 0.6, 1); }
+.v9 { transition-timing-function: steps(4); }
+.v10 { transition-timing-function: steps(4, start); }
+.v11 { transition-timing-function: linear(0, 0.5 25%, 1); }
+---
+<div className="page">
+  <div className="row v1" />
+  <div className="row v2" />
+  <div className="row v3" />
+  <div className="row v4" />
+  <div className="row v5" />
+  <div className="row v6" />
+  <div className="row v7" />
+  <div className="row v8" />
+  <div className="row v9" />
+  <div className="row v10" />
+  <div className="row v11" />
+</div>
+
+=== direction at=0,200,600,1000
+.row { height: 5px; width: 10px; animation: grow 400ms linear 100ms 2; }
+@keyframes grow { from { width: 50px; } to { width: 150px; } }
+.v1 { animation-direction: normal; }
+.v2 { animation-direction: reverse; }
+.v3 { animation-direction: alternate; }
+.v4 { animation-direction: alternate-reverse; }
+---
+<div className="page">
+  <div className="row v1" />
+  <div className="row v2" />
+  <div className="row v3" />
+  <div className="row v4" />
+</div>
+
+=== fill-mode at=0,200,600,1000
+.row { height: 5px; width: 10px; animation: grow 400ms linear 100ms 2; }
+@keyframes grow { from { width: 50px; } to { width: 150px; } }
+.v1 { animation-fill-mode: none; }
+.v2 { animation-fill-mode: forwards; }
+.v3 { animation-fill-mode: backwards; }
+.v4 { animation-fill-mode: both; }
+---
+<div className="page">
+  <div className="row v1" />
+  <div className="row v2" />
+  <div className="row v3" />
+  <div className="row v4" />
+</div>
+
+=== iteration at=0,200,600,1000
+.row { height: 5px; width: 10px; animation: grow 400ms linear 100ms 2; }
+@keyframes grow { from { width: 50px; } to { width: 150px; } }
+.v1 { animation-iteration-count: 1; }
+.v2 { animation-iteration-count: 2; }
+.v3 { animation-iteration-count: 1.5; }
+.v4 { animation-iteration-count: infinite; }
+---
+<div className="page">
+  <div className="row v1" />
+  <div className="row v2" />
+  <div className="row v3" />
+  <div className="row v4" />
+</div>
+
+=== play-state at=0,200,600,1000
+.row { height: 5px; width: 10px; animation: grow 400ms linear 100ms 2; }
+@keyframes grow { from { width: 50px; } to { width: 150px; } }
+.v1 { animation-play-state: running; }
+.v2 { animation-play-state: paused; }
+---
+<div className="page"><div className="row v1" /><div className="row v2" /></div>
+
+=== delay at=0,300
+.row { height: 5px; width: 10px; animation: grow 400ms linear both; }
+.v1 { animation-delay: 200ms; }
+.v2 { animation-delay: -200ms; }
+@keyframes grow { from { width: 50px; } to { width: 150px; } }
+---
+<div className="page"><div className="row v1" /><div className="row v2" /></div>
+
+=== several at=0,250,750
+.a { width: 40px; height: 20px; background: #f00; position: relative; animation: grow 1s linear both, slide 500ms linear 2 both; }
+@keyframes grow { to { width: 80px; } }
+@keyframes slide { to { left: 50px; } }
+---
+<div className="page"><div className="a" /></div>
+
+=== transform-interpolation at=250,500
+.page { padding: 30px; }
+.page > div { width: 40px; height: 20px; background: #f00; margin-bottom: 40px; }
+.a { animation: turn 1s linear both; }
+.b { animation: move 1s linear both; }
+.c { animation: list 1s linear both; }
+@keyframes turn { from { transform: rotate(0deg); } to { transform: rotate(180deg); } }
+@keyframes move { from { transform: translateX(0); } to { transform: translateX(100%) scale(2); } }
+@keyframes list { from { transform: none; } to { transform: rotate(90deg) translateX(20px); } }
+---
+<div className="page"><div className="a" /><div className="b" /><div className="c" /></div>
+
+=== opacity-colour at=0,500,1000 paint=10
+.a { width: 40px; height: 20px; animation: fade 1s linear both; }
+@keyframes fade { from { opacity: 0; background: #f00; } to { opacity: 1; background: #00f; } }
+---
+<div className="page"><div className="a" /></div>
+
+=== shadow-filter at=500 paint=5
+.page { padding: 30px; }
+.a { width: 40px; height: 40px; background: #888; animation: glow 1s linear both; }
+@keyframes glow { from { box-shadow: 0 0 0 0 #f00; filter: brightness(1); } to { box-shadow: 0 0 0 20px #00f; filter: brightness(2); } }
+---
+<div className="page"><div className="a" /></div>
+
+=== implicit-edges at=250,500,750
+.a { width: 40px; height: 20px; background: #f00; animation: mid 1s linear; }
+@keyframes mid { 50% { width: 100px; } }
+---
+<div className="page"><div className="a" /></div>
+
+=== step-easing at=250,750
+.a { width: 40px; height: 20px; background: #f00; animation: hop 1s linear both; }
+@keyframes hop { from { width: 0; animation-timing-function: step-end; } 50% { width: 100px; animation-timing-function: ease-in; } to { width: 200px; } }
+---
+<div className="page"><div className="a" /></div>
+
+=== auto-height at=500,1000
+.a { width: 40px; height: 20px; background: #f00; animation: open 1s linear both; }
+@keyframes open { from { height: 0; } to { height: auto; } }
+---
+<div className="page"><div className="a">x</div></div>
+
+=== mixed-units at=500
+.a { width: 40px; height: 20px; background: #f00; animation: grow 1s linear both; }
+@keyframes grow { from { width: 20px; } to { width: 100%; } }
+---
+<div className="page"><div className="a" /></div>
+
+=== variables at=500
+.a { width: 40px; height: 20px; background: #f00; --w: 100px; animation: grow 1s linear both; }
+@keyframes grow { to { width: var(--w); } }
+---
+<div className="page"><div className="a" /></div>
+
+=== visibility at=500,1000 paint=10
+.a { width: 40px; height: 20px; background: #f00; animation: hide 1s linear both; }
+@keyframes hide { from { visibility: visible; } to { visibility: hidden; } }
+---
+<div className="page"><div className="a" /></div>
+
+=== transition hover=.a at=0,450,1000 paint=10
+.a { width: 40px; height: 20px; background: #f00; transition: width 1s linear, background-color 500ms linear 200ms; }
+.a:hover { width: 80px; background: #00f; }
+---
+<div className="page"><div className="a" /></div>
+
+=== transition-parts hover=.a at=300,800
+.a { width: 40px; height: 20px; background: #f00; transition-property: width, height; transition-duration: 1s, 500ms; transition-timing-function: linear; transition-delay: 0s, 100ms; }
+.a:hover { width: 80px; height: 60px; }
+---
+<div className="page"><div className="a" /></div>
+
+=== transition-all hover=.a at=500 paint=10
+.a { width: 40px; height: 20px; background: #f00; transition: all 1s linear; }
+.a:hover { width: 80px; margin-left: 20px; opacity: 0.5; }
+.b { width: 20px; height: 20px; transition: none; }
+.a:hover + .b { width: 60px; }
+---
+<div className="page"><div className="a" /><div className="b" /></div>
+
+=== animation-longhands at=50,350,850,1200
+.a { height: 5px; animation-name: grow; animation-duration: 500ms; animation-delay: 100ms; animation-timing-function: linear; animation-iteration-count: 2; animation-direction: alternate; animation-fill-mode: forwards; animation-play-state: running; }
+@keyframes grow { from { width: 50px; } to { width: 150px; } }
+---
+<div className="page"><div className="a" /></div>

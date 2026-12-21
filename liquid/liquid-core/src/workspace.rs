@@ -11,7 +11,7 @@ use crate::order::Order;
 use crate::store::{Store, Write};
 use crate::{
     Action, ActionId, Actor, AreaId, BlockId, Changed, Created, Document, Error, INDEX_VERSION,
-    IndexWrite, Operation, Origin, PageId, Permission, PersonId, database,
+    IndexWrite, Operation, Origin, PageId, Permission, PersonId, SourceId, database,
 };
 
 pub const MAX_DEVICE_KEY: usize = 256;
@@ -78,6 +78,19 @@ impl Written {
             new: Vec::new(),
             index: Vec::new(),
         }
+    }
+
+    pub(crate) fn pages(area: &AreaId) -> Self {
+        Self::new(Document::Area(area.clone()), Changed::Pages(area.clone()))
+    }
+
+    pub(crate) fn source(source: &SourceId, area: AreaId) -> Self {
+        Self::new(Document::Source(source.clone()), Changed::Pages(area))
+    }
+
+    pub(crate) fn hold(&mut self, document: Document, content: AutoCommit) {
+        self.touched.push(document.clone());
+        self.new.push((document, content));
     }
 
     pub(crate) fn views(page: &PageId) -> Self {

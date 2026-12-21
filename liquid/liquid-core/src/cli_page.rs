@@ -1,0 +1,164 @@
+use liquid_channel::{CODE_LINK, Failure};
+use serde_json::{Value, json};
+
+use crate::cli::{Answer, Call, answer, pick};
+use crate::role::Scope;
+use crate::store::Store;
+use crate::{
+    AreaId, BlockId, CapabilityRef, Created, Error, Mutation, PageEntry, PageId, Repository,
+    SourceKind, Workspace, github_view, source_link,
+};
+
+const PRIVATE_AREA: &str = "Private";
+
+impl<S: Store> Workspace<S> {
+    pub(crate) fn readable_pages(
+        &mut self,
+        call: &Call,
+    ) -> Result<Vec<(AreaId, PageEntry)>, Failure> {
+        let mut found = Vec::new();
+        for area in self.areas()? {
+            for page in self.pages(&area.id)? {
+                if self.may_read(call, &Scope::Page(page.id.clone()))? {
+                    found.push((area.id.clone(), page));
+                }
+            }
+        }
+        Ok(found)
+    }
+
+    pub(crate) fn pages_listed(&mut self, call: &Call) -> Answer {
+        let pages = self.readable_pages(call)?.into_iter();
+        let listed = pages.map(|(area, page)| {
+            json!({
+                "id": page.id.to_string(),
+                "title": page.title,
+                "parent": page.parent.map(|parent| parent.to_string()),
+                "area": area.to_string(),
+            })
+        });
+        Ok(listed.collect())
+    }
+
+    pub(crate) fn page_id(&mut self, call: &Call, given: &str) -> Result<PageId, Failure> {
+        let pages = self.readable_pages(call)?.into_iter();
+        let found = pages.map(|(_, page)| (page.id, page.title)).collect();
+        pick(given, "Page", found)
+    }
+
+    pub(crate) fn page_read(&mut self, call: &Call) -> Answer {
+        let page = self.page_id(call, call.required("page")?)?;
+        let export = self.export_markdown_as(call.permission, &page, false)?;
+        let left_out: Vec<Value> = export
+            .left_out
+            .iter()
+            .map(|left| json!({"kind": left.kind.name(), "name": left.name}))
+            .collect();
+        let markdown = export.files.first().map_or("", |file| file.text.as_str());
+        Ok(json!({"page": page.to_string(), "markdown": markdown, "left_out": left_out}))
+    }
+
+    pub(crate) fn page_new(&mut self, call: &mut Call) -> Answer {
+        let title = call.required("title")?.to_owned();
+        let (area, parent) = self.placement(call)?;
+        let create = Mutation::CreatePage {
+            id: None,
+            area,
+            parent,
+            title,
+        };
+        let applied = self.write_as(call, create)?;
+        let mut made = answer(&applied);
+        if let Some(Created::Page(page)) = applied.created {
+            made["page"] = json!(page.to_string());
+        }
+        Ok(made)
+    }
+
+    pub(crate) fn placement(
+        &mut self,
+        call: &mut Call,
+    ) -> Result<(AreaId, Option<PageId>), Failure> {
+        if let Some(given) = call.text("under") {
+            let page = self.page_id(call, given)?;
+            return Ok((self.area_of(&page)?, Some(page)));
+        }
+        if let Some(area) = self.areas()?.into_iter().next() {
+            return Ok((area.id, None));
+        }
+        let create = Mutation::CreateArea {
+            id: None,
+            name: PRIVATE_AREA.into(),
+        };
+        match self.write_as(call, create)?.created {
+            Some(Created::Area(area)) => Ok((area, None)),
+            _ => Err(Failure::new("failed", "Liquid could not make an area.")),
+        }
+    }
+
+    fn code_id(&mut self, call: &Call) -> Result<BlockId, Failure> {
+        let given = call.required("code")?;
+        let given = given.strip_prefix(CODE_LINK).unwrap_or(given);
+        let mut found = Vec::new();
+        if let Some(content) = self.capability_content()?
+            && self.may_read(call, &Scope::Area(content.area.clone()))?
+        {
+            for held in content.items {
+                if let CapabilityRef::Code(code) = held.id {
+                    found.push((code, held.name));
+                }
+            }
+        }
+        pick(given, "Code document", found)
+    }
+
+    pub(crate) fn code_read(&mut self, call: &Call) -> Answer {
+        let code = self.code_id(call)?;
+        let text = self.code_text(&code)?;
+        let (_, name) = self
+            .capability_label(&CapabilityRef::Code(code.clone()))
+            .ok_or(Error::NotFound)?;
+        Ok(json!({"code": code.to_string(), "name": name, "text": text}))
+    }
+
+    pub(crate) fn code_set(&mut self, call: &mut Call) -> Answer {
+        let code = self.code_id(call)?;
+        let text = call.required("text")?.to_owned();
+        Ok(answer(
+            &self.write_as(call, Mutation::SetCodeText { code, text })?,
+        ))
+    }
+
+    pub(crate) fn sources_listed(&mut self, call: &Call) -> Answer {
+        let mut listed = Vec::new();
+        for area in self.areas()? {
+            for source in self.sources(&area.id)? {
+                let SourceKind::Repository { owner, name } = source.kind else {
+                    continue;
+                };
+                if !self.may_read(call, &Scope::Source(source.id.clone()))? {
+                    continue;
+                }
+                let repository = Repository { owner, name };
+                let tabs = self.source_tabs(&source.id)?.into_iter().map(|tab| {
+                    let view = github_view(&repository, tab.list, &tab.setup.filters);
+                    json!({
+                        "id": tab.id.to_string(),
+                        "list": tab.list.key(),
+                        "name": tab.name,
+                        "link": source_link(&source.id, tab.list, &tab.id),
+                        "url": view.url,
+                        "partly": view.partly,
+                    })
+                });
+                listed.push(json!({
+                    "id": source.id.to_string(),
+                    "name": source.name,
+                    "tabs": tabs.collect::<Vec<_>>(),
+                    "repository": format!("{}/{}", repository.owner, repository.name),
+                }));
+            }
+        }
+        Ok(Value::Array(listed))
+    }
+}

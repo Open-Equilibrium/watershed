@@ -679,9 +679,9 @@ impl<S: Store> Workspace<S> {
                 | Mutation::SetCodeText { .. }
                 | Mutation::SetSkillDescription { .. }
                 | Mutation::TakeOver { .. } => {
-                    let label = crate::capability_transfer::item_of(mutation)
+                    let label = crate::capability_title::item_of(mutation)
                         .and_then(|item| self.capability_label(&item));
-                    crate::capability_transfer::title(label, mutation)
+                    crate::capability_title::title(label, mutation)
                 }
             },
         }

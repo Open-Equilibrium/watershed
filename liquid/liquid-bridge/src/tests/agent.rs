@@ -3,19 +3,18 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use meta_harness_core::{AcpAgent, Service, ServiceConfig};
+use meta_harness_core::Service;
 
+use super::t3::{Home, scripted, start, stop, until};
 use crate::api::attachments::BridgeAttachmentKind;
 use crate::api::details::BridgeLineageRelation;
 use crate::api::events::{BridgeChangeStatus, BridgeEvent, BridgeEventKind, BridgeItemKind};
 use crate::api::git::{BridgeGitAction, BridgeGitProgressKind, BridgeReviewVerdict};
 use crate::api::host_settings::BridgeHostSettingsPatch;
 use crate::api::project_settings::{BridgeProjectAction, BridgeProjectSettingsPatch};
-use crate::api::session::RUNTIME;
 use crate::api::session::{
-    AgentHost, AgentProject, AgentSession, BridgeModelChoice, BridgeModelFavorite,
-    BridgePermissions, BridgePreviewAnnotation, BridgeReviewComment, BridgeThreadChange,
-    BridgeThreadSummary,
+    AgentHost, AgentProject, AgentSession, BridgeModelFavorite, BridgePermissions,
+    BridgePreviewAnnotation, BridgeReviewComment, BridgeThreadChange, BridgeThreadSummary,
 };
 use crate::api::thread::{BridgeSnapshot, BridgeTurnStatus};
 
@@ -30,41 +29,37 @@ fn git(dir: &Path, args: &[&str]) {
     assert!(ok, "git {args:?}");
 }
 
-struct Fixture(PathBuf);
+struct Fixture(Home);
 
 impl Fixture {
     fn new() -> Self {
-        let mut bytes = [0u8; 8];
-        getrandom::fill(&mut bytes).expect("random bytes");
-        let name: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
-        let dir = std::env::temp_dir().join(format!("lb-{name}"));
-        let repo = dir.join("repo");
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        let home = Home::new(&NEXT.fetch_add(1, Ordering::Relaxed).to_string());
+        let repo = home.0.join("repo");
         std::fs::create_dir_all(&repo).expect("folders");
-        let dir = dir.canonicalize().expect("canonical");
-        let repo = dir.join("repo");
         git(&repo, &["init", "-q", "-b", "main"]);
         git(&repo, &["config", "user.name", "Bridge"]);
         git(&repo, &["config", "user.email", "bridge@example.invalid"]);
         std::fs::write(repo.join("README.md"), "bridge\n").expect("readme");
         git(&repo, &["add", "."]);
         git(&repo, &["commit", "-qm", "start"]);
-        Self(dir)
+        Self(home)
     }
 
     fn repo(&self) -> PathBuf {
-        self.0.join("repo")
+        self.0.0.join("repo")
     }
 
     fn home(&self) -> PathBuf {
-        self.0.join("meta-harness")
+        self.0.0.join("meta-harness")
     }
 
     fn push_to_origin(&self) {
         git(
-            &self.0,
+            &self.0.0,
             &["init", "-q", "--bare", "-b", "main", "remote.git"],
         );
-        let remote = self.0.join("remote.git");
+        let remote = self.0.0.join("remote.git");
         git(
             &self.repo(),
             &["remote", "add", "origin", &remote.to_string_lossy()],
@@ -73,56 +68,13 @@ impl Fixture {
     }
 }
 
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
-
-fn t3_binary() -> PathBuf {
-    std::env::var_os("META_HARNESS_T3")
-        .expect("META_HARNESS_T3 names the pinned t3")
-        .into()
-}
-
 fn host(fixture: &Fixture) -> (Service, AgentHost) {
-    let script = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../meta-harness/meta-harness-core/tests/fixtures/scripted_acp_agent.py");
-    let home = fixture.home();
-    let service = RUNTIME
-        .block_on(Service::start(ServiceConfig {
-            home: home.clone(),
-            t3: t3_binary(),
-            acp_agents: vec![AcpAgent {
-                id: "scripted".to_owned(),
-                command: PathBuf::from("/usr/bin/python3"),
-                args: vec![script.to_string_lossy().into_owned()],
-                models: vec!["scripted".to_owned()],
-            }],
-        }))
-        .expect("the service starts");
-    let host =
-        AgentHost::connect(Some(home.to_string_lossy().into_owned())).expect("Liquid connects");
-    (service, host)
-}
-
-fn stop(service: Service) {
-    RUNTIME.block_on(service.stop());
+    start(&fixture.home())
 }
 
 fn fresh_thread() -> String {
     static NEXT: AtomicU64 = AtomicU64::new(1);
     format!("thread-{:024x}", NEXT.fetch_add(1, Ordering::Relaxed))
-}
-
-fn scripted() -> BridgeModelChoice {
-    BridgeModelChoice {
-        instance: "scripted".to_owned(),
-        model: "scripted".to_owned(),
-        option_ids: Vec::new(),
-        values: Vec::new(),
-        toggle_ids: Vec::new(),
-    }
 }
 
 fn begin(project: &AgentProject, prompt: &str) -> AgentSession {
@@ -228,15 +180,6 @@ fn answered(event: &BridgeEvent, text: &str) -> bool {
     event.kind == BridgeEventKind::ItemCompleted && event.text.as_deref() == Some(text)
 }
 
-#[track_caller]
-fn until(ready: impl Fn() -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(60);
-    while !ready() {
-        assert!(Instant::now() < deadline, "T3 did not apply the change");
-        std::thread::sleep(Duration::from_millis(50));
-    }
-}
-
 fn completed(n: usize) -> impl Fn(&AgentSession) -> bool {
     move |session| {
         session
@@ -271,11 +214,11 @@ fn a_session_starts_under_its_given_id_branch_and_title_and_only_a_built_in_one_
             Vec::new(),
         )
     };
-    let blocked = fixture.0.join("blocked");
+    let blocked = fixture.0.0.join("blocked");
     std::fs::write(&blocked, "a file, not a folder").unwrap();
     assert!(built_in(&blocked, fresh_thread()).is_err());
     assert!(host.threads().unwrap().is_empty());
-    let folder = fixture.0.join("threads");
+    let folder = fixture.0.0.join("threads");
     let refused = "thread-not-hex".to_owned();
     assert!(built_in(&folder, refused.clone()).is_err());
     assert!(crate::threads::profile_of(&folder, &refused).is_none());
@@ -314,7 +257,7 @@ fn an_agent_whose_registry_write_fails_is_removed_and_a_retry_creates_one_named_
     let fixture = Fixture::new();
     let (service, host) = host(&fixture);
     let root = fixture.repo().to_string_lossy().into_owned();
-    let blocked = fixture.0.join("blocked");
+    let blocked = fixture.0.0.join("blocked");
     std::fs::write(&blocked, "a file, not a folder").unwrap();
     let start = |folder: &Path| {
         host.agent_start_in(
@@ -328,7 +271,7 @@ fn an_agent_whose_registry_write_fails_is_removed_and_a_retry_creates_one_named_
     };
     assert!(start(&blocked).is_err());
     assert!(host.agents().unwrap().is_empty());
-    let created = start(&fixture.0.join("threads")).unwrap();
+    let created = start(&fixture.0.0.join("threads")).unwrap();
     assert_eq!(host.agents().unwrap().len(), 1);
     let renamed = host
         .agent_update(
@@ -373,7 +316,7 @@ fn a_session_streams_diffs_reverts_and_exports_through_the_bridge() {
     assert_eq!(statistics.turns.len(), 2);
     assert!(statistics.tools.iter().any(|t| t.succeeded >= 1));
 
-    let downloads = fixture.0.join("Downloads");
+    let downloads = fixture.0.0.join("Downloads");
     std::fs::create_dir_all(&downloads).expect("downloads");
     let folder = session
         .export_record_to(&downloads, "host", "2026-11-15")
@@ -655,7 +598,7 @@ fn a_draft_start_carries_its_annotations_and_diff_comments_into_the_first_messag
         .expect("session starts");
     follow_turns(&session, 1);
 
-    let downloads = fixture.0.join("Downloads");
+    let downloads = fixture.0.0.join("Downloads");
     std::fs::create_dir_all(&downloads).expect("downloads");
     let folder = session
         .export_record_to(&downloads, "host", "2026-11-15")
@@ -1036,7 +979,7 @@ fn git_switches_commits_pulls_pushes_and_initializes_through_the_bridge() {
     }
     assert!(git.comment_on_pull_request(1, "Hi".to_owned()).is_err());
 
-    let plain = fixture.0.join("plain");
+    let plain = fixture.0.0.join("plain");
     std::fs::create_dir(&plain).expect("folder");
     let root = plain.to_string_lossy().into_owned();
     let plain = host.git(root.clone()).expect("the folder's Git");
@@ -1065,7 +1008,7 @@ fn an_export_names_its_folder_by_the_title_without_its_format_characters() {
         .rename(thread.id(), "Plan<U+200B>x".to_owned())
         .expect("renamed");
     until(|| thread.title().expect("the title") == "Plan<U+200B>x");
-    let downloads = fixture.0.join("Downloads");
+    let downloads = fixture.0.0.join("Downloads");
     std::fs::create_dir_all(&downloads).expect("downloads");
     let folder = thread
         .export_record_to(&downloads, "host", "2026-11-15")
@@ -1371,7 +1314,7 @@ fn a_host_adds_clones_compares_and_configures_its_projects_through_the_bridge() 
         host.git_projects().expect("Git projects").is_empty(),
         "a folder without a remote is no Git project"
     );
-    let hosted = fixture.0.join("hosted");
+    let hosted = fixture.0.0.join("hosted");
     std::fs::create_dir(&hosted).expect("folder");
     git(&hosted, &["init", "-q", "-b", "main"]);
     git(
@@ -1390,9 +1333,14 @@ fn a_host_adds_clones_compares_and_configures_its_projects_through_the_bridge() 
     assert_eq!(roots, [hosted]);
 
     fixture.push_to_origin();
-    let clone = fixture.0.join("clone");
+    let clone = fixture.0.0.join("clone");
     host.clone_host_project(
-        fixture.0.join("remote.git").to_string_lossy().into_owned(),
+        fixture
+            .0
+            .0
+            .join("remote.git")
+            .to_string_lossy()
+            .into_owned(),
         clone.to_string_lossy().into_owned(),
     )
     .expect("the project is cloned");

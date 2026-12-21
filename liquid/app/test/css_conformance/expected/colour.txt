@@ -1,0 +1,147 @@
+=== notations 5e9c3ade
+# 400
+div.page 0 0 400 300
+ div.row.v1 0 0 20 10
+ div.row.v2 0 10 20 10
+ div.row.v3 0 20 20 10
+ div.row.v4 0 30 20 10
+ div.row.v5 0 40 20 10
+ div.row.v6 0 50 20 10
+ div.row.v7 0 60 20 10
+ div.row.v8 0 70 20 10
+ div.row.v9 0 80 20 10
+ div.row.v10 0 90 20 10
+ div.row.v11 0 100 20 10
+ div.row.v12 0 110 20 10
+ div.row.v13 0 120 20 10
+ div.row.v14 0 130 20 10
+ div.row.v15 0 140 20 10
+ div.row.v16 0 150 20 10
+ div.row.v17 0 160 20 10
+ div.row.v18 0 170 20 10
+ div.row.v19 0 180 20 10
+ div.row.v20 0 190 20 10
+ div.row.v21 0 200 20 10
+ div.row.v22 0 210 20 10
+ div.row.v23 0 220 20 10
+ div.row.v24 0 230 20 10
+ div.row.v25 0 240 20 10
+ div.row.v26 0 250 20 10
+ div.row.v27 0 260 20 10
+ div.row.v28 0 270 20 10
+ div.row.v29 0 280 20 10
+ div.row.v30 0 290 20 10
+:
+2x f00*4
+2x 639*4
+2x f80*4
+2x ffc077*4
+2x f80*4
+2x ffc37f*4
+4x ff8000*4
+4x ffbf7f*4
+2x 1481b8*4
+2x 89c0db*4
+2x 3388b3*4
+2x d9725e*4
+2x b08a35*4
+2x e57f4e*4
+2x 4cb86a*4
+2x a5dbb4*4
+2x 396*4
+2x 7ccbaa*4
+2x 009c61*4
+2x 800080*4
+2x 4000bf*4
+2x 8c53a2*4
+2x ba00c2*4
+2x f99*4
+2x 123456*4
+2x fff
+2x f00*4
+2x 14b8b8*4
+# 400 dark
+div.page 0 0 400 300
+ div.row.v1 0 0 20 10
+ div.row.v2 0 10 20 10
+ div.row.v3 0 20 20 10
+ div.row.v4 0 30 20 10
+ div.row.v5 0 40 20 10
+ div.row.v6 0 50 20 10
+ div.row.v7 0 60 20 10
+ div.row.v8 0 70 20 10
+ div.row.v9 0 80 20 10
+ div.row.v10 0 90 20 10
+ div.row.v11 0 100 20 10
+ div.row.v12 0 110 20 10
+ div.row.v13 0 120 20 10
+ div.row.v14 0 130 20 10
+ div.row.v15 0 140 20 10
+ div.row.v16 0 150 20 10
+ div.row.v17 0 160 20 10
+ div.row.v18 0 170 20 10
+ div.row.v19 0 180 20 10
+ div.row.v20 0 190 20 10
+ div.row.v21 0 200 20 10
+ div.row.v22 0 210 20 10
+ div.row.v23 0 220 20 10
+ div.row.v24 0 230 20 10
+ div.row.v25 0 240 20 10
+ div.row.v26 0 250 20 10
+ div.row.v27 0 260 20 10
+ div.row.v28 0 270 20 10
+ div.row.v29 0 280 20 10
+ div.row.v30 0 290 20 10
+:
+2x f00*4
+2x 639*4
+2x f80*4
+2x ffc077*4
+2x f80*4
+2x ffc37f*4
+4x ff8000*4
+4x ffbf7f*4
+2x 1481b8*4
+2x 89c0db*4
+2x 3388b3*4
+2x d9725e*4
+2x b08a35*4
+2x e57f4e*4
+2x 4cb86a*4
+2x a5dbb4*4
+2x 396*4
+2x 7ccbaa*4
+2x 009c61*4
+2x 800080*4
+2x 4000bf*4
+2x 8c53a2*4
+2x ba00c2*4
+2x f99*4
+2x 123456*4
+2x fff
+2x 00f*4
+2x 14b8b8*4
+=== inherit 30c9ed5a
+# 400
+div.page 0 0 400 110
+ div.outer 0 0 400 110
+  div.a 5 5 40 20
+  div.b 5 25 40 20
+  div.c 5 45 40 20
+  div.wide 5 65 40 20
+  div.unset 5 85 40 20
+:
+1x f00*80
+4x f00*9 fff*70 f00
+4x f00 00f*8 fff*70 f00
+4x f00 fff*78 f00
+4x f00 000*8 fff*70 f00
+4x f00*9 fff*70 f00
+1x f00*80
+=== text f2f63985
+# 400
+div.page 0 0 400 40
+ div.a 0 0 400 40 | 0 0 40 40
+  span.b 40 0 40 40 | 40 0 40 40
+:
+4x f00*4 7f7fff*4

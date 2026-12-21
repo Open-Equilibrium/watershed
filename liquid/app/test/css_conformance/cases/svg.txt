@@ -1,0 +1,240 @@
+=== sizing widths=400,240
+.w { width: 200px; }
+.h { height: 40px; }
+.both { width: 60px; height: 60px; }
+.full { width: 100%; }
+.block { display: block; }
+.auto { width: 50%; height: auto; }
+---
+<div className="page">
+  <div><svg><rect x="0" y="0" width="100" height="50" fill="#f00" /></svg></div>
+  <div><svg viewBox="0 0 100 50"><rect x="0" y="0" width="100" height="50" fill="#f00" /></svg></div>
+  <div>
+    <svg className="w" viewBox="0 0 100 50"><rect x="0" y="0" width="100" height="50" fill="#f00" /></svg>
+  </div>
+  <div>
+    <svg className="h" viewBox="0 0 100 50"><rect x="0" y="0" width="100" height="50" fill="#f00" /></svg>
+  </div>
+  <div>
+    <svg className="both" viewBox="0 0 100 50"><rect x="0" y="0" width="100" height="50" fill="#f00" /></svg>
+  </div>
+  <div>
+    <svg className="full" viewBox="0 0 100 50"><rect x="0" y="0" width="100" height="50" fill="#f00" /></svg>
+  </div>
+  <svg className="block" viewBox="0 0 100 50" width="80" height="30"><rect x="0" y="0" width="100" height="50" fill="#f00" /></svg>
+  <div>
+    <svg className="auto" viewBox="0 0 100 50"><rect x="0" y="0" width="100" height="50" fill="#f00" /></svg>
+  </div>
+</div>
+
+=== sizing-in-flex
+.row { display: flex; align-items: center; gap: 10px; width: 200px; }
+.icon { width: 24px; height: 24px; flex: none; }
+.chart { flex: 1; min-width: 0; }
+---
+<div className="page">
+  <div className="row">
+    <svg className="icon" viewBox="0 0 100 50"><rect x="0" y="0" width="100" height="50" fill="#f00" /></svg>
+    xx
+  </div>
+  <div className="row">
+    <svg className="chart" viewBox="0 0 100 50"><rect x="0" y="0" width="100" height="50" fill="#f00" /></svg>
+    <div className="b" />
+  </div>
+</div>
+
+=== aspect paint=5
+.a { width: 60px; height: 60px; display: block; background: #ccc; }
+---
+<div className="page">
+  <svg className="a" viewBox="0 0 100 50" preserveAspectRatio="xMinYMin meet"><rect x="0" y="0" width="50" height="50" fill="#f00" /><rect x="50" y="0" width="50" height="50" fill="#00f" /></svg>
+</div>
+
+=== aspect-slice paint=5
+.a { width: 60px; height: 60px; display: block; background: #ccc; }
+---
+<div className="page">
+  <svg className="a" viewBox="0 0 100 50" preserveAspectRatio="xMidYMid slice"><rect x="0" y="0" width="50" height="50" fill="#f00" /><rect x="50" y="0" width="50" height="50" fill="#00f" /></svg>
+</div>
+
+=== aspect-none paint=5
+.a { width: 60px; height: 60px; display: block; background: #ccc; }
+---
+<div className="page">
+  <svg className="a" viewBox="0 0 100 50" preserveAspectRatio="none"><rect x="0" y="0" width="50" height="50" fill="#f00" /><rect x="50" y="0" width="50" height="50" fill="#00f" /></svg>
+</div>
+
+=== shapes paint=5
+svg { width: 200px; height: 200px; display: block; }
+---
+<div className="page">
+  <svg viewBox="0 0 100 100">
+    <rect x="5" y="5" width="20" height="20" rx="5" fill="#f00" />
+    <circle cx="45" cy="15" r="10" fill="#0f0" />
+    <ellipse cx="75" cy="15" rx="15" ry="8" fill="#00f" />
+    <line x1="5" y1="35" x2="95" y2="35" stroke="#f00" strokeWidth="4" />
+    <polyline points="5,60 25,45 45,60" fill="none" stroke="#00f" strokeWidth="4" />
+    <polygon points="55,60 75,45 95,60" fill="#ff0" />
+    <path d="M5 70h20v20h-20z M10 75v10h10v-10z" fill="#f0f" fillRule="evenodd" />
+    <path d="M40 90a15 15 0 0 1 30 0Q80 60 95 90T95 95L40 95Z" fill="#088" />
+  </svg>
+</div>
+
+=== paint-css paint=5
+svg { width: 120px; height: 120px; display: block; }
+.a { fill: #f00; stroke: #00f; stroke-width: 4; }
+.b { fill: none; stroke: #0f0; stroke-width: 10px; stroke-linecap: round; }
+.c { fill: rgb(0 0 255 / 50%); fill-opacity: 0.5; stroke: #000; stroke-opacity: 0.5; stroke-width: 6; }
+.g { fill: #f0f; }
+.rule { fill-rule: evenodd; }
+---
+<div className="page">
+  <svg viewBox="0 0 60 60">
+    <rect className="a" x="4" y="4" width="20" height="20" />
+    <line className="b" x1="34" y1="14" x2="54" y2="14" />
+    <rect className="c" x="4" y="34" width="20" height="20" />
+    <g className="g"><path className="rule" d="M32 32h24v24h-24z M38 38h12v12h-12z" /></g>
+  </svg>
+</div>
+
+=== stroke-linecap paint=2
+svg { width: 80px; height: 40px; display: block; }
+polyline { fill: #0f0; stroke: #f00; stroke-width: 10; }
+.v1 { stroke-linecap: butt; }
+.v2 { stroke-linecap: round; }
+.v3 { stroke-linecap: square; }
+---
+<div className="page">
+  <div className="row v1"><svg viewBox="0 0 80 40"><polyline points="15,30 40,10 65,30 20,18 60,18" /></svg></div>
+  <div className="row v2"><svg viewBox="0 0 80 40"><polyline points="15,30 40,10 65,30 20,18 60,18" /></svg></div>
+  <div className="row v3"><svg viewBox="0 0 80 40"><polyline points="15,30 40,10 65,30 20,18 60,18" /></svg></div>
+</div>
+
+=== stroke-linejoin paint=2
+svg { width: 80px; height: 40px; display: block; }
+polyline { fill: #0f0; stroke: #f00; stroke-width: 10; }
+.v1 { stroke-linejoin: miter; }
+.v2 { stroke-linejoin: round; }
+.v3 { stroke-linejoin: bevel; }
+---
+<div className="page">
+  <div className="row v1"><svg viewBox="0 0 80 40"><polyline points="15,30 40,10 65,30 20,18 60,18" /></svg></div>
+  <div className="row v2"><svg viewBox="0 0 80 40"><polyline points="15,30 40,10 65,30 20,18 60,18" /></svg></div>
+  <div className="row v3"><svg viewBox="0 0 80 40"><polyline points="15,30 40,10 65,30 20,18 60,18" /></svg></div>
+</div>
+
+=== fill-rule paint=2
+svg { width: 80px; height: 40px; display: block; }
+polyline { fill: #0f0; stroke: #f00; stroke-width: 0; }
+.v1 { fill-rule: nonzero; }
+.v2 { fill-rule: evenodd; }
+---
+<div className="page">
+  <div className="row v1"><svg viewBox="0 0 80 40"><polyline points="15,30 40,10 65,30 20,18 60,18" /></svg></div>
+  <div className="row v2"><svg viewBox="0 0 80 40"><polyline points="15,30 40,10 65,30 20,18 60,18" /></svg></div>
+</div>
+
+=== dashes paint=5
+svg { width: 120px; height: 60px; display: block; }
+line { stroke: #f00; stroke-width: 8; }
+.a { stroke-dasharray: 20 10; }
+.b { stroke-dasharray: 20, 10; stroke-dashoffset: 10; }
+.c { stroke-dasharray: none; }
+---
+<div className="page">
+  <svg viewBox="0 0 120 60">
+    <line className="a" x1="0" y1="10" x2="120" y2="10" />
+    <line className="b" x1="0" y1="30" x2="120" y2="30" />
+    <line className="c" x1="0" y1="50" x2="120" y2="50" />
+  </svg>
+</div>
+
+=== gradients paint=10
+svg { width: 120px; height: 60px; display: block; }
+.stop { stop-color: #0f0; stop-opacity: 0.5; }
+.sky { fill: url(#one); }
+---
+<div className="page">
+  <svg viewBox="0 0 120 60">
+    <defs>
+      <linearGradient id="one"><stop offset="0" stopColor="#f00" /><stop offset="1" stopColor="#00f" /></linearGradient>
+      <radialGradient id="two"><stop offset="0" stopColor="#f00" /><stop offset="100%" className="stop" /></radialGradient>
+      <linearGradient id="three" x1="0" y1="0" x2="0" y2="60" gradientUnits="userSpaceOnUse"><stop offset="0" stopColor="#f00" /><stop offset="1" stopColor="#00f" /></linearGradient>
+    </defs>
+    <rect className="sky" x="0" y="0" width="40" height="60" />
+    <rect x="40" y="0" width="40" height="60" fill="url(#two)" />
+    <rect x="80" y="0" width="40" height="60" fill="url(#three)" />
+  </svg>
+</div>
+
+=== text-anchor paint=5
+svg { width: 100px; height: 30px; display: block; }
+text { font-size: 20px; fill: #f00; }
+.v1 { text-anchor: start; }
+.v2 { text-anchor: middle; }
+.v3 { text-anchor: end; }
+---
+<div className="page">
+  <div className="row v1"><svg viewBox="0 0 100 30"><text x="50" y="20">xp</text></svg></div>
+  <div className="row v2"><svg viewBox="0 0 100 30"><text x="50" y="20">xp</text></svg></div>
+  <div className="row v3"><svg viewBox="0 0 100 30"><text x="50" y="20">xp</text></svg></div>
+</div>
+
+=== transforms paint=5
+svg { width: 120px; height: 120px; display: block; }
+.css { transform: translate(60px, 60px); fill: #00f; }
+.turn { transform: rotate(45deg); transform-origin: 20px 90px; fill: #0f0; }
+---
+<div className="page">
+  <svg viewBox="0 0 120 120">
+    <g transform="translate(20 20) scale(2)"><rect x="0" y="0" width="10" height="10" fill="#f00" /></g>
+    <rect className="css" x="0" y="0" width="20" height="20" />
+    <rect className="turn" x="10" y="80" width="20" height="20" />
+  </svg>
+</div>
+
+=== current-colour paint=10
+.a { color: #f00; width: 40px; height: 40px; display: block; }
+---
+<div className="page">
+  <svg className="a" viewBox="0 0 10 10"><rect x="0" y="0" width="10" height="10" fill="currentColor" /></svg>
+  <svg className="a" viewBox="0 0 10 10"><rect x="0" y="0" width="10" height="10" /></svg>
+</div>
+
+=== overflow paint=5
+.a { width: 40px; height: 40px; display: block; margin: 20px; }
+.shown { overflow: visible; }
+---
+<div className="page">
+  <svg className="a" viewBox="0 0 40 40"><rect x="-10" y="10" width="60" height="20" fill="#f00" /></svg>
+  <svg className="a shown" viewBox="0 0 40 40"><rect x="-10" y="10" width="60" height="20" fill="#f00" /></svg>
+</div>
+
+=== marker refused paint=2
+svg { width: 200px; height: 100px; display: block; }
+---
+<div className="page">
+  <svg viewBox="0 0 200 100">
+  <defs>
+    <marker id="tip" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#f00" /></marker>
+    <marker id="dot" refX="5" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse"><circle cx="5" cy="5" r="5" fill="#0f0" /></marker>
+  </defs>
+  <line x1="20" y1="20" x2="100" y2="20" stroke="#00f" strokeWidth="5" markerStart="url(#tip)" markerEnd="url(#tip)" />
+  <polyline points="20,80 60,50 100,80" fill="none" stroke="#00f" strokeWidth="2" markerMid="url(#dot)" />
+  <path d="M150 20v60" stroke="#00f" strokeWidth="5" markerEnd="url(#tip)" />
+  </svg>
+</div>
+
+=== marker-css refused paint=2
+svg { width: 200px; height: 100px; display: block; }
+line { marker-end: url(#tip); marker-start: url(#dot); stroke: #00f; stroke-width: 5; }
+---
+<div className="page">
+  <svg viewBox="0 0 200 100">
+  <defs>
+    <marker id="tip" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#f00" /></marker>
+    <marker id="dot" refX="5" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse"><circle cx="5" cy="5" r="5" fill="#0f0" /></marker>
+  </defs>
+  <line x1="20" y1="20" x2="100" y2="20" />
+  </svg>
+</div>

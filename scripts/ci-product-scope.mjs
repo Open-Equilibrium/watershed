@@ -15,7 +15,7 @@ const RULES = [
   [/^meta-harness\/t3\.lock$/, [...LIQUID, "meta_harness", "installer"]],
   [/^(meta-harness\/install\.sh|scripts\/package[-_]meta[-_]harness\.(mjs|py)|tests\/test_meta_harness_install\.py)$/, ["installer"]],
   [/^(tests\/test_macos_app_worker\.py|scripts\/build-macos-app-worker\.sh)$/, ["macos_app"]],
-  [/^scripts\/check-dart-coverage\.mjs$/, ["flutter"]],
+  [/^scripts\/(check-dart-coverage|css-reference)\.mjs$/, ["flutter"]],
   [/\.(md|html)$|^(docs|tests)\/|^\.github\/(?!workflows\/)/, []],
   [/^scripts\/(code_comments\.py|design_tokens\.py|module_boundaries\.py|module_cycles\.txt|check-html-render\.mjs|check-decision-page\.mjs|list-tracked-files\.mjs|ci-runtime-summary\.mjs)$/, []],
 ];

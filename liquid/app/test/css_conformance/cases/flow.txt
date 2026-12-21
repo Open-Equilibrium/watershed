@@ -1,0 +1,119 @@
+=== margin-collapse-siblings
+.page > div { height: 10px; }
+.a { margin-bottom: 20px; }
+.b { margin-top: 30px; margin-bottom: 20px; }
+.c { margin-top: -10px; }
+---
+<div className="page"><div className="a" /><div className="b" /><div className="c" /></div>
+
+=== margin-collapse-parent
+.outer { background: #ddd; }
+.a { margin: 20px 0; height: 10px; }
+.stop { padding-top: 1px; }
+.line { border-top: 1px solid #000; }
+.root { display: flow-root; }
+.clip { overflow: hidden; }
+---
+<div className="page">
+  <div className="outer"><div className="a" /></div>
+  <div className="outer stop"><div className="a" /></div>
+  <div className="outer line"><div className="a" /></div>
+  <div className="outer root"><div className="a" /></div>
+  <div className="outer clip"><div className="a" /></div>
+  <div className="outer"><div className="a" /></div>
+</div>
+
+=== margin-collapse-empty
+.a { height: 10px; }
+.empty { margin-top: 20px; margin-bottom: 30px; }
+.tall { margin: 15px 0; height: 10px; }
+---
+<div className="page">
+  <div className="a" />
+  <div className="empty" />
+  <div className="a" />
+  <div className="tall" />
+  <div className="tall" />
+</div>
+
+=== margin-first-child
+.a { margin-top: 30px; height: 10px; }
+---
+<div className="page"><div className="a" /><div className="a" /></div>
+
+=== margin-no-collapse-items
+.flex { display: flex; flex-direction: column; }
+.grid { display: grid; }
+.a { margin: 10px 0; height: 10px; }
+---
+<div className="page">
+  <div className="flex"><div className="a" /><div className="a" /></div>
+  <div className="grid"><div className="a" /><div className="a" /></div>
+</div>
+
+=== inline-blocks widths=400,240
+.a { display: inline-block; width: 70px; height: 20px; }
+.b { display: inline-block; width: 70px; height: 40px; }
+---
+<div className="page">
+  <span className="a" />{" "}
+  <span className="b" />{" "}
+  <span className="a" />{" "}
+  <span className="b" />
+</div>
+
+=== inline-block-baseline
+.a { display: inline-block; width: 40px; height: 30px; }
+.b { display: inline-block; padding: 10px; }
+.c { display: inline-block; font-size: 40px; line-height: 1; }
+---
+<div className="page">x<span className="a" /><span className="b">x</span><span className="c">x</span></div>
+
+=== vertical-align
+.a { display: inline-block; width: 20px; height: 40px; }
+.row > .t { display: inline-block; width: 10px; height: 10px; }
+.v1 > .t { vertical-align: baseline; }
+.v2 > .t { vertical-align: middle; }
+.v3 > .t { vertical-align: top; }
+.v4 > .t { vertical-align: bottom; }
+.v5 > .t { vertical-align: text-top; }
+.v6 > .t { vertical-align: text-bottom; }
+.v7 > .t { vertical-align: sub; }
+.v8 > .t { vertical-align: super; }
+---
+<div className="page">
+  <div className="row v1">x<span className="a" /><span className="t" /></div>
+  <div className="row v2">x<span className="a" /><span className="t" /></div>
+  <div className="row v3">x<span className="a" /><span className="t" /></div>
+  <div className="row v4">x<span className="a" /><span className="t" /></div>
+  <div className="row v5">x<span className="a" /><span className="t" /></div>
+  <div className="row v6">x<span className="a" /><span className="t" /></div>
+  <div className="row v7">x<span className="a" /><span className="t" /></div>
+  <div className="row v8">x<span className="a" /><span className="t" /></div>
+</div>
+
+=== block-in-inline
+.a { height: 10px; }
+---
+<div className="page"><span>x<span className="a">x</span></span>x</div>
+
+=== relative-width-in-shrink
+.shrink { display: inline-block; }
+.half { width: 50%; height: 10px; }
+.wide { width: 80px; height: 10px; }
+---
+<div className="page"><div className="shrink"><div className="wide" /><div className="half" /></div></div>
+
+=== vertical-align-length refused
+.a { display: inline-block; width: 20px; height: 20px; }
+.up { vertical-align: 10px; }
+.down { vertical-align: -10px; }
+.share { vertical-align: 50%; }
+.em { vertical-align: 0.5em; }
+---
+<div className="page">
+  <div>x<span className="a up" />x</div>
+  <div>x<span className="a down" />x</div>
+  <div>x<span className="a share" />x</div>
+  <div>x<span className="em">x</span></div>
+</div>

@@ -3,8 +3,15 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use super::project::{github_repository_of, project_at};
+use super::read::{list, names, optional, searched, text, with};
 use super::repository::repository_lookup;
-use super::{Git, names, problem_of, text};
+use super::{Git, ReadProblem};
+use crate::host::{each, shell_snapshot};
+
+mod record;
+
+const ISSUE_LIST_LIMIT: usize = 50;
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Default)]
 pub struct IssueQuery {
@@ -55,8 +62,7 @@ impl IssueRef {
     }
 
     fn payload(&self) -> Value {
-        json!({"projectId": self.project_id, "tracker": self.tracker, "host": self.host,
-            "scope": self.scope, "key": self.key})
+        with(self.link_fields(), json!({"projectId": self.project_id}))
     }
 
     pub(crate) fn link_fields(&self) -> Value {
@@ -107,7 +113,7 @@ pub struct IssueListing {
     pub trackers: Vec<IssueTracker>,
     pub next_cursors: BTreeMap<String, String>,
     #[serde(default)]
-    pub reason: Option<super::ReadProblem>,
+    pub reason: Option<ReadProblem>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -198,293 +204,76 @@ pub struct IssueCandidates {
     pub truncated: bool,
 }
 
-pub(crate) fn payload(query: &IssueQuery) -> Value {
-    let mut payload = json!({
-        "state": query.state,
-        "involvement": query.involvement,
-        "limit": 50,
-    });
-    if let Some(search) = query
-        .query
-        .as_deref()
-        .map(str::trim)
-        .filter(|q| !q.is_empty())
-    {
-        payload["query"] = json!(search);
+impl IssueQuery {
+    fn payload(&self) -> Value {
+        let some = |names: &[String]| (!names.is_empty()).then(|| json!(names));
+        let given = |field: &Option<String>| field.clone().filter(|text| !text.is_empty());
+        let fields = json!({
+            "state": self.state,
+            "involvement": self.involvement,
+            "limit": ISSUE_LIST_LIMIT,
+            "query": searched(self.query.as_deref()),
+            "labels": some(&self.labels),
+            "assignee": given(&self.assignee),
+            "sort": self.sort,
+            "excludeProjectIds": some(&self.hidden_projects),
+            "host": given(&self.host),
+            "cursors": (!self.cursors.is_empty()).then_some(&self.cursors),
+        });
+        with(json!({}), fields)
     }
-    if !query.labels.is_empty() {
-        payload["labels"] = json!(query.labels);
-    }
-    if let Some(assignee) = query.assignee.as_deref().filter(|a| !a.is_empty()) {
-        payload["assignee"] = json!(assignee);
-    }
-    if let Some(sort) = query.sort.as_deref() {
-        payload["sort"] = json!(sort);
-    }
-    if !query.hidden_projects.is_empty() {
-        payload["excludeProjectIds"] = json!(query.hidden_projects);
-    }
-    if let Some(host) = query.host.as_deref().filter(|h| !h.is_empty()) {
-        payload["host"] = json!(host);
-    }
-    if !query.cursors.is_empty() {
-        payload["cursors"] = json!(query.cursors);
-    }
-    payload
-}
-
-fn summary_of(entry: &Value, project_id: Option<&str>) -> IssueSummary {
-    IssueSummary {
-        reference: IssueRef {
-            project_id: entry["projectId"]
-                .as_str()
-                .or(project_id)
-                .unwrap_or_default()
-                .to_owned(),
-            tracker: text(&entry["tracker"]),
-            host: text(&entry["host"]),
-            scope: text(&entry["scope"]),
-            key: text(&entry["key"]),
-        },
-        project_title: text(&entry["projectTitle"]),
-        display_key: text(&entry["displayKey"]),
-        title: text(&entry["title"]),
-        url: text(&entry["url"]),
-        state: text(&entry["state"]["category"]),
-        state_name: text(&entry["state"]["name"]),
-        author: entry["author"]["login"].as_str().map(str::to_owned),
-        created: text(&entry["createdAt"]),
-        updated: text(&entry["updatedAt"]),
-        closed: entry["closedAt"].as_str().map(str::to_owned),
-        labels: names(&entry["labels"], "name"),
-        assignees: names(&entry["assignees"], "login"),
-        comments: u32::try_from(entry["commentCount"].as_u64().unwrap_or_default())
-            .unwrap_or(u32::MAX),
-    }
-}
-
-pub(crate) fn listing_of(result: &Value, projects: Vec<(String, String)>) -> IssueListing {
-    let problems = result["errors"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .map(problem_of)
-        .chain(
-            result["trackers"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter(|tracker| tracker["configured"] == false)
-                .filter_map(|tracker| tracker["detail"].as_str().map(str::to_owned)),
-        )
-        .collect();
-    IssueListing {
-        issues: result["entries"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .map(|entry| summary_of(entry, None))
-            .collect(),
-        problems,
-        projects,
-        scopes: result["scopes"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .map(|scope| IssueScope {
-                project_id: text(&scope["projectId"]),
-                tracker: text(&scope["tracker"]),
-                host: text(&scope["host"]),
-                scope: text(&scope["scope"]),
-            })
-            .collect(),
-        trackers: result["trackers"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .map(|tracker| IssueTracker {
-                tracker: text(&tracker["tracker"]),
-                host: text(&tracker["host"]),
-                projects: u32::try_from(tracker["projectCount"].as_u64().unwrap_or_default())
-                    .unwrap_or(u32::MAX),
-                configured: tracker["configured"] != false,
-                detail: tracker["detail"].as_str().map(str::to_owned),
-            })
-            .collect(),
-        next_cursors: result["nextCursors"]
-            .as_object()
-            .into_iter()
-            .flatten()
-            .filter_map(|(key, cursor)| Some((key.clone(), cursor.as_str()?.to_owned())))
-            .collect(),
-        reason: None,
-    }
-}
-
-fn reactions_of(value: &Value) -> Vec<IssueReaction> {
-    value
-        .as_array()
-        .into_iter()
-        .flatten()
-        .map(|reaction| IssueReaction {
-            content: text(&reaction["content"]),
-            count: u32::try_from(reaction["count"].as_u64().unwrap_or_default())
-                .unwrap_or(u32::MAX),
-            actors: reaction["actors"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(|actor| actor.as_str().map(str::to_owned))
-                .collect(),
-            mine: reaction["viewerHasReacted"] == true,
-        })
-        .filter(|reaction| reaction.count > 0)
-        .collect()
-}
-
-fn comment_of(comment: &Value) -> IssueComment {
-    IssueComment {
-        id: text(&comment["id"]),
-        author: comment["author"]["login"].as_str().map(str::to_owned),
-        body: text(&comment["body"]),
-        at: text(&comment["createdAt"]),
-        internal: comment["internal"] == true,
-        reactions: reactions_of(&comment["reactions"]),
-    }
-}
-
-fn comments_of(value: &Value) -> Vec<IssueComment> {
-    value
-        .as_array()
-        .into_iter()
-        .flatten()
-        .map(comment_of)
-        .collect()
-}
-
-pub(crate) fn detail_of(issue: &Value, reference: &IssueRef) -> IssueDetail {
-    let allowed = |field: &str| {
-        issue["writable"] != false
-            && issue["capabilities"][field] == true
-            && issue["viewerPermissions"][field] != false
-    };
-    IssueDetail {
-        summary: summary_of(issue, Some(&reference.project_id)),
-        body: text(&issue["body"]),
-        reactions: issue
-            .get("reactions")
-            .filter(|reactions| reactions.is_array())
-            .map(reactions_of),
-        comments: comments_of(&issue["comments"]),
-        comments_cursor: issue["commentsCursor"].as_str().map(str::to_owned),
-        comments_unavailable: issue["commentsUnavailable"] == true,
-        comment_audiences: issue["commentAudiences"] == true,
-        events: issue["events"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .map(|event| IssueEvent {
-                id: text(&event["id"]),
-                kind: text(&event["kind"]),
-                actor: event["actor"]["login"].as_str().map(str::to_owned),
-                at: text(&event["createdAt"]),
-                detail: event["detail"].as_str().map(str::to_owned),
-                reference_url: event["reference"]["url"].as_str().map(str::to_owned),
-            })
-            .collect(),
-        linked: issue["linkedPullRequests"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .map(|pull| IssueLinkedPullRequest {
-                repository: text(&pull["repository"]),
-                number: pull["number"].as_u64().unwrap_or_default(),
-                title: text(&pull["title"]),
-                url: text(&pull["url"]),
-                state: text(&pull["state"]),
-                draft: pull["isDraft"] == true,
-                closes: pull["closesIssue"] == true,
-            })
-            .collect(),
-        states: names(&issue["states"], "name"),
-        can: IssueAbilities {
-            comment: allowed("comment"),
-            edit: allowed("edit"),
-            labels: allowed("labels"),
-            assignees: allowed("assignees"),
-            set_state: issue["writable"] != false
-                && issue["viewerPermissions"]["setState"] != false
-                && issue["states"].as_array().is_some_and(|s| s.len() > 1),
-            react: issue["writable"] != false && issue["capabilities"]["reactions"] == true,
-        },
-    }
-}
-
-fn project_names(shell: &Value) -> Vec<(String, String)> {
-    super::projects_of(shell)
-        .iter()
-        .filter(|project| project["deletedAt"].is_null())
-        .filter_map(|project| {
-            Some((
-                project["id"].as_str()?.to_owned(),
-                project["title"].as_str()?.to_owned(),
-            ))
-        })
-        .collect()
 }
 
 impl Git {
     pub async fn issues(&self, query: &IssueQuery) -> Result<IssueListing, String> {
-        let mut payload = payload(query);
-        let shell = match &query.project {
-            Some(root) => {
-                let shell = crate::host::shell_snapshot(&self.client).await?;
-                payload["projectId"] = super::project_at(super::projects_of(&shell), root)
-                    .ok_or_else(|| format!("T3 has no project at {root}."))?;
-                Ok(shell)
-            }
-            None if query.cursors.is_empty() => crate::host::shell_snapshot(&self.client).await,
-            None => Ok(Value::Null),
+        let first_page = query.cursors.is_empty();
+        let shell = if first_page || query.project.is_some() {
+            shell_snapshot(&self.client).await
+        } else {
+            Ok(Value::Null)
         };
-        let project = payload["projectId"].clone();
+        let project = match (&query.project, &shell) {
+            (None, _) => &Value::Null,
+            (Some(_), Err(error)) => return Err(error.clone()),
+            (Some(root), Ok(shell)) => {
+                project_at(shell, root).ok_or_else(|| format!("T3 has no project at {root}."))?
+            }
+        };
+        let payload = with(query.payload(), json!({"projectId": project["id"]}));
         let result = self.client.call("issues.list", payload).await?;
-        if !query.cursors.is_empty() {
-            return Ok(listing_of(&result, Vec::new()));
+        let mut listing = IssueListing::of(&result);
+        if !first_page {
+            return Ok(listing);
         }
-        match shell {
-            Ok(shell) => {
-                let mut listing = listing_of(&result, project_names(&shell));
-                if !project.is_null()
-                    && result["errors"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .any(|error| error["projectId"] == project)
-                    && let Some(repository) = super::github_repository_of(&shell, &project)
-                {
-                    listing.reason = repository_lookup(&self.client, &repository)
-                        .await
-                        .ok()
-                        .and_then(|lookup| lookup.reason);
-                }
-                Ok(listing)
-            }
+        match &shell {
+            Ok(shell) => listing.projects = record::project_names(shell),
             Err(error) => {
-                let mut listing = listing_of(&result, Vec::new());
-                listing
-                    .problems
-                    .push(format!("Could not read the projects: {error}"));
-                Ok(listing)
+                let problem = format!("Could not read the projects: {error}");
+                listing.problems.push(problem);
             }
         }
+        if each(&result["errors"]).any(|error| error["projectId"] == project["id"])
+            && let Some(repository) = github_repository_of(project)
+        {
+            let lookup = repository_lookup(&self.client, &repository).await;
+            listing.reason = lookup.ok().and_then(|lookup| lookup.reason);
+        }
+        Ok(listing)
+    }
+
+    async fn on_issue(
+        &self,
+        reference: &IssueRef,
+        tag: &str,
+        fields: Value,
+    ) -> Result<Value, String> {
+        let payload = with(reference.payload(), fields);
+        self.client.call(tag, payload).await
     }
 
     pub async fn issue(&self, reference: &IssueRef) -> Result<IssueDetail, String> {
-        let issue = self
-            .client
-            .call("issues.detail", reference.payload())
-            .await?;
-        Ok(detail_of(&issue, reference))
+        let issue = self.on_issue(reference, "issues.detail", json!({})).await?;
+        Ok(IssueDetail::of(&issue, reference))
     }
 
     pub async fn issue_comments(
@@ -492,13 +281,10 @@ impl Git {
         reference: &IssueRef,
         cursor: &str,
     ) -> Result<(Vec<IssueComment>, Option<String>), String> {
-        let mut payload = reference.payload();
-        payload["cursor"] = json!(cursor);
-        let page = self.client.call("issues.comments", payload).await?;
-        Ok((
-            comments_of(&page["comments"]),
-            page["nextCursor"].as_str().map(str::to_owned),
-        ))
+        let fields = json!({"cursor": cursor});
+        let page = self.on_issue(reference, "issues.comments", fields).await?;
+        let comments = list(&page["comments"], IssueComment::of);
+        Ok((comments, optional(&page["nextCursor"])))
     }
 
     pub async fn comment_on_issue(
@@ -507,41 +293,20 @@ impl Git {
         body: &str,
         audience: Option<&str>,
     ) -> Result<(), String> {
-        let mut payload = reference.payload();
-        payload["body"] = json!(body);
-        if let Some(audience) = audience {
-            payload["audience"] = json!(audience);
-        }
-        self.client
-            .call("issues.comment", payload)
-            .await
-            .map(|_| ())
+        let fields = json!({"body": body, "audience": audience});
+        let sent = self.on_issue(reference, "issues.comment", fields).await;
+        sent.map(drop)
     }
 
     pub async fn update_issue(&self, reference: &IssueRef, edit: &IssueEdit) -> Result<(), String> {
-        let mut payload = reference.payload();
-        if let Some(title) = &edit.title {
-            payload["title"] = json!(title);
-        }
-        if let Some(body) = &edit.body {
-            payload["body"] = json!(body);
-        }
-        if let Some(labels) = &edit.labels {
-            payload["labels"] = json!(labels);
-        }
-        if let Some(assignees) = &edit.assignees {
-            payload["assignees"] = json!(assignees);
-        }
-        self.client.call("issues.update", payload).await.map(|_| ())
+        let sent = self.on_issue(reference, "issues.update", json!(edit)).await;
+        sent.map(drop)
     }
 
     pub async fn set_issue_state(&self, reference: &IssueRef, state: &str) -> Result<(), String> {
-        let mut payload = reference.payload();
-        payload["state"] = json!(state);
-        self.client
-            .call("issues.setState", payload)
-            .await
-            .map(|_| ())
+        let fields = json!({"state": state});
+        let sent = self.on_issue(reference, "issues.setState", fields).await;
+        sent.map(drop)
     }
 
     pub async fn react_to_issue(
@@ -551,13 +316,9 @@ impl Git {
         content: &str,
         reacted: bool,
     ) -> Result<(), String> {
-        let mut payload = reference.payload();
-        if let Some(subject) = subject {
-            payload["subjectId"] = json!(subject);
-        }
-        payload["content"] = json!(content);
-        payload["reacted"] = json!(reacted);
-        self.client.call("issues.react", payload).await.map(|_| ())
+        let fields = json!({"subjectId": subject, "content": content, "reacted": reacted});
+        let sent = self.on_issue(reference, "issues.react", fields).await;
+        sent.map(drop)
     }
 
     pub async fn issue_threads(&self, reference: &IssueRef) -> Result<Vec<IssueThread>, String> {
@@ -565,18 +326,13 @@ impl Git {
             .client
             .call("issues.linkedThreads", reference.link_fields())
             .await?;
-        Ok(result["threads"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .map(|thread| IssueThread {
-                id: text(&thread["id"]),
-                project_id: text(&thread["projectId"]),
-                title: text(&thread["title"]),
-                archived: !thread["archivedAt"].is_null(),
-                settled: thread["settled"] == true,
-            })
-            .collect())
+        Ok(list(&result["threads"], |thread| IssueThread {
+            id: text(&thread["id"]),
+            project_id: text(&thread["projectId"]),
+            title: text(&thread["title"]),
+            archived: !thread["archivedAt"].is_null(),
+            settled: thread["settled"] == true,
+        }))
     }
 
     pub async fn issue_candidates(
@@ -584,19 +340,14 @@ impl Git {
         scope: &IssueScope,
         query: Option<&str>,
     ) -> Result<IssueCandidates, String> {
-        let mut payload = scope.payload();
-        if let Some(query) = query.filter(|q| !q.is_empty()) {
-            payload["query"] = json!(query);
-        }
+        let query = query.filter(|query| !query.is_empty());
+        let payload = with(scope.payload(), json!({"query": query}));
         let result = self.client.call("issues.candidates", payload).await?;
         Ok(IssueCandidates {
             labels: names(&result["labels"], "name"),
-            assignees: result["assignees"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .map(|person| (text(&person["id"]), text(&person["login"])))
-                .collect(),
+            assignees: list(&result["assignees"], |person| {
+                (text(&person["id"]), text(&person["login"]))
+            }),
             truncated: result["truncated"] == true,
         })
     }

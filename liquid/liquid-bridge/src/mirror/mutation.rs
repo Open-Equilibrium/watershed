@@ -1,0 +1,173 @@
+use liquid_core::{Cell, FieldKind, Mutation, Place, TabSetup};
+
+use super::Mirror;
+use super::database::{filters, optional_fields, sorts};
+use crate::api::database::BridgeTab;
+use crate::api::section::BridgeSectionEdit;
+use crate::api::workspace::{BridgeMutation, BridgeMutationKind};
+use crate::given::{after_or, each, each_given, given, needed, place, units};
+
+macro_rules! mutations {
+    (@ $asked:ident $field:ident) => { given(&$asked.$field, stringify!($field))? };
+    (@ $asked:ident $field:ident = $text:ident) => { given(&$asked.$text, stringify!($text))? };
+    (@ $asked:ident $field:ident: $value:expr) => { $value };
+    (@@ $asked:ident $kind:ident { $($field:ident $(= $text:ident)? $(: $value:expr)?),* }) => {
+        Mutation::$kind { $($field: mutations!(@ $asked $field $(= $text)? $(: $value)?)),* }
+    };
+    ($asked:ident { $($kind:ident $fields:tt)* }) => {
+        match $asked.kind {
+            $(BridgeMutationKind::$kind => mutations!(@@ $asked $kind $fields)),*
+        }
+    };
+}
+
+impl BridgeMutation {
+    pub(crate) fn to_core(&self) -> Result<Mutation, String> {
+        let at = || units(self.at, "at");
+        let color = || u8::try_from(self.color).map_err(|_| "color is out of range".to_string());
+        let number = || u32::try_from(self.version).map_err(|error| error.to_string());
+        let last = || given(&self.last_view, "last view");
+        let roles = || each_given(&self.roles, "role");
+        let tabs = || each(&self.tabs, BridgeTab::to_core);
+        let tab =
+            || -> Result<TabSetup, String> { self.tabs.first().ok_or("tabs is empty")?.to_core() };
+        let kind = || -> Result<FieldKind, String> {
+            Ok(needed(&self.field_kind, "field kind")?.mirror())
+        };
+        let cell = || -> Result<Cell, String> { needed(&self.cell, "cell")?.to_core() };
+        let line = || needed(&self.line_setup, "line_setup").map(|setup| setup.clone().mirror());
+        let automation = || needed(&self.automation_setup, "automation_setup")?.to_core();
+        let role = || needed(&self.role_setup, "role_setup")?.to_core();
+        Ok(mutations!(self {
+            RenameWorkspace { name = text }
+            SetWorkspaceIcon { icon = text }
+            CreateArea { name = text, id }
+            RenameArea { area, name = text }
+            CreatePage { area, parent, title = text, id }
+            DuplicatePage { page, template: self.on, id }
+            DeletePage { page }
+            MovePage { page, parent, place: after_or(Place::Last, &self.after, "after")? }
+            CreatePageFrom { area, parent, template, id }
+            InsertTemplate { page, after, template }
+            RenamePage { page, title = text }
+            SetPageIcon { page, icon = text }
+            CopyBlock { page, after, source, view }
+            AddSection { page, after, text, id }
+            EditSection { page, block, edits: each(&self.edits, BridgeSectionEdit::to_core)? }
+            BreakSection { page, view, at: at()?, id }
+            JoinSection { page, view }
+            EditText {
+                page, block, at: at()?, delete: units(self.delete, "delete")?, insert = text
+            }
+            PasteMarkdown { page, view, at: at()?, text, id }
+            RemoveView { page, view }
+            RemoveViews { page, first = view, last: last()? }
+            MoveViews { page, first = view, last: last()?, after }
+            RenameView { page, view, title = text }
+            SetTile { page, view, tile: self.tile.mirror() }
+            AddTab { page, view, after, setup: Box::new(tab()?) }
+            RenameTab { page, view, tab, name = text }
+            SetTabLayout { page, view, tab, layout: self.layout.mirror() }
+            SetTabCards { page, view, tab, cards: optional_fields(&self.card_fields)? }
+            SetTabWeek { page, view, tab, week: self.on }
+            SetTabGroup { page, view, tab, group = field }
+            SetTabGroupUnit {
+                page, view, tab, unit: needed(&self.group_unit, "the group unit")?.mirror()
+            }
+            SetTabDate { page, view, tab, date = field }
+            SetTabSort { page, view, tab, sorts: sorts(&self.sorts)? }
+            SetTabFilter { page, view, tab, filters: filters(&self.filters)? }
+            SetTabTotal {
+                page, view, tab, field,
+                total: self.total.map(|total| total.to_core(self.text.as_deref()))
+            }
+            SetTabFolded { page, view, tab, folded: tab()?.folded }
+            MoveTab { page, view, tab, after }
+            RemoveTab { page, view, tab }
+            TurnIntoCode { page, view, at: at()?, id }
+            TurnIntoMath { page, view, at: at()?, id }
+            TurnIntoText { page, block }
+            SetCodeLanguage { page, block, language = text }
+            AddMediaBlock {
+                page, after, name = text,
+                media_type: self.media_type.clone().unwrap_or_default(), attachment, id
+            }
+            AddWhiteboardBlock { page, after, id }
+            SetDrawingStyle {
+                page, block, style: needed(&self.drawing_style, "drawing_style")?.mirror()
+            }
+            EditDrawing {
+                page, block,
+                add: needed(&self.drawing, "drawing")?.added()?,
+                change: needed(&self.drawing, "drawing")?.changed()?,
+                remove: needed(&self.drawing, "drawing")?.removed()?
+            }
+            AddCalculationBlock { page, after, id }
+            AddLine { page, block, after, line: line()? }
+            SetLine { page, block, line, setup: line()? }
+            RemoveLine { page, block, line }
+            AddChartBlock { page, after, id }
+            SetChart { page, block, setup: needed(&self.chart, "chart")?.to_core()? }
+            AddDatabaseBlock { page, after, name = text, layout: self.layout.mirror(), id }
+            CreateTable { area, name = text, id }
+            DuplicateTable { page, after, table = block, name = text, tabs: tabs()?, id }
+            AddTableView { page, after, table = block, title = text, tabs: tabs()? }
+            SetViewTable { page, view, table = block }
+            DeleteTable { block }
+            RenameDatabase { block, name = text }
+            SetTableIcon { block, icon = text }
+            AddField {
+                block, place: place(self.last, &self.after)?, name = text, kind: kind()?
+            }
+            RenameField { block, field, name = text }
+            SetFieldKind { block, field, kind: kind()? }
+            SetFieldFormat {
+                block, field, format: needed(&self.format, "the number format")?.clone().mirror()
+            }
+            SetFieldFormula { block, field, formula = text }
+            SetFieldLink { block, field, table: given(&self.link, "table")? }
+            RemoveField { block, field }
+            AddOption { block, field, name = text, color: color()? }
+            SetOption { block, field, option, name = text, color: color()? }
+            RemoveOption { block, field, option }
+            AddRow { block, place: place(self.last, &self.after)?, cells: Vec::new() }
+            RemoveRow { block, row }
+            MoveRow {
+                block, row, place: place(self.last, &self.after)?,
+                group: match &self.cell {
+                    Some(cell) => Some((given(&self.field, "field")?, cell.to_core()?)),
+                    None => None,
+                }
+            }
+            SetCell { block, row, field, value: cell()? }
+            SetFirstCell { block, row, field, kind: kind()?, value: cell()? }
+            CreateAutomation { setup: Box::new(automation()?) }
+            SetAutomation { automation, setup: Box::new(automation()?) }
+            SetAutomationOn { automation, on: self.on }
+            RemoveAutomation { automation }
+            SetAutomationRole { automation, role }
+            AddAppView { page, after, app = block, title = text }
+            BindAppConnection { page, block, alias = text, table }
+            UnbindAppConnection { page, block, alias = text }
+            SetAppDraftConnection { page, block, alias = text, table }
+            RemoveAppDraftConnection { page, block, alias = text }
+            SetAppDraftFile { page, block, path, text }
+            RemoveAppDraftFile { page, block, path }
+            SetAppDraftCheck { page, block, summary = text }
+            SetAppDraftSummary { page, block, summary = text }
+            DiscardAppDraft { page, block }
+            ApplyAppDraft { page, block, number: number()?, confirm: self.confirm }
+            RestoreAppVersion { page, block, number: number()?, confirm: self.confirm }
+            CreateRole { setup: role()? }
+            SetRole { role, setup: role()? }
+            RemoveRole { role }
+            SetAgentRole { agent, role }
+            ProtectTable { table = block, roles: roles()? }
+            UnprotectTable { table = block }
+            ProtectPage { page, roles: roles()? }
+            UnprotectPage { page }
+            ProtectSource { source, roles: roles()? }
+            UnprotectSource { source }
+        }))
+    }
+}

@@ -2,12 +2,12 @@ use std::collections::HashMap;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use automerge::transaction::Transactable;
-use automerge::{AutoCommit, ObjId, ObjType, ROOT, ReadDoc};
+use automerge::{AutoCommit, ObjId, ReadDoc};
 use serde::{Deserialize, Serialize};
 
 use crate::Capability::{Apply, Read};
 use crate::database_query;
-use crate::model::{self, SORT};
+use crate::model;
 use crate::role::Scope;
 use crate::store::Store;
 use crate::workspace::Written;
@@ -248,13 +248,6 @@ fn encode<T: Serialize>(value: &T) -> Result<String, Error> {
     serde_json::to_string(value).map_err(|_| Error::WrongKind)
 }
 
-fn top(doc: &mut AutoCommit) -> Result<ObjId, Error> {
-    match model::child(doc, &ROOT, AUTOMATIONS) {
-        Some(map) => Ok(map),
-        None => Ok(doc.put_object(ROOT, AUTOMATIONS, ObjType::Map)?),
-    }
-}
-
 fn entry(doc: &AutoCommit, automation: &AutomationId) -> Result<ObjId, Error> {
     model::live(doc, AUTOMATIONS, automation.as_str()).ok_or(Error::NotFound)
 }
@@ -442,14 +435,14 @@ impl<S: Store> Workspace<S> {
         self.check(setup)?;
         let setup = encode(setup)?;
         let doc = self.doc(&Document::Workspace)?;
-        let map = top(doc)?;
-        let siblings = model::sorted_in(doc, &map);
-        if siblings.len() >= MAX_AUTOMATIONS {
+        let map = model::ensure_map(doc, AUTOMATIONS)?;
+        let held = model::sorted_in(doc, &map);
+        if held.len() >= MAX_AUTOMATIONS {
             return Err(Error::TooMany);
         }
-        let sort = model::sort_after(&siblings, siblings.last().map(|last| last.id.as_str()))?;
         let id = AutomationId::new()?;
-        let entry = model::insert_in(doc, &map, id.as_str(), &[(SETUP, &setup), (SORT, &sort)])?;
+        let fields = [(SETUP, setup.as_str())];
+        let entry = model::insert_at(doc, &map, &held, Place::Last, id.as_str(), &fields)?;
         doc.put(&entry, ON, true)?;
         let mut written = written();
         written.created = Some(crate::Created::Automation(id));
