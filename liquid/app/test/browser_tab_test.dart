@@ -149,9 +149,14 @@ void main() {
     if (annotate) await tap(tester, find.byKey(const Key('browser annotate')));
   }
 
-  testWidgets('the … menu hard reloads past the cache, and clears cookies '
-      'and the cache without reloading', (tester) async {
-    await openExample(tester);
+  testWidgets('the … menu hard reloads an open page past the cache, and clears '
+      'cookies and the cache without reloading', (tester) async {
+    await show(tester);
+    await choose(tester, 'Hard reload');
+    expect(engine.cacheClears, 0);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    await typeAddress(tester, 'example.com');
     await choose(tester, 'Hard reload');
     expect((engine.cacheClears, engine.reloads), (1, 1));
     await choose(tester, 'Clear cookies');
