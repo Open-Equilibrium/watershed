@@ -246,9 +246,7 @@ extension SessionHosts on SessionState {
       if (known == null) rethrow;
       return known;
     }
-    if (projects.any(
-      (project) => githubRemoteOf(project.remoteUrl) != null,
-    )) {
+    if (projects.any((project) => githubRemoteOf(project.remoteUrl) != null)) {
       githubProjects.value = true;
     }
     final roots = [

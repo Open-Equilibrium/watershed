@@ -1,0 +1,396 @@
+use liquid_core::{CapabilityExport, ExportedSet};
+
+use super::space::{Space, all_of};
+use super::t3::{Home, scripted, start, stop, until};
+use crate::api::capabilities::BridgeFollows;
+use crate::api::capability_sets::BridgeFolderKind;
+use crate::api::session::{AgentHost, AgentProject, AgentSession, BridgePermissions};
+use crate::api::thread_tools::{
+    BridgeHostSets, BridgeSetChoice, BridgeSetChoiceKind, BridgeThreadSetKind, BridgeToolChanges,
+    BridgeToolSwitch,
+};
+use crate::api::workspace::BridgeResourceKind;
+use crate::host_sets::host_sets;
+
+const FULL: BridgePermissions = BridgePermissions::FullAccess;
+
+fn north() -> BridgeFollows {
+    BridgeFollows {
+        workspace: "ws-north".into(),
+        name: "Studio North".into(),
+    }
+}
+
+fn one(id: &str) -> BridgeSetChoice {
+    BridgeSetChoice {
+        kind: BridgeSetChoiceKind::OneSet,
+        id: Some(id.into()),
+    }
+}
+
+fn servers(switches: &[(&str, bool)]) -> BridgeToolChanges {
+    let switch = |(name, enabled): &(&str, bool)| BridgeToolSwitch {
+        name: (*name).into(),
+        enabled: *enabled,
+    };
+    BridgeToolChanges {
+        skills: Vec::new(),
+        servers: switches.iter().map(switch).collect(),
+    }
+}
+
+fn thread(number: u32) -> String {
+    format!("thread-{number:024x}")
+}
+
+fn send(
+    project: &AgentProject,
+    number: u32,
+    prompt: &str,
+    choice: BridgeSetChoice,
+    changes: BridgeToolChanges,
+) -> AgentSession {
+    let session = project.start(
+        thread(number),
+        prompt.into(),
+        None,
+        scripted(),
+        None,
+        None,
+        None,
+        FULL,
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        choice,
+        changes,
+    );
+    session.unwrap()
+}
+
+fn begin(
+    project: &AgentProject,
+    number: u32,
+    choice: BridgeSetChoice,
+    changes: BridgeToolChanges,
+) -> AgentSession {
+    let session = send(project, number, "hello", choice, changes);
+    idle(&session);
+    session
+}
+
+fn idle(session: &AgentSession) {
+    until(|| {
+        let turns = session.turns().unwrap();
+        !turns.is_empty() && turns.iter().all(|turn| turn.ended_ms.is_some())
+    });
+}
+
+fn shown(session: &AgentSession) -> (BridgeThreadSetKind, Option<String>, Vec<(String, bool)>) {
+    let tools = session.snapshot().unwrap().tools.unwrap();
+    let changes = tools.changes.servers.into_iter();
+    let changes = changes.map(|switch| (switch.name, switch.enabled));
+    (tools.kind, tools.set_id, changes.collect())
+}
+
+struct Shared {
+    space: Space,
+    home: Home,
+    server: String,
+    set: String,
+}
+
+impl Shared {
+    fn new(name: &str) -> Self {
+        let space = Space::new(name);
+        space.capabilities().unwrap();
+        let server = space.capabilities_new_mcp_server("mail".into(), false, None);
+        let server = server.unwrap();
+        let text = "{\"command\": \"mail-mcp\", \"args\": [], \"env\": {}}";
+        space
+            .capabilities_set_code_text(server.clone(), text.into())
+            .unwrap();
+        let set = space.capabilities_new_set("Hiring".into(), None).unwrap();
+        space
+            .capabilities_switch_in_set(set.clone(), server.clone(), true)
+            .unwrap();
+        space
+            .capabilities_set_default_set(Some(set.clone()))
+            .unwrap();
+        Self {
+            space,
+            home: Home::new(name),
+            server,
+            set,
+        }
+    }
+
+    fn apply(&self, host: &AgentHost) -> BridgeHostSets {
+        let desired = self.space.capabilities_export().unwrap();
+        host.capabilities_apply_in(&self.home.0, north(), desired, Vec::new())
+            .unwrap();
+        host.capabilities_sets().unwrap().unwrap()
+    }
+
+    fn project(&self, host: &AgentHost) -> AgentProject {
+        let root = self.home.0.to_string_lossy().into_owned();
+        host.project(root).unwrap()
+    }
+}
+
+#[test]
+fn a_renamed_entry_its_set_and_a_threads_own_change_to_it_reach_the_host_in_one_apply() {
+    let shared = Shared::new("set-rename");
+    let (service, host) = start(&shared.home.0);
+    assert_eq!(host.capabilities_sets().unwrap(), None);
+    let sets = shared.apply(&host);
+    assert_eq!(sets.default_set.as_ref(), Some(&shared.set));
+    assert_eq!(sets.sets[0].name, "Hiring");
+    assert_eq!(sets.sets[0].servers, ["mail"]);
+    assert_eq!(sets.servers[0].id, shared.server);
+    let off = begin(
+        &shared.project(&host),
+        1,
+        one(&shared.set),
+        servers(&[("mail", false)]),
+    );
+
+    let rename = |name: &str| {
+        shared
+            .space
+            .capabilities_rename(shared.server.clone(), name.into())
+    };
+    rename("post").unwrap();
+    let sets = shared.apply(&host);
+    assert_eq!(sets.sets[0].servers, ["post"]);
+    assert_eq!(sets.servers[0].name, "post");
+    let current = host.capabilities_current().unwrap();
+    let names: Vec<_> = current.mcp_servers.iter().map(|held| &held.name).collect();
+    assert_eq!(names, ["post"]);
+    let own = vec![("post".to_owned(), false)];
+    let set = Some(shared.set.clone());
+    assert_eq!(shown(&off), (BridgeThreadSetKind::OneSet, set, own));
+    stop(service);
+}
+
+#[test]
+fn liquids_own_agent_never_carries_a_set_even_while_it_works_when_the_first_sets_arrive() {
+    let shared = Shared::new("set-tide");
+    let (service, host) = start(&shared.home.0);
+    let project = shared.project(&host);
+    let folder = &shared.home.0;
+    let before_sets = || BridgeSetChoice {
+        kind: BridgeSetChoiceKind::DefaultSet,
+        id: None,
+    };
+    let unchanged = BridgeToolChanges::default;
+    let ordinary = begin(&project, 1, before_sets(), unchanged());
+    let working = send(&project, 2, "wait", before_sets(), unchanged());
+    crate::threads::remember(folder, &ordinary.id(), "agent-1").unwrap();
+    crate::threads::remember(folder, &working.id(), liquid_core::LIQUID_AI).unwrap();
+    until(|| {
+        working
+            .turns()
+            .unwrap()
+            .iter()
+            .any(|turn| turn.started_ms.is_some())
+    });
+
+    shared.apply(&host);
+    let set = Some(shared.set.clone());
+    assert_eq!(
+        shown(&ordinary),
+        (BridgeThreadSetKind::OneSet, set, Vec::new())
+    );
+    let without = (BridgeThreadSetKind::NoSet, None, Vec::new());
+    assert_eq!(shown(&working), without);
+    assert!(
+        working
+            .turns()
+            .unwrap()
+            .iter()
+            .all(|turn| turn.ended_ms.is_none())
+    );
+    let later = project.start_built_in_in(
+        folder,
+        thread(3),
+        "hello".into(),
+        scripted(),
+        None,
+        None,
+        FULL,
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+    );
+    let later = later.unwrap();
+    assert_eq!(shown(&later), without);
+    stop(service);
+}
+
+#[test]
+fn a_thread_and_an_agent_take_the_chosen_set_and_a_host_reports_its_versions() {
+    let shared = Shared::new("set-choice");
+    let (service, host) = start(&shared.home.0);
+    shared.apply(&host);
+    let project = shared.project(&host);
+    let session = begin(
+        &project,
+        1,
+        BridgeSetChoice::no_set(),
+        servers(&[("mail", true)]),
+    );
+    let own = vec![("mail".to_owned(), true)];
+    assert_eq!(shown(&session), (BridgeThreadSetKind::NoSet, None, own));
+    session
+        .set_tools(one(&shared.set), BridgeToolChanges::default())
+        .unwrap();
+    let hiring = (
+        BridgeThreadSetKind::OneSet,
+        Some(shared.set.clone()),
+        Vec::new(),
+    );
+    assert_eq!(shown(&session), hiring);
+    let nameless = BridgeSetChoice {
+        kind: BridgeSetChoiceKind::OneSet,
+        id: None,
+    };
+    assert_eq!(
+        session.set_tools(nameless, BridgeToolChanges::default()),
+        Err("set is missing".to_owned())
+    );
+
+    let root = shared.home.0.to_string_lossy().into_owned();
+    let agent = host.agent_start_in(
+        &shared.home.0,
+        root,
+        scripted(),
+        FULL,
+        "hello".into(),
+        None,
+        one(&shared.set),
+    );
+    let agent = agent.unwrap();
+    assert_eq!(agent.set_id.as_ref(), Some(&shared.set));
+    let started = project.open(agent.thread.clone()).unwrap();
+    idle(&started);
+    let choice = Some(BridgeSetChoice::no_set());
+    let icon = Some("🦊".to_owned());
+    let named = Some("Scout".to_owned());
+    let updated = host.agent_update(agent.name, named, icon, None, None, choice);
+    let updated = updated.unwrap();
+    assert_eq!(updated.set_id, None);
+    let root = shared.home.0.to_string_lossy().into_owned();
+    host.agent_mention(updated.name, root, session.id(), "hi".into())
+        .unwrap();
+    let mentions = host.agent_mentions(session.id()).unwrap();
+    assert_eq!(mentions[0].icon, "🦊");
+
+    assert!(host.capabilities_versions().unwrap().check);
+    host.capabilities_set_version_check(false).unwrap();
+    assert!(!host.capabilities_versions().unwrap().check);
+    stop(service);
+}
+
+#[test]
+fn sets_clis_and_folders_are_edited_through_the_bridge_and_each_edit_is_heard() {
+    let space = Space::new("capability-sets");
+    let changes = space.hear(1, all_of(BridgeResourceKind::Capabilities));
+    space.capabilities().unwrap();
+    let heard = |edit: &dyn Fn()| {
+        let before = changes.lock().unwrap().len();
+        edit();
+        assert!(changes.lock().unwrap().len() > before);
+    };
+    let skill = space.capabilities_new_skill("review".into(), "Checks.".into(), None);
+    let skill = skill.unwrap();
+    let server = space.capabilities_new_mcp_server("mail".into(), false, None);
+    let server = server.unwrap();
+    let set = space.capabilities_new_set("Hiring".into(), None).unwrap();
+    heard(&|| {
+        let switched = space.capabilities_switch_in_set(set.clone(), skill.clone(), true);
+        switched.unwrap();
+    });
+    heard(&|| {
+        space
+            .capabilities_rename_set(set.clone(), "Recruiting".into())
+            .unwrap();
+    });
+    let cli = space.capabilities_new_cli("GitHub".into(), "gh".into(), "Issues.".into(), None);
+    let cli = cli.unwrap();
+    space
+        .capabilities_edit_cli(cli.clone(), "GitHub".into(), "gh pr".into(), "PRs.".into())
+        .unwrap();
+    let folder = |kind| space.capabilities_new_folder(kind, "Daily".into(), None);
+    let move_to = |item: &String, kind, folder: &String| {
+        space
+            .capabilities_move_to_folder(item.clone(), kind, Some(folder.clone()))
+            .unwrap();
+    };
+    let skills = folder(BridgeFolderKind::Skill).unwrap();
+    let mail = folder(BridgeFolderKind::McpServer).unwrap();
+    let tools = folder(BridgeFolderKind::Cli).unwrap();
+    move_to(&skill, BridgeFolderKind::Skill, &skills);
+    move_to(&server, BridgeFolderKind::McpServer, &mail);
+    move_to(&cli, BridgeFolderKind::Cli, &tools);
+    space
+        .capabilities_rename_folder(skills.clone(), "Reviews".into())
+        .unwrap();
+    space
+        .capabilities_skip_version(server.clone(), "1.2.3".into())
+        .unwrap();
+    assert!(
+        space
+            .capabilities_skip_version(skill.clone(), "1.2.3".into())
+            .is_err()
+    );
+
+    let tree = space.capabilities().unwrap();
+    assert_eq!(tree.default_set, None);
+    assert_eq!(tree.sets[0].name, "Recruiting");
+    assert_eq!(tree.sets[0].skill_ids, [skill]);
+    assert!(tree.sets[0].server_ids.is_empty());
+    assert_eq!(tree.skills[0].folder.as_ref(), Some(&skills));
+    assert_eq!(tree.mcp_servers[0].folder.as_ref(), Some(&mail));
+    assert_eq!(
+        tree.mcp_servers[0].skipped_version.as_deref(),
+        Some("1.2.3")
+    );
+    assert_eq!(tree.clis[0].command, "gh pr");
+    assert_eq!(tree.clis[0].folder.as_ref(), Some(&tools));
+    let named = |folder: &String| tree.folders.iter().find(|held| held.id == *folder);
+    assert_eq!(named(&skills).unwrap().name, "Reviews");
+
+    space.capabilities_delete_folder(tools).unwrap();
+    space.capabilities_delete_cli(cli).unwrap();
+    space.capabilities_delete_set(set).unwrap();
+    let tree = space.capabilities().unwrap();
+    assert!(tree.sets.is_empty() && tree.clis.is_empty());
+    assert_eq!(tree.folders.len(), 2);
+}
+
+#[test]
+fn a_set_name_a_host_would_refuse_never_keeps_the_other_capabilities_from_it() {
+    let long = "é".repeat(40);
+    let names = [
+        "Hiring",
+        "hiring",
+        "Dev\u{200b}\u{202e}",
+        "\u{200b}",
+        &long,
+        &long,
+    ];
+    let sets = names.iter().enumerate().map(|(at, name)| ExportedSet {
+        id: format!("s{at}"),
+        name: (*name).to_owned(),
+        ..ExportedSet::default()
+    });
+    let export = CapabilityExport {
+        sets: sets.collect(),
+        ..CapabilityExport::default()
+    };
+    let sent = host_sets(&export).sets;
+    let sent: Vec<_> = sent.iter().map(|set| set.name.as_str()).collect();
+    let (cut, second) = ("é".repeat(32), "é".repeat(31) + " 2");
+    assert_eq!(sent, ["Hiring", "hiring 2", "Dev", "Set", &cut, &second]);
+}

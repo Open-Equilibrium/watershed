@@ -18,6 +18,7 @@ import 'host_link.dart';
 import '../rust/api/session.dart';
 import '../rust/api/source.dart';
 import '../rust/api/thread.dart';
+import '../rust/api/thread_tools.dart';
 import 'agent_host_set.dart';
 import 'assistant_citation.dart';
 import 'composer_drafts.dart';

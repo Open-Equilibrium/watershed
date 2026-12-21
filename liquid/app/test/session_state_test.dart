@@ -8,6 +8,8 @@ import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/thread.dart';
+import 'package:liquid/src/rust/api/thread_tools.dart';
+import 'package:liquid/src/session/backend.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/session/thread_folders.dart';
 
@@ -74,6 +76,45 @@ class SlowCancel extends FakeSession {
 }
 
 void main() {
+  test('the provider catalog follows the set and changes of the open thread, '
+      'and Tide has no set', () async {
+    const mailOff = BridgeToolChanges(
+      skills: [],
+      servers: [BridgeToolSwitch(name: 'mail', enabled: false)],
+    );
+    BridgeThreadTools tools(BridgeThreadSetKind kind, {String? setId}) =>
+        BridgeThreadTools(
+          kind: kind,
+          setId: setId,
+          changes: mailOff,
+          pending: false,
+        );
+    Future<(BridgeSetChoice, BridgeToolChanges)> asked(
+      BridgeThreadTools? tools, {
+      bool builtIn = false,
+    }) async {
+      final host = FakeAgentHost();
+      host.session
+        ..current = snapshotOf(tools: tools)
+        ..chosen = choiceOf('claude-opus-5-5')
+        ..isBuiltIn = builtIn;
+      final state = SessionState(host);
+      addTearDown(state.dispose);
+      await pumpEventQueue();
+      await state.openThread('thread-1', root: acmeRoot);
+      await state.thread.providerCatalog();
+      return host.catalogTools.single;
+    }
+
+    expect(await asked(tools(BridgeThreadSetKind.oneSet, setId: 's1')), (
+      const BridgeSetChoice(kind: BridgeSetChoiceKind.oneSet, id: 's1'),
+      mailOff,
+    ));
+    expect(await asked(tools(BridgeThreadSetKind.custom)), (noSet, mailOff));
+    expect(await asked(null), (defaultSet, noToolChanges));
+    expect(await asked(null, builtIn: true), (noSet, noToolChanges));
+  });
+
   TestWidgetsFlutterBinding.ensureInitialized();
   late FakeSession session;
   late FakeAgentHost project;

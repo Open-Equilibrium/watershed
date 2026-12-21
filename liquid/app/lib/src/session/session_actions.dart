@@ -680,8 +680,21 @@ extension ThreadActions on ThreadSession {
     final instance = model.value?.instance;
     final host = _state._viewProject;
     if (root == null || instance == null || host == null) return null;
-    return host.catalog(root!, instance);
+    final (choice, changes) = toolChoice;
+    return host.catalog(root!, instance, choice: choice, changes: changes);
   }
+
+  (BridgeSetChoice, BridgeToolChanges) get toolChoice => switch (tools.value) {
+    _ when builtIn || sessionBuiltIn.value => (noSet, noToolChanges),
+    BridgeThreadTools(
+      kind: BridgeThreadSetKind.oneSet,
+      :final setId,
+      :final changes,
+    ) =>
+      (BridgeSetChoice(kind: BridgeSetChoiceKind.oneSet, id: setId), changes),
+    BridgeThreadTools(:final changes) => (noSet, changes),
+    null => (defaultSet, noToolChanges),
+  };
 
   Future<void> setPermissions(BridgePermissions next) async {
     permissions.value = next;

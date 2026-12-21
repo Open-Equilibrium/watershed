@@ -230,7 +230,12 @@ impl Store {
         check_size(&plan.target)?;
         desired::follow(&tx, workspace)?;
         desired::set_baseline(&tx, &workspace.workspace, &plan.baseline)?;
-        sets.map_or(Ok(()), |sets| sets::save(&tx, sets))?;
+        if let Some(sets) = sets {
+            if let Some(before) = sets::load(&tx)? {
+                crate::thread_sets::follow_names(&tx, &before, sets)?;
+            }
+            sets::save(&tx, sets)?;
+        }
         if plan.target == base.blocks {
             if !self.reconciled() {
                 write(&base.blocks)?;

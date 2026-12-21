@@ -23,6 +23,8 @@ pub struct CapabilityExport {
     pub mcp_servers: BTreeMap<String, String>,
     pub sets: Vec<ExportedSet>,
     pub default_set: Option<String>,
+    pub skill_ids: BTreeMap<String, String>,
+    pub server_ids: BTreeMap<String, String>,
 }
 
 fn given<T>(items: &BTreeMap<String, Option<T>>) -> impl Iterator<Item = (&str, &T)> {
@@ -95,9 +97,13 @@ impl<S: Store> Workspace<S> {
                 files.insert(file.name.clone(), self.exported(&file.id)?);
             }
             export.skills.insert(held.name.clone(), files);
+            let id = held.id.as_str().to_owned();
+            export.skill_ids.insert(held.name.clone(), id);
         }
         for held in content.of_kind(Kind::McpServer) {
             let name = held.kind.shown_name(&held.name).to_owned();
+            let id = held.id.as_str().to_owned();
+            export.server_ids.insert(name.clone(), id);
             export.mcp_servers.insert(name, self.exported(&held.id)?);
         }
         let doc = self.doc(&Document::Area(content.area.clone()))?;

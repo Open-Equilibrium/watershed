@@ -8,6 +8,7 @@ mod automation;
 mod blocks;
 mod capabilities;
 mod capabilities_area;
+mod capability_sets;
 mod channel;
 mod convert;
 mod database;

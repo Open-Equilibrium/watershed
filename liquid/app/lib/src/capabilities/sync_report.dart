@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../format.dart';
 import '../rust/api/capabilities.dart';
 import '../rust/api/handoff.dart';
+import '../rust/api/thread_tools.dart';
 
 typedef CapabilityBlock = ({BridgeConfigKind kind, String name});
 
@@ -163,7 +164,10 @@ Map<CapabilityBlock, Object> versionsOf(BridgeCapabilities capabilities) => {
     (kind: BridgeConfigKind.mcpServer, name: item.name): item.text,
 };
 
-BridgeCapabilities capabilitiesOf(Map<CapabilityBlock, Object> versions) {
+BridgeCapabilities capabilitiesOf(
+  Map<CapabilityBlock, Object> versions, {
+  BridgeHostSets? sets,
+}) {
   List<BridgeCapabilityText> texts(BridgeConfigKind kind) => [
     for (final MapEntry(:key, :value) in versions.entries)
       if (key.kind == kind && value is String)
@@ -183,6 +187,7 @@ BridgeCapabilities capabilitiesOf(Map<CapabilityBlock, Object> versions) {
           ),
     ],
     mcpServers: texts(BridgeConfigKind.mcpServer),
+    sets: sets,
   );
 }
 

@@ -96,6 +96,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
   BridgeHostSettings hostSettingsValue = fakeHostSettings();
   Object? hostSettingsError;
   List<BridgeModelFavorite> favoriteList = [];
+  final catalogTools = <(BridgeSetChoice, BridgeToolChanges)>[];
   BridgeCatalog providerCatalog = const BridgeCatalog(commands: [], skills: []);
   final textGenerationGates = <String, Completer<void>>{};
   bool onlyInWorktree = false;
@@ -603,7 +604,10 @@ class FakeAgentHost with CallHooks implements HostBackend {
     String instance, {
     BridgeSetChoice choice = defaultSet,
     BridgeToolChanges changes = noToolChanges,
-  }) async => providerCatalog;
+  }) async {
+    catalogTools.add((choice, changes));
+    return providerCatalog;
+  }
 
   @override
   Future<void> setFavorites(List<BridgeModelFavorite> favorites) async {
@@ -1121,7 +1125,10 @@ class FakeSession with CallHooks implements SessionBackend {
   }
 
   @override
-  Future<void> setTools(BridgeSetChoice choice, BridgeToolChanges changes) async {
+  Future<void> setTools(
+    BridgeSetChoice choice,
+    BridgeToolChanges changes,
+  ) async {
     await hook('setTools');
     calls.add('tools ${choice.id ?? choice.kind.name}');
     tools = BridgeThreadTools(
