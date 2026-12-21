@@ -26,6 +26,10 @@ impl BridgeMutation {
         let at = || units(self.at, "at");
         let color = || u8::try_from(self.color).map_err(|_| "color is out of range".to_string());
         let number = || u32::try_from(self.version).map_err(|error| error.to_string());
+        let height = || -> Result<u16, String> {
+            u16::try_from(*needed(&self.height, "height")?)
+                .map_err(|_| "height is out of range".into())
+        };
         let last = || given(&self.last_view, "last view");
         let roles = || each_given(&self.roles, "role");
         let tabs = || each(&self.tabs, BridgeTab::to_core);
@@ -108,6 +112,10 @@ impl BridgeMutation {
             RemoveLine { page, block, line }
             AddChartBlock { page, after, id }
             SetChart { page, block, setup: needed(&self.chart, "chart")?.to_core()? }
+            AddChatBlock { page, after, id, chat: self.chat.clone().mirror() }
+            SetChat { page, block, chat: needed(&self.chat, "chat")?.clone().mirror() }
+            FollowChatTitle { page, block, title = text }
+            SetChatHeight { page, block, height: height()? }
             AddDatabaseBlock { page, after, name = text, layout: self.layout.mirror(), id }
             CreateTable { area, name = text, id }
             DuplicateTable { page, after, table = block, name = text, tabs: tabs()?, id }

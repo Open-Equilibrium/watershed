@@ -157,6 +157,7 @@ impl<'a> Asked<'a> {
                     answer.chart = Some(chart.mirror());
                 }
             }
+            Kind::Chat => answer.chat = workspace.chat(&self.page()?, &self.block()?)?.mirror(),
             Kind::Database => answer.database = workspace.database(&self.block()?)?.mirror(),
             Kind::Rows => {
                 let rows = workspace.rows(&self.block()?, &self.rows()?)?;
@@ -274,6 +275,7 @@ fn nothing() -> BridgeAnswer {
         lines: Vec::new(),
         totals: Vec::new(),
         chart: None,
+        chat: None,
         follows: Vec::new(),
         automations: Vec::new(),
         roles: Vec::new(),
