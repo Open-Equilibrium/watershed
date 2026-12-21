@@ -193,9 +193,10 @@ fn each_platform_places_its_service_file_where_its_manager_reads_it() {
     );
     let mac = Manager::for_platform("macos", home(), Some(501), |_| None).unwrap();
     assert!(mac.file.starts_with("/home/p/Library/LaunchAgents"));
-    let local = |name: &str| (name == "LOCALAPPDATA").then(|| "/c/Local".into());
+    let folder = std::env::temp_dir().join("Local");
+    let local = |name: &str| (name == "LOCALAPPDATA").then(|| folder.clone().into());
     let windows = Manager::for_platform("windows", home(), None, local).unwrap();
-    assert!(windows.file.starts_with("/c/Local/Meta-Harness"));
+    assert!(windows.file.starts_with(folder.join("Meta-Harness")));
     assert!(Manager::for_platform("windows", home(), None, |_| None).is_err());
     assert!(Manager::for_platform("freebsd", home(), Some(1), |_| None).is_err());
     assert!(Manager::for_platform("linux", None, None, |_| None).is_err());

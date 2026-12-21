@@ -42,19 +42,17 @@ fn assert_private(path: &std::path::Path) {
 
 #[cfg(windows)]
 fn assert_private(path: &std::path::Path) {
-    let script = "$a = Get-Acl -LiteralPath $env:CHECKED; \
-        $me = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value; \
-        $r = @($a.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])); \
-        \"$($a.AreAccessRulesProtected) $($r.Count) $($r[0].IsInherited) \
-        $($r[0].IdentityReference.Value -eq $me)\"";
-    let output = std::process::Command::new("powershell")
-        .args(["-NoProfile", "-NonInteractive", "-Command", script])
-        .env("CHECKED", path)
+    let path: std::path::PathBuf = path.components().collect();
+    let output = std::process::Command::new("icacls")
+        .arg(&path)
         .output()
         .unwrap();
-    let found = String::from_utf8_lossy(&output.stdout);
-    let found: Vec<_> = found.split_whitespace().collect();
-    assert_eq!(found, ["True", "1", "False", "True"], "{}", path.display());
+    let listed = String::from_utf8_lossy(&output.stdout);
+    let user = std::env::var("USERNAME").unwrap();
+    assert_eq!(listed.matches(":(").count(), 1, "{listed}");
+    assert!(listed.contains(&format!("\\{user}:(")), "{listed}");
+    assert!(listed.contains("(F)"), "{listed}");
+    assert!(!listed.contains("(I)"), "{listed}");
 }
 
 #[test]
