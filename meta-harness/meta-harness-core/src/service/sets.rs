@@ -50,6 +50,32 @@ impl ThreadSets {
         Ok(())
     }
 
+    pub(crate) async fn unlaunched(
+        &self,
+        store: &Store,
+        project: &Project,
+        thread: &str,
+        earlier: Option<Binding>,
+    ) -> Result<(), String> {
+        match (project.is_listed(thread).await, earlier) {
+            (Ok(false), _) => {
+                instruction_sources::forget(&store.db(), thread)?;
+                thread_sets::forget(&store.db(), thread)?;
+            }
+            (Ok(true), Some(earlier)) => {
+                if project.open(thread).await?.unused() {
+                    thread_sets::set(&store.db(), thread, Some(&earlier))?;
+                }
+            }
+            (Ok(true), None) => {}
+            (Err(_), _) => {
+                self.threads.lock().await.removed.insert(thread.to_owned());
+            }
+        }
+        self.wake();
+        Ok(())
+    }
+
     pub(crate) async fn follow(
         &self,
         client: &Client,
@@ -405,20 +431,11 @@ pub(super) async fn unlaunched(
     thread: &str,
     earlier: Option<Binding>,
 ) {
-    let restored = match (project.is_listed(thread).await, &earlier) {
-        (Ok(false), _) => forget(shared, thread),
-        (Ok(true), Some(earlier)) => thread_sets::set(&shared.store.db(), thread, Some(earlier)),
-        (Ok(true), None) => Ok(()),
-        (Err(_), _) => {
-            let mut threads = shared.thread_sets.threads.lock().await;
-            threads.removed.insert(thread.to_owned());
-            Ok(())
-        }
-    };
-    if let Err(error) = restored {
+    let sets = &shared.thread_sets;
+    let restored = sets.unlaunched(&shared.store, project, thread, earlier);
+    if let Err(error) = restored.await {
         eprintln!("meta: thread {thread} keeps the set of a launch that failed: {error}");
     }
-    shared.thread_sets.wake();
 }
 
 pub(super) async fn counted(shared: &Shared) -> Result<BTreeMap<String, u64>, String> {
