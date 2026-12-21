@@ -129,7 +129,7 @@ dialog:modal { position: fixed; overflow: auto; top: 0; bottom: 0; max-width: ca
 ::backdrop { display: block; position: fixed; inset: 0; background-color: rgba(0, 0, 0, 0.1); }
 @media (prefers-color-scheme: dark) { dialog { background-color: #121212; color: #ffffff; } }
 svg, img, canvas { display: inline-block; }
-svg, marker { overflow: hidden; }
+svg, marker, pattern { overflow: hidden; }
 img > svg { width: 100%; height: 100%; }
 a:any-link:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible, summary:focus-visible, dialog:focus-visible, [tabindex]:focus-visible { outline: 1px auto #005fcc; }
 input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible { outline-offset: 2px; }

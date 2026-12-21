@@ -216,6 +216,7 @@ pub const COLOURS: &[&str] = &[
     "fill",
     "stroke",
     "stop-color",
+    "flood-color",
 ];
 
 pub const NUMBERS: &[(&str, f64, f64)] = &[
@@ -227,6 +228,7 @@ pub const NUMBERS: &[(&str, f64, f64)] = &[
     ("fill-opacity", 0.0, 1.0),
     ("stroke-opacity", 0.0, 1.0),
     ("stop-opacity", 0.0, 1.0),
+    ("flood-opacity", 0.0, 1.0),
     ("line-clamp", 1.0, 1000.0),
 ];
 

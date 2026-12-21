@@ -37,6 +37,9 @@ const ATTRIBUTES: &[&str] = &[
     "marker-start",
     "marker-mid",
     "marker-end",
+    "flood-color",
+    "flood-opacity",
+    "filter",
 ];
 const BLACK: Rgba = [0.0, 0.0, 0.0, 1.0];
 
@@ -233,6 +236,7 @@ impl Pass<'_, '_> {
         let mut attributes = String::new();
         for name in ATTRIBUTES {
             match &props[camel(name).as_str()] {
+                Json::String(value) if *name == "filter" && value.trim().starts_with("url(") => {}
                 Json::String(value) => attributes += &format!("{name}:{value};"),
                 Json::Number(value) => attributes += &format!("{name}:{value};"),
                 _ => {}

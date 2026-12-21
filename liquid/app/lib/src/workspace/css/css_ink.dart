@@ -17,11 +17,13 @@ final class AppInk {
   var _dashes = maxDashes;
   var _tilePixels = maxTilePixels;
   var _marks = maxMarks;
+  var _filterLayers = maxFilterLayers;
 
   void renew() {
     _dashes = maxDashes;
     _tilePixels = maxTilePixels;
     _marks = maxMarks;
+    _filterLayers = maxFilterLayers;
   }
 
   Rect snap(Rect rect, Offset away) {
@@ -58,8 +60,9 @@ final class AppInk {
     return made;
   }
 
-  double tileScale(Size tile) {
-    const wanted = 2.0;
+  bool spendLayer() => --_filterLayers >= 0;
+
+  double tileScale(Size tile, [double wanted = 2]) {
     final most = math.min(
       maxTileSide / tile.longestSide,
       math.sqrt(_tilePixels / (tile.width * tile.height)),

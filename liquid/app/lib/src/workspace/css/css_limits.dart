@@ -18,6 +18,8 @@ const maxBlur = 200;
 const maxDrawCommands = 20000;
 const maxDashes = 100000;
 const maxMarks = 20000;
+const maxFilterLayers = 512;
+const maxFilterSteps = 24;
 const maxTileSide = 4096;
 const maxTilePixels = 16777216.0;
 const maxImagePixels = 16777216;
@@ -63,10 +65,18 @@ void admit(Json tree) {
         }
       }
     }
-    if (node['s'] case final int style when heavy[style]) {
+    final heavily = switch (node['s']) {
+      final int style => heavy[style],
+      _ => false,
+    };
+    if (heavily || (node['props'] as Json?)?['filter'] != null) {
       if (++effects > maxEffects) {
         throw const AppRefused('Too many of its elements use effects.');
       }
+    }
+    if (node['type'] == 'filter' &&
+        ((node['children'] as List?)?.length ?? 0) > maxFilterSteps) {
+      throw const AppRefused('A <filter> has more than $maxFilterSteps steps.');
     }
     for (final child in (node['children'] as List?) ?? const []) {
       if (child is Json) visit(child, depth + 1);

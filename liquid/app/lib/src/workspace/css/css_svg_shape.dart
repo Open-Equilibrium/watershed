@@ -74,17 +74,69 @@ const undrawnShapes = {
   'radialGradient',
   'stop',
   'marker',
+  'pattern',
+  'filter',
 };
+
+double diagonal(Size size) =>
+    math.sqrt((size.width * size.width + size.height * size.height) / 2);
+
+double share(Object? raw, double basis) => '$raw'.endsWith('%')
+    ? number('$raw'.replaceAll('%', '')) / 100 * basis
+    : number(raw);
+
+Rect unitRect(Box box, String units, Rect bounds, Rect view, Rect fallback) {
+  final user = box.props[units] == 'userSpaceOnUse';
+  double at(String name, double other, double basis) =>
+      share(box.props[name] ?? '${other * 100}%', user ? basis : 1);
+  final area = Rect.fromLTWH(
+    at('x', fallback.left, view.width),
+    at('y', fallback.top, view.height),
+    at('width', fallback.width, view.width),
+    at('height', fallback.height, view.height),
+  );
+  if (user) return area;
+  return Rect.fromLTWH(
+    bounds.left + area.left * bounds.width,
+    bounds.top + area.top * bounds.height,
+    area.width * bounds.width,
+    area.height * bounds.height,
+  );
+}
+
+Object? handedDown(Box shape, String name) {
+  for (Box? box = shape; box != null; box = box.parent) {
+    if (box.props[name] case final value?) return value;
+    if (box.tag == 'svg') break;
+  }
+  return null;
+}
 
 bool strokes(Box box) =>
     box.style.map['stroke'] != null && box.style.map['stroke'] != 'none';
 
 bool fills(Box box) => box.style.map['fill'] != 'none';
 
-Path pathOf(Box box) => ((box.shapeCache ??= _pathOf(box)) as Path)
-  ..fillType = box.style.str('fill-rule') == 'evenodd'
-      ? PathFillType.evenOdd
-      : PathFillType.nonZero;
+Path pathOf(Box box) {
+  final held = box.shapeCache;
+  final view = _portOf(box);
+  final path = held is (Size, Path) && held.$1 == view
+      ? held.$2
+      : _pathOf(box, view);
+  box.shapeCache = (view, path);
+  return path
+    ..fillType = box.style.str('fill-rule') == 'evenodd'
+        ? PathFillType.evenOdd
+        : PathFillType.nonZero;
+}
+
+Size _portOf(Box shape) {
+  var box = shape;
+  while (box.tag != 'svg' && box.parent != null) {
+    box = box.parent!;
+  }
+  return viewOf(box).size;
+}
 
 List<Offset> pointsOf(Box box) {
   final parts = numbers('${box.props['points'] ?? ''}');
@@ -94,17 +146,22 @@ List<Offset> pointsOf(Box box) {
   ];
 }
 
-Path _pathOf(Box box) {
-  double at(String name) => number(box.props[name]);
+Path _pathOf(Box box, Size view) {
+  double at(String name) => share(box.props[name], switch (name) {
+    'x' || 'x1' || 'x2' || 'cx' || 'rx' || 'width' => view.width,
+    'r' => diagonal(view),
+    _ => view.height,
+  });
   switch (box.tag) {
     case 'path':
       return svgPath('${box.props['d'] ?? ''}');
     case 'rect':
-      final rx = number(box.props['rx'], at('ry'));
+      final rx = at(box.props['rx'] == null ? 'ry' : 'rx');
+      final ry = at(box.props['ry'] == null ? 'rx' : 'ry');
       return Path()..addRRect(
         RRect.fromRectAndRadius(
           Rect.fromLTWH(at('x'), at('y'), at('width'), at('height')),
-          Radius.elliptical(rx, number(box.props['ry'], rx)),
+          Radius.elliptical(rx, ry),
         ),
       );
     case 'circle':

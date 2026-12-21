@@ -359,3 +359,37 @@ fn a_link_goes_to_a_place_in_the_app_and_nowhere_else() {
     assert_eq!(asked[2], asked[1], "nothing new");
     assert_eq!(asked[3], ["reveal", "focus", "reveal", "focus"]);
 }
+
+#[test]
+fn drawings_take_patterns_and_filters_and_name_what_is_missing() {
+    let drawing = |inside: &str| {
+        let ui = format!("export default () => <svg viewBox=\"0 0 9 9\">{inside}</svg>;");
+        Value::from(run(&ui, &[])).to_string()
+    };
+    let text = drawing(
+        r##"<defs><pattern id="p" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="50%" height="2" /></pattern>
+<filter id="f"><feDropShadow dx={1} stdDeviation="2" floodColor="red" floodOpacity=".5" /></filter></defs>
+<rect fill="url(#p)" filter="url(#f)" /><circle filter="blur(2px)" fill="context-stroke" />"##,
+    );
+    for part in [
+        "\"flood-color\":\"#ff0000",
+        "\"flood-opacity\":0.5",
+        "\"filter\":\"url(#f)\"",
+        "[\"blur\",2.0]",
+        "context-stroke",
+    ] {
+        assert!(text.contains(part), "{part}: {text}");
+    }
+    for (inside, hint) in [
+        ("<feTurbulence />", "picture with the noise"),
+        (
+            "<feComposite operator=\"arithmetic\" />",
+            "for an inner shadow",
+        ),
+        ("<feBlend mode=\"mix\" />", "use normal, multiply"),
+        ("<rect filter=\"wobble(2px)\" />", "blur()"),
+    ] {
+        let problem = drawing(inside);
+        assert!(problem.contains(hint), "{problem}");
+    }
+}

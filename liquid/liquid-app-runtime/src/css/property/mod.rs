@@ -171,9 +171,13 @@ pub fn time(value: &[Token], context: &Context) -> Outcome<f64> {
 fn paint_colour(name: &str, value: &[Token], context: &Context) -> Outcome<Json> {
     if matches!(name, "fill" | "stroke") {
         match value {
-            [Token::Ident(none)] if none == "none" => return Ok(json!("none")),
+            [Token::Ident(word)]
+                if matches!(word.as_str(), "none" | "context-fill" | "context-stroke") =>
+            {
+                return Ok(json!(word));
+            }
             [Token::Url(url)] => {
-                return reference(url, "a gradient, for example url(#sky)");
+                return reference(url, "a gradient or <pattern>, for example url(#sky)");
             }
             _ => {}
         }
