@@ -6,6 +6,7 @@ import '../format.dart';
 import '../session/session_statistics.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
+import '../theme/text_figures.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'segment_bar.dart';
@@ -237,9 +238,8 @@ class _StatisticsPanelState extends State<StatisticsPanel> {
                     fontSize: WsMetrics.fsTitle,
                     height: WsMetrics.lhTitle / WsMetrics.fsTitle,
                     fontWeight: WsMetrics.fwSemibold,
-                    fontFeatures: const [FontFeature.tabularFigures()],
                     color: ws.text,
-                  ),
+                  ).tabular,
                 ),
                 Text(caption, style: smallStyle(ws.textFaint)),
               ],
@@ -458,9 +458,8 @@ class _StatisticsPanelState extends State<StatisticsPanel> {
                       style: TextStyle(
                         fontSize: WsMetrics.fsProse,
                         fontWeight: WsMetrics.fwMedium,
-                        fontFeatures: const [FontFeature.tabularFigures()],
                         color: ws.text,
-                      ),
+                      ).tabular,
                     ),
                   ],
                 ),
@@ -649,15 +648,7 @@ class _StatisticsPanelState extends State<StatisticsPanel> {
               style: compactStyle(ws.text),
             ),
           ),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: WsMetrics.fsCompact,
-              fontWeight: WsMetrics.fwMedium,
-              fontFeatures: const [FontFeature.tabularFigures()],
-              color: ws.text,
-            ),
-          ),
+          Text(value, style: compactStyle(ws.text, WsMetrics.fwMedium).tabular),
         ],
       ),
       Text(caption, style: smallStyle(ws.textFaint)),
@@ -711,11 +702,7 @@ class _StatisticsPanelState extends State<StatisticsPanel> {
   Widget _number(WsPalette ws, String text, {Color? color}) => Text(
     text,
     textAlign: TextAlign.right,
-    style: TextStyle(
-      fontSize: WsMetrics.fsCompact,
-      color: color ?? ws.textMuted,
-      fontFeatures: const [FontFeature.tabularFigures()],
-    ),
+    style: compactStyle(color ?? ws.textMuted).tabular,
   );
 
   static Color _series(WsPalette ws, int series) =>

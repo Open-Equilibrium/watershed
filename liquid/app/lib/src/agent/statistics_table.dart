@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../theme/text_figures.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/row_menu.dart';
@@ -86,14 +87,7 @@ class StatisticsLegend extends StatelessWidget {
               ColourDot(colour, size: 8, radius: 2),
               Text(label, style: smallStyle(ws.textFaint)),
               if (value.isNotEmpty)
-                Text(
-                  value,
-                  style: TextStyle(
-                    fontSize: WsMetrics.fsSmall,
-                    color: ws.text,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
+                Text(value, style: smallStyle(ws.text).tabular),
             ],
           ),
       ],

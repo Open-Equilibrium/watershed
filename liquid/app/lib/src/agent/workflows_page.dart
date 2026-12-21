@@ -9,6 +9,7 @@ import '../rust/api/workflows.dart';
 import '../session/backend.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
+import '../theme/text_figures.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'workflow_definitions.dart';
@@ -292,10 +293,7 @@ class _WorkflowsPageState extends State<WorkflowsPage> {
                 child: Text(
                   file,
                   overflow: TextOverflow.ellipsis,
-                  style: title.copyWith(
-                    fontFamily: WsMetrics.fontMono.first,
-                    fontFamilyFallback: WsMetrics.fontMono,
-                  ),
+                  style: title.mono,
                 ),
               ),
             ],

@@ -7,6 +7,7 @@ import '../rust/api/handoff.dart';
 import '../rust/api/project_settings.dart';
 import '../session/backend.dart';
 import '../theme/icons.dart';
+import '../theme/text_figures.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'host_settings_pane.dart';
@@ -211,12 +212,7 @@ class _ProjectSettingsState
   }
 }
 
-TextStyle _mono(Color color) => TextStyle(
-  fontFamily: WsMetrics.fontMono.first,
-  fontFamilyFallback: WsMetrics.fontMono,
-  color: color,
-  fontSize: WsMetrics.fsSmall,
-);
+TextStyle _mono(Color color) => smallStyle(color).mono;
 
 class _ActionRow extends StatelessWidget {
   const _ActionRow({required this.action, required this.onEdit});

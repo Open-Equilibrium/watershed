@@ -7,6 +7,7 @@ import '../controls.dart';
 import '../menu.dart';
 import '../rust/api/git.dart';
 import '../session/session_state.dart';
+import '../theme/text_figures.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'pull_request_actions.dart';
@@ -271,14 +272,7 @@ class _PullRequestRowState extends State<_PullRequestRow> {
           child: Row(
             spacing: 4,
             children: [
-              Text(
-                '#${pr.number}',
-                style: TextStyle(
-                  fontSize: WsMetrics.fsSmall,
-                  color: ws.textMuted,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
+              Text('#${pr.number}', style: smallStyle(ws.textMuted).tabular),
               if (detail case final detail? when showChecks)
                 _ChecksBadge(state: widget.state, detail: detail),
               const Spacer(),
@@ -370,14 +364,7 @@ class _ChecksBadge extends StatelessWidget {
             children: [
               Icon(icon, size: 14, color: tone),
               if (count case final count?)
-                Text(
-                  count,
-                  style: TextStyle(
-                    fontSize: WsMetrics.fsSmall,
-                    color: ws.textMuted,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
+                Text(count, style: smallStyle(ws.textMuted).tabular),
             ],
           ),
         ),

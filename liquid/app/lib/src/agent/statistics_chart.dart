@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../theme/text_figures.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
@@ -147,11 +148,7 @@ const statisticsTipPadding = EdgeInsets.symmetric(
   vertical: WsMetrics.space2,
 );
 
-TextStyle statisticsTipStyle(WsPalette ws) => TextStyle(
-  fontSize: WsMetrics.fsSmall,
-  color: ws.card,
-  fontFeatures: const [FontFeature.tabularFigures()],
-);
+TextStyle statisticsTipStyle(WsPalette ws) => smallStyle(ws.card).tabular;
 
 class _Tip extends StatelessWidget {
   const _Tip({required this.tip, required this.ws});
@@ -307,11 +304,7 @@ class _ChartPainter extends CustomPainter {
     final painter = TextPainter(
       text: TextSpan(
         text: text,
-        style: TextStyle(
-          fontSize: WsMetrics.fsCaption,
-          color: ink,
-          fontFeatures: const [FontFeature.tabularFigures()],
-        ),
+        style: TextStyle(fontSize: WsMetrics.fsCaption, color: ink).tabular,
       ),
       textDirection: TextDirection.ltr,
     )..layout();

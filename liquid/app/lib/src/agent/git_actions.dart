@@ -7,6 +7,7 @@ import '../menu.dart';
 import '../rust/api/git.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
+import '../theme/text_figures.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'commit_dialog.dart';
@@ -84,11 +85,7 @@ class _Progress extends StatelessWidget {
             stream: Stream.periodic(const Duration(seconds: 1), (tick) => tick),
             builder: (context, _) => Text(
               elapsed(DateTime.now().difference(running.since)),
-              style: TextStyle(
-                color: ws.textFaint,
-                fontSize: WsMetrics.fsSmall,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
+              style: smallStyle(ws.textFaint).tabular,
             ),
           ),
         ],

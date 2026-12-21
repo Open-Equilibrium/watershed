@@ -7,6 +7,7 @@ import '../format.dart';
 import '../rust/api/usage.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
+import '../theme/text_figures.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'segment_bar.dart';
@@ -472,14 +473,7 @@ class _ProviderRow extends StatelessWidget {
               Expanded(
                 child: Text(plural(provider.sessions, 'session'), style: small),
               ),
-              Text(
-                value,
-                style: TextStyle(
-                  fontSize: WsMetrics.fsCompact,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                  color: ws.text,
-                ),
-              ),
+              Text(value, style: compactStyle(ws.text).tabular),
             ],
           ),
           Text(detail, style: small),
@@ -510,11 +504,7 @@ class _ModelTable extends StatelessWidget {
   Widget build(BuildContext context) {
     final ws = context.ws;
     final head = smallStyle(ws.textMuted);
-    final cell = TextStyle(
-      fontSize: WsMetrics.fsSmall,
-      fontFeatures: const [FontFeature.tabularFigures()],
-      color: ws.text,
-    );
+    final cell = smallStyle(ws.text).tabular;
     double value(BridgeUsageModel model) =>
         cost ? model.costUsd : model.totalTokens.toDouble();
     final sorted = [...rows]
@@ -570,10 +560,7 @@ class _ModelTable extends StatelessWidget {
                     model.model,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: cell.copyWith(
-                      fontFamily: WsMetrics.fontMono.first,
-                      fontFamilyFallback: WsMetrics.fontMono,
-                    ),
+                    style: cell.mono,
                   ),
                 ),
               ],

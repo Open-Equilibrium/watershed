@@ -7,6 +7,7 @@ import '../controls.dart';
 import '../rust/api/workflows.dart';
 import '../session/backend.dart';
 import '../theme/icons.dart';
+import '../theme/text_figures.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
@@ -295,12 +296,7 @@ class _FileRow extends StatelessWidget {
                     Text(
                       file.shownName,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontFamily: WsMetrics.fontMono.first,
-                        fontFamilyFallback: WsMetrics.fontMono,
-                        fontSize: WsMetrics.fsCompact,
-                        color: ws.text,
-                      ),
+                      style: compactStyle(ws.text).mono,
                     ),
                     Text(
                       file.workflows.isEmpty
@@ -494,11 +490,9 @@ class _EditorState extends State<_Editor> {
                 maxLines: null,
                 textAlignVertical: TextAlignVertical.top,
                 style: TextStyle(
-                  fontFamily: WsMetrics.fontMono.first,
-                  fontFamilyFallback: WsMetrics.fontMono,
                   fontSize: WsMetrics.fsMono,
                   color: ws.text,
-                ),
+                ).mono,
                 decoration: const InputDecoration(border: OutlineInputBorder()),
               ),
             ),
