@@ -363,6 +363,7 @@ class CommitTextField extends StatefulWidget {
     this.minLines,
     this.maxLines = 1,
     this.dense = true,
+    this.keepsEntry = false,
   });
 
   final String value;
@@ -373,6 +374,7 @@ class CommitTextField extends StatefulWidget {
   final int? minLines;
   final int maxLines;
   final bool dense;
+  final bool keepsEntry;
 
   @override
   State<CommitTextField> createState() => _CommitTextFieldState();
@@ -392,7 +394,7 @@ class _CommitTextFieldState extends State<CommitTextField> {
   @override
   void didUpdateWidget(CommitTextField old) {
     super.didUpdateWidget(old);
-    if (old.value != widget.value && !_focus.hasFocus) {
+    if (!widget.keepsEntry && old.value != widget.value && !_focus.hasFocus) {
       _text.text = widget.value;
     }
   }

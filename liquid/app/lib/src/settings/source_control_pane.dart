@@ -58,6 +58,7 @@ class SourceControlPane extends StatelessWidget {
               key: const Key('source-control-instructions'),
               hint: 'Keep commit subjects under 60 characters. Keep pull request descriptions short and plain.',
               dense: false,
+              keepsEntry: true,
               minLines: 3,
               maxLines: 6,
               value: settings.customInstructions,

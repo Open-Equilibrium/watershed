@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
@@ -156,6 +158,28 @@ void main() {
       expect(host.hostSettingsValue.branchNameInstructions, isEmpty);
       await tap(tester, find.byTooltip('Reset branch naming to default'));
       expectOne(find.text('t3'));
+    },
+  );
+
+  testWidgets(
+    'custom writing instructions survive a rejected save and can be sent again',
+    (tester) async {
+      final host = FakeAgentHost();
+      await show(tester, SourceControlPane(host: host));
+      await tap(tester, find.text('Custom instructions'));
+      final saving = host.gates['updateHostSettings'] = Completer<void>();
+      host.hostSettingsError = StateError('read only');
+      await edit(tester, 'source-control-instructions', 'Use short titles.');
+      saving.complete();
+      await tester.pumpAndSettle();
+      expectOne(find.textContaining('Could not save the Source control'));
+      expect(host.hostSettingsValue.customInstructions, isEmpty);
+      expectOne(find.text('Use short titles.'));
+      host.hostSettingsError = null;
+      await tap(tester, find.byKey(const Key('source-control-instructions')));
+      tester.binding.focusManager.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+      expect(host.hostSettingsValue.customInstructions, 'Use short titles.');
     },
   );
 }

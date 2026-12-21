@@ -493,6 +493,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
   @override
   Future<void> cancelWorkflow(String runId) async {
     calls.add('cancel $runId');
+    await hook('cancelWorkflow');
     if (workflowError case final error?) throw error;
   }
 
@@ -535,6 +536,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
   @override
   Future<void> updateHostSettings(BridgeHostSettingsPatch patch) async {
     calls.add('host settings');
+    await hook('updateHostSettings');
     if (hostSettingsError case final error?) throw error;
     hostSettingsValue = applyHostSettingsPatch(hostSettingsValue, patch);
   }
