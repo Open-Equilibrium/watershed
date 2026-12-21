@@ -4,7 +4,7 @@ mod common;
 use common::{KEY, Replica, apply, create, edit, owner, page, section};
 use liquid_core::{
     AgentProfileId, AttachmentId, Created, Document, Error, Found, Mutation, Operation, Origin,
-    Purge, Request, SourceId, Store, Template,
+    Purge, Request, SourceId, Store, Template, Write,
 };
 use liquid_storage::Sqlite;
 use rusqlite::Connection;
@@ -277,7 +277,7 @@ fn pending_reviews_survive_reopen_and_migration() {
 }
 
 #[test]
-fn a_read_through_host_survives_a_reopen_until_it_is_cleared() {
+fn a_read_through_host_survives_a_reopen_until_it_is_cleared_or_its_source_is_removed() {
     let source = SourceId::parse(&"c".repeat(32)).unwrap();
     assert_eq!(store().read_through(&source).unwrap(), None);
     store()
@@ -287,4 +287,10 @@ fn a_read_through_host_survives_a_reopen_until_it_is_cleared() {
     assert_eq!(kept.as_deref(), Some("build-box"));
     store().set_read_through(&source, None).unwrap();
     assert_eq!(store().read_through(&source).unwrap(), None);
+    store().set_read_through(&source, Some("other")).unwrap();
+    store().locate(&source, "/home/benni/repo").unwrap();
+    let document = Document::Source(source.clone());
+    store().migrate(&[Write::Remove { document }]).unwrap();
+    assert_eq!(store().read_through(&source).unwrap(), None);
+    assert_eq!(store().source_path(&source).unwrap(), None);
 }

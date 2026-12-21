@@ -117,7 +117,7 @@ impl Store for Replica {
         each!(self, store => store.source_path(source))
     }
 
-    fn locate(&mut self, source: &SourceId, path: Option<&str>) -> Result<(), Error> {
+    fn locate(&mut self, source: &SourceId, path: &str) -> Result<(), Error> {
         each!(self, store => store.locate(source, path))
     }
 

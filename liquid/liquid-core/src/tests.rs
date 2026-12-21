@@ -190,7 +190,7 @@ impl Store for Flaky {
         self.inner.source_path(source)
     }
 
-    fn locate(&mut self, source: &crate::SourceId, path: Option<&str>) -> Result<(), Error> {
+    fn locate(&mut self, source: &crate::SourceId, path: &str) -> Result<(), Error> {
         self.inner.locate(source, path)
     }
 
@@ -3000,4 +3000,43 @@ fn a_source_that_cannot_be_read_is_not_renamed_as_if_it_were_no_repository() {
     let refused = apply(&mut workspace, rename);
     assert_eq!(refused, Err(Error::Storage("unreadable".into())));
     assert_eq!(workspace.sources(&area).unwrap()[0].name, "repo");
+}
+
+#[test]
+fn a_refused_purge_keeps_where_the_source_is_read_from_on_this_device() {
+    let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
+    let (area, _) = new_page(&mut workspace);
+    let add = Mutation::AddRepositories {
+        area,
+        parent: None,
+        repositories: vec![crate::Repository {
+            owner: "owner".into(),
+            name: "repo".into(),
+        }],
+    };
+    let Created::Sources(sources) = created(&mut workspace, add) else {
+        panic!("a Source")
+    };
+    let source = sources[0].clone();
+    let owner = Actor::Person(workspace.owner().clone());
+    workspace
+        .set_read_through(&owner, &source, Some("build-box"))
+        .unwrap();
+    workspace.store.locate(&source, "/home/benni/repo").unwrap();
+    let remove = Mutation::RemoveSource {
+        source: source.clone(),
+    };
+    apply(&mut workspace, remove).unwrap();
+    let kept = |workspace: &mut Workspace<Flaky>| {
+        let path = workspace.store.source_path(&source).unwrap();
+        (path, workspace.store.read_through(&source).unwrap())
+    };
+    let purge = crate::Purge::Source(source.clone());
+    workspace.store.failing = true;
+    assert!(workspace.purge(&owner, &purge).is_err());
+    let set = (Some("/home/benni/repo".into()), Some("build-box".into()));
+    assert_eq!(kept(&mut workspace), set);
+    workspace.store.failing = false;
+    workspace.purge(&owner, &purge).unwrap();
+    assert_eq!(kept(&mut workspace), (None, None));
 }

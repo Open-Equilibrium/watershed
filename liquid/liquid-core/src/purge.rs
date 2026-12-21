@@ -403,8 +403,6 @@ impl<S: Store> Workspace<S> {
             Purge::Source(_) => {}
         }
         for source in &sources {
-            self.store.locate(source, None)?;
-            self.store.set_read_through(source, None)?;
             doomed.push(Document::Source(source.clone()));
         }
         for gone in doomed {

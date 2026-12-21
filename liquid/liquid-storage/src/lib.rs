@@ -184,6 +184,12 @@ fn write_chunks(db: &Connection, writes: &[Write]) -> Result<(), Error> {
             }
             Write::Remove { document } => {
                 remove(document)?;
+                if let Document::Source(source) = document {
+                    for table in ["source_paths", "source_hosts"] {
+                        let sql = format!("DELETE FROM {table} WHERE source = ?1");
+                        execute(db, &sql, [source.as_str()])?;
+                    }
+                }
                 continue;
             }
             Write::Forget { attachment } => {
@@ -528,22 +534,10 @@ impl Store for Sqlite {
         lookup(&self.connection, sql, [source.as_str()])
     }
 
-    fn locate(&mut self, source: &SourceId, path: Option<&str>) -> Result<(), Error> {
-        let db = &self.connection;
-        match path {
-            Some(path) => execute(
-                db,
-                "INSERT INTO source_paths (source, path) VALUES (?1, ?2)
-                 ON CONFLICT (source) DO UPDATE SET path = excluded.path",
-                [source.as_str(), path],
-            ),
-            None => execute(
-                db,
-                "DELETE FROM source_paths WHERE source = ?1",
-                [source.as_str()],
-            ),
-        }
-        .map(drop)
+    fn locate(&mut self, source: &SourceId, path: &str) -> Result<(), Error> {
+        let sql = "INSERT INTO source_paths (source, path) VALUES (?1, ?2)
+                   ON CONFLICT (source) DO UPDATE SET path = excluded.path";
+        execute(&self.connection, sql, [source.as_str(), path]).map(drop)
     }
 
     fn read_through(&mut self, source: &SourceId) -> Result<Option<String>, Error> {
