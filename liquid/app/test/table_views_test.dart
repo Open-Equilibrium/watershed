@@ -341,6 +341,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(view().tabs.single.name, 'Due dates');
     await tap(tester, tab('Due dates'));
+    await tap(tester, menuText('Rename'));
+    await tester.enterText(find.byKey(const Key('tab name')), 'Discarded');
+    await key(tester, LogicalKeyboardKey.escape);
+    expect(view().tabs.single.name, 'Due dates');
+    await tap(tester, tab('Due dates'));
     await tap(tester, menuText('Duplicate tab'));
     expect(view().tabs.map((tab) => (tab.name, tab.layout)), [
       ('Due dates', BridgeLayout.calendar),

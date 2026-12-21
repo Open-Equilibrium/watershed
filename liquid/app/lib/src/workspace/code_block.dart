@@ -162,14 +162,12 @@ class _CodeBlockState extends TextBlockState<CodeBlock> {
   @override
   void initState() {
     super.initState();
-    widget.views.state.finishing.add(typed);
     focus.addListener(_redraw);
     widget.views.ready.addListener(_redraw);
   }
 
   @override
   void dispose() {
-    widget.views.state.finishing.remove(typed);
     widget.views.ready.removeListener(_redraw);
     _search.dispose();
     _searchFocus.dispose();

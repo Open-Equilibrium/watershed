@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/drawing.dart';
+import 'package:liquid/src/rust/api/media.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/whiteboard/board.dart';
 import 'package:liquid/src/whiteboard/board_controller.dart';
@@ -260,6 +261,39 @@ void main() {
     expect(stroke.x, closeTo(100, 1));
     expect(stroke.y, closeTo(100, 1));
     expect(find.text('2 / 3'), findsOneWidget);
+  });
+
+  testWidgets('an image moved to another page keeps its picture', (
+    tester,
+  ) async {
+    const media = BridgeMedia(
+      name: 'Stamp.png',
+      mediaType: 'image/png',
+      attachment: 'stamp',
+      size: 1,
+    );
+    await showPdf(
+      tester,
+      ink: [
+        newElement(
+          BridgeElementKind.image,
+          frame: const Rect.fromLTWH(100, 100, 40, 30),
+          color: InkName.text,
+          width: 1,
+          media: media,
+        ),
+      ],
+    );
+    final notes = board(tester);
+    final second = notes.sheets[1].topLeft + const Offset(100, 100);
+    await notes.edit(
+      change: [
+        changeOf(notes.elements.single, frame: second & const Size(40, 30)),
+      ],
+    );
+    await tester.pumpAndSettle();
+    final moved = kit.fake.whiteboards.values.single.elements.single;
+    expect((moved.docPage, moved.media), (1, media));
   });
 
   testWidgets('a PDF over 100 MiB takes no notes into a copy', (tester) async {

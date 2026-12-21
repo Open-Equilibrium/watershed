@@ -49,6 +49,7 @@ abstract class TextBlockState<T extends PageBlock> extends State<T>
     super.initState();
     _loaded.addListener(takeCaret);
     controller.addListener(typed);
+    widget.views.state.finishing.add(typed);
     widget.views.caret.addListener(takeCaret);
     _watch = BlockWatch(widget.views, widget.view.block, _read, _report);
   }
@@ -56,6 +57,7 @@ abstract class TextBlockState<T extends PageBlock> extends State<T>
   @override
   void dispose() {
     if (loaded && controller.text != _stored) _send(controller.text);
+    widget.views.state.finishing.remove(typed);
     widget.views.caret.removeListener(takeCaret);
     _loaded.dispose();
     _watch.dispose();
