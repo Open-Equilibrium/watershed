@@ -164,6 +164,15 @@ TextStyle headingStyle(double size, double lineHeight, Color color) {
   );
 }
 
+TextStyle smallStyle(Color color, [FontWeight? weight]) =>
+    TextStyle(fontSize: WsMetrics.fsSmall, fontWeight: weight, color: color);
+
+TextStyle compactStyle(Color color, [FontWeight? weight]) =>
+    TextStyle(fontSize: WsMetrics.fsCompact, fontWeight: weight, color: color);
+
+TextStyle uiStyle(Color color, [FontWeight? weight]) =>
+    TextStyle(fontSize: WsMetrics.fsUi, fontWeight: weight, color: color);
+
 TextStyle monoStyle(BuildContext context, {Color? color}) => TextStyle(
   fontFamily: 'Menlo',
   fontFamilyFallback: WsMetrics.fontMono,

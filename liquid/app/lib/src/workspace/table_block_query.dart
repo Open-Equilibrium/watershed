@@ -304,10 +304,7 @@ extension _TableBlockQuery on _TableBlockState {
                   controller: _searchText,
                   focusNode: _searchFocus,
                   onChanged: _searched,
-                  style: TextStyle(
-                    fontSize: WsMetrics.fsCompact,
-                    color: ws.text,
-                  ),
+                  style: compactStyle(ws.text),
                   decoration: InputDecoration.collapsed(
                     hintText: 'Search',
                     hintStyle: TextStyle(color: ws.textFaint),

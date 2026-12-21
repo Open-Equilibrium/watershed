@@ -146,16 +146,12 @@ class _TabStripState extends State<TabStrip> with TabName<TabStrip> {
     final ws = context.ws;
     final on = tab.id == widget.active;
     final label = renaming == tab.id
-        ? nameEditor(
-            const Key('tab name'),
-            TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
-          )
+        ? nameEditor(const Key('tab name'), uiStyle(ws.text))
         : Text(
             tab.name,
-            style: TextStyle(
-              fontSize: WsMetrics.fsUi,
-              fontWeight: on ? WsMetrics.fwMedium : null,
-              color: on ? ws.text : ws.textMuted,
+            style: uiStyle(
+              on ? ws.text : ws.textMuted,
+              on ? WsMetrics.fwMedium : null,
             ),
           );
     return QueryAnchor(

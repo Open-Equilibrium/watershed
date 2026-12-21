@@ -895,10 +895,7 @@ class _CommandCenterState extends State<CommandCenter> {
                                     ? null
                                     : Text(
                                         item.keys!,
-                                        style: TextStyle(
-                                          fontSize: WsMetrics.fsCompact,
-                                          color: ws.textFaint,
-                                        ),
+                                        style: compactStyle(ws.textFaint),
                                       ),
                                 onTap: item.disabled == null ? take : null,
                                 disabledReason: item.disabled,

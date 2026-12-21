@@ -300,13 +300,7 @@ class _RolesPaneState extends State<RolesPane> {
                         onTap: () => setState(() => _chosen = listed.id),
                       ),
                     const SizedBox(height: WsMetrics.space5),
-                    Text(
-                      'Agents',
-                      style: TextStyle(
-                        fontSize: WsMetrics.fsSmall,
-                        color: ws.textFaint,
-                      ),
-                    ),
+                    Text('Agents', style: smallStyle(ws.textFaint)),
                     const SizedBox(height: WsMetrics.space2),
                     _AgentRow(
                       state: _state,
@@ -505,10 +499,7 @@ class _RolesPaneState extends State<RolesPane> {
                   ),
                   Text(
                     'An agent’s sensitive change waits for your approval.',
-                    style: TextStyle(
-                      fontSize: WsMetrics.fsSmall,
-                      color: ws.textMuted,
-                    ),
+                    style: smallStyle(ws.textMuted),
                   ),
                 ],
               ),
@@ -522,7 +513,7 @@ class _RolesPaneState extends State<RolesPane> {
               : 'Anything not listed is denied. Propose and Approve matter '
                     'once agents act; Manage covers rights, protection and '
                     'deletion of what it lists.',
-          style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textFaint),
+          style: smallStyle(ws.textFaint),
         ),
       ],
     );
@@ -622,13 +613,7 @@ class _RoleRow extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
               ),
             ),
-            Text(
-              detail,
-              style: TextStyle(
-                fontSize: WsMetrics.fsSmall,
-                color: ws.textFaint,
-              ),
-            ),
+            Text(detail, style: smallStyle(ws.textFaint)),
           ],
         ),
       ),
@@ -647,10 +632,7 @@ class ProtectedMark extends StatelessWidget {
       spacing: WsMetrics.space1,
       children: [
         Icon(LucideIcons.lock, size: 12, color: ws.textMuted),
-        Text(
-          'Protected',
-          style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textMuted),
-        ),
+        Text('Protected', style: smallStyle(ws.textMuted)),
       ],
     );
   }
@@ -702,7 +684,7 @@ class _ProtectDialogState extends State<_ProtectDialog> {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final faint = TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textFaint);
+    final faint = smallStyle(ws.textFaint);
     return ActionDialog(
       title: 'Protect “${widget.name}”?',
       actions: [

@@ -158,10 +158,7 @@ class _MathBlockState extends TextBlockState<MathBlock> {
       color: ws.text,
     );
     final formula = source.trim().isEmpty
-        ? Text(
-            'An empty formula',
-            style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.textFaint),
-          )
+        ? Text('An empty formula', style: uiStyle(ws.textFaint))
         : Math.tex(
             source,
             mathStyle: MathStyle.display,
@@ -171,13 +168,7 @@ class _MathBlockState extends TextBlockState<MathBlock> {
               children: [
                 Text(source, style: mono.copyWith(color: ws.textFaint)),
                 const SizedBox(height: WsMetrics.space1),
-                Text(
-                  error.messageWithType,
-                  style: TextStyle(
-                    fontSize: WsMetrics.fsSmall,
-                    color: ws.danger,
-                  ),
-                ),
+                Text(error.messageWithType, style: smallStyle(ws.danger)),
               ],
             ),
           );
@@ -240,10 +231,7 @@ class _MathBlockState extends TextBlockState<MathBlock> {
                       'The formula follows as you type · esc or a click '
                       'outside closes',
                       textAlign: TextAlign.right,
-                      style: TextStyle(
-                        fontSize: WsMetrics.fsSmall,
-                        color: ws.textFaint,
-                      ),
+                      style: smallStyle(ws.textFaint),
                     ),
                   ],
                 ),

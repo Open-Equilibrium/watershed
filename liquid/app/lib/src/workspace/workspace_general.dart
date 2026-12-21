@@ -183,7 +183,7 @@ class _WorkspaceGeneralPaneState extends State<WorkspaceGeneralPane> {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final label = TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsCompact);
+    final label = compactStyle(ws.textMuted);
     return ListView(
       padding: const EdgeInsets.all(WsMetrics.space6),
       children: [
@@ -292,10 +292,7 @@ class _AreaRow extends StatelessWidget {
             Text(
               '${_count(state.pages(area.id).value.length, 'Page')}, '
               '${_count(state.sources(area.id).value.length, 'Source')}',
-              style: TextStyle(
-                color: ws.textMuted,
-                fontSize: WsMetrics.fsCompact,
-              ),
+              style: compactStyle(ws.textMuted),
             ),
             MenuButton<VoidCallback>(
               key: Key('area menu ${area.id}'),

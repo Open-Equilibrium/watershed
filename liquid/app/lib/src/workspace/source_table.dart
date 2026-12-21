@@ -33,8 +33,8 @@ class SourceTable extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final faint = TextStyle(fontSize: WsMetrics.fsCompact, color: ws.textFaint);
-    final caption = TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textFaint);
+    final faint = compactStyle(ws.textFaint);
+    final caption = smallStyle(ws.textFaint);
     Widget line(List<String> cells, {bool header = false}) => Container(
       height: header ? 30 : WsMetrics.rowTable,
       decoration: BoxDecoration(

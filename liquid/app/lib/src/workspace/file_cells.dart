@@ -27,7 +27,7 @@ class FileChips extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final style = TextStyle(fontSize: WsMetrics.fsCompact, color: ws.text);
+    final style = compactStyle(ws.text);
     Widget chip(
       String key,
       String name, {
@@ -102,10 +102,7 @@ class FileChips extends StatelessWidget {
               if (shown < files.length)
                 Text(
                   '+${files.length - shown}',
-                  style: TextStyle(
-                    fontSize: WsMetrics.fsCompact,
-                    color: ws.textFaint,
-                  ),
+                  style: compactStyle(ws.textFaint),
                 ),
               for (final upload in uploading)
                 chip('file upload', upload.name, upload: upload),
@@ -244,10 +241,7 @@ class _FilesPickerState extends State<FilesPicker> {
                           '${files[index].name} · ${sizeLabel(files[index].size)}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: WsMetrics.fsUi,
-                            color: ws.text,
-                          ),
+                          style: uiStyle(ws.text),
                         ),
                       ),
                     ],

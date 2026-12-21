@@ -267,10 +267,7 @@ class _BoardToolBarsState extends State<BoardToolBars> {
     ],
     footer: Text(
       'Hold at the end of a stroke to snap a shape',
-      style: TextStyle(
-        fontSize: WsMetrics.fsSmall,
-        color: context.ws.textFaint,
-      ),
+      style: smallStyle(context.ws.textFaint),
     ),
   );
 
@@ -566,10 +563,7 @@ class ZoomBar extends StatelessWidget {
           child: Text(
             '${(board.zoom * 100).round()} %',
             textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: WsMetrics.fsCompact,
-              color: context.ws.textMuted,
-            ),
+            style: compactStyle(context.ws.textMuted),
           ),
         ),
         LiquidIconButton(

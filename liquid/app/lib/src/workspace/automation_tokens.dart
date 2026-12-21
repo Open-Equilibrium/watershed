@@ -134,7 +134,7 @@ class TokenField extends StatelessWidget {
         child: TextField(
           controller: controller,
           onSubmitted: onSubmitted,
-          style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
+          style: uiStyle(ws.text),
           decoration: InputDecoration.collapsed(
             hintText: hint,
             hintStyle: TextStyle(color: ws.textFaint),

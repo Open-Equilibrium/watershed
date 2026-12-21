@@ -335,7 +335,7 @@ class _CodeBlockState extends TextBlockState<CodeBlock> {
               controller: _search,
               focusNode: _searchFocus,
               onChanged: (_) => setState(() => _chosen = 0),
-              style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
+              style: uiStyle(ws.text),
               decoration: InputDecoration(
                 isDense: true,
                 hintText: 'Search',
@@ -397,11 +397,7 @@ class _CodeBlockState extends TextBlockState<CodeBlock> {
                 onTap: _openPicker,
                 child: Text(
                   languageLabel(_language),
-                  style: TextStyle(
-                    fontSize: WsMetrics.fsCompact,
-                    fontWeight: WsMetrics.fwSemibold,
-                    color: ws.text,
-                  ),
+                  style: compactStyle(ws.text, WsMetrics.fwSemibold),
                 ),
               ),
             ),
@@ -411,10 +407,7 @@ class _CodeBlockState extends TextBlockState<CodeBlock> {
               '· snippet, never runs',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: WsMetrics.fsCompact,
-                color: ws.textFaint,
-              ),
+              style: compactStyle(ws.textFaint),
             ),
           ),
           MenuButton<VoidCallback>(

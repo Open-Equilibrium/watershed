@@ -292,20 +292,14 @@ class _CurrentState extends State<_Current> {
                 controller: _name.controller,
                 focusNode: _focus,
                 onSubmitted: (_) => _close(),
-                style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
+                style: uiStyle(ws.text),
                 decoration: InputDecoration.collapsed(
                   hintText: unnamedWorkspace,
                   hintStyle: TextStyle(color: ws.textFaint),
                 ),
               ),
             ),
-            Text(
-              'Icon',
-              style: TextStyle(
-                fontSize: WsMetrics.fsSmall,
-                color: ws.textFaint,
-              ),
-            ),
+            Text('Icon', style: smallStyle(ws.textFaint)),
             WorkspaceIconPicker(
               dir: widget.dir,
               name: named.name,
@@ -420,10 +414,7 @@ class _MoreState extends State<_More> {
           child: Center(
             child: Text(
               '+${widget.hidden.length}',
-              style: TextStyle(
-                fontSize: WsMetrics.fsSmall,
-                color: ws.textMuted,
-              ),
+              style: smallStyle(ws.textMuted),
             ),
           ),
         ),
@@ -493,10 +484,7 @@ class WorkspaceIconPicker extends StatelessWidget {
                     'Use the first letter',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: WsMetrics.fsCompact,
-                      color: ws.textMuted,
-                    ),
+                    style: compactStyle(ws.textMuted),
                   ),
                 ),
               ],

@@ -216,10 +216,7 @@ class _FormulaFieldState extends State<FormulaField> {
           ? LucideIcons.functionSquare
           : LucideIcons.hash,
       label: suggestion.name,
-      trailing: Text(
-        suggestion.detail,
-        style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textFaint),
-      ),
+      trailing: Text(suggestion.detail, style: smallStyle(ws.textFaint)),
       onTap: take,
     );
   }, framed: true);

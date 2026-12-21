@@ -45,10 +45,7 @@ class TableNote extends StatelessWidget {
               ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: WsMetrics.fsSmall,
-                color: ws.textFaint,
-              ),
+              style: smallStyle(ws.textFaint),
             ),
           ),
         ),
@@ -103,10 +100,7 @@ class SetupControl extends StatelessWidget {
                 const SizedBox(width: WsMetrics.space2),
                 Text(
                   value == null ? label : '$label:',
-                  style: TextStyle(
-                    fontSize: WsMetrics.fsCompact,
-                    color: ws.textMuted,
-                  ),
+                  style: compactStyle(ws.textMuted),
                 ),
                 if (value != null) ...[
                   const SizedBox(width: WsMetrics.space1),
@@ -115,10 +109,7 @@ class SetupControl extends StatelessWidget {
                       value,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: WsMetrics.fsCompact,
-                        color: ws.text,
-                      ),
+                      style: compactStyle(ws.text),
                     ),
                   ),
                 ],
@@ -302,7 +293,7 @@ class TablePlaceholder extends StatelessWidget {
       child: Text(
         text,
         textAlign: TextAlign.center,
-        style: TextStyle(fontSize: WsMetrics.fsCompact, color: ws.textMuted),
+        style: compactStyle(ws.textMuted),
       ),
     );
   }

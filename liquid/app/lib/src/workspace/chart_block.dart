@@ -289,7 +289,7 @@ class _ChartBlockState extends NamedBlockState<ChartBlock> {
     final ws = context.ws;
     final chart = _chart;
     final numbers = NumberFormat.decimalPattern()..maximumFractionDigits = 2;
-    final faint = TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textFaint);
+    final faint = smallStyle(ws.textFaint);
     return AnchoredMenu(
       controller: _panel,
       group: _panel,
@@ -440,13 +440,7 @@ class _Chip extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: WsMetrics.fsCompact,
-                color: ws.textMuted,
-              ),
-            ),
+            Text(label, style: compactStyle(ws.textMuted)),
             const SizedBox(width: WsMetrics.space1),
             Icon(LucideIcons.chevronDown, size: 12, color: ws.textFaint),
           ],
@@ -517,12 +511,8 @@ class ChartPanel extends StatelessWidget {
       BridgeChartValue.sum => 'Sum of ${nameOf(field) ?? '…'}',
       BridgeChartValue.average => 'Average of ${nameOf(field) ?? '…'}',
     };
-    final heading = TextStyle(
-      fontSize: WsMetrics.fsSmall,
-      fontWeight: WsMetrics.fwMedium,
-      color: ws.textFaint,
-    );
-    final caption = TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textFaint);
+    final heading = smallStyle(ws.textFaint, WsMetrics.fwMedium);
+    final caption = smallStyle(ws.textFaint);
     final table = setup?.table != null;
     final file = setup?.source != null;
     return FloatingPanel(
@@ -533,7 +523,7 @@ class ChartPanel extends StatelessWidget {
         vertical: WsMetrics.space4,
       ),
       child: DefaultTextStyle.merge(
-        style: TextStyle(fontSize: WsMetrics.fsCompact, color: ws.text),
+        style: compactStyle(ws.text),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,

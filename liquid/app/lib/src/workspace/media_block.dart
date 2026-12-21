@@ -289,10 +289,7 @@ class UploadRow extends StatelessWidget {
             valueListenable: upload.written,
             builder: (context, written, _) => Text(
               '${sizeLabel(written)} of ${sizeLabel(upload.size)}',
-              style: TextStyle(
-                fontSize: WsMetrics.fsSmall,
-                color: ws.textFaint,
-              ),
+              style: smallStyle(ws.textFaint),
             ),
           ),
           const SizedBox(width: WsMetrics.space2),
@@ -342,7 +339,7 @@ class _FileLine extends StatelessWidget {
               name,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
+              style: uiStyle(ws.text),
             ),
           ),
           const SizedBox(width: WsMetrics.space3),
@@ -532,7 +529,7 @@ class _MediaBlockState extends State<MediaBlock> {
         name: media.name,
         trailing: Text(
           '${sizeLabel(media.size)} · ${kindLabel(media.name, media.mediaType)}',
-          style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textFaint),
+          style: smallStyle(ws.textFaint),
         ),
       );
     }

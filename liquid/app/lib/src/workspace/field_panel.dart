@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-
 import 'package:flutter/material.dart';
 
 import '../menu.dart';
@@ -35,11 +34,7 @@ IconData fieldKindIcon(BridgeFieldKind kind) => switch (kind) {
 };
 
 class FieldPanel extends StatefulWidget {
-  const FieldPanel({
-    super.key,
-    required this.onAdd,
-    required this.onClose,
-  });
+  const FieldPanel({super.key, required this.onAdd, required this.onClose});
 
   static const _rowHeight = WsMetrics.rowMenu;
   static const _labelHeight = 22.0;
@@ -137,7 +132,7 @@ class _FieldPanelState extends State<FieldPanel> {
                 controller: _name,
                 focusNode: _focus,
                 selectAllOnFocus: false,
-                style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
+                style: uiStyle(ws.text),
                 decoration: InputDecoration.collapsed(
                   hintText: 'Field name',
                   hintStyle: TextStyle(color: ws.textFaint),
@@ -195,10 +190,7 @@ class FieldPanelPortal extends StatelessWidget {
               groupId: panel,
               onTapOutside: (_) => panel.hide(),
               child: TextFieldTapRegion(
-                child: FieldPanel(
-                  onAdd: onAdd,
-                  onClose: panel.hide,
-                ),
+                child: FieldPanel(onAdd: onAdd, onClose: panel.hide),
               ),
             ),
           ),

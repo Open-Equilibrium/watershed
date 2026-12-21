@@ -5,6 +5,7 @@ import '../shortcuts/keymap.dart' show escapeKey;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+
 typedef Choice<T> = ({T? item});
 
 Future<Choice<T>?> chooseOne<T extends Object>(
@@ -144,9 +145,8 @@ class _ChooserState<T extends Object> extends State<_Chooser<T>> {
                           ),
                         ),
                       ),
-                      onChoose: (index) => Navigator.of(context).pop((
-                        item: rows[index],
-                      )),
+                      onChoose: (index) =>
+                          Navigator.of(context).pop((item: rows[index])),
                       itemBuilder: (context, index, _) => _Row(
                         rowKey: widget.rowKey(rows[index]),
                         label: widget.label(rows[index]),
@@ -161,10 +161,7 @@ class _ChooserState<T extends Object> extends State<_Chooser<T>> {
                     padding: const EdgeInsets.all(WsMetrics.space2),
                     child: Text(
                       widget.items.isEmpty ? widget.none : 'No results',
-                      style: TextStyle(
-                        fontSize: WsMetrics.fsSmall,
-                        color: ws.textFaint,
-                      ),
+                      style: smallStyle(ws.textFaint),
                     ),
                   ),
               ],
@@ -207,7 +204,7 @@ class _Row extends StatelessWidget {
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
+                style: uiStyle(ws.text),
               ),
             ),
             if (current)

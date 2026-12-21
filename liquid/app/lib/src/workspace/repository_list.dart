@@ -814,10 +814,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
           ),
           Text(
             '${repository.owner}/${repository.name} on GitHub · read through $host',
-            style: TextStyle(
-              color: ws.textMuted,
-              fontSize: WsMetrics.fsCompact,
-            ),
+            style: compactStyle(ws.textMuted),
           ),
         ],
       ),
@@ -939,10 +936,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
                 column.label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: ws.textFaint,
-                  fontSize: WsMetrics.fsCompact,
-                ),
+                style: compactStyle(ws.textFaint),
               ),
             ),
           const SizedBox(width: _menuWidth),

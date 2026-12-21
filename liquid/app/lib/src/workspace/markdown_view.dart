@@ -266,10 +266,7 @@ class _MarkdownViewState extends State<MarkdownView> {
                           children: [
                             Text(
                               item.language,
-                              style: TextStyle(
-                                color: ws.textMuted,
-                                fontSize: WsMetrics.fsSmall,
-                              ),
+                              style: smallStyle(ws.textMuted),
                             ),
                             const Spacer(),
                             GhostButton(

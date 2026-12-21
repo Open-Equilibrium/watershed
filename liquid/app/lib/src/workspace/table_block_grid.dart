@@ -32,13 +32,7 @@ class _NewRow extends StatelessWidget {
             children: [
               Icon(LucideIcons.plus, size: 14, color: ws.textFaint),
               const SizedBox(width: WsMetrics.space2),
-              Text(
-                'New',
-                style: TextStyle(
-                  fontSize: WsMetrics.fsCompact,
-                  color: ws.textFaint,
-                ),
-              ),
+              Text('New', style: compactStyle(ws.textFaint)),
             ],
           ),
         ),
@@ -145,10 +139,7 @@ extension _TableBlockGrid on _TableBlockState {
       children: [
         TextSpan(
           text: '${totalName(total)} ',
-          style: TextStyle(
-            fontSize: WsMetrics.fsSmall,
-            color: context.ws.textFaint,
-          ),
+          style: smallStyle(context.ws.textFaint),
         ),
         TextSpan(
           text: switch (value) {
@@ -182,7 +173,7 @@ extension _TableBlockGrid on _TableBlockState {
     final numeric =
         field.kind == BridgeFieldKind.number ||
         field.kind == BridgeFieldKind.formula;
-    final faint = TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textFaint);
+    final faint = smallStyle(ws.textFaint);
     if (_formulaTotal == field.id) {
       final formula = set?.formula ?? '';
       return FormulaField(
@@ -448,10 +439,7 @@ extension _TableBlockGrid on _TableBlockState {
                   border: Border(bottom: BorderSide(color: ws.border)),
                 ),
                 child: DefaultTextStyle.merge(
-                  style: TextStyle(
-                    fontSize: WsMetrics.fsCompact,
-                    color: ws.textMuted,
-                  ),
+                  style: compactStyle(ws.textMuted),
                   child: line(
                     height: _headerHeight,
                     color: ws.subtle,
@@ -735,10 +723,7 @@ extension _TableBlockGrid on _TableBlockState {
                             alignment: Alignment.centerLeft,
                             child: Text(
                               counted,
-                              style: TextStyle(
-                                fontSize: WsMetrics.fsCompact,
-                                color: ws.textFaint,
-                              ),
+                              style: compactStyle(ws.textFaint),
                             ),
                           )
                         : index == fields.length ||

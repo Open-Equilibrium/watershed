@@ -1,6 +1,5 @@
 import 'dart:async';
 
-
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
@@ -158,7 +157,7 @@ class _AutomationsDialogState extends State<AutomationsDialog> {
 
   Widget _list(BuildContext context) {
     final ws = context.ws;
-    final head = TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textFaint);
+    final head = smallStyle(ws.textFaint);
     Widget row(List<Widget> cells, {VoidCallback? onTap, Key? key}) => InkWell(
       key: key,
       onTap: onTap,
@@ -180,7 +179,7 @@ class _AutomationsDialogState extends State<AutomationsDialog> {
       shown,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
-      style: TextStyle(fontSize: WsMetrics.fsUi, color: color ?? ws.text),
+      style: uiStyle(color ?? ws.text),
     );
     return ValueListenableBuilder(
       valueListenable: _state.automations,
@@ -309,7 +308,7 @@ class AutomationStatus extends StatelessWidget {
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: WsMetrics.fsUi, color: color),
+            style: uiStyle(color),
           ),
         ),
       ],

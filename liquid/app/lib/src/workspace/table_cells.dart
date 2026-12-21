@@ -134,10 +134,7 @@ class CellButton extends StatelessWidget {
             Flexible(
               child: cellText(
                 label.isEmpty ? 'Button' : label,
-                style: TextStyle(
-                  fontSize: WsMetrics.fsCompact,
-                  color: ws.textMuted,
-                ),
+                style: compactStyle(ws.textMuted),
               ),
             ),
           ],

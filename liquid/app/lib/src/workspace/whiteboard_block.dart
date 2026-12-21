@@ -409,7 +409,7 @@ class PageCounter extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
           child: Text(
             '${page + 1} / ${board.sheets.length}',
-            style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textMuted),
+            style: smallStyle(ws.textMuted),
           ),
         );
       },
@@ -539,11 +539,7 @@ class _DrawingFullScreenState extends State<DrawingFullScreen> {
                       _board.title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: WsMetrics.fsCompact,
-                        color: ws.text,
-                        fontWeight: WsMetrics.fwMedium,
-                      ),
+                      style: compactStyle(ws.text, WsMetrics.fwMedium),
                     ),
                   ),
                   const Spacer(),

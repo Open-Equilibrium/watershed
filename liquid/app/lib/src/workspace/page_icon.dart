@@ -331,13 +331,7 @@ class _TitleIconButtonState extends State<TitleIconButton> {
                   size: 14,
                   color: ws.textFaint,
                 ),
-                label: Text(
-                  'Add icon',
-                  style: TextStyle(
-                    fontSize: WsMetrics.fsCompact,
-                    color: ws.textFaint,
-                  ),
-                ),
+                label: Text('Add icon', style: compactStyle(ws.textFaint)),
               ),
             )
           : Tooltip(
@@ -429,7 +423,7 @@ class _IconPickerState extends State<IconPicker> {
   Widget build(BuildContext context) {
     final ws = context.ws;
     final query = _query.trim().toLowerCase();
-    final label = TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textFaint);
+    final label = smallStyle(ws.textFaint);
     Widget tab(String text, bool on, VoidCallback onTap) => MergeSemantics(
       child: Semantics(
         button: true,
@@ -443,10 +437,9 @@ class _IconPickerState extends State<IconPicker> {
             ),
             child: Text(
               text,
-              style: TextStyle(
-                fontSize: WsMetrics.fsCompact,
-                color: on ? ws.text : ws.textMuted,
-                fontWeight: on ? WsMetrics.fwSemibold : WsMetrics.fwRegular,
+              style: compactStyle(
+                on ? ws.text : ws.textMuted,
+                on ? WsMetrics.fwSemibold : WsMetrics.fwRegular,
               ),
             ),
           ),

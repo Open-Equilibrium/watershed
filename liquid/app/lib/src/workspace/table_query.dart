@@ -81,7 +81,7 @@ class QueryChip extends StatelessWidget {
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.accent),
+                style: smallStyle(ws.accent),
               ),
             ),
           ],
@@ -199,7 +199,7 @@ class _PanelState extends State<_Panel> {
         constraints: const BoxConstraints(maxHeight: _menuHeight),
         padding: const EdgeInsets.all(WsMetrics.space2),
         child: DefaultTextStyle.merge(
-          style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
+          style: uiStyle(ws.text),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -713,7 +713,7 @@ class _FilterEditorState extends State<FilterEditor> {
                 onChanged: (_) {
                   if (_refused) setState(() => _refused = false);
                 },
-                style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
+                style: uiStyle(ws.text),
                 decoration: InputDecoration.collapsed(
                   hintText: 'Value',
                   hintStyle: TextStyle(color: ws.textFaint),
@@ -727,10 +727,7 @@ class _FilterEditorState extends State<FilterEditor> {
                   _field.kind == BridgeFieldKind.date
                       ? 'This is not a date.'
                       : 'This is not a number.',
-                  style: TextStyle(
-                    fontSize: WsMetrics.fsSmall,
-                    color: ws.danger,
-                  ),
+                  style: smallStyle(ws.danger),
                 ),
               ),
           ],

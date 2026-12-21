@@ -146,7 +146,7 @@ class _SelectPickerState extends State<SelectPicker> {
               controller: _text,
               focusNode: _focus,
               selectAllOnFocus: false,
-              style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
+              style: uiStyle(ws.text),
               decoration: const InputDecoration.collapsed(hintText: null),
             ),
           ),
@@ -319,9 +319,8 @@ class _DatePickerState extends State<DatePicker> {
         color: on ? ws.accent : null,
         child: Text(
           '${day.day}',
-          style: TextStyle(
-            fontSize: WsMetrics.fsSmall,
-            color: on
+          style: smallStyle(
+            on
                 ? ws.onAccent
                 : day.month == _month.month
                 ? ws.text
@@ -337,7 +336,7 @@ class _DatePickerState extends State<DatePicker> {
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(WsMetrics.space2),
         child: DefaultTextStyle.merge(
-          style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
+          style: uiStyle(ws.text),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -358,7 +357,7 @@ class _DatePickerState extends State<DatePicker> {
                   controller: _text,
                   focusNode: _focus,
                   selectAllOnFocus: false,
-                  style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
+                  style: uiStyle(ws.text),
                   decoration: const InputDecoration.collapsed(hintText: null),
                 ),
               ),
@@ -415,10 +414,7 @@ class _DatePickerState extends State<DatePicker> {
                                             at) %
                                         7],
                                   ),
-                                  style: TextStyle(
-                                    fontSize: WsMetrics.fsSmall,
-                                    color: ws.textFaint,
-                                  ),
+                                  style: smallStyle(ws.textFaint),
                                 ),
                               ),
                             ),

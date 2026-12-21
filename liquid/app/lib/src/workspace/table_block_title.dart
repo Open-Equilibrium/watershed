@@ -169,13 +169,7 @@ extension _TableBlockTitle on _TableBlockState {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
-                  'Pasted as a copy',
-                  style: TextStyle(
-                    fontSize: WsMetrics.fsCompact,
-                    color: ws.textMuted,
-                  ),
-                ),
+                Text('Pasted as a copy', style: compactStyle(ws.textMuted)),
                 const SizedBox(width: WsMetrics.space2),
                 TextButton(
                   onPressed: () => unawaited(_pasteAsView(pasted.copied)),

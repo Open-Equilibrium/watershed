@@ -43,7 +43,7 @@ extension _TableBlockLayouts on _TableBlockState {
           week
               ? weekLabel(_month, locale)
               : DateFormat.yMMMM(locale).format(_month),
-          style: TextStyle(fontSize: WsMetrics.fsCompact, color: ws.text),
+          style: compactStyle(ws.text),
         ),
         const SizedBox(width: WsMetrics.space2),
         arrow(
@@ -58,13 +58,7 @@ extension _TableBlockLayouts on _TableBlockState {
           onTap: () => _update(() => _month = week ? _today() : _thisMonth()),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space1),
-            child: Text(
-              'Today',
-              style: TextStyle(
-                fontSize: WsMetrics.fsCompact,
-                color: ws.textMuted,
-              ),
-            ),
+            child: Text('Today', style: compactStyle(ws.textMuted)),
           ),
         ),
         arrow(
@@ -83,10 +77,7 @@ extension _TableBlockLayouts on _TableBlockState {
     onTap: () => _setWeek(!_tab.week),
     child: Text(
       _tab.week ? 'Month' : 'Week',
-      style: TextStyle(
-        fontSize: WsMetrics.fsCompact,
-        color: context.ws.textMuted,
-      ),
+      style: compactStyle(context.ws.textMuted),
     ),
   );
 

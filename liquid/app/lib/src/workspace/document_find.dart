@@ -81,10 +81,7 @@ class DocumentFind extends StatelessWidget {
                 container: true,
                 child: Text(
                   label,
-                  style: TextStyle(
-                    fontSize: WsMetrics.fsCompact,
-                    color: matches == 0 ? ws.danger : ws.textMuted,
-                  ),
+                  style: compactStyle(matches == 0 ? ws.danger : ws.textMuted),
                 ),
               ),
               LiquidIconButton(

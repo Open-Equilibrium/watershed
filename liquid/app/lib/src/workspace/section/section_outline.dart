@@ -70,10 +70,7 @@ class _SectionOutlineState extends State<SectionOutline> {
                           paras[para].text,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: WsMetrics.fsSmall,
-                            color: ws.text,
-                          ),
+                          style: smallStyle(ws.text),
                         ),
                       ),
                     )

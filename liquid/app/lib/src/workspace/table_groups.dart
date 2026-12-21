@@ -196,7 +196,7 @@ class GroupLabel extends StatelessWidget {
     return switch (value.kind) {
       BridgeCellKind.empty => Text(
         'No ${field.name}',
-        style: TextStyle(fontSize: WsMetrics.fsCompact, color: ws.textFaint),
+        style: compactStyle(ws.textFaint),
       ),
       BridgeCellKind.checkbox => Row(
         mainAxisSize: MainAxisSize.min,
@@ -209,18 +209,12 @@ class GroupLabel extends StatelessWidget {
             days: days,
           ),
           const SizedBox(width: WsMetrics.space2),
-          Text(
-            field.name,
-            style: TextStyle(
-              fontSize: WsMetrics.fsCompact,
-              color: ws.textMuted,
-            ),
-          ),
+          Text(field.name, style: compactStyle(ws.textMuted)),
         ],
       ),
       BridgeCellKind.date => Text(
         _dateLabel(value.text ?? ''),
-        style: TextStyle(fontSize: WsMetrics.fsCompact, color: ws.text),
+        style: compactStyle(ws.text),
       ),
       _ => CellView(
         cell: value,
@@ -282,13 +276,7 @@ class GroupHeader extends StatelessWidget {
           const SizedBox(width: WsMetrics.space1),
           Flexible(child: label),
           const SizedBox(width: WsMetrics.space2),
-          Text(
-            numbers.format(count),
-            style: TextStyle(
-              fontSize: WsMetrics.fsCompact,
-              color: ws.textFaint,
-            ),
-          ),
+          Text(numbers.format(count), style: compactStyle(ws.textFaint)),
         ],
       ),
     );

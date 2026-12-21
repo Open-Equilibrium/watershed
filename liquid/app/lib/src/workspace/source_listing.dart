@@ -21,7 +21,7 @@ class SourceListing extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final faint = TextStyle(fontSize: WsMetrics.fsCompact, color: ws.textFaint);
+    final faint = compactStyle(ws.textFaint);
     final day = DateFormat.MMMd('en_US');
     Widget row(List<Widget> cells, {VoidCallback? onTap, Key? key}) => InkWell(
       key: key,

@@ -187,11 +187,7 @@ class _BoardLayoutState extends CardLayoutState<BoardLayout> {
             rowTitle(row, data.database),
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: WsMetrics.fsCompact,
-              fontWeight: WsMetrics.fwMedium,
-              color: ws.text,
-            ),
+            style: compactStyle(ws.text, WsMetrics.fwMedium),
           ),
           for (final field in shownFields)
             if (field.kind != BridgeFieldKind.button)
@@ -302,10 +298,7 @@ class _BoardLayoutState extends CardLayoutState<BoardLayout> {
                     const SizedBox(width: WsMetrics.space2),
                     Text(
                       data.numbers.format(column.group.count),
-                      style: TextStyle(
-                        fontSize: WsMetrics.fsCompact,
-                        color: ws.textFaint,
-                      ),
+                      style: compactStyle(ws.textFaint),
                     ),
                   ],
                 ),
@@ -330,13 +323,7 @@ class _BoardLayoutState extends CardLayoutState<BoardLayout> {
                     children: [
                       Icon(LucideIcons.plus, size: 14, color: ws.textFaint),
                       const SizedBox(width: WsMetrics.space2),
-                      Text(
-                        'New',
-                        style: TextStyle(
-                          fontSize: WsMetrics.fsCompact,
-                          color: ws.textFaint,
-                        ),
-                      ),
+                      Text('New', style: compactStyle(ws.textFaint)),
                     ],
                   ),
                 ),

@@ -278,10 +278,7 @@ class ReviewRemoved extends StatelessWidget {
           child: Text(
             '$count ${count == 1 ? 'row' : 'rows'} removed by '
             '${by.length == 1 ? by.single : 'agents'}',
-            style: TextStyle(
-              fontSize: WsMetrics.fsCompact,
-              color: ws.textMuted,
-            ),
+            style: compactStyle(ws.textMuted),
           ),
         ),
       ),
@@ -398,7 +395,7 @@ class ReviewBanner extends StatelessWidget {
                     ),
                   ],
                 ),
-                style: TextStyle(fontSize: WsMetrics.fsCompact, color: ws.text),
+                style: compactStyle(ws.text),
               ),
             ),
             SecondaryButton(

@@ -1,6 +1,5 @@
 import 'dart:async';
 
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -228,7 +227,7 @@ class _FieldMenuState extends State<FieldMenu> {
               key: const Key('option name'),
               controller: _optionName,
               selectAllOnFocus: false,
-              style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
+              style: uiStyle(ws.text),
               decoration: const InputDecoration.collapsed(hintText: null),
               onSubmitted: (name) => widget.onOption(
                 option,
@@ -312,7 +311,7 @@ class _FieldMenuState extends State<FieldMenu> {
             controller: widget.name,
             focusNode: _focus,
             selectAllOnFocus: false,
-            style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
+            style: uiStyle(ws.text),
             decoration: const InputDecoration.collapsed(hintText: null),
           ),
         ),
@@ -412,16 +411,8 @@ class _FieldMenuState extends State<FieldMenu> {
             size: WsMetrics.iconMd,
             color: ws.textMuted,
           ),
-          Expanded(
-            child: Text(
-              fieldKindName(kind),
-              style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
-            ),
-          ),
-          Text(
-            'kind',
-            style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textFaint),
-          ),
+          Expanded(child: Text(fieldKindName(kind), style: uiStyle(ws.text))),
+          Text('kind', style: smallStyle(ws.textFaint)),
         ],
       ),
     );

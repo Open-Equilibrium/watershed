@@ -481,13 +481,7 @@ class _AddLine extends StatelessWidget {
               const SizedBox(width: WsMetrics.space3),
               Icon(LucideIcons.plus, size: 14, color: ws.textFaint),
               const SizedBox(width: WsMetrics.space2),
-              Text(
-                'Add a line',
-                style: TextStyle(
-                  fontSize: WsMetrics.fsCompact,
-                  color: ws.textFaint,
-                ),
-              ),
+              Text('Add a line', style: compactStyle(ws.textFaint)),
             ],
           ),
         ),

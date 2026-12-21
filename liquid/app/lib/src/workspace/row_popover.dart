@@ -145,7 +145,7 @@ class _RowPopoverState extends State<RowPopover> {
               _focus.requestFocus();
             },
             textAlign: TextAlign.left,
-            style: TextStyle(fontSize: WsMetrics.fsCompact, color: ws.text),
+            style: compactStyle(ws.text),
             decoration: InputDecoration.collapsed(
               hintText: 'Empty',
               hintStyle: TextStyle(color: ws.textFaint),
@@ -170,13 +170,7 @@ class _RowPopoverState extends State<RowPopover> {
       case BridgeFieldKind.select || BridgeFieldKind.date:
         final date = field.kind == BridgeFieldKind.date;
         final shown = held == null
-            ? Text(
-                'Empty',
-                style: TextStyle(
-                  fontSize: WsMetrics.fsCompact,
-                  color: ws.textFaint,
-                ),
-              )
+            ? Text('Empty', style: compactStyle(ws.textFaint))
             : CellView(
                 cell: held,
                 kind: field.kind,
@@ -274,13 +268,7 @@ class _RowPopoverState extends State<RowPopover> {
             child: Align(
               alignment: Alignment.centerLeft,
               child: held == null || held.links.isEmpty
-                  ? Text(
-                      'Empty',
-                      style: TextStyle(
-                        fontSize: WsMetrics.fsCompact,
-                        color: ws.textFaint,
-                      ),
-                    )
+                  ? Text('Empty', style: compactStyle(ws.textFaint))
                   : LinkChips(links: held.links),
             ),
           ),
@@ -309,13 +297,7 @@ class _RowPopoverState extends State<RowPopover> {
         return Align(
           alignment: Alignment.centerLeft,
           child: held == null
-              ? Text(
-                  'Empty',
-                  style: TextStyle(
-                    fontSize: WsMetrics.fsCompact,
-                    color: ws.textFaint,
-                  ),
-                )
+              ? Text('Empty', style: compactStyle(ws.textFaint))
               : CellView(
                   cell: held,
                   kind: field.kind,
@@ -414,10 +396,7 @@ class _RowPopoverState extends State<RowPopover> {
                                         field.name,
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontSize: WsMetrics.fsCompact,
-                                          color: ws.textMuted,
-                                        ),
+                                        style: compactStyle(ws.textMuted),
                                       ),
                                     ),
                                   ],

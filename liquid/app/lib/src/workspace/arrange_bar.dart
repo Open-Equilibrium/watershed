@@ -37,10 +37,7 @@ class ArrangeBar extends StatelessWidget {
               ),
               child: Text(
                 label,
-                style: TextStyle(
-                  fontSize: WsMetrics.fsCompact,
-                  color: on ? ws.text : ws.textMuted,
-                ),
+                style: compactStyle(on ? ws.text : ws.textMuted),
               ),
             ),
           ),
@@ -101,9 +98,8 @@ class _Hint extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = DefaultTextStyle.of(context).style.merge(
-      TextStyle(fontSize: WsMetrics.fsCompact, color: context.ws.accent),
-    );
+    final style = DefaultTextStyle.of(context).style
+        .merge(compactStyle(context.ws.accent));
     return LayoutBuilder(
       builder: (context, room) {
         final whole = TextPainter(

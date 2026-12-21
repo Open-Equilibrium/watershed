@@ -42,10 +42,7 @@ class MissingWorkspace extends StatelessWidget {
                 'If the file was moved, choose it. Starting a new, empty '
                 'Workspace keeps this file and its key as they are, in case '
                 'the file comes back.',
-                style: TextStyle(
-                  fontSize: WsMetrics.fsCompact,
-                  color: ws.textMuted,
-                ),
+                style: compactStyle(ws.textMuted),
               ),
               Wrap(
                 spacing: WsMetrics.space2,

@@ -253,10 +253,7 @@ class LinkCard extends StatelessWidget {
                 url,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: ws.textMuted,
-                  fontSize: WsMetrics.fsCompact,
-                ),
+                style: compactStyle(ws.textMuted),
               ),
             ),
             const SizedBox(width: WsMetrics.space2),

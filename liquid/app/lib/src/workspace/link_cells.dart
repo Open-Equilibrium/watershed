@@ -39,7 +39,7 @@ class LinkChips extends StatelessWidget {
               link.name,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: WsMetrics.fsCompact, color: ws.text),
+              style: compactStyle(ws.text),
             ),
           ),
       ],

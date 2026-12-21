@@ -416,10 +416,7 @@ class _SourcePageState extends State<SourcePage> {
     final reading = folder == null && file == null;
     final missing =
         folder?.read == BridgeRead.missing || file?.read == BridgeRead.missing;
-    final caption = TextStyle(
-      fontSize: WsMetrics.fsCompact,
-      color: ws.textFaint,
-    );
+    final caption = compactStyle(ws.textFaint);
     final read = _readAt == null ? '' : ' · read at ${_clock(_readAt!)}';
     final title = _inside.isEmpty ? entry.name : _inside.split('/').last;
     final info = switch ((folder, file)) {
@@ -626,10 +623,7 @@ class _SourcePageState extends State<SourcePage> {
           Text(
             'It may have been moved, renamed or deleted. Blocks that use it '
             'show nothing until it is back.',
-            style: TextStyle(
-              fontSize: WsMetrics.fsCompact,
-              color: ws.textMuted,
-            ),
+            style: compactStyle(ws.textMuted),
           ),
           if (_inside.isEmpty)
             Row(

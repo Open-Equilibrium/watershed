@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -468,10 +467,7 @@ class _ArrangedPageState extends State<ArrangedPage> {
               ),
               child: Text(
                 '$span of $gridColumns',
-                style: TextStyle(
-                  fontSize: WsMetrics.fsSmall,
-                  color: ws.surface,
-                ),
+                style: smallStyle(ws.surface),
               ),
             ),
           ),

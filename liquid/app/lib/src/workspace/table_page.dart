@@ -263,10 +263,7 @@ class _TablePageState extends State<TablePage> {
                                 _shown.length == 1
                                     ? 'Renames the Table in its View'
                                     : 'Renames the Table in all ${_shown.length} Views',
-                                style: TextStyle(
-                                  fontSize: WsMetrics.fsSmall,
-                                  color: ws.textMuted,
-                                ),
+                                style: smallStyle(ws.textMuted),
                               ),
                             )
                           : const SizedBox.shrink(),
@@ -431,13 +428,7 @@ class _ShownIn extends StatelessWidget {
               horizontal: WsMetrics.space2,
               vertical: WsMetrics.space1,
             ),
-            child: Text(
-              'Shown in',
-              style: TextStyle(
-                fontSize: WsMetrics.fsSmall,
-                color: ws.textFaint,
-              ),
-            ),
+            child: Text('Shown in', style: smallStyle(ws.textFaint)),
           ),
           for (final at in shown)
             InkWell(
@@ -455,10 +446,7 @@ class _ShownIn extends StatelessWidget {
                         _named(at.title),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: WsMetrics.fsCompact,
-                          color: ws.text,
-                        ),
+                        style: compactStyle(ws.text),
                       ),
                     ),
                     const SizedBox(width: WsMetrics.space3),
@@ -467,10 +455,7 @@ class _ShownIn extends StatelessWidget {
                         _named(at.pageTitle),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: WsMetrics.fsSmall,
-                          color: ws.textFaint,
-                        ),
+                        style: smallStyle(ws.textFaint),
                       ),
                     ),
                   ],

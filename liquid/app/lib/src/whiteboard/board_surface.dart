@@ -626,10 +626,7 @@ class BoardSurfaceState extends State<BoardSurface> {
                 child: IgnorePointer(
                   child: Text(
                     'Draw with the pen, or choose a tool below',
-                    style: TextStyle(
-                      fontSize: WsMetrics.fsSmall,
-                      color: ws.textFaint,
-                    ),
+                    style: smallStyle(ws.textFaint),
                   ),
                 ),
               ),

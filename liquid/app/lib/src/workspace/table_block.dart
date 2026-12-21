@@ -608,10 +608,7 @@ class _TableBlockState extends NamedBlockState<TableBlock> implements CellDrop {
                                     _rows.lines?.total ?? count,
                                     filters,
                                   ),
-                                  style: TextStyle(
-                                    fontSize: WsMetrics.fsCompact,
-                                    color: ws.textFaint,
-                                  ),
+                                  style: compactStyle(ws.textFaint),
                                 ),
                               ),
                             ReviewRemoved(table: _block),
@@ -624,13 +621,7 @@ class _TableBlockState extends NamedBlockState<TableBlock> implements CellDrop {
                 if (_cells.error case final error?)
                   Padding(
                     padding: const EdgeInsets.only(top: WsMetrics.space2),
-                    child: Text(
-                      error,
-                      style: TextStyle(
-                        fontSize: WsMetrics.fsSmall,
-                        color: ws.danger,
-                      ),
-                    ),
+                    child: Text(error, style: smallStyle(ws.danger)),
                   ),
               ],
             ),

@@ -433,13 +433,7 @@ class _HistoryDialogState extends State<HistoryDialog> {
               WsMetrics.space4,
               WsMetrics.space1,
             ),
-            child: Text(
-              shown,
-              style: TextStyle(
-                fontSize: WsMetrics.fsSmall,
-                color: ws.textFaint,
-              ),
-            ),
+            child: Text(shown, style: smallStyle(ws.textFaint)),
           ),
         );
       }
@@ -592,10 +586,7 @@ class _HistoryDialogState extends State<HistoryDialog> {
               entry.purged
                   ? 'Its content was deleted for good, so it cannot be reverted.'
                   : 'This entry cannot be reverted.',
-              style: TextStyle(
-                fontSize: WsMetrics.fsSmall,
-                color: ws.textFaint,
-              ),
+              style: smallStyle(ws.textFaint),
             ),
           ),
         if (entry.undone)
@@ -603,10 +594,7 @@ class _HistoryDialogState extends State<HistoryDialog> {
             padding: const EdgeInsets.only(top: WsMetrics.space4),
             child: Text(
               'Undone by a later entry.',
-              style: TextStyle(
-                fontSize: WsMetrics.fsSmall,
-                color: ws.textFaint,
-              ),
+              style: smallStyle(ws.textFaint),
             ),
           ),
       ],
@@ -632,7 +620,7 @@ class _EntryRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final faint = TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textFaint);
+    final faint = smallStyle(ws.textFaint);
     return InkWell(
       onTap: onTap,
       child: Container(
@@ -694,9 +682,8 @@ class _EntryRow extends StatelessWidget {
                           ),
                           child: Text(
                             review,
-                            style: TextStyle(
-                              fontSize: WsMetrics.fsSmall,
-                              color: entry.toReview ? ws.accent : ws.textMuted,
+                            style: smallStyle(
+                              entry.toReview ? ws.accent : ws.textMuted,
                             ),
                           ),
                         ),
@@ -732,10 +719,7 @@ Widget changeRow(
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          change.kind,
-          style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textMuted),
-        ),
+        Text(change.kind, style: smallStyle(ws.textMuted)),
         if (!back) Text(change.after ?? 'Deleted'),
         Text(
           before == null
@@ -743,7 +727,7 @@ Widget changeRow(
               : back
               ? 'Comes back: $before'
               : 'Was: $before',
-          style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textFaint),
+          style: smallStyle(ws.textFaint),
         ),
       ],
     ),

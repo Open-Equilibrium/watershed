@@ -39,13 +39,7 @@ class SourceCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(name),
-                Text(
-                  text,
-                  style: TextStyle(
-                    fontSize: WsMetrics.fsSmall,
-                    color: ws.textFaint,
-                  ),
-                ),
+                Text(text, style: smallStyle(ws.textFaint)),
               ],
             ),
           ),

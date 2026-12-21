@@ -200,7 +200,7 @@ class _CalendarLayoutState extends CardLayoutState<CalendarLayout> {
         _chipText(row),
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.text),
+        style: smallStyle(ws.text),
       ),
     );
     return Draggable<BridgeRow>(
@@ -262,7 +262,7 @@ class _CalendarLayoutState extends CardLayoutState<CalendarLayout> {
           '+${widget.data.numbers.format(more)} more',
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textMuted),
+          style: smallStyle(ws.textMuted),
         ),
       ),
     );
@@ -309,9 +309,8 @@ class _CalendarLayoutState extends CardLayoutState<CalendarLayout> {
                         ),
                         child: Text(
                           '${day.day}',
-                          style: TextStyle(
-                            fontSize: WsMetrics.fsSmall,
-                            color: today
+                          style: smallStyle(
+                            today
                                 ? ws.surface
                                 : inMonth
                                 ? ws.textMuted
@@ -369,7 +368,7 @@ class _CalendarLayoutState extends CardLayoutState<CalendarLayout> {
       onTap: () => _openList(''),
       child: Text(
         'No date · ${widget.data.numbers.format(_undatedCount)}',
-        style: TextStyle(fontSize: WsMetrics.fsCompact, color: ws.textMuted),
+        style: compactStyle(ws.textMuted),
       ),
     );
     if (_listed == '') noDate = _list('No date', _undated, noDate);
@@ -413,10 +412,7 @@ class _CalendarLayoutState extends CardLayoutState<CalendarLayout> {
                         ),
                         child: Text(
                           weekdays.format(_dayAt(index)),
-                          style: TextStyle(
-                            fontSize: WsMetrics.fsSmall,
-                            color: ws.textFaint,
-                          ),
+                          style: smallStyle(ws.textFaint),
                         ),
                       ),
                   ],
@@ -454,10 +450,7 @@ class _CalendarLayoutState extends CardLayoutState<CalendarLayout> {
                       Text(
                         '${widget.data.numbers.format(_dated.shown)} of '
                         '${widget.data.numbers.format(_dated.count)} rows shown',
-                        style: TextStyle(
-                          fontSize: WsMetrics.fsCompact,
-                          color: ws.textFaint,
-                        ),
+                        style: compactStyle(ws.textFaint),
                       ),
                   ],
                 ),

@@ -9,7 +9,6 @@ import '../rust/api/database.dart';
 import '../rust/api/media.dart';
 import '../shortcuts/keymap.dart';
 import '../theme/theme.dart';
-import '../theme/tokens.g.dart';
 import 'cell_values.dart';
 import 'cell_pickers.dart';
 import 'file_cells.dart';
@@ -743,7 +742,7 @@ class CellSelection extends ChangeNotifier {
       textAlign: field.kind == BridgeFieldKind.number
           ? TextAlign.right
           : TextAlign.start,
-      style: TextStyle(fontSize: WsMetrics.fsUi, color: context.ws.text),
+      style: uiStyle(context.ws.text),
       decoration: const InputDecoration.collapsed(hintText: null),
     ),
   );

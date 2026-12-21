@@ -1,6 +1,5 @@
 import 'dart:async';
 
-
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
@@ -278,10 +277,7 @@ class _PageHistoryDialogState extends State<PageHistoryDialog> {
                                 '${_marks!.leaving == 1 ? 'Block' : 'Blocks'} '
                                 'added since',
                         ].join(' · '),
-                  style: TextStyle(
-                    fontSize: WsMetrics.fsCompact,
-                    color: ws.textMuted,
-                  ),
+                  style: compactStyle(ws.textMuted),
                 ),
               ),
               PrimaryButton(
@@ -330,10 +326,7 @@ class _PageHistoryDialogState extends State<PageHistoryDialog> {
             WsMetrics.space2,
             WsMetrics.space2,
           ),
-          child: Text(
-            'Versions of $_title',
-            style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textFaint),
-          ),
+          child: Text('Versions of $_title', style: smallStyle(ws.textFaint)),
         ),
         for (final version in _versions)
           InkWell(
@@ -356,10 +349,7 @@ class _PageHistoryDialogState extends State<PageHistoryDialog> {
                     version.savePoint
                         ? 'Save point'
                         : actorName(_state, version.actor, widget.agents),
-                    style: TextStyle(
-                      fontSize: WsMetrics.fsSmall,
-                      color: ws.textFaint,
-                    ),
+                    style: smallStyle(ws.textFaint),
                   ),
                 ],
               ),

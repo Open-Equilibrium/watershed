@@ -110,13 +110,7 @@ class NewRowsNotice extends StatelessWidget {
               color: ws.accent,
               borderRadius: BorderRadius.circular(WsMetrics.radius),
             ),
-            child: Text(
-              text,
-              style: TextStyle(
-                color: ws.onAccent,
-                fontSize: WsMetrics.fsCompact,
-              ),
-            ),
+            child: Text(text, style: compactStyle(ws.onAccent)),
           ),
         ),
       ),

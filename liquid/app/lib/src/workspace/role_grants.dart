@@ -128,7 +128,7 @@ class _Grid extends StatelessWidget {
           grant.kind,
           grant.kind == BridgeTargetKind.workspace ? null : grant.id,
         )];
-    final head = TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textFaint);
+    final head = smallStyle(ws.textFaint);
     Widget row(List<Widget> cells) => Container(
       height: WsMetrics.rowTable,
       padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
@@ -243,7 +243,7 @@ class _AppActions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final faint = TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textFaint);
+    final faint = smallStyle(ws.textFaint);
     final entry = app;
     if (entry == null) return const SizedBox.shrink();
     return FutureBuilder<BridgeApp>(

@@ -116,15 +116,7 @@ abstract class CardLayoutState<T extends CardLayout> extends State<T> {
       ),
       child: Row(
         children: [
-          Expanded(
-            child: Text(
-              message,
-              style: TextStyle(
-                fontSize: WsMetrics.fsCompact,
-                color: ws.textMuted,
-              ),
-            ),
-          ),
+          Expanded(child: Text(message, style: compactStyle(ws.textMuted))),
           SecondaryButton(label: action, onPressed: onAdd),
         ],
       ),
