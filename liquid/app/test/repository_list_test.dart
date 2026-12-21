@@ -553,6 +553,28 @@ void main() {
     expect(list.waitingCount, 0);
   });
 
+  test(
+    'a search that fails leaves the pages of the list before it loaded',
+    () async {
+      const all = RepositoryQuery(list: BridgeSourceList.pullRequests);
+      git
+        ..listed = [prOf(1, 'A')]
+        ..listNext = [const BridgeListCursor(key: 'page', cursor: 'next')]
+        ..listedNext = [prOf(2, 'B')];
+      final list = boundList();
+      await list.refresh(all);
+      await list.loadMore();
+      git.listReason = BridgeReadProblem.unreachable;
+      await list.refresh(
+        const RepositoryQuery(list: BridgeSourceList.pullRequests, search: 'x'),
+      );
+      git.listReason = null;
+      await list.refresh(all);
+      expect(keysOf(list), ['1', '2']);
+      expect(list.hasMore, isFalse);
+    },
+  );
+
   test('a refresh whose later page fails keeps every row, and a new search '
       'reads one page again', () async {
     const query = RepositoryQuery(list: BridgeSourceList.pullRequests);

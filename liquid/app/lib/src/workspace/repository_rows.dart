@@ -169,6 +169,7 @@ class RepositoryList extends ChangeNotifier {
     if (repository != _repository || environment != _environment) {
       _generation++;
       _query = null;
+      _shown = null;
       _rows = const [];
       _waiting = null;
       _next = null;
@@ -186,7 +187,7 @@ class RepositoryList extends ChangeNotifier {
 
   void forget() {
     _rows = const [];
-    _pages = 1;
+    _shown = null;
     _waiting = null;
     _next = null;
     forgetThreads();
@@ -227,7 +228,6 @@ class RepositoryList extends ChangeNotifier {
 
   Future<void> refresh(RepositoryQuery query) async {
     if (_reads == null || rateLimited) return;
-    if (query != _query) _pages = 1;
     _query = query;
     final generation = ++_generation;
     loading = true;
@@ -297,7 +297,8 @@ class RepositoryList extends ChangeNotifier {
   Future<_Read> _readPages(RepositoryQuery query, int generation) async {
     var read = await _readFrom(query, null);
     final rows = [...read.rows];
-    for (var page = 1; page < _pages; page++) {
+    final pages = query == _shown ? _pages : 1;
+    for (var page = 1; page < pages; page++) {
       if (read.problem != null || read.next == null) break;
       if (_disposed || generation != _generation) break;
       read = await _readFrom(query, read.next);
@@ -360,7 +361,7 @@ class RepositoryList extends ChangeNotifier {
       listing.reason,
       listing.problems,
       rows: [for (final pr in listing.pullRequests) PullRequestRow(pr)],
-      next: listing.nextCursors,
+      next: (listing.nextCursors?.isEmpty ?? true) ? null : listing.nextCursors,
     );
   }
 
@@ -480,6 +481,7 @@ class RepositoryList extends ChangeNotifier {
       _rows = [...kept, ...added.skip(older)];
       _waiting = arrived.isEmpty ? null : arrived;
     }
+    if (_query != _shown) _pages = 1;
     _shown = _query;
     _next = read.next;
     refreshedAt = DateTime.now();

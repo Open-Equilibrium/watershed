@@ -1721,7 +1721,11 @@ class FakeGit with CallHooks implements GitBackend {
     );
     if (filter.cursors case final cursors? when cursors.isNotEmpty) {
       await hook('listMore');
-      return BridgePullRequestListing(pullRequests: listedNext, problems: []);
+      return BridgePullRequestListing(
+        pullRequests: listedNext,
+        problems: [],
+        nextCursors: [],
+      );
     }
     return BridgePullRequestListing(
       pullRequests: listed,
