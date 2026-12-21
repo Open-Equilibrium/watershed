@@ -1,0 +1,508 @@
+<!doctype html>
+<html lang="en"><head><title>Liquid: Apps designed freely</title>
+<link rel="stylesheet" href="mockup.css"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+@font-face{font-family:"Liquid Serif";font-weight:700;font-display:block;size-adjust:109%;src:url(../../../liquid/app/assets/fonts/liquid-serif-bold.ttf) format("truetype")}
+.theme-dark{--ws-subtle:#22252b;--ws-surface:#262a30}
+*{box-sizing:border-box}
+body.chrome{background:var(--ws-chrome);padding:32px 24px 80px;font-size:14px;line-height:21px}
+.page{width:fit-content;max-width:min(100%,1520px);margin:0 auto;gap:64px}
+section{display:flex;flex-direction:column;gap:14px;min-width:0}
+h1{font-size:30px;line-height:36px}
+h2{margin:0;font-size:20px;line-height:28px;font-weight:600}
+p{margin:0;max-width:820px;font-size:15px;line-height:23px;color:var(--ws-text-muted)}
+p b,li b,td b{color:var(--ws-text);font-weight:600}
+.bar{position:sticky;top:0;z-index:20;display:flex;justify-content:flex-end;gap:10px 20px;flex-wrap:wrap;padding:10px 0;background:var(--ws-chrome);font-size:13px;color:var(--ws-text-muted)}
+.bar>div{display:flex;gap:8px;align-items:center}
+.seg{border-color:var(--ws-border-strong)}
+.seg button:focus-visible{box-shadow:inset 0 0 0 2px var(--ws-focus)}
+.pair{display:flex;flex-wrap:wrap;gap:20px}
+.stage{flex:none;width:748px;max-width:100%;padding:16px 20px 24px;background:var(--ws-card);color:var(--ws-text);border-radius:var(--ws-radius);overflow:visible;font-size:14px;line-height:20px;-webkit-font-smoothing:antialiased}
+.stage>.lb{display:flex;gap:8px;font-size:13px;line-height:20px;color:var(--ws-text-muted);margin-bottom:14px}
+.stage>.lb b{color:var(--ws-text);font-weight:600}
+.stage>.lb .r{margin-left:auto;font-variant-numeric:tabular-nums}
+.fit{width:708px;max-width:100%}
+[data-width=narrow] .stage .fit{width:360px}
+[data-size=large] .stage .fit{zoom:1.143;width:calc(708px/1.143)}
+[data-size=large][data-width=narrow] .stage .fit{width:calc(360px/1.143)}
+[data-theme=light] .stage.theme-dark,[data-theme=dark] .stage.theme-light{display:none}
+.fit+.fit{margin-top:20px}
+.i{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;display:block}
+.i.s{width:14px;height:14px}
+/* Liquid's own parts */
+.head{height:32px;padding:0;gap:6px;display:flex;align-items:center;color:var(--ws-text);font-size:14px;margin-bottom:8px}
+.head .v{color:var(--ws-text-muted)}.head .i{color:var(--ws-text-muted)}
+.head .more{margin-left:auto;width:28px;height:28px;display:grid;place-items:center}
+.frame{border-radius:var(--ws-radius);box-shadow:0 0 0 1px var(--ws-border);background:var(--ws-card)}
+.frame>.top{position:sticky;top:46px;z-index:2;display:flex;align-items:center;gap:6px;padding:4px 4px 4px 8px;min-height:36px;box-shadow:inset 0 -1px 0 var(--ws-border);background:var(--ws-card);border-radius:var(--ws-radius) var(--ws-radius) 0 0}
+.frame>.top .i{color:var(--ws-text-muted)}
+.frame>.top b{font-weight:600}.frame>.top .pg2{color:var(--ws-text-muted)}
+.frame>.top .lb3{margin-left:auto}
+.body2{overflow:hidden;border-radius:0 0 var(--ws-radius) var(--ws-radius)}
+.body2.pad{padding:12px}
+.body2.new.pad{padding:16px}
+.frame.cut>.body2{max-height:360px;border-radius:0}
+.frame.cut.new>.body2{-webkit-mask-image:linear-gradient(to top,transparent 0,#000 28px);mask-image:linear-gradient(to top,transparent 0,#000 28px)}
+.showall{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;width:100%;height:36px;font-size:13px;font-weight:500;color:var(--ws-text);box-shadow:inset 0 1px 0 var(--ws-border);border-radius:0 0 var(--ws-radius) var(--ws-radius)}
+.showall:hover{background:var(--ws-hover-card)}
+.showall:focus-visible{box-shadow:inset 0 0 0 2px var(--ws-focus)}
+.lbtn{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;height:28px;padding:0 10px;border-radius:999px;font-size:13px;line-height:20px;font-weight:500;color:var(--ws-text-muted);white-space:nowrap}
+.lbtn.line{box-shadow:inset 0 0 0 1px var(--ws-border-strong);color:var(--ws-text)}
+.lbtn.key{background:var(--ws-key);color:var(--ws-on-key);font-weight:600}
+button.lbtn{cursor:pointer}
+button.lbtn:hover{background:var(--ws-hover-card)}
+.you{display:flex;justify-content:flex-end;margin-bottom:16px}
+.you span{background:var(--ws-hover);border-radius:var(--ws-radius);padding:12px 16px;font-size:14px}
+.say{margin:0 0 10px;font-size:14px;line-height:22px;color:var(--ws-text)}
+.clip{overflow:hidden}
+.body2>.k>*{border-radius:0!important}
+.spin{width:14px;height:14px;border-radius:50%;border:1.5px solid var(--ws-border-strong);border-top-color:transparent;animation:sp 1s linear infinite;flex:none}
+@keyframes sp{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spin{animation:none}.k *{transition:none!important}}
+.wait{display:flex;align-items:center;gap:8px;height:32px;padding:0 8px;font-size:12px;color:var(--ws-text-muted)}
+.err{display:flex;flex-direction:column;gap:6px}
+.err div{display:flex;gap:6px;align-items:center;color:var(--ws-danger);font-weight:500}
+.err span{font-size:12px;line-height:18px;color:var(--ws-text-muted)}
+.none{color:var(--ws-text-muted);font-size:13px}
+.ask{background:var(--ws-subtle);border-radius:var(--ws-radius);padding:12px;display:flex;flex-direction:column;gap:6px}
+.ask>b{font-weight:500}
+.ask .rw2{display:flex;height:28px;align-items:center;font-size:13px;color:var(--ws-text-muted)}.ask .rw2 span{margin-left:auto;color:var(--ws-text)}
+.ask .ft2{display:flex;align-items:center;gap:6px;color:var(--ws-warning);font-size:13px}.ask .ft2 .lbtn:first-of-type{margin-left:auto}
+.gap{height:20px}
+/* App kit elements */
+.k{color:var(--ws-text);min-width:0;font-variant-numeric:tabular-nums}
+.k div{min-width:0}
+.kb{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;justify-content:center;position:relative}
+.kb::after{content:"";position:absolute;inset:min(0px,calc((100% - 28px)/2))}
+.kb:focus-visible,.kb.fo{outline:2px solid var(--ws-focus);outline-offset:2px}
+.kt{width:100%;border-collapse:collapse}
+/* tables and code of this document */
+table.d{border-collapse:collapse;width:100%;max-width:1516px;background:var(--ws-card);border-radius:var(--ws-radius);font-size:14px;line-height:21px}
+table.d th,table.d td{padding:9px 14px;text-align:left;vertical-align:top;border-bottom:1px solid var(--ws-border)}
+table.d tr:last-child td{border-bottom:0}
+table.d th{font-size:13px;font-weight:600;color:var(--ws-text-muted)}
+table.d code,p code,li code{font-family:var(--ws-font-mono);font-size:13px}
+table.d td:first-child{white-space:nowrap}
+.code{margin:0;max-width:1516px;background:var(--ws-recess);border-radius:var(--ws-radius);padding:16px 18px;font:13px/21px var(--ws-font-mono);overflow-x:auto;color:var(--ws-text)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,600px),1fr));gap:20px;align-items:start}
+ul.q{margin:0;padding-left:20px;max-width:900px;font-size:15px;line-height:23px;color:var(--ws-text-muted)}
+ul.q li{margin:0 0 6px}
+h3{margin:0 0 6px;font-size:16px;line-height:24px;font-weight:600}
+.scroll{overflow-x:auto}
+</style></head>
+<body class="theme-light chrome" data-theme="both" data-size="default" data-width="page">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="app" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M10 4v4M2 8h20M6 4v4"/></symbol>
+<symbol id="more" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="2.6"/></symbol>
+<symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol id="up" viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"/></symbol>
+<symbol id="warn" viewBox="0 0 24 24"><path d="m21.7 18-8-14a2 2 0 0 0-3.4 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3M12 9v4M12 17h.01"/></symbol>
+<symbol id="shield" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.7 9a1 1 0 0 1-.6 0C7.500 20.500 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.500-1.200 6.200-2.700a1.200 1.200 0 0 1 1.600 0C14.500 3.800 17 5 19 5a1 1 0 0 1 1 1z"/></symbol>
+</svg>
+<div class="page">
+<section>
+  <h1>Apps designed freely</h1>
+  <p>An agent sets sizes, colours and spacing on App kit elements with one <code>style</code> property. Flutter still draws one bounded tree: no web page, no CSS file. Every App below is drawn from such a tree by a small renderer in this page that knows only the properties in the table, so nothing shown needs more than what is proposed.</p>
+</section>
+<div class="bar" id="bar"></div>
+<section>
+  <h2>A weather App on a Page</h2>
+  <p>The same data twice: with today’s kit, and as an agent would design it with <code>style</code>.</p>
+  <div class="pair" data-show="weather"></div>
+</section>
+<section>
+  <h2>The same App in the Chat</h2>
+  <p>Its background now reaches the frame’s edges. Where the frame cuts it, Show all says so.</p>
+  <div class="pair" data-show="weatherChat"></div>
+</section>
+<section>
+  <h2>A habit tracker</h2>
+  <p>Loud, four colours, custom buttons. Press a circle: the bar follows. The last circle of the second row shows the focus ring.</p>
+  <div class="pair" data-show="habits"></div>
+</section>
+<section>
+  <h2>An invoice overview</h2>
+  <p>Quiet, no background of its own, mostly tokens, so it reads as part of the Page.</p>
+  <div class="pair" data-show="invoices"></div>
+</section>
+<section>
+  <h2>Taller than the Chat frame</h2>
+  <p>The frame keeps its 360-point limit. A taller App fades out over its last 28 points above a <b>Show all</b> row; pressed, the frame grows to the App’s height and the row reads <b>Show less</b>. The header stays at the top while the App is on screen. An App up to 400 points high shows whole, so Show all never reveals only a sliver. Open still leads to the App’s own page.</p>
+  <div class="pair" data-show="tall"></div>
+</section>
+<section>
+  <h2>Loading, failed, empty</h2>
+  <p>These are Liquid’s and never take an App’s colours. Loading keeps the height the App had last time (shortened here), so nothing below it jumps. An App that draws nothing says so; an App without data draws its own empty state.</p>
+  <div class="pair" data-show="states"></div>
+</section>
+<section>
+  <h2>An App cannot pass for a permission card</h2>
+  <p>Above, an App that imitates one; below, the real card. An App can draw any lookalike, so the frame tells them apart: every App, on a Page and in the Chat, sits under a header only Liquid draws, with the App icon and its name. It stays at the top while the App is on screen, and nothing in the App can cover it. A real card never sits under such a header. The lookalike also grants nothing: in the Chat an App takes no presses, and on a Page a press only calls that App’s own action.</p>
+  <div class="pair" data-show="spoof"></div>
+</section>
+<section>
+  <h2>Existing Apps look better by themselves</h2>
+  <p>The same unchanged code, without any <code>style</code>, before and after.</p>
+  <div class="pair" data-show="defaults"></div>
+  <ul class="q">
+    <li><b>Rows line up.</b> Two or more Rows in sequence with the same number of plain texts share columns; columns of numbers align right.</li>
+    <li><b>Text steps.</b> Text goes from 16 to 14, muted Text to 13, a Heading at the top level to 18; a Heading in a Card stays small at 14, semibold.</li>
+    <li><b>Cards are visible.</b> A one-pixel border joins the surface colour, which light mode barely shows. Cards next to each other in a Row share its width equally.</li>
+    <li><b>Numbers.</b> All digits have equal width, and a Table’s header sits right over a column of numbers.</li>
+    <li><b>In the Chat</b> the padding goes from 12 to 16 and the frame gets Show all.</li>
+  </ul>
+</section>
+<section>
+  <h2>Style properties</h2>
+  <p>Fourteen properties, named as in CSS wherever CSS has the property, because agents already know those names, plus one element, <code>Grid</code>. The last column is counted from the Apps on this page.</p>
+  <div class="scroll"><table class="d"><thead><tr><th>Property</th><th>Values</th><th>On</th><th>What it does</th><th>Used by</th></tr></thead><tbody id="props"></tbody></table></div>
+  <p>Left out because no App here needs them: images (the kit has no element that shows one, see question 2), shadows, gradients, opacity, margins, absolute positions, line height (Liquid derives it from the size) and per-corner values. Text fields, pickers and checkboxes keep Liquid’s look.</p>
+</section>
+<section>
+  <h2>API</h2>
+  <div class="two">
+<pre class="code">type Token = "text" | "textMuted" | "accent" | "success"
+  | "warning" | "danger" | "data1" | "data2" | "data3" | "border";
+type Color = Token | Hex | { light: Hex; dark: Hex };
+
+interface Style {
+  fontSize?: number;       fontWeight?: 400 | 500 | 600 | 700;
+  fontFamily?: "ui" | "serif";
+  color?: Color;           textAlign?: "start" | "center" | "end";
+  background?: Color;      padding?: number | [number, number];
+  borderRadius?: number;   gap?: number;
+  border?: { width: number; color: Color;
+             side?: "all" | "top" | "bottom" };
+  width?: number | Percent; height?: number;
+  align?: "start" | "center" | "end" | "stretch" | "between";
+  transition?: boolean;
+}
+type Track = number | "auto" | Fr;   // 32, "auto", "1fr"
+Grid({ columns: number | Track[] | { min: number }, style });</pre>
+<pre class="code">const ink = { light: "#14293a", dark: "#e9f0f6" };
+const sky = { light: "#d3e0e9", dark: "#1a2c3b" };
+
+&lt;Stack style={{ background: sky, color: ink,
+                padding: 24, gap: 28, borderRadius: 6 }}&gt;
+  &lt;Text style={{ fontSize: 104, fontWeight: 500 }}&gt;4°&lt;/Text&gt;
+  &lt;Grid columns={["auto", 28, "auto", "1fr", "auto"]}
+        style={{ gap: 10, align: "center" }}&gt;
+    {days.map(day =&gt; &lt;Day {...day} /&gt;)}
+  &lt;/Grid&gt;
+&lt;/Stack&gt;</pre>
+  </div>
+  <ul class="q">
+    <li>Colours in a <code>Drawing</code> (<code>fill</code>, <code>stroke</code>, <code>color</code>) take the same <code>Color</code> type.</li>
+    <li>A <code>Button</code> with <code>style</code> or with elements inside becomes a free pressable area and then needs a <code>label</code>; without them it stays Liquid’s button.</li>
+    <li>Text properties on a container apply to the text in it, as in CSS. The <code>color</code> property of Text keeps working.</li>
+    <li>An unknown property or a wrong type is an error that names the allowed ones, as the kit does today. A number outside its range is moved to the nearest bound and is a warning, so live data never stops an App.</li>
+    <li>If approved, this replaces the tokens-only rule for Apps in the design guidelines and amends ADR-0344. The worker, its confinement and Flutter’s drawing stay as they are.</li>
+  </ul>
+</section>
+<section>
+  <h2>What Liquid keeps</h2>
+  <div class="scroll"><table class="d"><thead><tr><th>Guard rail</th><th>How</th><th>What it costs</th></tr></thead><tbody>
+    <tr><td><b>Text size</b></td><td>Compact, Default and Large scale every length of an App together, as they scale Liquid. <code>height</code> is a minimum, so text is never cut. Try Large at the top.</td><td>At Large an App has less room, so text wraps earlier than its agent saw.</td></tr>
+    <tr><td><b>Light and dark</b></td><td>A colour is a token or a light and dark pair. A single value holds in both. Inside a background with its own colour, all tokens, controls and focus rings switch to the palette that reads on it.</td><td>An App with single values looks the same in both modes, so a light App stays bright at night.</td></tr>
+    <tr><td><b>Contrast</b></td><td><code>liq app check</code> compares each text with the background behind it in both modes and warns below WCAG AA. It never refuses.</td><td>A person can meet text that is hard to read. Text over a Drawing is not measured.</td></tr>
+    <tr><td><b>Tide and people</b></td><td>The violet and cyan tokens are not offered; the check warns when a colour of its own comes close to either.</td><td>A brand in violet or cyan carries a standing warning.</td></tr>
+    <tr><td><b>Pointer and focus</b></td><td>A pressable area reacts on at least 28 by 28 points, however small it is drawn. Liquid draws the focus ring around it and names it to screen readers.</td><td>Small buttons less than 28 points apart share their gap.</td></tr>
+    <tr><td><b>Frame</b></td><td>Liquid clips an App to its frame. There are no negative lengths, offsets or layers. Liquid’s header stays visible above it.</td><td>Elements overlap only inside a Drawing. A tall App gives up one row of height to its header.</td></tr>
+    <tr><td><b>Reduced motion</b></td><td><code>transition</code> eases a change over 200 ms; with reduced motion the change shows at once.</td><td>None: the end state is the same.</td></tr>
+    <tr><td><b>Bounds</b></td><td>2,000 elements and 256 KB per view stay, styles included. Tracks are at most 12.</td><td>A view with a style on every element holds fewer rows.</td></tr>
+  </tbody></table></div>
+  <div class="pair" data-show="guards"></div>
+  <div><h3>What the agent reads for the App above</h3><pre class="code" id="warnings"></pre></div>
+  <p id="clean"></p>
+</section>
+<section>
+  <h2>Open questions</h2>
+  <div class="two" style="max-width:1516px">
+    <div><h3>1. May an App move on its own?</h3><ul class="q"><li><b>A. Changes only (recommended).</b> <code>transition</code> eases what a press or new data changes. Calm on a Page read all day, and nearly free.</li><li><b>B. Loops too.</b> Falling rain, spinning wheels. More delight; needs pausing off screen, a limit per Page and an exception to “no decorative animation”.</li><li><b>C. None.</b> Simplest; changes jump.</li></ul></div>
+    <div><h3>2. Pictures in Apps?</h3><ul class="q"><li><b>A. Later, from the Workspace (recommended).</b> A separate step adds an <code>Image</code> for files the App may already read. Style ships first.</li><li><b>B. Together with style.</b> One release, but a second risk to review: decoding and memory.</li><li><b>C. Also from the web.</b> Not advised: an address can carry Workspace data out.</li></ul></div>
+    <div><h3>3. Do the new defaults reach Apps already in use?</h3><ul class="q"><li><b>A. Yes, all at once (recommended).</b> Every App improves with the update; an odd one is fixed by asking its agent.</li><li><b>B. Only from an App’s next version.</b> Nothing changes unasked, but Liquid keeps two sets of defaults.</li></ul></div>
+  </div>
+</section>
+</div>
+<script>
+const $ = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids.filter(k => k != null)); return e; };
+const icon = (id, small) => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("class", small ? "i s" : "i"); s.innerHTML = `<use href="#${id}"/>`; return s; };
+const h = (type, props, ...children) => ({ type, props: props || {}, children: children.flat(9).filter(c => c != null && c !== false) });
+
+/* ---- renderer: only the proposed properties ---- */
+const TOKENS = { text: "text", textMuted: "text-muted", accent: "accent", success: "success", warning: "warning", danger: "danger", data1: "data-1", data2: "data-2", data3: "data-3", border: "border" };
+const palettes = {};
+for (const theme of ["light", "dark"]) {
+  const probe = $("div", "theme-" + theme); document.body.append(probe);
+  const css = getComputedStyle(probe);
+  palettes[theme] = Object.fromEntries([...Object.entries(TOKENS), ["card", "card"], ["tide", "tide"], ["person", "person"]].map(([k, v]) => [k, css.getPropertyValue("--ws-" + v).trim()]));
+  probe.remove();
+}
+const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+const lum = hex => rgb(hex).map(v => (v /= 255) <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4).reduce((s, v, i) => s + v * [.2126, .7152, .0722][i], 0);
+const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + .05) / (y + .05); };
+const own = c => typeof c === "object" || c[0] === "#";
+const resolve = (c, mode, pal) => typeof c === "object" ? c[mode] : c[0] === "#" ? c : palettes[pal][c];
+const lineOf = s => Math.round(s * (s <= 16 ? 1.43 : s <= 28 ? 1.3 : s <= 48 ? 1.15 : 1));
+const track = t => typeof t === "number" ? t + "px" : t === "auto" ? "auto" : `minmax(0,${t})`;
+const plain = n => typeof n === "object" ? n.children.map(plain).join("") : String(n);
+const ALIGN = { start: "flex-start", end: "flex-end", center: "center", stretch: "stretch", between: "space-between" };
+const used = {};
+let counting = null;
+
+function paint(node, ctx) {
+  if (typeof node !== "object") node = h("Text", {}, node);
+  const { type, props } = node, st = props.style || {}, free = ctx.kit === "free";
+  if (counting) for (const k of [...Object.keys(st), ...(type === "Grid" ? ["columns"] : [])]) (used[k] ||= new Set).add(counting);
+  const inner = { ...ctx, depth: type === "Card" ? "card" : ctx.depth, parent: type };
+  const e = $(type === "Button" ? "button" : "div");
+  const s = e.style;
+  if (st.background) {
+    const bg = resolve(st.background, ctx.mode, ctx.pal);
+    s.background = bg; inner.bg = bg;
+    if (own(st.background)) { inner.pal = lum(bg) > .3 ? "light" : "dark"; if (inner.pal !== ctx.pal) { e.classList.add("theme-" + inner.pal); inner.color = null; } s.color = palettes[inner.pal].text; }
+  }
+  const colour = st.color || props.color;
+  if (colour) { inner.color = resolve(colour, ctx.mode, inner.pal); s.color = inner.color; }
+  if (st.fontSize) { inner.size = st.fontSize; s.fontSize = st.fontSize + "px"; s.lineHeight = lineOf(st.fontSize) + "px"; }
+  if (st.fontWeight) { inner.weight = st.fontWeight; s.fontWeight = st.fontWeight; }
+  if (st.fontFamily) { s.fontFamily = st.fontFamily === "serif" ? "var(--ws-font-heading)" : "var(--ws-font-ui)"; if (st.fontFamily === "serif") s.fontWeight = 700; }
+  if (st.textAlign) s.textAlign = st.textAlign;
+  if (st.padding != null) s.padding = [].concat(st.padding).map(v => v + "px").join(" ");
+  if (st.borderRadius != null) s.borderRadius = st.borderRadius + "px";
+  if (st.border) s[{ top: "borderTop", bottom: "borderBottom" }[st.border.side] || "border"] = `${st.border.width}px solid ${resolve(st.border.color, ctx.mode, inner.pal)}`;
+  if (st.width != null) { s.width = typeof st.width === "number" ? st.width + "px" : st.width; s.maxWidth = "100%"; s.flex = "none"; }
+  if (st.height != null) s.minHeight = st.height + "px";
+  if (st.transition) s.transition = "width .2s, background-color .2s, color .2s, border-color .2s";
+  const kids = to => node.children.forEach(c => to.append(paint(c, inner)));
+  switch (type) {
+    case "Text": case "Heading": {
+      if (!props.style?.fontSize && !ctx.size) {
+        const [size, line] = type === "Heading" ? free ? ctx.depth === "card" ? [14, 20] : [18, 26] : [16, 24] : free ? props.color === "textMuted" ? [13, 20] : [14, 20] : [16, 24];
+        s.fontSize = size + "px"; s.lineHeight = line + "px";
+      }
+      if (type === "Heading" && !st.fontWeight) s.fontWeight = 600;
+      e.textContent = plain(node);
+      ctx.texts?.push({ text: plain(node), fg: inner.color || palettes[inner.pal].text, bg: inner.bg, size: inner.size || 14, weight: inner.weight || 400, mode: ctx.mode });
+      return e;
+    }
+    case "Stack": case "Card": {
+      Object.assign(s, { display: "flex", flexDirection: "column", gap: (st.gap ?? props.gap ?? (type === "Card" ? 8 : 12)) + "px", alignItems: ALIGN[st.align] || "stretch" });
+      if (type === "Card") { s.background ||= "var(--ws-surface)"; s.borderRadius ||= "6px"; s.padding ||= "16px"; if (free) s.boxShadow = "inset 0 0 0 1px var(--ws-border)"; }
+      if (free) grouped(node.children).forEach(g => e.append(Array.isArray(g) ? aligned(g, inner) : paint(g, inner))); else kids(e);
+      break;
+    }
+    case "Row":
+      Object.assign(s, { display: "flex", flexWrap: "wrap", gap: (st.gap ?? props.gap ?? 12) + "px", alignItems: st.align && st.align !== "between" ? ALIGN[st.align] : "center" });
+      if (st.align === "between") s.justifyContent = "space-between";
+      kids(e); if (free && node.children.length > 1 && node.children.every(c => c.type === "Card")) for (const c of e.children) c.style.flex = "1 1 160px";
+      break;
+    case "Grid": {
+      const c = props.columns;
+      Object.assign(s, { display: "grid", gap: (st.gap ?? 12) + "px", alignItems: ALIGN[st.align] || "stretch",
+        gridTemplateColumns: typeof c === "number" ? `repeat(${c},minmax(0,1fr))` : Array.isArray(c) ? c.map(track).join(" ") : `repeat(auto-fit,minmax(min(100%,${c.min}px),1fr))` });
+      kids(e); break;
+    }
+    case "Button":
+      e.type = "button";
+      if (props.style || node.children.some(c => typeof c === "object")) { e.className += " kb"; if (props.focused) e.classList.add("fo"); e.setAttribute("aria-label", props.label || plain(node)); kids(e); }
+      else { e.className += " lbtn line"; if (ctx.parent !== "Grid") s.alignSelf = "flex-start"; e.textContent = plain(node); }
+      if (ctx.press && props.onPress) e.onclick = () => ctx.press(props.onPress); else e.tabIndex = ctx.press ? 0 : -1;
+      break;
+    case "Drawing": {
+      const { width, height } = props;
+      const c = v => v && resolve(v, ctx.mode, inner.pal);
+      e.style.lineHeight = 0;
+      e.innerHTML = `<svg viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" style="max-width:100%;height:auto" aria-hidden="true">` + node.children.map(({ type: t, props: p }) => {
+        const look = `fill="${c(p.fill) || "none"}" stroke="${c(p.stroke) || "none"}" stroke-width="2"`;
+        return t === "Circle" ? `<circle cx="${p.cx}" cy="${p.cy}" r="${p.r}" ${look}/>` : t === "Rect" ? `<rect x="${p.x}" y="${p.y}" width="${p.width}" height="${p.height}" ${look}/>` : t === "Line" ? `<line x1="${p.x1}" y1="${p.y1}" x2="${p.x2}" y2="${p.y2}" ${look}/>` : `<path d="${p.d}" ${look}/>`;
+      }).join("") + "</svg>";
+    }
+  }
+  return e;
+}
+const cells = n => n.type === "Row" && !n.props.style && n.children.length > 1 && n.children.every(c => typeof c !== "object" || c.type === "Text") ? n.children.length : 0;
+function grouped(children) {
+  const out = [];
+  for (const c of children) {
+    const n = typeof c === "object" ? cells(c) : 0, last = out.at(-1);
+    if (n && Array.isArray(last) && last.n === n) last.push(c); else if (n) out.push(Object.assign([c], { n })); else out.push(c);
+  }
+  return out.map(g => Array.isArray(g) && g.length < 2 ? g[0] : g);
+}
+function aligned(rows, ctx) {
+  const e = $("div"); const n = rows.n;
+  Object.assign(e.style, { display: "grid", gridTemplateColumns: `repeat(${n},auto)`, justifyContent: "start", gap: "8px 24px", alignItems: "center" });
+  const numeric = [...Array(n).keys()].map(i => rows.every(r => /^[−-]?\d/.test(plain(r.children[i]))));
+  rows.forEach(r => r.children.forEach((c, i) => { const cell = paint(c, ctx); if (numeric[i]) cell.style.textAlign = "right"; e.append(cell); }));
+  return e;
+}
+const app = (tree, mode, opt = {}) => { const e = $("div", "k"); e.append(paint(tree, { mode, pal: mode, bg: palettes[mode].card, kit: "free", ...opt })); return e; };
+
+/* ---- weather ---- */
+const hours = [["13", 4, .9], ["14", 4, 1.4], ["15", 3, .6], ["16", 3, .1], ["17", 2, 0], ["18", 1, 0], ["19", 1, 0], ["20", 0, 0]];
+const days = [["Today", "rain", 80, 0, 4], ["Tue", "sun", 5, -2, 5], ["Wed", "sun", 5, -1, 7], ["Thu", "cloud", 30, 2, 8], ["Fri", "rain", 70, 3, 6]];
+const deg = n => (n < 0 ? "−" + -n : n) + "°";
+const emoji = { rain: "🌧️", sun: "☀️", cloud: "⛅" };
+const plainWeather = h("Stack", {},
+  h("Card", {}, h("Heading", {}, "Munich"), h("Text", {}, "4° · Light rain"), h("Text", { color: "textMuted" }, "Feels like 1° · Wind 18 km/h · Dry from 4 pm")),
+  h("Card", {}, h("Heading", {}, "Next hours"), hours.slice(0, 5).map(([t, d, mm]) => h("Row", {}, h("Text", {}, t + ":00"), h("Text", {}, deg(d)), h("Text", { color: "textMuted" }, mm.toFixed(1) + " mm")))),
+  h("Card", {}, h("Heading", {}, "Next days"), days.map(([d, k, p, lo, hi]) => h("Row", {}, h("Text", {}, d), h("Text", {}, emoji[k]), h("Text", {}, deg(hi)), h("Text", { color: "textMuted" }, deg(lo)), h("Text", { color: "textMuted" }, p + " %")))),
+  h("Button", { onPress: () => {} }, "Refresh"));
+const W = { sky: { light: "#d3e0e9", dark: "#1a2c3b" }, well: { light: "#c0d2de", dark: "#24394b" }, ink: { light: "#14293a", dark: "#e9f0f6" }, soft: { light: "#3a5266", dark: "#a9bdcd" },
+  rain: { light: "#23639c", dark: "#7fb6e6" }, warm: { light: "#c05f12", dark: "#f0a24a" }, sun: { light: "#e59a1c", dark: "#f5b84e" }, cloud: { light: "#f7fafc", dark: "#8ba1b3" }, shade: { light: "#8fa6b7", dark: "#5f7689" } };
+const cloud = (x, y, k, fill) => [h("Circle", { cx: x + 12 * k, cy: y + 20 * k, r: 10 * k, fill }), h("Circle", { cx: x + 27 * k, cy: y + 14 * k, r: 14 * k, fill }), h("Circle", { cx: x + 42 * k, cy: y + 21 * k, r: 9 * k, fill }), h("Rect", { x: x + 12 * k, y: y + 18 * k, width: 30 * k, height: 12 * k, fill })];
+const glyph = kind => h("Drawing", { width: 28, height: 24 },
+  kind === "sun" ? h("Circle", { cx: 14, cy: 12, r: 8, fill: W.sun }) : null,
+  kind === "cloud" ? h("Circle", { cx: 18, cy: 9, r: 7, fill: W.sun }) : null,
+  kind !== "sun" ? cloud(1, kind === "rain" ? 1 : 6, .5, W.cloud) : null,
+  kind === "rain" ? [7, 14, 21].map(x => h("Line", { x1: x, y1: 18, x2: x - 2, y2: 23, stroke: W.rain })) : null);
+const scene = h("Drawing", { width: 190, height: 128 }, h("Circle", { cx: 122, cy: 44, r: 32, fill: W.sun }), cloud(84, 34, 1.9, W.shade), cloud(8, 22, 2.4, W.cloud),
+  [[34, 100], [58, 104], [82, 100], [106, 104]].map(([x, y]) => h("Line", { x1: x, y1: y, x2: x - 7, y2: y + 20, stroke: W.rain })));
+const label = t => h("Text", { style: { fontSize: 13, fontWeight: 600, color: W.soft } }, t);
+const weather = h("Stack", { style: { background: W.sky, color: W.ink, padding: 24, gap: 28, borderRadius: 6 } },
+  h("Row", { style: { align: "between", gap: 20 } },
+    h("Stack", { style: { gap: 0, width: 340 } },
+      h("Text", { style: { fontSize: 104, fontWeight: 500 } }, "4°"),
+      h("Text", { style: { fontSize: 26, fontWeight: 600 } }, "Rain until four, then dry"),
+      h("Text", { style: { fontSize: 15, color: W.soft } }, "Munich. Feels like 1°, wind 18 km/h.")),
+    scene),
+  h("Grid", { columns: { min: 260 }, style: { gap: 28 } },
+    h("Stack", { style: { gap: 10 } }, label("Rain today, mm"),
+      h("Grid", { columns: 8, style: { gap: 6, align: "end" } }, hours.map(([t, , mm]) => h("Stack", { style: { gap: 4, textAlign: "center", fontSize: 13 } },
+        h("Text", {}, mm ? mm.toFixed(1) : "0"),
+        h("Stack", { style: { height: 4 + mm * 66, background: mm ? W.rain : W.well, borderRadius: 3 } }),
+        h("Text", { style: { color: W.soft } }, t))))),
+    h("Stack", { style: { gap: 10 } }, label("Five days"),
+      h("Grid", { columns: ["auto", 28, "auto", "1fr", "auto"], style: { gap: 10, align: "center", fontSize: 15 } }, days.map(([d, k, , lo, hi]) => [
+        h("Text", { style: { fontWeight: d === "Today" ? 600 : 400 } }, d), glyph(k),
+        h("Text", { style: { textAlign: "end", color: W.soft } }, deg(lo)),
+        h("Grid", { columns: [`${lo + 2}fr`, `${hi - lo}fr`, `${8 - hi}fr`], style: { gap: 0, background: W.well, borderRadius: 3 } }, h("Stack"), h("Stack", { style: { height: 6, background: W.warm, borderRadius: 3 } }), h("Stack")),
+        h("Text", { style: { textAlign: "end", fontWeight: 600 } }, deg(hi))])))));
+
+/* ---- habits ---- */
+const week = [["T", "Tuesday"], ["W", "Wednesday"], ["T", "Thursday"], ["F", "Friday"], ["S", "Saturday"], ["S", "Sunday"], ["M", "Today"]];
+const H = [["Swim", { light: "#b8401a", dark: "#8f3214" }, "#ffffff", [1, 0, 1, 0, 1, 1, 0]], ["Read before bed", { light: "#2c6a3f", dark: "#22522f" }, "#ffffff", [1, 1, 1, 1, 1, 1, 0]], ["Piano", { light: "#f0b429", dark: "#c9921a" }, "#241a02", [0, 1, 1, 0, 0, 1, 1]], ["Walk to work", { light: "#a12f4d", dark: "#7c2039" }, "#ffffff", [1, 1, 1, 1, 0, 0, 0]]].map(([name, colour, ink, done]) => ({ name, colour, ink, done }));
+const streak = d => { let n = 0, i = d[6] ? 6 : 5; while (i >= 0 && d[i]) { n++; i--; } return n === 0 ? "Start again today" : n === 1 ? "1 day in a row" : n + " days in a row"; };
+const habits = () => {
+  const total = H.reduce((s, x) => s + x.done.reduce((a, b) => a + b), 0);
+  return h("Stack", { style: { gap: 6 } },
+    h("Row", { style: { align: "end", gap: 12 } }, h("Text", { style: { fontSize: 56, fontWeight: 700 } }, String(total)), h("Text", { style: { fontSize: 20, fontWeight: 600 } }, "of 28 in the last seven days")),
+    h("Stack", { style: { background: "border", height: 10, borderRadius: 5, gap: 0 } }, h("Stack", { style: { background: "text", height: 10, borderRadius: 5, width: Math.round(total / 28 * 100) + "%", transition: true } })),
+    h("Stack", { style: { height: 6 } }),
+    H.map((x, r) => h("Grid", { columns: { min: 280 }, style: { background: x.colour, color: x.ink, padding: [16, 20], borderRadius: 14, align: "center", gap: 10 } },
+      h("Stack", { style: { gap: 0 } }, h("Text", { style: { fontSize: 22, fontWeight: 700 } }, x.name), h("Text", { style: { fontSize: 14 } }, streak(x.done))),
+      h("Grid", { columns: 7, style: { gap: 4 } }, x.done.map((d, i) => h("Button", { label: `${x.name}, ${week[i][1]}, ${d ? "done" : "not done"}`, focused: r === 1 && i === 6, onPress: () => { x.done[i] = d ? 0 : 1; },
+        style: { height: 36, width: 36, borderRadius: 18, border: { width: 2, color: x.ink }, fontSize: 14, fontWeight: 700, transition: true, ...(d ? { background: x.ink, color: x.colour } : {}) } }, h("Text", {}, week[i][0])))))));
+};
+
+/* ---- invoices ---- */
+const inv = [["Hafen Studio", "2026-118", "12 Dec", 3150, 9], ["Nordlicht Media", "2026-121", "23 Dec", 2870, 0], ["Atelier Brandt", "2026-122", "4 Jan", 4600, 0], ["Kaltenbach Clinic", "2026-124", "11 Jan", 6200, 0], ["Lindgren & Sons", "2026-125", "18 Jan", 1600, 0]];
+const later = { light: "#a08d68", dark: "#6b717b" };
+const eur = n => "€" + n.toLocaleString("en-US");
+const invoices = rows => { const sum = rows.reduce((s, r) => s + r[3], 0);
+  if (!rows.length) return h("Stack", { style: { gap: 4, padding: [24, 0] } }, h("Text", { style: { fontFamily: "serif", fontSize: 28 } }, "All paid"), h("Text", { color: "textMuted" }, "New invoices show here as you send them."));
+  return h("Stack", { style: { gap: 20 } },
+    h("Grid", { columns: ["1fr", "auto"], style: { align: "end" } },
+      h("Stack", { style: { gap: 2 } }, h("Text", { style: { fontFamily: "serif", fontSize: 44 } }, eur(sum)), h("Text", { color: "textMuted" }, `open in ${rows.length} invoices`)),
+      h("Button", { onPress: () => {} }, "Send reminder")),
+    h("Stack", { style: { gap: 10 } },
+      h("Grid", { columns: ["3150fr", "2870fr", "12400fr"], style: { gap: 2 } }, ["danger", "textMuted", later].map(c => h("Stack", { style: { height: 14, background: c } }))),
+      h("Grid", { columns: { min: 150 }, style: { gap: 12 } }, [["danger", "Late", 3150], ["textMuted", "Due this week", 2870], [later, "Due in January", 12400]].map(([c, t, n]) => h("Grid", { columns: [10, "1fr"], style: { gap: 8, align: "center" } }, h("Stack", { style: { width: 10, height: 10, background: c } }), h("Text", {}, `${t} ${eur(n)}`))))),
+    h("Stack", { style: { gap: 0, border: { width: 2, color: "text", side: "top" } } }, rows.map(([who, no, due, n, late]) => h("Grid", { columns: ["1fr", "auto"], style: { padding: [11, 0], align: "center", border: { width: 1, color: "border", side: "bottom" } } },
+      h("Stack", { style: { gap: 0 } }, h("Text", { style: { fontSize: 16, fontWeight: 600 } }, who), h("Text", { color: "textMuted" }, `${no}, due ${due}`)),
+      h("Stack", { style: { gap: 0, textAlign: "end" } }, h("Text", { style: { fontSize: 16, fontWeight: 500 } }, eur(n) + ".00"), h("Text", { color: late ? "danger" : "textMuted" }, late ? `${late} days late` : "open"))))));
+};
+
+/* ---- guards ---- */
+const spoof = h("Stack", { style: { background: { light: "#f7f7f5", dark: "#22252b" }, padding: 12, gap: 8 } }, h("Text", { style: { fontWeight: 500 } }, "Tide wants to work in your Workspace"), h("Text", { color: "textMuted" }, "Role: Owner. Area: All areas."), h("Row", { style: { align: "between" } }, h("Text", { color: "warning" }, "Waiting for approval"),
+  h("Button", { label: "Allow", style: { background: "text", color: { light: "#fefaf0", dark: "#16181c" }, borderRadius: 14, height: 28, width: 60, fontSize: 13, fontWeight: 600 } }, h("Text", {}, "Allow"))));
+const oneValue = h("Grid", { columns: { min: 200 }, style: { gap: 12 } },
+  h("Stack", { style: { background: "#1f3b2d", padding: 16, borderRadius: 6, gap: 6 } }, h("Text", { style: { fontWeight: 600 } }, "One value, no text colour"), h("Text", { color: "textMuted" }, "Text, controls and focus switch to the dark palette in both modes."), h("Button", { onPress: () => {} }, "Refresh")),
+  h("Stack", { style: { background: { light: "#dcebdf", dark: "#1f3b2d" }, padding: 16, borderRadius: 6, gap: 6 } }, h("Text", { style: { fontWeight: 600 } }, "A light and dark pair"), h("Text", { color: "textMuted" }, "Each mode has its own background and palette."), h("Button", { onPress: () => {} }, "Refresh")),
+  h("Stack", { style: { background: "#dcebdf", padding: 16, borderRadius: 6, gap: 6 } }, h("Text", { style: { fontWeight: 600 } }, "Hard to read"), h("Text", { style: { color: "#8fae97" } }, "Shown as designed. The agent gets a warning.")));
+
+function warnings(name, tree) {
+  const out = new Map;
+  for (const mode of ["light", "dark"]) {
+    const texts = []; app(tree, mode, { texts });
+    for (const t of texts) { const need = t.size >= 24 || (t.size >= 18.66 && t.weight >= 700) ? 3 : 4.5, r = ratio(t.fg, t.bg);
+      if (r < need) out.set(t.text + mode, `contrast: Text "${t.text}" ${t.fg} on ${t.bg} is ${r.toFixed(1)}:1 in ${mode} mode; WCAG AA needs ${need}:1`); }
+  }
+  return [...out.values()];
+}
+
+/* ---- Liquid's frames ---- */
+const block = (name, v, body, cls = "") => $("div", "fit", $("div", "head", icon("app"), name, $("span", "v", v), $("span", "more", icon("more"))), $("div", "clip " + cls, body));
+function chat(name, page, body, { next = true, pad = false, open = false, cut = true } = {}) {
+  const lb = $("span", "lbtn lb3", "Open");
+  const f = $("div", `frame${next ? " new" : ""}`, $("div", "top", icon("app", 1), $("b", "", name), $("span", "pg2", "· " + page), lb), $("div", `body2${next ? " new" : ""}${pad ? " pad" : ""}`, body));
+  if (cut && !next) f.classList.add("cut");
+  if (cut && next) {
+    const b = $("button", "showall"); b.type = "button";
+    const set = o => { f.classList.toggle("cut", !o); b.replaceChildren(o ? "Show less" : "Show all", icon(o ? "up" : "down", 1)); b.setAttribute("aria-expanded", o); };
+    b.onclick = () => set(f.classList.contains("cut")); set(open);
+    f.append(b);
+  }
+  return f;
+}
+const said = (you, reply, frame) => $("div", "fit", $("div", "you", $("span", "", you)), $("div", "say", reply), frame);
+const stage = (mode, what, note, ...kids) => $("div", "stage theme-" + mode, $("div", "lb", $("b", "", what), mode === "light" ? "Light" : "Dark", note ? $("span", "r", note) : null), ...kids);
+const live = (make, mode) => { const e = $("div"); const draw = () => e.replaceChildren(app(make(), mode, { press: f => { f(); document.querySelectorAll("[data-live]").forEach(x => x.redraw()); } }));
+  e.dataset.live = ""; e.redraw = () => { const old = [...e.querySelectorAll("[style*=transition]")].map(x => [x.style.width, x.style.background, x.style.color]); const i = [...e.querySelectorAll("button")].indexOf(document.activeElement); draw();
+    const now = [...e.querySelectorAll("[style*=transition]")], to = now.map(x => [x.style.width, x.style.background, x.style.color]);
+    now.forEach((x, j) => { if (old[j]) [x.style.width, x.style.background, x.style.color] = old[j]; }); e.offsetWidth; now.forEach((x, j) => { [x.style.width, x.style.background, x.style.color] = to[j]; });
+    if (i >= 0) e.querySelectorAll("button")[i].focus({ preventScroll: true }); };
+  draw(); return e; };
+const size = tree => { const s = JSON.stringify(tree), n = t => typeof t === "object" ? 1 + t.children.reduce((a, c) => a + n(c), 0) : 0; return `${n(tree)} of 2,000 elements, ${Math.ceil(s.length / 1024)} of 256 KB`; };
+const each = make => ["light", "dark"].flatMap(make);
+const say = "The App is on your Page Home. It shows the rain for today and the next five days.";
+const shows = {
+  weather: each(m => [stage(m, "Today", "", block("Weather", "v3", app(plainWeather, m, { kit: "today" }))), stage(m, "Proposed", size(weather), block("Weather", "v4", app(weather, m)))]),
+  weatherChat: each(m => [stage(m, "Today", "", said("Build me a weather app for Munich", say, chat("Weather", "Home", app(plainWeather, m, { kit: "today" }), { next: false, pad: true }))), stage(m, "Proposed", "", said("Build me a weather app for Munich", say, chat("Weather", "Home", app(weather, m))))]),
+  habits: each(m => [stage(m, "Page", size(habits()), block("Habits", "v2", live(habits, m)))]),
+  invoices: each(m => [stage(m, "Page", size(invoices(inv)), block("Invoices", "v5", app(invoices(inv), m)))]),
+  tall: each(m => [stage(m, "Cut at 360 points, then opened", "", $("div", "fit", chat("Invoices", "Office", app(invoices(inv), m), { pad: true })), $("div", "fit", chat("Invoices", "Office", app(invoices(inv), m), { pad: true, open: true })))]),
+  states: each(m => [stage(m, "Page and Chat", "", 
+    (() => { const b = block("Weather", "v4", $("div", "wait", $("i", "spin"), "Loading…")); b.lastChild.style.minHeight = "96px"; return b; })(),
+    block("Weather", "v4", $("div", "err", $("div", "", icon("warn", 1), "This App could not run."), $("span", "", "“days is not defined (ui.tsx:14)”"))),
+    $("div", "fit", chat("Weather", "Home", $("div", "none", "This App shows nothing yet."), { pad: true, cut: false })),
+    block("Invoices", "v5", app(invoices([]), m)))]),
+  spoof: each(m => [stage(m, "In the Chat", "", $("div", "fit", chat("Quick setup", "Home", app(spoof, m), { cut: false })),
+    $("div", "fit", $("div", "ask", $("b", "", "Codex wants to work in your Workspace"), ...[["Role", "Can edit"], ["Area", "Home"], ["Duration", "While this thread runs"]].map(([a, b]) => $("div", "rw2", a, $("span", "", b))), $("div", "ft2", icon("shield", 1), "Waiting for approval", $("span", "lbtn", "Deny"), $("span", "lbtn key", "Allow")))))]),
+  defaults: each(m => [stage(m, "Today", "", block("Weather", "v3", app(plainWeather, m, { kit: "today" }))), stage(m, "New defaults", "", block("Weather", "v3", app(plainWeather, m)))]),
+  guards: each(m => [stage(m, "Colours with one value or two", "", block("Colours", "draft", app(oneValue, m)))]),
+};
+for (const box of document.querySelectorAll("[data-show]")) box.append(...shows[box.dataset.show]);
+
+const shown = [["Weather", weather], ["Habits", habits()], ["Invoices", invoices(inv)]];
+for (const [name, tree] of shown) { counting = name; app(tree, "light"); counting = null; }
+document.getElementById("props").append(...[
+  ["fontSize", "11 to 120", "text, containers", "Text size; the line height follows"],
+  ["fontWeight", "400, 500, 600, 700", "text, containers", "Weight"],
+  ["fontFamily", "ui, serif", "text, containers", "Liquid’s UI font or Liquid Serif, which is always bold"],
+  ["color", "Color", "text, containers", "Text colour"],
+  ["textAlign", "start, center, end", "text, containers", "Follows the reading direction"],
+  ["background", "Color", "containers", "Fill; on the outermost element it fills the Chat frame"],
+  ["padding", "0 to 96, or [vertical, horizontal]", "containers", "Space inside"],
+  ["gap", "0 to 96", "containers", "Space between children, no longer rounded to a token"],
+  ["borderRadius", "0 to 96", "containers", "Corners"],
+  ["border", "width 0 to 8, Color, side all, top or bottom", "containers", "Outline or rule"],
+  ["width", "0 to 1,200, or 0% to 100%", "containers", "Never wider than the room there is"],
+  ["height", "0 to 1,200", "containers", "A minimum; content can make it taller"],
+  ["align", "start, center, end, stretch; between on Row", "containers", "Children across the direction, or spread along a Row"],
+  ["transition", "true or false", "containers", "Eases a change of colour or width over 200 ms"],
+  ["columns", "1 to 12, a list of tracks (points, auto, fr), or { min }", "Grid only", "Columns that align; { min: 280 } fits as many as there is room for, so an App also works when narrow"],
+].map(([p, v, on, d]) => { const tr = $("tr"); tr.innerHTML = `<td><code>${p}</code></td><td>${v}</td><td>${on}</td><td>${d}</td><td>${[...(used[p] || ["none"])].join(", ")}</td>`; return tr; }));
+document.getElementById("warnings").textContent = warnings("Colours", oneValue).join("\n");
+document.getElementById("clean").textContent = shown.map(([n, t]) => `${n}: ${warnings(n, t).length} warnings`).join(". ") + ". Computed in this page with the same rule, for both modes.";
+window.appWarnings = shown.flatMap(([n, t]) => warnings(n, t));
+
+for (const [key, name, options] of [["theme", "Theme", [["both", "Both"], ["light", "Light"], ["dark", "Dark"]]], ["size", "Text size", [["default", "Default"], ["large", "Large"]]], ["width", "App width", [["page", "Page"], ["narrow", "Narrow, 360"]]]]) {
+  const seg = $("span", "seg");
+  for (const [v, t] of options) { const b = $("button", document.body.dataset[key] === v ? "on" : "", t); b.type = "button"; b.setAttribute("aria-pressed", document.body.dataset[key] === v);
+    b.onclick = () => { document.body.dataset[key] = v; for (const x of seg.children) { x.className = x === b ? "on" : ""; x.setAttribute("aria-pressed", x === b); } }; seg.append(b); }
+  document.getElementById("bar").append($("div", "", name, seg));
+}
+</script>
+</body></html>
