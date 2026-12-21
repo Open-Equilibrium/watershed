@@ -25,6 +25,9 @@ fn the_area_lists_liquids_skills_locked_and_exports_what_was_written() {
 
     let page = space.capabilities_new_instruction(None).unwrap();
     let budget = skill("budget-check").unwrap();
+    let nameless = space.capabilities_add_skill_file("".into(), "a.md".into(), Some("".into()));
+    let missing = "skill is missing or no identity".to_owned();
+    assert_eq!(nameless, Err(missing));
     let script = space.capabilities_add_skill_file(budget.clone(), "check.py".into(), None);
     let script = script.unwrap();
     space

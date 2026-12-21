@@ -174,6 +174,7 @@ impl LiquidWorkspace {
         path: String,
         id: Option<String>,
     ) -> Result<String, String> {
+        let skill = given(&skill, "skill")?;
         let is_page = path.to_ascii_lowercase().ends_with(".md");
         let (page, code) = match id {
             Some(id) if is_page => (Some(given(&id, "page")?), None),
@@ -181,7 +182,7 @@ impl LiquidWorkspace {
             None => (None, None),
         };
         created(self.done(Mutation::AddSkillFile {
-            skill: given(&skill, "skill")?,
+            skill,
             path,
             page,
             code,
