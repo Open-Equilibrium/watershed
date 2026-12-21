@@ -2,7 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../after_build.dart';
 import '../controls.dart';
+import '../listening.dart';
 import '../menu.dart';
 import '../rust/api/events.dart';
 import '../rust/api/session.dart';
@@ -44,7 +46,8 @@ class DiffView extends StatefulWidget {
   State<DiffView> createState() => _DiffViewState();
 }
 
-class _DiffViewState extends State<DiffView> {
+class _DiffViewState extends State<DiffView> with Listening {
+  late final _thread = widget.state.thread;
   List<BridgeFileChange> _changes = const [];
   BridgeFileChange? _selected;
 
@@ -68,8 +71,8 @@ class _DiffViewState extends State<DiffView> {
   ReviewDraft? _draft;
 
   DiffComments _comments(List<BridgeReviewComment> saved) {
-    final shown = widget.state.thread.diff.shownScope.value;
-    final turn = widget.state.thread.diff.shown.value?.to.number;
+    final shown = _thread.diff.shownScope.value;
+    final turn = _thread.diff.shown.value?.to.number;
     final (sectionId, title) = switch (shown) {
       OneTurn() ||
       LatestTurn() when turn != null => ('turn:$turn', 'Turn $turn'),
@@ -91,10 +94,10 @@ class _DiffViewState extends State<DiffView> {
       }),
       onCancel: () => setState(() => _draft = null),
       onSubmit: (comment) {
-        widget.state.thread.diff.comments.value = [...saved, comment];
+        _thread.diff.comments.value = [...saved, comment];
         setState(() => _draft = null);
       },
-      onDelete: (comment) => widget.state.thread.diff.comments.value = [
+      onDelete: (comment) => _thread.diff.comments.value = [
         for (final kept in saved)
           if (!identical(kept, comment)) kept,
       ],
@@ -104,12 +107,11 @@ class _DiffViewState extends State<DiffView> {
   @override
   void initState() {
     super.initState();
-    widget.state.thread.diff.changed.addListener(_show);
-    widget.state.thread.diff.shown.addListener(_rebuild);
-    widget.state.thread.diff.shownScope.addListener(_rebuild);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      unawaited(widget.state.thread.readChanges());
+    listen(_thread.diff.changed, _show);
+    listen(_thread.diff.shown, _rebuild);
+    listen(_thread.diff.shownScope, _rebuild);
+    afterBuild(() {
+      unawaited(_thread.readChanges());
       _focus.requestFocus();
       _show();
     });
@@ -117,9 +119,6 @@ class _DiffViewState extends State<DiffView> {
 
   @override
   void dispose() {
-    widget.state.thread.diff.changed.removeListener(_show);
-    widget.state.thread.diff.shown.removeListener(_rebuild);
-    widget.state.thread.diff.shownScope.removeListener(_rebuild);
     _focus.dispose();
     _scroll.dispose();
     super.dispose();
@@ -128,7 +127,7 @@ class _DiffViewState extends State<DiffView> {
   void _rebuild() => setState(() => _generation++);
 
   void _show() {
-    final changes = widget.state.thread.diff.changed.value;
+    final changes = _thread.diff.changed.value;
     if (changes == null) return;
     setState(() {
       _changes = changes;
@@ -148,9 +147,7 @@ class _DiffViewState extends State<DiffView> {
 
   Future<FilePatch> _load(BridgeFileChange change) async {
     try {
-      final lines = await widget.parse(
-        await widget.state.thread.patch(change.path),
-      );
+      final lines = await widget.parse(await _thread.patch(change.path));
       return (lines: lines, note: lines.isEmpty ? _textless : null);
     } on Object catch (error) {
       return (
@@ -260,16 +257,16 @@ class _DiffViewState extends State<DiffView> {
     child: Focus(
       focusNode: _focus,
       child: ValueListenableBuilder(
-        valueListenable: widget.state.thread.git,
+        valueListenable: _thread.git,
         builder: (context, git, _) => ListenableBuilder(
           listenable: Listenable.merge([
             git.status,
-            widget.state.thread.diff.changesProblem,
-            widget.state.thread.diff.baseRef,
+            _thread.diff.changesProblem,
+            _thread.diff.baseRef,
           ]),
           builder: (context, _) {
             final repository = git.status.value?.repository ?? false;
-            final problem = widget.state.thread.diff.changesProblem.value;
+            final problem = _thread.diff.changesProblem.value;
             return problem == null
                 ? _content(context, repository)
                 : _empty(context, repository, problem.title, problem.text);
@@ -280,37 +277,32 @@ class _DiffViewState extends State<DiffView> {
   );
 
   BaseRefPicker _basePicker() {
-    final state = widget.state;
-    final chosen = state.thread.diff.baseRef.value;
+    final git = _thread.git.value;
+    final chosen = _thread.diff.baseRef.value;
     return BaseRefPicker(
-      head: state.thread.git.value.status.value?.branch ?? '',
-      base:
-          chosen ??
-          state.thread.git.value.status.value?.branchBase ??
-          'Automatic',
+      head: git.status.value?.branch ?? '',
+      base: chosen ?? git.status.value?.branchBase ?? 'Automatic',
       chosen: chosen,
       loadRefs: () async => [
-        for (final ref in (await state.thread.git.value.backend.refs('')).refs)
-          ref.shown,
+        for (final ref in (await git.backend.refs('')).refs) ref.shown,
       ],
-      onChoose: (ref) => unawaited(state.thread.selectBaseRef(ref)),
+      onChoose: (ref) => unawaited(_thread.selectBaseRef(ref)),
     );
   }
 
   Widget? _header(bool repository) {
-    final thread = widget.state.thread;
-    final shown = widget.state.thread.diff.shown.value;
-    final scope = widget.state.thread.diff.shownScope.value;
+    final shown = _thread.diff.shown.value;
+    final scope = _thread.diff.shownScope.value;
     if (shown == null && !repository) return null;
-    final files = widget.state.thread.diff.changed.value;
+    final files = _thread.diff.changed.value;
     return TurnHeader(
       menuKey: _turnMenu,
-      turns: widget.state.thread.turns.value,
+      turns: _thread.turns.value,
       scope: scope,
       allLines:
           scope is AllTurns &&
               files != null &&
-              widget.state.thread.diff.changesProblem.value == null
+              _thread.diff.changesProblem.value == null
           ? (
               added: files.fold(0, (sum, file) => sum + file.added),
               removed: files.fold(0, (sum, file) => sum + file.removed),
@@ -318,10 +310,10 @@ class _DiffViewState extends State<DiffView> {
           : null,
       repository: repository,
       baseRef: scope is BranchChanges ? _basePicker() : null,
-      onSelect: (scope) => unawaited(widget.state.thread.showTurns(scope)),
+      onSelect: (scope) => unawaited(_thread.showTurns(scope)),
       onRevert: switch ((scope, shown)) {
         (OneTurn() || LatestTurn(), final shown?) => () => unawaited(
-          confirmRevert(context, thread, shown.to.number),
+          confirmRevert(context, _thread, shown.to.number),
         ),
         _ => null,
       },
@@ -437,7 +429,7 @@ class _DiffViewState extends State<DiffView> {
       return const SizedBox.expand();
     }
     if (_changes.isEmpty) {
-      final scope = widget.state.thread.diff.shownScope.value;
+      final scope = _thread.diff.shownScope.value;
       final title = switch (scope) {
         UncommittedChanges() => 'No uncommitted changes',
         BranchChanges() => 'No changes on this branch',
@@ -499,7 +491,7 @@ class _DiffViewState extends State<DiffView> {
             onTap: _reveal,
             onFold: _toggleFolder,
             stack: ValueListenableBuilder(
-              valueListenable: widget.state.thread.diff.comments,
+              valueListenable: _thread.diff.comments,
               builder: (context, saved, _) => StackedDiff(
                 files: visible,
                 generation: _generation,

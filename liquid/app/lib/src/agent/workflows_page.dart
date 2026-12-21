@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../listening.dart';
 import '../format.dart';
 import '../rust/api/workflows.dart';
 import '../session/backend.dart';
@@ -56,7 +57,7 @@ class WorkflowsPage extends StatefulWidget {
   State<WorkflowsPage> createState() => _WorkflowsPageState();
 }
 
-class _WorkflowsPageState extends State<WorkflowsPage> {
+class _WorkflowsPageState extends State<WorkflowsPage> with Listening {
   String _filter = 'all';
   _View _view = _View.runs;
   bool? _on;
@@ -77,14 +78,8 @@ class _WorkflowsPageState extends State<WorkflowsPage> {
   @override
   void initState() {
     super.initState();
-    widget.settings?.addListener(_settingsChanged);
+    listen(widget.settings, _settingsChanged);
     unawaited(_start());
-  }
-
-  @override
-  void dispose() {
-    widget.settings?.removeListener(_settingsChanged);
-    super.dispose();
   }
 
   void _settingsChanged() {
