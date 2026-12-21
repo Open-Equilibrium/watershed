@@ -4,6 +4,9 @@ import '../agent/citation_text.dart';
 import '../agent/composer_attachments.dart';
 import '../rust/api/session.dart';
 import '../text.dart';
+import 'assistant_citation.dart';
+
+typedef TakenDraft = ({DraftKey key, String text, AssistantCitation? reply});
 
 typedef DraftKey = ({String? environment, String? thread, bool newAgent});
 
@@ -28,6 +31,7 @@ class ComposerDrafts extends ChangeNotifier {
   final _stored = <DraftKey, TextEditingValue>{};
   final _storedFiles = <DraftKey, ComposerAttachments>{};
   final _reviews = <DraftKey, ValueNotifier<List<BridgeReviewComment>>>{};
+  final _replies = <DraftKey, AssistantCitation>{};
   final _dropped = <DraftKey>{};
   DraftKey _key;
   late var _files = _newFiles();
@@ -40,6 +44,23 @@ class ComposerDrafts extends ChangeNotifier {
 
   ValueNotifier<List<BridgeReviewComment>> reviewsOf(DraftKey key) =>
       _reviews.putIfAbsent(key, () => ValueNotifier(const []));
+
+  AssistantCitation? get reply => _replies[_key];
+
+  void replyTo(AssistantCitation? citation, {DraftKey? draft}) {
+    final key = draft ?? _key;
+    if (citation == null) {
+      _replies.remove(key);
+    } else if (!_dropped.contains(key)) {
+      _replies[key] = citation;
+    }
+    notifyListeners();
+  }
+
+  String withReply(String text) => switch (reply) {
+    final reply? => '${assistantCitationLink(reply)} $text',
+    null => text,
+  };
 
   void createWith(
     TextEditingController Function(TextEditingValue value) create,
@@ -78,10 +99,12 @@ class ComposerDrafts extends ChangeNotifier {
     _stored.remove(key);
     _storedFiles.remove(key)?.clear();
     _reviews.remove(key);
+    _replies.remove(key);
   }
 
   void rekey(DraftKey from, DraftKey to) {
     if (from == to) return;
+    if (_replies.remove(from) case final reply?) _replies[to] = reply;
     if (_reviews.remove(from) case final reviews?) _reviews[to] = reviews;
     if (_key == from) {
       _stored.remove(to);
@@ -108,10 +131,18 @@ class ComposerDrafts extends ChangeNotifier {
 
   void replace(String text) => _write(textAtEnd(text));
 
-  ({DraftKey key, String text}) takeSent() {
-    final taken = (key: _key, text: _composer.text);
+  TakenDraft takeSent() {
+    final taken = (key: _key, text: _composer.text, reply: reply);
+    if (taken.reply != null) replyTo(null);
     _write(TextEditingValue.empty);
     return taken;
+  }
+
+  void giveBack(TakenDraft taken, DraftKey target) {
+    if (taken.reply case final reply? when !_replies.containsKey(target)) {
+      replyTo(reply, draft: target);
+    }
+    merge(target, taken.text);
   }
 
   void _keep(DraftKey target, TextEditingValue value) {

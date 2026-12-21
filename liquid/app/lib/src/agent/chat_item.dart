@@ -51,25 +51,37 @@ class ItemTile extends StatelessWidget {
 
   static HtmlRenderView renderView = webKitHtmlRenderView;
 
-  void _cite(String selected) {
+  AssistantCitation? _citation(String selected, String source) {
     final thread = state.thread.session?.id;
     final environment = state.thread.key.environment;
     final message = item.messageId;
-    if (thread == null || environment == null) return;
-    final cite = message == null
-        ? null
-        : citationOf(
-            environmentId: environment,
-            threadId: thread,
-            messageId: message,
-            source: chatMarkdownPlainText(item.text.value),
-            selected: selected,
-          );
+    if (thread == null || environment == null || message == null) return null;
+    return citationOf(
+      environmentId: environment,
+      threadId: thread,
+      messageId: message,
+      source: source,
+      selected: selected,
+    );
+  }
+
+  void _cite(String selected) {
+    final cite = _citation(selected, chatMarkdownPlainText(item.text.value));
     if (cite == null) {
       state.notify(NoticeLevel.info, 'That selection cannot be cited.');
       return;
     }
     state.addCitation(cite);
+  }
+
+  void _reply() {
+    final source = chatMarkdownPlainText(item.text.value);
+    final cite = _citation(quotedStart(source), source);
+    if (cite == null) {
+      state.notify(NoticeLevel.info, 'That response cannot be replied to.');
+      return;
+    }
+    state.composerDrafts.replyTo(cite);
   }
 
   Widget _sentText(String text, TextStyle? prose) {
@@ -277,8 +289,7 @@ class ItemTile extends StatelessWidget {
                   LiquidIconButton(
                     icon: LucideIcons.reply,
                     tooltip: 'Reply to this response',
-                    onPressed: () =>
-                        state.composerDrafts.replace(_quoted(text)),
+                    onPressed: _reply,
                   ),
                   ?_time(
                     item.facts.value.atMs ??
@@ -339,9 +350,6 @@ class _SteerMarker extends StatelessWidget {
     );
   }
 }
-
-String _quoted(String text) =>
-    '${text.trimRight().split('\n').map((line) => line.isEmpty ? '>' : '> $line').join('\n')}\n\n';
 
 int? _endedAt(SessionState state, int turn) => state.thread.turns.value
     .where((item) => item.number.toInt() == turn)

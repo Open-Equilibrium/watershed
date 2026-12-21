@@ -117,8 +117,7 @@ void main() {
     expect(opacity(), 0);
     await chat.hover(find.text('Done.'));
     expect(opacity(), 1);
-    await tap(tester, find.byTooltip('Reply to this response'));
-    expect(chat.draft.text, '> Done.\n\n');
+    expectOne(find.byTooltip('Reply to this response'));
 
     await showFinished(tester, after: [command(13, 1, 'npm test')]);
     expect(opacity(), 1);

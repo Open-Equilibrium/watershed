@@ -13,6 +13,7 @@ import 'composer.dart';
 import 'handoff_dialog.dart';
 import 'handoff_notice.dart';
 import 'question_card.dart';
+import 'reply_chip.dart';
 
 bool _asksQuestions(BridgeRequest? request) =>
     request != null && request.approval == null;
@@ -62,6 +63,7 @@ class _ActionAreaState extends State<ActionArea> with Listening {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _HostReconnecting(state: state),
+        ReplyChip(state: state, focus: widget.composerFocus),
         Flexible(
           child: ListenableBuilder(
             listenable: Listenable.merge([

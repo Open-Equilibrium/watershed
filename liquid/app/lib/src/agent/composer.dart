@@ -261,7 +261,9 @@ class _ComposerState extends State<Composer> with Listening {
         !_attachmentsCanSend()) {
       return;
     }
-    final text = typed.isEmpty && !issued ? attachmentOnlyPrompt : typed;
+    final text = drafts.withReply(
+      typed.isEmpty && !issued ? attachmentOnlyPrompt : typed,
+    );
     final from = _attachments;
     final taken = drafts.takeSent();
     final target = _editing;
@@ -310,7 +312,7 @@ class _ComposerState extends State<Composer> with Listening {
     String text, {
     required bool steer,
     List<BridgeRequest> decline = const [],
-    required ({DraftKey key, String text}) taken,
+    required TakenDraft taken,
     required ComposerAttachments from,
     List<BridgeAttachment> attachments = const [],
     List<BridgeReviewComment> reviewComments = const [],
@@ -341,9 +343,9 @@ class _ComposerState extends State<Composer> with Listening {
       ];
     }
     restoreAnnotations();
-    widget.state.composerDrafts.merge(
+    widget.state.composerDrafts.giveBack(
+      taken,
       typedIn ? draftOfThread(owner.key) : taken.key,
-      taken.text,
     );
   }
 
@@ -359,7 +361,7 @@ class _ComposerState extends State<Composer> with Listening {
         root == null) {
       return;
     }
-    final text = typed.isEmpty ? attachmentOnlyPrompt : typed;
+    final text = drafts.withReply(typed.isEmpty ? attachmentOnlyPrompt : typed);
     final from = _attachments;
     final taken = drafts.takeSent();
     state.newSession(start: (address: _thread.address, root: root));
