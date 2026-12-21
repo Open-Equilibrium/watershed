@@ -183,7 +183,7 @@ export async function record(stage, folder, out, { shots = SHOTS, planted = "", 
     });
     if (planted && !(stage.planted = await page.evaluate(planted))) return { faults: ["nothing to plant"] };
     await page.evaluate(held => {
-      for (const animation of document.getAnimations()) {
+      for (const animation of document.getAnimations().filter(({ timeline }) => timeline === document.timeline)) {
         animation.pause();
         animation.currentTime = held;
       }
