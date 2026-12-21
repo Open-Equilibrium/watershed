@@ -1,6 +1,7 @@
 mod ffi;
 mod grid;
 mod length;
+mod limits;
 mod replaced;
 mod seen;
 mod style;

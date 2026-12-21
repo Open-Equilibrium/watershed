@@ -210,6 +210,39 @@ fn an_inline_box_shrinks_to_fit_and_shares_out_the_width_it_found() {
 }
 
 #[test]
+fn a_width_limit_named_after_the_content_follows_the_content() {
+    let limited = |style: Value| json!([{"s": {}, "c": [1]}, {"s": style, "c": [2]}, {"s": {}, "c": [], "m": true}]);
+    let least = json!({"width": 10, "min-width": "max-content", "padding-left": 5});
+    let most = json!({"max-width": "min-content"});
+    assert_eq!(boxes(limited(least), 200.0)[1][3], 105.0);
+    let mut tree = LayoutTree::new(&limited(most)).unwrap();
+    assert_eq!(place(&mut tree, 200.0).unwrap()[1][3], 40.0);
+    tree.set_style(1, &json!({"max-width": "max-content"}))
+        .unwrap();
+    assert_eq!(place(&mut tree, 200.0).unwrap()[1][3], 100.0);
+}
+
+#[test]
+fn a_field_centres_its_line_and_gives_way_in_a_narrow_row() {
+    let row = |field: Value| {
+        json!([
+            {"s": {"display": "flex", "align-items": "baseline", "width": 120}, "c": [1, 2]},
+            {"s": {}, "c": [3]},
+            {"s": {"flex-shrink": 0}, "c": [], "m": true},
+            {"s": field, "c": [], "m": true}
+        ])
+    };
+    let laid = boxes(
+        row(json!({"centers": true, "height": 30, "width": 100})),
+        300.0,
+    );
+    assert_eq!([laid[1][2], laid[2][2]], [0.0, 10.0]);
+    let wide = |field: Value| boxes(row(field), 300.0)[3][3];
+    assert_eq!(wide(json!({"width": [0, 100]})), 40.0);
+    assert_eq!(wide(json!({"width": [0, 100], "squeezes": true})), 20.0);
+}
+
+#[test]
 fn an_absolute_box_belongs_to_its_nearest_positioned_ancestor() {
     let laid = boxes(
         json!([

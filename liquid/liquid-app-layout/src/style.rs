@@ -116,7 +116,10 @@ impl Reader<'_> {
             align_self: items(self.text("align-self")),
             justify_items: items(self.text("justify-items")).unwrap_or(AlignItems::NORMAL),
             justify_self: items(self.text("justify-self")),
-            align_content: content(self.text("align-content")),
+            align_content: match self.style.contains_key("centers") {
+                true => AlignContent::SAFE_CENTER,
+                false => content(self.text("align-content")),
+            },
             justify_content: content(self.text("justify-content")),
             gap: Size {
                 width: self.fixed("column-gap"),

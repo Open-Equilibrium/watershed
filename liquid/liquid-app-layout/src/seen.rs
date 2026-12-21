@@ -46,8 +46,8 @@ pub fn seen(style: &Style, given: &Map<String, Value>, ratio: Option<f32>) -> Op
         let mut placed = style.clone();
         placed.size.width = Dimension::fit_content();
         return Some(Box::new(Seen {
-            block: placed.clone(),
-            loose: placed,
+            block: placed,
+            loose: style.clone(),
             grid: style.clone(),
             flex: style.clone(),
         }));

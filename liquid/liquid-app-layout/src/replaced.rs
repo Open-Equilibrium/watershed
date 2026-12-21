@@ -38,6 +38,11 @@ pub struct Ask {
     pub column: bool,
 }
 
+pub fn shares(style: &Map<String, Value>, name: &str) -> bool {
+    let value = style.get(name);
+    value.is_some_and(|value| value.is_array() || value.is_object())
+}
+
 impl Natural {
     pub fn read(style: &Map<String, Value>) -> Option<Self> {
         let given = style.get("natural")?.as_array()?;
@@ -47,17 +52,13 @@ impl Natural {
         };
         let ratio = |value: Option<f32>| value.filter(|value| *value > 0.0);
         let chosen = ratio(style.get("aspect-ratio").and_then(number));
-        let shares = |name: &str| {
-            let value = style.get(name);
-            value.is_some_and(|value| value.is_array() || value.is_object())
-        };
         Some(Self {
             width: positive(0),
             height: positive(1),
             ratio: chosen.or(ratio(positive(2))),
             own_ratio: chosen.is_some(),
-            shares_width: shares("width"),
-            shares_most: shares("max-width"),
+            shares_width: shares(style, "width"),
+            shares_most: shares(style, "max-width"),
         })
     }
 

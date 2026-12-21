@@ -1,5 +1,6 @@
 use crate::length::Calcs;
-use crate::replaced::{Ask, Natural};
+use crate::limits::{self, Limits};
+use crate::replaced::{Ask, Natural, shares};
 use crate::seen::{self, Seen};
 use crate::{MAX_BOX_DEPTH, MAX_BOXES, MAX_LAYOUT_STEPS, style};
 use serde_json::{Map, Value};
@@ -64,6 +65,10 @@ struct Node {
     seen: Option<Box<Seen>>,
     natural: Option<Natural>,
     ratio: Option<f32>,
+    limits: Option<Limits>,
+    unlimited: bool,
+    centers: bool,
+    squeezes: bool,
     room: Option<f32>,
     calcs: Calcs,
     measured: bool,
@@ -86,6 +91,10 @@ impl Node {
             seen: seen::seen(&style, given, ratio),
             ratio: own.filter(|_| natural.is_none()),
             natural,
+            limits: Limits::read(given),
+            unlimited: true,
+            centers: given.contains_key("centers"),
+            squeezes: given.contains_key("squeezes") && shares(given, "width"),
             room: None,
             style,
             calcs,
@@ -155,6 +164,8 @@ impl LayoutTree {
         let dressed = Node::dressed(index, style.as_object()?);
         (node.style, node.calcs, node.seen) = (dressed.style, dressed.calcs, dressed.seen);
         (node.natural, node.ratio) = (dressed.natural, dressed.ratio);
+        (node.centers, node.squeezes) = (dressed.centers, dressed.squeezes);
+        node.limits = dressed.limits;
         self.mark_dirty(index);
         Some(())
     }
@@ -163,6 +174,7 @@ impl LayoutTree {
         let mut at = Some(index);
         while let Some(node) = at.and_then(|index| self.nodes.get_mut(index)) {
             node.cache.clear();
+            node.unlimited = true;
             at = node.parent;
         }
     }
@@ -193,6 +205,7 @@ impl LayoutTree {
             measure,
             steps: 0,
         };
+        pass.limit();
         match fit {
             true => pass.fitted(room),
             false => compute_root_layout(&mut pass, 0_usize.into(), room),
@@ -252,6 +265,49 @@ impl Pass<'_, '_, '_> {
 
     fn node_mut(&mut self, id: NodeId) -> &mut Node {
         &mut self.tree.nodes[usize::from(id)]
+    }
+
+    fn limit(&mut self) {
+        for index in (0..self.tree.nodes.len()).rev() {
+            let node = &mut self.tree.nodes[index];
+            let Some(limits) = node.limits.filter(|_| node.unlimited) else {
+                continue;
+            };
+            node.unlimited = false;
+            limits.free(&mut node.style);
+            let found = limits.measured(|space| self.content_width(index.into(), space));
+            let node = &mut self.tree.nodes[index];
+            limits::hold(&mut node.style, node.seen.as_deref_mut(), found);
+            node.cache.clear();
+        }
+    }
+
+    fn content_width(&mut self, id: NodeId, width: AvailableSpace) -> f32 {
+        let inputs = LayoutInput {
+            parent_size: Size::NONE,
+            available_space: Size {
+                width,
+                height: AvailableSpace::MaxContent,
+            },
+            known_dimensions: Size::NONE,
+            known_dimensions_are_definite: Size {
+                width: true,
+                height: true,
+            },
+            sizing_mode: SizingMode::ContentSize,
+            axis: RequestedAxis::Horizontal,
+            run_mode: RunMode::ComputeSize,
+            vertical_margins_are_collapsible: Line::FALSE,
+        };
+        let wide = self.child(id, inputs, None).size.width;
+        let style = &self.node(id).style;
+        if style.box_sizing == BoxSizing::BorderBox {
+            return wide;
+        }
+        let calc = |handle, basis| self.tree.resolve(handle, basis);
+        let padding = style.padding.resolve_or_zero(None, calc);
+        let border = style.border.resolve_or_zero(None, calc);
+        (wide - (padding + border).horizontal_axis_sum()).max(0.0)
     }
 
     fn fitted(&mut self, room: Size<AvailableSpace>) {
@@ -377,10 +433,20 @@ impl Pass<'_, '_, '_> {
         if let Some(output) = self.replaced(id, inputs) {
             return output;
         }
+        let inputs = self.squeezed(id, inputs);
         match self.node(id).ratio {
             Some(ratio) => self.shaped(id, inputs, block, ratio),
             None => self.inside(id, inputs, block),
         }
+    }
+
+    fn squeezed(&self, id: NodeId, mut inputs: LayoutInput) -> LayoutInput {
+        let squeezed = inputs.available_space.width == AvailableSpace::MinContent
+            && inputs.parent_size.width.is_none();
+        if self.node(id).squeezes && squeezed && inputs.known_dimensions.width.is_none() {
+            inputs.known_dimensions.width = Some(0.0);
+        }
+        inputs
     }
 
     fn shaped(
@@ -506,7 +572,7 @@ impl Pass<'_, '_, '_> {
     fn leaf(&mut self, id: NodeId, inputs: LayoutInput) -> LayoutOutput {
         let node = &self.tree.nodes[usize::from(id)];
         let (measure, steps) = (&mut *self.measure, &mut self.steps);
-        let mut baseline = None;
+        let (mut baseline, mut tall) = (None, 0.0);
         let mut output = compute_leaf_layout(
             inputs,
             &node.style,
@@ -530,6 +596,7 @@ impl Pass<'_, '_, '_> {
                     },
                 );
                 baseline = measured.baseline.map(extent);
+                tall = extent(measured.height);
                 Size {
                     width: known.width.unwrap_or(extent(measured.width)),
                     height: known.height.unwrap_or(extent(measured.height)),
@@ -537,7 +604,18 @@ impl Pass<'_, '_, '_> {
             },
         );
         if let Some(baseline) = baseline {
-            output.baselines = Baselines::from_first(Some(baseline));
+            let from = if node.centers {
+                let calc = |handle, basis| self.tree.resolve(handle, basis);
+                let parent = inputs.parent_size.width;
+                let border = node.style.border.resolve_or_zero(parent, calc);
+                let padding = node.style.padding.resolve_or_zero(parent, calc);
+                let edges = border + padding;
+                let inner = output.size.height - edges.vertical_axis_sum();
+                edges.top + (inner - tall) / 2.0
+            } else {
+                0.0
+            };
+            output.baselines = Baselines::from_first(Some(from + baseline));
         }
         output
     }
