@@ -54,60 +54,6 @@ impl ToolChanges {
     }
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum ThreadSet {
-    None,
-    Id(String),
-    Custom,
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct ThreadTools {
-    pub set: ThreadSet,
-    pub changes: ToolChanges,
-    pub pending: bool,
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct CarriedTools {
-    pub workspace: String,
-    pub set: Option<String>,
-    pub changes: ToolChanges,
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-#[serde(rename_all = "snake_case")]
-pub enum InstructionOrigin {
-    EveryAgent,
-    Project,
-    Agent,
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct InstructionSource {
-    pub origin: InstructionOrigin,
-    pub name: String,
-    pub changed: bool,
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
-pub struct ServerVersion {
-    pub package: String,
-    pub newer: bool,
-    pub current: String,
-    pub latest: Option<String>,
-    pub released_ms: Option<u64>,
-    pub checked_ms: Option<u64>,
-    pub error: Option<String>,
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
-pub struct Versions {
-    pub check: bool,
-    pub servers: BTreeMap<String, ServerVersion>,
-}
-
 pub(crate) fn check(sets: &Sets, blocks: &Blocks) -> Result<(), String> {
     let full = |set: &CapabilitySet| set.skills.len().max(set.servers.len()) > MAX_ENTRIES;
     if sets.sets.len() > MAX_SETS || sets.sets.iter().any(full) {

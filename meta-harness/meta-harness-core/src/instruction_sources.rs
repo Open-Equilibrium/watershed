@@ -4,10 +4,10 @@ use std::path::Path;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
+use crate::Blocks;
 use crate::agents::{self, Agent};
 use crate::config::json;
 use crate::store::failed;
-use crate::{Blocks, InstructionOrigin, InstructionSource};
 
 pub(crate) const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS thread_start (
@@ -17,6 +17,21 @@ CREATE TABLE IF NOT EXISTS thread_start (
 const PROJECT_FILES: [&str; 2] = ["AGENTS.md", "CLAUDE.md"];
 
 const MAX_BYTES: u64 = 1024 * 1024;
+
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[serde(rename_all = "snake_case")]
+pub enum InstructionOrigin {
+    EveryAgent,
+    Project,
+    Agent,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct InstructionSource {
+    pub origin: InstructionOrigin,
+    pub name: String,
+    pub changed: bool,
+}
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Eq)]
 pub(crate) struct Found {

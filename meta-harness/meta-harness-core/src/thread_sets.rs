@@ -1,20 +1,41 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use rusqlite::{Connection, OptionalExtension, params};
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::config::tools::skill_names;
 use crate::config::{Managed, json as text_of};
 use crate::store::failed;
-use crate::{
-    Blocks, CapabilitySet, CarriedTools, SetChoice, Sets, ThreadSet, ThreadTools, ToolChanges,
-};
+use crate::{Blocks, CapabilitySet, SetChoice, Sets, ToolChanges};
 
 pub(crate) const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS thread_set (
     thread TEXT PRIMARY KEY, set_id TEXT, changes TEXT NOT NULL, notice INTEGER);
 CREATE TABLE IF NOT EXISTS existing_bound (once INTEGER PRIMARY KEY);
 ";
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ThreadSet {
+    None,
+    Id(String),
+    Custom,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct ThreadTools {
+    pub set: ThreadSet,
+    pub changes: ToolChanges,
+    pub pending: bool,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct CarriedTools {
+    pub workspace: String,
+    pub set: Option<String>,
+    pub changes: ToolChanges,
+}
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct Binding {

@@ -25,14 +25,11 @@ pub(crate) use check::Checker;
 pub use check::{Diagnostic, SyntaxCheck};
 pub use desired::{ApplyReport, Block, BlockKind, BlockReport, BlockState, Follows};
 pub(crate) use homes::{Homes, provider_instances};
-pub use sets::{
-    CapabilitySet, CarriedTools, InstructionOrigin, InstructionSource, ServerVersion, SetChoice,
-    Sets, ThreadSet, ThreadTools, ToolChanges, Versions,
-};
+pub use sets::{CapabilitySet, SetChoice, Sets, ToolChanges};
 pub(crate) use tools::{Catalog, Managed};
 pub(crate) use values::HostValues;
 pub use values::{ValueKeys, ValueKind};
-pub use versions::fixed_version;
+pub use versions::{ServerVersion, Versions, fixed_version};
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
 pub struct Blocks {

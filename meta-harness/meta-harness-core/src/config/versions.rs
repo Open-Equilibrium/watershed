@@ -3,9 +3,10 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use rusqlite::{Connection, params};
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::{Blocks, Checker, McpServer, ServerVersion, Versions, version_order};
+use super::{Blocks, Checker, McpServer, version_order};
 use crate::store::{Store, count, failed, now_ms, sql};
 
 pub(crate) const SCHEMA: &str = "
@@ -52,6 +53,23 @@ const OWN_REGISTRY: &str =
 const CHECK_OFF: &str = "Couldn't check: this agent host does not look for versions.";
 
 static LOOKUP: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct ServerVersion {
+    pub package: String,
+    pub newer: bool,
+    pub current: String,
+    pub latest: Option<String>,
+    pub released_ms: Option<u64>,
+    pub checked_ms: Option<u64>,
+    pub error: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
+pub struct Versions {
+    pub check: bool,
+    pub servers: BTreeMap<String, ServerVersion>,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Manager {
