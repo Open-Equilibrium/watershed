@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use serde_json::Value;
 
-use super::record::{describe, duration, ended, status_of, text_of, turn_of, turns, usage_of};
+use super::record::{at, describe, duration, ended, status_of, text_of, turn_of, turns, usage_of};
 use super::requests::pending;
 use super::{ChatItem, Snapshot, State, ThreadEvent};
 use crate::event::{AgentEvent, ItemDetail, ItemId, RequestId, TurnId};
@@ -107,6 +107,7 @@ fn translate(state: &mut State, change: Change) -> Vec<AgentEvent> {
                     item,
                     kind,
                     detail,
+                    at_ms: at(payload),
                 }),
                 Some((_, old))
                     if old != detail
@@ -117,6 +118,8 @@ fn translate(state: &mut State, change: Change) -> Vec<AgentEvent> {
                                 | ItemDetail::Sent { .. }
                                 | ItemDetail::Steer { .. }
                                 | ItemDetail::Request { .. }
+                                | ItemDetail::Tool { .. }
+                                | ItemDetail::Event(_)
                         ) =>
                 {
                     events.push(AgentEvent::ItemUpdated { item, detail });
@@ -139,6 +142,7 @@ fn translate(state: &mut State, change: Change) -> Vec<AgentEvent> {
                     text: new.to_owned(),
                     status: status_of(payload),
                     duration_ms: duration(payload),
+                    at_ms: at(payload),
                 });
             }
             events.extend(request);
@@ -209,6 +213,7 @@ pub(super) fn snapshot(state: &mut State) -> Snapshot {
                 text: text_of(item).to_owned(),
                 status: ended(item).then(|| status_of(item)),
                 duration_ms: duration(item),
+                at_ms: at(item),
             })
         })
         .collect();

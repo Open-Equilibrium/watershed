@@ -43,9 +43,10 @@ pub use config::{
 };
 pub use context::Context;
 pub use event::{
-    AgentEvent, ApprovalOption, HtmlRender, ItemDetail, ItemId, ItemKind, ItemStatus,
-    PendingRequest, Question, Request, RequestId, Secret, SecretField, SecretRequest, StepStatus,
-    TaskStep, TurnId, Usage,
+    AgentEvent, ApprovalOption, ChatEvent, ChatEventKind, ChatEventState, FileOperation,
+    HtmlRender, ItemDetail, ItemId, ItemKind, ItemStatus, PendingRequest, Question, Request,
+    RequestId, Secret, SecretField, SecretRequest, StepStatus, TaskStep, ToolAction, ToolUse,
+    TurnId, Usage,
 };
 pub use git::{
     BranchChanges, BranchPullRequest, BranchPullRequests, ChangedFile, FileEntry, Git, GitAction,

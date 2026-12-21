@@ -20,6 +20,8 @@ pub(crate) mod repositories;
 mod requests;
 mod stream;
 mod terminal;
+mod timeline_event;
+mod tool_use;
 
 pub use details::{
     Automation, FileShell, HostResources, LocalServer, Pace, RemoteOpenTarget, RunStatus, Schedule,
@@ -87,6 +89,8 @@ pub struct ChatItem {
     pub text: String,
     pub status: Option<ItemStatus>,
     pub duration_ms: Option<u64>,
+    #[serde(default)]
+    pub at_ms: Option<u64>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]

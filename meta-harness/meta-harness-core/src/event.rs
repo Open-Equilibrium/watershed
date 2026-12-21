@@ -17,21 +17,126 @@ pub enum ItemKind {
     ProposedPlan,
     ApprovalRequest,
     SystemNotice,
+    Event,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub enum ItemDetail {
     None,
-    Tool { name: String, target: String },
-    Tasks { steps: Vec<TaskStep> },
-    Routine { task: String },
-    Opening { handoff: bool },
-    Message { message_id: String },
+    Tool {
+        name: String,
+        target: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        used: Option<Box<ToolUse>>,
+    },
+    Event(Box<ChatEvent>),
+    Tasks {
+        steps: Vec<TaskStep>,
+    },
+    Routine {
+        task: String,
+    },
+    Opening {
+        handoff: bool,
+    },
+    Message {
+        message_id: String,
+    },
     HtmlRender(HtmlRender),
-    Sent { text: String },
-    Request { request: RequestId },
-    Steer { waiting: bool, promoted: bool },
-    Notice { warning: bool },
+    Sent {
+        text: String,
+    },
+    Request {
+        request: RequestId,
+    },
+    Steer {
+        waiting: bool,
+        promoted: bool,
+    },
+    Notice {
+        warning: bool,
+    },
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum ToolAction {
+    #[default]
+    Other,
+    Read,
+    Edit,
+    Command,
+    FileSearch,
+    CodeSearch,
+    WebSearch,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FileOperation {
+    Create,
+    Edit,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Default, PartialEq, Eq)]
+#[serde(default)]
+pub struct ToolUse {
+    pub action: ToolAction,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub operation: Option<FileOperation>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub program: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tool: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub act: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub integration: bool,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum ChatEventKind {
+    #[default]
+    Other,
+    Compaction,
+    Interrupted,
+    Handoff,
+    Fork,
+    ForkedFrom,
+    ThreadCreated,
+    Subagent,
+    Notification,
+    Questions,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum ChatEventState {
+    Queued,
+    Running,
+    Waiting,
+    Idle,
+    #[default]
+    Completed,
+    Failed,
+    Stopped,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Default, PartialEq, Eq)]
+#[serde(default)]
+pub struct ChatEvent {
+    pub kind: ChatEventKind,
+    pub state: ChatEventState,
+    pub title: Option<String>,
+    pub note: Option<String>,
+    pub thread: Option<String>,
+    pub tokens: Option<(u64, u64)>,
+    pub from: Vec<String>,
+    pub to: Option<String>,
+    pub source: Option<String>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -153,6 +258,7 @@ pub enum ItemStatus {
     Completed,
     Failed,
     Stopped,
+    Declined,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -183,6 +289,8 @@ pub enum AgentEvent {
         item: ItemId,
         kind: ItemKind,
         detail: ItemDetail,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        at_ms: Option<u64>,
     },
     ContentDelta {
         item: ItemId,
@@ -199,6 +307,8 @@ pub enum AgentEvent {
         text: String,
         status: ItemStatus,
         duration_ms: Option<u64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        at_ms: Option<u64>,
     },
     ModelRequestCompleted {
         turn: TurnId,

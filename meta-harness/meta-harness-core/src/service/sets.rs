@@ -404,6 +404,7 @@ fn set_missing(turn: u64) -> ChatItem {
             .to_owned(),
         status: None,
         duration_ms: None,
+        at_ms: None,
     }
 }
 
