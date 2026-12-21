@@ -604,3 +604,56 @@ fn a_moved_thread_keeps_a_set_its_new_host_knows_and_otherwise_says_that_it_has_
         "a replay changes nothing"
     );
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failed_launch_restores_the_earlier_set_only_while_the_thread_is_unused() {
+    use super::thread::{SUBSCRIBE, run};
+    let fake = Fake::start(|tag, payload, id| match tag {
+        SHELL => {
+            let threads = ["unused", "running", "unreadable"]
+                .map(|thread| json!({"id": thread, "projectId": "p", "title": "Old"}));
+            vec![chunk(
+                id,
+                vec![json!({"kind": "snapshot", "snapshot": {
+                    "projects": [{"id": "p", "workspaceRoot": "/repo"}], "threads": threads}})],
+            )]
+        }
+        SUBSCRIBE if payload["threadId"] == "unreadable" => {
+            vec![fail(id, json!([{"_tag": "Die", "defect": "T3 stopped"}]))]
+        }
+        SUBSCRIBE => {
+            let records = if payload["threadId"] == "running" {
+                json!({"runs": [run("r1", 1, "running", "m1")]})
+            } else {
+                json!({})
+            };
+            vec![chunk(
+                id,
+                vec![json!({"kind": "snapshot", "snapshotSequence": 1,
+                    "projection": projection(records)})],
+            )]
+        }
+        _ => vec![ok(id, json!({}))],
+    })
+    .await;
+    let (_dir, store) = opened();
+    let project = crate::Project {
+        client: fake.client().await,
+        id: "p".to_owned(),
+        root: "/repo".to_owned(),
+    };
+    let tools = ThreadSets::default();
+    for (thread, kept) in [
+        ("unused", Some(to("earlier"))),
+        ("running", Some(to("chosen"))),
+        ("unreadable", Some(to("chosen"))),
+        ("missing", None),
+    ] {
+        thread_sets::set(&store.db(), thread, Some(&to("chosen"))).unwrap();
+        let earlier = Some(to("earlier"));
+        let outcome = tools.unlaunched(&store, &project, thread, earlier).await;
+        assert_eq!(outcome.is_err(), thread == "unreadable");
+        let bound = thread_sets::bound(&store.db(), thread).unwrap();
+        assert_eq!(bound, kept, "{thread}");
+    }
+}

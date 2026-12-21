@@ -375,6 +375,30 @@ pub(crate) fn unpack(folder: &Path, files: &[CarriedFile]) -> Result<(), String>
     placed
 }
 
+pub(crate) fn remove_memory(folder: &Path) -> Result<(), String> {
+    let remove = |path: &Path| match std::fs::remove_dir_all(path) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+            Err(format!("Could not remove {}: {error}", path.display()))
+        }
+        _ => Ok(()),
+    };
+    let (previous, staging) = (
+        folder.with_extension("replaced"),
+        folder.with_extension("unpacking"),
+    );
+    remove(&staging)?;
+    if folder.exists() {
+        remove(&previous)?;
+    }
+    for path in [folder, &previous] {
+        if path.exists() {
+            std::fs::rename(path, &staging)
+                .map_err(|error| format!("Could not remove {}: {error}", path.display()))?;
+        }
+    }
+    folder.parent().map_or(Ok(()), remove)
+}
+
 pub(crate) fn stage(staging: &Path, files: &[CarriedFile], limit: u64) -> Result<(), String> {
     let mut listed = std::collections::HashSet::new();
     let mut folders = std::collections::BTreeSet::new();

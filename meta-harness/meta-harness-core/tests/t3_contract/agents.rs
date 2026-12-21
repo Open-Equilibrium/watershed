@@ -456,3 +456,23 @@ async fn a_failed_launch_gives_a_thread_its_earlier_capability_set_back() {
     assert!(project.start(failing("everyday")).await.is_err());
     on_set(&thread, ThreadSet::Id("hiring".to_owned()), &["beta"]).await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_agent_whose_thread_started_stays_when_what_follows_the_start_fails() {
+    let (dir, repo, _) = fixture();
+    let (_service, host) = start_service(dir.path()).await;
+    let store = rusqlite::Connection::open(dir.path().join("meta-harness.sqlite")).unwrap();
+    store
+        .execute_batch(
+            "CREATE TRIGGER refuse_sources BEFORE INSERT ON thread_start
+             BEGIN SELECT RAISE(ABORT, 'refused'); END;",
+        )
+        .unwrap();
+    let created = host.agent_create(news_bot(&repo)).await.unwrap();
+    store.execute_batch("DROP TRIGGER refuse_sources").unwrap();
+    assert_eq!(host.agents().await.unwrap()[0].id, created.id);
+    assert!(created.memory.join("instructions.md").is_file());
+    let project = host.project(&repo).await.unwrap();
+    let thread = project.open(&created.thread).await.unwrap();
+    wait(&thread, completed(1)).await;
+}

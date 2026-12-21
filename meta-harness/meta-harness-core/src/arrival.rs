@@ -96,6 +96,24 @@ pub(crate) fn as_written(task: &Value) -> Value {
     written
 }
 
+pub(crate) fn unchanged(task: &Value, written: &Value) -> bool {
+    let mut written = written.clone();
+    written["projectId"] = task["projectId"].clone();
+    *task == written
+}
+
+pub(crate) fn used_up(copy: &RoutineCopy, routine: &Value, now_ms: u64) -> bool {
+    let schedule = &copy.written["schedule"];
+    let run_at = schedule["runAt"].as_str();
+    let run_at = run_at.and_then(crate::util::rfc3339_millis);
+    copy.settled
+        && copy.id == routine["id"]
+        && copy.written["enabled"] == true
+        && schedule["type"] == "once"
+        && *schedule == routine["schedule"]
+        && run_at.is_some_and(|run_at| run_at <= crate::store::sql(now_ms))
+}
+
 pub(crate) fn routines(db: &Connection, agent: &str) -> Result<Vec<RoutineCopy>, String> {
     let sql = "SELECT routine, written, settled FROM agent_arrival_routine WHERE agent = ?1";
     let mut query = db.prepare(sql).map_err(failed)?;
@@ -166,15 +184,7 @@ pub(crate) fn discard_memory(
 ) -> Result<(), String> {
     let folder = agents::memory(home, id);
     untouched_memory(&store.db(), &folder, id)?;
-    let Some(parent) = folder.parent() else {
-        return Ok(());
-    };
-    match std::fs::remove_dir_all(parent) {
-        Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-            Err(format!("Could not remove {}: {error}", parent.display()))
-        }
-        _ => Ok(()),
-    }
+    agents::remove_memory(&folder)
 }
 
 fn set_memory(db: &Connection, id: &str, known: &[&String]) -> Result<(), String> {

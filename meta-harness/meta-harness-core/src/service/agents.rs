@@ -96,7 +96,7 @@ pub(super) async fn call(shared: &Arc<Shared>, call: AgentsCall) -> Result<Value
             let earlier = sets::earlier(shared, &thread, left.as_ref()).await?;
             let mut agent = agents::create(&shared.store.db(), &shared.home, &new, &thread)?;
             let opened = match assign(shared, &agent, &new.set) {
-                Ok(()) => current(shared, &agent).await.map(|_| ()),
+                Ok(()) => open_agent(shared, &project, &agent, left).await.map(|_| ()),
                 Err(error) => Err(error),
             };
             if let Err(error) = opened {
@@ -608,7 +608,9 @@ async fn current(shared: &Shared, agent: &Agent) -> Result<Thread, String> {
     let project = shared.host.project(Path::new(&agent.root)).await?;
     let thread = match existing(shared, &agent.root, &agent.thread).await? {
         Some(thread) if !thread.unused() => thread,
-        left => open_agent(shared, &project, agent, left).await?,
+        left => open_agent(shared, &project, agent, left)
+            .await?
+            .ok_or_else(|| format!("{}'s thread started and is followed later.", agent.title))?,
     };
     if let Some(previous) = &agent.previous {
         if project.is_listed(previous).await? {
@@ -642,7 +644,7 @@ async fn open_agent(
     project: &crate::Project,
     agent: &Agent,
     left: Option<Thread>,
-) -> Result<Thread, String> {
+) -> Result<Option<Thread>, String> {
     let handoff = match &agent.previous {
         Some(previous) if project.is_listed(previous).await? => {
             let old = project.open(previous).await?;
@@ -663,11 +665,17 @@ async fn open_agent(
         outgoing: Default::default(),
     };
     let tools = sets::tools(shared, &agent.thread)?;
-    let thread = project
-        .launch_as(agent.thread.clone(), left, start, &tools)
-        .await?;
-    sets::begun(shared, &thread, thread.id()).await?;
-    Ok(thread)
+    project.launch(&agent.thread, left, start, &tools).await?;
+    match project.open_started(&agent.thread).await {
+        Ok(thread) => {
+            sets::note_begun(shared, &thread, &agent.thread).await;
+            Ok(Some(thread))
+        }
+        Err(error) => {
+            eprintln!("meta: {error}");
+            Ok(None)
+        }
+    }
 }
 
 async fn notice(
