@@ -10,6 +10,7 @@ pub(crate) mod provider_status;
 pub(crate) mod usage;
 pub(crate) mod workflows;
 
+use crate::ToolChanges;
 use crate::git::text;
 use crate::host_settings::{HostSettings, HostSettingsPatch};
 use crate::t3::{Client, Server};
@@ -484,19 +485,26 @@ pub(crate) async fn pick_thread_id(
     let Some(id) = requested else {
         return Ok(crate::t3::fresh_id("thread"));
     };
+    match find_thread(client, id).await? {
+        Some(_) => Err(exists(id)),
+        None => Ok(id.to_owned()),
+    }
+}
+
+fn exists(id: &str) -> String {
+    format!("Thread {id} already exists.")
+}
+
+async fn find_thread(client: &Client, id: &str) -> Result<Option<HostThread>, String> {
     if !crate::t3::is_id("thread", id) {
         return Err(format!(
             "{id} is not a thread id (thread-<24 lowercase hex digits>)."
         ));
     }
-    if listed_threads(client)
+    Ok(listed_threads(client)
         .await?
-        .iter()
-        .any(|listed| listed.thread.id == id)
-    {
-        return Err(format!("Thread {id} already exists."));
-    }
-    Ok(id.to_owned())
+        .into_iter()
+        .find(|listed| listed.thread.id == id))
 }
 
 async fn listed_threads(client: &Client) -> Result<Vec<HostThread>, String> {
@@ -702,21 +710,82 @@ async fn worktree_users(client: &Client, path: &Path) -> Result<Option<Vec<Strin
 
 #[derive(Clone)]
 pub struct Project {
-    client: Client,
-    id: String,
-    root: String,
+    pub(crate) client: Client,
+    pub(crate) id: String,
+    pub(crate) root: String,
 }
 
 impl Project {
     pub async fn start(&self, start: StartThread) -> Result<Thread, String> {
-        let thread = pick_thread_id(&self.client, start.thread.as_deref()).await?;
-        self.launch_as(thread, start).await
+        let (thread, left) = self.place(start.thread.as_deref()).await?;
+        self.launch_as(thread, left, start, &ToolChanges::default())
+            .await
+    }
+
+    pub(crate) async fn place(
+        &self,
+        requested: Option<&str>,
+    ) -> Result<(String, Option<Thread>), String> {
+        let Some(id) = requested else {
+            return Ok((crate::t3::fresh_id("thread"), None));
+        };
+        match find_thread(&self.client, id).await? {
+            None => Ok((id.to_owned(), None)),
+            Some(listed) if listed.root != self.root => Err(exists(id)),
+            Some(_) => {
+                let left = self.open(id).await?;
+                if left.unused() {
+                    Ok((id.to_owned(), Some(left)))
+                } else {
+                    Err(exists(id))
+                }
+            }
+        }
+    }
+
+    async fn prepare(
+        &self,
+        thread: &str,
+        left: Option<Thread>,
+        title: &str,
+        start: &StartThread,
+        tools: &ToolChanges,
+    ) -> Result<bool, String> {
+        if let Some(left) = left {
+            left.set_title(title).await?;
+            left.set_model(&start.model).await?;
+            left.set_permissions(start.permissions).await?;
+            crate::thread_sets::push(&self.client, thread, tools).await?;
+            return Ok(true);
+        }
+        if tools.is_empty() {
+            return Ok(false);
+        }
+        self.client
+            .dispatch(json!({
+                "type": "thread.create",
+                "threadId": thread,
+                "projectId": self.id,
+                "title": title,
+                "modelSelection": start.model.to_t3(),
+                "runtimeMode": start.permissions.mode(),
+                "interactionMode": "default",
+                "branch": null,
+                "worktreePath": null,
+                "createdBy": "user",
+                "creationSource": "web",
+                "toolOverrides": crate::thread_sets::to_t3(tools),
+            }))
+            .await?;
+        Ok(true)
     }
 
     pub(crate) async fn launch_as(
         &self,
         thread: String,
+        left: Option<Thread>,
         start: StartThread,
+        tools: &ToolChanges,
     ) -> Result<Thread, String> {
         let title = start
             .title
@@ -742,11 +811,13 @@ impl Project {
                 "startFromOrigin": true,
             }),
         };
+        let created = self.prepare(&thread, left, &title, &start, tools).await?;
         self.client
             .command(
                 "orchestration.launchThread",
                 json!({
                     "threadId": thread,
+                    "reuseExistingThread": created,
                     "projectId": self.id,
                     "title": title,
                     "modelSelection": start.model.to_t3(),

@@ -28,8 +28,7 @@ pub(super) fn once_departed(
     started: bool,
     tries: Tries,
 ) {
-    let task = tokio::spawn({
-        let shared = shared.clone();
+    detach(&shared.clone(), {
         async move {
             let departed = depart(&shared, &thread, &handoff, started, tries).await;
             if tries == Tries::Once {
@@ -43,16 +42,17 @@ pub(super) fn once_departed(
             }
         }
     });
+}
+
+pub(super) fn detach(shared: &Shared, task: impl Future<Output = ()> + Send + 'static) {
+    let task = tokio::spawn(task);
     let mut detached = crate::util::lock(&shared.detached);
     detached.retain(|task| !task.is_finished());
     detached.push(task.abort_handle());
 }
 
 pub(super) fn resume(shared: &Arc<Shared>) {
-    let task = tokio::spawn(rearm(shared.clone()));
-    let mut detached = crate::util::lock(&shared.detached);
-    detached.retain(|task| !task.is_finished());
-    detached.push(task.abort_handle());
+    detach(shared, rearm(shared.clone()));
 }
 
 const FIRST_RETRY: Duration = Duration::from_secs(1);

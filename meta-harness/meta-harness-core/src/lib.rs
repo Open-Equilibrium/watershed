@@ -21,6 +21,7 @@ mod store;
 mod t3;
 mod thread;
 pub mod thread_placement;
+mod thread_sets;
 pub mod thread_state;
 mod util;
 mod visible;

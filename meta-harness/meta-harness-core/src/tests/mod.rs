@@ -29,6 +29,7 @@ mod secrets;
 mod statistics;
 mod t3_server;
 mod thread;
+mod thread_sets;
 mod timeouts;
 mod usage;
 mod visible;

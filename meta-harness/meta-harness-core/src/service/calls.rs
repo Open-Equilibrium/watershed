@@ -12,7 +12,6 @@ pub(super) async fn thread_call(thread: &Thread, call: ThreadCall) -> Result<Val
         ThreadCall::Title => to(thread.title()),
         ThreadCall::Worktree => to(thread.worktree()),
         ThreadCall::Ended => to(thread.ended()),
-        ThreadCall::Snapshot => to(thread.snapshot()),
         ThreadCall::Turns => to(thread.turns()),
         ThreadCall::Statistics => to(thread.statistics()),
         ThreadCall::Context => to(thread.context()),
@@ -34,10 +33,8 @@ pub(super) async fn thread_call(thread: &Thread, call: ThreadCall) -> Result<Val
             turn,
             restore_files,
         } => to(thread.revert(turn, restore_files).await?),
-        ThreadCall::Fork { turn, thread: id } => to(thread.fork(turn, id).await?),
         ThreadCall::SetPermissions(permissions) => to(thread.set_permissions(permissions).await?),
         ThreadCall::SetModel(model) => to(thread.set_model(&model).await?),
-        ThreadCall::SetTools { .. } => Err(crate::config::sets::NOT_YET.to_owned()),
         ThreadCall::SendQueuedNow(turn) => to(thread.send_queued_now(turn).await?),
         ThreadCall::EditQueued { turn, text } => to(thread.edit_queued(turn, &text).await?),
         ThreadCall::CancelQueued(turn) => to(thread.cancel_queued(turn).await?),
@@ -81,6 +78,9 @@ pub(super) async fn thread_call(thread: &Thread, call: ThreadCall) -> Result<Val
         ThreadCall::MergeBack => to(thread.merge_back().await?),
         ThreadCall::Disconnect => to(thread.disconnect().await?),
         ThreadCall::StopSubagent(id) => to(thread.stop_subagent(&id).await?),
+        ThreadCall::Snapshot | ThreadCall::Fork { .. } | ThreadCall::SetTools { .. } => {
+            Err("The service answers for a thread's tools itself.".to_owned())
+        }
         ThreadCall::HandoffStart { .. } => Err("The service starts a handoff itself.".to_owned()),
         call => thread.forward(call).await,
     }

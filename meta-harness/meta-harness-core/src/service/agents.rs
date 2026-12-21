@@ -92,8 +92,8 @@ pub(super) async fn call(shared: &Arc<Shared>, call: AgentsCall) -> Result<Value
                 return Err(NOT_YET.to_owned());
             }
             configured(shared, &new.model).await?;
-            let thread =
-                crate::host::pick_thread_id(&shared.host.client, new.thread.as_deref()).await?;
+            let project = shared.host.project(Path::new(&new.root)).await?;
+            let (thread, _) = project.place(new.thread.as_deref()).await?;
             let agent = agents::create(&shared.store.db(), &shared.home, &new, &thread)?;
             if let Err(error) = current(shared, &agent).await {
                 let _ = agents::remove(&shared.store.db(), &agent.id);
@@ -585,33 +585,10 @@ async fn existing(shared: &Shared, root: &str, id: &str) -> Result<Option<Thread
 
 async fn current(shared: &Shared, agent: &Agent) -> Result<Thread, String> {
     let project = shared.host.project(Path::new(&agent.root)).await?;
-    if !project.is_listed(&agent.thread).await? {
-        let handoff = match &agent.previous {
-            Some(previous) if project.is_listed(previous).await? => {
-                let old = project.open(previous).await?;
-                Some(handoff::render(&old.branch(), &old.snapshot().transcript))
-            }
-            _ => None,
-        };
-        project
-            .launch_as(
-                agent.thread.clone(),
-                StartThread {
-                    text: agents::opening(agent, &agents::instructions(agent)?, handoff.as_deref()),
-                    model: agent.model.clone(),
-                    workspace: Workspace::Checkout,
-                    permissions: agent.permissions,
-                    message_id: Some(agents::message_id(&agent.id, agent.generation)),
-                    thread: None,
-                    title: Some(agent.title.clone()),
-                    set: SetChoice::Default,
-                    changes: Default::default(),
-                    outgoing: Default::default(),
-                },
-            )
-            .await?;
-    }
-    let thread = project.open(&agent.thread).await?;
+    let thread = match existing(shared, &agent.root, &agent.thread).await? {
+        Some(thread) if !thread.unused() => thread,
+        left => open_agent(&project, agent, left).await?,
+    };
     if let Some(previous) = &agent.previous {
         if project.is_listed(previous).await? {
             project
@@ -623,6 +600,35 @@ async fn current(shared: &Shared, agent: &Agent) -> Result<Thread, String> {
         agents::settle(&shared.store.db(), &agent.id)?;
     }
     Ok(thread)
+}
+
+async fn open_agent(
+    project: &crate::Project,
+    agent: &Agent,
+    left: Option<Thread>,
+) -> Result<Thread, String> {
+    let handoff = match &agent.previous {
+        Some(previous) if project.is_listed(previous).await? => {
+            let old = project.open(previous).await?;
+            Some(handoff::render(&old.branch(), &old.snapshot().transcript))
+        }
+        _ => None,
+    };
+    let start = StartThread {
+        text: agents::opening(agent, &agents::instructions(agent)?, handoff.as_deref()),
+        model: agent.model.clone(),
+        workspace: Workspace::Checkout,
+        permissions: agent.permissions,
+        message_id: Some(agents::message_id(&agent.id, agent.generation)),
+        thread: None,
+        title: Some(agent.title.clone()),
+        set: SetChoice::Default,
+        changes: Default::default(),
+        outgoing: Default::default(),
+    };
+    project
+        .launch_as(agent.thread.clone(), left, start, &Default::default())
+        .await
 }
 
 async fn notice(

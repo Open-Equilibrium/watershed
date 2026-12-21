@@ -1,0 +1,208 @@
+use std::collections::{BTreeMap, BTreeSet};
+
+use rusqlite::{Connection, OptionalExtension, params};
+use serde_json::{Value, json};
+
+use crate::config::json as text_of;
+use crate::store::failed;
+use crate::{CapabilitySet, SetChoice, Sets, ThreadSet, ThreadTools, ToolChanges};
+
+pub(crate) const SCHEMA: &str = "
+CREATE TABLE IF NOT EXISTS thread_set (
+    thread TEXT PRIMARY KEY, set_id TEXT, changes TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS existing_bound (once INTEGER PRIMARY KEY);
+";
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct Binding {
+    pub set: Option<String>,
+    pub changes: ToolChanges,
+}
+
+pub(crate) fn to_t3(tools: &ToolChanges) -> Value {
+    json!({"mcpServers": tools.servers, "skills": tools.skills})
+}
+
+pub(crate) async fn push(
+    client: &crate::t3::Client,
+    thread: &str,
+    tools: &ToolChanges,
+) -> Result<(), String> {
+    client
+        .dispatch(json!({
+            "type": "thread.tool-overrides.set",
+            "threadId": thread,
+            "toolOverrides": to_t3(tools),
+        }))
+        .await
+}
+
+pub(crate) fn from_t3(overrides: &Value) -> ToolChanges {
+    let read = |key: &str| -> BTreeMap<String, bool> {
+        let switches = overrides[key].as_object().into_iter().flatten();
+        switches
+            .filter_map(|(name, on)| Some((name.clone(), on.as_bool()?)))
+            .collect()
+    };
+    ToolChanges {
+        skills: read("skills"),
+        servers: read("mcpServers"),
+    }
+}
+
+pub(crate) fn chosen(sets: Option<&Sets>, choice: &SetChoice) -> Option<String> {
+    match choice {
+        SetChoice::Default => sets.and_then(|sets| sets.default.clone()),
+        SetChoice::None => None,
+        SetChoice::Id(id) => Some(id.clone()),
+    }
+}
+
+impl Binding {
+    pub(crate) fn chosen(
+        sets: Option<&Sets>,
+        choice: &SetChoice,
+        changes: ToolChanges,
+    ) -> Option<Self> {
+        if sets.is_none() && *choice == SetChoice::Default && changes.is_empty() {
+            return None;
+        }
+        Some(Self {
+            set: chosen(sets, choice),
+            changes,
+        })
+    }
+
+    pub(crate) fn known<'a>(&self, sets: Option<&'a Sets>) -> Option<&'a CapabilitySet> {
+        let id = self.set.as_ref()?;
+        sets?.sets.iter().find(|set| set.id == *id)
+    }
+
+    pub(crate) fn tools(&self, sets: Option<&Sets>) -> ToolChanges {
+        let set = self.known(sets);
+        let on = |named: Option<&BTreeSet<String>>, changes: &BTreeMap<String, bool>| {
+            let mut on: BTreeMap<String, bool> = named
+                .into_iter()
+                .flatten()
+                .map(|name| (name.clone(), true))
+                .collect();
+            on.extend(changes.clone());
+            on.retain(|_, on| *on);
+            on
+        };
+        ToolChanges {
+            skills: on(set.map(|set| &set.skills), &self.changes.skills),
+            servers: on(set.map(|set| &set.servers), &self.changes.servers),
+        }
+    }
+
+    pub(crate) fn shown(&self, sets: &Sets, actual: &ToolChanges) -> ThreadTools {
+        let set = self.known(Some(sets));
+        let deviating = |named: Option<&BTreeSet<String>>, changes: &BTreeMap<String, bool>| {
+            let differs =
+                |name: &String, on: &bool| named.is_some_and(|named| named.contains(name)) != *on;
+            let changes = changes.iter().filter(|(name, on)| differs(name, on));
+            changes.map(|(name, on)| (name.clone(), *on)).collect()
+        };
+        ThreadTools {
+            set: set.map_or(ThreadSet::None, |set| ThreadSet::Id(set.id.clone())),
+            changes: ToolChanges {
+                skills: deviating(set.map(|set| &set.skills), &self.changes.skills),
+                servers: deviating(set.map(|set| &set.servers), &self.changes.servers),
+            },
+            pending: self.tools(Some(sets)) != *actual,
+        }
+    }
+}
+
+pub(crate) fn shown(sets: &Sets, bound: Option<&Binding>, actual: &ToolChanges) -> ThreadTools {
+    match bound {
+        Some(bound) => bound.shown(sets, actual),
+        None if actual.is_empty() => Binding::default().shown(sets, actual),
+        None => ThreadTools {
+            set: ThreadSet::Custom,
+            changes: actual.clone(),
+            pending: false,
+        },
+    }
+}
+
+pub(crate) fn bound(db: &Connection, thread: &str) -> Result<Option<Binding>, String> {
+    db.query_row(
+        "SELECT set_id, changes FROM thread_set WHERE thread = ?1",
+        [thread],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    )
+    .optional()
+    .map_err(failed)?
+    .map(read)
+    .transpose()
+}
+
+pub(crate) fn all(db: &Connection) -> Result<BTreeMap<String, Binding>, String> {
+    let mut query = db
+        .prepare("SELECT thread, set_id, changes FROM thread_set")
+        .map_err(failed)?;
+    let rows = query
+        .query_map([], |row| Ok((row.get(0)?, (row.get(1)?, row.get(2)?))))
+        .map_err(failed)?;
+    rows.map(|row| {
+        let (thread, columns) = row.map_err(failed)?;
+        Ok((thread, read(columns)?))
+    })
+    .collect()
+}
+
+fn read((set, changes): (Option<String>, String)) -> Result<Binding, String> {
+    let changes = serde_json::from_str(&changes).map_err(|e| e.to_string())?;
+    Ok(Binding { set, changes })
+}
+
+pub(crate) fn bind(db: &Connection, thread: &str, binding: &Binding) -> Result<(), String> {
+    db.execute(
+        "INSERT OR REPLACE INTO thread_set (thread, set_id, changes) VALUES (?1, ?2, ?3)",
+        params![thread, binding.set, text_of(&binding.changes)],
+    )
+    .map_err(failed)
+    .map(|_| ())
+}
+
+pub(crate) fn forget(db: &Connection, thread: &str) -> Result<(), String> {
+    db.execute("DELETE FROM thread_set WHERE thread = ?1", [thread])
+        .map_err(failed)
+        .map(|_| ())
+}
+
+pub(crate) fn bind_existing<'a>(
+    db: &mut Connection,
+    sets: &Sets,
+    threads: impl Iterator<Item = &'a str>,
+) -> Result<(), String> {
+    let tx = db.transaction().map_err(failed)?;
+    let first = tx
+        .execute("INSERT OR IGNORE INTO existing_bound (once) VALUES (1)", [])
+        .map_err(failed)?;
+    let (Some(default), 1) = (&sets.default, first) else {
+        return tx.commit().map_err(failed);
+    };
+    tx.execute(
+        "UPDATE agent_profile SET set_id = ?1
+         WHERE set_id IS NULL AND thread NOT IN (SELECT thread FROM thread_set)",
+        [default],
+    )
+    .map_err(failed)?;
+    let unbound = "INSERT OR IGNORE INTO thread_set (thread, set_id, changes)";
+    tx.execute(
+        &format!("{unbound} SELECT thread, set_id, '{{}}' FROM agent_profile"),
+        [],
+    )
+    .map_err(failed)?;
+    for thread in threads {
+        tx.execute(
+            &format!("{unbound} VALUES (?1, ?2, '{{}}')"),
+            [thread, default],
+        )
+        .map_err(failed)?;
+    }
+    tx.commit().map_err(failed)
+}

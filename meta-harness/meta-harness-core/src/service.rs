@@ -22,11 +22,12 @@ mod calls;
 pub(crate) mod carry;
 pub(crate) mod listener;
 mod preview;
+pub(crate) mod sets;
 
 use crate::api::{
     self, Call, Checkout, ConfigCall, HostCall, HostsCall, ProjectCall, Reply, Stream, ThreadCall,
 };
-use crate::config::sets::{NOT_YET, SetChoice};
+use crate::config::sets::NOT_YET;
 use crate::config::{Blocks, Homes, HostValues, Proposed, provider_instances};
 use crate::hosts::{self, Access, Links};
 use crate::store::{Store, now_ms};
@@ -84,6 +85,7 @@ struct Shared {
     host: Arc<Host>,
     home: PathBuf,
     agents: agents::Watchers,
+    thread_sets: sets::ThreadSets,
     store: Store,
     homes: Homes,
     person_codex: PathBuf,
@@ -161,6 +163,7 @@ impl Service {
             host: host.clone(),
             home: config.home.clone(),
             agents: agents::Watchers::default(),
+            thread_sets: sets::ThreadSets::default(),
             store,
             homes,
             person_codex,
@@ -192,6 +195,7 @@ impl Service {
         ));
         agents::start_all(&shared);
         carry::resume(&shared);
+        carry::detach(&shared, sets::keep(shared.clone()));
         let retry = tokio::spawn(listener::retry(shared.clone()));
         Ok(Self {
             url,
@@ -764,10 +768,7 @@ impl Session {
         match call {
             ProjectCall::Threads => to(project.threads().await?),
             ProjectCall::Start(start) => {
-                if start.set != SetChoice::Default || !start.changes.is_empty() {
-                    return Err(NOT_YET.to_owned());
-                }
-                let thread = project.start(start).await?;
+                let thread = sets::start(&self.shared, &project, start).await?;
                 let id = thread.id().to_owned();
                 self.keep(thread).await;
                 to(id)
@@ -781,7 +782,11 @@ impl Session {
                     .lock()
                     .await
                     .retain(|(known, _)| *known != thread.id);
-                to(project.delete(&thread, worktree).await?)
+                project.delete(&thread, worktree).await?;
+                to(crate::thread_sets::forget(
+                    &self.shared.store.db(),
+                    &thread.id,
+                )?)
             }
             ProjectCall::Archive { thread, archived } => {
                 to(project.archive(&thread, archived).await?)
@@ -900,6 +905,9 @@ impl Session {
                 .input(root, id, &connection)?
                 .send(&message)
                 .await?),
+            call @ (ThreadCall::Snapshot
+            | ThreadCall::Fork { .. }
+            | ThreadCall::SetTools { .. }) => sets::call(&self.shared, &thread, call).await,
             call => calls::thread_call(&thread, call).await,
         }
     }
@@ -919,7 +927,8 @@ impl Session {
                 let followed = self.thread(&root, &thread).await?;
                 let (snapshot, events) = followed.subscribe();
                 let items = thread_items(events, self.shared.announced.subscribe());
-                answer(out, id, to(snapshot)?, items).await;
+                let snapshot = sets::described(&self.shared, &followed, snapshot)?;
+                answer(out, id, snapshot, items).await;
             }
             Stream::AgentAnnouncements => {
                 let items = agent_announcement_items(self.shared.announced.subscribe());

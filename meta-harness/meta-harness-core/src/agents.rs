@@ -532,6 +532,7 @@ pub(crate) fn migrate(db: &Connection) -> Result<(), String> {
             ("icon", "TEXT NOT NULL DEFAULT ''"),
             ("carried", "TEXT"),
             ("move_failed", "TEXT"),
+            ("set_id", "TEXT"),
         ],
     )
     .map(|_| ())
@@ -587,7 +588,8 @@ pub(crate) fn create(
 }
 
 const COLUMNS: &str =
-    "id, name, named, root, model, permissions, request, thread, previous, generation, title, icon";
+    "id, name, named, root, model, permissions, request, thread, previous, generation, title, icon,
+     set_id";
 
 pub(crate) fn list(db: &Connection, home: &Path) -> Result<Vec<Agent>, String> {
     let mut query = db
@@ -1103,7 +1105,7 @@ fn row_of(row: &rusqlite::Row<'_>, home: &Path) -> rusqlite::Result<Result<Agent
             generation: u64::try_from(generation).map_err(|e| e.to_string())?,
             next_run_ms: None,
             threads: Vec::new(),
-            set: None,
+            set: row.get(12).map_err(failed)?,
             id,
         })
     })())

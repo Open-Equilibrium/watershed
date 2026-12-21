@@ -6,8 +6,8 @@ use meta_harness_core::{
     Access, AgentCarry, AgentChange, AgentChangeKind, CONNECTION_FILE, CarriedFile, Change,
     ClientKind, GitAction, GitActionRequest, GitProgress, Host, HostConfig, ItemDetail, LineCount,
     McpServer, NewAgent, NewRoutine, Permissions, PullRequestQuery, ReviewVerdict, Schedule,
-    ScheduleKind, Secret, Service, ServiceConfig, Snapshot, ThreadChange, ThreadSummary,
-    TurnStatus, ValueKind, Workspace, remote, t3_version,
+    ScheduleKind, Secret, Service, ServiceConfig, SetChoice, Snapshot, StartThread, ThreadChange,
+    ThreadSummary, ToolChanges, TurnStatus, ValueKind, Workspace, remote, t3_version,
 };
 use serde_json::json;
 use std::path::{Path, PathBuf};
@@ -47,6 +47,7 @@ async fn a_host_serves_independent_projects_then_applies_shared_changes_and_rest
         Box::pin(threads::revert_worktree(&host)),
         Box::pin(threads::placement(&host)),
         Box::pin(threads::move_project(&host)),
+        Box::pin(threads::tools(&host)),
         Box::pin(files::checkout_and_terminal(&host)),
         Box::pin(annotations::stored_records(&host, home)),
         Box::pin(secrets::answer_and_decline(&host)),
