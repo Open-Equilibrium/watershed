@@ -8,6 +8,7 @@ import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'review_styles.dart';
 import 'diff_model.dart';
 import 'diff_settings.dart';
 import 'diff_view.dart';
@@ -89,14 +90,7 @@ class DiffPanel extends StatelessWidget {
                           size: 16,
                           color: ws.textFaint,
                         ),
-                        Text(
-                          'Diff',
-                          style: TextStyle(
-                            color: ws.text,
-                            fontSize: WsMetrics.fsCompact,
-                            fontWeight: WsMetrics.fwMedium,
-                          ),
-                        ),
+                        Text('Diff', style: ws.reviewTitle),
                         LiquidIconButton(
                           key: const Key('diff-panel-close'),
                           icon: LucideIcons.x,

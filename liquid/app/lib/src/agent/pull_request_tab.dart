@@ -8,6 +8,7 @@ import '../rust/api/git.dart';
 import '../session/backend.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
+import '../diff/review_styles.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/markdown_view.dart';
@@ -318,7 +319,7 @@ class _PullRequestViewState extends State<PullRequestView> {
       detail?.draft ?? pr.draft,
       ws,
     );
-    final muted = TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textMuted);
+    final muted = ws.reviewMeta;
     final numbers = monoStyle(context)
         .copyWith(fontSize: WsMetrics.fsSmall, fontWeight: WsMetrics.fwRegular);
     return Column(
@@ -350,11 +351,7 @@ class _PullRequestViewState extends State<PullRequestView> {
                   Expanded(
                     child: Text(
                       detail?.title ?? pr.title,
-                      style: TextStyle(
-                        fontSize: WsMetrics.fsCompact,
-                        fontWeight: WsMetrics.fwMedium,
-                        color: ws.text,
-                      ),
+                      style: ws.reviewTitle,
                     ),
                   ),
                   LiquidIconButton(
@@ -541,11 +538,7 @@ class _PullRequestViewState extends State<PullRequestView> {
           if (detail.checksState != 'none')
             Text(
               rollupLabel(detail.checksState),
-              style: TextStyle(
-                fontSize: WsMetrics.fsCompact,
-                fontWeight: WsMetrics.fwMedium,
-                color: context.ws.text,
-              ),
+              style: context.ws.reviewTitle,
             ),
           if (detail.checksSummary.isNotEmpty)
             Text(detail.checksSummary, style: muted),
@@ -568,10 +561,7 @@ class _Loaded<T> extends StatelessWidget {
     future: future,
     builder: (context, snapshot) {
       if (snapshot.hasData) return builder(snapshot.requireData);
-      final muted = TextStyle(
-        fontSize: WsMetrics.fsSmall,
-        color: context.ws.textMuted,
-      );
+      final muted = context.ws.reviewMeta;
       return Text(
         snapshot.hasError ? 'Could not load this tab.' : 'Loading…',
         style: muted,

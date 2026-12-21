@@ -6,6 +6,7 @@ import '../controls.dart';
 import '../rust/api/git.dart';
 import '../session/backend.dart';
 import '../session/session_state.dart';
+import '../diff/review_styles.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
@@ -216,14 +217,7 @@ class _CheckoutPullRequestState extends State<_CheckoutPullRequest> {
           'then create the draft thread in the main repo or in a dedicated worktree.',
           style: DangerDialog.text(context),
         ),
-        Text(
-          _capital(terms.singular),
-          style: TextStyle(
-            fontSize: WsMetrics.fsCompact,
-            fontWeight: WsMetrics.fwMedium,
-            color: ws.text,
-          ),
-        ),
+        Text(_capital(terms.singular), style: ws.reviewTitle),
         TextField(
           controller: _input,
           autofocus: true,
@@ -282,20 +276,13 @@ class _Resolved extends StatelessWidget {
                   pr.title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: WsMetrics.fsCompact,
-                    fontWeight: WsMetrics.fwMedium,
-                    color: ws.text,
-                  ),
+                  style: ws.reviewTitle,
                 ),
                 Text(
                   '#${pr.number} · ${pr.head} to ${pr.base}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: WsMetrics.fsSmall,
-                    color: ws.textMuted,
-                  ),
+                  style: ws.reviewMeta,
                 ),
               ],
             ),

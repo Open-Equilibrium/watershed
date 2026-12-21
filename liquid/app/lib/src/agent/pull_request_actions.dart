@@ -9,6 +9,7 @@ import '../rust/api/git.dart';
 import '../session/backend.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
+import '../diff/review_styles.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'pull_request_prompts.dart';
@@ -523,7 +524,7 @@ class PullRequestBehind extends StatelessWidget {
     final commits = behind == null
         ? ''
         : ' by $behind ${behind == 1 ? 'commit' : 'commits'}';
-    final muted = TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textMuted);
+    final muted = ws.reviewMeta;
     return MenuButton<String>(
       key: const Key('pull request behind'),
       icon: LucideIcons.triangleAlert,

@@ -10,6 +10,7 @@ import '../session/session_state.dart';
 import '../shortcuts/keymap.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'review_styles.dart';
 import 'base_ref_picker.dart';
 import 'diff_model.dart';
 import 'diff_settings.dart';
@@ -431,38 +432,6 @@ class _DiffViewState extends State<DiffView> {
     );
   }
 
-  Widget _tree(BuildContext context) {
-    final rows = fileTree([
-      for (final change in _changes)
-        if (!_testHidden(change.path)) change,
-    ]);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        border: Border(left: BorderSide(color: context.ws.border)),
-      ),
-      child: ListView(
-        padding: const EdgeInsets.all(WsMetrics.space3),
-        children: [
-          for (final row in rows)
-            if (!_hiddenInTree(row))
-              FileTile(
-                row: row,
-                selected: row.change?.path == _selected?.path,
-                folded: _folded.contains(row.folder),
-                onTap: _reveal,
-                onFold: _toggleFolder,
-              ),
-        ],
-      ),
-    );
-  }
-
-  bool _hiddenInTree(FileRow row) => _folded.any(
-    (folder) =>
-        row.folder.startsWith('$folder/') ||
-        (row.change != null && row.folder == folder),
-  );
-
   Widget _content(BuildContext context, bool repository) {
     if (!_loaded) {
       return const SizedBox.expand();
@@ -513,39 +482,36 @@ class _DiffViewState extends State<DiffView> {
               Text(
                 '${_changes.length} file${_changes.length == 1 ? '' : 's'} · '
                 '+$added −$removed',
-                style: TextStyle(
-                  color: context.ws.textFaint,
-                  fontSize: WsMetrics.fsSmall,
-                ),
+                style: context.ws.reviewHint,
               ),
             ],
           ),
         ),
         Expanded(
-          child: LayoutBuilder(
-            builder: (context, box) {
-              final stack = ValueListenableBuilder(
-                valueListenable: widget.state.thread.diff.comments,
-                builder: (context, saved, _) => StackedDiff(
-                  files: visible,
-                  generation: _generation,
-                  load: _load,
-                  settings: settings,
-                  collapsed: _collapsed,
-                  onToggle: _toggleFile,
-                  keys: _keys,
-                  controller: _scroll,
-                  comments: _comments(saved),
-                ),
-              );
-              if (!settings.fileTree) return stack;
-              return Row(
-                children: [
-                  Expanded(child: stack),
-                  SizedBox(width: box.maxWidth * 0.4, child: _tree(context)),
-                ],
-              );
-            },
+          child: diffWithTree(
+            showTree: settings.fileTree,
+            files: () => [
+              for (final change in _changes)
+                if (!_testHidden(change.path)) change,
+            ],
+            folded: _folded,
+            selected: _selected?.path,
+            onTap: _reveal,
+            onFold: _toggleFolder,
+            stack: ValueListenableBuilder(
+              valueListenable: widget.state.thread.diff.comments,
+              builder: (context, saved, _) => StackedDiff(
+                files: visible,
+                generation: _generation,
+                load: _load,
+                settings: settings,
+                collapsed: _collapsed,
+                onToggle: _toggleFile,
+                keys: _keys,
+                controller: _scroll,
+                comments: _comments(saved),
+              ),
+            ),
           ),
         ),
       ],

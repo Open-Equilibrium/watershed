@@ -6,6 +6,7 @@ import '../menu.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'review_styles.dart';
 
 class BaseRefPicker extends StatefulWidget {
   const BaseRefPicker({
@@ -46,7 +47,7 @@ class _BaseRefPickerState extends State<BaseRefPicker> {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final muted = TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsSmall);
+    final muted = ws.reviewMeta;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [

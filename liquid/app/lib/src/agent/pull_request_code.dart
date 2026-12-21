@@ -20,6 +20,7 @@ import '../session/backend.dart';
 import '../session/session_state.dart';
 import '../controls.dart';
 import '../theme/icons.dart';
+import '../diff/review_styles.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'pull_request_thread.dart';
@@ -520,14 +521,7 @@ class _PullRequestCodeState extends State<PullRequestCode> {
     final ws = context.ws;
     Widget heading(String text) => Padding(
       padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
-      child: Text(
-        text,
-        style: TextStyle(
-          fontSize: WsMetrics.fsCompact,
-          fontWeight: WsMetrics.fwMedium,
-          color: ws.text,
-        ),
-      ),
+      child: Text(text, style: ws.reviewTitle),
     );
     Widget place(String path, int? line) => Padding(
       padding: const EdgeInsets.fromLTRB(
@@ -569,39 +563,6 @@ class _PullRequestCodeState extends State<PullRequestCode> {
             place(thread.path, thread.line),
             _thread(thread),
           ],
-        ],
-      ),
-    );
-  }
-
-  Widget _tree() {
-    final rows = fileTree(_changes);
-    bool hidden(FileRow row) => _folded.any(
-      (folder) =>
-          row.folder.startsWith('$folder/') ||
-          (row.change != null && row.folder == folder),
-    );
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        border: Border(left: BorderSide(color: context.ws.border)),
-      ),
-      child: ListView(
-        padding: const EdgeInsets.all(WsMetrics.space3),
-        children: [
-          for (final row in rows)
-            if (!hidden(row))
-              FileTile(
-                row: row,
-                selected: row.change?.path == _selected,
-                folded: _folded.contains(row.folder),
-                onTap: (change) {
-                  setState(() => _selected = change.path);
-                  scrollToFile(this, _scroll, _keys, change.path);
-                },
-                onFold: (folder) => setState(() {
-                  if (!_folded.remove(folder)) _folded.add(folder);
-                }),
-              ),
         ],
       ),
     );
@@ -681,7 +642,7 @@ class _PullRequestCodeState extends State<PullRequestCode> {
         .where((change) => _viewed[change.path] == 'viewed')
         .length;
     final environment = widget.detail?.viewedFiles == 'environment';
-    final muted = TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textMuted);
+    final muted = ws.reviewMeta;
     final count = Text(
       '$viewedCount / ${_changes.length} viewed',
       style: muted,
@@ -834,15 +795,19 @@ class _PullRequestCodeState extends State<PullRequestCode> {
       children: [
         _toolbar(),
         Expanded(
-          child: LayoutBuilder(
-            builder: (context, box) => _treeShown
-                ? Row(
-                    children: [
-                      Expanded(child: stack),
-                      SizedBox(width: box.maxWidth * 0.4, child: _tree()),
-                    ],
-                  )
-                : stack,
+          child: diffWithTree(
+            stack: stack,
+            showTree: _treeShown,
+            files: () => _changes,
+            selected: _selected,
+            folded: _folded,
+            onTap: (change) {
+              setState(() => _selected = change.path);
+              scrollToFile(this, _scroll, _keys, change.path);
+            },
+            onFold: (folder) => setState(() {
+              if (!_folded.remove(folder)) _folded.add(folder);
+            }),
           ),
         ),
       ],

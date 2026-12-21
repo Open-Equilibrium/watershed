@@ -4,6 +4,7 @@ import '../controls.dart';
 import '../diff/diff_model.dart';
 import '../rust/api/git.dart';
 import '../theme/icons.dart';
+import '../diff/review_styles.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/markdown_view.dart';
@@ -62,7 +63,7 @@ class _PullRequestGuideState extends State<PullRequestGuide> {
     String? detail,
   }) {
     final ws = context.ws;
-    final muted = TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textMuted);
+    final muted = ws.reviewMeta;
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: readingWidth),
@@ -70,14 +71,7 @@ class _PullRequestGuideState extends State<PullRequestGuide> {
           mainAxisSize: MainAxisSize.min,
           spacing: WsMetrics.space2,
           children: [
-            Text(
-              title,
-              style: TextStyle(
-                fontSize: WsMetrics.fsCompact,
-                fontWeight: WsMetrics.fwMedium,
-                color: ws.text,
-              ),
-            ),
+            Text(title, style: ws.reviewTitle),
             if (text.isNotEmpty)
               Text(text, textAlign: TextAlign.center, style: muted),
             if (action case (final label, final run))
@@ -130,7 +124,7 @@ class _PullRequestGuideState extends State<PullRequestGuide> {
       return _empty('No review guide yet', 'This change has no files to tour.');
     }
     final ws = context.ws;
-    final muted = TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textMuted);
+    final muted = ws.reviewMeta;
     final current = state?.currentHeadSha;
     final stale = current != null && current != guide.headSha;
     final index = _stop.clamp(0, guide.stops.length - 1);
@@ -185,14 +179,7 @@ class _PullRequestGuideState extends State<PullRequestGuide> {
                 ),
             ],
           ),
-          Text(
-            stop.title,
-            style: TextStyle(
-              fontSize: WsMetrics.fsCompact,
-              fontWeight: WsMetrics.fwMedium,
-              color: ws.text,
-            ),
-          ),
+          Text(stop.title, style: ws.reviewTitle),
           MarkdownView(text: stop.summary, chat: true),
           if (stop.attentionKind case final kind?)
             Container(
@@ -337,7 +324,7 @@ class _Excerpt extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final muted = TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textMuted);
+    final muted = ws.reviewMeta;
     final mono = monoStyle(context).copyWith(fontSize: WsMetrics.fsSmall);
     final old = excerpt.side == 'old';
     final lines = [

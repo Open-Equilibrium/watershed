@@ -9,6 +9,7 @@ import '../rust/api/git.dart';
 import '../session/backend.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
+import '../diff/review_styles.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
@@ -331,13 +332,7 @@ class _ThreadRow extends StatelessWidget {
                   style: TextStyle(color: ws.text),
                 ),
               ),
-              Text(
-                linked ? 'Linked' : project,
-                style: TextStyle(
-                  fontSize: WsMetrics.fsSmall,
-                  color: ws.textMuted,
-                ),
-              ),
+              Text(linked ? 'Linked' : project, style: ws.reviewMeta),
             ],
           ),
         ),

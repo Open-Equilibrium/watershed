@@ -6,6 +6,7 @@ import '../controls.dart';
 import '../rust/api/events.dart';
 import '../rust/api/git.dart';
 import '../session/session_state.dart';
+import '../diff/review_styles.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
@@ -111,11 +112,7 @@ class _CommitDialogState extends State<_CommitDialog> {
                         status?.branch ?? '(detached HEAD)',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: ws.text,
-                          fontSize: WsMetrics.fsCompact,
-                          fontWeight: WsMetrics.fwMedium,
-                        ),
+                        style: ws.reviewTitle,
                       ),
                     ),
                     if (status?.defaultBranch ?? false)
@@ -202,14 +199,7 @@ class _CommitDialogState extends State<_CommitDialog> {
               ],
             ),
           ),
-          Text(
-            'Commit message (optional)',
-            style: TextStyle(
-              fontSize: WsMetrics.fsCompact,
-              fontWeight: WsMetrics.fwMedium,
-              color: ws.text,
-            ),
-          ),
+          Text('Commit message (optional)', style: ws.reviewTitle),
           TextField(
             controller: _message,
             minLines: 1,

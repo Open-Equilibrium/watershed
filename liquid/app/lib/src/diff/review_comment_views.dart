@@ -7,6 +7,7 @@ import '../rust/api/session.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'review_styles.dart';
 
 class ReviewCommentBlock extends StatelessWidget {
   const ReviewCommentBlock({
@@ -25,11 +26,7 @@ class ReviewCommentBlock extends StatelessWidget {
     final ws = context.ws;
     return Container(
       padding: const EdgeInsets.all(WsMetrics.space3),
-      decoration: BoxDecoration(
-        color: ws.surface,
-        border: Border.all(color: ws.border),
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
-      ),
+      decoration: ws.reviewSurface,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -47,13 +44,7 @@ class ReviewCommentBlock extends StatelessWidget {
                     ),
                   ),
                 Text(comment.text),
-                Text(
-                  comment.rangeLabel,
-                  style: TextStyle(
-                    color: ws.textMuted,
-                    fontSize: WsMetrics.fsSmall,
-                  ),
-                ),
+                Text(comment.rangeLabel, style: ws.reviewMeta),
               ],
             ),
           ),
@@ -119,11 +110,7 @@ class _ReviewCommentBoxState extends State<ReviewCommentBox> {
       },
       child: Container(
         padding: const EdgeInsets.all(WsMetrics.space3),
-        decoration: BoxDecoration(
-          color: ws.surface,
-          border: Border.all(color: ws.border),
-          borderRadius: BorderRadius.circular(WsMetrics.radius),
-        ),
+        decoration: ws.reviewSurface,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -149,13 +136,7 @@ class _ReviewCommentBoxState extends State<ReviewCommentBox> {
               spacing: WsMetrics.space2,
               runSpacing: WsMetrics.space2,
               children: [
-                Text(
-                  '$modifier + Enter to send',
-                  style: TextStyle(
-                    color: ws.textFaint,
-                    fontSize: WsMetrics.fsSmall,
-                  ),
-                ),
+                Text('$modifier + Enter to send', style: ws.reviewHint),
                 GhostButton(label: 'Cancel', onPressed: widget.onCancel),
                 PrimaryButton(label: widget.submitLabel, onPressed: _send),
               ],

@@ -7,6 +7,7 @@ import '../menu.dart';
 import '../rust/api/git.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
+import '../diff/review_styles.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'start_page.dart' show StartChip;
@@ -181,7 +182,7 @@ class _IssueMenuState extends State<IssueMenu> {
         if (!known.contains(issue.url)) issue,
     ];
     final shown = [..._assigned, ...open];
-    final faint = TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textFaint);
+    final faint = ws.reviewHint;
     return FloatingPanel(
       key: const Key('issue picker'),
       width: _width,

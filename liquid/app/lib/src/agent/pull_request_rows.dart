@@ -7,6 +7,7 @@ import '../controls.dart';
 import '../menu.dart';
 import '../rust/api/git.dart';
 import '../session/session_state.dart';
+import '../diff/review_styles.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'pull_request_actions.dart';
@@ -258,11 +259,7 @@ class _PullRequestRowState extends State<_PullRequestRow> {
                       detail?.title ?? pr.title,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: WsMetrics.fsCompact,
-                        fontWeight: WsMetrics.fwMedium,
-                        color: ws.text,
-                      ),
+                      style: ws.reviewTitle,
                     ),
                   ),
                 ],
@@ -430,22 +427,9 @@ class _ChecksBodyState extends State<_ChecksBody> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            rollupLabel(detail.checksState),
-            style: TextStyle(
-              fontSize: WsMetrics.fsCompact,
-              fontWeight: WsMetrics.fwMedium,
-              color: ws.text,
-            ),
-          ),
+          Text(rollupLabel(detail.checksState), style: ws.reviewTitle),
           if (detail.checksSummary.isNotEmpty)
-            Text(
-              detail.checksSummary,
-              style: TextStyle(
-                fontSize: WsMetrics.fsSmall,
-                color: ws.textMuted,
-              ),
-            ),
+            Text(detail.checksSummary, style: ws.reviewMeta),
           const SizedBox(height: WsMetrics.space2),
           for (final check in [
             ...unfinished,

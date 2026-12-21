@@ -7,6 +7,7 @@ import '../rust/api/thread.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'review_styles.dart';
 import '../session/turn_scope.dart';
 
 class TurnHeader extends StatelessWidget {
@@ -64,7 +65,7 @@ class TurnHeader extends StatelessWidget {
   Widget _menu(BuildContext context, String label) {
     final ws = context.ws;
     final ended = finished(turns);
-    final small = TextStyle(color: ws.textFaint, fontSize: WsMetrics.fsSmall);
+    final small = ws.reviewHint;
     List<MenuEntry> entries(ValueChanged<DiffScope> choose) {
       MenuRow item(DiffScope value, String name, String detail) => MenuRow(
         label: name,

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../controls.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
+import '../diff/review_styles.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
@@ -154,11 +155,4 @@ class _PublishDialogState extends State<_PublishDialog> {
   }
 }
 
-Widget _label(String text, WsPalette ws) => Text(
-  text,
-  style: TextStyle(
-    fontSize: WsMetrics.fsCompact,
-    fontWeight: WsMetrics.fwMedium,
-    color: ws.text,
-  ),
-);
+Widget _label(String text, WsPalette ws) => Text(text, style: ws.reviewTitle);

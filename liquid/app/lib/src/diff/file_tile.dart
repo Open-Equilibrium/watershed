@@ -6,6 +6,52 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'diff_model.dart';
 
+Widget diffWithTree({
+  required Widget stack,
+  required bool showTree,
+  required List<BridgeFileChange> Function() files,
+  required Set<String> folded,
+  required String? selected,
+  required ValueChanged<BridgeFileChange> onTap,
+  required ValueChanged<String> onFold,
+}) => LayoutBuilder(
+  builder: (context, box) {
+    if (!showTree) return stack;
+    bool hidden(FileRow row) => folded.any(
+      (folder) =>
+          row.folder.startsWith('$folder/') ||
+          (row.change != null && row.folder == folder),
+    );
+    return Row(
+      children: [
+        Expanded(child: stack),
+        SizedBox(
+          width: box.maxWidth * 0.4,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              border: Border(left: BorderSide(color: context.ws.border)),
+            ),
+            child: ListView(
+              padding: const EdgeInsets.all(WsMetrics.space3),
+              children: [
+                for (final row in fileTree(files()))
+                  if (!hidden(row))
+                    FileTile(
+                      row: row,
+                      selected: row.change?.path == selected,
+                      folded: folded.contains(row.folder),
+                      onTap: onTap,
+                      onFold: onFold,
+                    ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  },
+);
+
 class FileTile extends StatelessWidget {
   const FileTile({
     super.key,

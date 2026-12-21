@@ -11,6 +11,7 @@ import '../text.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'review_styles.dart';
 import 'diff_lines.dart';
 import 'diff_model.dart';
 import 'review_comment_views.dart';
@@ -455,13 +456,7 @@ class _Header extends StatelessWidget {
                   style: monoStyle(context),
                 ),
               ),
-              Text(
-                '+${change.added} −${change.removed}',
-                style: TextStyle(
-                  color: ws.textFaint,
-                  fontSize: WsMetrics.fsSmall,
-                ),
-              ),
+              Text('+${change.added} −${change.removed}', style: ws.reviewHint),
               ?trailing,
             ],
           ),

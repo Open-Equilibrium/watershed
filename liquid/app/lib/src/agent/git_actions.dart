@@ -7,6 +7,7 @@ import '../menu.dart';
 import '../rust/api/git.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
+import '../diff/review_styles.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'commit_dialog.dart';
@@ -65,11 +66,7 @@ class _Progress extends StatelessWidget {
                   running.label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: WsMetrics.fsCompact,
-                    fontWeight: WsMetrics.fwMedium,
-                    color: ws.text,
-                  ),
+                  style: ws.reviewTitle,
                 ),
                 if (running.output case final output?)
                   Tooltip(
@@ -78,10 +75,7 @@ class _Progress extends StatelessWidget {
                       output,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: ws.textMuted,
-                        fontSize: WsMetrics.fsSmall,
-                      ),
+                      style: ws.reviewMeta,
                     ),
                   ),
               ],
@@ -129,21 +123,14 @@ class _Result extends StatelessWidget {
                   result.title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: WsMetrics.fsCompact,
-                    fontWeight: WsMetrics.fwMedium,
-                    color: ws.text,
-                  ),
+                  style: ws.reviewTitle,
                 ),
                 if (result.description case final description?)
                   Text(
                     description,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: ws.textMuted,
-                      fontSize: WsMetrics.fsSmall,
-                    ),
+                    style: ws.reviewMeta,
                   ),
               ],
             ),

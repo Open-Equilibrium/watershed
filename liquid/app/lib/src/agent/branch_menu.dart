@@ -9,6 +9,7 @@ import '../rust/api/git.dart';
 import '../session/session_state.dart';
 import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
+import '../diff/review_styles.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/row_menu.dart';
@@ -358,10 +359,7 @@ class _BranchPickerState extends State<_BranchPicker> {
                               key: const Key('branch-search'),
                               controller: _query,
                               autofocus: true,
-                              style: TextStyle(
-                                fontSize: WsMetrics.fsCompact,
-                                color: ws.text,
-                              ),
+                              style: ws.reviewText,
                               decoration: InputDecoration(
                                 isDense: true,
                                 hintText: 'Search refs…',
@@ -498,10 +496,7 @@ class _MenuRow extends StatelessWidget {
                 Flexible(
                   child: Text(
                     detail,
-                    style: TextStyle(
-                      color: ws.textFaint,
-                      fontSize: WsMetrics.fsSmall,
-                    ),
+                    style: ws.reviewHint,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -527,12 +522,6 @@ class _Foot extends StatelessWidget {
       WsMetrics.space3,
       WsMetrics.space1,
     ),
-    child: Text(
-      text,
-      style: TextStyle(
-        color: context.ws.textFaint,
-        fontSize: WsMetrics.fsSmall,
-      ),
-    ),
+    child: Text(text, style: context.ws.reviewHint),
   );
 }

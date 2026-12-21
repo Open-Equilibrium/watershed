@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../rust/api/git.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
+import '../diff/review_styles.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'session_menus.dart';
@@ -37,14 +38,11 @@ class PullRequestCheckRow extends StatelessWidget {
                 check.name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: WsMetrics.fsCompact, color: ws.text),
+                style: ws.reviewText,
               ),
             ),
           ),
-          Text(
-            checkLabel(check),
-            style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textMuted),
-          ),
+          Text(checkLabel(check), style: ws.reviewMeta),
           if (url case final link?)
             InkWell(
               onTap: () => unawaited(openInBrowser(state, link)),

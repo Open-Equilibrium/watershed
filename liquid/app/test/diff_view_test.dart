@@ -162,6 +162,34 @@ void main() {
     },
   );
 
+  testWidgets(
+    'a split diff pairs edits, keeps extra additions and folds a folder',
+    (tester) async {
+      await show(
+        tester,
+        turns: twoTurns,
+        changes: [fileOf('src/a.txt')],
+        patches: {
+          'src/a.txt': '@@ -1,2 +1,3 @@\n-old text\n+new text\n+another line\n same line\n',
+        },
+      );
+      await tap(tester, find.text('Split'));
+      final old = tester.getCenter(containing('old text'));
+      final next = tester.getCenter(containing('new text'));
+      expect(next.dx, greaterThan(old.dx));
+      expect(next.dy, closeTo(old.dy, 1));
+      expect(
+        tester.getCenter(containing('another line')).dy,
+        greaterThan(next.dy),
+      );
+      expect(containing('same line'), findsNWidgets(2));
+      await tap(tester, find.text('src'));
+      expectNone(containing('new text'));
+      await tap(tester, find.text('src'));
+      expectOne(containing('new text'));
+    },
+  );
+
   testWidgets('a comment on lines goes with the next message to the agent', (
     tester,
   ) async {
