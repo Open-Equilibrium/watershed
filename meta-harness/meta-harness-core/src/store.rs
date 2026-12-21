@@ -303,21 +303,9 @@ impl Store {
             .map_err(failed)?;
         let rows = statement
             .query_map([], |row| {
-                let (number, at_ms, client, action, proposal, revision): (
-                    i64,
-                    i64,
-                    String,
-                    String,
-                    i64,
-                    Option<i64>,
-                ) = (
-                    row.get(0)?,
-                    row.get(1)?,
-                    row.get(2)?,
-                    row.get(3)?,
-                    row.get(4)?,
-                    row.get(5)?,
-                );
+                let (number, at_ms, client) = (row.get(0)?, row.get(1)?, row.get(2)?);
+                let (action, proposal): (String, _) = (row.get(3)?, row.get(4)?);
+                let revision: Option<i64> = row.get(5)?;
                 Ok(parse(&format!("\"{action}\"")).map(|action| LogEntry {
                     number: count(number),
                     at_ms: count(at_ms),

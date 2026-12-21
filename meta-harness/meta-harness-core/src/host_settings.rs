@@ -255,7 +255,7 @@ fn some<T: Serialize>(value: &Option<T>) -> Option<Value> {
 fn object(fields: impl IntoIterator<Item = (&'static str, Option<Value>)>) -> Map<String, Value> {
     fields
         .into_iter()
-        .filter_map(|(key, value)| Some((key.to_owned(), value?)))
+        .filter_map(|(key, value)| value.map(|value| (key.to_owned(), value)))
         .collect()
 }
 

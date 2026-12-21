@@ -203,34 +203,30 @@ fn next_script_id(name: &str, taken: &HashSet<String>) -> String {
 
 impl Host {
     async fn project_at(&self, root: &str) -> Result<(String, Value, Value), String> {
-        let shell = self
+        let mut shell = self
             .client
             .first("orchestration.subscribeShell")
             .await?
             .ok_or("T3 sent no projects")?;
-        let projects = shell["snapshot"]["projects"]
-            .as_array()
-            .cloned()
+        let projects = shell
+            .pointer_mut("/snapshot/projects")
+            .map(Value::take)
             .unwrap_or_default();
-        let project = projects
-            .iter()
+        let project = each(&projects)
             .find(|p| p["workspaceRoot"].as_str() == Some(root) && p["deletedAt"].is_null())
             .ok_or_else(|| format!("T3 has no project at {root}."))?;
         let id = project["id"]
             .as_str()
             .ok_or("T3 names no id for the project")?
             .to_owned();
-        Ok((id, project["scripts"].clone(), Value::Array(projects)))
+        Ok((id, project["scripts"].clone(), projects))
     }
 
     pub async fn project_settings(&self, root: &str) -> Result<ProjectSettings, String> {
         let (id, own, _) = self.project_at(root).await?;
         let config = self.config().await?;
         let settings = &config["settings"];
-        let scripts = resolved(settings, &id, &own)
-            .as_array()
-            .into_iter()
-            .flatten()
+        let scripts = each(&resolved(settings, &id, &own))
             .filter_map(ProjectScriptConfig::from_t3)
             .collect();
         let auto_pull = settings["projectSettingsOverrides"][&id]["defaultAutoPull"]

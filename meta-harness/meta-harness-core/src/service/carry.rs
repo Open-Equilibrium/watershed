@@ -236,7 +236,7 @@ async fn carry(
         match deliver(shared, thread, handoff, departed_as, tries).await {
             Ok(()) => break,
             Err(Failure::Lasting(error)) => {
-                return match stay(shared, thread, handoff.handoff_id()).await {
+                return match mark_failed(shared, thread, Some(handoff.handoff_id())).await {
                     Ok(()) => Err(error),
                     Err(kept) => Err(format!("{error}; {kept}")),
                 };
@@ -244,7 +244,7 @@ async fn carry(
             Err(Failure::Passing(error)) => {
                 if tries == Tries::Once {
                     tries = Tries::UntilArrived;
-                    if let Err(kept) = answer_lost(shared, thread).await {
+                    if let Err(kept) = mark_failed(shared, thread, None).await {
                         eprintln!(
                             "meta: the agent of thread {} keeps its failed move: {kept}",
                             thread.id()
@@ -470,7 +470,11 @@ async fn discard(
     }
 }
 
-pub(super) async fn stay(shared: &Shared, thread: &Thread, handoff: &str) -> Result<(), String> {
+async fn mark_failed(
+    shared: &Shared,
+    thread: &Thread,
+    handoff: Option<&str>,
+) -> Result<(), String> {
     let _serial = shared.agents.serial.lock().await;
     let agent = crate::agents::of_thread(&shared.store.db(), &shared.home, thread.id())?;
     match agent {
@@ -478,21 +482,7 @@ pub(super) async fn stay(shared: &Shared, thread: &Thread, handoff: &str) -> Res
             &shared.store.db(),
             &agent.id,
             crate::agents::Mark::MoveFailed,
-            Some(handoff),
-        ),
-        None => Ok(()),
-    }
-}
-
-pub(super) async fn answer_lost(shared: &Shared, thread: &Thread) -> Result<(), String> {
-    let _serial = shared.agents.serial.lock().await;
-    let agent = crate::agents::of_thread(&shared.store.db(), &shared.home, thread.id())?;
-    match agent {
-        Some(agent) => crate::agents::set_mark(
-            &shared.store.db(),
-            &agent.id,
-            crate::agents::Mark::MoveFailed,
-            None,
+            handoff,
         ),
         None => Ok(()),
     }

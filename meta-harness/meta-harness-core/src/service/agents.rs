@@ -745,9 +745,6 @@ async fn watch(shared: Arc<Shared>, id: String) {
 
 async fn follow(shared: &Shared, id: &str) -> Result<(), String> {
     loop {
-        if agents::get(&shared.store.db(), &shared.home, id)?.is_none() {
-            return Ok(());
-        }
         let thread = {
             let _serial = shared.agents.serial.lock().await;
             let Some(agent) = agents::get(&shared.store.db(), &shared.home, id)? else {

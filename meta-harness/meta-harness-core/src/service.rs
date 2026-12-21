@@ -25,7 +25,7 @@ mod preview;
 use crate::api::{
     self, Call, Checkout, ConfigCall, HostCall, HostsCall, ProjectCall, Reply, Stream, ThreadCall,
 };
-use crate::config::{Homes, Proposed, provider_instances};
+use crate::config::{Blocks, Homes, HostValues, Proposed, provider_instances};
 use crate::hosts::{self, Access, Links};
 use crate::store::{Store, now_ms};
 
@@ -787,7 +787,11 @@ impl Session {
     }
 
     async fn config_call(&self, call: ConfigCall) -> Result<Value, String> {
-        let (store, client) = (&self.shared.store, self.client.as_str());
+        let (shared, client) = (&self.shared, self.client.as_str());
+        let store = &shared.store;
+        let write = |blocks: &Blocks, values: &HostValues| {
+            shared.homes.write(blocks, values, &shared.person_codex)
+        };
         match call {
             ConfigCall::Current => to(store.current()?),
             ConfigCall::Propose { summary, changes } => {
@@ -799,12 +803,7 @@ impl Session {
                 Proposed::Restore(revision),
             )?),
             ConfigCall::Pending => to(store.pending()?),
-            ConfigCall::Approve(number) => {
-                let shared = &self.shared;
-                to(store.approve(client, number, |blocks, values| {
-                    shared.homes.write(blocks, values, &shared.person_codex)
-                })?)
-            }
+            ConfigCall::Approve(number) => to(store.approve(client, number, write)?),
             ConfigCall::Reject(number) => to(store.reject(client, number)?),
             ConfigCall::Log => to(store.log()?),
             ConfigCall::SetValue {
@@ -812,28 +811,14 @@ impl Session {
                 kind,
                 key,
                 value,
-            } => {
-                let shared = &self.shared;
-                to(
-                    store.set_value(&server, kind, &key, value.text(), |blocks, values| {
-                        shared.homes.write(blocks, values, &shared.person_codex)
-                    })?,
-                )
-            }
+            } => to(store.set_value(&server, kind, &key, value.text(), write)?),
             ConfigCall::Follows => to(store.follows()?),
             ConfigCall::Follow(follows) => to(store.follow(&follows)?),
             ConfigCall::Apply {
                 workspace,
                 blocks,
                 overwrite,
-            } => {
-                let shared = &self.shared;
-                to(
-                    store.apply(&workspace, &blocks, &overwrite, |blocks, values| {
-                        shared.homes.write(blocks, values, &shared.person_codex)
-                    })?,
-                )
-            }
+            } => to(store.apply(&workspace, &blocks, &overwrite, write)?),
             ConfigCall::Compare { workspace, blocks } => to(store.compare(&workspace, &blocks)?),
             ConfigCall::Check {
                 file,
