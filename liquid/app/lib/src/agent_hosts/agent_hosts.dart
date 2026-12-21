@@ -224,7 +224,7 @@ abstract interface class AgentHostLinks {
 
   String? environmentOf(String? address);
 
-  Future<BridgeFollows?> follows(String? address);
+  Future<BridgeFollows?> follows(String? address, {String? environment});
 
   Future<void> follow(
     String? address,
@@ -256,15 +256,24 @@ abstract interface class AgentHostLinks {
     String file,
     String text, {
     required bool mcpServer,
+    String? environment,
   });
 
-  Future<BridgeVersions> versions(String? address);
+  Future<BridgeVersions> versions(String? address, {String? environment});
 
-  Future<void> setVersionCheck(String? address, {required bool on});
+  Future<void> setVersionCheck(
+    String? address, {
+    required bool on,
+    String? environment,
+  });
 
-  Future<List<String>> fixVersion(String? address, String server);
+  Future<List<String>> fixVersion(
+    String? address,
+    String server, {
+    String? environment,
+  });
 
-  Future<Map<String, int>> setThreads(String? address);
+  Future<Map<String, int>> setThreads(String? address, {String? environment});
 
   void disconnect(String address);
 
@@ -414,11 +423,12 @@ class AgentHostsController extends ValueNotifier<AgentHostsSettings> {
 
   Future<void> refreshFollows(String? address) async {
     final choices = _followChoices;
-    final reported = await links.follows(address);
+    final environment = links.environmentOf(address);
+    final reported = await links.follows(address, environment: environment);
     if (choices != _followChoices) return;
     if (reported != null) return _remember(address, reported);
     final fallback = followsOf(address) ?? workspaces().current;
-    await links.follow(address, fallback);
+    await links.follow(address, fallback, environment: environment);
     await _remember(address, fallback);
   }
 

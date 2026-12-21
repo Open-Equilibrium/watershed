@@ -180,8 +180,10 @@ class RustAgentHostLinks implements AgentHostLinks {
         );
 
   @override
-  Future<BridgeFollows?> follows(String? address) async =>
-      _connected(address).capabilitiesFollows();
+  Future<BridgeFollows?> follows(
+    String? address, {
+    String? environment,
+  }) async => _connected(address, environment).capabilitiesFollows();
 
   @override
   Future<void> follow(
@@ -231,20 +233,30 @@ class RustAgentHostLinks implements AgentHostLinks {
       _connected(address).githubStatus();
 
   @override
-  Future<BridgeVersions> versions(String? address) async =>
-      _connected(address).capabilitiesVersions();
+  Future<BridgeVersions> versions(
+    String? address, {
+    String? environment,
+  }) async => _connected(address, environment).capabilitiesVersions();
 
   @override
-  Future<void> setVersionCheck(String? address, {required bool on}) async =>
-      _connected(address).capabilitiesSetVersionCheck(on);
+  Future<void> setVersionCheck(
+    String? address, {
+    required bool on,
+    String? environment,
+  }) async => _connected(address, environment).capabilitiesSetVersionCheck(on);
 
   @override
-  Future<List<String>> fixVersion(String? address, String server) async =>
-      _connected(address).capabilitiesFixVersion(server);
+  Future<List<String>> fixVersion(
+    String? address,
+    String server, {
+    String? environment,
+  }) async => _connected(address, environment).capabilitiesFixVersion(server);
 
   @override
-  Future<Map<String, int>> setThreads(String? address) async =>
-      _connected(address).capabilitiesSetThreads();
+  Future<Map<String, int>> setThreads(
+    String? address, {
+    String? environment,
+  }) async => _connected(address, environment).capabilitiesSetThreads();
 
   @override
   Future<BridgeCheck> check(
@@ -252,8 +264,11 @@ class RustAgentHostLinks implements AgentHostLinks {
     String file,
     String text, {
     required bool mcpServer,
-  }) async =>
-      _connected(address).capabilitiesCheck(file, text, mcpServer: mcpServer);
+    String? environment,
+  }) async => _connected(
+    address,
+    environment,
+  ).capabilitiesCheck(file, text, mcpServer: mcpServer);
 
   @override
   void disconnect(String address) {
