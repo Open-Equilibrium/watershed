@@ -17,7 +17,7 @@ const RULES = [
   [/^(tests\/test_macos_app_worker\.py|scripts\/build-macos-app-worker\.sh)$/, ["macos_app"]],
   [/^scripts\/check-dart-coverage\.mjs$/, ["flutter"]],
   [/\.(md|html)$|^(docs|tests)\/|^\.github\/(?!workflows\/)/, []],
-  [/^scripts\/(code_comments\.py|design_tokens\.py|check-html-render\.mjs|check-decision-page\.mjs|list-tracked-files\.mjs|ci-runtime-summary\.mjs)$/, []],
+  [/^scripts\/(code_comments\.py|design_tokens\.py|module_boundaries\.py|module_cycles\.txt|check-html-render\.mjs|check-decision-page\.mjs|list-tracked-files\.mjs|ci-runtime-summary\.mjs)$/, []],
 ];
 
 function git(...args) {
