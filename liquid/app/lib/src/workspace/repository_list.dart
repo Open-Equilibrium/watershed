@@ -1024,45 +1024,9 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
               right: 0,
               child: FocusTraversalOrder(
                 order: const NumericFocusOrder(0),
-                child: Center(
-                  child: Semantics(
-                    sortKey: const OrdinalSortKey(0),
-                    liveRegion: true,
-                    button: true,
-                    label: plural(
-                      list.waitingCount,
-                      'new $_noun',
-                      'new $_nouns',
-                    ),
-                    excludeSemantics: true,
-                    onTap: list.showWaiting,
-                    child: InkWell(
-                      key: const Key('new rows'),
-                      onTap: list.showWaiting,
-                      borderRadius: BorderRadius.circular(WsMetrics.radius),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: WsMetrics.space3,
-                          vertical: WsMetrics.space1,
-                        ),
-                        decoration: BoxDecoration(
-                          color: ws.accent,
-                          borderRadius: BorderRadius.circular(WsMetrics.radius),
-                        ),
-                        child: Text(
-                          plural(
-                            list.waitingCount,
-                            'new $_noun',
-                            'new $_nouns',
-                          ),
-                          style: TextStyle(
-                            color: ws.onAccent,
-                            fontSize: WsMetrics.fsCompact,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
+                child: NewRowsNotice(
+                  text: plural(list.waitingCount, 'new $_noun', 'new $_nouns'),
+                  onShow: list.showWaiting,
                 ),
               ),
             ),
