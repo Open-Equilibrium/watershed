@@ -96,6 +96,8 @@ class FakeHost {
   }
 }
 
+final _noCommand = RegExp(r'"command":\s*""');
+
 class FakeHostLinks implements AgentHostLinks {
   final hosts = <String?, FakeHost>{};
   final up = <String?>{};
@@ -218,7 +220,17 @@ class FakeHostLinks implements AgentHostLinks {
     required bool mcpServer,
   }) async {
     _on(address);
-    return answer(text);
+    return mcpServer && _noCommand.hasMatch(text)
+        ? const BridgeCheck(
+            checked: true,
+            diagnostics: [
+              BridgeDiagnostic(
+                line: 1,
+                message: 'An MCP server needs a command.',
+              ),
+            ],
+          )
+        : answer(text);
   }
 
   final versionsOn = <String?, BridgeVersions>{};

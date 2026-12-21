@@ -79,6 +79,7 @@ class _ServerEditorState extends State<ServerEditor> {
   @override
   void initState() {
     super.initState();
+    widget.checks.opened.addListener(_openRequested);
     unawaited(_read());
   }
 
@@ -90,6 +91,7 @@ class _ServerEditorState extends State<ServerEditor> {
 
   @override
   void dispose() {
+    widget.checks.opened.removeListener(_openRequested);
     _commit();
     _focus.dispose();
     _target.dispose();
@@ -124,16 +126,21 @@ class _ServerEditorState extends State<ServerEditor> {
     if (!_focus.hasFocus) _commit();
   }
 
+  void _openRequested() {
+    if (widget.checks.opened.value?.$1 == _id && !_asJson) {
+      _focus.requestFocus();
+    }
+  }
+
   void _commit() {
     final (text, typed) = (_text, _target.text.trim());
     final config = _config;
     if (text == null || config == null || typed == _shown) return;
     final url = _url ?? config.url;
     if (typed.isEmpty && url != config.url) return;
-    _shown = typed;
     final next = url ? withUrl(text, typed) : withCommand(text, typed);
-    final first = !config.url && config.empty && !url && typed.isNotEmpty;
-    unawaited(_save(next, fix: first));
+    final first = config.empty && !url && typed.isNotEmpty;
+    unawaited(_save(next, shown: typed, fix: first));
   }
 
   Future<bool> _write(String text) => _caps.change(
@@ -141,7 +148,9 @@ class _ServerEditorState extends State<ServerEditor> {
     'save this MCP server',
   );
 
-  Future<void> _save(String text, {bool fix = false}) async {
+  Future<void> _save(String text, {String? shown, bool fix = false}) async {
+    final before = (text: _text, shown: _shown, url: _url);
+    _shown = shown ?? _shown;
     if (text == _text) return;
     if (mounted) {
       setState(() {
@@ -152,7 +161,14 @@ class _ServerEditorState extends State<ServerEditor> {
     }
     final saved = await _write(text);
     if (fix && saved) await _fix(text);
-    if (mounted) setState(() => _finding = false);
+    if (!mounted) return;
+    setState(() {
+      _finding = false;
+      if (saved || _text != text) return;
+      _text = before.text;
+      _shown = before.shown;
+      _url = before.url;
+    });
   }
 
   Future<void> _fix(String text) async {
@@ -223,11 +239,13 @@ class _ServerEditorState extends State<ServerEditor> {
     }
   }
 
-  bool get _asJson =>
-      _caps.asJson.value == _id ||
-      _config == null ||
-      widget.checks.errorsOf(_id).isNotEmpty ||
-      widget.unkept.value.any((review) => review.code == _id);
+  bool get _asJson {
+    final config = _config;
+    return _caps.asJson.value == _id ||
+        config == null ||
+        !config.empty && widget.checks.errorsIn(_id, _text!).isNotEmpty ||
+        widget.unkept.value.any((review) => review.code == _id);
+  }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(

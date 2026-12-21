@@ -22,7 +22,7 @@ class ServerConfig {
           ...args,
         ].map(_shellQuoted).join(' ');
 
-  bool get empty => (target ?? '').isEmpty && args.isEmpty;
+  bool get empty => const ['', 'https://'].contains(target) && args.isEmpty;
 
   static ServerConfig? read(String text) {
     final Object? held;

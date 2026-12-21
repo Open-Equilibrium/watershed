@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/capabilities/server_config.dart';
 import 'package:liquid/src/capabilities/server_editor.dart';
 import 'package:liquid/src/capabilities/sidebar_row.dart';
 import 'package:liquid/src/controls.dart';
@@ -185,6 +186,20 @@ void main() {
     expectOne(_code);
   });
 
+  testWidgets('a command that could not be saved stays typed, and ⏎ tries '
+      'again', (tester) async {
+    await open(tester);
+    kit.api.writeError = StateError('the Workspace is locked');
+    await type(tester, 'gh mcp');
+    expect(saved(), githubJson);
+    expect(tester.widget<TextField>(_target).controller!.text, 'gh mcp');
+    expectOne(find.textContaining('Liquid did not save this MCP server'));
+
+    kit.api.writeError = null;
+    await type(tester, 'gh mcp');
+    expect(jsonDecode(saved()), containsPair('args', ['mcp']));
+  });
+
   group('the current version', () {
     const typed = '{"command": "npx", "args": ["-y", "@acme/github"]}';
 
@@ -199,6 +214,8 @@ void main() {
 
     testWidgets('goes into a new server’s first command', (tester) async {
       await start(tester, () {});
+      await _tap(tester, find.text('1 error'));
+      expect(tester.widget<TextField>(_target).focusNode!.hasFocus, isTrue);
       await type(tester, 'npx -y @acme/github');
       expect(kit.links.asked, [(null, typed)]);
       expect(
@@ -210,6 +227,22 @@ void main() {
       await type(tester, 'npx -y @acme/github');
       expect(kit.links.asked, hasLength(1));
       expectOne(find.text('No fixed version'));
+    });
+
+    testWidgets('goes into a server first made for a URL', (tester) async {
+      const seed = '{"url": "https://", "headers": {}}';
+      const line = 'npx -y @acme/github';
+      await open(
+        tester,
+        text: seed,
+        arrange: () => kit.links.fixes[withCommand(seed, line)] = [
+          '-y',
+          '@acme/github@1.4.2',
+        ],
+      );
+      await _tap(tester, find.text('Command'));
+      await type(tester, line);
+      expectOne(find.textContaining('Fixed at 1.4.2.'));
     });
 
     testWidgets('stays open while no host answers', (tester) async {
