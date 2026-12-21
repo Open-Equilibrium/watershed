@@ -491,6 +491,28 @@ void main() {
     expect(keysOf(list), ['6']);
   });
 
+  test('a first page that shrinks, empties or takes in a new last row drops '
+      'its missing rows after Load more', () async {
+    const query = RepositoryQuery(list: BridgeSourceList.pullRequests);
+    for (final (first, kept) in [
+      ([prOf(1, 'A')], ['1', '3', '5']),
+      (<BridgePullRequestSummary>[], ['3', '5']),
+      ([prOf(2, 'B'), prOf(6, 'F')], ['2', '3', '5']),
+    ]) {
+      git
+        ..listed = [prOf(1, 'A'), prOf(2, 'B')]
+        ..listNext = [const BridgeListCursor(key: 'page', cursor: 'next')]
+        ..listedNext = [prOf(3, 'C'), prOf(5, 'E')];
+      final list = boundList();
+      await list.refresh(query);
+      await list.loadMore();
+      git.listed = first;
+      await list.refresh(query);
+      await list.refresh(query);
+      expect(keysOf(list), kept);
+    }
+  });
+
   test('a row Load more read leaves the list once it was on the first page '
       'and closed', () async {
     git

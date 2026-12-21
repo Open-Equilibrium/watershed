@@ -133,7 +133,7 @@ class RepositoryList extends ChangeNotifier {
   List<RepositoryRow> _rows = const [];
   List<RepositoryRow>? _waiting;
   var _order = const <String>[];
-  var _paged = false;
+  var _firstPage = 0;
   Object? _next;
   int _generation = 0;
   Timer? _timer;
@@ -259,7 +259,6 @@ class RepositoryList extends ChangeNotifier {
           if (known.add(row.key)) row,
       ];
       _order = {..._order, for (final row in read.rows) row.key}.toList();
-      _paged = true;
       _next = read.next;
     }
     notifyListeners();
@@ -448,7 +447,7 @@ class RepositoryList extends ChangeNotifier {
     if (!same || _rows.isEmpty) {
       _rows = read.rows;
       _order = fresh.keys.toList();
-      _paged = false;
+      _firstPage = _order.length;
       _waiting = null;
       _next = read.next;
     } else {
@@ -457,16 +456,25 @@ class RepositoryList extends ChangeNotifier {
         for (final row in read.rows)
           if (!known.contains(row.key)) row,
       ];
-      final reach = read.next == null
+      final firstPage = _order.take(_firstPage).toSet();
+      final pushed = !fresh.keys.every(firstPage.contains);
+      final reach =
+          1 +
+          _order.indexOf(
+            fresh.keys.lastWhere(_order.contains, orElse: () => ''),
+          );
+      final later = read.next == null
           ? _order.length
-          : _order.indexOf(fresh.keys.lastOrNull ?? '');
+          : pushed
+          ? reach
+          : _firstPage;
       final beyond = {
-        if (_paged)
-          for (final key in _order.skip(reach + 1))
+        if (_order.length > _firstPage)
+          for (final key in _order.skip(later))
             if (!fresh.containsKey(key)) key,
       };
       _order = [...fresh.keys, ...beyond];
-      _paged = beyond.isNotEmpty;
+      _firstPage = fresh.length;
       _rows = [
         for (final row in _rows)
           if (fresh[row.key] case final update?)
@@ -475,7 +483,7 @@ class RepositoryList extends ChangeNotifier {
             row,
       ];
       _waiting = arrived.isEmpty ? null : arrived;
-      if (!_paged) _next = read.next;
+      if (beyond.isEmpty) _next = read.next;
     }
     refreshedAt = DateTime.now();
   }
