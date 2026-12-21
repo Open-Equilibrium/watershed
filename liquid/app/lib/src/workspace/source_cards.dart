@@ -26,10 +26,7 @@ class SourceCard extends StatelessWidget {
     return Container(
       key: const Key('source card'),
       padding: const EdgeInsets.all(WsMetrics.space4),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
-        border: Border.all(color: ws.border),
-      ),
+      decoration: roundedBox(null, border: ws.border),
       child: Row(
         children: [
           Icon(LucideIcons.file, size: 22, color: ws.textFaint),

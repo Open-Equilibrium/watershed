@@ -630,10 +630,7 @@ class _Choice extends StatelessWidget {
             horizontal: WsMetrics.space3,
             vertical: WsMetrics.space2,
           ),
-          decoration: BoxDecoration(
-            color: on ? ws.accentSubtle : null,
-            borderRadius: BorderRadius.circular(WsMetrics.radius),
-          ),
+          decoration: roundedBox(on ? ws.accentSubtle : null),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [

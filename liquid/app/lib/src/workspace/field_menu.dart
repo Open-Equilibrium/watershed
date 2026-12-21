@@ -104,10 +104,7 @@ class _FieldMenuState extends State<FieldMenu> {
       leading: Container(
         width: WsMetrics.iconMd,
         height: WsMetrics.iconMd,
-        decoration: BoxDecoration(
-          color: _tones(ws)[option.color % 10],
-          borderRadius: BorderRadius.circular(WsMetrics.radius),
-        ),
+        decoration: roundedBox(_tones(ws)[option.color % 10]),
       ),
       onTap: () => _edit(option),
     );
@@ -218,10 +215,10 @@ class _FieldMenuState extends State<FieldMenu> {
             height: WsMetrics.rowMenu,
             padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
             alignment: Alignment.centerLeft,
-            decoration: BoxDecoration(
-              color: ws.card,
-              borderRadius: BorderRadius.circular(WsMetrics.radius),
-              border: Border.all(color: ws.focus, width: WsMetrics.focusWidth),
+            decoration: roundedBox(
+              ws.card,
+              border: ws.focus,
+              width: WsMetrics.focusWidth,
             ),
             child: TextField(
               key: const Key('option name'),
@@ -302,10 +299,10 @@ class _FieldMenuState extends State<FieldMenu> {
           margin: const EdgeInsets.all(WsMetrics.space1),
           padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
           alignment: Alignment.centerLeft,
-          decoration: BoxDecoration(
-            color: ws.card,
-            borderRadius: BorderRadius.circular(WsMetrics.radius),
-            border: Border.all(color: ws.focus, width: WsMetrics.focusWidth),
+          decoration: roundedBox(
+            ws.card,
+            border: ws.focus,
+            width: WsMetrics.focusWidth,
           ),
           child: TextField(
             controller: widget.name,

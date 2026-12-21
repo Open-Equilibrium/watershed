@@ -554,9 +554,9 @@ class _TableBlockState extends NamedBlockState<TableBlock> implements CellDrop {
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(WsMetrics.radius),
                       child: Container(
-                        foregroundDecoration: BoxDecoration(
-                          border: Border.all(color: ws.border),
-                          borderRadius: BorderRadius.circular(WsMetrics.radius),
+                        foregroundDecoration: roundedBox(
+                          null,
+                          border: ws.border,
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,

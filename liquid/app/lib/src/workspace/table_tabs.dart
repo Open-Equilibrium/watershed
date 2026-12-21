@@ -218,9 +218,7 @@ class _TabStripState extends State<TabStrip> with TabName<TabStrip> {
     final ws = context.ws;
     return Container(
       height: 34,
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: ws.border)),
-      ),
+      decoration: ruledBox(ws),
       alignment: Alignment.bottomLeft,
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,

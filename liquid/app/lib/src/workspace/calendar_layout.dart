@@ -303,10 +303,7 @@ class _CalendarLayoutState extends CardLayoutState<CalendarLayout> {
                     children: [
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 5),
-                        decoration: BoxDecoration(
-                          color: today ? ws.accent : null,
-                          borderRadius: BorderRadius.circular(WsMetrics.radius),
-                        ),
+                        decoration: roundedBox(today ? ws.accent : null),
                         child: Text(
                           '${day.day}',
                           style: smallStyle(

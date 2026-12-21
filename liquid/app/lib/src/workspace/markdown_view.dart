@@ -337,10 +337,7 @@ class _MarkdownViewState extends State<MarkdownView> {
   Widget _framed(WsPalette ws, Widget child) => Container(
     margin: const EdgeInsets.symmetric(vertical: WsMetrics.space2),
     padding: const EdgeInsets.all(WsMetrics.space3),
-    decoration: BoxDecoration(
-      color: ws.subtle,
-      borderRadius: BorderRadius.circular(WsMetrics.radius),
-    ),
+    decoration: roundedBox(ws.subtle),
     child: child,
   );
 

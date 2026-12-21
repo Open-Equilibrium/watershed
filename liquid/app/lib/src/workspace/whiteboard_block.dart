@@ -270,13 +270,10 @@ class _DrawingFrameState extends State<DrawingFrame> implements CellDrop {
                 ? const EdgeInsets.symmetric(vertical: WsMetrics.space1)
                 : null,
             decoration: widget.framed
-                ? BoxDecoration(
-                    color: _board.paged ? ws.subtle : ws.card,
-                    borderRadius: BorderRadius.circular(WsMetrics.radius),
-                    border: Border.all(
-                      color: focused ? ws.accent : ws.border,
-                      width: focused ? 1.5 : 1,
-                    ),
+                ? roundedBox(
+                    _board.paged ? ws.subtle : ws.card,
+                    border: focused ? ws.accent : ws.border,
+                    width: focused ? 1.5 : 1,
                   )
                 : BoxDecoration(
                     border: focused
@@ -522,10 +519,7 @@ class _DrawingFullScreenState extends State<DrawingFullScreen> {
                 left: WsMetrics.space6,
                 right: WsMetrics.space4,
               ),
-              decoration: BoxDecoration(
-                color: ws.card,
-                border: Border(bottom: BorderSide(color: ws.border)),
-              ),
+              decoration: ruledBox(ws, ws.card),
               child: Row(
                 children: [
                   Icon(

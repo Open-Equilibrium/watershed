@@ -110,10 +110,7 @@ abstract class CardLayoutState<T extends CardLayout> extends State<T> {
     final ws = context.ws;
     return Container(
       padding: const EdgeInsets.all(WsMetrics.space4),
-      decoration: BoxDecoration(
-        color: ws.subtle,
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
-      ),
+      decoration: roundedBox(ws.subtle),
       child: Row(
         children: [
           Expanded(child: Text(message, style: compactStyle(ws.textMuted))),

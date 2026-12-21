@@ -225,10 +225,7 @@ class _DocumentBlockState extends State<DocumentBlock> {
         key: const Key('document loading'),
         height: documentHeight,
         margin: const EdgeInsets.symmetric(vertical: WsMetrics.space1),
-        decoration: BoxDecoration(
-          color: context.ws.subtle,
-          borderRadius: BorderRadius.circular(WsMetrics.radius),
-        ),
+        decoration: roundedBox(context.ws.subtle),
       );
     }
     return LayoutBuilder(

@@ -138,10 +138,7 @@ class _SelectPickerState extends State<SelectPicker> {
             height: SelectPicker._filterHeight,
             padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
             alignment: Alignment.centerLeft,
-            decoration: BoxDecoration(
-              color: ws.subtle,
-              border: Border(bottom: BorderSide(color: ws.border)),
-            ),
+            decoration: ruledBox(ws, ws.subtle),
             child: TextField(
               controller: _text,
               focusNode: _focus,
@@ -348,11 +345,7 @@ class _DatePickerState extends State<DatePicker> {
                   horizontal: WsMetrics.space2,
                 ),
                 alignment: Alignment.centerLeft,
-                decoration: BoxDecoration(
-                  color: ws.card,
-                  borderRadius: BorderRadius.circular(WsMetrics.radius),
-                  border: Border.all(color: ws.accent, width: 1.5),
-                ),
+                decoration: roundedBox(ws.card, border: ws.accent, width: 1.5),
                 child: TextField(
                   controller: _text,
                   focusNode: _focus,
@@ -502,9 +495,8 @@ class _HoveredState extends State<_Hovered> {
             ? null
             : const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
         alignment: widget.alignment,
-        decoration: BoxDecoration(
-          color: widget.color ?? (_hovered ? context.ws.hover : null),
-          borderRadius: BorderRadius.circular(WsMetrics.radius),
+        decoration: roundedBox(
+          widget.color ?? (_hovered ? context.ws.hover : null),
         ),
         child: widget.child,
       ),

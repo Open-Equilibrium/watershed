@@ -378,9 +378,7 @@ class _CodeBlockState extends TextBlockState<CodeBlock> {
         start: WsMetrics.space4,
         end: WsMetrics.space2,
       ),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: ws.border)),
-      ),
+      decoration: ruledBox(ws),
       child: Row(
         spacing: WsMetrics.space3,
         children: [

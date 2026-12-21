@@ -132,9 +132,7 @@ class _Grid extends StatelessWidget {
     Widget row(List<Widget> cells) => Container(
       height: WsMetrics.rowTable,
       padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: ws.border)),
-      ),
+      decoration: ruledBox(ws),
       child: Row(
         children: [
           Expanded(flex: 3, child: cells.first),

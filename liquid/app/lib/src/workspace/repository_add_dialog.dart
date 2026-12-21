@@ -506,10 +506,7 @@ class _RepositoryOption extends StatelessWidget {
                 horizontal: WsMetrics.space2,
                 vertical: WsMetrics.space2,
               ),
-              decoration: BoxDecoration(
-                color: focus.hasFocus ? ws.subtle : null,
-                borderRadius: BorderRadius.circular(WsMetrics.radius),
-              ),
+              decoration: roundedBox(focus.hasFocus ? ws.subtle : null),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [

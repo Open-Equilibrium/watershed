@@ -47,10 +47,9 @@ class _SectionOutlineState extends State<SectionOutline> {
             curve: WsMetrics.ease,
             width: _open ? 200 : 24,
             padding: const EdgeInsets.all(WsMetrics.space2),
-            decoration: BoxDecoration(
-              color: _open ? ws.card : null,
-              borderRadius: BorderRadius.circular(WsMetrics.radius),
-              border: _open ? Border.all(color: ws.border) : null,
+            decoration: roundedBox(
+              _open ? ws.card : null,
+              border: _open ? ws.border : null,
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

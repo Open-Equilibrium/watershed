@@ -271,9 +271,8 @@ class _BoardLayoutState extends CardLayoutState<BoardLayout> {
         height: height,
         margin: const EdgeInsets.only(right: WsMetrics.space2),
         padding: const EdgeInsets.all(WsMetrics.space2),
-        decoration: BoxDecoration(
-          color: offered.isNotEmpty ? ws.accentSubtle : ws.subtle,
-          borderRadius: BorderRadius.circular(WsMetrics.radius),
+        decoration: roundedBox(
+          offered.isNotEmpty ? ws.accentSubtle : ws.subtle,
         ),
         child: _scrolled(
           height,

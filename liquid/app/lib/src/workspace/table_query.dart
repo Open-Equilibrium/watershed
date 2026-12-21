@@ -668,10 +668,7 @@ class _FilterEditorState extends State<FilterEditor> {
       child: Container(
         height: 26,
         padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
-        decoration: BoxDecoration(
-          border: Border.all(color: ws.border),
-          borderRadius: BorderRadius.circular(WsMetrics.radius),
-        ),
+        decoration: roundedBox(null, border: ws.border),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -699,11 +696,7 @@ class _FilterEditorState extends State<FilterEditor> {
               height: 28,
               alignment: Alignment.centerLeft,
               padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
-              decoration: BoxDecoration(
-                color: ws.card,
-                border: Border.all(color: ws.borderStrong),
-                borderRadius: BorderRadius.circular(WsMetrics.radius),
-              ),
+              decoration: roundedBox(ws.card, border: ws.borderStrong),
               child: TextField(
                 key: const Key('filter value'),
                 controller: _typed,

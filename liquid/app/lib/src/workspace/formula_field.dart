@@ -179,11 +179,7 @@ class _FormulaFieldState extends State<FormulaField> {
         height: 26,
         padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
         alignment: Alignment.centerLeft,
-        decoration: BoxDecoration(
-          color: ws.card,
-          borderRadius: BorderRadius.circular(WsMetrics.radius),
-          border: Border.all(color: ws.accent, width: 1.5),
-        ),
+        decoration: roundedBox(ws.card, border: ws.accent, width: 1.5),
         child: TextField(
           controller: _text,
           focusNode: _focus,

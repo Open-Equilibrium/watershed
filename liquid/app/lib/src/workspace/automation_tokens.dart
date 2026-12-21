@@ -64,11 +64,7 @@ class _TokenState extends State<Token> {
           child: Container(
             height: 30,
             padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space4),
-            decoration: BoxDecoration(
-              color: fill,
-              borderRadius: BorderRadius.circular(WsMetrics.radius),
-              border: Border.all(color: border),
-            ),
+            decoration: roundedBox(fill, border: border),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -124,11 +120,7 @@ class TokenField extends StatelessWidget {
       height: 30,
       padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
       alignment: Alignment.centerLeft,
-      decoration: BoxDecoration(
-        color: ws.subtle,
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
-        border: Border.all(color: ws.border),
-      ),
+      decoration: roundedBox(ws.subtle, border: ws.border),
       child: Focus(
         onFocusChange: onFocus,
         child: TextField(

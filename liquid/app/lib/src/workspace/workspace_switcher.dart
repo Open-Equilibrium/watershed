@@ -57,11 +57,7 @@ class WorkspaceIcon extends StatelessWidget {
       width: 22,
       height: 22,
       alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: ws.raised,
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
-        border: Border.all(color: ws.border),
-      ),
+      decoration: roundedBox(ws.raised, border: ws.border),
       child: Text(
         icon.isNotEmpty ? icon : _shown(name).characters.first.toUpperCase(),
         style: TextStyle(
@@ -279,13 +275,10 @@ class _CurrentState extends State<_Current> {
               height: 30,
               padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
               alignment: Alignment.centerLeft,
-              decoration: BoxDecoration(
-                color: ws.card,
-                borderRadius: BorderRadius.circular(WsMetrics.radius),
-                border: Border.all(
-                  color: ws.focus,
-                  width: WsMetrics.focusWidth,
-                ),
+              decoration: roundedBox(
+                ws.card,
+                border: ws.focus,
+                width: WsMetrics.focusWidth,
               ),
               child: TextField(
                 key: const Key('workspace name'),
@@ -457,10 +450,7 @@ class WorkspaceIconPicker extends StatelessWidget {
                 onTap: () => onPick(choice),
                 child: Container(
                   alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: choice == icon ? ws.selected : null,
-                    borderRadius: BorderRadius.circular(WsMetrics.radius),
-                  ),
+                  decoration: roundedBox(choice == icon ? ws.selected : null),
                   child: Text(
                     choice,
                     style: const TextStyle(fontSize: WsMetrics.fsProse),

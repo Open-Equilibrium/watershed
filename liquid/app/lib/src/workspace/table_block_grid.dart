@@ -435,9 +435,7 @@ extension _TableBlockGrid on _TableBlockState {
               onExit: (_) => _update(() => _headerHovered = false),
               child: DecoratedBox(
                 position: DecorationPosition.foreground,
-                decoration: BoxDecoration(
-                  border: Border(bottom: BorderSide(color: ws.border)),
-                ),
+                decoration: ruledBox(ws),
                 child: DefaultTextStyle.merge(
                   style: compactStyle(ws.textMuted),
                   child: line(
@@ -527,11 +525,7 @@ extension _TableBlockGrid on _TableBlockState {
                         ),
                         child: DecoratedBox(
                           position: DecorationPosition.foreground,
-                          decoration: BoxDecoration(
-                            border: Border(
-                              bottom: BorderSide(color: ws.border),
-                            ),
-                          ),
+                          decoration: ruledBox(ws),
                           child: line(
                             height: WsMetrics.rowTable,
                             color: ws.subtle,
@@ -583,9 +577,7 @@ extension _TableBlockGrid on _TableBlockState {
                       row != null && row.id == _rowHandles.handleRow;
                   final shown = DecoratedBox(
                     position: DecorationPosition.foreground,
-                    decoration: BoxDecoration(
-                      border: Border(bottom: BorderSide(color: ws.border)),
-                    ),
+                    decoration: ruledBox(ws),
                     child: line(
                       height: WsMetrics.rowTable,
                       color: hovered && _rowHandles.handle.isShowing

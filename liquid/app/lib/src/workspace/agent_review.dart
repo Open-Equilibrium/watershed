@@ -270,11 +270,7 @@ class ReviewRemoved extends StatelessWidget {
           key: ValueKey('review removed $table'),
           margin: const EdgeInsets.only(top: WsMetrics.space2),
           padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-          decoration: BoxDecoration(
-            color: ws.recess,
-            borderRadius: BorderRadius.circular(WsMetrics.radius),
-            border: Border.all(color: ws.border),
-          ),
+          decoration: roundedBox(ws.recess, border: ws.border),
           child: Text(
             '$count ${count == 1 ? 'row' : 'rows'} removed by '
             '${by.length == 1 ? by.single : 'agents'}',

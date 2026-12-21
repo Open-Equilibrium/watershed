@@ -164,9 +164,7 @@ class _AutomationsDialogState extends State<AutomationsDialog> {
       child: Container(
         height: WsMetrics.rowTable,
         padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
-        decoration: BoxDecoration(
-          border: Border(bottom: BorderSide(color: ws.border)),
-        ),
+        decoration: ruledBox(ws),
         child: Row(
           children: [
             for (final (index, cell) in cells.indexed)
@@ -341,9 +339,7 @@ class DialogHeader extends StatelessWidget {
         WsMetrics.space4,
         0,
       ),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: ws.border)),
-      ),
+      decoration: ruledBox(ws),
       child: Row(
         spacing: WsMetrics.space3,
         children: [

@@ -120,13 +120,10 @@ class _FieldPanelState extends State<FieldPanel> {
               margin: const EdgeInsets.all(WsMetrics.space1),
               padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
               alignment: Alignment.centerLeft,
-              decoration: BoxDecoration(
-                color: ws.card,
-                borderRadius: BorderRadius.circular(WsMetrics.radius),
-                border: Border.all(
-                  color: ws.focus,
-                  width: WsMetrics.focusWidth,
-                ),
+              decoration: roundedBox(
+                ws.card,
+                border: ws.focus,
+                width: WsMetrics.focusWidth,
               ),
               child: TextField(
                 controller: _name,

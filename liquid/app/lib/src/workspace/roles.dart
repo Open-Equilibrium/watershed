@@ -600,10 +600,7 @@ class _RoleRow extends StatelessWidget {
       child: Container(
         height: WsMetrics.rowNav + 4,
         padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
-        decoration: BoxDecoration(
-          color: chosen ? ws.selected : null,
-          borderRadius: BorderRadius.circular(WsMetrics.radius),
-        ),
+        decoration: roundedBox(chosen ? ws.selected : null),
         child: Row(
           children: [
             Expanded(

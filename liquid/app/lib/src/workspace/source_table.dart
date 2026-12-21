@@ -37,10 +37,7 @@ class SourceTable extends StatelessWidget {
     final caption = smallStyle(ws.textFaint);
     Widget line(List<String> cells, {bool header = false}) => Container(
       height: header ? 30 : WsMetrics.rowTable,
-      decoration: BoxDecoration(
-        color: header ? ws.subtle : null,
-        border: Border(bottom: BorderSide(color: ws.border)),
-      ),
+      decoration: ruledBox(ws, header ? ws.subtle : null),
       child: Row(
         children: [
           for (final (at, cell) in cells.indexed)

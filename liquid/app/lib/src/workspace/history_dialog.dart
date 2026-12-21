@@ -630,10 +630,7 @@ class _EntryRow extends StatelessWidget {
           WsMetrics.space3,
           WsMetrics.space2,
         ),
-        decoration: BoxDecoration(
-          color: chosen ? ws.selected : null,
-          border: Border(bottom: BorderSide(color: ws.border)),
-        ),
+        decoration: ruledBox(ws, chosen ? ws.selected : null),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -674,11 +671,8 @@ class _EntryRow extends StatelessWidget {
                       if (review case final review?)
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 6),
-                          decoration: BoxDecoration(
-                            color: entry.toReview ? ws.accentSubtle : ws.subtle,
-                            borderRadius: BorderRadius.circular(
-                              WsMetrics.radius,
-                            ),
+                          decoration: roundedBox(
+                            entry.toReview ? ws.accentSubtle : ws.subtle,
                           ),
                           child: Text(
                             review,

@@ -284,10 +284,7 @@ extension _TableBlockQuery on _TableBlockState {
       child: Container(
         height: 28,
         padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
-        decoration: BoxDecoration(
-          border: Border.all(color: ws.borderStrong),
-          borderRadius: BorderRadius.circular(WsMetrics.radius),
-        ),
+        decoration: roundedBox(null, border: ws.borderStrong),
         child: Row(
           children: [
             Icon(LucideIcons.search, size: 14, color: ws.textFaint),

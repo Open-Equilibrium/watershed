@@ -41,11 +41,7 @@ class FileChips extends StatelessWidget {
           constraints: const BoxConstraints(maxWidth: 150),
           height: 22,
           padding: const EdgeInsets.symmetric(horizontal: _chipPadding),
-          decoration: BoxDecoration(
-            color: ws.subtle,
-            borderRadius: BorderRadius.circular(WsMetrics.radius),
-            border: Border.all(color: ws.border),
-          ),
+          decoration: roundedBox(ws.subtle, border: ws.border),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [

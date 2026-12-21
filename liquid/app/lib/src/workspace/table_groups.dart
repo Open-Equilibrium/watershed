@@ -250,10 +250,7 @@ class GroupHeader extends StatelessWidget {
       key: const Key('group header'),
       height: WsMetrics.rowTable,
       padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
-      decoration: BoxDecoration(
-        color: ws.card,
-        border: Border(bottom: BorderSide(color: ws.border)),
-      ),
+      decoration: ruledBox(ws, ws.card),
       child: Row(
         children: [
           Semantics(

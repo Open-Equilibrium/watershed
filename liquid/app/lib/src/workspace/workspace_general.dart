@@ -283,9 +283,7 @@ class _AreaRow extends StatelessWidget {
       ]),
       builder: (context, _) => Container(
         height: 40,
-        decoration: BoxDecoration(
-          border: Border(bottom: BorderSide(color: ws.border)),
-        ),
+        decoration: ruledBox(ws),
         child: Row(
           children: [
             Expanded(child: Text(area.name)),

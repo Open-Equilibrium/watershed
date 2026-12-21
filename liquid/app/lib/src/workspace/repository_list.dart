@@ -924,9 +924,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     final header = Container(
       height: 30,
       padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space4),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: ws.border)),
-      ),
+      decoration: ruledBox(ws),
       child: Row(
         children: [
           for (final column in columns)

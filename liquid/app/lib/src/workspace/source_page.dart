@@ -537,10 +537,7 @@ class _SourcePageState extends State<SourcePage> {
           Container(
             key: const Key('source text'),
             padding: const EdgeInsets.all(WsMetrics.space4),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(WsMetrics.radius),
-              border: Border.all(color: ws.border),
-            ),
+            decoration: roundedBox(null, border: ws.border),
             child: kindOf(shown.path) == 'Markdown'
                 ? MarkdownView(text: shown.text ?? '')
                 : SelectableText(shown.text ?? ''),
@@ -608,10 +605,7 @@ class _SourcePageState extends State<SourcePage> {
     return Container(
       key: const Key('source missing'),
       padding: const EdgeInsets.all(WsMetrics.space4),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
-        border: Border.all(color: ws.border),
-      ),
+      decoration: roundedBox(null, border: ws.border),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: WsMetrics.space3,

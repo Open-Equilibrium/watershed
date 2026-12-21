@@ -116,10 +116,7 @@ Widget repositoryCell(
         if (row case RemoteBranchRow(:final branch) when branch.default_)
           Container(
             padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
-            decoration: BoxDecoration(
-              color: ws.subtle,
-              borderRadius: BorderRadius.circular(WsMetrics.radius),
-            ),
+            decoration: roundedBox(ws.subtle),
             child: text('Default'),
           ),
       ],

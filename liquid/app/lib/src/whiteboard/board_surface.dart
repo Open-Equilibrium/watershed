@@ -7,7 +7,6 @@ import 'package:flutter/services.dart';
 
 import '../rust/api/drawing.dart';
 import '../theme/theme.dart';
-import '../theme/tokens.g.dart';
 import 'board.dart';
 import 'board_binding.dart';
 import 'board_claim.dart';
@@ -681,10 +680,7 @@ class BoardSurfaceState extends State<BoardSurface> {
               width: element.w,
               height: element.h,
               padding: const EdgeInsets.all(notePadding),
-              decoration: BoxDecoration(
-                color: noteColor(ws, element.color),
-                borderRadius: BorderRadius.circular(WsMetrics.radius),
-              ),
+              decoration: roundedBox(noteColor(ws, element.color)),
               child: field,
             );
           },

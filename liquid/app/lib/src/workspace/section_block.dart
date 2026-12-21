@@ -1008,11 +1008,7 @@ class _FormulaCard extends StatelessWidget {
     return Container(
       width: 320,
       padding: const EdgeInsets.all(WsMetrics.space2),
-      decoration: BoxDecoration(
-        color: ws.card,
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
-        border: Border.all(color: ws.border),
-      ),
+      decoration: roundedBox(ws.card, border: ws.border),
       child: FormulaField(
         key: ValueKey('section formula ${edit.at.para} ${edit.at.offset}'),
         formula: formula,

@@ -371,12 +371,10 @@ class _ArrangedPageState extends State<ArrangedPage> {
         SizedBox(
           width: width,
           child: Container(
-            foregroundDecoration: BoxDecoration(
-              border: Border.all(
-                color: selected ? ws.accent : ws.borderStrong,
-                width: selected ? 2 : 1,
-              ),
-              borderRadius: BorderRadius.circular(WsMetrics.radius),
+            foregroundDecoration: roundedBox(
+              null,
+              border: selected ? ws.accent : ws.borderStrong,
+              width: selected ? 2 : 1,
             ),
             child: AbsorbPointer(child: measured),
           ),
@@ -401,10 +399,9 @@ class _ArrangedPageState extends State<ArrangedPage> {
             Container(
               width: 40,
               height: 18,
-              decoration: BoxDecoration(
-                color: selected ? ws.accent : ws.surface,
-                border: Border.all(color: selected ? ws.accent : ws.border),
-                borderRadius: BorderRadius.circular(WsMetrics.radius),
+              decoration: roundedBox(
+                selected ? ws.accent : ws.surface,
+                border: selected ? ws.accent : ws.border,
               ),
               alignment: Alignment.center,
               child: Icon(
@@ -426,10 +423,7 @@ class _ArrangedPageState extends State<ArrangedPage> {
               child: Container(
                 width: 6,
                 height: 32,
-                decoration: BoxDecoration(
-                  color: selected ? ws.accent : ws.borderStrong,
-                  borderRadius: BorderRadius.circular(WsMetrics.radius),
-                ),
+                decoration: roundedBox(selected ? ws.accent : ws.borderStrong),
               ),
             ),
           ),
@@ -444,10 +438,7 @@ class _ArrangedPageState extends State<ArrangedPage> {
               Container(
                 width: 40,
                 height: 6,
-                decoration: BoxDecoration(
-                  color: selected ? ws.accent : ws.borderStrong,
-                  borderRadius: BorderRadius.circular(WsMetrics.radius),
-                ),
+                decoration: roundedBox(selected ? ws.accent : ws.borderStrong),
               ),
             ),
           ),
@@ -461,10 +452,7 @@ class _ArrangedPageState extends State<ArrangedPage> {
                 horizontal: WsMetrics.space2,
                 vertical: 2,
               ),
-              decoration: BoxDecoration(
-                color: ws.accent,
-                borderRadius: BorderRadius.circular(WsMetrics.radius),
-              ),
+              decoration: roundedBox(ws.accent),
               child: Text(
                 '$span of $gridColumns',
                 style: smallStyle(ws.surface),

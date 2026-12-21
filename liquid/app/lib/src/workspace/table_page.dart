@@ -416,10 +416,7 @@ class _ShownIn extends StatelessWidget {
     return Container(
       key: const Key('shown in'),
       padding: const EdgeInsets.all(WsMetrics.space2),
-      decoration: BoxDecoration(
-        color: ws.subtle,
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
-      ),
+      decoration: roundedBox(ws.subtle),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

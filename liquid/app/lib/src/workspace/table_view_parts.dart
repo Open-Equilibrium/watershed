@@ -85,10 +85,7 @@ class SetupControl extends StatelessWidget {
           child: Container(
             height: 26,
             padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
-            decoration: BoxDecoration(
-              color: value == null ? null : ws.accentSubtle,
-              borderRadius: BorderRadius.circular(WsMetrics.radius),
-            ),
+            decoration: roundedBox(value == null ? null : ws.accentSubtle),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -286,10 +283,7 @@ class TablePlaceholder extends StatelessWidget {
       margin: const EdgeInsets.only(top: WsMetrics.space2),
       padding: const EdgeInsets.all(WsMetrics.space4),
       alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: ws.subtle,
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
-      ),
+      decoration: roundedBox(ws.subtle),
       child: Text(
         text,
         textAlign: TextAlign.center,

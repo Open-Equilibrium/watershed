@@ -48,10 +48,7 @@ class DocumentFind extends StatelessWidget {
     return CallbackShortcuts(
       bindings: {const SingleActivator(LogicalKeyboardKey.escape): onClose},
       child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: ws.subtle,
-          borderRadius: BorderRadius.circular(WsMetrics.radius),
-        ),
+        decoration: roundedBox(ws.subtle),
         child: Padding(
           padding: const EdgeInsets.symmetric(
             horizontal: WsMetrics.space2,

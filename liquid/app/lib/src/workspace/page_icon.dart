@@ -461,10 +461,7 @@ class _IconPickerState extends State<IconPicker> {
             width: 32,
             height: 32,
             alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: icon == widget.icon ? ws.selected : null,
-              borderRadius: BorderRadius.circular(WsMetrics.radius),
-            ),
+            decoration: roundedBox(icon == widget.icon ? ws.selected : null),
             child: ExcludeSemantics(
               child: PageIcon(icon, size: 18, color: ws.textMuted),
             ),

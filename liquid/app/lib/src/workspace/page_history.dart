@@ -337,10 +337,7 @@ class _PageHistoryDialogState extends State<PageHistoryDialog> {
                 horizontal: WsMetrics.space3,
                 vertical: WsMetrics.space2,
               ),
-              decoration: BoxDecoration(
-                color: version == _chosen ? ws.selected : null,
-                borderRadius: BorderRadius.circular(WsMetrics.radius),
-              ),
+              decoration: roundedBox(version == _chosen ? ws.selected : null),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [

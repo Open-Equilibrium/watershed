@@ -317,20 +317,14 @@ class _FileLine extends StatelessWidget {
         WsMetrics.space3,
         WsMetrics.space2,
       ),
-      decoration: BoxDecoration(
-        border: Border.all(color: ws.border),
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
-      ),
+      decoration: roundedBox(null, border: ws.border),
       child: Row(
         children: [
           Container(
             width: 24,
             height: 24,
             alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: ws.subtle,
-              borderRadius: BorderRadius.circular(WsMetrics.radius),
-            ),
+            decoration: roundedBox(ws.subtle),
             child: Icon(LucideIcons.file, size: 14, color: ws.textMuted),
           ),
           const SizedBox(width: WsMetrics.space3),

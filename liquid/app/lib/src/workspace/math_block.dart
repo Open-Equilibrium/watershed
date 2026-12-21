@@ -180,12 +180,10 @@ class _MathBlockState extends TextBlockState<MathBlock> {
           horizontal: WsMetrics.space5,
           vertical: WsMetrics.space4,
         ),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(WsMetrics.radius),
-          border: Border.all(
-            color: _editing ? ws.accent : Colors.transparent,
-            width: 1.5,
-          ),
+        decoration: roundedBox(
+          null,
+          border: _editing ? ws.accent : Colors.transparent,
+          width: 1.5,
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -208,10 +206,10 @@ class _MathBlockState extends TextBlockState<MathBlock> {
                         horizontal: WsMetrics.space4,
                         vertical: WsMetrics.space3,
                       ),
-                      decoration: BoxDecoration(
-                        color: ws.recess,
-                        borderRadius: BorderRadius.circular(WsMetrics.radius),
-                        border: Border.all(color: ws.accent, width: 1.5),
+                      decoration: roundedBox(
+                        ws.recess,
+                        border: ws.accent,
+                        width: 1.5,
                       ),
                       child: TextField(
                         key: const Key('math source'),

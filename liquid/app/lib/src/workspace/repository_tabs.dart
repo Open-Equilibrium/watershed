@@ -147,9 +147,7 @@ class _RepositoryTabStripState extends State<RepositoryTabStrip>
     return Container(
       height: 34,
       padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space4),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: ws.border)),
-      ),
+      decoration: ruledBox(ws),
       child: ListView(
         scrollDirection: Axis.horizontal,
         children: [

@@ -44,10 +44,7 @@ class RowHandle extends StatelessWidget {
             width: 20,
             height: 24,
             alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: on ? ws.hover : null,
-              borderRadius: BorderRadius.circular(WsMetrics.radius),
-            ),
+            decoration: roundedBox(on ? ws.hover : null),
             child: Icon(
               icon,
               size: 14,
