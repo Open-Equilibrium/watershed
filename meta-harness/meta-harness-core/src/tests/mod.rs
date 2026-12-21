@@ -31,6 +31,7 @@ mod t3_server;
 mod thread;
 mod thread_sets;
 mod timeouts;
+mod tools;
 mod usage;
 mod visible;
 mod workflows;

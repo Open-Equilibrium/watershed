@@ -15,6 +15,7 @@ pub(crate) mod desired;
 mod homes;
 mod keys;
 pub(crate) mod sets;
+pub(crate) mod tools;
 pub(crate) mod values;
 
 pub(crate) use check::Checker;
@@ -25,6 +26,7 @@ pub use sets::{
     CapabilitySet, CarriedTools, InstructionOrigin, InstructionSource, ServerVersion, SetChoice,
     Sets, ThreadSet, ThreadTools, ToolChanges, Versions,
 };
+pub(crate) use tools::{Catalog, Managed};
 pub(crate) use values::HostValues;
 pub use values::{ValueKeys, ValueKind};
 
