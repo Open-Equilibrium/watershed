@@ -1320,7 +1320,9 @@ void main() {
 
     await tap(tester, find.text('Squash and merge'));
     expectOne(find.text('Confirm merge?'));
+    final before = state.thread.git.value;
     state.thread.git.value = next;
+    before.dispose();
     await tester.pumpAndSettle();
     await tap(tester, find.text('Squash and merge'));
     expect([...git.calls, ...other.calls], isEmpty);
