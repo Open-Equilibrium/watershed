@@ -218,7 +218,7 @@ pub(super) async fn placement(host: &remote::Host) {
     let found = project.search("It crashes").await.unwrap();
     assert!(found.iter().any(|m| m.thread_id == id), "{found:?}");
 
-    project.move_thread(&id, None).await.unwrap();
+    move_once_saved(&project, &id, None).await;
     assert!(
         project.threads().await.unwrap().iter().all(|t| t.id != id),
         "the thread left the project"
@@ -243,18 +243,22 @@ pub(super) async fn move_project(host: &remote::Host) {
         wait(&thread, completed(1)).await;
         let id = thread.id();
         let root: &str = &other.to_string_lossy();
-        settle("the thread's checkpoint is saved", async || {
-            match project.move_thread(id, Some(root)).await {
-                Ok(()) => Some(()),
-                Err(error) if error.contains("still saving a checkpoint") => None,
-                Err(error) => panic!("{error}"),
-            }
-        })
-        .await;
+        move_once_saved(&project, id, Some(root)).await;
         let moved = target.open(thread.id()).await.unwrap();
         let folder = moved.file_shell().await.unwrap().folder;
         assert_eq!(Path::new(&folder), other);
     }
+}
+
+async fn move_once_saved(project: &remote::Project, id: &str, root: Option<&str>) {
+    settle("the thread's checkpoint is saved", async || {
+        match project.move_thread(id, root).await {
+            Ok(()) => Some(()),
+            Err(error) if error.contains("still saving a checkpoint") => None,
+            Err(error) => panic!("{error}"),
+        }
+    })
+    .await;
 }
 
 async fn issue_thread(project: &remote::Project) -> remote::Thread {
