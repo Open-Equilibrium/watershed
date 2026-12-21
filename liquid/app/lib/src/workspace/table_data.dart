@@ -6,6 +6,7 @@ import '../rust/api/workspace.dart';
 import 'cell_values.dart';
 import 'lookup.dart';
 import 'page_views.dart';
+import 'pending_setup.dart';
 import 'workspace_state.dart';
 
 class TableWriter {
@@ -83,6 +84,12 @@ class TableData extends TableWriter {
 
   Future<void> press(String row, String field) =>
       views.state.press(block, row, field);
+
+  PendingSetup<BridgeCell?> cell(String row, String field) =>
+      views.state.pending('cell/$block/$row/$field');
+
+  BridgeCell? held(BridgeRow row, String field) =>
+      cell(row.id, field).value(cellOf(row, field), from: row);
 
   Future<BridgeApplied> typeCell(
     String row,

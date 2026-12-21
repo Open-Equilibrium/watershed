@@ -22,6 +22,7 @@ import '../session/session_state.dart';
 import 'agent_work.dart';
 import 'follow.dart';
 import 'page_views.dart';
+import 'pending_setup.dart';
 import 'repository_rows.dart';
 
 const window = 500;
@@ -884,6 +885,12 @@ class WorkspaceState {
     readSucceeded();
     return answer;
   }
+
+  final _pending = <String, PendingSetup<Object?>>{};
+
+  PendingSetup<T> pending<T>(String id, [Future<T> Function()? read]) =>
+      _pending.putIfAbsent(id, () => PendingSetup<T>(this, read))
+          as PendingSetup<T>;
 
   Future<List<(String, BridgeView)>> viewsOfPages() async {
     final found = <(String, BridgeView)>[];

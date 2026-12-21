@@ -143,7 +143,6 @@ class _ChartBlockState extends NamedBlockState<ChartBlock> {
       _follow(source);
       setState(() {
         _chart = chart;
-        _pending.accept();
         _database = database;
         _columns = columns;
         _users = users;
@@ -228,27 +227,19 @@ class _ChartBlockState extends NamedBlockState<ChartBlock> {
     }
   }
 
-  late final _pending = PendingSetup<BridgeChartSetup>(
-    _state,
-    accepted: () => _setup,
-    refused: () {},
-    read: () async {
-      try {
-        final stored = await _state.read(
-          query(BridgeQueryKind.chart, page: _page, block: _block),
-        );
-        return stored.chart?.setup ?? _defaultSetup;
-      } on Object catch (error) {
-        if (_chart != null) return null;
-        _report(error);
-        rethrow;
-      }
+  late final PendingSetup<BridgeChartSetup> _pending = _state.pending(
+    'chart/$_block',
+    () async {
+      final stored = await _state.read(
+        query(BridgeQueryKind.chart, page: _page, block: _block),
+      );
+      return stored.chart?.setup ?? _defaultSetup;
     },
   );
 
   void _set(BridgeChartSetup Function(BridgeChartSetup stored) edit) => _pending
       .edit(
-        edit,
+        (now, _) => edit(now),
         (next) => widget.views.write(
           mutation(
             BridgeMutationKind.setChart,

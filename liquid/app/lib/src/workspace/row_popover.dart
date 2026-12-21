@@ -16,7 +16,6 @@ import 'cell_pickers.dart';
 import 'field_panel.dart' show fieldKindIcon;
 import 'link_cells.dart';
 import 'lookup.dart';
-import 'pending_setup.dart';
 import 'table_cells.dart';
 import 'table_data.dart';
 import 'table_view_parts.dart';
@@ -48,7 +47,6 @@ class _RowPopoverState extends State<RowPopover> {
   final _picks = <String, OverlayPortalController>{};
   final _pickText = TextEditingController();
   final _texts = <String, TextEditingController>{};
-  final _cells = <String, PendingSetup<BridgeCell?>>{};
   String? _typing;
   bool _closed = false;
 
@@ -56,15 +54,6 @@ class _RowPopoverState extends State<RowPopover> {
   void initState() {
     super.initState();
     afterBuild(_focus.requestFocus);
-  }
-
-  @override
-  void didUpdateWidget(RowPopover oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (identical(widget.row, oldWidget.row)) return;
-    for (final cell in _cells.values) {
-      cell.accept();
-    }
   }
 
   @override
@@ -82,35 +71,29 @@ class _RowPopoverState extends State<RowPopover> {
 
   TableData get _data => widget.data;
 
-  BridgeCell? _held(BridgeField field) => switch (_cells[field.id]) {
-    final cell? => cell.value,
-    null => cellOf(widget.row, field.id),
-  };
+  BridgeCell? _held(BridgeField field) => _data.held(widget.row, field.id);
 
   void _write(BridgeField field, BridgeCell cell) {
-    final (row, id) = (widget.row.id, field.id);
-    _cells
-        .putIfAbsent(
-          id,
-          () => PendingSetup(
-            _data.views.state,
-            accepted: () => cellOf(widget.row, id),
-            refused: () => _refused(id),
-          ),
-        )
+    final row = widget.row.id;
+    _held(field);
+    _data
+        .cell(row, field.id)
         .edit(
-          (_) => cell.kind == BridgeCellKind.empty ? null : cell,
+          (_, _) => cell.kind == BridgeCellKind.empty ? null : cell,
           (next) => _data.typeCell(row, field, next ?? emptyValue),
         )
-        .ignore();
-    if (!_closed) setState(() {});
+        .then((_) => _changed(), onError: (Object _) => _refused(field.id));
+    _changed();
+  }
+
+  void _changed() {
+    if (mounted && !_closed) setState(() {});
   }
 
   void _refused(String field) {
-    if (!mounted) return;
-    final text = _typing == field ? null : _texts.remove(field);
+    final text = !mounted || _typing == field ? null : _texts.remove(field);
     if (text != null) afterBuild(text.dispose);
-    setState(() {});
+    _changed();
   }
 
   void _typed(BridgeField field, String text) {
@@ -296,8 +279,7 @@ class _RowPopoverState extends State<RowPopover> {
           key: ValueKey('link menu ${field.id}'),
           data: _data,
           field: field,
-          row: widget.row.id,
-          held: held?.links ?? const [],
+          row: widget.row,
           done: _closePick,
         ),
       ),
@@ -431,14 +413,12 @@ class LinkMenu extends StatefulWidget {
     required this.data,
     required this.field,
     required this.row,
-    required this.held,
     required this.done,
   });
 
   final TableData data;
   final BridgeField field;
-  final String row;
-  final List<BridgeLinkedRow> held;
+  final BridgeRow row;
   final VoidCallback done;
 
   @override
@@ -447,8 +427,10 @@ class LinkMenu extends StatefulWidget {
 
 class _LinkMenuState extends State<LinkMenu> {
   late String? _table = widget.field.link;
-  late final _chosen = {for (final link in widget.held) link.id};
-  late final _names = {for (final link in widget.held) link.id: link.name};
+  final _names = <String, String>{};
+
+  List<BridgeLinkedRow> get _links =>
+      widget.data.held(widget.row, widget.field.id)?.links ?? const [];
   List<LinkChoice>? _choices;
 
   @override
@@ -511,23 +493,31 @@ class _LinkMenuState extends State<LinkMenu> {
   }
 
   void _toggle(String id) {
-    final next = {..._chosen};
-    if (!next.remove(id)) next.add(id);
-    _chosen
-      ..clear()
-      ..addAll(next);
-    final cell = BridgeCell(
-      kind: BridgeCellKind.links,
-      number: 0,
-      checked: false,
-      files: const [],
-      links: [
-        for (final link in next)
-          BridgeLinkedRow(id: link, name: _names[link] ?? ''),
-      ],
-    );
-    widget.data.setCell(widget.row, widget.field.id, cell).ignore();
-    setState(() {});
+    final (row, field) = (widget.row.id, widget.field.id);
+    final on = _links.every((link) => link.id != id);
+    widget.data
+        .cell(row, field)
+        .edit(
+          (now, _) => BridgeCell(
+            kind: BridgeCellKind.links,
+            number: 0,
+            checked: false,
+            files: const [],
+            links: [
+              for (final link in now?.links ?? const <BridgeLinkedRow>[])
+                if (link.id != id) link,
+              if (on) BridgeLinkedRow(id: id, name: _names[id] ?? ''),
+            ],
+          ),
+          (next) => widget.data.setCell(row, field, next!),
+        )
+        .onError((Object _, _) {})
+        .whenComplete(_changed);
+    _changed();
+  }
+
+  void _changed() {
+    if (mounted) setState(() {});
   }
 
   @override
@@ -538,7 +528,7 @@ class _LinkMenuState extends State<LinkMenu> {
     return LinkPicker(
       heading: linked ? 'Linked rows' : 'Link to a table',
       choices: choices,
-      chosen: linked ? _chosen : const {},
+      chosen: linked ? {for (final link in _links) link.id} : const {},
       onChoose: (id) {
         if (linked) {
           _toggle(id);

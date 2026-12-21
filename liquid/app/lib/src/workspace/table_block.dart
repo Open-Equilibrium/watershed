@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
@@ -139,12 +138,11 @@ class _TableBlockState extends NamedBlockState<TableBlock> implements CellDrop {
         ),
     insertBelow: (row) => unawaited(_insertRow(row)),
     removeRow: (row) => unawaited(_removeRow(row)),
-    linkMenu: (field, row, held, done) => LinkMenu(
+    linkMenu: (field, row, done) => LinkMenu(
       key: ValueKey('link menu ${field.id}'),
       data: _data(_database!, _cells.numbers, _cells.days),
       field: field,
       row: row,
-      held: held,
       done: done,
     ),
   )..addListener(_changed);
@@ -203,7 +201,6 @@ class _TableBlockState extends NamedBlockState<TableBlock> implements CellDrop {
   int _reads = 0;
 
   String? _tabId;
-  final _pendingTabs = <String, PendingSetup<BridgeTab>>{};
   late BridgeTab _shownTab;
 
   WorkspaceState get _state => widget.views.state;
@@ -304,10 +301,6 @@ class _TableBlockState extends NamedBlockState<TableBlock> implements CellDrop {
   void didUpdateWidget(TableBlock oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.rowReveal != oldWidget.rowReveal) _lookUpRow();
-    for (final MapEntry(key: id, value: pending) in _pendingTabs.entries) {
-      final tab = widget.view.tabs.byId(id);
-      if (!identical(tab, oldWidget.view.tabs.byId(id))) pending.accept();
-    }
     _compareShown();
   }
 

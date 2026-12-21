@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/theme/icons.dart';
+import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'focus_kit.dart';
 import 'page_kit.dart';
@@ -113,8 +117,7 @@ void main() {
     link: 'people',
   );
 
-  testWidgets('a second tap on a link cell opens its table\'s rows, and a row '
-      'chosen links the cell', (tester) async {
+  Future<void> showHosts(WidgetTester tester) async {
     await kit.show(
       tester,
       [
@@ -151,6 +154,11 @@ void main() {
         ];
       },
     );
+  }
+
+  testWidgets('a second tap on a link cell opens its table\'s rows, and a row '
+      'chosen links the cell', (tester) async {
+    await showHosts(tester);
     await tap(tester, cellOf('r1', 'host'));
     expectNone(find.byKey(const ValueKey('link choice ana')));
 
@@ -162,4 +170,54 @@ void main() {
     expect(set.cell!.links.map((link) => link.id), ['ana']);
     expectOne(inside(cellOf('r1', 'host'), find.text('Ana')));
   });
+
+  for (final board in [true, false]) {
+    testWidgets('a refused link stays out of the next one in '
+        '${board ? 'a card’s popover' : 'the Table'}', (tester) async {
+      await showHosts(tester);
+      if (board) {
+        final view = kit.fake.views[kit.page]!.single;
+        await kit.workspace.apply(
+          mutation(
+            BridgeMutationKind.setTabLayout,
+            page: kit.page,
+            view: view.id,
+            tab: view.tabs.first.id,
+            layout: BridgeLayout.board,
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tap(tester, find.text('Groceries'));
+        await tap(tester, find.byKey(const Key('pick host')));
+      } else {
+        await tap(tester, cellOf('r1', 'host'));
+        await tap(tester, cellOf('r1', 'host'));
+      }
+      Finder choice(String id) => find.byKey(ValueKey('link choice $id'));
+      bool checked(String id) => inside(
+        choice(id),
+        find.byIcon(LucideIcons.check),
+      ).evaluate().isNotEmpty;
+
+      kit.fake.refuseNext = 1;
+      await tap(tester, choice('ana'));
+      expect(checked('ana'), isFalse);
+      await tap(tester, choice('bo'));
+      expect((checked('ana'), checked('bo')), (false, true));
+      Iterable<String> links() => kit
+          .applied(BridgeMutationKind.setCell)
+          .last
+          .cell!
+          .links
+          .map((link) => link.id);
+      expect(links(), ['bo']);
+      kit.fake.gate = Completer();
+      await tap(tester, choice('ana'));
+      await tap(tester, choice('bo'));
+      kit.fake.gate!.complete();
+      kit.fake.gate = null;
+      await tester.pumpAndSettle();
+      expect(links(), ['ana']);
+    });
+  }
 }

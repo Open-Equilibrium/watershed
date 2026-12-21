@@ -40,12 +40,7 @@ class CellSelection extends ChangeNotifier {
     });
   }
 
-  final Widget Function(
-    BridgeField field,
-    String row,
-    List<BridgeLinkedRow> held,
-    VoidCallback done,
-  )
+  final Widget Function(BridgeField field, BridgeRow row, VoidCallback done)
   linkMenu;
 
   final BridgeRow? Function(int index) rowAt;
@@ -168,8 +163,6 @@ class CellSelection extends ChangeNotifier {
       kind == BridgeFieldKind.link;
 
   BridgeRow? get pickedRow => _target?.$1;
-
-  List<BridgeLinkedRow> get pickedLinks => _target?.$3?.links ?? const [];
 
   List<BridgeMedia> get pickedFiles => switch (_target) {
     (final row, final field, final cell?)
@@ -816,12 +809,8 @@ class _PickedCellState extends State<PickedCell> {
     if (field.kind == BridgeFieldKind.link) {
       return AnchoredMenu(
         onTapOutside: (_) => cells.leavePick(),
-        menu: (context) => cells.linkMenu(
-          field,
-          cells.pickedRow!.id,
-          cells.pickedLinks,
-          () => cells.closePick(),
-        ),
+        menu: (context) =>
+            cells.linkMenu(field, cells.pickedRow!, () => cells.closePick()),
         child: TextFieldTapRegion(child: widget.child),
       );
     }

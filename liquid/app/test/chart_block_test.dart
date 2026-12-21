@@ -235,8 +235,9 @@ void main() {
     );
   });
 
-  testWidgets('a choice keeps the one before it when the Chart cannot be '
-      'read again', (tester) async {
+  testWidgets('a choice is refused when the Chart cannot be read again', (
+    tester,
+  ) async {
     await kit.show(tester, [
       TablePart(expenses),
       const ChartPart(barCount, [BridgeChartPoint(label: 'Home', value: 1)]),
@@ -255,7 +256,7 @@ void main() {
     kit.fake.refuseQueries = null;
     expect(
       (lastSet().kind, lastSet().group),
-      (BridgeChartKind.pie, 'category'),
+      (BridgeChartKind.bar, 'category'),
     );
   });
 }

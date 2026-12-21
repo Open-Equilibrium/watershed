@@ -92,15 +92,13 @@ class _CalculationBlockState extends NamedBlockState<CalculationBlock> {
   Future<BridgeApplied> _write(BridgeMutation change) =>
       widget.views.write(change, [_block]);
 
-  Future<BridgeLineSetup?> _stored(String line) => _state
-      .read(query(BridgeQueryKind.calculation, page: _page, block: _block))
-      .then(
-        (stored) => stored.lines
-            .where((kept) => kept.id == line)
-            .map(_setupOf)
-            .firstOrNull,
-        onError: (Object _) => null,
-      );
+  PendingSetup<BridgeLineSetup> _pending(String line) =>
+      _state.pending('line/$_block/$line', () async {
+        final stored = await _state.read(
+          query(BridgeQueryKind.calculation, page: _page, block: _block),
+        );
+        return _setupOf(stored.lines.firstWhere((kept) => kept.id == line));
+      });
 
   Future<void> _set(String line, BridgeLineSetup setup) => _write(
     mutation(
@@ -199,7 +197,8 @@ class _CalculationBlockState extends NamedBlockState<CalculationBlock> {
             _Line(
               key: ValueKey(line.id),
               line: line,
-              state: _state,
+              finishing: _state.finishing,
+              pending: _pending(line.id),
               editing: _editing == line.id,
               focusLabel: _labelled == line.id,
               known: () => _known(line),
@@ -212,9 +211,8 @@ class _CalculationBlockState extends NamedBlockState<CalculationBlock> {
                 if (_editing == line.id) _editing = null;
               }),
               onLabelled: () => _labelled = null,
-              stored: () => _stored(line.id),
               set: (setup) => _set(line.id, setup),
-              onRefused: () {
+              onSettled: () {
                 if (mounted) setState(() {});
               },
               remove: () => unawaited(_remove(line)),
@@ -236,7 +234,8 @@ class _Line extends StatefulWidget {
   const _Line({
     super.key,
     required this.line,
-    required this.state,
+    required this.finishing,
+    required this.pending,
     required this.editing,
     required this.focusLabel,
     required this.known,
@@ -244,14 +243,14 @@ class _Line extends StatefulWidget {
     required this.onEdit,
     required this.onDone,
     required this.onLabelled,
-    required this.stored,
     required this.set,
-    required this.onRefused,
+    required this.onSettled,
     required this.remove,
   });
 
   final BridgeLine line;
-  final WorkspaceState state;
+  final Set<VoidCallback> finishing;
+  final PendingSetup<BridgeLineSetup> pending;
   final bool editing;
   final bool focusLabel;
   final List<Suggestion> Function() known;
@@ -259,9 +258,8 @@ class _Line extends StatefulWidget {
   final VoidCallback onEdit;
   final VoidCallback onDone;
   final VoidCallback onLabelled;
-  final Future<BridgeLineSetup?> Function() stored;
   final Future<void> Function(BridgeLineSetup setup) set;
-  final VoidCallback onRefused;
+  final VoidCallback onSettled;
   final VoidCallback remove;
 
   @override
@@ -273,38 +271,35 @@ class _LineState extends State<_Line> {
   final _labelFocus = FocusNode(debugLabel: 'Line label');
   bool _hovered = false;
 
-  late final _setup = PendingSetup<BridgeLineSetup>(
-    widget.state,
-    accepted: () => _setupOf(widget.line),
-    refused: () => widget.onRefused(),
-    read: () => widget.stored(),
-  );
-
   BridgeLine get _line => widget.line;
 
+  BridgeLineSetup get _setup =>
+      widget.pending.value(_setupOf(_line), from: _line);
+
   Future<void> _set({String? label, String? formula, BridgeLineStyle? style}) =>
-      _setup.edit(
-        (now) => BridgeLineSetup(
-          label: label ?? now.label,
-          formula: formula ?? now.formula,
-          style: style ?? now.style,
-        ),
-        widget.set,
-      );
+      widget.pending
+          .edit(
+            (now, _) => BridgeLineSetup(
+              label: label ?? now.label,
+              formula: formula ?? now.formula,
+              style: style ?? now.style,
+            ),
+            widget.set,
+          )
+          .whenComplete(widget.onSettled);
 
   @override
   void initState() {
     super.initState();
     _labelFocus.addListener(_leftLabel);
-    widget.state.finishing.add(_saveLabel);
+    widget.finishing.add(_saveLabel);
     _takeLabel();
   }
 
   @override
   void didUpdateWidget(_Line old) {
     super.didUpdateWidget(old);
-    if (!identical(_line, old.line)) _setup.accept();
-    final label = _setup.value.label;
+    final label = _setup.label;
     if (!_labelFocus.hasFocus && _label.text != label) {
       writeText(_label, TextEditingValue(text: label));
     }
@@ -313,7 +308,7 @@ class _LineState extends State<_Line> {
 
   @override
   void dispose() {
-    widget.state.finishing.remove(_saveLabel);
+    widget.finishing.remove(_saveLabel);
     _saveLabel();
     _label.dispose();
     _labelFocus.dispose();
@@ -332,7 +327,7 @@ class _LineState extends State<_Line> {
   }
 
   void _saveLabel() {
-    if (_label.text == _setup.value.label) return;
+    if (_label.text == _setup.label) return;
     _set(label: _label.text).ignore();
   }
 

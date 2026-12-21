@@ -392,7 +392,11 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Future<void> holdFilters(WidgetTester tester) async {
+  Future<void> holdFilters(
+    WidgetTester tester, [
+    List<String> fields = const ['name', 'date', 'paid'],
+    List<int> removed = const [0, 0],
+  ]) async {
     await kit.show(tester, [TablePart(expenses)]);
     await kit.workspace.apply(
       mutation(
@@ -401,7 +405,7 @@ void main() {
         view: view().id,
         tab: view().tabs.single.id,
         filters: [
-          for (final field in ['name', 'date', 'paid'])
+          for (final field in fields)
             BridgeFilter(field: field, matches: BridgeMatch.notEmpty),
         ],
       ),
@@ -409,8 +413,9 @@ void main() {
     await tester.pumpAndSettle();
     kit.fake.gate = Completer();
     await tap(tester, find.byKey(const Key('table filter')));
-    await tap(tester, find.byKey(const Key('remove filter 0')));
-    await tap(tester, find.byKey(const Key('remove filter 0')));
+    for (final at in removed) {
+      await tap(tester, find.byKey(Key('remove filter $at')));
+    }
   }
 
   Iterable<String> filtered() =>
@@ -457,5 +462,37 @@ void main() {
     await release(tester, refused: 1);
     expect(filtered(), ['name', 'paid']);
     expectOne(shows('table filter', '2 filters'));
+  });
+
+  testWidgets('a filter removal hits its own filter after an earlier one is '
+      'refused', (tester) async {
+    await holdFilters(tester, ['name', 'date', 'name'], [1, 0]);
+    await release(tester, refused: 1);
+    expect(filtered(), ['date', 'name']);
+  });
+
+  testWidgets('a filter added elsewhere survives a removal that waits', (
+    tester,
+  ) async {
+    await holdFilters(tester, ['name', 'date', 'paid'], [0]);
+    await tap(tester, find.byKey(const Key('remove filter 0')));
+    final waiting = kit.fake.gate!;
+    final tab = view().tabs.single;
+    kit.fake.gate = null;
+    await kit.fake.apply(
+      mutation: mutation(
+        BridgeMutationKind.setTabFilter,
+        page: kit.page,
+        view: view().id,
+        tab: tab.id,
+        filters: [
+          const BridgeFilter(field: 'amount', matches: BridgeMatch.notEmpty),
+          ...tab.filters,
+        ],
+      ),
+    );
+    kit.fake.gate = waiting;
+    await release(tester, refused: 1);
+    expect(filtered(), ['amount', 'name', 'date', 'paid']);
   });
 }

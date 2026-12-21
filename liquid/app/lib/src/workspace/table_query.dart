@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
@@ -226,7 +228,7 @@ class SortMenu extends StatelessWidget {
 
   final List<BridgeField> fields;
   final List<BridgeSort> sorts;
-  final ValueChanged<List<BridgeSort>> onSet;
+  final void Function(String field, bool? descending) onSet;
 
   @override
   Widget build(BuildContext context) {
@@ -248,15 +250,11 @@ class SortMenu extends StatelessWidget {
             icon: fieldKindIcon(field.kind),
             label: field.name,
             detail: sort.descending ? 'Descending' : 'Ascending',
-            onTap: () => onSet([
-              ...sorts.take(at),
-              BridgeSort(field: sort.field, descending: !sort.descending),
-              ...sorts.skip(at + 1),
-            ]),
+            onTap: () => onSet(sort.field, !sort.descending),
             trailing: _remove(
               context,
               'remove sort $at',
-              () => onSet([...sorts]..removeAt(at)),
+              () => onSet(sort.field, null),
             ),
           ),
       if (addable.isNotEmpty) ...[
@@ -266,10 +264,7 @@ class SortMenu extends StatelessWidget {
           MenuRow(
             icon: fieldKindIcon(field.kind),
             label: field.name,
-            onTap: () => onSet([
-              ...sorts,
-              BridgeSort(field: field.id, descending: false),
-            ]),
+            onTap: () => onSet(field.id, false),
           ),
       ],
     ]);
@@ -288,7 +283,7 @@ class CardFieldsMenu extends StatelessWidget {
   final List<BridgeField> fields;
   final List<BridgeField> shown;
   final bool custom;
-  final ValueChanged<List<String>?> onSet;
+  final void Function(String? field, {bool on}) onSet;
 
   @override
   Widget build(BuildContext context) {
@@ -300,13 +295,7 @@ class CardFieldsMenu extends StatelessWidget {
           icon: fieldKindIcon(field.kind),
           label: field.name,
           checked: ids.contains(field.id),
-          onTap: () => onSet([
-            for (final each in fields)
-              if (each.id == field.id
-                  ? !ids.contains(each.id)
-                  : ids.contains(each.id))
-                each.id,
-          ]),
+          onTap: () => onSet(field.id, on: !ids.contains(field.id)),
         ),
       if (custom) ...[
         const MenuDivider(),
@@ -337,7 +326,7 @@ class FilterMenu extends StatefulWidget {
   final List<BridgeFilter> filters;
   final NumberFormat numbers;
   final String locale;
-  final ValueChanged<List<BridgeFilter>> onSet;
+  final void Function(int at, BridgeFilter? filter) onSet;
   final VoidCallback onClose;
 
   @override
@@ -358,22 +347,11 @@ class _FilterMenuState extends State<FilterMenu> {
   void _back() => setState(() => _editingOne = false);
 
   void _set(BridgeFilter? filter) {
-    final at = _editing;
-    final kept = [...widget.filters];
-    if (filter == null) {
-      if (at != null && at < kept.length) {
-        kept.removeAt(at);
-        widget.onSet(kept);
-      }
-      return;
-    }
-    if (at == null || at >= kept.length) {
-      kept.add(filter);
-      _editing = kept.length - 1;
-    } else {
-      kept[at] = filter;
-    }
-    widget.onSet(kept);
+    final count = widget.filters.length;
+    final at = math.min(_editing ?? count, count);
+    if (filter == null && at == count) return;
+    _editing = filter == null ? null : at;
+    widget.onSet(at, filter);
   }
 
   @override
@@ -411,7 +389,7 @@ class _FilterMenuState extends State<FilterMenu> {
           trailing: _remove(
             context,
             'remove filter $at',
-            () => widget.onSet([...widget.filters]..removeAt(at)),
+            () => widget.onSet(at, null),
           ),
         ),
       if (widget.fields.isNotEmpty) ...[

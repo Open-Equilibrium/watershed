@@ -53,17 +53,14 @@ class _AutomationEditorState extends State<AutomationEditor> {
   final _reading = <String>{};
   final _follows = <String, StreamSubscription<BridgeChange>>{};
   final _texts = <String, TextEditingController>{};
-  final _name = TextEditingController();
-  late final _pending = PendingSetup<BridgeAutomationSetup>(
-    _state,
-    accepted: () => _automation?.setup ?? newAutomation,
-    refused: () {
-      if (!mounted) return;
-      _order++;
-      _update(_showTrigger);
-    },
+  var _name = TextEditingController();
+  late final PendingSetup<BridgeAutomationSetup> _pending = _state.pending(
+    'automation/${widget.automation}',
+    () async =>
+        (await _state.read(query(BridgeQueryKind.automations))).automations
+            .firstWhere((kept) => kept.id == widget.automation)
+            .setup,
   );
-  int _order = 0;
   BridgeTriggerKind? _kind;
   String? _table;
   String? _field;
@@ -75,7 +72,8 @@ class _AutomationEditorState extends State<AutomationEditor> {
       .where((kept) => kept.id == widget.automation)
       .firstOrNull;
 
-  BridgeAutomationSetup get _setup => _pending.value;
+  BridgeAutomationSetup get _setup =>
+      _pending.value(_automation?.setup ?? newAutomation);
 
   BridgeDatabase? get _database => _databases[_table];
 
@@ -110,8 +108,6 @@ class _AutomationEditorState extends State<AutomationEditor> {
 
   void _changed() {
     if (_automation == null && _seen) return widget.onBack();
-    _pending.accept();
-    if (!_pending.waiting) _order++;
     _sync();
     if (mounted) setState(() {});
   }
@@ -132,11 +128,17 @@ class _AutomationEditorState extends State<AutomationEditor> {
 
   void _showTrigger() {
     final trigger = _setup.trigger;
-    if (trigger == null || trigger == _stored) return;
+    final left = _stored;
+    if (trigger == left) return;
     _stored = trigger;
-    _kind = trigger.kind;
-    _table = trigger.table;
-    _field = trigger.field;
+    if (trigger != null) {
+      _kind = trigger.kind;
+      _table = trigger.table;
+      _field = trigger.field;
+    } else if ((_kind, _table, _field) ==
+        (left!.kind, left.table, left.field)) {
+      _field == null ? _table = null : _field = null;
+    }
   }
 
   void _need(String table) {
@@ -178,25 +180,15 @@ class _AutomationEditorState extends State<AutomationEditor> {
 
   void _mutate(BridgeMutation change) => _state.apply(change).ignore();
 
-  void _write({
-    String? name,
-    BridgeTrigger? trigger,
-    List<BridgeFilter>? conditions,
-    List<BridgeStep>? steps,
+  void _write(
+    Change<BridgeAutomationSetup> change, {
+    List<Place> path = const [],
+    bool removes = false,
+    VoidCallback? refused,
   }) {
-    final shown = _setup;
     _pending
         .edit(
-          (now) => BridgeAutomationSetup(
-            name: name ?? now.name,
-            trigger: trigger ?? now.trigger,
-            conditions: conditions == null
-                ? now.conditions
-                : merged(now.conditions, shown.conditions, conditions),
-            steps: steps == null
-                ? now.steps
-                : merged(now.steps, shown.steps, steps),
-          ),
+          change,
           (next) => _state.apply(
             mutation(
               BridgeMutationKind.setAutomation,
@@ -204,16 +196,28 @@ class _AutomationEditorState extends State<AutomationEditor> {
               automationSetup: next,
             ),
           ),
+          path: path,
+          removes: removes,
         )
-        .ignore();
+        .onError((Object _, _) => refused?.call())
+        .whenComplete(() {
+          if (mounted) _update(_showTrigger);
+        });
     _update(() {});
   }
 
-  void _addStep(BridgeStep step) => _write(steps: [..._setup.steps, step]);
-
   void _rename(String name) {
     if (name == _setup.name) return;
-    _write(name: name);
+    _write(
+      (now, _) => _with(now, name: name),
+      refused: () {
+        if (!mounted || _name.text != name) return;
+        _name = adoptController(
+          _name,
+          create: (_) => TextEditingController(text: _setup.name),
+        );
+      },
+    );
   }
 
   final _focused = <String>{};
@@ -225,6 +229,7 @@ class _AutomationEditorState extends State<AutomationEditor> {
     if (automation == null) return const SizedBox.shrink();
     final setup = _setup;
     final attention = automation.attention;
+    void addStep(BridgeStep step) => _editStep(setup.steps.length)((_) => step);
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -334,11 +339,8 @@ class _AutomationEditorState extends State<AutomationEditor> {
                         choices: _fieldChoices(
                           _fields(_conditionable),
                           null,
-                          (field) => _write(
-                            conditions: [
-                              ..._setup.conditions,
-                              _firstCondition(field),
-                            ],
+                          (field) => _editCondition(setup.conditions.length)(
+                            (_) => _firstCondition(field),
                           ),
                         ),
                       ),
@@ -362,7 +364,7 @@ class _AutomationEditorState extends State<AutomationEditor> {
                                 (field) => _settable.contains(field.kind),
                               ).firstOrNull;
                               if (field == null) return;
-                              _addStep(
+                              addStep(
                                 BridgeStep(
                                   kind: BridgeStepKind.set_,
                                   field: field.id,
@@ -375,7 +377,7 @@ class _AutomationEditorState extends State<AutomationEditor> {
                           (
                             'add a row',
                             false,
-                            () => _addStep(
+                            () => addStep(
                               BridgeStep(
                                 kind: BridgeStepKind.addRow,
                                 table: _table,
@@ -388,7 +390,7 @@ class _AutomationEditorState extends State<AutomationEditor> {
                             (
                               'create a Page',
                               false,
-                              () => _addStep(
+                              () => addStep(
                                 BridgeStep(
                                   kind: BridgeStepKind.createPage,
                                   template: template.id,
@@ -400,7 +402,7 @@ class _AutomationEditorState extends State<AutomationEditor> {
                           (
                             'show a notification',
                             false,
-                            () => _addStep(
+                            () => addStep(
                               const BridgeStep(
                                 kind: BridgeStepKind.notify,
                                 cells: [],
