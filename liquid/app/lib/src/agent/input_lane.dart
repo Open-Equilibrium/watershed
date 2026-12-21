@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../theme/tokens.g.dart';
-import 'action_area.dart';
+import 'composer.dart';
 
 const inputClearance = actionAreaHeight + 2 * WsMetrics.space4;
 

@@ -2,16 +2,19 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:intl/intl.dart';
 
 import '../controls.dart';
 import '../rust/api/git.dart';
 import '../session/backend.dart';
+import '../session/review_drafts.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/markdown_view.dart';
+import 'checkout_pull_request.dart';
+import 'failures.dart';
+import 'git_list.dart';
 import 'pull_request_actions.dart';
 import 'pull_request_prompts.dart';
 
@@ -24,7 +27,7 @@ class PullRequestThreadView extends StatefulWidget {
     required this.git,
     this.project,
     required this.number,
-    required this.url,
+    required this.place,
     required this.thread,
     required this.detail,
     required this.onChanged,
@@ -32,9 +35,9 @@ class PullRequestThreadView extends StatefulWidget {
 
   final SessionState state;
   final GitBackend git;
-  final String? project;
+  final StartPlace? project;
   final int number;
-  final String url;
+  final PullRequestPlace place;
   final BridgeReviewThread thread;
   final BridgePullRequestDetail? detail;
   final VoidCallback onChanged;
@@ -44,7 +47,7 @@ class PullRequestThreadView extends StatefulWidget {
 }
 
 class _PullRequestThreadViewState extends State<PullRequestThreadView> {
-  late final _draft = '${widget.url} ${widget.thread.id}';
+  late final _draft = (widget.place, widget.thread.id);
   late final _reply = TextEditingController(
     text: widget.state.replyDrafts[_draft],
   );
@@ -94,7 +97,7 @@ class _PullRequestThreadViewState extends State<PullRequestThreadView> {
         comment,
   ];
 
-  Terminology get _terms => pullRequestTerms(widget.state, widget.url);
+  Terminology get _terms => pullRequestTerms(widget.state, widget.place.url);
 
   Future<void> _fix(BridgePullRequestDetail detail) async {
     if (_preparing) return;
@@ -104,7 +107,7 @@ class _PullRequestThreadViewState extends State<PullRequestThreadView> {
     await fillOrCheckOut(
       widget.state,
       widget.git,
-      widget.url,
+      widget.place.url,
       (inThisThread) => fixThread(
         detail,
         terms,
@@ -153,11 +156,9 @@ class _PullRequestThreadViewState extends State<PullRequestThreadView> {
     if (_busy) return;
     final state = widget.state;
     setState(() => _busy = true);
-    try {
+    await state.reported(failure, () async {
       await call();
-    } on Object catch (error) {
-      state.notify(NoticeLevel.error, '$failure. $error');
-    }
+    });
     if (mounted) setState(() => _busy = false);
   }
 
@@ -215,18 +216,14 @@ class _PullRequestThreadViewState extends State<PullRequestThreadView> {
     final comments = _comments;
     final remarks = threadText(comments).isNotEmpty;
     final count = thread.commentCount;
-    final muted = TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textMuted);
+    final muted = smallStyle(ws.textMuted);
     final heading =
         '${thread.resolved ? 'Resolved' : 'Open'} · '
         '$count ${count == 1 ? 'comment' : 'comments'}';
     return Container(
       margin: const EdgeInsets.all(WsMetrics.space3),
       padding: const EdgeInsets.all(WsMetrics.space3),
-      decoration: BoxDecoration(
-        color: ws.surface,
-        border: Border.all(color: ws.border),
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
-      ),
+      decoration: roundedBox(ws.surface, border: ws.border),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: WsMetrics.space2,
@@ -309,7 +306,7 @@ class _PullRequestThreadViewState extends State<PullRequestThreadView> {
                 onChanged: (text) => widget.state.replyDrafts[_draft] = text,
                 minLines: 1,
                 maxLines: 4,
-                style: TextStyle(fontSize: WsMetrics.fsCompact, color: ws.text),
+                style: compactStyle(ws.text),
                 decoration: InputDecoration.collapsed(
                   hintText: 'Reply',
                   hintStyle: TextStyle(color: ws.textMuted),
@@ -349,20 +346,13 @@ class _Comment extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final time = DateTime.tryParse(comment.at)?.toLocal();
-    final when = time == null
-        ? comment.at
-        : DateFormat('MMM d, HH:mm').format(time);
+    final when = activityTime(comment.at);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
           '${comment.author ?? 'Someone'} · $when',
-          style: TextStyle(
-            fontSize: WsMetrics.fsSmall,
-            fontWeight: WsMetrics.fwMedium,
-            color: ws.textMuted,
-          ),
+          style: smallStyle(ws.textMuted, WsMetrics.fwMedium),
         ),
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -408,7 +398,7 @@ class _CommentEditor extends StatelessWidget {
           minLines: 1,
           maxLines: 8,
           inputFormatters: [LengthLimitingTextInputFormatter(commentMaxLength)],
-          style: TextStyle(fontSize: WsMetrics.fsCompact, color: ws.text),
+          style: compactStyle(ws.text),
           decoration: InputDecoration.collapsed(
             hintText: 'Edit comment',
             hintStyle: TextStyle(color: ws.textMuted),

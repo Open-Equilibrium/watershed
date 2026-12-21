@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../controls.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'confirm_danger.dart';
 
 class MissingWorkspace extends StatelessWidget {
   const MissingWorkspace({
@@ -42,10 +43,7 @@ class MissingWorkspace extends StatelessWidget {
                 'If the file was moved, choose it. Starting a new, empty '
                 'Workspace keeps this file and its key as they are, in case '
                 'the file comes back.',
-                style: TextStyle(
-                  fontSize: WsMetrics.fsCompact,
-                  color: ws.textMuted,
-                ),
+                style: compactStyle(ws.textMuted),
               ),
               Wrap(
                 spacing: WsMetrics.space2,
@@ -66,21 +64,15 @@ class MissingWorkspace extends StatelessWidget {
   }
 
   Future<void> _confirmStartNew(BuildContext context) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (_) => DangerDialog(
-        title: 'Start a new, empty Workspace?',
-        action: 'Start a new, empty Workspace',
-        children: [
-          Text(
-            'The missing file stays as it is, and its key stays in the '
-            'keychain, so the Workspace opens again if the file comes back. '
-            'The new Workspace starts empty in its own folder.',
-            style: DangerDialog.text(context),
-          ),
-        ],
-      ),
+    final confirmed = await confirmDanger(
+      context,
+      title: 'Start a new, empty Workspace?',
+      action: 'Start a new, empty Workspace',
+      text:
+          'The missing file stays as it is, and its key stays in the '
+          'keychain, so the Workspace opens again if the file comes back. '
+          'The new Workspace starts empty in its own folder.',
     );
-    if (confirmed == true) onStartNew();
+    if (confirmed) onStartNew();
   }
 }

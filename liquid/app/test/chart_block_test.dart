@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,9 +15,8 @@ import 'page_kit.dart';
 void main() {
   final kit = PageKit();
   final panel = find.byKey(const Key('chart panel'));
-  Finder inPanel(Finder finder) => find.descendant(of: panel, matching: finder);
-  Finder inChart(Finder finder) =>
-      find.descendant(of: find.byType(ChartBlock), matching: finder);
+  Finder inPanel(Finder finder) => inside(panel, finder);
+  Finder inChart(Finder finder) => inside(find.byType(ChartBlock), finder);
   const barCount = BridgeChartSetup(
     kind: BridgeChartKind.bar,
     value: BridgeChartValue.count,
@@ -35,10 +36,10 @@ void main() {
       kit.fake.views[kit.page]!.map((view) => view.kind),
       contains(BridgeBlockKind.chart),
     );
-    expect(inChart(find.text('Choose data')), findsOneWidget);
+    expectOne(inChart(find.text('Choose data')));
 
     await tap(tester, find.byKey(const Key('chart data')));
-    expect(inPanel(find.text('Used by')), findsOneWidget);
+    expectOne(inPanel(find.text('Used by')));
     await tap(tester, find.byKey(const Key('chart From')));
     await tap(tester, find.text('Expenses · Table'));
     final table = kit.fake.views[kit.page]!.first.block;
@@ -77,21 +78,66 @@ void main() {
     );
     await tester.pumpAndSettle();
     await tap(tester, find.byKey(const Key('chart data')));
-    kit.fake.deferredKinds = {BridgeQueryKind.chart};
-    kit.fake.deferred = [];
+    kit.fake.deferReads(BridgeQueryKind.chart);
     await tap(tester, find.byKey(const Key('chart Group by')));
     await tap(tester, find.text('Category').last);
     await tap(tester, find.byKey(const Key('chart kind')));
     await tap(tester, find.text('Pie'));
-    kit.fake.deferredKinds = {};
-    for (final release in [...kit.fake.deferred!]) {
-      release.complete();
-    }
+    kit.fake.resumeReads();
     await tester.pumpAndSettle();
     expect(
       (lastSet().kind, lastSet().group),
       (BridgeChartKind.pie, 'category'),
     );
+  });
+
+  Future<void> chooseKind(WidgetTester tester, String kind) async {
+    await tap(tester, find.byKey(const Key('chart kind')));
+    await tap(tester, find.text(kind).last);
+  }
+
+  testWidgets('a kind chosen back before the earlier choice is saved wins', (
+    tester,
+  ) async {
+    await kit.show(tester, [
+      const ChartPart(barCount, [BridgeChartPoint(label: 'Home', value: 1)]),
+    ]);
+    kit.fake.deferReads(BridgeQueryKind.chart);
+    await chooseKind(tester, 'Pie');
+    await chooseKind(tester, 'Bar');
+    kit.fake.resumeReads();
+    await tester.pumpAndSettle();
+    expect(lastSet().kind, BridgeChartKind.bar);
+    expectOne(inChart(find.text('Bar')));
+  });
+
+  testWidgets('choosing what a Chart already shows writes nothing', (
+    tester,
+  ) async {
+    await kit.show(tester, [
+      TablePart(expenses),
+      const ChartPart(barCount, [BridgeChartPoint(label: 'Home', value: 1)]),
+    ]);
+    await tap(tester, find.byKey(const Key('chart data')));
+    for (final (field, choice) in [
+      ('From', 'Expenses · Table'),
+      ('Group by', 'Category'),
+    ]) {
+      await tap(tester, find.byKey(Key('chart $field')));
+      await tap(tester, find.text(choice).last);
+    }
+    final written = kit.applied(BridgeMutationKind.setChart).length;
+    for (final (field, choice) in [
+      ('From', 'Expenses · Table'),
+      ('Group by', 'Category'),
+      ('Value', 'Count of rows'),
+      ('Kind', 'Bar'),
+    ]) {
+      await tap(tester, find.byKey(Key('chart $field')));
+      await tap(tester, find.text(choice).last);
+    }
+    expect(kit.applied(BridgeMutationKind.setChart), hasLength(written));
+    expect(lastSet().group, 'category');
   });
 
   Future<void> lineChartOf(WidgetTester tester, String title) async {
@@ -124,8 +170,8 @@ void main() {
 
   testWidgets('a line chart of one point asks for a second', (tester) async {
     await lineChartOf(tester, 'Budget');
-    expect(inChart(find.text('from Budget')), findsOneWidget);
-    expect(inChart(find.text('A line needs two points')), findsOneWidget);
+    expectOne(inChart(find.text('from Budget')));
+    expectOne(inChart(find.text('A line needs two points')));
   });
 
   testWidgets('a Chart lists the Table and Calculation Block whose formulas '
@@ -160,8 +206,60 @@ void main() {
     );
     await tester.pumpAndSettle();
     await tap(tester, find.byKey(const Key('chart data')));
-    expect(inPanel(find.text('Expenses')), findsOneWidget);
-    expect(inPanel(find.text('Budget')), findsOneWidget);
-    expect(inPanel(find.textContaining('appears here')), findsNothing);
+    expectOne(inPanel(find.text('Expenses')));
+    expectOne(inPanel(find.text('Budget')));
+    expectNone(inPanel(find.textContaining('appears here')));
+  });
+
+  testWidgets('a Chart that was never read keeps its saved setup', (
+    tester,
+  ) async {
+    const saved = BridgeChartSetup(
+      kind: BridgeChartKind.line,
+      group: 'category',
+      value: BridgeChartValue.sum,
+      field: 'amount',
+    );
+    await kit.show(
+      tester,
+      before: () => kit.fake.refuseNextQuery = BridgeQueryKind.chart,
+      [const ChartPart(saved, [])],
+    );
+    kit.fake.refuseNextQuery = BridgeQueryKind.chart;
+    for (final shown in ['Bar', 'Line']) {
+      await chooseKind(tester, 'Pie');
+      expect(kit.applied(BridgeMutationKind.setChart), isEmpty);
+      expectOne(inside(find.byKey(const Key('chart kind')), find.text(shown)));
+    }
+    await chooseKind(tester, 'Pie');
+    expect(
+      (lastSet().kind, lastSet().group, lastSet().field),
+      (BridgeChartKind.pie, 'category', 'amount'),
+    );
+  });
+
+  testWidgets('a choice is refused when the Chart cannot be read again', (
+    tester,
+  ) async {
+    await kit.show(tester, [
+      TablePart(expenses),
+      const ChartPart(barCount, [BridgeChartPoint(label: 'Home', value: 1)]),
+    ]);
+    await tap(tester, find.byKey(const Key('chart data')));
+    await tap(tester, find.byKey(const Key('chart From')));
+    await tap(tester, find.text('Expenses · Table').last);
+    final gate = kit.fake.gate = Completer();
+    await tap(tester, find.byKey(const Key('chart Group by')));
+    await tap(tester, find.text('Category').last);
+    kit.fake.refuseQueries = 'refused';
+    await chooseKind(tester, 'Pie');
+    kit.fake.gate = null;
+    gate.complete();
+    await tester.pumpAndSettle();
+    kit.fake.refuseQueries = null;
+    expect(
+      (lastSet().kind, lastSet().group),
+      (BridgeChartKind.bar, 'category'),
+    );
   });
 }

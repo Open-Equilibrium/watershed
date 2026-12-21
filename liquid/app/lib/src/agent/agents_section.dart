@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../owned_subtree.dart';
+import '../rust/api/session.dart';
 import '../session/agents_state.dart';
 import '../session/session_state.dart';
 import '../theme/theme.dart';
@@ -12,7 +14,7 @@ import '../workspace/page_icon.dart';
 import 'agent_dialogs.dart';
 import 'session_menus.dart';
 import 'side_row.dart';
-import 'sidebar.dart';
+import 'thread_card.dart';
 
 class AgentsSection extends StatefulWidget {
   const AgentsSection({
@@ -104,36 +106,26 @@ class _AgentRow extends StatelessWidget {
   final void Function(HostThread listed)? onMove;
   final bool composing;
 
-  (String, Color)? _label(BuildContext context, bool selected) {
-    final state = this.state!;
-    final agent = hosted!.agent;
-    final ws = context.ws;
-    final listed = state.recent.value
-        .where(
-          (listed) =>
-              listed.thread.id == agent.thread &&
-              listed.address == hosted!.address,
-        )
-        .firstOrNull;
+  (String, Color)? _label(
+    BuildContext context,
+    BridgeThreadSummary? thread,
+    bool selected,
+  ) {
     final status = selected
-        ? state.thread.status.value
-        : listed?.thread.running == true
+        ? state!.thread.status.value
+        : thread?.running == true
         ? RunStatus.running
         : RunStatus.idle;
     if (status != RunStatus.idle) return statusLabel(context, status);
-    if (agent.nextRunMs case final next?) {
-      return ('next ${nextRun(next, DateTime.now())}', ws.textFaint);
+    if (hosted!.agent.nextRunMs case final next?) {
+      return ('next ${nextRun(next, DateTime.now())}', context.ws.textFaint);
     }
     return null;
   }
 
-  bool _unread(SessionState state, bool selected) {
-    if (selected) return false;
-    final listed = state.recent.value
-        .where((listed) => listed.thread.id == hosted!.agent.thread)
-        .firstOrNull;
-    final updated = listed?.thread.updatedMs;
-    final visited = listed?.thread.visitedMs;
+  bool _unread(BridgeThreadSummary? thread) {
+    final updated = thread?.updatedMs;
+    final visited = thread?.visitedMs;
     return updated != null && (visited == null || updated > visited);
   }
 
@@ -153,17 +145,10 @@ class _AgentRow extends StatelessWidget {
     final hosted = this.hosted!;
     final agent = hosted.agent;
     final selected =
-        state.agents.open.value?.agent.id == agent.id &&
-        !state.agents.composing.value;
-    final label = _label(context, selected);
-    final unread = _unread(state, selected);
-    final listed = state.recent.value
-        .where(
-          (listed) =>
-              listed.thread.id == agent.thread &&
-              listed.address == hosted.address,
-        )
-        .firstOrNull;
+        state.agents.isOpen(hosted) && !state.agents.composing.value;
+    final listed = state.listedThread(agent.thread, hosted.host);
+    final label = _label(context, listed?.thread, selected);
+    final unread = !selected && _unread(listed?.thread);
     return RowMenu(
       actions: [
         RowAction(
@@ -189,51 +174,45 @@ class _AgentRow extends StatelessWidget {
       ],
       builder: (context, menu, shown) => Semantics(
         selected: selected,
-        child: Shortcuts(
-          shortcuts: activateKeys,
-          child: InkWell(
-            key: Key('agent-${agent.id}'),
-            onTap: () {
-              if (state.thread.session?.id != agent.thread) {
-                unawaited(state.agents.show(hosted));
-              }
-              onShow?.call();
-            },
-            customBorder: sideRowShape,
-            child: _Row(
-              selected: selected,
-              initial: agent.named
-                  ? agent.title.characters.first.toUpperCase()
-                  : '?',
-              empty: !agent.named,
-              name: agent.named ? agent.title : 'New agent',
-              icon: agent.named ? agent.icon : '',
-              trailing: Stack(
-                alignment: Alignment.centerRight,
-                children: [
-                  Opacity(
-                    opacity: shown ? 0 : 1,
-                    child: unread
-                        ? Container(
-                            key: const Key('agent-unread'),
-                            width: 7,
-                            height: 7,
-                            decoration: BoxDecoration(
-                              color: ws.accent,
-                              shape: BoxShape.circle,
-                            ),
-                          )
-                        : Text(
-                            label?.$1 ?? '',
-                            style: TextStyle(
-                              color: label?.$2 ?? ws.textFaint,
-                              fontSize: WsMetrics.fsSmall,
-                            ),
+        child: SideTap(
+          key: Key('agent-${agent.id}'),
+          onTap: () {
+            if (!state.agents.isOpen(hosted) ||
+                state.thread.session?.id != agent.thread) {
+              unawaited(state.agents.show(hosted));
+            }
+            onShow?.call();
+          },
+          child: _Row(
+            selected: selected,
+            initial: agent.named
+                ? agent.title.characters.first.toUpperCase()
+                : '?',
+            empty: !agent.named,
+            name: agent.named ? agent.title : 'New agent',
+            icon: agent.named ? agent.icon : '',
+            trailing: Stack(
+              alignment: Alignment.centerRight,
+              children: [
+                Opacity(
+                  opacity: shown ? 0 : 1,
+                  child: unread
+                      ? Container(
+                          key: const Key('agent-unread'),
+                          width: 7,
+                          height: 7,
+                          decoration: BoxDecoration(
+                            color: ws.accent,
+                            shape: BoxShape.circle,
                           ),
-                  ),
-                  menu,
-                ],
-              ),
+                        )
+                      : Text(
+                          label?.$1 ?? '',
+                          style: smallStyle(label?.$2 ?? ws.textFaint),
+                        ),
+                ),
+                menu,
+              ],
             ),
           ),
         ),
@@ -315,10 +294,9 @@ class AgentInitial extends StatelessWidget {
       child: icon.isEmpty
           ? Text(
               initial,
-              style: TextStyle(
-                color: empty ? ws.textFaint : ws.onAccent,
-                fontSize: WsMetrics.fsSmall,
-                fontWeight: FontWeight.w600,
+              style: smallStyle(
+                empty ? ws.textFaint : ws.onAccent,
+                FontWeight.w600,
               ),
             )
           : PageIcon(icon, size: WsMetrics.fsSmall),
@@ -344,7 +322,7 @@ Future<void> confirmRemoveAgent(
   BuildContext context,
   SessionState state,
   HostAgent hosted,
-) => showDialog<void>(
+) => showOwnedDialog<void>(
   context: context,
   builder: (context) => DangerDialog(
     title: 'Remove agent “${hosted.name}”?',

@@ -6,6 +6,7 @@ import '../rust/api/git.dart';
 import '../rust/api/github.dart';
 import '../rust/api/handoff.dart';
 import '../rust/api/source.dart';
+import '../session/backend.dart';
 import '../session/github_remote.dart';
 import '../session/session_state.dart';
 import 'workspace_state.dart';
@@ -34,7 +35,7 @@ String joinPath(String folder, String name) =>
 
 class RepositoryHost {
   const RepositoryHost({
-    required this.address,
+    required this.backend,
     required this.environment,
     required this.name,
     required this.projects,
@@ -42,7 +43,7 @@ class RepositoryHost {
     this.problem,
   });
 
-  final String? address;
+  final HostBackend backend;
   final String environment;
   final String name;
   final List<BridgeHostProject> projects;
@@ -54,7 +55,7 @@ class RepositoryHost {
   bool get signedIn => status?.state == BridgeGitHubState.signedIn;
 
   RepositoryHost withStatus(BridgeGitHubStatus next) => RepositoryHost(
-    address: address,
+    backend: backend,
     environment: environment,
     name: name,
     projects: projects,
@@ -363,8 +364,7 @@ class RepositoryAddModel extends ChangeNotifier {
   ) async {
     BridgeGitHubRepositoryLookup result;
     try {
-      result = await sessions.lookupRepositoryOf(
-        host.address,
+      result = await host.backend.lookupGithubRepository(
         '${repository.owner}/${repository.name}',
       );
     } on Object catch (error) {
@@ -380,23 +380,24 @@ class RepositoryAddModel extends ChangeNotifier {
   }
 
   Future<RepositoryHost?> _read(String? address) async {
+    final host = sessions.hostOf(address);
     final environment = sessions.environmentOf(address);
-    if (environment == null) return null;
+    if (host == null || environment == null) return null;
     BridgeGitHubStatus? status;
     String? problem;
     var projects = const <BridgeHostProject>[];
     try {
-      status = await sessions.githubStatusOf(address);
+      status = await host.githubStatus();
     } on Object catch (error) {
       problem = '$error';
     }
     try {
-      projects = await sessions.gitProjectsOf(address);
+      projects = await host.gitProjects();
     } on Object catch (error) {
       problem ??= '$error';
     }
     return RepositoryHost(
-      address: address,
+      backend: host,
       environment: environment,
       name: sessions.hostNameOf(address),
       projects: projects,
@@ -437,7 +438,7 @@ class RepositoryAddModel extends ChangeNotifier {
   Future<void> _recheck(RepositoryHost host) async {
     final BridgeGitHubStatus next;
     try {
-      next = await sessions.githubStatusOf(host.address);
+      next = await host.backend.githubStatus();
     } on Object {
       return;
     }
@@ -468,7 +469,7 @@ class RepositoryAddModel extends ChangeNotifier {
     RepositoryHost host,
   ) async {
     try {
-      await sessions.cloneProjectOf(host.address, remote, path);
+      await host.backend.cloneProject(remote, path);
       await workspace.addRepositories(
         area,
         repositories: [name],

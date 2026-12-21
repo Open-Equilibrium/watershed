@@ -115,10 +115,7 @@ class MentionMenu extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
           style: choice.kind == MentionKind.agent ? null : monoStyle(context),
         ),
-        trailing: Text(
-          choice.detail,
-          style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textFaint),
-        ),
+        trailing: Text(choice.detail, style: smallStyle(ws.textFaint)),
         onTap: take,
       );
     }, framed: true);

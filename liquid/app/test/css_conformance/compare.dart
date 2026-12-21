@@ -24,12 +24,12 @@ Iterable<String> _compared(Snapshot wanted, Snapshot drawn) sync* {
   for (final (index, want) in wanted.elements.indexed) {
     final got = drawn.elements.elementAtOrNull(index);
     if (got == null) break;
-    if (!_near(want.box, got.box)) {
+    if (!near(want.box, got.box)) {
       yield '${want.name}: ${show(want.box)} → ${show(got.box)}';
     }
     if (want.lines.isEmpty) continue;
     if (want.lines.length != got.lines.length ||
-        want.lines.indexed.any((line) => !_near(line.$2, got.lines[line.$1]))) {
+        want.lines.indexed.any((line) => !near(line.$2, got.lines[line.$1]))) {
       yield '${want.name} text: ${want.lines.map(show).join(', ')} → '
           '${got.lines.map(show).join(', ')}';
     }
@@ -39,7 +39,7 @@ Iterable<String> _compared(Snapshot wanted, Snapshot drawn) sync* {
   }
 }
 
-bool _near(Rect? a, Rect? b) {
+bool near(Rect? a, Rect? b) {
   if (a == null || b == null) return a == b;
   return [
     a.left - b.left,

@@ -24,10 +24,7 @@ class _TaskListRowState extends State<TaskListRow> {
     return ValueListenableBuilder(
       valueListenable: widget.item.steps,
       builder: (context, steps, _) => Container(
-        decoration: BoxDecoration(
-          color: ws.subtle,
-          borderRadius: BorderRadius.circular(WsMetrics.radius),
-        ),
+        decoration: roundedBox(ws.subtle),
         padding: EdgeInsets.only(bottom: _open ? WsMetrics.space2 : 0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -50,10 +47,7 @@ class _TaskListRowState extends State<TaskListRow> {
                           taskSummary(steps),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: ws.textMuted,
-                            fontSize: WsMetrics.fsCompact,
-                          ),
+                          style: compactStyle(ws.textMuted),
                         ),
                       ),
                       Icon(
@@ -92,7 +86,7 @@ class _StepRow extends StatelessWidget {
       BridgeStepStatus.running => (LucideIcons.loader, ws.accent, 'Running'),
       BridgeStepStatus.pending => (LucideIcons.circle, ws.textFaint, 'Pending'),
     };
-    final small = TextStyle(color: ws.textFaint, fontSize: WsMetrics.fsSmall);
+    final small = smallStyle(ws.textFaint);
     return Container(
       height: 28,
       margin: const EdgeInsets.symmetric(horizontal: WsMetrics.space1),
@@ -106,7 +100,7 @@ class _StepRow extends StatelessWidget {
               step.text,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: ws.text, fontSize: WsMetrics.fsCompact),
+              style: compactStyle(ws.text),
             ),
           ),
           const SizedBox(width: WsMetrics.space4),

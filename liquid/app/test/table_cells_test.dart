@@ -14,10 +14,7 @@ void main() {
       kit.inTable(find.byKey(ValueKey('cell $row $field')));
 
   Finder editor() => kit.inTable(
-    find.descendant(
-      of: find.byKey(const Key('cell editor')),
-      matching: find.byType(TextField),
-    ),
+    inside(find.byKey(const Key('cell editor')), find.byType(TextField)),
   );
 
   List<(String, String, BridgeCell)> written() => [
@@ -27,19 +24,14 @@ void main() {
 
   BridgeCell text(String text) => cell(BridgeCellKind.text, text: text);
 
-  Future<void> clickCell(WidgetTester tester, String row, String field) async {
-    await tester.tap(cellOf(row, field));
-    await tester.pumpAndSettle();
-  }
-
   Future<void> startEdit(WidgetTester tester, String row, String field) async {
-    await clickCell(tester, row, field);
+    await tap(tester, cellOf(row, field));
     await key(tester, LogicalKeyboardKey.enter);
   }
 
   testWidgets('the arrows and ⇥ move the selection', (tester) async {
     await kit.show(tester, [TablePart(expenses)]);
-    await clickCell(tester, 'r1', 'name');
+    await tap(tester, cellOf('r1', 'name'));
     await key(tester, LogicalKeyboardKey.arrowRight);
     await key(tester, LogicalKeyboardKey.delete);
     await key(tester, LogicalKeyboardKey.arrowDown);
@@ -48,7 +40,7 @@ void main() {
     await key(tester, LogicalKeyboardKey.tab);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.shift);
     await key(tester, LogicalKeyboardKey.delete);
-    await clickCell(tester, 'r1', 'amount');
+    await tap(tester, cellOf('r1', 'amount'));
     await key(tester, LogicalKeyboardKey.arrowRight);
     await key(tester, LogicalKeyboardKey.tab);
     expect(written().map((write) => (write.$1, write.$2)), [
@@ -57,25 +49,21 @@ void main() {
       ('r2', 'name'),
     ]);
     await key(tester, LogicalKeyboardKey.enter);
-    expect(
-      find.descendant(of: cellOf('r2', 'name'), matching: editor()),
-      findsOneWidget,
-    );
+    expectOne(inside(cellOf('r2', 'name'), editor()));
   });
 
   testWidgets('a checkbox ticks on a click and on Space', (tester) async {
     await kit.show(tester, [TablePart(expenses)]);
-    await clickCell(tester, 'r2', 'paid');
+    await tap(tester, cellOf('r2', 'paid'));
     await key(tester, LogicalKeyboardKey.space);
     expect(written().map((write) => write.$3.checked), [true, false]);
   });
 
   testWidgets('keys typed before the editor still count', (tester) async {
     await kit.show(tester, [TablePart(expenses)]);
-    await clickCell(tester, 'r1', 'name');
+    await tap(tester, cellOf('r1', 'name'));
     await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyB);
-    await tester.pumpAndSettle();
+    await key(tester, LogicalKeyboardKey.keyB);
     expect(tester.widget<TextField>(editor()).controller!.text, 'ab');
   });
 
@@ -89,8 +77,8 @@ void main() {
     final rows = kit.fake.rows[table]!;
     kit.fake.putRows(kit.page, table, [rows[0], rows[2]]);
     await tester.pumpAndSettle();
-    expect(editor(), findsNothing);
-    expect(kit.inTable(find.text('Row 3')), findsOneWidget);
+    expectNone(editor());
+    expectOne(kit.inTable(find.text('Row 3')));
     expect(written(), [('r2', 'name', text('Power'))]);
     expectOne(find.textContaining('Liquid did not save this change'));
   });
@@ -103,5 +91,96 @@ void main() {
     await tester.pumpAndSettle();
     expect(written(), isEmpty);
     expectOne(find.textContaining('“12x” is no number'));
+  });
+
+  group('date picker', () {
+    final picker = find.byKey(const Key('date picker'));
+    Finder inPicker(Finder finder) => inside(picker, finder);
+    String typed(WidgetTester tester) => tester
+        .widget<TextField>(inPicker(find.byType(TextField)))
+        .controller!
+        .text;
+
+    Future<void> type(WidgetTester tester, String text) async {
+      await typeInto(tester, inPicker(find.byType(TextField)), text);
+    }
+
+    List<(String, String?)> written() => [
+      for (final set in kit.applied(BridgeMutationKind.setCell))
+        (
+          set.row!,
+          set.cell!.kind == BridgeCellKind.date ? set.cell!.text : null,
+        ),
+    ];
+
+    Future<void> open(WidgetTester tester, String row) async {
+      await tap(tester, cellOf(row, 'date'));
+      await key(tester, LogicalKeyboardKey.enter);
+    }
+
+    testWidgets('typing and esc write nothing; Clear empties', (tester) async {
+      await kit.show(tester, [TablePart(expenses)]);
+      await open(tester, 'r1');
+      await type(tester, '2026-10-15');
+      await key(tester, LogicalKeyboardKey.escape);
+      expectNone(picker);
+      expect(written(), isEmpty);
+
+      await key(tester, LogicalKeyboardKey.enter);
+      await tap(tester, inPicker(find.text('Clear')));
+      expectNone(picker);
+      final set = kit.applied(BridgeMutationKind.setCell).single;
+      expect(
+        (set.row, set.field, set.cell!.kind),
+        ('r1', 'date', BridgeCellKind.empty),
+      );
+
+      await tap(tester, cellOf('r2', 'date'));
+      await key(tester, LogicalKeyboardKey.digit1);
+      expectOne(picker);
+      expect(typed(tester), '1');
+    });
+
+    testWidgets('⇥ writes the day typed and moves on', (tester) async {
+      await kit.show(tester, [TablePart(expenses)]);
+      await open(tester, 'r1');
+      await key(tester, LogicalKeyboardKey.arrowDown);
+      await key(tester, LogicalKeyboardKey.tab);
+      expectNone(picker);
+      expect(written(), [('r1', '2026-11-02')]);
+      await key(tester, LogicalKeyboardKey.enter);
+      expectOne(find.byKey(const Key('select picker')));
+    });
+
+    testWidgets('a click outside writes a day, drops a non-day', (
+      tester,
+    ) async {
+      await kit.show(tester, [TablePart(expenses)]);
+      await open(tester, 'r1');
+      await type(tester, '2026-10-15');
+      await tester.tapAt(const Offset(1300, 850));
+      await tester.pumpAndSettle();
+      expectNone(picker);
+      expect(written(), [('r1', '2026-10-15')]);
+      await open(tester, 'r2');
+      await type(tester, 'soon');
+      await tester.tapAt(const Offset(1300, 850));
+      await tester.pumpAndSettle();
+      expectNone(picker);
+      expectNone(kit.inTable(find.text('“soon” is no date.')));
+      expect(written(), [('r1', '2026-10-15')]);
+    });
+
+    for (final form in ['10/15/26', '1/1/12345', '1/1/999999']) {
+      testWidgets('a year not of 4 digits is no date', (tester) async {
+        await kit.show(tester, [TablePart(expenses)]);
+        await open(tester, 'r1');
+        await type(tester, form);
+        await key(tester, LogicalKeyboardKey.enter);
+        expectOne(picker);
+        expectOne(kit.inTable(find.text('“$form” is no date.')));
+        expect(written(), isEmpty);
+      });
+    }
   });
 }

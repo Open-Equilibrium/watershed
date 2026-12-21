@@ -120,7 +120,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.byKey(ValueKey(plan.id)), findsOneWidget);
+      expectOne(find.byKey(ValueKey(plan.id)));
       expect(
         tester.getTopLeft(find.byKey(ValueKey(plan.id))).dy,
         greaterThanOrEqualTo(
@@ -197,11 +197,10 @@ void main() {
           .controller!;
       scroll.jumpTo(scroll.position.maxScrollExtent);
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('page-tail')));
-      await tester.pumpAndSettle();
-      final shown = find.descendant(
-        of: find.byKey(ValueKey('tile ${plan.id}')),
-        matching: find.byType(SectionEditor),
+      await tap(tester, find.byKey(const Key('page-tail')));
+      final shown = inside(
+        find.byKey(ValueKey('tile ${plan.id}')),
+        find.byType(SectionEditor),
       );
       expectOne(shown);
       expect(tester.state<SectionEditorState>(shown).caret, (

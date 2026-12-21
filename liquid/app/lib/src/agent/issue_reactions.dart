@@ -84,26 +84,15 @@ class _IssueReactionBarState extends State<IssueReactionBar> {
     };
     for (final MapEntry(key: content, value: reacted) in _pending.entries) {
       final reaction = held[content];
-      if (reaction == null) {
-        if (reacted) {
-          held[content] = BridgeIssueReaction(
-            content: content,
-            count: 1,
-            actors: const [],
-            mine: true,
-          );
-        }
-        continue;
-      }
-      if (reaction.mine == reacted) continue;
-      final count = reaction.count + (reacted ? 1 : -1);
+      if ((reaction?.mine ?? false) == reacted) continue;
+      final count = (reaction?.count ?? 0) + (reacted ? 1 : -1);
       if (count <= 0) {
         held.remove(content);
       } else {
         held[content] = BridgeIssueReaction(
           content: content,
           count: count,
-          actors: reaction.actors,
+          actors: reaction?.actors ?? const [],
           mine: reacted,
         );
       }
@@ -123,6 +112,8 @@ class _IssueReactionBarState extends State<IssueReactionBar> {
   Widget build(BuildContext context) {
     final ws = context.ws;
     final shown = _shown;
+    bool mine(String content) =>
+        shown.any((r) => r.content == content && r.mine);
     if (shown.isEmpty && !widget.canReact) return const SizedBox.shrink();
     return Wrap(
       spacing: WsMetrics.space1,
@@ -160,9 +151,8 @@ class _IssueReactionBarState extends State<IssueReactionBar> {
                       Text(_emoji(reaction.content)),
                       Text(
                         '${reaction.count}',
-                        style: TextStyle(
-                          fontSize: WsMetrics.fsSmall,
-                          color: reaction.mine ? ws.text : ws.textMuted,
+                        style: smallStyle(
+                          reaction.mine ? ws.text : ws.textMuted,
                         ),
                       ),
                     ],
@@ -179,12 +169,8 @@ class _IssueReactionBarState extends State<IssueReactionBar> {
               tooltip: 'Add a reaction',
               onPressed: open,
             ),
-            onSelected: (content) => unawaited(
-              _toggle(
-                content,
-                !shown.any((r) => r.content == content && r.mine),
-              ),
-            ),
+            onSelected: (content) =>
+                unawaited(_toggle(content, !mine(content))),
             entries: (choose) => [
               MenuWidget(
                 Row(
@@ -194,9 +180,7 @@ class _IssueReactionBarState extends State<IssueReactionBar> {
                       Semantics(
                         button: true,
                         label: name,
-                        toggled: shown.any(
-                          (r) => r.content == content && r.mine,
-                        ),
+                        toggled: mine(content),
                         excludeSemantics: true,
                         child: InkWell(
                           onTap: () => choose(content),

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../after_build.dart';
 import '../controls.dart';
 import '../menu.dart';
 import '../rust/api/session.dart';
@@ -11,22 +12,33 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'model_options.dart';
+import 'permissions_menu.dart';
 import 'provider_mark.dart';
 
 typedef _Row = ({BridgeProvider provider, BridgeModel model});
 
 const _favoritesSection = '';
 
-class ModelPicker extends StatefulWidget {
-  const ModelPicker({
+BridgeModel? modelOf(
+  List<BridgeProvider> providers,
+  BridgeModelChoice choice,
+) => providers
+    .where((provider) => provider.instance == choice.instance)
+    .expand((provider) => provider.models)
+    .where((model) => model.id == choice.model)
+    .firstOrNull;
+
+class ModelMenu extends StatefulWidget {
+  const ModelMenu({
     super.key,
     required this.providers,
     required this.favorites,
     required this.choice,
     required this.onChanged,
     required this.onFavorite,
-    required this.child,
     this.permissions,
+    this.permissionsNote,
+    this.onPermissions,
     this.docked = false,
   });
 
@@ -37,14 +49,15 @@ class ModelPicker extends StatefulWidget {
   final BridgeModelChoice? choice;
   final ValueChanged<BridgeModelChoice> onChanged;
   final ValueChanged<BridgeModelFavorite> onFavorite;
-  final Widget? permissions;
-  final Widget child;
+  final BridgePermissions? permissions;
+  final String? permissionsNote;
+  final ValueChanged<BridgePermissions>? onPermissions;
 
   @override
-  State<ModelPicker> createState() => _ModelPickerState();
+  State<ModelMenu> createState() => _ModelMenuState();
 }
 
-class _ModelPickerState extends State<ModelPicker> {
+class _ModelMenuState extends State<ModelMenu> {
   static const _optionsWidth = 192.0;
   static const _panelWidth = 360.0 + _optionsWidth;
   static const _bodyHeight = 346.0;
@@ -65,7 +78,7 @@ class _ModelPickerState extends State<ModelPicker> {
   final _railFocus = <String, FocusNode>{};
 
   @override
-  void didUpdateWidget(ModelPicker old) {
+  void didUpdateWidget(ModelMenu old) {
     super.didUpdateWidget(old);
     if (_toLevels && widget.choice != old.choice) _focusLevels();
   }
@@ -82,8 +95,8 @@ class _ModelPickerState extends State<ModelPicker> {
 
   void _focusLevels() {
     _toLevels = false;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _menu.isShowing) _options.currentState?.focusLevels();
+    afterBuild(() {
+      if (_menu.isShowing) _options.currentState?.focusLevels();
     });
   }
 
@@ -298,9 +311,7 @@ class _ModelPickerState extends State<ModelPicker> {
     );
     final at = _rows().rows.indexWhere(_current);
     if (at > 0) _chosen = at;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _field.requestFocus();
-    });
+    afterBuild(_field.requestFocus);
   }
 
   void _close() {
@@ -341,10 +352,7 @@ class _ModelPickerState extends State<ModelPicker> {
                   height: 36,
                   alignment: Alignment.center,
                   decoration: node.hasFocus
-                      ? BoxDecoration(
-                          border: Border.all(color: ws.accent),
-                          borderRadius: BorderRadius.circular(WsMetrics.radius),
-                        )
+                      ? roundedBox(null, border: ws.accent)
                       : null,
                   child: Opacity(opacity: available ? 1 : 0.5, child: icon),
                 ),
@@ -419,12 +427,7 @@ class _ModelPickerState extends State<ModelPicker> {
         onTap: () => _star(row),
         child: Container(
           padding: const EdgeInsets.all(2),
-          decoration: starring
-              ? BoxDecoration(
-                  border: Border.all(color: ws.accent),
-                  borderRadius: BorderRadius.circular(WsMetrics.radius),
-                )
-              : null,
+          decoration: starring ? roundedBox(null, border: ws.accent) : null,
           child: starred
               ? Icon(
                   Icons.star_rounded,
@@ -450,7 +453,7 @@ class _ModelPickerState extends State<ModelPicker> {
       return Center(
         child: Text(
           favorites ? 'No favorites yet' : 'No models found',
-          style: TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsCompact),
+          style: compactStyle(ws.textMuted),
         ),
       );
     }
@@ -488,10 +491,7 @@ class _ModelPickerState extends State<ModelPicker> {
                   sub,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: ws.textFaint,
-                    fontSize: WsMetrics.fsSmall,
-                  ),
+                  style: smallStyle(ws.textFaint),
                 ),
               ),
             if (row.model.isNew) const _Badge('New'),
@@ -511,9 +511,7 @@ class _ModelPickerState extends State<ModelPicker> {
     return Container(
       height: ModelOptionsColumnState.headerHeight,
       padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: ws.border)),
-      ),
+      decoration: ruledBox(ws),
       child: Row(
         children: [
           Icon(LucideIcons.search, size: WsMetrics.iconMd, color: ws.textFaint),
@@ -601,13 +599,44 @@ class _ModelPickerState extends State<ModelPicker> {
                   model: model,
                   choice: choice,
                   onChanged: widget.onChanged,
-                  permissions: widget.permissions,
+                  permissions: _permissions(),
                 ),
               ],
             ),
           ),
         ),
       ),
+    );
+  }
+
+  Widget? _permissions() =>
+      switch ((widget.permissions, widget.onPermissions)) {
+        (final value?, final onChanged?) => PermissionsMenu(
+          value: value,
+          note: widget.permissionsNote,
+          onChanged: onChanged,
+          group: modelPickerGroup,
+        ),
+        _ => null,
+      };
+
+  Widget _chip() {
+    final choice = widget.choice;
+    final model = choice == null ? null : modelOf(widget.providers, choice);
+    final provider = widget.providers
+        .where((provider) => provider.instance == choice?.instance)
+        .firstOrNull;
+    return StartChip(
+      icon: LucideIcons.bot,
+      bare: widget.docked,
+      leading: provider == null
+          ? null
+          : ProviderMark(instance: provider.instance, name: provider.name),
+      label: model?.chipName ?? choice?.model ?? 'Choose model',
+      suffix: choice == null || model == null
+          ? null
+          : ModelTraitsLabel(model: model, choice: choice),
+      menu: true,
     );
   }
 
@@ -628,7 +657,7 @@ class _ModelPickerState extends State<ModelPicker> {
           widget.docked ? WsMetrics.radiusRound : WsMetrics.radius,
         ),
         onTap: _toggle,
-        child: widget.child,
+        child: _chip(),
       ),
     ),
   );
@@ -644,14 +673,8 @@ class _Badge extends StatelessWidget {
     final ws = context.ws;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space1),
-      decoration: BoxDecoration(
-        border: Border.all(color: ws.borderStrong),
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
-      ),
-      child: Text(
-        text,
-        style: TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsSmall),
-      ),
+      decoration: roundedBox(null, border: ws.borderStrong),
+      child: Text(text, style: smallStyle(ws.textMuted)),
     );
   }
 }

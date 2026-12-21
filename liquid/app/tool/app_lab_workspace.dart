@@ -14,6 +14,7 @@ final class LabWorkspace implements LiquidWorkspace {
   final _fonts = Queue<Completer<String>>();
   final _views = StreamController<BridgeAppView>();
   final frames = <int>[];
+  final active = Stopwatch()..start();
   Map<String, Object?> style = const {};
   Completer<void> answered = Completer();
 
@@ -29,7 +30,10 @@ final class LabWorkspace implements LiquidWorkspace {
     return workspace;
   }
 
+  void stop() => _server.kill();
+
   void _said(String line) {
+    active.reset();
     final said = jsonDecode(line) as Map<String, Object?>;
     final text = said['text']! as String;
     if (said['kind'] == 'files') return _files.complete(text);
@@ -43,12 +47,18 @@ final class LabWorkspace implements LiquidWorkspace {
     if (!answered.isCompleted) answered.complete();
   }
 
-  void _ended() => _views.add(
-    const BridgeAppView(
-      kind: BridgeAppViewKind.crashed,
-      text: 'app_lab serve ended',
-    ),
-  );
+  void _ended() {
+    if (_files.isCompleted) {
+      _views.add(
+        const BridgeAppView(
+          kind: BridgeAppViewKind.crashed,
+          text: 'app_lab serve ended',
+        ),
+      );
+    } else {
+      _files.completeError('app_lab serve ended');
+    }
+  }
 
   @override
   Stream<BridgeAppView> openAppView({
@@ -67,6 +77,7 @@ final class LabWorkspace implements LiquidWorkspace {
     if (handlerId == 0 && value.startsWith('{"op":"style"')) {
       style = jsonDecode(value) as Map<String, Object?>;
     }
+    active.reset();
     _server.stdin.writeln('[$handlerId,$value]');
   }
 

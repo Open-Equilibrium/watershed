@@ -38,10 +38,9 @@ void main() {
   String storedTitle() => kit.fake.pages.values.single.single.title;
   String pageId() => kit.fake.pages.values.single.single.id;
   Finder inSidebar(String text) =>
-      find.descendant(of: find.byType(Sidebar), matching: find.text(text));
+      inside(find.byType(Sidebar), find.text(text));
   Future<void> typeTitle(WidgetTester tester, String text) async {
-    await tester.enterText(title(), text);
-    await tester.pumpAndSettle();
+    await typeInto(tester, title(), text);
     await tester.pumpAndSettle();
   }
 
@@ -64,8 +63,7 @@ void main() {
       buttons: kSecondaryButton,
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Add a Page inside'));
-    await tester.pumpAndSettle();
+    await tap(tester, find.text('Add a Page inside'));
   }
 
   Future<void> dragRow(WidgetTester tester, Finder from, Finder onto) async {
@@ -79,6 +77,35 @@ void main() {
     await tester.pump();
     await drag.up();
     await tester.pumpAndSettle();
+  }
+
+  void renameElsewhere(String title) {
+    final MapEntry(key: area, value: pages) = kit.fake.pages.entries.single;
+    final page = pages.single;
+    kit.fake.pages[area] = [
+      BridgePage(
+        id: page.id,
+        parent: page.parent,
+        title: title,
+        icon: page.icon,
+        template: page.template,
+        protected: page.protected,
+      ),
+    ];
+    kit.fake.announce(
+      BridgeResource(kind: BridgeResourceKind.pages, area: area, page: page.id),
+    );
+  }
+
+  Future<void> renameTripToPorto(WidgetTester tester) async {
+    await tester.tapAt(
+      tester.getCenter(inSidebar('Trip')),
+      buttons: kSecondaryButton,
+    );
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Rename…'));
+    await tester.enterText(find.byKey(const Key('rename name')), 'Porto');
+    await tap(tester, find.text('Rename'));
   }
 
   Map<String, String?> parentsOf(String area) => {
@@ -95,8 +122,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(shownTitle(tester), 'Porto');
 
-    await tester.tap(title());
-    await tester.pumpAndSettle();
+    await tap(tester, title());
     await undo(tester);
     expect(shownTitle(tester), 'Porto');
     expect(storedTitle(), 'Porto');
@@ -105,10 +131,8 @@ void main() {
   testWidgets('a Page read started before a title edit does not replace the '
       'title typed since', (tester) async {
     await show(tester);
-    await tester.tap(title());
-    await tester.pumpAndSettle();
-    kit.fake.deferredKinds = {BridgeQueryKind.pages};
-    kit.fake.deferred = [];
+    await tap(tester, title());
+    kit.fake.deferReads(BridgeQueryKind.pages);
     unawaited(kit.workspace.readPages(kit.fake.areas.single.id));
     await typeTitle(tester, 'A');
     await typeTitle(tester, 'AB');
@@ -122,12 +146,10 @@ void main() {
     await show(tester);
     await typeTitle(tester, 'Trip');
 
-    await tester.tap(find.byTooltip('New Page or Source'));
+    await tap(tester, find.byTooltip('New Page or Source'));
+    await tap(tester, find.byKey(const Key('new page')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('new page')));
-    await tester.pumpAndSettle();
-    await tester.pumpAndSettle();
-    expect(inSidebar('Untitled'), findsOneWidget);
+    expectOne(inSidebar('Untitled'));
     expect(tester.widget<TextField>(title()).focusNode!.hasFocus, isTrue);
     await typeTitle(tester, 'Budget');
 
@@ -145,12 +167,11 @@ void main() {
     final trip = kit.fake.pages[area]!.first.id;
     expect(kit.fake.pages[area]![1].parent, trip);
     expect(kit.workspace.open.value?.page, kit.fake.pages[area]![1].id);
-    expect(find.bySemanticsLabel('Collapse'), findsOneWidget);
+    expectOne(find.bySemanticsLabel('Collapse'));
 
-    await tester.tap(find.bySemanticsLabel('Collapse'));
-    await tester.pumpAndSettle();
-    expect(inSidebar('Untitled'), findsOneWidget);
-    expect(find.bySemanticsLabel('Expand'), findsOneWidget);
+    await tap(tester, find.bySemanticsLabel('Collapse'));
+    expectOne(inSidebar('Untitled'));
+    expectOne(find.bySemanticsLabel('Expand'));
   });
 
   testWidgets('a Page row’s + shows while keyboard focus is on it', (
@@ -206,26 +227,21 @@ void main() {
 
   testWidgets('a Page and the agent session take turns', (tester) async {
     await show(tester, session: agent());
-    expect(find.byType(ChatView), findsOneWidget);
-    expect(find.byType(WorkspacePage), findsNothing);
+    expectOne(find.byType(ChatView));
+    expectNone(find.byType(WorkspacePage));
 
-    await tester.tap(inSidebar('Untitled'));
-    await tester.pumpAndSettle();
-    expect(find.byType(WorkspacePage), findsOneWidget);
-    expect(find.byType(ChatView), findsNothing);
+    await tap(tester, inSidebar('Untitled'));
+    expectOne(find.byType(WorkspacePage));
+    expectNone(find.byType(ChatView));
 
-    await tester.tap(find.bySemanticsLabel('Messages'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('session-thread-1')));
-    await tester.pumpAndSettle();
-    expect(find.byType(ChatView), findsOneWidget);
+    await tap(tester, find.bySemanticsLabel('Messages'));
+    await tap(tester, find.byKey(const Key('session-thread-1')));
+    expectOne(find.byType(ChatView));
 
-    await tester.tap(find.bySemanticsLabel('Library'));
-    await tester.pumpAndSettle();
-    await tester.tap(inSidebar('Untitled'));
-    await tester.pumpAndSettle();
+    await tap(tester, find.bySemanticsLabel('Library'));
+    await tap(tester, inSidebar('Untitled'));
     await shortcut(tester, LogicalKeyboardKey.digit1);
-    expect(find.byType(ChatView), findsOneWidget);
+    expectOne(find.byType(ChatView));
   });
 
   testWidgets('a Page read issued after a title is queued, and answered before '
@@ -233,12 +249,10 @@ void main() {
     tester,
   ) async {
     await show(tester);
-    await tester.tap(title());
-    await tester.pumpAndSettle();
+    await tap(tester, title());
     kit.fake.gate = Completer<void>();
     kit.fake.gatedKinds = {BridgeMutationKind.renamePage};
-    kit.fake.deferredKinds = {BridgeQueryKind.pages};
-    kit.fake.deferred = [];
+    kit.fake.deferReads(BridgeQueryKind.pages);
     await tester.enterText(title(), 'Porto');
     await tester.pump();
     unawaited(kit.workspace.readPages(kit.fake.areas.single.id));
@@ -247,7 +261,7 @@ void main() {
     kit.fake.deferred!.single.complete();
     await tester.pumpAndSettle();
     expect(shownTitle(tester), 'Porto');
-    expect(inSidebar('Porto'), findsOneWidget);
+    expectOne(inSidebar('Porto'));
 
     kit.fake.gate!.complete();
     await tester.pumpAndSettle();
@@ -256,17 +270,11 @@ void main() {
 
   testWidgets('a refused rename shows the stored title', (tester) async {
     await show(tester);
-    kit.fake.deferredKinds = {BridgeQueryKind.pages};
-    kit.fake.deferred = [];
-    await tester.enterText(title(), 'P');
-    await tester.pumpAndSettle();
+    kit.fake.deferReads(BridgeQueryKind.pages);
+    await typeInto(tester, title(), 'P');
     kit.fake.refuseNext = 1;
-    await tester.enterText(title(), 'Pl');
-    await tester.pumpAndSettle();
-    kit.fake.deferredKinds = {};
-    for (final release in [...kit.fake.deferred!]) {
-      release.complete();
-    }
+    await typeInto(tester, title(), 'Pl');
+    kit.fake.resumeReads();
     await tester.pumpAndSettle();
     expect(storedTitle(), 'P');
     expect(shownTitle(tester), 'P');
@@ -277,75 +285,35 @@ void main() {
     tester,
   ) async {
     await show(tester);
-    await tester.tap(title());
-    await tester.pumpAndSettle();
+    await tap(tester, title());
     kit.fake.ackGate = Completer<void>();
-    await tester.enterText(title(), 'Porto');
-    await tester.pumpAndSettle();
+    await typeInto(tester, title(), 'Porto');
     expect(storedTitle(), 'Porto');
 
-    final area = kit.fake.pages.keys.single;
-    final page = kit.fake.pages[area]!.single;
-    kit.fake.pages[area] = [
-      BridgePage(
-        id: page.id,
-        parent: page.parent,
-        title: 'Lisbon',
-        icon: page.icon,
-        template: page.template,
-        protected: page.protected,
-      ),
-    ];
-    kit.fake.announce(
-      BridgeResource(kind: BridgeResourceKind.pages, area: area, page: page.id),
-    );
+    renameElsewhere('Lisbon');
     await tester.pumpAndSettle();
     expect(shownTitle(tester), 'Porto');
 
     kit.fake.ackGate!.complete();
     await tester.pumpAndSettle();
     expect(shownTitle(tester), 'Lisbon');
-    expect(inSidebar('Lisbon'), findsOneWidget);
+    expectOne(inSidebar('Lisbon'));
   });
 
   testWidgets('a Page read that another client’s change answers after the '
       'local rename settled shows the stored title', (tester) async {
     await show(tester);
-    await tester.tap(title());
-    await tester.pumpAndSettle();
+    await tap(tester, title());
     kit.fake.ackGate = Completer<void>();
-    await tester.enterText(title(), 'Porto');
-    await tester.pumpAndSettle();
+    await typeInto(tester, title(), 'Porto');
 
-    final area = kit.fake.pages.keys.single;
-    final page = kit.fake.pages[area]!.single;
-    kit.fake.pages[area] = [
-      BridgePage(
-        id: page.id,
-        parent: page.parent,
-        title: 'Lisbon',
-        icon: page.icon,
-        template: page.template,
-        protected: page.protected,
-      ),
-    ];
-    kit.fake.deferredKinds = {BridgeQueryKind.pages};
-    kit.fake.deferred = [];
-    kit.fake.announce(
-      BridgeResource(
-        kind: BridgeResourceKind.pages,
-        area: area,
-        page: page.id,
-      ),
-    );
+    kit.fake.deferReads(BridgeQueryKind.pages);
+    renameElsewhere('Lisbon');
     await tester.pump();
     kit.fake.ackGate!.complete();
     await tester.pumpAndSettle();
 
-    kit.fake.deferredKinds = {};
-    for (final release in [...kit.fake.deferred!]) {
-      release.complete();
-    }
+    kit.fake.resumeReads();
     await tester.pumpAndSettle();
     expect(shownTitle(tester), 'Lisbon');
   });
@@ -355,60 +323,24 @@ void main() {
   ) async {
     await show(tester);
     await typeTitle(tester, 'Trip');
-    await tester.tapAt(
-      tester.getCenter(inSidebar('Trip')),
-      buttons: kSecondaryButton,
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Rename…'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const Key('rename name')), 'Porto');
-    await tester.tap(find.text('Rename'));
-    await tester.pumpAndSettle();
+    await renameTripToPorto(tester);
     expect(storedTitle(), 'Porto');
     expect(shownTitle(tester), 'Porto');
-    expect(inSidebar('Porto'), findsOneWidget);
+    expectOne(inSidebar('Porto'));
   });
 
   testWidgets('a Page row’s Rename… that the store refuses shows the stored '
-      'title again', (tester) async {
-    await show(tester);
-    await typeTitle(tester, 'Trip');
-    kit.fake.refuseNext = 1;
-    await tester.tapAt(
-      tester.getCenter(inSidebar('Trip')),
-      buttons: kSecondaryButton,
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Rename…'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const Key('rename name')), 'Porto');
-    await tester.tap(find.text('Rename'));
-    await tester.pumpAndSettle();
-    expect(storedTitle(), 'Trip');
-    expect(shownTitle(tester), 'Trip');
-    expectOne(inSidebar('Trip'));
-    expectNone(inSidebar('Porto'));
-  });
-
-  testWidgets('a Page row’s Rename… that the store refuses shows one notice', (
-    tester,
-  ) async {
+      'title again and one notice', (tester) async {
     await show(tester);
     final notices = <String>[];
     kit.workspace.notify = (level, text, {undo, open}) => notices.add(text);
     await typeTitle(tester, 'Trip');
     kit.fake.refuseNext = 1;
-    await tester.tapAt(
-      tester.getCenter(inSidebar('Trip')),
-      buttons: kSecondaryButton,
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Rename…'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const Key('rename name')), 'Porto');
-    await tester.tap(find.text('Rename'));
-    await tester.pumpAndSettle();
+    await renameTripToPorto(tester);
+    expect(storedTitle(), 'Trip');
+    expect(shownTitle(tester), 'Trip');
+    expectOne(inSidebar('Trip'));
+    expectNone(inSidebar('Porto'));
     expect(
       notices.where((text) => text.startsWith('Liquid did not')),
       hasLength(1),

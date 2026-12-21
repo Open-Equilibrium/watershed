@@ -333,19 +333,14 @@ class ModelOptionsColumnState extends State<ModelOptionsColumn> {
     return Container(
       height: headerHeight,
       margin: const EdgeInsets.symmetric(horizontal: WsMetrics.space4),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: ws.border)),
-      ),
+      decoration: ruledBox(ws),
       child: Row(
         spacing: WsMetrics.space3,
         children: [
           Text(
             widget.model?.reasoning?.label ??
                 (_others.isEmpty ? 'Effort' : 'Options'),
-            style: TextStyle(
-              color: ws.textMuted,
-              fontSize: WsMetrics.fsCompact,
-            ),
+            style: compactStyle(ws.textMuted),
           ),
           Expanded(
             child: Text(
@@ -353,10 +348,7 @@ class ModelOptionsColumnState extends State<ModelOptionsColumn> {
               textAlign: TextAlign.end,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: ws.textMuted,
-                fontSize: WsMetrics.fsSmall,
-              ),
+              style: smallStyle(ws.textMuted),
             ),
           ),
         ],
@@ -389,12 +381,7 @@ class ModelOptionsColumnState extends State<ModelOptionsColumn> {
         child: Row(
           spacing: WsMetrics.space3,
           children: [
-            Expanded(
-              child: Text(
-                label,
-                style: TextStyle(color: ws.text, fontSize: WsMetrics.fsCompact),
-              ),
-            ),
+            Expanded(child: Text(label, style: compactStyle(ws.text))),
             if (selected)
               Icon(LucideIcons.check, size: WsMetrics.iconSm, color: ws.accent)
             else if (option.default_ == id)
@@ -518,10 +505,7 @@ class ModelOptionsColumnState extends State<ModelOptionsColumn> {
                       padding: const EdgeInsets.all(WsMetrics.space3),
                       child: Text(
                         'No effort levels',
-                        style: TextStyle(
-                          color: ws.textMuted,
-                          fontSize: WsMetrics.fsCompact,
-                        ),
+                        style: compactStyle(ws.textMuted),
                       ),
                     ),
                 ],
@@ -538,10 +522,8 @@ class _DefaultMark extends StatelessWidget {
   const _DefaultMark();
 
   @override
-  Widget build(BuildContext context) => Text(
-    'Default',
-    style: TextStyle(color: context.ws.textFaint, fontSize: WsMetrics.fsSmall),
-  );
+  Widget build(BuildContext context) =>
+      Text('Default', style: smallStyle(context.ws.textFaint));
 }
 
 class _NamedValue extends StatelessWidget {
@@ -556,14 +538,8 @@ class _NamedValue extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          name,
-          style: TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsSmall),
-        ),
-        Text(
-          value,
-          style: TextStyle(color: ws.text, fontSize: WsMetrics.fsCompact),
-        ),
+        Text(name, style: smallStyle(ws.textMuted)),
+        Text(value, style: compactStyle(ws.text)),
       ],
     );
   }
@@ -708,10 +684,7 @@ class _SegmentGroup extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(2),
-    decoration: BoxDecoration(
-      color: context.ws.glassHighlight,
-      borderRadius: BorderRadius.circular(WsMetrics.radius),
-    ),
+    decoration: roundedBox(context.ws.glassHighlight),
     child: Wrap(children: children),
   );
 }
@@ -747,12 +720,7 @@ class _Segment extends StatelessWidget {
           child: Container(
             constraints: const BoxConstraints(minHeight: 24),
             padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
-            decoration: selected
-                ? BoxDecoration(
-                    color: ws.glassHighlightRim,
-                    borderRadius: BorderRadius.circular(WsMetrics.radius),
-                  )
-                : null,
+            decoration: selected ? roundedBox(ws.glassHighlightRim) : null,
             child: Row(
               mainAxisSize: MainAxisSize.min,
               spacing: WsMetrics.space1,
@@ -761,10 +729,7 @@ class _Segment extends StatelessWidget {
                 Flexible(
                   child: Text(
                     label,
-                    style: TextStyle(
-                      color: selected ? ws.text : ws.textMuted,
-                      fontSize: WsMetrics.fsSmall,
-                    ),
+                    style: smallStyle(selected ? ws.text : ws.textMuted),
                   ),
                 ),
               ],

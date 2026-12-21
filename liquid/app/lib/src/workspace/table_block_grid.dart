@@ -32,13 +32,7 @@ class _NewRow extends StatelessWidget {
             children: [
               Icon(LucideIcons.plus, size: 14, color: ws.textFaint),
               const SizedBox(width: WsMetrics.space2),
-              Text(
-                'New',
-                style: TextStyle(
-                  fontSize: WsMetrics.fsCompact,
-                  color: ws.textFaint,
-                ),
-              ),
+              Text('New', style: compactStyle(ws.textFaint)),
             ],
           ),
         ),
@@ -76,22 +70,12 @@ class _ColumnMenuButton extends StatelessWidget {
 
 extension _TableBlockGrid on _TableBlockState {
   void _setTotal(BridgeField field, BridgeTotal? total) => _setQuery(
-    mutation(
-      BridgeMutationKind.setTabTotal,
-      page: _page,
-      view: widget.view.id,
-      tab: _tab.id,
-      field: field.id,
-      total: total,
-    ),
+    _tabWrite(BridgeMutationKind.setTabTotal, field: field.id, total: total),
   );
 
   Future<void> _setFormulaTotal(BridgeField field, String formula) => _write(
-    mutation(
+    _tabWrite(
       BridgeMutationKind.setTabTotal,
-      page: _page,
-      view: widget.view.id,
-      tab: _tab.id,
       field: field.id,
       total: formula.isEmpty ? null : BridgeTotal.formula,
       text: formula,
@@ -102,9 +86,7 @@ extension _TableBlockGrid on _TableBlockState {
     final fields = _database?.fields ?? const <BridgeField>[];
     return tokenNames(
       formula,
-      (ids, _) => ids.length == 1
-          ? fields.where((other) => other.id == ids.single).firstOrNull?.name
-          : null,
+      (ids, _) => ids.length == 1 ? fields.byId(ids.single)?.name : null,
     );
   }
 
@@ -145,10 +127,7 @@ extension _TableBlockGrid on _TableBlockState {
       children: [
         TextSpan(
           text: '${totalName(total)} ',
-          style: TextStyle(
-            fontSize: WsMetrics.fsSmall,
-            color: context.ws.textFaint,
-          ),
+          style: smallStyle(context.ws.textFaint),
         ),
         TextSpan(
           text: switch (value) {
@@ -182,7 +161,7 @@ extension _TableBlockGrid on _TableBlockState {
     final numeric =
         field.kind == BridgeFieldKind.number ||
         field.kind == BridgeFieldKind.formula;
-    final faint = TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textFaint);
+    final faint = smallStyle(ws.textFaint);
     if (_formulaTotal == field.id) {
       final formula = set?.formula ?? '';
       return FormulaField(
@@ -268,28 +247,26 @@ extension _TableBlockGrid on _TableBlockState {
 
   void _placed(RenderObject cell) => _silently(() => cell.showOnScreen());
 
-  void _reveal(int row, int field) =>
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        if (_down.hasClients) {
-          final top = (_rows.lines?.lineOf(row) ?? row) * WsMetrics.rowTable;
-          final view = _down.position.viewportDimension;
-          if (top < _down.offset) {
-            _silently(() => _down.jumpTo(top));
-          } else if (top + WsMetrics.rowTable > _down.offset + view) {
-            _silently(() => _down.jumpTo(top + WsMetrics.rowTable - view));
-          }
-        }
-        if (_sideways.hasClients && field > 0 && field + 1 < _starts.length) {
-          final view = _sideways.position.viewportDimension;
-          final (left, right) = (_starts[field], _starts[field + 1]);
-          if (left < _sideways.offset + _first) {
-            _silently(() => _sideways.jumpTo(left - _first));
-          } else if (right > _sideways.offset + view) {
-            _silently(() => _sideways.jumpTo(right - view));
-          }
-        }
-      });
+  void _reveal(int row, int field) => afterBuild(() {
+    if (_down.hasClients) {
+      final top = (_rows.lines?.lineOf(row) ?? row) * WsMetrics.rowTable;
+      final view = _down.position.viewportDimension;
+      if (top < _down.offset) {
+        _silently(() => _down.jumpTo(top));
+      } else if (top + WsMetrics.rowTable > _down.offset + view) {
+        _silently(() => _down.jumpTo(top + WsMetrics.rowTable - view));
+      }
+    }
+    if (_sideways.hasClients && field > 0 && field + 1 < _starts.length) {
+      final view = _sideways.position.viewportDimension;
+      final (left, right) = (_starts[field], _starts[field + 1]);
+      if (left < _sideways.offset + _first) {
+        _silently(() => _sideways.jumpTo(left - _first));
+      } else if (right > _sideways.offset + view) {
+        _silently(() => _sideways.jumpTo(right - view));
+      }
+    }
+  });
 
   Widget _grid(
     List<BridgeField> fields,
@@ -444,14 +421,9 @@ extension _TableBlockGrid on _TableBlockState {
               onExit: (_) => _update(() => _headerHovered = false),
               child: DecoratedBox(
                 position: DecorationPosition.foreground,
-                decoration: BoxDecoration(
-                  border: Border(bottom: BorderSide(color: ws.border)),
-                ),
+                decoration: ruledBox(ws),
                 child: DefaultTextStyle.merge(
-                  style: TextStyle(
-                    fontSize: WsMetrics.fsCompact,
-                    color: ws.textMuted,
-                  ),
+                  style: compactStyle(ws.textMuted),
                   child: line(
                     height: _headerHeight,
                     color: ws.subtle,
@@ -539,11 +511,7 @@ extension _TableBlockGrid on _TableBlockState {
                         ),
                         child: DecoratedBox(
                           position: DecorationPosition.foreground,
-                          decoration: BoxDecoration(
-                            border: Border(
-                              bottom: BorderSide(color: ws.border),
-                            ),
-                          ),
+                          decoration: ruledBox(ws),
                           child: line(
                             height: WsMetrics.rowTable,
                             color: ws.subtle,
@@ -595,9 +563,7 @@ extension _TableBlockGrid on _TableBlockState {
                       row != null && row.id == _rowHandles.handleRow;
                   final shown = DecoratedBox(
                     position: DecorationPosition.foreground,
-                    decoration: BoxDecoration(
-                      border: Border(bottom: BorderSide(color: ws.border)),
-                    ),
+                    decoration: ruledBox(ws),
                     child: line(
                       height: WsMetrics.rowTable,
                       color: hovered && _rowHandles.handle.isShowing
@@ -735,10 +701,7 @@ extension _TableBlockGrid on _TableBlockState {
                             alignment: Alignment.centerLeft,
                             child: Text(
                               counted,
-                              style: TextStyle(
-                                fontSize: WsMetrics.fsCompact,
-                                color: ws.textFaint,
-                              ),
+                              style: compactStyle(ws.textFaint),
                             ),
                           )
                         : index == fields.length ||

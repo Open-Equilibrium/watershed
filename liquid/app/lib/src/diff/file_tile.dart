@@ -6,6 +6,52 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'diff_model.dart';
 
+Widget diffWithTree({
+  required Widget stack,
+  required bool showTree,
+  required List<BridgeFileChange> Function() files,
+  required Set<String> folded,
+  required String? selected,
+  required ValueChanged<BridgeFileChange> onTap,
+  required ValueChanged<String> onFold,
+}) => LayoutBuilder(
+  builder: (context, box) {
+    if (!showTree) return stack;
+    bool hidden(FileRow row) => folded.any(
+      (folder) =>
+          row.folder.startsWith('$folder/') ||
+          (row.change != null && row.folder == folder),
+    );
+    return Row(
+      children: [
+        Expanded(child: stack),
+        SizedBox(
+          width: box.maxWidth * 0.4,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              border: Border(left: BorderSide(color: context.ws.border)),
+            ),
+            child: ListView(
+              padding: const EdgeInsets.all(WsMetrics.space3),
+              children: [
+                for (final row in fileTree(files()))
+                  if (!hidden(row))
+                    FileTile(
+                      row: row,
+                      selected: row.change?.path == selected,
+                      folded: folded.contains(row.folder),
+                      onTap: onTap,
+                      onFold: onFold,
+                    ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  },
+);
+
 class FileTile extends StatelessWidget {
   const FileTile({
     super.key,
@@ -27,14 +73,8 @@ class FileTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final ws = context.ws;
     final change = row.change;
-    Widget letter(String mark, Color color) => Text(
-      mark,
-      style: TextStyle(
-        color: color,
-        fontSize: WsMetrics.fsSmall,
-        fontWeight: WsMetrics.fwSemibold,
-      ),
-    );
+    Widget letter(String mark, Color color) =>
+        Text(mark, style: smallStyle(color, WsMetrics.fwSemibold));
     final lead = switch (change?.status) {
       BridgeChangeStatus.added => letter('A', ws.success),
       BridgeChangeStatus.deleted => letter('D', ws.danger),
@@ -56,10 +96,7 @@ class FileTile extends StatelessWidget {
           left: WsMetrics.space3 + row.depth * WsMetrics.space5,
           right: WsMetrics.space3,
         ),
-        decoration: BoxDecoration(
-          color: selected ? ws.selected : null,
-          borderRadius: BorderRadius.circular(WsMetrics.radius),
-        ),
+        decoration: roundedBox(selected ? ws.selected : null),
         child: Row(
           children: [
             SizedBox(width: 16, child: lead),
@@ -72,10 +109,7 @@ class FileTile extends StatelessWidget {
               child: Text(
                 row.name,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: selected ? ws.text : ws.textMuted,
-                  fontSize: WsMetrics.fsCompact,
-                ),
+                style: compactStyle(selected ? ws.text : ws.textMuted),
               ),
             ),
             if (change != null)

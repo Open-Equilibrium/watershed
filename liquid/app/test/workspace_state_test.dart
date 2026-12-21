@@ -1,20 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/launch.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_workspace.dart';
-
-Future<BridgeApplied> addBlock(
-  WorkspaceState state,
-  String page, {
-  String? after,
-  String text = 'new',
-}) => state.apply(
-  mutation(BridgeMutationKind.addSection, page: page, after: after, text: text),
-);
 
 Future<(FakeWorkspace, WorkspaceState, String)> startedPage() async {
   final fake = FakeWorkspace();
@@ -134,6 +126,25 @@ void main() {
           NoticeLevel.error,
           'Liquid did not make a Page from this template: refused',
         ),
+      ]);
+    },
+  );
+
+  test(
+    'a liq link that cannot be made is a status notice of its own',
+    () async {
+      final workspace = FakeWorkspace()
+        ..linkReason = 'Liquid could not link liq: the folder is a file';
+      final (state, problem) = await startWorkspace(
+        workspace,
+        show: false,
+        layout: null,
+      );
+      final sent = <(NoticeLevel, String)>[];
+      state.notify = (level, text, {undo, open}) => sent.add((level, text));
+      expect(problem, isNull);
+      expect(sent, [
+        (NoticeLevel.error, 'Liquid could not link liq: the folder is a file'),
       ]);
     },
   );

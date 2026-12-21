@@ -19,25 +19,40 @@ BridgeBrowserViewItem message(Map<String, Object?> json) =>
       code: 0,
     );
 
-Map<String, Object?> control(String controller) => {
+Map<String, Object?> control(String controller, {bool canOperate = true}) => {
   'type': 'control',
-  'canOperate': true,
+  'canOperate': canOperate,
   'controller': controller,
   'generation': 1,
   'dialog': null,
 };
+
+List<BridgeBrowserViewItem> frameFor(String controller) => [
+  message({'type': 'viewport', 'width': 800, 'height': 600}),
+  BridgeBrowserViewItem(
+    kind: BridgeBrowserViewKind.frame,
+    frame: Uint8List.fromList([1]),
+    message: '',
+    code: 0,
+  ),
+  message(control(controller)),
+];
 
 void main() {
   late FakeSession session;
   late int movedHere;
   ui.Image? image;
 
-  Future<void> show(WidgetTester tester, BridgeServerBrowserTab tab) async {
-    session = FakeSession();
-    movedHere = 0;
+  Future<void> prepareFrame(WidgetTester tester) async {
     image ??= await tester.runAsync(
       () => createTestImage(width: 800, height: 600),
     );
+  }
+
+  Future<void> show(WidgetTester tester, BridgeServerBrowserTab tab) async {
+    session = FakeSession();
+    movedHere = 0;
+    await prepareFrame(tester);
     await pumpApp(
       tester,
       Scaffold(
@@ -72,9 +87,12 @@ void main() {
       tester,
       browserTabOf('t1', url: 'https://a.dev/', canGoBack: true),
     );
-    expect(find.text('Connecting...'), findsOneWidget);
+    expectOne(find.text('Connecting...'));
+    await hear(tester, [message(control('agent', canOperate: false))]);
+    expectOne(find.text('Read-only'));
+    expectNone(find.text('Take control'));
     await hear(tester, [message(control('agent'))]);
-    expect(find.text('Agent has control'), findsOneWidget);
+    expectOne(find.text('Agent has control'));
     expect(enabled(tester, 'server browser address'), isFalse);
     await tap(tester, find.byKey(const Key('server browser back')));
     expect(session.browserInputs, isEmpty);
@@ -82,8 +100,8 @@ void main() {
     await tap(tester, find.text('Take control'));
     expect(session.browserInputs.single['type'], 'takeControl');
     await hear(tester, [message(control('you'))]);
-    expect(find.text('You have control'), findsOneWidget);
-    expect(find.text('Release control'), findsOneWidget);
+    expectOne(find.text('You have control'));
+    expectOne(find.text('Release control'));
     await tap(tester, find.byKey(const Key('server browser back')));
     await tester.enterText(
       find.byKey(const Key('server browser address')),
@@ -102,14 +120,7 @@ void main() {
       'takes control', (tester) async {
     await show(tester, browserTabOf('t1', url: 'https://a.dev/'));
     await hear(tester, [
-      message({'type': 'viewport', 'width': 800, 'height': 600}),
-      BridgeBrowserViewItem(
-        kind: BridgeBrowserViewKind.frame,
-        frame: Uint8List.fromList([1]),
-        message: '',
-        code: 0,
-      ),
-      message(control('agent')),
+      ...frameFor('agent'),
       message({
         'type': 'pointer',
         'phase': 'move',
@@ -118,14 +129,15 @@ void main() {
         'sequence': 1,
       }),
     ]);
-    expect(find.byKey(const Key('agent cursor')), findsOneWidget);
+    expectOne(find.byKey(const Key('agent cursor')));
     await hear(tester, [message(control('you'))]);
-    expect(find.byKey(const Key('agent cursor')), findsNothing);
+    expectNone(find.byKey(const Key('agent cursor')));
   });
 
   testWidgets('the floating view keeps T3\'s viewport and passes a trackpad '
       'scroll to the page as a wheel', (tester) async {
     session = FakeSession();
+    await prepareFrame(tester);
     await pumpApp(
       tester,
       ServerFloatingView(
@@ -136,16 +148,7 @@ void main() {
       size: const Size(400, 300),
     );
     await tester.pump(const Duration(milliseconds: 200));
-    await hear(tester, [
-      message({'type': 'viewport', 'width': 800, 'height': 600}),
-      BridgeBrowserViewItem(
-        kind: BridgeBrowserViewKind.frame,
-        frame: Uint8List.fromList([1]),
-        message: '',
-        code: 0,
-      ),
-      message(control('agent')),
-    ]);
+    await hear(tester, [...frameFor('agent')]);
     await tap(tester, find.text('Take control'));
     await hear(tester, [message(control('you'))]);
     final center = tester.getCenter(
@@ -169,16 +172,7 @@ void main() {
     'click there reaches no page',
     (tester) async {
       await show(tester, browserTabOf('t1', url: 'https://a.dev/'));
-      await hear(tester, [
-        message({'type': 'viewport', 'width': 800, 'height': 600}),
-        BridgeBrowserViewItem(
-          kind: BridgeBrowserViewKind.frame,
-          frame: Uint8List.fromList([1]),
-          message: '',
-          code: 0,
-        ),
-        message(control('you')),
-      ]);
+      await hear(tester, [...frameFor('you')]);
       final frame = find.byKey(const Key('server browser frame'));
       final drag = await tester.startGesture(tester.getCenter(frame));
       await drag.moveTo(tester.getTopLeft(frame) + const Offset(1, 1));
@@ -233,6 +227,6 @@ void main() {
       'browser adjust t1 clear cookies',
       startsWith('browser resize t1 freeform '),
     ]);
-    expect(find.text('Find on page'), findsNothing);
+    expectNone(find.text('Find on page'));
   });
 }

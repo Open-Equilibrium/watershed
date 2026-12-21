@@ -5,9 +5,9 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../after_build.dart';
 import '../rust/api/drawing.dart';
 import '../theme/theme.dart';
-import '../theme/tokens.g.dart';
 import 'board.dart';
 import 'board_binding.dart';
 import 'board_claim.dart';
@@ -410,9 +410,7 @@ class BoardSurfaceState extends State<BoardSurface> {
       _text = element;
       _typed.text = element.text;
     });
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _typing.requestFocus();
-    });
+    afterBuild(_typing.requestFocus);
   }
 
   void _endText() {
@@ -626,10 +624,7 @@ class BoardSurfaceState extends State<BoardSurface> {
                 child: IgnorePointer(
                   child: Text(
                     'Draw with the pen, or choose a tool below',
-                    style: TextStyle(
-                      fontSize: WsMetrics.fsSmall,
-                      color: ws.textFaint,
-                    ),
+                    style: smallStyle(ws.textFaint),
                   ),
                 ),
               ),
@@ -684,10 +679,7 @@ class BoardSurfaceState extends State<BoardSurface> {
               width: element.w,
               height: element.h,
               padding: const EdgeInsets.all(notePadding),
-              decoration: BoxDecoration(
-                color: noteColor(ws, element.color),
-                borderRadius: BorderRadius.circular(WsMetrics.radius),
-              ),
+              decoration: roundedBox(noteColor(ws, element.color)),
               child: field,
             );
           },

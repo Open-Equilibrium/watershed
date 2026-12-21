@@ -3,21 +3,28 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../owned_subtree.dart';
+import '../session/backend.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'failures.dart';
 
-Future<void> showPublishDialog(BuildContext context, SessionState state) =>
-    showDialog<void>(
-      context: context,
-      builder: (_) => _PublishDialog(state: state),
-    );
+Future<void> showPublishDialog(
+  BuildContext context,
+  SessionState state,
+  GitBackend git,
+) => showOwnedDialog<void>(
+  context: context,
+  builder: (_) => _PublishDialog(state: state, git: git),
+);
 
 class _PublishDialog extends StatefulWidget {
-  const _PublishDialog({required this.state});
+  const _PublishDialog({required this.state, required this.git});
 
   final SessionState state;
+  final GitBackend git;
 
   @override
   State<_PublishDialog> createState() => _PublishDialogState();
@@ -56,11 +63,7 @@ class _PublishDialogState extends State<_PublishDialog> {
       _error = null;
     });
     try {
-      await widget.state.thread.git.value.backend.publish(
-        'github',
-        repository,
-        public: _public,
-      );
+      await widget.git.publish('github', repository, public: _public);
       if (mounted) {
         setState(() {
           _publishing = false;
@@ -68,7 +71,7 @@ class _PublishDialogState extends State<_PublishDialog> {
         });
       }
     } on Object catch (error) {
-      if (!mounted) return;
+      if (!mounted) return widget.state.failed('Publish failed', error);
       setState(() {
         _publishing = false;
         _error = 'Publish failed. $error';
@@ -154,11 +157,5 @@ class _PublishDialogState extends State<_PublishDialog> {
   }
 }
 
-Widget _label(String text, WsPalette ws) => Text(
-  text,
-  style: TextStyle(
-    fontSize: WsMetrics.fsCompact,
-    fontWeight: WsMetrics.fwMedium,
-    color: ws.text,
-  ),
-);
+Widget _label(String text, WsPalette ws) =>
+    Text(text, style: compactStyle(ws.text, WsMetrics.fwMedium));

@@ -7,7 +7,7 @@ import 'package:flutter/foundation.dart';
 import '../rust/api/drawing.dart';
 import '../rust/api/media.dart';
 import '../rust/api/workspace.dart';
-import '../workspace/follow.dart';
+import '../workspace/page_block.dart';
 import '../workspace/media_block.dart';
 import '../workspace/page_views.dart';
 import '../workspace/paste.dart';
@@ -101,14 +101,7 @@ final boardTools = BoardTools();
 
 class BoardController extends ChangeNotifier {
   BoardController(this.views, this.view) {
-    _followed = follow(
-      _state.workspace,
-      BridgeResource(
-        kind: BridgeResourceKind.block,
-        page: views.page,
-        block: view.block,
-      ),
-    ).listen((_) => unawaited(read()), onError: _report);
+    _followed = BlockWatch(views, view.block, read, _report, settled: false);
   }
 
   final PageViews views;
@@ -117,7 +110,7 @@ class BoardController extends ChangeNotifier {
 
   WorkspaceState get _state => views.state;
 
-  StreamSubscription<BridgeChange>? _followed;
+  late final BlockWatch _followed;
 
   List<BridgeElement> elements = const [];
   BridgeDrawingStyle style = BridgeDrawingStyle.handDrawn;
@@ -343,21 +336,7 @@ class BoardController extends ChangeNotifier {
           else
             element,
       for (final element in add)
-        _applied(
-          element,
-          BridgeElementChange(
-            id: '$pendingPrefix${_pending++}',
-            x: element.x,
-            y: element.y,
-            w: element.w,
-            h: element.h,
-            rotation: element.rotation,
-            color: element.color,
-            width: element.width,
-            binding: element.binding,
-          ),
-          id: true,
-        ),
+        copyElement(element, id: '$pendingPrefix${_pending++}'),
     ];
     elements = settled(elements);
     selected = selected.difference(removed);
@@ -466,24 +445,21 @@ class BoardController extends ChangeNotifier {
         docPage: page,
       );
 
-  static BridgeElement _applied(
-    BridgeElement element,
-    BridgeElementChange c, {
-    bool id = false,
-  }) => copyElement(
-    element,
-    id: id ? c.id : element.id,
-    x: c.x,
-    y: c.y,
-    w: c.w,
-    h: c.h,
-    rotation: c.rotation,
-    color: c.color,
-    width: c.width,
-    arrowhead: c.arrowhead,
-    text: c.text,
-    binding: c.binding,
-  );
+  static BridgeElement _applied(BridgeElement element, BridgeElementChange c) =>
+      copyElement(
+        element,
+        id: element.id,
+        x: c.x,
+        y: c.y,
+        w: c.w,
+        h: c.h,
+        rotation: c.rotation,
+        color: c.color,
+        width: c.width,
+        arrowhead: c.arrowhead,
+        text: c.text,
+        binding: c.binding,
+      );
 
   Future<void> toggleStyle() async {
     final next = handDrawn
@@ -570,7 +546,7 @@ class BoardController extends ChangeNotifier {
       picture.dispose();
     }
     _pages?.close();
-    unawaited(_followed?.cancel());
+    _followed.dispose();
     super.dispose();
   }
 }

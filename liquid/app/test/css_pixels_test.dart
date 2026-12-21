@@ -1,0 +1,143 @@
+import 'dart:typed_data';
+import 'dart:ui';
+
+import 'package:flutter_test/flutter_test.dart';
+
+import 'css_conformance/pixels.dart';
+
+const _line = Rect.fromLTWH(10, 10, 60, 20);
+const _box = Rect.fromLTWH(10, 50, 60, 30);
+
+typedef _Look = ({
+  Offset text,
+  double stem,
+  Color ink,
+  Color fill,
+  Color ring,
+  bool shadow,
+  bool rule,
+  double curve,
+});
+
+const _Look _page = (
+  text: Offset.zero,
+  stem: 3,
+  ink: Color(0xFF223344),
+  fill: Color(0xFF88AACC),
+  ring: Color(0xFF80A4C8),
+  shadow: true,
+  rule: true,
+  curve: 8,
+);
+
+_Look _with({
+  Offset text = Offset.zero,
+  double stem = 3,
+  Color? ink,
+  Color? fill,
+  Color? ring,
+  bool shadow = true,
+  bool rule = true,
+  double curve = 8,
+}) => (
+  text: text,
+  stem: stem,
+  ink: ink ?? _page.ink,
+  fill: fill ?? _page.fill,
+  ring: ring ?? _page.ring,
+  shadow: shadow,
+  rule: rule,
+  curve: curve,
+);
+
+Future<Bitmap> _paint(_Look look) async {
+  final recorder = PictureRecorder();
+  final canvas = Canvas(recorder)..scale(2);
+  canvas.drawColor(const Color(0xFFF8F8F4), BlendMode.src);
+  final ink = Paint()
+    ..color = look.ink
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = look.stem;
+  for (var letter = 0; letter < 4; letter++) {
+    final from = _line.topLeft + look.text + Offset(4.0 + letter * 14, 3);
+    canvas
+      ..drawLine(from, from + const Offset(0, 14), ink)
+      ..drawLine(from + const Offset(0, 1.5), from + const Offset(9, 1.5), ink);
+  }
+  final shape = RRect.fromRectAndRadius(_box, Radius.circular(look.curve));
+  if (look.shadow) {
+    canvas.drawRRect(
+      shape.shift(const Offset(0, 3)),
+      Paint()
+        ..color = const Color(0x40000000)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
+    );
+  }
+  canvas
+    ..drawRRect(shape, Paint()..color = look.fill)
+    ..drawRRect(
+      shape.deflate(0.5),
+      Paint()
+        ..color = look.ring
+        ..style = PaintingStyle.stroke,
+    );
+  if (look.rule) {
+    canvas.drawRect(
+      const Rect.fromLTWH(5, 94, 80, 0.5),
+      Paint()..color = const Color(0xFF999999),
+    );
+  }
+  final image = await recorder.endRecording().toImage(200, 200);
+  final data = await image.toByteData();
+  image.dispose();
+  return Bitmap(200, 200, data!.buffer.asUint8List());
+}
+
+Bitmap _smoothed(Bitmap page) {
+  final bytes = Uint8List.fromList(page.bytes);
+  for (var at = 0; at < bytes.length; at += 4) {
+    final left = page.bytes[at];
+    final next = at + 4 < bytes.length ? page.bytes[at + 4] : left;
+    if ((left - next).abs() <= 24) continue;
+    for (var channel = 0; channel < 3; channel++) {
+      final to = page.bytes[at + 4 + channel];
+      bytes[at + channel] += ((to - bytes[at + channel]) * 0.12).round();
+    }
+  }
+  return Bitmap(page.width, page.height, bytes);
+}
+
+Set<String> _found(Bitmap want, Bitmap got) => {
+  for (final spot in PixelJudge(
+    want,
+    got,
+    [_line],
+    boxes: const [_box],
+  ).judge())
+    spot.kind,
+};
+
+void main() {
+  final faults = {
+    'bolder text': _with(stem: 3.4),
+    'text 1 px to the right': _with(text: const Offset(1, 0)),
+    'text 1 px down': _with(text: const Offset(0, 1)),
+    'a text colour off by 3': _with(ink: const Color(0xFF253647)),
+    'a fill off by 3': _with(fill: const Color(0xFF8BADCF)),
+    'a border off by 3': _with(ring: const Color(0xFF83A7CB)),
+    'a missing shadow': _with(shadow: false),
+    'a missing line': _with(rule: false),
+    'a square corner': _with(curve: 0),
+  };
+  for (final MapEntry(key: name, value: look) in faults.entries) {
+    test('finds $name', () async {
+      expect(_found(await _paint(_page), await _paint(look)), isNotEmpty);
+    });
+  }
+
+  test('finds nothing where only edges are smoothed differently', () async {
+    final page = await _paint(_page);
+    expect(_found(page, page), isEmpty);
+    expect(_found(page, _smoothed(page)), isEmpty);
+  });
+}

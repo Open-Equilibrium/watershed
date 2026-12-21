@@ -7,8 +7,11 @@ import '../format.dart';
 import '../rust/api/usage.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
+import '../theme/text_figures.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'failures.dart';
+import 'page_notice.dart';
 import 'segment_bar.dart';
 import 'usage_chart.dart';
 import 'usage_limits_view.dart';
@@ -98,18 +101,7 @@ class _UsagePageState extends State<UsagePage> {
   Future<BridgeUsageReport?> _read() {
     final host = widget.state.startHost;
     if (host == null) return Future.value(null);
-    return host
-        .usage(_days)
-        .then<BridgeUsageReport?>(
-          (report) => report,
-          onError: (Object error) {
-            widget.state.notify(
-              NoticeLevel.error,
-              'Could not read usage. $error',
-            );
-            return null;
-          },
-        );
+    return widget.state.tryRead(host.usage(_days), 'Could not read usage');
   }
 
   void _chooseWindow(int days) {
@@ -178,9 +170,7 @@ class _UsagePageState extends State<UsagePage> {
             Container(
               height: 38,
               padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space4),
-              decoration: BoxDecoration(
-                border: Border(bottom: BorderSide(color: ws.border)),
-              ),
+              decoration: ruledBox(ws),
               child: Row(
                 children: [
                   Text(
@@ -192,13 +182,7 @@ class _UsagePageState extends State<UsagePage> {
                   ),
                   if (_metric != _Metric.limits) ...[
                     const SizedBox(width: WsMetrics.space3),
-                    Text(
-                      _windowLabel,
-                      style: TextStyle(
-                        fontSize: WsMetrics.fsSmall,
-                        color: ws.textMuted,
-                      ),
-                    ),
+                    Text(_windowLabel, style: smallStyle(ws.textMuted)),
                   ],
                   const Spacer(),
                   LiquidIconButton(
@@ -248,16 +232,16 @@ class _UsagePageState extends State<UsagePage> {
                       future: _limits,
                       builder: (context, snapshot) {
                         if (snapshot.hasError) {
-                          return _Notice(
+                          return PageNotice(
                             'Could not read limits. ${snapshot.error}',
                           );
                         }
                         if (snapshot.connectionState != ConnectionState.done) {
-                          return const _Notice('Loading…');
+                          return const PageNotice('Loading…');
                         }
                         final limits = snapshot.data;
                         if (limits == null) {
-                          return const _Notice(
+                          return const PageNotice(
                             'No agent host to read limits from.',
                           );
                         }
@@ -280,31 +264,27 @@ class _UsagePageState extends State<UsagePage> {
     AsyncSnapshot<BridgeUsageReport?> snapshot,
   ) {
     if (snapshot.connectionState != ConnectionState.done) {
-      return const _Notice('Loading…');
+      return const PageNotice('Loading…');
     }
     final report = snapshot.data;
     if (report == null) {
-      return _Notice(
+      return PageNotice(
         widget.state.startHost == null
             ? 'No agent host to read usage from.'
             : 'Could not read usage.',
       );
     }
     final ranked = _ranked(report);
-    if (ranked.isEmpty) return const _Notice('No activity in this window.');
+    if (ranked.isEmpty) return const PageNotice('No activity in this window.');
     final ws = context.ws;
     final cost = _metric == _Metric.cost;
-    final muted = TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textMuted);
+    final muted = smallStyle(ws.textMuted);
     final hourly = _days <= 1;
     final heading = cost
         ? (hourly ? 'Hourly cost' : 'Daily cost')
         : (hourly ? 'Hourly processed tokens' : 'Daily processed tokens');
     final split = report.split;
-    final sectionTitle = TextStyle(
-      fontSize: WsMetrics.fsCompact,
-      fontWeight: WsMetrics.fwMedium,
-      color: ws.text,
-    );
+    final sectionTitle = compactStyle(ws.text, WsMetrics.fwMedium);
     return ListView(
       padding: const EdgeInsets.fromLTRB(
         WsMetrics.space4,
@@ -462,7 +442,7 @@ class _ProviderRow extends StatelessWidget {
         : '${formatPercent(share)} of tokens · '
               '${_usd.format(provider.costUsd)}';
     final permille = (share * 1000).round().clamp(0, 1000);
-    final small = TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textMuted);
+    final small = smallStyle(ws.textMuted);
     return Padding(
       padding: const EdgeInsets.only(top: WsMetrics.space4),
       child: Column(
@@ -479,23 +459,12 @@ class _ProviderRow extends StatelessWidget {
               ),
               Text(
                 providerName(provider.provider),
-                style: TextStyle(
-                  fontSize: WsMetrics.fsCompact,
-                  fontWeight: WsMetrics.fwMedium,
-                  color: ws.text,
-                ),
+                style: compactStyle(ws.text, WsMetrics.fwMedium),
               ),
               Expanded(
                 child: Text(plural(provider.sessions, 'session'), style: small),
               ),
-              Text(
-                value,
-                style: TextStyle(
-                  fontSize: WsMetrics.fsCompact,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                  color: ws.text,
-                ),
-              ),
+              Text(value, style: compactStyle(ws.text).tabular),
             ],
           ),
           Text(detail, style: small),
@@ -525,12 +494,8 @@ class _ModelTable extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final head = TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textMuted);
-    final cell = TextStyle(
-      fontSize: WsMetrics.fsSmall,
-      fontFeatures: const [FontFeature.tabularFigures()],
-      color: ws.text,
-    );
+    final head = smallStyle(ws.textMuted);
+    final cell = smallStyle(ws.text).tabular;
     double value(BridgeUsageModel model) =>
         cost ? model.costUsd : model.totalTokens.toDouble();
     final sorted = [...rows]
@@ -586,10 +551,7 @@ class _ModelTable extends StatelessWidget {
                     model.model,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: cell.copyWith(
-                      fontFamily: WsMetrics.fontMono.first,
-                      fontFamilyFallback: WsMetrics.fontMono,
-                    ),
+                    style: cell.mono,
                   ),
                 ),
               ],
@@ -607,18 +569,4 @@ class _ModelTable extends StatelessWidget {
       ],
     );
   }
-}
-
-class _Notice extends StatelessWidget {
-  const _Notice(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(WsMetrics.space4),
-      child: Text(text, style: TextStyle(color: context.ws.textMuted)),
-    ),
-  );
 }

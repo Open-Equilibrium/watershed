@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -33,11 +34,43 @@ String _attached(List<BridgeAttachment> attachments) => attachments.isEmpty
     ? ''
     : ' attachments=${attachments.map((a) => a.id).join(',')}';
 
+class CallLog with ListMixin<String> {
+  CallLog(this._closed);
+
+  final bool Function() _closed;
+  final _calls = <String>[];
+
+  @override
+  int get length => _calls.length;
+
+  @override
+  set length(int next) => _calls.length = next;
+
+  @override
+  String operator [](int index) => _calls[index];
+
+  @override
+  void operator []=(int index, String call) => _calls[index] = call;
+
+  @override
+  void add(String call) {
+    if (_closed()) throw StateError('refused after close: $call');
+    _calls.add(call);
+  }
+}
+
 mixin CallHooks {
+  bool get refuses => false;
+  late final calls = CallLog(() => refuses);
   final gates = <String, Completer<void>>{};
   final failures = <String, Object>{};
 
   Future<void> hook(String call) async {
+    if (refuses) throw StateError('refused after close: $call');
+    await _gated(call);
+  }
+
+  Future<void> _gated(String call) async {
     final gate = gates.remove(call);
     if (gate != null) await gate.future;
     if (failures.remove(call) case final error?) throw error;
@@ -85,7 +118,6 @@ class FakeAgentHost with CallHooks implements HostBackend {
   final sessions = <String, FakeSession>{};
   String environment = fakeEnvironment;
   FakeGit gitBackend;
-  final calls = <String>[];
   List<BridgeThreadSummary> threadList = [];
   final openedRoots = <String>[];
   List<BridgeProvider> providerList = [providerOf()];
@@ -95,13 +127,11 @@ class FakeAgentHost with CallHooks implements HostBackend {
   BridgeHostSettings hostSettingsValue = fakeHostSettings();
   Object? hostSettingsError;
   List<BridgeModelFavorite> favoriteList = [];
-  BridgeCatalog providerCatalog = const BridgeCatalog(commands: [], skills: []);
   final textGenerationGates = <String, Completer<void>>{};
   bool onlyInWorktree = false;
   Completer<void>? onlyGate;
   Object? openError;
   Completer<void>? hold;
-  Object? onlyInWorktreeError;
   String root = '/work/acme-api';
   Map<String, String> threadRoots = {};
   final startRoots = <String>[];
@@ -109,25 +139,21 @@ class FakeAgentHost with CallHooks implements HostBackend {
   final startReviewComments = <BridgeReviewComment>[];
   final startPreviewAnnotations = <BridgePreviewAnnotation>[];
   Object? cloneError;
-  String? clonedRoot;
   List<BridgeHostProject> projectList = [];
   List<BridgeHostProject> gitProjectList = [acmeGitProject];
   Object? gitProjectsError;
   final projectSettingsByRoot = <String, BridgeProjectSettings>{};
   List<BridgeHandoffOption> handoffOptionList = [];
-  Object? handoffStartError;
-  Object? hostProjectsError;
-  List<BridgeConfigChange> configChanges = [];
-  BridgeHostProject? addedProject;
-  Object? addProjectError;
-  ConfigurationChanges? broughtChanges;
   String hostName = 'Mac mini';
   bool closed = false;
+
+  @override
+  bool get refuses => closed;
+
   List<BridgeAgent> agentList = [];
   final agentStartThreads = <String>[];
   List<BridgeAgentChange> changeList = [];
   List<BridgeMention> mentionList = [];
-  Object? mentionError;
   String instructionsText = '';
   String? instructionsError;
 
@@ -168,8 +194,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
     final next = session;
     if (openError case final error?) throw error;
     await gate?.future;
-    next.id = thread;
-    return next;
+    return next.._openOn(this, thread);
   }
 
   final discarded = <String>[];
@@ -204,14 +229,12 @@ class FakeAgentHost with CallHooks implements HostBackend {
     final next = sessions[id] ?? session;
     if (openError case final error?) throw error;
     await gate?.future;
-    next.id = id;
-    return next;
+    return next.._openOn(this, id);
   }
 
   @override
   Future<bool> onlySessionInWorktree(String root, String id) async {
     await onlyGate?.future;
-    if (onlyInWorktreeError case final error?) throw error;
     return onlyInWorktree;
   }
 
@@ -228,7 +251,6 @@ class FakeAgentHost with CallHooks implements HostBackend {
   @override
   Future<List<BridgeHostProject>> hostProjects() async {
     await hook('hostProjects');
-    if (hostProjectsError case final error?) throw error;
     return projectList;
   }
 
@@ -243,13 +265,11 @@ class FakeAgentHost with CallHooks implements HostBackend {
   Future<BridgeHostProject> addProject(String root) async {
     await hook('addProject');
     calls.add('add project $root');
-    if (addProjectError case final error?) throw error;
-    return addedProject ??
-        BridgeHostProject(
-          root: root,
-          title: root,
-          remoteUrl: 'git@github.com:acme/api.git',
-        );
+    return BridgeHostProject(
+      root: root,
+      title: root,
+      remoteUrl: 'git@github.com:acme/api.git',
+    );
   }
 
   @override
@@ -257,11 +277,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
     await hook('cloneProject');
     calls.add('clone $remoteUrl $path');
     if (cloneError case final error?) throw error;
-    return BridgeHostProject(
-      root: clonedRoot ?? path,
-      title: path,
-      remoteUrl: remoteUrl,
-    );
+    return BridgeHostProject(root: path, title: path, remoteUrl: remoteUrl);
   }
 
   BridgeGitHubStatus githubStatusValue = const BridgeGitHubStatus(
@@ -292,18 +308,16 @@ class FakeAgentHost with CallHooks implements HostBackend {
 
   @override
   Future<ConfigurationChanges> configurationChanges(HostBackend from) async =>
-      FakeConfigurationChanges(configChanges);
+      FakeConfigurationChanges();
 
   @override
   Future<void> bringConfiguration(
     HostBackend from,
     ConfigurationChanges shown,
   ) async {
-    broughtChanges = shown;
     calls.add('bring configuration');
   }
 
-  @override
   @override
   Future<void> rename(String root, String id, {required String title}) async {
     await hook('rename');
@@ -436,7 +450,8 @@ class FakeAgentHost with CallHooks implements HostBackend {
   final projectGits = <String, FakeGit>{};
 
   @override
-  GitBackend git(String root) => projectGits[root] ?? gitBackend;
+  GitBackend git(String root) =>
+      (projectGits[root] ?? gitBackend)._openIn(this);
 
   @override
   GitBackend listedGit(String root) => git(root);
@@ -513,6 +528,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
   @override
   Future<void> cancelWorkflow(String runId) async {
     calls.add('cancel $runId');
+    await hook('cancelWorkflow');
     if (workflowError case final error?) throw error;
   }
 
@@ -555,6 +571,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
   @override
   Future<void> updateHostSettings(BridgeHostSettingsPatch patch) async {
     calls.add('host settings');
+    await hook('updateHostSettings');
     if (hostSettingsError case final error?) throw error;
     hostSettingsValue = applyHostSettingsPatch(hostSettingsValue, patch);
   }
@@ -593,7 +610,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
 
   @override
   Future<BridgeCatalog> catalog(String cwd, String instance) async =>
-      providerCatalog;
+      const BridgeCatalog(commands: [], skills: []);
 
   @override
   Future<void> setFavorites(List<BridgeModelFavorite> favorites) async {
@@ -698,7 +715,6 @@ class FakeAgentHost with CallHooks implements HostBackend {
   }
 
   @override
-  @override
   Future<List<BridgeHandoffOption>> handoffOptions(
     String root,
     String id,
@@ -717,7 +733,6 @@ class FakeAgentHost with CallHooks implements HostBackend {
   }) async {
     await hook('handoffStart');
     calls.add('handoff start $id $environment ${project ?? 'null'}');
-    if (handoffStartError case final error?) throw error;
     final option = handoffOptionList.firstWhere(
       (option) => option.environmentId == environment,
     );
@@ -828,7 +843,6 @@ class FakeAgentHost with CallHooks implements HostBackend {
     String text,
   ) async {
     calls.add('agent mention $name $thread $text');
-    if (mentionError case final error?) throw error;
     return 'msg-1';
   }
 
@@ -874,13 +888,11 @@ class FakeSession with CallHooks implements SessionBackend {
 
   @override
   String id;
-  final calls = <String>[];
   final _events = StreamController<BridgeEvent>.broadcast();
   BridgeSnapshot current = snapshotOf();
   List<BridgeTurn> turnList = [];
   List<BridgeFileChange> changes = [];
   Map<String, String> patches = {};
-  final patchReads = <String>[];
   BridgeStatistics stats = statisticsOf();
   BridgeContext? contextWindow;
   BridgeModelChoice? chosen;
@@ -904,26 +916,22 @@ class FakeSession with CallHooks implements SessionBackend {
   final lineageUpdates = StreamController<BridgeLineage>.broadcast();
   BridgeUsageLimits? limits;
   List<String> editorList = const ['cursor', 'vscode'];
-  BridgeHostResources hostLoad = const BridgeHostResources(
-    cpuUtilization: 0.25,
-    cpuCount: 8,
-    availableMemoryBytes: 4294967296,
-    totalMemoryBytes: 17179869184,
-    diskFreeBytes: 107374182400,
-    diskTotalBytes: 214748364800,
-  );
   bool closed = false;
-  bool failsAfterClose = false;
+  FakeAgentHost? _host;
+
+  @override
+  bool get refuses => closed || (_host?.closed ?? false);
+
   void emit(BridgeEvent event) => _events.add(event);
   void fail(Object error) => _events.addError(error);
 
   @override
   void close() => closed = true;
 
-  @override
-  Future<void> hook(String call) async {
-    if (closed && failsAfterClose) throw StateError('$id is closed');
-    return super.hook(call);
+  void _openOn(FakeAgentHost host, String thread) {
+    _host = host;
+    id = thread;
+    closed = false;
   }
 
   @override
@@ -1008,7 +1016,6 @@ class FakeSession with CallHooks implements SessionBackend {
     String path, {
     required bool hideWhitespace,
   }) async {
-    patchReads.add(path);
     return patches[path] ?? '';
   }
 
@@ -1123,7 +1130,7 @@ class FakeSession with CallHooks implements SessionBackend {
   Future<String?> worktree() async => null;
 
   @override
-  GitBackend git() => gitBackend;
+  GitBackend git() => gitBackend._openIn(this);
 
   @override
   Future<void> setBranch(String branch, {String? worktree}) async {
@@ -1236,8 +1243,12 @@ class FakeSession with CallHooks implements SessionBackend {
     calls.add('browser view $tab ${width}x$height');
     final view = StreamController<BridgeBrowserViewItem>();
     browserViews[connection] = view;
-    view.onCancel = () => calls.add('browser view stop $tab');
+    view.onCancel = () => _stopStream('browser view stop $tab');
     return view.stream;
+  }
+
+  void _stopStream(String call) {
+    if (!refuses) calls.add(call);
   }
 
   @override
@@ -1308,26 +1319,24 @@ class FakeSession with CallHooks implements SessionBackend {
   Future<void> openInEditor(String editor) async =>
       calls.add('open in editor $editor');
 
-  int resourceReads = 0;
-  Completer<void>? resourceGate;
-  Object? resourceError;
-
   @override
-  Future<BridgeHostResources> hostResources() async {
-    resourceReads++;
-    await resourceGate?.future;
-    if (resourceError case final error?) throw error;
-    return hostLoad;
-  }
+  Future<BridgeHostResources> hostResources() async =>
+      const BridgeHostResources(
+        cpuUtilization: 0.25,
+        cpuCount: 8,
+        availableMemoryBytes: 4294967296,
+        totalMemoryBytes: 17179869184,
+        diskFreeBytes: 107374182400,
+        diskTotalBytes: 214748364800,
+      );
 
-  Completer<void>? openGate;
   final terminalOutput = <String, StreamController<BridgeTerminalEvent>>{};
 
   StreamController<BridgeTerminalEvent> _terminal(String terminal) =>
       terminalOutput.putIfAbsent(
         terminal,
         () => StreamController<BridgeTerminalEvent>.broadcast(
-          onCancel: () => calls.add('terminal stop $terminal'),
+          onCancel: () => _stopStream('terminal stop $terminal'),
         ),
       );
 
@@ -1341,7 +1350,6 @@ class FakeSession with CallHooks implements SessionBackend {
     required int rows,
   }) async {
     calls.add('terminal open $terminal ${cols}x$rows');
-    await openGate?.future;
   }
 
   @override
@@ -1512,7 +1520,6 @@ class FakeGit with CallHooks implements GitBackend {
   FakeGit({BridgeGitStatus? status}) : current = status ?? gitStatusOf();
   BridgeGitStatus current;
   final statuses = StreamController<BridgeGitStatus>.broadcast();
-  final calls = <String>[];
   List<BridgeRef> refList = [refOf('main', current: true, isDefault: true)];
   List<BridgeFileChange> changes = [];
   Map<String, String> patches = {};
@@ -1524,6 +1531,15 @@ class FakeGit with CallHooks implements GitBackend {
   List<BridgePathEntry> pathList = [];
   BridgePullRequestDetail? detail;
   bool closed = false;
+  CallHooks? _within;
+
+  @override
+  bool get refuses => _within?.refuses ?? false;
+
+  @override
+  bool get open => !closed && !refuses;
+
+  FakeGit _openIn(CallHooks within) => this.._within = within;
 
   @override
   void close() => closed = true;
@@ -1537,8 +1553,11 @@ class FakeGit with CallHooks implements GitBackend {
   Future<BridgeGitStatus> status() async => current;
 
   @override
-  Stream<BridgeGitStatus> watch() async* {
-    await hook('watch');
+  Stream<BridgeGitStatus> watch() =>
+      refuses ? throw StateError('refused after close: watch') : _watched();
+
+  Stream<BridgeGitStatus> _watched() async* {
+    await _gated('watch');
     yield current;
     yield* statuses.stream;
   }
@@ -2016,10 +2035,15 @@ class FakeGit with CallHooks implements GitBackend {
   }
 }
 
-BridgeProvider providerOf({List<BridgeModel>? models}) => BridgeProvider(
-  instance: 'claudeAgent',
-  name: 'Claude',
-  available: true,
+BridgeProvider providerOf({
+  String instance = 'claudeAgent',
+  String name = 'Claude',
+  bool available = true,
+  List<BridgeModel>? models,
+}) => BridgeProvider(
+  instance: instance,
+  name: name,
+  available: available,
   models: models ?? [modelOf('claude-opus-5-5', 'Claude Opus 5.5')],
 );
 
@@ -2037,10 +2061,8 @@ BridgeModelChoice choiceOf(String model) => BridgeModelChoice(
 );
 
 class FakeConfigurationChanges implements ConfigurationChanges {
-  FakeConfigurationChanges(this.changes);
-
   @override
-  final List<BridgeConfigChange> changes;
+  List<BridgeConfigChange> get changes => const [];
 }
 
 const acmeGitProject = BridgeHostProject(
