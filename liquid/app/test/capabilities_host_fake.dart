@@ -8,6 +8,7 @@ import 'package:liquid/src/rust/api/capabilities_area.dart';
 import 'package:liquid/src/rust/api/github.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/hosts.dart';
+import 'package:liquid/src/rust/api/thread_tools.dart';
 
 const laptop = 'ws://laptop:3774';
 const build = 'ws://build:3774';
@@ -37,6 +38,8 @@ class FakeHost {
 
   Map<CapabilityBlock, Object> blocks;
   Map<CapabilityBlock, Object> baseline = {};
+  BridgeHostSets? sets;
+  String? setsError;
   String? writeError;
   List<BridgeValueKeys> values = const [];
 
@@ -153,6 +156,8 @@ class FakeHostLinks implements AgentHostLinks {
     applied.add(address);
     await stall?.future;
     following[address] = follows;
+    if (hosts[address]!.setsError case final error?) throw error;
+    hosts[address]!.sets = desired.sets;
     return hosts[address]!.plan(versionsOf(desired), {
       for (final block in overwrite) (kind: block.kind, name: block.name),
     }, write: true);
@@ -202,6 +207,7 @@ class FakeArea implements CapabilitiesModel {
   FakeArea([Map<CapabilityBlock, Object>? config]) : config = config ?? {};
 
   Map<CapabilityBlock, Object> config;
+  BridgeHostSets? sets;
   final log = <String>[];
   final files = <CapabilityBlock, Map<String, String>>{};
   Future<List<BridgeCodeReview>> Function() reviews = () async => const [];
@@ -233,7 +239,10 @@ class FakeArea implements CapabilitiesModel {
 
   @override
   Future<BridgeCapabilities> export() async {
-    final read = capabilitiesOf({...config, ...versionsOf(_liquid)});
+    final read = capabilitiesOf({
+      ...config,
+      ...versionsOf(_liquid),
+    }, sets: sets);
     final stall = stallExport;
     stallExport = null;
     await stall?.future;

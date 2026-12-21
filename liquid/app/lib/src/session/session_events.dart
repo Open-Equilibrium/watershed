@@ -7,6 +7,7 @@ extension ThreadEvents on ThreadSession {
     _held = null;
     _byId.clear();
     handoff.value = snapshot.handoff;
+    tools.value = snapshot.tools;
     final transcript = snapshot.transcript;
     for (final entry in transcript) {
       _byId[_view(entry.item, entry.turn).id] = _settled(

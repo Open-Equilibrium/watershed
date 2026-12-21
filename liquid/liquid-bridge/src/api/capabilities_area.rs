@@ -11,6 +11,7 @@ use super::history::BridgeActor;
 use super::replica::LiquidWorkspace;
 use super::skills::{is_ours, liq_path, skills};
 use crate::given::{given, known};
+use crate::host_sets::host_sets;
 use crate::message::message;
 use crate::mirror::Mirror;
 
@@ -263,6 +264,7 @@ impl LiquidWorkspace {
 
     pub fn capabilities_export(&self) -> Result<BridgeCapabilities, String> {
         let export = self.ask(|workspace| workspace.export_capabilities())?;
+        let sets = host_sets(&export);
         let mut skills: Vec<BridgeSkill> = export.skills.mirror();
         skills.extend(liquid_skills()?);
         skills.sort_by(|a, b| a.name.cmp(&b.name));
@@ -270,7 +272,7 @@ impl LiquidWorkspace {
             instructions: export.instructions.mirror(),
             skills,
             mcp_servers: export.mcp_servers.mirror(),
-            sets: None,
+            sets: Some(sets),
         })
     }
 

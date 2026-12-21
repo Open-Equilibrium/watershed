@@ -23,6 +23,7 @@ import '../rust/api/workflows.dart';
 import 'project_handles.dart';
 
 const defaultSet = BridgeSetChoice(kind: BridgeSetChoiceKind.defaultSet);
+const noSet = BridgeSetChoice(kind: BridgeSetChoiceKind.noSet);
 const noToolChanges = BridgeToolChanges(skills: [], servers: []);
 
 typedef HostOpener = Future<HostBackend> Function(String? address);
@@ -598,8 +599,7 @@ class RustHostBackend implements HostBackend {
   Future<BridgeHostSets?> capabilitiesSets() => _host.capabilitiesSets();
 
   @override
-  Future<BridgeVersions> capabilitiesVersions() =>
-      _host.capabilitiesVersions();
+  Future<BridgeVersions> capabilitiesVersions() => _host.capabilitiesVersions();
 
   @override
   Future<void> capabilitiesSetVersionCheck(bool enabled) =>

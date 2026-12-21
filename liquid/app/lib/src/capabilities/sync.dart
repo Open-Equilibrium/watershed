@@ -8,6 +8,7 @@ import '../rust/api/capabilities.dart';
 import '../rust/api/capabilities_area.dart';
 import '../rust/api/handoff.dart';
 import '../rust/api/replica.dart';
+import '../rust/api/thread_tools.dart';
 import 'check.dart';
 import 'sync_report.dart';
 
@@ -129,6 +130,7 @@ class CapabilitiesSync extends ChangeNotifier {
 
   AreaItems? _items;
   Map<CapabilityBlock, Object> _desired = const {};
+  BridgeHostSets? _sets;
   final _hosts = <String?, _Host>{};
   Set<String>? _unkept;
   Timer? _edit;
@@ -222,9 +224,10 @@ class CapabilitiesSync extends ChangeNotifier {
     final fresh = _fresh;
     _fresh = false;
     final items = await model.items(fresh: fresh);
+    final export = await model.export();
     final desired = items.items.isEmpty
         ? _liquidOnly(items)
-        : versionsOf(await model.export());
+        : versionsOf(export);
     Set<String>? unkept;
     try {
       unkept = {for (final review in await model.codeReviews()) review.code};
@@ -235,6 +238,7 @@ class CapabilitiesSync extends ChangeNotifier {
     final first = _items == null;
     _items = items;
     _desired = desired;
+    _sets = export.sets;
     _unkept = unkept;
     if (items.items.isNotEmpty) _setFirstOpen(null);
     checks?.checkAll(_codeFiles(items));
@@ -396,6 +400,7 @@ class CapabilitiesSync extends ChangeNotifier {
 
   Future<void> _send(String? address, _Host host, BridgeFollows follows) async {
     final desired = _desired;
+    final sets = _sets;
     final held = _heldBlocks();
     final overwrite = {
       for (final block in host.overwrite)
@@ -419,7 +424,7 @@ class CapabilitiesSync extends ChangeNotifier {
       final report = await hosts.links.apply(
         address,
         follows,
-        capabilitiesOf(send),
+        capabilitiesOf(send, sets: sets),
         [
           for (final block in overwrite)
             BridgeBlock(kind: block.kind, name: block.name),
@@ -685,6 +690,7 @@ class CapabilitiesSync extends ChangeNotifier {
         default:
       }
     }
+    if (online(address)) message ??= host?.failure;
     if (message != null) {
       return CapabilitiesResult(
         'Capabilities failed ${formatClock(host?.failedAt ?? _clock())}',
