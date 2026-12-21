@@ -680,7 +680,9 @@ pub(crate) fn github_repository_of(shell: &Value, project: &Value) -> Option<Str
         .iter()
         .find(|p| p["id"] == *project)
         .map_or(&Value::Null, |p| &p["repositoryIdentity"]);
-    (identity["provider"] == "github")
+    identity["canonicalKey"]
+        .as_str()
+        .is_some_and(|key| key.starts_with("github.com/"))
         .then(|| repository_of(shell, project))
         .flatten()
 }

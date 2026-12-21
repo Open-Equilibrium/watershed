@@ -411,9 +411,19 @@ async fn a_failed_issue_read_of_one_project_takes_its_reason_from_a_repository_l
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_failed_issue_read_of_a_project_off_github_is_never_looked_up_on_github() {
-    let mut gitlab = shell();
-    gitlab["snapshot"]["projects"][0]["repositoryIdentity"] = json!({
-        "canonicalKey": "gitlab.example.com/group/private-repo", "provider": "gitlab",
+    for (host, provider) in [
+        ("gitlab.example.com", "gitlab"),
+        ("github.example.com", "github"),
+        ("example.ghe.com", "github"),
+    ] {
+        never_looked_up(host, provider).await;
+    }
+}
+
+async fn never_looked_up(host: &str, provider: &str) {
+    let mut elsewhere = shell();
+    elsewhere["snapshot"]["projects"][0]["repositoryIdentity"] = json!({
+        "canonicalKey": format!("{host}/group/private-repo"), "provider": provider,
         "owner": "group", "name": "private-repo"});
     let listing = json!({"viewers": {}, "trackers": [], "nextCursors": {}, "entries": [],
         "errors": [{"projectId": "project-1", "projectTitle": "repo", "message": "HTTP 404"}],
@@ -423,7 +433,7 @@ async fn a_failed_issue_read_of_a_project_off_github_is_never_looked_up_on_githu
         "operation": "lookupRepository", "provider": "github"}}]);
     let (fake, git) = checkout_in(
         move |tag, _, id| match tag {
-            "orchestration.subscribeShell" => vec![chunk(id, vec![gitlab.clone()])],
+            "orchestration.subscribeShell" => vec![chunk(id, vec![elsewhere.clone()])],
             "issues.list" => vec![ok(id, listing.clone())],
             "sourceControl.lookupRepository" => vec![fail(id, missing.clone())],
             other => panic!("the issues page asked T3 for {other}"),
@@ -438,8 +448,11 @@ async fn a_failed_issue_read_of_a_project_off_github_is_never_looked_up_on_githu
         })
         .await
         .unwrap();
-    assert_eq!(listed.reason, None);
-    assert!(fake.payloads("sourceControl.lookupRepository").is_empty());
+    assert_eq!(listed.reason, None, "{host}");
+    assert!(
+        fake.payloads("sourceControl.lookupRepository").is_empty(),
+        "{host}"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]
