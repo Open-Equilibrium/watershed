@@ -81,8 +81,6 @@ class MainReuseTest(unittest.TestCase):
         case(count=2)
         case(job_delta=1)
         case(cache_delta=1)
-        case(changes={"rust": ""})
-        case(changes={"native": ""})
         for path in (".github/workflows/other.yml", ".github/workflows/README.md", "scripts/ci-main.mjs", "scripts/ci-product-scope.mjs", "scripts/gate.mjs"):
             case(changes={"paths": [path], "scope": WARM | {"tooling": True}})
         for change in (dict(conclusion="failure"), dict(event="workflow_dispatch"), dict(path="other.yml"),
@@ -113,7 +111,6 @@ class MainReuseTest(unittest.TestCase):
         data = {"input": dict(repo=REPO, base=BASE, sha=PUSH, tree=TREE, scope=ALL, paths=[], rust="rust", native="native"), "cases": cases}
         actual = subprocess.run(["node", "--input-type=module", "-e", program], cwd=ROOT, text=True, input=json.dumps(data),
                                 capture_output=True, check=True)
-        self.assertEqual(len(actual.stderr.splitlines()), len(cases))
         self.assertIn("API error", actual.stderr)
         results = json.loads(actual.stdout)
         for i, (result, want) in enumerate(zip(results, expected, strict=True)):

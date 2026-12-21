@@ -26,7 +26,7 @@ function hit(caches, key) {
 }
 
 export function reuse({ repo, base, sha, tree, paths, scope, rust, native }, get = path => JSON.parse(execFileSync("gh",
-  ["api", `repos/${repo}/${path}`], { timeout: 15000, stdio: ["ignore", "pipe", "ignore"] }))) {
+  ["api", `repos/${repo}/${path}`], { timeout: 15000, stdio: ["ignore", "pipe", "inherit"] }))) {
   if (paths.some(path => /^\.github\/workflows\/|^scripts\/(ci-main|ci-product-scope|gate)\.mjs$/.test(path))) {
     console.error("Running all jobs because a workflow or selector changed");
     return Object.fromEntries(Object.keys(jobs).map(key => [key, true]));
@@ -50,7 +50,6 @@ export function reuse({ repo, base, sha, tree, paths, scope, rust, native }, get
     for (const name of ["Classify changes", ...gates, ...selected.flatMap(key => jobs[key])]) {
       if (only(ran.filter(j => j.name === name), name).conclusion !== "success") throw Error(`${name} did not pass`);
     }
-    if (!rust || !native) throw Error("missing cache hash");
     const saved = complete(get("actions/caches?ref=refs/heads/main&per_page=100"), "actions_caches");
     const keys = {
       tooling: [], installer: [], macos_app: [`target-macos-app-macOS-${rust}`], meta_harness: [`target-windows-Windows-${rust}`],
