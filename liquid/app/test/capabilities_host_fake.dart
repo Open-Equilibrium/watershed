@@ -382,6 +382,10 @@ class FakeArea implements CapabilitiesModel {
   }
 
   @override
+  Future<bool> untouched() async =>
+      log.isEmpty && config.isEmpty && sets == null;
+
+  @override
   Future<Set<String>> unknownSets(Set<String> ids) async => ids.difference({
     ...deletedSets,
     for (final set in sets?.sets ?? const <BridgeHostSet>[]) set.id,

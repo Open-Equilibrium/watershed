@@ -1045,17 +1045,72 @@ void main() {
       expect(s.resultOf(codeReview).states, isEmpty);
     });
 
-    testWidgets('a host whose sets this Workspace has is taken over at once', (
-      tester,
-    ) async {
+    testWidgets('a Workspace that already has sets asks before it takes a '
+        'host over', (tester) async {
       model = FakeArea()..sets = _sets(name: 'Hiring');
       links.hosts[laptop] = FakeHost({...mine})..sets = _sets(name: 'Renamed');
       final s = start(saved: [saved('Laptop', laptop)]);
       links.up.remove(null);
       await s.start();
       await settle(tester);
+      expect(model.log, isEmpty);
+      expect(links.applied, isEmpty);
+      final host = s.firstOpen!.hosts.first;
+      expect(host.setsWarning, isNull);
+      await host.takeOver!();
+      await settle(tester);
       expect(s.firstOpen, isNull);
       expect(model.log, ['import from Laptop']);
+    });
+
+    testWidgets('a person who chose a host with only sets is asked about the '
+        'other one, which stays as it is, also after a restart', (
+      tester,
+    ) async {
+      model = FakeArea();
+      links.hosts[null]!.sets = _sets();
+      final other = FakeHost({...mine})..sets = _theirs;
+      links.hosts[laptop] = other;
+      Future<CapabilitiesSync> open() async {
+        final s = start(saved: [saved('Laptop', laptop)]);
+        await s.start();
+        await settle(tester);
+        return s;
+      }
+
+      void untouched() {
+        expect(model.log, ['import from This Mac']);
+        expect(links.applied, isEmpty);
+        expect(links.hosts[null]!.blocks, isEmpty);
+        expect(other.blocks, mine);
+        expect(other.sets, _theirs);
+      }
+
+      var s = await open();
+      final mac = s.firstOpen!.hosts.singleWhere((host) => host.threads);
+      await mac.takeOver!();
+      await settle(tester);
+      untouched();
+      links.reach(laptop, online: false);
+      links.reach(laptop);
+      await settle(tester);
+      untouched();
+
+      s.dispose();
+      s = await open();
+      untouched();
+      final hosts = s.firstOpen!.hosts;
+      expect(hosts.map((host) => (host.name, host.takeOver != null)), [
+        ('Laptop', true),
+        (thisMacName, false),
+      ]);
+      expect(hosts.first.primary, isTrue);
+      expect(hosts.first.setsWarning, isNull);
+      await hosts.first.takeOver!();
+      await settle(tester);
+      expect(s.firstOpen, isNull);
+      expect(model.log.last, 'import from Laptop');
+      expect(model.config.keys, unorderedEquals(mine.keys));
     });
 
     testWidgets('a host that does not tell its sets waits for the person', (

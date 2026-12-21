@@ -29,6 +29,8 @@ abstract interface class CapabilitiesModel {
 
   Future<void> takeOver(String host, BridgeBlockReport block);
 
+  Future<bool> untouched();
+
   Future<Set<String>> unknownSets(Set<String> ids);
 
   Future<List<BridgeSetLeft>> import(String host, BridgeCapabilities desired);
@@ -85,6 +87,9 @@ class LiquidCapabilities implements CapabilitiesModel {
   @override
   Future<void> takeOver(String host, BridgeBlockReport block) =>
       workspace.capabilitiesTakeOver(host: host, block: block);
+
+  @override
+  Future<bool> untouched() => workspace.capabilitiesUntouched();
 
   @override
   Future<Set<String>> unknownSets(Set<String> ids) async =>
@@ -895,7 +900,9 @@ class CapabilitiesSync extends ChangeNotifier {
     final all = {
       for (final address in holding.keys) address: compared[address]!,
     };
-    if (agree) {
+    final untouched = agree && await model.untouched();
+    if (_disposed || _items?.items.isNotEmpty == true) return;
+    if (untouched) {
       for (final from in threadsFirst(holding.keys.toList())) {
         if (holding.keys.any((other) => _lostWith(lost, other, from) != 0)) {
           continue;
@@ -907,18 +914,21 @@ class CapabilitiesSync extends ChangeNotifier {
       }
     }
     Future<void> takeOver(String? address) async {
-      final agreed = agree && all.containsKey(address)
+      final config = held[address]!;
+      final agreed = agree && config.isNotEmpty
           ? all
           : {address: compared[address]!};
-      await _import(address, held[address]!, sets[address], agreed, () {
+      await _import(address, config, sets[address], agreed, () {
         for (final MapEntry(:key, :value) in lost.entries) {
-          if (value != null) compared[key]!.accepted = value;
+          if (value != null && (config.isNotEmpty || key == address)) {
+            compared[key]!.accepted = value;
+          }
         }
       });
     }
 
     _setFirstOpen(
-      _firstOpenOf(held, lost, threadsFirst(held.keys.toList()), takeOver),
+      _firstOpenOf(held, lost, threadsFirst(holding.keys.toList()), takeOver),
     );
   }
 
@@ -952,10 +962,15 @@ class CapabilitiesSync extends ChangeNotifier {
   FirstOpen _firstOpenOf(
     Map<String?, Map<CapabilityBlock, Object>> held,
     Map<String?, Set<String>?> lost,
-    List<String?> order,
+    List<String?> choices,
     Future<void> Function(String? address) takeOver,
   ) {
-    final primary = order.first;
+    final primary = choices.first;
+    final order = [
+      ...choices,
+      for (final address in threadsFirst(held.keys.toList()))
+        if (!choices.contains(address)) address,
+    ];
     return FirstOpen(
       area: _follows?.name ?? '',
       followers: [for (final address in followers) nameOf(address)],
@@ -972,13 +987,19 @@ class CapabilitiesSync extends ChangeNotifier {
                 : differenceCount(held[address]!, held[primary]!),
             differsFrom: nameOf(primary),
             setsWarning: switch ([
-              for (final other in order) _lostWith(lost, address, other) ?? -1,
+              if (!choices.contains(address) && lost[address] != null)
+                0
+              else
+                for (final other in choices)
+                  _lostWith(lost, address, other) ?? -1,
             ].reduce(max)) {
               0 => null,
               -1 => setsWarning(nameOf(address), null),
               final count => setsOnlyFrom(nameOf(address), count),
             },
-            takeOver: () => takeOver(address),
+            takeOver: choices.contains(address)
+                ? () => takeOver(address)
+                : null,
           ),
         for (final address in followers)
           if (!held.containsKey(address))
