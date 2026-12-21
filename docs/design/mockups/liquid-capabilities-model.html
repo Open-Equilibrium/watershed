@@ -245,6 +245,18 @@ table.map td.st{white-space:nowrap;color:var(--ws-text)}
 .t3r.hd .n{font-weight:500}.t3r.hd .a{font:12px var(--ws-font-ui);color:var(--ws-text-faint)}
 .t3r .btn{color:var(--ws-text);box-shadow:inset 0 0 0 1px var(--ws-border-strong)}
 .val{max-width:500px;box-sizing:border-box}
+.aav{width:18px;height:18px;margin:0 -1px;border-radius:50%;flex:none;display:inline-grid;place-items:center;background:var(--ws-accent);color:var(--ws-on-accent);font-size:var(--ws-fs-small);line-height:1;font-weight:600}
+.cr .v.id{overflow:visible;display:flex;align-items:center;gap:7px}
+.cr+.cnote{margin-top:-6px}
+.cnote{font-size:12px;line-height:18px;color:var(--ws-text-muted);padding:0 10px 4px}
+.cpill{margin-left:auto;min-width:18px;height:18px;box-sizing:border-box;padding:0 5px;border-radius:9px;display:grid;place-items:center;background:var(--ws-accent);color:var(--ws-on-accent);font-size:var(--ws-fs-small);line-height:1;font-weight:400}
+.val.chd2{position:relative;background:var(--ws-hover-card)}
+.val.chd2 u{text-decoration:underline;text-decoration-color:var(--ws-text-muted);text-underline-offset:3px}
+.val .gn{position:absolute;left:-24px;font:700 13px/20px var(--ws-font-ui);color:var(--ws-text-muted)}
+.rrow{display:flex;align-items:center;gap:12px}
+.rpop{display:flex;align-items:center;gap:2px;padding:4px 4px 4px 12px;font-size:13px;color:var(--ws-text-muted);box-shadow:inset 0 0 0 1px var(--ws-border-strong),var(--ws-shadow)}
+.rpop b{color:var(--ws-text);font-weight:600}.rpop .of{padding:0 6px}.rpop .of b{font-weight:700}
+.rpop .sep{width:1px;height:16px;background:var(--ws-border);margin:0 4px}
 .btn.off{opacity:.5}
 .menu.solid{background:var(--ws-card)}
 .mi .ic.slot{width:16px;height:16px}
@@ -263,19 +275,23 @@ table.map td.st{white-space:nowrap;color:var(--ws-text)}
 <div class="doc">
 <header>
 <h1>Capabilities: a catalog, bundled into capability sets</h1>
-<p class="lead">The catalog feeds named <b>capability sets</b>, each a bundle of skills and MCP servers. A person picks a set beside T3's model picker when a thread starts, or switches it during the session. Small changes, and threads with <b>No set</b>, use T3's per-thread switches. Instructions stay global and always loaded. Liquid's three skills are always on.</p>
-<p class="lead">Light frames at 1280 × 800, two dark frames, and close-ups only for what no main screen shows. Names, agents and files are examples. “Capability set” is a working name and is marked <b>Maintainer decision</b> under Open points.</p>
+<p class="lead">The catalog feeds named <b>capability sets</b>, each a bundle of skills and MCP servers. A person picks a set beside T3's model picker when a thread starts, or switches it during the session. Small changes, and threads with <b>No set</b>, use T3's per-thread switches. Instructions are for every agent and project. Liquid's three skills are always on.</p>
+<p class="lead">Light frames at 1280 × 800, two dark frames, and close-ups only for what no main screen shows. Names, agents and files are examples.</p>
 </header>
 
 <section class="scr" id="s1">
 <h2>1 · Catalog sidebar with an MCP server open</h2>
 <div id="f1"></div>
-<p class="capt">The tree gains a first section, Capability sets: Hiring, and Everyday, which is marked Default for new threads without an agent. An open entry's line says which sets include it, and <b>Sets</b> on its right changes that. Instructions read “Always loaded”; an Instruction's own page says it in full: “Always loaded for every agent on hosts that follow this Workspace.” Callable skills read <i>/name</i>. Imported ones show “from Codex” or “from Claude Code” here and the full wording elsewhere. CLIs are added by hand with +. A CLI a skill names reads “named by review-pr”. <code>liq</code> is read-only; opened, its meta line reads “CLI · Taught by Liquid's skills”.</p>
+<p class="capt">The tree gains a first section, Capability sets: Hiring, and Everyday, which is marked Default for new threads without an agent. An open entry's line says which sets include it, and <b>Sets</b> on its right changes that. Instructions read “For every agent and project”; an Instruction's own page says it in full: “For every agent and project on hosts that follow this Workspace.” Callable skills read <i>/name</i>. Imported ones show “from Codex” or “from Claude Code” here and the full wording elsewhere. CLIs are added by hand with +. A CLI a skill names reads “named by review-pr”. <code>liq</code> is read-only; opened, its meta line reads “CLI · Taught by Liquid's skills”.</p>
+<p class="fl">An entry without a version</p>
+<div class="crop"><div id="f1c"></div></div>
+<p class="capt">Liquid writes the exact version into a local server's command when the server is added. It fixes that package, not the packages it depends on, and says nothing about how trustworthy the package is. An entry without a version, such as one taken over from an agent host, reads “No fixed version”, because which version starts depends on the launcher: <code>npx</code> looks for a newer one, <code>uvx</code> reuses the one it has cached.</p>
 </section>
 
 <section class="scr" id="s1d">
-<h2>1 · Dark</h2>
+<h2>1 · An update to review, dark</h2>
 <div id="f1d"></div>
+<p class="capt">Each agent host looks for new versions once a day and sends only the package names to npm or PyPI. An update is one review change on the command, in the review bar's shape, with Revert and Keep. Neither Tide nor a person made it, so it is titled “Update” and has neutral colours. The line beside it names the old and the new version and the release date. Hosts get nothing until it is kept. Revert skips this version; the next newer one is offered again. The only sign outside the page is the change count on the entry's sidebar row, which every Page with a change to review already has. The version belongs to the entry, so every set that includes it follows.</p>
 </section>
 
 <section class="scr" id="s2">
@@ -283,20 +299,21 @@ table.map td.st{white-space:nowrap;color:var(--ws-text)}
 <div id="f2"></div>
 <p class="fl">Deleting an entry that sets include</p>
 <div class="crop"><div id="f2c"></div></div>
-<p class="capt">The popover has one switch per set. A new entry starts off in every set, so a fresh MCP server reads “In no set”. The last line says what off does and names the one-thread exception. Deleting an entry names the sets that lose it.</p>
+<p class="capt">The popover has one switch per set. A new entry starts off in every set, so a fresh MCP server reads “In no set”. The last line says what off does and names the one-thread exception. Deleting an entry names the sets that lose it. A server by URL gets its version from its operator, so there is no version to keep here. Later, once Liquid has an approved tool list (ADR-0360), it can report tools that changed; that is not drawn.</p>
 </section>
 
 <section class="scr" id="s3">
 <h2>3 · A capability set's page</h2>
 <div id="f3"></div>
-<p class="capt">A set's page lists the catalog grouped by the person's folders, one switch per entry. Instructions and Liquid's skills have no switch. The line under the title names the agents whose threads start with the set. “Make default for new threads” moves the Default mark here from Everyday. The foot says what off means and when a change applies.</p>
+<p class="capt">A set's page lists the catalog grouped by the person's folders, one switch per entry. Instructions are for every agent and Liquid's skills are always on, so neither has a switch. The line under the title names the agents whose threads start with the set. “Make default for new threads” moves the Default mark here from Everyday. The foot says what off means and when a change applies.</p>
 </section>
 
 <section class="scr" id="s4">
-<h2>4 · Choosing a set in the composer, and the Agent card</h2>
+<h2>4 · Choosing a set in the composer, the Agent card and the thread's instructions</h2>
 <div id="f4"></div>
 <div class="crop"><div><p class="fl" style="padding:0">While a turn works, the picker waits</p><div id="f4b"></div></div><div><p class="fl" style="padding:0">Change on the Agent card</p><div id="f4c"></div></div></div>
-<p class="capt">The set picker sits right of T3's model picker. Its menu lists the sets, No set and “Adjust for this thread…”. A switch applies from the next message. T3 refuses it while a turn works, so the picker is disabled then and its tooltip says why; it stays focusable. The Agent card has one row for the set. Change opens the same menu, without the per-thread entry; the old per-agent editor is gone.</p>
+<p class="capt">The set picker sits right of T3's model picker. Its menu lists the sets, No set and “Adjust for this thread…”. A switch applies from the next message. T3 refuses it while a turn works, so the picker is disabled then and its tooltip says why; it stays focusable. The Agent card has one row for the set; Change opens the same menu, without the per-thread entry; the old per-agent editor is gone.</p>
+<p class="capt"><b>Instructions</b> lists what applies to this thread by origin: every agent, this project, this agent. Each row opens its source, and Edit opens the agent's own instructions. A row whose source changed later reads “Changed since this thread started”. The list shows which instructions apply, not what the harness has read; Liquid doesn't know that yet.</p>
 </section>
 
 <section class="scr" id="s5">
@@ -308,7 +325,7 @@ table.map td.st{white-space:nowrap;color:var(--ws-text)}
 <section class="scr" id="s5d">
 <h2>5 · A thread with No set, dark</h2>
 <div id="f5d"></div>
-<p class="capt">No set starts with only Instructions and Liquid's skills on. The person turns on what this thread needs, so new entries stay opt-in. “Reset to No set” turns them off again.</p>
+<p class="capt">No set starts with only Instructions and Liquid's skills on. The person turns on what this thread needs, so new entries stay opt-in. “Reset to No set” turns them off again. This thread has no agent, so its details panel lists instructions for every agent and this project only.</p>
 </section>
 
 <section class="scr" id="s6">
@@ -346,7 +363,14 @@ table.map td.st{white-space:nowrap;color:var(--ws-text)}
 <tr><td>An entry says which sets include it and changes that</td><td>1: “In sets: Hiring, Everyday” and the Sets button; 2: popover</td></tr>
 <tr><td>A set lists the agents that use it as their default; one set may be the Default for new threads without an agent</td><td>3: “Default for Hiring Scout” and “Make default for new threads”; 1: Everyday “Default”</td></tr>
 <tr><td>Agent card: one row naming the agent's set; the old per-agent editor is removed</td><td>4: “Capability set · Hiring · Change” and its menu</td></tr>
-<tr><td>Instructions are global and always loaded</td><td>1, 3, 5: “Always loaded”; 1: full sentence in the caption</td></tr>
+<tr><td>Instructions show for whom they are</td><td>1: “For every agent and project”; 3, 5: “Every agent”; 4: thread panel by origin</td></tr>
+<tr><td>An instruction that changed after the thread started says so; nothing claims what the harness has read</td><td>4: “Changed since this thread started”</td></tr>
+<tr><td>A local MCP server carries an exact version, which belongs to the entry and not to a set</td><td>1: <code>@playwright/mcp@0.0.87</code> and the line under it</td></tr>
+<tr><td>An update is a review change with Keep and Revert; it has no author, so it never carries Tide's name or colour</td><td>1, dark: the “Update” bar, and the count on the sidebar row</td></tr>
+<tr><td>Each agent host looks for new versions once a day and sends only the package names to npm or PyPI</td><td>1, dark: caption; the “Update” bar is the result</td></tr>
+<tr><td>Design call: Revert skips that version; the next newer one is offered again</td><td>1, dark: Revert; caption</td></tr>
+<tr><td>An entry without a version says so; a server by URL gets its version from its operator</td><td>1: “No fixed version”; 2: “The server's operator sets its version.”</td></tr>
+<tr><td>Agents have a round avatar; Workspace icons stay rounded squares</td><td>3: “Default for”; 4, 5: sidebar and Agent card</td></tr>
 <tr><td>Liquid's three skills are always on in every set and with No set</td><td>3, 5: “Always on”, no switch</td></tr>
 <tr><td>CLIs are added by hand; a CLI a skill names shows “named by {skill}”; <code>liq</code> is read-only, “CLI · Taught by Liquid's skills”</td><td>1: + on CLIs and scripts, “named by review-pr”, <code>liq</code></td></tr>
 <tr><td>Scripts come with a skill, and Tide can make it</td><td>6: Make a skill with Tide</td></tr>
@@ -354,7 +378,7 @@ table.map td.st{white-space:nowrap;color:var(--ws-text)}
 <tr><td>“prompt” and “command” find every skill, in the Command Center only</td><td>7</td></tr>
 <tr><td>Tide is in no list</td><td>2, 3, 4, 5: lists hold sets, the Workspace's agents and entries only</td></tr>
 <tr><td>Honesty: an MCP server that is off doesn't start; a skill that is off is hidden and its files stay readable; CLIs aren't withheld; secrets stay on hosts</td><td>2, 3, 5: last lines; 1: “Set on This Mac and Build server”</td></tr>
-<tr><td>Later: a set may carry env, permission rules, CLIs and its own environment</td><td>Not drawn; nothing suggests they are available</td></tr>
+<tr><td>Later: a set may carry env, permission rules, CLIs and its own environment; Liquid reports changed tools of a server by URL</td><td>Not drawn; nothing suggests they are available</td></tr>
 <tr><td>T3 reference</td><td>8</td></tr>
 </table>
 </section>
@@ -362,26 +386,25 @@ table.map td.st{white-space:nowrap;color:var(--ws-text)}
 <section class="scr txt" id="s10">
 <h2>New words the UI needs</h2>
 <ul class="terms">
-<li><b>Capability set</b>, <b>Capability sets</b> (Maintainer decision), shortened in context to <b>set</b> and <b>Sets</b>; <b>Default</b> on the set new threads without an agent start with.</li>
+<li><b>Capability set</b>, <b>Capability sets</b>, shortened in context to <b>set</b> and <b>Sets</b>; <b>Default</b> on the set new threads without an agent start with.</li>
 <li><b>No set</b>; <b>Adjust for this thread…</b>; <b>On here</b> / <b>Off here</b>; <b>Reset to {set}</b>.</li>
 <li><b>In sets: …</b>, <b>In no set</b>; <b>Default for {agent}</b>; <b>Make default for new threads</b>.</li>
-<li><b>Always loaded</b> (Instructions), <b>Always on</b> (Liquid's skills).</li>
+<li><b>For every agent and project</b>, <b>Every agent</b>, <b>This project</b>, <b>This agent</b>; <b>Changed since this thread started</b>; <b>Always on</b> (Liquid's skills).</li>
+<li><b>Fixed at {version}. This does not fix the packages it depends on.</b>; <b>No fixed version</b>; <b>Update</b>; <b>The server's operator sets its version.</b>; <b>{old} → {new}, released {date}. Hosts stay on {old} until you keep it.</b></li>
 <li><b>CLIs and scripts</b>; <b>named by {skill}</b>, <b>no skill</b>, <b>reaches this Workspace</b>; <b>Taught by Liquid's skills</b>.</li>
 </ul>
 </section>
 
 <section class="scr txt" id="s11">
-<h2>Open points</h2>
-<p class="capt" style="padding:0;margin:0 0 10px"><b>Maintainer decision: the set's name, and how it relates to Agent profile.</b> “Profile” alone is out, because the glossary already defines Agent profile.</p>
-<table class="map">
-<tr><th style="width:150px">Option</th><th style="width:330px">Where it is established</th><th>For</th><th>Against</th></tr>
-<tr><td><b>Capability set</b> (recommended)</td><td>No agent app uses it for this. It is plain English for “a set of this Area's Capabilities”. Linux uses it for a process's privileges.</td><td>Names its source Area, covers skills, and shortens to “set”. No clash in Liquid or T3.</td><td>Two words, so the UI needs the short form in context.</td></tr>
-<tr><td>Toolset</td><td>VS Code Copilot “tool sets” (now deprecated in favour of custom agents); GitHub's MCP server “toolsets”, groups of tools inside one server.</td><td>Familiar to developers.</td><td>It clashes with the github MCP server's own toolsets in this very list, and skills aren't tools.</td></tr>
-<tr><td>Kit</td><td>No agent tool uses it; known from SDK names (HealthKit) and UI kits.</td><td>Short.</td><td>Vague, and invented for this domain (guidelines principle 9).</td></tr>
-<tr><td>Agent profile / profile</td><td>Zed's agent “profiles” (Write, Ask, Minimal) choose tools and MCP servers beside the model; Codex config profiles.</td><td>The closest match in function.</td><td>Already defined in the glossary as a persistent agent.</td></tr>
-</table>
-<p class="capt" style="padding:0">Recommended relation, drawn: an Agent profile names one capability set as its default, and that agent's threads start with it. The person can switch or adjust it per thread. One set may be marked Default for new threads without an agent, as T3 marks a default model; otherwise those threads start with No set.</p>
-<p class="capt" style="padding:0"><b>Implementation note (not a decision):</b> “I call it with /name” uses Claude Code's <code>disable-model-invocation</code>. Check that Codex has an equivalent before building.</p>
+<h2>Implementation notes</h2>
+<ul class="terms">
+<li><b>Agent profile:</b> it names one capability set as its default, and that agent's threads start with it. New threads without an agent start with the Default set, or with No set when none is marked.</li>
+<li><b>“I call it with /name”</b> uses Claude Code's <code>disable-model-invocation</code>. Check that Codex has an equivalent before building.</li>
+<li><b>“No fixed version”</b> is one line for both launchers: <code>npx</code> looks for a newer version at each start, while <code>uvx</code> reuses its cached version unless the command says <code>@latest</code>.</li>
+<li><b>Updates:</b> the review pattern names an author today; it needs a kind without one, titled “Update”, in neutral colours.</li>
+<li><b>Revert</b> must remember the skipped version; otherwise the same update comes back the next day.</li>
+<li><b>“Changed since this thread started”</b> needs the state of every source at the thread's start, <code>AGENTS.md</code> on the agent host included.</li>
+</ul>
 </section>
 </div>
 
@@ -418,7 +441,7 @@ const RI=(n,label,on)=>`<div class="ri${on?' on':''}"><span class="ib" role="but
 const I=(n,c='')=>`<svg class="i ${c}" viewBox="0 0 24 24" aria-hidden="true">${P[n]}</svg>`;
 const ORB=`<span class="orb" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 13c3-4 6-4 9 0s6 4 9 0"/></svg></span>`;
 const SW=(on,label)=>`<span class="sw${on?' on':''}" role="switch" aria-checked="${on}" aria-label="${label}"></span>`;
-const AGENTS=['Hiring Scout','Release bot','Docs keeper'];
+const AV=n=>`<span class="aav" aria-hidden="true">${n[0]}</span>`;
 
 function frame(theme,cls,inner,size){const st=size?` style="width:${size[0]}px;height:${size[1]}px"`:'';return `<div class="theme-${theme}"><div class="win ${cls}"${st} role="img" aria-label="Liquid window">${inner}</div></div>`}
 function topRow(area){return `<div class="lights"><i></i><i></i><i></i></div>
@@ -432,25 +455,26 @@ ${RI('page','Library',area==='lib')}${RI('chats','Messages',area==='msg')}
 P.check='<path d="M20 6 9 17l-5-5"/>';
 P.star='<path d="M11.5 2.8a.6.6 0 0 1 1 0l2.6 5.3 5.8.8a.6.6 0 0 1 .3 1l-4.2 4.1 1 5.8a.6.6 0 0 1-.8.6L12 17.7l-5.2 2.7a.6.6 0 0 1-.8-.6l1-5.8-4.2-4.1a.6.6 0 0 1 .3-1l5.8-.8Z"/>';
 P.sliders='<path d="M21 4h-7"/><path d="M10 4H3"/><path d="M21 12h-9"/><path d="M8 12H3"/><path d="M21 20h-5"/><path d="M12 20H3"/><path d="M14 2v4"/><path d="M8 10v4"/><path d="M16 18v4"/>';
+P.undo='<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>';
 P.stop='<rect width="10" height="10" x="7" y="7" rx="1.5"/>';
 const SETS=['Hiring','Everyday'];
 function capSide(o={}){
  const open=o.open||'', h=o.hover||'';
- const R=(id,ic,label,n='',d=0)=>`<div class="row${open===id?' on':''}${h===id?' h':''}" style="--d:${d}"><span class="ic">${ic}</span><span class="lb">${label}</span>${open===id?WAVE:''}${h===id&&o.moreOn?`<span class="more" role="button" aria-label="More actions for ${label}">${I('more')}</span>`:(n?`<span class="n">${n}</span>`:'')}</div>`;
+ const R=(id,ic,label,n='',d=0)=>`<div class="row${open===id?' on':''}${h===id?' h':''}" style="--d:${d}"><span class="ic">${ic}</span><span class="lb">${label}</span>${open===id?WAVE:''}${h===id&&o.moreOn?`<span class="more" role="button" aria-label="More actions for ${label}">${I('more')}</span>`:(n?`<span class="n">${n}</span>`:'')}${o.review===id?'<span class="cpill" aria-label="1 change to review">1</span>':''}</div>`;
  const SH=(t,add,hl)=>`<div class="sh"><span>${t}</span>${add?`<span class="add${hl?' h':''}" role="button" aria-label="${add}">${I('plus')}</span>`:''}</div>`;
  const chev=I('right','i14');
  return `<aside class="side"><div class="wsrow"><span class="m">S</span>Studio North ${I('down','i14')}</div>
  <div class="tree">Capabilities<span class="more" role="button" aria-label="Capabilities options">${I('more')}</span></div>
  ${SH('Capability sets','New capability set…')}
  ${R('hiring',I('layers'),'Hiring')}${R('everyday',I('layers'),'Everyday','Default')}
- ${SH('Instructions','New instruction')}<div class="scope">Always loaded</div>
+ ${SH('Instructions','New instruction')}<div class="scope">For every agent and project</div>
  ${R('house',I('file'),'House rules')}
  ${SH('Skills','New skill or folder',o.skillsAdd)}
  ${R('ld',I('down','i14'),'liquid-defaults')}
  ${R('lw',chev,'liquid-workspace','',1)}${R('lt',chev,'liquid-tables','',1)}${R('la',chev,'liquid-apps','',1)}${R('budget',chev,'budget-check','',1)}
  ${R('review',chev,'/review-pr')}${R('standup',chev,'/standup','from Codex')}${R('fix',chev,'/fix','from Claude Code')}
  ${SH('MCP servers','New MCP server…')}
- ${R('github',I('plug'),'github')}${R('linear',I('plug'),'linear')}
+ ${R('github',I('plug'),'github')}${R('playwright',I('plug'),'playwright')}
  ${SH('CLIs and scripts','Add CLI or script…')}
  ${R('liq',I('term'),'liq','reaches this Workspace')}${R('gh',I('term'),'gh','named by review-pr')}${R('sync',I('term'),'sync_invoices.sh','no skill')}
  </aside>`;
@@ -465,14 +489,19 @@ function mcpPage(o){
  <div class="who"><span class="ic">${I('layers')}</span><span>${o.who}</span><span class="sp"></span>${SETB(o.pressed,o.name)}</div>
  <div class="fset"><div class="flab" style="margin-top:0">Connects by</div>
  <div class="segs" role="radiogroup" aria-label="Connects by"><span class="${o.url?'':'on'}" role="radio" aria-checked="${!o.url}">Command</span><span class="${o.url?'on':''}" role="radio" aria-checked="${!!o.url}">URL</span></div>
- <div class="val">${o.target}</div>
+ ${o.upd?UPDATE:`<div class="val">${o.target}</div><div class="fcap">${o.ver}</div>`}
  <div class="flab">${o.url?'Headers':'Environment'}</div>
  <div class="kv"><span class="k">${o.key}</span><span class="v">${o.set}</span><span class="btn" role="button" aria-label="Change ${o.key}">Change…</span></div>
  <div class="fcap">Values stay on each agent host; Liquid shows only where one is set.</div></div></div>${o.over||''}</main>`;
 }
-const GH={name:'github',meta:'MCP server · edited 11:20 by <span class="p">Mara</span>',who:'In sets: <b>Hiring</b>, <b>Everyday</b>',
- target:'npx -y @modelcontextprotocol/server-github',key:'GITHUB_TOKEN',set:'Set on This Mac and Build server'};
-function screen1(theme){return frame(theme,'',topRow('caps')+capSide({open:'github'})+tabs([['plug','github',1],['layers','Hiring',0]])+mcpPage(GH))}
+/* The app's ReviewBar as it stands on a Code Block: name, count, Revert, Keep */
+const UPDATE=`<div class="val chd2"><span class="gn">1</span>npx -y @playwright/mcp@<u>0.0.88</u></div>
+ <div class="rrow"><div class="rpop glass" role="toolbar" aria-label="Review update 1 of 1"><b>Update</b><span class="of"><b>1</b> of 1</span><span class="sep"></span><span class="btn" role="button">${I('undo','i14')}Revert</span><span class="btn key" role="button">Keep</span></div><span class="fcap">0.0.87 → 0.0.88, released Dec 17. Hosts stay on 0.0.87 until you keep it.</span></div>`;
+const PW={name:'playwright',meta:'MCP server · edited 11:20 by <span class="p">Mara</span>',who:'In sets: <b>Hiring</b>, <b>Everyday</b>',
+ target:'npx -y @playwright/mcp@0.0.87',ver:'Fixed at 0.0.87. This does not fix the packages it depends on.',key:'PLAYWRIGHT_MCP_BROWSER',set:'Set on This Mac and Build server'};
+function latest1c(){return `<div class="theme-light"><div class="win chipbox" style="width:560px;height:170px;display:block;padding:16px;box-sizing:border-box"><div class="fset" style="margin:0"><div class="flab" style="margin-top:0">Connects by</div>
+ <div class="segs" role="radiogroup" aria-label="Connects by"><span class="on" role="radio" aria-checked="true">Command</span><span role="radio" aria-checked="false">URL</span></div><div class="val">npx -y @playwright/mcp</div><div class="fcap">No fixed version</div></div></div></div>`}
+function screen1(theme){return frame(theme,'',topRow('caps')+capSide({open:'playwright',review:theme==='dark'?'playwright':''})+tabs([['plug','playwright',1],['layers','Hiring',0]])+mcpPage(theme==='dark'?{...PW,meta:'MCP server · 1 change to review',upd:1}:PW))}
 
 /* 2 */
 function setPop(o){
@@ -482,13 +511,13 @@ function setPop(o){
  <hr><div class="mcap">${o.cap}</div></div>`;
 }
 function screen2(){
- const LIN={name:'linear',meta:'MCP server · created just now by <span class="p">Mara</span>',who:'<b>In no set</b>',pressed:1,url:1,
-  target:'https://mcp.linear.app/sse',key:'Authorization',set:'Set on This Mac',
-  over:setPop({name:'linear',pos:'right:56px;top:206px',sum:'In no set',on:[0,0],hl:1,cap:'Off: linear doesn’t start in that set’s threads, unless someone turns it on for one thread.'})};
- return frame('light','',topRow('caps')+capSide({open:'linear'})+tabs([['plug','linear',1],['plug','github',0]])+mcpPage(LIN));
+ const HUB={name:'github',meta:'MCP server · created just now by <span class="p">Mara</span>',who:'<b>In no set</b>',pressed:1,url:1,
+  target:'https://api.githubcopilot.com/mcp/',ver:'The server’s operator sets its version.',key:'Authorization',set:'Set on This Mac',
+  over:setPop({name:'github',pos:'right:56px;top:206px',sum:'In no set',on:[0,0],hl:1,cap:'Off: github doesn’t start in that set’s threads, unless someone turns it on for one thread.'})};
+ return frame('light','',topRow('caps')+capSide({open:'github'})+tabs([['plug','github',1],['plug','playwright',0]])+mcpPage(HUB));
 }
-function del2c(){return `<div class="theme-light"><div class="win chipbox" style="width:452px;height:190px;display:block"><div class="dlg glass" style="top:16px;width:420px" role="alertdialog" aria-label="Delete github">
- <div class="dh">Delete the MCP server “github”?</div>
+function del2c(){return `<div class="theme-light"><div class="win chipbox" style="width:452px;height:190px;display:block"><div class="dlg glass" style="top:16px;width:420px" role="alertdialog" aria-label="Delete playwright">
+ <div class="dh">Delete the MCP server “playwright”?</div>
  <div class="db" style="white-space:normal;font-size:14px;line-height:20px;color:var(--ws-text-muted);padding:0 20px 4px">The sets Hiring and Everyday lose it.<br>It leaves This Mac and Build server.</div>
  <div class="df"><span class="sp"></span><span class="btn" role="button">Cancel</span><span class="btn danger" role="button">Delete</span></div></div></div></div>`}
 
@@ -500,26 +529,26 @@ function catList(o){
  const ch=c=>c?`<span class="chg">${c}</span>`:'';
  const S=(n,key,sub='',ind)=>{const [on,c]=o.state[key]||[0];return row(I('book'),n,ch(c)+SW(on,`${n} ${o.scope}`),sub,ind)};
  const M=n=>{const [on,c]=o.state[n]||[0];return row(I('plug'),n,ch(c)+SW(on,`${n} ${o.scope}`))};
- return `<div class="dg">Instructions</div>${row(I('file'),'House rules',F('Always loaded'))}
+ return `<div class="dg">Instructions</div>${row(I('file'),'House rules',F('Every agent'))}
  <div class="dg">Skills</div>
  ${row(I('folder'),'liquid-defaults','')}
  ${row(I('book'),'liquid-workspace, liquid-tables, liquid-apps',F('Always on'),'',1)}${S('budget-check','budget','',1)}
  ${S('/review-pr','review')}${S('/standup','standup','from Codex prompts')}${S('/fix','fix','from Claude Code commands')}
- <div class="dg">MCP servers</div>${M('github')}${M('linear')}`;
+ <div class="dg">MCP servers</div>${M('github')}${M('playwright')}`;
 }
-const HIRING={budget:[1],review:[1],standup:[0],fix:[0],github:[1],linear:[0]};
+const HIRING={budget:[1],review:[1],standup:[0],fix:[0],github:[0],playwright:[1]};
 function screen3(){
  const page=`<main class="page">${ph(['Capabilities','Capability sets'],'Hiring')}
  <div class="pc"><h1 class="pt">Hiring</h1><div class="meta">Capability set · edited 10:02 by <span class="p">Mara</span></div>
- <div class="who"><span class="ic">${I('bot')}</span><span>Default for <b>Hiring Scout</b></span><span class="sp"></span><span class="btn" role="button">Make default for new threads</span></div>
+ <div class="who"><span class="ic">${AV('Hiring Scout')}</span><span>Default for <b>Hiring Scout</b></span><span class="sp"></span><span class="btn" role="button">Make default for new threads</span></div>
  <div class="setlist">${catList({state:HIRING,scope:'in Hiring'})}</div>
  <div class="fcap" style="padding:10px 0 0">${FOOT} Threads that use Hiring get a change from their next message.</div></div></main>`;
- return frame('light','',topRow('caps')+capSide({open:'hiring'})+tabs([['layers','Hiring',1],['plug','github',0]])+page);
+ return frame('light','',topRow('caps')+capSide({open:'hiring'})+tabs([['layers','Hiring',1],['plug','playwright',0]])+page);
 }
 
 /* Messages and chat */
 function msgSide(o){
- const A=(n,st,on)=>`<div class="mrow${on?' on':''}">${I('bot')}<span>${n}</span><span class="st">${st}</span>${on?WAVE:''}</div>`;
+ const A=(n,st,on)=>`<div class="mrow${on?' on':''}">${AV(n)}<span>${n}</span><span class="st">${st}</span>${on?WAVE:''}</div>`;
  const T=(n,st,on)=>`<div class="mrow${on?' on':''}">${I('thread')}<span>${n}</span><span class="st">${st}</span>${on?WAVE:''}</div>`;
  return `<aside class="side"><div class="wsrow"><span class="m">S</span>Studio North ${I('down','i14')}</div>
  <div class="sh"><span>Agents</span><span class="add" role="button" aria-label="New agent">${I('plus')}</span></div>
@@ -536,14 +565,17 @@ function chat(o){
  ${composer(o)}${o.over||''}</main>`;
 }
 function card(sections){return `<div class="ptabs"></div><aside class="pane" aria-label="Thread details">${sections}</aside>`}
-const AGENTCARD=`<div class="csec"><div class="chd">Agent</div>
- <div class="cr">Name<span class="v">Hiring Scout</span><span class="l">Rename</span></div>
+const agentCard=changed=>`<div class="csec"><div class="chd">Agent</div>
+ <div class="cr">Name<span class="v id">${AV('Hiring Scout')}Hiring Scout</span><span class="l">Rename</span></div>
  <div class="cr">Model<span class="v">Claude · Opus 5.5</span></div>
  <div class="cr">Workspace Role<span class="v">Editor</span></div>
  <div class="cr">Permissions<span class="v">Supervised</span></div>
- <div class="cr">Instructions<span class="l">Edit</span></div><div class="csum">Screen applicants for open roles and draft short notes for the hiring lead.</div>
  <div class="cr h">Capability set<span class="v">Hiring</span><span class="l">Change</span></div>
  <div class="cr">Memory<span class="l">Show in Finder</span></div></div>
+ <div class="csec"><div class="chd">Instructions</div>
+ <div class="cr">Every agent<span class="l">House rules</span></div>${changed?'<div class="cnote">Changed since this thread started</div>':''}
+ <div class="cr">This project<span class="l">AGENTS.md</span></div>
+ <div class="cr">This agent<span class="l">Edit</span></div><div class="csum">Screen applicants for open roles and draft short notes for the hiring lead.</div></div>
  <div class="csec"><div class="chd">Automations</div><div class="cr">Weekday digest<span class="v">09:00</span></div></div>`;
 const SCOUT={proj:'Hiring Scout',title:'Screen applicants',q:'Go through this week’s applicants for the design role and flag the strongest three.',a:'I read 14 applications. Three stand out: their portfolios show shipped product work and two have run design systems. Notes are in the Hiring table.',tl:'Worked for 2m 14s'};
 /* One menu for the composer chip and the Agent card */
@@ -558,14 +590,14 @@ function setMenu(o){
 }
 function screen4(){
  const m=setMenu({pos:'left:228px;bottom:112px',cur:'Hiring',aria:'Capability set for this thread',cap:'Applies from the next message.'});
- return frame('light','panel',topRow('msg')+msgSide({agent:1})+`<div class="tabs"></div>`+chat({...SCOUT,set:'Hiring',setOpen:1,over:m})+card(AGENTCARD));
+ return frame('light','panel',topRow('msg')+msgSide({agent:1})+`<div class="tabs"></div>`+chat({...SCOUT,set:'Hiring',setOpen:1,over:m})+card(agentCard(1)));
 }
 function busy4b(){
  return `<div class="theme-light"><div class="win chipbox" style="width:560px;height:176px;display:block"><div class="page chat" style="position:absolute;inset:0;margin:0">${composer({set:'Hiring',busy:1,style:'bottom:16px;width:528px'})}<div class="tip" id="busytip" role="tooltip">The set can change once the current work finishes.</div></div></div></div>`;
 }
 function card4c(){
- const m=setMenu({card:1,pos:'right:16px;top:321px',cur:'Hiring',aria:'Capability set for Hiring Scout',cap:'New Hiring Scout threads start with it.'});
- return `<div class="cropwin" style="width:392px;height:500px"><div style="position:absolute;left:-888px;top:-44px">${frame('light','panel',topRow('msg')+msgSide({agent:1})+`<div class="tabs"></div><main class="page"></main>`+card(AGENTCARD)+m)}</div></div>`;
+ const m=setMenu({card:1,pos:'right:16px;top:247px',cur:'Hiring',aria:'Capability set for Hiring Scout',cap:'Applies to new Hiring Scout threads.'});
+ return `<div class="cropwin" style="width:392px;height:500px"><div style="position:absolute;left:-888px;top:-44px">${frame('light','panel',topRow('msg')+msgSide({agent:1})+`<div class="tabs"></div><main class="page"></main>`+card(agentCard())+m)}</div></div>`;
 }
 
 /* 5: per-thread switches */
@@ -577,13 +609,13 @@ function threadDlg(o){
  <div class="df"><span class="fl2">${FOOT}<br>Applies from the thread’s next message.</span><span class="sp"></span><span class="btn key" role="button">Done</span></div></div>`;
 }
 function screen5(){
- return frame('light','panel',topRow('msg')+msgSide({agent:1})+`<div class="tabs"></div>`+chat({...SCOUT,set:'Hiring',chg:1})+card(AGENTCARD)
-  +threadDlg({set:'Hiring',note:'Starts from <b>Hiring</b>. Changes only this thread.',state:{...HIRING,linear:[1,'On here']}}));
+ return frame('light','panel',topRow('msg')+msgSide({agent:1})+`<div class="tabs"></div>`+chat({...SCOUT,set:'Hiring',chg:1})+card(agentCard())
+  +threadDlg({set:'Hiring',note:'Starts from <b>Hiring</b>. Changes only this thread.',state:{...HIRING,github:[1,'On here']}}));
 }
 function screen5d(){
  const Q1={proj:'finance',title:'Q1 budget',q:'Which milestones went over budget in Q1?',a:'Two did: the onboarding redesign and the data export. Both overran on contractor hours.',tl:'Worked for 1m 02s'};
  return frame('dark','',topRow('msg')+msgSide({q1:1})+`<div class="tabs"></div>`+chat({...Q1,set:'No set',chg:1})
-  +threadDlg({set:'No set',note:'Starts from <b>No set</b>. Changes only this thread.',state:{...HIRING,budget:[1,'On here'],review:[0],github:[0]}}));
+  +threadDlg({set:'No set',note:'Starts from <b>No set</b>. Changes only this thread.',state:{...HIRING,budget:[1,'On here'],review:[0],playwright:[0]}}));
 }
 
 /* 6 */
@@ -597,12 +629,12 @@ function screen6(){
  <div class="fld"><label>Description</label><div class="inp area">Check the release list and draft notes for each merged change.</div></div>
  <div class="dnote">Starts off in every set.</div></div>
  <div class="df"><span class="sp"></span><span class="btn" role="button">Cancel</span><span class="btn key" role="button">Create skill</span></div></div>`;
- return frame('light','',topRow('caps')+capSide({open:'github'})+tabs([['plug','github',1]])+mcpPage(GH)+dlg);
+ return frame('light','',topRow('caps')+capSide({open:'playwright'})+tabs([['plug','playwright',1]])+mcpPage(PW)+dlg);
 }
 function menu6c(){
  const m=`<div class="menu glass" style="left:262px;top:772px;width:236px" role="menu" aria-label="sync_invoices.sh actions">
  <div class="mi hl">${ORB}<span>Make a skill with <span class="tide">Tide</span></span></div><div class="mi">${I('copy')}<span>Copy name</span></div></div>`;
- return `<div style="width:560px;height:310px;overflow:hidden;position:relative"><div style="position:absolute;top:-554px">${frame('light','',topRow('caps')+capSide({open:'github',hover:'sync',moreOn:1})+`<main class="page"></main>`+m,[560,960])}</div></div>`;
+ return `<div style="width:560px;height:310px;overflow:hidden;position:relative"><div style="position:absolute;top:-554px">${frame('light','',topRow('caps')+capSide({open:'playwright',hover:'sync',moreOn:1})+`<main class="page"></main>`+m,[560,960])}</div></div>`;
 }
 
 /* 7 */
@@ -615,7 +647,7 @@ function screen7(){
  ${R('budget-check','Flag milestones whose spend exceeds the budget','')}${R('liquid-workspace','Read and change Pages and Tables in this Workspace','')}
  <div class="ccg">Do</div><div class="mi"><span class="ic">${I('plus')}</span><span>New skill…</span></div>
  <div class="ccg">Ask Tide</div><div class="mi">${ORB}<span>Ask <span class="tide">Tide</span> “prompt”</span></div></div>`;
- return frame('light','',topRow('caps')+capSide({open:'github'})+tabs([['plug','github',1]])+mcpPage(GH)+cc);
+ return frame('light','',topRow('caps')+capSide({open:'playwright'})+tabs([['plug','playwright',1]])+mcpPage(PW)+cc);
 }
 
 /* 8: T3 Code 0.1.16, drawn from its source */
@@ -640,11 +672,11 @@ function t3settings(){
  <div class="t3g">Signed in</div>
  ${R('github','https://api.githubcopilot.com/mcp/',1)}
  <div class="t3g">Other servers</div>
- ${R('linear','https://mcp.linear.app/sse')}</div></div></div>`;
+ ${R('linear','https://mcp.linear.app/mcp')}</div></div></div>`;
 }
 
 const put=(id,h)=>document.getElementById(id).innerHTML=h;
-put('f1',screen1('light'));put('f1d',screen1('dark'));
+put('f1',screen1('light'));put('f1d',screen1('dark'));put('f1c',latest1c());
 put('f2',screen2());put('f2c',del2c());
 put('f3',screen3());
 put('f4',screen4());put('f4b',busy4b());put('f4c',card4c());
