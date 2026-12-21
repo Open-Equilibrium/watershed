@@ -1,4 +1,6 @@
-import 'package:flutter/services.dart';
+import 'dart:math' as math;
+
+import 'package:flutter/widgets.dart';
 
 import '../rust/api/workspace.dart';
 import 'workspace_state.dart';
@@ -33,10 +35,23 @@ int rebased(int at, String from, String to) {
   return start;
 }
 
+(int, int, String) _whole(String from, String to) {
+  final (start, delete, insert) = difference(from, to);
+  final left = CharacterRange.at(from, start, start + delete);
+  final came = CharacterRange.at(to, start, start + insert.length);
+  final before = math.min(left.stringBeforeLength, came.stringBeforeLength);
+  final after = math.min(left.stringAfterLength, came.stringAfterLength);
+  return (
+    before,
+    from.length - before - after,
+    to.substring(before, to.length - after),
+  );
+}
+
 TextEditingValue joined(String from, TextEditingValue mine, String theirs) {
   if (mine.text == theirs) return mine;
-  final (start, delete, insert) = difference(from, mine.text);
-  final (other, gone, added) = difference(from, theirs);
+  final (start, delete, insert) = _whole(from, mine.text);
+  final (other, gone, added) = _whole(from, theirs);
   int moved(int at) => at <= other
       ? at
       : at < other + gone
@@ -57,6 +72,9 @@ TextEditingValue joined(String from, TextEditingValue mine, String theirs) {
       : offset <= start + insert.length
       ? at + offset - start
       : moved(offset - insert.length + delete) + grown;
+  int whole(int offset) => offset <= 0
+      ? offset
+      : text.length - CharacterRange.at(text, offset).stringAfterLength;
 
   final addedAt = other < start
       ? other
@@ -72,10 +90,10 @@ TextEditingValue joined(String from, TextEditingValue mine, String theirs) {
   return TextEditingValue(
     text: text,
     selection: TextSelection(
-      baseOffset: placed(mine.selection.baseOffset),
-      extentOffset: placed(mine.selection.extentOffset),
+      baseOffset: whole(placed(mine.selection.baseOffset)),
+      extentOffset: whole(placed(mine.selection.extentOffset)),
     ),
-    composing: TextRange(start: first, end: last),
+    composing: TextRange(start: whole(first), end: whole(last)),
   );
 }
 

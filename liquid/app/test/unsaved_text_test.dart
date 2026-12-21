@@ -195,6 +195,34 @@ void main() {
     }
   });
 
+  test('joined edits keep an accent on its own letter', () {
+    for (final (from, mine, theirs, both) in [
+      ('x', 'xy', 'x\u0301', 'x\u0301y'),
+      ('e', 'e\u0301', 'a', 'e\u0301a'),
+      ('xz', 'x\u0301z', 'xyz', 'x\u0301yz'),
+    ]) {
+      final shown = joined(
+        from,
+        TextEditingValue(
+          text: mine,
+          selection: TextSelection.collapsed(offset: mine.length),
+          composing: TextRange(start: 0, end: mine.length),
+        ),
+        theirs,
+      );
+      expect(shown.text, both);
+      for (final at in [
+        shown.selection.baseOffset,
+        shown.composing.start,
+        shown.composing.end,
+      ]) {
+        final before = both.substring(0, at).characters;
+        final after = both.substring(at).characters;
+        expect(before + after, both.characters, reason: '$both at $at');
+      }
+    }
+  });
+
   test('a joined edit elsewhere stays out of the text being composed', () {
     for (final (theirs, text, composed) in [
       ('ax', 'ax+1', 'x+1'),
