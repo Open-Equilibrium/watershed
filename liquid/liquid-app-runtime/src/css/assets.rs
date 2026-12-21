@@ -1,13 +1,18 @@
 use crate::MAX_IMAGE_PIXELS;
 
-const KINDS: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "svg", "ttf", "otf"];
+const IMAGES: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "svg"];
+const FONTS: &[&str] = &["ttf", "otf", "woff", "woff2"];
 
 fn extension(name: &str) -> String {
     name.rsplit('.').next().unwrap_or("").to_ascii_lowercase()
 }
 
 pub fn is_asset(name: &str) -> bool {
-    KINDS.contains(&extension(name).as_str())
+    IMAGES.contains(&extension(name).as_str()) || is_font(name)
+}
+
+pub fn is_font(name: &str) -> bool {
+    FONTS.contains(&extension(name).as_str())
 }
 
 fn decode(text: &str) -> Option<Vec<u8>> {
@@ -41,8 +46,8 @@ pub fn check(name: &str, text: &str) -> Result<(), String> {
         return super::svg::parse(text).map(|_| ());
     }
     let bytes = decode(text).ok_or_else(|| format!("a .{kind} file is stored as base64 text"))?;
-    if kind == "ttf" || kind == "otf" {
-        let fine = [&b"\0\x01\0\0"[..], b"OTTO", b"true"]
+    if is_font(name) {
+        let fine = [&b"\0\x01\0\0"[..], b"OTTO", b"true", b"wOFF", b"wOF2"]
             .iter()
             .any(|magic| bytes.starts_with(magic));
         return if fine {

@@ -2,6 +2,8 @@
 
 mod common;
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use common::*;
 use liquid_channel::Failure;
 use liquid_core::{Actor, Allows, BlockId, Grant, Mutation, PageId, Sensitive, Target, Template};
@@ -231,5 +233,68 @@ export default () => {
     assert!(
         error.contains("look.css:2:") && error.contains("--none is not defined"),
         "{error}"
+    );
+}
+
+fn with_fonts(css: &str, fonts: &[(&str, &[u8])]) -> Value {
+    let mut s = Session::new();
+    for (name, bytes) in fonts {
+        s.write(name, &STANDARD.encode(bytes)).unwrap();
+    }
+    s.write("styles.css", css).unwrap();
+    let ui = r#"import "./styles.css"; export default function UI(){return <p>Hello</p>}"#;
+    s.write("ui.tsx", ui).unwrap();
+    s.run("app check", json!({})).unwrap()
+}
+
+#[test]
+fn the_check_names_the_line_of_a_font_it_refuses_and_of_a_feature_it_drops() {
+    let ahem = include_bytes!("../../app/test/css_conformance/Ahem.ttf");
+    let mut coloured = ahem.to_vec();
+    let gasp = coloured.windows(4).position(|tag| tag == b"gasp").unwrap();
+    coloured[gasp..gasp + 4].copy_from_slice(b"COLR");
+    let css = "@font-face { font-family: A; src: url(good.ttf) }\n\
+        @font-face { font-family: B; src: url(bad.woff2) format(\"woff2\") }\n\
+        @font-face { font-family: C; src: url(old.eot), url(colour.ttf) }\n\
+        p { font-family: A }";
+    let check = with_fonts(
+        css,
+        &[
+            ("good.ttf", ahem),
+            ("bad.woff2", b"wOF2 but nothing else"),
+            ("colour.ttf", &coloured),
+        ],
+    );
+    let [error] = check["errors"].as_array().unwrap().as_slice() else {
+        panic!("{check}");
+    };
+    assert!(
+        error.as_str().unwrap().starts_with("styles.css:2:"),
+        "{error}"
+    );
+    assert!(
+        error
+            .as_str()
+            .unwrap()
+            .contains("bad.woff2: it unpacks to more than")
+    );
+    let [note] = check["notes"].as_array().unwrap().as_slice() else {
+        panic!("{check}");
+    };
+    assert!(
+        note.as_str().unwrap().starts_with("styles.css:3:"),
+        "{note}"
+    );
+    assert!(note.as_str().unwrap().contains("colours are not drawn"));
+}
+
+#[test]
+fn the_check_refuses_more_fonts_than_an_app_may_have() {
+    let ahem = include_bytes!("../../app/test/css_conformance/Ahem.ttf");
+    let css = "@font-face { font-family: A; src: url(a.ttf) } ".repeat(17);
+    let check = with_fonts(&css, &[("a.ttf", ahem)]);
+    assert!(
+        check["errors"][0].as_str().unwrap().contains("at most 16"),
+        "{check}"
     );
 }

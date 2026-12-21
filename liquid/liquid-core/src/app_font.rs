@@ -1,6 +1,11 @@
+use std::collections::BTreeSet;
+
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-use liquid_app_runtime::{AppError, AppErrorKind, MAX_APP_FONTS, RebuiltFont, rebuild_font};
+use liquid_app_runtime::{
+    AppError, AppErrorKind, MAX_APP_FONT_BYTES, MAX_APP_FONTS, RebuiltFont, rebuild_font,
+};
+use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use crate::app::{AppBlock, AppRuntime};
@@ -54,6 +59,45 @@ impl AppRuntime {
             .map_err(|_| AppError::new(AppErrorKind::Build, "a font is stored as base64 text"))?;
         rebuild_font(&self.program, self.confinement, &bytes)
     }
+
+    pub(crate) fn font_report(&self, app: &AppBlock, faces: &Value) -> FontReport {
+        let mut report = FontReport::default();
+        let faces = faces.as_array().into_iter().flatten();
+        if faces.clone().count() > MAX_APP_FONTS {
+            report.errors.push(too_many().message().to_owned());
+            return report;
+        }
+        let (mut seen, mut size) = (BTreeSet::new(), 0);
+        for face in faces {
+            let (Some(file), Some(place)) = (face["file"].as_str(), face["place"].as_str()) else {
+                continue;
+            };
+            let Some(text) = app.files.get(file).filter(|_| seen.insert(file)) else {
+                continue;
+            };
+            match self.font(text) {
+                Ok(font) => {
+                    size += font.bytes.len();
+                    let notes = font.dropped.iter().map(|dropped| dropped.hint());
+                    let notes = notes.map(|hint| format!("{place}: {file}: {hint}"));
+                    report.notes.extend(notes);
+                }
+                Err(error) => report.errors.push(format!("{place}: {file}: {error}")),
+            }
+        }
+        if size > MAX_APP_FONT_BYTES {
+            report.errors.push(format!(
+                "the App's fonts take {size} bytes, over the limit of {MAX_APP_FONT_BYTES}; use fewer fonts or fonts with fewer characters"
+            ));
+        }
+        report
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct FontReport {
+    pub(crate) errors: Vec<String>,
+    pub(crate) notes: Vec<String>,
 }
 
 fn too_many() -> AppError {

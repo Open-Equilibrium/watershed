@@ -155,7 +155,7 @@ pub fn link(
     for (name, source) in files {
         if !is_app_file(name) {
             let message = format!(
-                "{name}: Apps hold .ts, .tsx, .js, .css, .png, .jpg, .gif, .webp, .svg, .ttf and .otf files at relative paths"
+                "{name}: Apps hold .ts, .tsx, .js, .css, .png, .jpg, .gif, .webp, .svg, .woff2, .woff, .ttf and .otf files at relative paths"
             );
             return Err(build_error(message));
         }
