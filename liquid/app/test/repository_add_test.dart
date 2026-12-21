@@ -186,6 +186,40 @@ void main() {
     expect(kit.fake.repositoryAdds.single.single.name, 'brand');
   });
 
+  testWidgets('a clone that fails after esc is reported, since the dialog '
+      'can no longer show it', (tester) async {
+    final cloning = Completer<void>();
+    final mac = FakeAgentHost()
+      ..gitProjectList = [acmeGitProject]
+      ..lookups['studio-north/brand'] = brandLookup
+      ..gates['cloneProject'] = cloning;
+    final session = SessionState(mac);
+    addTearDown(session.dispose);
+    await showShell(tester, session);
+    await openDialog(tester);
+
+    await search(tester, 'studio-north/brand');
+    await check(tester, 'studio-north/brand');
+    await tester.tap(add());
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await settle(tester);
+    expectNone(find.byKey(const Key('add repository dialog')));
+
+    mac.cloneError = 'GitHub denied studio-north/brand: no access';
+    cloning.complete();
+    await settle(tester);
+
+    expect(
+      find.text(
+        'Liquid did not add “studio-north/brand”: '
+        'GitHub denied studio-north/brand: no access',
+      ),
+      findsOneWidget,
+    );
+    expect(kit.fake.repositoryAdds, isEmpty);
+  });
+
   testWidgets('a clone that fails shows T3’s error in its row, adds nothing '
       'and keeps the dialog open', (tester) async {
     final mac = FakeAgentHost()

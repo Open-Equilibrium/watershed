@@ -478,6 +478,11 @@ class RepositoryAddModel extends ChangeNotifier {
       done = true;
     } on Object catch (error) {
       failures[key] = '$error';
+      if (_gone) {
+        workspace.report(
+          'Liquid did not add “${name.owner}/${name.name}”: $error',
+        );
+      }
     } finally {
       cloning.remove(key);
       _changed();
