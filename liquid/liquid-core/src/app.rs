@@ -67,9 +67,45 @@ pub struct AppRuntime {
 
 pub(crate) type AppRuntimeSource = Box<dyn Fn() -> Result<AppRuntime, Error> + Send + Sync>;
 
+impl AppRuntime {
+    pub(crate) fn load(
+        &self,
+        entry: &str,
+        files: BTreeMap<String, String>,
+    ) -> Result<(AppWorker, Value), Error> {
+        let mut worker = AppWorker::spawn(&self.program, self.confinement).map_err(app_error)?;
+        let report = worker.load(entry, files).map_err(app_error)?;
+        Ok((worker, report.declaration))
+    }
+}
+
 pub(crate) struct Hosted {
     pub(crate) worker: AppWorker,
     pub(crate) declaration: Declaration,
+}
+
+impl Hosted {
+    pub(crate) fn ready(
+        cached: Option<Self>,
+        runtime: impl FnOnce() -> Result<AppRuntime, Error>,
+        app: &AppBlock,
+    ) -> Result<Self, Error> {
+        let (worker, raw) = match cached {
+            Some(hosted) if hosted.worker.loads(&app.entry, &app.files) => return Ok(hosted),
+            Some(mut hosted) => {
+                let report = hosted
+                    .worker
+                    .load(&app.entry, app.files.clone())
+                    .map_err(app_error)?;
+                (hosted.worker, report.declaration)
+            }
+            None => runtime()?.load(&app.entry, app.files.clone())?,
+        };
+        Ok(Self {
+            worker,
+            declaration: Declaration::read(raw)?,
+        })
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -127,6 +163,16 @@ impl Declaration {
         })?;
         declaration.check()?;
         Ok(declaration)
+    }
+
+    pub(crate) fn require_connection(&self, alias: &str) -> Result<(), Error> {
+        if self.connections.iter().any(|known| known == alias) {
+            Ok(())
+        } else {
+            Err(Error::App(format!(
+                "the App declares no connection named {alias}"
+            )))
+        }
     }
 
     fn check(&self) -> Result<(), Error> {
@@ -187,18 +233,8 @@ impl Declaration {
 }
 
 pub(crate) fn kind_of(name: &str) -> Result<FieldKind, Error> {
-    Ok(match name {
-        "text" => FieldKind::Text,
-        "number" => FieldKind::Number,
-        "select" => FieldKind::Select,
-        "date" => FieldKind::Date,
-        "checkbox" => FieldKind::Checkbox,
-        "file" => FieldKind::File,
-        "formula" => FieldKind::Formula,
-        "button" => FieldKind::Button,
-        "link" => FieldKind::Link,
-        other => return Err(Error::App(format!("no field kind named {other}"))),
-    })
+    crate::database::kind(Some(name))
+        .ok_or_else(|| Error::App(format!("no field kind named {name}")))
 }
 
 pub(crate) fn app_error(error: AppError) -> Error {
@@ -266,12 +302,11 @@ pub(crate) fn put_files(
     };
     let stored: Vec<String> = doc
         .map_range(&map, ..)
+        .filter(|item| !files.contains_key::<str>(item.key.as_ref()))
         .map(|item| item.key.to_string())
         .collect();
     for path in stored {
-        if !files.contains_key(&path) {
-            doc.delete(&map, path.as_str())?;
-        }
+        doc.delete(&map, path.as_str())?;
     }
     for (path, text) in files {
         match model::child(doc, &map, path) {
@@ -338,8 +373,17 @@ impl<S: Store> Workspace<S> {
 
     pub fn app_summary(&mut self, page: &PageId, block: &BlockId) -> Result<AppSummary, Error> {
         let app = self.app(page, block)?;
-        let (draft, versions) = self.app_state(page, block)?;
-        self.hosting(block, &app, |_, hosted| {
+        self.summarize_app(block, &app)
+    }
+
+    pub(crate) fn summarize_app(
+        &mut self,
+        block: &BlockId,
+        app: &AppBlock,
+    ) -> Result<AppSummary, Error> {
+        let draft = self.app_draft(block)?;
+        let versions = self.app_versions(block)?;
+        self.hosting(block, app, |_, hosted| {
             Ok(AppSummary {
                 declaration: serde_json::to_value(&hosted.declaration).unwrap_or(Value::Null),
                 draft,
@@ -411,10 +455,7 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn app_views(&mut self, app: &BlockId) -> Result<Vec<(ViewId, PageId)>, Error> {
         let doc = self.app_doc(app)?;
-        let Some(views) = model::child(doc, &ROOT, VIEWS) else {
-            return Ok(Vec::new());
-        };
-        Ok(model::sorted_in(doc, &views)
+        Ok(model::sorted(doc, VIEWS)
             .into_iter()
             .map(|entry| {
                 (
@@ -464,10 +505,7 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn rename_app(&mut self, app: &BlockId, name: &str) -> Result<Written, Error> {
         let doc = self.doc(&Document::Workspace)?;
-        let Some(map) = model::child(doc, &ROOT, APPS) else {
-            return Ok(Written::default());
-        };
-        let Some(entry) = model::live_in(doc, &map, app.as_str()) else {
+        let Some(entry) = model::live(doc, APPS, app.as_str()) else {
             return Ok(Written::default());
         };
         if model::string(doc, &entry, NAME).as_deref() == Some(name) {
@@ -484,10 +522,7 @@ impl<S: Store> Workspace<S> {
         to: &PageId,
     ) -> Result<Written, Error> {
         let doc = self.doc(&Document::Workspace)?;
-        let Some(map) = model::child(doc, &ROOT, APPS) else {
-            return Ok(Written::default());
-        };
-        let Some(entry) = model::live_in(doc, &map, app.as_str()) else {
+        let Some(entry) = model::live(doc, APPS, app.as_str()) else {
             return Ok(Written::default());
         };
         if model::string(doc, &entry, PAGE).as_deref() != Some(from.as_str()) {
@@ -499,10 +534,7 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn unregister_app(&mut self, app: &BlockId) -> Result<Written, Error> {
         let doc = self.doc(&Document::Workspace)?;
-        let Some(map) = model::child(doc, &ROOT, APPS) else {
-            return Ok(Written::default());
-        };
-        let Some(entry) = model::live_in(doc, &map, app.as_str()) else {
+        let Some(entry) = model::live(doc, APPS, app.as_str()) else {
             return Ok(Written::default());
         };
         model::mark_deleted(doc, &entry)?;
@@ -515,25 +547,7 @@ impl<S: Store> Workspace<S> {
         app: &AppBlock,
         run: impl FnOnce(&mut Self, &mut Hosted) -> Result<T, Error>,
     ) -> Result<T, Error> {
-        let mut hosted = match self.app_hosts.remove(block) {
-            Some(mut hosted) => {
-                if !hosted.worker.loads(&app.entry, &app.files) {
-                    let report = hosted
-                        .worker
-                        .load(&app.entry, app.files.clone())
-                        .map_err(app_error)?;
-                    hosted.declaration = Declaration::read(report.declaration)?;
-                }
-                hosted
-            }
-            None => {
-                let (worker, declaration) = self.open_app(&app.entry, app.files.clone())?;
-                Hosted {
-                    worker,
-                    declaration,
-                }
-            }
-        };
+        let mut hosted = Hosted::ready(self.app_hosts.remove(block), || self.app_runtime(), app)?;
         let outcome = run(self, &mut hosted);
         self.app_hosts.insert(block.clone(), hosted);
         outcome
@@ -543,12 +557,18 @@ impl<S: Store> Workspace<S> {
         &self,
         entry: &str,
         files: BTreeMap<String, String>,
-    ) -> Result<(AppWorker, Declaration), Error> {
-        let runtime = self.app_runtime()?;
-        let mut worker =
-            AppWorker::spawn(&runtime.program, runtime.confinement).map_err(app_error)?;
-        let report = worker.load(entry, files).map_err(app_error)?;
-        Ok((worker, Declaration::read(report.declaration)?))
+    ) -> Result<Declaration, Error> {
+        let (_, raw) = self.app_runtime()?.load(entry, files)?;
+        Declaration::read(raw)
+    }
+
+    pub(crate) fn app_readable(
+        &mut self,
+        permission: &Permission,
+        block: &BlockId,
+    ) -> Result<bool, Error> {
+        let area = self.app_area(block)?;
+        Ok(self.app_allows(permission, &area, block, None)?.read)
     }
 
     pub(crate) fn place_app_view(
@@ -586,6 +606,38 @@ impl<S: Store> Workspace<S> {
         Ok(written)
     }
 
+    pub(crate) fn new_app_document(
+        &self,
+        area: &AreaId,
+        entry: &str,
+        files: &BTreeMap<String, String>,
+    ) -> Result<AutoCommit, Error> {
+        let mut doc = model::document(&self.device);
+        model::create_maps(&mut doc, &[VIEWS])?;
+        doc.put(ROOT, ENTRY, entry)?;
+        doc.put(ROOT, AREA, area.as_str())?;
+        put_files(&mut doc, &ROOT, files)?;
+        Ok(doc)
+    }
+
+    pub(crate) fn place_new_app(
+        &mut self,
+        page: &PageId,
+        after: Option<&ViewId>,
+        app: &BlockId,
+        name: &str,
+        mut doc: AutoCommit,
+        mut written: Written,
+    ) -> Result<Written, Error> {
+        let view = ViewId::new()?;
+        model::insert(&mut doc, VIEWS, view.as_str(), &[(PAGE, page.as_str())])?;
+        written.new.push((Document::App(app.clone()), doc));
+        written.absorb(Written::app(app));
+        let mut placed = self.place_app_view(page, after, app, &view, name)?;
+        placed.absorb(written);
+        Ok(placed)
+    }
+
     pub(crate) fn write_create_app(
         &mut self,
         page: &PageId,
@@ -596,19 +648,10 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Written, Error> {
         check_files(entry, files)?;
         let area = self.area_of(page)?;
-        let (_, declaration) = self.open_app(entry, files.clone())?;
+        let declaration = self.open_app(entry, files.clone())?;
         let app = BlockId::new()?;
-        let view = ViewId::new()?;
-        let mut doc = model::document(&self.device);
-        model::create_maps(&mut doc, &[VIEWS])?;
-        doc.put(ROOT, ENTRY, entry)?;
-        doc.put(ROOT, AREA, area.as_str())?;
-        put_files(&mut doc, &ROOT, files)?;
-        model::insert(&mut doc, VIEWS, view.as_str(), &[(PAGE, page.as_str())])?;
-        let mut written = self.place_app_view(page, after, &app, &view, name)?;
-        written.new.push((Document::App(app.clone()), doc));
-        written.touched.push(Document::App(app.clone()));
-        written.changed.push(Changed::App(app.clone()));
+        let doc = self.new_app_document(&area, entry, files)?;
+        let mut written = self.place_new_app(page, after, &app, name, doc, Written::default())?;
         written.absorb(self.reconcile_app(&app, &area, &declaration, false)?);
         written.absorb(self.register_app(&app, page, name)?);
         Ok(written)
@@ -641,18 +684,7 @@ impl<S: Store> Workspace<S> {
         self.table_doc(table)?;
         let app = self.app(page, block)?;
         self.hosting(block, &app, |_, hosted| {
-            if hosted
-                .declaration
-                .connections
-                .iter()
-                .any(|known| known == alias)
-            {
-                Ok(())
-            } else {
-                Err(Error::App(format!(
-                    "the App declares no connection named {alias}"
-                )))
-            }
+            hosted.declaration.require_connection(alias)
         })?;
         self.end_checks(block);
         let doc = self.app_doc(block)?;
@@ -720,8 +752,5 @@ impl<S: Store> Workspace<S> {
 
 pub(crate) fn app_live(docs: &HashMap<Document, Loaded>, block: &BlockId) -> bool {
     docs.get(&Document::App(block.clone()))
-        .is_some_and(|loaded| {
-            model::child(&loaded.doc, &ROOT, VIEWS)
-                .is_some_and(|views| !model::sorted_in(&loaded.doc, &views).is_empty())
-        })
+        .is_some_and(|loaded| !model::sorted(&loaded.doc, VIEWS).is_empty())
 }

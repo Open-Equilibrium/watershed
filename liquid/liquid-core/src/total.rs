@@ -29,21 +29,6 @@ pub struct FieldTotal {
     pub total: Total,
 }
 
-fn value(row: &Row, field: &FieldId) -> Option<Value> {
-    if let Some(cell) = row.cell(field) {
-        return Some(match cell {
-            Cell::Number(number) => Value::Number(*number),
-            Cell::Empty => return None,
-            _ => Value::Text(String::new()),
-        });
-    }
-    row.computed
-        .iter()
-        .find(|(computed, _)| computed == field)
-        .map(|(_, value)| value.clone())
-        .filter(|value| *value != Value::Blank)
-}
-
 pub(crate) fn compute(
     rows: &[Row],
     fields: &[Field],
@@ -65,29 +50,33 @@ pub(crate) fn compute(
 }
 
 fn summary(rows: &[Row], field: &FieldId, total: &Total) -> Value {
-    let values: Vec<Value> = rows.iter().filter_map(|row| value(row, field)).collect();
-    let numbers: Vec<f64> = values
-        .iter()
-        .filter_map(|value| match value {
-            Value::Number(number) => Some(*number),
-            _ => None,
-        })
-        .collect();
-    let count = |n: usize| Value::Number(n as f64);
-    let shown = match total {
-        Total::Count => count(rows.len()),
-        Total::Empty => count(rows.len() - values.len()),
-        Total::Filled => count(values.len()),
-        _ if numbers.is_empty() => Value::Blank,
-        Total::Sum => Value::Number(numbers.iter().sum()),
-        Total::Average => Value::Number(numbers.iter().map(|n| n / numbers.len() as f64).sum()),
-        Total::Min => Value::Number(numbers.iter().copied().fold(f64::INFINITY, f64::min)),
-        Total::Max => Value::Number(numbers.iter().copied().fold(f64::NEG_INFINITY, f64::max)),
-        Total::Formula(_) => Value::Blank,
+    let numbers = rows.iter().filter_map(|row| row.number(field));
+    let n = match total {
+        Total::Count => rows.len() as f64,
+        Total::Empty | Total::Filled => rows
+            .iter()
+            .filter(|row| {
+                let empty = match row.cell(field) {
+                    Some(cell) => matches!(cell, Cell::Empty),
+                    None => matches!(row.computed(field), None | Some(Value::Blank)),
+                };
+                empty == matches!(total, Total::Empty)
+            })
+            .count() as f64,
+        _ if numbers.clone().next().is_none() => return Value::Blank,
+        Total::Sum => numbers.sum(),
+        Total::Average => {
+            let count = numbers.clone().count() as f64;
+            numbers.map(|n| n / count).sum()
+        }
+        Total::Min => numbers.fold(f64::INFINITY, f64::min),
+        Total::Max => numbers.fold(f64::NEG_INFINITY, f64::max),
+        Total::Formula(_) => return Value::Blank,
     };
-    match shown {
-        Value::Number(n) if !n.is_finite() => Value::Error(Failure::Num),
-        shown => shown,
+    if n.is_finite() {
+        Value::Number(n)
+    } else {
+        Value::Error(Failure::Num)
     }
 }
 
@@ -106,11 +95,9 @@ impl Resolve for Column<'_> {
                 self.rows
                     .iter()
                     .map(|row| match field.kind {
-                        FieldKind::Formula => row
-                            .computed
-                            .iter()
-                            .find(|(computed, _)| *computed == field.id)
-                            .map_or(Value::Blank, |(_, value)| value.clone()),
+                        FieldKind::Formula => {
+                            row.computed(&field.id).cloned().unwrap_or(Value::Blank)
+                        }
                         _ => calculation::value_of(row.cell(&field.id), field),
                     })
                     .collect(),

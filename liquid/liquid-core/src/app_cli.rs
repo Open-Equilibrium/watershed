@@ -8,7 +8,7 @@ use crate::cli::{answer, pick, required};
 use crate::role::Scope;
 use crate::store::Store;
 use crate::workspace::Workspace;
-use crate::{Actor, AppCall, BlockId, Changed, Created, Mutation, Origin, PageId, Permission};
+use crate::{Actor, AppCall, AppEntry, BlockId, Changed, Created, Mutation, Origin, Permission};
 
 const ENTRY: &str = "app.ts";
 const UI: &str = "ui.tsx";
@@ -51,12 +51,36 @@ fn thread_of(actor: &Actor) -> Result<&str, Failure> {
     }
 }
 
+fn no_check() -> Failure {
+    Failure::new(
+        "no_check",
+        "Run app check first; a draft edit or a grant decision ends a check.",
+    )
+}
+
+macro_rules! draft_command {
+    ($method:ident, $mutation:ident, $($field:ident),+) => {
+        pub(crate) fn $method(
+            &mut self,
+            actor: &Actor,
+            permission: &Permission,
+            args: &Value,
+            changed: &mut Vec<Changed>,
+        ) -> Result<Value, Failure> {
+            let app = self.app_pick(permission, args)?;
+            let mutation = Mutation::$mutation {
+                page: app.page,
+                block: app.id,
+                $($field: required(args, stringify!($field))?.to_owned(),)+
+            };
+            Ok(answer(&self.write_as(actor, mutation, changed)?))
+        }
+    };
+}
+
 impl<S: Store> Workspace<S> {
-    fn app_pick(
-        &mut self,
-        permission: &Permission,
-        given: &str,
-    ) -> Result<(PageId, BlockId), Failure> {
+    fn app_pick(&mut self, permission: &Permission, args: &Value) -> Result<AppEntry, Failure> {
+        let given = required(args, "app")?;
         let apps = self.apps()?;
         let found: Vec<(String, String)> = apps
             .iter()
@@ -64,19 +88,17 @@ impl<S: Store> Workspace<S> {
             .collect();
         let chosen = BlockId::parse(&pick(given, "App", &found)?)
             .ok_or_else(|| Failure::new("not_found", "No such App."))?;
-        let page = apps
+        let app = apps
             .into_iter()
             .find(|app| app.id == chosen)
-            .map(|app| app.page)
             .ok_or_else(|| Failure::new("not_found", "No such App."))?;
-        let area = self.app_area(&chosen)?;
-        if !self.app_allows(permission, &area, &chosen, None)?.read {
+        if !self.app_readable(permission, &chosen)? {
             return Err(Failure::new(
                 "denied",
                 "The agent's Role does not allow reading that App.",
             ));
         }
-        Ok((page, chosen))
+        Ok(app)
     }
 
     fn app_call(actor: &Actor, permission: &Permission) -> AppCall {
@@ -125,18 +147,18 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn apps_listed(&mut self, permission: &Permission) -> Result<Value, Failure> {
         let mut listed = Vec::new();
         for app in self.apps()? {
-            let area = self.app_area(&app.id)?;
-            if !self.app_allows(permission, &area, &app.id, None)?.read {
+            if !self.app_readable(permission, &app.id)? {
                 continue;
             }
-            let (draft, versions) = self.app_state(&app.page, &app.id)?;
-            let state = match draft {
+            self.app_on(&app.page, &app.id)?;
+            let state = match self.app_draft(&app.id)? {
                 None => "none",
                 Some(draft) if draft.check.is_some() => "checked",
                 Some(_) => "unchecked",
             };
-            let version = versions
-                .iter()
+            let version = self
+                .app_versions(&app.id)?
+                .into_iter()
                 .find(|version| version.in_use)
                 .map(|version| version.number);
             listed.push(json!({
@@ -154,14 +176,13 @@ impl<S: Store> Workspace<S> {
         permission: &Permission,
         args: &Value,
     ) -> Result<Value, Failure> {
-        let (page, block) = self.app_pick(permission, required(args, "app")?)?;
+        let AppEntry {
+            page,
+            id: block,
+            name,
+        } = self.app_pick(permission, args)?;
         let app = self.app(&page, &block)?;
-        let summary = self.app_summary(&page, &block)?;
-        let name = self
-            .apps()?
-            .into_iter()
-            .find(|known| known.id == block)
-            .map_or_else(String::new, |known| known.name);
+        let summary = self.summarize_app(&block, &app)?;
         let versions: Vec<Value> = summary
             .versions
             .iter()
@@ -214,46 +235,10 @@ impl<S: Store> Workspace<S> {
         }))
     }
 
-    pub(crate) fn app_draft_write(
-        &mut self,
-        actor: &Actor,
-        permission: &Permission,
-        args: &Value,
-        changed: &mut Vec<Changed>,
-    ) -> Result<Value, Failure> {
-        let (page, block) = self.app_pick(permission, required(args, "app")?)?;
-        let applied = self.write_as(
-            actor,
-            Mutation::SetAppDraftFile {
-                page,
-                block,
-                path: required(args, "path")?.to_owned(),
-                text: required(args, "text")?.to_owned(),
-            },
-            changed,
-        )?;
-        Ok(answer(&applied))
-    }
-
-    pub(crate) fn app_draft_rm(
-        &mut self,
-        actor: &Actor,
-        permission: &Permission,
-        args: &Value,
-        changed: &mut Vec<Changed>,
-    ) -> Result<Value, Failure> {
-        let (page, block) = self.app_pick(permission, required(args, "app")?)?;
-        let applied = self.write_as(
-            actor,
-            Mutation::RemoveAppDraftFile {
-                page,
-                block,
-                path: required(args, "path")?.to_owned(),
-            },
-            changed,
-        )?;
-        Ok(answer(&applied))
-    }
+    draft_command!(app_draft_write, SetAppDraftFile, path, text);
+    draft_command!(app_draft_rm, RemoveAppDraftFile, path);
+    draft_command!(app_draft_disconnect, RemoveAppDraftConnection, alias);
+    draft_command!(app_draft_summary, SetAppDraftSummary, summary);
 
     pub(crate) fn app_draft_connect(
         &mut self,
@@ -262,7 +247,9 @@ impl<S: Store> Workspace<S> {
         args: &Value,
         changed: &mut Vec<Changed>,
     ) -> Result<Value, Failure> {
-        let (page, block) = self.app_pick(permission, required(args, "app")?)?;
+        let AppEntry {
+            page, id: block, ..
+        } = self.app_pick(permission, args)?;
         let table = self.table_id(permission, required(args, "table")?)?;
         let applied = self.write_as(
             actor,
@@ -277,46 +264,6 @@ impl<S: Store> Workspace<S> {
         Ok(answer(&applied))
     }
 
-    pub(crate) fn app_draft_disconnect(
-        &mut self,
-        actor: &Actor,
-        permission: &Permission,
-        args: &Value,
-        changed: &mut Vec<Changed>,
-    ) -> Result<Value, Failure> {
-        let (page, block) = self.app_pick(permission, required(args, "app")?)?;
-        let applied = self.write_as(
-            actor,
-            Mutation::RemoveAppDraftConnection {
-                page,
-                block,
-                alias: required(args, "alias")?.to_owned(),
-            },
-            changed,
-        )?;
-        Ok(answer(&applied))
-    }
-
-    pub(crate) fn app_draft_summary(
-        &mut self,
-        actor: &Actor,
-        permission: &Permission,
-        args: &Value,
-        changed: &mut Vec<Changed>,
-    ) -> Result<Value, Failure> {
-        let (page, block) = self.app_pick(permission, required(args, "app")?)?;
-        let applied = self.write_as(
-            actor,
-            Mutation::SetAppDraftSummary {
-                page,
-                block,
-                summary: required(args, "summary")?.to_owned(),
-            },
-            changed,
-        )?;
-        Ok(answer(&applied))
-    }
-
     pub(crate) fn app_check(
         &mut self,
         actor: &Actor,
@@ -325,17 +272,14 @@ impl<S: Store> Workspace<S> {
         changed: &mut Vec<Changed>,
     ) -> Result<Value, Failure> {
         let thread = thread_of(actor)?.to_owned();
-        let (page, block) = self.app_pick(permission, required(args, "app")?)?;
+        let AppEntry {
+            page, id: block, ..
+        } = self.app_pick(permission, args)?;
         if args.get("done").and_then(Value::as_bool).unwrap_or(false) {
             let (actions, presses) = self
                 .checks
                 .get(&(thread.clone(), block.clone()))
-                .ok_or_else(|| {
-                    Failure::new(
-                        "no_check",
-                        "Run app check first; a draft edit or a grant decision ends a check.",
-                    )
-                })?
+                .ok_or_else(no_check)?
                 .passed()
                 .map_err(|errors| Failure::new("check_failed", errors.join("\n")))?;
             let summary =
@@ -352,10 +296,9 @@ impl<S: Store> Workspace<S> {
             return Ok(json!({"check": summary}));
         }
         let app = self.app(&page, &block)?;
-        let (draft, _) = self.app_state(&page, &block)?;
-        let (files, bindings) = match draft {
+        let (files, bindings) = match self.app_draft(&block)? {
             Some(draft) => (draft.files, draft.bindings),
-            None => (app.files.clone(), app.connections.clone()),
+            None => (app.files, app.connections),
         };
         let session = AppCheck::open(
             self,
@@ -377,19 +320,14 @@ impl<S: Store> Workspace<S> {
         args: &Value,
     ) -> Result<Value, Failure> {
         let thread = thread_of(actor)?.to_owned();
-        let (_, block) = self.app_pick(permission, required(args, "app")?)?;
+        let block = self.app_pick(permission, args)?.id;
         let element = required(args, "element")?;
         let handler: u64 = element
             .trim_start_matches('#')
             .parse()
             .map_err(|_| Failure::new("usage", "An element is #id, as app check lists it."))?;
         let value = args.get("value").and_then(Value::as_str).map(str::to_owned);
-        let session = self.checks.get_mut(&(thread, block)).ok_or_else(|| {
-            Failure::new(
-                "no_check",
-                "Run app check first; a draft edit or a grant decision ends a check.",
-            )
-        })?;
+        let session = self.checks.get_mut(&(thread, block)).ok_or_else(no_check)?;
         session.press(handler, value)?;
         Ok(session.report())
     }
@@ -401,7 +339,9 @@ impl<S: Store> Workspace<S> {
         args: &Value,
         changed: &mut Vec<Changed>,
     ) -> Result<Value, Failure> {
-        let (page, block) = self.app_pick(permission, required(args, "app")?)?;
+        let AppEntry {
+            page, id: block, ..
+        } = self.app_pick(permission, args)?;
         let call = Self::app_call(actor, permission);
         let run = self.run_action(
             &page,
