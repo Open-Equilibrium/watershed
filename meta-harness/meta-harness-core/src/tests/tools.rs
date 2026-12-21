@@ -269,7 +269,7 @@ async fn a_push_t3_refuses_reports_failed_without_a_value_and_is_tried_again() {
 
     t3.refuse(false);
     tokio::select! {
-        () = tools.retry(store, &homes, &client, Duration::from_millis(10)) => {}
+        () = tools.retry(Duration::from_millis(10), || tools.push(store, &homes, &client)) => {}
         () = until("a retried push".to_owned(), || tools.outcome().failure.is_none()) => {}
     }
     assert_eq!(tools.outcome().mark(report.clone(), true), report);

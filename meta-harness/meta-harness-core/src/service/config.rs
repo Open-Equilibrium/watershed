@@ -4,13 +4,12 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
-use super::{Shared, to};
+use super::{Shared, sets, to};
 use crate::api::ConfigCall;
 use crate::config::versions::Registry;
 use crate::config::{ApplyReport, BlockKind, BlockState, Blocks, Homes, Proposed};
 use crate::store::Store;
 use crate::t3::Client;
-use crate::thread_sets;
 use crate::util::lock;
 
 const RETRY: Duration = Duration::from_secs(30);
@@ -60,11 +59,11 @@ impl Tools {
         pushed
     }
 
-    pub async fn retry(&self, store: &Store, homes: &Homes, t3: &Client, every: Duration) {
+    pub async fn retry<Pushed: Future>(&self, every: Duration, push: impl Fn() -> Pushed) {
         loop {
             tokio::time::sleep(every).await;
             if self.outcome().failure.is_some() {
-                self.push(store, homes, t3).await;
+                push().await;
             }
         }
     }
@@ -137,9 +136,7 @@ impl Shared {
     }
 
     pub(super) async fn retry_tools(&self) {
-        self.tools
-            .retry(&self.store, &self.homes, &self.host.client, RETRY)
-            .await;
+        self.tools.retry(RETRY, || self.push_tools()).await;
     }
 
     pub(super) async fn check_versions(&self) {
@@ -197,18 +194,18 @@ pub(super) async fn call(shared: &Shared, client: &str, call: ConfigCall) -> Res
             overwrite,
         } => {
             let report = store.apply(&workspace, &blocks, sets.as_ref(), &overwrite, write)?;
+            let outcome = shared.push_tools().await;
             if sets.is_some()
                 && let Err(error) = shared.thread_sets.settle(&shared.host.client, store).await
             {
                 eprintln!("meta: the threads' capability sets wait: {error}");
             }
-            let outcome = shared.push_tools().await;
             to(outcome.mark(report, store.takes_sets()?))
         }
         ConfigCall::Versions => to(store.versions()?),
         ConfigCall::SetVersionCheck(on) => to(store.check_versions(on)?),
         ConfigCall::FixVersion(server) => to(Registry::of(&shared.home).fix(store, server).await?),
-        ConfigCall::SetThreads => to(thread_sets::counted(&store.db())?),
+        ConfigCall::SetThreads => to(sets::counted(shared).await?),
         ConfigCall::Compare { workspace, blocks } => {
             let report = store.compare(&workspace, &blocks)?;
             to(shared.tools.outcome().mark(report, store.takes_sets()?))

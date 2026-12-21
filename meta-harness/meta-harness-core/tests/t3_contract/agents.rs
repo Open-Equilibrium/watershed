@@ -415,6 +415,22 @@ async fn threads_and_agents_follow_their_capability_set_through_every_change() {
     let second = project.open(&second.thread).await.unwrap();
     on_set(&second, hiring(), &["beta"]).await;
 
+    let bound = || -> i64 {
+        rusqlite::Connection::open(home.join("meta-harness.sqlite"))
+            .unwrap()
+            .query_row("SELECT count(*) FROM thread_set", [], |row| row.get(0))
+            .unwrap()
+    };
+    let before = bound();
+    let base = "no-such-branch".to_owned();
+    let nowhere = Workspace::NewWorktree { base, branch: None };
+    let lost = StartThread {
+        set: SetChoice::None,
+        ..start("Go", nowhere, Permissions::FullAccess)
+    };
+    assert!(project.start(lost).await.is_err());
+    assert_eq!(bound(), before, "a start that failed leaves no set behind");
+
     apply_sets(&host, "w1", vec![set_of("everyday", &["alpha"])]).await;
     on_set(&next, ThreadSet::None, &[]).await;
     service.stop().await;

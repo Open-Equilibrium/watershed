@@ -3,8 +3,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
 
-use crate::config::{Managed, json as text_of};
 use crate::config::tools::skill_names;
+use crate::config::{Managed, json as text_of};
 use crate::store::failed;
 use crate::{
     Blocks, CapabilitySet, CarriedTools, SetChoice, Sets, ThreadSet, ThreadTools, ToolChanges,
@@ -177,10 +177,25 @@ pub(crate) fn all(db: &Connection) -> Result<BTreeMap<String, Binding>, String> 
     .collect()
 }
 
-pub(crate) fn counted(db: &Connection) -> Result<BTreeMap<String, u64>, String> {
+pub(crate) fn counted(
+    db: &Connection,
+    listed: &BTreeSet<String>,
+) -> Result<BTreeMap<String, u64>, String> {
+    let mut query = db
+        .prepare(
+            "SELECT thread, set_id FROM thread_set WHERE set_id IS NOT NULL
+             AND thread NOT IN (SELECT thread FROM agent_profile)",
+        )
+        .map_err(failed)?;
+    let rows = query
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+        .map_err(failed)?;
     let mut threads = BTreeMap::new();
-    for set in all(db)?.into_values().filter_map(|bound| bound.set) {
-        *threads.entry(set).or_default() += 1;
+    for row in rows {
+        let (thread, set): (String, String) = row.map_err(failed)?;
+        if listed.contains(&thread) {
+            *threads.entry(set).or_default() += 1;
+        }
     }
     Ok(threads)
 }
@@ -282,6 +297,16 @@ pub(crate) fn forget(db: &Connection, thread: &str) -> Result<(), String> {
     db.execute("DELETE FROM thread_set WHERE thread = ?1", [thread])
         .map_err(failed)
         .map(|_| ())
+}
+
+pub(crate) fn drop_removed(db: &Connection, thread: &str) -> Result<(), String> {
+    db.execute(
+        "DELETE FROM thread_set WHERE thread = ?1
+         AND thread NOT IN (SELECT thread FROM agent_profile)",
+        [thread],
+    )
+    .map_err(failed)
+    .map(|_| ())
 }
 
 pub(crate) fn bind_existing<'a>(

@@ -277,15 +277,20 @@ pub(crate) fn set_of(id: &str, servers: &[&str]) -> CapabilitySet {
     }
 }
 
+pub(crate) fn alpha_and_beta() -> [(String, McpServer); 2] {
+    ["alpha", "beta"].map(|name| {
+        let server = McpServer::Command {
+            command: "/bin/cat".to_owned(),
+            args: Vec::new(),
+            env: Default::default(),
+        };
+        (name.to_owned(), server)
+    })
+}
+
 pub(crate) async fn apply_sets(host: &remote::Host, workspace: &str, sets: Vec<CapabilitySet>) {
-    let server = McpServer::Command {
-        command: "/bin/cat".to_owned(),
-        args: Vec::new(),
-        env: Default::default(),
-    };
-    let servers = ["alpha", "beta"].map(|name| (name.to_owned(), server.clone()));
     let blocks = Blocks {
-        mcp_servers: servers.into(),
+        mcp_servers: alpha_and_beta().into(),
         ..Default::default()
     };
     let follows = Follows {
