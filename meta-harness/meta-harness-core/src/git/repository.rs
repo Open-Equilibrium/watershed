@@ -1,8 +1,46 @@
 use serde_json::{Value, json};
 
-use super::{ReadProblem, text};
-use crate::host::Host;
+use super::read::{failure_of, filled, text};
+use crate::host::{Host, each};
 use crate::t3::Client;
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ReadProblem {
+    SignedOut,
+    CliMissing,
+    RateLimited,
+    NotFound,
+    NoAccess,
+    Unreachable,
+    Other,
+}
+
+impl ReadProblem {
+    pub(super) fn of(reason: &Value) -> Self {
+        match reason.as_str().unwrap_or_default() {
+            "missing-tool" | "cli-missing" => Self::CliMissing,
+            "unauthenticated" | "cli-unauthenticated" => Self::SignedOut,
+            "rate-limited" => Self::RateLimited,
+            "not-found" => Self::NotFound,
+            "forbidden" => Self::NoAccess,
+            "unreachable" => Self::Unreachable,
+            _ => Self::Other,
+        }
+    }
+
+    fn of_lookup(cause: &Value) -> Self {
+        match cause["name"].as_str().unwrap_or_default() {
+            "GitHubApiRateLimitError" => Self::RateLimited,
+            "GitHubApiNotFoundError" => Self::NotFound,
+            "GitHubNotSignedInError" | "GitHubApiAuthenticationError" => Self::SignedOut,
+            "GitHubCliMissingError" => Self::CliMissing,
+            "GitHubApiRequestError" => Self::Unreachable,
+            _ if cause["cause"].is_object() => Self::of_lookup(&cause["cause"]),
+            _ => Self::Other,
+        }
+    }
+}
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -45,23 +83,21 @@ pub(crate) async fn source_control_status(client: &Client) -> Result<GitHubStatu
     let discovery = client
         .call("server.discoverSourceControl", json!({}))
         .await?;
-    Ok(discovery["sourceControlProviders"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .find(|provider| provider["kind"] == "github")
-        .map_or(GitHubStatus::Unknown, status_of))
+    let github =
+        each(&discovery["sourceControlProviders"]).find(|provider| provider["kind"] == "github");
+    Ok(github.map_or(GitHubStatus::Unknown, status_of))
 }
 
 fn status_of(provider: &Value) -> GitHubStatus {
     if provider["status"] == "missing" {
         return GitHubStatus::CliMissing;
     }
-    match provider["auth"]["status"].as_str() {
-        Some("authenticated") => match some_text(&provider["auth"]["account"]) {
-            Some(login) => GitHubStatus::SignedIn { login },
-            None => GitHubStatus::Unknown,
-        },
+    let auth = &provider["auth"];
+    match auth["status"].as_str() {
+        Some("authenticated") => filled(&auth["account"]["value"])
+            .map_or(GitHubStatus::Unknown, |login| GitHubStatus::SignedIn {
+                login,
+            }),
         Some("unauthenticated") => GitHubStatus::SignedOut,
         _ => GitHubStatus::Unknown,
     }
@@ -72,59 +108,32 @@ pub(crate) async fn repository_lookup(
     repository: &str,
 ) -> Result<GitHubRepositoryLookup, String> {
     let requested = repository.trim();
-    match client
-        .call(
-            "sourceControl.lookupRepository",
-            json!({"provider": "github", "repository": requested}),
-        )
-        .await
-    {
+    let payload = json!({"provider": "github", "repository": requested});
+    let found = client.call("sourceControl.lookupRepository", payload).await;
+    let (repository, failure) = match found {
         Ok(found) => {
             let name = text(&found["nameWithOwner"]);
-            Ok(GitHubRepositoryLookup {
-                repository: Some(GitHubRepository {
-                    renamed: !name.eq_ignore_ascii_case(requested),
-                    url: text(&found["url"]),
-                    ssh_url: text(&found["sshUrl"]),
-                    name_with_owner: name,
-                }),
-                reason: None,
-                detail: None,
-            })
+            let repository = GitHubRepository {
+                renamed: !name.eq_ignore_ascii_case(requested),
+                url: text(&found["url"]),
+                ssh_url: text(&found["sshUrl"]),
+                name_with_owner: name,
+            };
+            (Some(repository), Value::Null)
         }
         Err(error) => {
-            let cause: Value = serde_json::from_str(&error).unwrap_or_default();
-            let failure = &cause[0]["error"];
+            let failure = failure_of(&error);
             if failure["_tag"] != "SourceControlRepositoryError" {
                 return Err(error);
             }
-            Ok(GitHubRepositoryLookup {
-                repository: None,
-                reason: Some(lookup_problem(&failure["cause"])),
-                detail: Some(text(&failure["detail"])).filter(|detail| !detail.is_empty()),
-            })
+            (None, failure)
         }
-    }
-}
-
-fn lookup_problem(cause: &Value) -> ReadProblem {
-    let problem = match text(&cause["name"]).as_str() {
-        "GitHubApiRateLimitError" => Some(ReadProblem::RateLimited),
-        "GitHubApiNotFoundError" => Some(ReadProblem::NotFound),
-        "GitHubNotSignedInError" | "GitHubApiAuthenticationError" => Some(ReadProblem::SignedOut),
-        "GitHubCliMissingError" => Some(ReadProblem::CliMissing),
-        "GitHubApiRequestError" => Some(ReadProblem::Unreachable),
-        _ => None,
     };
-    match problem {
-        Some(problem) => problem,
-        None if cause["cause"].is_object() => lookup_problem(&cause["cause"]),
-        None => ReadProblem::Other,
-    }
-}
-
-fn some_text(option: &Value) -> Option<String> {
-    (option["_tag"] == "Some")
-        .then(|| text(&option["value"]))
-        .filter(|value| !value.is_empty())
+    Ok(GitHubRepositoryLookup {
+        reason: repository
+            .is_none()
+            .then(|| ReadProblem::of_lookup(&failure["cause"])),
+        detail: filled(&failure["detail"]),
+        repository,
+    })
 }
