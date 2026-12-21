@@ -32,7 +32,7 @@ CREATE TABLE IF NOT EXISTS agent_mention (
 
 const MAX_NAME_CHARS: usize = 40;
 const MAX_ICON_BYTES: usize = 200;
-const INSTRUCTIONS: &str = "instructions.md";
+pub(crate) const INSTRUCTIONS: &str = "instructions.md";
 pub(crate) const ROUTINE_KEYS: [&str; 10] = [
     "id",
     "title",
@@ -532,6 +532,7 @@ pub(crate) fn migrate(db: &Connection) -> Result<(), String> {
             ("icon", "TEXT NOT NULL DEFAULT ''"),
             ("carried", "TEXT"),
             ("move_failed", "TEXT"),
+            ("set_id", "TEXT"),
         ],
     )
     .map(|_| ())
@@ -587,7 +588,8 @@ pub(crate) fn create(
 }
 
 const COLUMNS: &str =
-    "id, name, named, root, model, permissions, request, thread, previous, generation, title, icon";
+    "id, name, named, root, model, permissions, request, thread, previous, generation, title, icon,
+     set_id";
 
 pub(crate) fn list(db: &Connection, home: &Path) -> Result<Vec<Agent>, String> {
     let mut query = db
@@ -713,6 +715,15 @@ pub(crate) fn set_icon(db: &Connection, id: &str, icon: &str) -> Result<(), Stri
         id,
         "UPDATE agent_profile SET icon = ?2 WHERE id = ?1",
         params![id, icon],
+    )
+}
+
+pub(crate) fn set_tools(db: &Connection, id: &str, set: Option<&str>) -> Result<(), String> {
+    update(
+        db,
+        id,
+        "UPDATE agent_profile SET set_id = ?2 WHERE id = ?1",
+        params![id, set],
     )
 }
 
@@ -1103,7 +1114,7 @@ fn row_of(row: &rusqlite::Row<'_>, home: &Path) -> rusqlite::Result<Result<Agent
             generation: u64::try_from(generation).map_err(|e| e.to_string())?,
             next_run_ms: None,
             threads: Vec::new(),
-            set: None,
+            set: row.get(12).map_err(failed)?,
             id,
         })
     })())

@@ -45,13 +45,15 @@ impl Store {
         }
         let tx = db.transaction().map_err(failed)?;
         tx.execute_batch(&format!(
-            "{SCHEMA} {} {} {} {} {} {}",
+            "{SCHEMA} {} {} {} {} {} {} {} {}",
             crate::hosts::SCHEMA,
             crate::agents::SCHEMA,
             values::SCHEMA,
             desired::SCHEMA,
             sets::SCHEMA,
-            tools::SCHEMA
+            tools::SCHEMA,
+            crate::instruction_sources::SCHEMA,
+            crate::thread_sets::SCHEMA
         ))
         .map_err(failed)?;
         crate::agents::migrate(&tx)?;

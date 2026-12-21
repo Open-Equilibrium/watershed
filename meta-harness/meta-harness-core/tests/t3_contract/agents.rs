@@ -361,3 +361,100 @@ pub(super) async fn changes(host: &remote::Host) {
     host.agent_remove("news-bot").await.unwrap();
     announced(&mut removals).await;
 }
+
+async fn said(thread: &remote::Thread, turns: usize) -> String {
+    thread
+        .send_with("offered", false, Default::default())
+        .await
+        .unwrap();
+    let snapshot = wait(thread, completed(turns)).await;
+    snapshot.transcript.last().unwrap().text.clone()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn threads_and_agents_follow_their_capability_set_through_every_change() {
+    let (_dir, repo, home) = fixture();
+    let (service, host) = start_service(&home).await;
+    let project = host.project(&repo).await.unwrap();
+    let begin = async |text: &str, set: SetChoice| {
+        let begun = StartThread {
+            set,
+            ..start(text, Workspace::Checkout, Permissions::FullAccess)
+        };
+        project.start(begun).await.unwrap()
+    };
+    let old = begin("Go", SetChoice::Default).await;
+    wait(&old, completed(1)).await;
+    assert_eq!(old.snapshot().await.unwrap().tools, None);
+    let created = host.agent_create(news_bot(&repo)).await.unwrap();
+    let first = project.open(&created.thread).await.unwrap();
+    wait(&first, completed(1)).await;
+
+    let everyday = || ThreadSet::Id("everyday".to_owned());
+    let hiring = || ThreadSet::Id("hiring".to_owned());
+    let hire = || Some(SetChoice::Id("hiring".to_owned()));
+    let both = |servers| vec![set_of("everyday", servers), set_of("hiring", &["beta"])];
+    apply_sets(&host, "w1", both(&["alpha"])).await;
+    on_set(&old, everyday(), &["alpha"]).await;
+    on_set(&first, everyday(), &["alpha"]).await;
+    let bound = host.agents().await.unwrap()[0].set.clone();
+    assert_eq!(bound.as_deref(), Some("everyday"));
+    assert_eq!(said(&old, 2).await, "offered: alpha");
+
+    let fresh = begin("Go", SetChoice::Default).await;
+    on_set(&fresh, everyday(), &["alpha"]).await;
+    let unknown = begin("Go", SetChoice::Id("gone".to_owned())).await;
+    on_set(&unknown, ThreadSet::None, &[]).await;
+    let copy = project.open(&old.fork(1, None).await.unwrap()).await;
+    on_set(&copy.unwrap(), everyday(), &["alpha"]).await;
+
+    first
+        .send_with("wait", false, Default::default())
+        .await
+        .unwrap();
+    until_running(&first).await;
+    let update = async |set| {
+        let update = host.agent_update("news-bot", None, None, None, None, set);
+        update.await
+    };
+    assert_refused(update(hire()).await, "Tools can change once");
+    let kept = host.agents().await.unwrap()[0].set.clone();
+    assert_eq!(kept.as_deref(), Some("everyday"));
+    apply_sets(&host, "w1", both(&["alpha", "beta"])).await;
+    on_set(&old, everyday(), &["alpha", "beta"]).await;
+    let shown = first.snapshot().await.unwrap().tools.unwrap();
+    assert!(shown.pending, "a working thread waits for its turn's end");
+    assert_eq!(overrides(&first).await, json!({"alpha": true}));
+    first.stop().await.unwrap();
+    on_set(&first, everyday(), &["alpha", "beta"]).await;
+
+    let updated = update(hire()).await.unwrap();
+    assert_eq!(updated.set.as_deref(), Some("hiring"));
+    on_set(&first, hiring(), &["beta"]).await;
+    first
+        .send_with("fill", false, Default::default())
+        .await
+        .unwrap();
+    let next = settle("the agent has its next thread", async || {
+        let agent = host.agents().await.unwrap().remove(0);
+        (agent.generation == 1 && agent.previous.is_none()).then_some(agent)
+    })
+    .await;
+    assert_eq!(next.set.as_deref(), Some("hiring"));
+    let next = project.open(&next.thread).await.unwrap();
+    on_set(&next, hiring(), &["beta"]).await;
+
+    let second = NewAgent {
+        name: Some("scout".to_owned()),
+        set: SetChoice::Id("hiring".to_owned()),
+        ..news_bot(&repo)
+    };
+    let second = host.agent_create(second).await.unwrap();
+    assert_eq!(second.set.as_deref(), Some("hiring"));
+    let second = project.open(&second.thread).await.unwrap();
+    on_set(&second, hiring(), &["beta"]).await;
+
+    apply_sets(&host, "w1", vec![set_of("everyday", &["alpha"])]).await;
+    on_set(&next, ThreadSet::None, &[]).await;
+    service.stop().await;
+}

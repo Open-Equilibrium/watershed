@@ -171,6 +171,10 @@ pub(crate) enum HostCall {
     Catalog {
         cwd: String,
         instance: String,
+        #[serde(default)]
+        set: SetChoice,
+        #[serde(default)]
+        changes: ToolChanges,
     },
     Projects,
     GitProjects,
@@ -212,6 +216,10 @@ pub(crate) enum HostsCall {
     Carry {
         thread: String,
         carry: Box<crate::agents::AgentCarry>,
+    },
+    CarryTools {
+        thread: String,
+        tools: crate::CarriedTools,
     },
     Revoke(String),
     Add {

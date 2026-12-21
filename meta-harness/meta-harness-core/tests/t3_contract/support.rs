@@ -256,3 +256,60 @@ pub(crate) async fn announced(stream: &mut remote::Stream<()>) {
         Some(())
     );
 }
+
+pub(crate) fn set_of(id: &str, servers: &[&str]) -> CapabilitySet {
+    CapabilitySet {
+        id: id.to_owned(),
+        name: id.to_owned(),
+        skills: Default::default(),
+        servers: servers.iter().map(|name| (*name).to_owned()).collect(),
+    }
+}
+
+pub(crate) async fn apply_sets(host: &remote::Host, workspace: &str, sets: Vec<CapabilitySet>) {
+    let server = McpServer::Command {
+        command: "/bin/cat".to_owned(),
+        args: Vec::new(),
+        env: Default::default(),
+    };
+    let servers = ["alpha", "beta"].map(|name| (name.to_owned(), server.clone()));
+    let blocks = Blocks {
+        mcp_servers: servers.into(),
+        ..Default::default()
+    };
+    let follows = Follows {
+        workspace: workspace.to_owned(),
+        name: workspace.to_owned(),
+    };
+    let sets = Sets {
+        default: sets.first().map(|set| set.id.clone()),
+        sets,
+    };
+    host.apply(follows, blocks, Some(sets), Vec::new())
+        .await
+        .unwrap();
+}
+
+pub(crate) async fn on_set(thread: &remote::Thread, set: ThreadSet, servers: &[&str]) {
+    let wanted = ThreadTools {
+        set,
+        changes: Default::default(),
+        pending: false,
+    };
+    settle(&format!("{wanted:?}"), async || {
+        let shown = thread.snapshot().await.unwrap().tools;
+        (shown.as_ref() == Some(&wanted)).then_some(())
+    })
+    .await;
+    let on: serde_json::Map<_, _> = servers
+        .iter()
+        .map(|name| ((*name).to_owned(), json!(true)))
+        .collect();
+    assert_eq!(overrides(thread).await, json!(on), "{wanted:?}");
+}
+
+pub(crate) async fn overrides(thread: &remote::Thread) -> serde_json::Value {
+    let record = thread.record().await.unwrap();
+    let servers = record["thread"]["toolOverrides"]["mcpServers"].as_object();
+    json!(servers.cloned().unwrap_or_default())
+}

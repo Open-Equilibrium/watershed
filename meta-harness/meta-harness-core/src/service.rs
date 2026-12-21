@@ -23,11 +23,11 @@ pub(crate) mod carry;
 pub(crate) mod config;
 pub(crate) mod listener;
 mod preview;
+pub(crate) mod sets;
 
 use crate::api::{
     self, Call, Checkout, HostCall, HostsCall, ProjectCall, Reply, Stream, ThreadCall,
 };
-use crate::config::sets::{NOT_YET, SetChoice};
 use crate::config::{Homes, provider_instances};
 use crate::hosts::{self, Access, Links};
 use crate::store::{Store, now_ms};
@@ -85,6 +85,7 @@ struct Shared {
     host: Arc<Host>,
     home: PathBuf,
     agents: agents::Watchers,
+    thread_sets: sets::ThreadSets,
     store: Store,
     homes: Homes,
     tools: config::Tools,
@@ -168,6 +169,7 @@ impl Service {
             host: host.clone(),
             home: config.home.clone(),
             agents: agents::Watchers::default(),
+            thread_sets: sets::ThreadSets::default(),
             store,
             homes,
             tools,
@@ -200,6 +202,7 @@ impl Service {
         ));
         agents::start_all(&shared);
         carry::resume(&shared);
+        carry::detach(&shared, sets::keep(shared.clone()));
         let retrying = shared.clone();
         let retry = tokio::spawn(async move {
             tokio::join!(listener::retry(retrying.clone()), retrying.retry_tools());
@@ -604,6 +607,48 @@ impl Session {
         }
     }
 
+    async fn arrived(&self, id: &str) -> Result<(String, Thread), String> {
+        let shared = &self.shared;
+        if self.caller.access() == Access::ReadOnly {
+            return Err(REFUSED_CALL.to_owned());
+        }
+        let root = self
+            .host()
+            .threads()
+            .await?
+            .into_iter()
+            .find(|listed| listed.thread.id == id)
+            .map(|listed| listed.root)
+            .ok_or("The thread moved here is not listed.")?;
+        let handle = self.thread(&root, id).await?;
+        let paired = hosts::requested_t3_label(&shared.store.db(), &self.client)?;
+        let arrived = paired.is_some_and(|label| {
+            handle.link_origin_label().as_deref()
+                == Some(hosts::link_session_label(&label).as_str())
+        });
+        if !arrived {
+            return Err(
+                "This thread did not arrive from the linked environment that paired this host."
+                    .to_owned(),
+            );
+        }
+        let held = match handle.link_origin_session() {
+            Some(session) => {
+                shared
+                    .links
+                    .holds_session(&shared.store, &self.client, &session)
+                    .await?
+            }
+            None => false,
+        };
+        if !held {
+            return Err(
+                "This thread did not arrive through this host's own T3 session.".to_owned(),
+            );
+        }
+        Ok((root, handle))
+    }
+
     async fn hosts_call(&self, call: HostsCall) -> Result<Value, String> {
         let shared = &self.shared;
         match call {
@@ -624,45 +669,13 @@ impl Session {
                     .await?)
             }
             HostsCall::Carry { thread, carry } => {
-                if self.caller.access() == Access::ReadOnly {
-                    return Err(REFUSED_CALL.to_owned());
-                }
-                let root = self
-                    .host()
-                    .threads()
-                    .await?
-                    .into_iter()
-                    .find(|listed| listed.thread.id == thread)
-                    .map(|listed| listed.root)
-                    .ok_or("The thread moved here is not listed.")?;
-                let handle = self.thread(&root, &thread).await?;
-                let paired = hosts::requested_t3_label(&shared.store.db(), &self.client)?;
-                let arrived = paired.is_some_and(|label| {
-                    handle.link_origin_label().as_deref()
-                        == Some(hosts::link_session_label(&label).as_str())
-                });
-                if !arrived {
-                    return Err(
-                        "This thread did not arrive from the linked environment that paired this host."
-                            .to_owned(),
-                    );
-                }
-                let held = match handle.link_origin_session() {
-                    Some(session) => {
-                        shared
-                            .links
-                            .holds_session(&shared.store, &self.client, &session)
-                            .await?
-                    }
-                    None => false,
-                };
-                if !held {
-                    return Err(
-                        "This thread did not arrive through this host's own T3 session.".to_owned(),
-                    );
-                }
+                let (root, handle) = self.arrived(&thread).await?;
                 carry::adopt(shared, &root, &handle, *carry, self.caller.access()).await?;
                 to(())
+            }
+            HostsCall::CarryTools { thread, tools } => {
+                let (_, handle) = self.arrived(&thread).await?;
+                to(sets::arrive(shared, &handle, tools).map(|_| ())?)
             }
             HostsCall::Revoke(name) => {
                 let had_client = shared.links.revoke(&shared.store, &name).await?;
@@ -767,7 +780,15 @@ impl Session {
             HostCall::DeleteWorkflowDefinition(name) => {
                 to(host.delete_workflow_definition(&name).await?)
             }
-            HostCall::Catalog { cwd, instance } => to(host.catalog(&cwd, &instance).await?),
+            HostCall::Catalog {
+                cwd,
+                instance,
+                set,
+                changes,
+            } => {
+                let tools = sets::chosen(&self.shared, &set, changes)?;
+                to(host.catalog(&cwd, &instance, &tools).await?)
+            }
         }
     }
 
@@ -776,10 +797,7 @@ impl Session {
         match call {
             ProjectCall::Threads => to(project.threads().await?),
             ProjectCall::Start(start) => {
-                if start.set != SetChoice::Default || !start.changes.is_empty() {
-                    return Err(NOT_YET.to_owned());
-                }
-                let thread = project.start(start).await?;
+                let thread = sets::start(&self.shared, &project, start).await?;
                 let id = thread.id().to_owned();
                 self.keep(thread).await;
                 to(id)
@@ -793,7 +811,8 @@ impl Session {
                     .lock()
                     .await
                     .retain(|(known, _)| *known != thread.id);
-                to(project.delete(&thread, worktree).await?)
+                project.delete(&thread, worktree).await?;
+                to(sets::forget(&self.shared, &thread.id)?)
             }
             ProjectCall::Archive { thread, archived } => {
                 to(project.archive(&thread, archived).await?)
@@ -859,6 +878,9 @@ impl Session {
                 .input(root, id, &connection)?
                 .send(&message)
                 .await?),
+            call @ (ThreadCall::Snapshot
+            | ThreadCall::Fork { .. }
+            | ThreadCall::SetTools { .. }) => sets::call(&self.shared, &thread, call).await,
             call => calls::thread_call(&thread, call).await,
         }
     }
@@ -878,7 +900,8 @@ impl Session {
                 let followed = self.thread(&root, &thread).await?;
                 let (snapshot, events) = followed.subscribe();
                 let items = thread_items(events, self.shared.announced.subscribe());
-                answer(out, id, to(snapshot)?, items).await;
+                let snapshot = sets::described(&self.shared, &followed, snapshot)?;
+                answer(out, id, snapshot, items).await;
             }
             Stream::AgentAnnouncements => {
                 let items = agent_announcement_items(self.shared.announced.subscribe());
