@@ -3,11 +3,13 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
-use super::{Blocks, HostValues, McpServer, ValueKind};
+use super::Blocks;
 
 const MANAGED: &str = ".meta-harness-skills.json";
 
 const CLAUDE_LOGIN: &str = "CLAUDE_SECURESTORAGE_CONFIG_DIR";
+
+const OLD_CONFIG: &[u8] = b"# Written by Meta-Harness from its central configuration;";
 
 const CODEX_LOGIN: [&str; 2] = ["auth.json", "auth.lock"];
 
@@ -24,16 +26,7 @@ impl Homes {
         }
     }
 
-    pub fn claude_mcp(&self) -> PathBuf {
-        self.claude.join("mcp.json")
-    }
-
-    pub fn write(
-        &self,
-        blocks: &Blocks,
-        values: &HostValues,
-        person_codex: &Path,
-    ) -> Result<(), String> {
+    pub fn write(&self, blocks: &Blocks, person_codex: &Path) -> Result<(), String> {
         let instructions = (!blocks.instructions.is_empty()).then(|| {
             let texts: Vec<&str> = blocks.instructions.values().map(|t| t.trim_end()).collect();
             format!("{}\n", texts.join("\n\n"))
@@ -47,15 +40,20 @@ impl Homes {
             }
             write_skills(home, &blocks.skills)?;
         }
-        write(&self.claude_mcp(), &claude_mcp(&blocks.mcp_servers, values))?;
-        write(
-            &self.codex.join("config.toml"),
-            &codex_config(&blocks.mcp_servers, values),
-        )?;
         for name in CODEX_LOGIN {
             link(&self.codex.join(name), &person_codex.join(name))?;
         }
         Ok(())
+    }
+
+    pub fn retire_servers(&self) -> Result<(), String> {
+        remove(&self.claude.join("mcp.json"))?;
+        let config = self.codex.join("config.toml");
+        match std::fs::read(&config) {
+            Ok(text) if text.starts_with(OLD_CONFIG) => remove(&config),
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(failed(&config, &e)),
+            _ => Ok(()),
+        }
     }
 }
 
@@ -64,22 +62,21 @@ pub(crate) fn provider_instances(
     homes: &Homes,
     claude_dir: Option<&str>,
 ) -> Result<Value, String> {
-    let mut mcp = homes.claude_mcp().to_string_lossy().into_owned();
-    if cfg!(windows) {
-        mcp = mcp.replace('\\', "/");
-    }
-    if mcp.contains(['"', '\\']) {
-        return Err(format!(
-            "Meta-Harness's data folder {} holds a quote or backslash, which T3 cannot pass to \
-             Claude Code.",
-            homes.claude.display()
-        ));
-    }
     let mut instances = stored.as_object().cloned().unwrap_or_default();
     instance(&mut instances, "codex")?["config"]["homePath"] = json!(homes.codex);
     let claude = instance(&mut instances, "claudeAgent")?;
     claude["config"]["homePath"] = json!(homes.claude);
-    claude["config"]["launchArgs"] = json!(format!("--mcp-config \"{mcp}\""));
+    let config = claude["config"].as_object_mut().expect("a config object");
+    let old = |args: &str| {
+        args.starts_with("--mcp-config \"") && args.ends_with("/harness/claude/mcp.json\"")
+    };
+    if config
+        .get("launchArgs")
+        .and_then(Value::as_str)
+        .is_some_and(old)
+    {
+        config.remove("launchArgs");
+    }
     let mut environment: Vec<Value> = claude["environment"]
         .as_array()
         .cloned()
@@ -149,95 +146,6 @@ fn write_skills(
         &manifest,
         &serde_json::to_string(&names).expect("names serialize"),
     )
-}
-
-fn filled<'a>(
-    values: &'a HostValues,
-    server: &str,
-    kind: ValueKind,
-    keys: &'a std::collections::BTreeSet<String>,
-) -> BTreeMap<&'a str, &'a str> {
-    keys.iter()
-        .filter_map(|key| Some((key.as_str(), values.get(server, kind, key)?)))
-        .collect()
-}
-
-fn claude_mcp(servers: &BTreeMap<String, McpServer>, values: &HostValues) -> String {
-    let servers: serde_json::Map<String, Value> = servers
-        .iter()
-        .map(|(name, server)| {
-            let value = match server {
-                McpServer::Command { command, args, env } => {
-                    let env = filled(values, name, ValueKind::Env, env);
-                    json!({"type": "stdio", "command": command, "args": args, "env": env})
-                }
-                McpServer::Url { url, headers } => {
-                    let headers = filled(values, name, ValueKind::Header, headers);
-                    if headers.is_empty() {
-                        json!({"type": "http", "url": url})
-                    } else {
-                        json!({"type": "http", "url": url, "headers": headers})
-                    }
-                }
-            };
-            (name.clone(), value)
-        })
-        .collect();
-    json!({"mcpServers": servers}).to_string()
-}
-
-fn codex_config(servers: &BTreeMap<String, McpServer>, values: &HostValues) -> String {
-    let mut text = String::from(
-        "# Written by Meta-Harness from its central configuration; edits here are replaced.\n",
-    );
-    let table = |field: &str, filled: BTreeMap<&str, &str>| {
-        if filled.is_empty() {
-            return String::new();
-        }
-        let pairs: Vec<String> = filled
-            .into_iter()
-            .map(|(k, v)| format!("{} = {}", toml_string(k), toml_string(v)))
-            .collect();
-        format!("{field} = {{ {} }}\n", pairs.join(", "))
-    };
-    for (name, server) in servers {
-        text.push_str(&format!("\n[mcp_servers.{name}]\n"));
-        match server {
-            McpServer::Command { command, args, env } => {
-                text.push_str(&format!("command = {}\n", toml_string(command)));
-                if !args.is_empty() {
-                    let args: Vec<String> = args.iter().map(|a| toml_string(a)).collect();
-                    text.push_str(&format!("args = [{}]\n", args.join(", ")));
-                }
-                text.push_str(&table("env", filled(values, name, ValueKind::Env, env)));
-            }
-            McpServer::Url { url, headers } => {
-                text.push_str(&format!("url = {}\n", toml_string(url)));
-                text.push_str(&table(
-                    "http_headers",
-                    filled(values, name, ValueKind::Header, headers),
-                ));
-            }
-        }
-    }
-    text
-}
-
-fn toml_string(value: &str) -> String {
-    let mut out = String::from('"');
-    for c in value.chars() {
-        match c {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\t' => out.push_str("\\t"),
-            '\r' => out.push_str("\\r"),
-            c if c.is_control() => out.push_str(&format!("\\u{:04X}", u32::from(c))),
-            c => out.push(c),
-        }
-    }
-    out.push('"');
-    out
 }
 
 fn real_folder(path: &Path) -> Result<(), String> {

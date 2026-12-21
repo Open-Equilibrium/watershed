@@ -1,15 +1,14 @@
-use std::cell::RefCell;
 use std::collections::BTreeSet;
 
 use super::agents::new_agent;
 use super::config::{Fixture, command_server, propose, url_server};
-use crate::config::{Blocks, Change, HostValues, ValueKind};
+use crate::config::{Blocks, Change, ValueKind};
 use crate::store::Store;
 use crate::{Permissions, agents};
 
 const SECRET: &str = "s3cret-value";
 
-pub(super) fn ok(_: &Blocks, _: &HostValues) -> Result<(), String> {
+pub(super) fn ok(_: &Blocks) -> Result<(), String> {
     Ok(())
 }
 
@@ -30,15 +29,9 @@ fn an_mcp_value_stays_on_the_host_and_shows_only_as_a_key_that_has_one() {
         store,
         vec![command_server("docs", "docs-mcp", &["DOCS_TOKEN"])],
     );
-    let rendered = RefCell::new(None);
     store
-        .set_value("docs", ValueKind::Env, "DOCS_TOKEN", SECRET, |_, values| {
-            let value = values.get("docs", ValueKind::Env, "DOCS_TOKEN");
-            rendered.replace(value.map(str::to_owned));
-            Ok(())
-        })
+        .set_value("docs", ValueKind::Env, "DOCS_TOKEN", SECRET)
         .unwrap();
-    assert_eq!(rendered.into_inner().as_deref(), Some(SECRET));
     let current = store.current().unwrap();
     assert_eq!(current.values["docs"].env, keys(&["DOCS_TOKEN"]));
     let raw = fixture.raw();
@@ -56,7 +49,7 @@ fn an_mcp_value_stays_on_the_host_and_shows_only_as_a_key_that_has_one() {
     let shown = [
         serde_json::to_string(&current).unwrap(),
         format!("{current:?}"),
-        format!("{:?}", store.values().unwrap()),
+        format!("{:?}", store.catalog().unwrap().values),
         serde_json::to_string(&store.log().unwrap()).unwrap(),
         stored,
     ];
@@ -64,19 +57,7 @@ fn an_mcp_value_stays_on_the_host_and_shows_only_as_a_key_that_has_one() {
         assert!(!text.contains(SECRET), "{text}");
     }
 
-    let failed =
-        store.set_value(
-            "docs",
-            ValueKind::Env,
-            "DOCS_TOKEN",
-            "new",
-            |_, values| match values.get("docs", ValueKind::Env, "DOCS_TOKEN") {
-                Some("new") => Err("The disk is full.".to_owned()),
-                _ => Ok(()),
-            },
-        );
-    assert_eq!(failed.unwrap_err(), "The disk is full.");
-    let kept = store.values().unwrap();
+    let kept = store.catalog().unwrap().values;
     assert_eq!(kept.get("docs", ValueKind::Env, "DOCS_TOKEN"), Some(SECRET));
 }
 
@@ -93,12 +74,12 @@ fn a_value_is_set_only_for_a_key_the_configuration_names_and_leaves_with_its_key
         ("docs", ValueKind::Header, "DOCS_TOKEN"),
         ("wiki", ValueKind::Env, "DOCS_TOKEN"),
     ] {
-        let error = store.set_value(server, kind, key, SECRET, ok).unwrap_err();
+        let error = store.set_value(server, kind, key, SECRET).unwrap_err();
         assert!(!error.contains(SECRET), "{error}");
         assert!(error.contains(key) && error.contains(server), "{error}");
     }
     store
-        .set_value("docs", ValueKind::Env, "DOCS_TOKEN", SECRET, ok)
+        .set_value("docs", ValueKind::Env, "DOCS_TOKEN", SECRET)
         .unwrap();
     approve(store, vec![command_server("docs", "docs-mcp", &[])]);
     approve(
@@ -164,7 +145,7 @@ fn an_older_store_loses_its_inline_and_unbound_values_once_and_keeps_its_agents(
         (legacy.id, "news-bot", "")
     );
     let bound = |store: &Store, server: &str, key: &str| {
-        let values = store.values().unwrap();
+        let values = store.catalog().unwrap().values;
         values.get(server, ValueKind::Env, key).map(str::to_owned)
     };
     assert_eq!(
@@ -195,7 +176,7 @@ fn an_older_store_loses_its_inline_and_unbound_values_once_and_keeps_its_agents(
     let store = fixture.reopen();
     assert_eq!(bound(&store, "docs", "TOKEN"), None);
     store
-        .set_value("docs", ValueKind::Env, "TOKEN", SECRET, ok)
+        .set_value("docs", ValueKind::Env, "TOKEN", SECRET)
         .unwrap();
     let store = fixture.reopen();
     assert_eq!(bound(&store, "docs", "TOKEN").as_deref(), Some(SECRET));
