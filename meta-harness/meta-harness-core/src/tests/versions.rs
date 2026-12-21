@@ -5,7 +5,7 @@ use std::time::Duration;
 use super::capabilities::{approve, keys};
 use super::config::Fixture;
 use super::{executable, put, read};
-use crate::config::versions::{self, Registry};
+use crate::config::versions::Registry;
 use crate::config::{Change, Checker, McpServer, ServerVersion, ValueKind};
 
 const HOUR_MS: u64 = 60 * 60 * 1000;
@@ -70,13 +70,12 @@ impl Host {
     }
 
     fn versions(&self) -> BTreeMap<String, ServerVersion> {
-        let store = &self.fixture.store;
-        let blocks = store.current().unwrap().blocks;
-        versions::report(&store.db(), &blocks).unwrap().servers
+        self.fixture.store.current().unwrap().versions
     }
 
     fn switch(&self, on: bool) {
-        versions::switch(&self.fixture.store.db(), on).unwrap();
+        self.fixture.store.check_versions(on).unwrap();
+        assert_eq!(self.fixture.reopen().versions().unwrap().check, on);
     }
 
     fn age(&self, by: u64) {
@@ -269,7 +268,10 @@ async fn a_package_is_asked_for_once_a_day_and_never_while_the_check_is_off() {
     assert_eq!(host.versions()["web"].checked_ms, None);
 
     host.switch(true);
-    host.look().await;
+    tokio::select! {
+        () = host.registry.keep_looking(&host.fixture.store, Duration::from_millis(10)) => {}
+        () = super::until("a check".to_owned(), || host.versions()["web"].latest.is_some()) => {}
+    }
     host.age(23 * HOUR_MS);
     host.look().await;
     assert_eq!(host.runs("npm"), 1);

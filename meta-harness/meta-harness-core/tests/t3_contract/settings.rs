@@ -299,6 +299,51 @@ async fn t3_holds_the_catalogs_servers_and_skills_next_to_the_persons_own() {
             .collect();
         failed
     };
+    let (_dir, repo, _) = fixture();
+    let project = host.project(&repo).await.unwrap();
+    let said = async |prompt: &str| {
+        let thread = project
+            .start(start(prompt, Workspace::Checkout, Permissions::FullAccess))
+            .await
+            .unwrap();
+        let done = |s: &Snapshot| s.turns.iter().any(|t| t.status == TurnStatus::Completed);
+        secrets::reply(&wait(&thread, done).await).to_owned()
+    };
+
+    let pinned = |package: &str| Blocks {
+        mcp_servers: [(
+            "docs".to_owned(),
+            McpServer::Command {
+                command: "npx".to_owned(),
+                args: vec![package.to_owned()],
+                env: ["DOCS_TOKEN".to_owned()].into(),
+            },
+        )]
+        .into(),
+        ..Blocks::default()
+    };
+    assert!(apply(&pinned("docs-mcp@1.2.3"), None).await.is_empty());
+    let value = Secret::from("s3cret-value".to_owned());
+    host.set_value("docs", ValueKind::Env, "DOCS_TOKEN", value)
+        .await
+        .unwrap();
+    assert!(apply(&pinned("docs-mcp@1.3.0"), None).await.is_empty());
+    let version = &host.config().await.unwrap().versions["docs"];
+    assert_eq!(
+        (version.package.as_str(), version.current.as_str()),
+        ("docs-mcp", "1.3.0")
+    );
+    let given = async || {
+        let servers: serde_json::Value = serde_json::from_str(&said("servers").await).unwrap();
+        servers["docs"][1].clone()
+    };
+    assert_eq!(given().await, json!({"DOCS_TOKEN": "s3cret-value"}));
+    assert!(apply(&pinned("other-mcp@1.3.0"), None).await.is_empty());
+    assert_eq!(given().await, json!({}));
+    assert!(host.versions().await.unwrap().check);
+    host.set_version_check(false).await.unwrap();
+    assert!(!host.versions().await.unwrap().check);
+
     assert_eq!(apply(&blocks, None).await, ["Upper", "taken"]);
     for (server, kind, key) in [
         ("docs", ValueKind::Env, "DOCS_TOKEN"),
@@ -321,16 +366,6 @@ async fn t3_holds_the_catalogs_servers_and_skills_next_to_the_persons_own() {
     assert_eq!(saved["mcpServers"], held(true));
     assert_eq!(saved["disabledSkills"], json!(["mine"]));
 
-    let (_dir, repo, _) = fixture();
-    let project = host.project(&repo).await.unwrap();
-    let said = async |prompt: &str| {
-        let thread = project
-            .start(start(prompt, Workspace::Checkout, Permissions::FullAccess))
-            .await
-            .unwrap();
-        let done = |s: &Snapshot| s.turns.iter().any(|t| t.status == TurnStatus::Completed);
-        secrets::reply(&wait(&thread, done).await).to_owned()
-    };
     assert_eq!(said("redirect").await, "Redirected.");
     let stored = &json_file(&settings)["mcpServers"]["wiki"]["transport"];
     assert_eq!(stored["url"], "https://other.example.com/");

@@ -6,12 +6,15 @@ use serde_json::{Value, json};
 
 use super::{Shared, to};
 use crate::api::ConfigCall;
+use crate::config::versions::Registry;
 use crate::config::{ApplyReport, BlockKind, BlockState, Blocks, Homes, Proposed};
 use crate::store::Store;
 use crate::t3::Client;
 use crate::util::lock;
 
 const RETRY: Duration = Duration::from_secs(30);
+
+const VERSION_LOOK: Duration = Duration::from_secs(10 * 60);
 
 const WAITING: &str = "T3 has not taken the latest MCP servers and Skill switches yet.";
 
@@ -137,6 +140,12 @@ impl Shared {
             .retry(&self.store, &self.homes, &self.host.client, RETRY)
             .await;
     }
+
+    pub(super) async fn check_versions(&self) {
+        Registry::of(&self.home)
+            .keep_looking(&self.store, VERSION_LOOK)
+            .await;
+    }
 }
 
 pub(super) async fn call(shared: &Shared, client: &str, call: ConfigCall) -> Result<Value, String> {
@@ -190,9 +199,8 @@ pub(super) async fn call(shared: &Shared, client: &str, call: ConfigCall) -> Res
             let outcome = shared.push_tools().await;
             to(outcome.mark(report, store.takes_sets()?))
         }
-        ConfigCall::Versions | ConfigCall::SetVersionCheck(_) => {
-            Err("This agent host does not check MCP server versions yet.".to_owned())
-        }
+        ConfigCall::Versions => to(store.versions()?),
+        ConfigCall::SetVersionCheck(on) => to(store.check_versions(on)?),
         ConfigCall::Compare { workspace, blocks } => {
             let report = store.compare(&workspace, &blocks)?;
             to(shared.tools.outcome().mark(report, store.takes_sets()?))

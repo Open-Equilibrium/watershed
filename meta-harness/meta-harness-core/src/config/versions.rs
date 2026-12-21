@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use rusqlite::{Connection, params};
 use serde_json::Value;
@@ -16,6 +17,8 @@ CREATE TABLE IF NOT EXISTS version_check_off (only INTEGER PRIMARY KEY CHECK (on
 
 const HOUR_MS: u64 = 60 * 60 * 1000;
 const DAY_MS: u64 = 24 * HOUR_MS;
+
+const TIMEOUT: Duration = Duration::from_secs(30);
 
 const OUTPUT: u64 = 4 * 1024 * 1024;
 
@@ -328,6 +331,25 @@ pub(crate) struct Registry {
 }
 
 impl Registry {
+    pub fn of(home: &Path) -> Self {
+        Self {
+            checker: Checker {
+                timeout: TIMEOUT,
+                ..Checker::from_env()
+            },
+            folder: home.join("version-check"),
+        }
+    }
+
+    pub async fn keep_looking(&self, store: &Store, every: Duration) {
+        loop {
+            tokio::time::sleep(every).await;
+            if let Err(error) = self.look(store).await {
+                eprintln!("meta: {error}");
+            }
+        }
+    }
+
     pub async fn look(&self, store: &Store) -> Result<(), String> {
         let blocks = store.current()?.blocks;
         forget(&store.db(), &blocks)?;
@@ -344,7 +366,11 @@ impl Registry {
     }
 
     async fn latest(&self, package: &Package) -> Result<(String, Option<u64>), String> {
-        let _ = std::fs::remove_dir_all(&self.folder);
+        if let Err(error) = std::fs::remove_dir_all(&self.folder)
+            && error.kind() != std::io::ErrorKind::NotFound
+        {
+            return Err("the folder of the last check could not be removed.".to_owned());
+        }
         crate::store::create_private_dir(&self.folder)?;
         for (file, text) in [("package.json", "{}"), ("uv.toml", "")] {
             crate::store::write_private(&self.folder.join(file), text)?;

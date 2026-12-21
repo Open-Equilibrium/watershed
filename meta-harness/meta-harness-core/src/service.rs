@@ -202,7 +202,11 @@ impl Service {
         carry::resume(&shared);
         let retrying = shared.clone();
         let retry = tokio::spawn(async move {
-            tokio::join!(listener::retry(retrying.clone()), retrying.retry_tools());
+            tokio::join!(
+                listener::retry(retrying.clone()),
+                retrying.retry_tools(),
+                retrying.check_versions(),
+            );
         });
         Ok(Self {
             url,
