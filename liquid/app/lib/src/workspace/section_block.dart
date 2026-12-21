@@ -615,17 +615,14 @@ class SectionBlockState extends State<SectionBlock>
         views.focusBoard.value = board;
         return _insert(
           para,
-          (after) => views.addBlock(
-            BridgeMutationKind.addWhiteboardBlock,
-            after,
-            id: board,
-          ),
+          (after) =>
+              views.addBlock(addedBlocks[choice.block]!, after, id: board),
         );
       case BridgeBlockKind.chart || BridgeBlockKind.calculation:
-        final kind = choice.block == BridgeBlockKind.chart
-            ? BridgeMutationKind.addChartBlock
-            : BridgeMutationKind.addCalculationBlock;
-        return _insert(para, (after) => views.addBlock(kind, after));
+        return _insert(
+          para,
+          (after) => views.addBlock(addedBlocks[choice.block]!, after),
+        );
       case BridgeBlockKind.app:
         final app = await pickApp(context, _state, page: _page);
         if (app == null || !mounted) return;

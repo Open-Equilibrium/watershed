@@ -5,6 +5,12 @@ import 'workspace_state.dart';
 
 typedef TableChoice = ({BridgeTable? table, List<BridgeTab> tabs});
 
+const addedBlocks = {
+  BridgeBlockKind.whiteboard: BridgeMutationKind.addWhiteboardBlock,
+  BridgeBlockKind.chart: BridgeMutationKind.addChartBlock,
+  BridgeBlockKind.calculation: BridgeMutationKind.addCalculationBlock,
+};
+
 extension BlockInsertion on PageViews {
   Future<BridgeApplied> addBlock(
     BridgeMutationKind kind,

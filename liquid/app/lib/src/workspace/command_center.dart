@@ -53,8 +53,8 @@ class _Item {
     required this.group,
     required this.icon,
     required this.label,
-    required this.detail,
-    required this.keys,
+    this.detail,
+    this.keys,
     required this.run,
     this.disabled,
   });
@@ -277,8 +277,6 @@ class _CommandCenterState extends State<CommandCenter> {
           group: 'Do',
           icon: action.icon,
           label: action.label,
-          detail: null,
-          keys: null,
           run: action.run,
           disabled: action.disabled,
         ),
@@ -287,8 +285,6 @@ class _CommandCenterState extends State<CommandCenter> {
           group: 'This Page',
           icon: LucideIcons.layoutGrid,
           label: 'Arrange',
-          detail: null,
-          keys: null,
           run: () async => views.startArranging(),
         ),
       _Item(
@@ -304,16 +300,12 @@ class _CommandCenterState extends State<CommandCenter> {
           group: 'This Page',
           icon: LucideIcons.copy,
           label: 'Duplicate Page',
-          detail: null,
-          keys: null,
           run: () => _state.duplicatePage(views.page),
         ),
         _Item(
           group: 'This Page',
           icon: LucideIcons.filePlus,
           label: 'Save as template',
-          detail: null,
-          keys: null,
           run: () => _state.duplicatePage(views.page, template: true),
         ),
       ],
@@ -324,7 +316,6 @@ class _CommandCenterState extends State<CommandCenter> {
             icon: LucideIcons.filePlus,
             label: 'New Page from ${titled(template.title)}',
             detail: 'in ${_nameOf(area)}',
-            keys: null,
             run: () => _state.newPageFrom(area, template.id),
           ),
       if (views != null)
@@ -332,8 +323,6 @@ class _CommandCenterState extends State<CommandCenter> {
           group: 'This Page',
           icon: LucideIcons.fileText,
           label: 'Export as Markdown…',
-          detail: null,
-          keys: null,
           run: () => exportMarkdown(context, _state, views.page),
         ),
       if (_sourceArea case final area?) ...[
@@ -342,7 +331,6 @@ class _CommandCenterState extends State<CommandCenter> {
           icon: LucideIcons.folderOpen,
           label: 'Add Source…',
           detail: 'in ${_nameOf(area)}',
-          keys: null,
           run: () => _state.addSource(area),
         ),
         if (widget.sessions case final sessions?)
@@ -351,7 +339,6 @@ class _CommandCenterState extends State<CommandCenter> {
             icon: LucideIcons.folderGit,
             label: 'Add GitHub repository…',
             detail: 'in ${_nameOf(area)}',
-            keys: null,
             run: () => showRepositoryAddDialog(
               context,
               sessions: sessions,
@@ -364,7 +351,6 @@ class _CommandCenterState extends State<CommandCenter> {
           icon: LucideIcons.download,
           label: 'Import Markdown…',
           detail: 'in ${_nameOf(area)}',
-          keys: null,
           run: () => _state.importMarkdown(area),
         ),
       ],
@@ -372,8 +358,6 @@ class _CommandCenterState extends State<CommandCenter> {
         group: 'Workspace',
         icon: LucideIcons.clock,
         label: 'History',
-        detail: null,
-        keys: null,
         run: () async =>
             _state.history.value = (block: null, name: '', page: null),
       ),
@@ -381,8 +365,6 @@ class _CommandCenterState extends State<CommandCenter> {
         group: 'Workspace',
         icon: LucideIcons.zap,
         label: 'Automations',
-        detail: null,
-        keys: null,
         run: () async => widget.onAutomations(),
       ),
       if (views != null)
@@ -390,15 +372,12 @@ class _CommandCenterState extends State<CommandCenter> {
           group: 'This Page',
           icon: LucideIcons.clock,
           label: 'Page history',
-          detail: null,
-          keys: null,
           run: () async => _state.pageHistory.value = views.page,
         ),
       _Item(
         group: 'Workspace',
         icon: LucideIcons.settings,
         label: 'Settings',
-        detail: null,
         keys: Keymap.of(context).label(Command.settings),
         run: () async => widget.onSettings(),
       ),
@@ -436,7 +415,6 @@ class _CommandCenterState extends State<CommandCenter> {
       icon: agent.icon,
       label: 'Ask ${agent.name}',
       detail: detail.isEmpty ? null : detail,
-      keys: null,
       run: () => agent.ask('$link$question'),
     );
   }
@@ -469,12 +447,8 @@ class _CommandCenterState extends State<CommandCenter> {
           await views.insertTemplate(template, after);
         case SlashCommand(block: BridgeBlockKind.database, :final layout):
           await views.addTable(picked, layout, after);
-        case SlashCommand(block: BridgeBlockKind.whiteboard):
-          await add(BridgeMutationKind.addWhiteboardBlock);
-        case SlashCommand(block: BridgeBlockKind.chart):
-          await add(BridgeMutationKind.addChartBlock);
-        case SlashCommand(block: BridgeBlockKind.calculation):
-          await add(BridgeMutationKind.addCalculationBlock);
+        case SlashCommand(:final block) when addedBlocks[block] != null:
+          await add(addedBlocks[block]!);
         case SlashCommand(block: BridgeBlockKind.media):
           final files = await MediaPlatform.pickFiles();
           if (files.isNotEmpty) await addMedia(views, files, after: after);
@@ -528,7 +502,6 @@ class _CommandCenterState extends State<CommandCenter> {
           icon: LucideIcons.messagesSquare,
           label: thread.title,
           detail: thread.project,
-          keys: null,
           run: thread.open,
         ),
   ];
@@ -544,7 +517,6 @@ class _CommandCenterState extends State<CommandCenter> {
           icon: agent.icon,
           label: agent.name,
           detail: agent.slug == agent.name ? null : agent.slug,
-          keys: null,
           run: () => agent.ask(''),
         ),
     ..._threads(needle),
@@ -560,7 +532,6 @@ class _CommandCenterState extends State<CommandCenter> {
           icon: open.icon,
           label: open.label,
           detail: open.detail,
-          keys: null,
           run: open.run,
         ),
   ];
@@ -598,7 +569,6 @@ class _CommandCenterState extends State<CommandCenter> {
             icon: command.icon,
             label: command.label,
             detail: command.description,
-            keys: null,
             run: () => _add(command),
           ),
       ];
@@ -622,7 +592,6 @@ class _CommandCenterState extends State<CommandCenter> {
               IssueRow(:final summary) => summary.displayKey,
               _ => null,
             },
-            keys: null,
             run: () async {
               _state.open.value = OpenPage.repository(
                 found.area,
@@ -640,7 +609,6 @@ class _CommandCenterState extends State<CommandCenter> {
                 icon: _state.iconOf(hit.id),
                 label: titled(hit.text),
                 detail: _nameOf(_state.areaOfPage(hit.id)),
-                keys: null,
                 run: () => _openPage(hit.id),
               ),
               BridgeFound.table => _Item(
@@ -651,7 +619,6 @@ class _CommandCenterState extends State<CommandCenter> {
                 },
                 label: titled(hit.text),
                 detail: 'Table',
-                keys: null,
                 run: () async {
                   if (tables.containsKey(hit.id)) _state.openTable(hit.id);
                 },
@@ -665,7 +632,6 @@ class _CommandCenterState extends State<CommandCenter> {
                 ),
                 label: hit.text,
                 detail: _nameOf(_sourceOf(hit.id)?.area),
-                keys: null,
                 run: () async {
                   if (_sourceOf(hit.id) case final found?) {
                     _state.open.value = OpenPage.ofSource(
@@ -681,7 +647,6 @@ class _CommandCenterState extends State<CommandCenter> {
                 icon: LucideIcons.text,
                 label: hit.text,
                 detail: hit.page == null ? null : _titleOf(hit.page!),
-                keys: null,
                 run: () async {
                   if (hit.page case final page?) {
                     _state.reveal.value = _state.openPageById(page)
@@ -695,7 +660,6 @@ class _CommandCenterState extends State<CommandCenter> {
                 icon: LucideIcons.table,
                 label: hit.text,
                 detail: 'Row in ${_tableNameOf(hit.id)}',
-                keys: null,
                 run: () async {
                   final [table, row] = hit.id.split('/');
                   if (tables.containsKey(table)) {
@@ -708,7 +672,6 @@ class _CommandCenterState extends State<CommandCenter> {
                 icon: LucideIcons.image,
                 label: hit.text,
                 detail: hit.page == null ? null : _titleOf(hit.page!),
-                keys: null,
                 run: () async {
                   if (hit.page case final page?) {
                     _state.reveal.value = _state.openPageById(page)
@@ -731,7 +694,6 @@ class _CommandCenterState extends State<CommandCenter> {
           icon: _state.iconOf(page),
           label: _titleOf(page),
           detail: _nameOf(_state.areaOfPage(page)),
-          keys: null,
           run: () => _openPage(page),
         ),
       ..._opens(null),
