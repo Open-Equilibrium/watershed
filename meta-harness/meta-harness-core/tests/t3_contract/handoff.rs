@@ -294,8 +294,7 @@ async fn an_adoption_that_was_cut_off_is_finished_by_the_same_carry() {
     assert_eq!(first.permissions, Permissions::Auto);
     assert_eq!(thread.permissions().await.unwrap(), Some(Permissions::Auto));
 
-    cut_off(&store).await;
-    assert!(host.agents().await.unwrap().is_empty());
+    cut_off(host, &store).await;
     carrier.adopt_agent(&id, profile.clone()).await.unwrap();
     assert_eq!(arrived_whole(host, &thread).await.id, first.id);
     assert_eq!(routines_of(&thread).await, ["Evening", "Morning"]);
@@ -317,23 +316,27 @@ fn keep_arrivals(store: &rusqlite::Connection) {
         .unwrap();
 }
 
-async fn cut_off(store: &rusqlite::Connection) {
+async fn cut_off(host: &remote::Host, store: &rusqlite::Connection) {
     settle("the opening message is sent", async || {
         let sql = "SELECT count(*) FROM agent_arrival";
         let open: i64 = store.query_row(sql, [], |row| row.get(0)).unwrap();
         (open == 0).then_some(())
     })
     .await;
+    let sql = "SELECT id FROM agent_profile";
+    let id: String = store.query_row(sql, [], |row| row.get(0)).unwrap();
     store
-        .execute_batch(
-            "INSERT OR REPLACE INTO agent_arrival SELECT * FROM kept_arrival
-             WHERE agent IN (SELECT id FROM agent_profile) ORDER BY rowid;
-             INSERT OR REPLACE INTO agent_arrival_routine SELECT * FROM kept_routine
-             WHERE agent IN (SELECT id FROM agent_profile) ORDER BY rowid;
-             DELETE FROM agent_profile;
-             DELETE FROM agent_thread;",
-        )
+        .execute_batch("DELETE FROM agent_profile; DELETE FROM agent_thread;")
         .unwrap();
+    assert!(host.agents().await.unwrap().is_empty());
+    for table in ["arrival", "arrival_routine"] {
+        let kept = table.trim_start_matches("arrival_");
+        let sql = format!(
+            "INSERT OR REPLACE INTO agent_{table} SELECT * FROM kept_{kept}
+             WHERE agent = ?1 ORDER BY rowid"
+        );
+        assert!(store.execute(&sql, [&id]).unwrap() > 0, "{table}");
+    }
 }
 
 async fn routines_of(thread: &remote::Thread) -> Vec<String> {
@@ -375,7 +378,7 @@ async fn a_cut_off_adoption_leaves_no_routine_behind_and_takes_the_version_carri
     store.execute_batch("DROP TRIGGER lose_answer").unwrap();
     carrier.adopt_agent(&id, profile.clone()).await.unwrap();
 
-    cut_off(&store).await;
+    cut_off(host, &store).await;
     let mut unsafe_path = profile.clone();
     unsafe_path.files[0].path = "../instructions.md".into();
     assert!(carrier.adopt_agent(&id, unsafe_path).await.is_err());
@@ -383,7 +386,7 @@ async fn a_cut_off_adoption_leaves_no_routine_behind_and_takes_the_version_carri
     carrier.adopt_agent(&id, profile.clone()).await.unwrap();
     assert_eq!(routines_of(&thread).await, ["Evening", "Morning", "Night"]);
 
-    cut_off(&store).await;
+    cut_off(host, &store).await;
     let mut edited = profile.clone();
     edited.files = carried("# news-bot\nKeep it brief.").files;
     edited.permissions = Permissions::Supervised;
@@ -420,7 +423,7 @@ async fn an_adoption_refuses_a_copy_that_was_edited_on_this_host_and_keeps_it() 
     let instructions = memory.join("instructions.md");
     const EDITED: &str = "was changed on this host";
 
-    cut_off(&store).await;
+    cut_off(host, &store).await;
     let routines = thread.automations().await.unwrap().current();
     let morning = routines.iter().find(|r| r.title == "Morning").unwrap();
     let toggle = async |on| {
@@ -439,7 +442,7 @@ async fn an_adoption_refuses_a_copy_that_was_edited_on_this_host_and_keeps_it() 
     carrier.adopt_agent(&id, profile.clone()).await.unwrap();
     assert_eq!(routines_of(&thread).await, ["Evening", "Morning"]);
 
-    cut_off(&store).await;
+    cut_off(host, &store).await;
     let copied = std::fs::read(&instructions).unwrap();
     std::fs::write(&instructions, "# news-bot\nMine.").unwrap();
     for _ in 0..2 {
@@ -471,7 +474,7 @@ async fn a_copy_that_t3_ran_or_moved_with_its_thread_is_no_edit() {
     carrier.adopt_agent(&id, profile.clone()).await.unwrap();
     assert_eq!(routines_of(&thread).await, ["Morning", "Once"]);
 
-    cut_off(&store).await;
+    cut_off(host, &store).await;
     settle("the one-time routine ran", async || {
         (routines_of(&thread).await == ["Morning"]).then_some(())
     })
@@ -479,7 +482,7 @@ async fn a_copy_that_t3_ran_or_moved_with_its_thread_is_no_edit() {
     carrier.adopt_agent(&id, profile.clone()).await.unwrap();
     assert_eq!(routines_of(&thread).await, ["Morning"]);
 
-    cut_off(&store).await;
+    cut_off(host, &store).await;
     let other = dir.path().join("other");
     seed_repo(&other);
     host.project(&other).await.unwrap();
