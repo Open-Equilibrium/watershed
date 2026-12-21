@@ -1,22 +1,21 @@
-import 'history_dialog.dart' show LiveFocusNode;
-
 import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../after_build.dart';
 import '../controls.dart';
-import '../text.dart';
 import '../menu.dart';
 import '../highlight.dart';
+import '../text.dart';
 import '../rust/api/workspace.dart';
 import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'follow.dart';
-import 'text_edit.dart';
+import 'text_block.dart';
+import 'page_block.dart';
 import 'page_views.dart';
 import 'paste.dart' show writeClipboard;
 import 'workspace_state.dart';
@@ -128,16 +127,13 @@ class CodeText extends TextEditingController {
   }
 }
 
-class CodeBlock extends StatefulWidget {
+class CodeBlock extends PageBlock {
   const CodeBlock({
     super.key,
-    required this.views,
-    required this.view,
+    required super.views,
+    required super.view,
     required this.index,
   });
-
-  final PageViews views;
-  final BridgeView view;
 
   final int index;
 
@@ -145,28 +141,16 @@ class CodeBlock extends StatefulWidget {
   State<CodeBlock> createState() => _CodeBlockState();
 }
 
-class _CodeBlockState extends State<CodeBlock> implements CaretRect {
-  late TextEditingController _text = CodeText.fromValue(
-    TextEditingValue.empty,
-    () => _language,
-  );
-  final _field = GlobalKey();
-  late final _focus = LiveFocusNode(
-    debugLabel: 'Code Block',
-    onKeyEvent: (_, event) => _key(event),
-  );
+class _CodeBlockState extends TextBlockState<CodeBlock> {
+  _CodeBlockState() : super(BridgeQueryKind.code, 'Code Block');
 
-  String? _stored;
   String _language = '';
+  @override
+  TextEditingController createController(TextEditingValue value) =>
+      CodeText.fromValue(value, () => _language);
 
-  bool _quiet = false;
-
-  int _reads = 0;
-  var _edits = EditChain();
-  final _loads = ValueNotifier<int>(0);
-  StreamSubscription<BridgeChange>? _followed;
-  StreamSubscription<String>? _settled;
-
+  @override
+  void received(BridgeAnswer answer) => _language = answer.language ?? '';
   final _picker = OverlayPortalController();
   final _search = TextEditingController();
   late final _searchFocus = FocusNode(
@@ -175,43 +159,16 @@ class _CodeBlockState extends State<CodeBlock> implements CaretRect {
   );
   int _chosen = 0;
 
-  WorkspaceState get _state => widget.views.state;
-  String get _page => widget.views.page;
-  String get _block => widget.view.block;
-
   @override
   void initState() {
     super.initState();
-    _text.addListener(_typed);
-    _state.finishing.add(_typed);
-    _focus.addListener(_redraw);
-    widget.views.caret.addListener(_takeCaret);
-    _loads.addListener(_takeCaret);
+    focus.addListener(_redraw);
     widget.views.ready.addListener(_redraw);
-    _followed = follow(
-      _state.workspace,
-      BridgeResource(
-        kind: BridgeResourceKind.block,
-        page: _page,
-        block: _block,
-      ),
-    ).listen((_) => unawaited(_read()), onError: _report);
-    _settled = widget.views.settled
-        .where((settled) => settled == _block)
-        .listen((_) => unawaited(_read()));
   }
 
   @override
   void dispose() {
-    if (_stored != null && _text.text != _stored) _send(_text.text);
-    _state.finishing.remove(_typed);
-    widget.views.caret.removeListener(_takeCaret);
-    _loads.dispose();
     widget.views.ready.removeListener(_redraw);
-    unawaited(_followed?.cancel());
-    unawaited(_settled?.cancel());
-    _text.dispose();
-    _focus.dispose();
     _search.dispose();
     _searchFocus.dispose();
     super.dispose();
@@ -221,120 +178,33 @@ class _CodeBlockState extends State<CodeBlock> implements CaretRect {
     if (mounted) setState(() {});
   }
 
-  void _report(Object error) {
-    if (mounted) _state.readFailed(error);
-  }
-
-  bool get _composing => !_text.value.composing.isCollapsed;
-
-  Future<void> _read() async {
-    final read = ++_reads;
-    final views = widget.views;
-    final clean = views.pending(_block) == 0;
-    final sent = views.sent(_block);
-    final BridgeAnswer answer;
-    try {
-      answer = await _state.read(
-        query(BridgeQueryKind.code, page: _page, block: _block),
-      );
-    } on Object catch (error) {
-      _report(error);
-      return;
-    }
-    final text = answer.text;
-    if (!mounted || read != _reads || text == null) return;
-    final first = _stored == null;
-    if (!first &&
-        (!clean || views.pending(_block) > 0 || sent != views.sent(_block))) {
-      return;
-    }
-    _stored = text;
-    _edits = EditChain();
-    setState(() => _language = answer.language ?? '');
-    if (_text.text != text && !_composing) {
-      _show(
-        TextEditingValue(
-          text: text,
-          selection: TextSelection.collapsed(
-            offset: _text.selection.baseOffset.clamp(0, text.length),
-          ),
-        ),
-      );
-    }
-    if (first) _loads.value++;
-  }
-
-  void _show(TextEditingValue value) {
-    if (!mounted) return;
-    setState(() {
-      _text = adoptController(
-        _text,
-        listener: _typed,
-        create: (_) => CodeText.fromValue(value, () => _language),
-      );
-    });
-  }
-
-  void _edit(TextEditingValue value) {
-    _quiet = true;
-    _text.value = value;
-    _quiet = false;
-    _send(value.text);
-  }
-
-  void _typed() {
-    if (_quiet || _stored == null) return;
-    if (_composing && !_state.quitting) return;
-    _send(_text.text);
-  }
-
-  void _send(String text) {
-    final stored = _stored!;
-    if (_edits.refused != null) {
-      unawaited(_read());
-      return;
-    }
-    if (text == stored) return;
-    _stored = text;
-    _write(textEdit(_page, _block, stored, text), chain: _edits);
-  }
-
-  void _write(BridgeMutation change, {EditChain? chain}) => unawaited(
-    widget.views
-        .write(change, [_block], chain: chain)
-        .then<void>((_) {}, onError: (Object _) {}),
-  );
-
   @override
-  Rect? caretRect() => editableCaretRect(_field, _text);
-
-  void _takeCaret() {
+  void takeCaret() {
     final caret = widget.views.caret.value;
     if (caret == null ||
         caret.view != widget.view.id ||
         caret.kind != BridgeBlockKind.code ||
-        _stored == null) {
+        !loaded) {
       return;
     }
     if (!_editable) {
       setState(() {});
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _takeCaret();
-      });
+      afterBuild(takeCaret);
       return;
     }
     widget.views.caret.value = null;
-    _focus.requestFocus();
-    _text.selection = TextSelection.collapsed(
-      offset: caret.offset.clamp(0, _text.text.length),
+    focus.requestFocus();
+    controller.selection = TextSelection.collapsed(
+      offset: caret.offset.clamp(0, controller.text.length),
     );
-    revealEditableCaret(_field, _text);
+    revealEditableCaret(fieldKey, controller);
   }
 
-  bool get _editable => _stored != null && widget.views.ready.value;
+  bool get _editable => loaded && widget.views.ready.value;
 
-  KeyEventResult _key(KeyEvent event) {
-    if (event is KeyUpEvent || _composing || _stored == null) {
+  @override
+  KeyEventResult onKey(KeyEvent event) {
+    if (event is KeyUpEvent || composing || !loaded) {
       return KeyEventResult.ignored;
     }
     if (!widget.views.ready.value) return KeyEventResult.handled;
@@ -345,59 +215,39 @@ class _CodeBlockState extends State<CodeBlock> implements CaretRect {
         keys.logicalKeysPressed.contains(liquidKey)) {
       return KeyEventResult.ignored;
     }
-    final value = _text.value;
+    final value = controller.value;
     final selection = value.selection;
     if (!selection.isValid) return KeyEventResult.ignored;
     final key = event.logicalKey;
     if (key == LogicalKeyboardKey.tab) {
-      _edit(indentLines(value, out: keys.isShiftPressed));
+      edit(indentLines(value, out: keys.isShiftPressed));
       return KeyEventResult.handled;
     }
     if (keys.isShiftPressed) return KeyEventResult.ignored;
     final text = value.text;
-    final at = selection.baseOffset;
-    final collapsed = selection.isCollapsed;
     switch (key) {
       case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter:
-        _edit(newLine(value));
+        edit(newLine(value));
       case LogicalKeyboardKey.escape:
         _leave();
       case LogicalKeyboardKey.backspace when text.isEmpty:
-        unawaited(
-          widget.views
-              .turnIntoSection(widget.view, widget.index)
-              .then<void>((_) {}, onError: (Object _) {}),
-        );
-      case LogicalKeyboardKey.arrowUp
-          when collapsed && !text.substring(0, at).contains('\n'):
-      case LogicalKeyboardKey.arrowLeft when collapsed && at == 0:
-        return _move(-1) ? KeyEventResult.handled : KeyEventResult.ignored;
-      case LogicalKeyboardKey.arrowDown
-          when collapsed && !text.substring(at).contains('\n'):
-        return _move(1, below: true)
-            ? KeyEventResult.handled
-            : KeyEventResult.ignored;
-      case LogicalKeyboardKey.arrowRight when collapsed && at == text.length:
-        return _move(1) ? KeyEventResult.handled : KeyEventResult.ignored;
+        widget.views.turnIntoSection(widget.view, widget.index).ignore();
       default:
-        return KeyEventResult.ignored;
+        return moveAtEdge(key, widget.index);
     }
     return KeyEventResult.handled;
   }
 
-  bool _move(int by, {bool below = false}) =>
-      widget.views.stepCaret(widget.index, by, below: below);
-
   void _leave() {
     final below = widget.views.textFrom(widget.index + 1, 1);
     if (below == null) {
-      _focus.unfocus();
+      focus.unfocus();
     } else {
       widget.views.moveCaret(Caret(below.id, 0));
     }
   }
 
-  void _copy() => unawaited(writeClipboard(_text.text));
+  void _copy() => unawaited(writeClipboard(controller.text));
 
   List<(String, String)> get _choices {
     final typed = _search.text.toLowerCase();
@@ -424,7 +274,7 @@ class _CodeBlockState extends State<CodeBlock> implements CaretRect {
   void _closePicker() {
     if (!_picker.isShowing) return;
     _picker.hide();
-    _focus.requestFocus();
+    focus.requestFocus();
     setState(() {});
   }
 
@@ -432,14 +282,15 @@ class _CodeBlockState extends State<CodeBlock> implements CaretRect {
     _closePicker();
     if (language.$1 == _language) return;
     setState(() => _language = language.$1);
-    _write(
+    widget.views.write(
       mutation(
         BridgeMutationKind.setCodeLanguage,
-        page: _page,
-        block: _block,
+        page: widget.views.page,
+        block: widget.view.block,
         text: language.$1,
       ),
-    );
+      [widget.view.block],
+    ).ignore();
   }
 
   Picker get _choiceKeys {
@@ -479,7 +330,7 @@ class _CodeBlockState extends State<CodeBlock> implements CaretRect {
               controller: _search,
               focusNode: _searchFocus,
               onChanged: (_) => setState(() => _chosen = 0),
-              style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
+              style: uiStyle(ws.text),
               decoration: InputDecoration(
                 isDense: true,
                 hintText: 'Search',
@@ -522,9 +373,7 @@ class _CodeBlockState extends State<CodeBlock> implements CaretRect {
         start: WsMetrics.space4,
         end: WsMetrics.space2,
       ),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: ws.border)),
-      ),
+      decoration: ruledBox(ws),
       child: Row(
         spacing: WsMetrics.space3,
         children: [
@@ -541,11 +390,7 @@ class _CodeBlockState extends State<CodeBlock> implements CaretRect {
                 onTap: _openPicker,
                 child: Text(
                   languageLabel(_language),
-                  style: TextStyle(
-                    fontSize: WsMetrics.fsCompact,
-                    fontWeight: WsMetrics.fwSemibold,
-                    color: ws.text,
-                  ),
+                  style: compactStyle(ws.text, WsMetrics.fwSemibold),
                 ),
               ),
             ),
@@ -555,10 +400,7 @@ class _CodeBlockState extends State<CodeBlock> implements CaretRect {
               '· snippet, never runs',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: WsMetrics.fsCompact,
-                color: ws.textFaint,
-              ),
+              style: compactStyle(ws.textFaint),
             ),
           ),
           MenuButton<VoidCallback>(
@@ -580,14 +422,14 @@ class _CodeBlockState extends State<CodeBlock> implements CaretRect {
       ),
     );
     final mono = codeStyle(context);
-    final code = _stored == null
+    final code = !loaded
         ? const LoadingRow()
         : ListenableBuilder(
-            listenable: _text,
+            listenable: controller,
             builder: (context, _) => LayoutBuilder(
               builder: (context, constraints) {
                 final width = measureText(
-                  _text.text,
+                  controller.text,
                   mono,
                   MediaQuery.textScalerOf(context),
                 ).width;
@@ -599,15 +441,15 @@ class _CodeBlockState extends State<CodeBlock> implements CaretRect {
                     child: SingleChildScrollView(
                       scrollDirection: Axis.horizontal,
                       child: SizedBox(
-                        key: _field,
+                        key: fieldKey,
                         width: math.max(
                           constraints.maxWidth,
                           width + WsMetrics.space2,
                         ),
                         child: TextField(
                           key: const Key('code'),
-                          controller: _text,
-                          focusNode: _focus,
+                          controller: controller,
+                          focusNode: focus,
                           readOnly: !_editable,
                           maxLines: null,
                           keyboardType: TextInputType.multiline,
@@ -631,7 +473,7 @@ class _CodeBlockState extends State<CodeBlock> implements CaretRect {
         color: ws.recess,
         borderRadius: BorderRadius.circular(WsMetrics.radius),
         border: Border.all(color: ws.border),
-        boxShadow: _focus.hasFocus ? focusRing(ws) : null,
+        boxShadow: focus.hasFocus ? focusRing(ws) : null,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

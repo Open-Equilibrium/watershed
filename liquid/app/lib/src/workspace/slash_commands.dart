@@ -5,7 +5,6 @@ import '../rust/api/database.dart';
 import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
-import '../theme/tokens.g.dart';
 import 'section/section_editor.dart' show codeShortcut, shortcuts;
 
 @immutable
@@ -226,13 +225,7 @@ class SlashCommands extends StatelessWidget {
               detail: choice.description,
               trailing: choice.shortcut == null
                   ? null
-                  : Text(
-                      choice.shortcut!,
-                      style: TextStyle(
-                        fontSize: WsMetrics.fsSmall,
-                        color: ws.textFaint,
-                      ),
-                    ),
+                  : Text(choice.shortcut!, style: smallStyle(ws.textFaint)),
               onTap: take,
             );
           }, framed: true),

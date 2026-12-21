@@ -31,6 +31,19 @@ const watershedSource = BridgeSource(
   protected: false,
 );
 
+BridgeIssueListing issuesOf(
+  List<BridgeIssueSummary> issues, {
+  BridgeReadProblem? reason,
+}) => BridgeIssueListing(
+  issues: issues,
+  reason: reason,
+  problems: const [],
+  projects: const [],
+  scopes: const [],
+  trackers: const [],
+  nextCursors: const [],
+);
+
 BridgeSourceTab sourceTabOf(
   String id,
   BridgeSourceList list,

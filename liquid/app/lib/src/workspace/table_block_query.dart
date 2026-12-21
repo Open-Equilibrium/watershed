@@ -14,67 +14,103 @@ extension _TableBlockQuery on _TableBlockState {
   void _sortBy(BridgeField field) {
     final sorts = _liveSorts;
     final only = sorts.length == 1 ? sorts.first : null;
-    _setSorts(switch (only) {
+    final next = switch (only) {
       final sort? when sort.field == field.id && !sort.descending => [
         BridgeSort(field: field.id, descending: true),
       ],
-      final sort? when sort.field == field.id => const [],
+      final sort? when sort.field == field.id => const <BridgeSort>[],
       _ => [BridgeSort(field: field.id, descending: false)],
-    });
+    };
+    _setSorts((_) => next);
   }
 
-  void _setSorts(List<BridgeSort> sorts) {
+  void _setSorts(List<BridgeSort> Function(List<BridgeSort> now) change) {
     if (widget.fullPage) {
-      if (listEquals(sorts, _pageSorts)) return;
-      _update(() => _pageSorts = sorts);
+      _update(() => _pageSorts = change(_liveSorts));
       _toTop();
       unawaited(_rows.reread());
       return;
     }
-    if (listEquals(sorts, _tab.sorts)) return;
-    _setQuery(_tabWrite(BridgeMutationKind.setTabSort, sorts: sorts));
+    _edit(
+      BridgeMutationKind.setTabSort,
+      (now, _) => copiedTab(now, sorts: change(_live(now.sorts, _sortField))),
+    );
   }
 
-  void _setFilters(List<BridgeFilter> filters) {
-    if (sameFilters(filters, _tab.filters)) return;
-    _setQuery(_tabWrite(BridgeMutationKind.setTabFilter, filters: filters));
-  }
+  void _setSort(String field, bool? descending) => _setSorts(
+    (now) => [
+      for (final sort in now)
+        if (sort.field != field)
+          sort
+        else if (descending != null)
+          BridgeSort(field: field, descending: descending),
+      if (descending != null && now.every((sort) => sort.field != field))
+        BridgeSort(field: field, descending: descending),
+    ],
+  );
 
-  void _setGroup(String? field) {
-    if (field == _tab.group) return;
-    _setQuery(_tabWrite(BridgeMutationKind.setTabGroup, field: field));
-  }
+  void _setFilter(int of, int at, BridgeFilter? filter) => _edit(
+    BridgeMutationKind.setTabFilter,
+    (now, path) => copiedTab(
+      now,
+      filters: changed(
+        _live(now.filters, _filterField),
+        path.single,
+        filter == null ? null : (_) => filter,
+      ),
+    ),
+    path: [(list: 'filters', at: at, of: of)],
+    removes: filter == null,
+  );
 
-  void _setCards(List<String>? cards) {
-    if (listEquals(cards, _tab.cards)) return;
-    _setQuery(_tabWrite(BridgeMutationKind.setTabCards, cardFields: cards));
-  }
+  void _setGroup(String? field) => _edit(
+    BridgeMutationKind.setTabGroup,
+    (now, _) => field == now.group ? now : copiedTab(now, group: (field,)),
+  );
 
-  void _setWeek(bool week) {
-    if (week == _tab.week) return;
-    _setQuery(_tabWrite(BridgeMutationKind.setTabWeek, on: week));
-  }
+  void _setCard(
+    BridgeDatabase database,
+    String? excluded,
+    String? field,
+    bool on,
+  ) => _edit(BridgeMutationKind.setTabCards, (now, _) {
+    final shown = cardFieldsOf(now, database.fields, excluded);
+    final cards = [
+      for (final each in database.fields.skip(1))
+        if (each.id == field ? on : shown.contains(each)) each.id,
+    ];
+    return copiedTab(now, cards: (field == null ? null : cards,));
+  });
 
-  void _setGroupUnit(BridgeGroupUnit unit) {
-    if (unit == groupUnitOf(_tab)) return;
-    _setQuery(_tabWrite(BridgeMutationKind.setTabGroupUnit, groupUnit: unit));
-  }
+  void _setWeek(bool week) => _edit(
+    BridgeMutationKind.setTabWeek,
+    (now, _) => week == now.week ? now : copiedTab(now, week: week),
+  );
 
-  void _setDate(String? field) {
-    if (field == _tab.date) return;
-    _setQuery(_tabWrite(BridgeMutationKind.setTabDate, field: field));
-  }
+  void _setGroupUnit(BridgeGroupUnit unit) => _edit(
+    BridgeMutationKind.setTabGroupUnit,
+    (now, _) =>
+        unit == groupUnitOf(now) ? now : copiedTab(now, groupUnit: unit),
+  );
+
+  void _setDate(String? field) => _edit(
+    BridgeMutationKind.setTabDate,
+    (now, _) => field == now.date ? now : copiedTab(now, date: (field,)),
+  );
 
   bool _isField(String id) =>
       _database?.fields.any((field) => field.id == id) ?? false;
 
-  List<BridgeSort> get _liveSorts => [
-    for (final sort in widget.fullPage ? _pageSorts : _tab.sorts)
-      if (_isField(sort.field)) sort,
-  ];
-  List<BridgeFilter> get _liveFilters => [
-    for (final filter in _tab.filters)
-      if (_isField(filter.field)) filter,
+  String _sortField(BridgeSort sort) => sort.field;
+  String _filterField(BridgeFilter filter) => filter.field;
+
+  List<BridgeSort> get _liveSorts =>
+      _live(widget.fullPage ? _pageSorts : _tab.sorts, _sortField);
+  List<BridgeFilter> get _liveFilters => _live(_tab.filters, _filterField);
+
+  List<T> _live<T>(List<T> items, String Function(T) fieldOf) => [
+    for (final item in items)
+      if (_isField(fieldOf(item))) item,
   ];
 
   Widget _groupControl(BridgeDatabase database) {
@@ -95,46 +131,38 @@ extension _TableBlockQuery on _TableBlockState {
         value: chosen?.name,
         onTap: toggle,
       ),
-      menu: (close) => ChoiceMenu(
-        title: calendar ? 'Date' : 'Group by',
-        onClose: close,
-        hint: calendar ? 'Date fields' : 'Fields to group by',
-        sections: [
-          (
-            label: null,
-            choices: [
-              if (!calendar && _tab.layout == BridgeLayout.table)
-                (
-                  icon: LucideIcons.x,
-                  label: 'None',
-                  checked: chosen == null,
-                  onTap: () => _setGroup(null),
-                ),
-              for (final field in eligible)
-                (
-                  icon: fieldKindIcon(field.kind),
-                  label: field.name,
-                  checked: field.id == chosen?.id,
-                  onTap: () =>
-                      calendar ? _setDate(field.id) : _setGroup(field.id),
-                ),
-            ],
+      menu: (close) => queryMenu([
+        MenuHeading(calendar ? 'Date' : 'Group by'),
+        if (!calendar && _tab.layout == BridgeLayout.table)
+          queryChoice(
+            close,
+            LucideIcons.x,
+            'None',
+            () => _setGroup(null),
+            checked: chosen == null,
           ),
-          if (!calendar && chosen?.kind == BridgeFieldKind.date)
-            (
-              label: 'Dates by',
-              choices: [
-                for (final unit in BridgeGroupUnit.values)
-                  (
-                    icon: LucideIcons.calendar,
-                    label: groupUnitName(unit),
-                    checked: unit == groupUnitOf(_tab),
-                    onTap: () => _setGroupUnit(unit),
-                  ),
-              ],
+        for (final field in eligible)
+          queryChoice(
+            close,
+            fieldKindIcon(field.kind),
+            field.name,
+            () => calendar ? _setDate(field.id) : _setGroup(field.id),
+            checked: field.id == chosen?.id,
+          ),
+        if (!calendar && chosen?.kind == BridgeFieldKind.date) ...[
+          const MenuHeading('Dates by'),
+          for (final unit in BridgeGroupUnit.values)
+            queryChoice(
+              close,
+              LucideIcons.calendar,
+              groupUnitName(unit),
+              () => _setGroupUnit(unit),
+              checked: unit == groupUnitOf(_tab),
             ),
         ],
-      ),
+        const MenuDivider(),
+        MenuHeading(calendar ? 'Date fields' : 'Fields to group by'),
+      ]),
     );
   }
 
@@ -155,7 +183,7 @@ extension _TableBlockQuery on _TableBlockState {
         fields: database.fields.skip(1).toList(),
         shown: shown,
         custom: _tab.cards != null,
-        onSet: _setCards,
+        onSet: (field, {on = false}) => _setCard(database, excluded, field, on),
       ),
     );
   }
@@ -168,9 +196,7 @@ extension _TableBlockQuery on _TableBlockState {
     String days,
   ) {
     String? sortLabel(BridgeSort sort) {
-      final field = database.fields
-          .where((field) => field.id == sort.field)
-          .firstOrNull;
+      final field = database.fields.byId(sort.field);
       if (field == null) return null;
       return '${field.name}, ${sort.descending ? 'descending' : 'ascending'}';
     }
@@ -211,7 +237,7 @@ extension _TableBlockQuery on _TableBlockState {
                         menu: (close) => SortMenu(
                           fields: database.fields,
                           sorts: sorts,
-                          onSet: _setSorts,
+                          onSet: _setSort,
                         ),
                       ),
                     ),
@@ -240,7 +266,8 @@ extension _TableBlockQuery on _TableBlockState {
                         filters: filters,
                         numbers: numbers,
                         locale: days,
-                        onSet: _setFilters,
+                        onSet: (at, filter) =>
+                            _setFilter(filters.length, at, filter),
                         onClose: close,
                       ),
                     ),
@@ -292,10 +319,7 @@ extension _TableBlockQuery on _TableBlockState {
       child: Container(
         height: 28,
         padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
-        decoration: BoxDecoration(
-          border: Border.all(color: ws.borderStrong),
-          borderRadius: BorderRadius.circular(WsMetrics.radius),
-        ),
+        decoration: roundedBox(null, border: ws.borderStrong),
         child: Row(
           children: [
             Icon(LucideIcons.search, size: 14, color: ws.textFaint),
@@ -312,10 +336,7 @@ extension _TableBlockQuery on _TableBlockState {
                   controller: _searchText,
                   focusNode: _searchFocus,
                   onChanged: _searched,
-                  style: TextStyle(
-                    fontSize: WsMetrics.fsCompact,
-                    color: ws.text,
-                  ),
+                  style: compactStyle(ws.text),
                   decoration: InputDecoration.collapsed(
                     hintText: 'Search',
                     hintStyle: TextStyle(color: ws.textFaint),

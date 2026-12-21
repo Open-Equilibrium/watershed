@@ -266,10 +266,7 @@ class _MarkdownViewState extends State<MarkdownView> {
                           children: [
                             Text(
                               item.language,
-                              style: TextStyle(
-                                color: ws.textMuted,
-                                fontSize: WsMetrics.fsSmall,
-                              ),
+                              style: smallStyle(ws.textMuted),
                             ),
                             const Spacer(),
                             GhostButton(
@@ -340,10 +337,7 @@ class _MarkdownViewState extends State<MarkdownView> {
   Widget _framed(WsPalette ws, Widget child) => Container(
     margin: const EdgeInsets.symmetric(vertical: WsMetrics.space2),
     padding: const EdgeInsets.all(WsMetrics.space3),
-    decoration: BoxDecoration(
-      color: ws.subtle,
-      borderRadius: BorderRadius.circular(WsMetrics.radius),
-    ),
+    decoration: roundedBox(ws.subtle),
     child: child,
   );
 

@@ -9,6 +9,7 @@ import 'package:liquid/src/workspace/section/section_editor.dart';
 import 'package:liquid/src/workspace/text_edit.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
+import 'focus_kit.dart';
 import 'page_kit.dart';
 
 void main() {
@@ -62,11 +63,10 @@ void main() {
   testWidgets('LaTeX that cannot be set shows as written with the reason; '
       '⌫ in an empty Math Block turns it back into text', (tester) async {
     await math(tester, r'\fracc{1}{2}');
-    expect(find.byKey(const Key('math error')), findsOneWidget);
+    expectOne(find.byKey(const Key('math error')));
     expect(find.textContaining(r'\fracc'), findsWidgets);
 
-    await tester.tap(find.byType(MathBlock));
-    await tester.pumpAndSettle();
+    await tap(tester, find.byType(MathBlock));
     await type(tester, '');
     await key(tester, LogicalKeyboardKey.backspace);
     expect(kinds(), [BridgeBlockKind.section]);
@@ -76,11 +76,8 @@ void main() {
     tester,
   ) async {
     await kit.show(tester, [const TextPart(r'The area is $A = \pi r^2$, so')]);
-    final inText = find.descendant(
-      of: find.byType(SectionEditor),
-      matching: find.byType(Math),
-    );
-    expect(inText, findsOneWidget);
+    final inText = inside(find.byType(SectionEditor), find.byType(Math));
+    expectOne(inText);
     await tester.tap(section(0));
     await tester.pump();
     await place(tester, 0, (para: 0, offset: 16));
@@ -88,7 +85,7 @@ void main() {
     expect(inText, findsNothing, reason: 'the LaTeX shows');
     await place(tester, 0, (para: 0, offset: 29));
     await tester.pumpAndSettle();
-    expect(inText, findsOneWidget);
+    expectOne(inText);
     expect(kit.texts, [r'The area is $A = \pi r^2$, so']);
   });
 
@@ -100,8 +97,7 @@ void main() {
       const TextPart(r'\frac{a}{b}'),
     ]);
     await turnIntoMath(tester, 1);
-    await tester.tap(find.byType(MathBlock));
-    await tester.pumpAndSettle();
+    await tap(tester, find.byType(MathBlock));
     await key(tester, LogicalKeyboardKey.arrowDown);
     expect(kinds(), [
       BridgeBlockKind.section,
@@ -122,8 +118,7 @@ void main() {
       const TextPart('Below'),
     ]);
     await turnIntoMath(tester, 1);
-    await tester.tap(find.byType(MathBlock));
-    await tester.pumpAndSettle();
+    await tap(tester, find.byType(MathBlock));
     tester.testTextInput.updateEditingValue(
       const TextEditingValue(
         text: 'x+1',
@@ -135,16 +130,16 @@ void main() {
       textEdit(kit.page, kit.fake.views[kit.page]![1].block, 'x', 'ax'),
     );
     await tester.pumpAndSettle();
-    expect(tester.widget<TextField>(source).controller?.text, 'x+1ax');
+    expect(tester.widget<TextField>(source).controller?.text, 'ax+1');
     tester.testTextInput.updateEditingValue(
       const TextEditingValue(
-        text: 'x+1ax',
-        selection: TextSelection.collapsed(offset: 3),
+        text: 'ax+1',
+        selection: TextSelection.collapsed(offset: 4),
       ),
     );
     await tester.pumpAndSettle();
     final block = kit.fake.views[kit.page]![1].block;
-    expect(kit.fake.texts[block], 'x+1ax');
+    expect(kit.fake.texts[block], 'ax+1');
   });
 
   testWidgets(
@@ -162,7 +157,7 @@ void main() {
       await tester.tap(find.byKey(const Key('page-title')));
       kit.workspace.dropPendingPlacements();
       await tester.pumpAndSettle();
-      expect(source, findsNothing);
+      expectNone(source);
     },
   );
 
@@ -197,12 +192,10 @@ void main() {
     views.moveCaret(Caret(view, 0, kind: BridgeBlockKind.math));
     views.moveCaret(Caret(view, caretEnd, kind: BridgeBlockKind.math));
     await tester.pumpAndSettle();
-    expect(source, findsOneWidget);
+    expectOne(source);
     expect(
       tester
-          .widget<EditableText>(
-            find.descendant(of: source, matching: find.byType(EditableText)),
-          )
+          .widget<EditableText>(inside(source, find.byType(EditableText)))
           .focusNode
           .hasFocus,
       isTrue,

@@ -1,19 +1,71 @@
 part of 'table_block.dart';
 
 extension _TableBlockTabs on _TableBlockState {
-  void _toggleFold(BridgeCell value) => _setQuery(
-    _tabWrite(
+  void _toggleFold(BridgeCell value) {
+    final shut = folds(_tab, value);
+    _edit(
       BridgeMutationKind.setTabFolded,
-      tabs: [copiedTab(_tab, folded: foldedToggled(_tab, value))],
-    ),
-  );
+      (now, _) => folds(now, value) == shut
+          ? copiedTab(now, folded: foldedToggled(now, value))
+          : now,
+    );
+  }
 
-  BridgeTab get _tab => _tabIn(widget.view);
+  BridgeTab get _tab {
+    final tabs = widget.view.tabs;
+    final tab = tabs.byId(_tabId) ?? tabs.firstOrNull;
+    return tab == null ? tabOfLayout(BridgeLayout.table) : _shown(tab);
+  }
 
-  BridgeTab _tabIn(BridgeView view) =>
-      view.tabs.where((tab) => tab.id == _tabId).firstOrNull ??
-      view.tabs.firstOrNull ??
-      tabOfLayout(BridgeLayout.table);
+  BridgeTab _shown(BridgeTab tab) => _pendingTab(tab.id).value(tab);
+
+  List<BridgeTab> get _tabs => widget.view.tabs.map(_shown).toList();
+
+  PendingSetup<BridgeTab> _pendingTab(String id) {
+    final (state, page, view) = (_state, _page, widget.view.id);
+    return state.pending('tab/$view/$id', () async {
+      for (var start = 0; ; start += window) {
+        final read = await state.read(
+          query(BridgeQueryKind.views, page: page, start: start),
+        );
+        final found = read.views.where((kept) => kept.id == view).firstOrNull;
+        if (found?.tabs.byId(id) case final tab?) return tab;
+        if (read.views.length < window) throw 'its tab is gone';
+      }
+    });
+  }
+
+  void _edit(
+    BridgeMutationKind kind,
+    Change<BridgeTab> change, {
+    String? tab,
+    List<Place> path = const [],
+    bool removes = false,
+  }) {
+    _pendingTab(tab ?? _tab.id)
+        .edit(
+          change,
+          (next) => _table.write(_tabWrite(kind, tab: next.id, setup: next)),
+          path: path,
+          removes: removes,
+        )
+        .onError((Object _, _) {})
+        .whenComplete(_setupChanged);
+    _setupChanged();
+  }
+
+  void _setupChanged() {
+    if (!mounted) return;
+    _update(() {});
+    _compareShown();
+  }
+
+  void _compareShown() {
+    final (before, now) = (_shownTab, _tab);
+    _shownTab = now;
+    if (!sameTotals(before.totals, now.totals)) unawaited(_totalsChanged());
+    if (!sameSetup(before, now)) _tabChanged();
+  }
 
   String get _remembered => 'tab/${widget.view.id}';
 
@@ -29,18 +81,13 @@ extension _TableBlockTabs on _TableBlockState {
 
   void _choose(String id) {
     if (id == _tab.id && _tabId != null) return;
-    final before = _tab;
-    _update(() => _tabId = id);
-    if (!sameSetup(before, _tab)) _tabChanged();
+    _tabId = id;
+    _setupChanged();
   }
 
   void _select(String id) {
     _choose(id);
-    unawaited(
-      _state.workspace
-          .remember(key: _remembered, value: id)
-          .then((_) {}, onError: (Object _) {}),
-    );
+    _state.workspace.remember(key: _remembered, value: id).ignore();
   }
 
   void _tabChanged() {
@@ -51,42 +98,40 @@ extension _TableBlockTabs on _TableBlockState {
   BridgeMutation _tabWrite(
     BridgeMutationKind kind, {
     String? tab,
+    BridgeTab? setup,
     String? text,
     String? field,
-    BridgeLayout layout = BridgeLayout.table,
-    List<BridgeSort> sorts = const [],
-    List<BridgeFilter> filters = const [],
-    BridgeGroupUnit? groupUnit,
-    List<String>? cardFields,
-    bool on = false,
     String? after,
     List<BridgeTab> tabs = const [],
+    BridgeTotal? total,
   }) => mutation(
     kind,
     page: _page,
     view: widget.view.id,
     tab: tab ?? _tab.id,
-    text: text,
-    field: field,
-    layout: layout,
-    sorts: sorts,
-    filters: filters,
-    groupUnit: groupUnit,
-    cardFields: cardFields,
-    on: on,
+    text: text ?? setup?.name,
+    field: kind == BridgeMutationKind.setTabDate
+        ? setup?.date
+        : field ?? setup?.group,
+    layout: setup?.layout ?? BridgeLayout.table,
+    sorts: setup?.sorts ?? const [],
+    filters: setup?.filters ?? const [],
+    groupUnit: setup?.groupUnit,
+    cardFields: setup?.cards,
+    on: setup?.week ?? false,
     after: after,
-    tabs: tabs,
+    tabs: [...tabs, ?setup],
+    total: total,
   );
 
   Future<void> _addTab(BridgeTab tab, {String? after}) async {
     try {
-      final added = await widget.views.write(
+      final added = await _table.write(
         _tabWrite(
           BridgeMutationKind.addTab,
           after: after ?? widget.view.tabs.lastOrNull?.id,
           tabs: [tab],
         ),
-        const [],
       );
       if (mounted && added.tab != null) _select(added.tab!);
     } on Object {
@@ -101,25 +146,27 @@ extension _TableBlockTabs on _TableBlockState {
       final next = at > 0 ? tabs[at - 1] : tabs.elementAtOrNull(at + 1);
       if (next != null) _select(next.id);
     }
-    _setQuery(_tabWrite(BridgeMutationKind.removeTab, tab: id));
+    final remove = _tabWrite(BridgeMutationKind.removeTab, tab: id);
+    unawaited(_pendingTab(id).done.then((_) => _write(remove)));
   }
 
   Widget _tabStrip() => TabStrip(
-    tabs: widget.view.tabs,
+    tabs: _tabs,
     active: _tab.id,
     onSelect: _select,
     onAdd: (layout) => unawaited(_addTab(tabOfLayout(layout))),
-    onRename: (tab, name) => _setQuery(
-      _tabWrite(BridgeMutationKind.renameTab, tab: tab, text: name),
+    onRename: (tab, name) => _edit(
+      BridgeMutationKind.renameTab,
+      (now, _) => name == now.name ? now : copiedTab(now, name: name),
+      tab: tab,
     ),
-    onLayout: (tab, layout) => _setQuery(
-      _tabWrite(BridgeMutationKind.setTabLayout, tab: tab, layout: layout),
+    onLayout: (tab, layout) => _edit(
+      BridgeMutationKind.setTabLayout,
+      (now, _) => layout == now.layout ? now : copiedTab(now, layout: layout),
+      tab: tab,
     ),
     onDuplicate: (tab) => unawaited(
-      _addTab(
-        widget.view.tabs.firstWhere((shown) => shown.id == tab),
-        after: tab,
-      ),
+      _addTab(_tabs.firstWhere((shown) => shown.id == tab), after: tab),
     ),
     onDelete: _deleteTab,
     onMove: (tab, after) => _setQuery(

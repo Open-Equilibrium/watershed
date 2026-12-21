@@ -11,7 +11,6 @@ import 'focus_kit.dart';
 import 'page_kit.dart';
 
 const amount = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
-const flights = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
 
 void main() {
   final kit = PageKit();
@@ -26,7 +25,7 @@ void main() {
   List<BridgeLine> linesOf(int index) => kit.fake.calculations[blockOf(index)]!;
 
   Finder inBlock(Finder matching) =>
-      find.descendant(of: find.byType(CalculationBlock), matching: matching);
+      inside(find.byType(CalculationBlock), matching);
   Finder field(String hint) => inBlock(
     find.byWidgetPredicate(
       (widget) => widget is TextField && widget.decoration?.hintText == hint,
@@ -122,9 +121,9 @@ void main() {
     await key(tester, LogicalKeyboardKey.escape);
     expectNone(value());
 
-    final actions = find.descendant(
-      of: find.byKey(const ValueKey('line 3')),
-      matching: find.byKey(const Key('line actions')),
+    final actions = inside(
+      find.byKey(const ValueKey('line 3')),
+      find.byKey(const Key('line actions')),
     );
     await tap(tester, actions);
     await tap(tester, find.text('Subtotal'));
@@ -138,5 +137,32 @@ void main() {
       'Salary',
       'Side project',
     ]);
+  });
+
+  testWidgets('a label typed back while its save waits ends as it was', (
+    tester,
+  ) async {
+    await kit.show(tester, [
+      CalculationPart([setup('Rent', '900')]),
+    ]);
+    Future<void> relabel(String text) async {
+      await tester.enterText(field('Label'), text);
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+    }
+
+    kit.fake.gate = Completer<void>();
+    await relabel('Food');
+    await relabel('Rent');
+    kit.fake.gate!.complete();
+    kit.fake.gate = null;
+    await tester.pumpAndSettle();
+    expect(linesOf(0).single.label, 'Rent');
+    expectOne(inBlock(find.text('Rent')));
+
+    kit.fake.refuseNext = 1;
+    await relabel('Food');
+    expect(linesOf(0).single.label, 'Rent');
+    expectOne(inBlock(find.text('Rent')));
   });
 }

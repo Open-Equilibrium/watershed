@@ -8,8 +8,10 @@ import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'confirm_danger.dart';
 import 'explorer.dart' show untitled;
 import 'follow.dart';
+import 'lookup.dart';
 import 'page_icon.dart';
 import 'page_views.dart';
 import 'stored_name.dart';
@@ -39,41 +41,40 @@ class TablePage extends StatefulWidget {
 
 typedef _Shown = ({String area, String page, String pageTitle, String title});
 
-class _TablePageState extends State<TablePage> {
+class _TablePageState extends State<TablePage> with NamedState<TablePage> {
   late final _views = PageViews(widget.state, '');
   var _titleHovered = false;
-  late final _name = StoredName(
-    _table?.name ?? '',
-    rename: (name) => widget.state.apply(
-      mutation(
-        BridgeMutationKind.renameDatabase,
-        block: widget.table,
-        text: name,
-      ),
+  @override
+  WorkspaceState get nameOwner => widget.state;
+
+  @override
+  String get nameLabel => 'Table name';
+
+  @override
+  String get storedName => _table?.name ?? '';
+
+  @override
+  Future<void> rename(String name) => widget.state.apply(
+    mutation(
+      BridgeMutationKind.renameDatabase,
+      block: widget.table,
+      text: name,
     ),
-    restore: () async => mounted ? _table?.name ?? '' : null,
-    quitting: () => widget.state.quitting,
-    replaced: () {
-      if (mounted) setState(() {});
-    },
   );
-  final _nameFocus = FocusNode(debugLabel: 'Table name');
+
   final _nameHint = ValueNotifier(false);
 
   List<_Shown> _shown = const [];
   StreamSubscription<BridgeChange>? _followed;
   int _reads = 0;
 
-  BridgeTable? get _table => widget.state.tables.value
-      .where((table) => table.id == widget.table)
-      .firstOrNull;
+  BridgeTable? get _table => widget.state.tables.value.byId(widget.table);
 
   @override
   void initState() {
     super.initState();
     widget.state.tables.addListener(_tablesChanged);
-    widget.state.finishing.add(_name.typed);
-    _nameFocus.addListener(_focusChanged);
+    nameFocus.addListener(() => _nameHint.value = nameFocus.hasFocus);
     _followed = follow(
       widget.state.workspace,
       BridgeResource(kind: BridgeResourceKind.table, block: widget.table),
@@ -82,14 +83,8 @@ class _TablePageState extends State<TablePage> {
 
   void _tablesChanged() {
     if (!mounted) return;
-    if (!_nameFocus.hasFocus) _name.show(_table?.name ?? '');
+    showName();
     setState(() {});
-  }
-
-  void _focusChanged() {
-    _nameHint.value = _nameFocus.hasFocus;
-    if (_nameFocus.hasFocus) return;
-    _name.write();
   }
 
   Future<void> _readShown() async {
@@ -119,35 +114,25 @@ class _TablePageState extends State<TablePage> {
 
   (String?, String) _pageOf(String page) {
     for (final area in widget.state.areas.value) {
-      final found = widget.state
-          .pages(area.id)
-          .value
-          .where((shown) => shown.id == page)
-          .firstOrNull;
+      final found = widget.state.pages(area.id).value.byId(page);
       if (found != null) return (area.id, found.title);
     }
     return (null, '');
   }
 
   Future<void> _purge() async {
-    final name = _named(_table?.name ?? '');
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (_) => DangerDialog(
-        title: 'Delete the earlier versions of “$name”?',
-        action: 'Delete earlier versions',
-        children: [
-          Text(
-            'The Table stays as it is now. Its earlier versions, and the '
-            'rows and values only they still hold, leave this device for '
-            'good. History keeps its entries without their content, and none '
-            'of them can be reverted afterwards.',
-            style: DangerDialog.text(context),
-          ),
-        ],
-      ),
+    final name = titled(_table?.name ?? '');
+    final confirmed = await confirmDanger(
+      context,
+      title: 'Delete the earlier versions of “$name”?',
+      action: 'Delete earlier versions',
+      text:
+          'The Table stays as it is now. Its earlier versions, and the '
+          'rows and values only they still hold, leave this device for '
+          'good. History keeps its entries without their content, and none '
+          'of them can be reverted afterwards.',
     );
-    if (confirmed != true || !mounted) return;
+    if (!confirmed || !mounted) return;
     try {
       await widget.state.workspace.purge(table: widget.table);
     } on Object catch (error) {
@@ -165,8 +150,8 @@ class _TablePageState extends State<TablePage> {
   );
 
   Future<void> _delete() async {
-    final title = 'Delete the Table “${_named(_table?.name ?? '')}”?';
-    final pages = {for (final shown in _shown) _named(shown.pageTitle)};
+    final title = 'Delete the Table “${titled(_table?.name ?? '')}”?';
+    final pages = {for (final shown in _shown) titled(shown.pageTitle)};
     final views = _shown.length;
     final confirmed = await showDialog<bool>(
       context: context,
@@ -198,11 +183,7 @@ class _TablePageState extends State<TablePage> {
   @override
   void dispose() {
     widget.state.tables.removeListener(_tablesChanged);
-    widget.state.finishing.remove(_name.typed);
-    _name.write();
     unawaited(_followed?.cancel());
-    _name.dispose();
-    _nameFocus.dispose();
     _nameHint.dispose();
     _views.dispose();
     super.dispose();
@@ -244,8 +225,8 @@ class _TablePageState extends State<TablePage> {
                   children: [
                     TextField(
                       key: const Key('table page name'),
-                      controller: _name.controller,
-                      focusNode: _nameFocus,
+                      controller: name.controller,
+                      focusNode: nameFocus,
                       style: Theme.of(context).textTheme.displaySmall,
                       decoration: InputDecoration.collapsed(
                         hintText: untitled,
@@ -263,10 +244,7 @@ class _TablePageState extends State<TablePage> {
                                 _shown.length == 1
                                     ? 'Renames the Table in its View'
                                     : 'Renames the Table in all ${_shown.length} Views',
-                                style: TextStyle(
-                                  fontSize: WsMetrics.fsSmall,
-                                  color: ws.textMuted,
-                                ),
+                                style: smallStyle(ws.textMuted),
                               ),
                             )
                           : const SizedBox.shrink(),
@@ -330,16 +308,14 @@ class _TablePageState extends State<TablePage> {
                                 (
                                   LucideIcons.lockOpen,
                                   'Stop protecting',
-                                  () => unawaited(
-                                    widget.state
-                                        .apply(
-                                          mutation(
-                                            BridgeMutationKind.unprotectTable,
-                                            block: widget.table,
-                                          ),
-                                        )
-                                        .then<void>((_) {}, onError: (_) {}),
-                                  ),
+                                  () => widget.state
+                                      .apply(
+                                        mutation(
+                                          BridgeMutationKind.unprotectTable,
+                                          block: widget.table,
+                                        ),
+                                      )
+                                      .ignore(),
                                 )
                               else
                                 (
@@ -399,8 +375,6 @@ class _TablePageState extends State<TablePage> {
   }
 }
 
-String _named(String name) => name.isEmpty ? untitled : name;
-
 String _list(List<String> names) => switch (names) {
   [] => '',
   [final one] => one,
@@ -419,10 +393,7 @@ class _ShownIn extends StatelessWidget {
     return Container(
       key: const Key('shown in'),
       padding: const EdgeInsets.all(WsMetrics.space2),
-      decoration: BoxDecoration(
-        color: ws.subtle,
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
-      ),
+      decoration: roundedBox(ws.subtle),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -431,13 +402,7 @@ class _ShownIn extends StatelessWidget {
               horizontal: WsMetrics.space2,
               vertical: WsMetrics.space1,
             ),
-            child: Text(
-              'Shown in',
-              style: TextStyle(
-                fontSize: WsMetrics.fsSmall,
-                color: ws.textFaint,
-              ),
-            ),
+            child: Text('Shown in', style: smallStyle(ws.textFaint)),
           ),
           for (final at in shown)
             InkWell(
@@ -452,25 +417,19 @@ class _ShownIn extends StatelessWidget {
                   children: [
                     Expanded(
                       child: Text(
-                        _named(at.title),
+                        titled(at.title),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: WsMetrics.fsCompact,
-                          color: ws.text,
-                        ),
+                        style: compactStyle(ws.text),
                       ),
                     ),
                     const SizedBox(width: WsMetrics.space3),
                     Flexible(
                       child: Text(
-                        _named(at.pageTitle),
+                        titled(at.pageTitle),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: WsMetrics.fsSmall,
-                          color: ws.textFaint,
-                        ),
+                        style: smallStyle(ws.textFaint),
                       ),
                     ),
                   ],

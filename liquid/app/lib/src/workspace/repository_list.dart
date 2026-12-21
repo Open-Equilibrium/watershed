@@ -18,6 +18,7 @@ import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'lookup.dart';
 import 'paste.dart' show writeClipboard;
 import 'repository_columns.dart';
 import 'repository_menus.dart';
@@ -138,7 +139,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
   }
 
   BridgeSource? _sourceIn(List<BridgeSource> sources) =>
-      sources.where((source) => source.id == widget.open.source).firstOrNull;
+      sources.byId(widget.open.source);
 
   Future<BridgeSource?> _readSource() async =>
       _sourceIn(await widget.state.workspace.sources(area: widget.open.area));
@@ -191,7 +192,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     super.didUpdateWidget(old);
     final want = widget.open.tab;
     if (want != null && !identical(widget.open, old.open) && want != _tab?.id) {
-      if (_tabs.where((tab) => tab.id == want).firstOrNull case final tab?) {
+      if (_tabs.byId(want) case final tab?) {
         _select(tab);
       }
     }
@@ -245,8 +246,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     setState(() => _tabs = tabs);
     if (tabs.isEmpty) return;
     final want = select ?? widget.open.tab;
-    final chosen =
-        tabs.where((tab) => tab.id == want).firstOrNull ?? tabs.first;
+    final chosen = tabs.byId(want) ?? tabs.first;
     if (!keep || chosen.id != _tab?.id) return _select(chosen);
     final before = _query();
     setState(() => _tab = chosen);
@@ -700,7 +700,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
                                 onRename: _renameTab,
                                 onCopyLink: _copyLink,
                                 onDelete: _deleteTab,
-                                onMove: _dropTab,
+                                onMove: _moveTab,
                                 onAddView: (view) => unawaited(_addView(view)),
                               ),
                             RepositoryToolbar(
@@ -814,10 +814,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
           ),
           Text(
             '${repository.owner}/${repository.name} on GitHub · read through $host',
-            style: TextStyle(
-              color: ws.textMuted,
-              fontSize: WsMetrics.fsCompact,
-            ),
+            style: compactStyle(ws.textMuted),
           ),
         ],
       ),
@@ -857,27 +854,16 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     );
   }
 
-  void _dropTab(BridgeSourceTab moved, BridgeSourceTab onto) {
-    if (moved.id == onto.id) return;
-    final from = _tabs.indexWhere((tab) => tab.id == moved.id);
-    final to = _tabs.indexWhere((tab) => tab.id == onto.id);
-    if (from < 0 || to < 0) return;
-    final rest = [
-      for (final tab in _tabs)
-        if (tab.id != moved.id) tab.id,
-    ];
-    final at = rest.indexOf(onto.id) + (from < to ? 1 : 0);
-    unawaited(
-      _tabWrite(
-        'move',
-        () => widget.state.workspace.moveSourceTab(
-          sourceId: widget.open.source!,
-          tabId: moved.id,
-          after: at == 0 ? null : rest[at - 1],
-        ),
+  void _moveTab(String moved, String? after) => unawaited(
+    _tabWrite(
+      'move',
+      () => widget.state.workspace.moveSourceTab(
+        sourceId: widget.open.source!,
+        tabId: moved,
+        after: after,
       ),
-    );
-  }
+    ),
+  );
 
   Future<void> _tabWrite(
     String verb,
@@ -901,7 +887,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     ];
     setState(() {
       _tabs = tabs;
-      _tab = tabs.where((tab) => tab.id == _tab?.id).firstOrNull ?? _tab;
+      _tab = tabs.byId(_tab?.id) ?? _tab;
     });
   }
 
@@ -927,9 +913,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     final header = Container(
       height: 30,
       padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space4),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: ws.border)),
-      ),
+      decoration: ruledBox(ws),
       child: Row(
         children: [
           for (final column in columns)
@@ -939,10 +923,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
                 column.label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: ws.textFaint,
-                  fontSize: WsMetrics.fsCompact,
-                ),
+                style: compactStyle(ws.textFaint),
               ),
             ),
           const SizedBox(width: _menuWidth),

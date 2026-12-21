@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../after_build.dart';
 import '../controls.dart';
 import '../menu.dart';
 import '../theme/icons.dart';
@@ -331,13 +332,7 @@ class _TitleIconButtonState extends State<TitleIconButton> {
                   size: 14,
                   color: ws.textFaint,
                 ),
-                label: Text(
-                  'Add icon',
-                  style: TextStyle(
-                    fontSize: WsMetrics.fsCompact,
-                    color: ws.textFaint,
-                  ),
-                ),
+                label: Text('Add icon', style: compactStyle(ws.textFaint)),
               ),
             )
           : Tooltip(
@@ -389,9 +384,7 @@ class _IconPickerState extends State<IconPicker> {
   void initState() {
     super.initState();
     unawaited(_readRecent());
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _search.requestFocus();
-    });
+    afterBuild(_search.requestFocus);
   }
 
   @override
@@ -416,11 +409,9 @@ class _IconPickerState extends State<IconPicker> {
     final recent = [icon, ..._recent.where((kept) => kept != icon)].take(9);
     final state = widget.state;
     if (state != null) {
-      unawaited(
-        state.workspace
-            .remember(key: _recentKey, value: recent.join(' '))
-            .then((_) {}, onError: (Object _) {}),
-      );
+      state.workspace
+          .remember(key: _recentKey, value: recent.join(' '))
+          .ignore();
     }
     widget.onIcon(icon);
   }
@@ -429,7 +420,7 @@ class _IconPickerState extends State<IconPicker> {
   Widget build(BuildContext context) {
     final ws = context.ws;
     final query = _query.trim().toLowerCase();
-    final label = TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textFaint);
+    final label = smallStyle(ws.textFaint);
     Widget tab(String text, bool on, VoidCallback onTap) => MergeSemantics(
       child: Semantics(
         button: true,
@@ -443,10 +434,9 @@ class _IconPickerState extends State<IconPicker> {
             ),
             child: Text(
               text,
-              style: TextStyle(
-                fontSize: WsMetrics.fsCompact,
-                color: on ? ws.text : ws.textMuted,
-                fontWeight: on ? WsMetrics.fwSemibold : WsMetrics.fwRegular,
+              style: compactStyle(
+                on ? ws.text : ws.textMuted,
+                on ? WsMetrics.fwSemibold : WsMetrics.fwRegular,
               ),
             ),
           ),
@@ -468,10 +458,7 @@ class _IconPickerState extends State<IconPicker> {
             width: 32,
             height: 32,
             alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: icon == widget.icon ? ws.selected : null,
-              borderRadius: BorderRadius.circular(WsMetrics.radius),
-            ),
+            decoration: roundedBox(icon == widget.icon ? ws.selected : null),
             child: ExcludeSemantics(
               child: PageIcon(icon, size: 18, color: ws.textMuted),
             ),
