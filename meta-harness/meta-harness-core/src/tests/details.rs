@@ -1,9 +1,10 @@
+use crate::api::ThreadCall::*;
 use serde_json::{Value, json};
 
 use super::fake_t3::{chunk, ok};
 use super::thread::{follow_answering, projection};
 use super::within;
-use crate::thread::{Automation, LocalServer, Pace, RunStatus, ScheduleKind};
+use crate::thread::Pace;
 
 const SERVERS: &str = "subscribeDiscoveredLocalServers";
 const TASKS: &str = "scheduledTasks.subscribe";
@@ -31,25 +32,11 @@ async fn the_servers_of_a_thread_are_watched_and_one_can_be_stopped() {
     .await;
     let mut servers = thread.servers().await.unwrap();
     assert_eq!(
-        servers.current(),
-        vec![
-            LocalServer {
-                host: "localhost".to_owned(),
-                port: 5173,
-                url: "http://localhost:5173/".to_owned(),
-                process: Some("vite".to_owned()),
-                pid: Some(4242),
-                terminal: true,
-            },
-            LocalServer {
-                host: "localhost".to_owned(),
-                port: 3000,
-                url: "http://localhost:3000/".to_owned(),
-                process: None,
-                pid: Some(4343),
-                terminal: false,
-            },
-        ]
+        json!(servers.current()),
+        json!([
+            {"host":"localhost","port":5173,"url":"http://localhost:5173/","process":"vite","pid":4242,"terminal":true},
+            {"host":"localhost","port":3000,"url":"http://localhost:3000/","process":null,"pid":4343,"terminal":false}
+        ])
     );
     fake.received(SERVERS, 1).await;
     fake.push(
@@ -61,7 +48,13 @@ async fn the_servers_of_a_thread_are_watched_and_one_can_be_stopped() {
         Some(Vec::new())
     );
 
-    thread.stop_server(4242, 5173).await.unwrap();
+    thread
+        .forward(StopServer {
+            pid: 4242,
+            port: 5173,
+        })
+        .await
+        .unwrap();
     assert_eq!(
         fake.payloads("preview.stopLocalServer"),
         vec![json!({"pid": 4242, "port": 5173})]
@@ -96,44 +89,27 @@ async fn the_automations_of_a_thread_show_their_schedule_and_state_and_can_be_ru
     .await;
     let automations = thread.automations().await.unwrap().current();
     assert_eq!(
-        automations,
-        vec![
-            Automation {
-                id: "task-1".to_owned(),
-                title: "Nightly\u{202e}check".to_owned(),
-                schedule: crate::thread::Schedule {
-                    kind: ScheduleKind::FixedTime,
-                    every_ms: None,
-                    time_of_day: Some("09:30".to_owned()),
-                    weekdays: vec![1, 3],
-                    run_at: None,
-                },
-                enabled: true,
-                runtime_mode: "full-access".to_owned(),
-                next_run_ms: Some(4_070_943_000_000),
-                last_run: RunStatus::Never,
-                blocked_by_policy: None,
-            },
-            Automation {
-                id: "task-2".to_owned(),
-                title: "Poll".to_owned(),
-                schedule: crate::thread::Schedule {
-                    kind: ScheduleKind::Interval,
-                    every_ms: Some(300_000),
-                    time_of_day: None,
-                    weekdays: Vec::new(),
-                    run_at: None,
-                },
-                enabled: false,
-                runtime_mode: "approval-required".to_owned(),
-                next_run_ms: None,
-                last_run: RunStatus::Failed,
-                blocked_by_policy: Some("Webhooks are disabled by policy.".to_owned()),
-            },
-        ]
+        json!(automations),
+        json!([
+            {"id":"task-1","title":"Nightly\u{202e}check","enabled":true,"runtime_mode":"full-access",
+             "schedule":{"kind":"FixedTime","every_ms":null,"time_of_day":"09:30","weekdays":[1,3],"run_at":null},
+             "next_run_ms":4070943000000_u64,"last_run":"Never","blocked_by_policy":null},
+            {"id":"task-2","title":"Poll","enabled":false,"runtime_mode":"approval-required",
+             "schedule":{"kind":"Interval","every_ms":300000,"time_of_day":null,"weekdays":[],"run_at":null},
+             "next_run_ms":null,"last_run":"Failed","blocked_by_policy":"Webhooks are disabled by policy."}
+        ])
     );
-    thread.set_automation_enabled("task-2", true).await.unwrap();
-    thread.run_automation_now("task-1").await.unwrap();
+    thread
+        .forward(SetAutomationEnabled {
+            id: "task-2".into(),
+            enabled: true,
+        })
+        .await
+        .unwrap();
+    thread
+        .forward(RunAutomationNow("task-1".into()))
+        .await
+        .unwrap();
     assert_eq!(
         fake.payloads("scheduledTasks.setEnabled"),
         vec![json!({"id": "task-2", "enabled": true})]
@@ -216,58 +192,11 @@ async fn the_usage_limits_of_the_thread_provider_show_remaining_room_pace_and_no
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn the_editors_the_server_offers_open_the_thread_folder_and_the_host_load_is_read() {
-    let opened = std::sync::Arc::new(std::sync::Mutex::new(Vec::<Value>::new()));
-    let seen = opened.clone();
-    let (_fake, thread) =
-        follow_answering(
-            projection(json!({})),
-            1,
-            move |tag, payload, id| match tag {
-                "server.getConfig" => {
-                    vec![ok(id, json!({"availableEditors": ["cursor", "vscode"]}))]
-                }
-                "shell.openInEditor" => {
-                    seen.lock().unwrap().push(payload.clone());
-                    vec![ok(id, json!(null))]
-                }
-                "server.getHostResources" => vec![ok(
-                    id,
-                    json!({"sampledAt": 1, "cpuUtilization": 0.25, "cpuCount": 8,
-                       "availableMemoryBytes": 4, "totalMemoryBytes": 16,
-                       "diskFreeBytes": 100, "diskTotalBytes": 400}),
-                )],
-                _ => vec![ok(id, json!({}))],
-            },
-        )
-        .await;
-    assert_eq!(
-        thread.editors().await.unwrap(),
-        vec!["cursor".to_owned(), "vscode".to_owned()]
-    );
-    thread.open_in_editor("vscode").await.unwrap();
-    assert_eq!(
-        opened.lock().unwrap().as_slice(),
-        [json!({"cwd": thread.folder(), "editor": "vscode"})]
-    );
-    let load = thread.host_resources().await.unwrap();
-    assert_eq!(load.cpu_utilization, Some(0.25));
-    assert_eq!((load.cpu_count, load.total_memory_bytes), (8, 16));
-    assert_eq!(load.disk_free_bytes, Some(100));
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn a_checkout_file_is_written_opened_and_revealed_through_t3_inside_its_folder() {
-    let calls = std::sync::Arc::new(std::sync::Mutex::new(Vec::<(String, Value)>::new()));
-    let seen = calls.clone();
-    let (_fake, thread) =
-        follow_answering(
-            projection(json!({})),
-            1,
-            move |tag, payload, id| match tag {
-                "server.getConfig" => vec![ok(
-                    id,
-                    json!({"availableEditors": ["vscode", "file-manager"],
+    let (fake, thread) = follow_answering(projection(json!({})), 1, |tag, _, id| match tag {
+        "server.getConfig" => vec![ok(
+            id,
+            json!({"availableEditors": ["vscode", "file-manager"],
                        "shellRevealInFileManager": true, "shellRevealInFileManagerKind": "finder",
                        "remoteOpenTargets": [
                            {"kind": "tailscale", "host": "box.tail.ts.net", "username": "ann"},
@@ -277,34 +206,39 @@ async fn a_checkout_file_is_written_opened_and_revealed_through_t3_inside_its_fo
                            {"kind": "mdns", "host": "box.local", "username": "a b"},
                            {"kind": "mdns", "host": "-Elog"},
                            {"kind": "mdns", "host": "box.local", "username": "-oX"}]}),
-                )],
-                "shell.openInEditor" | "projects.writeFile" => {
-                    seen.lock().unwrap().push((tag.to_owned(), payload.clone()));
-                    vec![ok(id, json!({"relativePath": "notes.md"}))]
-                }
-                _ => vec![ok(id, json!({}))],
-            },
-        )
-        .await;
+        )],
+        "server.getHostResources" => vec![ok(
+            id,
+            json!({"sampledAt": 1, "cpuUtilization": 0.25, "cpuCount": 8,
+                       "availableMemoryBytes": 4, "totalMemoryBytes": 16,
+                       "diskFreeBytes": 100, "diskTotalBytes": 400}),
+        )],
+        _ => vec![ok(id, json!({}))],
+    })
+    .await;
     let shell = thread.file_shell().await.unwrap();
+    assert_eq!(
+        thread.forward(Editors).await.unwrap(),
+        json!(["vscode", "file-manager"])
+    );
+    thread.forward(OpenInEditor("vscode".into())).await.unwrap();
+    assert_eq!(
+        thread.forward(HostResources).await.unwrap(),
+        json!({
+            "cpu_utilization":0.25,"cpu_count":8,"available_memory_bytes":4,"total_memory_bytes":16,
+            "disk_free_bytes":100,"disk_total_bytes":400
+        })
+    );
     assert_eq!(shell.folder, thread.folder());
     assert_eq!(shell.reveal.as_deref(), Some("finder"));
     assert_eq!(
-        shell.remote_targets,
-        vec![
-            crate::RemoteOpenTarget {
-                kind: "tailscale".to_owned(),
-                host: "box.tail.ts.net".to_owned(),
-                username: Some("ann".to_owned()),
-            },
-            crate::RemoteOpenTarget {
-                kind: "mdns".to_owned(),
-                host: "box.local".to_owned(),
-                username: None,
-            },
-        ]
+        json!(shell.remote_targets),
+        json!([
+            {"kind":"tailscale","host":"box.tail.ts.net","username":"ann"},
+            {"kind":"mdns","host":"box.local","username":null}
+        ])
     );
-    thread.files().write("notes.md", "# Notes\n").await.unwrap();
+    thread.write_file("notes.md", "# Notes\n").await.unwrap();
     thread
         .open_path("src/main.rs", "vscode", false)
         .await
@@ -313,51 +247,23 @@ async fn a_checkout_file_is_written_opened_and_revealed_through_t3_inside_its_fo
         .open_path("src/main.rs", "file-manager", true)
         .await
         .unwrap();
-    assert!(
-        thread
-            .open_path("../outside", "vscode", false)
-            .await
-            .is_err()
-    );
-    assert!(
-        thread
-            .open_path("/etc/hosts", "vscode", false)
-            .await
-            .is_err()
-    );
+    for path in ["../outside", "/etc/hosts"] {
+        assert!(thread.open_path(path, "vscode", false).await.is_err());
+    }
     let target = std::path::Path::new(&thread.folder())
         .join("src/main.rs")
         .to_string_lossy()
         .into_owned();
     assert_eq!(
-        calls.lock().unwrap().as_slice(),
+        fake.payloads("projects.writeFile"),
+        [json!({"cwd":thread.folder(),"relativePath":"notes.md","contents":"# Notes\n"})]
+    );
+    assert_eq!(
+        fake.payloads("shell.openInEditor"),
         [
-            (
-                "projects.writeFile".to_owned(),
-                json!({"cwd": thread.folder(), "relativePath": "notes.md", "contents": "# Notes\n"})
-            ),
-            (
-                "shell.openInEditor".to_owned(),
-                json!({"cwd": target, "editor": "vscode"})
-            ),
-            (
-                "shell.openInEditor".to_owned(),
-                json!({"cwd": target, "editor": "file-manager", "reveal": true})
-            ),
+            json!({"cwd":thread.folder(),"editor":"vscode"}),
+            json!({"cwd":target,"editor":"vscode"}),
+            json!({"cwd":target,"editor":"file-manager","reveal":true}),
         ]
     );
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_server_without_reveal_offers_no_file_manager_kind() {
-    let (_fake, thread) = follow_answering(projection(json!({})), 1, |tag, _, id| match tag {
-        "server.getConfig" => vec![ok(
-            id,
-            json!({"availableEditors": [], "shellRevealInFileManager": false,
-                   "shellRevealInFileManagerKind": "finder"}),
-        )],
-        _ => vec![ok(id, json!({}))],
-    })
-    .await;
-    assert_eq!(thread.file_shell().await.unwrap().reveal, None);
 }

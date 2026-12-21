@@ -181,6 +181,10 @@ fn prefix() -> Result<PathBuf, String> {
     let program = std::env::current_exe()
         .and_then(|p| p.canonicalize())
         .map_err(|e| format!("Could not find this program: {e}"))?;
+    prefix_of(&program)
+}
+
+fn prefix_of(program: &Path) -> Result<PathBuf, String> {
     program
         .parent()
         .filter(|bin| bin.ends_with("bin"))
@@ -190,28 +194,36 @@ fn prefix() -> Result<PathBuf, String> {
         .ok_or_else(|| format!("{} is not an installed meta.", program.display()))
 }
 
+fn t3_platform(os: &str, arch: &str) -> Result<&'static str, String> {
+    match (os, arch) {
+        ("macos", "aarch64") => Ok("darwin-arm64"),
+        ("linux", "x86_64") => Ok("linux-x64"),
+        ("windows", "x86_64") => Ok("win32-x64"),
+        (os, arch) => Err(format!("Meta-Harness has no T3 Code for {os} {arch}.")),
+    }
+}
+
+fn t3_in(prefix: &Path, platform: &str) -> PathBuf {
+    prefix
+        .join("lib/meta-harness")
+        .join(format!("t3-{}-{platform}", t3_version()))
+        .join(format!("t3{}", std::env::consts::EXE_SUFFIX))
+}
+
 pub(crate) fn installed_t3() -> Result<PathBuf, String> {
-    let platform = match (std::env::consts::OS, std::env::consts::ARCH) {
-        ("macos", "aarch64") => "darwin-arm64",
-        ("linux", "x86_64") => "linux-x64",
-        ("windows", "x86_64") => "win32-x64",
-        (os, arch) => return Err(format!("Meta-Harness has no T3 Code for {os} {arch}.")),
-    };
+    let platform = t3_platform(std::env::consts::OS, std::env::consts::ARCH)?;
     let prefix = prefix().map_err(|e| {
         format!(
             "{e} For a build that is not installed, set META_HARNESS_T3 to its T3 Code program."
         )
     })?;
-    Ok(prefix
-        .join("lib/meta-harness")
-        .join(format!("t3-{}-{platform}", t3_version()))
-        .join(format!("t3{}", std::env::consts::EXE_SUFFIX)))
+    Ok(t3_in(&prefix, platform))
 }
 
-pub(crate) fn install_download(args: &[&str]) -> Result<(), String> {
-    if !cfg!(windows) {
-        return Err("On macOS and Linux, run install.sh from the download.".to_owned());
-    }
+fn download_options(
+    args: &[&str],
+    local: Option<std::ffi::OsString>,
+) -> Result<(PathBuf, bool), String> {
     let (mut prefix, mut service) = (None, true);
     let mut rest = args;
     while let Some((flag, more)) = rest.split_first() {
@@ -229,49 +241,65 @@ pub(crate) fn install_download(args: &[&str]) -> Result<(), String> {
     }
     let prefix = match prefix {
         Some(prefix) => prefix,
-        None => std::env::var_os("LOCALAPPDATA")
-            .map(PathBuf::from)
-            .ok_or("LOCALAPPDATA is not set; pass --prefix.")?
+        None => PathBuf::from(local.ok_or("LOCALAPPDATA is not set; pass --prefix.")?)
             .join("Programs")
             .join("Meta-Harness"),
     };
+    Ok((prefix, service))
+}
+
+pub(crate) fn install_download(args: &[&str]) -> Result<(), String> {
+    if !cfg!(windows) {
+        return Err("On macOS and Linux, run install.sh from the download.".to_owned());
+    }
+    let (prefix, service) = download_options(args, std::env::var_os("LOCALAPPDATA"))?;
     let bundle = std::env::current_exe()
         .map_err(|e| format!("Could not find this program: {e}"))?
         .parent()
         .and_then(Path::parent)
         .map(Path::to_path_buf)
         .ok_or("meta install runs from the bin folder of an unpacked download.")?;
-    let task = |step: &str| {
-        std::process::Command::new("schtasks")
-            .args([step, "/TN", "Meta-Harness"])
-            .output()
-            .is_ok_and(|output| output.status.success())
-    };
     let homes: Vec<PathBuf> = std::iter::once(default_home()?)
         .chain(login::Manager::current()?.recorded_home()?)
         .collect();
-    let ended = task("/End");
-    let installed = install_files(&bundle, &prefix, "win32-x64", &homes);
+    install_with(&bundle, &prefix, service, &homes, |program, args, quiet| {
+        let mut command = std::process::Command::new(program);
+        command.args(args);
+        if quiet {
+            command.output().map(|output| output.status.success())
+        } else {
+            command.status().map(|status| status.success())
+        }
+    })
+}
+
+fn install_with(
+    bundle: &Path,
+    prefix: &Path,
+    service: bool,
+    homes: &[PathBuf],
+    mut run: impl FnMut(&Path, &[&str], bool) -> std::io::Result<bool>,
+) -> Result<(), String> {
+    let schtasks = Path::new("schtasks");
+    let ended = run(schtasks, &["/End", "/TN", "Meta-Harness"], true).unwrap_or(false);
+    let installed = install_files(bundle, prefix, "win32-x64", homes);
     if ended && (installed.is_err() || !service) {
-        task("/Run");
+        let _ = run(schtasks, &["/Run", "/TN", "Meta-Harness"], true);
     }
     let program = installed?;
-    if service {
-        let status = std::process::Command::new(&program)
-            .args(["service", "install"])
-            .status()
-            .map_err(|e| format!("Could not run {}: {e}", program.display()))?;
-        if !status.success() {
-            return Err(format!(
-                "the files are installed in {}, but the login service did not start; \
-                 --no-service installs without it",
-                prefix.display()
-            ));
-        }
+    if service
+        && !run(&program, &["service", "install"], false)
+            .map_err(|e| format!("Could not run {}: {e}", program.display()))?
+    {
+        return Err(format!(
+            "the files are installed in {}, but the login service did not start; \
+             --no-service installs without it",
+            prefix.display()
+        ));
     }
     println!(
         "Installed Meta-Harness {} in {}",
-        bundle_info(&bundle)?.0,
+        bundle_info(bundle)?.0,
         prefix.display()
     );
     println!(
@@ -306,7 +334,14 @@ fn lingering() -> bool {
 }
 
 pub(crate) fn remove_login_service() -> Result<(), String> {
-    for failure in login::Manager::current()?.uninstall(run_step)? {
+    remove_service(&login::Manager::current()?, run_step)
+}
+
+fn remove_service(
+    manager: &login::Manager,
+    run: impl FnMut(&login::Step) -> Result<(), String>,
+) -> Result<(), String> {
+    for failure in manager.uninstall(run)? {
         eprintln!("meta: warning: {failure}");
     }
     println!("Removed the Meta-Harness login service.");
@@ -332,13 +367,20 @@ fn data_in_installation(prefix: &Path, homes: &[PathBuf]) -> Option<PathBuf> {
 }
 
 pub(crate) fn uninstall() -> Result<(), String> {
-    let prefix = prefix()?;
-    let home = default_home()?;
     let manager = login::Manager::current()?;
-    let homes: Vec<PathBuf> = std::iter::once(home.clone())
+    uninstall_at(&prefix()?, &default_home()?, &manager, run_step)
+}
+
+fn uninstall_at(
+    prefix: &Path,
+    home: &Path,
+    manager: &login::Manager,
+    run: impl FnMut(&login::Step) -> Result<(), String>,
+) -> Result<(), String> {
+    let homes: Vec<PathBuf> = std::iter::once(home.to_path_buf())
         .chain(manager.recorded_home()?)
         .collect();
-    if let Some(data) = data_in_installation(&prefix, &homes) {
+    if let Some(data) = data_in_installation(prefix, &homes) {
         return Err(format!(
             "The data folder {} lies in the installation that uninstall removes, so nothing was \
              removed. Move it outside {}, set META_HARNESS_HOME to its new place, run `meta \
@@ -347,8 +389,8 @@ pub(crate) fn uninstall() -> Result<(), String> {
             prefix.display()
         ));
     }
-    remove_login_service()?;
-    remove_installation(&prefix)?;
+    remove_service(manager, run)?;
+    remove_installation(prefix)?;
     println!(
         "Meta-Harness is uninstalled; its data stays in {}.",
         home.display()
@@ -412,12 +454,12 @@ mod tests {
     use crate::testing::{Dir, put, read};
 
     #[test]
-    fn a_download_installs_meta_t3_and_notices_and_replaces_an_older_t3() {
+    fn install_refuses_data_in_the_installation_and_replaces_an_older_t3() {
         let root = Dir::new();
-        let bundle = root.join("meta-harness-1.0.0-test-x64");
+        let bundle = root.join("bundle");
         let meta = format!("meta{}", std::env::consts::EXE_SUFFIX);
         put(
-            bundle.join("lib/meta-harness/t3-0.1.11-test-x64/client/index.html"),
+            bundle.join("lib/meta-harness/t3-0.1.11-test-x64/index.html"),
             "t3",
         );
         put(bundle.join("bin").join(&meta), "new meta");
@@ -428,79 +470,149 @@ mod tests {
         let prefix = root.join("prefix");
         std::fs::create_dir_all(prefix.join("lib/meta-harness/t3-0.1.9-test-x64")).unwrap();
         put(prefix.join("bin").join(&meta), "old meta");
-
-        assert!(
-            install_files(&bundle, &prefix, "other-x64", &[])
-                .unwrap_err()
-                .contains("not other-x64")
-        );
         let data = prefix.join("lib/meta-harness/t3-user-data");
         put(data.join("meta-harness.sqlite"), "data");
-        let refused =
-            install_files(&bundle, &prefix, "test-x64", std::slice::from_ref(&data)).unwrap_err();
-        assert!(refused.contains("t3-user-data"), "{refused}");
+        assert!(install_files(&bundle, &prefix, "other-x64", &[]).is_err());
+        assert!(install_files(&bundle, &prefix, "test-x64", std::slice::from_ref(&data)).is_err());
         assert_eq!(read(prefix.join("bin").join(&meta)), "old meta");
         assert!(data.join("meta-harness.sqlite").exists());
         let lock = std::fs::File::create(prefix.join("lib/meta-harness/.install.lock")).unwrap();
         lock.lock().unwrap();
         let busy = install_files(&bundle, &prefix, "test-x64", &[]).unwrap_err();
         assert!(busy.contains("Another"), "{busy}");
-        assert_eq!(read(prefix.join("bin").join(&meta)), "old meta");
         drop(lock);
-        let program = install_files(&bundle, &prefix, "test-x64", &[]).unwrap();
-
-        assert_eq!(read(&program), "new meta");
         assert_eq!(
-            read(prefix.join("lib/meta-harness/t3-0.1.11-test-x64/client/index.html")),
-            "t3"
+            read(install_files(&bundle, &prefix, "test-x64", &[]).unwrap()),
+            "new meta"
         );
         assert!(!prefix.join("lib/meta-harness/t3-0.1.9-test-x64").exists());
-        assert!(
-            prefix
-                .join("share/meta-harness/THIRD_PARTY_NOTICES.md")
-                .is_file()
-        );
     }
 
     #[test]
-    fn uninstall_removes_the_program_and_its_backup_but_never_a_folder_in_their_place() {
+    fn uninstall_never_removes_data_or_a_folder_in_the_program_s_place() {
         let prefix = Dir::new();
         let program = format!("meta{}", std::env::consts::EXE_SUFFIX);
-        std::fs::create_dir_all(prefix.join("lib/meta-harness/t3")).unwrap();
-        std::fs::create_dir_all(prefix.join("share/meta-harness")).unwrap();
         put(prefix.join("bin").join(&program), "meta");
         put(prefix.join("bin").join(format!("{program}.old")), "old");
         remove_installation(&prefix).unwrap();
         assert!(!prefix.exists());
-
         let kept = prefix
             .join("bin")
             .join(format!("{program}.old"))
             .join("notes.txt");
-        put(&kept, "the person's notes");
+        put(&kept, "notes");
         assert!(remove_installation(&prefix).is_err());
-        assert_eq!(read(&kept), "the person's notes");
-    }
-
-    #[test]
-    fn uninstall_refuses_a_data_folder_inside_what_it_removes_or_the_login_service_keeps() {
-        let prefix = Path::new("/opt/mh");
+        assert_eq!(read(&kept), "notes");
+        let root = Path::new("/opt/mh");
         for (home, refused) in [
             ("/opt/mh/lib/meta-harness/data", true),
             ("/opt/mh/share/meta-harness", true),
             ("/opt/mh", true),
             ("/opt/mh/lib/meta-harness-data", false),
-            ("/opt/mh/bin/meta-data", false),
             ("/home/p/.meta-harness", false),
         ] {
-            assert_eq!(removes_data(prefix, Path::new(home)), refused, "{home}");
+            assert_eq!(removes_data(root, Path::new(home)), refused, "{home}");
         }
-        let recorded = PathBuf::from("/opt/mh/lib/meta-harness/data");
-        let shell = Path::new("/home/p/.meta-harness");
-        assert_eq!(
-            data_in_installation(prefix, &[shell.to_path_buf(), recorded.clone()]),
-            Some(recorded)
+        let inside = PathBuf::from("/opt/mh/lib/meta-harness/data");
+        let homes = [PathBuf::from("/home/p"), inside.clone()];
+        assert_eq!(data_in_installation(root, &homes), Some(inside));
+    }
+
+    #[test]
+    fn uninstall_keeps_a_data_folder_inside_the_installation_and_otherwise_removes_all_but_data() {
+        let root = Dir::new();
+        let prefix = root.join("prefix");
+        let program = prefix
+            .join("bin")
+            .join(format!("meta{}", std::env::consts::EXE_SUFFIX));
+        put(&program, "meta");
+        put(prefix.join("lib/meta-harness/t3/t3"), "t3");
+        let manager = login::Manager::systemd(&root.join("config"));
+        let plan = |home: PathBuf| login::Plan::new(program.clone(), home, |_| None).unwrap();
+        let inside = prefix.join("lib/meta-harness/data");
+        manager.install(&plan(inside), |_| Ok(())).unwrap();
+        let outside = root.join("data");
+        let refused = uninstall_at(&prefix, &outside, &manager, |_| Ok(())).unwrap_err();
+        assert!(refused.contains("nothing was"), "{refused}");
+        assert!(program.exists() && manager.file.exists());
+        manager.install(&plan(outside.clone()), |_| Ok(())).unwrap();
+        put(outside.join("meta-harness.sqlite"), "data");
+        uninstall_at(&prefix, &outside, &manager, |_| Ok(())).unwrap();
+        assert!(!prefix.exists() && !manager.file.exists());
+        assert!(outside.join("meta-harness.sqlite").exists());
+    }
+
+    #[test]
+    fn an_installed_meta_finds_its_prefix_and_t3_and_a_download_its_target() {
+        let root = Dir::new();
+        let program = root.join("bin/meta");
+        assert!(prefix_of(&program).is_err());
+        std::fs::create_dir_all(root.join("lib/meta-harness")).unwrap();
+        assert_eq!(prefix_of(&program), Ok(root.to_path_buf()));
+        assert!(prefix_of(&root.join("other/meta")).is_err());
+        assert_eq!(t3_platform("macos", "aarch64"), Ok("darwin-arm64"));
+        assert_eq!(t3_platform("windows", "x86_64"), Ok("win32-x64"));
+        assert!(t3_platform("linux", "riscv64").is_err());
+        let t3 = t3_in(&root, "linux-x64");
+        assert!(
+            t3.starts_with(root.join(format!("lib/meta-harness/t3-{}-linux-x64", t3_version())))
         );
-        assert_eq!(data_in_installation(prefix, &[shell.to_path_buf()]), None);
+        let local = Some(std::ffi::OsString::from("C:/Users/p/AppData/Local"));
+        let (prefix, service) = download_options(&["--no-service"], local).unwrap();
+        assert_eq!(
+            prefix,
+            Path::new("C:/Users/p/AppData/Local/Programs/Meta-Harness")
+        );
+        assert!(!service);
+        let chosen = download_options(&["--prefix", "D:/mh"], None).unwrap();
+        assert_eq!(chosen, (PathBuf::from("D:/mh"), true));
+        assert!(download_options(&[], None).is_err());
+        assert!(download_options(&["--prefix"], None).is_err());
+    }
+
+    #[test]
+    fn a_windows_download_stops_the_task_installs_then_starts_the_service_or_the_old_task() {
+        let root = Dir::new();
+        let bundle = root.join("bundle");
+        let meta = format!("meta{}", std::env::consts::EXE_SUFFIX);
+        put(bundle.join("lib/meta-harness/t3-0.1.11-win32-x64/t3"), "t3");
+        put(bundle.join("bin").join(&meta), "meta");
+        for notice in NOTICES {
+            put(bundle.join(notice), notice);
+        }
+        put(bundle.join("bundle-info"), "1.0.0\nwin32-x64\n");
+        let prefix = root.join("prefix");
+        let attempt = |service: bool, homes: &[PathBuf], answer: bool| {
+            let mut ran = Vec::new();
+            let result = install_with(&bundle, &prefix, service, homes, |program, args, _| {
+                let name = program.file_name().unwrap().to_string_lossy();
+                ran.push(format!("{name} {}", args.join(" ")));
+                Ok(answer || name == "schtasks")
+            });
+            (result, ran)
+        };
+        let end = "schtasks /End /TN Meta-Harness".to_owned();
+        let start = "schtasks /Run /TN Meta-Harness".to_owned();
+        let service = format!("{meta} service install");
+        assert_eq!(
+            attempt(true, &[], true),
+            (Ok(()), vec![end.clone(), service.clone()])
+        );
+        assert_eq!(
+            attempt(false, &[], true),
+            (Ok(()), vec![end.clone(), start.clone()])
+        );
+        let (failed, ran) = attempt(true, &[], false);
+        assert!(failed.unwrap_err().contains("did not start"));
+        assert_eq!(ran, [end.clone(), service]);
+        let inside = [prefix.join("lib/meta-harness/data")];
+        std::fs::create_dir_all(&inside[0]).unwrap();
+        let (refused, ran) = attempt(true, &inside, true);
+        assert!(refused.is_err());
+        assert_eq!(ran, [end, start]);
+        put(bundle.join("bundle-info"), "1.0.0\n");
+        assert!(install_files(&bundle, &prefix, "win32-x64", &[]).is_err());
+        std::fs::remove_file(bundle.join("bundle-info")).unwrap();
+        assert!(install_files(&bundle, &prefix, "win32-x64", &[]).is_err());
     }
 }

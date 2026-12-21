@@ -81,19 +81,19 @@ pub struct ProjectChoice {
 pub(crate) const HANDOFF_BYTES: usize = 16_000;
 
 pub(crate) fn render(branch: &str, transcript: &[ChatItem]) -> String {
-    let messages: Vec<Message> = transcript.iter().filter_map(message).collect();
+    let messages: Vec<_> = transcript.iter().filter_map(message).collect();
     let total = messages.len();
     let widest = header(branch, total, total).len() + 2;
     let mut remaining = HANDOFF_BYTES.saturating_sub(widest);
     let mut kept = vec![false; total];
     let priority = [
-        messages.iter().rposition(|m| m.role == Role::User),
-        messages.iter().rposition(|m| m.role == Role::Assistant),
-        messages.iter().position(|m| m.role == Role::User),
+        messages.iter().rposition(|m| m.0 == "user"),
+        messages.iter().rposition(|m| m.0 == "assistant"),
+        messages.iter().position(|m| m.0 == "user"),
     ];
     let order = priority.into_iter().flatten().chain((0..total).rev());
     for index in order {
-        let cost = messages[index].text.len() + 2;
+        let cost = messages[index].1.len() + 2;
         if !kept[index] && cost <= remaining {
             kept[index] = true;
             remaining -= cost;
@@ -106,65 +106,35 @@ pub(crate) fn render(branch: &str, transcript: &[ChatItem]) -> String {
             .into_iter()
             .zip(kept)
             .filter(|(_, kept)| *kept)
-            .map(|(message, _)| message.text),
+            .map(|((_, text), _)| text),
     );
     parts.join("\n\n")
 }
 
-#[derive(PartialEq)]
-enum Role {
-    User,
-    Assistant,
-}
-
-struct Message {
-    role: Role,
-    text: String,
-}
-
-fn message(item: &ChatItem) -> Option<Message> {
-    let target = match &item.detail {
-        ItemDetail::Tool { target, .. } => target.as_str(),
-        ItemDetail::None
-        | ItemDetail::Tasks { .. }
-        | ItemDetail::Routine { .. }
-        | ItemDetail::Opening { .. }
-        | ItemDetail::Message { .. }
-        | ItemDetail::HtmlRender(_)
-        | ItemDetail::Sent { .. }
-        | ItemDetail::Request { .. }
-        | ItemDetail::Steer { .. }
-        | ItemDetail::Notice { .. } => "",
+fn message(item: &ChatItem) -> Option<(&'static str, String)> {
+    let target = if let ItemDetail::Tool { target, .. } = &item.detail {
+        target.as_str()
+    } else {
+        ""
     };
     let (role, kind, body) = match item.kind {
-        ItemKind::UserMessage => (Role::User, "user_message", item.text.clone()),
-        ItemKind::AssistantMessage => (Role::Assistant, "assistant_message", item.text.clone()),
+        ItemKind::UserMessage => ("user", "user_message", item.text.clone()),
+        ItemKind::AssistantMessage => ("assistant", "assistant_message", item.text.clone()),
         ItemKind::CommandExecution => (
-            Role::Assistant,
+            "assistant",
             "command_execution",
             format!("Command: {target}\n{}", item.text),
         ),
-        ItemKind::FileChange => (
-            Role::Assistant,
-            "file_change",
-            format!("File change: {target}"),
-        ),
-        ItemKind::Error => (Role::Assistant, "error", item.text.clone()),
-        ItemKind::ProposedPlan => (Role::Assistant, "proposed_plan", item.text.clone()),
+        ItemKind::FileChange => ("assistant", "file_change", format!("File change: {target}")),
+        ItemKind::Error => ("assistant", "error", item.text.clone()),
+        ItemKind::ProposedPlan => ("assistant", "proposed_plan", item.text.clone()),
         ItemKind::Reasoning
         | ItemKind::DynamicToolCall
         | ItemKind::TaskList
         | ItemKind::ApprovalRequest
         | ItemKind::SystemNotice => return None,
     };
-    let speaker = match role {
-        Role::User => "user",
-        Role::Assistant => "assistant",
-    };
-    Some(Message {
-        role,
-        text: format!("[Historical {speaker}; {kind}]\n{body}"),
-    })
+    Some((role, format!("[Historical {role}; {kind}]\n{body}")))
 }
 
 fn header(branch: &str, selected: usize, omitted: usize) -> String {

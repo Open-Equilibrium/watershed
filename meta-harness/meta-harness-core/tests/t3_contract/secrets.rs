@@ -27,10 +27,8 @@ fn field(name: &str, label: &str, placeholder: Option<&str>, secret: bool) -> Se
     }
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn an_agent_asks_for_a_secret_and_t3_takes_the_answer_or_the_decline() {
-    let (_dir, repo, home) = fixture();
-    let (_service, host) = start_service(&home).await;
+pub(super) async fn answer_and_decline(host: &remote::Host) {
+    let (_dir, repo, _) = fixture();
     let project = host.project(&repo).await.unwrap();
     let thread = project
         .start(start("secret", worktree(), Permissions::FullAccess))
@@ -60,7 +58,10 @@ async fn an_agent_asks_for_a_secret_and_t3_takes_the_answer_or_the_decline() {
     assert_eq!(reply(&answered), "saved");
     assert!(!thread.record().await.unwrap().to_string().contains(value));
 
-    thread.send("secrets", false).await.unwrap();
+    thread
+        .send_with("secrets", false, Default::default())
+        .await
+        .unwrap();
     let (pending, request) = asked(&wait(&thread, |s| !s.requests.is_empty()).await);
     assert_eq!(
         (request.file, request.fields),
@@ -81,7 +82,10 @@ async fn an_agent_asks_for_a_secret_and_t3_takes_the_answer_or_the_decline() {
     assert!(declined.requests.is_empty());
     assert_eq!(reply(&declined), "declined");
 
-    thread.send("secrets", false).await.unwrap();
+    thread
+        .send_with("secrets", false, Default::default())
+        .await
+        .unwrap();
     let (pending, _) = asked(&wait(&thread, |s| !s.requests.is_empty()).await);
     let entered = [("user", "octocat"), ("password", value), ("code", "")];
     thread

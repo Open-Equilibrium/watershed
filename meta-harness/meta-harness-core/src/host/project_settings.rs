@@ -1,3 +1,4 @@
+use crate::host::each;
 use std::collections::HashSet;
 
 use serde::{Deserialize, Serialize};
@@ -202,34 +203,30 @@ fn next_script_id(name: &str, taken: &HashSet<String>) -> String {
 
 impl Host {
     async fn project_at(&self, root: &str) -> Result<(String, Value, Value), String> {
-        let shell = self
+        let mut shell = self
             .client
             .first("orchestration.subscribeShell")
             .await?
             .ok_or("T3 sent no projects")?;
-        let projects = shell["snapshot"]["projects"]
-            .as_array()
-            .cloned()
+        let projects = shell
+            .pointer_mut("/snapshot/projects")
+            .map(Value::take)
             .unwrap_or_default();
-        let project = projects
-            .iter()
+        let project = each(&projects)
             .find(|p| p["workspaceRoot"].as_str() == Some(root) && p["deletedAt"].is_null())
             .ok_or_else(|| format!("T3 has no project at {root}."))?;
         let id = project["id"]
             .as_str()
             .ok_or("T3 names no id for the project")?
             .to_owned();
-        Ok((id, project["scripts"].clone(), Value::Array(projects)))
+        Ok((id, project["scripts"].clone(), projects))
     }
 
     pub async fn project_settings(&self, root: &str) -> Result<ProjectSettings, String> {
         let (id, own, _) = self.project_at(root).await?;
         let config = self.config().await?;
         let settings = &config["settings"];
-        let scripts = resolved(settings, &id, &own)
-            .as_array()
-            .into_iter()
-            .flatten()
+        let scripts = each(&resolved(settings, &id, &own))
             .filter_map(ProjectScriptConfig::from_t3)
             .collect();
         let auto_pull = settings["projectSettingsOverrides"][&id]["defaultAutoPull"]
@@ -263,10 +260,7 @@ impl Host {
             .unwrap_or_default();
         if let Some(scripts) = &patch.scripts {
             let mut taken: HashSet<String> = HashSet::new();
-            let listed = settings["defaultProjectScripts"]
-                .as_array()
-                .into_iter()
-                .flatten()
+            let listed = each(&settings["defaultProjectScripts"])
                 .chain(
                     settings["projectSettingsOverrides"]
                         .as_object()
@@ -275,13 +269,7 @@ impl Host {
                         .filter_map(|entry| entry["defaultProjectScripts"].as_array())
                         .flatten(),
                 )
-                .chain(
-                    projects
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .flat_map(|p| p["scripts"].as_array().into_iter().flatten()),
-                );
+                .chain(each(&projects).flat_map(|p| each(&p["scripts"])));
             taken.extend(listed.filter_map(|s| s["id"].as_str().map(str::to_owned)));
             let saved = with_ids(scripts, taken)
                 .iter()
@@ -306,27 +294,11 @@ mod tests {
     use serde_json::json;
 
     use super::{
-        ProjectFile, ProjectFileStatus, ProjectScriptConfig, next_script_id, parse_file, read_file,
-        with_ids,
+        ProjectFileStatus, ProjectScriptConfig, next_script_id, parse_file, read_file, with_ids,
     };
 
-    fn build() -> ProjectScriptConfig {
-        ProjectScriptConfig {
-            id: "build".to_owned(),
-            name: "Build".to_owned(),
-            command: "make".to_owned(),
-            icon: "build".to_owned(),
-            run_on_worktree_create: true,
-            wait_for_setup: true,
-            run_on_settle: true,
-            stop_on_settle: true,
-            preview_url: Some("http://localhost:3000".to_owned()),
-            auto_open_preview: true,
-        }
-    }
-
     #[test]
-    fn a_project_file_is_missing_invalid_or_valid_by_what_it_holds() {
+    fn a_project_file_holds_scripts_that_survive_their_trip_to_t3() {
         assert_eq!(parse_file(None).status, ProjectFileStatus::Missing);
         for contents in [
             "not json",
@@ -336,61 +308,31 @@ mod tests {
             r#"{"scripts":[{"name":"Run","command":"make","icon":7}]}"#,
             r#"{"scripts":[{"name":"Run","command":"make","icon":"rocket"}]}"#,
         ] {
-            assert_eq!(
-                parse_file(Some(contents)).status,
-                ProjectFileStatus::Invalid,
-                "{contents}"
-            );
+            let status = parse_file(Some(contents)).status;
+            assert_eq!(status, ProjectFileStatus::Invalid, "{contents}");
         }
         let cut = json!({"exists": true, "truncated": true, "contents": "{}"});
         assert_eq!(read_file(&cut).status, ProjectFileStatus::Invalid);
-        let absent = json!({"exists": false, "contents": ""});
-        assert_eq!(read_file(&absent).status, ProjectFileStatus::Missing);
         let valid = parse_file(Some(
-            r#"{"scripts":[{"id":"build","name":"Build","command":"make","icon":"build","runOnWorktreeCreate":true,"async":false,"runOnSettle":true,"stopOnSettle":true,"previewUrl":"http://localhost:3000","autoOpenPreview":true}]}"#,
+            r#"{"scripts":[{"id":"build","name":"Build","command":"make","icon":"build","runOnWorktreeCreate":true,"async":false,"previewUrl":"http://localhost:3000"}]}"#,
         ));
+        assert_eq!(valid.status, ProjectFileStatus::Valid);
+        let build = valid.scripts[0].clone();
+        assert!(build.wait_for_setup && build.preview_url.is_some());
         assert_eq!(
-            valid,
-            ProjectFile {
-                status: ProjectFileStatus::Valid,
-                scripts: vec![build()],
-            }
+            ProjectScriptConfig::from_t3(&build.to_t3()),
+            Some(build.clone())
         );
-    }
-
-    #[test]
-    fn a_script_survives_its_trip_to_t3_and_back() {
-        assert_eq!(
-            ProjectScriptConfig::from_t3(&build().to_t3()),
-            Some(build())
-        );
-        let plain = ProjectScriptConfig {
-            wait_for_setup: false,
-            run_on_settle: false,
-            stop_on_settle: false,
-            preview_url: None,
-            auto_open_preview: false,
-            ..build()
-        };
-        let stored = plain.to_t3();
-        assert!(stored.get("async").is_none() && stored.get("previewUrl").is_none());
-        assert_eq!(ProjectScriptConfig::from_t3(&stored), Some(plain));
-    }
-
-    #[test]
-    fn a_new_script_id_comes_from_its_name_and_skips_taken_ids() {
-        let none = HashSet::new();
-        assert_eq!(next_script_id("Run Tests!", &none), "run-tests");
-        assert_eq!(next_script_id("  ", &none), "script");
         let taken = HashSet::from(["run-tests".to_owned()]);
         assert_eq!(next_script_id("Run Tests!", &taken), "run-tests-2");
+        assert_eq!(next_script_id("  ", &taken), "script");
         let unnamed = ProjectScriptConfig {
             id: String::new(),
-            ..build()
+            ..build.clone()
         };
-        let ids: Vec<String> = with_ids(&[unnamed, build()], HashSet::new())
+        let ids: Vec<_> = with_ids(&[unnamed, build], HashSet::new())
             .into_iter()
-            .map(|script| script.id)
+            .map(|s| s.id)
             .collect();
         assert_eq!(ids, ["build-2", "build"]);
     }

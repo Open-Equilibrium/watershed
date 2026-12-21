@@ -320,22 +320,7 @@ fn ignore_missing(result: std::io::Result<()>) -> std::io::Result<()> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_value_from_standard_input_loses_only_its_one_line_end() {
-        for (input, value) in [
-            ("token\n", "token"),
-            ("token\r\n", "token"),
-            ("token", "token"),
-            ("line one\nline two\n\n", "line one\nline two\n"),
-        ] {
-            assert_eq!(value_from(input.as_bytes()).unwrap(), value, "{input:?}");
-        }
-        assert!(value_from(&[0xff, 0xfe][..]).is_err());
-    }
-}
+mod tests;
 
 #[cfg(test)]
 mod testing;

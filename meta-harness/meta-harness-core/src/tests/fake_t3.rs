@@ -39,7 +39,6 @@ struct Log {
     requests: Vec<(String, Value)>,
     latest: HashMap<String, String>,
     interrupts: Vec<String>,
-    acks: Vec<String>,
 }
 
 pub struct Fake {
@@ -103,10 +102,6 @@ impl Fake {
                             for interrupt in frames.iter().filter(|f| f["_tag"] == "Interrupt") {
                                 let id = interrupt["requestId"].as_str().unwrap().to_owned();
                                 shared.lock().unwrap().interrupts.push(id);
-                            }
-                            for ack in frames.iter().filter(|f| f["_tag"] == "Ack") {
-                                let id = ack["requestId"].as_str().unwrap().to_owned();
-                                shared.lock().unwrap().acks.push(id);
                             }
                         }
                         next = outgoing.recv(), if handle_open => match next {

@@ -1,16 +1,14 @@
 use super::*;
 
 async fn change_at(host: &remote::Host, key: &str, index: usize) -> AgentChange {
-    settle(host, "the agent's change is noticed", |host| async move {
+    settle("the agent's change is noticed", async || {
         host.agent_changes(key).await.unwrap().get(index).cloned()
     })
     .await
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn a_persistent_agent_moves_to_a_fresh_thread_with_its_routines_when_its_context_fills() {
-    let (_dir, repo, home) = fixture();
-    let (service, host) = start_service(&home).await;
+pub(super) async fn rollover(service: Service, host: &remote::Host, home: &Path) {
+    let (_dir, repo, _) = fixture();
     let created = host.agent_create(news_bot(&repo)).await.unwrap();
     host.agent_update("news-bot", Some("Avalon".to_owned()), None, None, None)
         .await
@@ -25,7 +23,10 @@ async fn a_persistent_agent_moves_to_a_fresh_thread_with_its_routines_when_its_c
 
     let mut announcements = host.agent_announcements().await.unwrap();
 
-    first.send("fill", false).await.unwrap();
+    first
+        .send_with("fill", false, Default::default())
+        .await
+        .unwrap();
     let moved = tokio::time::timeout(Duration::from_secs(60), async {
         loop {
             announcements
@@ -41,16 +42,13 @@ async fn a_persistent_agent_moves_to_a_fresh_thread_with_its_routines_when_its_c
     .await
     .expect("the rollover is announced once the agent has its fresh thread");
     assert!(moved.previous.is_none());
-    let rollover = settle(&project, "the rollover thread is listed", |project| {
-        let thread = moved.thread.clone();
-        async move {
-            project
-                .threads()
-                .await
-                .unwrap()
-                .into_iter()
-                .find(|listed| listed.id == thread)
-        }
+    let rollover = settle("the rollover thread is listed", async || {
+        project
+            .threads()
+            .await
+            .unwrap()
+            .into_iter()
+            .find(|listed| listed.id == moved.thread)
     })
     .await;
     assert_eq!(
@@ -75,7 +73,7 @@ async fn a_persistent_agent_moves_to_a_fresh_thread_with_its_routines_when_its_c
     assert!(first.automations().await.unwrap().current().is_empty());
 
     service.stop().await;
-    let (service, host) = start_service(&home).await;
+    let (service, host) = start_service(home).await;
     assert_eq!(host.agents().await.unwrap()[0].thread, moved.thread);
     host.agent_remove("news-bot").await.unwrap();
     assert!(host.agents().await.unwrap().is_empty());
@@ -86,16 +84,13 @@ async fn a_persistent_agent_moves_to_a_fresh_thread_with_its_routines_when_its_c
     service.stop().await;
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn an_agent_made_by_chat_names_itself_logs_its_changes_and_answers_a_mention() {
-    let (_dir, repo, home) = fixture();
-    let (service, host) = start_service(&home).await;
-    let model = start("", Workspace::Checkout, Permissions::FullAccess).model;
+pub(super) async fn chat(host: &remote::Host) {
+    let (_dir, repo, _) = fixture();
     let created = host
         .agent_create(NewAgent {
             name: None,
             root: repo.to_string_lossy().into_owned(),
-            model,
+            model: model(),
             permissions: Permissions::FullAccess,
             instructions: String::new(),
             request: Some("instruct".to_owned()),
@@ -110,18 +105,14 @@ async fn an_agent_made_by_chat_names_itself_logs_its_changes_and_answers_a_menti
         opened.transcript[0].text, "instruct",
         "Liquid shows the person's words"
     );
-    let named = settle(
-        &host,
-        "the agent names itself after its first turn",
-        |host| async move {
-            host.agents()
-                .await
-                .unwrap()
-                .into_iter()
-                .next()
-                .filter(|a| a.named)
-        },
-    )
+    let named = settle("the agent names itself after its first turn", async || {
+        host.agents()
+            .await
+            .unwrap()
+            .into_iter()
+            .next()
+            .filter(|a| a.named)
+    })
     .await;
     assert_eq!(named.title, "news-bot");
     assert_eq!(named.memory, created.memory);
@@ -147,7 +138,7 @@ async fn an_agent_made_by_chat_names_itself_logs_its_changes_and_answers_a_menti
 
     thread.run_automation_now(&routine.id).await.unwrap();
     wait(&thread, completed(2)).await;
-    let held = change_at(&host, &key, 2).await;
+    let held = change_at(host, &key, 2).await;
     assert_eq!(held.kind, AgentChangeKind::Instructions);
     assert!(held.held, "a change from a routine waits for approval");
     assert_eq!(
@@ -169,22 +160,17 @@ async fn an_agent_made_by_chat_names_itself_logs_its_changes_and_answers_a_menti
         .unwrap();
     thread.run_automation_now(&stopped.id).await.unwrap();
     until_running(&thread).await;
-    let watched = key.clone();
     settle(
-        &host,
         "the stopped routine run rewrites the instructions first",
-        move |host| {
-            let key = watched.clone();
-            async move {
-                (host.agent_instructions(&key).await.unwrap()
-                    == "# news-bot\n\nRead the feeds three times.\n")
-                    .then_some(())
-            }
+        async || {
+            (host.agent_instructions(&key).await.unwrap()
+                == "# news-bot\n\nRead the feeds three times.\n")
+                .then_some(())
         },
     )
     .await;
     thread.stop().await.unwrap();
-    let aborted = change_at(&host, &key, 3).await;
+    let aborted = change_at(host, &key, 3).await;
     assert!(aborted.held, "a routine run that was stopped is held too");
     assert_eq!(
         host.agent_instructions(&key).await.unwrap(),
@@ -245,24 +231,17 @@ async fn an_agent_made_by_chat_names_itself_logs_its_changes_and_answers_a_menti
 
     host.agent_remove(&key).await.unwrap();
     assert!(host.agent_mentions(chat.id()).await.unwrap().is_empty());
-    service.stop().await;
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn a_held_rename_applies_only_to_the_name_it_was_made_against() {
-    let (_dir, repo, home) = fixture();
-    let (service, host) = start_service(&home).await;
-    let created = host.agent_create(news_bot(&repo)).await.unwrap();
-    let project = host.project(&repo).await.unwrap();
-    let thread = project.open(&created.thread).await.unwrap();
-    wait(&thread, completed(1)).await;
+async fn held_rename(host: &remote::Host, thread: &remote::Thread) {
+    wait(thread, completed(1)).await;
     let routine = host
         .agent_routine_add("news-bot", every_hour("Rename", "rename"))
         .await
         .unwrap();
 
     thread.run_automation_now(&routine.id).await.unwrap();
-    let stale = settle(&host, "the held rename waits", |host| async move {
+    let stale = settle("the held rename waits", async || {
         host.agent_changes("news-bot")
             .await
             .unwrap()
@@ -281,7 +260,7 @@ async fn a_held_rename_applies_only_to_the_name_it_was_made_against() {
 
     thread.run_automation_now(&routine.id).await.unwrap();
     let stale = stale.id;
-    let current = settle(&host, "the next rename waits", move |host| async move {
+    let current = settle("the next rename waits", async || {
         host.agent_changes("news-bot")
             .await
             .unwrap()
@@ -291,14 +270,23 @@ async fn a_held_rename_applies_only_to_the_name_it_was_made_against() {
     .await;
     host.agent_apply("news-bot", current.id).await.unwrap();
     assert_eq!(host.agents().await.unwrap()[0].title, "news-desk");
-    service.stop().await;
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn an_agent_update_is_announced_on_its_thread_only_when_it_changes_something() {
-    let (_dir, repo, home) = fixture();
-    let (service, host) = start_service(&home).await;
-    host.agent_create(news_bot(&repo)).await.unwrap();
+pub(super) async fn changes(host: &remote::Host) {
+    let (_dir, repo, _) = fixture();
+    let mut invalid = news_bot(&repo);
+    invalid.model.instance = "no-such-instance".into();
+    assert!(host.agent_create(invalid.clone()).await.is_err());
+    assert!(host.agents().await.unwrap().is_empty());
+    let mut announcements = host.agent_announcements().await.unwrap();
+    let agent = host.agent_create(news_bot(&repo)).await.unwrap();
+    announced(&mut announcements).await;
+    assert!(
+        host.agent_update("news-bot", None, None, Some(invalid.model), None)
+            .await
+            .is_err()
+    );
+    assert_eq!(host.agents().await.unwrap()[0].model, news_bot(&repo).model);
     let before = host.agent_instructions("news-bot").await.unwrap();
     let rejected = host
         .agent_update(
@@ -313,7 +301,6 @@ async fn an_agent_update_is_announced_on_its_thread_only_when_it_changes_somethi
     assert_eq!(host.agents().await.unwrap()[0].title, "news-bot");
     assert_eq!(host.agent_instructions("news-bot").await.unwrap(), before);
     let project = host.project(&repo).await.unwrap();
-    let agent = host.agents().await.unwrap().into_iter().next().unwrap();
     let thread = project.open(&agent.thread).await.unwrap();
     let (_, mut events) = thread.subscribe().await.unwrap();
     host.agent_update("news-bot", None, None, None, None)
@@ -322,84 +309,32 @@ async fn an_agent_update_is_announced_on_its_thread_only_when_it_changes_somethi
     host.agent_update("news-bot", Some("Avalon".to_owned()), None, None, None)
         .await
         .unwrap();
-    let announced = |event: &meta_harness_core::ThreadEvent| {
+    let changed = |event: &meta_harness_core::ThreadEvent| {
         matches!(event.event, meta_harness_core::AgentEvent::AgentChanged)
     };
-    tokio::time::timeout(Duration::from_secs(60), async {
-        while let Some(event) = events.recv().await.unwrap() {
-            if announced(&event) {
+    let mut next_change = async || {
+        loop {
+            let event = events
+                .recv()
+                .await
+                .unwrap()
+                .expect("thread events stay open");
+            if changed(&event) {
                 return;
             }
         }
-    })
-    .await
-    .expect("the rename is announced on its thread");
+    };
+    tokio::time::timeout(Duration::from_secs(60), next_change())
+        .await
+        .expect("the rename is announced on its thread");
     assert_eq!(host.agents().await.unwrap()[0].title, "Avalon");
-    let repeated = tokio::time::timeout(Duration::from_secs(2), async {
-        while let Some(event) = events.recv().await.unwrap() {
-            if announced(&event) {
-                return;
-            }
-        }
-    })
-    .await;
+    let repeated = tokio::time::timeout(Duration::from_secs(2), next_change()).await;
     assert!(
         repeated.is_err(),
         "the update that changed nothing is not announced"
     );
-    service.stop().await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_created_and_a_removed_agent_are_announced_to_the_host() {
-    let (_dir, repo, home) = fixture();
-    let (service, host) = start_service(&home).await;
-    let mut announcements = host.agent_announcements().await.unwrap();
-    host.agent_create(news_bot(&repo)).await.unwrap();
-    tokio::time::timeout(Duration::from_secs(60), announcements.recv())
-        .await
-        .expect("the created agent is announced")
-        .expect("the announcement stream stays open");
+    held_rename(host, &thread).await;
+    let mut removals = host.agent_announcements().await.unwrap();
     host.agent_remove("news-bot").await.unwrap();
-    tokio::time::timeout(Duration::from_secs(60), announcements.recv())
-        .await
-        .expect("the removed agent is announced")
-        .expect("the announcement stream stays open");
-    service.stop().await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn an_agent_model_the_host_does_not_configure_is_refused_on_create_and_on_update() {
-    let (_dir, repo, home) = fixture();
-    let (service, host) = start_service(&home).await;
-    let configured = start("", Workspace::Checkout, Permissions::FullAccess).model;
-    let mut unconfigured = configured.clone();
-    unconfigured.instance = "no-such-instance".to_owned();
-    let new_agent = |model: ModelChoice| NewAgent {
-        name: Some("news-bot".to_owned()),
-        root: repo.to_string_lossy().into_owned(),
-        model,
-        permissions: Permissions::FullAccess,
-        instructions: "Keep the news page current.".to_owned(),
-        request: None,
-        thread: None,
-    };
-    assert!(
-        host.agent_create(new_agent(unconfigured.clone()))
-            .await
-            .is_err(),
-        "the unconfigured model is refused on create"
-    );
-    assert!(host.agents().await.unwrap().is_empty());
-    host.agent_create(new_agent(configured.clone()))
-        .await
-        .unwrap();
-    assert!(
-        host.agent_update("news-bot", None, None, Some(unconfigured), None)
-            .await
-            .is_err(),
-        "the unconfigured model is refused on update"
-    );
-    assert_eq!(host.agents().await.unwrap()[0].model, configured);
-    service.stop().await;
+    announced(&mut removals).await;
 }

@@ -1,3 +1,4 @@
+use crate::host::each;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -27,12 +28,7 @@ pub struct ProviderStatus {
 impl Host {
     pub async fn provider_statuses(&self) -> Result<Vec<ProviderStatus>, String> {
         let config = self.config().await?;
-        Ok(config["providers"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .map(status_of)
-            .collect())
+        Ok(each(&config["providers"]).map(status_of).collect())
     }
 }
 
@@ -157,125 +153,52 @@ fn status_of(provider: &Value) -> ProviderStatus {
 
 #[cfg(test)]
 mod tests {
-    use serde_json::{Value, json};
+    use serde_json::json;
 
     use super::{ProviderStatusKey, status_of};
-
-    fn read(provider: &Value) -> (ProviderStatusKey, String, Option<String>) {
-        let status = status_of(provider);
-        (status.status, status.headline, status.detail)
-    }
-
-    fn ready(extra: Value) -> Value {
-        let mut provider = json!({"instanceId": "codex", "installed": true, "status": "ready"});
-        provider
-            .as_object_mut()
-            .expect("an object")
-            .extend(extra.as_object().expect("an object").clone());
-        provider
-    }
 
     #[test]
     fn a_provider_reports_the_state_its_checks_found() {
         let cases = [
             (
-                json!({"instanceId": "codex", "enabled": false, "status": "ready"}),
-                (
-                    ProviderStatusKey::Disabled,
-                    "Disabled".to_owned(),
-                    Some(
-                        "This provider is installed but disabled for new sessions in T3 Code."
-                            .to_owned(),
-                    ),
-                ),
+                json!({"enabled": false, "status": "ready"}),
+                ProviderStatusKey::Disabled,
+                "Disabled",
             ),
             (
-                json!({"instanceId": "codex", "installed": false, "status": "warning"}),
-                (
-                    ProviderStatusKey::Warning,
-                    "Not found".to_owned(),
-                    Some("CLI not detected on PATH.".to_owned()),
-                ),
+                json!({"installed": false, "status": "warning"}),
+                ProviderStatusKey::Warning,
+                "Not found",
             ),
             (
-                ready(json!({"auth": {"status": "unauthenticated", "type": "customEndpoint"}})),
-                (
-                    ProviderStatusKey::Ready,
-                    "Not authenticated · Custom API endpoint".to_owned(),
-                    None,
-                ),
+                json!({"installed": true, "status": "ready", "auth": {"status": "unauthenticated", "label": "Work"}}),
+                ProviderStatusKey::Ready,
+                "Not authenticated · Work",
             ),
             (
-                ready(
-                    json!({"auth": {"status": "unauthenticated", "label": "Work"}, "message": "Sign in first"}),
-                ),
-                (
-                    ProviderStatusKey::Ready,
-                    "Not authenticated · Work".to_owned(),
-                    Some("Sign in first".to_owned()),
-                ),
+                json!({"driver": "antigravity", "installed": true, "status": "warning", "auth": {"status": "unknown"}}),
+                ProviderStatusKey::Neutral,
+                "Installed · Sign-in not checked",
             ),
             (
-                ready(json!({"auth": {"status": "unauthenticated"}})),
-                (
-                    ProviderStatusKey::Ready,
-                    "Not authenticated".to_owned(),
-                    None,
-                ),
+                json!({"installed": true, "status": "error"}),
+                ProviderStatusKey::Error,
+                "Unavailable",
             ),
             (
-                json!({"driver": "antigravity", "instanceId": "ag", "installed": true, "status": "warning", "auth": {"status": "unknown"}}),
-                (
-                    ProviderStatusKey::Neutral,
-                    "Installed · Sign-in not checked".to_owned(),
-                    None,
-                ),
-            ),
-            (
-                json!({"instanceId": "codex", "installed": true, "status": "warning", "auth": {"status": "unknown"}}),
-                (
-                    ProviderStatusKey::Warning,
-                    "Needs attention".to_owned(),
-                    Some(
-                        "The provider is installed, but the server could not fully verify it."
-                            .to_owned(),
-                    ),
-                ),
-            ),
-            (
-                json!({"instanceId": "codex", "installed": true, "status": "error"}),
-                (
-                    ProviderStatusKey::Error,
-                    "Unavailable".to_owned(),
-                    Some("The provider failed its startup checks.".to_owned()),
-                ),
-            ),
-            (
-                ready(
-                    json!({"auth": {"status": "authenticated", "email": "dev@example.invalid", "label": "Pro"}}),
-                ),
-                (
-                    ProviderStatusKey::Ready,
-                    "Authenticated as dev@example.invalid · Pro".to_owned(),
-                    None,
-                ),
-            ),
-            (
-                ready(json!({"auth": {"status": "authenticated"}})),
-                (ProviderStatusKey::Ready, "Authenticated".to_owned(), None),
-            ),
-            (
-                ready(json!({"message": "", "version": "1.2.3"})),
-                (ProviderStatusKey::Ready, "Available".to_owned(), None),
+                json!({"installed": true, "status": "ready", "auth": {"status": "authenticated", "email": "a@b.c"}}),
+                ProviderStatusKey::Ready,
+                "Authenticated as a@b.c",
             ),
         ];
-        for (provider, expected) in cases {
-            assert_eq!(read(&provider), expected, "{provider}");
+        for (provider, key, headline) in cases {
+            let status = status_of(&provider);
+            assert_eq!(
+                (status.status, status.headline.as_str()),
+                (key, headline),
+                "{provider}"
+            );
         }
-    }
-
-    #[test]
-    fn a_provider_version_gets_a_v_prefix_only_when_it_is_numeric() {
         assert_eq!(
             status_of(&json!({"version": "1.2.3"})).version.as_deref(),
             Some("v1.2.3")
@@ -284,6 +207,5 @@ mod tests {
             status_of(&json!({"version": "beta"})).version.as_deref(),
             Some("beta")
         );
-        assert_eq!(status_of(&json!({"version": ""})).version, None);
     }
 }

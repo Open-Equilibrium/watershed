@@ -1,9 +1,11 @@
 use super::*;
 
-#[tokio::test(flavor = "multi_thread")]
-async fn a_thread_lists_and_reads_its_checkout_files_as_t3_does() {
-    let (_dir, repo, home) = fixture();
-    let (service, host) = start_service(&home).await;
+pub(super) async fn checkout_and_terminal(host: &remote::Host) {
+    let (_dir, repo, _) = fixture();
+    let pixel = include_bytes!("../fixtures/pixel.png");
+    std::fs::write(repo.join("pixel.png"), pixel).unwrap();
+    git(&repo, &["add", "pixel.png"]);
+    git(&repo, &["commit", "-qm", "Add an image"]);
     let project = host.project(&repo).await.unwrap();
     let thread = project
         .start(start("List the files", worktree(), Permissions::FullAccess))
@@ -31,6 +33,27 @@ async fn a_thread_lists_and_reads_its_checkout_files_as_t3_does() {
         thread.read_file("README.md").await.unwrap().text,
         "edited in Liquid\n"
     );
+    let search = thread
+        .search_files(meta_harness_core::ContentQuery {
+            query: "Liquid".into(),
+            limit: 10,
+            case_sensitive: true,
+            whole_word: true,
+            regex: false,
+        })
+        .await
+        .unwrap();
+    let found = search
+        .matches
+        .iter()
+        .find(|m| m.path == "README.md")
+        .unwrap();
+    assert_eq!(found.line, 1);
+    assert_eq!(found.text, "edited in Liquid");
+    assert_eq!(
+        found.spans,
+        [meta_harness_core::Span { start: 10, end: 16 }]
+    );
     let shell = thread.file_shell().await.unwrap();
     assert!(
         std::path::Path::new(&shell.folder)
@@ -41,25 +64,8 @@ async fn a_thread_lists_and_reads_its_checkout_files_as_t3_does() {
         host.editors().await.unwrap(),
         thread.editors().await.unwrap()
     );
-    service.stop().await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_checkout_image_reads_as_its_bytes_through_t3s_asset_url() {
-    let (_dir, repo, home) = fixture();
-    let pixel = include_bytes!("../fixtures/pixel.png");
-    std::fs::write(repo.join("pixel.png"), pixel).unwrap();
-    git(&repo, &["add", "pixel.png"]);
-    git(&repo, &["commit", "-qm", "Add an image"]);
-    let (service, host) = start_service(&home).await;
-    let project = host.project(&repo).await.unwrap();
-    let thread = project
-        .start(start("Read the image", worktree(), Permissions::FullAccess))
-        .await
-        .unwrap();
-
     let image = thread.read_asset("pixel.png").await.unwrap();
     assert_eq!(image.mime_type, "image/png");
     assert_eq!(image.bytes, pixel);
-    service.stop().await;
+    super::terminal::check(&thread).await;
 }

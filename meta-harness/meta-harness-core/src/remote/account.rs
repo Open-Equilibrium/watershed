@@ -29,9 +29,13 @@ pub(crate) async fn may_connect(client: SocketAddr, listener: SocketAddr, accoun
     }
     #[cfg(target_os = "linux")]
     {
-        let tcp = std::fs::read_to_string("/proc/net/tcp").unwrap_or_default();
-        let tcp6 = std::fs::read_to_string("/proc/net/tcp6").unwrap_or_default();
-        proc_owner(&[tcp.as_str(), tcp6.as_str()], client, listener) == Some(account)
+        tokio::task::spawn_blocking(move || {
+            let tcp = std::fs::read_to_string("/proc/net/tcp").unwrap_or_default();
+            let tcp6 = std::fs::read_to_string("/proc/net/tcp6").unwrap_or_default();
+            proc_owner(&[&tcp, &tcp6], client, listener) == Some(account)
+        })
+        .await
+        .unwrap_or(false)
     }
     #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     {
@@ -77,16 +81,19 @@ pub(crate) fn proc_owner(tables: &[&str], client: SocketAddr, listener: SocketAd
         .iter()
         .flat_map(|table| table.lines().skip(1))
         .find_map(|line| {
-            let fields: Vec<&str> = line.split_whitespace().collect();
-            let (local, remote, uid) = (fields.get(1)?, fields.get(2)?, fields.get(7)?);
-            (client_ends
+            let mut fields = line.split_whitespace();
+            let local = fields.nth(1)?;
+            let remote = fields.next()?;
+            if !client_ends
                 .iter()
-                .any(|end| end == &local.to_ascii_uppercase())
-                && listener_ends
+                .any(|end| end.eq_ignore_ascii_case(local))
+                || !listener_ends
                     .iter()
-                    .any(|end| end == &remote.to_ascii_uppercase()))
-            .then(|| uid.parse().ok())
-            .flatten()
+                    .any(|end| end.eq_ignore_ascii_case(remote))
+            {
+                return None;
+            }
+            fields.nth(4)?.parse().ok()
         })
 }
 

@@ -9,10 +9,6 @@ fn keeps_windows_line_ends_and_writes_out_other_carriage_returns() {
     assert_eq!(visible_lines("abc\r"), "abc<U+000D>");
     assert_eq!(visible_lines("abc\r\n"), "abc\r\n");
     assert_eq!(visible_lines("abc\r\r\n"), "abc<U+000D>\r\n");
-}
-
-#[test]
-fn writes_out_every_kind_of_character_that_hides_or_reorders_text() {
     let characters = concat!(
         "\u{AD}\u{34F}\u{600}\u{61C}\u{6DD}\u{70F}\u{890}\u{8E2}\u{115F}\u{17B4}\u{180B}",
         "\u{200B}\u{2028}\u{2060}\u{3164}\u{FE00}\u{FEFF}\u{FFA0}\u{FFF0}\u{110BD}\u{110CD}",
@@ -28,17 +24,10 @@ fn writes_out_every_kind_of_character_that_hides_or_reorders_text() {
 
 #[test]
 fn from_visible_reverses_visible_name_for_every_character() {
-    for code in 0..=char::MAX as u32 {
-        let Some(character) = char::from_u32(code) else {
-            continue;
-        };
-        let name = format!("a{character}<U+0041>");
-        assert_eq!(from_visible(&visible_name(&name)), name, "U+{code:04X}");
+    for start in (0..=char::MAX as u32).step_by(4096) {
+        let name: String = (start..start + 4096).filter_map(char::from_u32).collect();
+        assert_eq!(from_visible(&visible_name(&name)), name);
     }
-}
-
-#[test]
-fn text_written_out_for_display_reads_back_as_the_original() {
     let original = "quote <U+202E> and \u{FE0F}\u{202E}, one\rtwo\r\n<U+0041> <U+zz";
     let shown = visible_lines(original);
     assert_eq!(from_visible(&shown), original);

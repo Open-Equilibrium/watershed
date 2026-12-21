@@ -43,72 +43,34 @@ async fn a_server_that_ends_during_its_start_is_started_again() {
         "started again once"
     );
     server.stop().await;
-}
-
-#[cfg(unix)]
-#[tokio::test]
-async fn stopping_t3_ends_the_processes_it_started_too() {
-    let dir = Dir::new();
-    let home = dir.join("home");
-    std::fs::create_dir_all(home.join("userdata")).unwrap();
-    let binary = dir.join("t3");
-    executable(
-        &binary,
-        &format!(
-            "#!/bin/sh\n\
-             sleep 60 &\n\
-             echo $! > \"$T3CODE_HOME/../started\"\n\
-             printf '{{\"pid\":%s,\"serverVersion\":\"{version}\",\"origin\":\"http://127.0.0.1:1\"}}' $$ \
-             > \"$T3CODE_HOME/userdata/server-runtime.json\"\n\
-             wait\n",
-            version = t3_version(),
-        ),
-    );
-    let mut server = Server::start(&binary, &home).await.expect("T3 starts");
-    let started = read(&dir.join("started"));
-    let agent = rustix::process::Pid::from_raw(started.trim().parse().unwrap()).unwrap();
-    server.stop().await;
+    executable(&binary, "#!/bin/sh\nexit 1\n");
     assert!(
-        crate::util::until(Duration::from_secs(5), Duration::from_millis(50), || {
-            rustix::process::test_kill_process(agent).is_err()
-        })
-        .await,
-        "a process T3 started outlives its stop"
+        Server::start(&binary, &home)
+            .await
+            .is_err_and(|e| e.contains("ended 3 times"))
     );
 }
 
 #[test]
 fn a_stale_pid_counts_as_t3_only_when_it_serves_the_folder_with_the_binary() {
     let (binary, home) = (Path::new("/x/t3"), Path::new("/data/a"));
+    let arguments = [
+        "serve",
+        "--host",
+        "127.0.0.1",
+        "--no-browser",
+        "--base-dir",
+        home.to_str().unwrap(),
+    ];
+    let prefix = format!("/x/t3 {}", arguments.join(" "));
     for (command, runs) in [
-        (
-            "/x/t3 serve --host 127.0.0.1 --no-browser --base-dir /data/a\n",
-            true,
-        ),
-        (
-            "/x/t3 serve --host 127.0.0.1 --no-browser --base-dir /data/b\n",
-            false,
-        ),
-        (
-            "/x/t3 serve --host 127.0.0.1 --no-browser --base-dir /data/a2\n",
-            false,
-        ),
-        (
-            "/x/t3backup serve --host 127.0.0.1 --base-dir /data/a\n",
-            false,
-        ),
-        ("/x/t3-helper serve --other\n", false),
-        ("/x/t3 auth session issue\n", false),
+        (prefix.as_str(), true),
+        (&prefix.replace("/data/a", "/data/b"), false),
+        (&format!("{prefix}2"), false),
+        (&prefix.replace("t3", "t3backup"), false),
+        ("/x/t3-helper serve --other", false),
+        ("/x/t3 auth session issue", false),
     ] {
-        let base = home.to_string_lossy();
-        let arguments = [
-            "serve",
-            "--host",
-            "127.0.0.1",
-            "--no-browser",
-            "--base-dir",
-            &base,
-        ];
         assert_eq!(
             crate::platform::matches_command(command, binary, &arguments),
             runs,

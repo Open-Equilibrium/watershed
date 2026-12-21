@@ -3,21 +3,21 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
-use tokio::sync::{Notify, mpsc};
+use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 
-use crate::event::{
-    AgentEvent, ItemDetail, ItemId, ItemKind, ItemStatus, PendingRequest, Request, RequestId,
-    TurnId,
-};
-use crate::handoff::{Handoff, HandoffOption};
+use crate::event::{AgentEvent, ItemDetail, ItemId, ItemKind, ItemStatus, PendingRequest, TurnId};
+use crate::handoff::Handoff;
 use crate::t3::{Client, Projection, fresh_id};
 use crate::{Attachment, Outgoing};
 
 pub(crate) mod details;
+pub(crate) mod files;
+mod forward;
 pub(crate) mod lineage;
 pub(crate) mod record;
 pub(crate) mod repositories;
+mod requests;
 mod stream;
 mod terminal;
 
@@ -26,11 +26,11 @@ pub use details::{
     ScheduleKind, UsageLimits, UsageWindow,
 };
 pub(crate) use details::{editor_ids, routine};
-pub use lineage::{Group, Lineage, LineageChanges, LineageRow, Relation};
+pub use lineage::{Group, Lineage, LineageRow, Relation};
 pub use preview::{
     BrowserAdjust, BrowserViewItem, BrowserViewport, ServerBrowserTab, ServerBrowserTabState,
 };
-use record::{active, predecessor, ready_checkpoint, run_id, turns};
+use record::{active, checkpoints, predecessor, run_id, turns};
 pub(crate) use record::{describe, duration, failed, usage_of};
 pub use repositories::{ProjectScript, Repository};
 use stream::{apply, restore, snapshot};
@@ -105,18 +105,7 @@ struct State {
     subscribers: Vec<mpsc::Sender<ThreadEvent>>,
     ended: bool,
     metadata: u64,
-    lineage: Vec<std::sync::Weak<Notify>>,
-}
-
-impl State {
-    fn wake_lineage(&mut self) {
-        self.lineage.retain(|watch| {
-            watch
-                .upgrade()
-                .inspect(|watch| watch.notify_one())
-                .is_some()
-        });
-    }
+    lineage: watch::Sender<()>,
 }
 
 struct Follower(JoinHandle<()>);
@@ -144,30 +133,30 @@ impl Thread {
                 json!({"threadId": id, "requestCompletionMarker": true}),
             )
             .await?;
-        let first = loop {
+        let mut first = loop {
             let message = stream.recv().await.ok_or("T3 ended the thread's stream")?;
             if message["kind"] == "snapshot" {
                 break message;
             }
         };
         let state = Arc::new(Mutex::new(State {
-            projection: Projection::from_snapshot(&first["projection"]),
+            projection: Projection::from_snapshot(first["projection"].take()),
             sequence: first["snapshotSequence"].as_u64().unwrap_or_default(),
             items: HashMap::new(),
             subscribers: Vec::new(),
             ended: false,
             metadata: 0,
-            lineage: Vec::new(),
+            lineage: watch::Sender::new(()),
         }));
         let applied = state.clone();
         let follower = tokio::spawn(async move {
-            while let Some(message) = stream.recv().await {
+            while let Some(mut message) = stream.recv().await {
                 let mut state = crate::util::lock(&applied);
                 if message["kind"] == "snapshot" {
-                    restore(&mut state, &message);
-                    state.wake_lineage();
+                    restore(&mut state, &mut message);
+                    state.lineage.send_replace(());
                 } else {
-                    apply(&mut state, &message);
+                    apply(&mut state, &mut message);
                 }
             }
             let mut state = crate::util::lock(&applied);
@@ -202,10 +191,6 @@ impl Thread {
         crate::Git::new(self.client.clone(), self.folder(), Some(self.id.clone()))
     }
 
-    pub fn files(&self) -> crate::files::Files {
-        crate::files::Files::new(self.client.clone(), self.folder())
-    }
-
     pub async fn set_branch(
         &self,
         branch: &str,
@@ -232,22 +217,25 @@ impl Thread {
         Ok(())
     }
 
-    pub fn worktree(&self) -> Option<PathBuf> {
-        self.state().projection.thread["worktreePath"]
+    fn thread_text(&self, path: &str) -> Option<String> {
+        self.state()
+            .projection
+            .thread
+            .pointer(path)?
             .as_str()
-            .map(PathBuf::from)
+            .map(str::to_owned)
+    }
+
+    pub fn worktree(&self) -> Option<PathBuf> {
+        self.thread_text("/worktreePath").map(PathBuf::from)
     }
 
     pub(crate) fn link_origin_label(&self) -> Option<String> {
-        self.state().projection.thread["linkOrigin"]["label"]
-            .as_str()
-            .map(str::to_owned)
+        self.thread_text("/linkOrigin/label")
     }
 
     pub(crate) fn link_origin_session(&self) -> Option<String> {
-        self.state().projection.thread["linkOrigin"]["sessionId"]
-            .as_str()
-            .map(str::to_owned)
+        self.thread_text("/linkOrigin/sessionId")
     }
 
     pub fn subscribe(&self) -> (Snapshot, mpsc::Receiver<ThreadEvent>) {
@@ -274,14 +262,6 @@ impl Thread {
         turns(&self.state().projection)
     }
 
-    pub async fn handoff_options(&self) -> Result<Vec<HandoffOption>, String> {
-        let reply = self
-            .client
-            .call("threadHandoff.options", json!({"threadId": self.id}))
-            .await?;
-        decode(reply["options"].clone())
-    }
-
     pub async fn handoff_start(
         &self,
         environment_id: &str,
@@ -294,41 +274,17 @@ impl Thread {
         decode(self.client.call("threadHandoff.start", payload).await?)
     }
 
-    pub async fn handoff_cancel(&self) -> Result<(), String> {
-        self.client
-            .call("threadHandoff.cancel", json!({"threadId": self.id}))
-            .await
-            .map(|_| ())
-    }
-
-    pub async fn handoff_adopt(&self) -> Result<(), String> {
-        self.client
-            .call("threadHandoff.adopt", json!({"threadId": self.id}))
-            .await
-            .map(|_| ())
-    }
-
-    pub async fn send(&self, text: &str, steer: bool) -> Result<(), String> {
-        self.send_with(text, steer, Outgoing::default()).await
-    }
-
     pub async fn send_with(
         &self,
         text: &str,
         steer: bool,
         outgoing: Outgoing,
     ) -> Result<(), String> {
-        let (text, context) = crate::composer::message(
-            text,
-            &outgoing.review_comments,
-            &outgoing.preview_annotations,
-            &outgoing.attachments,
-        )?;
+        let (text, context) = crate::composer::message(text, &outgoing)?;
         self.post(
             &fresh_id("msg"),
             &text,
             steer,
-            false,
             &outgoing.attachments,
             context,
         )
@@ -339,7 +295,7 @@ impl Thread {
         if self.state().projection.prompts().contains_key(id) {
             return Ok(());
         }
-        self.post(id, text, steer, false, &[], None).await
+        self.post(id, text, steer, &[], None).await
     }
 
     async fn post(
@@ -347,15 +303,14 @@ impl Thread {
         id: &str,
         text: &str,
         steer: bool,
-        queue_only: bool,
         attachments: &[Attachment],
         context: Option<Value>,
     ) -> Result<(), String> {
         let running = self.state().projection.runs.iter().any(active);
-        let (mode, intent) = match (running, steer, queue_only) {
-            (_, _, true) | (true, false, _) => (json!({"type": "queue_after_active"}), None),
-            (true, true, _) => (json!({"type": "start_immediately"}), Some("steer")),
-            (false, _, _) => (json!({"type": "start_immediately"}), Some("auto")),
+        let (mode, intent) = match (running, steer) {
+            (true, false) => (json!({"type": "queue_after_active"}), None),
+            (true, true) => (json!({"type": "start_immediately"}), Some("steer")),
+            (false, _) => (json!({"type": "start_immediately"}), Some("auto")),
         };
         let mut command = json!({
             "type": "message.dispatch",
@@ -381,16 +336,7 @@ impl Thread {
         text: &str,
         context: Value,
     ) -> Result<(), String> {
-        self.post(id, text, false, false, &[], Some(context)).await
-    }
-
-    pub async fn visit(&self) -> Result<(), String> {
-        self.dispatch(json!({
-            "type": "thread.visit",
-            "visitedAt": crate::t3::iso(crate::store::now_ms()),
-            "opened": true,
-        }))
-        .await
+        self.post(id, text, false, &[], Some(context)).await
     }
 
     pub(crate) fn reply_to(&self, message: &str) -> Option<(bool, String)> {
@@ -431,7 +377,11 @@ impl Thread {
         to: u64,
         ignore_whitespace: bool,
     ) -> Result<String, String> {
-        let from = predecessor(&self.state().projection, from);
+        let from = {
+            let state = self.state();
+            let projection = &state.projection;
+            predecessor(projection, &checkpoints(projection), from)
+        };
         let result = self
             .client
             .call(
@@ -448,23 +398,24 @@ impl Thread {
     }
 
     pub async fn revert(&self, turn: u64, restore_files: bool) -> Result<String, String> {
-        let (checkpoint, prompt) = {
+        let (scope, checkpoint, prompt) = {
             let state = self.state();
             let projection = &state.projection;
-            let prompt = turns(projection)
-                .into_iter()
-                .find(|t| t.number == turn)
-                .map(|t| t.prompt)
-                .ok_or(format!("Turn {turn} is not in this thread."))?;
-            let checkpoint = ready_checkpoint(projection, predecessor(projection, turn))
-                .cloned()
-                .ok_or(format!("Turn {turn} has no checkpoint to revert to."))?;
-            (checkpoint, prompt)
+            let run = record::run_at(projection, turn)?;
+            let ready = checkpoints(projection);
+            let checkpoint = ready
+                .get(&predecessor(projection, &ready, turn))
+                .ok_or_else(|| format!("Turn {turn} has no checkpoint to revert to."))?;
+            (
+                checkpoint["scopeId"].clone(),
+                checkpoint["id"].clone(),
+                crate::t3::prompt_of(&projection.prompts(), run).to_owned(),
+            )
         };
         self.dispatch(json!({
             "type": "checkpoint.rollback",
-            "scopeId": checkpoint["scopeId"],
-            "checkpointId": checkpoint["id"],
+            "scopeId": scope,
+            "checkpointId": checkpoint,
             "restoreFiles": restore_files,
         }))
         .await?;
@@ -480,33 +431,27 @@ impl Thread {
     }
 
     pub(crate) fn branch(&self) -> String {
-        self.state().projection.thread["branch"]
-            .as_str()
-            .unwrap_or_default()
-            .to_owned()
+        self.thread_text("/branch").unwrap_or_default()
     }
 
     pub fn title(&self) -> String {
-        self.state().projection.thread["title"]
-            .as_str()
-            .unwrap_or_default()
-            .to_owned()
+        self.thread_text("/title").unwrap_or_default()
     }
 
     pub fn record(&self) -> Value {
-        self.state().projection.to_json()
+        json!(self.state().projection)
+    }
+
+    fn branch_command(&self, kind: &str, target: &str, run: Value) -> Value {
+        json!({"type":kind, "createdBy":"user","creationSource":"web",
+            "sourceThreadId": self.id,"targetThreadId": target,
+            "sourcePoint":{"type":"run","runId":run}})
     }
 
     pub async fn fork(&self, turn: u64, thread: Option<String>) -> Result<String, String> {
         let (run, title) = {
             let state = self.state();
-            let run = state
-                .projection
-                .runs
-                .iter()
-                .find(|r| r["ordinal"].as_u64() == Some(turn) && r["status"] != "rolled_back")
-                .map(|r| r["id"].clone())
-                .ok_or(format!("Turn {turn} is not in this thread."))?;
+            let run = record::run_at(&state.projection, turn)?["id"].clone();
             (
                 run,
                 state.projection.thread["title"]
@@ -516,20 +461,9 @@ impl Thread {
             )
         };
         let target = crate::host::pick_thread_id(&self.client, thread.as_deref()).await?;
-        self.client
-            .command(
-                "orchestration.dispatchCommand",
-                json!({
-                    "type": "thread.fork",
-                    "createdBy": "user",
-                    "creationSource": "web",
-                    "sourceThreadId": self.id,
-                    "targetThreadId": target,
-                    "sourcePoint": {"type": "run", "runId": run},
-                    "title": format!("{title} fork"),
-                }),
-            )
-            .await?;
+        let mut command = self.branch_command("thread.fork", &target, run);
+        command["title"] = json!(format!("{title} fork"));
+        self.client.dispatch(command).await?;
         Ok(target)
     }
 
@@ -559,10 +493,7 @@ impl Thread {
         let (queued, running) = {
             let state = self.state();
             let runs = &state.projection.runs;
-            let queued = run_id(runs, |r| {
-                r["ordinal"].as_u64() == Some(turn) && r["status"] == "queued"
-            })
-            .ok_or(format!("Turn {turn} is not queued."))?;
+            let queued = Self::queued(runs, turn)?;
             let running = run_id(runs, active);
             (queued, running)
         };
@@ -583,129 +514,22 @@ impl Thread {
     }
 
     pub async fn edit_queued(&self, turn: u64, text: &str) -> Result<(), String> {
-        let run = self.queued(turn)?;
+        let run = Self::queued(&self.state().projection.runs, turn)?;
         self.dispatch(json!({"type": "queued-run.edit", "runId": run, "text": text}))
             .await
     }
 
     pub async fn cancel_queued(&self, turn: u64) -> Result<(), String> {
-        let run = self.queued(turn)?;
+        let run = Self::queued(&self.state().projection.runs, turn)?;
         self.dispatch(json!({"type": "queued-run.cancel", "runId": run}))
             .await
     }
 
-    fn queued(&self, turn: u64) -> Result<Value, String> {
-        run_id(&self.state().projection.runs, |r| {
+    fn queued(runs: &[Value], turn: u64) -> Result<Value, String> {
+        run_id(runs, |r| {
             r["ordinal"].as_u64() == Some(turn) && r["status"] == "queued"
         })
         .ok_or(format!("Turn {turn} is not queued."))
-    }
-
-    pub async fn respond(&self, request: &RequestId, decision: &str) -> Result<(), String> {
-        self.dispatch(json!({
-            "type": "runtime-request.respond",
-            "requestId": request.0,
-            "decision": decision,
-        }))
-        .await
-    }
-
-    pub async fn answer(
-        &self,
-        request: &RequestId,
-        answers: &[(String, Vec<String>)],
-    ) -> Result<(), String> {
-        let answers: serde_json::Map<String, Value> = answers
-            .iter()
-            .map(|(id, values)| {
-                let value = match values.as_slice() {
-                    [one] if !self.multi_select(request, id) => json!(one),
-                    _ => json!(values),
-                };
-                (id.clone(), value)
-            })
-            .collect();
-        self.dispatch(json!({
-            "type": "runtime-request.respond",
-            "requestId": request.0,
-            "answers": answers,
-        }))
-        .await
-    }
-
-    pub async fn dismiss(&self, request: &RequestId) -> Result<(), String> {
-        self.dispatch(json!({"type": "thread.user-input.dismiss", "requestId": request.0}))
-            .await
-    }
-
-    pub async fn answer_secret(
-        &self,
-        request: &RequestId,
-        values: Vec<(String, crate::Secret)>,
-    ) -> Result<(), String> {
-        let fields = self
-            .state()
-            .projection
-            .turn_items
-            .iter()
-            .find(|item| item["id"] == request.0 && item["type"] == "secret_request")
-            .map(|item| item["fields"].as_array().cloned())
-            .ok_or("This secret request no longer exists.")?;
-        let values: Vec<(String, &str)> = values
-            .iter()
-            .map(|(name, value)| (name.clone(), value.trimmed()))
-            .filter(|(_, value)| !value.is_empty())
-            .collect();
-        let missing = fields
-            .iter()
-            .flatten()
-            .any(|f| f["optional"] != true && values.iter().all(|(name, _)| f["name"] != *name));
-        if missing {
-            return Err("Enter every value.".to_owned());
-        }
-        if values.is_empty() {
-            return Err("Enter at least one value.".to_owned());
-        }
-        let answer = match values.as_slice() {
-            _ if fields.is_some() => {
-                json!({"type": "save", "values": values.iter().cloned().collect::<HashMap<_, _>>()})
-            }
-            [(_, secret)] => json!({"type": "save", "secret": secret}),
-            _ => return Err("This request asks for different values.".to_owned()),
-        };
-        self.answer_request(request, answer).await.map_err(|error| {
-            let echoed = values.iter().any(|(_, value)| {
-                let quoted = json!(value).to_string();
-                error.contains(value) || error.contains(&quoted[1..quoted.len() - 1])
-            });
-            if echoed {
-                "T3 refused the answer.".to_owned()
-            } else {
-                error
-            }
-        })
-    }
-
-    pub async fn decline_secret(&self, request: &RequestId) -> Result<(), String> {
-        self.answer_request(request, json!({"type": "decline"}))
-            .await
-    }
-
-    async fn answer_request(&self, request: &RequestId, answer: Value) -> Result<(), String> {
-        self.client
-            .call(
-                "secrets.answerRequest",
-                json!({"threadId": self.id, "turnItemId": request.0, "answer": answer}),
-            )
-            .await
-            .map(drop)
-    }
-
-    fn multi_select(&self, request: &RequestId, question: &str) -> bool {
-        self.snapshot().requests.iter().any(|r| {
-            r.id == *request
-                && matches!(&r.request, Request::Questions(qs) if qs.iter().any(|q| q.id == question && q.multi_select))
-        })
     }
 
     async fn dispatch(&self, mut command: Value) -> Result<(), String> {

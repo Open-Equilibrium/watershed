@@ -130,7 +130,7 @@ fn browser_tabs(list: &Value) -> Vec<ServerBrowserTab> {
 
 impl Thread {
     pub(crate) async fn preview_tunnel(&self, port: u16) -> Result<Socket, String> {
-        self.client.preview_tunnel(port).await
+        self.client.http.tunnel(port).await
     }
 
     pub async fn browser_tabs(&self) -> Result<Watch<Vec<ServerBrowserTab>>, String> {
@@ -186,41 +186,16 @@ impl Thread {
         browser_tab(&snapshot).ok_or_else(|| "T3 opened no server browser tab.".to_owned())
     }
 
-    pub async fn browser_adjust(&self, tab: &str, adjust: &BrowserAdjust) -> Result<(), String> {
-        let mut input = json!(adjust);
-        input["threadId"] = json!(self.id);
-        input["tabId"] = json!(tab);
-        self.client.call("preview.adjust", input).await.map(|_| ())
-    }
-
-    pub async fn browser_resize(
-        &self,
-        tab: &str,
-        viewport: &BrowserViewport,
-    ) -> Result<(), String> {
-        self.client
-            .call(
-                "preview.resize",
-                json!({"threadId": self.id, "tabId": tab, "viewport": viewport}),
-            )
-            .await
-            .map(|_| ())
-    }
-
-    pub async fn browser_close(&self, tab: &str) -> Result<(), String> {
-        self.client
-            .call("preview.close", json!({"threadId": self.id, "tabId": tab}))
-            .await
-            .map(|_| ())
-    }
-
     pub(crate) async fn browser_view(
         &self,
         tab: &str,
         width: u16,
         height: u16,
     ) -> Result<Socket, String> {
-        self.client.browser_view(&self.id, tab, width, height).await
+        self.client
+            .http
+            .browser_view(&self.id, tab, width, height)
+            .await
     }
 }
 
@@ -244,66 +219,17 @@ mod tests {
             {"tabId": "t4", "navStatus": {"_tag": "Idle"}},
         ]});
         assert_eq!(
-            browser_tabs(&list),
-            vec![
-                ServerBrowserTab {
-                    tab: "t1".to_owned(),
-                    url: Some("https://a.dev/".to_owned()),
-                    title: Some("A".to_owned()),
-                    state: ServerBrowserTabState::Ready,
-                    can_go_back: true,
-                    can_go_forward: false,
-                    agent: true,
-                    reveal: Some("r1".to_owned()),
-                    reveal_force: true,
-                    hidden: false,
-                    viewport: Some(BrowserViewport::Preset {
-                        width: 390,
-                        height: 844,
-                        preset: "iphone-12-pro".to_owned(),
-                    }),
-                    color_scheme: Some("dark".to_owned()),
-                    zoom_factor: Some(1.25),
-                },
-                ServerBrowserTab {
-                    tab: "t2".to_owned(),
-                    url: Some("https://b.dev/".to_owned()),
-                    title: None,
-                    state: ServerBrowserTabState::Failed {
-                        code: -105,
-                        description: "Name not resolved".to_owned(),
-                    },
-                    can_go_back: false,
-                    can_go_forward: false,
-                    agent: false,
-                    reveal: None,
-                    reveal_force: false,
-                    hidden: true,
-                    viewport: Some(BrowserViewport::Fill),
-                    color_scheme: None,
-                    zoom_factor: None,
-                },
-            ]
-        );
-    }
-
-    #[test]
-    fn an_adjustment_sends_only_what_the_person_changed_in_t3s_names() {
-        let adjust = BrowserAdjust {
-            zoom_factor: Some(1.5),
-            hard_reload: true,
-            ..BrowserAdjust::default()
-        };
-        assert_eq!(
-            json!(adjust),
-            json!({"zoomFactor": 1.5, "hardReload": true})
-        );
-        assert_eq!(
-            json!(BrowserViewport::Freeform {
-                width: 800,
-                height: 600
-            }),
-            json!({"_tag": "freeform", "width": 800, "height": 600})
+            json!(browser_tabs(&list)),
+            json!([
+                {"tab":"t1","url":"https://a.dev/","title":"A","state":"Ready","can_go_back":true,
+                 "can_go_forward":false,"agent":true,"reveal":"r1","reveal_force":true,"hidden":false,
+                 "viewport":{"_tag":"preset","width":390,"height":844,"presetId":"iphone-12-pro"},
+                 "color_scheme":"dark","zoom_factor":1.25},
+                {"tab":"t2","url":"https://b.dev/","title":null,
+                 "state":{"Failed":{"code":-105,"description":"Name not resolved"}},
+                 "can_go_back":false,"can_go_forward":false,"agent":false,"reveal":null,"reveal_force":false,
+                 "hidden":true,"viewport":{"_tag":"fill"},"color_scheme":null,"zoom_factor":null}
+            ])
         );
     }
 }
