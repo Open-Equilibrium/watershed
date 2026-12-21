@@ -175,6 +175,7 @@ fn secret(item: &Value) -> SecretRequest {
                 label: text(&f["label"]),
                 placeholder: optional(&f["placeholder"]),
                 secret: f["secret"] != false,
+                optional: f["optional"] == true,
             })
             .collect(),
         None => vec![SecretField {
@@ -182,6 +183,7 @@ fn secret(item: &Value) -> SecretRequest {
             label: text(&item["label"]),
             placeholder: optional(&item["placeholder"]),
             secret: true,
+            optional: false,
         }],
     };
     SecretRequest {

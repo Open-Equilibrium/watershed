@@ -2181,7 +2181,12 @@ BridgeRequest questionsOf(String id, List<BridgeQuestion> questions) =>
 BridgeRequest secretOf(
   String id, {
   List<BridgeSecretField> fields = const [
-    BridgeSecretField(name: '', label: 'API token', secret: true),
+    BridgeSecretField(
+      name: '',
+      label: 'API token',
+      secret: true,
+      optional: false,
+    ),
   ],
 }) => BridgeRequest(
   id: id,

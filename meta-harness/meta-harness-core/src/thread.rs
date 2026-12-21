@@ -649,17 +649,25 @@ impl Thread {
             .turn_items
             .iter()
             .find(|item| item["id"] == request.0 && item["type"] == "secret_request")
-            .map(|item| item["fields"].is_array())
+            .map(|item| item["fields"].as_array().cloned())
             .ok_or("This secret request no longer exists.")?;
         let values: Vec<(String, &str)> = values
             .iter()
             .map(|(name, value)| (name.clone(), value.trimmed()))
+            .filter(|(_, value)| !value.is_empty())
             .collect();
-        if values.iter().any(|(_, value)| value.is_empty()) {
+        let missing = fields
+            .iter()
+            .flatten()
+            .any(|f| f["optional"] != true && values.iter().all(|(name, _)| f["name"] != *name));
+        if missing {
             return Err("Enter every value.".to_owned());
         }
+        if values.is_empty() {
+            return Err("Enter at least one value.".to_owned());
+        }
         let answer = match values.as_slice() {
-            _ if fields => {
+            _ if fields.is_some() => {
                 json!({"type": "save", "values": values.iter().cloned().collect::<HashMap<_, _>>()})
             }
             [(_, secret)] => json!({"type": "save", "secret": secret}),
