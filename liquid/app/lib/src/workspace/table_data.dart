@@ -3,7 +3,7 @@ import 'package:intl/intl.dart';
 import '../rust/api/calculation.dart';
 import '../rust/api/database.dart';
 import '../rust/api/workspace.dart';
-import 'cell_pickers.dart';
+import 'cell_values.dart';
 import 'explorer.dart' show untitled;
 import 'workspace_state.dart';
 
@@ -126,13 +126,7 @@ BridgeCell? cellOf(BridgeRow row, String field) {
       .firstOrNull;
   return switch (computed?.kind) {
     null || BridgeValueKind.blank => null,
-    BridgeValueKind.number => BridgeCell(
-      links: const [],
-      kind: BridgeCellKind.number,
-      number: computed!.number,
-      checked: false,
-      files: const [],
-    ),
+    BridgeValueKind.number => numberValue(computed!.number),
     _ => textValue(BridgeCellKind.text, computed!.value),
   };
 }
@@ -142,20 +136,3 @@ String rowTitle(BridgeRow row, BridgeDatabase database) {
   final text = first == null ? null : cellOf(row, first.id)?.text;
   return text == null || text.isEmpty ? untitled : text;
 }
-
-const emptyValue = BridgeCell(
-  links: [],
-  kind: BridgeCellKind.empty,
-  number: 0,
-  checked: false,
-  files: [],
-);
-
-BridgeCell textValue(BridgeCellKind kind, String text) => BridgeCell(
-  links: const [],
-  kind: kind,
-  text: text,
-  number: 0,
-  checked: false,
-  files: const [],
-);

@@ -214,14 +214,14 @@ extension _SentenceEditing on _AutomationEditorState {
                 label == shown,
                 () {
                   final value = checked != null
-                      ? _cell(BridgeCellKind.checkbox, checked: checked)
+                      ? checkedValue(checked)
                       : !_needsValue(match) || comparable == null
                       ? null
                       : condition.value != null &&
                             _needsValue(condition.matches)
                       ? condition.value
                       : match == BridgeMatch.contains
-                      ? _cell(BridgeCellKind.text, text: '')
+                      ? textValue(BridgeCellKind.text, '')
                       : _firstValue(comparable);
                   if (_needsValue(match) && value == null) return;
                   _setCondition(
@@ -301,7 +301,7 @@ extension _SentenceEditing on _AutomationEditorState {
                     replaced(
                       BridgeStepCell(
                         field: known.id,
-                        value: _firstValue(known) ?? _empty,
+                        value: _firstValue(known) ?? emptyValue,
                       ),
                     ),
                   ),
@@ -325,7 +325,7 @@ extension _SentenceEditing on _AutomationEditorState {
                   replaced(
                     BridgeStepCell(
                       field: cell.field,
-                      value: _firstValue(field) ?? _empty,
+                      value: _firstValue(field) ?? emptyValue,
                     ),
                   ),
                 ),
@@ -391,7 +391,7 @@ extension _SentenceEditing on _AutomationEditorState {
                       BridgeStep(
                         kind: BridgeStepKind.set_,
                         field: known.id,
-                        value: _empty,
+                        value: emptyValue,
                         cells: const [],
                       ),
                     ),
@@ -476,7 +476,7 @@ extension _SentenceEditing on _AutomationEditorState {
                             ...step.cells,
                             BridgeStepCell(
                               field: known.id,
-                              value: _firstValue(known) ?? _empty,
+                              value: _firstValue(known) ?? emptyValue,
                             ),
                           ]),
                         ),

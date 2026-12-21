@@ -10,6 +10,7 @@ import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'cell_values.dart';
 import 'cell_pickers.dart';
 import 'field_panel.dart' show fieldKindIcon;
 import 'link_cells.dart';
@@ -86,16 +87,7 @@ class _RowPopoverState extends State<RowPopover> {
       if (number == null) {
         if (held != null) _write(field, emptyValue);
       } else if (held?.number != number) {
-        _write(
-          field,
-          BridgeCell(
-            links: const [],
-            kind: BridgeCellKind.number,
-            number: number.toDouble(),
-            checked: false,
-            files: const [],
-          ),
-        );
+        _write(field, numberValue(number));
       }
       return;
     }
@@ -164,26 +156,9 @@ class _RowPopoverState extends State<RowPopover> {
         return Align(
           alignment: Alignment.centerLeft,
           child: GestureDetector(
-            onTap: () => _write(
-              field,
-              BridgeCell(
-                links: const [],
-                kind: BridgeCellKind.checkbox,
-                number: 0,
-                checked: !(held?.checked ?? false),
-                files: const [],
-              ),
-            ),
+            onTap: () => _write(field, checkedValue(!(held?.checked ?? false))),
             child: CellView(
-              cell:
-                  held ??
-                  const BridgeCell(
-                    links: [],
-                    kind: BridgeCellKind.checkbox,
-                    number: 0,
-                    checked: false,
-                    files: [],
-                  ),
+              cell: held ?? checkedValue(false),
               kind: field.kind,
               options: const {},
               format: field.format,

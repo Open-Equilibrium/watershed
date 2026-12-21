@@ -8,7 +8,10 @@ import '../rust/api/database.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'cell_values.dart';
 import 'table_cells.dart';
+
+export 'cell_values.dart' show parseDay, shownDays, storedDays;
 
 int nextColor(BridgeField field) =>
     ((field.options.lastOrNull?.color ?? -1) + 1) % 10;
@@ -178,76 +181,6 @@ class _SelectPickerState extends State<SelectPicker> {
       ),
     );
   }
-}
-
-DateFormat shownDays(String locale) => DateFormat.yMMMd(locale);
-
-final storedDays = DateFormat('yyyy-MM-dd', 'en_US');
-
-({BridgeFieldKind kind, BridgeCell cell})? firstValueKind(
-  String typed,
-  NumberFormat numbers,
-  String locale,
-) {
-  final text = typed.trim();
-  switch (text.toLowerCase()) {
-    case 'true' || 'yes':
-      return (kind: BridgeFieldKind.checkbox, cell: _ticked(true));
-    case 'false' || 'no':
-      return (kind: BridgeFieldKind.checkbox, cell: _ticked(false));
-  }
-  if (parseDay(text, locale) case final day?) {
-    return (
-      kind: BridgeFieldKind.date,
-      cell: BridgeCell(
-        links: const [],
-        kind: BridgeCellKind.date,
-        text: storedDays.format(day),
-        number: 0,
-        checked: false,
-        files: const [],
-      ),
-    );
-  }
-  if (numbers.tryParse(text) case final number?) {
-    return (
-      kind: BridgeFieldKind.number,
-      cell: BridgeCell(
-        links: const [],
-        kind: BridgeCellKind.number,
-        number: number.toDouble(),
-        checked: false,
-        files: const [],
-      ),
-    );
-  }
-  return null;
-}
-
-BridgeCell _ticked(bool checked) => BridgeCell(
-  links: const [],
-  kind: BridgeCellKind.checkbox,
-  number: 0,
-  checked: checked,
-  files: const [],
-);
-
-DateTime? parseDay(String typed, String locale) {
-  for (final format in [
-    DateFormat.yMd(locale),
-    shownDays(locale),
-    storedDays,
-  ]) {
-    try {
-      final day = format.parseStrict(typed.trim());
-      return day.year >= 1000 && day.year <= 9999 ? day : null;
-    } on FormatException {
-      continue;
-    } on ArgumentError {
-      continue;
-    }
-  }
-  return null;
 }
 
 class DatePicker extends StatefulWidget {

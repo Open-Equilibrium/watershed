@@ -13,17 +13,17 @@ extension _ValueEditing on _AutomationEditorState {
     BridgeFieldKind.number => switch (double.tryParse(
       typed.trim().replaceAll(',', '.'),
     )) {
-      final number? => _cell(BridgeCellKind.number, number: number),
+      final number? => numberValue(number),
       null => null,
     },
     BridgeFieldKind.date => switch (DateTime.tryParse(typed.trim())) {
-      final day? when _day.format(day) == typed.trim() => _cell(
+      final day? when storedDays.format(day) == typed.trim() => textValue(
         BridgeCellKind.date,
-        text: _day.format(day),
+        storedDays.format(day),
       ),
       _ => null,
     },
-    _ => _cell(BridgeCellKind.text, text: typed),
+    _ => textValue(BridgeCellKind.text, typed),
   };
 
   String _cellText(BridgeCell? cell) => switch (cell?.kind) {
@@ -59,13 +59,13 @@ extension _ValueEditing on _AutomationEditorState {
               (
                 'empty',
                 value?.kind == BridgeCellKind.empty,
-                () => onSet(_empty),
+                () => onSet(emptyValue),
               ),
             for (final option in field.options)
               (
                 option.name,
                 option.id == value?.text,
-                () => onSet(_cell(BridgeCellKind.select, text: option.id)),
+                () => onSet(textValue(BridgeCellKind.select, option.id)),
               ),
           ],
         );
@@ -77,12 +77,12 @@ extension _ValueEditing on _AutomationEditorState {
             (
               'checked',
               value?.checked ?? false,
-              () => onSet(_cell(BridgeCellKind.checkbox, checked: true)),
+              () => onSet(checkedValue(true)),
             ),
             (
               'not checked',
               !(value?.checked ?? false),
-              () => onSet(_cell(BridgeCellKind.checkbox, checked: false)),
+              () => onSet(checkedValue(false)),
             ),
           ],
         );
@@ -90,7 +90,7 @@ extension _ValueEditing on _AutomationEditorState {
         final text = _text(key, _cellText(value));
         void submit(String typed) {
           if (typed == _cellText(value)) return;
-          if (clear && typed.trim().isEmpty) return onSet(_empty);
+          if (clear && typed.trim().isEmpty) return onSet(emptyValue);
           final cell = _typed(field, typed);
           if (cell == null) {
             _state.report(

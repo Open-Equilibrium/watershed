@@ -28,6 +28,49 @@ class FileChips extends StatelessWidget {
   Widget build(BuildContext context) {
     final ws = context.ws;
     final style = TextStyle(fontSize: WsMetrics.fsCompact, color: ws.text);
+    Widget chip(
+      String key,
+      String name, {
+      IconData? icon,
+      PendingUpload? upload,
+    }) => Flexible(
+      child: Padding(
+        padding: const EdgeInsets.only(right: _chipGap),
+        child: Container(
+          key: ValueKey('$key $name'),
+          constraints: const BoxConstraints(maxWidth: 150),
+          height: 22,
+          padding: const EdgeInsets.symmetric(horizontal: _chipPadding),
+          decoration: BoxDecoration(
+            color: ws.subtle,
+            borderRadius: BorderRadius.circular(WsMetrics.radius),
+            border: Border.all(color: ws.border),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[
+                Icon(icon, size: _chipIcon, color: ws.textMuted),
+                const SizedBox(width: 4),
+              ],
+              Flexible(
+                child: Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: style,
+                ),
+              ),
+              if (upload != null) ...[
+                const SizedBox(width: 4),
+                UploadBar(upload, width: 40),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+
     return LayoutBuilder(
       builder: (context, constraints) {
         double widthOf(BridgeMedia file) {
@@ -55,43 +98,7 @@ class FileChips extends StatelessWidget {
           child: Row(
             children: [
               for (final file in files.take(shown))
-                Flexible(
-                  child: Padding(
-                    padding: const EdgeInsets.only(right: _chipGap),
-                    child: Container(
-                      key: ValueKey('file chip ${file.name}'),
-                      constraints: const BoxConstraints(maxWidth: 150),
-                      height: 22,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: _chipPadding,
-                      ),
-                      decoration: BoxDecoration(
-                        color: ws.subtle,
-                        borderRadius: BorderRadius.circular(WsMetrics.radius),
-                        border: Border.all(color: ws.border),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            _iconOf(file),
-                            size: _chipIcon,
-                            color: ws.textMuted,
-                          ),
-                          const SizedBox(width: 4),
-                          Flexible(
-                            child: Text(
-                              file.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: style,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
+                chip('file chip', file.name, icon: _iconOf(file)),
               if (shown < files.length)
                 Text(
                   '+${files.length - shown}',
@@ -101,39 +108,7 @@ class FileChips extends StatelessWidget {
                   ),
                 ),
               for (final upload in uploading)
-                Flexible(
-                  child: Padding(
-                    padding: const EdgeInsets.only(right: _chipGap),
-                    child: Container(
-                      key: ValueKey('file upload ${upload.name}'),
-                      constraints: const BoxConstraints(maxWidth: 150),
-                      height: 22,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: _chipPadding,
-                      ),
-                      decoration: BoxDecoration(
-                        color: ws.subtle,
-                        borderRadius: BorderRadius.circular(WsMetrics.radius),
-                        border: Border.all(color: ws.border),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Flexible(
-                            child: Text(
-                              upload.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: style,
-                            ),
-                          ),
-                          const SizedBox(width: 4),
-                          UploadBar(upload, width: 40),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
+                chip('file upload', upload.name, upload: upload),
             ],
           ),
         );

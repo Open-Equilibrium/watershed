@@ -12,6 +12,7 @@ import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'cell_values.dart';
 import 'automation_tokens.dart';
 import 'automations.dart';
 import 'explorer.dart' show untitled;
@@ -358,7 +359,7 @@ class _AutomationEditorState extends State<AutomationEditor> {
                                   BridgeStep(
                                     kind: BridgeStepKind.set_,
                                     field: field.id,
-                                    value: _empty,
+                                    value: emptyValue,
                                     cells: const [],
                                   ),
                               ],

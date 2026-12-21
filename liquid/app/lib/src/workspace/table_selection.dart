@@ -10,6 +10,7 @@ import '../rust/api/media.dart';
 import '../shortcuts/keymap.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'cell_values.dart';
 import 'cell_pickers.dart';
 import 'file_cells.dart';
 import 'media_block.dart';
@@ -270,17 +271,7 @@ class CellSelection extends ChangeNotifier {
     }
     _written[key] = files;
     try {
-      await write(
-        read,
-        column,
-        BridgeCell(
-          links: const [],
-          kind: BridgeCellKind.files,
-          number: 0,
-          checked: false,
-          files: files,
-        ),
-      );
+      await write(read, column, filesValue(files));
     } on Object {
       _written.remove(key);
     }
@@ -313,15 +304,7 @@ class CellSelection extends ChangeNotifier {
       write(
         row,
         field,
-        files.isEmpty
-            ? _cell(BridgeCellKind.empty)
-            : BridgeCell(
-                links: const [],
-                kind: BridgeCellKind.files,
-                number: 0,
-                checked: false,
-                files: files,
-              ),
+        files.isEmpty ? emptyValue : filesValue(files),
       ).then<void>((_) {}, onError: (Object _) => _written.remove(key));
     }
   }
@@ -362,7 +345,7 @@ class CellSelection extends ChangeNotifier {
   void pick(BridgeOption option) {
     if (_target case (final row, final field, final cell)
         when cell?.kind != BridgeCellKind.select || cell?.text != option.id) {
-      _write(row, field, _cell(BridgeCellKind.select, text: option.id));
+      _write(row, field, textValue(BridgeCellKind.select, option.id));
     }
     closePick();
   }
@@ -375,7 +358,7 @@ class CellSelection extends ChangeNotifier {
     addOption(field, name, nextColor(field))
         .then(
           (option) =>
-              write(row, field, _cell(BridgeCellKind.select, text: option)),
+              write(row, field, textValue(BridgeCellKind.select, option)),
         )
         .then<void>((_) {}, onError: (Object _) {});
   }
@@ -390,9 +373,7 @@ class CellSelection extends ChangeNotifier {
         _write(
           row,
           field,
-          stored == null
-              ? _cell(BridgeCellKind.empty)
-              : _cell(BridgeCellKind.date, text: stored),
+          stored == null ? emptyValue : textValue(BridgeCellKind.date, stored),
         );
       }
     }
@@ -543,7 +524,7 @@ class CellSelection extends ChangeNotifier {
     final typed = edit.text;
     final BridgeCell cell;
     if (typed.trim().isEmpty) {
-      cell = _cell(BridgeCellKind.empty);
+      cell = emptyValue;
     } else if (field.kind == BridgeFieldKind.number) {
       final number = _parse(typed.trim());
       if (number == null) {
@@ -552,9 +533,9 @@ class CellSelection extends ChangeNotifier {
         if (stay) editFocus.requestFocus();
         return false;
       }
-      cell = _cell(BridgeCellKind.number, number: number);
+      cell = numberValue(number);
     } else {
-      cell = _cell(BridgeCellKind.text, text: typed);
+      cell = textValue(BridgeCellKind.text, typed);
     }
     if (typed != _shown(field.kind, before)) _write(row, field, cell);
     _endEdit(stay: stay);
@@ -578,25 +559,11 @@ class CellSelection extends ChangeNotifier {
     if (stay) cellsFocus.requestFocus();
   }
 
-  static BridgeCell _cell(
-    BridgeCellKind kind, {
-    String? text,
-    double number = 0,
-    bool checked = false,
-  }) => BridgeCell(
-    links: const [],
-    kind: kind,
-    text: text,
-    number: number,
-    checked: checked,
-    files: const [],
-  );
-
   void _toggle(BridgeRow row, BridgeField field, BridgeCell? cell) {
     final at = (row.id, field.id);
     final checked = !(_ticks[at] ?? cell?.checked ?? false);
     _ticks[at] = checked;
-    write(row, field, _cell(BridgeCellKind.checkbox, checked: checked)).then(
+    write(row, field, checkedValue(checked)).then(
       (_) {},
       onError: (Object _) {
         if (_ticks[at] == checked) _ticks.remove(at);
@@ -715,7 +682,7 @@ class CellSelection extends ChangeNotifier {
         if (event is! KeyRepeatEvent) unawaited(_pasteFiles(row.id, field.id));
       case LogicalKeyboardKey.backspace || LogicalKeyboardKey.delete:
         if (cell != null && cell.kind != BridgeCellKind.empty) {
-          _write(row, field, _cell(BridgeCellKind.empty));
+          _write(row, field, emptyValue);
         }
       default:
         final typed = event.character;

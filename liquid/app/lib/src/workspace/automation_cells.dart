@@ -49,41 +49,17 @@ List<_Test> _tests(BridgeFieldKind kind) => switch (kind) {
   ],
 };
 
-BridgeCell _cell(
-  BridgeCellKind kind, {
-  String? text,
-  double number = 0,
-  bool checked = false,
-}) => BridgeCell(
-  links: const [],
-  kind: kind,
-  text: text,
-  number: number,
-  checked: checked,
-  files: const [],
-);
-
-const _empty = BridgeCell(
-  links: [],
-  kind: BridgeCellKind.empty,
-  number: 0,
-  checked: false,
-  files: [],
-);
-
-final _day = DateFormat('yyyy-MM-dd', 'en_US');
-
 BridgeCell? _firstValue(BridgeField field) => switch (field.kind) {
-  BridgeFieldKind.number => _cell(BridgeCellKind.number),
-  BridgeFieldKind.date => _cell(
+  BridgeFieldKind.number => numberValue(0),
+  BridgeFieldKind.date => textValue(
     BridgeCellKind.date,
-    text: _day.format(DateTime.now()),
+    storedDays.format(DateTime.now()),
   ),
   BridgeFieldKind.select => switch (field.options.firstOrNull) {
-    final option? => _cell(BridgeCellKind.select, text: option.id),
+    final option? => textValue(BridgeCellKind.select, option.id),
     null => null,
   },
-  _ => _cell(BridgeCellKind.text, text: ''),
+  _ => textValue(BridgeCellKind.text, ''),
 };
 
 BridgeFilter _firstCondition(BridgeField field) =>
@@ -91,7 +67,7 @@ BridgeFilter _firstCondition(BridgeField field) =>
     ? BridgeFilter(
         field: field.id,
         matches: BridgeMatch.is_,
-        value: _cell(BridgeCellKind.checkbox, checked: true),
+        value: checkedValue(true),
       )
     : BridgeFilter(field: field.id, matches: BridgeMatch.notEmpty);
 

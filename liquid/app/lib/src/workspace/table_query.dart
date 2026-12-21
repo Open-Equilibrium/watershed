@@ -9,7 +9,7 @@ import '../rust/api/database.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'cell_pickers.dart';
+import 'cell_values.dart';
 import 'field_panel.dart';
 import 'table_cells.dart';
 
@@ -591,45 +591,29 @@ class _FilterEditorState extends State<FilterEditor> {
     super.dispose();
   }
 
-  BridgeCell _cell(
-    BridgeCellKind kind, {
-    String? text,
-    double number = 0,
-    bool checked = false,
-  }) => BridgeCell(
-    links: const [],
-    kind: kind,
-    text: text,
-    number: number,
-    checked: checked,
-    files: const [],
-  );
-
   BridgeCell? _parsed() {
     final typed = _typed.text.trim();
     if (typed.isEmpty) return null;
     if (_match == BridgeMatch.contains) {
-      return _cell(BridgeCellKind.text, text: typed);
+      return textValue(BridgeCellKind.text, typed);
     }
     switch (_field.kind) {
       case BridgeFieldKind.number || BridgeFieldKind.formula:
         try {
           final number = widget.numbers.parse(typed).toDouble();
-          return number.isFinite
-              ? _cell(BridgeCellKind.number, number: number)
-              : null;
+          return number.isFinite ? numberValue(number) : null;
         } on FormatException {
           return _field.kind == BridgeFieldKind.formula
-              ? _cell(BridgeCellKind.text, text: typed)
+              ? textValue(BridgeCellKind.text, typed)
               : null;
         }
       case BridgeFieldKind.date:
         final day = parseDay(typed, widget.locale);
         return day == null
             ? null
-            : _cell(BridgeCellKind.date, text: storedDays.format(day));
+            : textValue(BridgeCellKind.date, storedDays.format(day));
       default:
-        return _cell(BridgeCellKind.text, text: typed);
+        return textValue(BridgeCellKind.text, typed);
     }
   }
 
@@ -770,8 +754,7 @@ class _FilterEditorState extends State<FilterEditor> {
             MenuRow(
               label: label,
               checked: _value?.checked == checked && _value != null,
-              onTap: () =>
-                  choose(_cell(BridgeCellKind.checkbox, checked: checked)),
+              onTap: () => choose(checkedValue(checked)),
             ),
         ],
       );
@@ -784,8 +767,7 @@ class _FilterEditorState extends State<FilterEditor> {
             MenuRow.custom(
               child: OptionTag(option),
               checked: _value?.text == option.id,
-              onTap: () =>
-                  choose(_cell(BridgeCellKind.select, text: option.id)),
+              onTap: () => choose(textValue(BridgeCellKind.select, option.id)),
             ),
         ],
       ),

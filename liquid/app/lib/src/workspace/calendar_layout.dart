@@ -9,6 +9,7 @@ import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'cell_values.dart';
 import 'card_layout.dart';
 import 'table_data.dart';
 import 'table_cells.dart';
