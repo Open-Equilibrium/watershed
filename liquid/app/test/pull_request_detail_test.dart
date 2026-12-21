@@ -611,7 +611,6 @@ void main() {
   testWidgets('a line comment waits as pending and goes with the review', (
     tester,
   ) async {
-    final semantics = tester.ensureSemantics();
     final git = await pump(tester, files: [aFile]);
     await tester.tap(find.bySemanticsLabel('Comment on line 2'));
     await tester.pumpAndSettle();
@@ -633,7 +632,6 @@ void main() {
       ('src/a.rs', BridgeLineSide.added, 2, 'Rename'),
     );
     expectNone(find.text('Pending. Sent when you submit the review'));
-    semantics.dispose();
   });
 
   testWidgets('the Timeline tab lists commits, comments and reviews in order', (
@@ -917,7 +915,6 @@ void main() {
   testWidgets('pending line comments outlive opening another thread', (
     tester,
   ) async {
-    final semantics = tester.ensureSemantics();
     final (state, git) = await pumpTab(tester);
     await writeComment(tester, 'Rename');
     expectOne(find.text('Submit review (1)'));
@@ -932,7 +929,6 @@ void main() {
     await tester.pumpAndSettle();
     expectOne(find.text('Submit review (1)'));
     expectOne(find.text('Pending. Sent when you submit the review'));
-    semantics.dispose();
   });
 
   testWidgets('a branch that moves to another pull request shows its files', (
@@ -978,7 +974,6 @@ void main() {
 
   testWidgets('after a refresh a pending comment stands on the line it is '
       'sent to, or apart when the diff lost that line', (tester) async {
-    final semantics = tester.ensureSemantics();
     final git = await pump(tester, files: [aFile]);
     await writeComment(tester, 'Rename');
     final pending = find.text('Pending. Sent when you submit the review');
@@ -1009,7 +1004,6 @@ void main() {
     await tap(tester, find.byTooltip('Discard this comment'));
     expectNone(pending);
     expectNone(find.text('Submit review (1)'));
-    semantics.dispose();
   });
 
   testWidgets('a reply and an action that end after the view closed are not '
@@ -1053,7 +1047,6 @@ void main() {
   testWidgets('a line comment written while a review is sent stays pending', (
     tester,
   ) async {
-    final semantics = tester.ensureSemantics();
     final git = await pump(tester, files: [aFile]);
     await writeComment(tester, 'Rename');
     final sending = git.gates['submitPullRequestReview'] = Completer<void>();
@@ -1065,7 +1058,6 @@ void main() {
     expectNone(find.text('Rename'));
     expectOne(find.text('And document it'));
     expectOne(find.text('Submit review (1)'));
-    semantics.dispose();
   });
 
   testWidgets('conversations that cannot be read again stay and are reported', (
@@ -1091,7 +1083,6 @@ void main() {
 
   testWidgets('a reply and a line comment being typed stay through a refresh '
       'and a folded file', (tester) async {
-    final semantics = tester.ensureSemantics();
     final git = await pump(
       tester,
       files: [aFile],
@@ -1114,7 +1105,6 @@ void main() {
     expectOne(find.text('Done in the next push'));
     await tap(tester, find.byKey(const Key('thread send t1')));
     expectNone(find.text('Done in the next push'));
-    semantics.dispose();
   });
 
   testWidgets('a Viewed tick stays when the marks cannot be read again or were '
@@ -1143,7 +1133,6 @@ void main() {
 
   testWidgets('a refresh that cannot read the files keeps the diff and the '
       'comment being typed', (tester) async {
-    final semantics = tester.ensureSemantics();
     final (state, git) = await pumpTab(tester, detail: pullRequestDetailOf());
     await tester.tap(find.bySemanticsLabel('Comment on line 2'));
     await tester.pumpAndSettle();
@@ -1158,11 +1147,9 @@ void main() {
       state.notices.value.map((notice) => notice.text),
       contains(startsWith('Could not load the changed files.')),
     );
-    semantics.dispose();
   });
 
   testWidgets('a range of lines stays within one hunk', (tester) async {
-    final semantics = tester.ensureSemantics();
     final git = await pump(
       tester,
       files: const [
@@ -1202,7 +1189,6 @@ void main() {
     final [both, last] = git.reviewed.single;
     expect((both.start?.newLine, both.position.newLine), (1, 2));
     expect((last.start, last.position.newLine), (null, 20));
-    semantics.dispose();
   });
 
   testWidgets('what is typed while a reply is being sent stays', (

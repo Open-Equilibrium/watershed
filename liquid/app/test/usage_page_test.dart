@@ -242,7 +242,6 @@ void main() {
     'Cost ranks each provider with T3\'s colours and sub-line, the daily '
     'chart, totals and the model breakdown, and asks again per window',
     (tester) async {
-      final semantics = tester.ensureSemantics();
       final host = await pumpPage(tester, report: _twoProviders);
       await tap(tester, find.text('Cost'));
       expect(host.calls.last, 'usage 30');
@@ -272,7 +271,6 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
       await tester.pumpAndSettle();
       expectOne(find.text('Daily cost'));
-      semantics.dispose();
     },
   );
 
@@ -288,78 +286,59 @@ void main() {
     expectOne(find.textContaining('Could not read usage.'));
   });
 
-  testWidgets('the chart spans every day of the window, idle days at zero', (
-    tester,
-  ) async {
-    final semantics = tester.ensureSemantics();
-    String day(int ago) =>
-        DateFormat('yyyy-MM-dd')
-            .format(DateTime.now().subtract(Duration(days: ago)));
-    await pumpPage(
-      tester,
-      report: usageReportOf(
-        cost: 2,
-        tokens: 10,
-        providers: [providerOf('claude', cost: 2, tokens: 10)],
-        points: [
-          BridgeUsagePoint(
-            at: day(6),
-            provider: 'claude',
-            costUsd: 1,
-            totalTokens: 5,
+  for (final (window, interval, separators, cost) in [
+    ('7 days', 'Daily', 6, r'$0.00'),
+    ('Past 24h', 'Hourly', 24, r'$1.00'),
+  ]) {
+    testWidgets(
+      '$window includes idle periods and the oldest $interval bucket',
+      (tester) async {
+        final now = DateTime.now();
+        final oldest = now.toUtc().subtract(const Duration(hours: 24));
+        final dates = interval == 'Daily'
+            ? [
+                for (final ago in [6, 0])
+                  DateFormat('yyyy-MM-dd')
+                      .format(now.subtract(Duration(days: ago))),
+              ]
+            : [
+                DateTime.utc(
+                  oldest.year,
+                  oldest.month,
+                  oldest.day,
+                  oldest.hour,
+                ).toIso8601String(),
+              ];
+        final total = dates.length.toDouble();
+        await pumpPage(
+          tester,
+          report: usageReportOf(
+            cost: total,
+            tokens: dates.length * 5,
+            providers: [
+              providerOf('claude', cost: total, tokens: dates.length * 5),
+            ],
+            points: [
+              for (final at in dates)
+                BridgeUsagePoint(
+                  at: at,
+                  provider: 'claude',
+                  costUsd: 1,
+                  totalTokens: 5,
+                ),
+            ],
           ),
-          BridgeUsagePoint(
-            at: day(0),
-            provider: 'claude',
-            costUsd: 1,
-            totalTokens: 5,
-          ),
-        ],
-      ),
+        );
+        await tap(tester, find.text('Cost'));
+        await tap(tester, find.text(window));
+        final label = tester
+            .getSemantics(
+              find.bySemanticsLabel(RegExp('^$interval cost by provider')),
+            )
+            .label;
+        expect(';'.allMatches(label).length, separators, reason: label);
+        expect(label, contains('Claude Code $cost'));
+      },
     );
-    await tap(tester, find.text('Cost'));
-    await tap(tester, find.text('7 days'));
-    final label = tester
-        .getSemantics(find.bySemanticsLabel(RegExp('^Daily cost by provider')))
-        .label;
-    expect(';'.allMatches(label).length, 6, reason: label);
-    expect(label, contains(r'Claude Code $0.00'));
-    semantics.dispose();
-  });
-
-  testWidgets('Past 24h charts every clock hour the window touches', (
-    tester,
-  ) async {
-    final semantics = tester.ensureSemantics();
-    final oldest = DateTime.now().toUtc().subtract(const Duration(hours: 24));
-    await pumpPage(
-      tester,
-      report: usageReportOf(
-        cost: 1,
-        tokens: 5,
-        providers: [providerOf('claude', cost: 1, tokens: 5)],
-        points: [
-          BridgeUsagePoint(
-            at: DateTime.utc(
-              oldest.year,
-              oldest.month,
-              oldest.day,
-              oldest.hour,
-            ).toIso8601String(),
-            provider: 'claude',
-            costUsd: 1,
-            totalTokens: 5,
-          ),
-        ],
-      ),
-    );
-    await tap(tester, find.text('Cost'));
-    await tap(tester, find.text('Past 24h'));
-    final label = tester
-        .getSemantics(find.bySemanticsLabel(RegExp('^Hourly cost by provider')))
-        .label;
-    expect(';'.allMatches(label).length, 24, reason: label);
-    expect(label, contains(r'Claude Code $1.00'));
-    semantics.dispose();
-  });
+  }
 }

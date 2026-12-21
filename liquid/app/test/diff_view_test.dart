@@ -193,7 +193,6 @@ void main() {
   testWidgets('a comment on lines goes with the next message to the agent', (
     tester,
   ) async {
-    final semantics = tester.ensureSemantics();
     await show(
       tester,
       turns: twoTurns,
@@ -237,7 +236,6 @@ void main() {
       findsNothing,
       reason: 'sent with the message',
     );
-    semantics.dispose();
   });
 
   testWidgets('reverts the shown turn, but not all turns', (tester) async {

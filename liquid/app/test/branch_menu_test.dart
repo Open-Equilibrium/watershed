@@ -47,11 +47,6 @@ void main() {
     );
   }
 
-  Future<void> tap(WidgetTester tester, Finder finder) async {
-    await tester.tap(finder);
-    await tester.pumpAndSettle();
-  }
-
   Future<void> search(WidgetTester tester, String text) async {
     await tester.enterText(find.byKey(const Key('branch-search')), text);
     await tester.pumpAndSettle();

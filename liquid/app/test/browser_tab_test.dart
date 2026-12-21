@@ -914,7 +914,6 @@ void main() {
 
   testWidgets('Find on page in the … menu opens a bar named Find in page that '
       'announces the current match of the total', (tester) async {
-    final semantics = tester.ensureSemantics();
     await openExample(tester);
     engine.matchCount = 3;
     await openFind(tester);
@@ -927,12 +926,10 @@ void main() {
       matchesSemantics(isLiveRegion: true),
     );
     expect(engine.finds, [('needle', BrowserFindStep.fresh)]);
-    semantics.dispose();
   });
 
   testWidgets('the … menu is named Preview menu, with a vertical ellipsis, '
       'and its Find on page row shows ⌘F without an icon', (tester) async {
-    final semantics = tester.ensureSemantics();
     await openExample(tester);
     expectOne(find.bySemanticsLabel('Preview menu'));
     expect(
@@ -954,7 +951,6 @@ void main() {
         matching: find.byType(Icon),
       ),
     );
-    semantics.dispose();
   });
 
   testWidgets('Enter steps to the next match and Shift+Enter to the previous '
@@ -1088,7 +1084,6 @@ void main() {
 
   testWidgets('the … menu shows T3\'s device toolbar, which sizes the page to '
       'the panel, and hides it again', (tester) async {
-    final semantics = tester.ensureSemantics();
     await openExample(tester, device: true);
     expectOne(find.byKey(const Key('browser device toolbar')));
     expectOne(find.bySemanticsLabel('Browser device toolbar'));
@@ -1109,7 +1104,6 @@ void main() {
     await choose(tester, 'Hide device toolbar');
     expectNone(find.byKey(const Key('browser device toolbar')));
     expect(pageSize(tester), const Size(900, 562));
-    semantics.dispose();
   });
 
   testWidgets('the device toolbar names its sizes only when it is at least '
@@ -1312,7 +1306,6 @@ void main() {
     'the aspect-ratio lock keeps the ratio when a typed width changes '
     'the height, and Rotate turns the locked ratio with the page',
     (tester) async {
-      final semantics = tester.ensureSemantics();
       await show(tester);
       await showSized(tester, '800', '600');
       expectOne(find.bySemanticsLabel('Lock viewport aspect ratio'));
@@ -1324,7 +1317,6 @@ void main() {
       await tap(tester, find.byTooltip('Rotate viewport'));
       await typeField(tester, 'viewport width', '600');
       expect(fieldText(tester, 'viewport height'), '800');
-      semantics.dispose();
     },
   );
 
