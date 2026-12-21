@@ -70,22 +70,12 @@ class _ColumnMenuButton extends StatelessWidget {
 
 extension _TableBlockGrid on _TableBlockState {
   void _setTotal(BridgeField field, BridgeTotal? total) => _setQuery(
-    mutation(
-      BridgeMutationKind.setTabTotal,
-      page: _page,
-      view: widget.view.id,
-      tab: _tab.id,
-      field: field.id,
-      total: total,
-    ),
+    _tabWrite(BridgeMutationKind.setTabTotal, field: field.id, total: total),
   );
 
   Future<void> _setFormulaTotal(BridgeField field, String formula) => _write(
-    mutation(
+    _tabWrite(
       BridgeMutationKind.setTabTotal,
-      page: _page,
-      view: widget.view.id,
-      tab: _tab.id,
       field: field.id,
       total: formula.isEmpty ? null : BridgeTotal.formula,
       text: formula,

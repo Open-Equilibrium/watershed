@@ -61,6 +61,7 @@ extension _TableBlockTabs on _TableBlockState {
     bool on = false,
     String? after,
     List<BridgeTab> tabs = const [],
+    BridgeTotal? total,
   }) => mutation(
     kind,
     page: _page,
@@ -76,17 +77,17 @@ extension _TableBlockTabs on _TableBlockState {
     on: on,
     after: after,
     tabs: tabs,
+    total: total,
   );
 
   Future<void> _addTab(BridgeTab tab, {String? after}) async {
     try {
-      final added = await widget.views.write(
+      final added = await _table.write(
         _tabWrite(
           BridgeMutationKind.addTab,
           after: after ?? widget.view.tabs.lastOrNull?.id,
           tabs: [tab],
         ),
-        const [],
       );
       if (mounted && added.tab != null) _select(added.tab!);
     } on Object {

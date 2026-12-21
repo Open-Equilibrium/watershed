@@ -132,7 +132,7 @@ extension _TableBlockTitle on _TableBlockState {
   Future<void> _pasteAsView(CopiedView copied) async {
     widget.views.pastedCopy.value = null;
     try {
-      await widget.views.write(
+      await _table.write(
         mutation(
           BridgeMutationKind.addTableView,
           page: _page,
@@ -141,11 +141,9 @@ extension _TableBlockTitle on _TableBlockState {
           text: copied.title,
           tabs: copied.tabs,
         ),
-        const [],
       );
-      await widget.views.write(
+      await _table.write(
         mutation(BridgeMutationKind.deleteTable, block: _block),
-        const [],
       );
     } on Object {
       return;

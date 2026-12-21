@@ -5,34 +5,14 @@ import '../rust/api/database.dart';
 import '../rust/api/workspace.dart';
 import 'cell_values.dart';
 import 'explorer.dart' show untitled;
+import 'page_views.dart';
 import 'workspace_state.dart';
 
-class TableData {
-  TableData({
-    required this.page,
-    required this.block,
-    required this.database,
-    required this.read,
-    required this.write,
-    required this.press,
-    required this.numbers,
-    required this.days,
-  });
+class TableWriter {
+  const TableWriter(this.views, this.block);
 
-  final String page;
+  final PageViews views;
   final String block;
-  final BridgeDatabase database;
-  final Future<BridgeAnswer> Function(BridgeQuery query) read;
-  final Future<BridgeApplied> Function(BridgeMutation change) write;
-  final Future<void> Function(String row, String field) press;
-  final NumberFormat numbers;
-  final String days;
-
-  late final dayFormat = shownDays(days);
-  late final options = {
-    for (final field in database.fields)
-      for (final option in field.options) option.id: option,
-  };
 
   BridgeMutation change(
     BridgeMutationKind kind, {
@@ -44,10 +24,12 @@ class TableData {
     bool last = false,
     int color = 0,
     BridgeFieldKind? fieldKind,
+    BridgeNumberFormat? format,
+    String? option,
     String? link,
   }) => mutation(
     kind,
-    page: page,
+    page: views.page,
     block: block,
     row: row,
     field: field,
@@ -57,12 +39,50 @@ class TableData {
     last: last,
     color: color,
     fieldKind: fieldKind,
+    format: format,
+    option: option,
     link: link,
   );
+
+  Future<BridgeApplied> write(BridgeMutation change) =>
+      views.write(change, const []);
 
   Future<void> setCell(String row, String field, BridgeCell cell) => write(
     change(BridgeMutationKind.setCell, row: row, field: field, cell: cell),
   );
+
+  Future<String?> addRow(Map<String, BridgeCell> cells) async {
+    final added = await write(change(BridgeMutationKind.addRow, last: true));
+    for (final MapEntry(key: field, value: cell) in cells.entries) {
+      await setCell(added.row!, field, cell);
+    }
+    return added.row;
+  }
+}
+
+class TableData extends TableWriter {
+  TableData(
+    super.views,
+    super.block, {
+    required this.database,
+    required this.numbers,
+    required this.days,
+  });
+
+  final BridgeDatabase database;
+  final NumberFormat numbers;
+  final String days;
+
+  late final dayFormat = shownDays(days);
+  late final options = {
+    for (final field in database.fields)
+      for (final option in field.options) option.id: option,
+  };
+
+  Future<BridgeAnswer> read(BridgeQuery query) => views.state.read(query);
+
+  Future<void> press(String row, String field) =>
+      views.state.press(block, row, field);
 
   Future<BridgeApplied> typeCell(
     String row,
@@ -105,14 +125,6 @@ class TableData {
               cell: cell,
             ),
           );
-  }
-
-  Future<String?> addRow(Map<String, BridgeCell> cells) async {
-    final added = await write(change(BridgeMutationKind.addRow, last: true));
-    for (final MapEntry(key: field, value: cell) in cells.entries) {
-      await setCell(added.row!, field, cell);
-    }
-    return added.row;
   }
 }
 

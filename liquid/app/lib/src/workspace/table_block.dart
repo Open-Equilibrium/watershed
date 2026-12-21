@@ -204,6 +204,7 @@ class _TableBlockState extends NamedBlockState<TableBlock> implements CellDrop {
   WorkspaceState get _state => widget.views.state;
   String get _page => widget.views.page;
   String get _block => widget.view.block;
+  TableWriter get _table => TableWriter(widget.views, _block);
 
   void _update(VoidCallback change) => setState(change);
 
@@ -372,31 +373,21 @@ class _TableBlockState extends NamedBlockState<TableBlock> implements CellDrop {
     fields: () => _database?.fields ?? const [],
     table: () => (_block, _database?.name ?? ''),
     formula: (field, formula) => _writeField(
-      mutation(
+      _table.change(
         BridgeMutationKind.setFieldFormula,
-        page: _page,
-        block: _block,
         field: field,
         text: formula,
       ),
     ),
     rename: (field, name) => unawaited(
       _writeField(
-        mutation(
-          BridgeMutationKind.renameField,
-          page: _page,
-          block: _block,
-          field: field,
-          text: name,
-        ),
+        _table.change(BridgeMutationKind.renameField, field: field, text: name),
       ),
     ),
     kind: (field, kind) => unawaited(
       _writeField(
-        mutation(
+        _table.change(
           BridgeMutationKind.setFieldKind,
-          page: _page,
-          block: _block,
           field: field,
           fieldKind: kind,
         ),
@@ -404,10 +395,8 @@ class _TableBlockState extends NamedBlockState<TableBlock> implements CellDrop {
     ),
     format: (field, format) => unawaited(
       _writeField(
-        mutation(
+        _table.change(
           BridgeMutationKind.setFieldFormat,
-          page: _page,
-          block: _block,
           field: field,
           format: format,
         ),
@@ -415,10 +404,8 @@ class _TableBlockState extends NamedBlockState<TableBlock> implements CellDrop {
     ),
     option: (field, option, name, color) => unawaited(
       _writeField(
-        mutation(
+        _table.change(
           BridgeMutationKind.setOption,
-          page: _page,
-          block: _block,
           field: field,
           option: option,
           text: name,
@@ -427,21 +414,14 @@ class _TableBlockState extends NamedBlockState<TableBlock> implements CellDrop {
       ),
     ),
     remove: (field) => _writeField(
-      mutation(
-        BridgeMutationKind.removeField,
-        page: _page,
-        block: _block,
-        field: field,
-      ),
+      _table.change(BridgeMutationKind.removeField, field: field),
     ),
     confirm: (field) => confirmDeleteField(context, field, _rows.allRows),
     removeOption: (field, option) async {
       if (!await confirmRemoveOption(context, option)) return;
       await _writeField(
-        mutation(
+        _table.change(
           BridgeMutationKind.removeOption,
-          page: _page,
-          block: _block,
           field: field,
           option: option.id,
         ),
