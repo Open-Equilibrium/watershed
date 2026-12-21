@@ -612,7 +612,7 @@ class SectionBlockState extends State<SectionBlock>
         return _insert(para, (after) => addMedia(views, picked, after: after));
       case BridgeBlockKind.whiteboard:
         final board = newId();
-        views.focusBoard.value = board;
+        views.focusBlock.value = board;
         return _insert(
           para,
           (after) =>
