@@ -187,12 +187,6 @@ extension SessionActions on SessionState {
     String repository,
   ) => _connected(address).lookupGithubRepository(repository);
 
-  Future<BridgeHostProject> cloneProjectOf(
-    String? address,
-    String remoteUrl,
-    String path,
-  ) => _connected(address).cloneProject(remoteUrl, path);
-
   Future<bool> moveThread(HostThread listed, String? target) async {
     final HostThread(:host, :root, thread: BridgeThreadSummary(:id)) = listed;
     try {

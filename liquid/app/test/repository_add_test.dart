@@ -52,7 +52,7 @@ void main() {
     expectOne(find.byKey(const Key('add repository dialog')));
   }
 
-  Future<void> showRepositories(
+  Future<SessionState> showRepositories(
     WidgetTester tester,
     FakeAgentHost host, {
     FakeAgentHost? build,
@@ -67,6 +67,7 @@ void main() {
     }
     await showShell(tester, session);
     await openDialog(tester);
+    return session;
   }
 
   Future<void> search(WidgetTester tester, String text) async {
@@ -373,6 +374,27 @@ void main() {
     expect(mac.calls.where((call) => call.startsWith('clone')), isEmpty);
     final added = kit.fake.sourceList[area()]!.single;
     expect(kit.fake.readThroughs[added.id], 'env-build');
+  });
+
+  testWidgets('a clone chosen for a host does not go to another host that '
+      'took over its address', (tester) async {
+    final mac = FakeAgentHost();
+    final build = FakeAgentHost()..lookups['studio-north/brand'] = brandLookup;
+    final session = await showRepositories(tester, mac, build: build);
+    await tap(tester, find.byKey(const Key('read through')));
+    await tap(tester, find.byKey(const Key('read through Build box')));
+    await search(tester, 'studio-north/brand');
+    await check(tester, 'studio-north/brand');
+
+    final other = FakeAgentHost()..environment = 'env-other';
+    await session.addHost('ws://build.local:3774', other);
+    await settle(tester);
+    await tap(tester, add());
+    await settle(tester);
+
+    expect(other.calls.where((call) => call.startsWith('clone')), isEmpty);
+    expect(kit.fake.sourceList[area()] ?? const [], isEmpty);
+    expectOne(find.byKey(const Key('add repository dialog')));
   });
 
   testWidgets('without any repository in the projects, the dialog says so and '
