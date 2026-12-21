@@ -44,6 +44,8 @@ class ComposerAttachment {
 
   String get id => uploaded!.id;
 
+  bool get image => kind == BridgeAttachmentKind.image;
+
   ComposerAttachment _moved({
     ComposerAttachmentState? state,
     BridgeAttachment? uploaded,
@@ -80,6 +82,7 @@ class ComposerAttachments extends ChangeNotifier {
   final AttachmentDiscard discard;
   final List<ComposerAttachment> _items = [];
   final Map<int, Uint8List> _bytes = {};
+  final _paths = <int, String>{};
   var _keys = 0;
   var _adding = 0;
   var _closed = false;
@@ -104,6 +107,8 @@ class ComposerAttachments extends ChangeNotifier {
       _items.any((item) => item.state == ComposerAttachmentState.failed);
 
   bool get canSend => !uploading && !failed;
+
+  bool get settled => canSend && _adding == 0;
 
   bool get idle => _items.isEmpty && _adding == 0;
 
@@ -136,6 +141,9 @@ class ComposerAttachments extends ChangeNotifier {
       final bytes = source.bytes ?? await File(source.path!).readAsBytes();
       final key = _keys++;
       _bytes[key] = bytes;
+      if (kind == BridgeAttachmentKind.file && source.path != null) {
+        _paths[key] = source.path!;
+      }
       _items.add(
         ComposerAttachment(
           key: key,
@@ -162,7 +170,7 @@ class ComposerAttachments extends ChangeNotifier {
     final item = _find(key);
     if (item == null) return;
     _items.remove(item);
-    _bytes.remove(key);
+    _release(key);
     notifyListeners();
     if (item.uploaded case final uploaded?) {
       await discard(
@@ -180,8 +188,20 @@ class ComposerAttachments extends ChangeNotifier {
 
   void forget(List<BridgeAttachment> sent) {
     final ids = {for (final attachment in sent) attachment.id};
-    _items.removeWhere((item) => ids.contains(item.uploaded?.id));
+    _items.removeWhere((item) {
+      final gone = ids.contains(item.uploaded?.id);
+      if (gone) _release(item.key);
+      return gone;
+    });
     notifyListeners();
+  }
+
+  Future<Uint8List> contentOf(int key) async =>
+      _bytes[key] ?? await File(_paths[key]!).readAsBytes();
+
+  void _release(int key) {
+    _bytes.remove(key);
+    _paths.remove(key);
   }
 
   Future<void> _upload(int key) async {
@@ -200,7 +220,7 @@ class ComposerAttachments extends ChangeNotifier {
         unawaited(discard(item.environment, uploaded.id).catchError((_) {}));
         return;
       }
-      _bytes.remove(key);
+      if (_paths.containsKey(key)) _bytes.remove(key);
       _replace(
         key,
         state: ComposerAttachmentState.ready,

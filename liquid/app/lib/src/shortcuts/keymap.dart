@@ -447,6 +447,11 @@ enum Command {
     Area.input,
     Keys(LogicalKeyboardKey.enter, meta: true, alt: true),
   ),
+  stash(
+    'Stash the prompt, or open the stash',
+    Area.input,
+    Keys(LogicalKeyboardKey.keyS, meta: true),
+  ),
   steerQueued(
     'Send the queued message now',
     Area.input,

@@ -33,6 +33,7 @@ import 'citation_text.dart';
 import 'composer_attachments.dart';
 import 'composer_commands.dart';
 import 'composer_queue.dart';
+import 'composer_stash.dart';
 import 'files_panel.dart';
 import 'issue_picker.dart';
 import 'mention_menu.dart';
@@ -78,6 +79,7 @@ class _ComposerState extends State<Composer> with Listening {
     widget.state,
     onModel: () => _menus.model.currentState?.show(),
   );
+  late final _stash = ComposerStash(widget.state, write: _mentions.write);
   final _history = PromptHistory();
   late DraftKey _draftKey;
   ComposerAttachments get _attachments =>
@@ -102,6 +104,7 @@ class _ComposerState extends State<Composer> with Listening {
     listen(widget.state.composerDrafts, _draftsChanged);
     listen(widget.chatSettings, _rebuild);
     listen(_mentions, _rebuild);
+    listen(_stash, _rebuild);
     widget.controller.addListener(_offer);
     listen(widget.state.agents.list, _offer);
     listen(widget.state.toolsChanged, _toolsChanged);
@@ -253,6 +256,7 @@ class _ComposerState extends State<Composer> with Listening {
     if (key == _draftKey) return;
     _draftKey = key;
     _mentions.reset();
+    _stash.close();
     _history.reset();
     _rebuild();
   }
@@ -265,6 +269,7 @@ class _ComposerState extends State<Composer> with Listening {
     }
     HardwareKeyboard.instance.removeHandler(_watchPaste);
     _mentions.dispose();
+    _stash.dispose();
     super.dispose();
   }
 
@@ -318,6 +323,7 @@ class _ComposerState extends State<Composer> with Listening {
 
   void _offer() {
     if (identical(widget.controller, widget.state.composerDrafts.composer)) {
+      _stash.typed();
       _mentions.offer();
     }
   }
@@ -696,6 +702,9 @@ class _ComposerState extends State<Composer> with Listening {
                             Command.send: () =>
                                 _send(steer: busy && steerFirst),
                             Command.queue: _queue,
+                            Command.stash: () {
+                              if (_editing == null) unawaited(_stash.stash());
+                            },
                             Command.steerQueued: _sendQueuedNow,
                             Command.sendInNewThread: () =>
                                 _sendInNewThread(state),
@@ -707,7 +716,8 @@ class _ComposerState extends State<Composer> with Listening {
                             canRequestFocus: false,
                             skipTraversal: true,
                             onKeyEvent: (node, event) =>
-                                _mentions.key(event) ==
+                                _stash.key(event) == KeyEventResult.handled ||
+                                    _mentions.key(event) ==
                                         KeyEventResult.handled ||
                                     _recall(event)
                                 ? KeyEventResult.handled
@@ -715,6 +725,7 @@ class _ComposerState extends State<Composer> with Listening {
                                       [
                                             Command.send,
                                             Command.queue,
+                                            Command.stash,
                                             Command.stop,
                                           ]
                                           .expand(keys.bindings)
@@ -837,6 +848,20 @@ class _ComposerState extends State<Composer> with Listening {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        AnchoredMenu(
+          controller: _stash.menu,
+          above: true,
+          end: true,
+          onTapOutside: (_) => _stash.close(),
+          menu: (context) => StashMenu(stash: _stash, now: state.clock()),
+          child: StashBadge(
+            stash: _stash,
+            onTap: () {
+              widget.focusNode?.requestFocus();
+              _stash.toggle();
+            },
+          ),
+        ),
         Flexible(
           child: ValueListenableBuilder(
             valueListenable: _thread.sessionBuiltIn,

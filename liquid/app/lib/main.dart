@@ -22,6 +22,7 @@ import 'src/agent/session_card_settings.dart';
 import 'src/launch.dart';
 import 'src/session/other_git_hosts.dart';
 import 'src/session/projects.dart';
+import 'src/session/prompt_stash.dart';
 import 'src/session/review_drafts.dart';
 import 'src/rust/frb_generated.dart';
 import 'src/settings_file.dart';
@@ -121,6 +122,19 @@ Future<void> main() async {
   pullRequestDrafts
     ..restore(draftsSaved.value)
     ..saveTo = draftsSaved.change;
+  final stashFile = SettingsFile(
+    File('$settings/prompt_stash.json'),
+    limit: PromptStash.savedBytes,
+  );
+  final stashSaved = SavedSettings<Map<String, Object?>>(
+    await stashFile.load() ?? const {},
+    stashFile.save,
+    'the stashed prompts',
+  );
+  promptStash
+    ..files = StashFolder('$settings/prompt_stash')
+    ..restore(stashSaved.value)
+    ..saveTo = stashSaved.change;
   browserArtifactsDir = '$settings/browser-artifacts';
   final surface = ValueNotifier(launch);
   late final AgentHostsController hosts;
@@ -159,6 +173,7 @@ Future<void> main() async {
         issueViewsSaved,
         browserSaved,
         draftsSaved,
+        stashSaved,
         movedRowsSaved,
         otherGitHosts,
       ],

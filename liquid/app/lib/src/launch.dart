@@ -15,6 +15,7 @@ import 'rust/api/thread_tools.dart';
 import 'session/backend.dart';
 import 'session/other_git_hosts.dart';
 import 'session/projects.dart';
+import 'session/prompt_stash.dart';
 import 'session/review_drafts.dart';
 import 'session/session_state.dart';
 import 'session/thread_folders.dart';
@@ -50,6 +51,7 @@ Launch launchFromEnvironment(
       startsOn: startAddress,
       projects: projects ?? ProjectList(first: first),
       reviewDrafts: pullRequestDrafts,
+      stash: promptStash,
       chatSettings: chatSettings,
       otherGitHosts: otherGitHosts,
       folders: home == null

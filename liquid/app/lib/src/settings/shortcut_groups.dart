@@ -72,6 +72,7 @@ const List<ShortcutGroup> leftGroups = [
       ShortcutEntry(Command.queue),
       ShortcutEntry(Command.sendInNewThread),
       ShortcutEntry(Command.steerQueued),
+      ShortcutEntry(Command.stash),
       ShortcutEntry(Command.editQueued),
       ShortcutEntry.fixed(Fixed.newLine),
       ShortcutEntry(Command.chooseModel),

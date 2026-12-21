@@ -5,15 +5,14 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 
 class SettingsFile {
-  SettingsFile(this.file);
+  SettingsFile(this.file, {this.limit = 64 * 1024});
 
   final File file;
-
-  static const _limit = 64 * 1024;
+  final int limit;
 
   Future<Map<String, Object?>?> load() async {
     try {
-      if (await file.length() > _limit) return null;
+      if (await file.length() > limit) return null;
       final json = jsonDecode(await file.readAsString());
       return json is Map<String, Object?> ? json : null;
     } on FileSystemException {
