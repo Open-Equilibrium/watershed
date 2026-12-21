@@ -436,6 +436,68 @@ fn a_repository_already_in_the_workspace_is_refused_in_any_case_and_area() {
 }
 
 #[test]
+fn reverting_a_removal_refuses_a_repository_added_again_in_the_meantime() {
+    let (mut workspace, area, _) = private_page("Projects");
+    let source = add_one(&mut workspace, &area, "Open-Equilibrium", "watershed");
+    let removed = apply(
+        &mut workspace,
+        Mutation::RemoveSource {
+            source: source.clone(),
+        },
+    )
+    .unwrap();
+    add_one(&mut workspace, &area, "open-equilibrium", "WATERSHED");
+
+    assert_eq!(
+        workspace
+            .revert(&owner(), std::slice::from_ref(&removed.action))
+            .unwrap_err(),
+        Error::Refused("Already added".into())
+    );
+    assert_eq!(workspace.sources(&area).unwrap().len(), 1);
+}
+
+#[test]
+fn reverting_a_repository_change_refuses_the_old_repository_added_again_in_the_meantime() {
+    let (mut workspace, area, _) = private_page("Projects");
+    let source = add_one(&mut workspace, &area, "Open-Equilibrium", "watershed");
+    let changed = apply(
+        &mut workspace,
+        Mutation::ChangeRepository {
+            source: source.clone(),
+            repository: repository("Open-Equilibrium", "liquid"),
+        },
+    )
+    .unwrap();
+    add_one(&mut workspace, &area, "Open-Equilibrium", "watershed");
+
+    assert_eq!(
+        workspace
+            .revert(&owner(), std::slice::from_ref(&changed.action))
+            .unwrap_err(),
+        Error::Refused("Already added".into())
+    );
+    assert_eq!(
+        workspace
+            .sources(&area)
+            .unwrap()
+            .into_iter()
+            .map(|source| source.kind)
+            .collect::<Vec<_>>(),
+        [
+            SourceKind::Repository {
+                owner: "Open-Equilibrium".into(),
+                name: "liquid".into(),
+            },
+            SourceKind::Repository {
+                owner: "Open-Equilibrium".into(),
+                name: "watershed".into(),
+            },
+        ]
+    );
+}
+
+#[test]
 fn following_a_rename_and_changing_a_repository_are_recorded_and_refuse_a_duplicate() {
     let (mut workspace, area, _) = private_page("Projects");
     let source = add_one(&mut workspace, &area, "Open-Equilibrium", "watershed");

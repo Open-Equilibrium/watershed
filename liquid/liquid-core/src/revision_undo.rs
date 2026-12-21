@@ -157,9 +157,13 @@ impl<S: Store> Workspace<S> {
         let anchors = (kind == RevertKind::Redo).then(|| actions[0].changes.clone());
         let stepped: Vec<Document> = steps.iter().map(|(document, _)| document.clone()).collect();
         let before = self.indexed(&stepped)?;
+        let repositories = self.repositories()?;
         let merged = self
             .merge_reverts(steps, anchors.as_deref(), &message, &mut documents)
-            .and_then(|recorded| self.settle(id, action, &documents, recorded, before));
+            .and_then(|recorded| {
+                self.refuse_repository_clash(&repositories)?;
+                self.settle(id, action, &documents, recorded, before)
+            });
         if merged.is_err() {
             for document in &documents {
                 self.docs.remove(document);

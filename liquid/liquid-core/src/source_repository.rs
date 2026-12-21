@@ -75,6 +75,24 @@ impl<S: Store> Workspace<S> {
         Ok(found)
     }
 
+    pub(crate) fn refuse_repository_clash(
+        &mut self,
+        before: &[(SourceId, Repository)],
+    ) -> Result<(), Error> {
+        let after = self.repositories()?;
+        let clash = after.iter().any(|(source, repository)| {
+            let changed = !before.contains(&(source.clone(), repository.clone()));
+            changed
+                && after.iter().any(|(other, known)| {
+                    other != source && identity(known) == identity(repository)
+                })
+        });
+        if clash {
+            return Err(Error::Refused(ALREADY_ADDED.into()));
+        }
+        Ok(())
+    }
+
     pub(crate) fn repository_of(&mut self, source: &SourceId) -> Result<Repository, Error> {
         match self.source_content(source)? {
             (_, SourceKind::Repository { owner, name }) => Ok(Repository { owner, name }),
