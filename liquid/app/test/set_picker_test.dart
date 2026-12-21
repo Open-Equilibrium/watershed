@@ -175,6 +175,22 @@ void main() {
     expectOne(inPicker('Hiring'));
   });
 
+  testWidgets('a set picked while another one is being refused still reaches '
+      'the thread', (tester) async {
+    final host = SetsHost();
+    await showThread(tester, host, tools: toolsOf(set: 'set-hiring'));
+    final gate = host.session.gates['setTools'] = Completer<void>();
+    host.session.failures['setTools'] = _refusal;
+    await tap(tester, picker);
+    await tap(tester, row('Everyday'));
+    await tap(tester, picker);
+    await tap(tester, row('No set'));
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(host.session.tools!.setId, isNull);
+    expectOne(inPicker('No set'));
+  });
+
   testWidgets('a menu left open never switches the thread that replaced its '
       'own', (tester) async {
     final other = FakeSession(id: 'thread-2')..tools = toolsOf();
