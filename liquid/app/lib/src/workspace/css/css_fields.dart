@@ -338,6 +338,30 @@ class _Tick extends StatelessWidget {
 
 const _unseen = Color(0x00000000);
 
+class _UnseenThumb extends SliderComponentShape {
+  const _UnseenThumb();
+
+  @override
+  Size getPreferredSize(bool isEnabled, bool isDiscrete) =>
+      const Size.square(16);
+
+  @override
+  void paint(
+    PaintingContext context,
+    Offset center, {
+    required Animation<double> activationAnimation,
+    required Animation<double> enableAnimation,
+    required bool isDiscrete,
+    required TextPainter labelPainter,
+    required RenderBox parentBox,
+    required SliderThemeData sliderTheme,
+    required TextDirection textDirection,
+    required double value,
+    required double textScaleFactor,
+    required Size sizeWithOverflow,
+  }) {}
+}
+
 class _Range extends StatelessWidget {
   const _Range({required this.box, required this.input});
 
@@ -363,11 +387,7 @@ class _Range extends StatelessWidget {
         thumbColor: _unseen,
         disabledThumbColor: _unseen,
         overlayShape: RoundSliderOverlayShape(overlayRadius: 0),
-        thumbShape: RoundSliderThumbShape(
-          enabledThumbRadius: 8,
-          elevation: 0,
-          pressedElevation: 0,
-        ),
+        thumbShape: _UnseenThumb(),
       ),
       child: Slider(
         focusNode: input.focusOf(box),

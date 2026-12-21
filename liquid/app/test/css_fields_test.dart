@@ -40,6 +40,18 @@ void main() {
     await app.keys([_tab, _tab]);
     expect(app.page.input.focusOf(app.box('b')).hasFocus, isTrue);
   });
+  testWidgets('a range adds no shade of its own', variant: mac, (tester) async {
+    await apps.open(tester, '<div><input type="range" /></div>');
+    final slider = find.byType(Slider);
+    debugDisableShadows = false;
+    tester.renderObject(slider).markNeedsPaint();
+    await tester.pump();
+    try {
+      expect(slider, isNot(paints..shadow()));
+    } finally {
+      debugDisableShadows = true;
+    }
+  });
   testWidgets('times and weeks step round', variant: mac, (tester) async {
     final app = await apps.open(
       tester,
