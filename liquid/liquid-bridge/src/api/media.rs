@@ -5,7 +5,7 @@ use liquid_core::{AttachmentId, PART, Upload};
 
 use super::replica::LiquidWorkspace;
 use crate::frb_generated::StreamSink;
-use crate::given::given;
+use crate::given::stored;
 use crate::keys::random_hex;
 use crate::message::message;
 use crate::mirror::Mirror;
@@ -104,7 +104,7 @@ impl LiquidWorkspace {
     }
 
     pub fn read_attachment(&self, attachment: String) -> Result<Vec<u8>, String> {
-        let id: AttachmentId = given(&attachment, "attachment")?;
+        let id = stored(&attachment)?;
         let size = self.size(&id)?;
         if size > MAX_SHOWN as u64 {
             return Err("too large to show".into());
@@ -123,7 +123,7 @@ impl LiquidWorkspace {
         start: i64,
         length: i64,
     ) -> Result<Vec<u8>, String> {
-        let id: AttachmentId = given(&attachment, "attachment")?;
+        let id = stored(&attachment)?;
         let size = self.size(&id)?;
         let start = u64::try_from(start).map_err(|_| "the range starts before the file")?;
         let length = u64::try_from(length).map_err(|_| "the range has a negative length")?;
@@ -154,7 +154,7 @@ impl LiquidWorkspace {
     }
 
     pub fn save_attachment(&self, attachment: String, path: String) -> Result<(), String> {
-        let id: AttachmentId = given(&attachment, "attachment")?;
+        let id = stored(&attachment)?;
         self.size(&id)?;
         let failed = |error: std::io::Error| format!("{path}: {error}");
         let target = std::path::Path::new(&path);

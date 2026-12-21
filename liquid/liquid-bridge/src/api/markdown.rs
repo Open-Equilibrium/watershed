@@ -5,7 +5,7 @@ use liquid_core::{
 use super::replica::LiquidWorkspace;
 use super::section::BridgeParagraph;
 use super::workspace::BridgeBlockKind;
-use crate::given::{each, given};
+use crate::given::{each, known};
 use crate::import::imported;
 use crate::mirror::Mirror;
 use crate::mirror::markdown::pasted as items;
@@ -67,6 +67,8 @@ pub fn chat_markdown_tasks(text: String) -> Vec<u32> {
         .collect()
 }
 
+const NO_PAGE: &str = "page is no page id";
+
 impl LiquidWorkspace {
     pub fn import_markdown(
         &self,
@@ -74,7 +76,9 @@ impl LiquidWorkspace {
         parent: Option<String>,
         paths: Vec<String>,
     ) -> Result<String, String> {
-        let under = (given(&area, "area")?, given(&parent, "parent")?);
+        let area = known(&area, "area is no area id")?;
+        let parent = parent.map(|parent| known(&parent, "parent is no page id"));
+        let under = (area, parent.transpose()?);
         imported(&self.import_paths(under, &paths)?).ok_or_else(|| "the import made no Page".into())
     }
 
@@ -84,13 +88,14 @@ impl LiquidWorkspace {
         first: String,
         last: String,
     ) -> Result<String, String> {
-        let page = given(&page, "page")?;
-        let (first, last) = (given(&first, "first")?, given(&last, "last")?);
+        let page = known(&page, NO_PAGE)?;
+        let first = known(&first, "first is no Block id")?;
+        let last = known(&last, "last is no Block id")?;
         self.ask(|workspace| workspace.markdown_of_views(&page, &first, &last))
     }
 
     pub fn export_markdown(&self, page: String, subpages: bool) -> Result<BridgeExport, String> {
-        let page = given(&page, "page")?;
+        let page = known(&page, NO_PAGE)?;
         self.ask(|workspace| workspace.export_markdown(&page, subpages))
             .map(Mirror::mirror)
     }

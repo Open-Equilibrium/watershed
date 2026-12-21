@@ -1,5 +1,3 @@
-#[cfg(test)]
-use meta_harness_core::ReviewPosition;
 use meta_harness_core::remote::Git;
 use meta_harness_core::{GitActionRequest, IssueRef, from_visible};
 
@@ -973,9 +971,4 @@ fn count(value: i64) -> u64 {
 
 pub(crate) fn core_ref(reference: BridgeIssueRef) -> IssueRef {
     reference.mirror()
-}
-
-#[cfg(test)]
-pub(crate) fn review_position(position: BridgeReviewPosition) -> Result<ReviewPosition, String> {
-    position.to_core()
 }

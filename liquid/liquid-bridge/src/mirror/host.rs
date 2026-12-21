@@ -11,7 +11,7 @@ use meta_harness_core::{
 };
 
 use super::visible::Visible;
-use super::{Mirror, from_mirror, mirrors, same_fields, same_kinds};
+use super::{Mirror, fitting, from_mirror, mirrors, same_fields, same_kinds};
 use crate::api::agents::{
     BridgeAddedRoutine, BridgeAgent, BridgeAgentChange, BridgeAgentChangeKind, BridgeMention,
 };
@@ -95,12 +95,12 @@ mirrors! {
         memory: agent.memory.display().to_string(),
         thread,
         threads,
-        next_run_ms,
+        next_run_ms: fitting(agent.next_run_ms),
     }
     (change: AgentChange) -> BridgeAgentChange {
         id,
         thread,
-        turn,
+        turn: fitting(change.turn),
         kind,
         before: change.before.text(),
         after: change.after.text(),

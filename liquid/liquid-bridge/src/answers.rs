@@ -86,10 +86,7 @@ impl<'a> Asked<'a> {
         registry: Option<&Path>,
     ) -> Result<BridgeAnswer, String> {
         self.read(workspace, registry)
-            .map_err(|unread| match unread {
-                Unread::Asked(refusal) => refusal,
-                Unread::Core(error) => message(error),
-            })
+            .map_err(|Unread(refusal)| refusal)
     }
 
     fn read(
@@ -234,20 +231,17 @@ impl<'a> Asked<'a> {
     }
 }
 
-enum Unread {
-    Asked(String),
-    Core(Error),
-}
+struct Unread(String);
 
 impl From<String> for Unread {
     fn from(refusal: String) -> Self {
-        Self::Asked(refusal)
+        Self(refusal)
     }
 }
 
 impl From<Error> for Unread {
     fn from(error: Error) -> Self {
-        Self::Core(error)
+        Self(message(error))
     }
 }
 

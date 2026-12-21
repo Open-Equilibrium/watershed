@@ -252,6 +252,17 @@ impl LiquidWorkspace {
         reader: &mut dyn BufRead,
         out: &mut dyn Write,
     ) -> Result<Value, Failure> {
+        self.import_within(actor, args, reader, out, MAX_IMPORT_IMAGES)
+    }
+
+    pub(crate) fn import_within(
+        &self,
+        actor: Actor,
+        args: &Value,
+        reader: &mut dyn BufRead,
+        out: &mut dyn Write,
+        room: u64,
+    ) -> Result<Value, Failure> {
         let under = args.get("under").and_then(Value::as_str);
         let mut changed = Vec::new();
         let under = {
@@ -268,7 +279,7 @@ impl LiquidWorkspace {
         writeln!(out, "{asked}")
             .and_then(|()| out.flush())
             .map_err(|error| Failure::new("failed", error.to_string()))?;
-        let images = self.gathered(|images| self.receive_images(reader, &wanted, images))?;
+        let images = self.gathered(|images| self.receive_images(reader, &wanted, room, images))?;
         let applied = self
             .import(actor, Origin::Cli, under, files, images)
             .map_err(|error| Failure::new("refused", error))?;
@@ -279,9 +290,9 @@ impl LiquidWorkspace {
         &self,
         reader: &mut dyn BufRead,
         wanted: &[(String, String)],
+        mut room: u64,
         images: &mut Vec<MarkdownImage>,
     ) -> Result<(), Failure> {
-        let mut room = MAX_IMPORT_IMAGES;
         let mut seen = HashSet::new();
         loop {
             let Record {

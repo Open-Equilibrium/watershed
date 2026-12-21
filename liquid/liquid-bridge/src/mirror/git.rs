@@ -10,7 +10,7 @@ use meta_harness_core::{
 };
 
 use super::visible::Visible;
-use super::{Mirror, mirrors, same_fields, same_kinds};
+use super::{Mirror, fitting, mirrors, same_fields, same_kinds};
 use crate::api::git::{
     BridgeCheckedOut, BridgeFileViewed, BridgeGitAction, BridgeGitProgress, BridgeGitProgressKind,
     BridgeIssueCandidates, BridgeIssueChoice, BridgeIssueComment, BridgeIssueCommentPage,
@@ -56,12 +56,12 @@ mirrors! {
     (found: Ref) -> BridgeRef {
         shown: found.name.clone().name(), name, remote, current, default, worktree,
     }
-    (page: Refs) -> BridgeRefs { refs, next, total }
+    (page: Refs) -> BridgeRefs { refs, next: fitting(page.next), total }
     (branch: RemoteBranch) -> BridgeRemoteBranch {
         shown: branch.name.clone().name(), name, remote, default, pull_request,
     }
     (page: RemoteBranches) -> BridgeRemoteBranches {
-        branches, next, total, problems: page.problems.text(), reason,
+        branches, next: fitting(page.next), total, problems: page.problems.text(), reason,
     }
     (listed: PullRequestListing) -> BridgePullRequestListing {
         pull_requests,
@@ -88,8 +88,9 @@ mirrors! {
         id, kind, actor: event.actor.name(), at, detail: event.detail.name(), reference_url,
     }
     (pull: IssueLinkedPullRequest) -> BridgeIssueLinkedPullRequest {
-        repository: pull.repository.name(), number, title: pull.title.name(), url, state, draft,
-        closes,
+        repository: pull.repository.name(),
+        number: i64::try_from(pull.number).unwrap_or_default(),
+        title: pull.title.name(), url, state, draft, closes,
     }
     (issue: IssueSummary) -> BridgeIssueSummary {
         reference,

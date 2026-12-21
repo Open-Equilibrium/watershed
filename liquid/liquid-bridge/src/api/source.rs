@@ -118,6 +118,8 @@ pub struct BridgeSourceUser {
     pub block: String,
 }
 
+const TAB: &str = "View tab";
+
 impl LiquidWorkspace {
     pub fn sources(&self, area: String) -> Result<Vec<BridgeSource>, String> {
         let area = given(&area, "area")?;
@@ -166,7 +168,7 @@ impl LiquidWorkspace {
         self.edit(Mutation::MoveSource {
             source: given(&source_id, "source")?,
             parent: given(&parent, "page")?,
-            place: after_or(Place::Last, &after)?,
+            place: after_or(Place::Last, &after, "source")?,
         })
     }
 
@@ -245,7 +247,7 @@ impl LiquidWorkspace {
     ) -> Result<String, String> {
         let added = self.done(Mutation::AddSourceTab {
             source: given(&source_id, "source")?,
-            after: given(&after, "tab")?,
+            after: given(&after, TAB)?,
             list: list.mirror(),
             name,
             setup: tab_setup.mirror(),
@@ -266,7 +268,7 @@ impl LiquidWorkspace {
         let source = given(&source_id, "source")?;
         self.edit(Mutation::UpdateSourceTab {
             source,
-            tab: given(&tab_id, "tab")?,
+            tab: given(&tab_id, TAB)?,
             name,
             setup: tab_setup.mirror(),
         })
@@ -280,8 +282,8 @@ impl LiquidWorkspace {
     ) -> Result<(), String> {
         self.edit(Mutation::MoveSourceTab {
             source: given(&source_id, "source")?,
-            tab: given(&tab_id, "tab")?,
-            place: after_or(Place::First, &after)?,
+            tab: given(&tab_id, TAB)?,
+            place: after_or(Place::First, &after, TAB)?,
         })
     }
 
@@ -289,7 +291,7 @@ impl LiquidWorkspace {
         let source = given(&source_id, "source")?;
         self.edit(Mutation::RemoveSourceTab {
             source,
-            tab: given(&tab_id, "tab")?,
+            tab: given(&tab_id, TAB)?,
         })
     }
 

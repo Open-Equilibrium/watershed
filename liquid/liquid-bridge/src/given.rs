@@ -79,6 +79,14 @@ pub(crate) fn each_given<T: Given>(texts: &[String], what: &str) -> Result<Vec<T
     texts.iter().map(|text| given(text, what)).collect()
 }
 
+pub(crate) fn known<T: Identity>(text: &str, refusal: &str) -> Result<T, String> {
+    T::read(text).ok_or_else(|| refusal.to_owned())
+}
+
+pub(crate) fn stored(attachment: &str) -> Result<AttachmentId, String> {
+    known(attachment, "attachment is no attachment name")
+}
+
 pub(crate) fn needed<'a, T>(value: &'a Option<T>, what: &str) -> Result<&'a T, String> {
     value.as_ref().ok_or_else(|| format!("{what} is missing"))
 }
@@ -94,12 +102,16 @@ pub(crate) fn place<T: Identity>(last: bool, after: &impl Text) -> Result<Place<
     match (last, after.text()) {
         (true, Some(_)) => Err("after and last cannot both be set".into()),
         (true, None) => Ok(Place::Last),
-        (false, _) => after_or(Place::First, after),
+        (false, _) => after_or(Place::First, after, "after"),
     }
 }
 
-pub(crate) fn after_or<T: Identity>(none: Place<T>, after: &impl Text) -> Result<Place<T>, String> {
-    Ok(given::<Option<T>>(after, "after")?.map_or(none, Place::After))
+pub(crate) fn after_or<T: Identity>(
+    none: Place<T>,
+    after: &impl Text,
+    what: &str,
+) -> Result<Place<T>, String> {
+    Ok(given::<Option<T>>(after, what)?.map_or(none, Place::After))
 }
 
 pub(crate) fn units(value: i64, what: &str) -> Result<usize, String> {

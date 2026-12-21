@@ -9,7 +9,7 @@ use crate::api::drawing::{
     BridgeElement, BridgeElementKind, BridgePen, BridgeShape,
 };
 use crate::api::media::BridgeMedia;
-use crate::given::{each, each_given, given};
+use crate::given::{each, each_given, given, stored};
 
 same_kinds! {
     BridgeDrawingStyle = DrawingStyle { HandDrawn, Clean }
@@ -28,7 +28,7 @@ impl BridgeMedia {
         Ok(Media {
             name: self.name.clone(),
             media_type: self.media_type.clone(),
-            attachment: given(&self.attachment, "attachment")?,
+            attachment: stored(&self.attachment)?,
             size: u64::try_from(self.size).unwrap_or(0),
         })
     }

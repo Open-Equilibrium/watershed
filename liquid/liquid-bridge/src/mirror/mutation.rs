@@ -26,6 +26,7 @@ impl BridgeMutation {
         let at = || units(self.at, "at");
         let color = || u8::try_from(self.color).map_err(|_| "color is out of range".to_string());
         let number = || u32::try_from(self.version).map_err(|error| error.to_string());
+        let last = || given(&self.last_view, "last view");
         let roles = || each_given(&self.roles, "role");
         let tabs = || each(&self.tabs, BridgeTab::to_core);
         let tab =
@@ -45,7 +46,7 @@ impl BridgeMutation {
             CreatePage { area, parent, title = text, id }
             DuplicatePage { page, template: self.on, id }
             DeletePage { page }
-            MovePage { page, parent, place: after_or(Place::Last, &self.after)? }
+            MovePage { page, parent, place: after_or(Place::Last, &self.after, "after")? }
             CreatePageFrom { area, parent, template, id }
             InsertTemplate { page, after, template }
             RenamePage { page, title = text }
@@ -60,8 +61,8 @@ impl BridgeMutation {
             }
             PasteMarkdown { page, view, at: at()?, text, id }
             RemoveView { page, view }
-            RemoveViews { page, first = view, last = last_view }
-            MoveViews { page, first = view, last = last_view, after }
+            RemoveViews { page, first = view, last: last()? }
+            MoveViews { page, first = view, last: last()?, after }
             RenameView { page, view, title = text }
             SetTile { page, view, tile: self.tile.mirror() }
             AddTab { page, view, after, setup: Box::new(tab()?) }
@@ -124,7 +125,7 @@ impl BridgeMutation {
                 block, field, format: needed(&self.format, "the number format")?.clone().mirror()
             }
             SetFieldFormula { block, field, formula = text }
-            SetFieldLink { block, field, table = link }
+            SetFieldLink { block, field, table: given(&self.link, "table")? }
             RemoveField { block, field }
             AddOption { block, field, name = text, color: color()? }
             SetOption { block, field, option, name = text, color: color()? }

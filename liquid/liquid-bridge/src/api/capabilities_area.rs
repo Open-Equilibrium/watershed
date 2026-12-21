@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use liquid_core::{Applied, CapabilityRef, Created, Error, McpConnects, Mutation};
+use liquid_core::{Applied, CapabilityRef, Created, Error, McpConnects, Mutation, PageId};
 
 use super::capabilities::{
     BridgeBlockReport, BridgeBlockState, BridgeCapabilities, BridgeCapabilityText, BridgeSkill,
@@ -9,7 +9,7 @@ use super::handoff::BridgeConfigKind;
 use super::history::BridgeActor;
 use super::replica::LiquidWorkspace;
 use super::skills::{is_ours, liq_path, skills};
-use crate::given::given;
+use crate::given::{given, known};
 use crate::message::message;
 use crate::mirror::Mirror;
 
@@ -91,6 +91,11 @@ fn texts(items: Vec<BridgeCapabilityText>) -> BTreeMap<String, Option<String>> {
         .collect()
 }
 
+fn new_page(id: Option<String>) -> Result<Option<PageId>, String> {
+    let page = |id: String| known(&id, "page is no identity");
+    id.map(page).transpose()
+}
+
 fn nothing(mutation: &Mutation) -> bool {
     matches!(mutation, Mutation::TakeOver { instructions, skills, mcp_servers, .. }
         if instructions.is_empty() && skills.is_empty() && mcp_servers.is_empty())
@@ -145,7 +150,7 @@ impl LiquidWorkspace {
     }
 
     pub fn capabilities_new_instruction(&self, id: Option<String>) -> Result<String, String> {
-        let id = given(&id, "page")?;
+        let id = new_page(id)?;
         created(self.done(Mutation::NewInstruction { id })?)
     }
 
@@ -159,7 +164,7 @@ impl LiquidWorkspace {
         created(self.done(Mutation::NewSkill {
             name,
             description,
-            id: given(&id, "page")?,
+            id: new_page(id)?,
         })?)
     }
 

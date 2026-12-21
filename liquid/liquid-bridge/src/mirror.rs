@@ -106,6 +106,10 @@ impl<A: Mirror<(K, V)>, K: Ord, V> Mirror<BTreeMap<K, V>> for Vec<A> {
     }
 }
 
+pub(crate) fn fitting(count: Option<u64>) -> Option<i64> {
+    count.and_then(|count| i64::try_from(count).ok())
+}
+
 macro_rules! mirrors {
     (@ $value:ident $field:ident) => { crate::mirror::Mirror::mirror($value.$field) };
     (@ $value:ident $field:ident $given:expr) => { $given };
