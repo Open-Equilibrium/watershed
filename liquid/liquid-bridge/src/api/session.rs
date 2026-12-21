@@ -1594,6 +1594,35 @@ impl AgentSession {
         run(self.thread.read_asset(&path)).map(crate::convert::file_asset)
     }
 
+    pub fn attachment_media(
+        &self,
+        id: String,
+        name: String,
+        mime_type: String,
+    ) -> Result<BridgeFileAsset, String> {
+        run(self
+            .thread
+            .read_media(meta_harness_core::Media::Attachment {
+                id,
+                name,
+                mime_type,
+            }))
+        .map(crate::convert::file_asset)
+    }
+
+    pub fn file_media(&self, path: String) -> Result<BridgeFileAsset, String> {
+        run(self.thread.read_media(meta_harness_core::Media::File(path)))
+            .map(crate::convert::file_asset)
+    }
+
+    pub fn recover_from_limit(
+        &self,
+        resume: Option<bool>,
+        snooze: Option<bool>,
+    ) -> Result<(), String> {
+        run(self.thread.recover_from_limit(resume, snooze))
+    }
+
     pub fn files_save(&self, path: String) -> Result<String, String> {
         let file = BridgeFileContents::from(run(self.thread.read_file(&path))?);
         let downloads = download_dir().ok_or("No Downloads folder was found.")?;
