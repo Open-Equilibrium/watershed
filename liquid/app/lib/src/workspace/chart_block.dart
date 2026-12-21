@@ -18,6 +18,7 @@ import 'follow.dart';
 import 'choice_anchor.dart';
 import 'lookup.dart';
 import 'page_block.dart';
+import 'pending_setup.dart';
 import 'source_kind.dart';
 import '../rust/api/source.dart';
 import 'workspace_state.dart';
@@ -142,6 +143,7 @@ class _ChartBlockState extends NamedBlockState<ChartBlock> {
       _follow(source);
       setState(() {
         _chart = chart;
+        _pending.accept();
         _database = database;
         _columns = columns;
         _users = users;
@@ -226,28 +228,38 @@ class _ChartBlockState extends NamedBlockState<ChartBlock> {
     }
   }
 
-  Future<void> _writes = Future.value();
+  late final _pending = PendingSetup<BridgeChartSetup>(
+    _state,
+    accepted: () => _setup,
+    refused: () {},
+    read: () async {
+      try {
+        final stored = await _state.read(
+          query(BridgeQueryKind.chart, page: _page, block: _block),
+        );
+        return stored.chart?.setup ?? _defaultSetup;
+      } on Object catch (error) {
+        if (_chart != null) return null;
+        _report(error);
+        rethrow;
+      }
+    },
+  );
 
-  void _set(BridgeChartSetup Function(BridgeChartSetup stored) edit) {
-    final run = _writes.then((_) async {
-      final stored = await _state
-          .read(query(BridgeQueryKind.chart, page: _page, block: _block))
-          .then((read) => read.chart, onError: (Object _) => _chart);
-      final setup = stored?.setup ?? _defaultSetup;
-      final next = edit(setup);
-      if (next == setup) return;
-      await widget.views.write(
-        mutation(
-          BridgeMutationKind.setChart,
-          page: _page,
-          block: _block,
-          chart: next,
+  void _set(BridgeChartSetup Function(BridgeChartSetup stored) edit) => _pending
+      .edit(
+        edit,
+        (next) => widget.views.write(
+          mutation(
+            BridgeMutationKind.setChart,
+            page: _page,
+            block: _block,
+            chart: next,
+          ),
+          [_block],
         ),
-        [_block],
-      );
-    });
-    _writes = run.then<void>((_) {}, onError: (Object _) {});
-  }
+      )
+      .ignore();
 
   static const _defaultSetup = BridgeChartSetup(
     kind: BridgeChartKind.bar,

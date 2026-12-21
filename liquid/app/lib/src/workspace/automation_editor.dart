@@ -19,6 +19,7 @@ import 'automations.dart';
 import 'explorer.dart' show untitled;
 import 'follow.dart';
 import 'lookup.dart';
+import 'pending_setup.dart';
 import 'roles.dart' show RunsAs;
 import 'table_view_parts.dart' show MoreMenu;
 import 'workspace_state.dart';
@@ -53,8 +54,15 @@ class _AutomationEditorState extends State<AutomationEditor> {
   final _follows = <String, StreamSubscription<BridgeChange>>{};
   final _texts = <String, TextEditingController>{};
   final _name = TextEditingController();
-  BridgeAutomationSetup? _pending;
-  int _inFlight = 0;
+  late final _pending = PendingSetup<BridgeAutomationSetup>(
+    _state,
+    accepted: () => _automation?.setup ?? newAutomation,
+    refused: () {
+      if (!mounted) return;
+      _order++;
+      _update(_showTrigger);
+    },
+  );
   int _order = 0;
   BridgeTriggerKind? _kind;
   String? _table;
@@ -67,8 +75,7 @@ class _AutomationEditorState extends State<AutomationEditor> {
       .where((kept) => kept.id == widget.automation)
       .firstOrNull;
 
-  BridgeAutomationSetup get _setup =>
-      _pending ?? _automation?.setup ?? newAutomation;
+  BridgeAutomationSetup get _setup => _pending.value;
 
   BridgeDatabase? get _database => _databases[_table];
 
@@ -103,8 +110,8 @@ class _AutomationEditorState extends State<AutomationEditor> {
 
   void _changed() {
     if (_automation == null && _seen) return widget.onBack();
-    if (_inFlight == 0) _pending = null;
-    if (_pending == null) _order++;
+    _pending.accept();
+    if (!_pending.waiting) _order++;
     _sync();
     if (mounted) setState(() {});
   }
@@ -177,36 +184,29 @@ class _AutomationEditorState extends State<AutomationEditor> {
     List<BridgeFilter>? conditions,
     List<BridgeStep>? steps,
   }) {
-    final setup = _setup;
-    final next = BridgeAutomationSetup(
-      name: name ?? setup.name,
-      trigger: trigger ?? setup.trigger,
-      conditions: conditions ?? setup.conditions,
-      steps: steps ?? setup.steps,
-    );
-    _update(() => _pending = next);
-    _inFlight++;
-    unawaited(
-      _state
-          .apply(
+    final shown = _setup;
+    _pending
+        .edit(
+          (now) => BridgeAutomationSetup(
+            name: name ?? now.name,
+            trigger: trigger ?? now.trigger,
+            conditions: conditions == null
+                ? now.conditions
+                : merged(now.conditions, shown.conditions, conditions),
+            steps: steps == null
+                ? now.steps
+                : merged(now.steps, shown.steps, steps),
+          ),
+          (next) => _state.apply(
             mutation(
               BridgeMutationKind.setAutomation,
               automation: widget.automation,
               automationSetup: next,
             ),
-          )
-          .then<void>(
-            (_) {},
-            onError: (Object _) {
-              if (!identical(_pending, next)) return;
-              _pending = null;
-              if (!mounted) return;
-              _order++;
-              _update(_showTrigger);
-            },
-          )
-          .whenComplete(() => _inFlight--),
-    );
+          ),
+        )
+        .ignore();
+    _update(() {});
   }
 
   void _addStep(BridgeStep step) => _write(steps: [..._setup.steps, step]);

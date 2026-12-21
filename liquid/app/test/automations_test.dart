@@ -795,4 +795,16 @@ void main() {
     await chooseField('Name');
     expect(field(), 'Paid', reason: 'a refused trigger is taken back');
   });
+
+  testWidgets('a refused removal keeps the one made after it', (tester) async {
+    final kit = await showHeld(tester);
+    kit.fake.refuseNext = 1;
+    await tap(tester, find.byKey(const Key('remove condition 0')));
+    await tap(tester, find.byKey(const Key('remove condition 0')));
+    await release(tester, kit);
+    expect(
+      kit.fake.automations.single.setup.conditions.map((kept) => kept.field),
+      ['name', 'paid'],
+    );
+  });
 }

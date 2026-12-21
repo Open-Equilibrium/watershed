@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -207,5 +209,53 @@ void main() {
     expectOne(inPanel(find.text('Expenses')));
     expectOne(inPanel(find.text('Budget')));
     expectNone(inPanel(find.textContaining('appears here')));
+  });
+
+  testWidgets('a Chart that was never read keeps its saved setup', (
+    tester,
+  ) async {
+    const saved = BridgeChartSetup(
+      kind: BridgeChartKind.line,
+      group: 'category',
+      value: BridgeChartValue.sum,
+      field: 'amount',
+    );
+    await kit.show(
+      tester,
+      before: () => kit.fake.refuseNextQuery = BridgeQueryKind.chart,
+      [const ChartPart(saved, [])],
+    );
+    kit.fake.refuseNextQuery = BridgeQueryKind.chart;
+    await chooseKind(tester, 'Pie');
+    expect(kit.applied(BridgeMutationKind.setChart), isEmpty);
+    await chooseKind(tester, 'Pie');
+    expect(
+      (lastSet().kind, lastSet().group, lastSet().field),
+      (BridgeChartKind.pie, 'category', 'amount'),
+    );
+  });
+
+  testWidgets('a choice keeps the one before it when the Chart cannot be '
+      'read again', (tester) async {
+    await kit.show(tester, [
+      TablePart(expenses),
+      const ChartPart(barCount, [BridgeChartPoint(label: 'Home', value: 1)]),
+    ]);
+    await tap(tester, find.byKey(const Key('chart data')));
+    await tap(tester, find.byKey(const Key('chart From')));
+    await tap(tester, find.text('Expenses · Table').last);
+    final gate = kit.fake.gate = Completer();
+    await tap(tester, find.byKey(const Key('chart Group by')));
+    await tap(tester, find.text('Category').last);
+    kit.fake.refuseQueries = 'refused';
+    await chooseKind(tester, 'Pie');
+    kit.fake.gate = null;
+    gate.complete();
+    await tester.pumpAndSettle();
+    kit.fake.refuseQueries = null;
+    expect(
+      (lastSet().kind, lastSet().group),
+      (BridgeChartKind.pie, 'category'),
+    );
   });
 }
