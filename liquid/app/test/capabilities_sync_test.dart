@@ -107,6 +107,7 @@ void main() {
         ],
         skills: [],
         servers: [const BridgeSetEntry(name: 'github', id: 'm1')],
+        liquidSkills: const [],
       );
       model.sets = named('Everyday');
       final s = start(saved: [saved('Laptop', laptop)]);
@@ -182,6 +183,7 @@ void main() {
       ],
       skills: [],
       servers: catalog,
+      liquidSkills: const [],
     );
     Future<void> change(BridgeHostSets to) async {
       model.sets = to;
@@ -542,6 +544,7 @@ void main() {
             id: 's1',
             name: 'budget-check',
             description: 'Checks budgets',
+            byName: false,
             files: [
               entry('c1', BridgeCapabilityKind.skillCode, 'scripts/check.py'),
             ],

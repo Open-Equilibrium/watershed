@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../format.dart' show plural;
 import '../highlight.dart';
 import '../rust/api/capabilities_area.dart';
 import '../rust/api/history.dart';
@@ -51,6 +52,8 @@ List<String> metaParts(CapabilitiesState caps, CapabilityItem item) {
   };
 }
 
+String changesToReview(int count) => '${plural(count, 'change')} to review';
+
 class MetaLine extends StatelessWidget {
   const MetaLine(this.line, {super.key});
 
@@ -68,6 +71,40 @@ class MetaLine extends StatelessWidget {
   );
 }
 
+(String, Color) _by(
+  CapabilitiesState caps,
+  BridgeActor actor,
+  List<HostAgent> agents,
+  WsPalette ws,
+) => switch (actor.kind) {
+  BridgeActorKind.person => (actor.person ?? 'you', ws.person),
+  BridgeActorKind.agent => (
+    agentName(caps.workspace, actor, agents),
+    actor.id == caps.workspace.builtInAgent ? ws.tide : ws.text,
+  ),
+  BridgeActorKind.automation => (
+    actorName(caps.workspace, actor, agents),
+    ws.text,
+  ),
+};
+
+List<TextSpan> editedBy(
+  CapabilitiesState caps,
+  BridgeCapabilityEdit? edited,
+  List<HostAgent> agents,
+  WsPalette ws,
+) {
+  if (edited == null) return const [];
+  final (name, color) = _by(caps, edited.actor, agents, ws);
+  return [
+    TextSpan(text: ' · edited ${editedWhen(edited.at)} by '),
+    TextSpan(
+      text: name,
+      style: TextStyle(color: color, fontWeight: WsMetrics.fwSemibold),
+    ),
+  ];
+}
+
 class AreaMeta extends StatelessWidget {
   const AreaMeta({
     super.key,
@@ -80,42 +117,24 @@ class AreaMeta extends StatelessWidget {
   final CapabilityItem item;
   final List<HostAgent> agents;
 
-  (String, Color) _by(WsPalette ws, BridgeActor actor) => switch (actor.kind) {
-    BridgeActorKind.person => (actor.person ?? 'you', ws.person),
-    BridgeActorKind.agent => (
-      agentName(caps.workspace, actor, agents),
-      actor.id == caps.workspace.builtInAgent ? ws.tide : ws.text,
-    ),
-    BridgeActorKind.automation => (
-      actorName(caps.workspace, actor, agents),
-      ws.text,
-    ),
-  };
-
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final edited = item.edited;
     final parts = metaParts(caps, item);
-    final by = edited == null ? null : _by(ws, edited.actor);
+    final changes = caps.seams.changeCount(item.id);
     final host = item.liquid == null ? caps.seams.hostPart(item.id) : null;
     const dot = ' · ';
     final line = MetaLine(
       TextSpan(
         children: [
           TextSpan(text: parts.join(dot)),
-          if (item.liquid == null && !item.hostOnly)
-            if (by case (final name, final color)) ...[
-              TextSpan(text: '${dot}edited ${editedWhen(edited!.at)} by '),
-              TextSpan(
-                text: name,
-                style: TextStyle(
-                  color: color,
-                  fontWeight: WsMetrics.fwSemibold,
-                ),
-              ),
-            ] else
-              const TextSpan(text: '${dot}new'),
+          if (changes > 0)
+            TextSpan(text: '$dot${changesToReview(changes)}')
+          else if (item.liquid == null && !item.hostOnly)
+            if (item.edited == null)
+              const TextSpan(text: '${dot}new')
+            else
+              ...editedBy(caps, item.edited, agents, ws),
         ],
       ),
     );

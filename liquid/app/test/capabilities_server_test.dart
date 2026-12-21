@@ -1,0 +1,368 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/capabilities/server_editor.dart';
+import 'package:liquid/src/capabilities/sidebar_row.dart';
+import 'package:liquid/src/controls.dart';
+import 'package:liquid/src/rust/api/thread_tools.dart';
+
+import 'capabilities_connected_kit.dart';
+import 'capabilities_host_fake.dart';
+
+const _id = 'github.json';
+const _pinned =
+    '{\n  "command": "npx",\n  "args": ["-y", "@acme/github@1.4.2"],\n'
+    '  "timeout": 30,\n  "env": {"GITHUB_TOKEN": null}\n}';
+
+final _target = find.byKey(const Key('server target'));
+final _code = find.byKey(const Key('capability code'));
+
+BridgeServerVersion _found({
+  String current = '1.4.2',
+  String? latest = '1.5.0',
+  bool newer = true,
+  int? releasedMs,
+  int? checkedMs = 1,
+  String? error,
+}) => BridgeServerVersion(
+  server: 'github',
+  package: '@acme/github',
+  current: current,
+  latest: latest,
+  newer: newer,
+  releasedMs: releasedMs,
+  checkedMs: checkedMs,
+  error: error,
+);
+
+Future<void> _tap(WidgetTester tester, Finder finder) async {
+  await tester.tap(finder);
+  await settle(tester);
+}
+
+void main() {
+  final kit = ConnectedKit();
+
+  Future<void> open(
+    WidgetTester tester, {
+    String text = githubJson,
+    List<BridgeServerVersion> found = const [],
+    void Function()? arrange,
+    Size size = const Size(1400, 900),
+  }) async {
+    await kit.show(
+      tester,
+      size: size,
+      arrange: (kit) {
+        kit.api.code[kit.api.idOf(_id)] = text;
+        kit.links.versionsOn[null] = BridgeVersions(
+          check: true,
+          servers: found,
+        );
+        arrange?.call();
+      },
+    );
+    await _tap(tester, inSidebar('github'));
+  }
+
+  String saved() => kit.api.code[kit.api.idOf(_id)]!;
+
+  Future<void> type(WidgetTester tester, String line) async {
+    await tester.enterText(_target, line);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await settle(tester);
+  }
+
+  Future<void> choose(WidgetTester tester, String item) async {
+    await _tap(
+      tester,
+      find.descendant(
+        of: find.byKey(const Key('capability header')),
+        matching: find.byTooltip('More actions'),
+      ),
+    );
+    await _tap(tester, find.text(item));
+  }
+
+  testWidgets('a server’s command is edited in a form that keeps every key it '
+      'does not show, and only a finished line is saved', (tester) async {
+    await open(tester, text: _pinned);
+    expect(
+      tester.widget<TextField>(_target).controller!.text,
+      'npx -y @acme/github@1.4.2',
+    );
+    expect(
+      find.text(
+        'Fixed at 1.4.2. This does not fix the packages it depends on.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Set on This Mac'), findsOneWidget);
+
+    await tester.enterText(_target, 'npx -y @acme/github@1.4.2 --read');
+    await settle(tester);
+    expect(saved(), _pinned);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await settle(tester);
+    expect(
+      saved(),
+      _pinned
+          .replaceFirst('1.4.2"]', '1.4.2", "--read-only"]')
+          .replaceFirst('--read-only', '--read'),
+    );
+    expect(kit.links.hosts[null]!.blocks[github], saved());
+  });
+
+  testWidgets('a server switches between a command and an address, and an '
+      'untouched switch changes nothing', (tester) async {
+    await open(tester);
+    await _tap(tester, find.text('URL'));
+    expect(find.text('Headers'), findsOneWidget);
+    expect(
+      find.text('The server’s operator sets its version.'),
+      findsOneWidget,
+    );
+    await _tap(tester, find.text('Command'));
+    expect(saved(), githubJson);
+    expect(find.text('No fixed version'), findsOneWidget);
+
+    await _tap(tester, find.text('URL'));
+    await type(tester, 'https://mcp.example.com/');
+    expect(jsonDecode(saved()), {'url': 'https://mcp.example.com/'});
+    await _tap(tester, find.text('Add header…'));
+    await tester.enterText(
+      find.byKey(const Key('Name field')),
+      'Authorization',
+    );
+    await tester.pump();
+    await _tap(tester, find.widgetWithText(PrimaryButton, 'Add'));
+    expect(saved(), contains('"Authorization": null'));
+    expect(find.text('No agent host has a value'), findsOneWidget);
+  });
+
+  testWidgets('a value is changed on the host with the command Liquid copies', (
+    tester,
+  ) async {
+    await open(tester);
+    await _tap(tester, find.text('Change…'));
+    expect(find.text('Change GITHUB_TOKEN'), findsOneWidget);
+    expect(
+      find.textContaining('meta config mcp set-env github GITHUB_TOKEN'),
+      findsOneWidget,
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await settle(tester);
+    expect(find.text('Change GITHUB_TOKEN'), findsNothing);
+  });
+
+  testWidgets('“Edit as JSON” opens the file, and “Edit as form” comes back', (
+    tester,
+  ) async {
+    await open(tester);
+    await choose(tester, 'Edit as JSON');
+    expect(_target, findsNothing);
+    expect(
+      tester.widget<TextField>(_code).controller!.text,
+      startsWith('{"command":"gh"'),
+    );
+    await choose(tester, 'Edit as form');
+    expect(_target, findsOneWidget);
+  });
+
+  testWidgets('broken JSON opens as JSON with its error and stays there once '
+      'it is right', (tester) async {
+    await open(
+      tester,
+      text: '{"command":"gh" oops',
+      size: const Size(700, 900),
+    );
+    expect(_target, findsNothing);
+    expect(find.text('1 error'), findsOneWidget);
+    await tester.enterText(_code, githubJson);
+    await settle(tester);
+    expect(find.text('1 error'), findsNothing);
+    expect(_code, findsOneWidget);
+  });
+
+  group('the current version', () {
+    const typed = '{"command": "npx", "args": ["-y", "@acme/github"]}';
+
+    Future<void> start(WidgetTester tester, void Function() arrange) => open(
+      tester,
+      text: '{"command": ""}',
+      arrange: () {
+        kit.links.fixes[typed] = ['-y', '@acme/github@1.4.2'];
+        arrange();
+      },
+    );
+
+    testWidgets('goes into a new server’s first command', (tester) async {
+      await start(tester, () {});
+      await type(tester, 'npx -y @acme/github');
+      expect(kit.links.asked, [(null, typed)]);
+      expect(
+        saved(),
+        '{"command": "npx", "args": ["-y", "@acme/github@1.4.2"]}',
+      );
+      expect(find.textContaining('Fixed at 1.4.2.'), findsOneWidget);
+
+      await type(tester, 'npx -y @acme/github');
+      expect(kit.links.asked, hasLength(1));
+      expect(find.text('No fixed version'), findsOneWidget);
+    });
+
+    testWidgets('stays open while no host answers', (tester) async {
+      await start(tester, () => kit.links.fixes.clear());
+      await type(tester, 'npx -y @acme/github');
+      expect(kit.links.asked, [(null, typed)]);
+      expect(saved(), typed);
+      expect(find.text('No fixed version'), findsOneWidget);
+    });
+
+    testWidgets('is dropped when the command changed meanwhile', (
+      tester,
+    ) async {
+      final answer = Completer<void>();
+      await start(tester, () => kit.links.stallFix = answer);
+      await type(tester, 'npx -y @acme/github');
+      expect(find.text('Finding the current version…'), findsOneWidget);
+      await type(tester, 'npx -y @acme/other');
+      final now = saved();
+      answer.complete();
+      await settle(tester);
+      expect(saved(), now);
+    });
+  });
+
+  group('a new version', () {
+    final now = DateTime.now();
+    final day = DateTime(now.year - 1, 9, 14);
+
+    testWidgets('shows in the sidebar and on the page, and Keep changes only '
+        'the version', (tester) async {
+      await open(
+        tester,
+        text: _pinned,
+        found: [_found(releasedMs: day.millisecondsSinceEpoch)],
+      );
+      expect(metaOf(tester), 'MCP server · 1 change to review');
+      expect(
+        find.text(
+          '1.4.2 → 1.5.0, released Sep 14, ${day.year}. Hosts stay on 1.4.2 '
+          'until you keep it.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Couldn’t check'), findsNothing);
+      expect(find.text('Update'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.ancestor(
+            of: inSidebar('github'),
+            matching: find.byType(CapabilitySideRow),
+          ),
+          matching: find.text('1'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.bySemanticsLabel(RegExp('github, 1 change to review')),
+        findsOneWidget,
+      );
+      expect(kit.links.hosts[null]!.blocks[github], _pinned);
+
+      await _tap(tester, find.text('Keep'));
+      expect(saved(), _pinned.replaceFirst('1.4.2', '1.5.0'));
+      expect(kit.links.hosts[null]!.blocks[github], saved());
+      expect(find.textContaining('Fixed at 1.5.0.'), findsOneWidget);
+      expect(metaOf(tester), startsWith('MCP server · edited'));
+    });
+
+    testWidgets('that is reverted never comes back, the next one does', (
+      tester,
+    ) async {
+      await open(tester, text: _pinned, found: [_found()]);
+      expect(find.textContaining('1.4.2 → 1.5.0. Hosts stay'), findsOneWidget);
+      await _tap(tester, find.text('Revert'));
+      expect(kit.api.calls.last, 'skip 1.5.0 of github.json');
+      expect(saved(), _pinned);
+      expect(find.text('Update'), findsNothing);
+      expect(_target, findsOneWidget);
+
+      kit.links.versionsOn[null] = BridgeVersions(
+        check: true,
+        servers: [_found(latest: '1.5.1')],
+      );
+      kit.links.up.remove(null);
+      kit.connected.sync.edited();
+      await settle(tester);
+      kit.links.up.add(null);
+      kit.connected.sync.edited();
+      await settle(tester);
+      expect(find.textContaining('1.4.2 → 1.5.1'), findsOneWidget);
+    });
+
+    testWidgets('and a check that failed since show together', (tester) async {
+      await open(
+        tester,
+        text: _pinned,
+        found: [_found(error: 'The registry did not answer.')],
+      );
+      expect(find.text('Update'), findsOneWidget);
+      expect(find.text('Couldn’t check'), findsOneWidget);
+    });
+
+    testWidgets('that is not newer or belongs to an earlier command is not '
+        'offered', (tester) async {
+      await open(
+        tester,
+        text: _pinned,
+        found: [
+          _found(latest: '1.4.0', newer: false),
+          _found(current: '1.3.0', checkedMs: 5, error: 'old'),
+        ],
+      );
+      expect(find.text('Update'), findsNothing);
+      expect(find.text('Couldn’t check'), findsNothing);
+    });
+
+    testWidgets('that could not be looked up says so beside the version', (
+      tester,
+    ) async {
+      await open(
+        tester,
+        text: _pinned,
+        found: [_found(latest: null, newer: false, error: 'No answer.')],
+      );
+      expect(find.textContaining('Fixed at 1.4.2.'), findsOneWidget);
+      expect(find.byTooltip('No answer.'), findsOneWidget);
+    });
+  });
+
+  testWidgets(
+    'the threads that use a set are counted on every connected host',
+    (tester) async {
+      await open(tester);
+      final threads = kit.connected.versions.threadsWith;
+      kit.links
+        ..threadsOn[null] = {'hiring': 3}
+        ..threadsOn[build] = {'hiring': 2};
+      expect(await tester.runAsync(() => threads('hiring')), 3);
+      expect(await tester.runAsync(() => threads('everyday')), 0);
+      kit.links.up.clear();
+      kit.connected.sync.edited();
+      await settle(tester);
+      expect(await tester.runAsync(() => threads('hiring')), isNull);
+    },
+  );
+
+  test('a release names its year only when it is another one', () {
+    final now = DateTime(2026, 12, 21);
+    int at(int year) => DateTime(year, 7, 28).millisecondsSinceEpoch;
+    expect(releasedOn(at(2026), now), 'Jul 28');
+    expect(releasedOn(at(2025), now), 'Jul 28, 2025');
+  });
+}

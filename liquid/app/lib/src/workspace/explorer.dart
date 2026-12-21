@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../agent/session_menus.dart';
 import '../agent/side_row.dart';
 import '../controls.dart';
+import '../format.dart' show plural;
 import '../menu.dart';
 import '../rust/api/history.dart';
 import '../rust/api/workspace.dart';
@@ -14,6 +15,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../rust/api/source.dart';
 import '../session/session_state.dart';
+import 'agent_review.dart' show ReviewCount;
 import 'page_delete.dart';
 import 'page_icon.dart';
 import 'repository_add_dialog.dart';
@@ -960,29 +962,10 @@ class _PageRow extends StatelessWidget {
                   .where((item) => item.pages.contains(page.id))
                   .length;
               if (count == 0) return const SizedBox.shrink();
-              return Semantics(
+              return ReviewCount(
                 key: ValueKey('review count ${page.id}'),
-                label:
-                    '$count agent ${count == 1 ? 'change' : 'changes'} to review',
-                child: ExcludeSemantics(
-                  child: Container(
-                    constraints: const BoxConstraints(minWidth: 18),
-                    height: 18,
-                    padding: const EdgeInsets.symmetric(horizontal: 5),
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: ws.accent,
-                      borderRadius: BorderRadius.circular(9),
-                    ),
-                    child: Text(
-                      '$count',
-                      style: TextStyle(
-                        fontSize: WsMetrics.fsSmall,
-                        color: ws.onAccent,
-                      ),
-                    ),
-                  ),
-                ),
+                count: count,
+                label: '${plural(count, 'agent change')} to review',
               );
             },
           ),

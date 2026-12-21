@@ -15,9 +15,11 @@ import 'first_open.dart';
 import 'foot.dart';
 import 'github_notice.dart';
 import 'host_part.dart';
+import 'server_editor.dart';
 import 'sync.dart';
 import 'tide_fix.dart';
 import 'value_chips.dart';
+import 'versions.dart';
 
 class ConnectedCapabilities {
   ConnectedCapabilities({
@@ -38,6 +40,7 @@ class ConnectedCapabilities {
       checks: checks,
       notice: (text) => state.statusNotice(text),
     );
+    versions = ServerVersions(sync);
     state = CapabilitiesState(
       this.api,
       workspace,
@@ -65,6 +68,8 @@ class ConnectedCapabilities {
               )
             : null,
         rowMark: sync.rowMark,
+        changeCount: _changeCount,
+        threadsWith: versions.threadsWith,
         sidebarFoot: () =>
             CapabilitiesFoot(sync: sync, openAgentHosts: openAgentHosts),
         firstOpen: () => switch (sync.firstOpen) {
@@ -81,11 +86,12 @@ class ConnectedCapabilities {
           for (final address in sync.followers) sync.nameOf(address),
         ],
         hostOnly: () => sync.hostOnly,
-        changes: sync,
+        changes: Listenable.merge([sync, versions, unkept]),
       ),
     );
     sync.addListener(_valuesChanged);
     state.tree.addListener(sync.edited);
+    state.selected.addListener(versions.look);
     unawaited(sync.start().catchError(_failed));
   }
 
@@ -97,6 +103,7 @@ class ConnectedCapabilities {
   late final UnkeptCode unkept;
   late final CodeChecks checks;
   late final CapabilitiesSync sync;
+  late final ServerVersions versions;
   late final CapabilitiesState state;
   final values = ValueNotifier<List<HostValueKeys>>(const []);
 
@@ -119,7 +126,30 @@ class ConnectedCapabilities {
         HostValueKeys(sync.nameOf(address), known),
   ];
 
-  Widget _editor(String code, String fileName) => CodeEditor(
+  BridgeCapabilityEntry? _server(String id) =>
+      state.tree.value?.mcpServers.where((entry) => entry.id == id).firstOrNull;
+
+  int _changeCount(String id) {
+    final server = _server(id);
+    return unkept.value.where((review) => review.code == id).length +
+        (server != null && versions.updateOf(server) != null ? 1 : 0);
+  }
+
+  Widget _editor(String code, String fileName) => switch (_server(code)) {
+    final server? => ServerEditor(
+      key: ValueKey('server $code'),
+      caps: state,
+      server: server,
+      versions: versions,
+      checks: checks,
+      unkept: unkept,
+      values: values,
+      json: _codeEditor(code, fileName),
+    ),
+    null => _codeEditor(code, fileName),
+  };
+
+  Widget _codeEditor(String code, String fileName) => CodeEditor(
     key: ValueKey('code $code'),
     documents: WorkspaceCodeDocuments(api),
     checks: checks,
@@ -135,6 +165,8 @@ class ConnectedCapabilities {
 
   void dispose() {
     state.tree.removeListener(sync.edited);
+    state.selected.removeListener(versions.look);
+    versions.dispose();
     sync
       ..removeListener(_valuesChanged)
       ..dispose();

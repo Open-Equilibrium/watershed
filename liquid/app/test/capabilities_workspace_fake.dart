@@ -14,6 +14,7 @@ import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_workspace.dart';
 
+const _byName = 'disable-model-invocation: true\n';
 const capsArea = 'capsarea00000000';
 
 BridgeCapabilityEdit byMara([int? at]) => BridgeCapabilityEdit(
@@ -26,6 +27,8 @@ BridgeCapabilityEdit byMara([int? at]) => BridgeCapabilityEdit(
       at ??
       DateTime.now().copyWith(hour: 11, minute: 20).millisecondsSinceEpoch,
 );
+
+final _pinned = RegExp(r'(?:@|==)(\d[\w.-]*)');
 
 class _Skill {
   _Skill(this.description);
@@ -70,6 +73,7 @@ class FakeCapabilities implements LiquidWorkspace {
   final edited = <String, BridgeCapabilityEdit>{};
   final skills = <String, _Skill>{};
   final mcp = <String, String>{};
+  final skipped = <String, String>{};
   final githubLinks = <String>[];
   final sets = <String, FakeSet>{};
   final clis = <String, FakeCli>{};
@@ -111,6 +115,7 @@ class FakeCapabilities implements LiquidWorkspace {
     final skill = await capabilitiesNewSkill(
       name: 'budget-check',
       description: 'Flags a milestone over budget.',
+      byName: false,
     );
     final script = await capabilitiesAddSkillFile(
       skill: skill,
@@ -118,7 +123,11 @@ class FakeCapabilities implements LiquidWorkspace {
     );
     code[script] = 'import sys\n';
     await capabilitiesAddSkillFile(skill: skill, path: 'reference.md');
-    await capabilitiesNewSkill(name: 'release-notes', description: 'Notes.');
+    await capabilitiesNewSkill(
+      name: 'release-notes',
+      description: 'Notes.',
+      byName: false,
+    );
     await capabilitiesNewMcpServer(name: 'github', url: false);
     await capabilitiesNewMcpServer(name: 'calendar', url: true);
     for (final page in _pages) {
@@ -151,8 +160,7 @@ class FakeCapabilities implements LiquidWorkspace {
 
   void write(String skill, String body) => _skillNamed(skill).body = body;
 
-  void callByName(String skill) =>
-      _skillNamed(skill).frontMatter = 'disable-model-invocation: true\n';
+  void callByName(String skill) => _skillNamed(skill).frontMatter = _byName;
 
   String idOf(String name) => switch (_pages
       .where((page) => page.title == name)
@@ -178,6 +186,10 @@ class FakeCapabilities implements LiquidWorkspace {
       name: name,
       edited: edited[id],
       folder: placed[id],
+      fixedVersion: mcp.containsKey(id)
+          ? _pinned.firstMatch(code[id]!)?.group(1)
+          : null,
+      skippedVersion: skipped[id],
     );
     final instructions = [
       for (final page in _pages)
@@ -190,6 +202,7 @@ class FakeCapabilities implements LiquidWorkspace {
           id: id,
           name: _title(id),
           description: skill.description,
+          byName: skill.frontMatter.isNotEmpty,
           edited: edited[id],
           folder: placed[id],
           files: [
@@ -222,6 +235,7 @@ class FakeCapabilities implements LiquidWorkspace {
             name: set.name,
             skillIds: [...set.entries.where(skills.containsKey)],
             serverIds: [...set.entries.where(mcp.containsKey)],
+            edited: edited[id],
           ),
       ],
       defaultSet: defaultSet,
@@ -232,6 +246,7 @@ class FakeCapabilities implements LiquidWorkspace {
             name: cli.name,
             command: cli.command,
             description: cli.description,
+            edited: edited[id],
             folder: placed[id],
           ),
       ],
@@ -363,12 +378,32 @@ class FakeCapabilities implements LiquidWorkspace {
   Future<String> capabilitiesNewSkill({
     required String name,
     required String description,
+    required bool byName,
     String? id,
   }) async {
     calls.add('new skill $name: $description');
     final page = await _page(name);
     skills[page] = _Skill(description);
+    if (byName) callByName(name);
     return page;
+  }
+
+  @override
+  Future<void> capabilitiesSetByName({
+    required String skill,
+    required bool byName,
+  }) async {
+    calls.add('${_title(skill)} ${byName ? 'by name' : 'when needed'}');
+    skills[skill]!.frontMatter = byName ? _byName : '';
+  }
+
+  @override
+  Future<void> capabilitiesSkipVersion({
+    required String server,
+    required String version,
+  }) async {
+    calls.add('skip $version of ${mcp[server]}');
+    skipped[server] = version;
   }
 
   @override

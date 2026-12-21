@@ -27,6 +27,8 @@ List<String> crumbsOf(CapabilityItem item) => [
   item.title,
 ];
 
+const _everyCrumb = 280.0;
+
 class AreaHeader extends StatelessWidget {
   const AreaHeader({
     super.key,
@@ -79,28 +81,11 @@ class AreaHeader extends StatelessWidget {
           spacing: WsMetrics.space2,
           children: [
             Expanded(
-              child: Row(
-                spacing: WsMetrics.space2,
-                children: [
-                  for (final (index, crumb) in crumbs.indexed) ...[
-                    if (index > 0)
-                      Text('›', style: TextStyle(color: ws.textMuted)),
-                    if (index == crumbs.length - 1)
-                      Flexible(
-                        child: Text(
-                          crumb,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: ws.text,
-                            fontWeight: WsMetrics.fwMedium,
-                          ),
-                        ),
-                      )
-                    else
-                      Text(crumb, style: TextStyle(color: ws.textMuted)),
-                  ],
-                ],
+              child: LayoutBuilder(
+                builder: (context, room) => _crumbs(
+                  ws,
+                  room.maxWidth < _everyCrumb ? [crumbs.last] : crumbs,
+                ),
               ),
             ),
             ?slot,
@@ -123,4 +108,24 @@ class AreaHeader extends StatelessWidget {
       ),
     );
   }
+
+  Widget _crumbs(WsPalette ws, List<String> shown) => Row(
+    spacing: WsMetrics.space2,
+    children: [
+      for (final (index, crumb) in shown.indexed) ...[
+        if (index > 0) Text('›', style: TextStyle(color: ws.textMuted)),
+        if (index == shown.length - 1)
+          Flexible(
+            child: Text(
+              crumb,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: ws.text, fontWeight: WsMetrics.fwMedium),
+            ),
+          )
+        else
+          Text(crumb, style: TextStyle(color: ws.textMuted)),
+      ],
+    ],
+  );
 }

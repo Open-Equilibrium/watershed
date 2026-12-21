@@ -116,6 +116,21 @@ EntryMenu? itemMenu(
         kind,
         caps.tree.value?.folderOf(item.id),
       ),
+    if (item.kind == BridgeCapabilityKind.mcpServer)
+      if (caps.asJson.value == item.id)
+        _row(
+          choose,
+          LucideIcons.list,
+          'Edit as form',
+          () => caps.asJson.value = null,
+        )
+      else
+        _row(
+          choose,
+          LucideIcons.code,
+          'Edit as JSON',
+          () => caps.asJson.value = item.id,
+        ),
     _row(choose, LucideIcons.clock, 'History', history),
     const MenuDivider(),
     _row(

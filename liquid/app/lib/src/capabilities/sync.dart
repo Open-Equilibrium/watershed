@@ -186,6 +186,8 @@ class CapabilitiesSync extends ChangeNotifier {
     _ => null,
   };
 
+  DateTime? appliedOn(String? address) => _hosts[address]?.appliedAt;
+
   Future<void> start() async {
     await _read();
     await _round();
