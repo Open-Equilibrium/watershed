@@ -1,0 +1,103 @@
+=== headings
+
+---
+<div className="page"><h1>x</h1><h2>x</h2><h3>x</h3><h4>x</h4><h5>x</h5><h6>x</h6></div>
+
+=== blocks
+pre { font-family: Ahem; font-size: 20px; }
+
+---
+<div className="page">
+  <p>x</p>
+  <blockquote>x</blockquote>
+  <figure><div>x</div><figcaption>x</figcaption></figure>
+  <address>x</address>
+  <pre>x x</pre>
+  <section><p>x</p></section>
+  <article>x</article>
+  <header>x</header>
+  <footer>x</footer>
+  <main>x</main>
+  <nav>x</nav>
+  <aside>x</aside>
+  <form>x</form>
+</div>
+
+=== lists
+
+---
+<div className="page">
+  <ul><li>x</li><li>x<ul><li>x</li></ul></li></ul>
+  <ol><li>x</li><li>x</li></ol>
+  <dl><dt>x</dt><dd>x</dd></dl>
+</div>
+
+=== list-reset
+ul { list-style: none; margin: 0; padding: 0; }
+li { margin-bottom: 5px; }
+li:last-child { margin-bottom: 0; }
+---
+<div className="page"><ul><li>x</li><li>xx</li></ul></div>
+
+=== list-markers paint=2
+.row { margin: 0; padding-left: 40px; font-size: 20px; }
+.v1 { list-style-type: none; }
+.v2 { list-style-type: disc; }
+.v3 { list-style-type: circle; }
+.v4 { list-style-type: square; }
+.v5 { list-style-type: decimal; }
+---
+<div className="page">
+  <ul className="row v1"><li>p</li></ul>
+  <ul className="row v2"><li>p</li></ul>
+  <ul className="row v3"><li>p</li></ul>
+  <ul className="row v4"><li>p</li></ul>
+  <ul className="row v5"><li>p</li></ul>
+</div>
+
+=== list-start
+.a { list-style: decimal inside; }
+---
+<div className="page"><ol className="a" start={3}><li>x</li></ol></div>
+
+=== inline
+code, kbd, samp { font-family: Ahem; font-size: 20px; }
+
+---
+<div className="page">
+  <div>x <strong>x</strong> <b>x</b> <em>x</em> <i>x</i></div>
+  <div><u>x</u> <s>x</s> <del>x</del> <mark>x</mark> <cite>x</cite></div>
+  <div><code>x</code> <kbd>x</kbd> <samp>x</samp> <time>x</time></div>
+</div>
+
+=== inline-sizes
+
+---
+<div className="page"><div>x<small>x</small>x</div><div>x<sub>x</sub>x</div><div>x<sup>x</sup>x</div></div>
+
+=== mark-colour paint=5 dark
+
+---
+<div className="page"><mark>p p</mark></div>
+
+=== rule paint=2
+hr { width: 100px; }
+.own { border: 0; height: 2px; background: #f00; margin: 10px 0; }
+---
+<div className="page">x<hr />x<hr className="own" /></div>
+
+=== fieldset
+
+---
+<div className="page"><fieldset>x</fieldset></div>
+
+=== fieldset-reset
+fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+---
+<div className="page"><fieldset>x</fieldset></div>
+
+=== label
+input { font-family: Ahem; }
+
+---
+<div className="page"><label htmlFor="n">x</label><input id="n" className="n" /></div>

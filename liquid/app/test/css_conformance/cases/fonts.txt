@@ -1,0 +1,116 @@
+=== paragraph widths=400,240 real
+@font-face { font-family: "Serif Test"; src: url("./liquid-serif-bold.ttf"); font-weight: 700; }
+@font-face { font-family: "Hand Test"; src: url("./excalifont.ttf"); }
+.page { font: 700 16px/1.5 "Serif Test"; }
+.hand { font: 400 16px/1.5 "Hand Test"; }
+---
+<div className="page">
+  <div className="a">Water the plants, then call Ada about the trip to Vienna and the 1,250 seeds.</div>
+  <div className="hand">Water the plants, then call Ada about the trip to Vienna and the 1,250 seeds.</div>
+</div>
+
+=== normal-line-height real
+@font-face { font-family: "Serif Test"; src: url("./liquid-serif-bold.ttf"); font-weight: 700; }
+@font-face { font-family: "Hand Test"; src: url("./excalifont.ttf"); }
+.page { font: 700 16px/1.5 "Serif Test"; }
+.hand { font: 400 16px/1.5 "Hand Test"; }
+.n { line-height: normal; }
+.n > div { width: max-content; }
+---
+<div className="page"><div className="n"><div>Water</div></div><div className="hand n"><div>Water</div></div></div>
+
+=== headline widths=400,240 real
+@font-face { font-family: "Serif Test"; src: url("./liquid-serif-bold.ttf"); font-weight: 700; }
+@font-face { font-family: "Hand Test"; src: url("./excalifont.ttf"); }
+.page { font: 700 16px/1.5 "Serif Test"; }
+.hand { font: 400 16px/1.5 "Hand Test"; }
+.h { font-size: 44px; line-height: 1.1; letter-spacing: -1px; }
+.k { font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; }
+---
+<div className="page">
+  <div className="k">Garden journal</div>
+  <div className="h">Rain on Tuesday</div>
+  <div className="hand h">Rain on Tuesday</div>
+</div>
+
+=== numbers real
+@font-face { font-family: "Serif Test"; src: url("./liquid-serif-bold.ttf"); font-weight: 700; }
+@font-face { font-family: "Hand Test"; src: url("./excalifont.ttf"); }
+.page { font: 700 16px/1.5 "Serif Test"; }
+.hand { font: 400 16px/1.5 "Hand Test"; }
+.page > div { width: max-content; }
+.t { font-variant-numeric: tabular-nums; }
+---
+<div className="page">
+  <div className="t">111</div>
+  <div className="t">888</div>
+  <div className="hand">1,250.00</div>
+</div>
+
+=== features real
+@font-face { font-family: "Serif Test"; src: url("./liquid-serif-bold.ttf"); font-weight: 700; }
+@font-face { font-family: "Hand Test"; src: url("./excalifont.ttf"); }
+.page { font: 700 16px/1.5 "Serif Test"; }
+.hand { font: 400 16px/1.5 "Hand Test"; }
+.page > div { width: max-content; }
+.kern { font-feature-settings: "kern" 0; }
+.liga { font-feature-settings: "liga" 0, "calt" 0; }
+.axis { font-variation-settings: "wght" 700; }
+.plain { font-feature-settings: normal; font-variation-settings: normal; }
+---
+<div className="page">
+  <div className="kern">AVAST office</div>
+  <div className="liga">AVAST office</div>
+  <div className="axis">AVAST office</div>
+  <div className="plain">AVAST office</div>
+</div>
+
+=== variant-numeric real
+@font-face { font-family: "Serif Test"; src: url("./liquid-serif-bold.ttf"); font-weight: 700; }
+@font-face { font-family: "Hand Test"; src: url("./excalifont.ttf"); }
+.page { font: 700 16px/1.5 "Serif Test"; }
+.hand { font: 400 16px/1.5 "Hand Test"; }
+.row { width: max-content; }
+.v1 { font-variant-numeric: normal; }
+.v2 { font-variant-numeric: tabular-nums; }
+.v3 { font-variant-numeric: lining-nums; }
+.v4 { font-variant-numeric: oldstyle-nums; }
+.v5 { font-variant-numeric: proportional-nums; }
+.v6 { font-variant-numeric: slashed-zero; }
+---
+<div className="page">
+  <div className="row v1">0123</div>
+  <div className="row v2">0123</div>
+  <div className="row v3">0123</div>
+  <div className="row v4">0123</div>
+  <div className="row v5">0123</div>
+  <div className="row v6">0123</div>
+</div>
+
+=== variant-caps real
+@font-face { font-family: "Serif Test"; src: url("./liquid-serif-bold.ttf"); font-weight: 700; }
+@font-face { font-family: "Hand Test"; src: url("./excalifont.ttf"); }
+.page { font: 700 16px/1.5 "Serif Test"; }
+.hand { font: 400 16px/1.5 "Hand Test"; }
+.row { width: max-content; }
+.v1 { font-variant-caps: normal; }
+.v2 { font-variant-caps: small-caps; }
+---
+<div className="page"><div className="row v1">Water</div><div className="row v2">Water</div></div>
+
+=== fallback
+.a { font-family: "No Such Font", Ahem; width: max-content; }
+---
+<div className="page"><div className="a">xx</div></div>
+
+=== variant-shorthand real
+@font-face { font-family: "Serif Test"; src: url("./liquid-serif-bold.ttf"); font-weight: 700; }
+.page { font: 700 16px/1.5 "Serif Test"; }
+.page > div { width: max-content; }
+.t { font-variant: tabular-nums; }
+.n { font-variant: normal; }
+---
+<div className="page">
+  <div className="t">111</div>
+  <div className="n">111</div>
+</div>

@@ -1,0 +1,247 @@
+=== box-sizing
+.page > div { width: 100px; height: 40px; padding: 10px; border: 5px solid #333; }
+.content { box-sizing: content-box; }
+.border { box-sizing: border-box; }
+---
+<div className="page"><div className="content" /><div className="border" /></div>
+
+=== sizes widths=400,240
+.fixed { width: 120px; height: 20px; }
+.share { width: 50%; height: 20px; }
+.auto { width: auto; height: auto; }
+.minc { width: min-content; }
+.maxc { width: max-content; }
+.fitc { width: fit-content; }
+.hmin { height: min-content; }
+.hmax { height: max-content; }
+.hfit { height: fit-content; }
+.a { height: 20px; }
+---
+<div className="page">
+  <div className="fixed" />
+  <div className="share" />
+  <div className="auto"><div className="a" /></div>
+  <div className="minc">xx xxx</div>
+  <div className="maxc">xx xxx</div>
+  <div className="fitc">xx xxx</div>
+  <div className="hmin">x</div>
+  <div className="hmax">x</div>
+  <div className="hfit">x</div>
+</div>
+
+=== limits widths=400,240
+.page > div { height: 20px; }
+.minw { width: 10px; min-width: 60px; }
+.maxw { max-width: 150px; }
+.share { min-width: 50%; width: 10px; }
+.sharemax { max-width: 25%; }
+.none { max-width: none; min-width: auto; }
+.page > .minh { height: 5px; min-height: 30px; }
+.page > .maxh { height: 50px; max-height: 15px; }
+.page > .free { min-height: auto; max-height: none; }
+.both { width: 50px; min-width: 90px; max-width: 70px; }
+---
+<div className="page">
+  <div className="minw" />
+  <div className="maxw" />
+  <div className="share" />
+  <div className="sharemax" />
+  <div className="none" />
+  <div className="minh" />
+  <div className="maxh" />
+  <div className="free" />
+  <div className="both" />
+</div>
+
+=== percent-height
+.fixed { height: 120px; }
+.auto { width: 100px; }
+.half { height: 50%; width: 40px; }
+.full { height: 100%; width: 40px; }
+.min { min-height: 50%; width: 40px; }
+---
+<div className="page">
+  <div className="fixed"><div className="half" /><div className="full" /></div>
+  <div className="auto"><div className="half">x</div><div className="full">x</div></div>
+  <div className="fixed"><div className="min">x</div></div>
+</div>
+
+=== percent-height-chain
+.outer { height: 200px; }
+.middle { height: 50%; }
+.inner { height: 50%; width: 30px; }
+.flex { display: flex; height: 80px; }
+.flex > .full { height: 100%; width: 30px; }
+.grid { display: grid; grid-template-rows: 60px; }
+.grid > .full { height: 100%; width: 30px; }
+.stretched { width: 60px; }
+.stretched > .full { height: 100%; width: 30px; }
+---
+<div className="page">
+  <div className="outer"><div className="middle"><div className="inner" /></div></div>
+  <div className="flex"><div className="full" /><div className="stretched"><div className="full" /></div></div>
+  <div className="grid"><div className="full" /></div>
+</div>
+
+=== percent-in-inset
+.frame { position: relative; width: 200px; height: 100px; }
+.fill { position: absolute; inset: 10px; }
+.full { width: 100%; height: 100%; }
+.half { width: 50%; height: 50%; }
+---
+<div className="page">
+  <div className="frame"><div className="fill"><div className="full" /></div></div>
+  <div className="frame"><div className="fill"><div className="half" /></div></div>
+</div>
+
+=== image-in-inset
+.frame { position: relative; width: 200px; height: 100px; }
+.fill { position: absolute; inset: 10px; }
+.full { display: block; width: 100%; height: 100%; }
+.tall { display: block; height: 100%; }
+---
+<div className="page">
+  <div className="frame"><div className="fill"><img className="full" src="./photo.png" alt="" /></div></div>
+  <div className="frame"><div className="fill"><img className="tall" src="./photo.png" alt="" /></div></div>
+</div>
+
+=== padding widths=400,240
+.page > div { background: #ccc; }
+.a { height: 10px; }
+.one { padding: 10px; }
+.two { padding: 10px 20px; }
+.three { padding: 5px 10px 15px; }
+.four { padding: 1px 2px 3px 4px; }
+.sides { padding-top: 4px; padding-right: 8px; padding-bottom: 12px; padding-left: 16px; }
+.share { padding: 10%; }
+.axes { padding-inline: 10px 20px; padding-block: 5px; }
+---
+<div className="page">
+  <div className="one"><div className="a" /></div>
+  <div className="two"><div className="a" /></div>
+  <div className="three"><div className="a" /></div>
+  <div className="four"><div className="a" /></div>
+  <div className="sides"><div className="a" /></div>
+  <div className="share"><div className="a" /></div>
+  <div className="axes"><div className="a" /></div>
+</div>
+
+=== margin widths=400,240
+.page { display: flow-root; }
+.page > div { width: 80px; height: 10px; }
+.sides { margin-top: 4px; margin-right: 8px; margin-bottom: 12px; margin-left: 16px; }
+.four { margin: 1px 2px 3px 4px; }
+.centre { margin: 0 auto; }
+.end { margin-left: auto; }
+.start { margin-right: auto; }
+.share { margin-left: 25%; }
+.minus { margin-left: -10px; margin-top: -5px; }
+.axes { margin-inline: 10px 20px; margin-block: 5px; }
+---
+<div className="page">
+  <div className="sides" />
+  <div className="four" />
+  <div className="centre" />
+  <div className="end" />
+  <div className="start" />
+  <div className="share" />
+  <div className="minus" />
+  <div className="axes" />
+</div>
+
+=== aspect-ratio
+.page > div { width: 160px; }
+.ratio { aspect-ratio: 16 / 9; }
+.square { aspect-ratio: 1; }
+.auto { aspect-ratio: auto; }
+.page > .fromheight { width: auto; height: 40px; aspect-ratio: 2; }
+.content { aspect-ratio: 8; }
+.capped { aspect-ratio: 1; max-height: 50px; }
+---
+<div className="page">
+  <div className="ratio" />
+  <div className="square" />
+  <div className="auto">x</div>
+  <div className="fromheight" />
+  <div className="content">xx xx xx xx xx xx xx</div>
+  <div className="capped" />
+</div>
+
+=== aspect-ratio-items
+.flex { display: flex; width: 200px; }
+.grid { display: grid; grid-template-columns: 1fr 1fr; width: 200px; }
+.card { aspect-ratio: 4 / 3; flex: 1; }
+.start { align-items: flex-start; }
+---
+<div className="page">
+  <div className="flex start"><div className="card" /><div className="card" /></div>
+  <div className="flex"><div className="card" /><div className="card" /></div>
+  <div className="grid"><div className="card" /><div className="card" /></div>
+</div>
+
+=== display-kinds
+.a { width: 30px; height: 20px; display: inline-block; }
+.row { list-style-type: none; }
+.v1 { display: block; }
+.v2 { display: inline; }
+.v3 { display: inline-block; }
+.v4 { display: flex; }
+.v5 { display: inline-flex; }
+.v6 { display: grid; }
+.v7 { display: inline-grid; }
+.v8 { display: flow-root; }
+.v9 { display: list-item; }
+---
+<div className="page">
+  <div className="row v1"><div className="a" /><div className="a" /></div>
+  <div className="row v2"><div className="a" /><div className="a" /></div>
+  <div className="row v3"><div className="a" /><div className="a" /></div>
+  <div className="row v4"><div className="a" /><div className="a" /></div>
+  <div className="row v5"><div className="a" /><div className="a" /></div>
+  <div className="row v6"><div className="a" /><div className="a" /></div>
+  <div className="row v7"><div className="a" /><div className="a" /></div>
+  <div className="row v8"><div className="a" /><div className="a" /></div>
+  <div className="row v9"><div className="a" /><div className="a" /></div>
+</div>
+
+=== display-none-contents
+.gone { display: none; }
+.through { display: contents; padding: 50px; }
+.flex { display: flex; gap: 10px; }
+.a { width: 30px; height: 20px; }
+---
+<div className="page">
+  <div className="gone">x</div>
+  <div className="flex">
+    <div className="a" />
+    <div className="gone" />
+    <div className="through"><div className="a" /><div className="a" /></div>
+    <div className="a" />
+  </div>
+</div>
+
+=== visibility paint=10
+.page { background: #fff; }
+.a { width: 40px; height: 20px; background: #f00; }
+.hidden { visibility: hidden; }
+.shown { visibility: visible; background: #00f; width: 20px; height: 20px; }
+---
+<div className="page">
+  <div className="a" />
+  <div className="a hidden"><div className="shown" /></div>
+  <div className="a" />
+</div>
+
+=== logical-sizes
+.a { inline-size: 50px; block-size: 20px; min-inline-size: 60px; max-block-size: 10px; }
+.b { inline-size: 50px; block-size: 20px; max-inline-size: 40px; min-block-size: 30px; }
+.c { width: 50px; height: 10px; margin-inline-start: 10px; margin-inline-end: 5px; margin-block-start: 6px; margin-block-end: 7px; padding-inline-start: 1px; padding-inline-end: 2px; padding-block-start: 3px; padding-block-end: 4px; }
+.frame { position: relative; height: 50px; }
+.pin { position: absolute; inset-inline-start: 10px; inset-inline-end: 20px; inset-block-start: 5px; inset-block-end: 15px; }
+---
+<div className="page">
+  <div className="a" />
+  <div className="b" />
+  <div className="c" />
+  <div className="frame"><div className="pin" /></div>
+</div>

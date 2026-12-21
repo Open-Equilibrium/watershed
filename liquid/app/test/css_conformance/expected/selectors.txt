@@ -1,0 +1,192 @@
+=== basic 1cc257c4
+# 400
+div.page 0 1 400 5
+ div 0 1 400 5
+ section 0 7 20 5
+ div.a 0 13 30 5
+ div 0 19 40 5
+ div.a.b 0 25 50 5
+ section.a 0 31 60 5
+ div.c 0 37 70 5
+ div 0 43 70 5
+=== combinators a39f49fb
+# 400
+div.page 0 0 400 40
+ div.a 0 0 20 5
+ div.outer 0 5 10 5
+  div.a 0 5 30 5
+  div.deep 0 10 60 5
+ div.b 0 10 10 5
+ div.c 0 15 40 5
+ div.c 0 20 10 5
+ div.d 0 25 50 5
+ div.d 0 30 50 5
+ div.deep 0 35 10 5
+=== attributes ffb5ddc9
+# 400
+div.page 0 0 400 40
+ div 0 0 20 5
+ div 0 5 30 5
+ div 0 10 40 5
+ div 0 15 50 5
+ div 0 20 60 5
+ div 0 25 70 5
+ input 0 30 80 10
+=== structure 3f3f2756
+# 400
+div.page 0 1 400 91
+ div.list 0 1 400 47
+  div 10 1 20 7
+  div 0 9 40 6
+  div 0 15 10 7
+  div 10 22 10 6
+  div 0 28 10 7
+  div 0 35 50 6
+  div 10 41 30 7
+ div.solo 0 48 400 5
+  div 0 48 60 5
+ div.void 0 53 400 9
+ div.void 0 62 400 30 | 0 67 20 20
+=== of-type c7bba8ab
+# 400
+div.page 0 0 400 30
+ div.list 0 0 400 30
+  div 0 0 10 5
+  section 0 5 20 5
+  div 0 10 10 5
+  section 0 15 40 5
+  section 0 20 30 5
+  div 0 25 50 5
+=== logic 8c3de5cc
+# 400
+div.page 0 0 400 22
+ div.a 0 0 10 5
+ div.b 0 5 20 6
+ div.c 5 11 20 6
+ div.d 5 17 20 5
+=== form-states ca7ea693
+# 400
+div.page 0 0 400 50
+ input 0 0 20 10
+ input 0 10 30 10
+ input 0 20 40 10
+ button 0 30 50 10
+ button 0 40 60 10
+=== root 32e7e569
+# 400
+div.page 0 0 400 15
+ div.a 0 0 30 5
+ div.b 0 5 40 5
+ div.c 0 10 50 5
+=== cascade 9c5c9a24
+# 400
+div.page 0 0 400 20
+ div.a 0 0 30 5
+ div.a 0 5 40 5
+ div.b 0 10 50 5
+ div.c 0 15 70 5
+=== variables 0fd199e1
+# 400
+div.page 0 0 400 40
+ div.a 0 0 30 10
+ div.b 0 10 20 5
+  div.in 0 10 20 5
+ div.c 0 15 30 5
+ div.d 0 20 400 10
+ div.pair 0 30 40 10
+=== variables-inherit e134e47e
+# 400
+div.page 0 0 400 25
+ div.outer 0 0 80 25
+  div.a 0 0 50 5
+  div.mid 0 5 80 5
+   div.a 0 5 50 5
+  div.wide 0 10 80 5
+  div.initial 0 15 80 5
+  div.unset 0 20 80 5
+=== before-after fa063317
+# 400
+div.page 0 0 400 220
+ div.a 0 0 400 60 | 40 26 20 20
+ div.b 0 60 400 40 | 0 75 20 20
+ div.c 0 100 400 30
+ div.d 0 130 400 30 | 60 135 20 20
+ div.e 0 160 400 30 | 0 165 20 20
+ div.flex 0 190 400 30 | 190 195 20 20
+:
+2x fff
+1x -*6
+1x 000*6
+1x -*6 000*4
+1x fff
+1x f00*2
+1x -*2
+1x 000*2
+1x -*2
+1x fff
+2x fff*38 00f*2
+1x -*8
+1x 000*8
+1x -*8
+1x -*2
+1x 000*2
+1x -*2
+1x 0f0*2 fff*17 -*2 fff*17 0f0*2
+1x fff*19 000*2
+1x fff*19 -*2
+=== placeholder ea6774bf
+# 400
+div.page 0 0 400 30
+ input 0 0 100 30
+:
+1x fff
+4x f00*8
+=== hover 81562c32
+# 400
+div.page 0 0 400 70
+ div.box 0 0 400 20
+  div.over 0 0 400 20
+   div.in 0 0 80 20
+   div.lid 0 0 400 20
+ div.b 0 20 40 30
+ div.a 0 50 40 20
+=== active 2c4d1bbe
+# 400
+div.page 0 0 400 30
+ div.a 0 0 60 20
+ div.b 0 20 400 10
+=== focus 731f6715
+# 400
+div.page 0 0 400 60
+ div.box 0 0 400 40
+  input.a 10 10 60 20
+ button 0 40 40 20
+=== focus-visible 75d18709
+# 400
+div.page 0 0 400 30
+ button.a 0 0 60 30
+=== inherit-shorthands 487dad5b
+# 400
+div.outer 10 10 380 331
+ div.border 190 20 20 30 | 195 30 10 10
+ div.side 192.5 60 15 20 | 197.5 65 10 10
+ div.style 190 90 20 30 | 195 100 10 10
+ div.space 190 140 20 30 | 195 150 10 10
+ div.font 185 180 30 30
+  div.in 185 180 30 30 | 185 180 30 30
+ button.small 187 220 26 26 | 195 228 10 10
+ div.flow 195 251 10 45
+  span 195 251 10 20 | 195 256 10 10
+  span 195 276 10 20 | 195 281 10 10
+ div.wide 195 306 10 20
+  span 195 306 10 20 | 195 311 10 10
+=== reset-shorthands f12ac638
+# 400
+div.page 0 10 400 295
+ div.border 10 10 380 30 | 15 20 10 10
+ div.initial 10 50 380 30 | 15 60 10 10
+ div.side 10 90 380 35 | 20 100 10 10
+ div.style 10 135 380 30 | 15 145 10 10
+ div.font 10 175 380 50 | 20 190 20 20
+ div.space 0 235 400 30 | 5 245 10 10
+ div.axis 0 275 400 30 | 10 285 10 10

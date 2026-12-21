@@ -1,0 +1,90 @@
+=== notations paint=5 dark
+html { color: #123456; }
+.row { height: 10px; width: 20px; }
+.v1 { background-color: red; }
+.v2 { background-color: rebeccapurple; }
+.v3 { background-color: #f80; }
+.v4 { background-color: #f808; }
+.v5 { background-color: #ff8800; }
+.v6 { background-color: #ff880080; }
+.v7 { background-color: rgb(255 128 0); }
+.v8 { background-color: rgb(255, 128, 0); }
+.v9 { background-color: rgba(255, 128, 0, 0.5); }
+.v10 { background-color: rgb(100% 50% 0% / 50%); }
+.v11 { background-color: hsl(200 80% 40%); }
+.v12 { background-color: hsla(200, 80%, 40%, 0.5); }
+.v13 { background-color: hwb(200 20% 30%); }
+.v14 { background-color: lab(60 40 30); }
+.v15 { background-color: lch(60 50 80); }
+.v16 { background-color: oklab(0.7 0.1 0.1); }
+.v17 { background-color: oklch(0.7 0.15 150); }
+.v18 { background-color: oklch(70% 0.15 150 / 50%); }
+.v19 { background-color: color(srgb 0.2 0.6 0.4); }
+.v20 { background-color: color(srgb-linear 0.2 0.6 0.4); }
+.v21 { background-color: color(display-p3 0.2 0.6 0.4); }
+.v22 { background-color: color-mix(in srgb, #f00, #00f); }
+.v23 { background-color: color-mix(in srgb, #f00 25%, #00f); }
+.v24 { background-color: color-mix(in oklab, #f00, #00f); }
+.v25 { background-color: color-mix(in oklch, #f00, #00f); }
+.v26 { background-color: color-mix(in srgb, #f00 40%, transparent); }
+.v27 { background-color: currentColor; }
+.v28 { background-color: transparent; }
+.v29 { background-color: light-dark(#f00, #00f); }
+.v30 { background-color: hsl(0.5turn 80% 40%); }
+---
+<div className="page">
+  <div className="row v1" />
+  <div className="row v2" />
+  <div className="row v3" />
+  <div className="row v4" />
+  <div className="row v5" />
+  <div className="row v6" />
+  <div className="row v7" />
+  <div className="row v8" />
+  <div className="row v9" />
+  <div className="row v10" />
+  <div className="row v11" />
+  <div className="row v12" />
+  <div className="row v13" />
+  <div className="row v14" />
+  <div className="row v15" />
+  <div className="row v16" />
+  <div className="row v17" />
+  <div className="row v18" />
+  <div className="row v19" />
+  <div className="row v20" />
+  <div className="row v21" />
+  <div className="row v22" />
+  <div className="row v23" />
+  <div className="row v24" />
+  <div className="row v25" />
+  <div className="row v26" />
+  <div className="row v27" />
+  <div className="row v28" />
+  <div className="row v29" />
+  <div className="row v30" />
+</div>
+
+=== inherit paint=5
+.outer { color: #f00; border: 5px solid; }
+.a { width: 40px; height: 20px; background: currentColor; }
+.b { width: 40px; height: 20px; color: #00f; background: currentColor; }
+.c { width: 40px; height: 20px; background: inherit; }
+.wide { color: initial; background-color: currentColor; width: 40px; height: 20px; }
+.unset { color: unset; background: currentColor; width: 40px; height: 20px; }
+---
+<div className="page">
+  <div className="outer">
+    <div className="a" />
+    <div className="b" />
+    <div className="c" />
+    <div className="wide" />
+    <div className="unset" />
+  </div>
+</div>
+
+=== text paint=10
+.a { color: #f00; font-size: 40px; line-height: 1; }
+.b { color: rgb(0 0 255 / 50%); }
+---
+<div className="page"><div className="a">x<span className="b">x</span></div></div>
