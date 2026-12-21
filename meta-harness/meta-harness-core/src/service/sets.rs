@@ -73,7 +73,10 @@ impl ThreadSets {
             };
             let mut threads = self.threads.lock().await;
             if let Some(item) = item {
-                threads.merge(&item);
+                let unsure = threads.merge(&item);
+                if unsure {
+                    threads.merge(&crate::host::shell_snapshot(client).await?);
+                }
             }
             if !threads.listed {
                 continue;
@@ -165,14 +168,14 @@ impl Threads {
         Ok(())
     }
 
-    fn merge(&mut self, item: &Value) {
+    fn merge(&mut self, item: &Value) -> bool {
         let snapshot = &item["snapshot"];
         if snapshot.is_object() {
             let whole = item["resolvedRepositoryIdentityRoots"].is_null();
             if whole && sequence_of(&snapshot["snapshotSequence"]) >= self.sequence {
                 self.list(snapshot);
             }
-            return;
+            return false;
         }
         let (thread, active) = (&item["thread"], item["location"] != "archive");
         let sequence = sequence_of(&item["sequence"]);
@@ -180,7 +183,8 @@ impl Threads {
         if thread.is_object() {
             let id = id_of(thread);
             if sequence < since(&id) {
-                return;
+                let said = active.then(|| row(thread, sequence, None));
+                return self.rows.get(&id).map(Row::state) != said.as_ref().map(Row::state);
             }
             let before = self.rows.remove(&id);
             if active {
@@ -188,11 +192,14 @@ impl Threads {
                 self.rows.insert(id, row(thread, sequence, before));
             }
         } else if active && let Some(removed) = item["threadId"].as_str() {
-            if sequence >= since(removed) {
-                self.rows.remove(removed);
-            }
+            let older = sequence < since(removed);
             self.removed.insert(removed.to_owned());
+            if older {
+                return self.rows.contains_key(removed);
+            }
+            self.rows.remove(removed);
         }
+        false
     }
 
     fn list(&mut self, snapshot: &Value) {
@@ -236,6 +243,12 @@ struct Row {
     sequence: u64,
     idle: bool,
     retry: Option<Instant>,
+}
+
+impl Row {
+    fn state(&self) -> (&ToolChanges, bool) {
+        (&self.tools, self.idle)
+    }
 }
 
 fn sequence_of(value: &Value) -> u64 {
