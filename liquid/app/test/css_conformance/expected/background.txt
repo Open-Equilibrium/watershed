@@ -674,8 +674,9 @@ div.page 0 0 400 320
 2x 683*4 483*4
 2x ca4*4 6ac*4
 1x ffff45*4 8bfffd 8bfffe 8bfffd 8bfffe
-1x ffff45*4 8bfffd*4
-2x 3f5f00*4 005f00*4
+1x ffff45*4 8bfffe*4
+1x 3f5f00*4 005f00*4
+1x 3f5f00 405f00 3f5f00 405f00 005f00*4
 2x c1af1b*4 36afad*4
 2x 89ac20*4 49ac59*4
 2x 621*4 229*4

@@ -26,6 +26,16 @@ pub fn declare(name: &'static str, value: &[Token], context: &Context, out: &mut
             out.extend(CORNERS.into_iter().zip(corners(value, context)?));
             Ok(())
         }
+        "border-spacing" => {
+            let parts = words(value);
+            let (Some(across), Some(down), None) = (parts.first(), parts.last(), parts.get(2))
+            else {
+                return Err("it takes one or two lengths".into());
+            };
+            let size = |part: &Token| length(std::slice::from_ref(part), 0, "", context);
+            out.push((name, json!([size(across)?, size(down)?])));
+            Ok(())
+        }
         corner if CORNERS.contains(&corner) => {
             let [x, y, ..] = four(value)?;
             out.push((corner, radii(&x, &y, context)?));

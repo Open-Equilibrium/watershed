@@ -8,6 +8,7 @@ import 'css_border.dart';
 import 'css_box.dart';
 import 'css_gradient.dart';
 import 'css_ink.dart';
+import 'css_inner.dart';
 import 'css_limits.dart';
 import 'css_style.dart';
 import 'css_value.dart';
@@ -170,6 +171,14 @@ void _layer(
   double alpha,
 ) {
   final (:size, :position, :repeat, :zoom) = placing;
+  if (layer case {'icon': final String icon, 'ink': final ink}) {
+    return paintIcon(
+      canvas,
+      icon,
+      colourOf(ink) ?? const Color(0xff000000),
+      area.outerRect,
+    );
+  }
   final image = layer['url'] is String ? ink.images('${layer['url']}') : null;
   final drawing = ink.drawings[layer['url']];
   if (layer['url'] is String && image == null && drawing == null) return;

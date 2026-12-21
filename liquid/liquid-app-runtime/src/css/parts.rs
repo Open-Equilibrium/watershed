@@ -1,0 +1,55 @@
+use super::tokens::Token;
+
+const NAMES: [&str; 18] = [
+    "-webkit-datetime-edit",
+    "-webkit-datetime-edit-fields-wrapper",
+    "-webkit-datetime-edit-text",
+    "-webkit-datetime-edit-month-field",
+    "-webkit-datetime-edit-day-field",
+    "-webkit-datetime-edit-year-field",
+    "-webkit-datetime-edit-hour-field",
+    "-webkit-datetime-edit-minute-field",
+    "-webkit-datetime-edit-second-field",
+    "-webkit-datetime-edit-millisecond-field",
+    "-webkit-datetime-edit-ampm-field",
+    "-webkit-datetime-edit-week-field",
+    "-webkit-calendar-picker-indicator",
+    "-webkit-inner-spin-button",
+    "-webkit-outer-spin-button",
+    "-webkit-search-cancel-button",
+    "-webkit-color-swatch-wrapper",
+    "-webkit-color-swatch",
+];
+
+pub fn is_part(tag: &str) -> bool {
+    tag.starts_with("::")
+}
+
+pub fn named(token: &Token) -> Result<String, String> {
+    let Token::Ident(name) = token else {
+        return Err("'::' needs a name".into());
+    };
+    if NAMES.contains(&name.as_str()) || name.starts_with("-liquid-") {
+        return Ok(format!("::{name}"));
+    }
+    Err(format!("::{name} is not supported; {}", instead(name)))
+}
+
+fn instead(name: &str) -> &'static str {
+    match name {
+        _ if name.contains("slider") || name.contains("range") => {
+            "a range keeps its own look; colour it with accent-color"
+        }
+        _ if name.contains("progress") || name.contains("meter") => {
+            "colour a progress with accent-color, or draw the bar with a div"
+        }
+        _ if name.contains("scrollbar") => "use scrollbar-width",
+        "selection" => "selected text keeps the colour of the system",
+        "-webkit-details-marker" => "use summary { list-style: none } or summary::marker",
+        "details-content" => "put the content in a <div> and style that",
+        "file-selector-button" => "an App opens no files",
+        _ => {
+            "use ::before, ::after, ::placeholder, ::marker, ::backdrop or a part of a field such as ::-webkit-datetime-edit, ::-webkit-calendar-picker-indicator, ::-webkit-inner-spin-button, ::-webkit-search-cancel-button or ::-webkit-color-swatch"
+        }
+    }
+}

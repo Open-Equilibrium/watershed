@@ -2277,3 +2277,138 @@ div.page 0 0 400 100
   img 10 10 190 80
  div.half 300 10 90 80
   img 300 10 80 40
+=== img-out-of-flow dce0c6e4
+# 400
+div.page 0 0 400 900
+ div.row.v1 0 0 200 90
+  img 0 0 80 40
+ div.row.v2 0 90 200 90
+  img 0 90 72 36
+ div.row.v3 0 180 200 90
+  img 0 180 100 50
+ div.row.v4 0 270 200 90
+  img 0 270 60 30
+ div.row.v5 0 360 200 90
+  img 0 360 30 15
+ div.row.v6 0 450 200 90
+  img 10 450 80 40
+ div.row.v7 0 540 200 90
+  img 0 540 200 90
+ div.row.v8 0 630 200 90
+  img 0 635 80 40
+ div.row.v9 0 720 200 90
+  img 160 770 40 40
+ div.row.v10 0 810 200 90
+  img 0 810 120 60
+# 400 2x
+div.page 0 0 400 900
+ div.row.v1 0 0 200 90
+  img 0 0 80 40
+ div.row.v2 0 90 200 90
+  img 0 90 72 36
+ div.row.v3 0 180 200 90
+  img 0 180 100 50
+ div.row.v4 0 270 200 90
+  img 0 270 60 30
+ div.row.v5 0 360 200 90
+  img 0 360 30 15
+ div.row.v6 0 450 200 90
+  img 10 450 80 40
+ div.row.v7 0 540 200 90
+  img 0 540 200 90
+ div.row.v8 0 630 200 90
+  img 0 635 80 40
+ div.row.v9 0 720 200 90
+  img 160 770 40 40
+ div.row.v10 0 810 200 90
+  img 0 810 120 60
+=== svg-out-of-flow cce2154d
+# 400
+div.page 0 0 400 900
+ div.row.v1 0 0 200 90
+  svg 0 0 200 100
+ div.row.v2 0 90 200 90
+  svg 0 90 72 36
+ div.row.v3 0 180 200 90
+  svg 0 180 100 50
+ div.row.v4 0 270 200 90
+  svg 0 270 60 30
+ div.row.v5 0 360 200 90
+  svg 0 360 30 15
+ div.row.v6 0 450 200 90
+  svg 10 450 170 85
+ div.row.v7 0 540 200 90
+  svg 0 540 200 90
+ div.row.v8 0 630 200 90
+  svg 0 635 200 100
+ div.row.v9 0 720 200 90
+  svg 160 770 40 40
+ div.row.v10 0 810 200 90
+  svg 0 810 200 100
+# 400 2x
+div.page 0 0 400 900
+ div.row.v1 0 0 200 90
+  svg 0 0 200 100
+ div.row.v2 0 90 200 90
+  svg 0 90 72 36
+ div.row.v3 0 180 200 90
+  svg 0 180 100 50
+ div.row.v4 0 270 200 90
+  svg 0 270 60 30
+ div.row.v5 0 360 200 90
+  svg 0 360 30 15
+ div.row.v6 0 450 200 90
+  svg 10 450 170 85
+ div.row.v7 0 540 200 90
+  svg 0 540 200 90
+ div.row.v8 0 630 200 90
+  svg 0 635 200 100
+ div.row.v9 0 720 200 90
+  svg 160 770 40 40
+ div.row.v10 0 810 200 90
+  svg 0 810 200 100
+=== canvas-out-of-flow cf2699f5
+# 400
+div.page 0 0 400 900
+ div.row.v1 0 0 200 90
+  canvas 0 0 80 40
+ div.row.v2 0 90 200 90
+  canvas 0 90 72 36
+ div.row.v3 0 180 200 90
+  canvas 0 180 100 50
+ div.row.v4 0 270 200 90
+  canvas 0 270 60 30
+ div.row.v5 0 360 200 90
+  canvas 0 360 30 15
+ div.row.v6 0 450 200 90
+  canvas 10 450 80 40
+ div.row.v7 0 540 200 90
+  canvas 0 540 200 90
+ div.row.v8 0 630 200 90
+  canvas 0 635 80 40
+ div.row.v9 0 720 200 90
+  canvas 160 770 40 40
+ div.row.v10 0 810 200 90
+  canvas 0 810 120 60
+# 400 2x
+div.page 0 0 400 900
+ div.row.v1 0 0 200 90
+  canvas 0 0 80 40
+ div.row.v2 0 90 200 90
+  canvas 0 90 72 36
+ div.row.v3 0 180 200 90
+  canvas 0 180 100 50
+ div.row.v4 0 270 200 90
+  canvas 0 270 60 30
+ div.row.v5 0 360 200 90
+  canvas 0 360 30 15
+ div.row.v6 0 450 200 90
+  canvas 10 450 80 40
+ div.row.v7 0 540 200 90
+  canvas 0 540 200 90
+ div.row.v8 0 630 200 90
+  canvas 0 635 80 40
+ div.row.v9 0 720 200 90
+  canvas 160 770 40 40
+ div.row.v10 0 810 200 90
+  canvas 0 810 120 60

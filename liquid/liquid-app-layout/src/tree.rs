@@ -2,6 +2,7 @@ use crate::length::Calcs;
 use crate::limits::{self, Limits};
 use crate::replaced::{Ask, Natural, shares};
 use crate::seen::{self, Seen};
+use crate::table::Part;
 use crate::{MAX_BOX_DEPTH, MAX_BOXES, MAX_LAYOUT_STEPS, style};
 use serde_json::{Map, Value};
 use taffy::prelude::*;
@@ -14,7 +15,7 @@ use taffy::{
     compute_hidden_layout, compute_leaf_layout, compute_oof_layout, compute_root_layout,
 };
 
-pub const FIELDS: usize = 15;
+pub const FIELDS: usize = 17;
 const MEASURE_STEPS: usize = 20;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -60,8 +61,8 @@ pub struct Asked {
 
 type Measure<'m> = dyn FnMut(usize, Asked) -> Measured + 'm;
 
-struct Node {
-    style: Style,
+pub(crate) struct Node {
+    pub(crate) style: Style,
     seen: Option<Box<Seen>>,
     natural: Option<Natural>,
     ratio: Option<f32>,
@@ -73,10 +74,13 @@ struct Node {
     room: Option<f32>,
     calcs: Calcs,
     measured: bool,
-    children: Vec<usize>,
+    pub(crate) children: Vec<usize>,
     parent: Option<usize>,
-    cache: Cache,
-    layout: Layout,
+    pub(crate) cache: Cache,
+    pub(crate) layout: Layout,
+    pub(crate) inset: [f32; 2],
+    pub(crate) legend: Option<usize>,
+    pub(crate) part: Option<Part>,
     hoisted: Vec<NodeId>,
     grid: DetailedLayoutInfo<String>,
     tracks: usize,
@@ -105,6 +109,12 @@ impl Node {
             parent: None,
             cache: Cache::new(),
             layout: Layout::with_order(0),
+            inset: [0.0; 2],
+            legend: given
+                .get("legend")
+                .and_then(Value::as_u64)
+                .map(|at| at as usize),
+            part: Part::read(given),
             hoisted: Vec::new(),
             grid: DetailedLayoutInfo::None,
             tracks: 0,
@@ -131,7 +141,7 @@ fn contained(given: &Map<String, Value>) -> Size<Option<f32>> {
 }
 
 pub struct LayoutTree {
-    nodes: Vec<Node>,
+    pub(crate) nodes: Vec<Node>,
 }
 
 impl LayoutTree {
@@ -182,7 +192,8 @@ impl LayoutTree {
         (node.natural, node.ratio) = (dressed.natural, dressed.ratio);
         (node.centers, node.squeezes) = (dressed.centers, dressed.squeezes);
         node.contained = dressed.contained;
-        node.limits = dressed.limits;
+        (node.limits, node.legend) = (dressed.limits, dressed.legend);
+        node.part = dressed.part;
         self.mark_dirty(index);
         Some(())
     }
@@ -204,7 +215,7 @@ impl LayoutTree {
         self.nodes.is_empty()
     }
 
-    fn resolve(&self, handle: CalcHandle, basis: f32) -> f32 {
+    pub(crate) fn resolve(&self, handle: CalcHandle, basis: f32) -> f32 {
         let node = self.nodes.get(Calcs::owner(handle));
         node.map_or(0.0, |node| node.calcs.resolve(handle, basis))
     }
@@ -259,6 +270,8 @@ impl LayoutTree {
                 padding.top,
                 padding.right,
                 padding.bottom,
+                node.inset[0],
+                node.inset[1],
             ]);
         }
         for (index, node) in self.nodes.iter().enumerate() {
@@ -269,18 +282,18 @@ impl LayoutTree {
     }
 }
 
-struct Pass<'t, 'm, 'f> {
-    tree: &'t mut LayoutTree,
+pub(crate) struct Pass<'t, 'm, 'f> {
+    pub(crate) tree: &'t mut LayoutTree,
     measure: &'m mut Measure<'f>,
     steps: usize,
 }
 
 impl Pass<'_, '_, '_> {
-    fn node(&self, id: NodeId) -> &Node {
+    pub(crate) fn node(&self, id: NodeId) -> &Node {
         &self.tree.nodes[usize::from(id)]
     }
 
-    fn node_mut(&mut self, id: NodeId) -> &mut Node {
+    pub(crate) fn node_mut(&mut self, id: NodeId) -> &mut Node {
         &mut self.tree.nodes[usize::from(id)]
     }
 
@@ -401,7 +414,7 @@ impl Pass<'_, '_, '_> {
         self.node_mut(root).style = style;
     }
 
-    fn inner_room(&self, id: NodeId, inputs: LayoutInput) -> Option<f32> {
+    pub(crate) fn inner_room(&self, id: NodeId, inputs: LayoutInput) -> Option<f32> {
         let style = &self.node(id).style;
         let calc = |handle, basis| self.tree.resolve(handle, basis);
         let parent = inputs.parent_size.width;
@@ -427,7 +440,11 @@ impl Pass<'_, '_, '_> {
             parent: inputs.parent_size,
             room: inputs.available_space.width,
             around,
-            sizing: inputs.sizing_mode,
+            sizing: if node.style.position == Position::Absolute {
+                SizingMode::InherentSize
+            } else {
+                inputs.sizing_mode
+            },
             column: parent.is_some_and(|parent| {
                 use FlexDirection::{Column, ColumnReverse};
                 matches!(parent.style.flex_direction, Column | ColumnReverse)
@@ -591,20 +608,39 @@ impl Pass<'_, '_, '_> {
             if pass.steps > MAX_LAYOUT_STEPS {
                 return LayoutOutput::HIDDEN;
             }
-            let display = pass.node(id).style.display;
-            let mut output = match (display, pass.node(id).children.is_empty()) {
-                (Display::None, _) => compute_hidden_layout(pass, id),
-                (Display::Flex, false) => compute_flexbox_layout(pass, id, inputs),
-                (Display::Grid, false) => compute_grid_layout(pass, id, inputs),
-                (Display::Block, false) => compute_block_layout(pass, id, inputs, block),
-                (Display::FlowRoot, false) => compute_block_layout(pass, id, inputs, None),
-                (_, true) => pass.leaf(id, inputs),
+            if let Some(Part::Table(grid)) = pass.node(id).part.clone() {
+                let mut output = pass.tabled(id, inputs, &grid);
+                if inputs.run_mode == RunMode::PerformLayout {
+                    compute_oof_layout(pass, id, &mut output);
+                }
+                return output;
+            }
+            let mut output = match pass.node(id).legend {
+                Some(at) if at < pass.node(id).children.len() => pass.framed(id, inputs, block, at),
+                _ => pass.boxed(id, inputs, block),
             };
             if inputs.run_mode == RunMode::PerformLayout {
                 compute_oof_layout(pass, id, &mut output);
             }
             output
         })
+    }
+
+    pub(crate) fn boxed(
+        &mut self,
+        id: NodeId,
+        inputs: LayoutInput,
+        block: Option<&mut BlockContext<'_>>,
+    ) -> LayoutOutput {
+        let node = self.node(id);
+        match (node.style.display, node.children.is_empty()) {
+            (Display::None, _) => compute_hidden_layout(self, id),
+            (Display::Flex, false) => compute_flexbox_layout(self, id, inputs),
+            (Display::Grid, false) => compute_grid_layout(self, id, inputs),
+            (Display::Block, false) => compute_block_layout(self, id, inputs, block),
+            (Display::FlowRoot, false) => compute_block_layout(self, id, inputs, None),
+            (_, true) => self.leaf(id, inputs),
+        }
     }
 
     fn leaf(&mut self, id: NodeId, inputs: LayoutInput) -> LayoutOutput {

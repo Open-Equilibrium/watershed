@@ -94,7 +94,7 @@ final class CssElements {
   }
 
   Rect _seen(Box box, Rect outer) {
-    var seen = outer.intersect(scene.root!.rect);
+    var seen = outer.intersect(scene.whole);
     if (window case final window?) seen = seen.intersect(window);
     for (var up = box.anchor; up != null; up = up.anchor) {
       if (up.clips) seen = seen.intersect(_global(up, up.inner));

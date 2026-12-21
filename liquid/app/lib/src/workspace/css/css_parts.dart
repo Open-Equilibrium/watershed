@@ -3,8 +3,12 @@ import 'package:flutter/widgets.dart';
 
 import '../app_kit.dart';
 import 'css_box.dart';
+import 'css_kinds.dart';
 import 'css_fields.dart';
 import 'css_input.dart';
+import 'css_layers.dart';
+import 'css_notes.dart';
+import 'css_pickers.dart';
 import 'css_render.dart';
 import 'css_scene.dart';
 import 'css_value.dart';
@@ -32,17 +36,21 @@ final class SceneParts {
           key: ValueKey(('widget', box.token)),
           box: box,
           content: true,
-          child: _inOrder(
+          child: _reachable(
             box,
             box.kit != null && box.tag != 'select'
                 ? Zoomed(
                     by: box.style.zoom,
                     child: AppKit(node: box.kit!, send: input.events.app.send),
                   )
-                : CssField(
+                : CssNote(
                     box: box,
-                    input: input,
-                    shaper: scene.measure.shaper,
+                    note: input.note,
+                    child: CssField(
+                      box: box,
+                      input: input,
+                      shaper: scene.measure.shaper,
+                    ),
                   ),
           ),
         ),
@@ -50,6 +58,14 @@ final class SceneParts {
         if (input.focusable(box) && !box.isWidget) _focusTarget(box),
       if (semantics) ..._spoken(),
     ];
+  }
+
+  Widget _reachable(Box box, Widget child) {
+    final shut = !scene.open(box);
+    return ExcludeFocus(
+      excluding: shut,
+      child: ExcludeSemantics(excluding: shut, child: _inOrder(box, child)),
+    );
   }
 
   Widget _inOrder(Box box, Widget child) => Semantics(
@@ -124,7 +140,7 @@ final class SceneParts {
       box.children.forEach(visit);
     }
 
-    visit(scene.root!);
+    visit(scene.modal ?? scene.root!);
     return parts;
   }
 
@@ -136,7 +152,7 @@ final class SceneParts {
     final silent = region && name.isEmpty;
     final focus = Focus(
       focusNode: input.focusOf(box),
-      skipTraversal: number(box.props['tabIndex']) < 0,
+      skipTraversal: number(box.props['tabIndex']) < 0 || box.isLayer,
       includeSemantics: !silent,
       onFocusChange: (on) => input.focused(box, on: on),
       child: const SizedBox.expand(),
@@ -149,16 +165,26 @@ final class SceneParts {
           : Semantics(
               container: true,
               sortKey: OrdinalSortKey((_order[box] ?? 0).toDouble()),
-              button: !region,
+              button: !region && !box.links,
+              link: box.links,
               enabled: region ? null : !box.disabled,
               label: name,
+              value: CssPicker.fits(box) ? '${box.props['value'] ?? ''}' : null,
               onTap: region
                   ? null
                   : () => input.click(
                       box,
                       box.global + box.size.center(Offset.zero),
                     ),
-              child: focus,
+              child: CssPicker.fits(box)
+                  ? CssNote(
+                      box: box,
+                      note: input.note,
+                      child: CssPicker(box: box, input: input, child: focus),
+                    )
+                  : box.kind == 'list'
+                  ? CssNote(box: box, note: input.note, child: focus)
+                  : focus,
             ),
     );
   }

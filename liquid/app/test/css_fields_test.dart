@@ -1,0 +1,210 @@
+import 'dart:ui';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/menu.dart';
+import 'package:liquid/src/workspace/cell_pickers.dart';
+
+import 'css_conformance/live.dart';
+
+const _tab = LogicalKeyboardKey.tab;
+const _up = LogicalKeyboardKey.arrowUp;
+const _down = LogicalKeyboardKey.arrowDown;
+const _left = LogicalKeyboardKey.arrowLeft;
+const _enter = LogicalKeyboardKey.enter;
+const _escape = LogicalKeyboardKey.escape;
+const _delete = LogicalKeyboardKey.backspace;
+
+void main() {
+  final apps = LiveApps()..start();
+  final mac = TargetPlatformVariant.only(TargetPlatform.macOS);
+
+  testWidgets('a date is typed field by field', variant: mac, (tester) async {
+    final app = await apps.open(
+      tester,
+      '<div><input className="a" type="date" /><input className="b" type="text" /></div>',
+    );
+    await app.tap(app.parts('a', '-webkit-datetime-edit-month-field').first);
+    await app.keys(['2']);
+    expect((app.value('a'), app.prop('a', 'part')), ('', 'month=2;day=;year='));
+    await app.keys(['31', '2024']);
+    expect(app.value('a'), '', reason: 'February has no 31st');
+    await app.keys([_left, _up]);
+    expect(app.value('a'), '2024-02-01');
+    await app.keys([_left, _up, _tab]);
+    expect(app.text('a'), startsWith('03/01/2024'));
+    expect(app.value('a'), '2024-03-01');
+    await app.keys([_delete]);
+    expect(app.value('a'), '');
+    await app.keys([_tab, _tab]);
+    expect(app.page.input.focusOf(app.box('b')).hasFocus, isTrue);
+  });
+  testWidgets('a range adds no shade of its own', variant: mac, (tester) async {
+    await apps.open(tester, '<div><input type="range" /></div>');
+    final slider = find.byType(Slider);
+    debugDisableShadows = false;
+    tester.renderObject(slider).markNeedsPaint();
+    await tester.pump();
+    try {
+      expect(slider, isNot(paints..shadow()));
+    } finally {
+      debugDisableShadows = true;
+    }
+  });
+  testWidgets('times and weeks step round', variant: mac, (tester) async {
+    final app = await apps.open(
+      tester,
+      '<div><input className="a" type="time" defaultValue="23:59" /><input className="b" type="week" defaultValue="2024-W01" /><input className="c" type="month" defaultValue="2024-01" /><input className="d" type="date" readOnly={true} defaultValue="2024-01-01" /></div>',
+    );
+    await app.tap(app.parts('a', '-webkit-datetime-edit-minute-field').first);
+    await app.keys([_up]);
+    expect(app.value('a'), '23:00');
+    await app.keys(['5', 'a']);
+    expect(app.value('a'), '23:05');
+    await app.keys([_tab, 'a']);
+    expect(app.value('a'), '11:05');
+    await app.tap(app.parts('b', '-webkit-datetime-edit-week-field').first);
+    await app.keys([_down]);
+    expect(app.value('b'), '', reason: '2024 has 52 weeks');
+    expect(app.text('b'), startsWith('Week 53, 2024'));
+    await app.keys([_down]);
+    expect(app.value('b'), '2024-W52');
+    await app.tap(app.parts('c', '-webkit-datetime-edit-month-field').first);
+    await app.keys(['m', 'a', 'y']);
+    expect(app.value('c'), '2024-05');
+    await app.tap(app.parts('d', '-webkit-datetime-edit-day-field').first);
+    await app.keys([_up]);
+    expect(app.value('d'), '2024-01-01');
+  });
+  testWidgets('pickers open, choose and close', variant: mac, (tester) async {
+    final app = await apps.open(
+      tester,
+      '<div><input className="a" type="date" defaultValue="2024-02-10" /><input className="b" type="time" max="02:00" /><input className="c" type="color" /></div>',
+    );
+    Future<void> open(String name) =>
+        app.tap(app.parts(name, '-webkit-calendar-picker-indicator').first);
+    await open('a');
+    expect(find.byType(DatePicker), findsOneWidget);
+    await tester.tap(find.text('17').hitTestable());
+    await app.rest();
+    expect(app.value('a'), '2024-02-17');
+    expect(find.byType(DatePicker), findsNothing);
+    await open('a');
+    await app.keys([_escape]);
+    expect(find.byType(DatePicker), findsNothing);
+    await open('b');
+    expect(find.byType(MenuButton<String>), findsNothing);
+    await tester.tap(find.textContaining('1:30'));
+    await app.rest();
+    expect(app.value('b'), '01:30');
+    await app.press('c');
+    await tester.enterText(find.byType(TextField).last, 'ff8800');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await app.rest();
+    expect(app.value('c'), '#ff8800');
+  });
+  testWidgets('numbers spin and search clears', variant: mac, (tester) async {
+    final app = await apps.open(
+      tester,
+      '<div><input className="a" type="number" step={5} max={12} defaultValue={2} /><input className="b" type="search" defaultValue="x" /></div>',
+    );
+    final spin = app.rect(app.parts('a', '-webkit-inner-spin-button').first);
+    await app.tapAt(spin.center - const Offset(0, 4));
+    expect(app.value('a'), '7');
+    await app.tapAt(spin.center + const Offset(0, 4));
+    expect(app.value('a'), '2');
+    final held = await tester.startGesture(
+      spin.center - const Offset(0, 4),
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pump(const Duration(milliseconds: 510));
+    await tester.pump(const Duration(milliseconds: 400));
+    await held.up();
+    await app.rest();
+    expect(app.value('a'), '12');
+    await app.tap(app.parts('b', '-webkit-search-cancel-button').first);
+    expect(app.value('b'), '');
+  });
+  testWidgets('a list takes one or many', variant: mac, (tester) async {
+    const options =
+        '<option className="NAMEa" value="a">A</option><option className="NAMEb" value="b">B</option><option className="NAMEc" value="c" disabled={true}>C</option><option className="NAMEd" value="d">D</option>';
+    final app = await apps.open(
+      tester,
+      '<div><select className="one" size={3}>${options.replaceAll('NAME', 'o')}</select><select className="many" multiple={true} defaultValue={["b"]}>${options.replaceAll('NAME', 'm')}</select></div>',
+    );
+    List<bool> chosen(String list) => [
+      for (final name in ['a', 'b', 'c', 'd'])
+        app.prop('$list$name', 'checked') == true,
+    ];
+    await app.press('ob');
+    await app.press('oc');
+    expect(chosen('o'), [false, true, false, false]);
+    await app.keys([_down]);
+    expect(chosen('o'), [false, false, false, true]);
+    expect(app.value('one'), 'd');
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+    await app.press('md');
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    expect(chosen('m'), [false, true, false, true]);
+    await app.press('ma');
+    expect(chosen('m'), [true, false, false, false]);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await app.press('md');
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    expect(chosen('m'), [true, true, false, true]);
+  });
+  testWidgets('a corner resizes a textarea', variant: mac, (tester) async {
+    final app = await apps.open(
+      tester,
+      '<div><textarea className="a" /><textarea className="b" /></div>',
+      css: '.b { resize: vertical; }',
+    );
+    for (final (name, by) in [
+      ('a', const Offset(30, 20)),
+      ('b', const Offset(0, 20)),
+    ]) {
+      final before = app.rect(app.box(name));
+      await tester.dragFrom(
+        before.bottomRight - const Offset(4, 4),
+        const Offset(30, 20),
+        kind: PointerDeviceKind.mouse,
+      );
+      await app.rest();
+      final after = app.rect(app.box(name));
+      expect(after.bottomRight - after.topLeft, before.size.bottomRight(by));
+    }
+  });
+  testWidgets('a datalist suggests while typing', variant: mac, (tester) async {
+    final app = await apps.open(
+      tester,
+      '<div><input className="a" list="l" /><datalist id="l"><option value="Apple" /><option value="Pear">Fruit</option><option value="Beet" disabled={true} /></datalist></div>',
+    );
+    await app.press('a');
+    await tester.enterText(find.byType(TextField), 'ea');
+    await app.rest();
+    expect(find.byType(Menu), findsOneWidget);
+    expect(find.text('Pear'), findsOneWidget);
+    expect(find.text('Beet'), findsNothing);
+    await app.keys([_down, _enter]);
+    expect(app.value('a'), 'Pear');
+    expect(find.byType(Menu), findsNothing);
+    await app.keys([_down]);
+    expect(find.byType(Menu), findsOneWidget);
+    await app.keys([_escape]);
+    expect(find.byType(Menu), findsNothing);
+  });
+  testWidgets('a refused form says why at its field', variant: mac, (
+    tester,
+  ) async {
+    final app = await apps.open(
+      tester,
+      '<form><input className="a" required={true} /><button className="b">Go</button></form>',
+    );
+    await app.press('b');
+    expect(find.text('Please fill out this field.'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'x');
+    await app.rest();
+    expect(find.text('Please fill out this field.'), findsNothing);
+  });
+}

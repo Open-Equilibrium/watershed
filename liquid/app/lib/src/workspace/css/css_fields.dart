@@ -7,7 +7,10 @@ import '../../menu.dart';
 import 'css_box.dart';
 import 'css_control.dart';
 import 'css_input.dart';
+import 'css_kinds.dart';
+import 'css_layers.dart';
 import 'css_shape.dart';
+import 'css_suggestions.dart';
 import 'css_value.dart';
 import 'css_zoomed.dart';
 
@@ -27,7 +30,7 @@ class CssField extends StatelessWidget {
   Widget build(BuildContext context) {
     Widget zoomed(Widget child) => Zoomed(by: box.style.zoom, child: child);
     if (box.tag == 'select') return zoomed(_select());
-    return switch (box.props['type']) {
+    return switch (box.kind) {
       'checkbox' || 'radio' => _Tick(box: box, input: input),
       'range' => zoomed(_Range(box: box, input: input)),
       _ => _Text(box: box, input: input, shaper: shaper),
@@ -35,19 +38,21 @@ class CssField extends StatelessWidget {
   }
 
   Widget _select() {
-    final chosen = chosenOf(box);
     return MenuButton<String>(
       width: 200,
       enabled: !box.disabled,
       entries: (choose) => [
-        for (final (option, label) in optionsOf(box))
-          MenuRow(
-            label: label,
-            checked: option == chosen,
-            onTap: () => choose(option),
-          ),
+        for (final option in optionsOf(box))
+          if (option.heading)
+            MenuHeading(option.label)
+          else
+            MenuRow(
+              label: option.label,
+              checked: option.chosen,
+              onTap: option.off ? null : () => choose(option.value),
+            ),
       ],
-      onSelected: (choice) => input.changed(box, choice),
+      onSelected: (choice) => input.changed(box, {'value': choice}),
       trigger: (open) {
         input.openers[box.token] = open;
         return Semantics(
@@ -86,13 +91,26 @@ class _Text extends StatefulWidget {
 class _TextState extends State<_Text> implements CssTextControl {
   late final _text = TextEditingController(text: _value);
   late final _focus = widget.input.focusOf(widget.box);
+  late final _offers = Suggestions(
+    offered: () => suggestionsOf(_input.now(widget.box), _text.text),
+    onTake: (value) {
+      _text.value = TextEditingValue(
+        text: value,
+        selection: TextSelection.collapsed(offset: value.length),
+      );
+      _changed(value);
+    },
+  );
+  final _scroll = ScrollController();
   int _sent = 0;
 
   CssInput get _input => widget.input;
 
+  bool get _offered => widget.box.props['choices'] != null;
+
   String get _value {
     final props = _input.now(widget.box).props;
-    return '${props['value'] ?? props['defaultValue'] ?? ''}';
+    return '${props['value'] ?? ''}';
   }
 
   @override
@@ -107,9 +125,7 @@ class _TextState extends State<_Text> implements CssTextControl {
 
   void _follow() {
     final value = _value;
-    if (_input.events.answered.value < _sent ||
-        _input.now(widget.box).props['value'] == null ||
-        _text.text == value) {
+    if (_input.events.answered.value < _sent || _text.text == value) {
       return;
     }
     final after = _text.text.length - math.max<int>(0, _text.selection.end);
@@ -121,14 +137,53 @@ class _TextState extends State<_Text> implements CssTextControl {
     );
   }
 
-  void _changed(String value) => _sent = _input.changed(widget.box, value);
+  void _typed(String value) {
+    _changed(value);
+    if (_offered) _offers.show();
+  }
+
+  void _changed(String value) =>
+      _sent = _input.changed(widget.box, {'value': value});
+
+  @override
+  Json get marks => {
+    'from': math.max(0, _text.selection.start),
+    'to': math.max(0, _text.selection.end),
+  };
+
+  @override
+  bool get offering => _offers.open;
+
+  @override
+  bool takes(String key) => switch (key) {
+    'ArrowUp' || 'ArrowDown' => widget.box.kind == 'number' || _offered,
+    'Enter' || 'Escape' => offering,
+    'Tab' => widget.box.layer != null,
+    _ => false,
+  };
+
+  @override
+  void select(int from, int to) {
+    final length = _text.text.length;
+    _text.selection = TextSelection(
+      baseOffset: from.clamp(0, length),
+      extentOffset: to.clamp(0, length),
+    );
+  }
+
+  @override
+  bool scrolls(double by) {
+    if (widget.box.tag != 'textarea' || !_scroll.hasClients) return false;
+    final ScrollPosition(:pixels, :maxScrollExtent) = _scroll.position;
+    return by > 0 ? pixels < maxScrollExtent - 0.5 : by < 0 && pixels > 0.5;
+  }
 
   @override
   bool get composing => _text.value.isComposingRangeValid;
 
   @override
   void act(String key, {required bool shift}) {
-    if (!mounted) return;
+    if (!mounted || _offered && _offers.act(key)) return;
     final held = _text.selection;
     switch (key) {
       case 'Enter' when widget.box.tag == 'textarea':
@@ -145,6 +200,8 @@ class _TextState extends State<_Text> implements CssTextControl {
         _input.leave(widget.box, back: shift);
       case 'Escape':
         Actions.maybeInvoke(context, const DismissIntent());
+      case 'ArrowUp' || 'ArrowDown' when widget.box.kind == 'number':
+        _input.step(widget.box, key == 'ArrowUp' ? 1 : -1);
       case 'ArrowUp' || 'ArrowDown':
         final to = key == 'ArrowUp' ? 0 : _text.text.length;
         _text.selection = TextSelection(
@@ -167,6 +224,8 @@ class _TextState extends State<_Text> implements CssTextControl {
     }
     _input.events.answered.removeListener(_follow);
     _focus.removeListener(_focused);
+    _offers.dispose();
+    _scroll.dispose();
     _text.dispose();
     super.dispose();
   }
@@ -179,8 +238,10 @@ class _TextState extends State<_Text> implements CssTextControl {
     final field = TextField(
       controller: _text,
       focusNode: _focus,
+      scrollController: _scroll,
       enabled: !box.disabled,
-      obscureText: box.props['type'] == 'password',
+      readOnly: box.props['readOnly'] == true,
+      obscureText: box.kind == 'password',
       maxLines: long ? null : 1,
       expands: long && box.size.height > 0,
       textAlignVertical: long ? TextAlignVertical.top : null,
@@ -193,25 +254,38 @@ class _TextState extends State<_Text> implements CssTextControl {
       cursorWidth: box.style.zoom,
       cursorColor: colourOf(box.style.map['caret-color']) ?? box.style.colour,
       inputFormatters: [
-        if (box.props['type'] == 'number')
-          FilteringTextInputFormatter.allow(RegExp('[-0-9.,eE]')),
+        if (box.kind == 'number')
+          FilteringTextInputFormatter.allow(RegExp('[-+0-9.eE]')),
+        if (box.props['maxLength'] case final num most when most >= 0)
+          TextInputFormatter.withFunction(
+            (old, next) => _fit(old, next, most.toInt()),
+          ),
       ],
       decoration: InputDecoration.collapsed(
         hintText: box.word('placeholder'),
         hintStyle: hint,
       ),
-      onChanged: _changed,
+      onChanged: _typed,
+      onTapOutside: (event) {
+        if (!_input.owns(event)) _focus.unfocus();
+      },
       onEditingComplete: long ? null : _text.clearComposing,
       onSubmitted: long ? null : (_) => _input.submitted(box),
     );
     final label = box.word('aria-label');
-    return Transform.translate(
+    final placed = Transform.translate(
       offset: Offset(0, down),
       child: Align(
         alignment: long ? Alignment.topLeft : Alignment.centerLeft,
         child: label != null ? Semantics(label: label, child: field) : field,
       ),
     );
+    return _offered
+        ? _offers.around(
+            math.max(140, box.size.width / _input.scene.scale),
+            placed,
+          )
+        : placed;
   }
 
   ({TextStyle style, TextStyle? hint, double down}) _dressed({
@@ -233,6 +307,17 @@ class _TextState extends State<_Text> implements CssTextControl {
   }
 }
 
+TextEditingValue _fit(TextEditingValue old, TextEditingValue next, int most) {
+  final over = next.text.length - math.max<int>(most, old.text.length);
+  if (over <= 0) return next;
+  final end = next.selection.end;
+  if (end < over) return old;
+  return TextEditingValue(
+    text: next.text.replaceRange(end - over, end, ''),
+    selection: TextSelection.collapsed(offset: end - over),
+  );
+}
+
 class _Tick extends StatelessWidget {
   const _Tick({required this.box, required this.input});
 
@@ -241,13 +326,13 @@ class _Tick extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final round = box.props['type'] == 'radio';
+    final round = box.kind == 'radio';
     final on = box.props['checked'] == true;
     return Semantics(
       checked: on,
       inMutuallyExclusiveGroup: round,
       label: box.word('aria-label'),
-      onTap: box.disabled ? null : () => input.toggle(box),
+      onTap: box.disabled ? null : () => input.press(box),
       child: Focus(
         focusNode: input.focusOf(box),
         onFocusChange: (on) => input.focused(box, on: on),
@@ -258,6 +343,30 @@ class _Tick extends StatelessWidget {
 }
 
 const _unseen = Color(0x00000000);
+
+class _UnseenThumb extends SliderComponentShape {
+  const _UnseenThumb();
+
+  @override
+  Size getPreferredSize(bool isEnabled, bool isDiscrete) =>
+      const Size.square(16);
+
+  @override
+  void paint(
+    PaintingContext context,
+    Offset center, {
+    required Animation<double> activationAnimation,
+    required Animation<double> enableAnimation,
+    required bool isDiscrete,
+    required TextPainter labelPainter,
+    required RenderBox parentBox,
+    required SliderThemeData sliderTheme,
+    required TextDirection textDirection,
+    required double value,
+    required double textScaleFactor,
+    required Size sizeWithOverflow,
+  }) {}
+}
 
 class _Range extends StatelessWidget {
   const _Range({required this.box, required this.input});
@@ -284,11 +393,7 @@ class _Range extends StatelessWidget {
         thumbColor: _unseen,
         disabledThumbColor: _unseen,
         overlayShape: RoundSliderOverlayShape(overlayRadius: 0),
-        thumbShape: RoundSliderThumbShape(
-          enabledThumbRadius: 8,
-          elevation: 0,
-          pressedElevation: 0,
-        ),
+        thumbShape: _UnseenThumb(),
       ),
       child: Slider(
         focusNode: input.focusOf(box),
@@ -304,7 +409,7 @@ class _Range extends StatelessWidget {
         semanticFormatterCallback: text,
         onChanged: box.disabled
             ? null
-            : (value) => input.changed(box, text(value)),
+            : (value) => input.changed(box, {'value': text(value)}),
       ),
     );
   }

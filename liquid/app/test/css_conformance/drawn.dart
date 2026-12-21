@@ -29,12 +29,13 @@ List<Shown> shownOf(Scene scene, Map<String, Object?> tree) {
     final tag = node['type']! as String;
     made.add((tag: tag, box: boxes[node['id']]));
     if (const {'svg', 'select', 'img'}.contains(tag)) return;
-    for (final child in (node['children'] as List? ?? const [])) {
-      if (child case {'id': int(), 'type': final String type}
-          when type != 'br' && !type.startsWith(':')) {
-        visit(child as Map<String, Object?>);
-      }
-    }
+    final inside = [
+      for (final child in (node['children'] as List? ?? const []))
+        if (child case {'id': int(), 'type': final String type}
+            when type != 'br' && !type.startsWith(':'))
+          child as Map<String, Object?>,
+    ]..sort((one, other) => (one['id']! as int) - (other['id']! as int));
+    inside.forEach(visit);
   }
 
   final page = tree['children']! as List;
@@ -77,7 +78,10 @@ final class _Words {
           at(word.end),
           part.rect.bottom,
         );
-        final host = pieces[part.piece].host;
+        var host = pieces[part.piece].host;
+        while (host.tag.startsWith('#table') && host.parent != null) {
+          host = host.parent!;
+        }
         _add(lines.putIfAbsent(host, () => []), bounds(text, rect));
       }
     }

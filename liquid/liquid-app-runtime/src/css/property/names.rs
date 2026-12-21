@@ -28,6 +28,9 @@ pub const INHERITED: &[&str] = &[
     "pointer-events",
     "list-style-type",
     "list-style-position",
+    "border-collapse",
+    "border-spacing",
+    "caption-side",
     "caret-color",
     "accent-color",
     "fill",
@@ -78,8 +81,11 @@ pub const INHERITED: &[&str] = &[
 pub const KEYWORDS: &[(&str, &str)] = &[
     (
         "display",
-        "none block inline inline-block flex inline-flex grid inline-grid flow-root contents list-item -webkit-box -webkit-inline-box",
+        "none block inline inline-block flex inline-flex grid inline-grid flow-root contents list-item table inline-table table-caption table-row-group table-header-group table-footer-group table-row table-cell table-column table-column-group -webkit-box -webkit-inline-box",
     ),
+    ("table-layout", "auto fixed"),
+    ("border-collapse", "separate collapse"),
+    ("caption-side", "top bottom"),
     ("position", "static relative absolute fixed sticky"),
     ("box-sizing", "content-box border-box"),
     ("overflow-x", "visible hidden clip auto scroll overlay"),
@@ -222,6 +228,7 @@ pub const KEYWORDS: &[(&str, &str)] = &[
     ("transform-style", "flat preserve-3d"),
     ("backface-visibility", "visible hidden"),
     ("scrollbar-width", "auto thin none"),
+    ("resize", "none both horizontal vertical"),
     ("stroke-linecap", "butt round square"),
     ("stroke-linejoin", "miter round bevel"),
     ("fill-rule", "nonzero evenodd"),
@@ -312,6 +319,7 @@ pub const COLOURS: &[&str] = &[
     "stop-color",
     "-webkit-text-fill-color",
     "-webkit-text-stroke-color",
+    "flood-color",
 ];
 
 pub const NUMBERS: &[(&str, f64, f64)] = &[
@@ -323,6 +331,7 @@ pub const NUMBERS: &[(&str, f64, f64)] = &[
     ("fill-opacity", 0.0, 1.0),
     ("stroke-opacity", 0.0, 1.0),
     ("stop-opacity", 0.0, 1.0),
+    ("flood-opacity", 0.0, 1.0),
     ("line-clamp", 1.0, 1000.0),
     ("-webkit-line-clamp", 1.0, 1000.0),
     ("stroke-miterlimit", 1.0, 1000.0),
@@ -345,6 +354,7 @@ pub const OTHERS: &[&str] = &[
     "border-bottom",
     "border-left",
     "border-radius",
+    "border-spacing",
     "border-top-left-radius",
     "border-top-right-radius",
     "border-bottom-right-radius",
@@ -355,6 +365,7 @@ pub const OTHERS: &[&str] = &[
     "place-items",
     "place-content",
     "place-self",
+    "touch-action",
     "grid-template-columns",
     "grid-template-rows",
     "grid-template-areas",

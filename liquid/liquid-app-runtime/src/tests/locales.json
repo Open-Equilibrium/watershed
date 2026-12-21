@@ -1,0 +1,58 @@
+[
+ [
+  "(1234567.891).toLocaleString()",
+  "1,234,567.891"
+ ],
+ [
+  "(1234).toLocaleString(\"en-US\")",
+  "1,234"
+ ],
+ [
+  "(0.12345).toLocaleString(\"en-US\", { maximumFractionDigits: 4 })",
+  "0.1235"
+ ],
+ [
+  "(1.005).toLocaleString(\"en-US\", { maximumFractionDigits: 2 })",
+  "1.01"
+ ],
+ [
+  "new Intl.NumberFormat(\"de-AT\", { style: \"currency\", currency: \"EUR\" }).format(-1234.5)",
+  "-€ 1.234,50"
+ ],
+ [
+  "new Intl.NumberFormat(\"de-CH\", { style: \"currency\", currency: \"CHF\" }).format(-1234.5)",
+  "CHF-1'234.50"
+ ],
+ [
+  "new Intl.NumberFormat(\"pl\", { notation: \"compact\" }).format(999999)",
+  "1 mln"
+ ],
+ [
+  "Intl.NumberFormat(\"es\", { style: \"percent\", minimumFractionDigits: 1 }).format(0.4567)",
+  "45,7 %"
+ ],
+ [
+  "(12345678901234567890n).toLocaleString(\"fr\")",
+  "12 345 678 901 234 567 890"
+ ],
+ [
+  "new Date(Date.UTC(2024, 1, 29, 13, 5, 9)).toLocaleString(\"en-US\", { timeZone: \"UTC\" })",
+  "2/29/2024, 1:05:09 PM"
+ ],
+ [
+  "new Date(Date.UTC(2024, 1, 29, 13, 5, 9)).toLocaleDateString(\"en-GB\", { month: \"long\", year: \"numeric\", timeZone: \"UTC\" })",
+  "February 2024"
+ ],
+ [
+  "new Date(Date.UTC(2024, 1, 29, 13, 5, 9)).toLocaleTimeString(\"de\", { hour: \"2-digit\", minute: \"2-digit\", timeZone: \"UTC\" })",
+  "13:05"
+ ],
+ [
+  "new Intl.DateTimeFormat(\"pl\", { dateStyle: \"full\", timeStyle: \"short\", timeZone: \"UTC\" }).format(0)",
+  "czwartek, 1 stycznia 1970 00:00"
+ ],
+ [
+  "new Date(NaN).toLocaleDateString()",
+  "Invalid Date"
+ ]
+]

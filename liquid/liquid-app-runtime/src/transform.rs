@@ -1,4 +1,4 @@
-use crate::{AppError, css, error::build as build_error};
+use crate::{AppError, css, error::build as build_error, names};
 use oxc_allocator::Allocator;
 use oxc_codegen::{Codegen, CodegenOptions};
 use oxc_diagnostics::Diagnostic;
@@ -8,6 +8,7 @@ use oxc_span::SourceType;
 use oxc_syntax::module_record::{ExportExportName, ImportImportName};
 use oxc_transformer::{JsxOptions, JsxRuntime, TransformOptions, Transformer};
 use std::{
+    borrow::Cow,
     collections::{BTreeMap, BTreeSet},
     path::Path,
     rc::Rc,
@@ -15,14 +16,23 @@ use std::{
 };
 
 pub const SDK_MODULE: &str = "liquid:app";
-pub const SDK_SOURCE: &str = concat!(
+const SDK_SOURCE: &str = concat!(
     include_str!("sdk/markup.js"),
     include_str!("sdk/data.js"),
     include_str!("sdk/view.js"),
+    include_str!("sdk/hooks.js"),
     include_str!("sdk/timers.js"),
+    include_str!("sdk/values.js"),
+    include_str!("sdk/parts.js"),
+    include_str!("sdk/fields.js"),
+    include_str!("sdk/forms.js"),
+    include_str!("sdk/layers.js"),
+    include_str!("sdk/events.js"),
     include_str!("sdk/elements.js"),
+    include_str!("sdk/states.js"),
     include_str!("sdk/canvas.js"),
 );
+const LOCALES: &str = concat!(include_str!("sdk/locales.js"), include_str!("sdk/intl.js"));
 
 pub type Modules = BTreeMap<String, Rc<Built>>;
 
@@ -31,6 +41,14 @@ pub struct Built {
     pub code: String,
     pub map: String,
     pub imports: Vec<(String, usize)>,
+}
+
+pub fn sdk_for(modules: &Modules) -> Cow<'static, str> {
+    let speaks = |built: &Rc<Built>| built.code.contains("toLocale") || built.code.contains("Intl");
+    match modules.values().any(speaks) {
+        true => Cow::Owned([SDK_SOURCE, LOCALES].concat()),
+        false => Cow::Borrowed(SDK_SOURCE),
+    }
 }
 
 fn sdk_exports() -> &'static BTreeSet<String> {
@@ -90,13 +108,19 @@ pub fn build(path: &str, source: &str) -> Result<Built, AppError> {
             ImportImportName::Name(name) if !sdk_exports().contains(name.name.as_str()) => {
                 return fail(
                     name.span.start,
-                    &format!("{SDK_MODULE} has no export named {}", name.name),
+                    &format!(
+                        "{SDK_MODULE} has no export named {}; {}",
+                        name.name,
+                        names::instead(&name.name)
+                    ),
                 );
             }
             ImportImportName::Default(_) => {
                 return fail(
                     entry.statement_span.start,
-                    &format!("{SDK_MODULE} has no default export"),
+                    &format!(
+                        "{SDK_MODULE} has no default export; write import {{ useState }} from \"{SDK_MODULE}\""
+                    ),
                 );
             }
             _ => {}
@@ -171,9 +195,13 @@ pub fn link(
     for (name, built) in &modules {
         for (specifier, offset) in &built.imports {
             if resolve(|file| modules.contains_key(file), name, specifier).is_none() {
-                let message = format!(
-                    "'{specifier}' is not an App file or '{SDK_MODULE}'; Apps import only their own files"
-                );
+                let instead = if names::is_react(specifier) {
+                    format!("import useState and the other names from \"{SDK_MODULE}\"")
+                } else {
+                    "Apps import only their own files".to_owned()
+                };
+                let message =
+                    format!("'{specifier}' is not an App file or '{SDK_MODULE}'; {instead}");
                 return Err(error_at(name, &files[name], *offset, &message));
             }
         }

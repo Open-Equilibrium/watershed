@@ -41,13 +41,17 @@ async function mount({ css, view }) {
   const problem = source.querySelector("parsererror");
   if (problem) throw new Error(problem.textContent);
   const SVG = "http://www.w3.org/2000/svg";
-  const camel = /^(viewBox|preserveAspectRatio|gradient\w+|marker(Width|Height|Units)|ref[XY]|spreadMethod|pathLength|tabIndex)$/;
-  const names = { className: "class", htmlFor: "for" };
+  const camel = /^(viewBox|preserveAspectRatio|spreadMethod|pathLength|stdDeviation|filterUnits|(gradient|pattern)\w+|marker(Width|Height|Units)|ref[XY]|tabIndex)$/;
+  const names = { className: "class", htmlFor: "for", defaultValue: "value", defaultChecked: "checked" };
+  const attribute = (name, drawn) => {
+    if (names[name] || !drawn) return names[name] ?? name.toLowerCase();
+    return camel.test(name) ? name : name.replace(/[A-Z]/g, c => `-${c.toLowerCase()}`);
+  };
   const make = (node, inside) => {
     const drawn = inside || node.localName === "svg";
     const made = drawn ? document.createElementNS(SVG, node.localName) : document.createElement(node.localName);
     for (const { name, value } of node.attributes) {
-      made.setAttribute(names[name] ?? (camel.test(name) ? name : name.replace(/[A-Z]/g, c => `-${c.toLowerCase()}`)), value);
+      made.setAttribute(attribute(name, drawn), value);
     }
     if (made.matches("textarea[value]")) made.append(made.getAttribute("value"));
     for (const child of node.childNodes) {
@@ -59,6 +63,10 @@ async function mount({ css, view }) {
         return at < lines.length - 1 ? start.trimEnd() : start;
       }).filter(Boolean).join(" ").replace(/\ue000/g, " ").replace(/\ue001/g, "\n").replace(/\ue002/g, "\t");
       if (text) made.append(text);
+    }
+    if (made.matches("select[value]")) {
+      const chosen = made.getAttribute("value").replace(/[[\]']/g, "").split(",");
+      for (const option of made.options) option.selected = chosen.includes(option.value);
     }
     return made;
   };
@@ -76,14 +84,18 @@ async function sample({ png, step }) {
   context.drawImage(image, 0, 0);
   const { data, width, height } = context.getImageData(0, 0, image.width, image.height);
   const pixel = (x, y) => [...data.slice((y * width + x) * 4, (y * width + x) * 4 + 3)];
-  const read = (x, y) => {
-    const near = [-1, 0, 1].flatMap(dy => [-1, 0, 1].map(dx => pixel(
+  const spread = (x, y, steps) => {
+    const near = steps.flatMap(dy => steps.map(dx => pixel(
       Math.min(Math.max(x + dx, 0), width - 1), Math.min(Math.max(y + dy, 0), height - 1))));
-    const steady = [0, 1, 2].every(channel => {
+    return Math.max(...[0, 1, 2].map(channel => {
       const values = near.map(colour => colour[channel]);
-      return Math.max(...values) - Math.min(...values) <= 24;
-    });
-    return steady ? pixel(x, y) : null;
+      return Math.max(...values) - Math.min(...values);
+    }));
+  };
+  const read = (x, y) => {
+    if (spread(x, y, [-1, 0, 1]) > 24) return null;
+    const flat = spread(x, y, [-2, -1, 0, 1, 2]) === 0;
+    return pixel(x, y).reduce((packed, value) => packed * 256 + value, flat ? 1 : 0);
   };
   const rows = [];
   for (let y = step / 2; y < height; y += step) {
@@ -94,10 +106,14 @@ async function sample({ png, step }) {
   return rows;
 }
 
+const colourOf = packed => [16, 8, 0].map(bits => packed >> bits & 255);
+
 function agreed(gpu, software) {
-  const point = (colour, y, x) => {
+  const point = (held, y, x) => {
     const other = software[y]?.[x];
-    if (!colour || !other || colour.some((value, at) => Math.abs(value - other[at]) > OWN_SPREAD)) return "-";
+    if (typeof held !== "number" || typeof other !== "number") return "-";
+    const [colour, soft] = [colourOf(held), colourOf(other)];
+    if (gpu === software ? held < 1 << 24 : colour.some((value, at) => Math.abs(value - soft[at]) > OWN_SPREAD)) return "-";
     const hex = colour.map(value => value.toString(16).padStart(2, "0")).join("");
     return hex.replace(/^(.)\1(.)\2(.)\3$/, "$1$2$3");
   };
@@ -126,6 +142,7 @@ async function settle(page, { options }) {
     const { x, y, width, height } = await page.locator(selector).first().boundingBox();
     await page.mouse.move(x + width / 2, y + height / 2);
   };
+  if (options.modal) await page.locator(options.modal).evaluate(element => element.showModal());
   if (options.scroll) {
     const [selector, top] = options.scroll.split(",");
     await page.locator(selector).evaluate((element, y) => { element.scrollTop = y; }, Number(top));
@@ -163,6 +180,7 @@ async function snapshots(page, tools, item, scale) {
         if (!options.paint) continue;
         const height = await page.evaluate(() => Math.max(1, Math.ceil(document.documentElement.getBoundingClientRect().height)));
         const png = (await page.screenshot({ fullPage: true, clip: { x: 0, y: 0, width, height } })).toString("base64");
+        if (process.env.CSS_PICTURES) writeFileSync(`${process.env.CSS_PICTURES}/${item.file.replace(".txt", "")}-${item.name}${theme === "dark" ? "-dark" : ""}-${scale}x.png`, png, "base64");
         out.push(await tools.evaluate(sample, { png, step: Number(options.paint) * scale }));
       }
       if (options.active) await page.mouse.up();
@@ -202,12 +220,10 @@ for (const item of cases) item.expected = [];
 for (const scale of [1, 2]) {
   const [gpu, software] = await Promise.all([drawn({ channel: "chromium", args: GPU }, scale), drawn({ args: [] }, scale)]);
   for (const item of cases) {
-    const other = software.get(item);
-    item.expected.push(...gpu.get(item).flatMap((line, at) => {
-      if (Array.isArray(line)) return [":", ...agreed(line, other[at])];
-      if (line !== other[at]) throw new Error(`${item.file} ${item.name}: ${line} is ${other[at]} in software`);
-      return [line];
-    }));
+    const [one, other] = [gpu.get(item), software.get(item)];
+    const spoken = one.find((line, at) => !Array.isArray(line) && line !== other[at]);
+    if (spoken) console.log(`${item.file} ${item.name} ${scale}x: drawn in software, because the browser follows the language of this Mac: ${spoken}`);
+    item.expected.push(...other.flatMap((line, at) => Array.isArray(line) ? [":", ...agreed(spoken ? line : one[at], line)] : [line]));
   }
 }
 mkdirSync(new URL("expected/", folder), { recursive: true });

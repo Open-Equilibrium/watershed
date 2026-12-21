@@ -1,0 +1,208 @@
+=== default paint=1 dark
+.page { width: 380px; height: 120px; }
+---
+<div className="page"><table><thead><tr><th>xx</th><th>x</th></tr></thead><tbody><tr><td>x</td><td>xxx</td></tr><tr><td>xxxx</td><td>x</td></tr></tbody></table></div>
+
+=== captions paint=1
+.page { width: 380px; height: 200px; }
+table { background: #ffff00; border: 3px solid #ff0000; margin: 10px; }
+.low { caption-side: bottom; }
+---
+<div className="page"><table><caption>xx xxx</caption><tbody><tr><td>xxxx</td><td>x</td></tr></tbody></table><table><caption className="low">x</caption><tbody><tr><td>xxxx</td><td>x</td></tr></tbody></table></div>
+
+=== order paint=1
+.page { width: 380px; height: 130px; }
+tfoot { background: #ff0000; } thead { background: #00ff00; }
+---
+<div className="page"><table><tfoot><tr><td>x</td><td>xx</td></tr></tfoot><tbody><tr><td>xxx</td><td>x</td></tr></tbody><thead><tr><td>xx</td><td>x</td></tr></thead></table></div>
+
+=== spans paint=1
+.page { width: 380px; height: 160px; }
+td { border: 1px solid #ff0000; padding: 3px; }
+---
+<div className="page"><table><tbody><tr><td rowSpan={2}>x</td><td colSpan={2}>xxxxxx</td></tr><tr><td>x</td><td rowSpan={2}>xx</td></tr><tr><td colSpan={2}>xxxxx</td></tr></tbody></table></div>
+
+=== wide-spans
+table { width: 300px; }
+.b { width: auto; }
+---
+<div className="page"><table><tbody><tr><td colSpan={3}>xxxxxxxxxx</td><td>x</td></tr><tr><td>x</td><td>xx</td><td>xxx</td><td>x</td></tr></tbody></table><table className="b"><tbody><tr><td colSpan={3}>xxxxxxxxxx</td><td>x</td></tr><tr><td>x</td><td>xx</td><td>x</td><td>x</td></tr></tbody></table></div>
+
+=== widths widths=400,120
+table { border-spacing: 5px; }
+.full { width: 100%; }
+.a { width: 50px; }
+.p { width: 50%; }
+---
+<div className="page">
+  <table><tbody><tr><td>xx xx xx</td><td>x</td></tr></tbody></table>
+  <table className="full"><tbody><tr><td>xx</td><td>x</td></tr></tbody></table>
+  <table className="full"><tbody><tr><td className="a">xx</td><td>x</td><td>xxx</td></tr></tbody></table>
+  <table className="full"><tbody><tr><td className="p">x</td><td>x</td><td>xxx</td></tr></tbody></table>
+  <table className="full"><tbody><tr><td className="a">x</td><td className="a">x</td></tr></tbody></table>
+</div>
+
+=== columns paint=1
+.page { width: 380px; height: 120px; }
+table { width: 300px; }
+.a { width: 100px; background: #ffff00; }
+.b { background: #00ff00; }
+---
+<div className="page"><table><colgroup><col className="a" /><col span={2} className="b" /></colgroup><tbody><tr><td>x</td><td>x</td><td>xx</td></tr><tr><td>x</td><td>xxx</td><td>x</td></tr></tbody></table></div>
+
+=== fixed
+table { table-layout: fixed; width: 300px; border-spacing: 0; }
+.a { width: 60px; }
+.p { width: 20%; }
+---
+<div className="page"><table><tbody><tr><td className="a">x</td><td>xxxxxxxxx xxx</td><td>x</td></tr><tr><td>xxxxxxxxxxxxxx</td><td>x</td><td>x</td></tr></tbody></table><table><colgroup><col className="p" /></colgroup><tbody><tr><td>x</td><td colSpan={2}>x</td></tr></tbody></table></div>
+
+=== collapse paint=1
+.page { width: 380px; height: 220px; }
+table { border-collapse: collapse; margin: 5px; }
+.a td { border: 1px solid #000000; }
+.b { border: 4px solid #ff0000; }
+.b td { border: 2px solid #0000ff; padding: 5px; }
+.c td { border-bottom: 1px solid #00aa00; }
+.c tr { border-bottom: 3px solid #ff00ff; }
+---
+<div className="page">
+  <table className="a"><tbody><tr><td>x</td><td>xx</td></tr><tr><td>xxx</td><td>x</td></tr></tbody></table>
+  <table className="b"><tbody><tr><td>x</td><td>xx</td></tr><tr><td>xxx</td><td>x</td></tr></tbody></table>
+  <table className="c"><tbody><tr><td>x</td><td>xx</td></tr><tr><td>xxx</td><td>x</td></tr></tbody></table>
+</div>
+
+=== collapse-wins paint=1
+.page { width: 380px; height: 200px; }
+table { border-collapse: collapse; border: 2px solid #000000; }
+td { border: 2px solid #999999; padding: 4px; }
+.wide { border: 6px solid #ff0000; }
+.gone { border: hidden; }
+.dash { border: 2px dashed #0000ff; }
+---
+<div className="page"><table><tbody><tr><td>x</td><td className="wide">x</td><td>x</td></tr><tr><td className="dash">x</td><td>x</td><td className="gone">x</td></tr><tr><td colSpan={2}>x</td><td>x</td></tr></tbody></table></div>
+
+=== aligned paint=1
+.page { width: 380px; height: 260px; }
+td { padding: 0; }
+.t { vertical-align: top; } .m { vertical-align: middle; } .b { vertical-align: bottom; } .l { vertical-align: baseline; }
+.big { font-size: 40px; }
+.high { height: 60px; }
+---
+<div className="page"><table><tbody><tr><td className="high">x</td><td className="t">x</td><td className="m">x</td><td className="b">x</td><td className="l">x</td></tr><tr className="l"><td className="l big">x</td><td className="l">x</td><td className="t">x</td><td>x</td></tr></tbody></table></div>
+
+=== heights
+table { height: 200px; border-spacing: 0; }
+td { padding: 0; }
+.a { height: 30px; }
+.q { height: 100px; }
+---
+<div className="page"><table><tbody><tr><td className="a">x</td></tr><tr><td>x</td></tr><tr><td>x<br />x</td></tr></tbody></table><table className="q"><thead><tr><td>x</td></tr></thead><tbody><tr><td>x</td></tr></tbody></table></div>
+
+=== backgrounds paint=1
+.page { width: 380px; height: 160px; }
+table { background: #dddddd; border-spacing: 10px; }
+tbody { background: #ffff00; }
+.r { background: linear-gradient(90deg, #ff0000, #0000ff); }
+td { padding: 5px; }
+.c { background: rgba(0, 255, 0, 0.5); }
+tr:nth-child(3) { background: #00ffff; }
+---
+<div className="page"><table><tbody><tr><td>x</td><td>x</td></tr><tr className="r"><td>x</td><td className="c">xx</td></tr><tr><td>x</td></tr></tbody></table></div>
+
+=== boxes paint=1
+.page { width: 380px; height: 160px; }
+.t { display: table; border: 1px solid #ff0000; border-spacing: 4px; }
+.r { display: table-row; }
+.c { display: table-cell; background: #ffff00; vertical-align: middle; }
+.i { display: inline-table; }
+.w { width: 100px; }
+.h { height: 50px; }
+---
+<div className="page">
+  <div className="t"><div className="r"><div className="c">x</div><div className="c">xx</div></div></div>
+  <div className="t"><div className="c h">x</div><div className="c w">xx</div></div>
+  <div className="t">xx<div>x</div></div>
+  <div className="c">xx</div><div className="c">x</div>
+  <div>x<div className="t i"><div className="c">x</div></div>x</div>
+</div>
+
+=== placed
+.row { display: flex; gap: 10px; }
+table { background: #ffff00; }
+.auto { margin: 0 auto; }
+.max { max-width: 100px; }
+.min { min-width: 200px; }
+.pad { padding: 10px; border: 2px solid #000000; width: 200px; }
+---
+<div className="page">
+  <div className="row"><table><tbody><tr><td>x</td></tr></tbody></table><table><tbody><tr><td>xx</td></tr></tbody></table></div>
+  <table className="auto"><tbody><tr><td>x</td></tr></tbody></table>
+  <table className="max"><tbody><tr><td>xxx xxx xxx xx</td></tr></tbody></table>
+  <table className="min"><tbody><tr><td>x</td></tr></tbody></table>
+  <table className="pad"><tbody><tr><td>x</td></tr></tbody></table>
+</div>
+
+=== nested paint=2
+.page { width: 380px; height: 160px; }
+td { border: 1px solid #000000; }
+---
+<div className="page"><table><tbody><tr><td>x<table><tbody><tr><td>x</td><td>xx</td></tr></tbody></table></td><td><p>x</p><div>xx</div></td></tr></tbody></table></div>
+
+=== empty paint=1
+.page { width: 380px; height: 80px; }
+td { border: 1px solid #000000; }
+table { border: 1px solid #ff0000; }
+---
+<div className="page"><table><tbody><tr><td></td><td>x</td></tr><tr><td>x</td></tr></tbody></table><table /><table><tbody></tbody></table></div>
+
+=== wraps widths=100,60
+td { padding: 2px; }
+---
+<div className="page"><table><tbody><tr><td>x xx xxx</td><td>xx x x</td></tr></tbody></table></div>
+
+=== texts paint=1
+.page { width: 380px; height: 140px; }
+table { width: 300px; }
+.r { text-align: right; } .n { white-space: nowrap; }
+---
+<div className="page"><table><tbody><tr><th>x</th><td className="r">x</td></tr><tr><td className="n">xx xx xx xx</td><td>x x x x x x x x x x x</td></tr></tbody></table></div>
+
+=== headings
+.l { text-align: left; } .r { text-align: right; } .c { text-align: center; }
+table { width: 200px; }
+---
+<div className="page">
+  <table><tbody><tr><th>x</th><td>x</td></tr></tbody></table>
+  <table className="l"><caption>x</caption><tbody><tr><th>x</th><td>x</td></tr></tbody></table>
+  <table className="r"><tbody><tr><th>x</th><td>x</td></tr></tbody></table>
+  <table><tbody className="r"><tr><th>x</th><th className="c">x</th></tr></tbody></table>
+</div>
+
+=== tall widths=400
+.page { width: 380px; }
+.full { height: 100%; background: #ffff00; }
+.h { height: 60px; }
+table { border-spacing: 0; }
+---
+<div className="page">
+  <table><tbody><tr><td className="h"><div className="full">x</div></td><td><div className="full">x</div></td></tr></tbody></table>
+  <table><tbody><tr className="h"><td><div className="full">x</div></td></tr></tbody></table>
+  <table className="h"><tbody><tr><td><div className="full">x</div></td></tr></tbody></table>
+  <table><tbody><tr><td>x<br />x</td><td><div className="full">x</div></td></tr></tbody></table>
+</div>
+
+=== own-parts paint=1
+.page { width: 380px; height: 200px; }
+.t { display: table; border-collapse: separate; border-spacing: 4px; table-layout: auto; background: #ffff00; }
+.c { display: table-caption; caption-side: top; }
+.g { display: table-column-group; } .k { display: table-column; width: 60px; background: #00ffff; }
+.f { display: table-footer-group; } .h { display: table-header-group; background: #00ff00; } .b { display: table-row-group; }
+.r { display: table-row; } .d { display: table-cell; padding: 2px; }
+---
+<div className="page"><div className="t">
+  <div className="c">xx xxx</div><div className="g"><div className="k" /><div className="k" /></div>
+  <div className="f"><div className="r"><div className="d">x</div></div></div>
+  <div className="b"><div className="r"><div className="d">xx</div><div className="d">xxxxx</div></div></div>
+  <div className="h"><div className="r"><div className="d">xxx</div><div className="d">x</div></div></div>
+</div></div>

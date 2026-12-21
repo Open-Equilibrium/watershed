@@ -1,7 +1,6 @@
-import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
-import 'package:flutter/physics.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
@@ -9,7 +8,9 @@ import 'package:flutter/widgets.dart';
 
 import 'css_box.dart';
 import 'css_input.dart';
+import 'css_kinds.dart';
 import 'css_scene.dart';
+import 'css_touch.dart';
 import 'css_upright.dart';
 
 typedef Guard = bool Function(void Function() act);
@@ -84,6 +85,8 @@ class RenderScene extends RenderBox
         }
         ..onEnd = (details) => _fling(-details.velocity.pixelsPerSecond);
   PointerEvent? _wheeling;
+  double _zoom = 1;
+  late final _finger = FingerRecognizer(input.touch.wins);
   final _eager = EagerGestureRecognizer();
   final _late = <PointerEvent>[];
   Box? _scrolled;
@@ -96,26 +99,7 @@ class RenderScene extends RenderBox
 
   void _fling(Offset speed) {
     final box = _wheeling == null ? _scrolled : null;
-    if (box == null || speed.distance < 50) return;
-    final (x, y) = (
-      FrictionSimulation(0.135, 0, speed.dx),
-      FrictionSimulation(0.135, 0, speed.dy),
-    );
-    var before = Offset.zero;
-    late final Ticker ticker;
-    ticker = Ticker((elapsed) {
-      final time = elapsed.inMicroseconds / 1e6;
-      final at = Offset(x.x(time), y.x(time));
-      if (!attached || x.isDone(time) && y.isDone(time) || time > 3) {
-        ticker
-          ..stop()
-          ..dispose();
-        return;
-      }
-      input.scrolls.by(input.now(box), at - before);
-      before = at;
-    });
-    unawaited(ticker.start());
+    if (box != null) input.scrolls.fling(input.now(box), speed);
   }
 
   @override
@@ -137,6 +121,7 @@ class RenderScene extends RenderBox
     _clip.layer = null;
     _pan.dispose();
     _eager.dispose();
+    _finger.dispose();
     super.dispose();
   }
 
@@ -188,11 +173,11 @@ class RenderScene extends RenderBox
       final data = child.parentData! as _PartData;
       final box = data.box!;
       child.layout(
-        BoxConstraints.tight(data.content ? box.contentRect.size : box.size),
+        BoxConstraints.tight(data.content ? box.fieldRect.size : box.size),
         parentUsesSize: data.content,
       );
       data.offset =
-          box.global + (data.content ? box.contentRect.topLeft : Offset.zero);
+          box.global + (data.content ? box.fieldRect.topLeft : Offset.zero);
     }
   }
 
@@ -218,10 +203,10 @@ class RenderScene extends RenderBox
   @override
   bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
     if (scene.relayout) return false;
-    final box = scene.hit(position);
+    final box = _field(position);
     final child = box?.child;
     if (box == null || child == null) return false;
-    final local = scene.toLocal(box, position) - box.contentRect.topLeft;
+    final local = scene.toLocal(box, position) - box.fieldRect.topLeft;
     return result.addWithPaintOffset(
       offset: position - local,
       position: position,
@@ -229,12 +214,17 @@ class RenderScene extends RenderBox
     );
   }
 
+  Box? _field(Offset at) {
+    final hit = scene.hit(at);
+    return hit?.tag == editorTag ? hit!.host : hit;
+  }
+
   @override
   void handleEvent(PointerEvent event, HitTestEntry entry) {
     final late = scene.relayout || _late.isNotEmpty;
-    if (event is PointerDownEvent &&
-        (late || scene.hit(event.localPosition)?.child == null)) {
-      _eager.addPointer(event);
+    if (event is PointerDownEvent) {
+      final own = late || _field(event.localPosition)?.child == null;
+      (own ? _eager : _finger).addPointer(event);
     }
     if (!late) {
       guard(() => _handle(event));
@@ -265,7 +255,7 @@ class RenderScene extends RenderBox
       case PointerUpEvent():
         input.up(event);
       case PointerCancelEvent():
-        input.cancel();
+        input.cancel(event);
       case PointerScrollEvent():
         final delta = event.scrollDelta * scene.scale;
         if (input.wheels(event.localPosition) ||
@@ -285,6 +275,12 @@ class RenderScene extends RenderBox
         if (_scrolled != null || _wheeling != null) {
           _pan.addPointerPanZoom(event);
         }
+        _zoom = 1;
+      case PointerPanZoomUpdateEvent():
+        final by = -100 * math.log(event.scale / _zoom);
+        if (_wheeling == null || by == 0 || !by.isFinite) return;
+        _zoom = event.scale;
+        input.wheel(_wheeling!, Offset(0, by), pinch: true);
     }
   }
 

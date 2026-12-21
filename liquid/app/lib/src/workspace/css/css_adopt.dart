@@ -9,6 +9,8 @@ void adopt(Box old, Box next, double now) {
     ..scroll = old.scroll * (next.base.zoom / old.base.zoom)
     ..bar = old.bar
     ..touch = old.touch
+    ..picked = old.picked
+    ..pulled = old.pulled
     ..motion = old.motion
     ..drawing = old.drawing
     ..child = old.child;
@@ -68,9 +70,8 @@ bool keepLayout(Box old, Box next) {
     if (a.kit != null && !same(a.kit, b.kit)) return false;
     if (a.style.zoom != b.style.zoom ||
         !same(a.style.layout, b.style.layout) ||
-        !same(a.props['width'], b.props['width']) ||
-        !same(a.props['height'], b.props['height']) ||
-        !same(a.props['src'], b.props['src'])) {
+        !same(a.tabled, b.tabled) ||
+        _sizing.any((name) => !same(a.props[name], b.props[name]))) {
       changed = true;
     }
   }
@@ -82,6 +83,7 @@ bool keepLayout(Box old, Box next) {
       ..content = a.content
       ..border = a.border
       ..padding = a.padding
+      ..inset = a.inset
       ..lines = a.lines
       ..node = a.node;
     if (a.layout case final layout?) {
@@ -96,6 +98,17 @@ bool keepLayout(Box old, Box next) {
   }
   return true;
 }
+
+const _sizing = {
+  'width',
+  'height',
+  'src',
+  'size',
+  'rows',
+  'cols',
+  'widest',
+  'plain',
+};
 
 bool _sameText(Box a, Box b) {
   final (old, next) = (a.pieces!, b.pieces!);

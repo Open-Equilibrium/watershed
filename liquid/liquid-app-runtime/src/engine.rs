@@ -4,7 +4,7 @@ use crate::{
     css,
     error::{build, worker},
     fault::Faults,
-    transform::{Modules, SDK_MODULE, SDK_SOURCE, resolve},
+    transform::{Modules, SDK_MODULE, resolve, sdk_for},
 };
 use rquickjs::{
     Context, Ctx, Error as JsError, Function, IntoJs, Module, Object, Persistent, Runtime, Value,
@@ -13,10 +13,11 @@ use rquickjs::{
     prelude::Rest,
 };
 use serde_json::Value as Json;
-use std::{cell::RefCell, rc::Rc};
+use std::{borrow::Cow, cell::RefCell, rc::Rc};
 
 const HOST_GLOBAL: &str = "__liquid_host";
 const CSS_GLOBAL: &str = "__liquid_css";
+const COLOUR_GLOBAL: &str = "__liquid_colour";
 
 #[derive(Clone)]
 struct AppModules(Rc<Modules>);
@@ -42,11 +43,11 @@ impl Loader for AppModules {
         _: Option<ImportAttributes<'js>>,
     ) -> rquickjs::Result<Module<'js, Declared>> {
         let code = match self.0.get(name) {
-            Some(built) => built.code.as_str(),
-            None if name == SDK_MODULE => SDK_SOURCE,
+            Some(built) => Cow::Borrowed(built.code.as_str()),
+            None if name == SDK_MODULE => sdk_for(&self.0),
             None => return Err(JsError::new_loading(name)),
         };
-        Module::declare(ctx.clone(), name, code)
+        Module::declare(ctx.clone(), name, code.as_ref())
     }
 }
 
@@ -87,12 +88,17 @@ impl Engine {
                     css::inline(&name, &value).err()
                 })?;
                 ctx.globals().set(CSS_GLOBAL, check)?;
+                let named = Function::new(ctx.clone(), |text: String| {
+                    css::colour(&text, false).map(|argb| format!("#{:06x}", argb & 0xff_ffff))
+                })?;
+                ctx.globals().set(COLOUR_GLOBAL, named)?;
                 let (module, promise) =
                     Module::declare(ctx.clone(), entry, code.code.as_str())?.eval()?;
                 promise.finish::<()>()?;
                 let namespace = module.namespace()?;
                 ctx.globals().remove(HOST_GLOBAL)?;
                 ctx.globals().remove(CSS_GLOBAL)?;
+                ctx.globals().remove(COLOUR_GLOBAL)?;
                 let declaration = default_export(&namespace)?.get::<_, Value>("declaration")?;
                 Ok((
                     Persistent::save(&ctx, namespace),

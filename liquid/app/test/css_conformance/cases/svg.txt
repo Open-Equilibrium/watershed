@@ -297,7 +297,7 @@ text { font-size: 20px; }
   </svg>
 </div>
 
-=== text-paint paint=5
+=== text-brushes paint=5
 svg { width: 240px; height: 160px; display: block; }
 text { font-size: 40px; }
 ---
@@ -327,7 +327,7 @@ svg { width: 240px; height: 80px; display: block; }
   </svg>
 </div>
 
-=== stroke-details paint=5
+=== stroke-widths paint=5
 svg { width: 240px; height: 120px; display: block; }
 ---
 <div className="page">
@@ -364,5 +364,209 @@ svg { width: 60px; height: 60px; display: block; }
   <svg viewBox="0 0 60 60" shapeRendering="crispEdges">
     <rect x="5.3" y="5.3" width="20" height="20" fill="#f00" />
     <rect x="30.6" y="30.6" width="20" height="20" fill="#00f" shapeRendering="auto" />
+  </svg>
+</div>
+
+=== pattern paint=5
+svg { width: 200px; height: 100px; display: block; }
+---
+<div className="page">
+  <svg viewBox="0 0 200 100">
+    <defs>
+      <pattern id="grid" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M10 0H0V10" fill="none" stroke="#00f" strokeWidth="2" /></pattern>
+      <pattern id="share" width="0.25" height="0.5"><circle cx="5" cy="10" r="4" fill="#f00" /></pattern>
+      <pattern id="turned" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="4" height="8" fill="#0a0" /></pattern>
+      <pattern id="moved" x="5" y="5" width="20" height="20" patternUnits="userSpaceOnUse"><rect x="0" y="0" width="10" height="10" fill="#f0f" /></pattern>
+      <pattern id="fit" width="20" height="20" viewBox="0 0 2 2" patternUnits="userSpaceOnUse"><rect width="1" height="1" /><rect x="1" y="1" width="1" height="1" fill="#ff0" /></pattern>
+      <pattern id="whole" width="0.5" height="0.5" patternContentUnits="objectBoundingBox"><rect width="0.25" height="0.25" fill="#088" /></pattern>
+    </defs>
+    <rect x="0" y="0" width="40" height="40" fill="url(#grid)" />
+    <rect x="50" y="0" width="40" height="40" fill="url(#share)" />
+    <circle cx="120" cy="20" r="20" fill="url(#turned)" />
+    <rect x="150" y="0" width="40" height="40" fill="url(#moved)" />
+    <rect x="0" y="50" width="40" height="40" fill="url(#fit)" />
+    <rect x="50" y="50" width="40" height="40" fill="url(#whole)" fillOpacity="0.5" />
+    <rect x="110" y="60" width="70" height="30" fill="none" stroke="url(#grid)" strokeWidth="10" />
+  </svg>
+</div>
+
+=== percentages paint=2
+svg { width: 200px; height: 100px; display: block; }
+---
+<div className="page">
+  <svg viewBox="0 0 200 100">
+    <defs>
+
+    </defs>
+    <rect width="50%" height="50%" fill="#f00" />
+    <circle cx="75%" cy="50%" r="10%" fill="#00f" />
+    <line x1="0" y1="90%" x2="100%" y2="90%" stroke="#0a0" strokeWidth="4" />
+  </svg>
+</div>
+
+=== gradient-spread paint=10
+svg { width: 200px; height: 100px; display: block; }
+---
+<div className="page">
+  <svg viewBox="0 0 200 100">
+    <defs>
+      <linearGradient id="a" x1="0.4" x2="0.6" spreadMethod="reflect"><stop offset="0" stopColor="#f00" /><stop offset="1" stopColor="#00f" /></linearGradient>
+      <linearGradient id="b" x1="0.4" x2="0.6" spreadMethod="repeat"><stop offset="0" stopColor="#f00" /><stop offset="1" stopColor="#00f" /></linearGradient>
+      <radialGradient id="c" fx="0.25" fy="0.4"><stop offset="0" stopColor="#ff0" /><stop offset="1" stopColor="#00f" /></radialGradient>
+    </defs>
+    <rect width="60" height="60" fill="url(#a)" />
+    <rect x="70" width="60" height="60" fill="url(#b)" />
+    <rect x="140" width="60" height="60" fill="url(#c)" />
+    <line x1="0" y1="80" x2="200" y2="80" stroke="url(#a)" strokeWidth="5" />
+  </svg>
+</div>
+
+=== stroke-details paint=2
+svg { width: 200px; height: 100px; display: block; }
+---
+<div className="page">
+  <svg viewBox="0 0 200 100">
+    <defs>
+
+    </defs>
+    <polyline points="10,40 30,10 50,40" fill="none" stroke="#f00" strokeWidth="6" strokeMiterlimit="1" />
+    <polyline points="70,40 74,10 78,40" fill="none" stroke="#f00" strokeWidth="4" strokeMiterlimit="20" />
+    <g transform="scale(4 1)"><rect x="25" y="10" width="15" height="30" fill="none" stroke="#00f" strokeWidth="4" vectorEffect="non-scaling-stroke" /></g>
+    <path d="M10.3 60.4l40.5 20.2v10.3z" fill="#0a0" shapeRendering="crispEdges" />
+    <g shapeRendering="crispEdges"><rect x="70.4" y="60.3" width="30.3" height="20.5" fill="#088" /></g>
+  </svg>
+</div>
+
+=== context-paint paint=2
+svg { width: 200px; height: 100px; display: block; }
+---
+<div className="page">
+  <svg viewBox="0 0 200 100">
+    <defs>
+      <marker id="tip" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path d="M0 0L10 5L0 10z" fill="context-stroke" /></marker>
+      <marker id="dot" refX="5" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse"><circle cx="5" cy="5" r="4" fill="context-fill" stroke="context-stroke" /></marker>
+    </defs>
+    <line x1="20" y1="20" x2="100" y2="20" stroke="#00f" strokeWidth="5" markerEnd="url(#tip)" />
+    <path d="M20 60h60l20 20" fill="#ff0" stroke="#f00" strokeWidth="2" markerStart="url(#dot)" markerMid="url(#dot)" markerEnd="url(#tip)" />
+    <rect x="150" y="10" width="20" height="20" fill="context-stroke" />
+  </svg>
+</div>
+
+=== filter-blur paint=5
+svg { width: 200px; height: 100px; display: block; }
+---
+<div className="page">
+  <svg viewBox="0 0 200 100">
+    <defs>
+      <filter id="f0" ><feGaussianBlur stdDeviation="4" /></filter>
+      <filter id="f1" colorInterpolationFilters="sRGB"><feGaussianBlur in="SourceGraphic" stdDeviation="6 0" /></filter>
+      <filter id="f2" ><feGaussianBlur in="SourceAlpha" stdDeviation="3" /></filter>
+      <filter id="f3" x="0" y="0" width="1" height="1"><feGaussianBlur stdDeviation="4" /></filter>
+    </defs>
+    <rect x="15" y="30" width="30" height="40" fill="#e04000" filter="url(#f0)" />
+    <rect x="65" y="30" width="30" height="40" fill="#e04000" filter="url(#f1)" />
+    <rect x="115" y="30" width="30" height="40" fill="#e04000" filter="url(#f2)" />
+    <rect x="165" y="30" width="30" height="40" fill="#e04000" filter="url(#f3)" />
+  </svg>
+</div>
+
+=== filter-shadow paint=5
+svg { width: 200px; height: 100px; display: block; }
+.sea { flood-color: #0a0; flood-opacity: 0.8; }
+---
+<div className="page">
+  <svg viewBox="0 0 200 100">
+    <defs>
+      <filter id="f0" ><feDropShadow dx="4" dy="4" stdDeviation="0" /></filter>
+      <filter id="f1" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="0" dy="4" stdDeviation="4" floodColor="#00f" floodOpacity="0.5" /></filter>
+      <filter id="f2" x="-1" y="-1" width="3" height="3"><feGaussianBlur in="SourceAlpha" stdDeviation="3" result="soft" /><feOffset in="soft" dx="3" dy="3" result="far" /><feMerge><feMergeNode in="far" /><feMergeNode in="SourceGraphic" /></feMerge></filter>
+      <filter id="f3" filterUnits="userSpaceOnUse" x="150" y="20" width="50" height="60"><feDropShadow dx="6" dy="0" stdDeviation="2" className="sea" /></filter>
+    </defs>
+    <rect x="15" y="30" width="30" height="40" fill="#e04000" filter="url(#f0)" />
+    <rect x="65" y="30" width="30" height="40" fill="#e04000" filter="url(#f1)" />
+    <rect x="115" y="30" width="30" height="40" fill="#e04000" filter="url(#f2)" />
+    <rect x="165" y="30" width="30" height="40" fill="#e04000" filter="url(#f3)" />
+  </svg>
+</div>
+
+=== filter-colour paint=2
+svg { width: 200px; height: 100px; display: block; }
+---
+<div className="page">
+  <svg viewBox="0 0 200 100">
+    <defs>
+      <filter id="f0" ><feColorMatrix type="saturate" values="0.2" /></filter>
+      <filter id="f1" colorInterpolationFilters="sRGB"><feColorMatrix type="hueRotate" values="90" /></filter>
+      <filter id="f2" colorInterpolationFilters="sRGB"><feColorMatrix values="0 0 1 0 0 0 1 0 0 0 1 0 0 0 0.2 0 0 0 0.5 0" /></filter>
+      <filter id="f3" ><feColorMatrix type="luminanceToAlpha" /></filter>
+    </defs>
+    <rect x="15" y="30" width="30" height="40" fill="#e04000" filter="url(#f0)" />
+    <rect x="65" y="30" width="30" height="40" fill="#e04000" filter="url(#f1)" />
+    <rect x="115" y="30" width="30" height="40" fill="#e04000" filter="url(#f2)" />
+    <rect x="165" y="30" width="30" height="40" fill="#e04000" filter="url(#f3)" />
+  </svg>
+</div>
+
+=== filter-mix paint=2
+svg { width: 200px; height: 100px; display: block; }
+---
+<div className="page">
+  <svg viewBox="0 0 200 100">
+    <defs>
+      <filter id="f0" colorInterpolationFilters="sRGB"><feFlood floodColor="#00f" floodOpacity="0.5" result="sea" /><feComposite in="sea" in2="SourceAlpha" operator="in" /></filter>
+      <filter id="f1" colorInterpolationFilters="sRGB"><feOffset dx="8" dy="8" result="off" /><feComposite in="SourceGraphic" in2="off" operator="out" /></filter>
+      <filter id="f2" colorInterpolationFilters="sRGB"><feFlood floodColor="#0ff" x="125" y="20" width="20" height="60" result="sea" /><feBlend in="SourceGraphic" in2="sea" mode="multiply" /></filter>
+      <filter id="f3" ><feOffset dx="-6" result="off" /><feComposite in="SourceGraphic" in2="off" operator="xor" /></filter>
+    </defs>
+    <rect x="15" y="30" width="30" height="40" fill="#e04000" filter="url(#f0)" />
+    <rect x="65" y="30" width="30" height="40" fill="#e04000" filter="url(#f1)" />
+    <rect x="115" y="30" width="30" height="40" fill="#e04000" filter="url(#f2)" />
+    <rect x="165" y="30" width="30" height="40" fill="#e04000" filter="url(#f3)" />
+  </svg>
+</div>
+
+=== filter-morphology paint=2
+svg { width: 200px; height: 100px; display: block; }
+---
+<div className="page">
+  <svg viewBox="0 0 200 100">
+    <defs>
+      <filter id="f0" ><feMorphology operator="dilate" radius="2" /></filter>
+      <filter id="f1" ><feMorphology operator="erode" radius="4 8" /></filter>
+      <filter id="f2" ><feMorphology radius="3" /></filter>
+    </defs>
+    <rect x="15" y="30" width="30" height="40" fill="#e04000" filter="url(#f0)" />
+    <rect x="65" y="30" width="30" height="40" fill="#e04000" filter="url(#f1)" />
+    <rect x="115" y="30" width="30" height="40" fill="#e04000" filter="url(#f2)" />
+  </svg>
+</div>
+
+=== filter-group paint=5
+svg { width: 200px; height: 100px; display: block; }
+---
+<div className="page">
+  <svg viewBox="0 0 200 100">
+    <defs>
+      <filter id="f"><feDropShadow dx="3" dy="3" stdDeviation="1" /></filter>
+      <filter id="none"></filter>
+    </defs>
+    <g filter="url(#f)" opacity="0.5"><rect x="10" y="10" width="30" height="30" fill="#f00" /><circle cx="50" cy="40" r="15" fill="#0f0" stroke="#000" /></g>
+    <rect x="90" y="10" width="30" height="30" fill="#00f" filter="url(#lost)" />
+    <rect x="130" y="10" width="30" height="30" fill="#00f" filter="url(#none)" />
+    <rect x="10" y="70" width="30" height="20" fill="#00f" filter="blur(2px)" />
+    <line x1="60" y1="80" x2="120" y2="80" stroke="#f00" strokeWidth="6" filter="url(#f)" />
+  </svg>
+</div>
+
+=== text-paint paint=10
+svg { width: 200px; height: 100px; display: block; }
+---
+<div className="page">
+  <svg viewBox="0 0 200 100">
+    <defs>
+      <linearGradient id="a"><stop offset="0" stopColor="#f00" /><stop offset="1" stopColor="#00f" /></linearGradient>
+    </defs>
+    <text x="10" y="40" fontSize="30" fill="url(#a)">xxx</text>
+    <text x="110" y="40" fontSize="30" fill="#ff0" stroke="#00f" strokeWidth="2">xx</text>
   </svg>
 </div>

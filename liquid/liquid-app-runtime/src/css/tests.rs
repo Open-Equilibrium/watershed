@@ -110,7 +110,7 @@ fn anything_unsupported_names_its_line_the_value_and_an_alternative() {
         "a.css:1:6|columns|display: grid|.a { columns: 2; }",
         "a.css:1:6|column-rule|border-left|.a { column-rule: 1px solid red; }",
         "a.css:1:6|colr|did you mean color|.a { colr: red; }",
-        "a.css:1:6|table|display: grid|.a { display: table; }",
+        "a.css:1:6|ruby|inline-table|.a { display: ruby; }",
         "a.css:1:6|12 needs a unit|12px|.a { width: 12; }",
         "a.css:1:1|@import|import|@import \"b.css\";",
         "a.css:1:1|@scope|@scope|@scope (.a) { p { top: 0 } }",
@@ -121,6 +121,11 @@ fn anything_unsupported_names_its_line_the_value_and_an_alternative() {
         "a.css:1:6|@keyframes|named spin|.a { animation: spin 1s; }",
         "a.css:1:6|blur|200|.a { filter: blur(5000px); }",
         "a.css:1:6|grid|500|.a { grid-template-columns: repeat(100000, 1fr); }",
+        "a.css:1:6|border-spacing|negative|.a { border-spacing: -1px; }",
+        "a.css:1:6|text-align|justify|.a { text-align: -liquid-heading; }",
+        "a.css:1:6|caption-side|top|.a { caption-side: left; }",
+        "a.css:1:6|touch-action|pan-x pan-y|.a { touch-action: pan-x pan-left; }",
+        "a.css:1:6|touch-action|pan-x pan-y|.a { touch-action: none pan-y; }",
     ] {
         let parts: Vec<&str> = case.splitn(4, '|').collect();
         let seen = refused(parts[3]);
@@ -134,6 +139,21 @@ fn anything_unsupported_names_its_line_the_value_and_an_alternative() {
             seen.contains(parts[0].rsplit_once(':').unwrap().0),
             "{case}\n{seen}"
         );
+    }
+}
+
+#[test]
+fn touch_action_takes_a_word_or_one_pan_of_each_axis() {
+    for (given, kept) in [
+        ("auto", "auto"),
+        ("Manipulation", "manipulation"),
+        ("pan-y pinch-zoom pan-left", "pan-y pinch-zoom pan-left"),
+    ] {
+        let sheet = format!(".a {{ touch-action: {given}; }}");
+        let tree = node("div", "a", json!([node("p", "", json!([]))]));
+        let seen = styled(&sheet, &tree, &Surroundings::default()).expect("styled");
+        assert_eq!(at(&seen, &[])["touch-action"], kept, "{seen}");
+        assert!(at(&seen, &[0])["touch-action"].is_null(), "{seen}");
     }
 }
 
@@ -274,6 +294,10 @@ fn hostile_files_are_refused() {
         ("<svg a=é></svg>", "quotes"),
         ("<svg a=", "quotes"),
         ("<svg><g", "readable"),
+        (
+            "<svg><filter id='a'><feComposite operator='arithmetic'/></filter></svg>",
+            "arithmetic",
+        ),
         (&"<svg>".repeat(40), "too large"),
         (
             &format!("<svg>{}</svg>", "<g/>".repeat(MAX_VIEW_NODES)),
@@ -675,5 +699,108 @@ fn a_variable_font_without_a_declared_weight_follows_its_axis() {
             json!([[0], used, 100.0, 0.0, faked, false]),
             "{rule} {weight}"
         );
+    }
+}
+
+#[test]
+fn a_field_part_is_styled_through_its_field_and_counts_as_no_child() {
+    let part =
+        |name: &str, children: Value| json!({"type": name, "props": {}, "children": children});
+    let swatch = part("::-webkit-color-swatch", json!([]));
+    let wrapper = part("::-webkit-color-swatch-wrapper", json!([swatch]));
+    let field = json!({"type": "input", "props": {"className": "a", "type": "color"}, "children": [wrapper]});
+    let tree = json!({"type": "div", "props": {}, "children": [field, node("p", "b", json!([]))]});
+    let css = "
+        * { margin-left: 1px; }
+        .a::-webkit-color-swatch, p::-webkit-color-swatch-wrapper { margin-left: 2px; }
+        .a::-webkit-color-swatch-wrapper { padding: 9px; }
+        .a:empty { margin-left: 3px; }
+        .b:hover { margin-left: 4px; }
+    ";
+    let around = Surroundings {
+        hover: [3].into(),
+        ..Surroundings::default()
+    };
+    let made = styled(css, &tree, &around).unwrap();
+    assert_eq!(at(&made, &[0])["margin-left"], json!(3.0));
+    assert_eq!(at(&made, &[0, 0])["margin-left"], Value::Null);
+    assert_eq!(at(&made, &[0, 0])["padding-top"], json!(9.0));
+    assert_eq!(at(&made, &[0, 0, 0])["margin-left"], json!(2.0));
+    assert_eq!(at(&made, &[1])["margin-left"], json!(4.0));
+    let shown = &made["children"][0]["children"];
+    assert_eq!(
+        (&shown[0]["children"][0]["id"], &shown[1]["id"]),
+        (&Value::Null, &json!(3))
+    );
+    for (css, hint) in [
+        ("input::-webkit-slider-thumb { color: red }", "accent-color"),
+        ("div::-webkit-scrollbar { width: 1px }", "scrollbar-width"),
+        (
+            "input::-webkit-color-swatch p { color: red }",
+            "nothing can follow",
+        ),
+        (
+            "input::-webkit-color-swatch:hover { color: red }",
+            "nothing can follow",
+        ),
+        ("input::-liquid-row { color: red }", "belong to Liquid"),
+        ("select:-liquid-list { color: red }", "belong to Liquid"),
+        ("p::first-line { color: red }", "::before"),
+    ] {
+        assert!(refused(css).contains(hint), "{css}: {}", refused(css));
+    }
+}
+
+#[test]
+fn layers_markers_and_closed_details_reach_flutter_with_their_style() {
+    let of = |name: &str, now: Value, children: Value| json!({"type": name, "props": {}, "children": children, "now": now});
+    let summary = node("summary", "s", json!(["Sum"]));
+    let inside = json!([node("p", "in", json!([])), "text", summary]);
+    let shut = of("details", json!({"open": false}), inside.clone());
+    let open = of("details", json!({"open": true}), inside);
+    let modal = of(
+        "dialog",
+        json!({"open": true, "modal": 1, "is": "open modal"}),
+        json!([]),
+    );
+    let shown = of("dialog", json!({"open": true, "is": "open"}), json!([]));
+    let tree = json!({"type": "div", "props": {}, "children": [shut, open, modal, shown]});
+    let css = "
+        .s::marker { color: #ff0000; content: '> '; }
+        dialog::backdrop { background: #00ff00; }
+        details[open] .in { top: 1px; }
+    ";
+    let made = styled(css, &tree, &Surroundings::default()).unwrap();
+    let style = |id: &Value| &made["css"]["styles"][id.as_u64().unwrap() as usize];
+    let laid = &made["children"][0]["children"];
+    let closed = laid[0]["children"].as_array().unwrap();
+    assert_eq!((closed.len(), &closed[1]["off"]), (2, &json!(true)));
+    let summary = &closed[0];
+    assert_eq!(summary["type"], "summary");
+    assert_eq!(at(&made, &[0, 0])["list-style-type"], "disclosure-closed");
+    assert_eq!(at(&made, &[1, 0])["list-style-type"], "disclosure-open");
+    assert_eq!(summary["mk"][1], "> ");
+    assert_eq!(style(&summary["mk"][0])["color"], "#ff0000ff");
+    let opened = laid[1]["children"].as_array().unwrap();
+    assert_eq!((opened.len(), &opened[1]["off"]), (3, &Value::Null));
+    assert_eq!(at(&made, &[1, 1])["top"], json!(1.0));
+    let [modal, shown] = [2, 3].map(|index| &laid[index]);
+    assert_eq!(style(&modal["bd"])["background-color"], "#00ff00ff");
+    assert_eq!(
+        (
+            at(&made, &[2])["position"].as_str(),
+            at(&made, &[3])["position"].as_str()
+        ),
+        (Some("fixed"), Some("absolute"))
+    );
+    assert_eq!(shown["bd"], Value::Null);
+    for (css, hint) in [
+        (
+            "summary::-webkit-details-marker { display: none }",
+            "list-style: none",
+        ),
+        ("details::details-content { height: 0 }", "<div>"),
+    ] {
+        assert!(refused(css).contains(hint), "{css}: {}", refused(css));
     }
 }

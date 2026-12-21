@@ -5,7 +5,7 @@ use super::font_face::{Descriptors, Source};
 use super::media;
 use super::registered::Registered;
 use super::selector::{Element, Generated, Selector};
-use super::sheet::{Declaration, Gate, Ids, Keyframes, Rule, Sheet, parse};
+use super::sheet::{AGENT_PATH, Declaration, Gate, Ids, Keyframes, Rule, Sheet, parse};
 use super::variables::is_personal;
 use crate::AppError;
 use crate::error::build;
@@ -57,7 +57,7 @@ impl Styles {
     pub fn new(files: &[(&str, &str)]) -> Result<Self, AppError> {
         let mut ids = Ids::default();
         let mut styles = Self::default();
-        styles.add(true, parse("liquid.css", AGENT, &mut ids)?);
+        styles.add(true, parse(AGENT_PATH, AGENT, &mut ids)?);
         for (path, source) in files {
             styles.add(false, parse(path, source, &mut ids)?);
         }

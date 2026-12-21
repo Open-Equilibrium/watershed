@@ -41,15 +41,22 @@ double _shrunk(double sigma) {
   return math.pow(2, steps.clamp(sigma < 186 ? -3 : -4, 0)).toDouble();
 }
 
-ui.ImageFilter blurred(num radius, Upright space) {
-  final whole = blurOf(radius) * space.grow;
-  final scale = space.scale;
-  ui.ImageFilter blur(double sigma) => ui.ImageFilter.blur(
-    sigmaX: sigma,
-    sigmaY: sigma,
+ui.ImageFilter blurred(num radius, Upright space, [num? down]) {
+  final (x, y) = (_passes(radius, space), _passes(down ?? radius, space));
+  ui.ImageFilter blur(double across, double down) => ui.ImageFilter.blur(
+    sigmaX: across,
+    sigmaY: down,
     tileMode: TileMode.decal,
   );
-  if (!_short || whole == 0) return blur(whole);
+  final first = blur(x.$1, y.$1);
+  if (x.$2 == 0 && y.$2 == 0) return first;
+  return ui.ImageFilter.compose(outer: blur(x.$2, y.$2), inner: first);
+}
+
+(double, double) _passes(num radius, Upright space) {
+  final whole = blurOf(radius) * space.grow;
+  final scale = space.scale;
+  if (!_short || whole == 0) return (whole, 0);
   final asked = whole * scale;
   final wide = _wides.elementAtOrNull(math.max(0, (asked / 4).round() - 7));
   final fit = asked < 30 ? _near[asked.round()] : wide;
@@ -60,9 +67,9 @@ ui.ImageFilter blurred(num radius, Upright space) {
     _ => _halves[math.max((drawn * 2).round() - 2, 0)],
   };
   double made(double sigma) => sigma * (1 + 0.0034 * sigma);
-  return ui.ImageFilter.compose(
-    outer: blur(made(drawn / scale * second) * _shrunk(first * drawn)),
-    inner: blur(made(drawn / scale * first)),
+  return (
+    made(drawn / scale * first),
+    made(drawn / scale * second) * _shrunk(first * drawn),
   );
 }
 
@@ -240,3 +247,6 @@ ui.ImageFilter? imageFilter(
   if (made == null || first == null) return made;
   return ui.ImageFilter.compose(outer: made, inner: first);
 }
+
+ColorFilter? colourFilter(String name, double amount) =>
+    _colourFilter(name, amount);

@@ -5,6 +5,7 @@ import 'package:flutter/painting.dart' show LinearGradient, Alignment;
 
 import 'css_box.dart';
 import 'css_control.dart';
+import 'css_inner.dart';
 import 'css_value.dart';
 
 final class _Palette {
@@ -20,7 +21,8 @@ final class _Palette {
     required this.tickOff,
     required this.mark,
     required this.markOff,
-    required this.meter,
+    required this.marks,
+    required this.meterLine,
   });
 
   final List<Color> button;
@@ -34,7 +36,8 @@ final class _Palette {
   final Color tickOff;
   final Color mark;
   final Color markOff;
-  final Color meter;
+  final List<Color> marks;
+  final Color meterLine;
 }
 
 const _light = _Palette(
@@ -48,7 +51,7 @@ const _light = _Palette(
     Color(0xff767676),
     Color(0xff4f4f4f),
     Color(0xff8d8d8d),
-    Color(0x75989898),
+    Color(0x4d767676),
   ],
   field: [
     Color(0xffffffff),
@@ -60,7 +63,7 @@ const _light = _Palette(
     Color(0xff767676),
     Color(0xff4f4f4f),
     Color(0xff8d8d8d),
-    Color(0x5e7f7f7f),
+    Color(0x4d767676),
   ],
   tickLine: [
     Color(0xff767676),
@@ -89,7 +92,8 @@ const _light = _Palette(
   tickOff: Color(0xc6c4c4c4),
   mark: Color(0xffffffff),
   markOff: Color(0x9affffff),
-  meter: Color(0xff107c10),
+  marks: [Color(0xff107c10), Color(0xffffb900), Color(0xffd83b01)],
+  meterLine: Color(0xffcbcbcb),
 );
 
 const _dark = _Palette(
@@ -144,7 +148,8 @@ const _dark = _Palette(
   tickOff: Color(0xff757575),
   mark: Color(0xff3b3b3b),
   markOff: Color(0xff525252),
-  meter: Color(0xff74b374),
+  marks: [Color(0xff74b374), Color(0xfff2c812), Color(0xffe98f6d)],
+  meterLine: Color(0xff858585),
 );
 
 const _thumb = 16.0;
@@ -167,8 +172,7 @@ double _contrast(Color a, Color b) {
   return (turns ? other : own, accent);
 }
 
-Rect _unzoomed(Canvas canvas, Box box, Rect rect) {
-  final zoom = box.style.zoom;
+Rect _scaled(Canvas canvas, Rect rect, double zoom) {
   canvas.scale(zoom);
   return Rect.fromLTRB(
     rect.left / zoom,
@@ -181,7 +185,7 @@ Rect _unzoomed(Canvas canvas, Box box, Rect rect) {
 final class NativePainter {
   NativePainter(this.canvas, this.box, Rect rect) {
     canvas.save();
-    this.rect = _unzoomed(canvas, box, rect);
+    this.rect = _scaled(canvas, rect, box.style.zoom);
   }
 
   final Canvas canvas;
@@ -206,9 +210,19 @@ final class NativePainter {
   void paint(Control control) {
     final own = isDark(box.style) ? _dark : _light;
     switch (control) {
-      case Control.push:
+      case Control.push || Control.colour:
         _frame(own.button, own.buttonLine);
-      case Control.text || Control.area || Control.menu:
+      case Control.spin:
+        paintSpin(canvas, box, _scaled(canvas, rect, 1 / box.style.zoom));
+      case Control.cancel:
+        paintCancel(canvas, box, rect);
+      case Control.size || Control.editor:
+        break;
+      case Control.text ||
+          Control.area ||
+          Control.menu ||
+          Control.list ||
+          Control.moment:
         _frame(own.field, own.fieldLine);
       case Control.tick:
         box.props['type'] == 'radio' ? _radio(own) : _check(own);
@@ -361,7 +375,6 @@ final class NativePainter {
   }
 
   void _meter(_Palette own) {
-    const line = Color(0xffcbcbcb);
     final tall = _snapped(rect.height / 2);
     final top = _snapped(rect.top + (rect.height - rect.height / 2) / 2);
     final shape = RRect.fromRectAndRadius(
@@ -370,25 +383,28 @@ final class NativePainter {
     );
     final inner = shape.deflate(1);
     canvas
-      ..drawRRect(shape, Paint()..color = line)
+      ..drawRRect(shape, Paint()..color = own.meterLine)
       ..save()
       ..clipRRect(inner)
       ..drawRect(inner.outerRect, Paint()..color = own.track.first)
       ..drawRect(
         inner.outerRect.topLeft &
             Size(inner.width * shareOf(box), inner.height),
-        Paint()..color = own.meter,
+        Paint()..color = own.marks[markOf(box).index],
       )
       ..restore();
   }
 }
 
 void paintPlainBar(Canvas canvas, Box box, Rect space) {
-  final value = space.topLeft & Size(space.width * shareOf(box), space.height);
+  final filled = Size(space.width * shareOf(box), space.height);
   if (box.tag == 'progress') {
     canvas
       ..drawRect(space, Paint()..color = const Color(0xff808080))
-      ..drawRect(value, Paint()..color = const Color(0xff008000));
+      ..drawRect(
+        space.topLeft & filled,
+        Paint()..color = const Color(0xff008000),
+      );
     return;
   }
   Paint shaded(List<Color> colours, Rect rect) =>
@@ -406,13 +422,12 @@ void paintPlainBar(Canvas canvas, Box box, Rect space) {
     Color(0xffcccccc),
     Color(0xffdddddd),
   ];
-  const green = [
-    Color(0xffaadd77),
-    Color(0xffcceeaa),
-    Color(0xff77aa33),
-    Color(0xff77aa33),
-    Color(0xffaadd77),
-  ];
+  final value = switch (markOf(box)) {
+    Mark.good => const [0xffaadd77, 0xffcceeaa, 0xff77aa33],
+    Mark.fair => const [0xffffee77, 0xffffffcc, 0xffddbb33],
+    Mark.poor => const [0xffff7777, 0xffffcccc, 0xffdd4444],
+  };
+  final [edge, shine, body] = [for (final colour in value) Color(colour)];
   final bar = Rect.fromLTWH(
     space.left,
     space.top + space.height / 4,
@@ -422,14 +437,14 @@ void paintPlainBar(Canvas canvas, Box box, Rect space) {
   canvas
     ..drawRect(bar, shaded(grey, bar))
     ..drawRect(
-      Rect.fromLTWH(bar.left, bar.top, value.width, bar.height),
-      shaded(green, bar),
+      Rect.fromLTWH(bar.left, bar.top, filled.width, bar.height),
+      shaded([edge, shine, body, body, edge], bar),
     );
 }
 
 void paintArrow(Canvas canvas, Box box, Rect space) {
   canvas.save();
-  final inner = _unzoomed(canvas, box, space);
+  final inner = _scaled(canvas, space, box.style.zoom);
   final pixel = 1 / box.style.zoom;
   final tip = Offset(inner.right - 5 - pixel, inner.center.dy);
   canvas.drawPath(
@@ -447,7 +462,7 @@ void paintArrow(Canvas canvas, Box box, Rect space) {
 
 void paintHandle(Canvas canvas, Box box, Rect space) {
   canvas.save();
-  final Rect(right: x, bottom: y) = _unzoomed(canvas, box, space);
+  final Rect(right: x, bottom: y) = _scaled(canvas, space, box.style.zoom);
   void line(int length, double right, Color colour) {
     final path = Path();
     for (var step = 0; step < length; step++) {

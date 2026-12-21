@@ -10,6 +10,8 @@ const maxTimers = 100;
 const minTimerMs = 50;
 const maxTimerMs = 0x7fffffff;
 const maxAsks = 64;
+const maxTablePlaces = 100000;
+const maxChoices = 500;
 const maxAskText = 8192;
 const maxWatched = 500;
 const maxBlur = 800;
@@ -18,6 +20,8 @@ const maxDashes = 100000;
 const maxMarks = 20000;
 const maxGlows = 400;
 const maxSvgPlaces = 1000;
+const maxFilterLayers = 512;
+const maxFilterSteps = 24;
 const maxTileSide = 4096;
 const maxTilePixels = 16777216.0;
 const maxImagePixels = 16777216;
@@ -74,10 +78,28 @@ int _parts(Json tree) {
         throw const AppRefused('It uses more than $maxWatched elements.');
       }
     }
-    if (node['s'] case final int style when heavy[style]) {
+    if (node['props'] case final Json props) {
+      for (final name in const ['choices', 'widest']) {
+        if (props[name] case final List<Object?> many
+            when many.length > maxChoices) {
+          throw const AppRefused(
+            'A field offers more than $maxChoices choices.',
+          );
+        }
+      }
+    }
+    final heavily = switch (node['s']) {
+      final int style => heavy[style],
+      _ => false,
+    };
+    if (heavily || (node['props'] as Json?)?['filter'] != null) {
       if (++effects > maxEffects) {
         throw const AppRefused('Too many of its elements use effects.');
       }
+    }
+    if (node['type'] == 'filter' &&
+        ((node['children'] as List?)?.length ?? 0) > maxFilterSteps) {
+      throw const AppRefused('A <filter> has more than $maxFilterSteps steps.');
     }
     for (final child in (node['children'] as List?) ?? const []) {
       if (child is Json) visit(child, depth + 1);

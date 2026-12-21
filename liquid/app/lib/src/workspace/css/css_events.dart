@@ -3,6 +3,7 @@ import 'package:flutter/painting.dart';
 
 import '../app_view.dart';
 import 'css_box.dart';
+import 'css_kinds.dart';
 import 'css_scene.dart';
 import 'css_value.dart';
 
@@ -26,16 +27,30 @@ final class CssEvents {
   final _waiting = <int, Settled>{};
   final answered = ValueNotifier(0);
   int version = 0;
+  int life = 0;
 
-  bool hears(Box? box, String on) => _path(CssStep(on, box)).isNotEmpty;
+  static const _always = {'onInput', 'onEnter', 'onStep', 'onEscape'};
+
+  bool hears(Box? box, String on) =>
+      _path(CssStep(on, box))?.isNotEmpty ?? false;
+
+  bool _matters(CssStep step, List<Object?> path) =>
+      path.isNotEmpty ||
+      _always.contains(step.on) ||
+      step.on == 'onBlur' && (step.box?.acts ?? false) ||
+      step.on == 'onClick' &&
+          (step.box?.chain.any(
+                (up) => up.acts || up.links || up.tag == 'label',
+              ) ??
+              false);
 
   int send(List<CssStep> steps, {Settled? then, bool reply = false}) {
     final heard = [
       for (final (index, step) in steps.indexed)
-        if (_path(step) case final path when path.isNotEmpty)
+        if (_path(step) case final path? when _matters(step, path))
           {
             'on': step.on,
-            'target': step.box?.id,
+            'target': step.box?.host.id,
             'path': path,
             'value': step.value,
             if (index > 0) 'default': true,
@@ -48,9 +63,10 @@ final class CssEvents {
     final seq = ++app.events;
     final path = heard.first['path']! as List<List<Object?>>;
     final value = heard.first['value']! as Json;
-    final [handler, ...at] = path.first;
+    final [handler, ...at] = path.firstOrNull ?? const [0];
     if (then != null) _waiting[seq] = then;
     app.send(handler! as int, {
+      if (path.isEmpty) 'op': 'event',
       if (at case [final x, final y, final width, final height]) ...{
         'x': x,
         'y': y,
@@ -63,7 +79,7 @@ final class CssEvents {
         'target': heard.first['target'],
         'version': version,
         'seq': seq,
-        'path': path.sublist(1),
+        'path': path.skip(1).toList(),
         'then': heard.sublist(1),
         'boxes': fresh(),
         'reply': reply || then != null,
@@ -83,6 +99,7 @@ final class CssEvents {
   }
 
   void release() {
+    life++;
     answered.value = app.events;
     final waiting = _waiting.values.toList();
     _waiting.clear();
@@ -93,10 +110,10 @@ final class CssEvents {
 
   static const _still = {'onPointerEnter', 'onPointerLeave'};
 
-  List<List<Object?>> _path(CssStep step) {
+  List<List<Object?>>? _path(CssStep step) {
     final path = <List<Object?>>[];
     for (var up = step.box; up != null; up = up.parent) {
-      if (up.disabled) return const [];
+      if (up.inert) return null;
       if (up.handler(step.on) case final handler?) {
         path.add([handler, if (step.at case final at?) ..._place(up, at)]);
       }

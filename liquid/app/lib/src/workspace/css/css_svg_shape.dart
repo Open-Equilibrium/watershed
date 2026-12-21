@@ -78,7 +78,36 @@ const undrawnShapes = {
   'radialGradient',
   'stop',
   'marker',
+  'pattern',
+  'filter',
 };
+
+Rect unitRect(Box box, String units, Rect bounds, Rect view, Rect fallback) {
+  final user = box.props[units] == 'userSpaceOnUse';
+  double at(String name, double other, double basis) =>
+      lengthOf(box.props[name] ?? '${other * 100}%', user ? basis : 1);
+  final area = Rect.fromLTWH(
+    at('x', fallback.left, view.width),
+    at('y', fallback.top, view.height),
+    at('width', fallback.width, view.width),
+    at('height', fallback.height, view.height),
+  );
+  if (user) return area;
+  return Rect.fromLTWH(
+    bounds.left + area.left * bounds.width,
+    bounds.top + area.top * bounds.height,
+    area.width * bounds.width,
+    area.height * bounds.height,
+  );
+}
+
+Object? handedDown(Box shape, String name) {
+  for (Box? box = shape; box != null; box = box.parent) {
+    if (box.props[name] case final value?) return value;
+    if (box.tag == 'svg') break;
+  }
+  return null;
+}
 
 bool strokes(Box box) =>
     box.style.map['stroke'] != null && box.style.map['stroke'] != 'none';

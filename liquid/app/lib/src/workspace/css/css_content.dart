@@ -8,12 +8,14 @@ import 'css_box.dart';
 import 'css_control.dart';
 import 'css_decor.dart';
 import 'css_ink.dart';
+import 'css_kinds.dart';
 import 'css_marker.dart';
 import 'css_measure.dart';
 import 'css_native.dart';
 import 'css_replaced.dart';
 import 'css_shadow.dart';
 import 'css_svg.dart';
+import 'css_table_border.dart';
 import 'css_text.dart';
 import 'css_value.dart';
 
@@ -33,15 +35,49 @@ final class ContentPainter {
   Rect _snapped(Offset at, Box box, Rect rect) =>
       ink.snap(rect.shift(at), box.global - at);
 
+  void _behind(Canvas canvas, Offset at, Box box) {
+    final area = _snapped(at, box, box.rect);
+    paintBehind(box.cell!, (part, rect) {
+      final whole = _snapped(at, box, rect);
+      canvas
+        ..save()
+        ..clipRect(area);
+      paintBackground(canvas, whole, part.style.shape(whole), part, ink);
+      canvas.restore();
+    });
+  }
+
+  void grid(Canvas canvas, Offset at, Box table) {
+    if (table.grid!.collapsed) paintGrid(canvas, ink, at, table.grid!);
+  }
+
   void back(Canvas canvas, Offset at, Box box) {
-    final (rect, control) = (_snapped(at, box, box.rect), controlOf(box));
+    if (box.cell != null) _behind(canvas, at, box);
+    if (box.parent?.grid != null && box.tabled?['caption'] == null ||
+        box.tabled?['row'] == true) {
+      return drawOuterShadows(
+        canvas,
+        box.style,
+        box.style.shape(_snapped(at, box, box.rect)),
+      );
+    }
+    final (rect, control) = (_snapped(at, box, box.frame), controlOf(box));
     if (control != null && isNative(box.style)) {
       drawOuterShadows(canvas, box.style, box.style.shape(rect));
       NativePainter(canvas, box, rect).paint(control);
       return;
     }
-    if (paintsOf(box.style) > 0) paintDecor(canvas, ink, rect, box);
+    if (box.legend case final legend? when paintsOf(box.style) > 0) {
+      final words = (at + legend.pos) & legend.size;
+      paintDecor(canvas, ink, rect, box, gap: words);
+    } else if (paintsOf(box.style) > 0) {
+      final collapsed = (box.grid ?? box.cell?.grid)?.collapsed ?? false;
+      paintDecor(canvas, ink, rect, box, bordered: !collapsed);
+    }
     if (control == Control.range) NativePainter(canvas, box, rect).thumb();
+    if (box.picked) {
+      canvas.drawRect(rect, Paint()..color = const Color(0x803297fd));
+    }
     if (box.style.clipsText) _inkedBackground(canvas, at, box);
   }
 
@@ -75,9 +111,8 @@ final class ContentPainter {
         if (hasLook(box.style)) paintArrow(canvas, box, box.inner.shift(at));
       case markerTag:
         paintSymbol(canvas, at, box.style, measure.shaper);
-      case 'textarea':
-        paintHandle(canvas, box, box.inner.shift(at));
     }
+    if (box.handle != null) paintHandle(canvas, box, box.inner.shift(at));
     if (box.marked) _marker(canvas, at, box);
   }
 
@@ -150,7 +185,7 @@ final class ContentPainter {
   }
 
   void _marker(Canvas canvas, Offset at, Box box) {
-    if (marksInside(box)) return;
+    if (!marksOutside(box)) return;
     final shaper = measure.shaper;
     final inner = box.contentRect;
     final empty =

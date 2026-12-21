@@ -296,6 +296,7 @@ impl View {
         match message["op"].as_str() {
             Some("style") => self.surround(message),
             Some("frame") => self.frame(message),
+            Some("event") => self.event(&Value::Null, message),
             Some("measure") => {
                 let measured = json!([message["render"], message["boxes"]]);
                 self.engine.act("measured", &measured)?;
@@ -364,9 +365,12 @@ impl View {
         let mut first = json!({"on": sent["on"], "target": sent["target"], "value": value});
         first["value"]
             .as_object_mut()
-            .map(|value| value.remove("sent"));
+            .map(|value| ["sent", "op", "ran"].map(|name| value.remove(name)));
         let at = ["x", "y", "width", "height"].map(|name| &value[name]);
-        let mut path = vec![json!([handler, at[0], at[1], at[2], at[3]])];
+        let mut path = match handler {
+            Value::Null => Vec::new(),
+            handler => vec![json!([handler, at[0], at[1], at[2], at[3]])],
+        };
         path.extend(sent["path"].as_array().into_iter().flatten().cloned());
         first["path"] = json!(path);
         first["boxes"] = sent["boxes"].clone();

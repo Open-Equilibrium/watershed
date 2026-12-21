@@ -18,6 +18,8 @@ mod host;
 mod limits;
 #[cfg(feature = "worker")]
 mod look;
+#[cfg(feature = "worker")]
+mod names;
 mod protocol;
 mod sandbox;
 #[cfg(all(test, feature = "worker"))]

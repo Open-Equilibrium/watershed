@@ -58,6 +58,10 @@ pub fn declare(name: &str, value: &[Token], context: &Context, out: &mut Props) 
 }
 
 fn declare_known(name: &str, value: &[Token], context: &Context, out: &mut Props) -> Outcome {
+    if let ("list-style-type", [Token::Text(text)]) = (name, value) {
+        out.push(("list-style-type", json!({"text": text})));
+        return Ok(());
+    }
     if let Some((name, allowed)) = names::KEYWORDS.iter().find(|(known, _)| *known == name) {
         out.push((name, json!(keywords(name, value, allowed)?)));
         return Ok(());
@@ -154,11 +158,7 @@ fn keywords(name: &str, value: &[Token], allowed: &str) -> Outcome<String> {
     if fine {
         return Ok(given);
     }
-    let hint = match name {
-        "display" => "; build tables with display: grid or the Table component",
-        _ => "",
-    };
-    Err(format!("use one of {}{hint}", allowed.replace(' ', ", ")))
+    Err(format!("use one of {}", allowed.replace(' ', ", ")))
 }
 
 fn length(value: &[Token], flags: u8, allowed: &str, context: &Context) -> Outcome<Json> {
@@ -221,9 +221,13 @@ pub fn time(value: &[Token], context: &Context) -> Outcome<f64> {
 fn paint_colour(name: &str, value: &[Token], context: &Context) -> Outcome<Json> {
     if matches!(name, "fill" | "stroke") {
         match value {
-            [Token::Ident(none)] if none == "none" => return Ok(json!("none")),
+            [Token::Ident(word)]
+                if matches!(word.as_str(), "none" | "context-fill" | "context-stroke") =>
+            {
+                return Ok(json!(word));
+            }
             [Token::Url(url)] => {
-                return reference(url, "a gradient, for example url(#sky)");
+                return reference(url, "a gradient or <pattern>, for example url(#sky)");
             }
             _ => {}
         }

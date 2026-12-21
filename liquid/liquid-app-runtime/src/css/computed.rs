@@ -7,7 +7,7 @@ use super::property::{
     INHERITED, Props, declare, is_inline_flow, is_shorthand, longhands, mirrored,
 };
 use super::selector::{Element, Generated};
-use super::sheet::{Declaration, is_wide, step_ease};
+use super::sheet::{Declaration, aligns_heading, is_wide, step_ease};
 use super::shown::shown;
 use super::styles::{Match, Origin, ordered};
 use super::svg::{ELEMENTS, camel};
@@ -48,6 +48,9 @@ const ATTRIBUTES: &[&str] = &[
     "letter-spacing",
     "paint-order",
     "shape-rendering",
+    "flood-color",
+    "flood-opacity",
+    "filter",
 ];
 const ZOOMED: [&str; 12] = [
     "font-size",
@@ -353,6 +356,7 @@ impl Pass<'_, '_> {
         let mut attributes = String::new();
         for name in ATTRIBUTES {
             match &props[camel(name).as_str()] {
+                Json::String(value) if *name == "filter" && value.trim().starts_with("url(") => {}
                 Json::String(value) => attributes += &format!("{name}:{value};"),
                 Json::Number(value) => attributes += &format!("{name}:{value};"),
                 _ => {}
@@ -674,6 +678,14 @@ impl Pass<'_, '_> {
         base: &Base<'_>,
         context: &mut Context,
     ) -> Result<(), AppError> {
+        if aligns_heading(&held.value) {
+            let align = match base.parent.values.get("text-align") {
+                Some(align) if align != "start" => align.clone(),
+                _ => json!("center"),
+            };
+            values.insert("text-align", align);
+            return Ok(());
+        }
         let flips = is_inline_flow(&held.name)
             && values
                 .get("direction")

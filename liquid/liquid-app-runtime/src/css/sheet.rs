@@ -99,6 +99,8 @@ pub fn parse(path: &str, source: &str, ids: &mut Ids) -> Result<Sheet, AppError>
     Ok(parser.sheet)
 }
 
+pub const AGENT_PATH: &str = "liquid.css";
+
 const AT_RULES: &[(&str, &str)] = &[
     (
         "import",
@@ -129,6 +131,14 @@ fn is_foreign(token: &Token) -> bool {
             FOREIGN.iter().any(|vendor| name.starts_with(vendor)) || inner.iter().any(is_foreign)
         }
         Token::Group(_, inner) => inner.iter().any(is_foreign),
+        _ => false,
+    }
+}
+
+fn is_own(token: &Token) -> bool {
+    match token {
+        Token::Ident(name) => name.starts_with("-liquid-"),
+        Token::Function(_, inner) => inner.iter().any(is_own),
         _ => false,
     }
 }
@@ -170,6 +180,9 @@ impl Parser<'_> {
     fn rule(&mut self, scope: &Scope, prelude: &[Token], start: usize) -> Result<(), Failure> {
         if !self.scanner.eat('{') {
             return failure(start, format!("{} has no {{ }} block", print(prelude)));
+        }
+        if self.path != AGENT_PATH && prelude.iter().any(is_own) {
+            return failure(start, "names that begin with -liquid- belong to Liquid");
         }
         let mut inner = self.deeper(scope, start)?;
         inner.dead |= prelude.iter().any(is_foreign);
@@ -289,10 +302,12 @@ impl Parser<'_> {
         };
         let place = self.place(start);
         let urls = &mut self.sheet.urls;
-        check(&name, &value, &context, |url| {
-            urls.push((url, place.clone()))
-        })
-        .or_else(|message| failure(start, message))?;
+        if self.path != AGENT_PATH || !aligns_heading(&value) {
+            check(&name, &value, &context, |url| {
+                urls.push((url, place.clone()))
+            })
+            .or_else(|message| failure(start, message))?;
+        }
         self.ids.last += 1;
         let (id, folder) = (self.ids.last, self.folder.clone());
         Ok(Declaration {
@@ -471,6 +486,10 @@ pub fn supports(tokens: &[Token]) -> Result<bool, String> {
         }))
     };
     Ok(Condition::read(tokens, &leaf)?.holds(&|()| false))
+}
+
+pub fn aligns_heading(value: &[Token]) -> bool {
+    matches!(value, [Token::Ident(word)] if word == "-liquid-heading")
 }
 
 pub fn is_wide(value: &[Token]) -> Option<&str> {

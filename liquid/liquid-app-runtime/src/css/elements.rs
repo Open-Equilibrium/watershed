@@ -1,9 +1,14 @@
 use super::cascade::Surroundings;
+use super::parts;
 use super::selector::Element;
 use crate::MAX_CSS_SEARCHES;
 use serde_json::Value as Json;
 use std::cell::Cell;
 use std::collections::BTreeSet;
+
+const FIELDS: [&str; 7] = [
+    "button", "input", "select", "textarea", "optgroup", "option", "fieldset",
+];
 
 pub struct Node<'t> {
     pub json: &'t Json,
@@ -12,6 +17,7 @@ pub struct Node<'t> {
     parent: Option<usize>,
     previous: Option<usize>,
     pub children: Vec<usize>,
+    pub parts: Vec<usize>,
     index: usize,
 }
 
@@ -50,20 +56,47 @@ impl Element for At<'_, '_> {
     }
 
     fn attribute(self, name: &str) -> Option<String> {
-        let props = &self.node().json["props"];
-        let same = |(key, _): &(&String, &Json)| {
-            key.eq_ignore_ascii_case(match name {
-                "class" => "className",
-                "for" => "htmlFor",
-                name => name,
-            })
+        let json = self.node().json;
+        let name = match name {
+            "class" => "className",
+            "for" => "htmlFor",
+            "open" if json["now"]["open"] == true => return Some(String::new()),
+            "open" if json["now"]["open"] == false => return None,
+            name => name,
         };
-        let held = props.as_object().and_then(|props| props.iter().find(same));
-        match held?.1 {
-            Json::String(text) => Some(text.clone()),
-            Json::Number(number) => Some(number.to_string()),
-            Json::Bool(true) => Some(String::new()),
+        let props = json["props"].as_object()?;
+        let same = |(held, _): &(&String, &Json)| held.eq_ignore_ascii_case(name);
+        match props
+            .get_key_value(name)
+            .or_else(|| props.iter().find(same))?
+        {
+            (_, Json::String(text)) => Some(text.clone()),
+            (_, Json::Number(number)) => Some(number.to_string()),
+            (held, Json::Bool(set)) if held.starts_with("aria-") => Some(set.to_string()),
+            (_, Json::Bool(true)) => Some(String::new()),
             _ => None,
+        }
+    }
+
+    fn flag(self, name: &str) -> bool {
+        if matches!(name, "link" | "any-link" | "visited") {
+            let links = matches!(self.node().tag, "a" | "area") && self.attribute("href").is_some();
+            return links && name != "visited";
+        }
+        let json = self.node().json;
+        let Some(flags) = json["now"]["is"].as_str() else {
+            let off = self.attribute("disabled").is_some();
+            return match name {
+                "disabled" => off,
+                "enabled" => !off && FIELDS.contains(&self.node().tag),
+                "checked" => self.attribute("checked").is_some(),
+                "read-only" => true,
+                _ => false,
+            };
+        };
+        match name {
+            "read-only" => !flags.split(' ').any(|flag| flag == "read-write"),
+            name => flags.split(' ').any(|flag| flag == name),
         }
     }
 
@@ -84,6 +117,10 @@ impl Element for At<'_, '_> {
         bits.iter()
             .enumerate()
             .fold(0, |all, (bit, set)| all | (u8::from(*set) << bit))
+    }
+
+    fn is_part(self) -> bool {
+        parts::is_part(self.node().tag)
     }
 
     fn parent(self) -> Option<Self> {
@@ -120,10 +157,6 @@ impl Element for At<'_, '_> {
         self.node().children.first().map(|child| At(self.0, *child))
     }
 
-    fn is_link(self) -> bool {
-        matches!(self.node().tag, "a" | "area") && !self.node().json["props"]["href"].is_null()
-    }
-
     fn may_search(self) -> bool {
         let left = self.0.searches.get();
         self.0.searches.set(left.saturating_sub(1));
@@ -132,7 +165,12 @@ impl Element for At<'_, '_> {
 
     fn is_empty(self) -> bool {
         let children = self.node().json["children"].as_array();
-        children.is_none_or(Vec::is_empty)
+        let real = |child: &Json| {
+            child["type"]
+                .as_str()
+                .is_none_or(|tag| !parts::is_part(tag))
+        };
+        !children.is_some_and(|children| children.iter().any(real))
     }
 }
 
@@ -144,7 +182,12 @@ impl<'t> Elements<'t> {
             within: BTreeSet::new(),
             searches: Cell::new(MAX_CSS_SEARCHES),
         };
-        elements.add(root, None, None, 0);
+        let mut waiting = Vec::new();
+        elements.add(root, None, None, 0, &mut waiting);
+        while let Some((json, parent)) = waiting.pop() {
+            let id = elements.add(json, Some(parent), None, 0, &mut waiting);
+            elements.nodes[parent].parts.push(id);
+        }
         let mut at = around
             .focus
             .map(|focus| focus as usize)
@@ -162,6 +205,7 @@ impl<'t> Elements<'t> {
         parent: Option<usize>,
         previous: Option<usize>,
         index: usize,
+        waiting: &mut Vec<(&'t Json, usize)>,
     ) -> usize {
         let id = self.nodes.len();
         self.nodes.push(Node {
@@ -175,17 +219,24 @@ impl<'t> Elements<'t> {
             parent,
             previous,
             children: Vec::new(),
+            parts: Vec::new(),
             index,
         });
         let mut last = None;
+        let mut parts = Vec::new();
         for child in json["children"].as_array().into_iter().flatten() {
-            if child["type"].is_string() {
+            if let Some(tag) = child["type"].as_str() {
+                if parts::is_part(tag) {
+                    parts.push((child, id));
+                    continue;
+                }
                 let place = self.nodes[id].children.len();
-                let child = self.add(child, Some(id), last, place);
+                let child = self.add(child, Some(id), last, place, waiting);
                 self.nodes[id].children.push(child);
                 last = Some(child);
             }
         }
+        waiting.extend(parts.into_iter().rev());
         id
     }
 }

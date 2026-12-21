@@ -1,3 +1,4 @@
+use super::parts;
 use super::tokens::{Token, print, split, trimmed};
 
 pub const HOVER: u8 = 1;
@@ -10,6 +11,7 @@ pub const FOCUS_WITHIN: u8 = 16;
 pub enum Combinator {
     Descendant,
     Child,
+    Host,
     Next,
     Later,
 }
@@ -20,6 +22,7 @@ pub enum Generated {
     After,
     Placeholder,
     Marker,
+    Backdrop,
     Selection,
     FirstLetter,
 }
@@ -27,6 +30,7 @@ pub enum Generated {
 #[derive(Clone, Debug)]
 enum Test {
     Tag(String),
+    Part(String),
     Id(String),
     Class(String),
     Attribute(String, char, String, bool),
@@ -42,11 +46,9 @@ enum Test {
     Has(Vec<Selector>),
     Lang(Vec<String>),
     Direction(String),
-    Link,
     Root,
     Empty,
-    Disabled(bool),
-    Checked,
+    Flag(&'static str),
     Any(Vec<Selector>, bool),
 }
 
@@ -69,11 +71,36 @@ pub trait Element: Copy {
     fn is_same(self, other: Self) -> bool;
     fn next(self) -> Option<Self>;
     fn child(self) -> Option<Self>;
-    fn is_link(self) -> bool;
     fn may_search(self) -> bool;
+    fn flag(self, name: &str) -> bool;
+    fn is_part(self) -> bool;
 }
 
-const STATES: &str = ":hover, :active, :focus, :focus-visible, :focus-within, :first-child, :last-child, :only-child, :nth-child(), :nth-last-child(), :nth-of-type(), :first-of-type, :last-of-type, :not(), :is(), :where(), :has(), :lang(), :dir(), :link, :root, :empty, :disabled, :enabled, :checked";
+const STATES: &str = ":hover, :active, :focus, :focus-visible, :focus-within, :first-child, :last-child, :only-child, :nth-child(), :nth-last-child(), :nth-of-type(), :first-of-type, :last-of-type, :not(), :is(), :where(), :has(), :lang(), :dir(), :root, :empty, :disabled, :enabled, :checked, :indeterminate, :required, :optional, :valid, :invalid, :user-valid, :user-invalid, :in-range, :out-of-range, :placeholder-shown, :read-only, :read-write, :default, :open, :modal, :link, :any-link, :visited";
+const FLAGS: [&str; 22] = [
+    "link",
+    "any-link",
+    "visited",
+    "disabled",
+    "enabled",
+    "checked",
+    "indeterminate",
+    "required",
+    "optional",
+    "valid",
+    "invalid",
+    "user-valid",
+    "user-invalid",
+    "in-range",
+    "out-of-range",
+    "placeholder-shown",
+    "read-only",
+    "read-write",
+    "open",
+    "modal",
+    "default",
+    "-liquid-list",
+];
 
 impl Selector {
     pub fn list(tokens: &[Token], within: Option<&[Self]>) -> Result<Vec<Self>, String> {
@@ -116,6 +143,7 @@ impl Selector {
         }
         let mut pending: Option<Combinator> = None;
         let mut index = 0;
+        let mut ended = false;
         while let Some(token) = tokens.get(index) {
             index += 1;
             let combinator = match token {
@@ -131,6 +159,9 @@ impl Selector {
                     _ => Some(found),
                 };
                 continue;
+            }
+            if ended {
+                return Err(format!("nothing can follow a ::part, not {token}"));
             }
             if let Some(combinator) = pending.take() {
                 selector.parts.push((combinator, Vec::new()));
@@ -161,14 +192,17 @@ impl Selector {
                     let pseudo = tokens.get(index).ok_or("':' needs a name")?;
                     index += 1;
                     if let Some(generated) = generated(pseudo) {
+                        ended = true;
                         selector.generated = Some(generated);
                         selector.specificity += 1;
                         continue;
                     }
                     if double {
-                        return Err(format!(
-                            "::{pseudo} is not supported; use ::before, ::after, ::marker, ::first-letter or ::placeholder"
-                        ));
+                        ended = true;
+                        let part = Test::Part(parts::named(pseudo)?);
+                        selector.parts.push((Combinator::Host, vec![part]));
+                        selector.specificity += 1;
+                        continue;
                     }
                     pseudo_class(pseudo, within)?
                 }
@@ -199,7 +233,7 @@ impl Selector {
 
     pub fn tag(&self) -> Option<&str> {
         self.last().find_map(|test| match test {
-            Test::Tag(tag) => Some(tag.as_str()),
+            Test::Tag(tag) | Test::Part(tag) => Some(tag.as_str()),
             Test::Root => Some("html"),
             Test::Any(inner, true) => match inner.as_slice() {
                 [only] => only.tag(),
@@ -260,6 +294,9 @@ impl Selector {
 
     fn from<E: Element>(&self, index: usize, element: E, anchor: Option<E>, lenient: bool) -> bool {
         let (combinator, tests) = &self.parts[index];
+        if element.is_part() != (*combinator == Combinator::Host) {
+            return false;
+        }
         let fits = |test: &Test| test.matches(element, anchor, lenient);
         if !tests.iter().all(fits) {
             return false;
@@ -268,7 +305,7 @@ impl Selector {
             return true;
         }
         let mut next = match combinator {
-            Combinator::Descendant | Combinator::Child => element.parent(),
+            Combinator::Descendant | Combinator::Child | Combinator::Host => element.parent(),
             Combinator::Next | Combinator::Later => element.previous(),
         };
         while let Some(candidate) = next {
@@ -276,7 +313,8 @@ impl Selector {
                 return true;
             }
             next = match combinator {
-                Combinator::Descendant => candidate.parent(),
+                Combinator::Host if !candidate.is_part() => None,
+                Combinator::Descendant | Combinator::Host => candidate.parent(),
                 Combinator::Later => candidate.previous(),
                 Combinator::Child | Combinator::Next => None,
             };
@@ -332,8 +370,7 @@ impl Test {
                 let held = closest(element, "dir").filter(|held| held == "rtl");
                 held.as_deref().unwrap_or("ltr") == wanted
             }
-            Self::Link => element.is_link(),
-            Self::Tag(tag) => element.is(tag),
+            Self::Tag(tag) | Self::Part(tag) => element.is(tag),
             Self::Id(id) => element.attribute("id").as_deref() == Some(id),
             Self::Class(class) => element.has_class(class),
             Self::Attribute(name, how, wanted, folded) => {
@@ -378,8 +415,7 @@ impl Test {
             }
             Self::Root => element.is("html"),
             Self::Empty => element.is_empty(),
-            Self::Disabled(wanted) => element.attribute("disabled").is_some() == *wanted,
-            Self::Checked => element.attribute("checked").is_some(),
+            Self::Flag(name) => element.flag(name),
             Self::Any(inner, wanted) => {
                 (lenient && self.states() != 0)
                     || inner
@@ -431,6 +467,7 @@ fn generated(token: &Token) -> Option<Generated> {
             Some(Generated::Placeholder)
         }
         Token::Ident(name) if name == "marker" => Some(Generated::Marker),
+        Token::Ident(name) if name == "backdrop" => Some(Generated::Backdrop),
         Token::Ident(name) if name == "selection" => Some(Generated::Selection),
         Token::Ident(name) if name == "first-letter" => Some(Generated::FirstLetter),
         _ => None,
@@ -488,7 +525,7 @@ fn attribute(tokens: &[Token]) -> Result<Test, String> {
     }
 }
 
-const NEVER: &str = "visited target autofill -webkit-autofill fullscreen -webkit-full-screen playing paused muted seeking buffering stalled volume-locked picture-in-picture host current past future popover-open window-inactive active-view-transition target-current target-before target-after interest-source interest-target xr-overlay corner-present";
+const NEVER: &str = "target autofill -webkit-autofill fullscreen -webkit-full-screen playing paused muted seeking buffering stalled volume-locked picture-in-picture host current past future popover-open window-inactive active-view-transition target-current target-before target-after interest-source interest-target xr-overlay corner-present";
 
 fn pseudo_class(token: &Token, within: Option<&[Selector]>) -> Result<(Test, u32), String> {
     let nth = |step, first, end, typed| Test::Nth {
@@ -525,15 +562,15 @@ fn pseudo_class(token: &Token, within: Option<&[Selector]>) -> Result<(Test, u32
             "last-of-type" => nth(0, 1, true, true),
             "only-child" => only(false),
             "only-of-type" => only(true),
-            "link" | "any-link" | "-webkit-any-link" => Test::Link,
+            "-webkit-any-link" => Test::Flag("any-link"),
             "defined" => Test::Any(Vec::new(), false),
             name if NEVER.split(' ').any(|never| never == name) => Test::Any(Vec::new(), true),
             "root" | "scope" => Test::Root,
             "empty" => Test::Empty,
-            "disabled" => Test::Disabled(true),
-            "enabled" => Test::Disabled(false),
-            "checked" => Test::Checked,
-            _ => return unknown(),
+            name => match FLAGS.iter().find(|flag| **flag == name) {
+                Some(flag) => Test::Flag(flag),
+                None => return unknown(),
+            },
         },
         Token::Function(name, args) => match name.as_str() {
             "nth-child" | "nth-last-child" | "nth-of-type" | "nth-last-of-type" => {

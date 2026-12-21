@@ -13,6 +13,7 @@ mod font_face;
 mod installed;
 mod layers;
 mod media;
+mod parts;
 mod property;
 mod registered;
 mod selector;
