@@ -7,6 +7,7 @@ import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'failures.dart';
 
 class PullRequestComposer extends StatefulWidget {
   const PullRequestComposer({
@@ -63,7 +64,7 @@ class _PullRequestComposerState extends State<PullRequestComposer> {
     if (_busy || (body.isEmpty && !review)) return;
     final PullRequestComposer(:state, :git, :number, :url, :onSent) = widget;
     setState(() => _busy = true);
-    try {
+    await state.reported('Could not send this to #$number', () async {
       if (!review) {
         await git.commentOnPullRequest(number, body);
       } else {
@@ -84,12 +85,7 @@ class _PullRequestComposerState extends State<PullRequestComposer> {
         NoticeLevel.info,
         review ? 'Review submitted.' : 'Comment added.',
       );
-    } on Object catch (error) {
-      state.notify(
-        NoticeLevel.error,
-        'Could not send this to #$number. $error',
-      );
-    }
+    });
     if (mounted) setState(() => _busy = false);
   }
 

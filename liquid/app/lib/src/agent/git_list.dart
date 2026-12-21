@@ -30,14 +30,6 @@ abstract class GitListState<W extends StatefulWidget> extends State<W> {
 
   void cancelSearch() => _search?.cancel();
 
-  Future<T?> readDetail<T>(Future<T> read, String item) => read.then<T?>(
-    (detail) => detail,
-    onError: (Object error) {
-      session.notify(NoticeLevel.error, 'Could not read this $item. $error');
-      return null;
-    },
-  );
-
   Widget searchField(
     String items,
     ValueChanged<String> apply, {

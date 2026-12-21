@@ -11,6 +11,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/markdown_view.dart';
+import 'failures.dart';
 import 'git_list.dart';
 import 'pull_request_actions.dart';
 import 'pull_request_prompts.dart';
@@ -153,11 +154,9 @@ class _PullRequestThreadViewState extends State<PullRequestThreadView> {
     if (_busy) return;
     final state = widget.state;
     setState(() => _busy = true);
-    try {
+    await state.reported(failure, () async {
       await call();
-    } on Object catch (error) {
-      state.notify(NoticeLevel.error, '$failure. $error');
-    }
+    });
     if (mounted) setState(() => _busy = false);
   }
 

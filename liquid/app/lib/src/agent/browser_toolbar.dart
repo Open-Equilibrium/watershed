@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../browser/browser_address.dart';
 import '../browser/browser_engine.dart';
+import '../choice_rows.dart';
 import '../controls.dart';
 import '../menu.dart';
 import '../theme/icons.dart';
@@ -123,14 +124,11 @@ List<MenuEntry> browserDisplayMenu(
   MenuRow.submenu(
     label: 'Appearance',
     disabledReason: enabled ? null : openPageFirst,
-    submenu: [
-      for (final choice in BrowserAppearance.values)
-        MenuRow(
-          label: choice.label,
-          checked: appearance == choice,
-          onTap: () => choose(() => onAppearance(choice)),
-        ),
-    ],
+    submenu: choiceRows(
+      [for (final choice in BrowserAppearance.values) (choice, choice.label)],
+      appearance,
+      (choice) => choose(() => onAppearance(choice)),
+    ),
   ),
   const MenuDivider(),
   MenuWidget(zoom),

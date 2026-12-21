@@ -10,6 +10,7 @@ import '../theme/icons.dart';
 import '../theme/text_figures.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'failures.dart';
 import 'page_notice.dart';
 import 'segment_bar.dart';
 import 'usage_chart.dart';
@@ -100,18 +101,7 @@ class _UsagePageState extends State<UsagePage> {
   Future<BridgeUsageReport?> _read() {
     final host = widget.state.startHost;
     if (host == null) return Future.value(null);
-    return host
-        .usage(_days)
-        .then<BridgeUsageReport?>(
-          (report) => report,
-          onError: (Object error) {
-            widget.state.notify(
-              NoticeLevel.error,
-              'Could not read usage. $error',
-            );
-            return null;
-          },
-        );
+    return widget.state.tryRead(host.usage(_days), 'Could not read usage');
   }
 
   void _chooseWindow(int days) {

@@ -5,6 +5,7 @@ import '../rust/api/git.dart';
 import '../rust/api/session.dart';
 import '../session/backend.dart';
 import '../session/session_state.dart';
+import 'failures.dart';
 
 typedef ComposerFill = ({String prompt, List<BridgeReviewComment> comments});
 
@@ -281,16 +282,11 @@ Future<void> fillOrCheckOut(
         : (address: state.viewAddress, root: project),
   );
   final draft = state.thread;
-  try {
+  await state.reported('Could not prepare the pull request checkout', () async {
     final checked = await git.pullRequestWorktree(url);
     state.draftFor(draft, checked);
     fillComposer(state, build(false), into: draft);
-  } on Object catch (error) {
-    state.notify(
-      NoticeLevel.error,
-      'Could not prepare the pull request checkout. $error',
-    );
-  }
+  });
 }
 
 void askIn(SessionState state, ComposerFill fill) {

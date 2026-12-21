@@ -344,6 +344,7 @@ class CommitTextField extends StatefulWidget {
     this.validate,
     this.minLines,
     this.maxLines = 1,
+    this.dense = true,
   });
 
   final String value;
@@ -353,6 +354,7 @@ class CommitTextField extends StatefulWidget {
   final String? Function(String text)? validate;
   final int? minLines;
   final int maxLines;
+  final bool dense;
 
   @override
   State<CommitTextField> createState() => _CommitTextFieldState();
@@ -407,7 +409,10 @@ class _CommitTextFieldState extends State<CommitTextField> {
         minLines: widget.minLines,
         maxLines: widget.maxLines,
         onSubmitted: (_) => _commit(),
-        decoration: InputDecoration(hintText: widget.hint, isDense: true),
+        decoration: InputDecoration(
+          hintText: widget.hint,
+          isDense: widget.dense,
+        ),
       ),
       if (_problem case final problem?)
         Text(problem, style: smallStyle(context.ws.danger)),

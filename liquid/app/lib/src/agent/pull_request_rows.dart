@@ -10,6 +10,7 @@ import '../session/session_state.dart';
 import '../theme/text_figures.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'failures.dart';
 import 'pull_request_actions.dart';
 import 'pull_request_checks.dart';
 import 'session_card_rows.dart';
@@ -130,16 +131,14 @@ class _PullRequestRowState extends State<_PullRequestRow> {
     final backend = widget.git.backend;
     widget.state.newSession();
     final draft = widget.state.thread;
-    try {
-      final checked = await backend.pullRequestWorktree(widget.pr.url);
-      widget.state.draftFor(draft, checked);
-      widget.state.composerDrafts.merge(draftOfThread(draft.key), prompt);
-    } on Object catch (error) {
-      widget.state.notify(
-        NoticeLevel.error,
-        'Could not prepare the pull request checkout. $error',
-      );
-    }
+    await widget.state.reported(
+      'Could not prepare the pull request checkout',
+      () async {
+        final checked = await backend.pullRequestWorktree(widget.pr.url);
+        widget.state.draftFor(draft, checked);
+        widget.state.composerDrafts.merge(draftOfThread(draft.key), prompt);
+      },
+    );
     if (mounted) setState(() => _busy = false);
   }
 

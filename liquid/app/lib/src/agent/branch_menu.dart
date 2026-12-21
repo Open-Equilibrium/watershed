@@ -13,6 +13,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/row_menu.dart';
 import 'checkout_pull_request.dart';
+import 'failures.dart';
 import 'session_card_rows.dart';
 
 class BranchRow extends StatefulWidget {
@@ -129,12 +130,10 @@ Future<void> _copyName(
 }
 
 Future<void> _copy(SessionState state, String name) async {
-  try {
+  await state.reported('Failed to copy branch name', () async {
     await Clipboard.setData(ClipboardData(text: name));
     state.notify(NoticeLevel.info, 'Branch name copied: $name');
-  } on Object catch (error) {
-    state.notify(NoticeLevel.error, 'Failed to copy branch name. $error');
-  }
+  });
 }
 
 sealed class _Pick {}
@@ -187,7 +186,7 @@ Future<void> _switchTo(
   SessionState state,
   BridgeRef ref,
 ) async {
-  try {
+  await state.reported('Failed to switch ref', () async {
     if (ref.worktree case final worktree?) {
       await state.thread.setBranch(ref.name, worktree: worktree);
       return;
@@ -200,9 +199,7 @@ Future<void> _switchTo(
     }
     if (refusedWhileRunning(state)) return;
     await state.thread.git.value.backend.switchTo(branch);
-  } on Object catch (error) {
-    state.notify(NoticeLevel.error, 'Failed to switch ref. $error');
-  }
+  });
 }
 
 Future<void> _create(
@@ -210,15 +207,13 @@ Future<void> _create(
   SessionState state,
   String name,
 ) async {
-  try {
+  await state.reported('Failed to create and switch ref', () async {
     if (!await _carryChanges(context, state, name) || !context.mounted) {
       return;
     }
     if (refusedWhileRunning(state)) return;
     await state.thread.git.value.backend.createBranch(name);
-  } on Object catch (error) {
-    state.notify(NoticeLevel.error, 'Failed to create and switch ref. $error');
-  }
+  });
 }
 
 Future<bool> _carryChanges(

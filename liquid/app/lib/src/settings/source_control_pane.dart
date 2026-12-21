@@ -54,7 +54,12 @@ class SourceControlPane extends StatelessWidget {
         if (settings.writingMode == BridgeWritingMode.custom)
           Padding(
             padding: const EdgeInsets.only(bottom: WsMetrics.space5),
-            child: _InstructionsField(
+            child: CommitTextField(
+              key: const Key('source-control-instructions'),
+              hint: 'Keep commit subjects under 60 characters. Keep pull request descriptions short and plain.',
+              dense: false,
+              minLines: 3,
+              maxLines: 6,
               value: settings.customInstructions,
               onCommit: (text) => save(
                 BridgeHostSettingsPatch(
@@ -90,54 +95,6 @@ String _writingDescription(BridgeWritingMode mode) => switch (mode) {
   BridgeWritingMode.conventionalCommits => 'Conventional Commit prefixes, with short pull request titles and descriptions.',
   BridgeWritingMode.custom => 'Your instructions shape commit messages and pull request titles and descriptions.',
 };
-
-class _InstructionsField extends StatefulWidget {
-  const _InstructionsField({required this.value, required this.onCommit});
-
-  final String value;
-  final ValueChanged<String> onCommit;
-
-  @override
-  State<_InstructionsField> createState() => _InstructionsFieldState();
-}
-
-class _InstructionsFieldState extends State<_InstructionsField> {
-  late final _text = TextEditingController(text: widget.value);
-  final _focus = FocusNode();
-
-  @override
-  void initState() {
-    super.initState();
-    _focus.addListener(_saveOnBlur);
-  }
-
-  @override
-  void dispose() {
-    _focus
-      ..removeListener(_saveOnBlur)
-      ..dispose();
-    _text.dispose();
-    super.dispose();
-  }
-
-  void _saveOnBlur() {
-    if (_focus.hasFocus) return;
-    final text = _text.text.trim();
-    if (text != widget.value) widget.onCommit(text);
-  }
-
-  @override
-  Widget build(BuildContext context) => TextField(
-    key: const Key('source-control-instructions'),
-    controller: _text,
-    focusNode: _focus,
-    minLines: 3,
-    maxLines: 6,
-    decoration: const InputDecoration(
-      hintText: 'Keep commit subjects under 60 characters. Keep pull request descriptions short and plain.',
-    ),
-  );
-}
 
 class _WriterModelRow extends StatefulWidget {
   const _WriterModelRow({required this.host});

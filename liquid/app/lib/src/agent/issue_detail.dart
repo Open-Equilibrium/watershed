@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../choice_rows.dart';
 import '../controls.dart';
 import '../menu.dart';
 import '../rust/api/git.dart';
@@ -12,6 +13,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/markdown_view.dart';
+import 'failures.dart';
 import 'git_list.dart';
 import 'issue_reactions.dart';
 
@@ -117,24 +119,16 @@ class _IssueDetailViewState extends State<IssueDetailView> {
     _draftsChanged.value++;
   }
 
-  Future<bool> _react(String? subject, String content, bool reacted) async {
-    try {
-      await _git.reactToIssue(
-        _reference,
-        subject: subject,
-        content: content,
-        reacted: reacted,
-      );
-      widget.onChanged();
-      return true;
-    } on Object catch (error) {
-      widget.state.notify(
-        NoticeLevel.error,
-        'The reaction could not be saved. $error',
-      );
-      return false;
-    }
-  }
+  Future<bool> _react(String? subject, String content, bool reacted) =>
+      widget.state.reported('The reaction could not be saved', () async {
+        await _git.reactToIssue(
+          _reference,
+          subject: subject,
+          content: content,
+          reacted: reacted,
+        );
+        widget.onChanged();
+      });
 
   @override
   void didUpdateWidget(IssueDetailView old) {
@@ -175,11 +169,9 @@ class _IssueDetailViewState extends State<IssueDetailView> {
     _writes++;
     return _queue = _queue.then((_) async {
       if (mounted) setState(() => _busy = true);
-      try {
+      await widget.state.reported(failure, () async {
         await call();
-      } on Object catch (error) {
-        widget.state.notify(NoticeLevel.error, '$failure. $error');
-      }
+      });
       if (--_writes == 0) widget.onChanged();
       if (mounted) setState(() => _busy = false);
     });
@@ -189,7 +181,7 @@ class _IssueDetailViewState extends State<IssueDetailView> {
     final cursor = _cursor;
     if (cursor == null || _loadingOlder) return;
     setState(() => _loadingOlder = true);
-    try {
+    await widget.state.reported('Older comments could not be read', () async {
       final page = await _git.issueComments(_reference, cursor);
       if (mounted) {
         setState(() {
@@ -197,12 +189,7 @@ class _IssueDetailViewState extends State<IssueDetailView> {
           _cursor = page.more;
         });
       }
-    } on Object catch (error) {
-      widget.state.notify(
-        NoticeLevel.error,
-        'Older comments could not be read. $error',
-      );
-    }
+    });
     if (mounted) setState(() => _loadingOlder = false);
   }
 
@@ -244,25 +231,17 @@ class _IssueDetailViewState extends State<IssueDetailView> {
 
   Future<BridgeIssueCandidates?> _readChoices() {
     final reference = _reference;
-    return _git
-        .issueCandidates(
-          BridgeIssueScope(
-            projectId: reference.projectId,
-            tracker: reference.tracker,
-            host: reference.host,
-            scope: reference.scope,
-          ),
-        )
-        .then<BridgeIssueCandidates?>(
-          (choices) => choices,
-          onError: (Object error) {
-            widget.state.notify(
-              NoticeLevel.error,
-              'The tracker\'s labels and people could not be read. $error',
-            );
-            return null;
-          },
-        );
+    return widget.state.tryRead(
+      _git.issueCandidates(
+        BridgeIssueScope(
+          projectId: reference.projectId,
+          tracker: reference.tracker,
+          host: reference.host,
+          scope: reference.scope,
+        ),
+      ),
+      "The tracker's labels and people could not be read",
+    );
   }
 
   @override
@@ -591,14 +570,8 @@ class _IssueDetailViewState extends State<IssueDetailView> {
                           setState(() => _audience = audience);
                           _keepDraft();
                         },
-                        entries: (choose) => [
-                          for (final (value, label) in _audiences)
-                            MenuRow(
-                              label: label,
-                              checked: _audience == value,
-                              onTap: () => choose(value),
-                            ),
-                        ],
+                        entries: (choose) =>
+                            choiceRows(_audiences, _audience, choose),
                       ),
                     PrimaryButton(
                       label: _busy ? 'Posting comment' : 'Comment',

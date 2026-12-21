@@ -6,6 +6,7 @@ import '../rust/api/git.dart';
 import '../session/backend.dart';
 import '../session/session_state.dart';
 import '../theme/theme.dart';
+import 'failures.dart';
 import 'git_list.dart';
 import 'git_scope_notice.dart';
 import 'page_notice.dart';
@@ -74,8 +75,8 @@ class _PullRequestsPageState extends GitListState<PullRequestsPage> {
     if (scope == null || !mounted) {
       return const BridgePullRequestListing(pullRequests: [], problems: []);
     }
-    try {
-      return await pages
+    return session.tryRead(
+      pages
           .checkout(scope)
           .pullRequests(
             BridgePullRequestFilter(
@@ -88,14 +89,9 @@ class _PullRequestsPageState extends GitListState<PullRequestsPage> {
               query: _query.isEmpty ? null : _query,
               projects: scope.projects,
             ),
-          );
-    } on Object catch (error) {
-      widget.state.notify(
-        NoticeLevel.error,
-        'Could not list pull requests. $error',
-      );
-      return null;
-    }
+          ),
+      'Could not list pull requests',
+    );
   }
 
   void _reload() {
@@ -130,8 +126,10 @@ class _PullRequestsPageState extends GitListState<PullRequestsPage> {
     });
   }
 
-  Future<BridgePullRequestDetail?> _readDetail(int number) =>
-      readDetail(_openGit.pullRequest(number), 'pull request');
+  Future<BridgePullRequestDetail?> _readDetail(int number) => session.tryRead(
+    _openGit.pullRequest(number),
+    'Could not read this pull request',
+  );
 
   Future<void> _refreshDetail(String project, int number) async {
     final read = _readDetail(number);

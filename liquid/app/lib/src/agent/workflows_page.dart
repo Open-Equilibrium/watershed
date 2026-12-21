@@ -12,6 +12,7 @@ import '../theme/icons.dart';
 import '../theme/text_figures.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'failures.dart';
 import 'git_list.dart';
 import 'page_notice.dart';
 import 'workflow_definitions.dart';
@@ -121,10 +122,7 @@ class _WorkflowsPageState extends State<WorkflowsPage> {
       });
     } on Object catch (error) {
       if (!mounted || read != _inboxReads) return;
-      widget.state.notify(
-        NoticeLevel.error,
-        'Could not load workflow runs. $error',
-      );
+      widget.state.failed('Could not load workflow runs', error);
       setState(() => _inboxFailed = _inbox == null);
     }
   }
@@ -142,7 +140,7 @@ class _WorkflowsPageState extends State<WorkflowsPage> {
       });
     } on Object catch (error) {
       if (!mounted || read != _detailReads || _open != runId) return;
-      widget.state.notify(NoticeLevel.error, 'Could not read this run. $error');
+      widget.state.failed('Could not read this run', error);
       setState(() => _detailFailed = _detail == null);
     }
   }
@@ -206,11 +204,9 @@ class _WorkflowsPageState extends State<WorkflowsPage> {
     final open = _open;
     if (host == null || open == null || _busy) return;
     setState(() => _busy = true);
-    try {
+    await widget.state.reported(failure, () async {
       await action(host, open);
-    } on Object catch (error) {
-      widget.state.notify(NoticeLevel.error, '$failure. $error');
-    }
+    });
     if (!mounted) return;
     setState(() => _busy = false);
     unawaited(_readDetail(open));

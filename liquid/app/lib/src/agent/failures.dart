@@ -13,4 +13,12 @@ extension Failures on SessionState {
       return false;
     }
   }
+
+  Future<T?> tryRead<T>(Future<T> read, String failure) => read.then<T?>(
+    (value) => value,
+    onError: (Object error) {
+      failed(failure, error);
+      return null;
+    },
+  );
 }

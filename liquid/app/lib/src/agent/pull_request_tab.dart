@@ -11,6 +11,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/markdown_view.dart';
+import 'failures.dart';
 import 'page_notice.dart';
 import 'pull_request_actions.dart';
 import 'pull_request_checks.dart';
@@ -141,16 +142,11 @@ class _PullRequestViewState extends State<PullRequestView> {
 
   Future<void> _writeGuide() async {
     final before = _guide;
-    try {
-      await widget.git.generateReviewGuide(widget.pr.number);
-    } on Object catch (error) {
-      widget.state.notify(
-        NoticeLevel.error,
-        'Could not start a review guide. $error',
-      );
-      return;
-    }
-    if (!mounted) return;
+    final started = await widget.state.reported(
+      'Could not start a review guide',
+      () => widget.git.generateReviewGuide(widget.pr.number),
+    );
+    if (!started || !mounted) return;
     setState(
       () => _guide = BridgeReviewGuide(
         guide: before?.guide,
@@ -214,10 +210,7 @@ class _PullRequestViewState extends State<PullRequestView> {
       if (mounted && read == _threadReads) setState(() => _threads = threads);
     } on Object catch (error) {
       if (!mounted || read != _threadReads) return;
-      state.notify(
-        NoticeLevel.error,
-        'Could not load the conversations of #${pr.number}. $error',
-      );
+      state.failed('Could not load the conversations of #${pr.number}', error);
     }
   }
 
@@ -250,10 +243,7 @@ class _PullRequestViewState extends State<PullRequestView> {
           (read) => read,
           onError: (Object error) {
             if (mounted && widget.detail?.viewedFiles != null) {
-              state.notify(
-                NoticeLevel.error,
-                'Could not load which files you viewed. $error',
-              );
+              state.failed('Could not load which files you viewed', error);
             }
             return null;
           },
@@ -269,10 +259,7 @@ class _PullRequestViewState extends State<PullRequestView> {
       final last = _lastFiles;
       if (last == null || _lastCommit != commit) rethrow;
       if (mounted) {
-        state.notify(
-          NoticeLevel.error,
-          'Could not load the changed files. $error',
-        );
+        state.failed('Could not load the changed files', error);
       }
       return last;
     }

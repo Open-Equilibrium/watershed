@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../choice_rows.dart';
 import '../controls.dart';
 import '../format.dart';
 import '../menu.dart';
@@ -11,6 +12,7 @@ import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'failures.dart';
 import 'git_list.dart';
 import 'git_scope_notice.dart';
 import 'issue_detail.dart';
@@ -148,10 +150,7 @@ class _IssuesPageState extends GitListState<IssuesPage> {
             return listed;
           },
           onError: (Object error) {
-            widget.state.notify(
-              NoticeLevel.error,
-              'Could not list issues. $error',
-            );
+            widget.state.failed('Could not list issues', error);
             return null;
           },
         );
@@ -285,7 +284,7 @@ class _IssuesPageState extends GitListState<IssuesPage> {
   var _detailReads = 0;
 
   Future<BridgeIssueDetail?> _readDetail(BridgeIssueRef reference) =>
-      readDetail(_git.issue(reference), 'issue');
+      session.tryRead(_git.issue(reference), 'Could not read this issue');
 
   Future<void> _refreshDetail() async {
     final open = _open;
@@ -425,25 +424,20 @@ class _IssuesPageState extends GitListState<IssuesPage> {
           entries: (choose) => [
             MenuRow.submenu(
               label: 'State',
-              submenu: [
-                for (final (value, label) in _states)
-                  MenuRow(
-                    label: label,
-                    checked: _filters.state == value,
-                    onTap: () => choose(_filters.copyWith(state: value)),
-                  ),
-              ],
+              submenu: choiceRows(
+                _states,
+                _filters.state,
+                (state) => choose(_filters.copyWith(state: state)),
+              ),
             ),
             MenuRow.submenu(
               label: 'Involvement',
-              submenu: [
-                for (final (value, label) in _involvements)
-                  MenuRow(
-                    label: label,
-                    checked: _filters.involvement == value,
-                    onTap: () => choose(_filters.copyWith(involvement: value)),
-                  ),
-              ],
+              submenu: choiceRows(
+                _involvements,
+                _filters.involvement,
+                (involvement) =>
+                    choose(_filters.copyWith(involvement: involvement)),
+              ),
             ),
             MenuRow.submenu(
               label: 'Labels',
@@ -469,21 +463,18 @@ class _IssuesPageState extends GitListState<IssuesPage> {
             ),
             MenuRow.submenu(
               label: 'Assignee',
-              submenu: [
-                MenuRow(
-                  label: 'Anyone',
-                  checked: _filters.assignee == null,
-                  onTap: () => choose(_filters.copyWith(assignee: () => null)),
-                ),
-                for (final person
-                    in _choices.value?.assignees ?? const <BridgeIssueChoice>[])
-                  MenuRow(
-                    label: person.shown,
-                    checked: _filters.assignee == person.value,
-                    onTap: () =>
-                        choose(_filters.copyWith(assignee: () => person.value)),
-                  ),
-              ],
+              submenu: choiceRows<String?>(
+                [
+                  (null, 'Anyone'),
+                  for (final person
+                      in _choices.value?.assignees ??
+                          const <BridgeIssueChoice>[])
+                    (person.value, person.shown),
+                ],
+                _filters.assignee,
+                (assignee) =>
+                    choose(_filters.copyWith(assignee: () => assignee)),
+              ),
             ),
           ],
         ),
@@ -496,14 +487,7 @@ class _IssuesPageState extends GitListState<IssuesPage> {
           onPressed: show,
         ),
         onSelected: (sort) => _apply(_filters.copyWith(sort: sort)),
-        entries: (choose) => [
-          for (final (value, label) in _sorts)
-            MenuRow(
-              label: label,
-              checked: _filters.sort == value,
-              onTap: () => choose(value),
-            ),
-        ],
+        entries: (choose) => choiceRows(_sorts, _filters.sort, choose),
       ),
       MenuButton<List<String>>(
         key: const Key('issue projects'),

@@ -11,6 +11,7 @@ import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'failures.dart';
 import 'pull_request_prompts.dart';
 import 'session_menus.dart';
 
@@ -161,7 +162,7 @@ Future<void> runPullRequestActionFor(
 }) async {
   final singular = pullRequestTerms(state, detail.url).singular;
   final pinned = action == 'merge' || action == 'enable-auto-merge';
-  try {
+  await state.reported(pullRequestActionFailed(action, singular), () async {
     await git.runPullRequestAction(
       detail.number,
       action,
@@ -170,12 +171,7 @@ Future<void> runPullRequestActionFor(
       expectedHeadSha: pinned ? shownHead ?? detail.headSha : null,
     );
     state.notify(NoticeLevel.info, pullRequestActionDone(action, singular));
-  } on Object catch (error) {
-    state.notify(
-      NoticeLevel.error,
-      '${pullRequestActionFailed(action, singular)}. $error',
-    );
-  }
+  });
   await refresh();
 }
 
@@ -263,11 +259,9 @@ class _PullRequestMoreMenuState extends State<PullRequestMoreMenu> {
   }
 
   Future<void> _copy(String text, String what) async {
-    try {
+    await widget.state.reported('Failed to copy $what', () async {
       await Clipboard.setData(ClipboardData(text: text));
-    } on Object catch (error) {
-      widget.state.notify(NoticeLevel.error, 'Failed to copy $what. $error');
-    }
+    });
   }
 
   Future<void> _deleteBranch() async {

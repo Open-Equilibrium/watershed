@@ -22,6 +22,7 @@ import '../controls.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'failures.dart';
 import 'pull_request_thread.dart';
 
 const pendingReviewNote = 'Pending. Sent when you submit the review';
@@ -329,10 +330,7 @@ class _PullRequestCodeState extends State<PullRequestCode> {
         _ticked[path] = DateTime.now();
       }
     } on Object catch (error) {
-      widget.state.notify(
-        NoticeLevel.error,
-        'Your ticks could not be saved. $error',
-      );
+      widget.state.failed('Your ticks could not be saved', error);
       if (!mounted) return;
       setState(() {
         for (final MapEntry(key: path, value: state) in before.entries) {

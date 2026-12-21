@@ -44,6 +44,20 @@ const defaultSnoozePresets = [
   ),
 ];
 
+BridgeSnoozePreset _after(int minutes) => BridgeSnoozePreset(
+  kind: BridgeSnoozeKind.after,
+  minutes: minutes,
+  day: BridgeSnoozeDay.today,
+  time: '',
+);
+
+BridgeSnoozePreset _at(BridgeSnoozeDay day, String time) => BridgeSnoozePreset(
+  kind: BridgeSnoozeKind.at,
+  minutes: 0,
+  day: day,
+  time: time,
+);
+
 const _maxPresets = 8;
 const _maxMinutes = 30 * 24 * 60;
 const _weekdays = [
@@ -304,34 +318,14 @@ class _SnoozeOptionsEditorState extends State<SnoozeOptionsEditor> {
 BridgeSnoozePreset _nextCandidate(List<BridgeSnoozePreset> presets) {
   final candidates = [
     ...defaultSnoozePresets,
-    const BridgeSnoozePreset(
-      kind: BridgeSnoozeKind.after,
-      minutes: 30,
-      day: BridgeSnoozeDay.today,
-      time: '',
-    ),
-    const BridgeSnoozePreset(
-      kind: BridgeSnoozeKind.at,
-      minutes: 0,
-      day: BridgeSnoozeDay.saturday,
-      time: '09:00',
-    ),
-    const BridgeSnoozePreset(
-      kind: BridgeSnoozeKind.after,
-      minutes: 24 * 60,
-      day: BridgeSnoozeDay.today,
-      time: '',
-    ),
+    _after(30),
+    _at(BridgeSnoozeDay.saturday, '09:00'),
+    _after(24 * 60),
   ];
   return candidates.firstWhere(
     (candidate) =>
         !presets.any((preset) => sameSnoozePresets([preset], [candidate])),
-    orElse: () => const BridgeSnoozePreset(
-      kind: BridgeSnoozeKind.after,
-      minutes: 60,
-      day: BridgeSnoozeDay.today,
-      time: '',
-    ),
+    orElse: () => _after(60),
   );
 }
 
@@ -372,7 +366,7 @@ class _SnoozeOptionRow extends StatelessWidget {
               hint: 'HH:MM',
               validate: (text) =>
                   _timePattern.hasMatch(text) ? null : 'Enter a time as HH:MM',
-              onCommit: (time) => onChanged(_withTime(preset, time)),
+              onCommit: (time) => onChanged(_at(preset.day, time)),
             ),
           ),
         ],
@@ -398,14 +392,6 @@ class _SnoozeOptionRow extends StatelessWidget {
 }
 
 final _timePattern = RegExp(r'^([01]\d|2[0-3]):[0-5]\d$');
-
-BridgeSnoozePreset _withTime(BridgeSnoozePreset preset, String time) =>
-    BridgeSnoozePreset(
-      kind: preset.kind,
-      minutes: preset.minutes,
-      day: preset.day,
-      time: time,
-    );
 
 class _WhenMenu extends StatelessWidget {
   const _WhenMenu({required this.preset, required this.onChanged});
@@ -450,21 +436,12 @@ class _WhenMenu extends StatelessWidget {
           if (choice.$1 == preset.kind && choice.$2 == preset.day) return;
           onChanged(
             choice.$1 == BridgeSnoozeKind.after
-                ? BridgeSnoozePreset(
-                    kind: BridgeSnoozeKind.after,
-                    minutes: preset.kind == BridgeSnoozeKind.after
-                        ? preset.minutes
-                        : 60,
-                    day: BridgeSnoozeDay.today,
-                    time: '',
+                ? _after(
+                    preset.kind == BridgeSnoozeKind.after ? preset.minutes : 60,
                   )
-                : BridgeSnoozePreset(
-                    kind: BridgeSnoozeKind.at,
-                    minutes: 0,
-                    day: choice.$2,
-                    time: preset.kind == BridgeSnoozeKind.at
-                        ? preset.time
-                        : '09:00',
+                : _at(
+                    choice.$2,
+                    preset.kind == BridgeSnoozeKind.at ? preset.time : '09:00',
                   ),
           );
         },
@@ -501,7 +478,7 @@ class _DurationFields extends StatelessWidget {
                 int.tryParse(text) == null ? 'Enter a number' : null,
             onCommit: (text) {
               final typed = int.parse(text).clamp(1, maxAmount).toInt();
-              onChanged(_duration(typed * unit));
+              onChanged(_after(typed * unit));
             },
           ),
         ),
@@ -513,18 +490,10 @@ class _DurationFields extends StatelessWidget {
               (entry.key, amount == 1 ? entry.value : '${entry.value}s'),
           ],
           selected: unit,
-          onSelect: (next) => onChanged(
-            _duration((amount * next).clamp(1, _maxMinutes).toInt()),
-          ),
+          onSelect: (next) =>
+              onChanged(_after((amount * next).clamp(1, _maxMinutes).toInt())),
         ),
       ],
     );
   }
-
-  BridgeSnoozePreset _duration(int minutes) => BridgeSnoozePreset(
-    kind: BridgeSnoozeKind.after,
-    minutes: minutes,
-    day: BridgeSnoozeDay.today,
-    time: '',
-  );
 }

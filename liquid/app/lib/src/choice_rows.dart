@@ -1,4 +1,4 @@
-import '../menu.dart';
+import 'menu.dart';
 
 List<MenuRow> choiceRows<T>(
   Iterable<(T, String)> options,

@@ -11,6 +11,7 @@ import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'failures.dart';
 
 class IssueThreadLinks extends StatefulWidget {
   const IssueThreadLinks({
@@ -49,29 +50,26 @@ class _IssueThreadLinksState extends State<IssueThreadLinks> {
     required bool link,
   }) async {
     setState(() => _busy = true);
-    try {
-      final host =
-          _state.hostOf(address) ??
-          (throw StateError('Liquid is not connected to that agent host.'));
-      if (link) {
-        await host.linkIssue(
-          root,
-          thread,
-          _issue.reference,
-          url: _issue.url,
-          displayKey: _issue.displayKey,
-          title: widget.detail.rawTitle,
-        );
-      } else {
-        await host.unlinkIssue(root, thread, _issue.reference);
-      }
-    } on Object catch (error) {
-      _state.notify(
-        NoticeLevel.error,
-        '${link ? 'Could not link the issue' : 'Could not unlink the issue'}. '
-        'The server refused it. $error',
-      );
-    }
+    await _state.reported(
+      'Could not ${link ? 'link' : 'unlink'} the issue. The server refused it',
+      () async {
+        final host =
+            _state.hostOf(address) ??
+            (throw StateError('Liquid is not connected to that agent host.'));
+        if (link) {
+          await host.linkIssue(
+            root,
+            thread,
+            _issue.reference,
+            url: _issue.url,
+            displayKey: _issue.displayKey,
+            title: widget.detail.rawTitle,
+          );
+        } else {
+          await host.unlinkIssue(root, thread, _issue.reference);
+        }
+      },
+    );
     if (!mounted) return;
     setState(() {
       _busy = false;
