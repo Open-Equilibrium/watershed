@@ -19,7 +19,7 @@ import 'revert_dialog.dart';
 import 'stacked_diff.dart';
 import 'test_files.dart';
 import 'turn_header.dart';
-import 'turn_scope.dart';
+import '../session/turn_scope.dart';
 
 String diffKeys() =>
     '${Fixed.turnMenu.display} turn · ${Fixed.previousOrNextFile.display} file · '

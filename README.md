@@ -11,7 +11,7 @@ From the repository root, build with `cargo build --locked --workspace`. See [te
 | Topic | Canonical home |
 |---|---|
 | Products and readiness | [Vision](VISION.md), [open work](PLAN.md), [native targets](PLATFORMS.md) |
-| Vocabulary and dependencies | [Glossary](GLOSSARY.md), [crate map](docs/architecture.md) |
+| Vocabulary and dependencies | [Glossary](GLOSSARY.md), [crate map and module boundaries](docs/architecture.md) |
 | Meta-Harness | [Install](meta-harness/README.md#install), [service, API and CLI](docs/concept/V-Spec_MetaHarness.html#surfaces), [providers](docs/concept/V-Spec_MetaHarness.html#t3-stack) |
 | Agent configuration | [Host](docs/concept/V-Spec_MetaHarness.html#config), [Liquid editor](docs/concept/V-Spec_Liquid.html#permissions) |
 | Remote access and host links | [Pairing commands](meta-harness/README.md#remote-access-and-host-links), [orchestration](docs/concept/V-Spec_MetaHarness.html#orchestration), [service trust](SECURITY.md#meta-harness-service-and-configuration) |

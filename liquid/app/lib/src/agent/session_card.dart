@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../menu.dart';
-import '../diff/turn_scope.dart';
+import '../session/turn_scope.dart';
 import '../rust/api/details.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';

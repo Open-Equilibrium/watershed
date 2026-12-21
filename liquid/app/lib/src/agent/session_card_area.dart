@@ -3,7 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../diff/diff_panel.dart';
 import '../diff/diff_settings.dart';
-import '../diff/turn_scope.dart';
+import '../session/turn_scope.dart';
 import '../session/session_state.dart';
 import '../rust/api/details.dart';
 import '../shortcuts/keymap.dart';

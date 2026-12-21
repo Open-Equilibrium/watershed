@@ -5,8 +5,8 @@ import '../controls.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'keymap.dart';
-import 'shortcut_store.dart';
+import '../shortcuts/keymap.dart';
+import '../shortcuts/shortcut_store.dart';
 
 class _Entry {
   const _Entry(Command this.command) : fixed = null, system = null;
