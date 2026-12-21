@@ -1,0 +1,390 @@
+=== wrapping widths=400,240
+.a { width: 130px; }
+---
+<div className="page"><div className="a">xx xxx x xxxx xx</div><div className="b">xx xxx x xxxx xx</div></div>
+
+=== mixed-sizes widths=400,240
+.big { font-size: 40px; }
+.small { font-size: 10px; }
+---
+<div className="page">
+  <div className="a">xx <span className="big">x</span> xx <span className="small">xx</span> xx</div>
+</div>
+
+=== mixed-line-heights
+.big { font-size: 40px; line-height: 1; }
+.small { font-size: 10px; line-height: 3; }
+---
+<div className="page">
+  <div className="a">x <span className="big">x</span> x</div>
+  <div className="b">x <span className="small">x</span> x</div>
+</div>
+
+=== inline-box paint=5
+.pill { padding: 5px 10px; background: #f00; border: 2px solid #00f; margin: 0 5px; }
+---
+<div className="page"><div className="a">x <span className="pill">xx</span> x</div></div>
+
+=== inline-box-wrap paint=10
+.a { width: 160px; }
+.pill { padding: 0 10px; background: #f00; color: transparent; }
+---
+<div className="page"><div className="a">x <span className="pill">xx xxx xx</span> x</div></div>
+
+=== line-break
+.a { width: 200px; }
+---
+<div className="page"><div className="a">x<br />xx<br /><br />x</div></div>
+
+=== line-height
+.row { font-size: 20px; }
+.v1 { line-height: normal; }
+.v2 { line-height: 1; }
+.v3 { line-height: 2.5; }
+.v4 { line-height: 40px; }
+.v5 { line-height: 150%; }
+.v6 { line-height: 1.5em; }
+---
+<div className="page">
+  <div className="row v1">x</div>
+  <div className="row v2">x</div>
+  <div className="row v3">x</div>
+  <div className="row v4">x</div>
+  <div className="row v5">x</div>
+  <div className="row v6">x</div>
+</div>
+
+=== line-height-inherit
+.share { line-height: 150%; }
+.times { line-height: 1.5; }
+.big { font-size: 40px; }
+---
+<div className="page">
+  <div className="share"><div className="big">x</div></div>
+  <div className="times"><div className="big">x</div></div>
+</div>
+
+=== size-keywords
+.row { width: max-content; }
+.v1 { font-size: xx-small; }
+.v2 { font-size: x-small; }
+.v3 { font-size: small; }
+.v4 { font-size: medium; }
+.v5 { font-size: large; }
+.v6 { font-size: x-large; }
+.v7 { font-size: xx-large; }
+.v8 { font-size: smaller; }
+.v9 { font-size: larger; }
+.v10 { font-size: 150%; }
+.v11 { font-size: 2em; }
+.v12 { font-size: 1.5rem; }
+---
+<div className="page">
+  <div className="row v1">xx</div>
+  <div className="row v2">xx</div>
+  <div className="row v3">xx</div>
+  <div className="row v4">xx</div>
+  <div className="row v5">xx</div>
+  <div className="row v6">xx</div>
+  <div className="row v7">xx</div>
+  <div className="row v8">xx</div>
+  <div className="row v9">xx</div>
+  <div className="row v10">xx</div>
+  <div className="row v11">xx</div>
+  <div className="row v12">xx</div>
+</div>
+
+=== align widths=400,240
+.row { width: 150px; }
+.v1 { text-align: start; }
+.v2 { text-align: end; }
+.v3 { text-align: left; }
+.v4 { text-align: right; }
+.v5 { text-align: center; }
+.v6 { text-align: justify; }
+---
+<div className="page">
+  <div className="row v1">xx xxx x xxxx xx</div>
+  <div className="row v2">xx xxx x xxxx xx</div>
+  <div className="row v3">xx xxx x xxxx xx</div>
+  <div className="row v4">xx xxx x xxxx xx</div>
+  <div className="row v5">xx xxx x xxxx xx</div>
+  <div className="row v6">xx xxx x xxxx xx</div>
+</div>
+
+=== transform paint=5
+.row { width: max-content; }
+.p { font-size: 20px; }
+.v1 { text-transform: none; }
+.v2 { text-transform: uppercase; }
+.v3 { text-transform: lowercase; }
+.v4 { text-transform: capitalize; }
+---
+<div className="page">
+  <div className="row v1">pÉ pp</div>
+  <div className="row v2">pÉ pp</div>
+  <div className="row v3">pÉ pp</div>
+  <div className="row v4">pÉ pp</div>
+</div>
+
+=== white-space
+.row { width: 100px; }
+.v1 { white-space: normal; }
+.v2 { white-space: nowrap; }
+.v3 { white-space: pre; }
+.v4 { white-space: pre-wrap; }
+.v5 { white-space: pre-line; }
+---
+<div className="page">
+  <div className="row v1">xx{"   "}xx{"\n"}xx xxx</div>
+  <div className="row v2">xx{"   "}xx{"\n"}xx xxx</div>
+  <div className="row v3">xx{"   "}xx{"\n"}xx xxx</div>
+  <div className="row v4">xx{"   "}xx{"\n"}xx xxx</div>
+  <div className="row v5">xx{"   "}xx{"\n"}xx xxx</div>
+</div>
+
+=== overflow-wrap
+.row { width: 90px; }
+.v1 { overflow-wrap: normal; }
+.v2 { overflow-wrap: break-word; }
+.v3 { overflow-wrap: anywhere; }
+---
+<div className="page">
+  <div className="row v1">xx xxxxxxx x</div>
+  <div className="row v2">xx xxxxxxx x</div>
+  <div className="row v3">xx xxxxxxx x</div>
+</div>
+
+=== word-wrap-alias
+.a { width: 90px; word-wrap: break-word; }
+---
+<div className="page"><div className="a">xx xxxxxxx x</div></div>
+
+=== word-break
+.row { width: 90px; }
+.v1 { word-break: normal; }
+.v2 { word-break: break-word; }
+.v3 { word-break: break-all; }
+---
+<div className="page">
+  <div className="row v1">xx xxxxxxx x</div>
+  <div className="row v2">xx xxxxxxx x</div>
+  <div className="row v3">xx xxxxxxx x</div>
+</div>
+
+=== anywhere-min-content
+.row { display: flex; width: 100px; }
+.any { overflow-wrap: anywhere; }
+.word { overflow-wrap: break-word; }
+.b { width: 60px; }
+---
+<div className="page">
+  <div className="row"><div className="any">xxxxxx</div><div className="b" /></div>
+  <div className="row"><div className="word">xxxxxx</div><div className="b" /></div>
+</div>
+
+=== letter-spacing
+.row { width: max-content; }
+.v1 { letter-spacing: normal; }
+.v2 { letter-spacing: 5px; }
+.v3 { letter-spacing: -2px; }
+.v4 { letter-spacing: 0.5em; }
+---
+<div className="page">
+  <div className="row v1">xx x</div>
+  <div className="row v2">xx x</div>
+  <div className="row v3">xx x</div>
+  <div className="row v4">xx x</div>
+</div>
+
+=== word-spacing
+.row { width: max-content; }
+.v1 { word-spacing: normal; }
+.v2 { word-spacing: 10px; }
+.v3 { word-spacing: -5px; }
+---
+<div className="page">
+  <div className="row v1">xx x</div>
+  <div className="row v2">xx x</div>
+  <div className="row v3">xx x</div>
+</div>
+
+=== text-overflow paint=5
+.row { width: 90px; overflow: hidden; white-space: nowrap; }
+.v1 { text-overflow: clip; }
+.v2 { text-overflow: ellipsis; }
+---
+<div className="page"><div className="row v1">xxxxxxx</div><div className="row v2">xxxxxxx</div></div>
+
+=== ellipsis-wrapping paint=5
+.row { width: 90px; overflow: hidden; text-overflow: ellipsis; }
+---
+<div className="page"><div className="row">xxx xxx xxx</div></div>
+
+=== line-clamp paint=5
+.one { line-clamp: 1; -webkit-line-clamp: 1; }
+.two { line-clamp: 2; -webkit-line-clamp: 2; }
+.none { line-clamp: none; -webkit-line-clamp: none; }
+.row { width: 90px; overflow: hidden; }
+---
+<div className="page">
+  <div className="row one">xx xx xx xx xx</div>
+  <div className="row two">xx xx xx xx xx</div>
+  <div className="row none">xx xx xx xx xx</div>
+</div>
+---
+.row { display: -webkit-box; -webkit-box-orient: vertical; }
+
+=== decoration-line paint=5
+.row { width: max-content; margin-bottom: 10px; color: #000; font-size: 40px; }
+.row { text-decoration-color: #f00; text-decoration-thickness: 10px; }
+.v1 { text-decoration-line: none; }
+.v2 { text-decoration-line: underline; }
+.v3 { text-decoration-line: overline; }
+.v4 { text-decoration-line: line-through; }
+.v5 { text-decoration-line: underline overline; }
+---
+<div className="page">
+  <div className="row v1">É p</div>
+  <div className="row v2">É p</div>
+  <div className="row v3">É p</div>
+  <div className="row v4">É p</div>
+  <div className="row v5">É p</div>
+</div>
+
+=== decoration-style paint=2
+.row { width: max-content; margin-bottom: 10px; color: #000; font-size: 40px; }
+.row { text-decoration-line: underline; text-decoration-color: #f00; text-decoration-thickness: 4px; text-underline-offset: 10px; }
+.v1 { text-decoration-style: solid; }
+.v2 { text-decoration-style: double; }
+---
+<div className="page">
+  <div className="row v1">ÉÉÉÉ</div>
+  <div className="row v2">ÉÉÉÉ</div>
+</div>
+
+=== decoration-pattern paint=2 pattern
+.row { width: max-content; margin-bottom: 10px; color: #000; font-size: 40px; }
+.row { text-decoration-line: underline; text-decoration-color: #f00; text-decoration-thickness: 4px; text-underline-offset: 10px; }
+.v3 { text-decoration-style: dotted; }
+.v4 { text-decoration-style: dashed; }
+.v5 { text-decoration-style: wavy; }
+---
+<div className="page">
+  <div className="row v3">ÉÉÉÉ</div>
+  <div className="row v4">ÉÉÉÉ</div>
+  <div className="row v5">ÉÉÉÉ</div>
+</div>
+
+=== decoration-thickness paint=2
+.row { width: max-content; margin-bottom: 10px; color: #000; font-size: 40px; }
+.row { text-decoration-line: underline; text-decoration-color: #f00; }
+.v1 { text-decoration-thickness: auto; }
+.v2 { text-decoration-thickness: from-font; }
+.v3 { text-decoration-thickness: 2px; }
+.v4 { text-decoration-thickness: 12px; }
+---
+<div className="page">
+  <div className="row v1">ÉÉ</div>
+  <div className="row v2">ÉÉ</div>
+  <div className="row v3">ÉÉ</div>
+  <div className="row v4">ÉÉ</div>
+</div>
+
+=== underline-offset paint=2
+.row { width: max-content; margin-bottom: 10px; color: #000; font-size: 40px; }
+.row { text-decoration: underline 6px #f00; }
+.v1 { text-underline-offset: auto; }
+.v2 { text-underline-offset: 0; }
+.v3 { text-underline-offset: 10px; }
+.v4 { text-underline-offset: -10px; }
+---
+<div className="page">
+  <div className="row v1">ÉÉ</div>
+  <div className="row v2">ÉÉ</div>
+  <div className="row v3">ÉÉ</div>
+  <div className="row v4">ÉÉ</div>
+</div>
+
+=== decoration-inherit paint=5
+.a { text-decoration: underline 6px #f00; color: #00f; font-size: 40px; }
+.b { color: #0f0; }
+.block { width: max-content; }
+---
+<div className="page">
+  <div className="a">É<span className="b">É</span></div>
+  <div className="a"><div className="block">É</div></div>
+</div>
+
+=== text-shadow paint=5
+.a { font-size: 40px; text-shadow: 10px 10px 0 #f00, -10px 0 #00f; margin: 20px; }
+.none { font-size: 40px; text-shadow: none; }
+---
+<div className="page"><div className="a">x x</div><div className="none">x</div></div>
+
+=== text-shadow-blur paint=10
+.a { font-size: 60px; text-shadow: 0 70px 10px #f00; height: 160px; }
+---
+<div className="page"><div className="a"> x</div></div>
+
+=== weights-inherit
+.bold { font-weight: bold; }
+.normal { font-weight: normal; }
+.bolder { font-weight: bolder; }
+.lighter { font-weight: lighter; }
+.number { font-weight: 650; }
+.italic { font-style: italic; }
+.oblique { font-style: oblique; }
+.upright { font-style: normal; }
+.page > div { width: max-content; }
+---
+<div className="page">
+  <div className="bold">xx</div>
+  <div className="normal">xx</div>
+  <div className="bolder">xx</div>
+  <div className="lighter">xx</div>
+  <div className="number">xx</div>
+  <div className="italic">xx</div>
+  <div className="oblique">xx</div>
+  <div className="upright">xx</div>
+</div>
+
+=== font-shorthand
+.a { font: 30px Ahem; }
+.b { font: italic bold 30px/2 Ahem, serif; }
+.c { font: 10px/20px "Ahem"; }
+---
+<div className="page"><div className="a">x</div><div className="b">x</div><div className="c">x</div></div>
+
+=== flex-text-shrink
+.row { display: flex; width: 200px; }
+.label { flex: none; }
+---
+<div className="page">
+  <div className="row"><div className="label">xx xx</div><div className="text">xx xx xx xx</div></div>
+</div>
+
+=== inline-block-text
+.a { display: inline-block; width: 60px; background: #f00; }
+---
+<div className="page"><div className="p">xx <span className="a">xx xx xx</span> xx</div></div>
+
+=== anonymous-text
+.a { height: 10px; }
+---
+<div className="page">xx<div className="a" />xx <span>x</span><div className="a" />x</div>
+
+=== pre-tab
+.a { white-space: pre; width: max-content; }
+---
+<div className="page"><div className="a">x{"\t"}x</div></div>
+
+=== font-over-line-height
+.a { font: 20px/1.5 Ahem; }
+.b { line-height: 3; }
+.b { font: 20px/1.5 Ahem; }
+---
+<div className="page">
+  <div className="a">x</div>
+  <div className="b">x</div>
+</div>

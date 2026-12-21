@@ -1,0 +1,370 @@
+=== columns widths=400,240
+.row { display: grid; }
+.row > div { height: 10px; }
+.v1 { grid-template-columns: 50px 100px; }
+.v2 { grid-template-columns: 1fr 2fr; }
+.v3 { grid-template-columns: 25% 1fr; }
+.v4 { grid-template-columns: auto 1fr; }
+.v5 { grid-template-columns: repeat(3, 1fr); }
+.v6 { grid-template-columns: repeat(2, 20px 1fr); }
+.v7 { grid-template-columns: minmax(50px, 1fr) 60px; }
+.v8 { grid-template-columns: minmax(0, 1fr) auto; }
+.v9 { grid-template-columns: fit-content(50px) 1fr; }
+.v10 { grid-template-columns: min-content max-content; }
+.v11 { grid-template-columns: [a] 40px [b] 1fr [c]; }
+.v12 { grid-template-columns: none; }
+.v13 { grid-template-columns: calc(50% - 10px) 1fr; }
+---
+<div className="page">
+  <div className="row v1"><div className="a" /><div className="b">xx x</div><div className="c" /></div>
+  <div className="row v2"><div className="a" /><div className="b">xx x</div><div className="c" /></div>
+  <div className="row v3"><div className="a" /><div className="b">xx x</div><div className="c" /></div>
+  <div className="row v4"><div className="a" /><div className="b">xx x</div><div className="c" /></div>
+  <div className="row v5"><div className="a" /><div className="b">xx x</div><div className="c" /></div>
+  <div className="row v6"><div className="a" /><div className="b">xx x</div><div className="c" /></div>
+  <div className="row v7"><div className="a" /><div className="b">xx x</div><div className="c" /></div>
+  <div className="row v8"><div className="a" /><div className="b">xx x</div><div className="c" /></div>
+  <div className="row v9"><div className="a" /><div className="b">xx x</div><div className="c" /></div>
+  <div className="row v10"><div className="a" /><div className="b">xx x</div><div className="c" /></div>
+  <div className="row v11"><div className="a" /><div className="b">xx x</div><div className="c" /></div>
+  <div className="row v12"><div className="a" /><div className="b">xx x</div><div className="c" /></div>
+  <div className="row v13"><div className="a" /><div className="b">xx x</div><div className="c" /></div>
+</div>
+
+=== auto-fill-fit widths=400,240
+.fill { display: grid; grid-template-columns: repeat(auto-fill, minmax(90px, 1fr)); gap: 10px; }
+.fit { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 10px; }
+.page > div > div { height: 10px; }
+---
+<div className="page">
+  <div className="fill"><div className="a" /><div className="b" /></div>
+  <div className="fit"><div className="a" /><div className="b" /></div>
+  <div className="fill">
+    <div className="a" />
+    <div className="b" />
+    <div className="c" />
+    <div className="a" />
+    <div className="b" />
+  </div>
+</div>
+
+=== rows
+.row { display: grid; grid-template-columns: 50px 50px; height: 100px; }
+.fixed { grid-template-rows: 20px 1fr; }
+.auto { grid-auto-rows: 15px; height: auto; }
+.cycle { grid-auto-rows: 10px 30px; height: auto; }
+.minmax { grid-auto-rows: minmax(20px, auto); height: auto; }
+---
+<div className="page">
+  <div className="row fixed">
+    <div className="a" />
+    <div className="b" />
+    <div className="c">x</div>
+    <div className="a" />
+    <div className="b" />
+  </div>
+  <div className="row auto">
+    <div className="a" />
+    <div className="b" />
+    <div className="c">x</div>
+    <div className="a" />
+    <div className="b" />
+  </div>
+  <div className="row cycle">
+    <div className="a" />
+    <div className="b" />
+    <div className="c">x</div>
+    <div className="a" />
+    <div className="b" />
+  </div>
+  <div className="row minmax">
+    <div className="a" />
+    <div className="b" />
+    <div className="c">x</div>
+    <div className="a" />
+    <div className="b" />
+  </div>
+</div>
+
+=== areas
+.layout { display: grid; grid-template-columns: 60px 1fr; grid-template-rows: 20px 40px 20px; grid-template-areas: "head head" "side main" "foot foot"; gap: 5px; width: 200px; }
+.main { grid-area: main; }
+.head { grid-area: head; }
+.foot { grid-area: foot; }
+.side { grid-area: side; }
+---
+<div className="page">
+  <div className="layout">
+    <div className="main" />
+    <div className="head" />
+    <div className="foot" />
+    <div className="side" />
+  </div>
+</div>
+
+=== areas-implicit
+.layout { display: grid; grid-template-areas: "a b" "a c"; width: 200px; }
+.a { grid-area: a; }
+.b { grid-area: b; height: 20px; }
+.c { grid-area: c; height: 30px; }
+---
+<div className="page">
+  <div className="layout"><div className="c" /><div className="b" /><div className="a" /></div>
+</div>
+
+=== areas-gap
+.layout { display: grid; grid-template-columns: 1fr 1fr 1fr; grid-template-areas: "a . b" "c c c"; width: 210px; }
+.layout > div { height: 10px; }
+.a { grid-area: a; }
+.b { grid-area: b; }
+.c { grid-area: c; }
+---
+<div className="page">
+  <div className="layout"><div className="a" /><div className="b" /><div className="c" /></div>
+</div>
+
+=== areas-media widths=400,240
+.layout { display: grid; grid-template-columns: 1fr 1fr; grid-template-areas: "a b"; }
+.a { grid-area: a; height: 10px; }
+.b { grid-area: b; height: 10px; }
+@media (max-width: 300px) { .layout { grid-template-columns: 1fr; grid-template-areas: "b" "a"; } }
+---
+<div className="page"><div className="layout"><div className="a" /><div className="b" /></div></div>
+
+=== placement
+.row { display: grid; grid-template-columns: repeat(4, 25px); grid-auto-rows: 10px; }
+.span { grid-column: span 2; }
+.lines { grid-column: 2 / 4; }
+.last { grid-column: 1 / -1; }
+.rows { grid-row: 1 / 3; grid-column: 4; }
+.ends { grid-column-start: 2; grid-column-end: 5; grid-row-start: 3; grid-row-end: span 2; }
+.area { grid-area: 6 / 1 / 8 / 3; }
+.back { grid-column: -2; }
+.auto { grid-row: auto; grid-column: auto; }
+---
+<div className="page">
+  <div className="row">
+    <div className="span" />
+    <div className="lines" />
+    <div className="last" />
+    <div className="rows" />
+    <div className="ends" />
+    <div className="area" />
+    <div className="back" />
+    <div className="auto" />
+  </div>
+</div>
+
+=== auto-flow
+.row { display: grid; grid-template-columns: repeat(3, 30px); grid-template-rows: 10px 10px 10px; grid-auto-columns: 20px; grid-auto-rows: 10px; }
+.b { grid-column: span 2; }
+.c { grid-column: span 3; }
+.v1 { grid-auto-flow: row; }
+.v2 { grid-auto-flow: column; }
+.v3 { grid-auto-flow: dense; }
+.v4 { grid-auto-flow: row dense; }
+.v5 { grid-auto-flow: column dense; }
+---
+<div className="page">
+  <div className="row v1"><div className="b" /><div className="c" /><div className="a" /><div className="a" /></div>
+  <div className="row v2"><div className="b" /><div className="c" /><div className="a" /><div className="a" /></div>
+  <div className="row v3"><div className="b" /><div className="c" /><div className="a" /><div className="a" /></div>
+  <div className="row v4"><div className="b" /><div className="c" /><div className="a" /><div className="a" /></div>
+  <div className="row v5"><div className="b" /><div className="c" /><div className="a" /><div className="a" /></div>
+</div>
+
+=== template
+.row { display: grid; grid-template: 20px 30px / 40px 1fr; width: 120px; }
+---
+<div className="page">
+  <div className="row"><div className="a" /><div className="b" /><div className="c" /><div className="a" /></div>
+</div>
+
+=== justify-items
+.row { display: grid; grid-template-columns: 60px 60px; }
+.b { width: 20px; height: 10px; }
+.v1 { justify-items: normal; }
+.v2 { justify-items: start; }
+.v3 { justify-items: end; }
+.v4 { justify-items: left; }
+.v5 { justify-items: right; }
+.v6 { justify-items: self-start; }
+.v7 { justify-items: self-end; }
+.v8 { justify-items: flex-start; }
+.v9 { justify-items: flex-end; }
+.v10 { justify-items: center; }
+.v11 { justify-items: baseline; }
+.v12 { justify-items: stretch; }
+---
+<div className="page">
+  <div className="row v1"><div className="a">x</div><div className="b" /></div>
+  <div className="row v2"><div className="a">x</div><div className="b" /></div>
+  <div className="row v3"><div className="a">x</div><div className="b" /></div>
+  <div className="row v4"><div className="a">x</div><div className="b" /></div>
+  <div className="row v5"><div className="a">x</div><div className="b" /></div>
+  <div className="row v6"><div className="a">x</div><div className="b" /></div>
+  <div className="row v7"><div className="a">x</div><div className="b" /></div>
+  <div className="row v8"><div className="a">x</div><div className="b" /></div>
+  <div className="row v9"><div className="a">x</div><div className="b" /></div>
+  <div className="row v10"><div className="a">x</div><div className="b" /></div>
+  <div className="row v11"><div className="a">x</div><div className="b" /></div>
+  <div className="row v12"><div className="a">x</div><div className="b" /></div>
+</div>
+
+=== justify-self
+.row { display: grid; grid-template-columns: 60px 60px; justify-items: end; }
+.v1 > .s { justify-self: auto; }
+.v2 > .s { justify-self: normal; }
+.v3 > .s { justify-self: start; }
+.v4 > .s { justify-self: end; }
+.v5 > .s { justify-self: left; }
+.v6 > .s { justify-self: right; }
+.v7 > .s { justify-self: self-start; }
+.v8 > .s { justify-self: self-end; }
+.v9 > .s { justify-self: flex-start; }
+.v10 > .s { justify-self: flex-end; }
+.v11 > .s { justify-self: center; }
+.v12 > .s { justify-self: baseline; }
+.v13 > .s { justify-self: stretch; }
+---
+<div className="page">
+  <div className="row v1"><div className="s">x</div><div className="b">x</div></div>
+  <div className="row v2"><div className="s">x</div><div className="b">x</div></div>
+  <div className="row v3"><div className="s">x</div><div className="b">x</div></div>
+  <div className="row v4"><div className="s">x</div><div className="b">x</div></div>
+  <div className="row v5"><div className="s">x</div><div className="b">x</div></div>
+  <div className="row v6"><div className="s">x</div><div className="b">x</div></div>
+  <div className="row v7"><div className="s">x</div><div className="b">x</div></div>
+  <div className="row v8"><div className="s">x</div><div className="b">x</div></div>
+  <div className="row v9"><div className="s">x</div><div className="b">x</div></div>
+  <div className="row v10"><div className="s">x</div><div className="b">x</div></div>
+  <div className="row v11"><div className="s">x</div><div className="b">x</div></div>
+  <div className="row v12"><div className="s">x</div><div className="b">x</div></div>
+  <div className="row v13"><div className="s">x</div><div className="b">x</div></div>
+</div>
+
+=== align-items
+.row { display: grid; grid-template-columns: 60px 60px 20px; grid-template-rows: 60px; }
+.b { font-size: 40px; line-height: 1; }
+.v1 { align-items: start; }
+.v2 { align-items: end; }
+.v3 { align-items: center; }
+.v4 { align-items: stretch; }
+.v5 { align-items: baseline; }
+---
+<div className="page">
+  <div className="row v1"><div className="a">x</div><div className="b">x</div><div className="c" /></div>
+  <div className="row v2"><div className="a">x</div><div className="b">x</div><div className="c" /></div>
+  <div className="row v3"><div className="a">x</div><div className="b">x</div><div className="c" /></div>
+  <div className="row v4"><div className="a">x</div><div className="b">x</div><div className="c" /></div>
+  <div className="row v5"><div className="a">x</div><div className="b">x</div><div className="c" /></div>
+</div>
+
+=== content-alignment
+.row { display: grid; grid-template-columns: auto 40px; grid-auto-rows: auto; width: 140px; height: 60px; }
+.a { width: 20px; height: 10px; }
+.v1 { place-content: start; }
+.v2 { place-content: end; }
+.v3 { place-content: center; }
+.v4 { place-content: space-between; }
+.v5 { place-content: space-around; }
+.v6 { place-content: space-evenly; }
+.v7 { place-content: stretch; }
+---
+<div className="page">
+  <div className="row v1"><div className="a" /><div className="b" /><div className="a" /><div className="b" /></div>
+  <div className="row v2"><div className="a" /><div className="b" /><div className="a" /><div className="b" /></div>
+  <div className="row v3"><div className="a" /><div className="b" /><div className="a" /><div className="b" /></div>
+  <div className="row v4"><div className="a" /><div className="b" /><div className="a" /><div className="b" /></div>
+  <div className="row v5"><div className="a" /><div className="b" /><div className="a" /><div className="b" /></div>
+  <div className="row v6"><div className="a" /><div className="b" /><div className="a" /><div className="b" /></div>
+  <div className="row v7"><div className="a" /><div className="b" /><div className="a" /><div className="b" /></div>
+</div>
+
+=== place-items-self
+.row { display: grid; grid-template-columns: 60px 60px; grid-auto-rows: 40px; }
+.a { width: 10px; height: 10px; }
+.b { place-self: end center; width: 10px; height: 10px; }
+.v1 { place-items: center; }
+.v2 { place-items: start end; }
+.v3 { place-items: stretch; }
+---
+<div className="page">
+  <div className="row v1"><div className="a" /><div className="b" /></div>
+  <div className="row v2"><div className="a" /><div className="b" /></div>
+  <div className="row v3"><div className="a" /><div className="b" /></div>
+</div>
+
+=== min-width-auto
+.row { display: grid; grid-template-columns: 1fr 1fr; width: 200px; }
+.zero { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.clip > .a { min-width: 0; }
+---
+<div className="page">
+  <div className="row"><div className="a">xxxxxxxx</div><div className="b">x</div></div>
+  <div className="row zero"><div className="a">xxxxxxxx</div><div className="b">x</div></div>
+  <div className="row clip"><div className="a">xxxxxxxx</div><div className="b">x</div></div>
+</div>
+
+=== nested widths=400,240
+.app { display: grid; grid-template-columns: 80px minmax(0, 1fr); gap: 10px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(60px, 1fr)); gap: 5px; }
+.card { display: flex; flex-direction: column; padding: 5px; }
+.fill { flex: 1; min-height: 10px; }
+.wide { grid-column: 1 / -1; }
+---
+<div className="page">
+  <div className="app">
+    <div className="side" />
+    <div className="cards">
+      <div className="card"><div className="fill" />x</div>
+      <div className="card">xx</div>
+      <div className="card wide">xx xx</div>
+    </div>
+  </div>
+</div>
+
+=== percent-children
+.row { display: grid; grid-template-columns: 100px 1fr; grid-template-rows: 50px auto; width: 200px; }
+.half { width: 50%; height: 50%; }
+.pad { padding: 10%; }
+---
+<div className="page">
+  <div className="row">
+    <div className="half" />
+    <div className="half" />
+    <div className="pad" />
+    <div className="pad" />
+  </div>
+</div>
+
+=== absolute-child
+.row { display: grid; position: relative; grid-template-columns: 50px 50px; grid-template-rows: 30px 30px; padding: 5px; width: 100px; }
+.pin { position: absolute; grid-column: 2; inset: 0; }
+.free { position: absolute; right: 0; bottom: 0; width: 10px; height: 10px; }
+---
+<div className="page">
+  <div className="row"><div className="a" /><div className="pin" /><div className="free" /></div>
+</div>
+
+=== fr-content
+.row { display: grid; grid-template-columns: 1fr auto; width: 160px; }
+.tall { display: grid; grid-template-rows: auto 1fr auto; height: 120px; }
+---
+<div className="page">
+  <div className="row"><div className="a">x</div><div className="b">xx</div></div>
+  <div className="tall"><div className="a">x</div><div className="b" /><div className="c">x</div></div>
+</div>
+
+=== gap-aliases
+.row { display: grid; grid-template-columns: 40px 40px; }
+.row > div { height: 10px; }
+.v1 { grid-gap: 10px; }
+.v2 { grid-gap: 5px 15px; }
+.v3 { grid-row-gap: 3px; grid-column-gap: 7px; }
+---
+<div className="page">
+  <div className="row v1"><div className="a" /><div className="b" /><div className="c" /></div>
+  <div className="row v2"><div className="a" /><div className="b" /><div className="c" /></div>
+  <div className="row v3"><div className="a" /><div className="b" /><div className="c" /></div>
+</div>

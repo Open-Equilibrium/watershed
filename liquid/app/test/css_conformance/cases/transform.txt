@@ -1,0 +1,191 @@
+=== functions paint=10
+.page { padding: 60px; }
+.row { width: 60px; height: 30px; margin-bottom: 50px; background: linear-gradient(90deg, #f00 50%, #00f 50%); }
+.v1 { transform: none; }
+.v2 { transform: translate(10px, 20px); }
+.v3 { transform: translate(50%); }
+.v4 { transform: translateX(10px); }
+.v5 { transform: translateY(50%); }
+.v6 { transform: translate3d(5px, 10px, 0); }
+.v7 { transform: translateZ(10px); }
+.v8 { transform: scale(2); }
+.v9 { transform: scale(1.5, 0.5); }
+.v10 { transform: scaleX(2); }
+.v11 { transform: scaleY(2); }
+.v12 { transform: scaleZ(2); }
+.v13 { transform: scale3d(1.5, 1.5, 1); }
+.v14 { transform: rotate(45deg); }
+.v15 { transform: rotate(90deg); }
+.v16 { transform: rotateZ(0.25turn); }
+.v17 { transform: skew(20deg); }
+.v18 { transform: skew(10deg, 20deg); }
+.v19 { transform: skewX(30deg); }
+.v20 { transform: skewY(30deg); }
+.v21 { transform: matrix(1, 0.5, -0.5, 1, 10, 20); }
+.v22 { transform: translate(20px) rotate(90deg) scale(1.5); }
+.v23 { transform: scale(1.5) translate(20px); }
+---
+<div className="page">
+  <div className="row v1" />
+  <div className="row v2" />
+  <div className="row v3" />
+  <div className="row v4" />
+  <div className="row v5" />
+  <div className="row v6" />
+  <div className="row v7" />
+  <div className="row v8" />
+  <div className="row v9" />
+  <div className="row v10" />
+  <div className="row v11" />
+  <div className="row v12" />
+  <div className="row v13" />
+  <div className="row v14" />
+  <div className="row v15" />
+  <div className="row v16" />
+  <div className="row v17" />
+  <div className="row v18" />
+  <div className="row v19" />
+  <div className="row v20" />
+  <div className="row v21" />
+  <div className="row v22" />
+  <div className="row v23" />
+</div>
+
+=== three-d paint=10
+.page { padding: 60px; }
+.row { width: 60px; height: 30px; margin-bottom: 50px; background: linear-gradient(90deg, #f00 50%, #00f 50%); }
+.v1 { transform: perspective(100px) rotateX(45deg); }
+.v2 { transform: perspective(100px) rotateY(45deg); }
+.v3 { transform: rotateY(60deg); }
+.v4 { transform: perspective(200px) rotate3d(1, 1, 0, 45deg); }
+.v5 { transform: perspective(100px) translateZ(30px); }
+.v6 { transform: matrix3d(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 10, 20, 0, 1); }
+---
+<div className="page">
+  <div className="row v1" />
+  <div className="row v2" />
+  <div className="row v3" />
+  <div className="row v4" />
+  <div className="row v5" />
+  <div className="row v6" />
+</div>
+
+=== origin paint=10
+.page { padding: 60px; }
+.row { width: 60px; height: 30px; margin-bottom: 50px; background: linear-gradient(90deg, #f00 50%, #00f 50%); }
+.row { transform: rotate(90deg); }
+.v1 { transform-origin: center; }
+.v2 { transform-origin: 0 0; }
+.v3 { transform-origin: right bottom; }
+.v4 { transform-origin: 10px 20px; }
+.v5 { transform-origin: 25% 75%; }
+.v6 { transform-origin: top; }
+---
+<div className="page">
+  <div className="row v1" />
+  <div className="row v2" />
+  <div className="row v3" />
+  <div className="row v4" />
+  <div className="row v5" />
+  <div className="row v6" />
+</div>
+
+=== translate paint=10
+.page { padding: 60px; }
+.row { width: 60px; height: 30px; margin-bottom: 50px; background: linear-gradient(90deg, #f00 50%, #00f 50%); }
+.v1 { translate: none; }
+.v2 { translate: 10px; }
+.v3 { translate: 10px 20px; }
+.v4 { translate: 50% 50%; }
+---
+<div className="page">
+  <div className="row v1" />
+  <div className="row v2" />
+  <div className="row v3" />
+  <div className="row v4" />
+</div>
+
+=== rotate paint=10
+.page { padding: 60px; }
+.row { width: 60px; height: 30px; margin-bottom: 50px; background: linear-gradient(90deg, #f00 50%, #00f 50%); }
+.v1 { rotate: none; }
+.v2 { rotate: 90deg; }
+.v3 { rotate: -45deg; }
+---
+<div className="page"><div className="row v1" /><div className="row v2" /><div className="row v3" /></div>
+
+=== scale paint=10
+.page { padding: 60px; }
+.row { width: 60px; height: 30px; margin-bottom: 50px; background: linear-gradient(90deg, #f00 50%, #00f 50%); }
+.v1 { scale: none; }
+.v2 { scale: 2; }
+.v3 { scale: 1.5 0.5; }
+.v4 { scale: 50%; }
+---
+<div className="page">
+  <div className="row v1" />
+  <div className="row v2" />
+  <div className="row v3" />
+  <div className="row v4" />
+</div>
+
+=== individual-order paint=10
+.page { padding: 60px; }
+.row { width: 60px; height: 30px; margin-bottom: 50px; background: linear-gradient(90deg, #f00 50%, #00f 50%); }
+.row { translate: 20px 0; rotate: 90deg; scale: 1.5; transform: translateX(10px); }
+---
+<div className="page"><div className="row" /></div>
+
+=== nested-origin paint=5
+.page { padding: 40px; }
+.outer { width: 120px; height: 80px; background: #ccc; transform: rotate(90deg); transform-origin: 0 0; margin-left: 100px; }
+.inner { width: 40px; height: 20px; background: #f00; transform: scale(2); transform-origin: right bottom; margin-left: 40px; }
+.pin { position: relative; left: 10px; width: 10px; height: 10px; background: #00f; transform: translate(50%, 50%); }
+---
+<div className="page"><div className="outer"><div className="inner" /><div className="pin" /></div></div>
+
+=== perspective paint=10
+.scene { perspective: 200px; width: 100px; height: 80px; margin: 30px; }
+.side { perspective: 200px; perspective-origin: 0 0; width: 100px; height: 80px; margin: 30px; }
+.none { perspective: none; width: 100px; height: 80px; margin: 30px; }
+.card { width: 100px; height: 80px; background: #f00; transform: rotateY(50deg); }
+---
+<div className="page">
+  <div className="scene"><div className="card" /></div>
+  <div className="side"><div className="card" /></div>
+  <div className="none"><div className="card" /></div>
+</div>
+
+=== preserve-3d paint=10
+.scene { perspective: 300px; width: 100px; height: 100px; margin: 40px; }
+.cube { width: 100px; height: 100px; transform-style: preserve-3d; transform: rotateY(40deg); position: relative; }
+.flat { transform-style: flat; }
+.front { position: absolute; inset: 0; background: #f00; transform: translateZ(50px); }
+.right { position: absolute; inset: 0; background: #00f; transform: rotateY(90deg) translateZ(50px); }
+---
+<div className="page">
+  <div className="scene"><div className="cube"><div className="front" /><div className="right" /></div></div>
+  <div className="scene"><div className="cube flat"><div className="front" /><div className="right" /></div></div>
+</div>
+
+=== backface paint=10
+.card { position: relative; width: 80px; height: 40px; margin: 10px; transform-style: preserve-3d; transform: rotateY(180deg); }
+.front { position: absolute; inset: 0; background: #f00; backface-visibility: hidden; }
+.back { position: absolute; inset: 0; background: linear-gradient(90deg, #00f 50%, #0f0 50%); transform: rotateY(180deg); backface-visibility: hidden; }
+.shown { position: absolute; inset: 0; background: #ff0; backface-visibility: visible; }
+---
+<div className="page">
+  <div className="card"><div className="front" /><div className="back" /></div>
+  <div className="card"><div className="shown" /></div>
+</div>
+
+=== text paint=10
+.a { font-size: 40px; line-height: 1; width: 80px; transform: rotate(90deg); margin: 40px; color: #f00; }
+---
+<div className="page"><div className="a">x</div></div>
+
+=== no-layout-effect
+.a { width: 50px; height: 20px; transform: scale(3) translate(50px, 50px); }
+.b { width: 50px; height: 20px; }
+---
+<div className="page"><div className="a" /><div className="b" /></div>

@@ -1,0 +1,79 @@
+=== sizing widths=400,240
+.w { width: 100px; }
+.h { height: 60px; }
+.both { width: 50px; height: 50px; }
+.max { max-width: 100%; }
+.full { width: 100%; height: auto; display: block; }
+.ratio { width: 100px; aspect-ratio: 1; object-fit: cover; }
+.line { line-height: 0; }
+---
+<div className="page">
+  <div className="line"><img src="./photo.png" alt="" /></div>
+  <div className="line"><img className="w" src="./photo.png" alt="" /></div>
+  <div className="line"><img className="h" src="./photo.png" alt="" /></div>
+  <div className="line"><img className="both" src="./photo.png" alt="" /></div>
+  <div className="line"><img className="max" src="./photo.png" alt="" /></div>
+  <div className="line"><img className="full" src="./photo.png" alt="" /></div>
+  <div className="line"><img className="ratio" src="./photo.png" alt="" /></div>
+  <div className="line"><img src="./photo.png" alt="" width="30" height="30" /></div>
+</div>
+
+=== in-flex
+.row { display: flex; width: 200px; height: 60px; }
+.start { align-items: flex-start; }
+.pic { width: 80px; }
+---
+<div className="page">
+  <div className="row"><img src="./photo.png" alt="" /></div>
+  <div className="row start"><img className="pic" src="./photo.png" alt="" />x</div>
+</div>
+
+=== inline
+
+---
+<div className="page">x<img src="./photo.png" alt="" /></div>
+
+=== object-fit paint=5
+.row { width: 80px; height: 80px; display: block; background: #ccc; margin-bottom: 5px; }
+.v1 { object-fit: fill; }
+.v2 { object-fit: contain; }
+.v3 { object-fit: cover; }
+.v4 { object-fit: none; }
+.v5 { object-fit: scale-down; }
+---
+<div className="page">
+  <img className="row v1" src="./photo.png" alt="" />
+  <img className="row v2" src="./photo.png" alt="" />
+  <img className="row v3" src="./photo.png" alt="" />
+  <img className="row v4" src="./photo.png" alt="" />
+  <img className="row v5" src="./photo.png" alt="" />
+</div>
+
+=== object-position paint=5
+.row { width: 80px; height: 80px; display: block; background: #ccc; object-fit: none; margin-bottom: 5px; }
+.v1 { object-position: left; }
+.v2 { object-position: right bottom; }
+.v3 { object-position: 10px 20px; }
+.v4 { object-position: 25% 75%; }
+---
+<div className="page">
+  <img className="row v1" src="./photo.png" alt="" />
+  <img className="row v2" src="./photo.png" alt="" />
+  <img className="row v3" src="./photo.png" alt="" />
+  <img className="row v4" src="./photo.png" alt="" />
+</div>
+
+=== svg-file paint=5
+.a { width: 60px; display: block; }
+.b { height: 30px; display: block; }
+---
+<div className="page">
+  <img className="a" src="./icon.svg" alt="" />
+  <img className="b" src="./icon.svg" alt="" />
+  <img src="./icon.svg" alt="" />
+</div>
+
+=== radius paint=5
+.a { width: 60px; height: 60px; border-radius: 50%; object-fit: cover; display: block; }
+---
+<div className="page"><img className="a" src="./photo.png" alt="" /></div>

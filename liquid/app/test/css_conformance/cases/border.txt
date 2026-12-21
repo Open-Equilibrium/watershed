@@ -1,0 +1,208 @@
+=== style paint=2
+.row { width: 100px; height: 20px; border-width: 12px; border-color: #f00; margin-bottom: 5px; }
+.v1 { border-style: none; }
+.v2 { border-style: hidden; }
+.v3 { border-style: solid; }
+.v6 { border-style: double; }
+---
+<div className="page">
+  <div className="row v1" />
+  <div className="row v2" />
+  <div className="row v3" />
+  <div className="row v6" />
+</div>
+
+=== style-pattern paint=2 pattern
+.row { width: 100px; height: 20px; border-width: 12px; border-color: #f00; margin-bottom: 5px; }
+.v4 { border-style: dashed; }
+.v5 { border-style: dotted; }
+---
+<div className="page">
+  <div className="row v4" />
+  <div className="row v5" />
+</div>
+
+=== side-styles
+.s0 { border-top-style: none; }
+.s1 { border-top-style: hidden; }
+.s2 { border-top-style: solid; }
+.s3 { border-top-style: dashed; }
+.s4 { border-top-style: dotted; }
+.s5 { border-top-style: double; }
+.s6 { border-right-style: none; }
+.s7 { border-right-style: hidden; }
+.s8 { border-right-style: solid; }
+.s9 { border-right-style: dashed; }
+.s10 { border-right-style: dotted; }
+.s11 { border-right-style: double; }
+.s12 { border-bottom-style: none; }
+.s13 { border-bottom-style: hidden; }
+.s14 { border-bottom-style: solid; }
+.s15 { border-bottom-style: dashed; }
+.s16 { border-bottom-style: dotted; }
+.s17 { border-bottom-style: double; }
+.s18 { border-left-style: none; }
+.s19 { border-left-style: hidden; }
+.s20 { border-left-style: solid; }
+.s21 { border-left-style: dashed; }
+.s22 { border-left-style: dotted; }
+.s23 { border-left-style: double; }
+.row { width: 60px; height: 10px; border: 6px none #f00; border-style: none; }
+---
+<div className="page">
+  <div className="row s0" />
+  <div className="row s1" />
+  <div className="row s2" />
+  <div className="row s3" />
+  <div className="row s4" />
+  <div className="row s5" />
+  <div className="row s6" />
+  <div className="row s7" />
+  <div className="row s8" />
+  <div className="row s9" />
+  <div className="row s10" />
+  <div className="row s11" />
+  <div className="row s12" />
+  <div className="row s13" />
+  <div className="row s14" />
+  <div className="row s15" />
+  <div className="row s16" />
+  <div className="row s17" />
+  <div className="row s18" />
+  <div className="row s19" />
+  <div className="row s20" />
+  <div className="row s21" />
+  <div className="row s22" />
+  <div className="row s23" />
+</div>
+
+=== widths
+.page > div { width: 50px; height: 10px; border-style: solid; border-color: #000; }
+.thin { border-width: thin; }
+.medium { border-width: medium; }
+.thick { border-width: thick; }
+.sides { border-top-width: 1px; border-right-width: 2px; border-bottom-width: 3px; border-left-width: 4px; }
+.each { border-top-width: thin; border-right-width: medium; border-bottom-width: thick; border-left-width: 0; }
+.more { border-top-width: thick; border-right-width: thin; border-bottom-width: medium; border-left-width: thin; }
+.last { border-top-width: medium; border-right-width: thick; border-bottom-width: thin; border-left-width: thick; }
+.left { border-left-width: medium; }
+---
+<div className="page">
+  <div className="thin" />
+  <div className="medium" />
+  <div className="thick" />
+  <div className="sides" />
+  <div className="each" />
+  <div className="more" />
+  <div className="last" />
+  <div className="left" />
+</div>
+
+=== colours paint=5
+.a { width: 40px; height: 40px; border: 10px solid; border-top-color: #f00; border-right-color: #0f0; border-bottom-color: #00f; border-left-color: #ff0; }
+.b { width: 40px; height: 40px; border: 10px solid; border-color: #f00 #0f0; color: #00f; }
+.c { width: 40px; height: 20px; border: 10px solid; color: #f0f; }
+---
+<div className="page"><div className="a" /><div className="b" /><div className="c" /></div>
+
+=== shorthands paint=5
+.page > div { width: 40px; height: 20px; }
+.a { border: 5px solid #f00; }
+.b { border-top: 5px solid #f00; border-right: 10px solid #0f0; border-bottom: 15px solid #00f; border-left: 20px solid #ff0; }
+.c { border: 5px solid #f00; border-left: none; }
+.none { border: none; }
+.inline { border-inline-start: 5px solid #f00; border-inline-end: 6px solid #f00; border-block-start: 7px solid #f00; border-block-end: 8px solid #f00; }
+---
+<div className="page">
+  <div className="a" />
+  <div className="b" />
+  <div className="c" />
+  <div className="none" />
+  <div className="inline" />
+</div>
+
+=== triangle paint=5
+.a { width: 0; height: 0; border-left: 30px solid transparent; border-right: 30px solid transparent; border-bottom: 40px solid #f00; }
+---
+<div className="page"><div className="a" /></div>
+
+=== radius paint=5
+.row { width: 100px; height: 60px; background: #f00; margin-bottom: 10px; }
+.v1 { border-radius: 10px; }
+.v2 { border-radius: 30px 0; }
+.v3 { border-radius: 10px 20px 30px 40px; }
+.v4 { border-radius: 50%; }
+.v5 { border-radius: 999px; }
+.v6 { border-radius: 40px / 20px; }
+.v7 { border-radius: 0; }
+---
+<div className="page">
+  <div className="row v1" />
+  <div className="row v2" />
+  <div className="row v3" />
+  <div className="row v4" />
+  <div className="row v5" />
+  <div className="row v6" />
+  <div className="row v7" />
+</div>
+
+=== radius-corners paint=5
+.a { width: 80px; height: 80px; background: #f00; border-top-left-radius: 40px; border-top-right-radius: 10px 40px; border-bottom-right-radius: 50%; border-bottom-left-radius: 0; }
+---
+<div className="page"><div className="a" /></div>
+
+=== radius-border paint=5
+.a { width: 60px; height: 60px; border: 15px solid #00f; border-radius: 40px; background: #f00; }
+.b { width: 60px; height: 60px; border-top: 20px solid #00f; border-radius: 20px; background: #f00; }
+---
+<div className="page"><div className="a" /><div className="b" /></div>
+
+=== outline-style paint=2
+.page { padding: 20px; }
+.row { width: 60px; height: 20px; margin-bottom: 30px; outline-width: 6px; outline-color: #f00; outline-offset: 3px; }
+.v1 { outline-style: none; }
+.v2 { outline-style: solid; }
+.v5 { outline-style: double; }
+---
+<div className="page">
+  <div className="row v1" />
+  <div className="row v2" />
+  <div className="row v5" />
+</div>
+
+=== outline-pattern paint=2 pattern
+.page { padding: 20px; }
+.row { width: 60px; height: 20px; margin-bottom: 30px; outline-width: 6px; outline-color: #f00; outline-offset: 3px; }
+.v3 { outline-style: dashed; }
+.v4 { outline-style: dotted; }
+---
+<div className="page">
+  <div className="row v3" />
+  <div className="row v4" />
+</div>
+
+=== outline-auto
+.page { padding: 20px; }
+.row { width: 60px; height: 20px; margin-bottom: 30px; outline-width: 6px; outline-color: #f00; outline-offset: 3px; }
+.v6 { outline-style: auto; }
+---
+<div className="page">
+  <div className="row v6" />
+</div>
+
+=== outline paint=2
+.page { padding: 20px; }
+.page > div { width: 60px; height: 20px; margin-bottom: 30px; }
+.a { outline: 5px solid #f00; }
+.b { outline: thick solid #00f; outline-offset: -5px; }
+.c { outline: 5px solid #f00; border-radius: 10px; }
+.thin { outline: solid #f00; outline-width: thin; }
+.medium { outline: solid #f00; outline-width: medium; }
+---
+<div className="page">
+  <div className="a" />
+  <div className="b" />
+  <div className="c" />
+  <div className="thin" />
+  <div className="medium" />
+</div>

@@ -1,0 +1,56 @@
+=== media-width widths=400,240
+.page > div { height: 5px; width: 10px; }
+@media (max-width: 300px) { .a { width: 20px; } }
+@media (min-width: 300px) { .b { width: 30px; } }
+@media (width >= 400px) { .c { width: 40px; } }
+@media (width < 400px) { .d { width: 50px; } }
+@media (200px <= width <= 300px) { .e { width: 60px; } }
+@media screen and (min-width: 100px) and (max-width: 300px) { .f { width: 70px; } }
+@media (max-width: 100px), (min-width: 350px) { .g { width: 80px; } }
+@media not print { .h { width: 90px; } }
+@media print { .h { width: 95px; } }
+@media (min-width: 200px) { @media (max-width: 300px) { .i { width: 99px; } } }
+---
+<div className="page">
+  <div className="a" />
+  <div className="b" />
+  <div className="c" />
+  <div className="d" />
+  <div className="e" />
+  <div className="f" />
+  <div className="g" />
+  <div className="h" />
+  <div className="i" />
+</div>
+
+=== media-height
+.page > div { height: 5px; width: 10px; }
+@media (min-height: 500px) { .a { width: 20px; } }
+@media (max-height: 500px) { .b { width: 30px; } }
+@media (height > 599px) { .c { width: 40px; } }
+---
+<div className="page"><div className="a" /><div className="b" /><div className="c" /></div>
+
+=== media-features dark
+.page > div { height: 10px; width: 10px; background: #f00; }
+@media (prefers-color-scheme: dark) { .a { width: 20px; background: #0f0; } }
+@media (prefers-color-scheme: light) { .b { width: 30px; background: #00f; } }
+@media (prefers-reduced-motion: no-preference) { .c { width: 40px; } }
+@media (prefers-reduced-motion: reduce) { .d { width: 50px; } }
+---
+<div className="page"><div className="a" /><div className="b" /><div className="c" /><div className="d" /></div>
+
+=== media-reduced reduced
+.page > div { height: 10px; width: 10px; }
+@media (prefers-reduced-motion: reduce) { .a { width: 50px; } }
+---
+<div className="page"><div className="a" /></div>
+
+=== media-order widths=400,240
+.a { width: 10px; height: 5px; }
+@media (min-width: 200px) { .a { width: 20px; } }
+@media (min-width: 300px) { .a { width: 30px; } }
+.b { width: 10px; height: 5px; }
+@media (max-width: 300px) { .b { width: 20px; } }
+---
+<div className="page"><div className="a" /><div className="b" /></div>

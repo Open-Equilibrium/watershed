@@ -1,0 +1,125 @@
+=== values paint=10
+.row { width: 60px; height: 30px; margin-bottom: 20px; background: #ddd; }
+.a { width: 100px; height: 40px; background: #f00; }
+.v1 { overflow: visible; }
+.v2 { overflow: hidden; }
+.v3 { overflow: clip; }
+---
+<div className="page">
+  <div className="row v1"><div className="a" /></div>
+  <div className="row v2"><div className="a" /></div>
+  <div className="row v3"><div className="a" /></div>
+</div>
+
+=== axes paint=10
+.row { width: 60px; height: 30px; margin-bottom: 30px; }
+.a { width: 100px; height: 50px; background: #f00; }
+.x { overflow-x: clip; overflow-y: visible; }
+.y { overflow-x: visible; overflow-y: clip; }
+.both { overflow: hidden clip; }
+---
+<div className="page">
+  <div className="row x"><div className="a" /></div>
+  <div className="row y"><div className="a" /></div>
+  <div className="row both"><div className="a" /></div>
+</div>
+
+=== keyword-x
+.row { width: 60px; height: 30px; }
+.a { width: 100px; height: 20px; }
+.v1 { overflow-x: visible; }
+.v2 { overflow-x: hidden; }
+.v3 { overflow-x: clip; }
+.v4 { overflow-x: auto; }
+.v5 { overflow-x: scroll; }
+---
+<div className="page">
+  <div className="row v1"><div className="a" /></div>
+  <div className="row v2"><div className="a" /></div>
+  <div className="row v3"><div className="a" /></div>
+  <div className="row v4"><div className="a" /></div>
+  <div className="row v5"><div className="a" /></div>
+</div>
+
+=== keyword-y
+.row { width: 60px; height: 30px; }
+.a { width: 20px; height: 50px; }
+.v1 { overflow-y: visible; }
+.v2 { overflow-y: hidden; }
+.v3 { overflow-y: clip; }
+.v4 { overflow-y: auto; }
+.v5 { overflow-y: scroll; }
+---
+<div className="page">
+  <div className="row v1"><div className="a" /></div>
+  <div className="row v2"><div className="a" /></div>
+  <div className="row v3"><div className="a" /></div>
+  <div className="row v4"><div className="a" /></div>
+  <div className="row v5"><div className="a" /></div>
+</div>
+
+=== radius-clip paint=5
+.row { width: 60px; height: 60px; overflow: hidden; border-radius: 30px; background: #ddd; }
+.a { width: 60px; height: 60px; background: #f00; }
+---
+<div className="page"><div className="row"><div className="a" /></div></div>
+
+=== padding-clip paint=5
+.row { width: 60px; height: 40px; overflow: hidden; padding: 10px; border: 5px solid #00f; }
+.a { width: 100px; height: 100px; background: #f00; }
+---
+<div className="page"><div className="row"><div className="a" /></div></div>
+
+=== scrolled scroll=.box,30 paint=10
+.row { width: 100px; height: 60px; overflow: hidden; }
+.a { height: 40px; background: #f00; }
+.b { height: 80px; background: #00f; }
+---
+<div className="page"><div className="row box"><div className="a" /><div className="b" /></div></div>
+
+=== sticky scroll=.box,30
+.box { width: 100px; height: 80px; overflow: hidden; }
+.head { position: sticky; top: 0; height: 20px; background: #f00; }
+.group { height: 70px; }
+.tall { height: 200px; }
+---
+<div className="page">
+  <div className="box">
+    <div className="group"><div className="head one" /></div>
+    <div className="group"><div className="head two" /></div>
+    <div className="tall" />
+  </div>
+</div>
+
+=== sticky-offset scroll=.box,60
+.box { width: 100px; height: 80px; overflow: hidden; padding: 10px; }
+.head { position: sticky; top: 5px; height: 20px; }
+.a { height: 30px; }
+.tall { height: 200px; }
+---
+<div className="page">
+  <div className="box"><div className="a" /><div className="head" /><div className="tall" /></div>
+</div>
+
+=== absolute-escape paint=10
+.clip { overflow: hidden; width: 50px; height: 20px; }
+.pin { position: absolute; left: 20px; top: 10px; width: 60px; height: 40px; background: #f00; }
+.frame { position: relative; height: 60px; }
+---
+<div className="page">
+  <div className="frame"><div className="clip"><div className="pin" /></div></div>
+  <div className="frame"><div className="clip frame"><div className="pin" /></div></div>
+</div>
+
+=== scrollbar-width
+.row { width: 60px; height: 30px; overflow: auto; }
+.a { height: 50px; }
+.v1 { scrollbar-width: auto; }
+.v2 { scrollbar-width: thin; }
+.v3 { scrollbar-width: none; }
+---
+<div className="page">
+  <div className="row v1"><div className="a" /></div>
+  <div className="row v2"><div className="a" /></div>
+  <div className="row v3"><div className="a" /></div>
+</div>
