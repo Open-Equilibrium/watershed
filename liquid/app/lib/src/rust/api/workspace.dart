@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 import 'automation.dart';
 import 'calculation.dart';
 import 'chart.dart';
-import 'chat.dart';
+import 'conversation.dart';
 import 'database.dart';
 import 'drawing.dart';
 import 'history.dart';
@@ -82,7 +82,7 @@ class BridgeAnswer {
   final List<BridgeLine> lines;
   final List<BridgeComputed> totals;
   final BridgeChart? chart;
-  final BridgeChat? chat;
+  final BridgeConversation? conversation;
   final List<BridgeResource> follows;
   final List<BridgeWorkspaceAutomation> automations;
   final List<BridgeRole> roles;
@@ -116,7 +116,7 @@ class BridgeAnswer {
     required this.lines,
     required this.totals,
     this.chart,
-    this.chat,
+    this.conversation,
     required this.follows,
     required this.automations,
     required this.roles,
@@ -152,7 +152,7 @@ class BridgeAnswer {
       lines.hashCode ^
       totals.hashCode ^
       chart.hashCode ^
-      chat.hashCode ^
+      conversation.hashCode ^
       follows.hashCode ^
       automations.hashCode ^
       roles.hashCode ^
@@ -190,7 +190,7 @@ class BridgeAnswer {
           lines == other.lines &&
           totals == other.totals &&
           chart == other.chart &&
-          chat == other.chat &&
+          conversation == other.conversation &&
           follows == other.follows &&
           automations == other.automations &&
           roles == other.roles &&
@@ -535,7 +535,7 @@ enum BridgeBlockKind {
   chart,
   math,
   app,
-  chat,
+  conversation,
   unknown,
 }
 
@@ -671,7 +671,7 @@ class BridgeMutation {
   final BridgeLineSetup? lineSetup;
   final BridgeTotal? total;
   final BridgeChartSetup? chart;
-  final BridgeChatThread? chat;
+  final BridgeConversationThread? conversation;
   final PlatformInt64? height;
   final String? automation;
   final BridgeAutomationSetup? automationSetup;
@@ -726,7 +726,7 @@ class BridgeMutation {
     this.lineSetup,
     this.total,
     this.chart,
-    this.chat,
+    this.conversation,
     this.height,
     this.automation,
     this.automationSetup,
@@ -783,7 +783,7 @@ class BridgeMutation {
       lineSetup.hashCode ^
       total.hashCode ^
       chart.hashCode ^
-      chat.hashCode ^
+      conversation.hashCode ^
       height.hashCode ^
       automation.hashCode ^
       automationSetup.hashCode ^
@@ -842,7 +842,7 @@ class BridgeMutation {
           lineSetup == other.lineSetup &&
           total == other.total &&
           chart == other.chart &&
-          chat == other.chat &&
+          conversation == other.conversation &&
           height == other.height &&
           automation == other.automation &&
           automationSetup == other.automationSetup &&
@@ -899,10 +899,10 @@ enum BridgeMutationKind {
   addCalculationBlock,
   addChartBlock,
   setChart,
-  addChatBlock,
-  setChat,
-  followChatTitle,
-  setChatHeight,
+  addConversationBlock,
+  setConversation,
+  followConversationTitle,
+  setConversationHeight,
   addLine,
   setLine,
   removeLine,
@@ -1125,7 +1125,7 @@ enum BridgeQueryKind {
   drawing,
   calculation,
   chart,
-  chat,
+  conversation,
   database,
   rows,
   groups,
