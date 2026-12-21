@@ -1,17 +1,18 @@
 use std::slice::from_ref;
 
 use liquid_core::{
-    Actor, Allows, Applied, BlockId, BlockKind, Capability, Chat, ChatThread, Error, Found, Grant,
-    LeftOut, MAX_CHAT_HEIGHT, MAX_CHAT_TEXT, MIN_CHAT_HEIGHT, Mutation, Operation, Origin, PageId,
-    Request, Target, Template, ViewId,
+    Actor, Allows, Applied, BlockId, BlockKind, Capability, Conversation, ConversationThread,
+    Error, Found, Grant, LeftOut, MAX_CONVERSATION_HEIGHT, MAX_CONVERSATION_TEXT,
+    MIN_CONVERSATION_HEIGHT, Mutation, Operation, Origin, PageId, Request, Target, Template,
+    ViewId,
 };
 use serde_json::json;
 
 use super::{entries, kinds};
 use crate::common::*;
 
-fn thread(id: &str, title: &str) -> ChatThread {
-    ChatThread {
+fn thread(id: &str, title: &str) -> ConversationThread {
+    ConversationThread {
         address: Some("studio.example:4000".into()),
         environment: "env-studio".into(),
         thread: id.into(),
@@ -19,12 +20,12 @@ fn thread(id: &str, title: &str) -> ChatThread {
     }
 }
 
-fn add(page: &PageId, chat: Option<ChatThread>) -> Mutation {
-    Mutation::AddChatBlock {
+fn add(page: &PageId, conversation: Option<ConversationThread>) -> Mutation {
+    Mutation::AddConversationBlock {
         page: page.clone(),
         after: None,
         id: None,
-        chat,
+        conversation,
     }
 }
 
@@ -36,9 +37,9 @@ struct Desk {
 }
 
 impl Desk {
-    fn new(chat: Option<ChatThread>) -> Self {
+    fn new(conversation: Option<ConversationThread>) -> Self {
         let (mut w, _, page) = private_page("Release");
-        let (block, view) = block(&mut w, add(&page, chat));
+        let (block, view) = block(&mut w, add(&page, conversation));
         Self {
             w,
             page,
@@ -47,21 +48,24 @@ impl Desk {
         }
     }
 
-    fn chat(&mut self) -> Chat {
-        self.w.chat(&self.page, &self.block).unwrap().unwrap()
+    fn conversation(&mut self) -> Conversation {
+        self.w
+            .conversation(&self.page, &self.block)
+            .unwrap()
+            .unwrap()
     }
 
-    fn set(&mut self, chat: ChatThread) -> Result<Applied, Error> {
-        let set = Mutation::SetChat {
+    fn set(&mut self, conversation: ConversationThread) -> Result<Applied, Error> {
+        let set = Mutation::SetConversation {
             page: self.page.clone(),
             block: self.block.clone(),
-            chat,
+            conversation,
         };
         apply(&mut self.w, set)
     }
 
     fn follow(&mut self, title: &str) -> Result<Applied, Error> {
-        let follow = Mutation::FollowChatTitle {
+        let follow = Mutation::FollowConversationTitle {
             page: self.page.clone(),
             block: self.block.clone(),
             title: title.into(),
@@ -70,7 +74,7 @@ impl Desk {
     }
 
     fn resize(&mut self, height: u16) -> Result<Applied, Error> {
-        let resize = Mutation::SetChatHeight {
+        let resize = Mutation::SetConversationHeight {
             page: self.page.clone(),
             block: self.block.clone(),
             height,
@@ -79,33 +83,33 @@ impl Desk {
     }
 
     fn title(&mut self) -> String {
-        self.chat().thread.unwrap().title
+        self.conversation().thread.unwrap().title
     }
 }
 
 #[test]
 fn a_chat_block_keeps_which_thread_it_shows_and_its_height() {
     let mut desk = Desk::new(None);
-    assert_eq!(kinds(&mut desk.w, &desk.page), [BlockKind::Chat]);
-    assert_eq!(desk.chat(), Chat::default());
+    assert_eq!(kinds(&mut desk.w, &desk.page), [BlockKind::Conversation]);
+    assert_eq!(desk.conversation(), Conversation::default());
 
     let fix = thread("thread-1", "Fix the login");
     desk.set(fix.clone()).unwrap();
     desk.resize(480).unwrap();
-    let shown = Chat {
+    let shown = Conversation {
         thread: Some(fix.clone()),
         height: Some(480),
     };
-    assert_eq!(desk.chat(), shown);
+    assert_eq!(desk.conversation(), shown);
     assert!(matches!(desk.set(fix), Err(Error::NoChange)));
     assert!(matches!(desk.resize(480), Err(Error::NoChange)));
 
-    let here = ChatThread {
+    let here = ConversationThread {
         address: None,
         ..thread("thread-2", "Notes")
     };
     desk.set(here.clone()).unwrap();
-    assert_eq!(desk.chat().thread, Some(here));
+    assert_eq!(desk.conversation().thread, Some(here));
 
     let started = Desk::new(Some(thread("thread-3", "Ship it"))).title();
     assert_eq!(started, "Ship it");
@@ -114,34 +118,37 @@ fn a_chat_block_keeps_which_thread_it_shows_and_its_height() {
 #[test]
 fn a_chat_block_refuses_what_is_no_reference_to_a_thread() {
     let mut desk = Desk::new(None);
-    let long = "x".repeat(MAX_CHAT_TEXT + 1);
-    for chat in [
+    let long = "x".repeat(MAX_CONVERSATION_TEXT + 1);
+    for conversation in [
         thread(&long, "A"),
         thread("thread-1", &long),
-        ChatThread {
+        ConversationThread {
             environment: long.clone(),
             ..thread("thread-1", "A")
         },
-        ChatThread {
+        ConversationThread {
             address: Some(long.clone()),
             ..thread("thread-1", "A")
         },
     ] {
-        assert!(matches!(desk.set(chat.clone()), Err(Error::TooLong)));
+        assert!(matches!(
+            desk.set(conversation.clone()),
+            Err(Error::TooLong)
+        ));
         let page = desk.page.clone();
         assert!(matches!(
-            apply(&mut desk.w, add(&page, Some(chat))),
+            apply(&mut desk.w, add(&page, Some(conversation))),
             Err(Error::TooLong)
         ));
     }
-    let nowhere = ChatThread {
+    let nowhere = ConversationThread {
         environment: String::new(),
         ..thread("thread-1", "A")
     };
-    for chat in [thread("", "A"), nowhere] {
-        assert!(matches!(desk.set(chat), Err(Error::OutOfRange)));
+    for conversation in [thread("", "A"), nowhere] {
+        assert!(matches!(desk.set(conversation), Err(Error::OutOfRange)));
     }
-    for height in [MIN_CHAT_HEIGHT - 1, MAX_CHAT_HEIGHT + 1] {
+    for height in [MIN_CONVERSATION_HEIGHT - 1, MAX_CONVERSATION_HEIGHT + 1] {
         assert!(matches!(desk.resize(height), Err(Error::OutOfRange)));
     }
     assert!(matches!(desk.follow("A"), Err(Error::NotFound)));
@@ -166,7 +173,7 @@ fn undo_takes_back_the_chosen_thread_and_passes_over_a_followed_title() {
     assert_eq!(desk.title(), "Write the release notes");
     assert_eq!(
         entries(&mut desk.w)[0].title,
-        "Followed a chat's title on “Release”"
+        "Followed a conversation's title on “Release”"
     );
 
     desk.w.undo(&owner()).unwrap().unwrap();
@@ -180,7 +187,10 @@ fn undo_takes_back_the_chosen_thread_and_passes_over_a_followed_title() {
     placed.w.undo(&owner()).unwrap().unwrap();
     assert!(kinds(&mut placed.w, &placed.page).is_empty());
     placed.w.redo(&owner()).unwrap().unwrap();
-    assert_eq!(kinds(&mut placed.w, &placed.page), [BlockKind::Chat]);
+    assert_eq!(
+        kinds(&mut placed.w, &placed.page),
+        [BlockKind::Conversation]
+    );
 }
 
 #[test]
@@ -199,11 +209,16 @@ fn a_copy_shows_the_same_thread_until_one_of_the_two_chooses_another() {
     )
     .0;
     assert_eq!(
-        desk.w.chat(&desk.page, &copy).unwrap().unwrap(),
-        desk.chat()
+        desk.w.conversation(&desk.page, &copy).unwrap().unwrap(),
+        desk.conversation()
     );
     desk.set(thread("thread-2", "Notes")).unwrap();
-    let kept = desk.w.chat(&desk.page, &copy).unwrap().unwrap().thread;
+    let kept = desk
+        .w
+        .conversation(&desk.page, &copy)
+        .unwrap()
+        .unwrap()
+        .thread;
     assert_eq!(kept.unwrap().title, "Fix the login page");
 }
 
@@ -213,7 +228,7 @@ fn an_export_and_an_agent_reading_the_page_get_only_the_title() {
     let export = desk.w.export_markdown(&desk.page, false).unwrap();
     assert_eq!(export.files[0].text, "# Release\n");
     let left_out = LeftOut {
-        kind: BlockKind::Chat,
+        kind: BlockKind::Conversation,
         name: "Fix the login".into(),
     };
     assert_eq!(export.left_out, [left_out]);
@@ -225,7 +240,7 @@ fn an_export_and_an_agent_reading_the_page_get_only_the_title() {
     let (read, _) = desk.w.cli(reader, "page read", asked).unwrap();
     assert_eq!(
         read["left_out"],
-        json!([{"kind": "chat", "name": "Fix the login"}])
+        json!([{"kind": "conversation", "name": "Fix the login"}])
     );
 }
 
@@ -243,7 +258,7 @@ fn history_names_the_thread_and_not_its_ids() {
     let changes = desk.w.changes(from_ref(&action)).unwrap();
     assert_eq!(
         (changes[0].kind.as_str(), changes[0].after.as_deref()),
-        ("Chat", Some("Fix the login"))
+        ("Conversation", Some("Fix the login"))
     );
 }
 
@@ -286,17 +301,17 @@ fn an_agent_places_and_changes_a_chat_block_only_as_far_as_the_page_allows() {
     let page = desk.page.clone();
     let writes = [
         add(&page, Some(thread("thread-2", "Notes"))),
-        Mutation::SetChat {
+        Mutation::SetConversation {
             page: page.clone(),
             block: desk.block.clone(),
-            chat: thread("thread-2", "Notes"),
+            conversation: thread("thread-2", "Notes"),
         },
-        Mutation::FollowChatTitle {
+        Mutation::FollowConversationTitle {
             page: page.clone(),
             block: desk.block.clone(),
             title: "Notes".into(),
         },
-        Mutation::SetChatHeight {
+        Mutation::SetConversationHeight {
             page: page.clone(),
             block: desk.block.clone(),
             height: 600,

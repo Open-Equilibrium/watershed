@@ -174,7 +174,7 @@ impl<S: Store> Workspace<S> {
                         | BlockKind::Code
                         | BlockKind::Math
                         | BlockKind::Media
-                        | BlockKind::Chat
+                        | BlockKind::Conversation
                 )
             })
             .map(|view| view.block)
@@ -311,8 +311,8 @@ impl<S: Store> Workspace<S> {
                 None => match self.math(page, block)? {
                     Some(math) => Some(math),
                     None => self
-                        .chat(page, block)?
-                        .and_then(|chat| chat.thread)
+                        .conversation(page, block)?
+                        .and_then(|conversation| conversation.thread)
                         .map(|thread| thread.title),
                 },
             },
@@ -425,7 +425,7 @@ impl<S: Store> Workspace<S> {
                 | Mutation::PasteMarkdown { page, .. }
                 | Mutation::TurnIntoText { page, .. }
                 | Mutation::AddMediaBlock { page, .. }
-                | Mutation::AddChatBlock { page, .. },
+                | Mutation::AddConversationBlock { page, .. },
                 Some(Created::Block { block, .. }),
             ) => blocks.push((page.clone(), block.clone())),
             (Mutation::CreateTable { .. }, Some(Created::Table(table))) => {

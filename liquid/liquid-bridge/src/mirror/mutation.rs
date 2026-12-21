@@ -112,10 +112,10 @@ impl BridgeMutation {
             RemoveLine { page, block, line }
             AddChartBlock { page, after, id }
             SetChart { page, block, setup: needed(&self.chart, "chart")?.to_core()? }
-            AddChatBlock { page, after, id, chat: self.chat.clone().mirror() }
-            SetChat { page, block, chat: needed(&self.chat, "chat")?.clone().mirror() }
-            FollowChatTitle { page, block, title = text }
-            SetChatHeight { page, block, height: height()? }
+            AddConversationBlock { page, after, id, conversation: self.conversation.clone().mirror() }
+            SetConversation { page, block, conversation: needed(&self.conversation, "conversation")?.clone().mirror() }
+            FollowConversationTitle { page, block, title = text }
+            SetConversationHeight { page, block, height: height()? }
             AddDatabaseBlock { page, after, name = text, layout: self.layout.mirror(), id }
             CreateTable { area, name = text, id }
             DuplicateTable { page, after, table = block, name = text, tabs: tabs()?, id }

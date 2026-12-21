@@ -1,7 +1,7 @@
 use super::space::{Space, mutation, query};
 use crate::api::calculation::{BridgeLineSetup, BridgeLineStyle, BridgeValueKind};
 use crate::api::chart::{BridgeChartKind, BridgeChartSetup, BridgeChartValue};
-use crate::api::chat::{BridgeChat, BridgeChatThread};
+use crate::api::conversation::{BridgeConversation, BridgeConversationThread};
 use crate::api::drawing::{
     BridgeAnchor, BridgeBinding, BridgeDrawing, BridgeDrawingEdit, BridgeDrawingStyle,
     BridgeElement, BridgeElementChange, BridgeElementKind, BridgePen, BridgeShape,
@@ -372,38 +372,54 @@ fn a_range_reads_its_bytes_across_parts_and_is_refused_outside_the_file() {
 
 #[test]
 fn a_chat_block_comes_back_with_its_thread_its_newest_title_and_its_height() {
-    let space = Space::new("chat");
+    let space = Space::new("conversation");
     let page = &space.page;
-    let block = space.make(mutation!(AddChatBlock, page = page)).block;
+    let block = space
+        .make(mutation!(AddConversationBlock, page = page))
+        .block;
     let block = block.unwrap();
-    let read = || space.find(query!(Chat, page = page, block = &block)).chat;
-    let empty = BridgeChat {
+    let read = || {
+        space
+            .find(query!(Conversation, page = page, block = &block))
+            .conversation
+    };
+    let empty = BridgeConversation {
         thread: None,
         height: None,
     };
     assert_eq!(read(), Some(empty));
 
-    let chosen = BridgeChatThread {
+    let chosen = BridgeConversationThread {
         address: Some("studio.example:4000".into()),
         environment: "env-studio".into(),
         thread: "thread-1".into(),
         title: "New thread".into(),
     };
     let changes = [
-        mutation!(SetChat, page = page, block = &block, chat = chosen.clone()),
         mutation!(
-            FollowChatTitle,
+            SetConversation,
+            page = page,
+            block = &block,
+            conversation = chosen.clone()
+        ),
+        mutation!(
+            FollowConversationTitle,
             page = page,
             block = &block,
             text = "Fix the login"
         ),
-        mutation!(SetChatHeight, page = page, block = &block, height = 480),
+        mutation!(
+            SetConversationHeight,
+            page = page,
+            block = &block,
+            height = 480
+        ),
     ];
     for change in changes {
         space.apply(change).unwrap();
     }
-    let shown = BridgeChat {
-        thread: Some(BridgeChatThread {
+    let shown = BridgeConversation {
+        thread: Some(BridgeConversationThread {
             title: "Fix the login".into(),
             ..chosen
         }),
@@ -411,6 +427,11 @@ fn a_chat_block_comes_back_with_its_thread_its_newest_title_and_its_height() {
     };
     assert_eq!(read(), Some(shown));
 
-    let huge = mutation!(SetChatHeight, page = page, block = &block, height = 70_000);
+    let huge = mutation!(
+        SetConversationHeight,
+        page = page,
+        block = &block,
+        height = 70_000
+    );
     assert_eq!(space.apply(huge).unwrap_err(), "height is out of range");
 }

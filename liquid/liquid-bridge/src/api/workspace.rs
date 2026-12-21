@@ -1,7 +1,7 @@
 use super::automation::{BridgeAutomationSetup, BridgeRan, BridgeWorkspaceAutomation};
 use super::calculation::{BridgeLine, BridgeLineSetup};
 use super::chart::{BridgeChart, BridgeChartSetup};
-use super::chat::{BridgeChat, BridgeChatThread};
+use super::conversation::{BridgeConversation, BridgeConversationThread};
 use super::database::{
     BridgeCell, BridgeComputed, BridgeDatabase, BridgeFieldKind, BridgeFieldTotal, BridgeFilter,
     BridgeGroup, BridgeGroupUnit, BridgeLayout, BridgeNumberFormat, BridgeRow, BridgeSort,
@@ -58,10 +58,10 @@ pub enum BridgeMutationKind {
     AddCalculationBlock,
     AddChartBlock,
     SetChart,
-    AddChatBlock,
-    SetChat,
-    FollowChatTitle,
-    SetChatHeight,
+    AddConversationBlock,
+    SetConversation,
+    FollowConversationTitle,
+    SetConversationHeight,
     AddLine,
     SetLine,
     RemoveLine,
@@ -182,7 +182,7 @@ pub struct BridgeMutation {
     pub line_setup: Option<BridgeLineSetup>,
     pub total: Option<BridgeTotal>,
     pub chart: Option<BridgeChartSetup>,
-    pub chat: Option<BridgeChatThread>,
+    pub conversation: Option<BridgeConversationThread>,
     pub height: Option<i64>,
     pub automation: Option<String>,
     pub automation_setup: Option<BridgeAutomationSetup>,
@@ -230,7 +230,7 @@ pub enum BridgeQueryKind {
     Drawing,
     Calculation,
     Chart,
-    Chat,
+    Conversation,
     Database,
     Rows,
     Groups,
@@ -353,7 +353,7 @@ pub enum BridgeBlockKind {
     Chart,
     Math,
     App,
-    Chat,
+    Conversation,
     Unknown,
 }
 
@@ -502,7 +502,7 @@ pub struct BridgeAnswer {
     pub lines: Vec<BridgeLine>,
     pub totals: Vec<BridgeComputed>,
     pub chart: Option<BridgeChart>,
-    pub chat: Option<BridgeChat>,
+    pub conversation: Option<BridgeConversation>,
     pub follows: Vec<BridgeResource>,
     pub automations: Vec<BridgeWorkspaceAutomation>,
     pub roles: Vec<BridgeRole>,

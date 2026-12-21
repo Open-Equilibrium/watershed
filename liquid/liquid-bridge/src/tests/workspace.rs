@@ -81,7 +81,7 @@ pub(super) fn mutation(kind: BridgeMutationKind) -> BridgeMutation {
         line_setup: None,
         total: None,
         chart: None,
-        chat: None,
+        conversation: None,
         height: None,
         automation: None,
         automation_setup: None,

@@ -8,9 +8,9 @@ use crate::model::{self, ICON, NAME, PAGE, VIEWS};
 use crate::store::Store;
 use crate::workspace::Workspace;
 use crate::{
-    Action, ActionId, Area, AreaId, BlockId, Cell, Chat, Code, Document, Error, Field, FieldId,
-    FieldKind, Media, PageEntry, PageId, RowId, TableEntry, Used, View, ViewId, calculation, chart,
-    chat, database, drawing, total,
+    Action, ActionId, Area, AreaId, BlockId, Cell, Code, Conversation, Document, Error, Field,
+    FieldId, FieldKind, Media, PageEntry, PageId, RowId, TableEntry, Used, View, ViewId,
+    calculation, chart, conversation, database, drawing, total,
 };
 
 impl<S: Store> Workspace<S> {
@@ -95,8 +95,12 @@ impl<S: Store> Workspace<S> {
         Ok(Some(chart))
     }
 
-    pub fn chat(&mut self, page: &PageId, block: &BlockId) -> Result<Option<Chat>, Error> {
-        Ok(chat::read(self.page_doc(page)?, block))
+    pub fn conversation(
+        &mut self,
+        page: &PageId,
+        block: &BlockId,
+    ) -> Result<Option<Conversation>, Error> {
+        Ok(conversation::read(self.page_doc(page)?, block))
     }
 
     pub fn name_and_icon(&mut self) -> Result<(String, String), Error> {
