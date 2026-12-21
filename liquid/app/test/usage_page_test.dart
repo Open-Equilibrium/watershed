@@ -140,6 +140,9 @@ void main() {
     expectOne(find.text('Claude'));
     expectOne(find.text('5-hour'));
     expectOne(find.text('60% left'));
+    final row = tester.getCenter(find.text('5-hour')).dy;
+    expect(tester.getCenter(find.byType(FillBar)).dy, closeTo(row, 1));
+    expect(tester.getCenter(find.text('60% left')).dy, closeTo(row, 1));
     expectOne(find.text('This account has no subscription limits.'));
     expectNone(find.text('30 days'));
     await tap(tester, find.byTooltip('Refresh limits'));
@@ -170,24 +173,6 @@ void main() {
     );
     expectOne(find.textContaining('resets in 1h'));
     expectNone(find.textContaining('resets in -'));
-  });
-
-  testWidgets('a window puts its label, bar and what is left on one row, as '
-      'T3 does', (tester) async {
-    await pumpPage(
-      tester,
-      limits: const [
-        BridgeProviderLimits(
-          provider: 'Claude',
-          limits: BridgeUsageLimits(
-            windows: [BridgeUsageWindow(label: '5-hour', remainingPercent: 60)],
-          ),
-        ),
-      ],
-    );
-    final row = tester.getCenter(find.text('5-hour')).dy;
-    expect(tester.getCenter(find.byType(FillBar)).dy, closeTo(row, 1));
-    expect(tester.getCenter(find.text('60% left')).dy, closeTo(row, 1));
   });
 
   testWidgets('a failed limits read says why it failed', (tester) async {

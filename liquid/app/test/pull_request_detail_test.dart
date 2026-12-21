@@ -14,6 +14,7 @@ import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
 
 import 'fake_backend.dart';
+import 'file_clipboard.dart';
 import 'focus_kit.dart';
 
 const _pr = BridgeBranchPullRequest(
@@ -94,6 +95,11 @@ void main() {
 
   Future<void> openMore(WidgetTester tester) =>
       tap(tester, find.byKey(const Key('pull request menu')));
+
+  Future<void> chooseMore(WidgetTester tester, String label) async {
+    await openMore(tester);
+    await tap(tester, find.text(label));
+  }
 
   Future<FakeGit> pump(
     WidgetTester tester, {
@@ -360,16 +366,13 @@ void main() {
       inThread: true,
     );
     final chips = shown.thread.diff.comments;
-    await openMore(tester);
-    await tap(tester, find.text('Ask a question'));
+    await chooseMore(tester, 'Ask a question');
     expect(chips.value.single.text, endsWith('unless asked to.'));
     expect(shown.composerDrafts.composer.text, isEmpty);
-    await openMore(tester);
-    await tap(tester, find.text('Explain this PR'));
+    await chooseMore(tester, 'Explain this PR');
     expect(shown.composerDrafts.composer.text, 'Explain this pull request.');
     chips.value = const [];
-    await openMore(tester);
-    await tap(tester, find.text('Fix findings in this thread'));
+    await chooseMore(tester, 'Fix findings in this thread');
     expect(
       shown.composerDrafts.composer.text,
       contains('verify each valid finding'),
@@ -382,8 +385,7 @@ void main() {
         checks: const [BridgePullRequestCheck(name: 'lint', status: 'failure')],
       ),
     );
-    await openMore(tester);
-    await tap(tester, find.text('Fix findings in a thread'));
+    await chooseMore(tester, 'Fix findings in a thread');
     expect(git.calls, ['pr worktree https://github.com/o/r/pull/7']);
     expect(
       shown.composerDrafts.composer.text,
@@ -712,8 +714,7 @@ void main() {
     await tap(tester, find.text('Auto-merge (squash and merge)'));
     await tap(tester, find.text('Confirm auto-merge?'));
     expect(git.calls, ['pr 7 enable-auto-merge merge=squash head=abc1234']);
-    await openMore(tester);
-    await tap(tester, find.text('Merge now'));
+    await chooseMore(tester, 'Merge now');
     await tap(tester, find.text('Confirm merge?'));
     expect(git.calls.last, 'pr 7 merge merge=squash head=abc1234');
 
@@ -732,8 +733,7 @@ void main() {
         'once its requirements are met',
       ),
     );
-    await openMore(tester);
-    await tap(tester, find.text('Disable auto-merge'));
+    await chooseMore(tester, 'Disable auto-merge');
     expect(git.calls, ['pr 7 disable-auto-merge merge=null']);
   });
 
@@ -746,8 +746,7 @@ void main() {
         mergeMethods: ['squash', 'rebase'],
       ),
     );
-    await openMore(tester);
-    await tap(tester, find.text('Rebase and merge'));
+    await chooseMore(tester, 'Rebase and merge');
     await tap(tester, find.text('Rebase and merge'));
     await tap(tester, find.text('Confirm merge?'));
     expect(git.calls, ['pr 7 merge merge=rebase head=abc1234']);
@@ -756,8 +755,7 @@ void main() {
       tester,
       detail: pullRequestDetailOf(state: 'merged', actions: ['revert']),
     );
-    await openMore(tester);
-    await tap(tester, find.text('Revert changes'));
+    await chooseMore(tester, 'Revert changes');
     expect(git.calls, isEmpty);
     await tap(tester, find.text('Confirm revert?'));
     expect(git.calls, ['pr 7 revert merge=null']);
@@ -765,16 +763,7 @@ void main() {
 
   testWidgets('a draft offers Ready for review; the … menu converts an open '
       'one to a draft and copies its link and number', (tester) async {
-    final copied = <String>[];
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-      SystemChannels.platform,
-      (call) async {
-        if (call.method == 'Clipboard.setData') {
-          copied.add((call.arguments as Map)['text'] as String);
-        }
-        return null;
-      },
-    );
+    final copied = recordClipboard(tester);
     var git = await pump(
       tester,
       detail: pullRequestDetailOf(draft: true, actions: ['ready', 'draft']),
@@ -783,13 +772,10 @@ void main() {
     expect(git.calls, contains('pr 7 ready merge=null'));
 
     git = await pump(tester, detail: pullRequestDetailOf(actions: ['draft']));
-    await openMore(tester);
-    await tap(tester, find.text('Convert to draft'));
+    await chooseMore(tester, 'Convert to draft');
     expect(git.calls, contains('pr 7 draft merge=null'));
-    await openMore(tester);
-    await tap(tester, find.text('Copy link'));
-    await openMore(tester);
-    await tap(tester, find.text('Copy PR number'));
+    await chooseMore(tester, 'Copy link');
+    await chooseMore(tester, 'Copy PR number');
     expect(copied, ['https://github.com/o/r/pull/7', '#7']);
   });
 
@@ -799,8 +785,7 @@ void main() {
       tester,
       detail: pullRequestDetailOf(actions: ['close']),
     );
-    await openMore(tester);
-    await tap(tester, find.text('Close pull request'));
+    await chooseMore(tester, 'Close pull request');
     expect(git.calls, isEmpty);
     await tap(tester, find.text('Confirm close?'));
     expect(git.calls, contains('pr 7 close merge=null'));
@@ -822,8 +807,7 @@ void main() {
       tester,
       detail: pullRequestDetailOf(state: 'merged', actions: ['delete-branch']),
     );
-    await openMore(tester);
-    await tap(tester, find.text('Delete branch'));
+    await chooseMore(tester, 'Delete branch');
     expectOne(find.text('Delete branch feature?'));
     expect(git.calls, isEmpty);
     await tap(
@@ -893,8 +877,7 @@ void main() {
       ..changedFiles = [fileOf('src/a.rs'), fileOf('src/b.rs')]
       ..viewed = const [BridgeFileViewed(key: 'src/b.rs', state: 'viewed')]
       ..threads = [threadOf('t1', path: 'src/a.rs', line: 1)];
-    await openMore(tester);
-    await tap(tester, find.text('Refresh'));
+    await chooseMore(tester, 'Refresh');
     expectOne(find.text('src/b.rs'));
     expectOne(find.text('line of src/a.rs'));
     expectNone(find.text('old'));
@@ -1014,15 +997,13 @@ void main() {
     git.changedFiles = [
       patched('@@ -0,0 +1,4 @@\n+first\n+second\n+third\n+fourth\n'),
     ];
-    await openMore(tester);
-    await tap(tester, find.text('Refresh'));
+    await chooseMore(tester, 'Refresh');
     final at = tester.getTopLeft(pending).dy;
     expect(at, greaterThan(tester.getTopLeft(find.text('second')).dy));
     expect(at, lessThan(tester.getTopLeft(find.text('third')).dy));
 
     git.changedFiles = [patched('@@ -0,0 +9 @@\n+ninth\n')];
-    await openMore(tester);
-    await tap(tester, find.text('Refresh'));
+    await chooseMore(tester, 'Refresh');
     expectOne(find.text('Pending comments not on the current diff'));
     expectOne(find.text('src/a.rs:2'));
     await tap(tester, find.byTooltip('Discard this comment'));
@@ -1123,8 +1104,7 @@ void main() {
     await tester.enterText(comment, 'Rename it here');
     await tester.enterText(reply, 'Done in the next push');
     git.changedFiles = [aFile];
-    await openMore(tester);
-    await tap(tester, find.text('Refresh'));
+    await chooseMore(tester, 'Refresh');
     expectOne(find.text('Rename it here'));
     expectOne(find.text('Done in the next push'));
     await tap(tester, find.text('src/a.rs'));
@@ -1144,23 +1124,20 @@ void main() {
       detail: pullRequestDetailOf(viewedFiles: 'host'),
     );
     final late = git.gates['pullRequestViewed'] = Completer<void>();
-    await openMore(tester);
-    await tap(tester, find.text('Refresh'));
+    await chooseMore(tester, 'Refresh');
     await tap(tester, find.byKey(const Key('viewed src/a.rs')));
     late.complete();
     await tester.pumpAndSettle();
     expectOne(find.text('1 / 1 viewed'));
     git.failures['pullRequestViewed'] = StateError('offline');
-    await openMore(tester);
-    await tap(tester, find.text('Refresh'));
+    await chooseMore(tester, 'Refresh');
     expectOne(find.text('1 / 1 viewed'));
     expect(
       state.notices.value.map((notice) => notice.text),
       contains(startsWith('Could not load which files you viewed.')),
     );
     git.viewed = const [BridgeFileViewed(key: 'src/a.rs', state: 'dismissed')];
-    await openMore(tester);
-    await tap(tester, find.text('Refresh'));
+    await chooseMore(tester, 'Refresh');
     expectOne(find.text('0 / 1 viewed'));
   });
 
@@ -1175,8 +1152,7 @@ void main() {
       'Rename it here',
     );
     git.failures['pullRequestFiles'] = StateError('offline');
-    await openMore(tester);
-    await tap(tester, find.text('Refresh'));
+    await chooseMore(tester, 'Refresh');
     expectOne(find.text('Rename it here'));
     expect(
       state.notices.value.map((notice) => notice.text),
