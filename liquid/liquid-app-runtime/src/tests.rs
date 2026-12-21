@@ -403,3 +403,66 @@ fn free_markup_that_cannot_work_fails_at_its_line() {
         assert!(all.contains(part) && all.contains(line), "{source}\n{all}");
     }
 }
+
+#[test]
+fn a_view_with_drawings_and_a_canvas_stays_within_its_bounds() {
+    let show = |ui: &str, frame: bool| {
+        let source = format!("import many from \"./many.svg\";\n{ui}");
+        let many = format!("<svg>{}</svg>", "<g/>".repeat(1_500));
+        let files = [
+            ("app.ts", BARE),
+            ("ui.tsx", source.as_str()),
+            ("many.svg", many.as_str()),
+        ];
+        let frame_event = json!({"op": "frame", "canvas": 0, "frame": {"time": 0, "dt": 0, "width": 9, "height": 9}});
+        let mut requests = vec![
+            load("app.ts", &files),
+            json!({"op": "open_view", "view": 1}),
+        ];
+        if frame {
+            requests.push(
+                json!({"op": "render", "view": 1, "method": "dispatch", "args": [0, frame_event]}),
+            );
+        }
+        exchange(&requests).pop().expect("an answer")
+    };
+    let canvas =
+        |draw: &str| format!("export default () => <canvas draw={{(c) => {{ {draw} }}}} />;");
+    for (ui, frame, part) in [
+        (
+            "export default () => <p><img src={many}/><img src={many}/></p>;".into(),
+            false,
+            "SVG files",
+        ),
+        (
+            canvas("for (let i = 0; i <= 20000; i++) c.beginPath();"),
+            true,
+            "20000 commands",
+        ),
+        (
+            canvas("c.setLineDash(Array(1001).fill(1));"),
+            true,
+            "1000 lengths",
+        ),
+        (canvas("c.setLineDash([\"x\"]);"), true, "finite number"),
+        (canvas("c.font = {};"), true, "is text"),
+        (canvas("c.moveTo(NaN, 1);"), true, "finite number"),
+        (
+            canvas("c.drawImage(\"https://example.com/x.png\", 0, 0, 1, 1);"),
+            true,
+            "no internet",
+        ),
+        (
+            canvas(
+                "const g = c.createLinearGradient(0, 0, 1, 1); for (let i = 0; i < 129; i++) g.addColorStop(0, \"red\"); c.fillStyle = g;",
+            ),
+            true,
+            "128 stops",
+        ),
+    ] {
+        let seen = show(&ui, frame);
+        assert!(seen.contains(part), "{part}: {seen}");
+    }
+    let blurred = show(&canvas("c.shadowBlur = 1e9;"), true);
+    assert!(blurred.contains("[10,200.0]"), "{blurred}");
+}

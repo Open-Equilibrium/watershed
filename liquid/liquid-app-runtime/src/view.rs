@@ -1,5 +1,6 @@
 use crate::{
-    AppError, MAX_DRAW_COMMANDS,
+    AppError, MAX_VIEW_DEPTH, MAX_VIEW_NODES,
+    canvas::Canvas,
     css::{self, Styles, Surroundings},
     engine::Engine,
     error::{build, limit, run},
@@ -7,13 +8,9 @@ use crate::{
     tree,
 };
 use serde_json::{Value, json};
-use std::{
-    collections::{BTreeMap, HashMap},
-    rc::Rc,
-};
+use std::{collections::BTreeMap, rc::Rc};
 
 const CONTROL: u64 = 0;
-const SETTERS: u64 = 12;
 
 #[derive(Default)]
 pub struct Look {
@@ -33,8 +30,9 @@ impl Look {
             .iter()
             .filter_map(|name| Some((name.as_str(), files.get(name)?.as_str())))
             .collect();
-        for (url, place) in Styles::urls(&sheets)? {
-            if !files.contains_key(&url) {
+        let styles = Styles::new(&sheets)?;
+        for (url, place) in &styles.urls {
+            if !files.contains_key(url) {
                 return Err(build(format!("{place}: the App has no file {url}")));
             }
             if url.ends_with(".svg") {
@@ -54,7 +52,7 @@ impl Look {
             images.push(name.clone());
         }
         Ok(Self {
-            styles: Styles::new(&sheets)?,
+            styles,
             drawings,
             images,
         })
@@ -70,7 +68,12 @@ impl Look {
         )))
     }
 
-    fn embed(&self, node: &mut Value) -> Result<(), AppError> {
+    fn embed(&self, node: &mut Value, depth: usize) -> Result<usize, AppError> {
+        if depth > MAX_VIEW_DEPTH {
+            return Err(limit(format!(
+                "the App view nests deeper than {MAX_VIEW_DEPTH} elements"
+            )));
+        }
         if node["type"] == "img" {
             let Some(src) = node["props"]["src"].as_str() else {
                 return Err(run("<img> needs src with the name of an App file"));
@@ -81,12 +84,18 @@ impl Look {
             }
             node["props"]["src"] = json!(name);
         }
+        let mut nodes = 1;
         for child in node["children"].as_array_mut().into_iter().flatten() {
             if child.is_object() {
-                self.embed(child)?;
+                nodes += self.embed(child, depth + 1)?;
+                if nodes > MAX_VIEW_NODES {
+                    return Err(limit(format!(
+                        "the App view with its SVG files has more than {MAX_VIEW_NODES} nodes"
+                    )));
+                }
             }
         }
-        Ok(())
+        Ok(nodes)
     }
 }
 
@@ -97,7 +106,7 @@ pub struct View {
     raw: Value,
     version: u64,
     turn: Value,
-    colours: HashMap<String, Option<u32>>,
+    canvas: Canvas,
 }
 
 fn is_free(node: &Value) -> bool {
@@ -138,7 +147,7 @@ impl View {
             raw: Value::Null,
             version: 0,
             turn: Value::Null,
-            colours: HashMap::new(),
+            canvas: Canvas::default(),
         };
         let tree = view.engine.view("mount", Value::Null)?;
         let tree = view.accept(tree)?;
@@ -161,7 +170,7 @@ impl View {
         if !is_free(&tree) && self.look.styles.is_empty() {
             return Ok(tree);
         }
-        self.look.embed(&mut tree)?;
+        self.look.embed(&mut tree, 1)?;
         self.version += 1;
         if !same_shape(&tree, &self.raw) {
             self.around.hover.clear();
@@ -213,7 +222,9 @@ impl View {
                     return Ok(answer);
                 }
                 answer["turn"] = message["turn"].clone();
-                self.drawn(&mut answer["draw"])?;
+                let look = &self.look;
+                self.canvas
+                    .check(&mut answer["draw"], |name| look.file(name))?;
                 let tree = answer["tree"].take();
                 if tree.is_object() {
                     answer["tree"] = self.accept(tree)?;
@@ -223,80 +234,29 @@ impl View {
             _ => Err(run("the view has no handler 0")),
         }
     }
-
-    fn colour(&mut self, value: &mut Value) -> Result<(), AppError> {
-        let Some(text) = value.as_str() else {
-            return Err(run("a <canvas> colour is text, for example \"#ff8800\""));
-        };
-        let known = match self.colours.get(text) {
-            Some(known) => *known,
-            None => {
-                if self.colours.len() > 4_096 {
-                    self.colours.clear();
-                }
-                let known = css::colour(text);
-                self.colours.insert(text.to_owned(), known);
-                known
-            }
-        };
-        *value =
-            json!(known.ok_or_else(|| run(format!("{text} is not a colour a <canvas> can use")))?);
-        Ok(())
-    }
-
-    fn drawn(&mut self, draw: &mut Value) -> Result<(), AppError> {
-        let Some(list) = draw.as_array_mut() else {
-            return Err(run("a <canvas> draw function draws on its first argument"));
-        };
-        let (mut at, mut commands) = (0, 0);
-        while at < list.len() {
-            commands += 1;
-            if commands > MAX_DRAW_COMMANDS {
-                return Err(limit(format!(
-                    "a <canvas> frame has more than {MAX_DRAW_COMMANDS} commands"
-                )));
-            }
-            let code = list[at].as_u64().unwrap_or(0);
-            let count = arity(code).ok_or_else(|| run("a <canvas> frame is not readable"))?;
-            let args = at + 1..at + 1 + count;
-            let Some(args) = list.get_mut(args) else {
-                return Err(run("a <canvas> frame ends early"));
-            };
-            match code {
-                1 | 2 if args[0].is_object() => {
-                    for stop in args[0]["stops"].as_array_mut().into_iter().flatten() {
-                        self.colour(&mut stop[1])?;
-                    }
-                }
-                1 | 2 | 11 => self.colour(&mut args[0])?,
-                47 => args[0] = json!(self.look.file(args[0].as_str().unwrap_or(""))?),
-                5..=9 | 12 | 48 => {}
-                code => {
-                    let text = usize::from(matches!(code, 45 | 46));
-                    if args[text..].iter().any(|value| !value.is_number()) {
-                        return Err(run(
-                            "a <canvas> command got a value that is not a finite number",
-                        ));
-                    }
-                }
-            }
-            at += 1 + count;
-        }
-        Ok(())
-    }
 }
 
-fn arity(code: u64) -> Option<usize> {
-    const CALLS: [usize; 16] = [0, 0, 0, 0, 0, 4, 4, 4, 4, 2, 2, 4, 6, 2, 1, 2];
-    match code {
-        1..=SETTERS => Some(1),
-        20..=35 => Some(CALLS[code as usize - 20]),
-        40 | 48 => Some(1),
-        41 => Some(0),
-        42 | 49 => Some(6),
-        43 => Some(8),
-        44 | 47 => Some(5),
-        45 | 46 => Some(3),
-        _ => None,
+#[cfg(test)]
+mod tests {
+    use super::{Look, MAX_VIEW_DEPTH};
+    use crate::css;
+    use serde_json::json;
+
+    #[test]
+    fn an_svg_file_counts_towards_the_depth_of_the_view() {
+        let deep = format!("{}{}", "<svg>".repeat(30), "</svg>".repeat(30));
+        let look = Look {
+            drawings: [("deep.svg".to_owned(), css::parse_svg(&deep).expect("SVG"))].into(),
+            images: vec!["deep.svg".to_owned()],
+            ..Look::default()
+        };
+        let embed = |around: usize| {
+            let picture = json!({"type": "img", "props": {"src": "./deep.svg"}, "children": []});
+            let wrap = |inner, _| json!({"type": "p", "props": {}, "children": [inner]});
+            look.embed(&mut (0..around).fold(picture, wrap), 1)
+        };
+        assert_eq!(embed(MAX_VIEW_DEPTH - 31), Ok(MAX_VIEW_DEPTH));
+        let error = embed(MAX_VIEW_DEPTH - 30).expect_err("too deep");
+        assert!(error.message().contains("nests deeper"), "{error}");
     }
 }

@@ -1,0 +1,195 @@
+use super::position::centre;
+use super::{Outcome, Props, angle, bounded, expression, is, layers, lengths, px};
+use crate::css::colour::{self, hex};
+use crate::css::tokens::{Token, split, trimmed, words};
+use crate::css::value::{Context, Quantity, evaluate};
+use crate::{MAX_CSS_BLUR, MAX_CSS_LAYERS};
+use serde_json::{Value as Json, json};
+
+pub fn declare(name: &'static str, value: &[Token], context: &Context, out: &mut Props) -> Outcome {
+    let json = match name {
+        "clip-path" => clip(value, context)?,
+        _ if is(value, "none") => json!([]),
+        "box-shadow" | "text-shadow" => {
+            let outer = name == "box-shadow";
+            json!(layers(value, |layer| shadow(layer, context, outer))?)
+        }
+        _ => json!(filters(value, context)?),
+    };
+    out.push((name, json));
+    Ok(())
+}
+
+fn blur(radius: f64) -> Outcome<f64> {
+    if radius < 0.0 {
+        return Err("a blur cannot be negative".into());
+    }
+    if radius > MAX_CSS_BLUR {
+        return Err(format!("a blur is at most {MAX_CSS_BLUR}px"));
+    }
+    Ok(radius)
+}
+
+fn shadow(value: &[Token], context: &Context, box_shadow: bool) -> Outcome<Json> {
+    let (mut sizes, mut colour, mut inset) = (Vec::new(), context.colour, false);
+    for word in words(value) {
+        let alone = std::slice::from_ref(word);
+        if is(alone, "inset") && box_shadow {
+            inset = true;
+        } else if let Ok(size) = px(alone, context) {
+            sizes.push(size);
+        } else {
+            colour = colour::parse(word, context)?;
+        }
+    }
+    let most = if box_shadow { 4 } else { 3 };
+    if !(2..=most).contains(&sizes.len()) {
+        return Err(
+            "a shadow is <x> <y> <blur> <colour>, for example 0 4px 12px rgb(0 0 0 / 30%)".into(),
+        );
+    }
+    let blur = blur(sizes.get(2).copied().unwrap_or(0.0))?;
+    let spread = sizes.get(3).copied().unwrap_or(0.0);
+    Ok(json!([
+        sizes[0],
+        sizes[1],
+        blur,
+        spread,
+        hex(colour),
+        inset
+    ]))
+}
+
+pub fn functions<'t>(value: &'t [Token], allowed: &str) -> Outcome<Vec<(&'t str, &'t [Token])>> {
+    let mut found = Vec::new();
+    for word in words(value) {
+        match word {
+            Token::Function(name, args) => found.push((name.as_str(), args.as_slice())),
+            other => return Err(format!("{other} is not one of {allowed}")),
+        }
+    }
+    if found.len() > MAX_CSS_LAYERS {
+        return Err(format!("it has more than {MAX_CSS_LAYERS} functions"));
+    }
+    Ok(found)
+}
+
+const FILTERS: &str = "blur(), brightness(), contrast(), saturate(), grayscale(), sepia(), invert(), hue-rotate(), opacity(), drop-shadow()";
+
+fn filters(value: &[Token], context: &Context) -> Outcome<Vec<Json>> {
+    let mut list = Vec::new();
+    for (name, args) in functions(value, FILTERS)? {
+        list.push(match name {
+            "blur" => json!([
+                "blur",
+                blur(if trimmed(args).is_empty() {
+                    0.0
+                } else {
+                    px(args, context)?
+                })?
+            ]),
+            "brightness" | "contrast" | "saturate" | "grayscale" | "sepia" | "invert"
+            | "opacity" => {
+                let amount = match evaluate(args, context) {
+                    Ok(Quantity::Number(amount)) => amount,
+                    Ok(Quantity::Percent(share)) => share / 100.0,
+                    _ if trimmed(args).is_empty() => 1.0,
+                    _ => return Err(format!("{name}() takes a number or a percentage")),
+                };
+                json!([name, amount.clamp(0.0, 100.0)])
+            }
+            "hue-rotate" => json!([name, angle(args, context)?]),
+            "drop-shadow" => {
+                let shadow = shadow(args, context, false)?;
+                json!([name, shadow[0], shadow[1], shadow[2], shadow[4]])
+            }
+            other => return Err(format!("{other}() is not one of {FILTERS}")),
+        });
+    }
+    Ok(list)
+}
+
+const SHAPES: &str = "inset(), circle(), ellipse(), polygon() or path()";
+
+fn clip(value: &[Token], context: &Context) -> Outcome<Json> {
+    if is(value, "none") {
+        return Ok(Json::Null);
+    }
+    let found = functions(value, SHAPES)?;
+    let [(name, args)] = found.as_slice() else {
+        return Err(format!("use one of {SHAPES}"));
+    };
+    let tokens = words(args);
+    match *name {
+        "circle" => ellipse(&tokens, [0, 0], context),
+        "ellipse" => ellipse(&tokens, [0, 1], context),
+        "inset" => inset(&tokens, context),
+        "polygon" => polygon(args, context),
+        "path" => match tokens.last() {
+            Some(Token::Text(d)) => Ok(json!(["path", d])),
+            _ => Err("path() takes a quoted SVG path".into()),
+        },
+        other => Err(format!("{other}() is not one of {SHAPES}")),
+    }
+}
+
+fn parted<'t>(tokens: &'t [&'t Token], word: &str) -> (&'t [&'t Token], &'t [&'t Token]) {
+    let found = |token: &&Token| matches!(token, Token::Ident(name) if name == word);
+    match tokens.iter().position(found) {
+        Some(at) => (&tokens[..at], &tokens[at + 1..]),
+        None => (tokens, &[]),
+    }
+}
+
+fn ellipse(tokens: &[&Token], axes: [usize; 2], context: &Context) -> Outcome<Json> {
+    let (sizes, middle) = parted(tokens, "at");
+    let middle = centre(middle, context)?;
+    let radius = |index: usize| match sizes.get(index) {
+        None => Ok(json!("closest-side")),
+        Some(Token::Ident(side)) if side.ends_with("-side") => Ok(json!(side)),
+        Some(token) => {
+            let radius = expression(std::slice::from_ref(*token), true, context)?;
+            Ok::<_, String>(radius.json())
+        }
+    };
+    let (x, y) = (radius(axes[0])?, radius(axes[1])?);
+    let circle = axes[0] == axes[1];
+    Ok(json!(["ellipse", x, y, middle[0], middle[1], circle]))
+}
+
+fn inset(tokens: &[&Token], context: &Context) -> Outcome<Json> {
+    let (edges, corners) = parted(tokens, "round");
+    let read = |token: &Token| {
+        let edge = expression(std::slice::from_ref(token), true, context)?;
+        Ok::<_, String>(edge.json())
+    };
+    let edge = |index: usize| {
+        let given = [index, index % 2, 0].into_iter();
+        let token = given.filter_map(|at| edges.get(at)).next();
+        read(token.ok_or("inset() needs a length")?)
+    };
+    let corner = corners.first().map_or(Ok(json!(0)), |token| read(token))?;
+    Ok(json!([
+        "inset",
+        edge(0)?,
+        edge(1)?,
+        edge(2)?,
+        edge(3)?,
+        corner
+    ]))
+}
+
+fn polygon(args: &[Token], context: &Context) -> Outcome<Json> {
+    let mut points = Vec::new();
+    for part in split(args, &Token::Comma) {
+        if is(part, "nonzero") || is(part, "evenodd") {
+            continue;
+        }
+        let pair = lengths(part, context)?;
+        if pair.len() != 2 {
+            return Err("polygon() takes pairs, for example polygon(0 0, 100% 0, 50% 100%)".into());
+        }
+        points.push(json!(pair));
+    }
+    Ok(json!(["polygon", bounded(points)?]))
+}

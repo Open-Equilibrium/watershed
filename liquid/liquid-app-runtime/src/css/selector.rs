@@ -367,17 +367,18 @@ fn steps(args: &[Token]) -> Result<(i64, i64), String> {
         "odd" => return Ok((2, 1)),
         _ => {}
     }
+    let whole = |text: &str| text.parse::<i32>().map(i64::from).map_err(|_| bad());
     let Some((step, first)) = text.split_once('n') else {
-        return text.parse().map(|first| (0, first)).map_err(|_| bad());
+        return Ok((0, whole(&text)?));
     };
     let step = match step {
         "" | "+" => 1,
         "-" => -1,
-        step => step.parse().map_err(|_| bad())?,
+        step => whole(step)?,
     };
     let first = match first {
         "" => 0,
-        first => first.parse().map_err(|_| bad())?,
+        first => whole(first)?,
     };
     Ok((step, first))
 }

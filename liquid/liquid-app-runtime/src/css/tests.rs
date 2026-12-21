@@ -1,5 +1,8 @@
 use super::{Styles, Surroundings, check_asset, colour, inline, parse_svg, style};
-use crate::{MAX_CSS_NESTING, MAX_CSS_RULES};
+use crate::{
+    MAX_CSS_EFFECTS, MAX_CSS_LAYERS, MAX_CSS_LIST, MAX_CSS_NESTING, MAX_CSS_RULES, MAX_CSS_STOPS,
+    MAX_KEYFRAME_STEPS, MAX_VIEW_NODES,
+};
 use serde_json::{Value, json};
 
 fn node(kind: &str, class: &str, children: Value) -> Value {
@@ -136,25 +139,160 @@ fn anything_unsupported_names_its_line_the_value_and_an_alternative() {
 
 #[test]
 fn hostile_stylesheets_end_at_a_limit() {
-    let nested = "@media (min-width: 1px) {".repeat(MAX_CSS_NESTING + 2);
-    assert!(refused(&nested).contains("deeper"));
-    assert!(refused(&format!(".a {{ width: {}", "calc(".repeat(100_000))).contains("deeper"));
-    assert!(refused(&".a { top: 0 }".repeat(MAX_CSS_RULES + 1)).contains("rules"));
-    let mut bomb = String::from(":root { --v0: 1px;");
-    for level in 1..40 {
-        bomb.push_str(&format!(
-            "--v{level}: var(--v{}) var(--v{});",
-            level - 1,
-            level - 1
-        ));
+    let own = |value: &str| format!(".a {{ {value} }}");
+    let many = |count: usize, one: &str| vec![one; count].join(",");
+    let chain = |levels: usize, one: &dyn Fn(usize) -> String| -> String {
+        (1..levels)
+            .map(|level| format!("--v{level}: {};", one(level - 1)))
+            .collect()
+    };
+    let doubling = chain(40, &|last| format!("var(--v{last}) var(--v{last})"));
+    let chained = chain(MAX_CSS_NESTING + 4, &|last| format!("var(--v{last})"));
+    let deeper = "calc(".repeat(MAX_CSS_NESTING - 1) + "1px" + &")".repeat(MAX_CSS_NESTING - 1);
+    let step = "50% { top: 0 }".repeat(MAX_KEYFRAME_STEPS + 1);
+    for (css, part) in [
+        (
+            "@media (min-width: 1px) {".repeat(MAX_CSS_NESTING + 2),
+            "deeper",
+        ),
+        (
+            format!(".a {{ width: {}", "calc(".repeat(100_000)),
+            "deeper",
+        ),
+        (".a { top: 0 }".repeat(MAX_CSS_RULES + 1), "rules"),
+        (format!("@keyframes x {{ {step} }}"), "steps"),
+        (
+            own(&format!("--v0: 1px; {doubling} top: var(--v39)")),
+            "var() expands",
+        ),
+        (own(&format!("--v0: 1px; {chained}")), "var() nests deeper"),
+        (
+            own(&format!(
+                "--v: {deeper}; width: calc(1px + calc(1px + var(--v)))"
+            )),
+            "var() nests deeper",
+        ),
+        (own("--x: var(--y); --y: var(--x);"), "itself"),
+        (
+            own(&format!("background: {}", many(MAX_CSS_LAYERS + 1, "none"))),
+            "layers",
+        ),
+        (
+            own(&format!(
+                "background: linear-gradient({})",
+                many(MAX_CSS_STOPS + 1, "red")
+            )),
+            "stops",
+        ),
+        (own("backdrop-filter: blur(201px)"), "200px"),
+        (
+            own("grid-template-columns: repeat(auto-fill, 1px 1px) repeat(499, 1px)"),
+            "500",
+        ),
+        (
+            own(&format!("grid-template-areas: \"{}\"", "a ".repeat(501))),
+            "500",
+        ),
+        (
+            own(&format!(
+                "clip-path: polygon({})",
+                many(MAX_CSS_LIST + 1, "0 0")
+            )),
+            "1000",
+        ),
+        (
+            own(&format!(
+                "stroke-dasharray: {}",
+                many(MAX_CSS_LIST + 1, "1")
+            )),
+            "1000",
+        ),
+        (
+            own("top: 1px } .a:nth-child(-9223372036854775808n + 1) { top: 0"),
+            "nth-child",
+        ),
+    ] {
+        let seen = refused(&css);
+        assert!(seen.contains(part), "{part}: {seen}");
     }
-    bomb.push_str("} .a { padding: var(--v39); }");
-    assert!(
-        refused(&bomb).contains("var() expands"),
-        "{}",
-        refused(&bomb)
+}
+
+#[test]
+fn an_app_view_spends_bounded_work_on_effects_variables_and_styles() {
+    let around = Surroundings::default();
+    let blurred = node(
+        "div",
+        "",
+        json!(vec![node("p", "a", json!([])); MAX_CSS_EFFECTS + 1]),
     );
-    assert!(refused(".a { --x: var(--y); --y: var(--x); }").contains("itself"));
+    let error = styled(".a { filter: blur(1px) }", &blurred, &around).unwrap_err();
+    assert!(error.contains("at most 64"), "{error}");
+
+    let rows = |value: &dyn Fn(usize) -> String| {
+        let row =
+            |index| json!({"type": "p", "props": {"style": {"--x": value(index)}}, "children": []});
+        node("div", "a", json!((0..1_500).map(row).collect::<Vec<_>>()))
+    };
+    let variables: String = (0..1_000)
+        .map(|index| format!("--v{index}: 1px;"))
+        .collect();
+    let error = styled(
+        &format!(".a {{ {variables} }}"),
+        &rows(&|index| index.to_string()),
+        &around,
+    );
+    assert!(error.unwrap_err().contains("custom properties expand"));
+    let words = "word ".repeat(400);
+    let css = format!("p {{ font-family: \"{words}\", var(--x) }}");
+    let error = styled(&css, &rows(&|index| format!("f{index}")), &around);
+    assert!(
+        error
+            .unwrap_err()
+            .contains("the styles of the App view are over")
+    );
+}
+
+#[test]
+fn hostile_files_are_refused() {
+    let png = |width: u32, height: u32| {
+        let mut bytes = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".to_vec();
+        bytes.extend(width.to_be_bytes().into_iter().chain(height.to_be_bytes()));
+        check_asset("x.png", &encoded(&bytes))
+    };
+    assert_eq!(png(4_096, 4_096), Ok(()));
+    assert!(png(4_097, 4_096).unwrap_err().contains("pixels"));
+    assert!(png(u32::MAX, u32::MAX).unwrap_err().contains("pixels"));
+    assert!(
+        check_asset("x.ttf", &encoded(b"wOFF"))
+            .unwrap_err()
+            .contains("font")
+    );
+    for (svg, part) in [
+        ("<svg a=é></svg>", "quotes"),
+        ("<svg a=", "quotes"),
+        ("<svg><g", "readable"),
+        (&"<svg>".repeat(40), "too large"),
+        (
+            &format!("<svg>{}</svg>", "<g/>".repeat(MAX_VIEW_NODES)),
+            "too large",
+        ),
+    ] {
+        let seen = parse_svg(svg).unwrap_err();
+        assert!(seen.contains(part), "{part}: {seen}");
+    }
+}
+
+fn encoded(bytes: &[u8]) -> String {
+    const DIGITS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let bits: Vec<u8> = bytes
+        .iter()
+        .flat_map(|byte| (0..8).rev().map(move |bit| byte >> bit & 1))
+        .collect();
+    let digit = |six: &[u8]| {
+        let value = (0..6).fold(0, |all, at| all << 1 | six.get(at).copied().unwrap_or(0));
+        char::from(DIGITS[usize::from(value)])
+    };
+    bits.chunks(6).map(digit).collect()
 }
 
 #[test]

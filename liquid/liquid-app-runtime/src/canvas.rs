@@ -1,0 +1,128 @@
+use crate::{
+    AppError, MAX_CSS_BLUR, MAX_CSS_LIST, MAX_CSS_STOPS, MAX_DRAW_COMMANDS, css,
+    error::{limit, run},
+};
+use serde_json::{Value, json};
+use std::collections::HashMap;
+
+const KNOWN_COLOURS: usize = 4_096;
+const NOT_A_NUMBER: &str = "a <canvas> command got a value that is not a finite number";
+
+#[derive(Default)]
+pub struct Canvas {
+    colours: HashMap<String, Option<u32>>,
+}
+
+impl Canvas {
+    pub fn check(
+        &mut self,
+        draw: &mut Value,
+        file: impl Fn(&str) -> Result<String, AppError>,
+    ) -> Result<(), AppError> {
+        let Some(list) = draw.as_array_mut() else {
+            return Err(run("a <canvas> draw function draws on its first argument"));
+        };
+        let (mut at, mut commands) = (0, 0);
+        while at < list.len() {
+            commands += 1;
+            if commands > MAX_DRAW_COMMANDS {
+                return Err(limit(format!(
+                    "a <canvas> frame has more than {MAX_DRAW_COMMANDS} commands"
+                )));
+            }
+            let code = list[at].as_u64().unwrap_or(0);
+            let count = arity(code).ok_or_else(|| run("a <canvas> frame is not readable"))?;
+            let args = at + 1..at + 1 + count;
+            let Some(args) = list.get_mut(args) else {
+                return Err(run("a <canvas> frame ends early"));
+            };
+            match code {
+                1 | 2 if args[0].is_object() => self.gradient(&mut args[0])?,
+                1 | 2 | 11 => self.colour(&mut args[0])?,
+                5..=9 | 12 if !args[0].is_string() => {
+                    return Err(run("a <canvas> setting such as font or lineCap is text"));
+                }
+                5..=9 | 12 => {}
+                10 => {
+                    let blur = args[0].as_f64().ok_or_else(|| run(NOT_A_NUMBER))?;
+                    args[0] = json!(blur.clamp(0.0, MAX_CSS_BLUR));
+                }
+                45 | 46 => numbers(&args[1..])?,
+                47 => {
+                    args[0] = json!(file(args[0].as_str().unwrap_or(""))?);
+                    numbers(&args[1..])?;
+                }
+                48 => {
+                    let dashes = args[0].as_array().map(Vec::as_slice).unwrap_or_default();
+                    if dashes.len() > MAX_CSS_LIST {
+                        return Err(limit(format!(
+                            "setLineDash() takes at most {MAX_CSS_LIST} lengths"
+                        )));
+                    }
+                    numbers(dashes)?;
+                }
+                _ => numbers(args)?,
+            }
+            at += 1 + count;
+        }
+        Ok(())
+    }
+
+    fn gradient(&mut self, gradient: &mut Value) -> Result<(), AppError> {
+        numbers(gradient["line"].as_array().map_or(&[], Vec::as_slice))?;
+        let stops = gradient["stops"].as_array_mut();
+        let stops = stops.map(Vec::as_mut_slice).unwrap_or_default();
+        if stops.len() > MAX_CSS_STOPS {
+            return Err(limit(format!(
+                "a gradient has at most {MAX_CSS_STOPS} stops"
+            )));
+        }
+        for stop in stops {
+            numbers(&[stop[0].clone()])?;
+            self.colour(&mut stop[1])?;
+        }
+        Ok(())
+    }
+
+    fn colour(&mut self, value: &mut Value) -> Result<(), AppError> {
+        let Some(text) = value.as_str() else {
+            return Err(run("a <canvas> colour is text, for example \"#ff8800\""));
+        };
+        let known = match self.colours.get(text) {
+            Some(known) => *known,
+            None => {
+                if self.colours.len() >= KNOWN_COLOURS {
+                    self.colours.clear();
+                }
+                let known = css::colour(text);
+                self.colours.insert(text.to_owned(), known);
+                known
+            }
+        };
+        let known = known.ok_or_else(|| run(format!("{text} is not a colour a <canvas> can use")));
+        *value = json!(known?);
+        Ok(())
+    }
+}
+
+fn numbers(values: &[Value]) -> Result<(), AppError> {
+    match values.iter().all(Value::is_number) {
+        true => Ok(()),
+        false => Err(run(NOT_A_NUMBER)),
+    }
+}
+
+fn arity(code: u64) -> Option<usize> {
+    const CALLS: [usize; 16] = [0, 0, 0, 0, 0, 4, 4, 4, 4, 2, 2, 4, 6, 2, 1, 2];
+    match code {
+        1..=12 => Some(1),
+        20..=35 => Some(CALLS[code as usize - 20]),
+        40 | 48 => Some(1),
+        41 => Some(0),
+        42 | 49 => Some(6),
+        43 => Some(8),
+        44 | 47 => Some(5),
+        45 | 46 => Some(3),
+        _ => None,
+    }
+}

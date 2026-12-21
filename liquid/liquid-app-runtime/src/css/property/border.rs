@@ -1,0 +1,86 @@
+use super::arrangement::four;
+use super::names::{SIDES, known};
+use super::{Outcome, Props, declare_known, expression, keywords, length, paint_colour};
+use crate::css::colour;
+use crate::css::tokens::{Token, print, trimmed, words};
+use crate::css::value::Context;
+use serde_json::{Value as Json, json};
+
+const CORNERS: [&str; 4] = [
+    "border-top-left-radius",
+    "border-top-right-radius",
+    "border-bottom-right-radius",
+    "border-bottom-left-radius",
+];
+
+pub fn declare(name: &'static str, value: &[Token], context: &Context, out: &mut Props) -> Outcome {
+    match name {
+        "border-width" | "border-style" | "border-color" => {
+            let what = name.trim_start_matches("border-");
+            for (side, part) in SIDES.iter().zip(four(value)?) {
+                declare_known(&format!("border-{side}-{what}"), &part, context, out)?;
+            }
+            Ok(())
+        }
+        "border-radius" => {
+            let mut halves = value.splitn(2, |token| *token == Token::Delim('/'));
+            let across = four(trimmed(halves.next().unwrap_or(value)))?;
+            let down = halves.next().map(|half| four(trimmed(half))).transpose()?;
+            let down = down.unwrap_or_else(|| across.clone());
+            for ((corner, x), y) in CORNERS.into_iter().zip(across).zip(down) {
+                out.push((corner, radii(&x, &y, context)?));
+            }
+            Ok(())
+        }
+        corner if CORNERS.contains(&corner) => {
+            let [x, y, ..] = four(value)?;
+            out.push((corner, radii(&x, &y, context)?));
+            Ok(())
+        }
+        _ => line(name, value, context, out),
+    }
+}
+
+fn radii(x: &[Token], y: &[Token], context: &Context) -> Outcome<Json> {
+    let radius = |value| Ok::<_, String>(expression(value, true, context)?.json());
+    Ok(json!([radius(x)?, radius(y)?]))
+}
+
+fn line(name: &'static str, value: &[Token], context: &Context, out: &mut Props) -> Outcome {
+    let (mut width, mut style, mut colour) =
+        (json!(3), json!("none"), json!(colour::hex(context.colour)));
+    for word in words(value) {
+        let word = std::slice::from_ref(word);
+        if let Ok(found) = keywords(
+            "border-style",
+            word,
+            "none hidden solid dashed dotted double auto",
+        ) {
+            style = json!(found);
+        } else if let Ok(found) = length(word, 0, "thin medium thick", context) {
+            width = found;
+        } else {
+            colour = paint_colour("border-color", word, context).map_err(|_| {
+                format!(
+                    "{} is not a width, a style (solid, dashed, dotted, double) or a colour",
+                    print(word)
+                )
+            })?;
+        }
+    }
+    let sides: Vec<&str> = match name {
+        "border" => SIDES
+            .iter()
+            .map(|side| known(&format!("border-{side}")).unwrap_or(""))
+            .collect(),
+        name => vec![name],
+    };
+    for side in sides {
+        for (suffix, value) in [("width", &width), ("style", &style), ("color", &colour)] {
+            if let Some(name) = known(&format!("{side}-{suffix}")) {
+                out.push((name, value.clone()));
+            }
+        }
+    }
+    Ok(())
+}

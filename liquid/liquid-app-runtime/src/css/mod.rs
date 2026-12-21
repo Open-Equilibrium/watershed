@@ -1,19 +1,26 @@
 mod assets;
 mod cascade;
 mod colour;
-mod paint;
+mod colour_space;
+mod computed;
+mod elements;
+mod font_face;
+mod media;
 mod property;
 mod selector;
 mod sheet;
+mod styles;
 mod svg;
 mod tokens;
 mod value;
+mod variables;
 
 #[cfg(test)]
 mod tests;
 
 pub use assets::{check as check_asset, is_asset};
-pub use cascade::{Styles, Surroundings, style};
+pub use cascade::{Surroundings, style};
+pub use styles::Styles;
 pub use svg::parse as parse_svg;
 
 pub fn inline(name: &str, text: &str) -> Result<(), String> {

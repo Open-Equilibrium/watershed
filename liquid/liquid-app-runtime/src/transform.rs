@@ -247,11 +247,15 @@ fn visit(modules: &Modules, name: &str, seen: &mut BTreeSet<String>, found: &mut
 }
 
 pub(crate) fn error_at(path: &str, source: &str, offset: usize, message: &str) -> AppError {
+    build_error(format!("{}: {message}", place(path, source, offset)))
+}
+
+pub(crate) fn place(path: &str, source: &str, offset: usize) -> String {
     let prefix = source.get(..offset).unwrap_or(source);
     let line = prefix.matches('\n').count() + 1;
     let last = prefix.rsplit('\n').next().unwrap_or(prefix);
     let column = last.chars().count() + 1;
-    build_error(format!("{path}:{line}:{column}: {message}"))
+    format!("{path}:{line}:{column}")
 }
 
 fn unused_name(scoping: &Scoping, name: &str) -> String {
