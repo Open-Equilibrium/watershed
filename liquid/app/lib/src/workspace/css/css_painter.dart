@@ -86,11 +86,12 @@ final class ScenePainter {
         box.drawing == null &&
         box.tag != 'img' &&
         paintsOf(style) == 1 &&
+        !outlined(style) &&
         style.list('box-shadow').isEmpty &&
         style.filters.isEmpty &&
         style.mask is! Map &&
         style.clip.isEmpty) {
-      paintDecor(context.canvas, ink, at, box, alpha: style.opacity);
+      paintDecor(context.canvas, ink, at & box.size, box, alpha: style.opacity);
       return;
     }
     context.canvas.saveLayer(
@@ -176,7 +177,7 @@ final class ScenePainter {
     }
     _draw(context, at, record.flow);
     var above = box.layers.skipWhile((layer) => (layer.style.z ?? 0) < 0);
-    if (box.style.preserves) {
+    if (box.style.deepens) {
       above = [...above]..sort((a, b) => depthOf(a).compareTo(depthOf(b)));
     }
     for (final layer in above) {
@@ -200,7 +201,7 @@ final class ScenePainter {
             at,
             clips,
             box.heavy,
-            (context) => _live(context, at + place, box),
+            (context) => _live(context, at + place, entry),
           );
       }
     }
@@ -246,14 +247,14 @@ final class ScenePainter {
     );
   }
 
-  void _live(PaintingContext context, Offset at, Box box) {
-    if (box.isWidget) {
-      paintDecor(context.canvas, ink, at, box);
-      if (box.child case final child?) {
-        context.paintChild(child, at + box.contentRect.topLeft);
-      }
+  void _live(PaintingContext context, Offset at, Live entry) {
+    final box = entry.box;
+    if (entry.back) content.back(context.canvas, at, box);
+    if (!entry.front) return;
+    if (box.child case final child? when box.isWidget) {
+      context.paintChild(child, at + box.contentRect.topLeft);
       return;
     }
-    content.content(context.canvas, at, box);
+    if (!box.isWidget) content.content(context.canvas, at, box);
   }
 }

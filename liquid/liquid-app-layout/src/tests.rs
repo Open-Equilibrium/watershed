@@ -1,5 +1,5 @@
 use crate::{
-    Available, FIELDS, Handle, LayoutTree, MAX_BOX_DEPTH, MAX_BOXES, Measured,
+    Asked, Available, FIELDS, Handle, LayoutTree, MAX_BOX_DEPTH, MAX_BOXES, Measured,
     liquid_app_layout_compute, liquid_app_layout_dirty, liquid_app_layout_free,
     liquid_app_layout_new, liquid_app_layout_style,
 };
@@ -7,7 +7,8 @@ use serde_json::{Value, json};
 use std::cell::Cell;
 use std::ptr::{null, null_mut};
 
-fn words(_: usize, known: [Option<f32>; 2], room: [Available; 2]) -> Measured {
+fn words(_: usize, asked: Asked) -> Measured {
+    let (known, room) = (asked.known, asked.room);
     let room = match (known[0], room[0]) {
         (Some(width), _) | (None, Available::Definite(width)) => width,
         (None, Available::MinContent) => 40.0,
@@ -22,8 +23,15 @@ fn words(_: usize, known: [Option<f32>; 2], room: [Available; 2]) -> Measured {
 }
 
 fn place(tree: &mut LayoutTree, width: f32) -> Option<Vec<[f32; 5]>> {
-    let room = [Available::Definite(width), Available::MaxContent];
-    tree.compute(room, &mut words)?;
+    placed(
+        tree,
+        [Available::Definite(width), Available::MaxContent],
+        false,
+    )
+}
+
+fn placed(tree: &mut LayoutTree, room: [Available; 2], fit: bool) -> Option<Vec<[f32; 5]>> {
+    tree.compute(room, fit, &mut words)?;
     let mut out = vec![0.0; tree.len() * FIELDS];
     tree.write(&mut out);
     let slots = out.chunks(FIELDS);
@@ -72,6 +80,133 @@ fn an_item_fills_the_area_or_line_it_names() {
     assert_eq!(laid[1], [0.0, 0.0, 0.0, 80.0, 10.0]);
     assert_eq!(laid[2], [0.0, 50.0, 10.0, 30.0, 10.0]);
     assert_eq!(laid[3], [0.0, 50.0, 10.0, 30.0, 10.0]);
+}
+
+fn pictured(outer: Value, natural: Value, style: Value) -> [f32; 2] {
+    let mut style = style;
+    style["natural"] = natural;
+    let laid = boxes(
+        json!([{"s": outer, "c": [1]}, {"s": style, "c": []}]),
+        200.0,
+    );
+    [laid[1][3], laid[1][4]]
+}
+
+#[test]
+fn a_picture_takes_the_size_css_gives_replaced_elements() {
+    let (photo, drawing, bare) = (
+        json!([80, 40, 2]),
+        json!([null, null, 2]),
+        json!([null, null, null]),
+    );
+    let block = json!({"width": 60, "height": 50});
+    let row = json!({"display": "flex", "width": 200, "height": 50, "align-items": "flex-start"});
+    let half = json!([0, 50]);
+    let whole = json!([0, 100]);
+    for (outer, natural, style, size) in [
+        (&block, &photo, json!({}), [80.0, 40.0]),
+        (&block, &photo, json!({"max-width": whole}), [60.0, 30.0]),
+        (
+            &block,
+            &photo,
+            json!({"max-width": whole, "max-height": 20}),
+            [40.0, 20.0],
+        ),
+        (&block, &photo, json!({"height": half}), [50.0, 25.0]),
+        (&block, &photo, json!({"min-height": 60}), [120.0, 60.0]),
+        (
+            &block,
+            &photo,
+            json!({"width": half, "min-height": 30}),
+            [30.0, 30.0],
+        ),
+        (
+            &block,
+            &photo,
+            json!({"width": 60, "padding-left": 20, "box-sizing": "border-box"}),
+            [60.0, 20.0],
+        ),
+        (&block, &drawing, json!({}), [60.0, 30.0]),
+        (&block, &drawing, json!({"height": 30}), [60.0, 30.0]),
+        (&block, &bare, json!({}), [300.0, 150.0]),
+        (&block, &bare, json!({"width": half}), [30.0, 150.0]),
+        (&row, &photo, json!({"width": whole}), [200.0, 100.0]),
+        (&row, &drawing, json!({}), [200.0, 100.0]),
+        (
+            &row,
+            &photo,
+            json!({"max-width": whole, "max-height": 20}),
+            [40.0, 20.0],
+        ),
+        (
+            &row,
+            &photo,
+            json!({"width": 30, "min-height": 50}),
+            [30.0, 50.0],
+        ),
+        (
+            &row,
+            &photo,
+            json!({"aspect-ratio": 1, "width": 30}),
+            [30.0, 30.0],
+        ),
+    ] {
+        let found = pictured(outer.clone(), natural.clone(), style.clone());
+        assert_eq!(found, size, "{natural} {style} in {outer}");
+    }
+}
+
+#[test]
+fn a_box_with_a_ratio_keeps_the_size_it_was_given_and_grows_with_its_content() {
+    let shaped = |outer: Value, style: Value| {
+        let mut style = style;
+        style["aspect-ratio"] = json!(2);
+        let nodes = json!([{"s": outer, "c": [1]}, {"s": style, "c": [2]},
+            {"s": {}, "c": [], "m": true}]);
+        let laid = boxes(nodes, 200.0);
+        [laid[1][3], laid[1][4]]
+    };
+    let (block, row) = (
+        json!({}),
+        json!({"display": "flex", "width": 200, "align-items": "flex-start"}),
+    );
+    for (outer, style, size) in [
+        (&block, json!({"width": 80}), [80.0, 40.0]),
+        (&block, json!({"width": 10}), [10.0, 100.0]),
+        (&block, json!({"width": 10, "min-height": 0}), [10.0, 5.0]),
+        (&block, json!({"width": 80, "max-height": 20}), [80.0, 20.0]),
+        (&block, json!({"max-height": 50}), [100.0, 50.0]),
+        (&block, json!({"height": 60}), [120.0, 60.0]),
+        (&block, json!({"height": 60, "max-width": 50}), [50.0, 60.0]),
+        (&row, json!({"flex-grow": 1}), [200.0, 100.0]),
+        (&row, json!({"width": 80, "max-height": 20}), [80.0, 20.0]),
+        (&row, json!({"height": 60}), [120.0, 60.0]),
+    ] {
+        assert_eq!(
+            shaped(outer.clone(), style.clone()),
+            size,
+            "{style} in {outer}"
+        );
+    }
+}
+
+#[test]
+fn an_inline_box_shrinks_to_fit_and_shares_out_the_width_it_found() {
+    let nodes = json!([
+        {"s": {"display": "inline-block", "padding-left": 10, "margin-left": 20}, "c": [1, 2]},
+        {"s": {}, "c": [], "m": true},
+        {"s": {"width": [0, 50], "height": 5}, "c": []}
+    ]);
+    let mut tree = LayoutTree::new(&nodes).unwrap();
+    for (room, outer, half) in [
+        (400.0, 110.0, 50.0),
+        (100.0, 80.0, 35.0),
+        (30.0, 50.0, 20.0),
+    ] {
+        let room = [Available::Definite(room), Available::MaxContent];
+        let laid = placed(&mut tree, room, true).unwrap();
+        assert_eq!((laid[0][3], laid[2][3]), (outer, half));
+    }
 }
 
 #[test]
@@ -184,7 +319,7 @@ thread_local! {
     static REFUSED: Cell<bool> = const { Cell::new(false) };
 }
 
-extern "C" fn meddling(_: u32, _: f32, _: f32, _: f32, _: f32, out: *mut f32) {
+extern "C" fn meddling(_: u32, _: f32, _: f32, _: f32, _: f32, _: f32, out: *mut f32) {
     let (tree, style) = (ASKED.get(), b"{}");
     let changed = unsafe {
         liquid_app_layout_dirty(tree, 0)
@@ -205,12 +340,13 @@ fn the_c_interface_refuses_bad_input_and_a_change_while_it_measures() {
         ASKED.set(tree);
         let (slot, len) = (out.as_mut_ptr(), out.len());
         assert!(!liquid_app_layout_compute(
-            tree, 50.0, -3.0, None, slot, len
+            tree, 50.0, -3.0, false, None, slot, len
         ));
         assert!(!liquid_app_layout_compute(
             tree,
             50.0,
             -3.0,
+            false,
             Some(meddling),
             slot,
             len - 1
@@ -219,6 +355,7 @@ fn the_c_interface_refuses_bad_input_and_a_change_while_it_measures() {
             null(),
             50.0,
             -3.0,
+            false,
             Some(meddling),
             slot,
             len
@@ -229,6 +366,7 @@ fn the_c_interface_refuses_bad_input_and_a_change_while_it_measures() {
             tree,
             50.0,
             -3.0,
+            false,
             Some(meddling),
             slot,
             len

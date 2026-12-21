@@ -7,10 +7,10 @@ import 'css_border.dart';
 import 'css_box.dart';
 import 'css_decor.dart';
 import 'css_ink.dart';
-import 'css_line.dart';
 import 'css_measure.dart';
 import 'css_replaced.dart';
 import 'css_svg.dart';
+import 'css_text.dart';
 import 'css_value.dart';
 
 final class ContentPainter {
@@ -18,19 +18,21 @@ final class ContentPainter {
 
   final BoxMeasure measure;
 
+  late final _words = TextInk(measure.shaper);
+
   AppInk get ink => measure.ink;
 
-  void content(Canvas canvas, Offset at, Box box) {
-    if (box.isText) {
-      if (box.painter case final painter?) {
-        decorateText(canvas, ink, at, box, painter, over: false);
-        painter.paint(canvas, at);
-        decorateText(canvas, ink, at, box, painter, over: true);
-      }
-      return;
-    }
-    if (paintsOf(box.style) > 0) paintDecor(canvas, ink, at, box);
+  void outline(Canvas canvas, Offset at, Box box) => box.isText
+      ? _words.outlines(canvas, at, box)
+      : paintOutline(canvas, ink, at & box.size, box.style);
+
+  void back(Canvas canvas, Offset at, Box box) {
+    if (paintsOf(box.style) > 0) paintDecor(canvas, ink, at & box.size, box);
     if (box.style.clipsText) _inkedBackground(canvas, at, box);
+  }
+
+  void content(Canvas canvas, Offset at, Box box) {
+    if (box.isText) return _words.paint(canvas, at, box);
     final space = box.contentRect.shift(at);
     switch (box.tag) {
       case 'svg':
@@ -70,7 +72,7 @@ final class ContentPainter {
       ..save()
       ..clipRRect(innerShape(box, at));
     if (box.children.firstOrNull case final drawing?) {
-      final size = measure.natural(drawing) ?? space.size;
+      final size = concrete(measure.natural(drawing)!, space.size);
       final placed = fitted(space, size, fit, box);
       SvgPainter(drawing, ink).paint(canvas, placed);
     } else if (ink.images('${box.props['src']}') case final image?) {
@@ -89,11 +91,7 @@ final class ContentPainter {
     canvas.saveLayer(null, Paint());
     final start = box.global;
     for (final text in box.all.where((child) => child.isText)) {
-      final painter = text.inked ??= measure.painterOf(text, black: true);
-      if (text.holes.isNotEmpty) painter.setPlaceholderDimensions(text.holes);
-      painter
-        ..layout(minWidth: text.size.width, maxWidth: text.size.width)
-        ..paint(canvas, at + text.global - start);
+      _words.stencil(canvas, at + text.global - start, text);
     }
     canvas.saveLayer(null, Paint()..blendMode = BlendMode.srcIn);
     final rect = at & box.size;

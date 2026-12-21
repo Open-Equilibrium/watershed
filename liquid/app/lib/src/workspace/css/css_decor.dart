@@ -17,12 +17,11 @@ int paintsOf(CssStyle style) =>
 void paintDecor(
   Canvas canvas,
   AppInk ink,
-  Offset at,
+  Rect rect,
   Box box, {
   double alpha = 1,
 }) {
   final style = box.style;
-  final rect = at & box.size;
   final shape = style.shape(rect);
   drawOuterShadows(canvas, style, shape);
   if (!style.clipsText) {
@@ -30,5 +29,8 @@ void paintDecor(
   }
   drawInsetShadows(canvas, box, shape);
   if (style.bordered) drawBorders(canvas, ink, style, shape);
-  if (outlined(style)) drawOutline(canvas, ink, style, shape);
+}
+
+void paintOutline(Canvas canvas, AppInk ink, Rect rect, CssStyle style) {
+  if (outlined(style)) drawOutline(canvas, ink, style, style.shape(rect));
 }

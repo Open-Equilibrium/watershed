@@ -39,7 +39,7 @@ class CssField extends StatelessWidget {
     ];
     final value = '${box.props['value'] ?? options.firstOrNull?.$1 ?? ''}';
     final shown = options.where((option) => option.$1 == value).firstOrNull?.$2;
-    final style = box.style.text(fonts);
+    final style = box.style.text(fonts, height: box.style.lineHeight);
     return MenuButton<String>(
       width: 200,
       semanticsLabel: box.word('aria-label'),
@@ -135,7 +135,7 @@ class _TextState extends State<_Text> {
         'right' || 'end' => TextAlign.right,
         _ => TextAlign.left,
       },
-      style: box.style.text(fonts),
+      style: box.style.text(fonts, height: box.style.lineHeight),
       cursorColor: colourOf(box.style.map['caret-color']) ?? box.style.colour,
       inputFormatters: [
         if (box.props['type'] == 'number')
@@ -143,7 +143,7 @@ class _TextState extends State<_Text> {
       ],
       decoration: InputDecoration.collapsed(
         hintText: box.word('placeholder'),
-        hintStyle: box.placeholder?.text(fonts),
+        hintStyle: box.placeholder?.text(fonts, height: box.style.lineHeight),
       ),
       onChanged: (value) {
         _sent = value;

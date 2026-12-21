@@ -6,6 +6,7 @@ import 'css_border.dart';
 import 'css_box.dart';
 import 'css_clip.dart';
 import 'css_geometry.dart';
+import 'css_lines.dart';
 import 'css_svg_hit.dart';
 
 Box? hitBox(Box root, Offset at) {
@@ -64,26 +65,44 @@ Box? _flow(Box box, Offset at) {
   }
   if (box.clips && !innerShape(box, Offset.zero).contains(at)) return null;
   final inside = at + box.scroll;
-  for (final child in box.children.reversed) {
-    if (child.layered || child.shape) continue;
+  final open = [
+    for (final child in box.children.reversed)
+      if (!child.layered && !child.shape) child,
+  ];
+  for (final child in open) {
     final local = inside - child.pos;
-    if (_flow(child, local) case final found?) return found;
     if (child.isText) {
       if (_text(child, local) case final found?) return found;
-    } else if (_covers(child, local)) {
-      return child;
+      continue;
     }
+    if (_flow(child, local) case final found?) return found;
+    if (child.alone && _covers(child, local)) return child;
+  }
+  for (final child in open) {
+    if (child.isText || child.alone) continue;
+    if (_behind(child, inside - child.pos) case final found?) return found;
   }
   return null;
 }
 
+Box? _behind(Box box, Offset at) => _covers(box, at) ? box : null;
+
 Box? _text(Box box, Offset at) {
-  if (box.inlines.isEmpty || !box.rect.contains(at)) return null;
-  final place = box.painter!.getPositionForOffset(at).offset;
-  var end = 0;
-  for (final piece in box.pieces!) {
-    end += piece.text.length;
-    if (place < end) return piece.atomic ? null : piece.box;
+  final pieces = box.pieces!;
+  for (final part in (box.lines?.parts ?? const <Part>[]).reversed) {
+    final host = part is TextPart && part.ellipsis
+        ? box.parent!
+        : pieces[part.piece].host;
+    if (part is AtomicPart) {
+      if (host.layered) continue;
+      final local = at - host.pos;
+      if (_flow(host, local) case final found?) return found;
+      if (_covers(host, local)) return host;
+    } else if (part.rect.contains(at) &&
+        host.style.touchable &&
+        host.style.visible) {
+      return host;
+    }
   }
   return null;
 }

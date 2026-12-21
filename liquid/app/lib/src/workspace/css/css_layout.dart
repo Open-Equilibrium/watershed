@@ -46,7 +46,7 @@ final class BoxLayout {
 
   Json _style(Box box) => box.isText
       ? const {}
-      : replaced.contains(box.tag)
+      : replaced.contains(box.tag) || box.isWidget
       ? replacedStyle(box, host.natural(box))
       : box.style.layout;
 
@@ -63,15 +63,22 @@ final class BoxLayout {
     _stale = true;
   }
 
-  Size compute(double width, double height) {
+  Size compute(double width, double height, {bool fit = false}) {
     if (_stale || _space != (width, height)) {
       _space = (width, height);
       _stale = false;
       _out = _tree.compute(
         width,
         height,
-        (node, knownWidth, knownHeight, width, height) =>
-            host.measure(boxes[node], knownWidth, knownHeight, width, height),
+        (node, knownWidth, knownHeight, width, height, basis) => host.measure(
+          boxes[node],
+          knownWidth,
+          knownHeight,
+          width,
+          height,
+          basis,
+        ),
+        fit: fit,
       );
       _apply();
     }
@@ -110,9 +117,10 @@ abstract interface class LayoutHost {
     double knownHeight,
     double width,
     double height,
+    double basis,
   );
 
-  Size? natural(Box box);
+  Natural? natural(Box box);
 
   void settle(Box box);
 }

@@ -94,8 +94,8 @@ final class SceneParts {
         final live = box.parent!.props['aria-live'] != null;
         final plain = [
           for (final piece in box.pieces!)
-            if (piece.box case final inner? when piece.atomic)
-              inner.all.any(acts) ? ' ' : wordsOf(inner)
+            if (piece.atomic)
+              piece.host.all.any(acts) ? ' ' : wordsOf(piece.host)
             else
               piece.text,
         ].join().trim();

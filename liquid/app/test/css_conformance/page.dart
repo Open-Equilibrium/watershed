@@ -14,7 +14,9 @@ import 'package:liquid/src/workspace/app_view.dart';
 import 'package:liquid/src/workspace/css/css_box.dart';
 import 'package:liquid/src/workspace/css/css_geometry.dart';
 import 'package:liquid/src/workspace/css/css_input.dart';
+import 'package:liquid/src/workspace/css/css_lines.dart';
 import 'package:liquid/src/workspace/css/css_render.dart';
+import 'package:liquid/src/workspace/css/css_shape.dart';
 import 'package:liquid/src/workspace/css/css_view.dart';
 
 import '../css_kit.dart';
@@ -172,7 +174,10 @@ final class CasePage {
   Future<void> settle() async {
     final options = item.options;
     if (options['scroll']?.split(',') case [final selector, final top]) {
-      _input.scroll(_pick(selector), Offset(0, double.parse(top)));
+      _input.scroll(
+        _pick(selector)..scroll = Offset(0, double.parse(top)),
+        Offset.zero,
+      );
       await _quiet();
     }
     if (options['hover'] ?? options['active'] case final selector?) {
@@ -217,21 +222,17 @@ final class CasePage {
       for (final box in _boxes)
         if (box.id != null) box.id!: box,
     };
-    final flat = Set<Box>.identity()
-      ..addAll(_boxes.expand((box) => box.inlines));
     final words = _Words(_bounds);
-    _boxes.where((box) => box.isText && !box.shape).forEach(words.read);
+    for (final text in _boxes.where((box) => box.isText)) {
+      words.read(text, _state.scene.measure.shaper);
+    }
     final made = <Drawn>[];
     void visit(Map<String, Object?> node) {
       final box = boxes[node['id']];
       final tag = node['type']! as String;
       made.add((
         name: tag,
-        box: box == null
-            ? null
-            : flat.contains(box)
-            ? words.spans[box]
-            : _bounds(box),
+        box: box == null ? null : _bounds(box),
         lines: words.lines[box] ?? const [],
       ));
       if (const {'svg', 'select', 'img'}.contains(tag)) return;
@@ -298,29 +299,23 @@ final class _Words {
 
   final Rect Function(Box box, [Rect? inner]) bounds;
   final lines = Map<Box, List<Rect>>.identity();
-  final spans = Map<Box, Rect>.identity();
 
-  void read(Box text) {
-    var at = 0;
-    for (final piece in text.pieces!) {
-      if (piece.atomic) {
-        _span(piece.box!.parent, text, bounds(piece.box!));
-      } else {
-        for (final word in RegExp(r'\S+').allMatches(piece.text)) {
-          final places = text.painter!.getBoxesForSelection(
-            TextSelection(
-              baseOffset: at + word.start,
-              extentOffset: at + word.end,
-            ),
-          );
-          for (final place in places) {
-            final rect = bounds(text, place.toRect());
-            _span(piece.box, text, rect);
-            _add(lines.putIfAbsent(piece.box ?? text.parent!, () => []), rect);
-          }
-        }
+  void read(Box text, TextShaper shaper) {
+    final pieces = text.pieces!;
+    for (final part in text.lines!.parts.whereType<TextPart>()) {
+      if (part.ellipsis) continue;
+      double at(int offset) =>
+          part.rect.left + placeIn(shaper, pieces, part, part.from + offset);
+      for (final word in RegExp(r'\S+').allMatches(part.text(pieces))) {
+        final rect = Rect.fromLTRB(
+          at(word.start),
+          part.rect.top,
+          at(word.end),
+          part.rect.bottom,
+        );
+        final host = pieces[part.piece].host;
+        _add(lines.putIfAbsent(host, () => []), bounds(text, rect));
       }
-      at += piece.text.length;
     }
   }
 
@@ -332,12 +327,6 @@ final class _Words {
       held.last = Rect.fromLTRB(last.left, last.top, rect.right, last.bottom);
     } else {
       held.add(rect);
-    }
-  }
-
-  void _span(Box? inner, Box text, Rect rect) {
-    for (var up = inner; up != null && up != text.parent; up = up.parent) {
-      spans[up] = spans[up]?.expandToInclude(rect) ?? rect;
     }
   }
 }

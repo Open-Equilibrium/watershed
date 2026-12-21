@@ -1,11 +1,5 @@
 background linear: a gradient in oklab is mixed in sRGB steps
 border outline-pattern: outlines round their corners, and dashes start elsewhere
-border outline-style: outlines round their corners, and dashes start elsewhere
-border outline: outlines round their corners, and dashes start elsewhere
-border style: outlines round their corners, and dashes start elsewhere
-box aspect-ratio-items: an aspect ratio ignores the content and flexible sizes
-box aspect-ratio: an aspect ratio ignores the content and flexible sizes
-box display-kinds: an inline block sits on its first line, not its last
 controls button-absolute: controls have sizes and looks of their own
 controls button-align: controls have sizes and looks of their own
 controls button-background-only: controls have sizes and looks of their own
@@ -33,64 +27,17 @@ effects backdrop-filter: painting order or edges differ
 effects clip-path: fill-rule, evenodd or overflow is ignored
 elements fieldset: the default styles differ from Chromium
 elements inline-sizes: the default styles differ from Chromium
-elements inline: the default styles differ from Chromium
 elements label: the default styles differ from Chromium
 elements list-markers: list markers ignore position, size and nesting
 elements list-start: list markers ignore position, size and nesting
 elements lists: list markers ignore position, size and nesting
-elements mark-colour: the default styles differ from Chromium
 elements rule: the default styles differ from Chromium
-flex align-items: normal alignment does not stretch, and text is wider than its glyphs
-flex align-self: normal alignment does not stretch, and text is wider than its glyphs
-flex min-width-auto: the paragraph breaks every long word
-flex percent-items: an inline block sits on its first line, not its last
-flow relative-width-in-shrink: a percentage width counts against the room, not the fitted box
 flow vertical-align-length: refused: not supported yet
 flow vertical-align: the paragraph aligns to its line instead of the text around
-grid justify-self: normal alignment does not stretch, and text is wider than its glyphs
-grid min-width-auto: the paragraph breaks every long word
-image sizing: replaced elements follow several size rules instead of one
-image svg-file: an SVG file has no intrinsic size
 motion visibility: visibility flips halfway instead of at the end
 overflow axes: clip on one axis clips both
-overflow scrolled: sticky boxes and scrolling ignore the padding of the scroller
 overflow sticky-offset: sticky boxes and scrolling ignore the padding of the scroller
-overflow sticky: sticky boxes and scrolling ignore the padding of the scroller
 position flex-item-z: painting order or edges differ
-position paint-order: painting order or edges differ
-replaced canvas-block: replaced elements follow several size rules instead of one
-replaced canvas-flex-start: replaced elements follow several size rules instead of one
-replaced canvas-flex: replaced elements follow several size rules instead of one
-replaced canvas-grid-fr: replaced elements follow several size rules instead of one
-replaced canvas-grid: replaced elements follow several size rules instead of one
-replaced canvas-inline: replaced elements follow several size rules instead of one
-replaced img-block: replaced elements follow several size rules instead of one
-replaced img-flex-start: replaced elements follow several size rules instead of one
-replaced img-flex: replaced elements follow several size rules instead of one
-replaced img-grid-fr: replaced elements follow several size rules instead of one
-replaced img-grid: replaced elements follow several size rules instead of one
-replaced img-inline: replaced elements follow several size rules instead of one
-replaced max-width-painted: replaced elements follow several size rules instead of one
-replaced padding-border: replaced elements follow several size rules instead of one
-replaced size-attributes: replaced elements follow several size rules instead of one
-replaced svg-plain-block: replaced elements follow several size rules instead of one
-replaced svg-plain-flex-start: replaced elements follow several size rules instead of one
-replaced svg-plain-flex: replaced elements follow several size rules instead of one
-replaced svg-plain-grid-fr: replaced elements follow several size rules instead of one
-replaced svg-plain-grid: replaced elements follow several size rules instead of one
-replaced svg-plain-inline: replaced elements follow several size rules instead of one
-replaced svg-ratio-block: replaced elements follow several size rules instead of one
-replaced svg-ratio-flex-start: replaced elements follow several size rules instead of one
-replaced svg-ratio-flex: replaced elements follow several size rules instead of one
-replaced svg-ratio-grid-fr: replaced elements follow several size rules instead of one
-replaced svg-ratio-grid: replaced elements follow several size rules instead of one
-replaced svg-ratio-inline: replaced elements follow several size rules instead of one
-replaced svg-sized-block: replaced elements follow several size rules instead of one
-replaced svg-sized-flex-start: replaced elements follow several size rules instead of one
-replaced svg-sized-flex: replaced elements follow several size rules instead of one
-replaced svg-sized-grid-fr: replaced elements follow several size rules instead of one
-replaced svg-sized-grid: replaced elements follow several size rules instead of one
-replaced svg-sized-inline: replaced elements follow several size rules instead of one
 selectors inherit-shorthands: some shorthands do not expand for inherit, initial and unset
 selectors placeholder: controls have sizes and looks of their own
 selectors reset-shorthands: some shorthands do not expand for inherit, initial and unset
@@ -98,24 +45,9 @@ svg fill-rule: fill-rule, evenodd or overflow is ignored
 svg marker-css: refused: not supported yet
 svg marker: refused: not supported yet
 svg overflow: fill-rule, evenodd or overflow is ignored
-svg sizing: replaced elements follow several size rules instead of one
-text anywhere-min-content: the paragraph breaks every long word
-text decoration-inherit: the paragraph places, thickens and gaps lines by its own rules
 text decoration-line: the paragraph places, thickens and gaps lines by its own rules
-text decoration-style: the paragraph places, thickens and gaps lines by its own rules
 text decoration-thickness: the paragraph places, thickens and gaps lines by its own rules
-text flex-text-shrink: the paragraph breaks every long word
 text font-over-line-height: an earlier line-height wins over the font shorthand
-text inline-block-text: an inline block sits on its first line, not its last
-text inline-box-wrap: the padding and border of inline text count as height, and its box does not wrap
-text inline-box: the padding and border of inline text count as height, and its box does not wrap
-text letter-spacing: the paragraph puts half the spacing before each glyph
-text line-clamp: a space stays before the ellipsis
-text overflow-wrap: the paragraph breaks every long word
-text pre-tab: a tab takes the width of a space
-text size-keywords: line heights keep fractions of a pixel
 text text-shadow-blur: the blur of a shadow is narrower
-text underline-offset: the paragraph places, thickens and gaps lines by its own rules
-text word-break: the paragraph breaks every long word
 transform preserve-3d: the hidden side of a flat box is drawn
 units lengths: ch, ex and lh do not read the font

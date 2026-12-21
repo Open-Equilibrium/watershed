@@ -29,7 +29,7 @@ Matrix4? boxMatrix(Box box) {
 Matrix4 _deep(Box box) {
   final own = boxMatrix(box) ?? Matrix4.identity();
   final parent = box.parent;
-  if (parent == null || !parent.style.preserves) return own;
+  if (parent == null || !parent.style.deepens) return own;
   return _deep(parent)
     ..translateByDouble(box.pos.dx, box.pos.dy, 0, 1)
     ..multiply(own);

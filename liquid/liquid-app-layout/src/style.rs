@@ -90,10 +90,9 @@ impl Reader<'_> {
             LengthPercentageAuto::auto(),
             LengthPercentageAuto::length(0.0),
         );
-        let ratio = self.style.get("aspect-ratio").and_then(number);
         Style {
             display: display(self.text("display")),
-            item_is_replaced: self.style.contains_key("replaced"),
+            item_is_replaced: self.style.contains_key("natural"),
             box_sizing: match self.text("box-sizing") {
                 "border-box" => BoxSizing::BorderBox,
                 _ => BoxSizing::ContentBox,
@@ -110,7 +109,6 @@ impl Reader<'_> {
             },
             min_size: self.size("min"),
             max_size: self.size("max"),
-            aspect_ratio: ratio.filter(|ratio| *ratio > 0.0),
             margin: self.sides(|reader, side| reader.auto(&format!("margin-{side}"), zero)),
             padding: self.sides(|reader, side| reader.fixed(&format!("padding-{side}"))),
             border: self.sides(|reader, side| reader.fixed(&format!("border-{side}-width"))),
@@ -192,6 +190,7 @@ fn overflow(name: &str) -> Overflow {
 
 fn items(name: &str) -> Option<AlignItems> {
     Some(match name {
+        "normal" => AlignItems::NORMAL,
         "start" | "left" | "self-start" => AlignItems::START,
         "end" | "right" | "self-end" => AlignItems::END,
         "flex-start" => AlignItems::FLEX_START,

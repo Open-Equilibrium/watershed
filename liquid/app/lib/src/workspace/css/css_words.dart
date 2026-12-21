@@ -11,7 +11,7 @@ String wordsOf(Box box) {
   if (box.isText) {
     return [
       for (final piece in box.pieces!)
-        piece.atomic ? wordsOf(piece.box!) : piece.text,
+        piece.atomic ? wordsOf(piece.host) : piece.text,
     ].join().trim();
   }
   return [

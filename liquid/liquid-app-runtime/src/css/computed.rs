@@ -91,6 +91,22 @@ impl Computed {
     }
 }
 
+fn attribute_length(value: &Json) -> Option<String> {
+    let text = match value {
+        Json::Number(number) => number.to_string(),
+        Json::String(text) => text.trim().to_owned(),
+        _ => return None,
+    };
+    let split = text.find(|char: char| !matches!(char, '0'..='9' | '.'));
+    let (number, unit) = text.split_at(split.unwrap_or(text.len()));
+    let number: f64 = number.parse().ok()?;
+    match unit {
+        "" | "px" => Some(format!("{number}px")),
+        "%" | "em" | "rem" => Some(format!("{number}{unit}")),
+        _ => None,
+    }
+}
+
 pub type MemoKey = (usize, Vec<u32>, String);
 
 impl Pass<'_, '_> {
@@ -145,6 +161,13 @@ impl Pass<'_, '_> {
                 Json::String(value) => attributes += &format!("{name}:{value};"),
                 Json::Number(value) => attributes += &format!("{name}:{value};"),
                 _ => {}
+            }
+        }
+        if matches!(self.elements.nodes[index].tag, "svg" | "img") {
+            for name in ["width", "height"] {
+                if let Some(length) = attribute_length(&props[name]) {
+                    attributes += &format!("{name}:{length};");
+                }
             }
         }
         let inline = props["style"].as_object().into_iter().flatten();

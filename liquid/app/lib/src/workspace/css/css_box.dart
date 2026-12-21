@@ -4,13 +4,35 @@ import 'dart:ui' as ui;
 import 'package:flutter/painting.dart';
 import 'package:flutter/rendering.dart' show RenderBox;
 
+import 'css_flow.dart';
 import 'css_layout.dart';
+import 'css_lines.dart';
 import 'css_motion.dart';
 import 'css_record.dart';
 import 'css_style.dart';
 import 'css_value.dart';
 
-typedef Piece = ({String text, CssStyle style, Box? box, bool atomic});
+enum PieceKind { text, atomic, open, close }
+
+final class Piece {
+  const Piece(this.kind, this.host, {this.text = '', this.edge = true});
+
+  const Piece.atomic(this.host)
+    : kind = PieceKind.atomic,
+      text = '\ufffc',
+      edge = true;
+
+  final PieceKind kind;
+  final Box host;
+  final String text;
+  final bool edge;
+
+  bool get atomic => kind == PieceKind.atomic;
+
+  bool get fills => atomic || kind == PieceKind.text;
+
+  CssStyle get style => atomic ? host.parent!.style : host.style;
+}
 
 final class Box {
   Box(this.tag, this.props, this.base, {this.id, this.pieces}) : style = base;
@@ -40,9 +62,8 @@ final class Box {
   Offset scroll = Offset.zero;
   BoxLayout? layout;
 
-  TextPainter? painter;
-  TextPainter? inked;
-  List<PlaceholderDimensions> holes = const [];
+  TextFlow? flow;
+  InlineLines? lines;
   Motion? motion;
   RenderBox? child;
   (ui.Picture, bool)? drawing;
@@ -93,6 +114,19 @@ final class Box {
   int? get canvas => switch (props['draw']) {
     {'canvas': final int index} => index,
     _ => null,
+  };
+
+  bool get marked => style.display == 'list-item';
+
+  late final bool alone = switch (parent) {
+    null => true,
+    final parent when parent.isText => true,
+    final parent => const {
+      'flex',
+      'inline-flex',
+      'grid',
+      'inline-grid',
+    }.contains(parent.base.display),
   };
 
   bool get isWidget => kit != null || widgets.contains(tag);

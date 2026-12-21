@@ -1,6 +1,8 @@
 mod ffi;
 mod grid;
 mod length;
+mod replaced;
+mod seen;
 mod style;
 mod tree;
 
@@ -8,7 +10,7 @@ pub use ffi::{
     Handle, MeasureFn, liquid_app_layout_compute, liquid_app_layout_dirty, liquid_app_layout_free,
     liquid_app_layout_new, liquid_app_layout_style,
 };
-pub use tree::{Available, FIELDS, LayoutTree, Measured};
+pub use tree::{Asked, Available, FIELDS, LayoutTree, Measured};
 
 pub const MAX_BOXES: usize = 8_192;
 pub const MAX_BOX_DEPTH: usize = 64;

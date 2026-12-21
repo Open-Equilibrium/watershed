@@ -92,16 +92,15 @@ final class _Builder {
     var count = number(box.props['start'], 1).toInt();
     for (final child in _flat(children)) {
       if (child is! Json) {
-        run.text('$child', box.base, null);
+        run.text('$child', box);
         continue;
       }
       final style = _style(child);
-      final loose = style.position == 'absolute' || style.position == 'fixed';
-      if (!items && !loose && style.display.startsWith('inline')) {
+      if (!items && !style.loose && style.display.startsWith('inline')) {
         run.element(child, style, box);
         continue;
       }
-      if (!loose) run.end();
+      if (!style.loose) run.end();
       final made = _element(child);
       if (style.display == 'list-item') made.number = count++;
       _adopt(box, made);
@@ -126,19 +125,24 @@ final class _Run {
   final Box box;
   var pieces = <Piece>[];
   var inlines = <Box>[];
+  final open = <Box>[];
   var spaced = true;
 
-  void text(String raw, CssStyle style, Box? owner) {
+  void text(String raw, Box host) {
+    final style = host.base;
     final wrap = style.str('white-space', 'normal');
     var text = raw;
-    if (wrap == 'normal' || wrap == 'nowrap') {
-      text = text.replaceAll(RegExp(r'[ \t\n\r]+'), ' ');
+    if (wrap == 'pre' || wrap == 'pre-wrap') {
+      spaced = false;
+    } else {
+      text = wrap == 'pre-line'
+          ? text
+                .replaceAll(RegExp('[ \t]+'), ' ')
+                .replaceAll(RegExp(' ?\n ?'), '\n')
+          : text.replaceAll(RegExp('[ \t\n\r]+'), ' ');
       if (spaced && text.startsWith(' ')) text = text.substring(1);
       if (text.isEmpty) return;
-      spaced = text.endsWith(' ');
-    } else {
-      if (wrap == 'pre-line') text = text.replaceAll(RegExp('[ \t]+'), ' ');
-      spaced = false;
+      spaced = text.endsWith(' ') || text.endsWith('\n');
     }
     text = switch (style.str('text-transform')) {
       'uppercase' => text.toUpperCase(),
@@ -149,46 +153,25 @@ final class _Run {
       ),
       _ => text,
     };
-    if (style.str('word-break') == 'break-all') {
-      text = text.split('').join('\u200b');
-    }
-    pieces.add((text: text, style: style, box: owner, atomic: false));
+    pieces.add(Piece(PieceKind.text, host, text: text));
   }
 
   void element(Json node, CssStyle style, Box owner) {
     final tag = node['type']! as String;
     if (tag == 'br') {
-      pieces.add((text: '\n', style: box.base, box: null, atomic: false));
+      pieces.add(Piece(PieceKind.text, owner, text: '\n'));
       spaced = true;
       return;
     }
-    final children = (node['children'] as List?) ?? const [];
     final whole =
         style.display != 'inline' ||
         replaced.contains(tag) ||
         _isKit(tag) ||
-        style.bordered ||
         style.positioned ||
-        style.stacks ||
-        style.str('vertical-align', 'baseline') != 'baseline' ||
-        style.background != null ||
-        style.list('background-image').isNotEmpty ||
-        const [
-          'padding-left',
-          'padding-right',
-          'padding-top',
-          'padding-bottom',
-          'margin-left',
-          'margin-right',
-        ].any((name) => !same(style.map[name] ?? 0, 0)) ||
-        children.whereType<Json>().any(
-          (child) =>
-              child['s'] != null &&
-              !builder._style(child).display.startsWith('inline'),
-        );
+        style.stacks;
     if (whole) {
       final made = builder._element(node)..parent = owner;
-      pieces.add((text: '\ufffc', style: style, box: made, atomic: true));
+      pieces.add(Piece.atomic(made));
       spaced = false;
       return;
     }
@@ -196,42 +179,52 @@ final class _Run {
       ..sensitive = (node['d'] as int?) ?? 0
       ..parent = owner;
     inlines.add(made);
+    open.add(made);
+    pieces.add(Piece(PieceKind.open, made));
+    final children = (node['children'] as List?) ?? const [];
     for (final child in builder._flat(children)) {
-      if (child is Json) {
-        element(child, builder._style(child), made);
-      } else {
-        text('$child', style, made);
+      if (child is! Json) {
+        text('$child', made);
+        continue;
       }
+      final style = builder._style(child);
+      if (style.loose || !style.display.startsWith('inline')) {
+        block(builder._element(child), made);
+      } else {
+        element(child, style, made);
+      }
+    }
+    open.removeLast();
+    pieces.add(Piece(PieceKind.close, made));
+  }
+
+  void block(Box made, Box owner) {
+    if (made.base.loose) {
+      builder._adopt(box, made..parent = owner);
+      return;
+    }
+    for (final inline in open.reversed) {
+      pieces.add(Piece(PieceKind.close, inline, edge: false));
+    }
+    end();
+    builder._adopt(box, made);
+    made.parent = owner;
+    for (final inline in open) {
+      pieces.add(Piece(PieceKind.open, inline, edge: false));
     }
   }
 
   void end() {
-    var list = pieces;
+    final (list, held) = (pieces, inlines);
     pieces = [];
-    spaced = true;
-    final wrap = box.base.str('white-space', 'normal');
-    if (wrap == 'normal' || wrap == 'nowrap') {
-      while (list.isNotEmpty && !list.last.atomic) {
-        final last = list.last;
-        final text = last.text.endsWith(' ')
-            ? last.text.substring(0, last.text.length - 1)
-            : last.text;
-        if (text == last.text) break;
-        list = [
-          ...list.take(list.length - 1),
-          if (text.isNotEmpty)
-            (text: text, style: last.style, box: last.box, atomic: false),
-        ];
-      }
-    }
-    final held = inlines;
     inlines = [];
-    if (list.isEmpty) return;
+    spaced = true;
+    if (!list.any((piece) => piece.fills || piece.edge)) return;
     final made = Box('#text', const {}, box.base, pieces: list)
       ..inlines = held
       ..children = [
         for (final piece in list)
-          if (piece.atomic) piece.box!,
+          if (piece.atomic) piece.host,
       ];
     builder._adopt(box, made);
   }

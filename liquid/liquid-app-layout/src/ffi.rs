@@ -5,12 +5,12 @@
               floats nobody else uses during the call; `measure` writes three floats and returns"
 )]
 
-use crate::tree::{Available, FIELDS, LayoutTree, Measured};
+use crate::tree::{Asked, Available, FIELDS, LayoutTree, Measured};
 use serde_json::Value;
 use std::cell::RefCell;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-pub type MeasureFn = extern "C" fn(u32, f32, f32, f32, f32, *mut f32);
+pub type MeasureFn = extern "C" fn(u32, f32, f32, f32, f32, f32, *mut f32);
 
 pub struct Handle(RefCell<LayoutTree>);
 
@@ -48,17 +48,21 @@ fn code(space: Available) -> f32 {
     }
 }
 
-fn answered(
-    measure: MeasureFn,
-    node: usize,
-    known: [Option<f32>; 2],
-    room: [Available; 2],
-) -> Measured {
-    let [known_width, known_height] = known.map(|known| known.unwrap_or(UNKNOWN));
-    let [width, height] = room.map(code);
+fn answered(measure: MeasureFn, node: usize, asked: Asked) -> Measured {
+    let [known_width, known_height] = asked.known.map(|known| known.unwrap_or(UNKNOWN));
+    let [width, height] = asked.room.map(code);
+    let basis = asked.basis.unwrap_or(UNKNOWN);
     let mut answer = [0.0, 0.0, UNKNOWN];
     let slot = answer.as_mut_ptr();
-    measure(node as u32, known_width, known_height, width, height, slot);
+    measure(
+        node as u32,
+        known_width,
+        known_height,
+        width,
+        height,
+        basis,
+        slot,
+    );
     let [width, height, baseline] = answer;
     Measured {
         width,
@@ -104,6 +108,7 @@ pub unsafe extern "C" fn liquid_app_layout_compute(
     tree: *const Handle,
     width: f32,
     height: f32,
+    fit: bool,
     measure: Option<MeasureFn>,
     out: *mut f32,
     out_len: usize,
@@ -114,9 +119,8 @@ pub unsafe extern "C" fn liquid_app_layout_compute(
         if out.is_null() || !out.is_aligned() || out_len != tree.len() * FIELDS {
             return None;
         }
-        tree.compute([space(width), space(height)], &mut |node, known, room| {
-            answered(measure, node, known, room)
-        })?;
+        let room = [space(width), space(height)];
+        tree.compute(room, fit, &mut |node, asked| answered(measure, node, asked))?;
         tree.write(unsafe { std::slice::from_raw_parts_mut(out, out_len) });
         Some(true)
     })
