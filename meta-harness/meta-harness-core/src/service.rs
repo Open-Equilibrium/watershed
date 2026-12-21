@@ -16,6 +16,7 @@ use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, Response};
 
 mod admit;
+mod adoption;
 pub(crate) mod agents;
 mod browser;
 mod calls;
@@ -675,12 +676,14 @@ impl Session {
             }
             HostsCall::Carry { thread, carry } => {
                 let (root, handle) = self.arrived(&thread).await?;
-                carry::adopt(shared, &root, &handle, *carry, self.caller.access()).await?;
+                adoption::adopt(shared, &root, &handle, *carry, self.caller.access()).await?;
                 to(())
             }
             HostsCall::CarryTools { thread, tools } => {
                 let (_, handle) = self.arrived(&thread).await?;
-                to(sets::arrive(shared, &handle, tools).await.map(|_| ())?)
+                to(sets::arrive(shared, &handle, tools, false)
+                    .await
+                    .map(|_| ())?)
             }
             HostsCall::Revoke(name) => {
                 let had_client = shared.links.revoke(&shared.store, &name).await?;

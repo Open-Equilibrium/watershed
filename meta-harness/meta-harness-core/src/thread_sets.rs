@@ -15,6 +15,11 @@ CREATE TABLE IF NOT EXISTS thread_set (
 CREATE TABLE IF NOT EXISTS existing_bound (once INTEGER PRIMARY KEY);
 ";
 
+pub(crate) fn migrate(db: &Connection) -> Result<(), String> {
+    let copied = ("copied", "INTEGER NOT NULL DEFAULT 0");
+    crate::store::add_columns(db, "thread_set", &[copied]).map(|_| ())
+}
+
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum ThreadSet {
@@ -307,6 +312,34 @@ pub(crate) fn arrive(
     let nothing = Binding::default();
     let notice = (binding != nothing).then_some(turn);
     bind(db, thread, &nothing, notice)
+}
+
+pub(crate) fn drop_copy(db: &Connection, thread: &str) -> Result<(), String> {
+    on_copy(db, thread, "DELETE FROM thread_set")
+}
+
+pub(crate) fn empty_copy(db: &Connection, thread: &str) -> Result<(), String> {
+    let emptied = "UPDATE thread_set SET set_id = NULL, changes = '{}', notice = NULL";
+    on_copy(db, thread, emptied)
+}
+
+pub(crate) fn keep_copy(db: &Connection, thread: &str) -> Result<(), String> {
+    on_copy(db, thread, "UPDATE thread_set SET copied = 0")
+}
+
+fn on_copy(db: &Connection, thread: &str, change: &str) -> Result<(), String> {
+    db.execute(&format!("{change} WHERE thread = ?1 AND copied"), [thread])
+        .map_err(failed)
+        .map(|_| ())
+}
+
+pub(crate) fn mark_copy(db: &Connection, thread: &str) -> Result<(), String> {
+    db.execute(
+        "UPDATE thread_set SET copied = 1 WHERE thread = ?1",
+        [thread],
+    )
+    .map_err(failed)
+    .map(|_| ())
 }
 
 pub(crate) fn notice(db: &Connection, thread: &str) -> Result<Option<u64>, String> {
