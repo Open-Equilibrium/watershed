@@ -621,6 +621,29 @@ fn a_new_workspace_takes_over_a_hosts_sets_with_its_ids_as_one_step_that_undo_ta
 }
 
 #[test]
+fn capabilities_are_untouched_only_until_something_was_ever_in_them() {
+    let untouched = |w: Workspace| {
+        let mut w = Workspace::open(w.into_store()).unwrap();
+        w.capabilities_untouched().unwrap()
+    };
+    assert!(untouched(capabilities()));
+
+    let mut held = capabilities();
+    set(&mut held, "Hiring");
+    assert!(!untouched(held));
+
+    let mut deleted = capabilities();
+    let hiring = set(&mut deleted, "Hiring");
+    done(&mut deleted, Mutation::DeleteSet { set: hiring });
+    assert!(!untouched(deleted));
+
+    let mut undone = capabilities();
+    done(&mut undone, take_over("github"));
+    undone.undo(&owner()).unwrap();
+    assert!(!untouched(undone));
+}
+
+#[test]
 fn sets_taken_over_pass_the_checks_of_created_ones_and_keep_what_the_workspace_has() {
     let mut w = capabilities();
     let deleted = server(&mut w, "github");

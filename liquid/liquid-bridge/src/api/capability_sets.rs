@@ -46,6 +46,10 @@ pub struct BridgeSetLeft {
 }
 
 impl LiquidWorkspace {
+    pub fn capabilities_untouched(&self) -> Result<bool, String> {
+        self.ask(|workspace| workspace.capabilities_untouched())
+    }
+
     pub fn capabilities_unknown_sets(&self, set_ids: Vec<String>) -> Result<Vec<String>, String> {
         self.ask(|workspace| workspace.unknown_sets(&set_ids))
     }

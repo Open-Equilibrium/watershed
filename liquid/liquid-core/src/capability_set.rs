@@ -184,6 +184,12 @@ impl<S: Store> Workspace<S> {
         Ok(content.items.is_empty() && sets.is_none_or(|sets| doc.length(&sets) == 0))
     }
 
+    pub fn capabilities_untouched(&mut self) -> Result<bool, Error> {
+        let area = self.capabilities_area()?.ok_or(Error::NotFound)?;
+        let history = self.store.history_of(&[Document::Area(area)], None, 2)?;
+        Ok(history.len() < 2 && self.never_had_a_set()?)
+    }
+
     pub fn unknown_sets(&mut self, ids: &[String]) -> Result<Vec<String>, Error> {
         let (doc, _) = self.catalog_doc()?;
         let sets = model::child(doc, &ROOT, SETS.map);
