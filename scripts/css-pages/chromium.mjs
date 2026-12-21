@@ -194,7 +194,7 @@ export async function record(stage, folder, out, { shots = SHOTS, planted = "", 
     writeFileSync(join(out, `${shot}.json`), JSON.stringify(await page.evaluate(looks)));
     writeFileSync(join(out, `${shot}.colours.json`), JSON.stringify(await page.evaluate(colours)));
     writeFileSync(join(out, `${shot}.drawings.json`), JSON.stringify(await page.evaluate(drawings)));
-    const height = await page.evaluate(() => Math.max(1, Math.ceil(document.documentElement.getBoundingClientRect().height)));
+    const height = await page.evaluate(() => Math.max(1, Math.min(document.documentElement.scrollHeight, Math.ceil(document.documentElement.getBoundingClientRect().height))));
     for (let top = 0, strip = 0; top < height; top += STRIP, strip++) {
       const clip = { x: 0, y: top, width: Number(width), height: Math.min(STRIP, height - top) };
       await page.screenshot({ path: join(out, `${shot}.${strip}.png`), fullPage: true, clip });
