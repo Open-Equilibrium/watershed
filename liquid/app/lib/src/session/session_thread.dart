@@ -23,6 +23,8 @@ class ThreadSession {
   bool draft;
   bool startAttempted = false;
   int _issuePicks = 0;
+  Future<bool>? _modelChange;
+  BridgeModelChoice? _modelInEffect;
   bool newAgent = false;
   bool builtIn = false;
   bool renameOnAttach = false;

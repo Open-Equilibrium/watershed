@@ -2365,6 +2365,41 @@ void main() {
     );
   });
 
+  testWidgets('a review comment is sent once, also when Send is clicked twice, '
+      'and a refused message brings it back', (tester) async {
+    await show(tester);
+    final session = project.session;
+    final comment = BridgeReviewComment(
+      sectionId: 'section-1',
+      sectionTitle: 'Browser',
+      filePath: 'lib/main.dart',
+      startIndex: 0,
+      endIndex: 0,
+      rangeLabel: '1',
+      text: 'Rename this.',
+      diff: '',
+      fenceLanguage: 'diff',
+    );
+    state.thread.diff.comments.value = [comment];
+    await tester.pumpAndSettle();
+    final gate = session.gates['send'] = Completer<void>();
+    await tester.tap(find.byType(SendButton));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.byType(SendButton), warnIfMissed: false);
+    await tester.pump();
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(session.reviewComments, [comment]);
+    expect(state.thread.diff.comments.value, isEmpty);
+
+    state.thread.diff.comments.value = [comment];
+    session.sendError = 'the agent is busy';
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(SendButton));
+    await tester.pumpAndSettle();
+    expect(state.thread.diff.comments.value, [comment]);
+  });
+
   AssistantCitation citedIn(String thread) => AssistantCitation(
     environmentId: fakeEnvironment,
     threadId: thread,

@@ -660,6 +660,7 @@ class _ComposerState extends State<Composer> {
     final thread = owner.key.thread;
     final typedIn = taken.key == draftOfThread(owner.key);
     widget.state.removeAnnotations(previewAnnotations);
+    _keepReviews(owner, owner.diff.comments.value, sent: reviewComments);
     setState(() => _submitting.add(owner));
     final sent = await owner.send(
       text,
@@ -672,8 +673,11 @@ class _ComposerState extends State<Composer> {
     _submitting.remove(owner);
     if (mounted) setState(() {});
     if (sent) from.forget(attachments);
-    if (sent && reviewComments.isNotEmpty) {
-      _keepReviews(owner, owner.diff.comments.value, sent: reviewComments);
+    if (!sent && reviewComments.isNotEmpty) {
+      owner.diff.comments.value = [
+        ...reviewComments,
+        ...owner.diff.comments.value,
+      ];
     }
     if (!sent && previewAnnotations.isNotEmpty) {
       widget.state.restoreAnnotations(thread, previewAnnotations);
@@ -772,6 +776,7 @@ class _ComposerState extends State<Composer> {
               state.agents.open,
               state.open,
               state.annotations,
+              state.thread.diff.comments,
               state.thread.starting,
               state.thread.openFailed,
               state.thread.issue,
