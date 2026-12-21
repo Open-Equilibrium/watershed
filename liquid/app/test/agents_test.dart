@@ -260,7 +260,7 @@ void main() {
       await tester.enterText(_agentText, 'morning-news');
       await tap(tester, find.text('Rename').last);
       expect(chat.host.calls, contains(update('rename=morning-news')));
-      await tap(tester, find.byKey(const Key('add page icon')));
+      await tap(tester, find.byKey(const Key('agent icon')));
       await pickMoneyIcon(tester);
       expect(chat.host.calls, contains(update('rename=null icon=💰')));
 
@@ -380,6 +380,7 @@ void main() {
           agent: 'agent-news-bot',
           name: 'news-bot',
           title: 'Morning Desk',
+          icon: '',
           thread: 'thread-7',
           message: 'msg-1',
           text: 'is main green?',

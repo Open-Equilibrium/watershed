@@ -1,5 +1,5 @@
 use super::*;
-use meta_harness_core::Handoff;
+use meta_harness_core::{CarriedTools, ChatItem, Handoff};
 
 fn departed(snapshot: &Snapshot) -> Option<String> {
     match &snapshot.handoff {
@@ -136,6 +136,7 @@ pub(crate) fn carried(instructions: &str) -> AgentCarry {
         }],
         routines: Vec::new(),
         handoff: String::new(),
+        set: None,
     }
 }
 
@@ -169,6 +170,15 @@ async fn only_the_paired_origin_can_retry_a_failed_carry_and_introduce_the_renam
     let mut profile = news_carry();
     assert_refused(
         stranger.adopt_agent(&id, profile.clone()).await,
+        "did not arrive from",
+    );
+    let tools = CarriedTools {
+        workspace: "w1".to_owned(),
+        set: None,
+        changes: Default::default(),
+    };
+    assert_refused(
+        stranger.carry_tools(&id, tools).await,
         "did not arrive from",
     );
     assert!(host.agents().await.unwrap().is_empty());
@@ -240,6 +250,75 @@ async fn only_the_paired_origin_can_retry_a_failed_carry_and_introduce_the_renam
 
 fn news_carry() -> AgentCarry {
     carried("# news-bot\nKeep the news page current.")
+}
+
+fn hiring() -> ThreadSet {
+    ThreadSet::Id("hiring".to_owned())
+}
+
+async fn hiring_thread(project: &remote::Project) -> remote::Thread {
+    let begun = StartThread {
+        set: SetChoice::Id("hiring".to_owned()),
+        changes: threads::servers(&[("only-here", true)]),
+        ..start("Go", worktree(), Permissions::FullAccess)
+    };
+    let thread = project.start(begun).await.unwrap();
+    wait(&thread, completed(1)).await;
+    thread
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_move_takes_the_capability_set_along_or_says_that_the_new_host_has_no_such_set() {
+    let dir = tempdir::Dir::new();
+    let (repo_a, repo_b, link) = linked_repos(dir.path()).await;
+    let (a, b) = (&link.a.1, &link.b.1);
+    let sets = || vec![set_of("everyday", &["alpha"]), set_of("hiring", &["beta"])];
+    apply_sets(a, "w1", sets()).await;
+    apply_sets(b, "w1", sets()).await;
+    let project_a = a.project(&repo_a).await.unwrap();
+    let project_b = b.project(&repo_b).await.unwrap();
+
+    let thread = hiring_thread(&project_a).await;
+    let arrived = project_b.open(&depart(&link, &thread).await).await.unwrap();
+    on_set(&arrived, hiring(), &["beta"]).await;
+
+    let bot = NewAgent {
+        set: SetChoice::Id("hiring".to_owned()),
+        ..news_bot(&repo_a)
+    };
+    let created = a.agent_create(bot).await.unwrap();
+    let thread = project_a.open(&created.thread).await.unwrap();
+    wait(&thread, completed(1)).await;
+    let arrived = project_b.open(&depart(&link, &thread).await).await.unwrap();
+    on_set(&arrived, hiring(), &["beta"]).await;
+    let agents = b.agents().await.unwrap();
+    assert_eq!(agents[0].set.as_deref(), Some("hiring"));
+
+    let thread = hiring_thread(&project_a).await;
+    let mut unreachable = destination_at(dir.path(), true).await;
+    let id = depart(&link, &thread).await;
+    tried(&mut unreachable).await;
+    apply_sets(b, "w1", vec![set_of("everyday", &["alpha"])]).await;
+    let Hosts {
+        a: (stopped, _),
+        b: (_b, b),
+        url_b,
+    } = link;
+    stopped.stop().await;
+    let readdress = "UPDATE host_link SET address = ?1";
+    store(dir.path(), "a").execute(readdress, [url_b]).unwrap();
+    let (_a, _host) = start_service(&dir.path().join("a")).await;
+    let arrived = b.project(&repo_b).await.unwrap().open(&id).await.unwrap();
+    settle("the thread says that its set is missing", async || {
+        let transcript = arrived.snapshot().await.unwrap().transcript;
+        let told = |item: &ChatItem| {
+            item.text
+                .contains("capability set is not on this agent host")
+        };
+        transcript.iter().any(told).then_some(())
+    })
+    .await;
+    on_set(&arrived, ThreadSet::None, &[]).await;
 }
 
 async fn refuse_second_routine(carrier: &remote::Host, thread: &remote::Thread) {
@@ -417,11 +496,7 @@ async fn an_agent_refuses_every_change_on_the_host_it_leaves_until_its_carry_fin
     );
     assert_refused(a.agent_apply("news-bot", held).await, MOVING);
     assert_refused(a.agent_undo("news-bot", held).await, MOVING);
-    assert_refused(
-        a.agent_update("news-bot", Some("Avalon".to_owned()), None, None, None)
-            .await,
-        MOVING,
-    );
+    assert_refused(rename(a, "Avalon").await, MOVING);
     assert_refused(
         a.agent_routine_add("news-bot", every_hour("Morning", "Check the feeds."))
             .await,
@@ -526,6 +601,7 @@ async fn a_failed_carry_whose_one_try_was_cut_short_is_still_tried_once() {
             "news-bot",
             None,
             Some("lucide:newspaper".to_owned()),
+            None,
             None,
             None,
         )

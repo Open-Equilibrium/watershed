@@ -98,7 +98,7 @@ class _LiquidAppState extends State<LiquidApp> {
           builder: (context, child) =>
               UiScale(scale: chosen.textSize.scale, child: child!),
           home: ListenableBuilder(
-            listenable: widget.workspaces ?? const Quiet(),
+            listenable: Listenable.merge([widget.workspaces]),
             builder: (context, _) => widget.workspaces?.switching ?? false
                 ? const SizedBox.shrink()
                 : _WorkspaceCapabilities(

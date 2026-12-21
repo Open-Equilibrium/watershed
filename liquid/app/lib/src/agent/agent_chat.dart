@@ -333,7 +333,13 @@ class MentionBlock extends StatelessWidget {
           Row(
             spacing: WsMetrics.space2,
             children: [
-              AgentInitial(title.characters.first.toUpperCase()),
+              AgentIcon(
+                title: title,
+                icon: switch (hosted?.agent) {
+                  final agent? => agent.named ? agent.icon : '',
+                  null => mention.icon,
+                },
+              ),
               Text(title, style: compactStyle(ws.text, WsMetrics.fwSemibold)),
               Text(
                 mention.answered

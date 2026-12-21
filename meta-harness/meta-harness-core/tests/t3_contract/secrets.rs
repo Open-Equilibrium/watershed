@@ -9,7 +9,7 @@ fn asked(snapshot: &Snapshot) -> (PendingRequest, SecretRequest) {
     }
 }
 
-fn reply(snapshot: &Snapshot) -> &str {
+pub(super) fn reply(snapshot: &Snapshot) -> &str {
     snapshot
         .transcript
         .iter()

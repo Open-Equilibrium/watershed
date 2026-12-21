@@ -412,6 +412,7 @@ fn a_count_dart_cannot_hold_stays_absent() {
         generation: 1,
         next_run_ms: over,
         threads: Vec::new(),
+        set: None,
     });
     assert_eq!((change.turn, agent.next_run_ms), (None, None));
 }

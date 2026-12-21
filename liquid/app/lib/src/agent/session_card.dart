@@ -25,6 +25,7 @@ import 'card_scripts.dart';
 import 'card_servers.dart';
 import 'card_usage.dart';
 import 'git_actions.dart';
+import 'instruction_list.dart';
 import 'pull_request_rows.dart';
 import 'session_card_layout.dart';
 import 'session_card_rows.dart';
@@ -42,11 +43,13 @@ class SessionCard extends StatefulWidget {
     required this.beside,
     required this.onOutsidePress,
     this.workspace,
+    this.sourceOpener,
   });
 
   final SessionState state;
   final SessionCardSettingsController settings;
   final WorkspaceState? workspace;
+  final SourceOpener? sourceOpener;
 
   final ValueChanged<DiffScope> onChanges;
 
@@ -114,6 +117,8 @@ class _SessionCardState extends State<SessionCard> {
                     widget.state.thread.projectScripts,
                     widget.state.thread.automations,
                     widget.state.agents.open,
+                    widget.state.thread.tools,
+                    widget.state.thread.model,
                     widget.state.thread.lineage,
                     widget.state.thread.limits,
                     widget.state.thread.hostName,
@@ -164,6 +169,7 @@ class _SessionCardState extends State<SessionCard> {
         ? state.thread.automations.value
         : const <BridgeAutomation>[];
     final agent = state.agents.composing.value ? null : state.agents.open.value;
+    final instructions = state.thread.tools.instructions.isNotEmpty;
     final lineage = state.thread.lineage.value;
     final hasLineage =
         shown.shows(CardItem.lineage) &&
@@ -197,6 +203,7 @@ class _SessionCardState extends State<SessionCard> {
       showAutomations,
       automations.length,
       agent != null,
+      state.thread.tools.instructions.length,
       hasLineage,
       hasSideChats,
       hasStatistics,
@@ -228,6 +235,7 @@ class _SessionCardState extends State<SessionCard> {
         servers.isNotEmpty ||
         automations.isNotEmpty ||
         agent != null ||
+        instructions ||
         hasLineage ||
         hasSideChats ||
         hasStatistics ||
@@ -287,8 +295,15 @@ class _SessionCardState extends State<SessionCard> {
         'agent': (divided) => AgentSection(
           state: state,
           workspace: widget.workspace,
+          sourceOpener: widget.sourceOpener,
           hosted: agent,
           divided: divided,
+        )
+      else if (full && instructions)
+        'agent': (divided) => InstructionList(
+          thread: state.thread,
+          divided: divided,
+          openerOf: widget.sourceOpener,
         ),
       if (full && showAutomations && (automations.isNotEmpty || agent != null))
         'automations': (divided) => AutomationsSection(

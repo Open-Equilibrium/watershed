@@ -7,6 +7,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge.dart';
 import '../rust/api/capabilities.dart';
 import '../rust/api/github.dart';
 import '../rust/api/hosts.dart';
+import '../rust/api/thread_tools.dart';
 import '../settings_file.dart';
 import '../workspace/workspace_switcher.dart' show unnamedWorkspace;
 import '../workspace/workspaces.dart';
@@ -221,24 +222,32 @@ abstract interface class AgentHostLinks {
 
   bool online(String? address);
 
-  Future<BridgeFollows?> follows(String? address);
+  String? environmentOf(String? address);
 
-  Future<void> follow(String? address, BridgeFollows follows);
+  Future<BridgeFollows?> follows(String? address, {String? environment});
+
+  Future<void> follow(
+    String? address,
+    BridgeFollows follows, {
+    String? environment,
+  });
 
   Future<BridgeApplyReport> apply(
     String? address,
     BridgeFollows follows,
     BridgeCapabilities desired,
-    List<BridgeBlock> overwrite,
-  );
+    List<BridgeBlock> overwrite, {
+    String? environment,
+  });
 
   Future<BridgeApplyReport> compare(
     String? address,
     String workspace,
-    BridgeCapabilities desired,
-  );
+    BridgeCapabilities desired, {
+    String? environment,
+  });
 
-  Future<BridgeCapabilities> current(String? address);
+  Future<BridgeCapabilities> current(String? address, {String? environment});
 
   Future<BridgeGitHubStatus> githubStatus(String? address);
 
@@ -247,7 +256,26 @@ abstract interface class AgentHostLinks {
     String file,
     String text, {
     required bool mcpServer,
+    String? environment,
   });
+
+  Future<BridgeVersions> versions(String? address, {String? environment});
+
+  Future<void> setVersionCheck(
+    String? address, {
+    required bool on,
+    String? environment,
+  });
+
+  Future<List<String>> fixVersion(
+    String? address,
+    String server, {
+    String? environment,
+  });
+
+  Future<BridgeFollowedSets> sets(String? address, {String? environment});
+
+  Future<Map<String, int>> setThreads(String? address, {String? environment});
 
   void disconnect(String address);
 
@@ -397,23 +425,25 @@ class AgentHostsController extends ValueNotifier<AgentHostsSettings> {
 
   Future<void> refreshFollows(String? address) async {
     final choices = _followChoices;
-    final reported = await links.follows(address);
+    final environment = links.environmentOf(address);
+    final reported = await links.follows(address, environment: environment);
     if (choices != _followChoices) return;
     if (reported != null) return _remember(address, reported);
     final fallback = followsOf(address) ?? workspaces().current;
-    await links.follow(address, fallback);
+    await links.follow(address, fallback, environment: environment);
     await _remember(address, fallback);
   }
 
   Future<void> follow(
     String? address,
-    BridgeFollows follows,
-  ) => _change(() async {
+    BridgeFollows follows, {
+    String? environment,
+  }) => _change(() async {
     _followChoices++;
     final name = _nameOf(address, value);
     await _step(
       'Could not make $name follow ${follows.name}; nothing changed.',
-      () => links.follow(address, follows),
+      () => links.follow(address, follows, environment: environment),
     );
     await _step(
       '$name follows ${follows.name} now, but this device could not keep that.',

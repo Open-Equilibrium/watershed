@@ -32,7 +32,7 @@ CREATE TABLE IF NOT EXISTS agent_mention (
 
 const MAX_NAME_CHARS: usize = 40;
 const MAX_ICON_BYTES: usize = 200;
-const INSTRUCTIONS: &str = "instructions.md";
+pub(crate) const INSTRUCTIONS: &str = "instructions.md";
 pub(crate) const ROUTINE_KEYS: [&str; 10] = [
     "id",
     "title",
@@ -59,6 +59,8 @@ pub struct NewAgent {
     pub request: Option<String>,
     #[serde(default)]
     pub thread: Option<String>,
+    #[serde(default)]
+    pub set: crate::SetChoice,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -78,6 +80,7 @@ pub struct Agent {
     pub generation: u64,
     pub next_run_ms: Option<u64>,
     pub threads: Vec<String>,
+    pub set: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -121,6 +124,8 @@ pub struct Mention {
     pub agent: String,
     pub name: String,
     pub title: String,
+    #[serde(default)]
+    pub icon: String,
     pub thread: String,
     pub message: String,
     pub text: String,
@@ -153,6 +158,7 @@ pub struct AgentCarry {
     pub routines: Vec<Value>,
     #[serde(default)]
     pub handoff: String,
+    pub set: Option<crate::CarriedTools>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -335,6 +341,7 @@ pub(crate) fn pack(agent: &Agent, routines: Vec<Value>) -> Result<AgentCarry, St
         files,
         routines,
         handoff: String::new(),
+        set: None,
     })
 }
 
@@ -525,6 +532,7 @@ pub(crate) fn migrate(db: &Connection) -> Result<(), String> {
             ("icon", "TEXT NOT NULL DEFAULT ''"),
             ("carried", "TEXT"),
             ("move_failed", "TEXT"),
+            ("set_id", "TEXT"),
         ],
     )
     .map(|_| ())
@@ -580,7 +588,8 @@ pub(crate) fn create(
 }
 
 const COLUMNS: &str =
-    "id, name, named, root, model, permissions, request, thread, previous, generation, title, icon";
+    "id, name, named, root, model, permissions, request, thread, previous, generation, title, icon,
+     set_id";
 
 pub(crate) fn list(db: &Connection, home: &Path) -> Result<Vec<Agent>, String> {
     let mut query = db
@@ -706,6 +715,15 @@ pub(crate) fn set_icon(db: &Connection, id: &str, icon: &str) -> Result<(), Stri
         id,
         "UPDATE agent_profile SET icon = ?2 WHERE id = ?1",
         params![id, icon],
+    )
+}
+
+pub(crate) fn set_tools(db: &Connection, id: &str, set: Option<&str>) -> Result<(), String> {
+    update(
+        db,
+        id,
+        "UPDATE agent_profile SET set_id = ?2 WHERE id = ?1",
+        params![id, set],
     )
 }
 
@@ -943,7 +961,8 @@ pub(crate) fn add_mention(
 pub(crate) fn mentions(db: &Connection, source: &str) -> Result<Vec<Mention>, String> {
     let mut query = db
         .prepare(
-            "SELECT m.agent, p.name, COALESCE(NULLIF(p.title, ''), p.name), m.thread, m.message, m.created_ms, p.root, m.text
+            "SELECT m.agent, p.name, COALESCE(NULLIF(p.title, ''), p.name), m.thread, m.message, m.created_ms, p.root, m.text,
+                    CASE WHEN p.named THEN p.icon ELSE '' END
              FROM agent_mention m JOIN agent_profile p ON p.id = m.agent
              WHERE m.source = ?1 ORDER BY m.id",
         )
@@ -955,6 +974,7 @@ pub(crate) fn mentions(db: &Connection, source: &str) -> Result<Vec<Mention>, St
                 agent: row.get(0)?,
                 name: row.get(1)?,
                 title: row.get(2)?,
+                icon: row.get(8)?,
                 thread: row.get(3)?,
                 message: row.get(4)?,
                 created_ms: u64::try_from(created).unwrap_or_default(),
@@ -1096,6 +1116,7 @@ fn row_of(row: &rusqlite::Row<'_>, home: &Path) -> rusqlite::Result<Result<Agent
             generation: u64::try_from(generation).map_err(|e| e.to_string())?,
             next_run_ms: None,
             threads: Vec::new(),
+            set: row.get(12).map_err(failed)?,
             id,
         })
     })())

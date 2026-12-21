@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/capabilities/area_state.dart';
+import 'package:liquid/src/capabilities/sidebar.dart';
 import 'package:liquid/src/rust/api/capabilities.dart';
 import 'package:liquid/src/rust/api/capabilities_area.dart';
+import 'package:liquid/src/rust/api/capability_sets.dart';
 import 'package:liquid/src/rust/api/history.dart';
 import 'package:liquid/src/rust/api/replica.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
@@ -13,7 +15,36 @@ import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'fake_workspace.dart';
 
+const _byName = 'disable-model-invocation: true\n';
 const capsArea = 'capsarea00000000';
+
+Finder inSidebar(String text) => find.descendant(
+  of: find.byType(CapabilitiesSidebar),
+  matching: find.text(text),
+);
+
+Finder get areaHeader => find.byKey(const Key('capability header'));
+
+Finder get moreActions =>
+    find.descendant(of: areaHeader, matching: find.byTooltip('More actions'));
+
+Finder field(String label) => find.byKey(Key('$label field'));
+
+String metaOf(WidgetTester tester, [String line = 'meta']) => tester
+    .widget<Text>(find.byKey(Key('capability $line')))
+    .textSpan!
+    .toPlainText();
+
+Finder inCommandCenter(Finder matching) => find.descendant(
+  of: find.byKey(const Key('command center')),
+  matching: matching,
+);
+
+Future<void> searchCommandCenter(WidgetTester tester, String text) async {
+  await tester.enterText(inCommandCenter(find.byType(TextField)), text);
+  await tester.pump(const Duration(milliseconds: 300));
+  await tester.pumpAndSettle();
+}
 
 BridgeCapabilityEdit byMara([int? at]) => BridgeCapabilityEdit(
   actor: const BridgeActor(
@@ -26,12 +57,27 @@ BridgeCapabilityEdit byMara([int? at]) => BridgeCapabilityEdit(
       DateTime.now().copyWith(hour: 11, minute: 20).millisecondsSinceEpoch,
 );
 
+final _pinned = RegExp(r'(?:@|==)(\d[\w.-]*)');
+
 class _Skill {
   _Skill(this.description);
 
   String description;
+  String frontMatter = '';
+  String body = '';
   final files = <String, String>{};
+
+  String get text => '---\ndescription: $description\n$frontMatter---\n\n$body';
 }
+
+class FakeSet {
+  FakeSet(this.name);
+
+  String name;
+  final entries = <String>{};
+}
+
+typedef FakeCli = ({String name, String command, String description});
 
 class FakeCapabilities implements LiquidWorkspace {
   FakeCapabilities(this.fake) {
@@ -56,7 +102,15 @@ class FakeCapabilities implements LiquidWorkspace {
   final edited = <String, BridgeCapabilityEdit>{};
   final skills = <String, _Skill>{};
   final mcp = <String, String>{};
+  final skipped = <String, String>{};
   final githubLinks = <String>[];
+  final sets = <String, FakeSet>{};
+  final clis = <String, FakeCli>{};
+  final folders = <String, ({BridgeFolderKind kind, String name})>{};
+  final placed = <String, String>{};
+  String? defaultSet;
+  Object? writeError;
+  int exports = 0;
   final code = <String, String>{};
   final codePaths = <String, String>{};
   final liquid = <BridgeSkill>[
@@ -92,6 +146,7 @@ class FakeCapabilities implements LiquidWorkspace {
     final skill = await capabilitiesNewSkill(
       name: 'budget-check',
       description: 'Flags a milestone over budget.',
+      byName: false,
     );
     final script = await capabilitiesAddSkillFile(
       skill: skill,
@@ -99,7 +154,11 @@ class FakeCapabilities implements LiquidWorkspace {
     );
     code[script] = 'import sys\n';
     await capabilitiesAddSkillFile(skill: skill, path: 'reference.md');
-    await capabilitiesNewSkill(name: 'release-notes', description: 'Notes.');
+    await capabilitiesNewSkill(
+      name: 'release-notes',
+      description: 'Notes.',
+      byName: false,
+    );
     await capabilitiesNewMcpServer(name: 'github', url: false);
     await capabilitiesNewMcpServer(name: 'calendar', url: true);
     for (final page in _pages) {
@@ -110,6 +169,29 @@ class FakeCapabilities implements LiquidWorkspace {
     }
     calls.clear();
   }
+
+  Future<void> seedSets() async {
+    final hiring = await capabilitiesNewSet(name: 'Hiring');
+    final everyday = await capabilitiesNewSet(name: 'Everyday');
+    for (final set in [hiring, everyday]) {
+      await capabilitiesSwitchInSet(
+        setId: set,
+        item: idOf('budget-check'),
+        enabled: true,
+      );
+    }
+    await capabilitiesSetDefaultSet(setId: everyday);
+    calls.clear();
+  }
+
+  String setNamed(String name) =>
+      sets.entries.firstWhere((entry) => entry.value.name == name).key;
+
+  _Skill _skillNamed(String name) => skills[idOf(name)]!;
+
+  void write(String skill, String body) => _skillNamed(skill).body = body;
+
+  void callByName(String skill) => _skillNamed(skill).frontMatter = _byName;
 
   String idOf(String name) => switch (_pages
       .where((page) => page.title == name)
@@ -134,6 +216,11 @@ class FakeCapabilities implements LiquidWorkspace {
       kind: kind,
       name: name,
       edited: edited[id],
+      folder: placed[id],
+      fixedVersion: mcp.containsKey(id)
+          ? _pinned.firstMatch(code[id] ?? '')?.group(1)
+          : null,
+      skippedVersion: skipped[id],
     );
     final instructions = [
       for (final page in _pages)
@@ -146,7 +233,9 @@ class FakeCapabilities implements LiquidWorkspace {
           id: id,
           name: _title(id),
           description: skill.description,
+          byName: skill.frontMatter.isNotEmpty,
           edited: edited[id],
+          folder: placed[id],
           files: [
             for (final MapEntry(key: file, value: path) in skill.files.entries)
               entry(
@@ -170,7 +259,137 @@ class FakeCapabilities implements LiquidWorkspace {
       mcpServers: servers,
       liquidSkills: liquid,
       githubLinks: githubLinks,
+      sets: [
+        for (final MapEntry(key: id, value: set) in sets.entries)
+          BridgeCapabilitySet(
+            id: id,
+            name: set.name,
+            skillIds: [...set.entries.where(skills.containsKey)],
+            serverIds: [...set.entries.where(mcp.containsKey)],
+            edited: edited[id],
+          ),
+      ],
+      defaultSet: defaultSet,
+      clis: [
+        for (final MapEntry(key: id, value: cli) in clis.entries)
+          BridgeCliEntry(
+            id: id,
+            name: cli.name,
+            command: cli.command,
+            description: cli.description,
+            edited: edited[id],
+            folder: placed[id],
+          ),
+      ],
+      folders: [
+        for (final MapEntry(key: id, value: folder) in folders.entries)
+          BridgeCapabilityFolder(id: id, kind: folder.kind, name: folder.name),
+      ],
     );
+  }
+
+  @override
+  Future<String> capabilitiesNewSet({required String name}) async {
+    calls.add('new set $name');
+    final set = _id();
+    sets[set] = FakeSet(name);
+    return set;
+  }
+
+  @override
+  Future<void> capabilitiesRenameSet({
+    required String setId,
+    required String name,
+  }) async {
+    calls.add('rename set ${sets[setId]!.name} $name');
+    sets[setId]!.name = name;
+  }
+
+  @override
+  Future<void> capabilitiesDeleteSet({required String setId}) async {
+    calls.add('delete set ${sets.remove(setId)!.name}');
+    if (defaultSet == setId) defaultSet = null;
+  }
+
+  @override
+  Future<void> capabilitiesSwitchInSet({
+    required String setId,
+    required String item,
+    required bool enabled,
+  }) async {
+    final set = sets[setId]!;
+    calls.add('${enabled ? 'on' : 'off'} $item in ${set.name}');
+    enabled ? set.entries.add(item) : set.entries.remove(item);
+  }
+
+  @override
+  Future<void> capabilitiesSetDefaultSet({String? setId}) async {
+    calls.add('default set ${sets[setId]?.name}');
+    defaultSet = setId;
+  }
+
+  @override
+  Future<String> capabilitiesNewCli({
+    required String name,
+    required String command,
+    required String description,
+  }) async {
+    calls.add('new CLI $name: $command');
+    final cli = _id();
+    clis[cli] = (name: name, command: command, description: description);
+    return cli;
+  }
+
+  @override
+  Future<void> capabilitiesEditCli({
+    required String cli,
+    required String name,
+    required String command,
+    required String description,
+  }) async {
+    calls.add('edit CLI $name: $command');
+    clis[cli] = (name: name, command: command, description: description);
+  }
+
+  @override
+  Future<void> capabilitiesDeleteCli({required String cli}) async {
+    calls.add('delete CLI ${clis.remove(cli)!.name}');
+  }
+
+  @override
+  Future<String> capabilitiesNewFolder({
+    required BridgeFolderKind kind,
+    required String name,
+  }) async {
+    calls.add('new folder $name for ${kind.name}');
+    final folder = _id();
+    folders[folder] = (kind: kind, name: name);
+    return folder;
+  }
+
+  @override
+  Future<void> capabilitiesRenameFolder({
+    required String folder,
+    required String name,
+  }) async {
+    calls.add('rename folder $name');
+    folders[folder] = (kind: folders[folder]!.kind, name: name);
+  }
+
+  @override
+  Future<void> capabilitiesDeleteFolder({required String folder}) async {
+    calls.add('delete folder ${folders.remove(folder)!.name}');
+    placed.removeWhere((_, held) => held == folder);
+  }
+
+  @override
+  Future<void> capabilitiesMoveToFolder({
+    required String item,
+    required BridgeFolderKind kind,
+    String? folder,
+  }) async {
+    calls.add('move $item to ${folders[folder]?.name}');
+    folder == null ? placed.remove(item) : placed[item] = folder;
   }
 
   @override
@@ -188,12 +407,32 @@ class FakeCapabilities implements LiquidWorkspace {
   Future<String> capabilitiesNewSkill({
     required String name,
     required String description,
+    required bool byName,
     String? id,
   }) async {
     calls.add('new skill $name: $description');
     final page = await _page(name);
     skills[page] = _Skill(description);
+    if (byName) callByName(name);
     return page;
+  }
+
+  @override
+  Future<void> capabilitiesSetByName({
+    required String skill,
+    required bool byName,
+  }) async {
+    calls.add('${_title(skill)} ${byName ? 'by name' : 'when needed'}');
+    skills[skill]!.frontMatter = byName ? _byName : '';
+  }
+
+  @override
+  Future<void> capabilitiesSkipVersion({
+    required String server,
+    required String version,
+  }) async {
+    calls.add('skip $version of ${mcp[server]}');
+    skipped[server] = version;
   }
 
   @override
@@ -223,7 +462,9 @@ class FakeCapabilities implements LiquidWorkspace {
     calls.add('new MCP server $name ${url ? 'URL' : 'Command'}');
     final server = _id();
     mcp[server] = '$name.json';
-    code[server] = url ? '{"url": ""}' : '{"command": ""}';
+    code[server] = url
+        ? '{"url": "https://", "headers": {}}'
+        : '{"command": "", "args": [], "env": {}}';
     return server;
   }
 
@@ -261,6 +502,9 @@ class FakeCapabilities implements LiquidWorkspace {
     code.remove(item);
     codePaths.remove(item);
     skills.remove(item);
+    for (final set in sets.values) {
+      set.entries.remove(item);
+    }
     for (final skill in skills.values) {
       skill.files.remove(item);
     }
@@ -284,12 +528,18 @@ class FakeCapabilities implements LiquidWorkspace {
     required String code,
     required String text,
   }) async {
+    if (writeError case final error?) throw error;
     calls.add('set code $code');
     this.code[code] = text;
   }
 
   @override
-  Future<BridgeCapabilities> capabilitiesExport() async => BridgeCapabilities(
+  Future<BridgeCapabilities> capabilitiesExport() async {
+    exports++;
+    return _exported();
+  }
+
+  BridgeCapabilities _exported() => BridgeCapabilities(
     instructions: [
       for (final page in _pages)
         if (page.parent == null && !skills.containsKey(page.id))
@@ -300,7 +550,7 @@ class FakeCapabilities implements LiquidWorkspace {
         BridgeSkill(
           name: _title(id),
           files: [
-            BridgeCapabilityText(name: 'SKILL.md', text: skill.description),
+            BridgeCapabilityText(name: 'SKILL.md', text: skill.text),
             for (final MapEntry(key: file, value: path) in skill.files.entries)
               if (code[file] case final text?)
                 BridgeCapabilityText(name: path, text: text),
@@ -372,20 +622,24 @@ class CapsKit {
   Future<void> show(
     WidgetTester tester, {
     CapabilitySeams seams = const CapabilitySeams(),
+    Brightness brightness = Brightness.light,
+    Size size = const Size(1400, 900),
+    Future<void> Function(FakeCapabilities api)? arrange,
     bool seed = true,
     bool open = true,
     SessionState? session,
   }) async {
-    await tester.binding.setSurfaceSize(const Size(1400, 900));
+    await tester.binding.setSurfaceSize(size);
     fake = FakeWorkspace();
     api = FakeCapabilities(fake);
     if (seed) await api.seed();
+    await arrange?.call(api);
     workspace = WorkspaceState(fake);
     workspace.open.value = await workspace.start();
     caps = CapabilitiesState(api, workspace, seams: seams);
     await tester.pumpWidget(
       MaterialApp(
-        theme: liquidTheme(Brightness.light),
+        theme: liquidTheme(brightness),
         home: AgentShell(
           state: session ?? SessionState(null),
           workspace: workspace,

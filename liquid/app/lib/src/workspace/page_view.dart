@@ -811,6 +811,7 @@ class _WorkspacePageState extends State<WorkspacePage> {
 
 const double _contentStart = 40;
 const double _titleTop = 6;
+const pageTitleTop = _titleTop + WsMetrics.sizeButton;
 const double _titleBottom = 14;
 
 class _Floor extends SingleChildRenderObjectWidget {

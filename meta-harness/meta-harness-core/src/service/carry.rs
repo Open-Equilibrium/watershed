@@ -7,9 +7,9 @@ use std::time::Duration;
 use serde_json::Value;
 use tokio::sync::watch;
 
-use super::{Shared, agents};
+use super::{Shared, agents, sets};
 use crate::Permissions;
-use crate::agents::{Agent, Snapshot};
+use crate::agents::{Agent, AgentCarry, Snapshot};
 use crate::handoff::Handoff;
 use crate::hosts::{self, Access};
 use crate::remote;
@@ -28,31 +28,29 @@ pub(super) fn once_departed(
     started: bool,
     tries: Tries,
 ) {
-    let task = tokio::spawn({
-        let shared = shared.clone();
-        async move {
-            let departed = depart(&shared, &thread, &handoff, started, tries).await;
-            if tries == Tries::Once {
-                retried(&shared, thread.id());
-            }
-            if let Err(error) = departed {
-                eprintln!(
-                    "meta: the agent of thread {} did not move with it: {error}",
-                    thread.id()
-                );
-            }
+    detach(&shared.clone(), async move {
+        let departed = depart(&shared, &thread, &handoff, started, tries).await;
+        if tries == Tries::Once {
+            retried(&shared, thread.id());
+        }
+        if let Err(error) = departed {
+            eprintln!(
+                "meta: the agent or capability set of thread {} did not move with it: {error}",
+                thread.id()
+            );
         }
     });
+}
+
+pub(super) fn detach(shared: &Shared, task: impl Future<Output = ()> + Send + 'static) {
+    let task = tokio::spawn(task);
     let mut detached = crate::util::lock(&shared.detached);
     detached.retain(|task| !task.is_finished());
     detached.push(task.abort_handle());
 }
 
 pub(super) fn resume(shared: &Arc<Shared>) {
-    let task = tokio::spawn(rearm(shared.clone()));
-    let mut detached = crate::util::lock(&shared.detached);
-    detached.retain(|task| !task.is_finished());
-    detached.push(task.abort_handle());
+    detach(shared, rearm(shared.clone()));
 }
 
 const FIRST_RETRY: Duration = Duration::from_secs(1);
@@ -78,6 +76,20 @@ async fn rearm_pass(shared: &Arc<Shared>, armed: &Mutex<HashSet<String>>) -> Res
             Err(error) => waiting.push(format!("{}: {error}", agent.name)),
         }
     }
+    let bound = crate::thread_sets::all(&shared.store.db())?;
+    for (thread, root) in shared.host.leaving().await? {
+        let agent = crate::agents::of_thread(&shared.store.db(), &shared.home, &thread)?;
+        let skipped = agent.is_some() || !bound.contains_key(&thread);
+        if skipped || crate::util::lock(armed).contains(&thread) {
+            continue;
+        }
+        match rearm_thread(shared, &root, &thread).await {
+            Ok(()) => {
+                crate::util::lock(armed).insert(thread);
+            }
+            Err(error) => waiting.push(format!("{thread}: {error}")),
+        }
+    }
     if waiting.is_empty() {
         Ok(())
     } else {
@@ -85,14 +97,27 @@ async fn rearm_pass(shared: &Arc<Shared>, armed: &Mutex<HashSet<String>>) -> Res
     }
 }
 
+async fn departing(
+    shared: &Shared,
+    root: &str,
+    thread: &str,
+) -> Result<Option<(Thread, Handoff)>, String> {
+    let project = shared.host.project(Path::new(root)).await?;
+    let thread = project.open(thread).await?;
+    let handoff = thread.snapshot().handoff;
+    let handoff = handoff.filter(|handoff| moving(Some(handoff), None).is_some());
+    Ok(handoff.map(|handoff| (thread, handoff)))
+}
+
+async fn rearm_thread(shared: &Arc<Shared>, root: &str, thread: &str) -> Result<(), String> {
+    if let Some((thread, handoff)) = departing(shared, root, thread).await? {
+        once_departed(shared.clone(), thread, handoff, true, Tries::UntilArrived);
+    }
+    Ok(())
+}
+
 async fn rearm_agent(shared: &Arc<Shared>, agent: &crate::agents::Agent) -> Result<(), String> {
-    let project = shared.host.project(Path::new(&agent.root)).await?;
-    let thread = project.open(&agent.thread).await?;
-    let resume = thread
-        .snapshot()
-        .handoff
-        .filter(|handoff| moving(Some(handoff), None).is_some());
-    if let Some(handoff) = resume {
+    if let Some((thread, handoff)) = departing(shared, &agent.root, &agent.thread).await? {
         let failed = crate::agents::mark_of(
             &shared.store.db(),
             &agent.id,
@@ -120,7 +145,9 @@ pub(crate) async fn retry_until_resumed<F, Fut>(
     loop {
         match attempt().await {
             Ok(()) => return,
-            Err(error) => eprintln!("meta: the moves of the agents wait to be resumed: {error}"),
+            Err(error) => eprintln!(
+                "meta: the moves of agents and capability sets wait to be resumed: {error}"
+            ),
         }
         tokio::select! {
             () = tokio::time::sleep(every) => {}
@@ -252,7 +279,7 @@ async fn carry(
                     }
                 }
                 eprintln!(
-                    "meta: the agent of thread {} waits to move: {error}",
+                    "meta: the agent or capability set of thread {} waits to move: {error}",
                     thread.id()
                 );
             }
@@ -278,10 +305,11 @@ async fn deliver(
     departed_as: &str,
     tries: Tries,
 ) -> Result<(), Failure> {
-    let Some(mut carried) = pack_agent(shared, thread).await.map_err(Failure::Lasting)? else {
+    let agent = pack_agent(shared, thread).await.map_err(Failure::Lasting)?;
+    let tools = sets::carried(shared, thread.id()).map_err(Failure::Lasting)?;
+    if agent.is_none() && tools.is_none() {
         return Ok(());
-    };
-    carried.handoff = handoff.handoff_id().to_owned();
+    }
     let linked = hosts::linked_environment(&shared.store.db(), handoff.environment_id())
         .map_err(|error| match tries {
             Tries::Once => Failure::Lasting(error),
@@ -296,10 +324,20 @@ async fn deliver(
             Tries::Once => Failure::Lasting(error),
             Tries::UntilArrived => answered(error),
         })?;
-    other
-        .adopt_agent(departed_as, carried)
-        .await
-        .map_err(answered)
+    let handoff = handoff.handoff_id().to_owned();
+    let delivered = match (agent, tools) {
+        (Some(agent), set) => {
+            let agent = AgentCarry {
+                handoff,
+                set,
+                ..agent
+            };
+            other.adopt_agent(departed_as, agent).await
+        }
+        (None, Some(tools)) => other.carry_tools(departed_as, tools).await,
+        (None, None) => Ok(()),
+    };
+    delivered.map_err(answered)
 }
 
 pub(super) async fn pack_agent(
@@ -368,6 +406,7 @@ pub(super) async fn adopt(
             instructions: String::new(),
             request: None,
             thread: None,
+            set: Default::default(),
         },
         thread.id(),
     )?;
@@ -416,6 +455,10 @@ async fn place(
     for routine in &carry.routines {
         let copy = crate::agents::adopted_routine(routine, permissions);
         routines.push(thread.save_routine(&copy, false).await?);
+    }
+    if let Some(tools) = carry.set.take() {
+        let set = sets::arrive(shared, thread, tools).await?;
+        crate::agents::set_tools(&shared.store.db(), &agent.id, set.as_deref())?;
     }
     crate::agents::set_seen(
         &shared.store.db(),
@@ -501,7 +544,7 @@ pub(super) async fn moved_away(shared: &Shared, thread: &Thread) -> Result<(), S
     let _serial = shared.agents.serial.lock().await;
     let agent = crate::agents::of_thread(&shared.store.db(), &shared.home, thread.id())?;
     let Some(agent) = agent else {
-        return Ok(());
+        return sets::forget(shared, thread.id());
     };
     for routine in thread.routine_tasks().await? {
         thread
@@ -511,7 +554,7 @@ pub(super) async fn moved_away(shared: &Shared, thread: &Thread) -> Result<(), S
     crate::agents::remove(&shared.store.db(), &agent.id)?;
     shared.agents.stop(&agent.id);
     agents::announce(shared);
-    Ok(())
+    sets::forget(shared, thread.id())
 }
 
 #[cfg(test)]

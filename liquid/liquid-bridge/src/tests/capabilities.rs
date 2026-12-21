@@ -34,6 +34,7 @@ fn desired(rules: &str) -> BridgeCapabilities {
             "github",
             "{\"command\": \"gh-mcp\", \"args\": [], \"env\": {\"GITHUB_TOKEN\": null}}",
         )],
+        sets: None,
     }
 }
 

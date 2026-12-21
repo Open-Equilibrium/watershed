@@ -1,6 +1,14 @@
-use crate::Mutation;
+use automerge::ROOT;
+
 use crate::capability::{CapabilityRef, Kind};
+use crate::capability_folder::{CLIS, FOLDERS};
+use crate::capability_named::Named;
+use crate::capability_set::SETS;
 use crate::capability_transfer::{Items, Skills};
+use crate::model::{self, NAME};
+use crate::store::Store;
+use crate::workspace::Workspace;
+use crate::{FolderItem, Mutation};
 
 fn take_over_title(host: &str, instructions: &Items, skills: &Skills, mcp: &Items) -> String {
     let files = mcp.keys().map(|name| Kind::McpServer.stored_name(name));
@@ -32,8 +40,11 @@ fn take_over_title(host: &str, instructions: &Items, skills: &Skills, mcp: &Item
     format!("Took over {listed} from {host}")
 }
 
-pub(crate) fn title(label: Option<(Kind, String)>, mutation: &Mutation) -> String {
-    let quoted = |name: &str| format!("“{name}”");
+fn quoted(name: &str) -> String {
+    format!("“{name}”")
+}
+
+fn title(label: Option<(Kind, String)>, mutation: &Mutation) -> String {
     let labelled = |verb: &str| {
         label.as_ref().map_or_else(
             || format!("{verb} a capability"),
@@ -58,6 +69,14 @@ pub(crate) fn title(label: Option<(Kind, String)>, mutation: &Mutation) -> Strin
             None => "Edited a file".into(),
         },
         Mutation::SetSkillDescription { .. } => labelled("Described"),
+        Mutation::SetSkillByName { by_name, .. } => {
+            let caller = if *by_name {
+                "only the person"
+            } else {
+                "agents"
+            };
+            format!("{} for {caller} to use", labelled("Set"))
+        }
         Mutation::TakeOver {
             host,
             instructions,
@@ -68,13 +87,95 @@ pub(crate) fn title(label: Option<(Kind, String)>, mutation: &Mutation) -> Strin
     }
 }
 
-pub(crate) fn item_of(mutation: &Mutation) -> Option<CapabilityRef> {
+fn item_of(mutation: &Mutation) -> Option<CapabilityRef> {
     match mutation {
         Mutation::RenameCapability { item, .. } | Mutation::DeleteCapability { item } => {
             Some(item.clone())
         }
         Mutation::SetCodeText { code, .. } => Some(CapabilityRef::Code(code.clone())),
-        Mutation::SetSkillDescription { skill, .. } => Some(CapabilityRef::Page(skill.clone())),
+        Mutation::SetSkillDescription { skill, .. } | Mutation::SetSkillByName { skill, .. } => {
+            Some(CapabilityRef::Page(skill.clone()))
+        }
         _ => None,
+    }
+}
+
+impl<S: Store> Workspace<S> {
+    pub(crate) fn capability_title(&mut self, mutation: &Mutation) -> String {
+        self.catalog_title(mutation).unwrap_or_else(|| {
+            let label = item_of(mutation).and_then(|item| self.capability_label(&item));
+            title(label, mutation)
+        })
+    }
+
+    fn catalog_title(&mut self, mutation: &Mutation) -> Option<String> {
+        Some(match mutation {
+            Mutation::CreateSet { name, .. } => {
+                format!("Created the capability set {}", quoted(name))
+            }
+            Mutation::RenameSet { name, .. } => {
+                format!("Renamed a capability set to {}", quoted(name))
+            }
+            Mutation::DeleteSet { set } => {
+                let set = self.name_in(&SETS, set.as_str());
+                format!("Deleted the capability set {set}")
+            }
+            Mutation::SwitchSetEntry { set, entry, on } => {
+                let (entry, set) = (self.item_name(entry), self.name_in(&SETS, set.as_str()));
+                if *on {
+                    format!("Added {entry} to {set}")
+                } else {
+                    format!("Removed {entry} from {set}")
+                }
+            }
+            Mutation::SetDefaultSet { set: Some(set) } => {
+                let set = self.name_in(&SETS, set.as_str());
+                format!("Made {set} the Default set")
+            }
+            Mutation::SetDefaultSet { set: None } => "Left no capability set as Default".into(),
+            Mutation::NewCli { name, .. } => format!("Added the CLI {}", quoted(name)),
+            Mutation::EditCli { name, .. } => format!("Edited the CLI {}", quoted(name)),
+            Mutation::DeleteCli { cli } => {
+                format!("Deleted the CLI {}", self.name_in(&CLIS, cli.as_str()))
+            }
+            Mutation::NewFolder { name, .. } => format!("Created the folder {}", quoted(name)),
+            Mutation::RenameFolder { name, .. } => format!("Renamed a folder to {}", quoted(name)),
+            Mutation::DeleteFolder { folder } => {
+                let folder = self.name_in(&FOLDERS, folder.as_str());
+                format!("Deleted the folder {folder}")
+            }
+            Mutation::MoveToFolder { item, folder } => {
+                let item = match item {
+                    FolderItem::Skill(page) => self.item_name(&CapabilityRef::Page(page.clone())),
+                    FolderItem::Server(code) => self.item_name(&CapabilityRef::Code(code.clone())),
+                    FolderItem::Cli(cli) => self.name_in(&CLIS, cli.as_str()),
+                };
+                match folder {
+                    Some(folder) => {
+                        let folder = self.name_in(&FOLDERS, folder.as_str());
+                        format!("Moved {item} to the folder {folder}")
+                    }
+                    None => format!("Moved {item} out of its folder"),
+                }
+            }
+            Mutation::SkipVersion { server, version } => {
+                let server = self.item_name(&CapabilityRef::Code(server.clone()));
+                format!("Skipped version {version} of {server}")
+            }
+            _ => return None,
+        })
+    }
+
+    fn item_name(&mut self, item: &CapabilityRef) -> String {
+        let label = self.capability_label(item);
+        quoted(&label.map(|(_, name)| name).unwrap_or_default())
+    }
+
+    fn name_in(&mut self, named: &Named, id: &str) -> String {
+        let name = self.catalog_doc().ok().and_then(|(doc, _)| {
+            let map = model::child(doc, &ROOT, named.map)?;
+            model::string(doc, &model::child(doc, &map, id)?, NAME)
+        });
+        quoted(&name.unwrap_or_default())
     }
 }

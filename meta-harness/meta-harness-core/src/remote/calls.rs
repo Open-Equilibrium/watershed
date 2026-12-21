@@ -1,9 +1,11 @@
+use std::collections::BTreeMap;
+
 use crate::api::{
     self, AgentsCall, Call, ConfigCall, HostCall, HostsCall, RemoteCall, RemoteStatus, T3Pairing,
 };
 use crate::config::{
-    ApplyReport, Block, Blocks, Change, Current, Follows, LogEntry, Proposal, SyntaxCheck,
-    ValueKind,
+    ApplyReport, Block, Blocks, Change, Current, Follows, HostSets, LogEntry, McpServer, Proposal,
+    SetChoice, Sets, SyntaxCheck, ValueKind, Versions,
 };
 use crate::hosts::{Access, ClientKind, HostList};
 use base64::Engine as _;
@@ -11,7 +13,7 @@ use base64::Engine as _;
 use crate::{
     Attachment, AttachmentKind, GitHubRepositoryLookup, GitHubStatus, HostProject, HostSettings,
     HostSettingsPatch, HostThread, ModelChoice, ModelFavorite, ProjectSettings,
-    ProjectSettingsPatch, Provider, ProviderLimits, ProviderStatus, UsageReport,
+    ProjectSettingsPatch, Provider, ProviderLimits, ProviderStatus, ToolChanges, UsageReport,
     WorkflowDefinitions, WorkflowInbox, WorkflowRunDetail, WorkflowWrite,
 };
 
@@ -57,8 +59,10 @@ impl Host {
         set_source_control_writer_model(choice: Option<&ModelChoice>) -> () =>
             Call::Host(HostCall::SetSourceControlWriterModel(choice.cloned()));
         favorites() -> Vec<ModelFavorite> => Call::Host(HostCall::Favorites);
-        catalog(cwd: &str, instance: &str) -> crate::Catalog =>
-            Call::Host(HostCall::Catalog { cwd: cwd.to_owned(), instance: instance.to_owned() });
+        catalog(cwd: &str, instance: &str, set: SetChoice, changes: ToolChanges) -> crate::Catalog =>
+            Call::Host(HostCall::Catalog {
+                cwd: cwd.to_owned(), instance: instance.to_owned(), set, changes,
+            });
         set_favorites(favorites: &[ModelFavorite]) -> () =>
             Call::Host(HostCall::SetFavorites(favorites.to_vec()));
         host_settings() -> HostSettings => Call::Host(HostCall::HostSettings);
@@ -115,8 +119,18 @@ impl Host {
             });
         follows() -> Option<Follows> => Call::Config(ConfigCall::Follows);
         follow(follows: Follows) -> () => Call::Config(ConfigCall::Follow(follows));
-        apply(workspace: Follows, blocks: Blocks, overwrite: Vec<Block>) -> ApplyReport =>
-            Call::Config(ConfigCall::Apply { workspace, blocks, overwrite });
+        apply(
+            workspace: Follows,
+            blocks: Blocks,
+            sets: Option<Sets>,
+            overwrite: Vec<Block>
+        ) -> ApplyReport =>
+            Call::Config(ConfigCall::Apply { workspace, blocks, sets, overwrite });
+        sets() -> HostSets => Call::Config(ConfigCall::Sets);
+        versions() -> Versions => Call::Config(ConfigCall::Versions);
+        set_version_check(on: bool) -> () => Call::Config(ConfigCall::SetVersionCheck(on));
+        fix_version(server: McpServer) -> McpServer => Call::Config(ConfigCall::FixVersion(server));
+        set_threads() -> BTreeMap<String, u64> => Call::Config(ConfigCall::SetThreads);
         check(file: &str, text: &str, mcp_server: bool) -> SyntaxCheck =>
             Call::Config(ConfigCall::Check {
                 file: file.to_owned(),
@@ -132,7 +146,9 @@ impl Host {
         t3_pairing(label: &str) -> T3Pairing =>
             Call::Hosts(HostsCall::T3Pairing { label: label.to_owned() });
         adopt_agent(thread: &str, carry: crate::agents::AgentCarry) -> () =>
-            Call::Hosts(HostsCall::Carry { thread: thread.to_owned(), carry });
+            Call::Hosts(HostsCall::Carry { thread: thread.to_owned(), carry: Box::new(carry) });
+        carry_tools(thread: &str, tools: crate::CarriedTools) -> () =>
+            Call::Hosts(HostsCall::CarryTools { thread: thread.to_owned(), tools });
         revoke_client(name: &str) -> () => Call::Hosts(HostsCall::Revoke(name.to_owned()));
         host_add(address: &str, code: &str, access: Option<Access>) -> (String, Access) =>
             Call::Hosts(HostsCall::Add {
@@ -157,7 +173,8 @@ impl Host {
             rename: Option<String>,
             icon: Option<String>,
             model: Option<crate::ModelChoice>,
-            permissions: Option<crate::Permissions>
+            permissions: Option<crate::Permissions>,
+            set: Option<SetChoice>
         ) -> crate::Agent =>
             Call::Agents(AgentsCall::Update {
                 name: name.to_owned(),
@@ -165,6 +182,7 @@ impl Host {
                 icon,
                 model,
                 permissions,
+                set,
             });
         agent_instructions(name: &str) -> String =>
             Call::Agents(AgentsCall::Instructions(name.to_owned()));

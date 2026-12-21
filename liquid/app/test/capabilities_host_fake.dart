@@ -8,6 +8,7 @@ import 'package:liquid/src/rust/api/capabilities_area.dart';
 import 'package:liquid/src/rust/api/github.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/hosts.dart';
+import 'package:liquid/src/rust/api/thread_tools.dart';
 
 const laptop = 'ws://laptop:3774';
 const build = 'ws://build:3774';
@@ -37,6 +38,9 @@ class FakeHost {
 
   Map<CapabilityBlock, Object> blocks;
   Map<CapabilityBlock, Object> baseline = {};
+  BridgeHostSets? sets;
+  String? setsError;
+  String? readSetsError;
   String? writeError;
   List<BridgeValueKeys> values = const [];
 
@@ -93,9 +97,12 @@ class FakeHost {
   }
 }
 
+final _noCommand = RegExp(r'"command":\s*""');
+
 class FakeHostLinks implements AgentHostLinks {
   final hosts = <String?, FakeHost>{};
   final up = <String?>{};
+  final environments = <String?, String>{};
   final following = <String?, BridgeFollows>{};
   final followed = <(String?, String)>[];
   final applied = <String?>[];
@@ -129,11 +136,38 @@ class FakeHostLinks implements AgentHostLinks {
   bool online(String? address) => up.contains(address);
 
   @override
-  Future<BridgeFollows?> follows(String? address) async => following[address];
+  String? environmentOf(String? address) =>
+      up.contains(address) ? environments[address] ?? 'env-$address' : null;
+
+  FakeHost _on(String? address, [String? environment]) {
+    if (!up.contains(address)) throw StateError('not connected');
+    if (environment != null && environment != environmentOf(address)) {
+      throw StateError('another host');
+    }
+    return hosts[address]!;
+  }
+
+  void replace(String? address, FakeHost host) {
+    reach(address, online: false);
+    hosts[address] = host;
+    environments[address] = 'env-new';
+    reach(address);
+  }
 
   @override
-  Future<void> follow(String? address, BridgeFollows follows) async {
+  Future<BridgeFollows?> follows(
+    String? address, {
+    String? environment,
+  }) async => following[address];
+
+  @override
+  Future<void> follow(
+    String? address,
+    BridgeFollows follows, {
+    String? environment,
+  }) async {
     await stallFollow[address]?.future;
+    _on(address, environment);
     followed.add((address, follows.workspace));
     following[address] = follows;
   }
@@ -143,9 +177,10 @@ class FakeHostLinks implements AgentHostLinks {
     String? address,
     BridgeFollows follows,
     BridgeCapabilities desired,
-    List<BridgeBlock> overwrite,
-  ) async {
-    if (!up.contains(address)) throw StateError('not connected');
+    List<BridgeBlock> overwrite, {
+    String? environment,
+  }) async {
+    final host = _on(address, environment);
     final followed = following[address]?.workspace;
     if (followed != null && followed != follows.workspace) {
       throw StateError('This agent host follows another Workspace');
@@ -153,7 +188,9 @@ class FakeHostLinks implements AgentHostLinks {
     applied.add(address);
     await stall?.future;
     following[address] = follows;
-    return hosts[address]!.plan(versionsOf(desired), {
+    if (host.setsError case final error?) throw error;
+    host.sets = desired.sets;
+    return host.plan(versionsOf(desired), {
       for (final block in overwrite) (kind: block.kind, name: block.name),
     }, write: true);
   }
@@ -162,17 +199,19 @@ class FakeHostLinks implements AgentHostLinks {
   Future<BridgeApplyReport> compare(
     String? address,
     String workspace,
-    BridgeCapabilities desired,
-  ) async {
+    BridgeCapabilities desired, {
+    String? environment,
+  }) async {
+    final host = _on(address, environment);
     await stallCompare[address]?.future;
-    return hosts[address]!.plan(versionsOf(desired), {}, write: false);
+    return host.plan(versionsOf(desired), {}, write: false);
   }
 
   @override
-  Future<BridgeCapabilities> current(String? address) async {
-    if (!up.contains(address)) throw StateError('not connected');
-    return capabilitiesOf(hosts[address]!.blocks);
-  }
+  Future<BridgeCapabilities> current(
+    String? address, {
+    String? environment,
+  }) async => capabilitiesOf(_on(address, environment).blocks);
 
   BridgeCheck Function(String text) answer = (_) =>
       const BridgeCheck(checked: true, diagnostics: []);
@@ -183,9 +222,83 @@ class FakeHostLinks implements AgentHostLinks {
     String file,
     String text, {
     required bool mcpServer,
+    String? environment,
   }) async {
-    if (!up.contains(address)) throw StateError('not connected');
-    return answer(text);
+    _on(address, environment);
+    return mcpServer && _noCommand.hasMatch(text)
+        ? const BridgeCheck(
+            checked: true,
+            diagnostics: [
+              BridgeDiagnostic(
+                line: 1,
+                message: 'An MCP server needs a command.',
+              ),
+            ],
+          )
+        : answer(text);
+  }
+
+  final versionsOn = <String?, BridgeVersions>{};
+  final fixes = <String, List<String>>{};
+  final asked = <(String?, String)>[];
+  final threadsOn = <String?, Map<String, int>>{};
+  Completer<void>? stallFix;
+
+  @override
+  Future<BridgeVersions> versions(
+    String? address, {
+    String? environment,
+  }) async {
+    _on(address, environment);
+    return versionsOn[address] ??
+        const BridgeVersions(check: true, servers: []);
+  }
+
+  @override
+  Future<void> setVersionCheck(
+    String? address, {
+    required bool on,
+    String? environment,
+  }) async {
+    _on(address, environment);
+    versionsOn[address] = BridgeVersions(
+      check: on,
+      servers: versionsOn[address]?.servers ?? const [],
+    );
+  }
+
+  @override
+  Future<List<String>> fixVersion(
+    String? address,
+    String server, {
+    String? environment,
+  }) async {
+    asked.add((address, server));
+    await stallFix?.future;
+    _on(address, environment);
+    return fixes[server] ?? (throw StateError('no registry'));
+  }
+
+  @override
+  Future<BridgeFollowedSets> sets(
+    String? address, {
+    String? environment,
+  }) async {
+    final host = _on(address, environment);
+    if (host.readSetsError case final error?) throw StateError(error);
+    return BridgeFollowedSets(
+      workspace: following[address]?.workspace,
+      sets: host.sets,
+    );
+  }
+
+  @override
+  Future<Map<String, int>> setThreads(
+    String? address, {
+    String? environment,
+  }) async {
+    _on(address, environment);
+    return threadsOn[address] ?? const {};
   }
 
   @override
@@ -202,11 +315,13 @@ class FakeArea implements CapabilitiesModel {
   FakeArea([Map<CapabilityBlock, Object>? config]) : config = config ?? {};
 
   Map<CapabilityBlock, Object> config;
+  BridgeHostSets? sets;
   final log = <String>[];
   final files = <CapabilityBlock, Map<String, String>>{};
   Future<List<BridgeCodeReview>> Function() reviews = () async => const [];
   String Function(String text) taken = (text) => text;
   Completer<void>? stallExport;
+  Completer<void>? stallImport;
   Object? readError;
   Object? importError;
 
@@ -233,7 +348,10 @@ class FakeArea implements CapabilitiesModel {
 
   @override
   Future<BridgeCapabilities> export() async {
-    final read = capabilitiesOf({...config, ...versionsOf(_liquid)});
+    final read = capabilitiesOf({
+      ...config,
+      ...versionsOf(_liquid),
+    }, sets: sets);
     final stall = stallExport;
     stallExport = null;
     await stall?.future;
@@ -262,6 +380,7 @@ class FakeArea implements CapabilitiesModel {
   @override
   Future<void> import(String host, BridgeCapabilities desired) async {
     log.add('import from $host');
+    await stallImport?.future;
     if (importError case final error?) throw error;
     config = versionsOf(desired)
         .map((block, version) => MapEntry(block, _taken(version)));

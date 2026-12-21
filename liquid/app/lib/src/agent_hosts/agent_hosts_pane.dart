@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../after_build.dart';
 import '../agent/session_menus.dart';
 import '../controls.dart';
+import '../entry_switch.dart';
 import '../menu.dart';
 import '../rust/api/capabilities.dart';
 import '../rust/api/hosts.dart';
@@ -15,6 +16,7 @@ import 'add_agent_host_dialog.dart';
 import 'agent_hosts.dart';
 
 typedef _Check = ({BridgeReach? reach, String? error});
+typedef _VersionCheck = ({String? environment, bool on});
 
 class AgentHostsPane extends StatefulWidget {
   const AgentHostsPane({
@@ -35,6 +37,9 @@ class _AgentHostsPaneState extends State<AgentHostsPane> {
   final _checks = <String?, _Check>{};
 
   final _checking = <String?>{};
+
+  final _versionChecks = <String?, _VersionCheck>{};
+  int _versionChanges = 0;
 
   late final Timer _recheck;
   late final AppLifecycleListener _lifecycle;
@@ -76,8 +81,95 @@ class _AgentHostsPaneState extends State<AgentHostsPane> {
     setState(() => _checks[address] = check);
     if (check.reach == BridgeReach.connected) {
       unawaited(widget.hosts.refreshFollows(address).catchError((Object _) {}));
+      unawaited(_readVersionCheck(address));
     }
   }
+
+  Future<void> _readVersionCheck(String? address) async {
+    final changes = _versionChanges;
+    final environment = widget.hosts.links.environmentOf(address);
+    try {
+      final versions = await widget.hosts.links.versions(
+        address,
+        environment: environment,
+      );
+      if (!mounted || changes != _versionChanges) return;
+      setState(
+        () => _versionChecks[address] = (
+          environment: environment,
+          on: versions.check,
+        ),
+      );
+    } on Object catch (error) {
+      debugPrint('Liquid could not read the version check of a host: $error');
+    }
+  }
+
+  Future<void> _setVersionCheck(String? address, String name, bool on) async {
+    final environment = _versionChecks[address]?.environment;
+    void show(bool on) => setState(() {
+      _versionChanges++;
+      _versionChecks[address] = (environment: environment, on: on);
+    });
+    show(on);
+    try {
+      await widget.hosts.links.setVersionCheck(
+        address,
+        on: on,
+        environment: environment,
+      );
+      _versionChanges++;
+      if (mounted) widget.saveOutcome(null);
+    } on Object catch (error) {
+      if (!mounted) return;
+      show(!on);
+      widget.saveOutcome(
+        'Liquid did not change the version check on $name: '
+        '${messageOf(error)}',
+      );
+    }
+  }
+
+  List<Widget> _versions(BuildContext context, List<SavedAgentHost> hosts) => [
+    Padding(
+      padding: const EdgeInsets.only(top: WsMetrics.space3),
+      child: Semantics(
+        header: true,
+        child: Text(
+          'New versions of MCP servers',
+          style: Theme.of(context).textTheme.titleSmall
+              ?.copyWith(fontWeight: WsMetrics.fwSemibold),
+        ),
+      ),
+    ),
+    Text(
+      'Once a day, an agent host asks whether an MCP server with a fixed version has a newer one. It sends only the package names, to the registry this host uses.',
+      style: DangerDialog.text(context),
+    ),
+    Column(
+      children: [
+        for (final (address, name, icon) in [
+          (null, thisMacName, LucideIcons.laptop),
+          for (final host in hosts)
+            (host.address, host.name, LucideIcons.server),
+        ])
+          if (_versionChecks[address] case (environment: _, :final on)?)
+            EntrySwitch(
+              key: Key('version check $address'),
+              icon: icon,
+              name: name,
+              label: 'Check for new versions on $name',
+              on: on,
+              note: _checks[address]?.reach == BridgeReach.connected
+                  ? null
+                  : 'Offline',
+              onChanged: _checks[address]?.reach == BridgeReach.connected
+                  ? (on) => unawaited(_setVersionCheck(address, name, on))
+                  : null,
+            ),
+      ],
+    ),
+  ];
 
   Future<void> _add() async {
     final added = await showDialog<SavedAgentHost>(
@@ -127,12 +219,15 @@ class _AgentHostsPaneState extends State<AgentHostsPane> {
     BridgeFollows to,
   ) async {
     if (to.workspace == from.workspace) return;
+    final environment = widget.hosts.links.environmentOf(address);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (_) => _FollowDialog(host: host, from: from, to: to),
     );
     if (confirmed != true || !mounted) return;
-    await _report(() => widget.hosts.follow(address, to));
+    await _report(
+      () => widget.hosts.follow(address, to, environment: environment),
+    );
   }
 
   Widget? _follows(String? address, String name) {
@@ -325,6 +420,8 @@ class _AgentHostsPaneState extends State<AgentHostsPane> {
                 icon: LucideIcons.server,
                 host: host,
               ),
+            if (_versionChecks.isNotEmpty)
+              ..._versions(context, settings.hosts),
           ],
         ),
       );

@@ -393,34 +393,7 @@ class _MenuState extends State<Menu> {
                   child:
                       row.child ??
                       (row.wrap ? _wrapped(context, row) : null) ??
-                      Row(
-                        spacing: WsMetrics.space2,
-                        children: [
-                          Flexible(
-                            child: Text(
-                              row.label!,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: WsMetrics.fsUi,
-                                color: tint ?? ws.text,
-                              ),
-                            ),
-                          ),
-                          if (row.detail case final detail?)
-                            Flexible(
-                              child: Text(
-                                detail,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: WsMetrics.fsSmall,
-                                  color: ws.textFaint,
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
+                      _labelled(ws, row, tint ?? ws.text),
                 ),
                 if (submenu != null)
                   Icon(
@@ -445,6 +418,36 @@ class _MenuState extends State<Menu> {
     return reason == null || enabled
         ? shown
         : Tooltip(message: reason, child: shown);
+  }
+
+  Widget _labelled(WsPalette ws, MenuRow row, Color color) {
+    final label = Text(
+      row.label!,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: uiStyle(color),
+    );
+    final detail = row.detail;
+    if (detail == null) return label;
+    return LayoutBuilder(
+      builder: (context, room) => Row(
+        spacing: WsMetrics.space2,
+        children: [
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: room.maxWidth * _labelShare),
+            child: label,
+          ),
+          Expanded(
+            child: Text(
+              detail,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: smallStyle(ws.textFaint),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _wrapped(BuildContext context, MenuRow row) {
@@ -927,6 +930,7 @@ class _AnchoredMenuState extends State<AnchoredMenu> {
 }
 
 const menuInset = 10.0;
+const _labelShare = 0.6;
 
 final class Picker {
   const Picker({

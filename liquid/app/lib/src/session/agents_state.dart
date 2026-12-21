@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../rust/api/agents.dart';
 import '../rust/api/details.dart';
 import '../rust/api/session.dart';
+import '../rust/api/thread_tools.dart';
 import 'backend.dart';
 import 'session_state.dart';
 
@@ -142,6 +143,7 @@ class AgentsState {
             mode,
             request,
             thread: draft.key.thread,
+            choice: draft.tools.given.choice,
           );
         } on Object {
           if (!project) await _state.discardFolder(target.root);
@@ -233,6 +235,7 @@ class AgentsState {
     String? icon,
     BridgeModelChoice? model,
     BridgePermissions? permissions,
+    BridgeSetChoice? choice,
   }) => _changeOf(
     hosted,
     what,
@@ -242,6 +245,7 @@ class AgentsState {
       icon: icon,
       model: model,
       permissions: permissions,
+      choice: choice,
     ),
   );
 

@@ -172,6 +172,7 @@ void main() {
           agent: 'agent-scout',
           name: 'scout',
           title: 'Scout',
+          icon: '',
           thread: 'thread-scout',
           message: 'msg-1',
           text: 'is main green?',

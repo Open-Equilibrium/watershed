@@ -7,6 +7,7 @@ extension ThreadEvents on ThreadSession {
     _held = null;
     _byId.clear();
     handoff.value = snapshot.handoff;
+    tools.restore(snapshot);
     for (final BridgeTranscriptItem(:item, :turn, :text)
         in snapshot.transcript) {
       final view = _byId[item.id] = _view(item, turn)..text.value = text;
@@ -127,6 +128,8 @@ extension ThreadEvents on ThreadSession {
   void _apply(BridgeEvent event) {
     if (event.kind == BridgeEventKind.agentChanged) {
       unawaited(_state.agents.agentChanged());
+      unawaited(tools.read());
+      unawaited(readHandoff());
       unawaited(_readTitle());
       return;
     }

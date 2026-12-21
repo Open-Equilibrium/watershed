@@ -37,6 +37,7 @@ use crate::api::thread::{
     BridgeContext, BridgeModelUsage, BridgeSnapshot, BridgeStatistics, BridgeToolCalls,
     BridgeTranscriptItem, BridgeTurn, BridgeTurnStatistics, BridgeTurnStatus,
 };
+use crate::mirror::Mirror;
 
 fn int(value: impl TryInto<i64>) -> i64 {
     value.try_into().unwrap_or(i64::MAX)
@@ -361,6 +362,8 @@ pub(crate) fn snapshot(snapshot: Snapshot) -> BridgeSnapshot {
             .collect(),
         requests: snapshot.requests.into_iter().map(request).collect(),
         handoff: snapshot.handoff.map(crate::api::handoff::handoff_of),
+        tools: snapshot.tools.mirror(),
+        instructions: snapshot.instructions.mirror(),
     }
 }
 
@@ -446,6 +449,7 @@ pub(crate) fn context(context: Context) -> BridgeContext {
 pub(crate) fn provider(provider: Provider) -> BridgeProvider {
     BridgeProvider {
         instance: provider.instance,
+        driver: provider.driver,
         name: visible_name(&provider.name),
         available: provider.available,
         models: provider

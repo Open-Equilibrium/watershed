@@ -13,10 +13,13 @@ import '../browser/browser_engine.dart';
 import '../browser/browser_webkit.dart';
 import '../capabilities/area_state.dart';
 import '../capabilities/area_view.dart';
+import '../capabilities/command_finds.dart';
+import '../capabilities/dialogs.dart' show newSkillAsked;
 import '../capabilities/sidebar.dart';
 import '../diff/diff_model.dart';
 import '../diff/diff_settings.dart';
 import '../diff/diff_view.dart';
+import '../rust/api/thread_tools.dart';
 import '../listening.dart';
 import '../owned_subtree.dart';
 import '../session/agents_state.dart';
@@ -671,6 +674,35 @@ class _AgentShellState extends State<AgentShell> with Listening {
     _pickSection(RailItem.capabilities);
   }
 
+  List<CommandFind> _skillFinds(String typed) => switch (widget.capabilities) {
+    final caps? => skillFinds(
+      caps,
+      typed,
+      open: _openCapability,
+      newSkill: () {
+        _pickSection(RailItem.capabilities);
+        unawaited(newSkillAsked(context, caps));
+      },
+    ),
+    null => const [],
+  };
+
+  VoidCallback? _sourceOpener(BridgeInstructionSource source) {
+    if (source.origin == BridgeInstructionOrigin.project) {
+      return () => _openFile(source.name);
+    }
+    final tree = widget.capabilities?.tree.value;
+    if (source.origin != BridgeInstructionOrigin.everyAgent ||
+        tree == null ||
+        tree.area != widget.state?.thread.tools.followedWorkspace) {
+      return null;
+    }
+    final entry = tree.instructions
+        .where((entry) => entry.name == source.name)
+        .firstOrNull;
+    return entry == null ? null : () => _openCapability(entry.id);
+  }
+
   final _automations = ValueNotifier(false);
 
   void _toggleCommandCenter() => _commandCenter.value = !_commandCenter.value;
@@ -848,7 +880,10 @@ class _AgentShellState extends State<AgentShell> with Listening {
     workspaces: widget.workspaces,
     agentProblem: widget.agentProblem,
     capabilities: switch (widget.capabilities) {
-      final caps? => CapabilitiesSidebar(caps: caps),
+      final caps? => CapabilitiesSidebar(
+        caps: caps,
+        agents: widget.state?.agents.list.value ?? const [],
+      ),
       null => null,
     },
     onPage: _showPage,
@@ -1125,6 +1160,7 @@ class _AgentShellState extends State<AgentShell> with Listening {
                   onArea: () => _pickSection(RailItem.capabilities),
                   onEntry: _openCapability,
                 ),
+                finds: _skillFinds,
                 threads: () => [
                   if (widget.state case final state?)
                     for (final listed in sidebarThreads(state))
@@ -1188,6 +1224,7 @@ class _AgentShellState extends State<AgentShell> with Listening {
                     return SessionCardArea(
                       state: state,
                       workspace: widget.workspace,
+                      sourceOpener: _sourceOpener,
                       settings: _cardSettings,
                       visibility: _card,
                       diffSettings: _diffSettings,

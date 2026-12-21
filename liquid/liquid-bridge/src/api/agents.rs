@@ -2,6 +2,7 @@ use meta_harness_core::{NewAgent, NewRoutine, Permissions, from_visible};
 
 use crate::api::details::{BridgeAutomation, BridgeSchedule};
 use crate::api::session::{AgentHost, BridgeModelChoice, BridgePermissions, run};
+use crate::api::thread_tools::BridgeSetChoice;
 use crate::convert;
 use crate::mirror::Mirror;
 use crate::threads;
@@ -20,6 +21,7 @@ pub struct BridgeAgent {
     pub thread: String,
     pub threads: Vec<String>,
     pub next_run_ms: Option<i64>,
+    pub set_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -49,6 +51,7 @@ pub struct BridgeMention {
     pub agent: String,
     pub name: String,
     pub title: String,
+    pub icon: String,
     pub thread: String,
     pub message: String,
     pub text: String,
@@ -75,6 +78,7 @@ impl AgentHost {
         permissions: BridgePermissions,
         request: String,
         thread: Option<String>,
+        choice: BridgeSetChoice,
     ) -> Result<BridgeAgent, String> {
         self.agent_start_in(
             &threads::folder()?,
@@ -83,9 +87,11 @@ impl AgentHost {
             permissions,
             request,
             thread,
+            choice,
         )
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn agent_start_in(
         &self,
         folder: &std::path::Path,
@@ -94,6 +100,7 @@ impl AgentHost {
         permissions: BridgePermissions,
         request: String,
         thread: Option<String>,
+        choice: BridgeSetChoice,
     ) -> Result<BridgeAgent, String> {
         let created = run(self.host.agent_create(NewAgent {
             name: None,
@@ -103,6 +110,7 @@ impl AgentHost {
             instructions: String::new(),
             request: Some(request),
             thread,
+            set: choice.to_core()?,
         }))?;
         if let Err(error) = threads::remember(folder, &created.thread, &created.id) {
             let _ = run(self.host.agent_remove(&created.name));
@@ -122,12 +130,14 @@ impl AgentHost {
         icon: Option<String>,
         model: Option<BridgeModelChoice>,
         permissions: Option<BridgePermissions>,
+        choice: Option<BridgeSetChoice>,
     ) -> Result<BridgeAgent, String> {
         let rename = rename.map(|title| from_visible(&title));
         let model = model.map(convert::to_model_choice).transpose()?;
+        let set = choice.map(|choice| choice.to_core()).transpose()?;
         run(self
             .host
-            .agent_update(&name, rename, icon, model, permissions.mirror()))
+            .agent_update(&name, rename, icon, model, permissions.mirror(), set))
         .map(Mirror::mirror)
     }
 

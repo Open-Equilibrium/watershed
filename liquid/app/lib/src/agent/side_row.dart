@@ -8,6 +8,8 @@ import '../theme/tokens.g.dart';
 
 const double sideInset = 10;
 
+const double sideIcon = 22;
+
 const sideRowShape = _InsetRow();
 
 class SideTap extends StatelessWidget {

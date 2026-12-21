@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
@@ -10,6 +10,7 @@ pub(crate) mod provider_status;
 pub(crate) mod usage;
 pub(crate) mod workflows;
 
+use crate::ToolChanges;
 use crate::git::text;
 use crate::host_settings::{HostSettings, HostSettingsPatch};
 use crate::t3::{Client, Server};
@@ -114,11 +115,30 @@ impl Host {
         listed_threads(&self.client).await
     }
 
-    pub async fn catalog(&self, cwd: &str, instance: &str) -> Result<Catalog, String> {
+    pub(crate) async fn leaving(&self) -> Result<HashMap<String, String>, String> {
+        let snapshot = shell_snapshot(&self.client).await?;
+        let threads = each(&snapshot["snapshot"]["threads"]);
+        let leaving: HashSet<&str> = threads
+            .filter(|thread| !thread["handoff"].is_null())
+            .filter_map(|thread| thread["id"].as_str())
+            .collect();
+        let listed = threads_of(&snapshot).into_iter();
+        Ok(listed
+            .filter(|listed| leaving.contains(listed.thread.id.as_str()))
+            .map(|listed| (listed.thread.id, listed.root))
+            .collect())
+    }
+
+    pub(crate) async fn catalog(
+        &self,
+        cwd: &str,
+        instance: &str,
+        tools: &ToolChanges,
+    ) -> Result<Catalog, String> {
         self.client
             .call("server.refreshProviders", json!({"cwd": cwd}))
             .await?;
-        Ok(catalog_of(&self.config().await?, cwd, instance))
+        Ok(catalog_of(&self.config().await?, cwd, instance, tools))
     }
 
     pub async fn providers(&self) -> Result<Vec<Provider>, String> {
@@ -250,6 +270,7 @@ impl Drop for Host {
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct Provider {
     pub instance: String,
+    pub driver: String,
     pub name: String,
     pub available: bool,
     pub models: Vec<Model>,
@@ -260,6 +281,7 @@ pub fn providers_of(config: &Value) -> Vec<Provider> {
         .filter(|p| p["enabled"].as_bool().unwrap_or(true))
         .map(|p| Provider {
             instance: text(&p["instanceId"]),
+            driver: text(&p["driver"]),
             name: p["displayName"]
                 .as_str()
                 .map_or_else(|| text(&p["instanceId"]), str::to_owned),
@@ -390,22 +412,38 @@ pub struct Catalog {
     pub skills: Vec<ProviderSkill>,
 }
 
-pub fn catalog_of(config: &Value, cwd: &str, instance: &str) -> Catalog {
+pub(crate) fn catalog_of(
+    config: &Value,
+    cwd: &str,
+    instance: &str,
+    tools: &ToolChanges,
+) -> Catalog {
     let Some(snapshot) = each(&config["providers"])
         .find(|p| p["instanceId"] == instance)
         .and_then(|p| each(&p["workspaceSnapshots"]).find(|s| s["cwd"] == cwd))
     else {
         return Catalog::default();
     };
+    let on: HashSet<String> = tools
+        .skills
+        .keys()
+        .map(|name| name.to_lowercase())
+        .collect();
+    let off: HashSet<String> = each(&config["settings"]["disabledSkills"])
+        .map(|name| text(name).to_lowercase())
+        .filter(|name| !on.contains(name))
+        .collect();
+    let offered = |entry: &&Value| !off.contains(&text(&entry["name"]).to_lowercase());
     Catalog {
         commands: each(&snapshot["slashCommands"])
+            .filter(offered)
             .map(|c| SlashCommand {
                 name: text(&c["name"]),
                 description: text(&c["description"]),
             })
             .collect(),
         skills: each(&snapshot["skills"])
-            .filter(|s| s["enabled"] == true)
+            .filter(|s| s["enabled"] == true && offered(s))
             .map(|s| ProviderSkill {
                 name: text(&s["name"]),
                 description: text(&s["description"]),
@@ -484,23 +522,33 @@ pub(crate) async fn pick_thread_id(
     let Some(id) = requested else {
         return Ok(crate::t3::fresh_id("thread"));
     };
+    match find_thread(client, id).await? {
+        Some(_) => Err(exists(id)),
+        None => Ok(id.to_owned()),
+    }
+}
+
+fn exists(id: &str) -> String {
+    format!("Thread {id} already exists.")
+}
+
+async fn find_thread(client: &Client, id: &str) -> Result<Option<HostThread>, String> {
     if !crate::t3::is_id("thread", id) {
         return Err(format!(
             "{id} is not a thread id (thread-<24 lowercase hex digits>)."
         ));
     }
-    if listed_threads(client)
+    Ok(listed_threads(client)
         .await?
-        .iter()
-        .any(|listed| listed.thread.id == id)
-    {
-        return Err(format!("Thread {id} already exists."));
-    }
-    Ok(id.to_owned())
+        .into_iter()
+        .find(|listed| listed.thread.id == id))
 }
 
 async fn listed_threads(client: &Client) -> Result<Vec<HostThread>, String> {
-    let snapshot = shell_snapshot(client).await?;
+    Ok(threads_of(&shell_snapshot(client).await?))
+}
+
+fn threads_of(snapshot: &Value) -> Vec<HostThread> {
     let roots: HashMap<&str, &str> = each(&snapshot["snapshot"]["projects"])
         .filter(|p| p["deletedAt"].is_null())
         .filter_map(|p| Some((p["id"].as_str()?, p["workspaceRoot"].as_str()?)))
@@ -516,7 +564,7 @@ async fn listed_threads(client: &Client) -> Result<Vec<HostThread>, String> {
         })
         .collect();
     threads.sort_by_key(|listed| std::cmp::Reverse(listed.thread.updated_ms));
-    Ok(threads)
+    threads
 }
 
 pub(crate) async fn shell_snapshot(client: &Client) -> Result<Value, String> {
@@ -641,6 +689,10 @@ pub struct StartThread {
     pub thread: Option<String>,
     #[serde(default)]
     pub title: Option<String>,
+    #[serde(default)]
+    pub set: crate::SetChoice,
+    #[serde(default)]
+    pub changes: crate::ToolChanges,
     #[serde(flatten)]
     pub outgoing: crate::Outgoing,
 }
@@ -698,21 +750,82 @@ async fn worktree_users(client: &Client, path: &Path) -> Result<Option<Vec<Strin
 
 #[derive(Clone)]
 pub struct Project {
-    client: Client,
-    id: String,
-    root: String,
+    pub(crate) client: Client,
+    pub(crate) id: String,
+    pub(crate) root: String,
 }
 
 impl Project {
     pub async fn start(&self, start: StartThread) -> Result<Thread, String> {
-        let thread = pick_thread_id(&self.client, start.thread.as_deref()).await?;
-        self.launch_as(thread, start).await
+        let (thread, left) = self.place(start.thread.as_deref()).await?;
+        self.launch_as(thread, left, start, &ToolChanges::default())
+            .await
+    }
+
+    pub(crate) async fn place(
+        &self,
+        requested: Option<&str>,
+    ) -> Result<(String, Option<Thread>), String> {
+        let Some(id) = requested else {
+            return Ok((crate::t3::fresh_id("thread"), None));
+        };
+        match find_thread(&self.client, id).await? {
+            None => Ok((id.to_owned(), None)),
+            Some(listed) if listed.root != self.root => Err(exists(id)),
+            Some(_) => {
+                let left = self.open(id).await?;
+                if left.unused() {
+                    Ok((id.to_owned(), Some(left)))
+                } else {
+                    Err(exists(id))
+                }
+            }
+        }
+    }
+
+    async fn prepare(
+        &self,
+        thread: &str,
+        left: Option<Thread>,
+        title: &str,
+        start: &StartThread,
+        tools: &ToolChanges,
+    ) -> Result<bool, String> {
+        if let Some(left) = left {
+            left.set_title(title).await?;
+            left.set_model(&start.model).await?;
+            left.set_permissions(start.permissions).await?;
+            crate::thread_sets::push(&self.client, thread, tools).await?;
+            return Ok(true);
+        }
+        if tools.is_empty() {
+            return Ok(false);
+        }
+        self.client
+            .dispatch(json!({
+                "type": "thread.create",
+                "threadId": thread,
+                "projectId": self.id,
+                "title": title,
+                "modelSelection": start.model.to_t3(),
+                "runtimeMode": start.permissions.mode(),
+                "interactionMode": "default",
+                "branch": null,
+                "worktreePath": null,
+                "createdBy": "user",
+                "creationSource": "web",
+                "toolOverrides": crate::thread_sets::to_t3(tools),
+            }))
+            .await?;
+        Ok(true)
     }
 
     pub(crate) async fn launch_as(
         &self,
         thread: String,
+        left: Option<Thread>,
         start: StartThread,
+        tools: &ToolChanges,
     ) -> Result<Thread, String> {
         let title = start
             .title
@@ -738,11 +851,13 @@ impl Project {
                 "startFromOrigin": true,
             }),
         };
+        let created = self.prepare(&thread, left, &title, &start, tools).await?;
         self.client
             .command(
                 "orchestration.launchThread",
                 json!({
                     "threadId": thread,
+                    "reuseExistingThread": created,
                     "projectId": self.id,
                     "title": title,
                     "modelSelection": start.model.to_t3(),

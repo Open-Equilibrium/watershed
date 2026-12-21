@@ -1,0 +1,240 @@
+use std::collections::BTreeSet;
+
+use automerge::transaction::Transactable;
+use automerge::{AutoCommit, ObjId, ObjType, ROOT, ReadDoc};
+
+use crate::capability::{CapabilityEdit, CapabilityRef, Content, Kind};
+use crate::capability_named::Named;
+use crate::model::{self, NAME};
+use crate::store::{Store, Write};
+use crate::workspace::{Workspace, Written};
+use crate::{BlockId, Changed, Created, Document, Error, PageId, SetId};
+
+const DEFAULT_SET: &str = "default-set";
+const SKILLS: &str = "skills";
+const SERVERS: &str = "servers";
+const EVERYDAY: &str = "Everyday";
+
+pub(crate) const SETS: Named = Named {
+    map: "sets",
+    word: "capability set",
+    most: 64,
+};
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CapabilitySet {
+    pub id: SetId,
+    pub name: String,
+    pub skills: Vec<PageId>,
+    pub servers: Vec<BlockId>,
+    pub edited: Option<CapabilityEdit>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ExportedSet {
+    pub id: String,
+    pub name: String,
+    pub skills: BTreeSet<String>,
+    pub servers: BTreeSet<String>,
+}
+
+fn members(kind: Kind) -> Result<&'static str, Error> {
+    match kind {
+        Kind::Skill => Ok(SKILLS),
+        Kind::McpServer => Ok(SERVERS),
+        Kind::Instruction | Kind::File => Err(Error::WrongKind),
+    }
+}
+
+fn holds(doc: &AutoCommit, set: &ObjId, key: &str, id: &str) -> bool {
+    model::child(doc, set, key).is_some_and(|members| matches!(doc.get(&members, id), Ok(Some(_))))
+}
+
+fn switch(doc: &mut AutoCommit, set: &ObjId, key: &str, id: &str, on: bool) -> Result<(), Error> {
+    if holds(doc, set, key, id) == on {
+        return Ok(());
+    }
+    let members = match model::child(doc, set, key) {
+        Some(members) => members,
+        None => doc.put_object(set, key, ObjType::Map)?,
+    };
+    if on {
+        doc.put(&members, id, true)?;
+    } else {
+        doc.delete(&members, id)?;
+    }
+    Ok(())
+}
+
+fn add_set(doc: &mut AutoCommit, id: &SetId, name: &str) -> Result<ObjId, Error> {
+    let set = SETS.add(doc, id.as_str(), name, &[])?;
+    for key in [SKILLS, SERVERS] {
+        doc.put_object(&set, key, ObjType::Map)?;
+    }
+    Ok(set)
+}
+
+fn everyday(doc: &mut AutoCommit, content: &Content) -> Result<(), Error> {
+    let mut entries = Vec::new();
+    for held in &content.items {
+        if let Ok(key) = members(held.kind) {
+            entries.push((key, held.id.as_str()));
+        }
+    }
+    if entries.is_empty() {
+        return Ok(());
+    }
+    let id = SetId::stored(content.area.as_str());
+    let set = add_set(doc, &id, EVERYDAY)?;
+    for (key, entry) in entries {
+        switch(doc, &set, key, entry, true)?;
+    }
+    Ok(doc.put(ROOT, DEFAULT_SET, id.as_str())?)
+}
+
+pub(crate) fn leave_sets(doc: &mut AutoCommit, id: &str) -> Result<(), Error> {
+    for set in model::sorted(doc, SETS.map) {
+        let set = SETS.find(doc, &set.id)?;
+        for key in [SKILLS, SERVERS] {
+            switch(doc, &set, key, id, false)?;
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn sets(doc: &AutoCommit, content: &Content) -> Vec<CapabilitySet> {
+    let mut found = Vec::new();
+    for entry in model::sorted(doc, SETS.map) {
+        let Ok(set) = SETS.find(doc, &entry.id) else {
+            continue;
+        };
+        let on = |kind, key| {
+            let mut held = content.of_kind(kind);
+            held.retain(|held| holds(doc, &set, key, held.id.as_str()));
+            held.into_iter()
+        };
+        found.push(CapabilitySet {
+            id: SetId::stored(&entry.id),
+            name: entry.get(NAME).unwrap_or_default().to_owned(),
+            skills: on(Kind::Skill, SKILLS)
+                .filter_map(|held| held.id.page().ok().cloned())
+                .collect(),
+            servers: on(Kind::McpServer, SERVERS)
+                .filter_map(|held| held.id.code().ok().cloned())
+                .collect(),
+            edited: None,
+        });
+    }
+    found
+}
+
+pub(crate) fn default_set(doc: &AutoCommit) -> Option<SetId> {
+    let id = model::string(doc, &ROOT, DEFAULT_SET)?;
+    SETS.find(doc, &id).ok().map(|_| SetId::stored(&id))
+}
+
+pub(crate) fn exported_sets(doc: &AutoCommit, content: &Content) -> Vec<ExportedSet> {
+    let named = |id: &CapabilityRef| {
+        let held = content.items.iter().find(|held| held.id == *id);
+        held.map(|held| held.kind.shown_name(&held.name).to_owned())
+    };
+    let sets = sets(doc, content).into_iter();
+    sets.map(|set| ExportedSet {
+        id: set.id.to_string(),
+        name: set.name,
+        skills: (set.skills.into_iter())
+            .filter_map(|page| named(&CapabilityRef::Page(page)))
+            .collect(),
+        servers: (set.servers.into_iter())
+            .filter_map(|code| named(&CapabilityRef::Code(code)))
+            .collect(),
+    })
+    .collect()
+}
+
+impl<S: Store> Workspace<S> {
+    pub(crate) fn migrate_sets(&mut self) -> Result<(), Error> {
+        let Some(area) = self.capabilities_area()? else {
+            return Ok(());
+        };
+        let document = Document::Area(area);
+        if model::child(self.doc(&document)?, &ROOT, SETS.map).is_some() {
+            return Ok(());
+        }
+        let content = self.content()?;
+        let doc = self.doc(&document)?;
+        model::ensure_map(doc, SETS.map)?;
+        let made = everyday(doc, &content);
+        let snapshot = doc.save();
+        self.docs.remove(&document);
+        made?;
+        self.store.migrate(&[Write::Replace { document, snapshot }])
+    }
+
+    pub(crate) fn never_had_a_set(&mut self) -> Result<bool, Error> {
+        let content = self.content()?;
+        let doc = self.doc(&Document::Area(content.area))?;
+        let sets = model::child(doc, &ROOT, SETS.map);
+        Ok(content.items.is_empty() && sets.is_none_or(|sets| doc.length(&sets) == 0))
+    }
+
+    pub(crate) fn write_everyday(&mut self) -> Result<(), Error> {
+        let content = self.content()?;
+        everyday(self.doc(&Document::Area(content.area.clone()))?, &content)
+    }
+
+    pub(crate) fn catalog_doc(&mut self) -> Result<(&mut AutoCommit, Written), Error> {
+        let area = self.capabilities_area()?.ok_or(Error::NotFound)?;
+        let document = Document::Area(area);
+        let written = Written::new(document.clone(), Changed::Capabilities);
+        Ok((self.doc(&document)?, written))
+    }
+
+    pub(crate) fn write_create_set(&mut self, name: &str, id: &SetId) -> Result<Written, Error> {
+        let (doc, mut written) = self.catalog_doc()?;
+        add_set(doc, id, name)?;
+        written.created = Some(Created::Set(id.clone()));
+        Ok(written)
+    }
+
+    pub(crate) fn write_rename_set(&mut self, set: &SetId, name: &str) -> Result<Written, Error> {
+        let (doc, written) = self.catalog_doc()?;
+        SETS.rename(doc, set.as_str(), name)?;
+        Ok(written)
+    }
+
+    pub(crate) fn write_delete_set(&mut self, set: &SetId) -> Result<Written, Error> {
+        let (doc, written) = self.catalog_doc()?;
+        if default_set(doc).as_ref() == Some(set) {
+            doc.delete(ROOT, DEFAULT_SET)?;
+        }
+        SETS.delete(doc, set.as_str())?;
+        Ok(written)
+    }
+
+    pub(crate) fn write_switch_set_entry(
+        &mut self,
+        set: &SetId,
+        entry: &CapabilityRef,
+        on: bool,
+    ) -> Result<Written, Error> {
+        let key = members(self.content()?.find(entry)?.kind)?;
+        let (doc, written) = self.catalog_doc()?;
+        let set = SETS.find(doc, set.as_str())?;
+        switch(doc, &set, key, entry.as_str(), on)?;
+        Ok(written)
+    }
+
+    pub(crate) fn write_default_set(&mut self, set: Option<&SetId>) -> Result<Written, Error> {
+        let (doc, written) = self.catalog_doc()?;
+        match set {
+            Some(set) => {
+                SETS.find(doc, set.as_str())?;
+                doc.put(ROOT, DEFAULT_SET, set.as_str())?;
+            }
+            None if doc.get(ROOT, DEFAULT_SET)?.is_some() => doc.delete(ROOT, DEFAULT_SET)?,
+            None => {}
+        }
+        Ok(written)
+    }
+}

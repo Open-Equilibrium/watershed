@@ -183,6 +183,7 @@ class _HostPartState extends State<HostPart> {
     _close();
     final item = widget.sync.nameOfBlock(block);
     final ours = widget.sync.desired[block];
+    final overwrite = widget.sync.overwriter(host.address, block);
     final confirmed = ours == null
         ? await confirmRemove(
             context,
@@ -201,10 +202,7 @@ class _HostPartState extends State<HostPart> {
             returnTo: back,
           );
     if (!confirmed) return;
-    await _act(
-      () => widget.sync.overwrite(host.address, block),
-      'Could not overwrite $item on ${host.name}.',
-    );
+    await _act(overwrite, 'Could not overwrite $item on ${host.name}.');
   }
 
   @override

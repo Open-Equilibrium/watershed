@@ -54,8 +54,8 @@ class WorkspaceIcon extends StatelessWidget {
   Widget build(BuildContext context) {
     final ws = context.ws;
     return Container(
-      width: 22,
-      height: 22,
+      width: sideIcon,
+      height: sideIcon,
       alignment: Alignment.center,
       decoration: roundedBox(ws.raised, border: ws.border),
       child: Text(
@@ -302,7 +302,7 @@ class _CurrentState extends State<_Current> with NamedState<_Current> {
         child: Container(
           height: WsMetrics.rowSide,
           padding: const EdgeInsetsDirectional.fromSTEB(
-            WsMetrics.space3,
+            sideInset,
             0,
             WsMetrics.space2,
             0,

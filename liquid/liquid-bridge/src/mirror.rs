@@ -13,6 +13,7 @@ mod resource;
 mod role;
 mod section;
 pub(crate) mod source;
+mod thread_tools;
 mod visible;
 mod workspace;
 
@@ -20,9 +21,9 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use liquid_core::{
-    ActionId, AgentProfileId, AreaId, AttachmentId, AutomationId, BlockId, ElementId, FieldId,
-    LineId, OptionId, PageId, ParagraphId, PersonId, ProposalId, RoleId, RowId, SourceId,
-    SourceTabId, TabId, ViewId,
+    ActionId, AgentProfileId, AreaId, AttachmentId, AutomationId, BlockId, CliId, ElementId,
+    FieldId, FolderId, LineId, OptionId, PageId, ParagraphId, PersonId, ProposalId, RoleId, RowId,
+    SetId, SourceId, SourceTabId, TabId, ViewId,
 };
 
 pub(crate) trait Mirror<T> {
@@ -62,9 +63,9 @@ macro_rules! as_count {
 as_is!(String, bool, f64, u8, u16, u32, u64, i64);
 as_count!(u8, u16, u32, u64, usize);
 as_text! {
-    ActionId, AgentProfileId, AreaId, AttachmentId, AutomationId, BlockId, ElementId, FieldId,
-    LineId, OptionId, PageId, ParagraphId, ProposalId, RoleId, RowId, SourceId, SourceTabId, TabId,
-    ViewId,
+    ActionId, AgentProfileId, AreaId, AttachmentId, AutomationId, BlockId, CliId, ElementId,
+    FieldId, FolderId, LineId, OptionId, PageId, ParagraphId, ProposalId, RoleId, RowId, SetId,
+    SourceId, SourceTabId, TabId, ViewId,
 }
 
 impl Mirror<String> for PersonId {

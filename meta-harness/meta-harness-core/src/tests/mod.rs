@@ -17,6 +17,7 @@ mod host;
 mod host_settings;
 mod hosts;
 mod html_render;
+mod instruction_sources;
 mod issue;
 mod lineage;
 mod listener;
@@ -29,8 +30,12 @@ mod secrets;
 mod statistics;
 mod t3_server;
 mod thread;
+mod thread_sets;
 mod timeouts;
+mod tools;
 mod usage;
+#[cfg(unix)]
+mod versions;
 mod visible;
 mod workflows;
 

@@ -125,6 +125,11 @@ extension SessionHosts on SessionState {
   String _unanswered(String? address) =>
       hostProblems.value[address] ?? _notConnected;
 
+  void _agentsAnnounced() {
+    unawaited(agents.agentChanged());
+    if (thread.draft) unawaited(thread.tools.read());
+  }
+
   Future<void> readSnoozePresets() async {
     final host = startHost;
     if (host == null) return;
@@ -159,6 +164,7 @@ extension SessionHosts on SessionState {
       unawaited(agents.load());
     }
     final draft = thread;
+    if (draft.draft) unawaited(draft.tools.read());
     try {
       final view = draft.viewHost;
       if (view != null) {

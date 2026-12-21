@@ -32,6 +32,10 @@ class MentionOffers extends ChangeNotifier {
     _dismissedFor = null;
   }
 
+  void forgetCatalog() {
+    if (_foundFor?.startsWith('@') != true) _foundFor = null;
+  }
+
   void choose(int index) {
     chosen = index;
     notifyListeners();
@@ -46,11 +50,13 @@ class MentionOffers extends ChangeNotifier {
   void offer() {
     final value = state.composerDrafts.composer.value;
     final mention = mentionOf(value);
-    final key = mention == null ? null : '${mention.trigger}${mention.query}';
+    final key = mention == null || state.thread.session == null
+        ? null
+        : '${mention.trigger}${mention.query}';
     if (key != _foundFor) {
       _foundFor = key;
       _found = const [];
-      if (mention != null && state.thread.session != null) {
+      if (mention != null && key != null) {
         unawaited(_find(mention.trigger, mention.query));
       }
     }
@@ -72,6 +78,7 @@ class MentionOffers extends ChangeNotifier {
                           ? 'Agent'
                           : hosted.name,
                       kind: MentionKind.agent,
+                      icon: hosted.agent.icon,
                     ),
               ],
             ),
@@ -100,6 +107,7 @@ class MentionOffers extends ChangeNotifier {
                   detail: entry.directory ? 'Folder' : 'File',
                   label: null,
                   kind: MentionKind.file,
+                  icon: '',
                 ),
             ]
           : await _catalogChoices(trigger, query);
@@ -128,7 +136,7 @@ class MentionOffers extends ChangeNotifier {
                   (c) => (c.name, c.description, MentionKind.command),
                 ))
         if (name.toLowerCase().contains(wanted))
-          (name: name, detail: detail, label: null, kind: kind),
+          (name: name, detail: detail, label: null, kind: kind, icon: ''),
     ];
   }
 

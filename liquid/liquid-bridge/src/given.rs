@@ -1,7 +1,7 @@
 use liquid_core::{
-    ActionId, AgentProfileId, AreaId, AttachmentId, AutomationId, BlockId, ElementId, FieldId,
-    LineId, OptionId, PageId, Place, ProposalId, RoleId, RowId, SourceId, SourceTabId, TabId,
-    ViewId,
+    ActionId, AgentProfileId, AreaId, AttachmentId, AutomationId, BlockId, CliId, ElementId,
+    FieldId, FolderId, LineId, OptionId, PageId, Place, ProposalId, RoleId, RowId, SetId, SourceId,
+    SourceTabId, TabId, ViewId,
 };
 
 use crate::api::workspace::MAX_WINDOW;
@@ -37,8 +37,8 @@ macro_rules! identities {
 }
 
 identities! {
-    ActionId, AreaId, AttachmentId, AutomationId, BlockId, ElementId, FieldId, LineId, OptionId,
-    PageId, ProposalId, RoleId, RowId, SourceId, SourceTabId, TabId, ViewId,
+    ActionId, AreaId, AttachmentId, AutomationId, BlockId, CliId, ElementId, FieldId, FolderId,
+    LineId, OptionId, PageId, ProposalId, RoleId, RowId, SetId, SourceId, SourceTabId, TabId, ViewId,
 }
 
 pub(crate) trait Given: Sized {

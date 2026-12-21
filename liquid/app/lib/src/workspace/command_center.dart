@@ -96,6 +96,16 @@ typedef CommandOpen = ({
 
 List<CommandOpen> _noOpens() => const [];
 
+typedef CommandFind = ({
+  String group,
+  Object icon,
+  String label,
+  String? detail,
+  Future<void> Function() run,
+});
+
+List<CommandFind> _noFinds(String _) => const [];
+
 typedef AskAgent = ({
   String name,
   String? slug,
@@ -116,6 +126,7 @@ class CommandCenter extends StatefulWidget {
     this.threads = _noThreads,
     this.actions = _noActions,
     this.opens = _noOpens,
+    this.finds = _noFinds,
     this.reads,
   });
 
@@ -130,6 +141,7 @@ class CommandCenter extends StatefulWidget {
   final List<CommandThread> Function() threads;
   final List<CommandAction> Function() actions;
   final List<CommandOpen> Function() opens;
+  final List<CommandFind> Function(String typed) finds;
 
   @override
   State<CommandCenter> createState() => _CommandCenterState();
@@ -577,7 +589,18 @@ class _CommandCenterState extends State<CommandCenter> {
       final tables = {for (final table in _state.tables.value) table.id: table};
       final needle = typed.trim().toLowerCase();
       final opened = {for (final open in widget.opens()) ?open.id};
+      final finds = widget.finds(typed);
       return [
+        for (final find in finds)
+          _Item(
+            group: find.group,
+            icon: find.icon,
+            label: find.label,
+            detail: find.detail,
+            keys: null,
+            run: find.run,
+          ),
+        if (finds.isNotEmpty) ..._asks(typed.trim()).take(1),
         ..._opens(needle),
         for (final found
             in _found.$1 == typed ? _found.$2 : const <RepositoryFind>[])

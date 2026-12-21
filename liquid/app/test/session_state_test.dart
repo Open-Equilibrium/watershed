@@ -7,6 +7,8 @@ import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/thread.dart';
+import 'package:liquid/src/rust/api/thread_tools.dart';
+import 'package:liquid/src/session/backend.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/session/thread_folders.dart';
 import 'package:liquid/src/session/turn_scope.dart';
@@ -51,6 +53,45 @@ class _SlowCancel extends FakeSession {
 }
 
 void main() {
+  test('the provider catalog follows the set and changes of the open thread, '
+      'and Tide has no set', () async {
+    const mailOff = BridgeToolChanges(
+      skills: [],
+      servers: [BridgeToolSwitch(name: 'mail', enabled: false)],
+    );
+    BridgeThreadTools tools(BridgeThreadSetKind kind, {String? setId}) =>
+        BridgeThreadTools(
+          kind: kind,
+          setId: setId,
+          changes: mailOff,
+          pending: false,
+        );
+    Future<(BridgeSetChoice, BridgeToolChanges)> asked(
+      BridgeThreadTools? tools, {
+      bool builtIn = false,
+    }) async {
+      final host = FakeAgentHost();
+      host.session
+        ..tools = tools
+        ..chosen = choiceOf('claude-opus-5-5')
+        ..isBuiltIn = builtIn;
+      final state = SessionState(host);
+      addTearDown(state.dispose);
+      await pumpEventQueue();
+      await state.openThread('thread-1', root: acmeRoot);
+      await state.thread.providerCatalog();
+      return host.catalogTools.single;
+    }
+
+    expect(await asked(tools(BridgeThreadSetKind.oneSet, setId: 's1')), (
+      const BridgeSetChoice(kind: BridgeSetChoiceKind.oneSet, id: 's1'),
+      mailOff,
+    ));
+    expect(await asked(tools(BridgeThreadSetKind.custom)), (noSet, mailOff));
+    expect(await asked(null), (defaultSet, noToolChanges));
+    expect(await asked(null, builtIn: true), (noSet, noToolChanges));
+  });
+
   TestWidgetsFlutterBinding.ensureInitialized();
   late FakeSession session;
   late FakeAgentHost project;
@@ -262,11 +303,37 @@ void main() {
         final id = await openDraft();
         await failStart();
         if (recorded) project.threadList = [threadOf(id)];
+        session.turnList = [if (recorded) turnOf(1)];
         expect(await state.thread.send(_prompt), !recorded);
         expect(project.startThreads, [id, if (!recorded) id]);
         expect(state.open.value.thread, id);
         expect(state.thread.session, isNotNull);
       }
+    });
+
+    test('whose start was refused after the host listed it launches again in '
+        'the chosen worktree, and under a new id in another project', () async {
+      final id = await openDraft();
+      state.thread
+        ..newWorktree.value = true
+        ..base.value = 'main';
+      project.threadList = [threadOf(id)];
+      for (var refused = 0; refused < 2; refused++) {
+        project.sessions[id] = FakeSession(id: id);
+        project.failures['start'] = StateError('the host is busy');
+        expect(await state.thread.send(_prompt), isFalse);
+        expect(state.notice.value?.text, contains('the host is busy'));
+      }
+      expect(project.startThreads, [id, id]);
+      expect(project.calls.last, contains('base=main'));
+
+      state.chooseStartRoot('/work/beta-web');
+      await pumpEventQueue();
+      project.sessions[id] = FakeSession(id: id);
+      expect(await state.thread.send(_prompt), isTrue);
+      expect(project.startRoots, [acmeRoot, acmeRoot, '/work/beta-web']);
+      expect(project.startThreads.last, isNot(id));
+      expect(state.open.value.thread, project.startThreads.last);
     });
 
     test(
@@ -552,6 +619,7 @@ void main() {
       bool available = true,
     }) => BridgeProvider(
       instance: instance,
+      driver: instance,
       name: instance,
       available: available,
       models: [modelOf(model, model)],

@@ -22,6 +22,7 @@ import 'check.dart';
 import 'sync_report.dart';
 import 'tide_fix.dart';
 import 'value_chips.dart';
+import 'value_slots.dart';
 
 abstract interface class CodeDocuments {
   Future<String> codeText(String code);

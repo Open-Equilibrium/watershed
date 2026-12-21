@@ -24,10 +24,9 @@ fn front_matter<'a>(text: &'a str, key: &str) -> Option<&'a str> {
 pub(crate) fn skills(liq: &str) -> Vec<BridgeSkill> {
     TEMPLATES
         .iter()
-        .map(|template| BridgeSkill {
-            name: front_matter(template, "name")
-                .unwrap_or_default()
-                .to_owned(),
+        .zip(names())
+        .map(|(template, name)| BridgeSkill {
+            name: name.to_owned(),
             files: vec![BridgeCapabilityText {
                 name: "SKILL.md".to_owned(),
                 text: template.replace(LIQ, liq),
@@ -36,8 +35,12 @@ pub(crate) fn skills(liq: &str) -> Vec<BridgeSkill> {
         .collect()
 }
 
-pub(crate) fn is_ours(name: &str) -> bool {
+pub(crate) fn names() -> impl Iterator<Item = &'static str> {
     TEMPLATES
         .iter()
-        .any(|template| front_matter(template, "name") == Some(name))
+        .filter_map(|template| front_matter(template, "name"))
+}
+
+pub(crate) fn is_ours(name: &str) -> bool {
+    names().any(|own| own == name)
 }

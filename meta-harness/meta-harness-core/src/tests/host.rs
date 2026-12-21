@@ -75,6 +75,7 @@ fn a_model_carries_every_option_t3_offers_with_its_role_marks_and_state() {
         }],
     }]});
     let providers = providers_of(&config);
+    assert_eq!(providers[0].driver, "claudeAgent");
     let model = &providers[0].models[0];
     assert!(model.is_new);
     assert!(!model.is_legacy);
@@ -224,4 +225,130 @@ async fn a_worktree_is_removed_only_if_no_other_thread_joined_it_while_its_threa
         let expected = (json!("/repo"), json!("/repo-worktree"));
         assert_eq!(removals, vec![expected; usize::from(removed)]);
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_start_with_tools_launches_into_the_empty_thread_an_interrupted_one_left() {
+    use super::fake_t3::{chunk, fail};
+    use super::thread::{SUBSCRIBE, projection, run};
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicU8, Ordering};
+    const ID: &str = "thread-0123456789abcdef01234567";
+    const COMMAND: &str = "orchestration.dispatchCommand";
+    const LAUNCH: &str = "orchestration.launchThread";
+    let state = Arc::new(AtomicU8::new(0));
+    let seen = state.clone();
+    let fake = Fake::start(move |tag, payload, id| match tag {
+        "orchestration.subscribeShell" => {
+            let listed = json!([{"id": ID, "projectId": "p", "title": "Old"}]);
+            let threads = if seen.load(Ordering::SeqCst) == 0 {
+                json!([])
+            } else {
+                listed
+            };
+            vec![chunk(
+                id,
+                vec![json!({"kind": "snapshot", "snapshot": {
+                "projects": [{"id": "p", "workspaceRoot": "/repo"}], "threads": threads}})],
+            )]
+        }
+        COMMAND if payload["type"] == "thread.create" => {
+            seen.store(1, Ordering::SeqCst);
+            vec![ok(id, json!({}))]
+        }
+        LAUNCH if seen.swap(2, Ordering::SeqCst) == 1 => {
+            seen.store(3, Ordering::SeqCst);
+            vec![fail(id, json!([{"_tag": "Die", "defect": "T3 stopped"}]))]
+        }
+        SUBSCRIBE => {
+            let runs = if seen.load(Ordering::SeqCst) == 2 {
+                json!({"runs": [run("r1", 1, "running", "m1")]})
+            } else {
+                json!({})
+            };
+            vec![chunk(
+                id,
+                vec![json!({"kind": "snapshot", "snapshotSequence": 1,
+                "projection": projection(runs)})],
+            )]
+        }
+        _ => vec![ok(id, json!({}))],
+    })
+    .await;
+    let project = crate::Project {
+        client: fake.client().await,
+        id: "p".to_owned(),
+        root: "/repo".to_owned(),
+    };
+    let tools = crate::ToolChanges {
+        servers: [("alpha".to_owned(), true)].into(),
+        ..Default::default()
+    };
+    let start = async || {
+        let (thread, left) = project.place(Some(ID)).await?;
+        let start = serde_json::from_value(json!({
+            "text": "Go", "workspace": "Checkout", "permissions": "Auto", "message_id": null,
+            "model": {"instance": "scripted", "model": "scripted", "options": []},
+        }))
+        .unwrap();
+        project.launch_as(thread, left, start, &tools).await
+    };
+    assert!(start().await.is_err());
+    start().await.unwrap();
+    let refused = start().await.err().unwrap();
+    assert!(refused.contains("already exists"), "{refused}");
+
+    let commands = fake.payloads(COMMAND);
+    let overrides = json!({"mcpServers": {"alpha": true}, "skills": {}});
+    let sent = |kind: &str| -> Vec<_> {
+        commands
+            .iter()
+            .filter(|c| c["type"] == kind)
+            .cloned()
+            .collect()
+    };
+    assert_eq!(sent("thread.create").len(), 1);
+    assert_eq!(sent("thread.create")[0]["toolOverrides"], overrides);
+    assert_eq!(
+        sent("thread.tool-overrides.set")[0]["toolOverrides"],
+        overrides
+    );
+    assert_eq!(sent("thread.runtime-mode.set")[0]["runtimeMode"], "auto");
+    let launches = fake.payloads(LAUNCH);
+    assert_eq!(launches.len(), 2);
+    assert!(
+        launches
+            .iter()
+            .all(|l| l["threadId"] == ID && l["reuseExistingThread"] == true)
+    );
+}
+
+#[test]
+fn a_catalog_offers_only_the_skills_and_commands_a_thread_s_set_leaves_on() {
+    let named = |names: &[&str]| -> Vec<_> {
+        let entry = |name: &&str| json!({"name": name, "description": "", "enabled": true});
+        names.iter().map(entry).collect()
+    };
+    let config = json!({
+        "settings": {"disabledSkills": ["review", "Notes"]},
+        "providers": [{"instanceId": "claude", "workspaceSnapshots": [{"cwd": "/repo",
+            "skills": named(&["Review", "notes", "liquid-tables"]),
+            "slashCommands": named(&["review", "notes", "compact"])}]}],
+    });
+    let offered = |on: &[&str]| {
+        let tools = crate::ToolChanges {
+            skills: on.iter().map(|name| ((*name).to_owned(), true)).collect(),
+            ..Default::default()
+        };
+        let catalog = crate::host::catalog_of(&config, "/repo", "claude", &tools);
+        let skills: Vec<_> = catalog.skills.into_iter().map(|s| s.name).collect();
+        let commands: Vec<_> = catalog.commands.into_iter().map(|c| c.name).collect();
+        (skills.join(" "), commands.join(" "))
+    };
+    let pair = |skills: &str, commands: &str| (skills.to_owned(), commands.to_owned());
+    assert_eq!(offered(&[]), pair("liquid-tables", "compact"));
+    assert_eq!(
+        offered(&["review"]),
+        pair("Review liquid-tables", "review compact")
+    );
 }

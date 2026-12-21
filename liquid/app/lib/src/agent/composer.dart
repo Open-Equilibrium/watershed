@@ -95,6 +95,7 @@ class _ComposerState extends State<Composer> with Listening {
     listen(_mentions, _rebuild);
     widget.controller.addListener(_offer);
     listen(widget.state.agents.list, _offer);
+    listen(widget.state.toolsChanged, _toolsChanged);
     listen(widget.state.annotationSend, _sendAnnotated);
     listen(widget.state.attachPaths, _attachRequested);
     listen(widget.state.lastCitation, _citeAdded);
@@ -223,6 +224,11 @@ class _ComposerState extends State<Composer> with Listening {
     }
     _edit(latest);
     return KeyEventResult.handled;
+  }
+
+  void _toolsChanged() {
+    _mentions.forgetCatalog();
+    _offer();
   }
 
   void _offer() {

@@ -9,6 +9,8 @@ import 'handoff.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+import 'thread_tools.dart';
+
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeContext {
@@ -61,6 +63,8 @@ class BridgeSnapshot {
   final List<BridgeTranscriptItem> transcript;
   final List<BridgeRequest> requests;
   final BridgeHandoff? handoff;
+  final BridgeThreadTools? tools;
+  final List<BridgeInstructionSource> instructions;
 
   const BridgeSnapshot({
     required this.sequence,
@@ -68,6 +72,8 @@ class BridgeSnapshot {
     required this.transcript,
     required this.requests,
     this.handoff,
+    this.tools,
+    required this.instructions,
   });
 
   @override
@@ -76,7 +82,9 @@ class BridgeSnapshot {
       turns.hashCode ^
       transcript.hashCode ^
       requests.hashCode ^
-      handoff.hashCode;
+      handoff.hashCode ^
+      tools.hashCode ^
+      instructions.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -87,7 +95,9 @@ class BridgeSnapshot {
           turns == other.turns &&
           transcript == other.transcript &&
           requests == other.requests &&
-          handoff == other.handoff;
+          handoff == other.handoff &&
+          tools == other.tools &&
+          instructions == other.instructions;
 }
 
 class BridgeStatistics {

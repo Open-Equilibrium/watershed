@@ -17,10 +17,15 @@ import '../rust/api/project_settings.dart';
 import '../rust/api/session.dart';
 import '../rust/api/terminal.dart';
 import '../rust/api/thread.dart';
+import '../rust/api/thread_tools.dart';
 import '../rust/api/usage.dart';
 import '../rust/api/workflows.dart';
 import 'live.dart';
 import 'project_handles.dart';
+
+const defaultSet = BridgeSetChoice(kind: BridgeSetChoiceKind.defaultSet);
+const noSet = BridgeSetChoice(kind: BridgeSetChoiceKind.noSet);
+const noToolChanges = BridgeToolChanges(skills: [], servers: []);
 
 typedef HostOpener = Future<HostBackend> Function(String? address);
 
@@ -119,6 +124,22 @@ class HostBackend {
   Future<BridgeCapabilities> capabilitiesCurrent() =>
       _host.capabilitiesCurrent();
 
+  Future<BridgeFollowedSets> capabilitiesSets() => _host.capabilitiesSets();
+
+  Future<BridgeVersions> capabilitiesVersions() => _host.capabilitiesVersions();
+
+  Future<void> capabilitiesSetVersionCheck(bool enabled) =>
+      _host.capabilitiesSetVersionCheck(enabled: enabled);
+
+  Future<List<String>> capabilitiesFixVersion(String server) =>
+      _host.capabilitiesFixVersion(server: server);
+
+  Future<Map<String, int>> capabilitiesSetThreads() async => {
+    for (final MapEntry(:key, :value)
+        in (await _host.capabilitiesSetThreads()).entries)
+      key: value.toInt(),
+  };
+
   Future<BridgeCheck> capabilitiesCheck(
     String file,
     String text, {
@@ -134,12 +155,14 @@ class HostBackend {
     BridgePermissions permissions,
     String request, {
     required String thread,
+    BridgeSetChoice choice = defaultSet,
   }) => _host.agentStart(
     root: root,
     model: model,
     permissions: permissions,
     request: request,
     thread: thread,
+    choice: choice,
   );
   Future<String> agentRemove(String name) => _host.agentRemove(name: name);
   Future<BridgeAgent> agentUpdate(
@@ -148,12 +171,14 @@ class HostBackend {
     String? icon,
     BridgeModelChoice? model,
     BridgePermissions? permissions,
+    BridgeSetChoice? choice,
   }) => _host.agentUpdate(
     name: name,
     rename: rename,
     icon: icon,
     model: model,
     permissions: permissions,
+    choice: choice,
   );
   Future<String> agentInstructions(String name) =>
       _host.agentInstructions(name: name);
@@ -202,6 +227,8 @@ class HostBackend {
     List<BridgeAttachment> attachments = const [],
     List<BridgeReviewComment> reviewComments = const [],
     List<BridgePreviewAnnotation> previewAnnotations = const [],
+    BridgeSetChoice choice = defaultSet,
+    BridgeToolChanges changes = noToolChanges,
   }) async => SessionBackend._of(
     _live,
     await _projects.use(
@@ -230,6 +257,8 @@ class HostBackend {
               attachments: attachments,
               reviewComments: reviewComments,
               previewAnnotations: previewAnnotations,
+              choice: choice,
+              changes: changes,
             ),
     ),
   );
@@ -376,8 +405,17 @@ class HostBackend {
     BridgeProjectSettingsPatch patch,
   ) => _host.updateProjectSettings(root: root, patch: patch);
   Future<List<BridgeModelFavorite>> favorites() => _host.favorites();
-  Future<BridgeCatalog> catalog(String cwd, String instance) =>
-      _host.catalog(cwd: cwd, instance: instance);
+  Future<BridgeCatalog> catalog(
+    String cwd,
+    String instance, {
+    BridgeSetChoice choice = defaultSet,
+    BridgeToolChanges changes = noToolChanges,
+  }) => _host.catalog(
+    cwd: cwd,
+    instance: instance,
+    choice: choice,
+    changes: changes,
+  );
   Future<void> setFavorites(List<BridgeModelFavorite> favorites) =>
       _host.setFavorites(favorites: favorites);
   Future<String> environmentName() => _host.environmentName();
@@ -483,6 +521,8 @@ class SessionBackend {
       _session.setModel(model: model);
   Future<void> setPermissions(BridgePermissions permissions) =>
       _session.setPermissions(permissions: permissions);
+  Future<void> setTools(BridgeSetChoice choice, BridgeToolChanges changes) =>
+      _session.setTools(choice: choice, changes: changes);
   Future<void> sendQueuedNow(int turn) => _session.sendQueuedNow(turn: turn);
   Future<void> editQueued(int turn, String text) =>
       _session.editQueued(turn: turn, text: text);

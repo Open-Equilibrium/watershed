@@ -94,8 +94,13 @@ void main() {
     await focus(tester);
   }
 
-  Future<void> decoded(WidgetTester tester) async {
-    await tester.runAsync(pumpEventQueue);
+  Future<void> decoded(WidgetTester tester, {bool Function()? until}) async {
+    await tester.runAsync(() async {
+      await pumpEventQueue();
+      for (var wait = 0; until?.call() == false && wait < 200; wait++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+    });
     await tester.pumpAndSettle();
   }
 
@@ -459,7 +464,7 @@ void main() {
       const Offset(60, 64),
     ]);
     await tap(tester, find.byKey(const Key('whiteboard convert to text')));
-    await decoded(tester);
+    await decoded(tester, until: () => recognized.isNotEmpty);
 
     expect(recognized, hasLength(1));
     expect(recognized.single.take(4), [137, 80, 78, 71], reason: 'a PNG');

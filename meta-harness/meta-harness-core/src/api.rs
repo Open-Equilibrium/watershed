@@ -1,6 +1,8 @@
 use serde::{Deserialize, Serialize};
 
-use crate::config::{Block, Blocks, Change, Follows, ValueKind};
+use crate::config::{
+    Block, Blocks, Change, Follows, McpServer, SetChoice, Sets, ToolChanges, ValueKind,
+};
 use crate::files::ContentQuery;
 use crate::hosts::{Access, ClientKind};
 use crate::{
@@ -15,7 +17,7 @@ pub const API_HEADER: &str = "meta-harness-api";
 
 pub const PAIRING_HEADER: &str = "meta-harness-pairing";
 
-pub const API_VERSION: u32 = 27;
+pub const API_VERSION: u32 = 28;
 
 pub const UNKNOWN_REQUEST: &str = "Meta-Harness does not understand this request";
 
@@ -94,6 +96,7 @@ pub(crate) enum AgentsCall {
         icon: Option<String>,
         model: Option<crate::ModelChoice>,
         permissions: Option<crate::Permissions>,
+        set: Option<SetChoice>,
     },
     Instructions(String),
     SetInstructions {
@@ -169,6 +172,10 @@ pub(crate) enum HostCall {
     Catalog {
         cwd: String,
         instance: String,
+        #[serde(default)]
+        set: SetChoice,
+        #[serde(default)]
+        changes: ToolChanges,
     },
     Projects,
     GitProjects,
@@ -209,7 +216,11 @@ pub(crate) enum HostsCall {
     },
     Carry {
         thread: String,
-        carry: crate::agents::AgentCarry,
+        carry: Box<crate::agents::AgentCarry>,
+    },
+    CarryTools {
+        thread: String,
+        tools: crate::CarriedTools,
     },
     Revoke(String),
     Add {
@@ -289,6 +300,10 @@ pub(crate) enum ThreadCall {
     },
     SetPermissions(Permissions),
     SetModel(ModelChoice),
+    SetTools {
+        set: SetChoice,
+        changes: ToolChanges,
+    },
     SendQueuedNow(u64),
     EditQueued {
         turn: u64,
@@ -550,6 +565,7 @@ pub(crate) enum ConfigCall {
     Apply {
         workspace: Follows,
         blocks: Blocks,
+        sets: Option<Sets>,
         overwrite: Vec<Block>,
     },
     Compare {
@@ -561,6 +577,11 @@ pub(crate) enum ConfigCall {
         text: String,
         mcp_server: bool,
     },
+    Sets,
+    Versions,
+    SetVersionCheck(bool),
+    FixVersion(McpServer),
+    SetThreads,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]

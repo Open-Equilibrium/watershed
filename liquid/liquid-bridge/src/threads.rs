@@ -76,6 +76,13 @@ pub(crate) fn profile_of(folder: &Path, thread: &str) -> Option<AgentProfileId> 
         .map(|(_, profile)| AgentProfileId::new(profile))
 }
 
+pub(crate) fn threads_of(folder: &Path, profile: &str) -> Vec<String> {
+    let of = stored(folder).into_iter();
+    of.filter(|(_, known)| known == profile)
+        .map(|(thread, _)| thread)
+        .collect()
+}
+
 pub(crate) fn observe(at: i64, live: Vec<String>) {
     if let Ok(mut listing) = LISTING.lock() {
         *listing = Some((at, live));

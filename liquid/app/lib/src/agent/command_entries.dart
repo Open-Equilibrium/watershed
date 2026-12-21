@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../capabilities/area_state.dart';
+import '../capabilities/sync_report.dart' show serverName;
 import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/tumbled.dart';
@@ -41,7 +42,7 @@ List<CommandOpen> capabilityOpens(
       for (final skill in tree.skills)
         open(LucideIcons.folder, skill.name, 'Skill', skill.id),
       for (final entry in tree.mcpServers)
-        open(LucideIcons.code, entry.name, 'MCP server', entry.id),
+        open(LucideIcons.plug, serverName(entry.name), 'MCP server', entry.id),
     ],
   ];
 }

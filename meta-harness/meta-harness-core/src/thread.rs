@@ -96,6 +96,9 @@ pub struct Snapshot {
     pub transcript: Vec<ChatItem>,
     pub requests: Vec<PendingRequest>,
     pub handoff: Option<Handoff>,
+    pub tools: Option<crate::ThreadTools>,
+    #[serde(default)]
+    pub instructions: Vec<crate::InstructionSource>,
 }
 
 struct State {
@@ -477,6 +480,26 @@ impl Thread {
             json!({"type": "thread.model-selection.set", "modelSelection": model.to_t3()}),
         )
         .await
+    }
+
+    pub(crate) async fn set_tools(&self, tools: &crate::ToolChanges) -> Result<u64, String> {
+        let held = |state: &State| state.projection.thread["toolOverrides"].clone();
+        let before = held(&self.state());
+        let sequence = crate::thread_sets::push(&self.client, &self.id, tools).await?;
+        let mut state = self.state();
+        if held(&state) == before {
+            state.projection.thread["toolOverrides"] = crate::thread_sets::to_t3(tools);
+        }
+        Ok(sequence)
+    }
+
+    pub(crate) fn tools(&self) -> crate::ToolChanges {
+        crate::thread_sets::from_t3(&self.state().projection.thread["toolOverrides"])
+    }
+
+    pub(crate) fn unused(&self) -> bool {
+        let state = self.state();
+        state.projection.runs.is_empty() && state.projection.messages.is_empty()
     }
 
     pub fn permissions(&self) -> Option<crate::Permissions> {

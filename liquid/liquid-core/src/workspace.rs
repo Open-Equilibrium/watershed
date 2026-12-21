@@ -179,6 +179,7 @@ impl<S: Store> Workspace<S> {
             .ok_or_else(|| Error::Document("the Workspace document names no owner".into()))?;
         this.owner = PersonId::new(owner);
         this.migrate_links().ok();
+        this.migrate_sets().ok();
         this.ensure_index().ok();
         Ok(this)
     }

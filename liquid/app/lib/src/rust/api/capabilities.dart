@@ -8,6 +8,9 @@ import 'handoff.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+import 'thread_tools.dart';
+
+// These functions are ignored because they are not marked as `pub`: `capabilities_apply_in`, `keep_built_in_threads_without_a_set`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeApplyReport {
@@ -91,16 +94,21 @@ class BridgeCapabilities {
   final List<BridgeCapabilityText> instructions;
   final List<BridgeSkill> skills;
   final List<BridgeCapabilityText> mcpServers;
+  final BridgeHostSets? sets;
 
   const BridgeCapabilities({
     required this.instructions,
     required this.skills,
     required this.mcpServers,
+    this.sets,
   });
 
   @override
   int get hashCode =>
-      instructions.hashCode ^ skills.hashCode ^ mcpServers.hashCode;
+      instructions.hashCode ^
+      skills.hashCode ^
+      mcpServers.hashCode ^
+      sets.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -109,7 +117,8 @@ class BridgeCapabilities {
           runtimeType == other.runtimeType &&
           instructions == other.instructions &&
           skills == other.skills &&
-          mcpServers == other.mcpServers;
+          mcpServers == other.mcpServers &&
+          sets == other.sets;
 }
 
 class BridgeCapabilityText {

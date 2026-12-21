@@ -678,11 +678,21 @@ impl<S: Store> Workspace<S> {
                 | Mutation::DeleteCapability { .. }
                 | Mutation::SetCodeText { .. }
                 | Mutation::SetSkillDescription { .. }
-                | Mutation::TakeOver { .. } => {
-                    let label = crate::capability_title::item_of(mutation)
-                        .and_then(|item| self.capability_label(&item));
-                    crate::capability_title::title(label, mutation)
-                }
+                | Mutation::SetSkillByName { .. }
+                | Mutation::CreateSet { .. }
+                | Mutation::RenameSet { .. }
+                | Mutation::DeleteSet { .. }
+                | Mutation::SwitchSetEntry { .. }
+                | Mutation::SetDefaultSet { .. }
+                | Mutation::NewCli { .. }
+                | Mutation::EditCli { .. }
+                | Mutation::DeleteCli { .. }
+                | Mutation::NewFolder { .. }
+                | Mutation::RenameFolder { .. }
+                | Mutation::DeleteFolder { .. }
+                | Mutation::MoveToFolder { .. }
+                | Mutation::SkipVersion { .. }
+                | Mutation::TakeOver { .. } => self.capability_title(mutation),
             },
         }
     }

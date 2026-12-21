@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/capabilities/value_chips.dart';
+import 'package:liquid/src/capabilities/value_slots.dart';
 import 'package:liquid/src/rust/api/capabilities.dart';
 import 'package:liquid/src/workspace/formula_text.dart' show chipMark;
 

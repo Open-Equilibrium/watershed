@@ -1,16 +1,18 @@
 use std::collections::BTreeMap;
 
 use liquid_core::{Applied, CapabilityRef, Created, Error, McpConnects, Mutation, PageId};
+use meta_harness_core::{McpServer, fixed_version};
 
 use super::capabilities::{
     BridgeBlockReport, BridgeBlockState, BridgeCapabilities, BridgeCapabilityText, BridgeSkill,
 };
+use super::capability_sets::{BridgeCapabilityFolder, BridgeCapabilitySet, BridgeCliEntry};
 use super::handoff::BridgeConfigKind;
 use super::history::BridgeActor;
 use super::replica::LiquidWorkspace;
 use super::skills::{is_ours, liq_path, skills};
 use crate::given::{given, known};
-use crate::message::message;
+use crate::host_sets::host_sets;
 use crate::mirror::Mirror;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -34,6 +36,9 @@ pub struct BridgeCapabilityEntry {
     pub kind: BridgeCapabilityKind,
     pub name: String,
     pub edited: Option<BridgeCapabilityEdit>,
+    pub folder: Option<String>,
+    pub skipped_version: Option<String>,
+    pub fixed_version: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -41,8 +46,10 @@ pub struct BridgeSkillEntry {
     pub id: String,
     pub name: String,
     pub description: String,
+    pub by_name: bool,
     pub edited: Option<BridgeCapabilityEdit>,
     pub files: Vec<BridgeCapabilityEntry>,
+    pub folder: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -59,6 +66,10 @@ pub struct BridgeCapabilityTree {
     pub skills: Vec<BridgeSkillEntry>,
     pub mcp_servers: Vec<BridgeCapabilityEntry>,
     pub liquid_skills: Vec<BridgeSkill>,
+    pub sets: Vec<BridgeCapabilitySet>,
+    pub default_set: Option<String>,
+    pub clis: Vec<BridgeCliEntry>,
+    pub folders: Vec<BridgeCapabilityFolder>,
     pub github_links: Vec<String>,
 }
 
@@ -76,10 +87,13 @@ fn not_ours(name: &str) -> Result<(), String> {
     }
 }
 
-fn created(applied: Applied) -> Result<String, String> {
+pub(super) fn created(applied: Applied) -> Result<String, String> {
     match applied.created {
         Some(Created::Page(page)) => Ok(page.mirror()),
         Some(Created::Code(code)) => Ok(code.mirror()),
+        Some(Created::Set(set)) => Ok(set.mirror()),
+        Some(Created::Cli(cli)) => Ok(cli.mirror()),
+        Some(Created::Folder(folder)) => Ok(folder.mirror()),
         _ => Err("nothing was created".into()),
     }
 }
@@ -115,7 +129,7 @@ impl LiquidWorkspace {
                 return Err(error);
             }
         }
-        let (tree, github_links) = self.ask(|workspace| {
+        let (tree, github_links, texts) = self.ask(|workspace| {
             let Some(tree) = workspace.capabilities()? else {
                 return Err(Error::Refused("Capabilities are missing".into()));
             };
@@ -137,14 +151,27 @@ impl LiquidWorkspace {
                     linked.push(page.clone());
                 }
             }
-            Ok((tree, linked))
+            let servers = tree.mcp_servers.iter();
+            let texts: Result<Vec<_>, Error> = servers
+                .map(|server| workspace.code_text(&server.code))
+                .collect();
+            Ok((tree, linked, texts?))
         })?;
+        let mut mcp_servers: Vec<BridgeCapabilityEntry> = tree.mcp_servers.mirror();
+        for (server, text) in mcp_servers.iter_mut().zip(texts) {
+            let held = serde_json::from_str::<McpServer>(&text).ok();
+            server.fixed_version = held.as_ref().and_then(fixed_version);
+        }
         Ok(BridgeCapabilityTree {
             area: tree.area.mirror(),
             instructions: tree.instructions.mirror(),
             skills: tree.skills.mirror(),
-            mcp_servers: tree.mcp_servers.mirror(),
+            mcp_servers,
             liquid_skills: liquid_skills()?,
+            sets: tree.sets.mirror(),
+            default_set: tree.default_set.mirror(),
+            clis: tree.clis.mirror(),
+            folders: tree.folders.mirror(),
             github_links: github_links.mirror(),
         })
     }
@@ -158,12 +185,14 @@ impl LiquidWorkspace {
         &self,
         name: String,
         description: String,
+        by_name: bool,
         id: Option<String>,
     ) -> Result<String, String> {
         not_ours(&name)?;
         created(self.done(Mutation::NewSkill {
             name,
             description,
+            by_name,
             id: new_page(id)?,
         })?)
     }
@@ -209,8 +238,7 @@ impl LiquidWorkspace {
         if self.is_skill(&item)? {
             not_ours(&name)?;
         }
-        self.done(Mutation::RenameCapability { item, name })
-            .map(drop)
+        self.ensure(Mutation::RenameCapability { item, name })
     }
 
     pub fn capabilities_delete(&self, item: String) -> Result<(), String> {
@@ -225,10 +253,7 @@ impl LiquidWorkspace {
 
     pub fn capabilities_set_code_text(&self, code: String, text: String) -> Result<(), String> {
         let code = given(&code, "file")?;
-        match self.mutate(Mutation::SetCodeText { code, text }) {
-            Ok(_) | Err(Error::NoChange) => Ok(()),
-            Err(error) => Err(message(error)),
-        }
+        self.ensure(Mutation::SetCodeText { code, text })
     }
 
     pub fn capabilities_code_reviews(&self) -> Result<Vec<BridgeCodeReview>, String> {
@@ -242,19 +267,25 @@ impl LiquidWorkspace {
         description: String,
     ) -> Result<(), String> {
         let skill = given(&skill, "skill")?;
-        self.done(Mutation::SetSkillDescription { skill, description })
-            .map(drop)
+        self.ensure(Mutation::SetSkillDescription { skill, description })
+    }
+
+    pub fn capabilities_set_by_name(&self, skill: String, by_name: bool) -> Result<(), String> {
+        let skill = given(&skill, "skill")?;
+        self.ensure(Mutation::SetSkillByName { skill, by_name })
     }
 
     pub fn capabilities_export(&self) -> Result<BridgeCapabilities, String> {
-        let set = self.ask(|workspace| workspace.export_capabilities())?;
-        let mut skills: Vec<BridgeSkill> = set.skills.mirror();
+        let export = self.ask(|workspace| workspace.export_capabilities())?;
+        let sets = host_sets(&export);
+        let mut skills: Vec<BridgeSkill> = export.skills.mirror();
         skills.extend(liquid_skills()?);
         skills.sort_by(|a, b| a.name.cmp(&b.name));
         Ok(BridgeCapabilities {
-            instructions: set.instructions.mirror(),
+            instructions: export.instructions.mirror(),
             skills,
-            mcp_servers: set.mcp_servers.mirror(),
+            mcp_servers: export.mcp_servers.mirror(),
+            sets: Some(sets),
         })
     }
 
@@ -286,7 +317,7 @@ impl LiquidWorkspace {
             skills,
             mcp_servers,
         };
-        self.done(take).map(drop)
+        self.ensure(take)
     }
 
     pub fn capabilities_import(
@@ -316,7 +347,7 @@ impl LiquidWorkspace {
         self.done(take).map(drop)
     }
 
-    fn item(&self, item: &str) -> Result<CapabilityRef, String> {
+    pub(super) fn item(&self, item: &str) -> Result<CapabilityRef, String> {
         self.ask(|workspace| workspace.capability_item(item))
     }
 

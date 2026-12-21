@@ -88,6 +88,8 @@ pub(crate) fn start(text: &str, workspace: Workspace, permissions: Permissions) 
         message_id: None,
         thread: None,
         title: None,
+        set: Default::default(),
+        changes: Default::default(),
         outgoing: Default::default(),
         text: text.to_owned(),
         model: model(),

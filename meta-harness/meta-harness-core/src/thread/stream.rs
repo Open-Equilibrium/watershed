@@ -222,5 +222,7 @@ pub(super) fn snapshot(state: &mut State) -> Snapshot {
             .filter_map(|item| pending(projection, item))
             .collect(),
         handoff: serde_json::from_value(projection.thread["handoff"].clone()).ok(),
+        tools: None,
+        instructions: Vec::new(),
     }
 }

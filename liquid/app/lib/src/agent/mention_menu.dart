@@ -15,6 +15,7 @@ typedef MentionChoice = ({
   String? label,
   String detail,
   MentionKind kind,
+  String icon,
 });
 
 ({String trigger, String query})? mentionOf(TextEditingValue value) {
@@ -90,8 +91,9 @@ class MentionMenu extends StatelessWidget {
       final choice = choices[index];
       return MenuRow.custom(
         leading: switch (choice.kind) {
-          MentionKind.agent => AgentInitial(
-            (choice.label ?? choice.name).characters.first.toUpperCase(),
+          MentionKind.agent => AgentIcon(
+            title: choice.label ?? choice.name,
+            icon: choice.icon,
           ),
           MentionKind.file => Icon(
             LucideIcons.file,

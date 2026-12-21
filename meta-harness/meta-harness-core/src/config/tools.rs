@@ -1,0 +1,200 @@
+use std::collections::{BTreeMap, BTreeSet};
+
+use rusqlite::{Connection, params};
+use serde_json::{Map, Value, json};
+
+use super::{Blocks, HostValues, McpServer, ValueKind};
+use crate::store::failed;
+
+pub(crate) const SCHEMA: &str = "
+CREATE TABLE IF NOT EXISTS managed_tool (
+    kind TEXT NOT NULL, name TEXT NOT NULL, PRIMARY KEY (kind, name));
+";
+
+pub(crate) const LIQUID_SKILLS: [&str; 3] = ["liquid-apps", "liquid-tables", "liquid-workspace"];
+
+const T3_SERVERS: [&str; 2] = ["t3-code", "t3-code-direct"];
+
+const T3_NAME: usize = 48;
+
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub(crate) struct Managed {
+    pub servers: BTreeSet<String>,
+    pub skills: BTreeSet<String>,
+}
+
+pub(crate) struct Catalog {
+    pub blocks: Blocks,
+    pub values: HostValues,
+    pub sets: bool,
+    pub managed: Managed,
+}
+
+pub(crate) struct Placement {
+    pub patch: Map<String, Value>,
+    pub managed: Managed,
+    pub refused: BTreeMap<String, String>,
+}
+
+impl Catalog {
+    pub fn placed_in(&self, settings: &Value) -> Placement {
+        let mut placement = Placement {
+            patch: Map::new(),
+            managed: Managed::default(),
+            refused: BTreeMap::new(),
+        };
+        self.place_servers(settings, &mut placement);
+        self.place_skills(&settings["disabledSkills"], &mut placement);
+        placement
+    }
+
+    fn place_servers(&self, settings: &Value, placement: &mut Placement) {
+        let held = &settings["mcpServers"];
+        let projects = settings["projectSettingsOverrides"].as_object();
+        let foreign = |name: &String| {
+            let mut projects = projects.into_iter().flat_map(|projects| projects.values());
+            (held.get(name).is_some() && !self.managed.servers.contains(name))
+                || projects.any(|project| project["mcpServers"][name]["transport"].is_object())
+        };
+        let mut patch = Map::new();
+        for (name, server) in &self.blocks.mcp_servers {
+            let refusal = refusal(name, server).or_else(|| {
+                foreign(name).then(|| {
+                    format!("T3 already has its own MCP server {name}; rename or remove one.")
+                })
+            });
+            if let Some(reason) = refusal {
+                placement.refused.insert(name.clone(), reason);
+                continue;
+            }
+            let transport = transport(name, server, &self.values);
+            patch.insert(
+                name.clone(),
+                json!({"enabled": !self.sets, "transport": transport}),
+            );
+            placement.managed.servers.insert(name.clone());
+        }
+        for name in self.managed.servers.difference(&placement.managed.servers) {
+            if held.get(name).is_some() {
+                patch.insert(name.clone(), Value::Null);
+            }
+        }
+        if !patch.is_empty() {
+            placement
+                .patch
+                .insert("mcpServers".to_owned(), patch.into());
+        }
+    }
+
+    fn place_skills(&self, held: &Value, placement: &mut Placement) {
+        let held: Vec<&str> = crate::host::each(held).filter_map(Value::as_str).collect();
+        let mut off: Vec<String> = held
+            .iter()
+            .filter(|name| !self.managed.skills.contains(**name))
+            .map(|name| (*name).to_owned())
+            .collect();
+        let mut seen: BTreeSet<String> = off
+            .iter()
+            .map(String::as_str)
+            .chain(LIQUID_SKILLS)
+            .map(str::to_lowercase)
+            .collect();
+        let skills = self.blocks.skills.iter().filter(|_| self.sets);
+        for name in skills.flat_map(|(folder, files)| skill_names(folder, files)) {
+            if seen.insert(name.to_lowercase()) {
+                off.push(name.to_owned());
+                placement.managed.skills.insert(name.to_owned());
+            }
+        }
+        if off != held {
+            placement
+                .patch
+                .insert("disabledSkills".to_owned(), json!(off));
+        }
+    }
+}
+
+pub(super) fn front_name(files: &BTreeMap<String, String>) -> Option<&str> {
+    let name = super::by_name::front_matter(files.get("SKILL.md")?, "name")?;
+    let name = name.split(" #").next().unwrap_or_default().trim();
+    let name = name.trim_matches(['"', '\'']).trim();
+    (!name.is_empty()).then_some(name)
+}
+
+pub(crate) fn skill_names<'a>(
+    folder: &'a str,
+    files: &'a BTreeMap<String, String>,
+) -> impl Iterator<Item = &'a str> {
+    std::iter::once(folder).chain(front_name(files))
+}
+
+fn refusal(name: &str, server: &McpServer) -> Option<String> {
+    let fine = name.len() <= T3_NAME
+        && name.starts_with(|c: char| c.is_ascii_lowercase())
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_');
+    if !fine {
+        Some(format!(
+            "T3 takes only MCP server names of up to {T3_NAME} lowercase letters, digits, - and _ \
+             that start with a letter; rename {name}."
+        ))
+    } else if T3_SERVERS.contains(&name) {
+        Some(format!(
+            "T3 keeps the name {name} for its own MCP server; rename this one."
+        ))
+    } else if matches!(server, McpServer::Command { command, .. } if command.trim().is_empty()) {
+        Some(format!("The MCP server {name} needs a command."))
+    } else {
+        None
+    }
+}
+
+fn transport(name: &str, server: &McpServer, values: &HostValues) -> Value {
+    let filled = |kind: ValueKind, keys: &BTreeSet<String>| -> Vec<Value> {
+        keys.iter()
+            .filter_map(|key| {
+                let value = values.get(name, kind, key)?;
+                Some(json!({"name": key, "value": value, "sensitive": !value.is_empty()}))
+            })
+            .collect()
+    };
+    match server {
+        McpServer::Command { command, args, env } => {
+            json!({"type": "stdio", "command": command.trim(), "args": args,
+                   "env": filled(ValueKind::Env, env)})
+        }
+        McpServer::Url { url, headers } => {
+            json!({"type": "http", "url": url.trim(), "headers": filled(ValueKind::Header, headers)})
+        }
+    }
+}
+
+pub(crate) fn load(db: &Connection) -> Result<Managed, String> {
+    let names = |kind: &str| -> Result<BTreeSet<String>, String> {
+        db.prepare("SELECT name FROM managed_tool WHERE kind = ?1")
+            .map_err(failed)?
+            .query_map([kind], |row| row.get(0))
+            .map_err(failed)?
+            .collect::<Result<_, _>>()
+            .map_err(failed)
+    };
+    Ok(Managed {
+        servers: names("mcp_server")?,
+        skills: names("skill")?,
+    })
+}
+
+pub(crate) fn save(db: &Connection, managed: &Managed) -> Result<(), String> {
+    db.execute("DELETE FROM managed_tool", []).map_err(failed)?;
+    for (kind, names) in [("mcp_server", &managed.servers), ("skill", &managed.skills)] {
+        for name in names {
+            db.execute(
+                "INSERT INTO managed_tool (kind, name) VALUES (?1, ?2)",
+                params![kind, name],
+            )
+            .map_err(failed)?;
+        }
+    }
+    Ok(())
+}

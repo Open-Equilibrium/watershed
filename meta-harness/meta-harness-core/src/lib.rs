@@ -12,6 +12,7 @@ mod handoff;
 mod host;
 mod host_settings;
 mod hosts;
+mod instruction_sources;
 mod platform;
 pub mod remote;
 mod review;
@@ -21,6 +22,7 @@ mod store;
 mod t3;
 mod thread;
 pub mod thread_placement;
+mod thread_sets;
 pub mod thread_state;
 mod util;
 mod visible;
@@ -34,9 +36,10 @@ pub use api::RemoteStatus;
 pub use attachments::{Attachment, AttachmentKind};
 pub use composer::Outgoing;
 pub use config::{
-    Action, ApplyReport, Block, BlockKind, BlockReport, BlockState, Blocks, Change, Current,
-    Diagnostic, Difference, Direction, Follows, LogEntry, McpServer, Proposal, Proposed,
-    SyntaxCheck, ValueKeys, ValueKind, diff_blocks,
+    Action, ApplyReport, Block, BlockKind, BlockReport, BlockState, Blocks, CapabilitySet, Change,
+    Current, Diagnostic, Difference, Direction, Follows, HostSets, LogEntry, McpServer, Proposal,
+    Proposed, ServerVersion, SetChoice, Sets, SyntaxCheck, ToolChanges, ValueKeys, ValueKind,
+    Versions, diff_blocks, fixed_version,
 };
 pub use context::Context;
 pub use event::{
@@ -86,6 +89,7 @@ pub use host_settings::{
     default_snooze_presets,
 };
 pub use hosts::{Access, ClientInfo, ClientKind, DEFAULT_REMOTE_PORT, HostList, LinkedHostInfo};
+pub use instruction_sources::{InstructionOrigin, InstructionSource};
 pub use platform::write_atomic;
 pub use remote::LineageChanges;
 pub use review::ReviewComment;
@@ -105,6 +109,7 @@ pub use thread::{
     UsageLimits, UsageWindow,
 };
 pub use thread_placement::Placement;
+pub use thread_sets::{CarriedTools, ThreadSet, ThreadTools};
 pub use thread_state::ThreadState;
 pub use util::rfc3339_millis;
 pub use visible::{from_visible, visible, visible_lines, visible_name};

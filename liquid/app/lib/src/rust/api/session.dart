@@ -21,6 +21,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'project_settings.dart';
 import 'terminal.dart';
 import 'thread.dart';
+import 'thread_tools.dart';
 import 'usage.dart';
 import 'workflows.dart';
 
@@ -76,6 +77,7 @@ abstract class AgentHost implements RustOpaqueInterface {
     required BridgePermissions permissions,
     required String request,
     String? thread,
+    required BridgeSetChoice choice,
   });
 
   Future<void> agentUndo({required String name, required PlatformInt64 change});
@@ -86,6 +88,7 @@ abstract class AgentHost implements RustOpaqueInterface {
     String? icon,
     BridgeModelChoice? model,
     BridgePermissions? permissions,
+    BridgeSetChoice? choice,
   });
 
   Future<List<BridgeAgent>> agents();
@@ -123,13 +126,25 @@ abstract class AgentHost implements RustOpaqueInterface {
 
   Future<BridgeCapabilities> capabilitiesCurrent();
 
+  Future<List<String>> capabilitiesFixVersion({required String server});
+
   Future<void> capabilitiesFollow({required BridgeFollows follows});
 
   Future<BridgeFollows?> capabilitiesFollows();
 
+  Future<Map<String, BigInt>> capabilitiesSetThreads();
+
+  Future<void> capabilitiesSetVersionCheck({required bool enabled});
+
+  Future<BridgeFollowedSets> capabilitiesSets();
+
+  Future<BridgeVersions> capabilitiesVersions();
+
   Future<BridgeCatalog> catalog({
     required String cwd,
     required String instance,
+    required BridgeSetChoice choice,
+    required BridgeToolChanges changes,
   });
 
   Future<BridgeHostProject> cloneHostProject({
@@ -282,6 +297,8 @@ abstract class AgentProject implements RustOpaqueInterface {
     required List<BridgeAttachment> attachments,
     required List<BridgeReviewComment> reviewComments,
     required List<BridgePreviewAnnotation> previewAnnotations,
+    required BridgeSetChoice choice,
+    required BridgeToolChanges changes,
   });
 
   Future<AgentSession> startBuiltIn({
@@ -491,6 +508,11 @@ abstract class AgentSession implements RustOpaqueInterface {
   Future<void> setModel({required BridgeModelChoice model});
 
   Future<void> setPermissions({required BridgePermissions permissions});
+
+  Future<void> setTools({
+    required BridgeSetChoice choice,
+    required BridgeToolChanges changes,
+  });
 
   Future<BridgeSnapshot> snapshot();
 
@@ -860,12 +882,14 @@ class BridgePreviewRect {
 
 class BridgeProvider {
   final String instance;
+  final String driver;
   final String name;
   final bool available;
   final List<BridgeModel> models;
 
   const BridgeProvider({
     required this.instance,
+    required this.driver,
     required this.name,
     required this.available,
     required this.models,
@@ -873,7 +897,11 @@ class BridgeProvider {
 
   @override
   int get hashCode =>
-      instance.hashCode ^ name.hashCode ^ available.hashCode ^ models.hashCode;
+      instance.hashCode ^
+      driver.hashCode ^
+      name.hashCode ^
+      available.hashCode ^
+      models.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -881,6 +909,7 @@ class BridgeProvider {
       other is BridgeProvider &&
           runtimeType == other.runtimeType &&
           instance == other.instance &&
+          driver == other.driver &&
           name == other.name &&
           available == other.available &&
           models == other.models;
