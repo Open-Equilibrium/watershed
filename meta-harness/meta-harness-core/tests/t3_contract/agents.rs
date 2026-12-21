@@ -435,3 +435,24 @@ async fn threads_and_agents_follow_their_capability_set_through_every_change() {
     on_set(&next, ThreadSet::None, &[]).await;
     service.stop().await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failed_launch_gives_a_thread_its_earlier_capability_set_back() {
+    let (dir, repo, _) = fixture();
+    let (_service, host) = start_service(dir.path()).await;
+    let sets = vec![set_of("everyday", &["alpha"]), set_of("hiring", &["beta"])];
+    apply_sets(&host, "w1", sets).await;
+    let project = host.project(&repo).await.unwrap();
+    let id = "thread-0123456789abcdef01234567".to_owned();
+    let too_long = "x".repeat(200_000);
+    let failing = |set: &str| StartThread {
+        thread: Some(id.clone()),
+        set: SetChoice::Id(set.to_owned()),
+        ..start(&too_long, Workspace::Checkout, Permissions::FullAccess)
+    };
+    assert!(project.start(failing("hiring")).await.is_err());
+    let thread = project.open(&id).await.unwrap();
+    on_set(&thread, ThreadSet::Id("hiring".to_owned()), &["beta"]).await;
+    assert!(project.start(failing("everyday")).await.is_err());
+    on_set(&thread, ThreadSet::Id("hiring".to_owned()), &["beta"]).await;
+}

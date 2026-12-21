@@ -91,7 +91,8 @@ pub(super) async fn call(shared: &Arc<Shared>, call: AgentsCall) -> Result<Value
         AgentsCall::Create(new) => {
             configured(shared, &new.model).await?;
             let project = shared.host.project(Path::new(&new.root)).await?;
-            let (thread, _) = project.place(new.thread.as_deref()).await?;
+            let (thread, left) = project.place(new.thread.as_deref()).await?;
+            let earlier = sets::earlier(shared, &thread, left.as_ref()).await?;
             let mut agent = agents::create(&shared.store.db(), &shared.home, &new, &thread)?;
             let opened = match assign(shared, &agent, &new.set) {
                 Ok(()) => current(shared, &agent).await.map(|_| ()),
@@ -99,7 +100,7 @@ pub(super) async fn call(shared: &Arc<Shared>, call: AgentsCall) -> Result<Value
             };
             if let Err(error) = opened {
                 let _ = agents::remove(&shared.store.db(), &agent.id);
-                let _ = sets::forget_unlisted(shared, &project, &agent.thread).await;
+                sets::unlaunched(shared, &project, &agent.thread, earlier).await;
                 if let Some(folder) = agent.memory.parent() {
                     let _ = std::fs::remove_dir_all(folder);
                 }

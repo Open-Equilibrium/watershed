@@ -294,6 +294,7 @@ pub(super) async fn start(
     mut start: StartThread,
 ) -> Result<Thread, String> {
     let (id, left) = project.place(start.thread.as_deref()).await?;
+    let earlier = earlier(shared, &id, left.as_ref()).await?;
     let offered = offered(shared)?;
     let changes = std::mem::take(&mut start.changes);
     let binding = offered.chosen(&start.set, changes);
@@ -302,7 +303,7 @@ pub(super) async fn start(
     let tools = tools(shared, &id)?;
     let launched = project.launch_as(id.clone(), left, start, &tools).await;
     if launched.is_err() {
-        let _ = forget_unlisted(shared, project, &id).await;
+        unlaunched(shared, project, &id, earlier).await;
     }
     let thread = launched?;
     begun(shared, &thread, thread.id()).await?;
@@ -372,15 +373,37 @@ pub(super) fn tools(shared: &Shared, thread: &str) -> Result<ToolChanges, String
     Ok(offered(shared)?.tools(&bound))
 }
 
-pub(super) async fn forget_unlisted(
+pub(super) async fn earlier(
+    shared: &Shared,
+    thread: &str,
+    left: Option<&Thread>,
+) -> Result<Option<Binding>, String> {
+    let mut threads = shared.thread_sets.threads.lock().await;
+    threads.removed.remove(thread);
+    let bound = thread_sets::bound(&shared.store.db(), thread)?;
+    Ok(left.map(|_| bound.unwrap_or_default()))
+}
+
+pub(super) async fn unlaunched(
     shared: &Shared,
     project: &Project,
     thread: &str,
-) -> Result<(), String> {
-    if project.is_listed(thread).await == Ok(false) {
-        forget(shared, thread)?;
+    earlier: Option<Binding>,
+) {
+    let restored = match (project.is_listed(thread).await, &earlier) {
+        (Ok(false), _) => forget(shared, thread),
+        (Ok(true), Some(earlier)) => thread_sets::set(&shared.store.db(), thread, Some(earlier)),
+        (Ok(true), None) => Ok(()),
+        (Err(_), _) => {
+            let mut threads = shared.thread_sets.threads.lock().await;
+            threads.removed.insert(thread.to_owned());
+            Ok(())
+        }
+    };
+    if let Err(error) = restored {
+        eprintln!("meta: thread {thread} keeps the set of a launch that failed: {error}");
     }
-    Ok(())
+    shared.thread_sets.wake();
 }
 
 pub(super) async fn counted(shared: &Shared) -> Result<BTreeMap<String, u64>, String> {
