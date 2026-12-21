@@ -412,6 +412,67 @@ void main() {
     },
   );
 
+  RepositoryList boundList() {
+    final list = RepositoryList();
+    addTearDown(list.dispose);
+    return list..bind(
+      reads: reads,
+      repository: watershedRepository,
+      environment: 'env-mac',
+      onNotFound: () {},
+    );
+  }
+
+  List<String> keysOf(RepositoryList list) => [
+    for (final row in list.rows) row.key,
+  ];
+
+  test('a row closed while a new one arrives leaves the list', () async {
+    git.listed = [prOf(1, 'A'), prOf(2, 'B'), prOf(3, 'C')];
+    final list = boundList();
+    const query = RepositoryQuery(list: BridgeSourceList.pullRequests);
+    await list.refresh(query);
+    git.listed = [prOf(4, 'D'), prOf(1, 'A'), prOf(2, 'B')];
+    await list.refresh(query);
+    list.showWaiting();
+    await list.refresh(query);
+    expect(keysOf(list), ['4', '1', '2']);
+  });
+
+  test('a row that a new one pushes past the first page stays in the list once '
+      'Load more read the pages after it', () async {
+    git
+      ..listed = [prOf(1, 'A'), prOf(2, 'B')]
+      ..listNext = [const BridgeListCursor(key: 'page', cursor: 'next')]
+      ..listedNext = [prOf(3, 'C')];
+    final list = boundList();
+    const query = RepositoryQuery(list: BridgeSourceList.pullRequests);
+    await list.refresh(query);
+    await list.loadMore();
+    git.listed = [prOf(4, 'D'), prOf(1, 'A')];
+    await list.refresh(query);
+    list.showWaiting();
+    await list.refresh(query);
+    expect(keysOf(list), ['4', '1', '2', '3']);
+  });
+
+  test('a row Load more read leaves the list once it was on the first page '
+      'and closed', () async {
+    git
+      ..listed = [prOf(1, 'A'), prOf(2, 'B')]
+      ..listNext = [const BridgeListCursor(key: 'page', cursor: 'next')]
+      ..listedNext = [prOf(3, 'C'), prOf(5, 'E')];
+    final list = boundList();
+    const query = RepositoryQuery(list: BridgeSourceList.pullRequests);
+    await list.refresh(query);
+    await list.loadMore();
+    git.listed = [prOf(3, 'C'), prOf(1, 'A'), prOf(2, 'B')];
+    await list.refresh(query);
+    git.listed = [prOf(1, 'A'), prOf(2, 'B')];
+    await list.refresh(query);
+    expect(keysOf(list), ['1', '2', '5']);
+  });
+
   test('a Source pointed at another repository shows only that '
       'repository’s rows', () async {
     final list = RepositoryList();
