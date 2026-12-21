@@ -1,3 +1,4 @@
+import itertools
 import json
 import os
 import subprocess
@@ -8,332 +9,157 @@ import unittest
 from pathlib import Path
 
 from git_fixture import git_environment
-from test_ci_toolchain_contract import ROOT, job_steps, jobs, step_lines, step_run, workflow_text
+from test_ci_toolchain_contract import ROOT, jobs, step_run, workflow_text
 
-PRODUCTS = ("meta_harness", "liquid")
+SCRIPT = ROOT / "scripts" / "ci-product-scope.mjs"
+JOBS = ("tooling", "rust", "meta_harness", "flutter", "macos_app", "installer")
+EVERY, LIQUID = set(JOBS), {"tooling", "rust", "flutter", "macos_app"}
+JOB_SCOPES = {"checks": "tooling", "test": "rust", "liquid": "flutter", "macos-app": "macos_app",
+              "windows": "meta_harness", "installer": "installer"}
+CASES = (
+    (set(), "AGENTS.md .agents/skills/git/SKILL.md .codex/agents/worker.toml"),
+    ({"tooling"}, "README.md docs/AGENTS.md docs/design/tokens.css docs/page.md.rs liquid/README.md tests/test_fixture.py "
+                  "scripts/check-html-render.mjs scripts/design_tokens.py .github/dependabot.yml"),
+    ({"tooling", "flutter"}, "liquid/app/test/main_test.dart liquid/app/integration_test/app_test.dart"),
+    ({"tooling", "macos_app"}, "liquid/app/macos/Runner/AppDelegate.swift tests/test_macos_app_worker.py"),
+    ({"tooling", "flutter", "macos_app"}, "liquid/app/lib/main.dart liquid/app/pubspec.lock liquid/app/hook/build.dart"),
+    ({"tooling", "installer"}, "meta-harness/install.sh scripts/package-meta-harness.mjs scripts/package_meta_harness.py "
+                               "tests/test_meta_harness_install.py"),
+    (LIQUID, "liquid/liquid-core/src/lib.rs liquid/liquid-core/README.md liquid/liquid-bridge/rust-toolchain.toml "
+             "liquid/liquid-app-runtime/src/sdk.js liquid/liquid-cli/skills/liquid-apps/SKILL.md"),
+    ({"tooling", "rust", "macos_app"}, "liquid/liquid-cli/src/main.rs"),
+    ({"tooling", "rust", "meta_harness"}, "meta-harness/meta-harness-cli/src/main.rs"),
+    (LIQUID | {"meta_harness"}, "meta-harness/meta-harness-core/src/lib.rs"),
+    (EVERY, "meta-harness/t3.lock Cargo.lock rust-toolchain.toml package.json .github/workflows/ci.yml "
+            "scripts/run-python.mjs scripts/ci-product-scope.mjs scripts/gate.mjs scripts/new.py scripts/check-new.mjs "
+            "AGENTS.md.old .codex-tools/helper.mjs src/page.md.rs liquid-tools/helper.mjs"),
+)
 
 
-def scope(docs: bool, *products: str) -> dict[str, str]:
-    selected = set(PRODUCTS if products == ("all",) else products)
-    outputs = {"docs": docs, "product": bool(selected)}
-    outputs.update((product, product in selected) for product in PRODUCTS)
-    return {key: str(value).lower() for key, value in outputs.items()}
-
-
-SETUP = scope(False)
-DOCS = scope(True)
-ALL = scope(True, "all")
+def classify(*changes: list[str]) -> list[set[str]]:
+    program = (f"import {{ classify }} from {json.dumps(SCRIPT.as_uri())};"
+               "console.log(JSON.stringify(JSON.parse(process.argv[1]).map(classify)));")
+    result = subprocess.run(["node", "--input-type=module", "-e", program, json.dumps(changes)],
+                            capture_output=True, text=True, check=True)
+    return [{job for job, selected in outputs.items() if selected} for outputs in json.loads(result.stdout)]
 
 
 class CiProductScopeTest(unittest.TestCase):
-    def setUp(self) -> None:
-        self.temporary = tempfile.TemporaryDirectory()
-        self.addCleanup(self.temporary.cleanup)
-        self.root = Path(self.temporary.name)
-        self.repo = self.root / "repo"
-        self.repo.mkdir()
-        self.git("init", "--quiet", "--initial-branch=main")
-        self.git("config", "user.name", "Scope fixture")
-        self.git("config", "user.email", "scope@example.invalid")
-        self.git("config", "commit.gpgSign", "false")
-        self.git("config", "core.autocrlf", "false")
-        self.base = self.commit({
-            "README.md": "Product documentation\n",
-            "src/main.rs": "fn main() {}\n",
-        })
-        self.git("update-ref", "refs/remotes/origin/main", self.base)
+    def test_paths_select_only_the_jobs_they_can_affect(self) -> None:
+        paths = [(path, expected) for expected, group in CASES for path in group.split()]
+        for (path, expected), selected in zip(paths, classify(*([path] for path, _ in paths))):
+            with self.subTest(path=path):
+                self.assertEqual(selected, expected)
+        self.assertEqual(classify(["liquid/app/lib/main.dart", "meta-harness/meta-harness-cli/src/main.rs"]),
+                         [{"tooling", "flutter", "macos_app", "rust", "meta_harness"}])
 
-    def git(self, *args: str) -> str:
-        return subprocess.run(
-            ["git", *args],
-            cwd=self.repo,
-            check=True,
-            capture_output=True,
-            text=True,
-            env=git_environment(),
-        ).stdout.strip()
-
-    def commit(self, files: dict[str, str]) -> str:
-        for name, content in files.items():
-            path = self.repo / name
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(content, encoding="utf-8")
-        self.git("add", ".")
-        self.git("commit", "--quiet", "-m", "Scope fixture")
-        return self.git("rev-parse", "HEAD")
-
-    def run_scope(self, event_name: str, event: dict) -> tuple[subprocess.CompletedProcess, str]:
-        event_path = self.root / "event.json"
-        output_path = self.root / "output"
-        event_path.write_text(json.dumps(event), encoding="utf-8")
-        output_path.write_text("", encoding="utf-8")
-        result = subprocess.run(
-            ["node", str(ROOT / "scripts" / "ci-product-scope.mjs")],
-            cwd=self.repo,
-            env={
-                **git_environment(),
-                "GITHUB_EVENT_NAME": event_name,
-                "GITHUB_EVENT_PATH": str(event_path),
-                "GITHUB_OUTPUT": str(output_path),
-            },
-            capture_output=True,
-            text=True,
-        )
-        return result, output_path.read_text(encoding="utf-8")
-
-    def classify(self, event_name: str, event: dict, expected: dict[str, str] | None) -> dict:
-        result, output = self.run_scope(event_name, event)
-        if expected is None:
-            self.assertEqual(result.returncode, 1)
-            self.assertIn("Cannot find the branch's CI base", result.stderr)
-            self.assertEqual(output, "")
-            return {}
-        self.assertEqual(result.returncode, 0, result.stderr)
-        lines = output.splitlines()
-        outputs = dict(line.split("=", 1) for line in lines)
-        self.assertEqual(len(lines), len(outputs))
-        if expected:
-            self.assertEqual(outputs, expected)
-        return outputs
-
-    def push(self, before: str, expected: dict[str, str]) -> None:
-        self.classify("push", {"before": before}, expected)
-
-    def test_setup_only_changes_do_not_hide_product_changes_in_a_pull_request(self) -> None:
-        setup = self.commit({
-            "AGENTS.md": "Fixture instructions\n",
-            ".agents/skills/fixture/SKILL.md": "Fixture skill\n",
-            ".codex/agents/fixture.toml": "fixture = true\n",
-        })
-        for event_name, event in (
-            ("push", {"before": self.base}),
-            ("push", {"before": "0" * 40}),
-            ("pull_request", {"pull_request": {"base": {"sha": self.base}}}),
-        ):
-            with self.subTest(event=event_name, payload=event):
-                self.classify(event_name, event, SETUP)
-        self.classify("workflow_dispatch", {}, ALL)
-
-        product = self.commit({
-            "src/main.rs": "fn main() { }\n",
-            ".codex/agents/fixture.toml": "fixture = false\n",
-        })
-        self.push(setup, ALL)
-        self.push("0" * 40, ALL)
-        self.commit({"AGENTS.md": "Changed fixture instructions\n"})
-        self.push(product, SETUP)
-        self.classify("pull_request", {"pull_request": {"base": {"sha": self.base}}}, ALL)
-
-    def test_documentation_only_changes_do_not_hide_product_changes(self) -> None:
-        docs = self.commit({
-            "README.md": "Changed product documentation\n",
-            "docs/mockups/page.html": "<p>Mockup</p>\n",
-            "liquid/README.md": "Nested documentation\n",
-            "AGENTS.md": "Fixture instructions\n",
-        })
-        for event_name, event in (
-            ("push", {"before": self.base}),
-            ("push", {"before": "0" * 40}),
-            ("pull_request", {"pull_request": {"base": {"sha": self.base}}}),
-        ):
-            with self.subTest(event=event_name, payload=event):
-                self.classify(event_name, event, DOCS)
-        self.classify("workflow_dispatch", {}, ALL)
-
-        self.commit({"src/main.rs": "fn main() { }\n"})
-        self.push(docs, ALL)
-        self.classify("pull_request", {"pull_request": {"base": {"sha": self.base}}}, ALL)
-
-    def test_moving_product_content_into_setup_or_documentation_still_requires_product_gates(
-        self,
-    ) -> None:
-        for source, target, expected in (
-            ("src/main.rs", ".agents/main.rs", ALL),
-            ("src/main.rs", "docs/main.md", ALL),
-            ("liquid/app/lib/main.dart", "docs/main.md", scope(True, "liquid")),
-            ("meta-harness/src/lib.rs", "liquid/src/lib.rs", scope(True, "meta_harness", "liquid")),
-        ):
-            with self.subTest(source=source, target=target):
-                self.git("reset", "--quiet", "--hard", self.base)
-                before = self.commit({source: "Moved fixture\n"})
-                (self.repo / target).parent.mkdir(parents=True, exist_ok=True)
-                self.git("mv", source, target)
-                self.git("commit", "--quiet", "-m", "Move fixture")
-                self.push(before, expected)
-
-    def test_each_product_selects_its_own_and_its_dependents_gates(self) -> None:
-        before = self.base
-        for name, expected in (
-            ("liquid/app/lib/main.dart", scope(True, "liquid")),
-            ("liquid/liquid-bridge/rust-toolchain.toml", scope(True, "liquid")),
-            ("meta-harness/meta-harness-core/src/lib.rs", scope(True, "meta_harness", "liquid")),
-            ("liquid/liquid-bridge/Cargo.toml", ALL),
-            ("Cargo.lock", ALL),
-            ("scripts/run-python.mjs", ALL),
-            ("tests/test_fixture.py", ALL),
-            ("docs/design/tokens.css", ALL),
-            ("liquid-tools/helper.mjs", ALL),
-            ("meta-harness.toml", ALL),
-            ("app/liquid/main.dart", ALL),
-        ):
-            with self.subTest(path=name):
-                current = self.commit({name: "Fixture\n"})
-                self.push(before, expected)
-                before = current
-        self.commit({
-            "liquid/app/lib/main.dart": "Changed fixture\n",
-            "meta-harness/meta-harness-core/src/lib.rs": "Changed fixture\n",
-        })
-        self.push(before, scope(True, "meta_harness", "liquid"))
-
-    def test_a_crate_change_selects_every_dependent_crates_gates(self) -> None:
+    def test_a_crate_change_selects_every_dependent_crates_jobs(self) -> None:
         with (ROOT / "Cargo.toml").open("rb") as manifest:
             workspace = tomllib.load(manifest)["workspace"]
         crates = {}
         for member in workspace["members"]:
             with (ROOT / member / "Cargo.toml").open("rb") as manifest:
                 package = tomllib.load(manifest)
-            tables = [package, *package.get("target", {}).values()]
-            dependencies = {
-                name for owner in tables
-                for table in ("dependencies", "dev-dependencies", "build-dependencies")
-                for name, spec in owner.get(table, {}).items()
-                if "path" in (workspace["dependencies"][name]
-                              if isinstance(spec, dict) and spec.get("workspace") else spec)
-            }
-            crates[package["package"]["name"]] = (member, dependencies)
-
-        def dependents(name: str) -> set[str]:
-            found, pending = set(), [name]
-            while pending:
-                current = pending.pop()
-                for other, (_, uses) in crates.items():
-                    if current in uses and other not in found:
-                        found.add(other)
-                        pending.append(other)
-            return found - {name}
-
-        outputs = {}
-        before = self.base
-        for name, (member, _) in crates.items():
-            current = self.commit({f"{member}/src/lib.rs": f"// {name}\n"})
-            outputs[name] = self.classify("push", {"before": before}, {})
-            before = current
-        self.assertIn("liquid_bridge", dependents("meta-harness-core"))
-        for name, selected in outputs.items():
-            for dependent in {name} | dependents(name):
+            uses = {}
+            for owner, table in itertools.product((package, *package.get("target", {}).values()),
+                                                  ("dependencies", "build-dependencies", "dev-dependencies")):
+                for name, spec in owner.get(table, {}).items():
+                    spec = workspace["dependencies"][name] if isinstance(spec, dict) and spec.get("workspace") else spec
+                    if isinstance(spec, dict) and "path" in spec:
+                        uses.setdefault(name, set()).add(table)
+            crates[package["package"]["name"]] = (member, uses)
+        selected = dict(zip(crates, classify(*([f"{member}/src/lib.rs"] for member, _ in crates.values()))))
+        self.assertIn("meta-harness-core", crates["liquid_bridge"][1])
+        for dependent, (_, uses) in crates.items():
+            for name, tables in uses.items():
+                needed = selected[dependent] if tables - {"dev-dependencies"} else {"rust"}
                 with self.subTest(crate=name, dependent=dependent):
-                    own = {product for product in PRODUCTS if outputs[dependent][product] == "true"}
-                    self.assertTrue(own)
-                    self.assertTrue(all(selected[product] == "true" for product in own))
+                    self.assertLessEqual(needed, selected[name])
 
-    def test_exclusions_do_not_cover_similarly_named_paths(self) -> None:
-        before = self.base
-        for name, expected in (
-            ("docs/AGENTS.md", DOCS),
-            (".agents.md", DOCS),
-            (".codex-tools/helper.mjs", ALL),
-            ("docs/tokens.css", ALL),
-            ("docs/page.htm", ALL),
-            ("docs/page.mdx", ALL),
-            ("docs/page.md.rs", ALL),
-        ):
-            with self.subTest(path=name):
-                current = self.commit({name: "Fixture\n"})
-                self.push(before, expected)
-                before = current
+    def test_each_event_compares_against_its_base_and_fails_without_one(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
 
-    def test_a_previous_tip_absent_from_the_clone_compares_the_branch_against_main(self) -> None:
-        main = self.commit({"meta-harness/meta-harness-core/src/lib.rs": "Fixture\n"})
-        self.git("update-ref", "refs/remotes/origin/main", main)
-        self.commit({"liquid/app/lib/main.dart": "Fixture\n"})
-        self.push("f" * 40, scope(True, "liquid"))
+            def git(*args: str) -> str:
+                return subprocess.run(["git", "-C", str(root / "repo"), *args], check=True, capture_output=True,
+                                      text=True, env=git_environment()).stdout.strip()
 
-    def test_a_push_to_main_without_its_previous_tip_selects_every_gate(self) -> None:
-        main = self.commit({"meta-harness/meta-harness-core/src/lib.rs": "Fixture\n"})
-        self.git("update-ref", "refs/remotes/origin/main", main)
-        self.push("f" * 40, ALL)
+            def commit(name: str) -> str:
+                (root / "repo" / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / "repo" / name).write_text(name + git("rev-list", "--all"))
+                git("add", "--all")
+                git("-c", "user.name=Scope", "-c", "user.email=scope@example.invalid", "-c", "commit.gpgSign=false",
+                    "commit", "--quiet", "-m", name)
+                return git("rev-parse", "HEAD")
 
-    def test_unavailable_comparison_base_fails_without_a_skip_result(self) -> None:
-        self.git("update-ref", "-d", "refs/remotes/origin/main")
-        for before in ("0" * 40, "f" * 40):
-            with self.subTest(before=before):
-                self.classify("push", {"before": before}, None)
+            def scope(event_name: str, event: dict) -> tuple[str, set[str]] | None:
+                (root / "event.json").write_text(json.dumps(event))
+                (root / "output").write_text("")
+                env = {**git_environment(), "GITHUB_EVENT_NAME": event_name,
+                       "GITHUB_EVENT_PATH": str(root / "event.json"), "GITHUB_OUTPUT": str(root / "output")}
+                if subprocess.run(["node", str(SCRIPT)], cwd=root / "repo", capture_output=True, env=env).returncode:
+                    return None
+                outputs = dict(line.split("=", 1) for line in (root / "output").read_text().splitlines())
+                selected = {job for job in JOBS if outputs[job] == "true"}
+                self.assertEqual(outputs["product"], str(bool(selected - {"tooling"})).lower())
+                return outputs["base"], selected
+
+            (root / "repo").mkdir()
+            git("init", "--quiet", "--initial-branch=main")
+            base = commit("README.md")
+            git("update-ref", "refs/remotes/origin/main", base)
+            cli = commit("meta-harness/meta-harness-cli/src/main.rs")
+            git("mv", "meta-harness/meta-harness-cli/src/main.rs", "docs.md")
+            moved = commit("docs/page.md")
+            mh = {"tooling", "rust", "meta_harness"}
+            self.assertEqual(scope("pull_request", {"pull_request": {"base": {"sha": cli}}}), (cli, mh))
+            self.assertEqual(scope("push", {"before": cli}), (cli, mh))
+            self.assertEqual(scope("push", {"before": "0" * 40}), (base, {"tooling"}))
+            self.assertEqual(scope("push", {"before": "f" * 40}), (base, {"tooling"}))
+            self.assertEqual(scope("workflow_dispatch", {}), ("", EVERY))
+            commit("AGENTS.md")
+            self.assertEqual(scope("push", {"before": moved}), (moved, set()))
+            git("update-ref", "refs/remotes/origin/main", "HEAD")
+            self.assertEqual(scope("push", {"before": "f" * 40}), ("", EVERY))
+            git("update-ref", "-d", "refs/remotes/origin/main")
+            self.assertIsNone(scope("push", {"before": "f" * 40}))
+            self.assertIsNone(scope("pull_request", {"pull_request": {}}))
+            git("checkout", "--quiet", "-b", "pr", moved)
+            commit("docs/pr.md")
+            git("checkout", "--quiet", "main")
+            tip = commit("liquid/liquid-core/src/lib.rs")
+            git("-c", "user.name=Scope", "-c", "user.email=scope@example.invalid", "merge", "--quiet", "--no-ff",
+                "-m", "Merge", "pr")
+            self.assertEqual(scope("pull_request", {"pull_request": {"base": {"sha": moved}}}), (tip, {"tooling"}))
 
 
-class CiJobScopeTest(unittest.TestCase):
-    JOB_SCOPES = {
-        "checks": "docs",
-        "test": "product",
-        "liquid": "liquid",
-        "windows": "meta_harness",
-    }
-
-    def test_every_job_runs_only_after_classification_of_its_scope(self) -> None:
+class CiGateVerdictTest(unittest.TestCase):
+    def test_required_checks_pass_only_when_every_selected_job_passed(self) -> None:
         workflow = workflow_text()
-        self.assertIn("          fetch-depth: 0", step_lines(workflow, "Checkout"))
-        self.assertEqual(
-            step_run(workflow, "Classify product changes"), "node scripts/ci-product-scope.mjs"
-        )
-        self.assertIn("        id: scope", step_lines(workflow, "Classify product changes"))
-        scope_job = jobs(workflow)["scope"]
-        self.assertFalse(any(line.startswith("    if:") for line in scope_job))
-        for output in ("docs", "product", *PRODUCTS):
-            self.assertIn(f"      {output}: ${{{{ steps.scope.outputs.{output} }}}}", scope_job)
-        self.assertEqual(list(job_steps(workflow, "scope")),
-                         ["Checkout", "Install pinned Node", "Classify product changes"])
-
-        gated = {name: lines for name, lines in jobs(workflow).items() if name not in ("scope", "gates")}
-        self.assertEqual(set(gated), set(self.JOB_SCOPES))
-        for name, lines in gated.items():
-            with self.subTest(job=name):
-                self.assertIn("    needs: scope", lines)
-                self.assertEqual(
-                    [line for line in lines if line.startswith("    if:")],
-                    [f"    if: needs.scope.outputs.{self.JOB_SCOPES[name]} == 'true'"],
-                )
-
-    def test_required_checks_pass_only_when_every_job_passed_or_was_not_selected(self) -> None:
-        workflow = workflow_text()
+        self.assertEqual(step_run(workflow, "Classify changes"), "node scripts/ci-product-scope.mjs")
+        for name, scope in JOB_SCOPES.items():
+            self.assertIn(f"    if: needs.scope.outputs.{scope} == 'true'", jobs(workflow)[name])
         gates = jobs(workflow)["gates"]
-        self.assertIn(
-            "    name: Gates (${{ matrix.os }}) [${{ github.event_name }}]", gates
-        )
-        self.assertIn("        os: [ubuntu-24.04, xcode-27]", gates)
-        self.assertIn("    if: always()", gates)
-        needs = next(line for line in gates if line.startswith("    needs:"))
-        self.assertEqual(
-            set(needs.removeprefix("    needs: [").removesuffix("]").split(", ")),
-            {"scope", *self.JOB_SCOPES},
-        )
-        self.assertIn("          NEEDS: ${{ toJSON(needs) }}", step_lines(workflow, "Require every selected job"))
+        for line in ("    name: Gates (${{ matrix.os }}) [${{ github.event_name }}]", "    if: always()",
+                     "        os: [ubuntu-24.04, xcode-27]", f"    needs: [scope, {', '.join(JOB_SCOPES)}]"):
+            self.assertIn(line, gates)
         command = step_run(workflow, "Require every selected job")
 
-        def verdict(results: dict[str, str], outputs: dict[str, str] | None = None) -> bool:
-            outputs = ALL if outputs is None else outputs
-            needs = {"scope": {"result": results.pop("scope", "success"),
-                               "outputs": outputs}}
-            needs.update((name, {"result": results.get(name, "success"), "outputs": {}})
-                         for name in self.JOB_SCOPES)
-            result = subprocess.run(
-                [sys.executable, "-c", command], env={**os.environ, "NEEDS": json.dumps(needs)},
-                capture_output=True, text=True, timeout=10,
-            )
-            return result.returncode == 0
+        def passes(results: dict[str, str], selected: set[str], scope: str = "success") -> bool:
+            needs = {"scope": {"result": scope, "outputs": {key: str(key in selected).lower() for key in JOBS}}}
+            needs.update((job, {"result": results.get(job, "success")}) for job in JOB_SCOPES)
+            return subprocess.run([sys.executable, "-c", command], capture_output=True, timeout=10,
+                                  env={**os.environ, "NEEDS": json.dumps(needs)}).returncode == 0
 
-        self.assertTrue(verdict({}))
-        self.assertTrue(verdict({"windows": "skipped"}, scope(True, "liquid")))
-        self.assertTrue(verdict(dict.fromkeys(self.JOB_SCOPES, "skipped"), SETUP))
-        for name, key in self.JOB_SCOPES.items():
-            for other in ALL:
-                with self.subTest(job=name, unselected=other):
-                    outputs = ALL | {other: "false"}
-                    self.assertEqual(verdict({name: "skipped"}, outputs), other == key)
-            for result in ("failure", "cancelled"):
-                with self.subTest(job=name, result=result):
-                    self.assertFalse(verdict({name: result}, scope(True, "liquid")))
-        self.assertFalse(verdict({"scope": "failure"}, {}))
-        self.assertFalse(verdict(dict.fromkeys(self.JOB_SCOPES, "skipped") | {"scope": "skipped"}, {}))
+        self.assertTrue(passes({}, EVERY))
+        self.assertTrue(passes(dict.fromkeys(JOB_SCOPES, "skipped"), set()))
+        self.assertFalse(passes({}, EVERY, scope="failure"))
+        for job, scope in JOB_SCOPES.items():
+            with self.subTest(job=job):
+                self.assertTrue(passes({job: "skipped"}, EVERY - {scope}))
+                for result in ("skipped", "failure", "cancelled"):
+                    self.assertFalse(passes({job: result}, EVERY))
+
 
 if __name__ == "__main__":
     unittest.main()
