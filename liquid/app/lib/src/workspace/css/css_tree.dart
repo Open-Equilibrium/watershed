@@ -71,6 +71,7 @@ final class _Builder implements BoxMaker {
       if (tag == 'select') box.kit = node;
       return box;
     }
+    if (tag == 'meter' || tag == 'progress') return box;
     isTable(box.base) ? _tables.make(box, children) : fill(box, children);
     return box;
   }

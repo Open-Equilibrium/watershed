@@ -251,3 +251,9 @@ input { font-family: Ahem; }
 .page { width: 300px; height: 60px; }
 ---
 <div className="page"><input list="names" defaultValue="Ada" /><datalist id="names"><option value="Ada" /><option value="Bob">Bobby</option></datalist></div>
+
+=== bar-words paint=1
+.page { width: 300px; height: 60px; }
+.a { appearance: none; background: #ffff00; }
+---
+<div className="page"><meter value={0.5}>xx</meter><progress value={0.5}>xx</progress><meter className="a" value={0.5}>xx</meter></div>

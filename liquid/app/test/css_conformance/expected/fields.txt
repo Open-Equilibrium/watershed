@@ -1330,3 +1330,37 @@ div.page 0 0 300 60
 1x -*2 fff -*42 fff*228 -*3
 2x -*276
 1x -*275
+=== bar-words 025e613d
+# 400
+div.page 0 0 300 60
+ meter 0 5 100 20
+ progress 100 5 200 20
+ meter.a 0 35 100 20
+:
+9x fff
+1x fff*2 -*96 fff*3 -*197
+1x -*299
+1x -*300
+1x -*5 107c10*44 -*2 efefef*45 -*8 0075ff*95 -*2 efefef*95 -*5
+1x -*3 107c10*46 -*2 efefef*46 -*6 0075ff*96 -*2 efefef*96 -*4
+2x -*3 107c10*46 -*2 efefef*47 -*4 0075ff*97 -*2 efefef*97 -*3
+1x -*3 107c10*46 -*2 efefef*46 -*6 0075ff*96 -*2 efefef*96 -*4
+1x -*5 107c10*44 -*2 efefef*45 -*8 0075ff*95 -*2 efefef*95 -*5
+1x -*300
+1x -*299
+1x fff*2 -*96 fff*3 -*197
+13x fff
+2x -*101
+3x ff0*99 -*2
+2x -*101
+1x -*51 eaeaea*48 -*2
+1x -*51 e8e8e8 e7e7e7 e8e8e8 e7e7e7 e8e8e8 e7e7e7 e8e8e8 e7e7e7 e8e8e8 e7e7e7 e8e8e8 e7e7e7 e8e8e8 e7e7e7 e8e8e8 e7e7e7 e8e8e8 e7e7e7 e8e8e8 e7e7e7 e8e8e8 e7e7e7 e8e8e8 e7e7e7 e8e8e8 e7e7e7 e8e8e8 e7e7e7 e8e8e8 e7e7e7 e8e8e8 e7e7e7 e8e8e8 e7e7e7 e8e8e8 e7e7e7 e8e8e8 e7e7e7 e8e8e8 e7e7e7 e8e8e8 e7e7e7 e8e8e8 e7e7e7 e8e8e8 e7e7e7 e8e8e8 e7e7e7 -*2
+1x -*101
+1x -*51 ccc*48 -*2
+1x 7a3*49 -*2 ccc*48 -*2
+1x -*51 d0d0d0 cfcfcf d0d0d0 cfcfcf d0d0d0 cfcfcf d0d0d0 cfcfcf d0d0d0 cfcfcf d0d0d0 cfcfcf d0d0d0 cfcfcf d0d0d0 cfcfcf d0d0d0 cfcfcf d0d0d0 cfcfcf d0d0d0 cfcfcf d0d0d0 cfcfcf d0d0d0 cfcfcf d0d0d0 cfcfcf d0d0d0 cfcfcf d0d0d0 cfcfcf d0d0d0 cfcfcf d0d0d0 cfcfcf d0d0d0 cfcfcf d0d0d0 cfcfcf d0d0d0 cfcfcf d0d0d0 cfcfcf d0d0d0 cfcfcf d0d0d0 cfcfcf -*2
+1x -*51 d3d3d3 d4d4d4 d3d3d3 d4d4d4 d3d3d3 d4d4d4 d3d3d3 d4d4d4 d3d3d3 d4d4d4 d3d3d3 d4d4d4 d3d3d3 d4d4d4 d3d3d3 d4d4d4 d3d3d3 d4d4d4 d3d3d3 d4d4d4 d3d3d3 d4d4d4 d3d3d3 d4d4d4 d3d3d3 d4d4d4 d3d3d3 d4d4d4 d3d3d3 d4d4d4 d3d3d3 d4d4d4 d3d3d3 d4d4d4 d3d3d3 d4d4d4 d3d3d3 d4d4d4 d3d3d3 d4d4d4 d3d3d3 d4d4d4 d3d3d3 d4d4d4 d3d3d3 d4d4d4 d3d3d3 d4d4d4 -*2
+1x -*51 d8d8d8 d7d7d7 d8d8d8 d7d7d7 d8d8d8 d7d7d7 d8d8d8 d7d7d7 d8d8d8 d7d7d7 d8d8d8 d7d7d7 d8d8d8 d7d7d7 d8d8d8 d7d7d7 d8d8d8 d7d7d7 d8d8d8 d7d7d7 d8d8d8 d7d7d7 d8d8d8 d7d7d7 d8d8d8 d7d7d7 d8d8d8 d7d7d7 d8d8d8 d7d7d7 d8d8d8 d7d7d7 d8d8d8 d7d7d7 d8d8d8 d7d7d7 d8d8d8 d7d7d7 d8d8d8 d7d7d7 d8d8d8 d7d7d7 d8d8d8 d7d7d7 d8d8d8 d7d7d7 d8d8d8 d7d7d7 -*2
+2x -*101
+3x ff0*99 -*2
+2x -*101
