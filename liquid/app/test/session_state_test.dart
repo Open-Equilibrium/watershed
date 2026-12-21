@@ -303,11 +303,37 @@ void main() {
         final id = await openDraft();
         await failStart();
         if (recorded) project.threadList = [threadOf(id)];
+        session.turnList = [if (recorded) turnOf(1)];
         expect(await state.thread.send(_prompt), !recorded);
         expect(project.startThreads, [id, if (!recorded) id]);
         expect(state.open.value.thread, id);
         expect(state.thread.session, isNotNull);
       }
+    });
+
+    test('whose start was refused after the host listed it launches again in '
+        'the chosen worktree, and under a new id in another project', () async {
+      final id = await openDraft();
+      state.thread
+        ..newWorktree.value = true
+        ..base.value = 'main';
+      project.threadList = [threadOf(id)];
+      for (var refused = 0; refused < 2; refused++) {
+        project.sessions[id] = FakeSession(id: id);
+        project.failures['start'] = StateError('the host is busy');
+        expect(await state.thread.send(_prompt), isFalse);
+        expect(state.notice.value?.text, contains('the host is busy'));
+      }
+      expect(project.startThreads, [id, id]);
+      expect(project.calls.last, contains('base=main'));
+
+      state.chooseStartRoot('/work/beta-web');
+      await pumpEventQueue();
+      project.sessions[id] = FakeSession(id: id);
+      expect(await state.thread.send(_prompt), isTrue);
+      expect(project.startRoots, [acmeRoot, acmeRoot, '/work/beta-web']);
+      expect(project.startThreads.last, isNot(id));
+      expect(state.open.value.thread, project.startThreads.last);
     });
 
     test(
