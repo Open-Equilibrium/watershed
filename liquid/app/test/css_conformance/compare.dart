@@ -3,26 +3,19 @@ import 'dart:ui';
 
 import 'cases.dart';
 
-const _box = 0.5;
-const _line = 1.0;
-const _real = 1.5;
-const _colour = 8;
+const _most = 0.1;
+const _colour = 5;
 const _white = 0xffffff;
 
-List<String> differences(
-  Case item,
-  List<Snapshot> wanted,
-  List<Snapshot> drawn,
-) => [
+List<String> differences(List<Snapshot> wanted, List<Snapshot> drawn) => [
   if (wanted.length != drawn.length)
     '${wanted.length} snapshots, Liquid ${drawn.length}',
   for (var i = 0; i < math.min(wanted.length, drawn.length); i++)
-    for (final difference in _compared(item, wanted[i], drawn[i]))
+    for (final difference in _compared(wanted[i], drawn[i]))
       '# ${wanted[i].head}: $difference',
 ];
 
-Iterable<String> _compared(Case item, Snapshot wanted, Snapshot drawn) sync* {
-  final real = item.options.containsKey('real');
+Iterable<String> _compared(Snapshot wanted, Snapshot drawn) sync* {
   if (wanted.elements.length != drawn.elements.length) {
     yield '${wanted.elements.length} elements, '
         'Liquid ${drawn.elements.length}';
@@ -30,14 +23,12 @@ Iterable<String> _compared(Case item, Snapshot wanted, Snapshot drawn) sync* {
   for (final (index, want) in wanted.elements.indexed) {
     final got = drawn.elements.elementAtOrNull(index);
     if (got == null) break;
-    if (!_near(want.box, got.box, real ? _real : _box)) {
+    if (!_near(want.box, got.box)) {
       yield '${want.name}: ${show(want.box)} → ${show(got.box)}';
     }
     if (want.lines.isEmpty) continue;
     if (want.lines.length != got.lines.length ||
-        want.lines.indexed.any(
-          (line) => !_near(line.$2, got.lines[line.$1], real ? _real : _line),
-        )) {
+        want.lines.indexed.any((line) => !_near(line.$2, got.lines[line.$1]))) {
       yield '${want.name} text: ${want.lines.map(show).join(', ')} → '
           '${got.lines.map(show).join(', ')}';
     }
@@ -47,14 +38,14 @@ Iterable<String> _compared(Case item, Snapshot wanted, Snapshot drawn) sync* {
   }
 }
 
-bool _near(Rect? a, Rect? b, double most) {
+bool _near(Rect? a, Rect? b) {
   if (a == null || b == null) return a == b;
   return [
     a.left - b.left,
     a.top - b.top,
     a.width - b.width,
     a.height - b.height,
-  ].every((gap) => gap.abs() <= most + 1e-6);
+  ].every((gap) => gap.abs() <= _most + 1e-6);
 }
 
 Iterable<String> _colours(List<List<int?>> want, List<List<int?>> got) sync* {

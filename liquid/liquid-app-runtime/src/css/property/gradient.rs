@@ -170,7 +170,7 @@ fn subdivided(found: Vec<([f64; 4], Json)>, space: &str) -> Outcome<Vec<([f64; 4
             places[index] = Some(between(before, after, 1.0 / (ahead - index + 1) as f64));
         }
     }
-    let steps = ((MAX_CSS_STOPS - 1) / (count - 1)).clamp(1, 32);
+    let steps = ((MAX_CSS_STOPS - 1) / (count - 1)).clamp(1, 96);
     let mut made = Vec::new();
     for index in 0..count - 1 {
         let from = places[index].unwrap_or_default();

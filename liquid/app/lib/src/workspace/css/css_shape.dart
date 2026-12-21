@@ -1,24 +1,26 @@
-import 'dart:math' as math;
 import 'dart:ui' as ui;
+
+import 'package:flutter/painting.dart';
 
 import 'css_fonts.dart';
 import 'css_ink.dart';
 import 'css_limits.dart';
 import 'css_style.dart';
 
+const _probe = 1000.0;
+
 double snapped(double px) => (px * 64 - 1e-3).ceilToDouble() / 64;
 
 final class Shaped {
-  Shaped(this.text, this.paragraph, {bool raised = false}) {
+  Shaped(this.text, this.paragraph, {bool raised = false, this.gap = 0}) {
     final lines = paragraph.computeLineMetrics();
     if (lines.isEmpty) return;
     final line = lines.first;
-    exactAscent = line.ascent;
-    ascent = line.ascent.roundToDouble();
-    descent = line.descent.roundToDouble();
+    exactAscent = line.ascent - gap / 2;
+    ascent = exactAscent.roundToDouble();
+    descent = (line.descent - gap / 2).roundToDouble();
     if (raised) ascent += (0.15 * (ascent + descent)).roundToDouble();
     baseline = paragraph.alphabeticBaseline;
-    gap = math.max(0, line.height - line.ascent - line.descent);
   }
 
   final String text;
@@ -27,7 +29,7 @@ final class Shaped {
   double ascent = 0;
   double descent = 0;
   double baseline = 0;
-  double gap = 0;
+  final double gap;
 
   double get tall => ascent + descent + gap.roundToDouble();
 
@@ -49,7 +51,40 @@ final class TextShaper {
   final AppInk ink;
   final _shapes = <(String, CssStyle, double, ui.Color?), Shaped>{};
 
-  void clear() => _shapes.clear();
+  final _gaps = <(String?, ui.FontWeight?, ui.FontStyle?), double>{};
+
+  void clear() {
+    _shapes.clear();
+    _gaps.clear();
+  }
+
+  ui.Paragraph _set(String text, TextStyle font) =>
+      (ui.ParagraphBuilder(ui.ParagraphStyle())
+            ..pushStyle(font.getTextStyle())
+            ..addText(text))
+          .build()
+        ..layout(const ui.ParagraphConstraints(width: double.infinity));
+
+  double _gapOf(TextStyle font) =>
+      _gaps[(font.fontFamily, font.fontWeight, font.fontStyle)] ??= () {
+        final plain = TextStyle(
+          fontFamily: font.fontFamily,
+          fontFamilyFallback: font.fontFamilyFallback,
+          fontWeight: font.fontWeight,
+          fontStyle: font.fontStyle,
+          fontVariations: font.fontVariations,
+          fontSize: _probe,
+        );
+        final whole = _set('x', plain).computeLineMetrics().firstOrNull;
+        final letters = _set(
+          'x',
+          plain.copyWith(height: 1),
+        ).getBoxesForRange(0, 1).firstOrNull;
+        if (whole == null || letters == null) return 0.0;
+        final tall = whole.ascent + whole.descent;
+        final gap = (tall - letters.bottom + letters.top) / _probe;
+        return gap < 1e-3 ? 0.0 : gap;
+      }();
 
   Shaped shape(
     String text,
@@ -60,13 +95,9 @@ final class TextShaper {
     if (_shapes.length > maxShapes) _shapes.clear();
     return _shapes[(text, style, spread, colour)] ??= () {
       final font = style.text(ink.fonts, ink: colour, spread: spread);
-      final builder = ui.ParagraphBuilder(ui.ParagraphStyle())
-        ..pushStyle(font.getTextStyle())
-        ..addText(text);
-      final paragraph = builder.build()
-        ..layout(const ui.ParagraphConstraints(width: double.infinity));
       final raised = CssFonts.raised.contains(font.fontFamily);
-      return Shaped(text, paragraph, raised: raised);
+      final gap = _gapOf(font) * font.fontSize!;
+      return Shaped(text, _set(text, font), raised: raised, gap: gap);
     }();
   }
 

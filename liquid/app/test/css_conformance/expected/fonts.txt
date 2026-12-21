@@ -1,4 +1,4 @@
-=== paragraph 0c567855
+=== paragraph 19b65bab
 # 400
 div.page 0 0 400 96
  div.a 0 0 400 48 | 0 2 392.05 19, 0 26 141.39 19
@@ -7,14 +7,14 @@ div.page 0 0 400 96
 div.page 0 0 240 144
  div.a 0 0 240 72 | 0 2 217.92 19, 0 26 227.63 19, 0 50 84.38 19
  div.hand 0 72 240 72 | 0 74 208.03 20, 0 98 228.27 20, 0 122 164.31 20
-=== normal-line-height 38bb68ea
+=== normal-line-height eab7cd2e
 # 400
 div.page 0 0 400 39
  div.n 0 0 400 19
   div 0 0 42.3 19 | 0 0 42.3 19
  div.hand.n 0 19 400 20
   div 0 19 45.03 20 | 0 19 45.03 20
-=== headline cf4459e5
+=== headline 039b2804
 # 400
 div.page 0 0 400 113.28
  div.k 0 0 400 16.5 | 0 1 103.8 13
@@ -25,20 +25,20 @@ div.page 0 0 240 210.06
  div.k 0 0 240 16.5 | 0 1 103.8 13
  div.h 0 16.5 240 96.78 | 0 13.5 141.58 54, 0 61.89 153.36 54
  div.hand.h 0 113.28 240 96.78 | 0 109.28 151.77 55, 0 157.67 174.55 55
-=== numbers 33060a63
+=== numbers 2eb5d105
 # 400
 div.page 0 0 400 72
  div.t 0 0 24.88 24 | 0 2 24.88 19
  div.t 0 24 24.88 24 | 0 26 24.88 19
  div.hand 0 48 67.66 24 | 0 50 67.66 20
-=== features 95a05b59
+=== features 3eb1374b
 # 400
 div.page 0 0 400 96
  div.kern 0 0 92.42 24 | 0 2 92.42 19
  div.liga 0 24 89.3 24 | 0 26 89.3 19
  div.axis 0 48 89.3 24 | 0 50 89.3 19
  div.plain 0 72 89.3 24 | 0 74 89.3 19
-=== variant-numeric c38fce40
+=== variant-numeric 05df1758
 # 400
 div.page 0 0 400 144
  div.row.v1 0 0 33.16 24 | 0 2 33.16 19
@@ -47,7 +47,7 @@ div.page 0 0 400 144
  div.row.v4 0 72 33.08 24 | 0 74 33.08 19
  div.row.v5 0 96 33.16 24 | 0 98 33.16 19
  div.row.v6 0 120 33.16 24 | 0 122 33.16 19
-=== variant-caps 6d75db47
+=== variant-caps eaec035e
 # 400
 div.page 0 0 400 48
  div.row.v1 0 0 42.3 24 | 0 2 42.3 19
@@ -56,7 +56,7 @@ div.page 0 0 400 48
 # 400
 div.page 0 0 400 30
  div.a 0 0 40 30 | 0 5 40 20
-=== variant-shorthand 9aeee9a5
+=== variant-shorthand 7792c104
 # 400
 div.page 0 0 400 48
  div.t 0 0 24.88 24 | 0 2 24.88 19

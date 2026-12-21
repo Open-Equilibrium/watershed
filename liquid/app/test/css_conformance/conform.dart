@@ -50,5 +50,5 @@ Future<List<String>> _compared(
       if (page.refusal case final refusal?) return ['refused: $refusal'];
     }
   }
-  return differences(item, expected[item.name]!, drawn);
+  return differences(expected[item.name]!, drawn);
 }

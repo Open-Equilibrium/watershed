@@ -1,4 +1,4 @@
-=== paragraph widths=400,240 real
+=== paragraph widths=400,240
 @font-face { font-family: "Serif Test"; src: url("./liquid-serif-bold.ttf"); font-weight: 700; }
 @font-face { font-family: "Hand Test"; src: url("./excalifont.ttf"); }
 .page { font: 700 16px/1.5 "Serif Test"; }
@@ -9,7 +9,7 @@
   <div className="hand">Water the plants, then call Ada about the trip to Vienna and the 1,250 seeds.</div>
 </div>
 
-=== normal-line-height real
+=== normal-line-height
 @font-face { font-family: "Serif Test"; src: url("./liquid-serif-bold.ttf"); font-weight: 700; }
 @font-face { font-family: "Hand Test"; src: url("./excalifont.ttf"); }
 .page { font: 700 16px/1.5 "Serif Test"; }
@@ -19,7 +19,7 @@
 ---
 <div className="page"><div className="n"><div>Water</div></div><div className="hand n"><div>Water</div></div></div>
 
-=== headline widths=400,240 real
+=== headline widths=400,240
 @font-face { font-family: "Serif Test"; src: url("./liquid-serif-bold.ttf"); font-weight: 700; }
 @font-face { font-family: "Hand Test"; src: url("./excalifont.ttf"); }
 .page { font: 700 16px/1.5 "Serif Test"; }
@@ -33,7 +33,7 @@
   <div className="hand h">Rain on Tuesday</div>
 </div>
 
-=== numbers real
+=== numbers
 @font-face { font-family: "Serif Test"; src: url("./liquid-serif-bold.ttf"); font-weight: 700; }
 @font-face { font-family: "Hand Test"; src: url("./excalifont.ttf"); }
 .page { font: 700 16px/1.5 "Serif Test"; }
@@ -47,7 +47,7 @@
   <div className="hand">1,250.00</div>
 </div>
 
-=== features real
+=== features
 @font-face { font-family: "Serif Test"; src: url("./liquid-serif-bold.ttf"); font-weight: 700; }
 @font-face { font-family: "Hand Test"; src: url("./excalifont.ttf"); }
 .page { font: 700 16px/1.5 "Serif Test"; }
@@ -65,7 +65,7 @@
   <div className="plain">AVAST office</div>
 </div>
 
-=== variant-numeric real
+=== variant-numeric
 @font-face { font-family: "Serif Test"; src: url("./liquid-serif-bold.ttf"); font-weight: 700; }
 @font-face { font-family: "Hand Test"; src: url("./excalifont.ttf"); }
 .page { font: 700 16px/1.5 "Serif Test"; }
@@ -87,7 +87,7 @@
   <div className="row v6">0123</div>
 </div>
 
-=== variant-caps real
+=== variant-caps
 @font-face { font-family: "Serif Test"; src: url("./liquid-serif-bold.ttf"); font-weight: 700; }
 @font-face { font-family: "Hand Test"; src: url("./excalifont.ttf"); }
 .page { font: 700 16px/1.5 "Serif Test"; }
@@ -103,7 +103,7 @@
 ---
 <div className="page"><div className="a">xx</div></div>
 
-=== variant-shorthand real
+=== variant-shorthand
 @font-face { font-family: "Serif Test"; src: url("./liquid-serif-bold.ttf"); font-weight: 700; }
 .page { font: 700 16px/1.5 "Serif Test"; }
 .page > div { width: max-content; }
