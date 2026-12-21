@@ -145,7 +145,7 @@ extension SessionHosts on SessionState {
     return null;
   }
 
-  Future<void> loadThreads() async {
+  Future<bool> loadThreads() async {
     if (main case final main?) return main.loadThreads();
     final listing = ++_listings;
     for (final address in _agents.connected) {
@@ -170,11 +170,16 @@ extension SessionHosts on SessionState {
       recent.value = [for (final (_, listed) in sorted) listed];
       unawaited(agents.load());
     }
+    return listing == _listings;
   }
 
   Future<void> loadStart() async {
     unawaited(readSnoozePresets());
     await loadThreads();
+    await _readStart();
+  }
+
+  Future<void> _readStart() async {
     final draft = thread;
     if (draft.draft) unawaited(draft.tools.read());
     try {
@@ -243,6 +248,9 @@ extension SessionHosts on SessionState {
       state._hostAnswers(address, host, environment);
     }
     await loadStart();
+    for (final state in _beside) {
+      unawaited(state._readStart());
+    }
   }
 
   void _hostAnswers(String? address, HostBackend host, String environment) {

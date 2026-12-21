@@ -382,15 +382,12 @@ class SessionState {
   }
 
   Future<void> dispose() async {
+    if (main case final main? when !main._beside.remove(this)) return;
     chatSettings?.removeListener(_chatDefaultsChanged);
     _recoveryTimer?.cancel();
     _current.leave();
     repositoryPages.close();
-    if (main case final main?) {
-      main._beside.remove(this);
-      composerDrafts.close();
-      return;
-    }
+    if (main != null) return composerDrafts.close();
     for (final beside in [..._beside]) {
       await beside.dispose();
     }
