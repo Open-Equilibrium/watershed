@@ -384,6 +384,7 @@ class _ComposerState extends State<Composer> with Listening {
     final typedIn = taken.key == draftOfThread(owner.key);
     final restoreAnnotations = owner.takeAnnotations(previewAnnotations);
     _keepReviews(owner, owner.diff.comments.value, sent: reviewComments);
+    from.hold(attachments);
     setState(() => _submitting++);
     final sent = await owner.send(
       text,
@@ -396,10 +397,8 @@ class _ComposerState extends State<Composer> with Listening {
     );
     _submitting--;
     if (mounted) setState(() {});
-    if (sent) {
-      from.forget(attachments);
-      return true;
-    }
+    from.release(attachments, delivered: sent);
+    if (sent) return true;
     if (reviewComments.isNotEmpty) {
       owner.diff.comments.value = [
         ...reviewComments,

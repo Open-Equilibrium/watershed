@@ -83,6 +83,7 @@ class ComposerAttachments extends ChangeNotifier {
   final List<ComposerAttachment> _items = [];
   final Map<int, Uint8List> _bytes = {};
   final _paths = <int, String>{};
+  final _sending = <String, String?>{};
   var _keys = 0;
   var _adding = 0;
   var _closed = false;
@@ -94,6 +95,11 @@ class ComposerAttachments extends ChangeNotifier {
   }
 
   List<ComposerAttachment> get items => List.unmodifiable(_items);
+
+  List<ComposerAttachment> get unsent => [
+    for (final item in _items)
+      if (!_sending.containsKey(item.uploaded?.id)) item,
+  ];
 
   List<BridgeAttachment> get ready => [
     for (final item in _items)
@@ -129,36 +135,66 @@ class ComposerAttachments extends ChangeNotifier {
   ) async {
     final refused = <String>[];
     for (final source in await sources) {
-      final mimeType = _mimeTypeOf(source.name);
-      final kind = _imageTypes.contains(mimeType)
-          ? BridgeAttachmentKind.image
-          : BridgeAttachmentKind.file;
-      final reason = _refusal(source.name, kind, source.size);
+      final reason = _refusal(_items, source.name, source.size);
       if (reason != null) {
         refused.add(reason);
         continue;
       }
       final bytes = source.bytes ?? await File(source.path!).readAsBytes();
-      final key = _keys++;
-      _bytes[key] = bytes;
-      if (kind == BridgeAttachmentKind.file && source.path != null) {
-        _paths[key] = source.path!;
+      final item = _itemOf(source.name, bytes, environment);
+      if (item.kind == BridgeAttachmentKind.file && source.path != null) {
+        _paths[item.key] = source.path!;
       }
-      _items.add(
-        ComposerAttachment(
-          key: key,
-          name: source.name,
-          mimeType: mimeType,
-          size: bytes.length,
-          kind: kind,
-          environment: environment,
-          state: ComposerAttachmentState.uploading,
-        ),
-      );
-      notifyListeners();
-      unawaited(_upload(key));
+      _take(item, bytes);
     }
     return refused;
+  }
+
+  List<String> addAllOrNone(
+    List<({String name, Uint8List bytes})> files,
+    String? environment,
+  ) {
+    final taken = <(ComposerAttachment, Uint8List)>[];
+    final refused = <String>{};
+    for (final (:name, :bytes) in files) {
+      final reason = _refusal(
+        [..._items, for (final (item, _) in taken) item],
+        name,
+        bytes.length,
+      );
+      if (reason != null) {
+        refused.add(reason);
+      } else {
+        taken.add((_itemOf(name, bytes, environment), bytes));
+      }
+    }
+    if (refused.isEmpty) {
+      for (final (item, bytes) in taken) {
+        _take(item, bytes);
+      }
+    }
+    return [...refused];
+  }
+
+  ComposerAttachment _itemOf(
+    String name,
+    Uint8List bytes,
+    String? environment,
+  ) => ComposerAttachment(
+    key: _keys++,
+    name: name,
+    mimeType: _mimeTypeOf(name),
+    size: bytes.length,
+    kind: _kindOf(name),
+    environment: environment,
+    state: ComposerAttachmentState.uploading,
+  );
+
+  void _take(ComposerAttachment item, Uint8List bytes) {
+    _bytes[item.key] = bytes;
+    _items.add(item);
+    notifyListeners();
+    unawaited(_upload(item.key));
   }
 
   Future<void> retry(int key) async {
@@ -172,12 +208,7 @@ class ComposerAttachments extends ChangeNotifier {
     _items.remove(item);
     _release(key);
     notifyListeners();
-    if (item.uploaded case final uploaded?) {
-      await discard(
-        item.environment,
-        uploaded.id,
-      ).then((_) {}, onError: (Object _) {});
-    }
+    await _discardUpload(item);
   }
 
   void clear() {
@@ -186,13 +217,35 @@ class ComposerAttachments extends ChangeNotifier {
     }
   }
 
-  void forget(List<BridgeAttachment> sent) {
-    final ids = {for (final attachment in sent) attachment.id};
-    _items.removeWhere((item) {
-      final gone = ids.contains(item.uploaded?.id);
-      if (gone) _release(item.key);
-      return gone;
-    });
+  Future<void> _discardUpload(ComposerAttachment item) async {
+    final id = item.uploaded?.id;
+    if (id == null || _sending.containsKey(id)) return;
+    await _discard(item.environment, id);
+  }
+
+  Future<void> _discard(String? environment, String id) =>
+      discard(environment, id).then((_) {}, onError: (Object _) {});
+
+  void hold(List<BridgeAttachment> files) {
+    final ids = {for (final file in files) file.id};
+    for (final item in _items) {
+      final id = item.uploaded?.id;
+      if (ids.contains(id)) _sending[id!] = item.environment;
+    }
+  }
+
+  void release(List<BridgeAttachment> files, {required bool delivered}) {
+    for (final BridgeAttachment(:id) in files) {
+      if (!_sending.containsKey(id)) continue;
+      final environment = _sending.remove(id);
+      final item = _items.where((item) => item.uploaded?.id == id).firstOrNull;
+      if (item == null) {
+        if (!delivered) unawaited(_discard(environment, id));
+      } else if (delivered) {
+        _items.remove(item);
+        _release(item.key);
+      }
+    }
     notifyListeners();
   }
 
@@ -217,7 +270,7 @@ class ComposerAttachments extends ChangeNotifier {
     );
     final now = _find(key);
     if (now == null || _closed) {
-      unawaited(discard(item.environment, uploaded.id).catchError((_) {}));
+      unawaited(_discard(item.environment, uploaded.id));
       return;
     }
     _bytes[key] = bytes;
@@ -232,9 +285,7 @@ class ComposerAttachments extends ChangeNotifier {
       uploaded: uploaded,
     );
     notifyListeners();
-    if (now.uploaded case final before?) {
-      unawaited(discard(item.environment, before.id).catchError((_) {}));
-    }
+    unawaited(_discardUpload(now));
   }
 
   void _release(int key) {
@@ -255,7 +306,7 @@ class ComposerAttachments extends ChangeNotifier {
         bytes,
       );
       if (_find(key) == null) {
-        unawaited(discard(item.environment, uploaded.id).catchError((_) {}));
+        unawaited(_discard(item.environment, uploaded.id));
         return;
       }
       if (_paths.containsKey(key)) _bytes.remove(key);
@@ -275,8 +326,13 @@ class ComposerAttachments extends ChangeNotifier {
     }
   }
 
-  String? _refusal(String name, BridgeAttachmentKind kind, int size) {
-    if (_items.length >= _maxFiles) {
+  static String? _refusal(
+    List<ComposerAttachment> held,
+    String name,
+    int size,
+  ) {
+    final kind = _kindOf(name);
+    if (held.length >= _maxFiles) {
       return 'You can attach up to $_maxFiles files per message.';
     }
     if (size == 0) return "'$name' is empty or could not be read.";
@@ -287,7 +343,7 @@ class ComposerAttachments extends ChangeNotifier {
       return "'$name' exceeds the ${limit ~/ (1024 * 1024)} MB attachment limit.";
     }
     if (kind == BridgeAttachmentKind.image) {
-      final images = _items.where((i) => i.kind == BridgeAttachmentKind.image);
+      final images = held.where((i) => i.kind == BridgeAttachmentKind.image);
       final total = images.fold<int>(size, (sum, i) => sum + i.size);
       if (total > _maxImageTotalBytes) {
         return 'Images can total up to 80 MiB per message or question response. '
@@ -320,6 +376,11 @@ class ComposerAttachments extends ChangeNotifier {
     notifyListeners();
   }
 }
+
+BridgeAttachmentKind _kindOf(String name) =>
+    _imageTypes.contains(_mimeTypeOf(name))
+    ? BridgeAttachmentKind.image
+    : BridgeAttachmentKind.file;
 
 String _mimeTypeOf(String name) {
   final mime = mediaTypeOf(name);

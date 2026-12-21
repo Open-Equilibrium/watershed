@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -13,7 +14,6 @@ import '../text.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import '../workspace/media_block.dart';
 
 const _snippetLength = 90;
 
@@ -125,7 +125,8 @@ class ComposerStash extends ChangeNotifier {
     final key = drafts.key;
     final attachments = drafts.attachments;
     final prompt = drafts.composer.text.trimRight();
-    if (prompt.isEmpty && attachments.idle) {
+    final items = attachments.unsent;
+    if (prompt.isEmpty && items.isEmpty && attachments.settled) {
       if (entries.length == 1) return restore(entries.single);
       return toggle();
     }
@@ -145,7 +146,6 @@ class ComposerStash extends ChangeNotifier {
     }
     _working = true;
     try {
-      final items = attachments.items;
       final entry = await _stash.add(prompt, [
         for (final item in items)
           (
@@ -156,14 +156,16 @@ class ComposerStash extends ChangeNotifier {
       final same =
           drafts.key == key &&
           drafts.composer.text.trimRight() == prompt &&
-          attachments.items.length == items.length;
+          listEquals(attachments.unsent, items);
       if (!same) {
         await _drop(entry);
         return;
       }
       close();
       write(TextEditingValue.empty);
-      attachments.clear();
+      for (final item in items) {
+        unawaited(attachments.remove(item.key));
+      }
     } on Object catch (error) {
       _refuse('Could not stash this prompt: $error');
     } finally {
@@ -178,7 +180,13 @@ class ComposerStash extends ChangeNotifier {
     final key = drafts.key;
     try {
       final files = await _stash.read(entry);
-      if (drafts.key != key || !_stash.take(entry)) return;
+      if (drafts.key != key || !entries.contains(entry)) return;
+      final refused = drafts.attachments.addAllOrNone(
+        files,
+        _state.composerEnvironment,
+      );
+      if (refused.isNotEmpty) return refused.forEach(_refuse);
+      _stash.take(entry);
       close();
       final typed = drafts.composer.text.trimRight();
       if (entry.prompt.isNotEmpty) {
@@ -186,14 +194,6 @@ class ComposerStash extends ChangeNotifier {
           textAtEnd(typed.isEmpty ? entry.prompt : '$typed\n\n${entry.prompt}'),
         );
       }
-      if (files.isEmpty) return;
-      final refused = await drafts.attachments.add(
-        Future.value([
-          for (final file in files) MediaSource.bytes(file.name, file.bytes),
-        ]),
-        _state.composerEnvironment,
-      );
-      refused.forEach(_refuse);
       await _stash.delete(entry);
     } on Object catch (error) {
       _refuse('Could not restore this prompt: $error');

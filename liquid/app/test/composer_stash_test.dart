@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -9,6 +10,23 @@ import 'package:liquid/src/workspace/media_block.dart';
 import 'chat_kit.dart';
 import 'focus_kit.dart';
 
+class _Files implements StashFiles {
+  final kept = <String, List<Uint8List>>{};
+  Completer<void>? writing;
+
+  @override
+  Future<void> write(String id, List<Uint8List> files) async {
+    kept[id] = files;
+    await writing?.future;
+  }
+
+  @override
+  Future<List<Uint8List>> read(String id, int count) async => kept[id]!;
+
+  @override
+  Future<void> delete(String id) async => kept.remove(id);
+}
+
 void main() {
   setUp(readPlainMarkdown);
 
@@ -19,23 +37,34 @@ void main() {
     await chat.press(LogicalKeyboardKey.keyS);
   }
 
-  void pickNotes() {
+  void pick(List<String> names) {
     final pickFiles = MediaPlatform.pickFiles;
     MediaPlatform.pickFiles = () async => [
-      MediaSource.bytes('notes.txt', Uint8List.fromList([1, 2, 3])),
+      for (final name in names)
+        MediaSource.bytes(name, Uint8List.fromList([1, 2, 3])),
     ];
     addTearDown(() => MediaPlatform.pickFiles = pickFiles);
   }
+
+  void pickNotes() => pick(['notes.txt']);
+
+  List<String> attached(ChatBench chat) => [
+    for (final item in chat.state.composerDrafts.attachments.items) item.name,
+  ];
 
   testWidgets('⌘S sets the prompt and its files aside, and in an empty '
       'composer of any thread brings the only one back', (tester) async {
     pickNotes();
     final chat = await showTwoThreads(tester);
+    final files = chat.state.stash.files = _Files();
     expectNone(badge);
     await chat.attachFiles();
     await stash(chat, 'Plan the release');
     expect(chat.draft.text, isEmpty);
     expectNone(find.text('notes.txt'));
+    expect(files.kept.values.single, [
+      [1, 2, 3],
+    ]);
     expect(find.descendant(of: badge, matching: find.text('1')), findsOne);
     expect(
       tester.getSemantics(badge),
@@ -48,6 +77,7 @@ void main() {
     expect(chat.draft.text, 'Plan the release');
     expectOne(find.text('notes.txt'));
     expectNone(badge);
+    expect(files.kept, isEmpty);
     await chat.submit();
     expect(chat.actions.single, startsWith('send Plan the release attachme'));
   });
@@ -80,6 +110,84 @@ void main() {
     await tap(tester, badge);
     await tap(tester, find.text('Third'));
     expect(chat.draft.text, 'First\n\nThird');
+  });
+
+  testWidgets('deleting a stashed prompt deletes its files', (tester) async {
+    pickNotes();
+    final chat = await showChat(tester);
+    final files = chat.state.stash.files = _Files();
+    await chat.attachFiles();
+    await stash(chat, 'Plan the release');
+    expect(files.kept, hasLength(1));
+    await tap(tester, badge);
+    await chat.press(LogicalKeyboardKey.backspace);
+    expect(files.kept, isEmpty);
+    expectNone(badge);
+  });
+
+  testWidgets('a stashed prompt whose files do not all fit stays in the stash '
+      'and leaves the composer as it is', (tester) async {
+    pick(['one.txt', 'two.txt']);
+    final chat = await showChat(tester);
+    final files = chat.state.stash.files = _Files();
+    await chat.attachFiles();
+    await stash(chat, 'Plan the release');
+
+    pick([for (var index = 0; index < 99; index++) '$index.txt']);
+    await chat.attachFiles();
+    await chat.type('My draft');
+    await tap(tester, badge);
+    await tap(tester, find.text('Plan the release'));
+    expectOne(find.text('You can attach up to 100 files per message.'));
+    expect(chat.draft.text, 'My draft');
+    expect(attached(chat), hasLength(99));
+    expect(chat.state.stash.value.single.prompt, 'Plan the release');
+    expect(files.kept.values.single, hasLength(2));
+  });
+
+  testWidgets('⌘S while a message is being sent leaves its files alone and '
+      'stashes only what came after', (tester) async {
+    pickNotes();
+    final chat = await showChat(tester);
+    await stash(chat, 'Next step');
+    await chat.attachFiles();
+    final sending = chat.session.gates['send'] = Completer<void>();
+    await chat.submit('Plan the release');
+    await stash(chat);
+    expect(chat.draft.text, 'Next step');
+    await stash(chat);
+    expect(chat.draft.text, isEmpty);
+    expect(chat.state.stash.value.single.files, isEmpty);
+    expect(attached(chat), ['notes.txt']);
+    expect(chat.host.discarded, isEmpty);
+
+    sending.complete();
+    await tester.pumpAndSettle();
+    expect(attached(chat), isEmpty);
+    expect(chat.host.discarded, isEmpty);
+    expect(chat.actions.single, startsWith('send Plan the release attachme'));
+  });
+
+  testWidgets('files sent while they are being stashed stay with the message', (
+    tester,
+  ) async {
+    pickNotes();
+    final chat = await showChat(tester);
+    final files = chat.state.stash.files = _Files();
+    await chat.attachFiles();
+    await tap(tester, chat.composer);
+    files.writing = Completer<void>();
+    await stash(chat);
+    final sending = chat.session.gates['send'] = Completer<void>();
+    await chat.submit();
+    files.writing!.complete();
+    await tester.pumpAndSettle();
+    expect(attached(chat), ['notes.txt']);
+    expect(chat.host.discarded, isEmpty);
+    expect(chat.state.stash.value, isEmpty);
+    expect(files.kept, isEmpty);
+    sending.complete();
+    await tester.pumpAndSettle();
   });
 
   testWidgets('a prompt whose files failed to upload stays in the composer', (

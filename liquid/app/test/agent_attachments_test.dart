@@ -63,6 +63,37 @@ void main() {
       expect(model.items, isEmpty);
     });
 
+    test('a file removed while its message is sent keeps its upload until the '
+        'send fails', () async {
+      for (final delivered in [true, false]) {
+        discards.clear();
+        final model = attachments();
+        await model.add(Future.value([file('notes.txt', 3)]), 'host-a');
+        await pumpEventQueue();
+        final sent = model.ready;
+        model.hold(sent);
+        await model.remove(model.items.single.key);
+        expect(model.items, isEmpty);
+        expect(discards, isEmpty);
+        model.release(sent, delivered: delivered);
+        expect(discards, delivered ? isEmpty : ['host-a ${sent.single.id}']);
+      }
+    });
+
+    test('an image drawn on while its message is sent keeps both uploads until '
+        'the send ends', () async {
+      final model = attachments();
+      await model.add(Future.value([file('shot.png', 3)]), 'host-a');
+      await pumpEventQueue();
+      final sent = model.ready;
+      model.hold(sent);
+      await model.redraw(model.items.single.key, 'shot.png', Uint8List(4));
+      expect(discards, isEmpty);
+      model.release(sent, delivered: true);
+      expect(discards, isEmpty);
+      expect(model.items.single.id, 'att-2');
+    });
+
     test(
       'a failed upload blocks the send until it is retried or removed',
       () async {
