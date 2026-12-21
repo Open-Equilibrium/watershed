@@ -687,7 +687,7 @@ impl<S: Store> Workspace<S> {
             Mutation::SetSkillByName { skill, by_name } => {
                 self.write_skill_by_name(skill, *by_name)
             }
-            Mutation::CreateSet { name, id } => self.write_create_set(name, id.as_ref()),
+            Mutation::CreateSet { name, id } => self.write_create_set(name, id),
             Mutation::RenameSet { set, name } => self.write_rename_set(set, name),
             Mutation::DeleteSet { set } => self.write_delete_set(set),
             Mutation::SwitchSetEntry { set, entry, on } => {
@@ -699,7 +699,7 @@ impl<S: Store> Workspace<S> {
                 command,
                 description,
                 id,
-            } => self.write_new_cli(name, command, description, id.as_ref()),
+            } => self.write_new_cli(name, command, description, id),
             Mutation::EditCli {
                 cli,
                 name,
@@ -707,9 +707,7 @@ impl<S: Store> Workspace<S> {
                 description,
             } => self.write_edit_cli(cli, name, command, description),
             Mutation::DeleteCli { cli } => self.write_delete_cli(cli),
-            Mutation::NewFolder { kind, name, id } => {
-                self.write_new_folder(*kind, name, id.as_ref())
-            }
+            Mutation::NewFolder { kind, name } => self.write_new_folder(*kind, name),
             Mutation::RenameFolder { folder, name } => self.write_rename_folder(folder, name),
             Mutation::DeleteFolder { folder } => self.write_delete_folder(folder),
             Mutation::MoveToFolder { item, folder } => {

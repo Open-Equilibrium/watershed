@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
-use super::{Blocks, MAX_ENTRIES, MAX_NAME, MAX_TOTAL, check_name, json};
+use super::{Blocks, Follows, MAX_ENTRIES, MAX_NAME, MAX_TOTAL, check_name, json};
 use crate::store::failed;
 
 pub(crate) const SCHEMA: &str = "
@@ -21,6 +21,12 @@ pub struct Sets {
     pub skill_ids: BTreeMap<String, String>,
     #[serde(default)]
     pub server_ids: BTreeMap<String, String>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
+pub struct HostSets {
+    pub follows: Option<Follows>,
+    pub sets: Option<Sets>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]

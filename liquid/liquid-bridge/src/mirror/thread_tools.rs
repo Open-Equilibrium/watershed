@@ -1,14 +1,15 @@
 use meta_harness_core::{
-    CapabilitySet, InstructionOrigin, InstructionSource, ServerVersion, SetChoice, Sets, ThreadSet,
-    ThreadTools, ToolChanges, Versions,
+    CapabilitySet, HostSets, InstructionOrigin, InstructionSource, ServerVersion, SetChoice, Sets,
+    ThreadSet, ThreadTools, ToolChanges, Versions,
 };
 
 use super::{Mirror, fitting, mirrors, same_fields, same_kinds};
 use crate::api::skills::names;
 use crate::api::thread_tools::{
-    BridgeHostSet, BridgeHostSets, BridgeInstructionOrigin, BridgeInstructionSource,
-    BridgeServerVersion, BridgeSetChoice, BridgeSetChoiceKind, BridgeSetEntry, BridgeThreadSetKind,
-    BridgeThreadTools, BridgeToolChanges, BridgeToolSwitch, BridgeVersions,
+    BridgeFollowedSets, BridgeHostSet, BridgeHostSets, BridgeInstructionOrigin,
+    BridgeInstructionSource, BridgeServerVersion, BridgeSetChoice, BridgeSetChoiceKind,
+    BridgeSetEntry, BridgeThreadSetKind, BridgeThreadTools, BridgeToolChanges, BridgeToolSwitch,
+    BridgeVersions,
 };
 use crate::given::given;
 
@@ -41,6 +42,10 @@ mirrors! {
         default: sets.default_set, sets,
         skill_ids: sets.skills.mirror(),
         server_ids: sets.servers.mirror(),
+    }
+    (held: HostSets) -> BridgeFollowedSets {
+        workspace: held.follows.map(|follows| follows.workspace),
+        sets: held.sets.mirror(),
     }
     (entry: (String, String)) -> BridgeSetEntry { name: entry.0, id: entry.1 }
     (switch: (String, bool)) -> BridgeToolSwitch { name: switch.0, enabled: switch.1 }

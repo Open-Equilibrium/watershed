@@ -136,7 +136,7 @@ abstract class AgentHost implements RustOpaqueInterface {
 
   Future<void> capabilitiesSetVersionCheck({required bool enabled});
 
-  Future<BridgeHostSets?> capabilitiesSets();
+  Future<BridgeFollowedSets> capabilitiesSets();
 
   Future<BridgeVersions> capabilitiesVersions();
 

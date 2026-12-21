@@ -275,7 +275,7 @@ abstract class RustLibApi extends BaseApi {
     required bool enabled,
   });
 
-  Future<BridgeHostSets?> crateApiSessionAgentHostCapabilitiesSets({
+  Future<BridgeFollowedSets> crateApiSessionAgentHostCapabilitiesSets({
     required AgentHost that,
   });
 
@@ -1404,14 +1404,12 @@ abstract class RustLibApi extends BaseApi {
     required String name,
     required String command,
     required String description,
-    String? id,
   });
 
   Future<String> crateApiReplicaLiquidWorkspaceCapabilitiesNewFolder({
     required LiquidWorkspace that,
     required BridgeFolderKind kind,
     required String name,
-    String? id,
   });
 
   Future<String> crateApiReplicaLiquidWorkspaceCapabilitiesNewInstruction({
@@ -1429,7 +1427,6 @@ abstract class RustLibApi extends BaseApi {
   Future<String> crateApiReplicaLiquidWorkspaceCapabilitiesNewSet({
     required LiquidWorkspace that,
     required String name,
-    String? id,
   });
 
   Future<String> crateApiReplicaLiquidWorkspaceCapabilitiesNewSkill({
@@ -3065,7 +3062,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<BridgeHostSets?> crateApiSessionAgentHostCapabilitiesSets({
+  Future<BridgeFollowedSets> crateApiSessionAgentHostCapabilitiesSets({
     required AgentHost that,
   }) {
     return handler.executeNormal(
@@ -3084,7 +3081,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_opt_box_autoadd_bridge_host_sets,
+          decodeSuccessData: sse_decode_bridge_followed_sets,
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiSessionAgentHostCapabilitiesSetsConstMeta,
@@ -11425,7 +11422,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required String name,
     required String command,
     required String description,
-    String? id,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -11438,7 +11434,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(name, serializer);
           sse_encode_String(command, serializer);
           sse_encode_String(description, serializer);
-          sse_encode_opt_String(id, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -11451,7 +11446,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiReplicaLiquidWorkspaceCapabilitiesNewCliConstMeta,
-        argValues: [that, name, command, description, id],
+        argValues: [that, name, command, description],
         apiImpl: this,
       ),
     );
@@ -11461,7 +11456,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   get kCrateApiReplicaLiquidWorkspaceCapabilitiesNewCliConstMeta =>
       const TaskConstMeta(
         debugName: "LiquidWorkspace_capabilities_new_cli",
-        argNames: ["that", "name", "command", "description", "id"],
+        argNames: ["that", "name", "command", "description"],
       );
 
   @override
@@ -11469,7 +11464,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required LiquidWorkspace that,
     required BridgeFolderKind kind,
     required String name,
-    String? id,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -11481,7 +11475,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
           sse_encode_bridge_folder_kind(kind, serializer);
           sse_encode_String(name, serializer);
-          sse_encode_opt_String(id, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -11495,7 +11488,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         ),
         constMeta:
             kCrateApiReplicaLiquidWorkspaceCapabilitiesNewFolderConstMeta,
-        argValues: [that, kind, name, id],
+        argValues: [that, kind, name],
         apiImpl: this,
       ),
     );
@@ -11505,7 +11498,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   get kCrateApiReplicaLiquidWorkspaceCapabilitiesNewFolderConstMeta =>
       const TaskConstMeta(
         debugName: "LiquidWorkspace_capabilities_new_folder",
-        argNames: ["that", "kind", "name", "id"],
+        argNames: ["that", "kind", "name"],
       );
 
   @override
@@ -11596,7 +11589,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   Future<String> crateApiReplicaLiquidWorkspaceCapabilitiesNewSet({
     required LiquidWorkspace that,
     required String name,
-    String? id,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -11607,7 +11599,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_String(name, serializer);
-          sse_encode_opt_String(id, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -11620,7 +11611,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiReplicaLiquidWorkspaceCapabilitiesNewSetConstMeta,
-        argValues: [that, name, id],
+        argValues: [that, name],
         apiImpl: this,
       ),
     );
@@ -11630,7 +11621,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   get kCrateApiReplicaLiquidWorkspaceCapabilitiesNewSetConstMeta =>
       const TaskConstMeta(
         debugName: "LiquidWorkspace_capabilities_new_set",
-        argNames: ["that", "name", "id"],
+        argNames: ["that", "name"],
       );
 
   @override
@@ -17021,6 +17012,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeFolderKind dco_decode_bridge_folder_kind(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return BridgeFolderKind.values[raw as int];
+  }
+
+  @protected
+  BridgeFollowedSets dco_decode_bridge_followed_sets(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return BridgeFollowedSets(
+      workspace: dco_decode_opt_String(arr[0]),
+      sets: dco_decode_opt_box_autoadd_bridge_host_sets(arr[1]),
+    );
   }
 
   @protected
@@ -24775,6 +24778,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_i_32(deserializer);
     return BridgeFolderKind.values[inner];
+  }
+
+  @protected
+  BridgeFollowedSets sse_decode_bridge_followed_sets(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_workspace = sse_decode_opt_String(deserializer);
+    var var_sets = sse_decode_opt_box_autoadd_bridge_host_sets(deserializer);
+    return BridgeFollowedSets(workspace: var_workspace, sets: var_sets);
   }
 
   @protected
@@ -34745,6 +34758,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_bridge_followed_sets(
+    BridgeFollowedSets self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_opt_String(self.workspace, serializer);
+    sse_encode_opt_box_autoadd_bridge_host_sets(self.sets, serializer);
+  }
+
+  @protected
   void sse_encode_bridge_follows(BridgeFollows self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.workspace, serializer);
@@ -41192,7 +41215,7 @@ class AgentHostImpl extends RustOpaque implements AgentHost {
         enabled: enabled,
       );
 
-  Future<BridgeHostSets?> capabilitiesSets() =>
+  Future<BridgeFollowedSets> capabilitiesSets() =>
       RustLib.instance.api.crateApiSessionAgentHostCapabilitiesSets(that: this);
 
   Future<BridgeVersions> capabilitiesVersions() => RustLib.instance.api
@@ -42663,25 +42686,21 @@ class LiquidWorkspaceImpl extends RustOpaque implements LiquidWorkspace {
     required String name,
     required String command,
     required String description,
-    String? id,
   }) => RustLib.instance.api.crateApiReplicaLiquidWorkspaceCapabilitiesNewCli(
     that: this,
     name: name,
     command: command,
     description: description,
-    id: id,
   );
 
   Future<String> capabilitiesNewFolder({
     required BridgeFolderKind kind,
     required String name,
-    String? id,
   }) =>
       RustLib.instance.api.crateApiReplicaLiquidWorkspaceCapabilitiesNewFolder(
         that: this,
         kind: kind,
         name: name,
-        id: id,
       );
 
   Future<String> capabilitiesNewInstruction({String? id}) => RustLib
@@ -42704,12 +42723,10 @@ class LiquidWorkspaceImpl extends RustOpaque implements LiquidWorkspace {
         id: id,
       );
 
-  Future<String> capabilitiesNewSet({required String name, String? id}) =>
-      RustLib.instance.api.crateApiReplicaLiquidWorkspaceCapabilitiesNewSet(
-        that: this,
-        name: name,
-        id: id,
-      );
+  Future<String> capabilitiesNewSet({required String name}) => RustLib
+      .instance
+      .api
+      .crateApiReplicaLiquidWorkspaceCapabilitiesNewSet(that: this, name: name);
 
   Future<String> capabilitiesNewSkill({
     required String name,

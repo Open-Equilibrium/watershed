@@ -202,6 +202,7 @@ pub(super) async fn call(shared: &Shared, client: &str, call: ConfigCall) -> Res
             }
             to(outcome.mark(report, store.takes_sets()?))
         }
+        ConfigCall::Sets => to(store.sets()?),
         ConfigCall::Versions => to(store.versions()?),
         ConfigCall::SetVersionCheck(on) => to(store.check_versions(on)?),
         ConfigCall::FixVersion(server) => to(Registry::of(&shared.home).fix(store, server).await?),

@@ -124,7 +124,7 @@ class HostBackend {
   Future<BridgeCapabilities> capabilitiesCurrent() =>
       _host.capabilitiesCurrent();
 
-  Future<BridgeHostSets?> capabilitiesSets() => _host.capabilitiesSets();
+  Future<BridgeFollowedSets> capabilitiesSets() => _host.capabilitiesSets();
 
   Future<BridgeVersions> capabilitiesVersions() => _host.capabilitiesVersions();
 

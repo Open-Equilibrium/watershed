@@ -125,13 +125,11 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required String name,
     required String command,
     required String description,
-    String? id,
   });
 
   Future<String> capabilitiesNewFolder({
     required BridgeFolderKind kind,
     required String name,
-    String? id,
   });
 
   Future<String> capabilitiesNewInstruction({String? id});
@@ -142,7 +140,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     String? id,
   });
 
-  Future<String> capabilitiesNewSet({required String name, String? id});
+  Future<String> capabilitiesNewSet({required String name});
 
   Future<String> capabilitiesNewSkill({
     required String name,

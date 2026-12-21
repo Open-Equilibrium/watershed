@@ -22,7 +22,7 @@ macro_rules! ids {
         pub struct $name(String);
 
         impl $name {
-            pub(crate) fn new() -> Result<Self, Error> {
+            pub fn new() -> Result<Self, Error> {
                 let hex = random_bytes()?.iter().map(|byte| format!("{byte:02x}")).collect();
                 Ok(Self(hex))
             }

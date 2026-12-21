@@ -110,7 +110,7 @@ impl Shared {
         space
             .capabilities_set_code_text(server.clone(), text.into())
             .unwrap();
-        let set = space.capabilities_new_set("Hiring".into(), None).unwrap();
+        let set = space.capabilities_new_set("Hiring".into()).unwrap();
         space
             .capabilities_switch_in_set(set.clone(), server.clone(), true)
             .unwrap();
@@ -129,7 +129,9 @@ impl Shared {
         let desired = self.space.capabilities_export().unwrap();
         host.capabilities_apply_in(&self.home.0, north(), desired, Vec::new())
             .unwrap();
-        host.capabilities_sets().unwrap().unwrap()
+        let held = host.capabilities_sets().unwrap();
+        assert_eq!(held.workspace, Some(north().workspace));
+        held.sets.unwrap()
     }
 
     fn project(&self, host: &AgentHost) -> AgentProject {
@@ -142,7 +144,7 @@ impl Shared {
 fn a_renamed_entry_its_set_and_a_threads_own_change_to_it_reach_the_host_in_one_apply() {
     let shared = Shared::new("set-rename");
     let (service, host) = start(&shared.home.0);
-    assert_eq!(host.capabilities_sets().unwrap(), None);
+    assert_eq!(host.capabilities_sets().unwrap().sets, None);
     let sets = shared.apply(&host);
     let shipped = ["liquid-workspace", "liquid-tables", "liquid-apps"];
     assert_eq!(sets.liquid_skills, shipped);
@@ -309,7 +311,7 @@ fn sets_clis_and_folders_are_edited_through_the_bridge_and_each_edit_is_heard() 
     let skill = skill.unwrap();
     let server = space.capabilities_new_mcp_server("mail".into(), false, None);
     let server = server.unwrap();
-    let set = space.capabilities_new_set("Hiring".into(), None).unwrap();
+    let set = space.capabilities_new_set("Hiring".into()).unwrap();
     heard(&|| {
         let switched = space.capabilities_switch_in_set(set.clone(), skill.clone(), true);
         switched.unwrap();
@@ -319,12 +321,12 @@ fn sets_clis_and_folders_are_edited_through_the_bridge_and_each_edit_is_heard() 
             .capabilities_rename_set(set.clone(), "Recruiting".into())
             .unwrap();
     });
-    let cli = space.capabilities_new_cli("GitHub".into(), "gh".into(), "Issues.".into(), None);
+    let cli = space.capabilities_new_cli("GitHub".into(), "gh".into(), "Issues.".into());
     let cli = cli.unwrap();
     space
         .capabilities_edit_cli(cli.clone(), "GitHub".into(), "gh pr".into(), "PRs.".into())
         .unwrap();
-    let folder = |kind| space.capabilities_new_folder(kind, "Daily".into(), None);
+    let folder = |kind| space.capabilities_new_folder(kind, "Daily".into());
     let move_to = |item: &String, kind, folder: &String| {
         space
             .capabilities_move_to_folder(item.clone(), kind, Some(folder.clone()))
