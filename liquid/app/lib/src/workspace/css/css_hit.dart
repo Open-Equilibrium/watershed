@@ -8,8 +8,8 @@ import 'css_lines.dart';
 import 'css_space.dart';
 import 'css_svg_hit.dart';
 
-Box? hitBox(Box root, Offset at) {
-  if (!root.rect.contains(at)) return null;
+Box? hitBox(Box root, Offset at, Rect whole) {
+  if (!whole.contains(at)) return null;
   return _owned(root, root, at) ?? root;
 }
 

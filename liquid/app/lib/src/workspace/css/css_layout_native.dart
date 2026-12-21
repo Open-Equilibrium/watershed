@@ -13,7 +13,7 @@ typedef Measure = (double, double, double) Function(
   double basis,
 );
 
-const layoutFields = 15;
+const layoutFields = 17;
 const minContent = -2.0;
 const maxContent = -3.0;
 

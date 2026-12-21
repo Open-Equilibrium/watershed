@@ -72,6 +72,8 @@ pub fn parse(path: &str, source: &str, ids: &mut Ids) -> Result<Sheet, AppError>
     Ok(parser.sheet)
 }
 
+pub const AGENT_PATH: &str = "liquid.css";
+
 const AT_RULES: &[(&str, &str)] = &[
     (
         "import",
@@ -119,6 +121,11 @@ impl Parser<'_> {
             let prelude = self.scanner.until(&['{', ';'])?;
             if !self.scanner.eat('{') {
                 return failure(start, format!("{} has no {{ }} block", print(&prelude)));
+            }
+            let own =
+                |token: &Token| matches!(token, Token::Ident(name) if name.starts_with("-liquid-"));
+            if self.path != AGENT_PATH && prelude.iter().any(own) {
+                return failure(start, "names that begin with -liquid- belong to Liquid");
             }
             let selectors =
                 Selector::list(trimmed(&prelude)).or_else(|message| failure(start, message))?;
@@ -193,10 +200,12 @@ impl Parser<'_> {
         };
         let place = self.place(start);
         let urls = &mut self.sheet.urls;
-        check(&name, &value, &context, |url| {
-            urls.push((url, place.clone()))
-        })
-        .or_else(|message| failure(start, message))?;
+        if self.path != AGENT_PATH || !aligns_heading(&value) {
+            check(&name, &value, &context, |url| {
+                urls.push((url, place.clone()))
+            })
+            .or_else(|message| failure(start, message))?;
+        }
         self.ids.0 += 1;
         let (id, folder) = (self.ids.0, self.folder.clone());
         Ok(Declaration {
@@ -286,6 +295,10 @@ impl Parser<'_> {
             }
         }
     }
+}
+
+pub fn aligns_heading(value: &[Token]) -> bool {
+    matches!(value, [Token::Ident(word)] if word == "-liquid-heading")
 }
 
 pub fn is_wide(value: &[Token]) -> Option<&str> {

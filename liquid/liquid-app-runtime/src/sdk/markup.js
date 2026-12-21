@@ -10,36 +10,63 @@ const KIT = new Set([Stack, Row, Card, Heading, Text, Button, TextField, NumberF
 export const Fragment = Symbol.for("liquid.fragment");
 
 const words = (text) => new Set(text.split(" "));
-const SHAPES = words("svg g path rect circle ellipse line polyline polygon text defs linearGradient radialGradient stop marker");
-const TAGS = words("div span p h1 h2 h3 h4 h5 h6 ul ol li dl dt dd button input textarea select option label img br hr strong b em i u s del small sub sup code pre kbd samp mark cite blockquote section article header footer main nav aside form figure figcaption fieldset address canvas progress meter time");
+const SHAPES = words("svg g path rect circle ellipse line polyline polygon text defs linearGradient radialGradient stop marker pattern filter feGaussianBlur feOffset feDropShadow feFlood feMerge feMergeNode feComposite feBlend feColorMatrix feMorphology");
+const TAGS = words("div span a p h1 h2 h3 h4 h5 h6 hgroup ul ol menu li dl dt dd button input textarea select option optgroup datalist label legend output img br wbr hr strong b em i u s big del ins small sub sup code pre kbd samp var dfn abbr cite q data mark bdi blockquote section article search header footer main nav aside form figure figcaption fieldset address canvas progress meter time table caption colgroup col thead tbody tfoot tr td th details summary dialog");
 const HINTS = {
-  a: "Apps cannot open addresses; use <button onClick>", table: "use display: grid, or the Table component",
-  tr: "use display: grid, or the Table component", td: "use display: grid, or the Table component",
   style: "put CSS in a .css file and import it", link: "import \"./styles.css\" in ui.tsx", script: "import the file in ui.tsx",
   iframe: "Apps cannot show web pages", video: "video is not supported yet; animate with @keyframes or <canvas>",
   audio: "sound is not supported yet", use: "write the shape where you need it", clipPath: "use the CSS property clip-path",
-  mask: "use the CSS property mask-image", filter: "use the CSS property filter", pattern: "use a CSS background",
-  tspan: "write one <text> for each part", dialog: "use a <div> with position: absolute", details: "use useState and a <button>",
+  mask: "use the CSS property mask-image",
+  tspan: "write one <text> for each part", ruby: "write the reading as text beside the word", bdo: "Apps write from left to right",
+  picture: "use <img>", map: "use an <svg> with onClick on its shapes", noscript: "Apps always run", template: "write a component",
+  slot: "write a component with children", feTurbulence: "put a picture with the noise in the App's files", feImage: "draw the picture as a shape under this one",
+  feComponentTransfer: "use <feColorMatrix>", feTile: "use <pattern>", feDisplacementMap: "draw the bent shape as a <path>",
+  feDiffuseLighting: "use a gradient or <feDropShadow>", feSpecularLighting: "use a gradient or <feDropShadow>", feConvolveMatrix: "use <feGaussianBlur> or <feMorphology>",
 };
-const COMMON = words("ref className style id title role tabIndex key hidden");
-const EVENTS = words("onClick onDoubleClick onPointerDown onPointerMove onPointerUp onPointerEnter onPointerLeave onKeyDown onKeyUp onChange onInput onFocus onBlur onWheel onSubmit");
+const COMMON = words("ref className style id title role tabIndex key hidden autoFocus lang translate spellCheck autoCapitalize autoCorrect inputMode enterKeyHint suppressHydrationWarning");
+const EVENTS = words("onClick onDoubleClick onPointerDown onPointerMove onPointerUp onPointerCancel onPointerEnter onPointerLeave onKeyDown onKeyUp onChange onInput onFocus onBlur onWheel onSubmit onReset onInvalid onToggle onClose onCancel");
+const SENDS = "type name value disabled form formAction formNoValidate";
 const PROPS = {
-  img: words("src alt width height"), canvas: words("width height draw animate"), label: words("htmlFor"), time: words("dateTime"),
-  input: words("autoFocus type value checked placeholder min max step disabled name defaultValue"), option: words("value disabled"),
-  textarea: words("autoFocus value placeholder rows disabled name"), select: words("autoFocus value disabled name"),
-  button: words("autoFocus disabled type name value"), progress: words("value max"), meter: words("value max min"), ol: words("start"),
+  a: words("href target rel hrefLang type name"), img: words("src alt width height"), canvas: words("width height draw animate"), label: words("htmlFor"), time: words("dateTime"),
+  input: words(`${SENDS} checked defaultValue defaultChecked placeholder min max step pattern required readOnly multiple minLength maxLength size list autoComplete`),
+  textarea: words("value defaultValue placeholder rows cols wrap name disabled required readOnly minLength maxLength form autoComplete"),
+  select: words("value defaultValue name disabled required multiple size form autoComplete"),
+  option: words("value disabled label"), optgroup: words("label disabled"), button: words(SENDS), output: words("name form htmlFor"),
+  form: words("name method action noValidate autoComplete"), fieldset: words("name disabled form"),
+  progress: words("value max"), meter: words("value max min low high optimum"), ol: words("start type reversed"), li: words("value"),
+  details: words("open name"), dialog: words("open"), data: words("value"), del: words("cite dateTime"), ins: words("cite dateTime"),
+  q: words("cite"), blockquote: words("cite"), td: words("colSpan rowSpan headers"), th: words("colSpan rowSpan headers scope abbr"),
+  col: words("span"), colgroup: words("span"),
 };
-const SHAPE = words("d x y x1 y1 x2 y2 cx cy r rx ry width height viewBox preserveAspectRatio points transform fill stroke strokeWidth strokeLinecap strokeLinejoin strokeDasharray strokeDashoffset strokeMiterlimit fillOpacity strokeOpacity fillRule clipRule opacity textAnchor dominantBaseline fontSize fontWeight fontFamily letterSpacing offset stopColor stopOpacity gradientUnits gradientTransform spreadMethod fx fy dx dy pathLength vectorEffect xmlns markerStart markerMid markerEnd markerWidth markerHeight markerUnits refX refY orient");
+const SHAPE = words("d x y x1 y1 x2 y2 cx cy r rx ry width height viewBox preserveAspectRatio points transform fill stroke strokeWidth strokeLinecap strokeLinejoin strokeDasharray strokeDashoffset strokeMiterlimit fillOpacity strokeOpacity fillRule clipRule opacity textAnchor dominantBaseline fontSize fontWeight fontFamily letterSpacing offset stopColor stopOpacity gradientUnits gradientTransform spreadMethod fx fy dx dy pathLength vectorEffect xmlns markerStart markerMid markerEnd markerWidth markerHeight markerUnits refX refY orient filter patternUnits patternContentUnits patternTransform filterUnits in in2 result stdDeviation floodColor floodOpacity type values operator radius mode colorInterpolationFilters shapeRendering");
+const SPACES = "userSpaceOnUse objectBoundingBox";
+const MANNERS = {
+  gradientUnits: SPACES, patternUnits: SPACES, patternContentUnits: SPACES, filterUnits: SPACES, spreadMethod: "pad reflect repeat",
+  vectorEffect: "none non-scaling-stroke", shapeRendering: "auto crispEdges optimizeSpeed geometricPrecision", colorInterpolationFilters: "auto sRGB linearRGB",
+  type: "matrix saturate hueRotate luminanceToAlpha", mode: "normal multiply screen overlay darken lighten color-dodge color-burn hard-light soft-light difference exclusion hue saturation color luminosity",
+};
+const COMPOSERS = { feComposite: "over in out atop xor lighter", feMorphology: "erode dilate" };
 const PROP_HINTS = {
-  class: "use className", for: "use htmlFor", onclick: "use onClick", href: "Apps cannot open addresses; use onClick",
+  class: "use className", for: "use htmlFor", onclick: "use onClick", href: "put it on an <a>, or use onClick", download: "an App saves no files; show the text for people to copy",
   dangerouslySetInnerHTML: "write the elements as TSX", autofocus: "use autoFocus",
   onMouseEnter: "use onPointerEnter or :hover", onMouseLeave: "use onPointerLeave or :hover", onMouseDown: "use onPointerDown",
   onMouseMove: "use onPointerMove", onMouseUp: "use onPointerUp", onTouchStart: "use onPointerDown", onPress: "use onClick",
+  onMouseOver: "use onPointerEnter or :hover", onMouseOut: "use onPointerLeave or :hover", onTouchMove: "use onPointerMove", onTouchEnd: "use onPointerUp",
+  onKeyPress: "use onKeyDown", onBeforeInput: "use onChange and leave out what you refuse", defaultValue: "use value",
+  selected: "use value or defaultValue on the <select>", dir: "Apps write from left to right", contentEditable: "use <textarea>",
+  target: "a form of an App sends nothing; use onSubmit", encType: "a form of an App sends nothing; use onSubmit", accept: "Apps read files only through Liquid; keep them in a file() field",
+  popover: "use <dialog> with show() or showModal(), or draw it from state", popoverTarget: "open a <dialog> with show() in onClick",
+  closedby: "in onClick of the <dialog>, call close() when event.target is event.currentTarget",
   onScroll: "read scrollTop from a ref, or watch an element with IntersectionObserver",
 };
-const INPUTS = words("text number password search email tel checkbox radio range");
-const UNITLESS = words("opacity zIndex flex flexGrow flexShrink order fontWeight lineHeight lineClamp WebkitLineClamp gridRow gridColumn gridRowStart gridRowEnd gridColumnStart gridColumnEnd gridArea aspectRatio scale strokeWidth fillOpacity strokeOpacity animationIterationCount strokeDashoffset strokeDasharray");
-const PAINT = words("fill stroke strokeWidth strokeLinecap strokeLinejoin strokeDasharray strokeDashoffset fillOpacity strokeOpacity fillRule opacity textAnchor fontSize fontWeight fontFamily stopColor stopOpacity markerStart markerMid markerEnd");
+const INPUTS = words("text number password search email url tel date time datetime-local month week color range checkbox radio submit reset button hidden");
+const INPUT_HINTS = {
+  file: "Apps read files only through Liquid; keep them in a file() field", image: "use <button> with an <img> inside",
+  datetime: "use datetime-local",
+};
+const KEPT = words("checked open");
+const UNITLESS = words("opacity zIndex flex flexGrow flexShrink order fontWeight lineHeight lineClamp WebkitLineClamp gridRow gridColumn gridRowStart gridRowEnd gridColumnStart gridColumnEnd gridArea aspectRatio scale strokeWidth fillOpacity strokeOpacity stopOpacity floodOpacity animationIterationCount strokeDashoffset strokeDasharray");
+const PAINT = words("fill stroke strokeWidth strokeLinecap strokeLinejoin strokeDasharray strokeDashoffset fillOpacity strokeOpacity fillRule opacity textAnchor fontSize fontWeight fontFamily stopColor stopOpacity markerStart markerMid markerEnd floodColor floodOpacity");
 const checked = new Map();
 
 const kebab = (name) => name.startsWith("--") ? name
@@ -74,13 +101,25 @@ function painted(type, name, value) {
   return text;
 }
 
+function drawn(type, name, value) {
+  if (PAINT.has(name)) return painted(type, name, value);
+  if (name === "filter") return /^\s*url\(\s*["']?#[^"')]+["']?\s*\)\s*$/.test(value) ? value : painted(type, name, value);
+  const choices = name === "operator" ? COMPOSERS[type] : MANNERS[name];
+  if (choices && !choices.split(" ").includes(`${value}`)) {
+    const hint = value === "arithmetic" ? 'for an inner shadow use operator="out"; ' : "";
+    throw new Error(`<${type}> ${name}="${value}" is not supported; ${hint}use ${choices.replaceAll(" ", ", ")}`);
+  }
+  return value;
+}
+
 function element(type, props) {
   const shape = SHAPES.has(type);
   if (!shape && !TAGS.has(type)) throw new Error(`<${type}> is not supported; ${HINTS[type] ?? "use div, span or one of the elements in AUTHORING.md"}`);
   const made = {};
   if (type === "input" && props?.type && !INPUTS.has(props.type)) {
-    throw new Error(`<input type="${props.type}"> is not supported; use one of ${[...INPUTS].join(", ")}, or the DateField component`);
+    throw new Error(`<input type="${props.type}"> is not supported; ${INPUT_HINTS[props.type] ?? `use one of ${[...INPUTS].join(", ")}`}`);
   }
+  if (type === "form" && props?.action !== undefined && typeof props.action !== "function") throw new Error("<form action> takes a function of its FormData; an App has no address to send to");
   for (const [name, value] of Object.entries(props ?? {})) {
     if (value === undefined || value === null || name === "children") continue;
     const fine = COMMON.has(name) || EVENTS.has(name) || name.startsWith("aria-") || name.startsWith("data-")
@@ -89,8 +128,8 @@ function element(type, props) {
     if (name === "ref") made.ref = referring(type, value);
     else if (name === "style") made.style = inline(type, value);
     else if (name === "className") made.className = Array.isArray(value) ? value.filter(Boolean).join(" ") : value === false ? "" : `${value}`;
-    else if (shape && PAINT.has(name)) made[name] = painted(type, name, value);
-    else if (value !== false || name.startsWith("aria-")) made[name] = value;
+    else if (shape && value !== false && !name.startsWith("aria-") && !EVENTS.has(name)) made[name] = drawn(type, name, value);
+    else if (value !== false || KEPT.has(name) || name.startsWith("aria-")) made[name] = value;
   }
   return made;
 }
@@ -104,6 +143,10 @@ function referring(type, ref) {
 }
 
 export function h(type, props, ...children) {
+  if (typeof type === "function") {
+    const inner = children.length === 0 ? props?.children : children.length === 1 ? children[0] : children;
+    return { type, props: { ...props, children: inner }, children: [] };
+  }
   if (typeof type !== "string") return { type, props: props ?? {}, children };
   if (!KIT.has(type)) return { type, props: element(type, props), children };
   if (props?.ref) referring(type, props.ref);

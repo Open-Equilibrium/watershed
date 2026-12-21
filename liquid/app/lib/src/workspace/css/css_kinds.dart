@@ -1,0 +1,113 @@
+import 'dart:ui';
+
+import 'css_box.dart';
+import 'css_value.dart';
+
+const pressTypes = {'submit', 'reset', 'button'};
+const tickTypes = {'checkbox', 'radio'};
+const momentTypes = {'date', 'time', 'datetime-local', 'month', 'week'};
+const editorTag = '::-liquid-editor';
+const sizeTag = '::-liquid-size';
+const spinTag = '::-webkit-inner-spin-button';
+const cancelTag = '::-webkit-search-cancel-button';
+const indicatorTag = '::-webkit-calendar-picker-indicator';
+const swatchTag = '::-webkit-color-swatch';
+const _leaves = {editorTag, sizeTag, spinTag, cancelTag};
+const _caretRoom = 3.0;
+const _enclosed = {...pressTypes, ...momentTypes, 'color', 'hidden'};
+const _pictured = {'img', 'canvas', 'svg', markerTag};
+const _inert = {'button', 'input', 'select', 'textarea', 'option'};
+
+extension BoxKinds on Box {
+  String get kind => tag == 'input'
+      ? '${props['type'] ?? 'text'}'.toLowerCase()
+      : tag == 'select' && lists
+      ? 'list'
+      : tag;
+
+  bool get lists => props['multiple'] == true || number(props['size'], 1) > 1;
+
+  bool get isField => switch (tag) {
+    'textarea' => true,
+    'select' => !lists,
+    'input' => !_enclosed.contains(kind),
+    _ => false,
+  };
+
+  bool get isMoment => tag == 'input' && momentTypes.contains(kind);
+
+  bool get isWidget => kit != null || isField;
+
+  Rect? get handle {
+    final plain =
+        tag != 'textarea' && style.str('overflow-y', 'visible') == 'visible';
+    if (style.str('resize', 'none') == 'none' || plain) return null;
+    return const Offset(15, 15) * -1 + inner.bottomRight & const Size(15, 15);
+  }
+
+  Box? get legend => tag != 'fieldset'
+      ? null
+      : children
+            .where((child) => child.tag == 'legend' && !child.base.loose)
+            .firstOrNull;
+
+  bool get lined => kind == 'number' || kind == 'search';
+
+  bool get replaced =>
+      isField && !lined || _pictured.contains(tag) || _leaves.contains(tag);
+
+  bool get isPart => tag.startsWith('::') && tag != markerTag;
+
+  Box get host => chain.firstWhere((up) => !up.isPart);
+
+  Rect get fieldRect {
+    final own = contentRect;
+    if (!writes) return own;
+    Rect wider(Offset at, Size size) =>
+        at & Size(size.width + _caretRoom, size.height);
+    final editor = lined ? inside(editorTag) : null;
+    if (editor == null) return wider(own.topLeft, own.size);
+    return wider(editor.global - global, editor.size);
+  }
+
+  Box? inside(String part) =>
+      all.where((inner) => inner.tag == part).firstOrNull;
+
+  bool get ticks => tag == 'input' && tickTypes.contains(kind);
+
+  bool get writes =>
+      tag == 'textarea' ||
+      isField && tag == 'input' && !ticks && kind != 'range';
+
+  bool get links => tag == 'a' && props['href'] != null;
+
+  String? get address {
+    if (chain.any((up) => up.inert)) return null;
+    final first = chain
+        .where(
+          (up) =>
+              up.links ||
+              up.acts ||
+              const {'label', 'summary'}.contains(up.tag),
+        )
+        .firstOrNull;
+    return first != null && first.links ? '${first.props['href']}' : null;
+  }
+
+  bool get presses => switch (tag) {
+    'button' => true,
+    'summary' => parent?.tag == 'details',
+    'input' => pressTypes.contains(kind),
+    _ => false,
+  };
+
+  bool get acts => presses || tag == 'input' || _inert.contains(tag);
+
+  bool get inert => disabled && _inert.contains(tag);
+
+  Iterable<Box> get chain sync* {
+    for (Box? up = this; up != null; up = up.parent) {
+      yield up;
+    }
+  }
+}

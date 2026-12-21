@@ -1,3 +1,4 @@
+use super::parts;
 use super::tokens::{Token, split, trimmed};
 
 pub const HOVER: u8 = 1;
@@ -10,6 +11,7 @@ pub const FOCUS_WITHIN: u8 = 16;
 pub enum Combinator {
     Descendant,
     Child,
+    Host,
     Next,
     Later,
 }
@@ -19,11 +21,14 @@ pub enum Generated {
     Before,
     After,
     Placeholder,
+    Marker,
+    Backdrop,
 }
 
 #[derive(Clone, Debug)]
 enum Test {
     Tag(String),
+    Part(String),
     Id(String),
     Class(String),
     Attribute(String, char, String),
@@ -36,8 +41,7 @@ enum Test {
     },
     Root,
     Empty,
-    Disabled(bool),
-    Checked,
+    Flag(&'static str),
     Any(Vec<Selector>, bool),
 }
 
@@ -57,9 +61,35 @@ pub trait Element: Copy {
     fn previous(self) -> Option<Self>;
     fn place(self, end: bool, typed: bool) -> i64;
     fn is_empty(self) -> bool;
+    fn flag(self, name: &str) -> bool;
+    fn is_part(self) -> bool;
 }
 
-const STATES: &str = ":hover, :active, :focus, :focus-visible, :focus-within, :first-child, :last-child, :only-child, :nth-child(), :nth-last-child(), :nth-of-type(), :first-of-type, :last-of-type, :not(), :is(), :where(), :root, :empty, :disabled, :enabled, :checked";
+const STATES: &str = ":hover, :active, :focus, :focus-visible, :focus-within, :first-child, :last-child, :only-child, :nth-child(), :nth-last-child(), :nth-of-type(), :first-of-type, :last-of-type, :not(), :is(), :where(), :root, :empty, :disabled, :enabled, :checked, :indeterminate, :required, :optional, :valid, :invalid, :user-valid, :user-invalid, :in-range, :out-of-range, :placeholder-shown, :read-only, :read-write, :default, :open, :modal, :link, :any-link, :visited";
+const FLAGS: [&str; 22] = [
+    "link",
+    "any-link",
+    "visited",
+    "disabled",
+    "enabled",
+    "checked",
+    "indeterminate",
+    "required",
+    "optional",
+    "valid",
+    "invalid",
+    "user-valid",
+    "user-invalid",
+    "in-range",
+    "out-of-range",
+    "placeholder-shown",
+    "read-only",
+    "read-write",
+    "open",
+    "modal",
+    "default",
+    "-liquid-list",
+];
 
 impl Selector {
     pub fn list(tokens: &[Token]) -> Result<Vec<Self>, String> {
@@ -80,6 +110,7 @@ impl Selector {
         }
         let mut pending: Option<Combinator> = None;
         let mut index = 0;
+        let mut ended = false;
         while let Some(token) = tokens.get(index) {
             index += 1;
             let combinator = match token {
@@ -95,6 +126,9 @@ impl Selector {
                     _ => Some(found),
                 };
                 continue;
+            }
+            if ended {
+                return Err(format!("nothing can follow a ::part, not {token}"));
             }
             if let Some(combinator) = pending.take() {
                 selector.parts.push((combinator, Vec::new()));
@@ -123,14 +157,17 @@ impl Selector {
                     let pseudo = tokens.get(index).ok_or("':' needs a name")?;
                     index += 1;
                     if let Some(generated) = generated(pseudo) {
+                        ended = true;
                         selector.generated = Some(generated);
                         selector.specificity += 1;
                         continue;
                     }
                     if double {
-                        return Err(format!(
-                            "::{pseudo} is not supported; use ::before, ::after or ::placeholder"
-                        ));
+                        ended = true;
+                        let part = Test::Part(parts::named(pseudo)?);
+                        selector.parts.push((Combinator::Host, vec![part]));
+                        selector.specificity += 1;
+                        continue;
                     }
                     pseudo_class(pseudo)?
                 }
@@ -157,7 +194,7 @@ impl Selector {
 
     pub fn tag(&self) -> Option<&str> {
         self.last().find_map(|test| match test {
-            Test::Tag(tag) => Some(tag.as_str()),
+            Test::Tag(tag) | Test::Part(tag) => Some(tag.as_str()),
             Test::Root => Some("html"),
             _ => None,
         })
@@ -176,6 +213,9 @@ impl Selector {
 
     fn from<E: Element>(&self, index: usize, element: E, lenient: bool) -> bool {
         let (combinator, tests) = &self.parts[index];
+        if element.is_part() != (*combinator == Combinator::Host) {
+            return false;
+        }
         if !tests.iter().all(|test| test.matches(element, lenient)) {
             return false;
         }
@@ -183,7 +223,7 @@ impl Selector {
             return true;
         }
         let mut next = match combinator {
-            Combinator::Descendant | Combinator::Child => element.parent(),
+            Combinator::Descendant | Combinator::Child | Combinator::Host => element.parent(),
             Combinator::Next | Combinator::Later => element.previous(),
         };
         while let Some(candidate) = next {
@@ -191,7 +231,8 @@ impl Selector {
                 return true;
             }
             next = match combinator {
-                Combinator::Descendant => candidate.parent(),
+                Combinator::Host if !candidate.is_part() => None,
+                Combinator::Descendant | Combinator::Host => candidate.parent(),
                 Combinator::Later => candidate.previous(),
                 Combinator::Child | Combinator::Next => None,
             };
@@ -223,7 +264,7 @@ impl Test {
 
     fn matches<E: Element>(&self, element: E, lenient: bool) -> bool {
         match self {
-            Self::Tag(tag) => element.is(tag),
+            Self::Tag(tag) | Self::Part(tag) => element.is(tag),
             Self::Id(id) => element.attribute("id").as_deref() == Some(id),
             Self::Class(class) => element.has_class(class),
             Self::Attribute(name, how, wanted) => {
@@ -251,8 +292,7 @@ impl Test {
             }
             Self::Root => element.is("html"),
             Self::Empty => element.is_empty(),
-            Self::Disabled(wanted) => element.attribute("disabled").is_some() == *wanted,
-            Self::Checked => element.attribute("checked").is_some(),
+            Self::Flag(name) => element.flag(name),
             Self::Any(inner, wanted) => {
                 (lenient && self.states() != 0)
                     || inner
@@ -269,6 +309,8 @@ fn generated(token: &Token) -> Option<Generated> {
         Token::Ident(name) if name == "before" => Some(Generated::Before),
         Token::Ident(name) if name == "after" => Some(Generated::After),
         Token::Ident(name) if name == "placeholder" => Some(Generated::Placeholder),
+        Token::Ident(name) if name == "marker" => Some(Generated::Marker),
+        Token::Ident(name) if name == "backdrop" => Some(Generated::Backdrop),
         _ => None,
     }
 }
@@ -328,10 +370,10 @@ fn pseudo_class(token: &Token) -> Result<(Test, u32), String> {
             }
             "root" => Test::Root,
             "empty" => Test::Empty,
-            "disabled" => Test::Disabled(true),
-            "enabled" => Test::Disabled(false),
-            "checked" => Test::Checked,
-            _ => return unknown(),
+            name => match FLAGS.iter().find(|flag| **flag == name) {
+                Some(flag) => Test::Flag(flag),
+                None => return unknown(),
+            },
         },
         Token::Function(name, args) => match name.as_str() {
             "nth-child" | "nth-last-child" | "nth-of-type" | "nth-last-of-type" => {

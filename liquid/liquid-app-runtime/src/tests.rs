@@ -5,7 +5,10 @@ use crate::{
 };
 use serde_json::{Value, json};
 
+mod fields;
 mod live;
+mod locales;
+mod names;
 
 const APP: &str = r#"import { add } from "./math";
 import { app, query, action, table, text } from "liquid:app";
@@ -360,9 +363,9 @@ fn free_markup_that_cannot_work_fails_at_its_line() {
     let forgot = "export default () => <main />;";
     for (source, line, part) in [
         (
-            "export default () => <main>\n  <a href=\"https://example.com\">x</a></main>;",
+            "export default () => <main>\n  <a href=\"./x.pdf\" download>x</a></main>;",
             ":2:",
-            "<button onClick>",
+            "saves no files",
         ),
         (
             "export default () => <main>\n  <p class=\"x\">x</p></main>;",

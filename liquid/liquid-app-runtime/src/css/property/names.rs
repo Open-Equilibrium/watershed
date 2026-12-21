@@ -25,6 +25,9 @@ pub const INHERITED: &[&str] = &[
     "pointer-events",
     "list-style-type",
     "list-style-position",
+    "border-collapse",
+    "border-spacing",
+    "caption-side",
     "caret-color",
     "accent-color",
     "fill",
@@ -46,8 +49,11 @@ pub const INHERITED: &[&str] = &[
 pub const KEYWORDS: &[(&str, &str)] = &[
     (
         "display",
-        "none block inline inline-block flex inline-flex grid inline-grid flow-root contents list-item",
+        "none block inline inline-block flex inline-flex grid inline-grid flow-root contents list-item table inline-table table-caption table-row-group table-header-group table-footer-group table-row table-cell table-column table-column-group",
     ),
+    ("table-layout", "auto fixed"),
+    ("border-collapse", "separate collapse"),
+    ("caption-side", "top bottom"),
     ("position", "static relative absolute fixed sticky"),
     ("box-sizing", "content-box border-box"),
     ("overflow-x", "visible hidden clip auto scroll"),
@@ -121,7 +127,10 @@ pub const KEYWORDS: &[(&str, &str)] = &[
         "cursor",
         "auto default pointer text move grab grabbing crosshair not-allowed wait progress help zoom-in zoom-out none ew-resize ns-resize col-resize row-resize",
     ),
-    ("list-style-type", "none disc circle square decimal"),
+    (
+        "list-style-type",
+        "none disc circle square disclosure-open disclosure-closed decimal decimal-leading-zero lower-alpha lower-latin upper-alpha upper-latin lower-roman upper-roman lower-greek",
+    ),
     ("list-style-position", "outside inside"),
     ("object-fit", "fill contain cover none scale-down"),
     (
@@ -132,6 +141,7 @@ pub const KEYWORDS: &[(&str, &str)] = &[
     ("transform-style", "flat preserve-3d"),
     ("backface-visibility", "visible hidden"),
     ("scrollbar-width", "auto thin none"),
+    ("resize", "none both horizontal vertical"),
     ("stroke-linecap", "butt round square"),
     ("stroke-linejoin", "miter round bevel"),
     ("fill-rule", "nonzero evenodd"),
@@ -206,6 +216,7 @@ pub const COLOURS: &[&str] = &[
     "fill",
     "stroke",
     "stop-color",
+    "flood-color",
 ];
 
 pub const NUMBERS: &[(&str, f64, f64)] = &[
@@ -217,6 +228,7 @@ pub const NUMBERS: &[(&str, f64, f64)] = &[
     ("fill-opacity", 0.0, 1.0),
     ("stroke-opacity", 0.0, 1.0),
     ("stop-opacity", 0.0, 1.0),
+    ("flood-opacity", 0.0, 1.0),
     ("line-clamp", 1.0, 1000.0),
 ];
 
@@ -235,6 +247,7 @@ pub const OTHERS: &[&str] = &[
     "border-bottom",
     "border-left",
     "border-radius",
+    "border-spacing",
     "border-top-left-radius",
     "border-top-right-radius",
     "border-bottom-right-radius",
@@ -245,6 +258,7 @@ pub const OTHERS: &[&str] = &[
     "place-items",
     "place-content",
     "place-self",
+    "touch-action",
     "grid-template-columns",
     "grid-template-rows",
     "grid-template-areas",
@@ -340,12 +354,6 @@ const HINTS: &[(&str, &str)] = &[
         "all",
         "all takes inherit, initial, unset or revert; otherwise set the properties you want to change",
     ),
-    ("table-layout", "use display: grid or the Table component"),
-    (
-        "border-collapse",
-        "use display: grid with gap, or the Table component",
-    ),
-    ("border-spacing", "use display: grid with gap"),
     (
         "border-image",
         "use a gradient background behind an element with padding",
@@ -366,8 +374,6 @@ const HINTS: &[(&str, &str)] = &[
     ("hyphens", "use overflow-wrap: break-word"),
     ("writing-mode", "use transform: rotate(90deg)"),
     ("direction", "text direction follows the text"),
-    ("resize", "give the element a size"),
-    ("touch-action", "leave it out"),
     ("scroll-behavior", "leave it out"),
     ("scroll-snap-type", "leave it out"),
     ("overscroll-behavior", "leave it out"),

@@ -7,6 +7,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
 import '../../theme/theme.dart';
+import '../app_address.dart';
 import '../app_view.dart';
 import 'css_asks.dart';
 import 'css_assets.dart';
@@ -53,6 +54,10 @@ class CssViewState extends State<CssView> with SingleTickerProviderStateMixin {
     events: _events,
     scrolls: _scrolls,
     restyle: _restyle,
+    visit: (href) {
+      if (!mounted) return;
+      unawaited(AppLinks.visit(context, href, refused: widget.app.refused));
+    },
   );
   late final _asks = CssAsks(
     app: widget.app,
@@ -93,7 +98,7 @@ class CssViewState extends State<CssView> with SingleTickerProviderStateMixin {
     widget.app
       ..onFrame = ((frame) => _guarded(() => _framed(frame)))
       ..addListener(_listened);
-    HardwareKeyboard.instance.addHandler(input.keyed);
+    HardwareKeyboard.instance.addHandler(input.pressedKey);
   }
 
   @override
@@ -139,7 +144,7 @@ class CssViewState extends State<CssView> with SingleTickerProviderStateMixin {
     widget.app
       ..onFrame = null
       ..removeListener(_listened);
-    HardwareKeyboard.instance.removeHandler(input.keyed);
+    HardwareKeyboard.instance.removeHandler(input.pressedKey);
     _page?.removeListener(_look);
     _ticker.dispose();
     _timers.clear();
@@ -286,7 +291,7 @@ class CssViewState extends State<CssView> with SingleTickerProviderStateMixin {
       'around': {
         ..._around,
         'width': _width,
-        'height': _height = _visibleHeight(),
+        'height': scene.view = _height = _visibleHeight(),
         if (!fresh) ...input.states,
       },
     });
@@ -314,6 +319,7 @@ class CssViewState extends State<CssView> with SingleTickerProviderStateMixin {
         final window = Offset.zero & viewport.size;
         visible = rect.overlaps(window);
         elements.window = window.shift(-rect.topLeft);
+        scene.from = -rect.top;
       }
     }
     _visible = visible;

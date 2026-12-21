@@ -386,3 +386,11 @@
   <div className="row v2"><div className="a" /><div className="b" /></div>
   <div className="row v3"><div className="a" /><div className="b" /></div>
 </div>
+
+=== flexed-span paint=1
+.page { width: 300px; height: 140px; }
+.a { display: inline-flex; padding: 5px 20px; border: 2px solid #ff0000; border-radius: 6px; }
+.b { display: flex; padding: 5px 20px; border: 2px solid #ff0000; }
+.c { display: inline-grid; padding: 5px 20px; border: 2px solid #ff0000; background: #ffff00; }
+---
+<div className="page"><span className="a">xx</span><span className="c">xx</span><span className="b">xx</span></div>

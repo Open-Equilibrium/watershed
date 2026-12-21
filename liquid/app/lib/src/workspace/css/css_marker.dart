@@ -3,45 +3,137 @@ import 'dart:ui';
 import 'css_box.dart';
 import 'css_shape.dart';
 import 'css_style.dart';
+import 'css_value.dart';
 
-const _symbols = {'disc', 'circle', 'square'};
+const _symbols = {'disc', 'circle', 'square', ..._arrows};
+const _arrows = {'disclosure-open', 'disclosure-closed'};
 const _gap = 7;
+const _arrowSize = 0.66;
+const _arrowGap = 0.4;
+const _greek = 'αβγδεζηθικλμνξοπρστυφχψω';
+const _roman = [
+  (1000, 'm'),
+  (900, 'cm'),
+  (500, 'd'),
+  (400, 'cd'),
+  (100, 'c'),
+  (90, 'xc'),
+  (50, 'l'),
+  (40, 'xl'),
+  (10, 'x'),
+  (9, 'ix'),
+  (5, 'v'),
+  (4, 'iv'),
+  (1, 'i'),
+];
 
-String _kind(CssStyle style) => style.str('list-style-type', 'disc');
+String _kind(CssStyle style) => switch (style.map['list-style-type']) {
+  final String kind => kind,
+  null => 'disc',
+  _ => 'text',
+};
+
+bool _marks(Box item) =>
+    item.marked && (item.markerText != null || _kind(item.base) != 'none');
 
 bool marksInside(Box item) =>
-    item.marked &&
-    _kind(item.base) != 'none' &&
-    item.base.str('list-style-position') == 'inside';
+    _marks(item) && item.base.str('list-style-position') == 'inside';
 
-bool marksOutside(Box item) =>
-    item.marked && _kind(item.base) != 'none' && !marksInside(item);
+bool marksOutside(Box item) => _marks(item) && !marksInside(item);
 
-bool isSymbol(CssStyle style) => _symbols.contains(_kind(style));
+bool isSymbol(Box item) =>
+    item.markerText == null && _symbols.contains(_kind(item.base));
 
-String markerText(Box item) => '${item.number}. ';
+String _lettered(int number, String letters) {
+  var text = '';
+  for (var rest = number; rest > 0; rest = (rest - 1) ~/ letters.length) {
+    text = letters[(rest - 1) % letters.length] + text;
+  }
+  return text;
+}
+
+String _inRoman(int number) {
+  final text = StringBuffer();
+  var rest = number;
+  for (final (value, letters) in _roman) {
+    for (; rest >= value; rest -= value) {
+      text.write(letters);
+    }
+  }
+  return '$text';
+}
+
+String _counted(String kind, int number) {
+  const latin = 'abcdefghijklmnopqrstuvwxyz';
+  if (kind == 'decimal-leading-zero') {
+    return '${number < 0 ? '-' : ''}${'${number.abs()}'.padLeft(2, '0')}';
+  }
+  if (number < 1) return '$number';
+  return switch (kind) {
+    'lower-alpha' || 'lower-latin' => _lettered(number, latin),
+    'upper-alpha' || 'upper-latin' => _lettered(number, latin.toUpperCase()),
+    'lower-greek' => _lettered(number, _greek),
+    'lower-roman' when number < 4000 => _inRoman(number),
+    'upper-roman' when number < 4000 => _inRoman(number).toUpperCase(),
+    _ => '$number',
+  };
+}
+
+String markerText(Box item) =>
+    item.markerText ??
+    switch (item.base.map['list-style-type']) {
+      {'text': final String text} => text,
+      _ => '${_counted(_kind(item.base), item.number)}. ',
+    };
 
 final _styles = Expando<CssStyle>();
 
-CssStyle markerStyle(CssStyle item) => _styles[item] ??= CssStyle({
-  for (final MapEntry(:key, :value) in item.map.entries)
-    if (key == 'color' ||
-        key == 'list-style-type' ||
-        key == 'line-height' ||
-        key.startsWith('font-') ||
-        key.endsWith('-spacing'))
+bool _isFont(String key) =>
+    key == 'color' || key == 'line-height' || key.startsWith('font-');
+
+CssStyle markerStyle(Box item, CssStyle style) {
+  if (item.markerStyle case final own?) return _made(item, style, own);
+  return _styles[style] ??= _made(item, style, null);
+}
+
+CssStyle _made(Box item, CssStyle style, CssStyle? own) => CssStyle({
+  for (final MapEntry(:key, :value) in style.map.entries)
+    if (_isFont(key) || key == 'list-style-type' || key.endsWith('-spacing'))
       key: value,
+  if (own != null)
+    for (final MapEntry(:key, :value) in own.map.entries)
+      if (_isFont(key)) key: value,
   'white-space': 'pre',
-  'font-variant-numeric': 'tabular-nums',
+  if (item.markerText == null) 'font-variant-numeric': 'tabular-nums',
   if (isSymbol(item)) ...{
     'display': 'inline-block',
-    'margin-left': -1,
-    'margin-right': item.fontSize,
+    if (_arrows.contains(_kind(style)))
+      'margin-right': _whole(own ?? style, _arrowGap)
+    else ...{
+      'margin-left': -1,
+      'margin-right': (own ?? style).fontSize,
+    },
   },
 });
 
+Box? markerShell(Box item) => item.markerStyle == null || !isSymbol(item)
+    ? null
+    : Box(
+        markerTag,
+        const {},
+        CssStyle({
+          for (final MapEntry(:key, :value) in item.markerStyle!.map.entries)
+            if (_isFont(key)) key: value,
+        }),
+      );
+
+double _whole(CssStyle style, double share) =>
+    (style.fontSize * share * 64).floorToDouble() / 64;
+
 double symbolWidth(CssStyle style, TextShaper shaper) =>
-    _size(shaper.strut(style).ascent.round()) + 2;
+    _arrows.contains(_kind(style))
+    ? _whole(style, _arrowSize)
+    : _size(shaper.strut(style).ascent.round()) + 2;
 
 double _size(int ascent) => ((ascent * 2 ~/ 3 + 1) ~/ 2).toDouble();
 
@@ -52,6 +144,22 @@ void paintSymbol(
   TextShaper shaper,
 ) {
   final ascent = shaper.strut(style).ascent.round();
+  final paint = Paint()..color = style.colour;
+  if (_arrows.contains(_kind(style))) {
+    final side = _whole(style, _arrowSize);
+    Offset at(double x, double y) =>
+        baseline + Offset(x * side, y * side - side);
+    canvas.drawPath(
+      Path()..addPolygon(
+        _kind(style) == 'disclosure-open'
+            ? [at(0, 0.07), at(0.5, 0.93), at(1, 0.07)]
+            : [at(0, 0), at(0.86, 0.5), at(0, 1)],
+        true,
+      ),
+      paint,
+    );
+    return;
+  }
   final side = _size(ascent);
   final rect = Rect.fromLTWH(
     (baseline.dx + 1).roundToDouble(),
@@ -60,7 +168,6 @@ void paintSymbol(
     side,
     side,
   );
-  final paint = Paint()..color = style.colour;
   switch (_kind(style)) {
     case 'square':
       canvas.drawRect(rect, paint);
@@ -77,18 +184,14 @@ void paintOutsideMarker(
   Box item,
   TextShaper shaper,
 ) {
-  if (_kind(item.style) == 'none') return;
-  if (isSymbol(item.style)) {
-    final away = shaper.strut(item.style).ascent.round() * 2 ~/ 3 + _gap + 1;
-    paintSymbol(
-      canvas,
-      baseline - Offset(away.toDouble(), 0),
-      item.style,
-      shaper,
-    );
+  final style = markerStyle(item, item.style);
+  if (isSymbol(item)) {
+    final away = _arrows.contains(_kind(style))
+        ? symbolWidth(style, shaper) + number(style.map['margin-right'])
+        : shaper.strut(style).ascent.round() * 2.0 ~/ 3 + _gap + 1.0;
+    paintSymbol(canvas, baseline - Offset(away, 0), style, shaper);
     return;
   }
-  final style = markerStyle(item.style);
   final text = shaper.shape(markerText(item), style);
   canvas.drawParagraph(
     text.paragraph,

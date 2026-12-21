@@ -4,6 +4,8 @@ import 'package:flutter/painting.dart';
 
 import 'css_box.dart';
 import 'css_control.dart';
+import 'css_kinds.dart';
+import 'css_layers.dart';
 import 'css_layout_native.dart';
 import 'css_replaced.dart';
 import 'css_value.dart';
@@ -32,10 +34,10 @@ final class BoxLayout {
   var _stale = true;
 
   static bool _measured(Box box) =>
-      box.isText || box.kit != null || replaced.contains(box.tag);
+      box.isText || box.kit != null || box.replaced;
 
   static Iterable<Box> _inside(Box box) =>
-      _measured(box) ? const [] : box.children;
+      _measured(box) ? const [] : box.children.where((child) => !child.isRoom);
 
   void _visit(Box box) {
     box
@@ -45,12 +47,27 @@ final class BoxLayout {
     _inside(box).forEach(_visit);
   }
 
-  Json _style(Box box) {
+  Json _style(Box box) => switch (box.pulled) {
+    null => _styled(box),
+    final size => {
+      ..._styled(box),
+      'width': size.width,
+      'height': size.height,
+      'box-sizing': 'border-box',
+    },
+  };
+
+  Json _styled(Box box) {
     if (box.isText) return const {};
     if (controlOf(box) case final control?) return controlStyle(box, control);
-    return replaced.contains(box.tag) || box.isWidget
+    return box.replaced || box.isWidget
         ? replacedStyle(box, host.natural(box))
-        : box.style.layout;
+        : {
+            ...box.style.layout,
+            ...?box.tabled,
+            if (box.legend case final legend?)
+              'legend': box.children.indexOf(legend),
+          };
   }
 
   void restyle(Box box) {
@@ -85,7 +102,7 @@ final class BoxLayout {
       );
       _apply();
     }
-    return root.size;
+    return Size(_out![3], _out![4]);
   }
 
   void _apply() {
@@ -102,6 +119,7 @@ final class BoxLayout {
         ..size = Size(f(3), f(4))
         ..content = Size(f(5), f(6))
         ..border = EdgeInsets.fromLTRB(f(7), f(8), f(9), f(10))
+        ..inset = EdgeInsets.only(top: f(15), bottom: f(16))
         ..padding = EdgeInsets.fromLTRB(f(11), f(12), f(13), f(14));
       final range = box.scrollRange;
       box.scroll = Offset(
@@ -109,6 +127,9 @@ final class BoxLayout {
         box.scroll.dy.clamp(0, range.height),
       );
       if (box.isText) host.settle(box);
+    }
+    for (final box in boxes) {
+      box.grid?.place();
     }
   }
 }

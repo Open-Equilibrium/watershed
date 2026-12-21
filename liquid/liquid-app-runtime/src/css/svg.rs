@@ -17,6 +17,18 @@ pub const ELEMENTS: &[&str] = &[
     "radialGradient",
     "stop",
     "marker",
+    "pattern",
+    "filter",
+    "feGaussianBlur",
+    "feOffset",
+    "feDropShadow",
+    "feFlood",
+    "feMerge",
+    "feMergeNode",
+    "feComposite",
+    "feBlend",
+    "feColorMatrix",
+    "feMorphology",
 ];
 const SKIPPED: &[&str] = &["title", "desc", "metadata"];
 
@@ -108,6 +120,7 @@ impl<'s> Reader<'s> {
             self.space();
             if self.rest().starts_with("/>") {
                 self.at += 2;
+                refused(kind, &props).map_or(Ok(()), |problem| self.fail(problem))?;
                 return Ok(
                     (!skipped).then(|| json!({"type": kind, "props": props, "children": []}))
                 );
@@ -143,6 +156,7 @@ impl<'s> Reader<'s> {
                 props.insert(camel(name), json!(value));
             }
         }
+        refused(kind, &props).map_or(Ok(()), |problem| self.fail(problem))?;
         let mut children = Vec::new();
         loop {
             let text = match self.rest().find('<') {
@@ -165,6 +179,12 @@ impl<'s> Reader<'s> {
             }
         }
     }
+}
+
+fn refused(kind: &str, props: &Map<String, Json>) -> Option<&'static str> {
+    let arithmetic = props.get("operator").and_then(Json::as_str) == Some("arithmetic");
+    (kind == "feComposite" && arithmetic)
+        .then_some("operator=\"arithmetic\" is not supported; use operator=\"out\"")
 }
 
 fn entities(text: &str) -> String {

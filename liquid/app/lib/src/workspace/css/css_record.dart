@@ -4,6 +4,7 @@ import 'package:flutter/painting.dart';
 
 import 'css_border.dart';
 import 'css_box.dart';
+import 'css_kinds.dart';
 import 'css_content.dart';
 
 typedef BoxClip = (Box, Offset);
@@ -81,7 +82,7 @@ final class _Recorder {
   }
 
   void _back(Offset at, Box box) {
-    if (!box.style.visible) return;
+    if (box.isText || !box.style.visible) return;
     if (outlined(box.style)) _outlined.add((box, at, [..._clips]));
     if (_separate(box)) {
       _cut();
@@ -98,7 +99,10 @@ final class _Recorder {
       _entries.add(Live(box, at, [..._clips], front: true));
       return;
     }
-    if (box.isText || _painted.contains(box.tag) || box.marked) {
+    if (box.isText ||
+        _painted.contains(box.tag) ||
+        box.marked ||
+        box.handle != null) {
       _content.content(_surface, at, box);
     }
     if (box.inlines.any((inline) => outlined(inline.style))) {
@@ -132,11 +136,14 @@ final class _Recorder {
     if (box.clips) _pop();
   }
 
-  void _blocks(Offset at, Box box) => _inside(at, box, (at, child) {
-    if (child.isText || child.alone) return;
-    _back(at, child);
-    _blocks(at, child);
-  });
+  void _blocks(Offset at, Box box) {
+    _inside(at, box, (at, child) {
+      if (child.isText || child.alone) return;
+      _back(at, child);
+      _blocks(at, child);
+    });
+    if (box.grid != null) _content.grid(_surface, at, box);
+  }
 
   void _inline(Offset at, Box box) {
     if (box.alone) _back(at, box);

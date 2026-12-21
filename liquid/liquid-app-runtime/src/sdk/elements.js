@@ -52,31 +52,22 @@ class AppElement {
   get id() { return `${this.#node.props.id ?? ""}`; }
   get className() { return `${this.#node.props.className ?? ""}`; }
   get name() { return `${this.#node.props.name ?? ""}`; }
-  get type() { return `${this.#node.props.type ?? ""}`; }
-  get disabled() { return this.#node.props.disabled === true; }
+  get type() {
+    const { type, props } = this.#node;
+    return type === "input" ? kindOf(this.#node) : type === "select" ? `select-${props.multiple ? "multiple" : "one"}` : type === "textarea" ? type : `${props.type ?? (type === "button" ? "submit" : "")}`;
+  }
+  get disabled() { return isOff(this.#node); }
   get dataset() {
     const given = Object.entries(this.#node.props).filter(([name]) => name.startsWith("data-"));
     return Object.fromEntries(given.map(([name, value]) => [name.slice(5).replace(/-./g, (part) => part[1].toUpperCase()), `${value}`]));
   }
-  get value() {
-    const { typed, props } = this.#node;
-    return typed?.value ?? props.value ?? props.defaultValue ?? "";
-  }
-  set value(_) { throw new Error("set the value with the prop value and useState"); }
-  get checked() { return this.#node.typed?.checked ?? this.#node.props.checked === true; }
-  set checked(_) { throw new Error("set checked with the prop checked and useState"); }
-  get parentElement() {
-    let up = this.#node.parent;
-    while (up && typeof up.type !== "string") up = up.parent;
-    return up ? handle(up) : null;
-  }
+  get parentElement() { return this.#node.host ? handle(this.#node.host) : null; }
   getAttribute(name) {
     const value = this.#node.props[{ class: "className", for: "htmlFor", tabindex: "tabIndex" }[name] ?? name];
     return value === undefined || value === null || typeof value === "function" ? null : `${value}`;
   }
   contains(other) {
-    for (let up = other ? nodeOf(other) : null; up; up = up.parent) if (up === this.#node) return true;
-    return false;
+    return other ? inside(nodeOf(other), this.#node) : false;
   }
   getBoundingClientRect() { return rect(boxOf(this.#node)); }
   get scrollLeft() { return boxOf(this.#node)[SCROLL_X]; }
@@ -100,6 +91,7 @@ class AppElement {
     }
     ask(this.#node, "reveal", block, inline, smoothly(behavior));
   }
+  click() { press(this.#node, {}); }
   focus() { ask(this.#node, "focus"); }
   blur() { ask(this.#node, "blur"); }
   setPointerCapture() { ask(this.#node, "capture"); }
@@ -113,44 +105,11 @@ const ABSENT = {
   innerText: "keep the text in state", closest: "use event.currentTarget, or data- attributes", matches: "compare id, className or dataset",
   querySelector: "give the element its own ref", querySelectorAll: "give each element its own ref", children: "give each element its own ref",
   addEventListener: "use a prop such as onKeyDown", appendChild: "render the element", animate: "use @keyframes or transition",
-  click: "call the function that onClick calls", select: "use focus()", getContext: "use <canvas draw>", showModal: "use a <div> with position: absolute",
+  getContext: "use <canvas draw>", files: "Apps read files only through Liquid; keep them in a file() field", submit: "use requestSubmit()",
 };
 for (const [name, hint] of Object.entries(ABSENT)) {
   const missing = () => { throw new Error(`an App element has no ${name}; ${hint}`); };
   Object.defineProperty(AppElement.prototype, name, { get: missing, set: missing });
-}
-
-class AppEvent {
-  #fixed; #stopped = false;
-  constructor(on, value, target) {
-    const { fixed = false, ...given } = value;
-    this.#fixed = fixed;
-    const type = on === "onDoubleClick" ? "dblclick" : on.slice(2).toLowerCase();
-    Object.assign(this, given, { type, target, currentTarget: target, defaultPrevented: false });
-  }
-  static stopped(event) { return event.#stopped; }
-  preventDefault() {
-    if (this.#fixed) throw new Error("in a text field preventDefault() stops Enter, Tab, Escape and the up and down arrows; to refuse typed text, leave it out in onChange");
-    this.defaultPrevented = true;
-  }
-  stopPropagation() { this.#stopped = true; }
-}
-
-function happen({ on, path, value, boxes }, target) {
-  if (boxes) laid(boxes);
-  const source = target ?? path.map(([id]) => view.listeners.get(id)?.node).find(Boolean);
-  if (!source) return false;
-  if (value.value !== undefined || value.checked !== undefined) source.typed = value;
-  const event = new AppEvent(on, value, handle(source));
-  for (const [id, x, y, width, height] of path) {
-    const held = view.listeners.get(id);
-    if (!held) continue;
-    if (typeof x === "number") Object.assign(event, { x, y, width, height });
-    event.currentTarget = handle(held.node);
-    held.node.props[held.name](event);
-    if (AppEvent.stopped(event)) break;
-  }
-  return event.defaultPrevented;
 }
 
 class Observer {

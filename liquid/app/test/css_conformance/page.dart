@@ -42,10 +42,26 @@ Map<String, String> filesOf(Case item) {
         'import { app } from "liquid:app";\n'
         'export default app({ tables: {}, queries: {}, actions: {} });',
     'ui.tsx':
+        'import { useEffect, useRef } from "liquid:app";\n'
         'import "./styles.css";\n'
-        'export default function View() { return (${item.view}); }',
-    'styles.css': '${text('$folder/base.css')}\n${item.css}',
+        'export default function View() {\n'
+        '  const modal = useRef(null);\n'
+        '  useEffect(() => modal.current?.showModal(), []);\n'
+        '  return (${_view(item)});\n'
+        '}',
+    'styles.css':
+        '${text('$folder/base.css')}\n${item.css}\n'
+        '* { caret-color: transparent !important; }',
   };
+}
+
+String _view(Case item) {
+  final name = item.options['modal']?.substring(1);
+  if (name == null) return item.view;
+  return item.view.replaceFirst(
+    '<dialog className="$name"',
+    '<dialog ref={modal} className="$name"',
+  );
 }
 
 final class CasePage {
@@ -77,7 +93,7 @@ final class CasePage {
 
   Iterable<Box> get _boxes => _state.scene.root!.all;
 
-  CssInput get _input => tester.widget<SceneView>(find.byType(SceneView)).input;
+  CssInput get input => tester.widget<SceneView>(find.byType(SceneView)).input;
 
   Future<void> open(Map<String, String> files) async {
     _workspace.files.addAll(files);
@@ -131,7 +147,7 @@ final class CasePage {
         ),
       ),
     );
-    await _quiet();
+    await rest();
   }
 
   Future<void> close() async {
@@ -153,7 +169,7 @@ final class CasePage {
     );
   }
 
-  Future<void> _quiet() async {
+  Future<void> rest() async {
     for (var turn = 0; turn < 60; turn++) {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 8)),
@@ -167,7 +183,7 @@ final class CasePage {
     refusal = 'the App never came to rest';
   }
 
-  Box _pick(String selector) {
+  Box pick(String selector) {
     final tags = RegExp(r'<(\w+)([^>]*?)/?>').allMatches(item.view).toList();
     final id = tags.indexWhere((tag) {
       final names = RegExp('className="([^"]*)"').firstMatch(tag[2]!)?[1];
@@ -176,36 +192,31 @@ final class CasePage {
     return _boxes.firstWhere((box) => box.id == id + 1);
   }
 
-  Rect _bounds(Box box) => boundsOf(_state.scene.root!, box);
+  Rect bounds(Box box) => boundsOf(_state.scene.root!, box);
 
   Future<void> settle() async {
     final options = item.options;
     if (options['scroll']?.split(',') case [final selector, final top]) {
-      _input.scrolls.to(
-        _pick(selector),
-        null,
-        double.parse(top),
-        smooth: false,
-      );
-      await _quiet();
+      input.scrolls.to(pick(selector), null, double.parse(top), smooth: false);
+      await rest();
     }
     if (options['hover'] ?? options['active'] case final selector?) {
       final mouse = _mouse = await tester.createGesture(
         kind: PointerDeviceKind.mouse,
       );
       await mouse.addPointer(location: Offset(width - 1, _tall - 1));
-      await mouse.moveTo(_bounds(_pick(selector)).center);
-      await _quiet();
+      await mouse.moveTo(bounds(pick(selector)).center);
+      await rest();
       if (options.containsKey('active')) {
-        await mouse.down(_bounds(_pick(selector)).center);
-        await _quiet();
+        await mouse.down(bounds(pick(selector)).center);
+        await rest();
       }
     }
     if (options['focus'] case final selector?) {
       await tester.sendKeyEvent(LogicalKeyboardKey.shiftLeft);
-      _input.focusOf(_pick(selector)).requestFocus();
+      input.focusOf(pick(selector)).requestFocus();
       await tester.pump();
-      await _quiet();
+      await rest();
     }
   }
 
@@ -235,7 +246,7 @@ final class CasePage {
       final image = await boundary.toImage();
       if (Platform.environment['CSS_PICTURES'] case final folder?) {
         final png = await image.toByteData(format: ui.ImageByteFormat.png);
-        File('$folder/${item.topic}-${item.name}.png')
+        File('$folder/${item.topic}-${item.name}${dark ? '-dark' : ''}.png')
             .writeAsBytesSync(png!.buffer.asUint8List());
       }
       final data = (await image.toByteData())!;

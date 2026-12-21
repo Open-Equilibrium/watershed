@@ -1,11 +1,14 @@
 import 'dart:ui';
 
+import '../app_address.dart';
 import '../app_view.dart';
 import 'css_elements.dart';
 import 'css_input.dart';
 import 'css_scroll.dart';
 
 final _place = RegExp(r'^[\w./-]+\.tsx?:\d+:\d+: ');
+
+const _taking = {'focus', 'blur', 'select', 'picker', 'report'};
 
 final class CssAsks {
   CssAsks({
@@ -33,6 +36,7 @@ final class CssAsks {
 
   void _run(Object? id, String what, List<Object?> rest) {
     if (what == 'failed') return _failed('${rest.firstOrNull}');
+    if (AppLinks.asking && _taking.contains(what)) return;
     final box = elements[id];
     if (box == null) return;
     switch ((what, rest)) {
@@ -49,7 +53,13 @@ final class CssAsks {
           scrolls.revealPage(place, block, smooth: smooth);
         }
       case ('focus', _):
-        input.focus(box);
+        input.focus(box, always: rest.firstOrNull == true);
+      case ('select', [final int from, final int to]):
+        input.texts[box.token]?.select(from, to);
+      case ('picker', _):
+        input.openers[box.token]?.call();
+      case ('report', [final String message]):
+        input.noted(box, message);
       case ('blur', _):
         input.blur(box);
       case ('capture', _):

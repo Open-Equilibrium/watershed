@@ -4,6 +4,7 @@ import 'package:flutter/rendering.dart';
 
 import 'css_border.dart';
 import 'css_box.dart';
+import 'css_kinds.dart';
 import 'css_clip.dart';
 import 'css_content.dart';
 import 'css_control.dart';
@@ -296,7 +297,7 @@ final class ScenePainter {
       content.content(context.canvas, at, box);
     }
     if (box.child case final child? when box.isWidget) {
-      context.paintChild(child, at + box.contentRect.topLeft);
+      context.paintChild(child, at + box.fieldRect.topLeft);
     }
   }
 }

@@ -66,6 +66,26 @@ bool _forWords(String name) =>
     }.contains(name) ||
     name.startsWith('font-');
 
+const _inherited = [
+  'color',
+  'font-',
+  'line-height',
+  'letter-spacing',
+  'word-',
+  'text-align',
+  'text-transform',
+  'text-shadow',
+  'white-space',
+  'overflow-wrap',
+  'visibility',
+  'cursor',
+  'pointer-events',
+  'list-style-',
+  'caret-color',
+  'border-collapse',
+  'border-spacing',
+];
+
 final class CssStyle {
   CssStyle(this.map);
 
@@ -95,9 +115,10 @@ final class CssStyle {
   late final double fontSize = n('font-size', 16);
   late final bool visible = str('visibility', 'visible') == 'visible';
   late final bool touchable = str('pointer-events', 'auto') != 'none';
-  late final int? z = map['z-index'] is num
-      ? (map['z-index']! as num).round()
-      : null;
+  late final int? z = switch (map['z-index']) {
+    final num z => z.clamp(-0x7fffffff, 0x7fffffff).round(),
+    _ => null,
+  };
   late final bool loose = position == 'absolute' || position == 'fixed';
   late final bool positioned = position != 'static';
   late final bool transformed =
@@ -188,6 +209,11 @@ final class CssStyle {
     }
     return made;
   }();
+
+  late final Json inherited = {
+    for (final MapEntry(:key, :value) in map.entries)
+      if (_inherited.any(key.startsWith)) key: value,
+  };
 
   late final List<double> borderWidths = [
     for (final side in sides) number(layout['border-$side-width']),

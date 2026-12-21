@@ -51,7 +51,7 @@ fn layer(part: &[Token], context: &Context) -> Outcome<Layer> {
         match word {
             Token::Delim('/') => after_slash = true,
             Token::Url(_) => layer.image = image(alone, context)?,
-            Token::Function(name, _) if name.ends_with("gradient") => {
+            Token::Function(name, _) if name.ends_with("gradient") || name == "-liquid-icon" => {
                 layer.image = image(alone, context)?
             }
             Token::Ident(name) if name.contains("repeat") || name == "round" => {
@@ -166,9 +166,19 @@ fn image(value: &[Token], context: &Context) -> Outcome<Json> {
         [Token::Function(name, args)] if name.ends_with("gradient") => {
             gradient(name, args, context)
         }
+        [Token::Function(name, args)] if name == "-liquid-icon" => icon(args, context),
         _ => Err(
             "use url(\"./file.png\"), linear-gradient(), radial-gradient() or conic-gradient()"
                 .into(),
         ),
+    }
+}
+
+fn icon(args: &[Token], context: &Context) -> Outcome<Json> {
+    match words(args).as_slice() {
+        [Token::Ident(name), colour] => {
+            Ok(json!({"icon": name, "ink": hex(colour::parse(colour, context)?)}))
+        }
+        _ => Err("an icon has a name and a colour".into()),
     }
 }

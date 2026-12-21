@@ -1,6 +1,7 @@
 use super::computed::{Computed, MemoKey};
 use super::elements::{At, Elements};
 use super::media::Screen;
+use super::parts::is_part;
 use super::selector::{Element, Generated};
 use super::sheet::Declarations;
 use super::styles::{Match, Styles};
@@ -127,30 +128,49 @@ impl Pass<'_, '_> {
                 .collect();
             self.canvases.push(json!(variables));
         }
-        let props: Map<String, Json> = props
-            .into_iter()
-            .flatten()
+        let now = node.json["now"].as_object();
+        let props: Map<String, Json> = (props.into_iter().flatten())
             .filter(|(name, _)| !matches!(name.as_str(), "className" | "style"))
+            .chain(now.into_iter().flatten().filter(|(name, _)| *name != "is"))
             .map(|(name, value)| (name.clone(), value.clone()))
             .collect();
         let mut children = Vec::new();
         if let Some(before) = self.generated(index, Generated::Before, "::before", &computed)? {
             children.push(before);
         }
-        let mut inner = node.children.iter();
+        let (mut inner, mut parts) = (node.children.iter(), node.parts.iter());
+        let details = node.tag == "details";
+        let shut = details && node.json["now"]["open"] != true;
+        let front = children.len();
+        let mut summed = false;
         for child in node.json["children"].as_array().into_iter().flatten() {
-            children.push(match child["type"].is_string() {
-                true => {
-                    let next = inner.next().copied().unwrap_or(index);
-                    self.element(next, &computed)?
+            let next = match child["type"].as_str() {
+                Some(tag) if is_part(tag) => parts.next(),
+                Some(_) => inner.next(),
+                None if shut => continue,
+                None => {
+                    children.push(child.clone());
+                    continue;
                 }
-                false => child.clone(),
-            });
+            };
+            let mut made = self.element(next.copied().unwrap_or(index), &computed)?;
+            if details && !summed && child["type"] == "summary" {
+                summed = true;
+                children.insert(front, made);
+                continue;
+            }
+            if shut {
+                made["off"] = json!(true);
+            }
+            children.push(made);
         }
         if let Some(after) = self.generated(index, Generated::After, "::after", &computed)? {
             children.push(after);
         }
         let mut made = json!({"type": node.tag, "id": index, "s": computed.id, "props": props, "children": children});
+        if is_part(node.tag) {
+            made["id"] = Json::Null;
+        }
         let states = self.styles.sensitive(At(self.elements, index));
         if states != 0 {
             made["d"] = json!(states);
@@ -158,6 +178,14 @@ impl Pass<'_, '_> {
         if matches!(node.tag, "input" | "textarea") {
             let hint = self.styled(index, Some(Generated::Placeholder), &computed)?;
             made["ph"] = json!(hint.id);
+        }
+        if !self.matched(index, Some(Generated::Marker)).is_empty() {
+            let marker = self.styled(index, Some(Generated::Marker), &computed)?;
+            made["mk"] = json!([marker.id, self.words(index, &marker)]);
+        }
+        if node.json["now"]["modal"].is_number() {
+            let backdrop = self.styled(index, Some(Generated::Backdrop), &computed)?;
+            made["bd"] = json!(backdrop.id);
         }
         let component = node
             .tag
@@ -229,17 +257,9 @@ impl Pass<'_, '_> {
             return Ok(None);
         }
         let computed = self.styled(index, Some(which), parent)?;
-        let Some(parts) = computed.values.get("content").and_then(Json::as_array) else {
+        let Some(text) = self.words(index, &computed) else {
             return Ok(None);
         };
-        let at = At(self.elements, index);
-        let text: String = parts
-            .iter()
-            .map(|part| match part["attr"].as_str() {
-                Some(name) => at.attribute(name).unwrap_or_default(),
-                None => part.as_str().unwrap_or("").to_owned(),
-            })
-            .collect();
         let children = if text.is_empty() {
             json!([])
         } else {
@@ -248,6 +268,16 @@ impl Pass<'_, '_> {
         Ok(Some(
             json!({"type": name, "s": computed.id, "props": {}, "children": children}),
         ))
+    }
+
+    fn words(&self, index: usize, computed: &Computed) -> Option<String> {
+        let parts = computed.values.get("content").and_then(Json::as_array)?;
+        let at = At(self.elements, index);
+        let words = parts.iter().map(|part| match part["attr"].as_str() {
+            Some(name) => at.attribute(name).unwrap_or_default(),
+            None => part.as_str().unwrap_or("").to_owned(),
+        });
+        Some(words.collect())
     }
 
     pub fn matched(&self, index: usize, generated: Option<Generated>) -> Vec<Match> {

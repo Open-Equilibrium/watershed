@@ -40,13 +40,17 @@ async function mount({ css, view }) {
   const problem = source.querySelector("parsererror");
   if (problem) throw new Error(problem.textContent);
   const SVG = "http://www.w3.org/2000/svg";
-  const camel = /^(viewBox|preserveAspectRatio|gradient\w+|marker(Width|Height|Units)|ref[XY]|tabIndex)$/;
-  const names = { className: "class", htmlFor: "for" };
+  const camel = /^(viewBox|preserveAspectRatio|spreadMethod|stdDeviation|filterUnits|(gradient|pattern)\w+|marker(Width|Height|Units)|ref[XY]|tabIndex)$/;
+  const names = { className: "class", htmlFor: "for", defaultValue: "value", defaultChecked: "checked" };
+  const attribute = (name, drawn) => {
+    if (names[name] || !drawn) return names[name] ?? name.toLowerCase();
+    return camel.test(name) ? name : name.replace(/[A-Z]/g, c => `-${c.toLowerCase()}`);
+  };
   const make = (node, inside) => {
     const drawn = inside || node.localName === "svg";
     const made = drawn ? document.createElementNS(SVG, node.localName) : document.createElement(node.localName);
     for (const { name, value } of node.attributes) {
-      made.setAttribute(names[name] ?? (camel.test(name) ? name : name.replace(/[A-Z]/g, c => `-${c.toLowerCase()}`)), value);
+      made.setAttribute(attribute(name, drawn), value);
     }
     if (made.matches("textarea[value]")) made.append(made.getAttribute("value"));
     for (const child of node.childNodes) {
@@ -58,6 +62,10 @@ async function mount({ css, view }) {
         return at < lines.length - 1 ? start.trimEnd() : start;
       }).filter(Boolean).join(" ").replace(/\ue000/g, " ").replace(/\ue001/g, "\n").replace(/\ue002/g, "\t");
       if (text) made.append(text);
+    }
+    if (made.matches("select[value]")) {
+      const chosen = made.getAttribute("value").replace(/[[\]']/g, "").split(",");
+      for (const option of made.options) option.selected = chosen.includes(option.value);
     }
     return made;
   };
@@ -111,6 +119,7 @@ async function settle(page, { options }) {
     const { x, y, width, height } = await page.locator(selector).first().boundingBox();
     await page.mouse.move(x + width / 2, y + height / 2);
   };
+  if (options.modal) await page.locator(options.modal).evaluate(element => element.showModal());
   if (options.scroll) {
     const [selector, top] = options.scroll.split(",");
     await page.locator(selector).evaluate((element, y) => { element.scrollTop = y; }, Number(top));
@@ -148,6 +157,7 @@ async function snapshots(page, tools, item) {
         if (!options.paint) continue;
         const height = await page.evaluate(() => Math.max(1, Math.ceil(document.documentElement.getBoundingClientRect().height)));
         const png = (await page.screenshot({ fullPage: true, clip: { x: 0, y: 0, width, height } })).toString("base64");
+        if (process.env.CSS_PICTURES) writeFileSync(`${process.env.CSS_PICTURES}/${item.file.replace(".txt", "")}-${item.name}${theme === "dark" ? "-dark" : ""}.png`, png, "base64");
         out.push(":", ...await tools.evaluate(sample, { png, step: Number(options.paint) }));
       }
       if (options.active) await page.mouse.up();

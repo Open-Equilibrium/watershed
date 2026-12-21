@@ -5,10 +5,12 @@ import 'package:flutter/rendering.dart';
 
 import 'css_adopt.dart';
 import 'css_box.dart';
+import 'css_kinds.dart';
 import 'css_content.dart';
 import 'css_geometry.dart';
 import 'css_hit.dart';
 import 'css_ink.dart';
+import 'css_layers.dart';
 import 'css_layout.dart';
 import 'css_layout_native.dart';
 import 'css_measure.dart';
@@ -34,6 +36,9 @@ final class Scene extends ChangeNotifier {
   List<Box> canvases = [];
   List<Box> widgetBoxes = [];
   bool relayout = true;
+  double view = 0;
+  double tall = 0;
+  double _from = 0;
   final _interned = <String, CssStyle>{};
 
   bool get heavy => root?.heavy ?? false;
@@ -105,6 +110,13 @@ final class Scene extends ChangeNotifier {
     notifyListeners();
   }
 
+  void resized(Box box) {
+    box.layout?.restyle(box);
+    _unsettle(box);
+    relayout = true;
+    notifyListeners();
+  }
+
   void _unsettle(Box box) {
     var line = box.layout?.root.anchor;
     while (line != null) {
@@ -153,20 +165,40 @@ final class Scene extends ChangeNotifier {
       top,
       measure,
     )).compute(width, maxContent);
+    tall = layRooms(top, measure, size, view, _from);
     relayout = false;
     for (final box in top.all) {
       box.record = null;
     }
-    return Size(width, size.height);
+    return Size(width, tall);
   }
 
   void paint(PaintingContext context, Offset offset) =>
       _painter.paint(context, offset, root!);
 
   Box? hit(Offset at) => switch (root) {
-    final root? => hitBox(root, at),
+    final root? => _reached(root, hitBox(root, at, whole)),
     null => null,
   };
+
+  Rect get whole => Offset.zero & Size(root?.size.width ?? 0, tall);
+
+  Box? get modal => root?.modal;
+
+  bool open(Box box) => switch (modal) {
+    final modal? => box.within(modal),
+    null => true,
+  };
+
+  Box? _reached(Box root, Box? hit) => hit == null || open(hit) ? hit : root;
+
+  set from(double top) {
+    if (top == _from) return;
+    _from = top;
+    if (root case final root? when !relayout && moveRooms(root, tall, top)) {
+      painted();
+    }
+  }
 
   Offset toLocal(Box box, Offset at) => localTo(root!, box, at);
 }

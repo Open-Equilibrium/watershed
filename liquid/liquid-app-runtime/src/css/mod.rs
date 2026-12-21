@@ -8,6 +8,7 @@ mod elements;
 mod faces;
 mod font_face;
 mod media;
+mod parts;
 mod property;
 mod selector;
 mod sheet;

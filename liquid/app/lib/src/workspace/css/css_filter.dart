@@ -170,3 +170,6 @@ ui.ImageFilter? imageFilter(List<Object?> filters, {Rect? within}) {
   }
   return made;
 }
+
+ColorFilter? colourFilter(String name, double amount) =>
+    _colourFilter(name, amount);

@@ -93,6 +93,7 @@ impl Reader<'_> {
         Style {
             display: display(self.text("display")),
             item_is_replaced: self.style.contains_key("natural"),
+            item_is_table: self.style.contains_key("table"),
             box_sizing: match self.text("box-sizing") {
                 "border-box" => BoxSizing::BorderBox,
                 _ => BoxSizing::ContentBox,

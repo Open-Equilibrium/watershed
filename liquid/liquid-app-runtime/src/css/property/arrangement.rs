@@ -1,6 +1,6 @@
 use super::names::{PERCENT, SIDES};
 use super::{Outcome, Props, declare_known, length};
-use crate::css::tokens::{Token, split, words};
+use crate::css::tokens::{Token, print, split, words};
 use crate::css::value::{Context, Quantity, evaluate};
 use serde_json::json;
 
@@ -17,6 +17,29 @@ pub fn four(value: &[Token]) -> Outcome<[Vec<Token>; 4]> {
         4 => [pick(0), pick(1), pick(2), pick(3)],
         _ => return Err("it takes one to four values".into()),
     })
+}
+
+const PANS: [&[&str]; 3] = [
+    &["pan-x", "pan-left", "pan-right"],
+    &["pan-y", "pan-up", "pan-down"],
+    &["pinch-zoom"],
+];
+
+fn touch(value: &[Token]) -> Outcome<String> {
+    let given = print(value).to_ascii_lowercase();
+    if matches!(given.as_str(), "auto" | "none" | "manipulation") {
+        return Ok(given);
+    }
+    let named: Vec<&str> = given.split(' ').collect();
+    let of = |group: &[&str]| named.iter().filter(|word| group.contains(word)).count();
+    let counts = PANS.map(of);
+    if counts.iter().all(|count| *count <= 1) && counts.iter().sum::<usize>() == named.len() {
+        return Ok(given);
+    }
+    Err(
+        "use auto, none, manipulation, or pan-x pan-y pinch-zoom with one word for each axis"
+            .into(),
+    )
 }
 
 pub fn declare(name: &'static str, value: &[Token], context: &Context, out: &mut Props) -> Outcome {
@@ -47,6 +70,7 @@ pub fn declare(name: &'static str, value: &[Token], context: &Context, out: &mut
                 }
             }
         }
+        "touch-action" => out.push((name, json!(touch(value)?))),
         "gap" | "overflow" | "place-items" | "place-content" | "place-self" => {
             let names = match name {
                 "gap" => ["row-gap", "column-gap"],
