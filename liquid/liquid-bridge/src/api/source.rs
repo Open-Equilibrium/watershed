@@ -6,7 +6,6 @@ use crate::message::message;
 use crate::mirror::Mirror;
 use crate::mirror::source::unread;
 use crate::replica_store::Replica;
-use crate::state::READ_ONLY;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BridgeSourceKind {
@@ -177,11 +176,8 @@ impl LiquidWorkspace {
         source_id: &String,
         set: impl FnOnce(&mut Workspace<Replica>, &Actor, &SourceId) -> Result<(), Error>,
     ) -> Result<(), String> {
-        if self.read_only {
-            return Err(READ_ONLY.into());
-        }
+        let mut inner = self.writable().map_err(message)?;
         let source = given(source_id, "source")?;
-        let mut inner = self.state()?;
         let owner = inner.owner();
         set(&mut inner.workspace, &owner, &source).map_err(message)
     }

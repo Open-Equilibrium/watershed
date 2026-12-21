@@ -119,6 +119,13 @@ fn an_automation_keeps_its_setup_and_reports_its_runs() {
     assert_eq!(press(&flag).unwrap().len(), 1);
     assert!(press(&amount).is_err());
     assert_eq!(space.test(automation.clone()).unwrap().failure, None);
+    let version = space.versions(space.page.clone()).unwrap().remove(0).after;
+    let preview = space.preview(space.page.clone(), version).unwrap();
+    let read_only = "a version is read-only";
+    let refused = preview.press(table.clone(), row.clone(), flag.clone());
+    assert_eq!(refused.unwrap_err(), read_only);
+    let refused = preview.test(automation.clone());
+    assert_eq!(refused.unwrap_err(), read_only);
     space.make(mutation!(SetAutomationOn, automation = &automation));
     assert!(!read().unwrap().on);
     space.make(mutation!(RemoveField, block = &table, field = &flag));

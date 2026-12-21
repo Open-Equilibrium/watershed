@@ -78,7 +78,7 @@ impl LiquidWorkspace {
     ) -> Result<Vec<BridgeRan>, String> {
         let (table, row) = (given(&table, "table")?, given(&row, "row")?);
         let field = given(&field, "field")?;
-        let mut inner = self.state()?;
+        let mut inner = self.writable().map_err(message)?;
         let owner = inner.owner();
         let ran = inner.workspace.press(&owner, &table, &row, &field);
         inner.settle(ran).map(Mirror::mirror).map_err(message)
@@ -86,7 +86,7 @@ impl LiquidWorkspace {
 
     pub fn test(&self, automation: String) -> Result<BridgeRan, String> {
         let automation = given(&automation, "automation")?;
-        let mut inner = self.state()?;
+        let mut inner = self.writable().map_err(message)?;
         let owner = inner.owner();
         let ran = inner.workspace.test(&owner, &automation);
         inner.settle(ran).map(Mirror::mirror).map_err(message)

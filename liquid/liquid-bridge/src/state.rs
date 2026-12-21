@@ -139,6 +139,13 @@ impl LiquidWorkspace {
         state_of(&self.inner)
     }
 
+    pub(crate) fn writable(&self) -> Result<State<'_>, Error> {
+        if self.read_only {
+            return Err(Error::Refused(READ_ONLY.into()));
+        }
+        self.state().map_err(Error::Storage)
+    }
+
     pub(crate) fn ask<T>(
         &self,
         read: impl FnOnce(&mut Workspace<Replica>) -> Result<T, Error>,
@@ -150,10 +157,7 @@ impl LiquidWorkspace {
         &self,
         change: impl FnOnce(&mut Workspace<Replica>, &Actor) -> Result<Applied, Error>,
     ) -> Result<Applied, Error> {
-        if self.read_only {
-            return Err(Error::Refused(READ_ONLY.into()));
-        }
-        let mut inner = self.state().map_err(Error::Storage)?;
+        let mut inner = self.writable()?;
         let owner = inner.owner();
         let outcome = change(&mut inner.workspace, &owner);
         inner.settle(outcome)
