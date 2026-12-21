@@ -10,7 +10,7 @@ use crate::store::{Store, Write};
 use crate::workspace::{Workspace, Written};
 use crate::{BlockId, Changed, Created, Document, Error, PageId, SetId};
 
-const DEFAULT_SET: &str = "default-set";
+pub(crate) const DEFAULT_SET: &str = "default-set";
 const SKILLS: &str = "skills";
 const SERVERS: &str = "servers";
 const EVERYDAY: &str = "Everyday";
@@ -38,7 +38,7 @@ pub struct ExportedSet {
     pub servers: BTreeSet<String>,
 }
 
-fn members(kind: Kind) -> Result<&'static str, Error> {
+pub(crate) fn members(kind: Kind) -> Result<&'static str, Error> {
     match kind {
         Kind::Skill => Ok(SKILLS),
         Kind::McpServer => Ok(SERVERS),
@@ -50,7 +50,13 @@ fn holds(doc: &AutoCommit, set: &ObjId, key: &str, id: &str) -> bool {
     model::child(doc, set, key).is_some_and(|members| matches!(doc.get(&members, id), Ok(Some(_))))
 }
 
-fn switch(doc: &mut AutoCommit, set: &ObjId, key: &str, id: &str, on: bool) -> Result<(), Error> {
+pub(crate) fn switch(
+    doc: &mut AutoCommit,
+    set: &ObjId,
+    key: &str,
+    id: &str,
+    on: bool,
+) -> Result<(), Error> {
     if holds(doc, set, key, id) == on {
         return Ok(());
     }
@@ -66,7 +72,7 @@ fn switch(doc: &mut AutoCommit, set: &ObjId, key: &str, id: &str, on: bool) -> R
     Ok(())
 }
 
-fn add_set(doc: &mut AutoCommit, id: &SetId, name: &str) -> Result<ObjId, Error> {
+pub(crate) fn add_set(doc: &mut AutoCommit, id: &SetId, name: &str) -> Result<ObjId, Error> {
     let set = SETS.add(doc, id.as_str(), name, &[])?;
     for key in [SKILLS, SERVERS] {
         doc.put_object(&set, key, ObjType::Map)?;
@@ -176,6 +182,14 @@ impl<S: Store> Workspace<S> {
         let doc = self.doc(&Document::Area(content.area))?;
         let sets = model::child(doc, &ROOT, SETS.map);
         Ok(content.items.is_empty() && sets.is_none_or(|sets| doc.length(&sets) == 0))
+    }
+
+    pub fn unknown_sets(&mut self, ids: &[String]) -> Result<Vec<String>, Error> {
+        let (doc, _) = self.catalog_doc()?;
+        let sets = model::child(doc, &ROOT, SETS.map);
+        let known =
+            |id: &String| (sets.as_ref()).is_some_and(|sets| model::child(doc, sets, id).is_some());
+        Ok(ids.iter().filter(|id| !known(id)).cloned().collect())
     }
 
     pub(crate) fn write_everyday(&mut self) -> Result<(), Error> {
