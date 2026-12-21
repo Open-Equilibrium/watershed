@@ -107,6 +107,7 @@ pub enum BlockKind {
     Chart,
     Math,
     App,
+    Chat,
     Unknown(String),
 }
 
@@ -122,6 +123,7 @@ impl BlockKind {
             Some("chart") => Self::Chart,
             Some("math") => Self::Math,
             Some("app") => Self::App,
+            Some("chat") => Self::Chat,
             other => Self::Unknown(other.unwrap_or_default().into()),
         }
     }
@@ -137,6 +139,7 @@ impl BlockKind {
             Self::Chart => "chart",
             Self::Math => "math",
             Self::App => "app",
+            Self::Chat => "chat",
             Self::Unknown(name) => name,
         }
     }

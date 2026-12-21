@@ -480,6 +480,29 @@ pub enum Mutation {
         block: BlockId,
         setup: crate::ChartSetup,
     },
+    AddChatBlock {
+        page: PageId,
+        after: Option<ViewId>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<ViewId>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        chat: Option<crate::ChatThread>,
+    },
+    SetChat {
+        page: PageId,
+        block: BlockId,
+        chat: crate::ChatThread,
+    },
+    FollowChatTitle {
+        page: PageId,
+        block: BlockId,
+        title: String,
+    },
+    SetChatHeight {
+        page: PageId,
+        block: BlockId,
+        height: u16,
+    },
     AddLine {
         page: PageId,
         block: BlockId,
@@ -965,6 +988,10 @@ impl Mutation {
             | Self::AddCalculationBlock { page, .. }
             | Self::AddChartBlock { page, .. }
             | Self::SetChart { page, .. }
+            | Self::AddChatBlock { page, .. }
+            | Self::SetChat { page, .. }
+            | Self::FollowChatTitle { page, .. }
+            | Self::SetChatHeight { page, .. }
             | Self::AddLine { page, .. }
             | Self::SetLine { page, .. }
             | Self::RemoveLine { page, .. }

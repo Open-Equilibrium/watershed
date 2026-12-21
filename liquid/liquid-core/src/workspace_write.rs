@@ -10,7 +10,7 @@ use crate::workspace_page::block_changed;
 use crate::workspace_table::table_changed;
 use crate::{
     BlockKind, Changed, Content, Created, Document, Error, Mutation, Used, calculation, chart,
-    database, drawing, tab,
+    chat, database, drawing, tab,
 };
 
 const MAX_ICON: usize = 64;
@@ -265,6 +265,38 @@ impl<S: Store> Workspace<S> {
                     written.changed.extend(source.changed);
                 }
                 Ok(written)
+            }
+            Mutation::AddChatBlock {
+                page,
+                after,
+                id,
+                chat: shown,
+            } => self.add_block(
+                page,
+                after.as_ref(),
+                BlockKind::Chat,
+                id.as_ref(),
+                |doc, block| chat::create(doc, block, shown.as_ref()),
+            ),
+            Mutation::SetChat {
+                page,
+                block,
+                chat: shown,
+            } => {
+                chat::set(self.page_doc(page)?, block, shown)?;
+                Ok(block_changed(page, block, None))
+            }
+            Mutation::FollowChatTitle { page, block, title } => {
+                chat::follow_title(self.page_doc(page)?, block, title)?;
+                Ok(block_changed(page, block, None))
+            }
+            Mutation::SetChatHeight {
+                page,
+                block,
+                height,
+            } => {
+                chat::set_height(self.page_doc(page)?, block, *height)?;
+                Ok(block_changed(page, block, None))
             }
             Mutation::AddLine {
                 page,

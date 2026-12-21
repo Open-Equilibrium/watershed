@@ -20,6 +20,7 @@ mod capability_text;
 mod capability_title;
 mod capability_transfer;
 mod chart;
+mod chat;
 mod cli;
 mod cli_page;
 mod cli_table;
@@ -102,6 +103,7 @@ pub use capability_transfer::CapabilityExport;
 pub use chart::{
     Chart, ChartKind, ChartPoint, ChartSetup, ChartSource, ChartValue, MAX_CHART_POINTS,
 };
+pub use chat::{Chat, ChatThread, MAX_CHAT_HEIGHT, MAX_CHAT_TEXT, MIN_CHAT_HEIGHT};
 pub use database::{
     Database, Field, MAX_FIELDS, MAX_FILES, MAX_OPTIONS, NumberFormat, NumberStyle, Row,
     SelectOption,

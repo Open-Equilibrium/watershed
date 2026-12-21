@@ -1,5 +1,6 @@
 #![allow(clippy::unwrap_used)]
 
+mod chats;
 #[path = "../common/mod.rs"]
 mod common;
 mod history;

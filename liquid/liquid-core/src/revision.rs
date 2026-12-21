@@ -541,10 +541,16 @@ impl<S: Store> Workspace<S> {
                 Mutation::AddMediaBlock { page: on, .. }
                 | Mutation::AddWhiteboardBlock { page: on, .. }
                 | Mutation::AddCalculationBlock { page: on, .. }
-                | Mutation::AddChartBlock { page: on, .. } => {
+                | Mutation::AddChartBlock { page: on, .. }
+                | Mutation::AddChatBlock { page: on, .. } => {
                     format!("Added a Block to {}", page(on))
                 }
+                Mutation::FollowChatTitle { page: on, .. } => {
+                    format!("Followed a chat's title on {}", page(on))
+                }
                 Mutation::SetChart { page: on, .. }
+                | Mutation::SetChat { page: on, .. }
+                | Mutation::SetChatHeight { page: on, .. }
                 | Mutation::AddLine { page: on, .. }
                 | Mutation::SetLine { page: on, .. }
                 | Mutation::RemoveLine { page: on, .. }
