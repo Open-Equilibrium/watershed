@@ -1,5 +1,3 @@
-use std::path::Path;
-
 use liquid_core::{CapabilityExport, ExportedSet};
 
 use super::space::{Space, all_of};
