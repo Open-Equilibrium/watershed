@@ -112,10 +112,15 @@ Widget _element(BuildContext context, Object? raw, AppSend send) {
         color: toneOf(ws, props['color'], ws.text),
       ),
     ),
-    'Button' => SecondaryButton(
-      label: children.isEmpty ? label ?? '' : _plain(children),
-      onPressed: handler == null ? null : () => send(handler, null),
-      disabledReason: handler == null ? 'This button has no action' : null,
+    'Button' => Align(
+      alignment: AlignmentDirectional.centerStart,
+      widthFactor: 1,
+      heightFactor: 1,
+      child: SecondaryButton(
+        label: children.isEmpty ? label ?? '' : _plain(children),
+        onPressed: handler == null ? null : () => send(handler, null),
+        disabledReason: handler == null ? 'This button has no action' : null,
+      ),
     ),
     'TextField' => _Field(
       label: label,

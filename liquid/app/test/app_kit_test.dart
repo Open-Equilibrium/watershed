@@ -3,11 +3,14 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/menu.dart';
+import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/app_drawing.dart';
 import 'package:liquid/src/workspace/app_kit.dart';
 import 'package:liquid/src/workspace/app_page.dart';
 import 'package:liquid/src/workspace/cell_pickers.dart';
+import 'package:liquid/src/workspace/workspace_state.dart' show OpenPage;
 
 import 'fake_workspace.dart';
 import 'focus_kit.dart';
@@ -296,9 +299,84 @@ void main() {
         matching: find.byType(SelectableText),
       );
       expect(
-        tester.widget<SelectableText>(code).data,
+        tester.widget<SelectableText>(code).textSpan!.toPlainText(),
         'export default function Fitness() {}',
       );
     },
   );
+
+  testWidgets(
+    'an App page names an untitled Page and shows its Code like other files',
+    (tester) async {
+      const source = 'export default function Fitness() {}';
+      final kit = PageKit();
+      await kit.show(tester, [const AppPart('Fitness overview')]);
+      final block = kit.fake.views[kit.page]!.last.block;
+      kit.fake.appSources[block] = (
+        'ui.tsx',
+        {'app.ts': 'export default 1;', 'ui.tsx': source},
+      );
+      await kit.workspace.rename(kit.page, '');
+      kit.workspace.open.value = OpenPage.app(
+        kit.page,
+        block,
+        'Fitness overview',
+      );
+      await tester.pump();
+      kit.fake.appViews[kit.fake.appViews.keys.last]!.add(appTree(kitTree));
+      await tester.pumpAndSettle();
+
+      final header = find.byKey(const Key('app-header'));
+      Finder crumb(String text) =>
+          find.descendant(of: header, matching: find.text(text));
+      expect(crumb('Untitled'), findsOneWidget);
+      await kit.workspace.rename(kit.page, 'Health');
+      await tester.pumpAndSettle();
+      expect(crumb('Health'), findsOneWidget);
+      expect(crumb('Untitled'), findsNothing);
+
+      await tap(tester, find.text('Code'));
+      final note = tester.getCenter(find.text('Tide edits Apps in drafts'));
+      expect(tester.getCenter(find.text('app.ts')).dy, note.dy);
+
+      final page = find.byType(AppPage);
+      final ws = tester.element(page).ws;
+      final row = find.byKey(const Key('app file ui.tsx'));
+      final name = find.descendant(of: row, matching: find.text('ui.tsx'));
+      expect(tester.widget<Text>(name).style!.color, ws.text);
+      final fill = tester.widget<Container>(
+        find.descendant(of: row, matching: find.byType(Container)),
+      );
+      expect((fill.decoration! as BoxDecoration).color, ws.selected);
+
+      final code = tester.widget<SelectableText>(
+        find.descendant(of: page, matching: find.byType(SelectableText)),
+      );
+      expect(code.textSpan!.toPlainText(), source);
+      final keyword = code.textSpan!.children!.first as TextSpan;
+      expect(keyword.text, 'export');
+      expect(keyword.style!.color, ws.synKw);
+    },
+  );
+
+  testWidgets('a Button in a Stack keeps its own width at the start', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: liquidTheme(Brightness.light),
+        home: AppKit(
+          node: el('Stack', {}, [
+            el('Text', {}, ['Forecast']),
+            el('Button', {'label': 'Import', 'onPress': handler(1)}),
+          ]),
+          send: (_, _) {},
+        ),
+      ),
+    );
+
+    final button = tester.getRect(find.byType(SecondaryButton));
+    expect(button.left, tester.getRect(find.byType(AppKit)).left);
+    expect(button.width, lessThan(200));
+  });
 }

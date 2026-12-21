@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/history.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/theme/tokens.g.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
 
 import 'fake_backend.dart';
@@ -120,5 +121,23 @@ void main() {
 
     expect(kit.workspace.open.value?.page, 'p1');
     expect(kit.workspace.open.value?.app, isNull);
+  });
+
+  testWidgets('an App’s frame names an untitled Page and keeps Open at its '
+      'right edge', (tester) async {
+    final kit = await show(tester, '[Habits](liquid://page/p1/app1)');
+    await kit.workspace.rename('p1', '');
+    await tester.pumpAndSettle();
+
+    final embed = find.byKey(const ValueKey('app embed app1'));
+    expect(
+      find.descendant(of: embed, matching: find.text('· Untitled')),
+      findsOneWidget,
+    );
+    final open = find.byKey(const ValueKey('app embed open app1'));
+    expect(
+      tester.getRect(embed).right - tester.getRect(open).right,
+      lessThan(WsMetrics.space3),
+    );
   });
 }

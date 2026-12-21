@@ -139,4 +139,30 @@ void main() {
     await key(tester, LogicalKeyboardKey.backspace);
     expect(order(), [plan.id, days.id, ideas.id]);
   });
+
+  testWidgets('the handle stays while the pointer moves to it, slanted or '
+      'straight', (tester) async {
+    await section(tester, const CodePart('one\ntwo\nthree\nfour\nfive'));
+    final view = views()[2];
+    final block = tester.getRect(find.byKey(Key('flow ${view.id}')));
+    final mouse = await hover(tester, slot(view));
+    final target = tester.getCenter(handle(view));
+
+    for (final from in [
+      block.bottomLeft + const Offset(6, -4),
+      Offset(block.left + 6, target.dy),
+    ]) {
+      await mouse.moveTo(from);
+      await tester.pumpAndSettle();
+      for (var step = 1; step <= 20; step++) {
+        await mouse.moveTo(Offset.lerp(from, target, step / 20)!);
+        await tester.pumpAndSettle();
+        expect(handle(view), findsOneWidget, reason: 'step $step from $from');
+      }
+    }
+
+    await mouse.moveTo(block.topLeft - const Offset(60, 0));
+    await tester.pumpAndSettle();
+    expect(handle(view), findsNothing);
+  });
 }

@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../controls.dart';
 import '../diff/diff_lines.dart';
 import '../diff/diff_model.dart';
+import '../highlight.dart';
 import '../rust/api/workspace.dart';
 import '../session/agents_state.dart' show HostAgent;
 import '../theme/icons.dart';
@@ -14,6 +15,7 @@ import '../theme/tokens.g.dart';
 import 'app_draft.dart';
 import 'app_kit.dart';
 import 'app_view.dart';
+import 'explorer.dart' show untitled;
 import 'workspace_state.dart';
 
 enum _Part { app, code, versions }
@@ -69,20 +71,21 @@ class _AppPageState extends State<AppPage> {
     }
   }
 
-  (String, String) _places() {
+  List<String> _crumbs() {
+    final app = widget.title.isEmpty ? 'App' : widget.title;
     for (final area in widget.state.areas.value) {
       for (final page in widget.state.pages(area.id).value) {
-        if (page.id == widget.page) return (area.name, page.title);
+        if (page.id == widget.page) {
+          return [area.name, page.title.isEmpty ? untitled : page.title, app];
+        }
       }
     }
-    return ('', '');
+    return [app];
   }
 
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final (area, page) = _places();
-    final crumbs = [area, page, widget.title.isEmpty ? 'App' : widget.title];
     final muted = TextStyle(color: ws.textMuted);
     final draft = _summary?.draft;
     final versions = _summary?.versions ?? const <BridgeAppVersion>[];
@@ -99,31 +102,37 @@ class _AppPageState extends State<AppPage> {
           child: Row(
             children: [
               Expanded(
-                child: Row(
-                  children: [
-                    for (final (at, label) in crumbs.indexed) ...[
-                      if (at > 0)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: WsMetrics.space2,
+                child: ListenableBuilder(
+                  listenable: widget.state.pagesChanged,
+                  builder: (context, _) {
+                    final crumbs = _crumbs();
+                    return Row(
+                      children: [
+                        for (final (at, label) in crumbs.indexed) ...[
+                          if (at > 0)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: WsMetrics.space2,
+                              ),
+                              child: Text('›', style: muted),
+                            ),
+                          Flexible(
+                            child: Text(
+                              label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: at == crumbs.length - 1
+                                  ? TextStyle(
+                                      color: ws.text,
+                                      fontWeight: WsMetrics.fwMedium,
+                                    )
+                                  : muted,
+                            ),
                           ),
-                          child: Text('›', style: muted),
-                        ),
-                      Flexible(
-                        child: Text(
-                          label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: at == crumbs.length - 1
-                              ? TextStyle(
-                                  color: ws.text,
-                                  fontWeight: WsMetrics.fwMedium,
-                                )
-                              : muted,
-                        ),
-                      ),
-                    ],
-                  ],
+                        ],
+                      ],
+                    );
+                  },
                 ),
               ),
               Segments<_Part>(
@@ -290,38 +299,47 @@ class _CodeViewState extends State<_CodeView> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               SizedBox(
-                width: WsMetrics.widthSide * 0.6,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (final connection
-                        in widget.draft?.connections ??
-                            const <BridgeDraftConnection>[])
-                      Padding(
-                        key: Key('review connection ${connection.alias}'),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: WsMetrics.space3,
-                          vertical: WsMetrics.space2,
-                        ),
-                        child: Text(
-                          connectionLine(connection),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: appType(
-                            WsMetrics.fsSmall,
-                            WsMetrics.lhSmall,
-                            color: context.ws.textMuted,
+                width: WsMetrics.widthSide * 0.75,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    WsMetrics.space4,
+                    (WsMetrics.rowHeader - WsMetrics.rowNav) / 2,
+                    WsMetrics.space3,
+                    WsMetrics.space3,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final connection
+                          in widget.draft?.connections ??
+                              const <BridgeDraftConnection>[])
+                        Padding(
+                          key: Key('review connection ${connection.alias}'),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: WsMetrics.space4,
+                            vertical: WsMetrics.space2,
+                          ),
+                          child: Text(
+                            connectionLine(connection),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: appType(
+                              WsMetrics.fsSmall,
+                              WsMetrics.lhSmall,
+                              color: context.ws.textMuted,
+                            ),
                           ),
                         ),
-                      ),
-                    for (final name in names)
-                      _FileRow(
-                        name: name,
-                        selected: name == shown,
-                        status: changes[name]?.kind,
-                        onTap: () => setState(() => _chosen = name),
-                      ),
-                  ],
+                      for (final name in names)
+                        _FileRow(
+                          key: Key('app file $name'),
+                          name: name,
+                          selected: name == shown,
+                          status: changes[name]?.kind,
+                          onTap: () => setState(() => _chosen = name),
+                        ),
+                    ],
+                  ),
                 ),
               ),
               Expanded(
@@ -337,6 +355,7 @@ class _CodeViewState extends State<_CodeView> {
 
 class _FileRow extends StatelessWidget {
   const _FileRow({
+    super.key,
     required this.name,
     required this.selected,
     required this.status,
@@ -351,13 +370,17 @@ class _FileRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final color = selected ? ws.accent : ws.text;
+    final radius = BorderRadius.circular(WsMetrics.radius);
     return InkWell(
       onTap: onTap,
+      borderRadius: radius,
       child: Container(
         height: WsMetrics.rowNav,
-        padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
-        color: selected ? ws.accentSubtle : null,
+        padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space4),
+        decoration: BoxDecoration(
+          color: selected ? ws.selected : null,
+          borderRadius: radius,
+        ),
         child: Row(
           spacing: WsMetrics.space2,
           children: [
@@ -370,7 +393,7 @@ class _FileRow extends StatelessWidget {
                 style: appType(
                   WsMetrics.fsSide,
                   WsMetrics.lhSide,
-                  color: color,
+                  color: selected ? ws.text : ws.textMuted,
                 ),
               ),
             ),
@@ -438,17 +461,8 @@ class _Source extends StatelessWidget {
             color: ws.recess,
             padding: const EdgeInsets.all(WsMetrics.space4),
             child: SingleChildScrollView(
-              child: SelectableText(
-                text,
-                style:
-                    appType(
-                      WsMetrics.fsMono,
-                      WsMetrics.lhMono,
-                      color: ws.text,
-                    ).copyWith(
-                      fontFamily: WsMetrics.fontMono.first,
-                      fontFamilyFallback: WsMetrics.fontMono,
-                    ),
+              child: SelectableText.rich(
+                highlight(context, text, language: languageOf(name)),
               ),
             ),
           ),

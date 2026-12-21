@@ -354,8 +354,8 @@ final class WsPalette {
   static const dark = WsPalette(
     chrome: Color(0xFF0E1013),
     card: Color(0xFF1E2126),
-    subtle: Color(0xFF202020),
-    surface: Color(0xFF252525),
+    subtle: Color(0xFF22252B),
+    surface: Color(0xFF262A30),
     hover: Color(0xFF2D3138),
     hoverCard: Color(0xFF2A2E34),
     field: Color(0xFF1F2227),

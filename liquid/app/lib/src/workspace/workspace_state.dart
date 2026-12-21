@@ -897,7 +897,7 @@ class WorkspaceState {
         if (page.template) (area.id, page),
   ];
 
-  Listenable get templatesChanged =>
+  Listenable get pagesChanged =>
       Listenable.merge([areas, for (final area in areas.value) pages(area.id)]);
 
   Future<void> duplicatePage(String page, {bool template = false}) async {

@@ -147,22 +147,25 @@ class _AppBlockState extends State<AppBlock> {
               color: ws.textMuted,
             ),
             const SizedBox(width: WsMetrics.space2),
-            Flexible(
-              child: Text(
-                title.isEmpty ? 'App' : title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+            Expanded(
+              child: Row(
+                spacing: WsMetrics.space2,
+                children: [
+                  Flexible(
+                    child: Text(
+                      title.isEmpty ? 'App' : title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  if (inUse case final version?)
+                    Text(
+                      'v${version.number}',
+                      style: TextStyle(color: ws.textMuted),
+                    ),
+                ],
               ),
             ),
-            if (inUse case final version?)
-              Padding(
-                padding: const EdgeInsets.only(left: WsMetrics.space2),
-                child: Text(
-                  'v${version.number}',
-                  style: TextStyle(color: ws.textMuted),
-                ),
-              ),
-            const Spacer(),
             MenuButton<void>(
               key: Key('app more ${widget.view.id}'),
               icon: LucideIcons.ellipsis,
@@ -191,6 +194,7 @@ class _AppBlockState extends State<AppBlock> {
               onChanged: () => unawaited(_load(fresh: true)),
             ),
           ),
+        const SizedBox(height: WsMetrics.space3),
         ListenableBuilder(listenable: _app, builder: (_, _) => _body()),
       ],
     );

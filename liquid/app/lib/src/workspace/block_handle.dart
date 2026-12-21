@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -266,42 +267,46 @@ class _FlowSlotState extends State<FlowSlot> {
   Widget _handleButton(Size size) {
     final ws = context.ws;
     return MouseRegion(
+      hitTestBehavior: HitTestBehavior.translucent,
       onEnter: (_) => _set(() => _onHandle = true),
       onExit: (_) => _set(() => _onHandle = false),
-      child: Draggable<String>(
-        data: _view.id,
-        dragAnchorStrategy: pointerDragAnchorStrategy,
-        onDragStarted: () {
-          _views.selected.value = null;
-          _set(() => _dragging = true);
-        },
-        onDragEnd: (_) {
-          if (mounted) _set(() => _dragging = false);
-        },
-        feedback: Opacity(
-          opacity: 0.5,
-          child: Container(
-            width: size.width,
-            height: size.height.clamp(WsMetrics.rowMenu, 120),
-            decoration: BoxDecoration(
-              color: ws.accentSubtle,
-              border: Border.all(color: ws.accent),
-              borderRadius: BorderRadius.circular(WsMetrics.radius),
+      child: Align(
+        alignment: Alignment.topLeft,
+        child: Draggable<String>(
+          data: _view.id,
+          dragAnchorStrategy: pointerDragAnchorStrategy,
+          onDragStarted: () {
+            _views.selected.value = null;
+            _set(() => _dragging = true);
+          },
+          onDragEnd: (_) {
+            if (mounted) _set(() => _dragging = false);
+          },
+          feedback: Opacity(
+            opacity: 0.5,
+            child: Container(
+              width: size.width,
+              height: size.height.clamp(WsMetrics.rowMenu, 120),
+              decoration: BoxDecoration(
+                color: ws.accentSubtle,
+                border: Border.all(color: ws.accent),
+                borderRadius: BorderRadius.circular(WsMetrics.radius),
+              ),
             ),
           ),
-        ),
-        child: MenuButton<VoidCallback>(
-          width: 220,
-          entries: _menuEntries,
-          onSelected: (action) => action(),
-          onOpen: _opened,
-          onClose: _closed,
-          trigger: (open) => LiquidIconButton(
-            key: Key('handle ${_view.id}'),
-            icon: LucideIcons.gripVertical,
-            tooltip: 'Drag to move, click to open the menu',
-            on: _selected,
-            onPressed: open,
+          child: MenuButton<VoidCallback>(
+            width: 220,
+            entries: _menuEntries,
+            onSelected: (action) => action(),
+            onOpen: _opened,
+            onClose: _closed,
+            trigger: (open) => LiquidIconButton(
+              key: Key('handle ${_view.id}'),
+              icon: LucideIcons.gripVertical,
+              tooltip: 'Drag to move, click to open the menu',
+              on: _selected,
+              onPressed: open,
+            ),
           ),
         ),
       ),
@@ -378,6 +383,8 @@ class _FlowSlotState extends State<FlowSlot> {
               return Positioned(
                 left: anchor.left - WsMetrics.rowMenu,
                 top: anchor.top,
+                width: WsMetrics.rowMenu,
+                height: math.max(anchor.height, WsMetrics.sizeButton),
                 child: _handleButton(info.childSize),
               );
             },

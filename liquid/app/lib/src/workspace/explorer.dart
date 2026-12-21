@@ -214,7 +214,7 @@ class _Templates extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge([
-      state.templatesChanged,
+      state.pagesChanged,
       state.folded,
       state.open,
     ]),

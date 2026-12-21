@@ -583,26 +583,29 @@ class _WorkspacePageState extends State<WorkspacePage> {
             ],
           );
         }
-        return Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: const EdgeInsets.only(right: WsMetrics.space2),
-              child: widget.version
-                  ? PageIcon(
-                      icon,
-                      size: WsMetrics.fsDisplay,
-                      color: context.ws.text,
-                    )
-                  : PageIconButton(
-                      state: widget.state,
-                      page: widget.open.page,
-                      icon: icon,
-                      shown: true,
-                    ),
-            ),
-            Expanded(child: title),
-          ],
+        return Padding(
+          padding: const EdgeInsets.only(top: WsMetrics.sizeButton),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(right: WsMetrics.space2),
+                child: widget.version
+                    ? PageIcon(
+                        icon,
+                        size: WsMetrics.fsDisplay,
+                        color: context.ws.text,
+                      )
+                    : PageIconButton(
+                        state: widget.state,
+                        page: widget.open.page,
+                        icon: icon,
+                        shown: true,
+                      ),
+              ),
+              Expanded(child: title),
+            ],
+          ),
         );
       },
     ),

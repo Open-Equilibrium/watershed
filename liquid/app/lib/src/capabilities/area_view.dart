@@ -199,7 +199,7 @@ class _CodeSurface extends StatelessWidget {
           child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(
               40,
-              6,
+              6 + WsMetrics.sizeButton,
               WsMetrics.reviewMargin,
               WsMetrics.space8,
             ),

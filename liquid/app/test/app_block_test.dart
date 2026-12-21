@@ -5,6 +5,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/theme/tokens.g.dart';
+import 'package:liquid/src/workspace/app_block.dart';
+import 'package:liquid/src/workspace/workspace_state.dart' show mutation;
 
 import 'focus_kit.dart';
 import 'page_kit.dart';
@@ -80,5 +83,34 @@ void main() {
     await tester.pumpAndSettle();
     expect(dialog, findsNothing);
     await mouse.removePointer();
+  });
+
+  testWidgets('an App Block keeps its menu at the right edge', (tester) async {
+    final kit = PageKit();
+    await kit.show(tester, [const AppPart('Fitness overview')]);
+    final view = kit.fake.views[kit.page]!.last;
+
+    expect(
+      tester.getRect(find.byKey(Key('app more ${view.id}'))).right,
+      tester.getRect(find.byType(AppBlock)).right,
+    );
+  });
+
+  testWidgets('a Page icon leaves the title where it was, clear of the '
+      'header', (tester) async {
+    final kit = PageKit();
+    await kit.show(tester, [const TextPart('Plan')]);
+    double top() => tester.getTopLeft(find.byKey(const Key('page-title'))).dy;
+    final plain = top();
+    final header = tester.getRect(find.byKey(const Key('page-header')));
+    expect(plain - header.bottom, greaterThanOrEqualTo(WsMetrics.space8));
+
+    await kit.workspace.apply(
+      mutation(BridgeMutationKind.setPageIcon, page: kit.page, text: '🌸'),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('page icon')), findsOneWidget);
+    expect(top(), plain);
   });
 }
