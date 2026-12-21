@@ -916,6 +916,7 @@ fn a_session_queues_edits_cancels_and_stops_turns_through_the_bridge() {
         .remove(0)
         .decision;
     asked.respond(request.id, decision).expect("answered");
+    until(|| asked.turns().expect("the turns")[0].status == BridgeTurnStatus::Completed);
     asked.set_model(scripted()).expect("model set");
     assert_eq!(
         asked.permissions().expect("the permissions"),

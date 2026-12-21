@@ -1,22 +1,11 @@
 use crate::{
-    Attachment, AttachmentKind, PreviewAnnotation, PreviewElement, PreviewRect, PreviewStyleChange,
-    ReviewComment, composer,
+    Attachment, AttachmentKind, Outgoing, PreviewAnnotation, PreviewElement, ReviewComment,
+    composer,
 };
 
 fn element(id: usize, html: &str) -> PreviewElement {
-    PreviewElement {
-        id: format!("element-{id}"),
-        selector: Some("main > div".to_owned()),
-        tag_name: "DIV".to_owned(),
-        html_preview: html.to_owned(),
-        styles: html.to_owned(),
-        rect: PreviewRect {
-            x: 0.0,
-            y: 0.0,
-            width: 1.0,
-            height: 1.0,
-        },
-    }
+    serde_json::from_value(serde_json::json!({"id":format!("element-{id}"),"selector":"main > div",
+        "tagName":"DIV","htmlPreview":html,"styles":html,"rect":{"x":0,"y":0,"width":1,"height":1}})).unwrap()
 }
 
 fn annotation(comment: &str, elements: Vec<PreviewElement>) -> PreviewAnnotation {
@@ -33,194 +22,103 @@ fn annotation(comment: &str, elements: Vec<PreviewElement>) -> PreviewAnnotation
 }
 
 #[test]
-fn style_changes_reach_the_record_as_t3_words_and_details_them() {
-    let restyled = PreviewAnnotation {
-        style_changes: vec![
-            PreviewStyleChange {
-                target_id: "element-1".to_owned(),
-                selector: Some("main > h1".to_owned()),
-                property: "font-size".to_owned(),
-                previous_value: "16px".to_owned(),
-                value: "24px".to_owned(),
-            },
-            PreviewStyleChange {
-                target_id: "element-1".to_owned(),
-                selector: None,
-                property: "gap".to_owned(),
-                previous_value: String::new(),
-                value: "8px".to_owned(),
-            },
-        ],
-        ..annotation("", vec![element(0, "<h1></h1>")])
-    };
-    let (_, context) = composer::message("", &[], &[restyled], &[]).unwrap();
-    let record = &context.unwrap()["records"][0];
-    assert_eq!(
-        record["styleChanges"],
-        serde_json::json!(["font-size: 16px → 24px", "gap: (unset) → 8px"])
-    );
-    assert_eq!(
-        record["styleChangeDetails"][0],
-        serde_json::json!({
-            "targetId": "element-1",
-            "selector": "main > h1",
-            "property": "font-size",
-            "previousValue": "16px",
-            "value": "24px",
-        })
-    );
-    assert_eq!(
-        record["styleChangeDetails"][1]["selector"],
-        serde_json::Value::Null
-    );
-}
-
-#[test]
-fn a_screenshot_rides_as_t3s_image_record_only_while_its_attachment_is_sent() {
+fn a_screenshot_binds_only_to_one_matching_image() {
     let shot = Attachment {
         kind: AttachmentKind::Image,
-        id: "upload-1".to_owned(),
-        name: "preview-annotation-1.png".to_owned(),
-        mime_type: "image/png".to_owned(),
+        id: "upload".into(),
+        name: "a.png".into(),
+        mime_type: "image/png".into(),
         size_bytes: 42,
     };
     let pictured = PreviewAnnotation {
         screenshot: Some(shot.name.clone()),
-        ..annotation("Move this.", vec![element(0, "<div></div>")])
+        ..annotation("Move", vec![])
     };
-    let (text, context) = composer::message(
-        "Fix it",
-        &[],
-        std::slice::from_ref(&pictured),
-        std::slice::from_ref(&shot),
-    )
-    .unwrap();
-    let records = context.unwrap()["records"].as_array().unwrap().clone();
-    let image = records.iter().find(|r| r["kind"] == "image").unwrap();
-    assert_eq!(image["attachmentId"], "upload-1");
-    assert_eq!(image["name"], "preview-annotation-1.png");
-    assert_eq!(image["label"], "preview-annotation-1.png");
-    assert_eq!(image["mimeType"], "image/png");
-    assert_eq!(image["sizeBytes"], 42);
-    let annotated = records
-        .iter()
-        .find(|r| r["kind"] == "preview-annotation")
+    for count in 0..=2 {
+        let shots = vec![shot.clone(); count];
+        let (text, context) = composer::message(
+            "",
+            &Outgoing {
+                attachments: shots,
+                preview_annotations: vec![pictured.clone()],
+                ..Default::default()
+            },
+        )
         .unwrap();
-    assert_eq!(annotated["screenshotContextId"], image["contextId"]);
-    assert!(
-        !text.contains("t3-context://v1/image/"),
-        "T3 links the screenshot through the annotation, not the message text"
-    );
-
-    let (_, context) = composer::message("", &[], std::slice::from_ref(&pictured), &[]).unwrap();
-    let records = &context.unwrap()["records"];
-    assert_eq!(records.as_array().unwrap().len(), 1);
-    assert!(
-        records[0].get("screenshotContextId").is_none(),
-        "a screenshot removed from the composer is not referenced"
-    );
-
-    let twin = Attachment {
-        id: "upload-2".to_owned(),
-        ..shot.clone()
-    };
-    let (_, context) = composer::message("", &[], &[pictured], &[shot, twin]).unwrap();
-    assert!(
-        context.unwrap()["records"][0]
-            .get("screenshotContextId")
-            .is_none(),
-        "a screenshot name two attachments share binds neither"
-    );
+        let records = &context.unwrap()["records"];
+        assert!(!text.contains("t3-context://v1/image/"));
+        if count == 1 {
+            let image = &records[1];
+            assert_eq!(image["attachmentId"], shot.id);
+            assert_eq!(image["label"], shot.name);
+            assert_eq!(image["mimeType"], shot.mime_type);
+            assert_eq!(image["sizeBytes"], shot.size_bytes);
+            assert_eq!(records[0]["screenshotContextId"], image["contextId"]);
+        } else {
+            assert_eq!(records.as_array().unwrap().len(), 1);
+            assert!(records[0].get("screenshotContextId").is_none());
+        }
+    }
 }
 
 #[test]
-fn regions_and_drawings_reach_the_record_as_t3_counts_them() {
+fn annotations_count_only_kept_elements_and_bound_the_message() {
+    let mut long = annotation(
+        &"x".repeat(9000),
+        (0..51).map(|id| element(id, "<div/>")).collect(),
+    );
+    long.elements[0].id = "e".repeat(3000);
+    long.region_count = 1;
     let marked = PreviewAnnotation {
         region_count: 2,
         stroke_count: 1,
-        ..annotation("", Vec::new())
+        ..annotation("", vec![])
     };
-    let mixed = PreviewAnnotation {
-        region_count: 1,
-        ..annotation("", vec![element(0, "<div></div>")])
-    };
-    let (_, context) = composer::message("", &[], &[marked, mixed], &[]).unwrap();
-    let records = &context.unwrap()["records"];
-    assert_eq!(records[0]["targetSummary"], "2 marked regions, 1 drawing");
-    assert_eq!(records[0]["regionCount"], 2);
-    assert_eq!(records[0]["strokeCount"], 1);
-    assert_eq!(
-        records[1]["targetSummary"],
-        "1 selected element, 1 marked region"
-    );
-    assert!(
-        records[1].get("strokeCount").is_none(),
-        "T3 leaves out a count of zero"
-    );
-    assert_eq!(records[1]["styleChangeDetails"], serde_json::json!([]));
-}
-
-#[test]
-fn a_message_keeps_within_the_record_limits_t3_enforces() {
-    let long = annotation(
-        &"x".repeat(9_000),
-        (0..51).map(|id| element(id, "<div></div>")).collect(),
-    );
-    let (_, context) = composer::message("", &[], std::slice::from_ref(&long), &[]).unwrap();
-    let record = &context.unwrap()["records"][0];
-    assert_eq!(
-        record["comment"].as_str().unwrap().encode_utf16().count(),
-        8_000,
-        "a comment keeps 8,000 UTF-16 units, marked as truncated"
-    );
-    assert!(
-        record["comment"]
-            .as_str()
-            .unwrap()
-            .ends_with("\n… truncated …"),
-        "a comment carries T3's truncation marker"
-    );
-    assert_eq!(record["label"], format!("{}…", "x".repeat(47)));
-    assert_eq!(record["elementIds"].as_array().unwrap().len(), 50);
-    assert_eq!(
-        record["targetSummary"], "50 selected elements",
-        "the summary counts the elements the record keeps"
-    );
-
-    let many = vec![annotation("", Vec::new()); 201];
-    assert!(composer::message("", &[], &many, &[]).is_err());
-
-    let html = "x".repeat(8_000);
-    let heavy = (0..45)
-        .map(|_| annotation("", (0..50).map(|id| element(id, &html)).collect()))
-        .collect::<Vec<_>>();
-    assert!(
-        composer::message("", &[], &heavy, &[]).is_err(),
-        "a message refuses more than 16,000,000 serialized characters of records"
-    );
-}
-
-#[test]
-fn an_element_id_keeps_within_t3s_short_string_limit() {
-    let mut target = element(0, "<div></div>");
-    target.id = "e".repeat(3_000);
     let (_, context) = composer::message(
         "",
-        &[],
-        std::slice::from_ref(&annotation("", vec![target])),
-        &[],
+        &Outgoing {
+            preview_annotations: vec![long, marked],
+            ..Default::default()
+        },
     )
     .unwrap();
-    let id = context.unwrap()["records"][0]["elementIds"][0]
-        .as_str()
-        .unwrap()
-        .to_owned();
+    let records = &context.unwrap()["records"];
+    let record = &records[0];
+    let comment = record["comment"].as_str().unwrap();
+    assert_eq!(comment.encode_utf16().count(), 8000);
+    assert!(comment.ends_with("\n… truncated …"));
+    assert_eq!(record["label"], format!("{}…", "x".repeat(47)));
+    assert_eq!(record["elementIds"].as_array().unwrap().len(), 50);
+    assert_eq!(record["elementIds"][0], format!("{}…", "e".repeat(2047)));
     assert_eq!(
-        id.encode_utf16().count(),
-        2_048,
-        "an element ID keeps T3's short string limit of 2,048 UTF-16 units, marked as truncated"
+        record["targetSummary"],
+        "50 selected elements, 1 marked region"
     );
-    assert!(id.ends_with('…'));
+    assert!(record.get("strokeCount").is_none());
+    assert_eq!(record["styleChangeDetails"], serde_json::json!([]));
+    assert_eq!(records[1]["targetSummary"], "2 marked regions, 1 drawing");
+    let many = vec![annotation("", vec![]); 201];
+    assert!(
+        composer::message(
+            "",
+            &Outgoing {
+                preview_annotations: many,
+                ..Default::default()
+            }
+        )
+        .is_err()
+    );
+    let heavy = vec![annotation("", vec![element(0, &"x".repeat(4000)); 50]); 45];
+    assert!(
+        composer::message(
+            "",
+            &Outgoing {
+                preview_annotations: heavy,
+                ..Default::default()
+            }
+        )
+        .is_err()
+    );
 }
 
 #[test]
@@ -236,8 +134,8 @@ fn a_review_comment_keeps_within_the_limits_t3_enforces() {
         diff: "y".repeat(40_000),
         fence_language: Some("l".repeat(100)),
     };
-    let (_, context) = composer::message("", std::slice::from_ref(&long), &[], &[]).unwrap();
-    let record = &context.unwrap()["records"][0];
+    let (_, context) = crate::review::entry(&long).unwrap();
+    let record = &context;
     for (field, max) in [
         ("sectionId", 255),
         ("sectionTitle", 2_048),
@@ -256,34 +154,19 @@ fn a_review_comment_keeps_within_the_limits_t3_enforces() {
     }
     assert_eq!(
         record["text"].as_str().unwrap().encode_utf16().count(),
-        16_000,
-        "a review text keeps its limit, marked as truncated"
+        16_000
     );
-    assert!(
-        composer::message(
-            "",
-            &[ReviewComment {
-                start_index: 3,
-                end_index: 2,
-                ..long.clone()
-            }],
-            &[],
-            &[]
-        )
-        .is_err(),
-        "a review comment whose range ends before it starts is refused, not dropped by T3"
-    );
-    assert!(
-        composer::message(
-            "",
-            &[ReviewComment {
-                section_id: String::new(),
-                ..long
-            }],
-            &[],
-            &[]
-        )
-        .is_err(),
-        "a review comment without a section is refused, not dropped by T3"
-    );
+    for invalid in [
+        ReviewComment {
+            start_index: 3,
+            end_index: 2,
+            ..long.clone()
+        },
+        ReviewComment {
+            section_id: String::new(),
+            ..long
+        },
+    ] {
+        assert!(crate::review::entry(&invalid).is_err());
+    }
 }

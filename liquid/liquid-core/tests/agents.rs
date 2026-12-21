@@ -4,75 +4,15 @@ mod common;
 
 use common::*;
 use liquid_core::{
-    Actor, AgentProfileId, Allows, Applied, AreaId, BlockId, Capability, Cell, ChartKind,
-    ChartSetup, ChartSource, ChartValue, Created, Error, FieldId, FieldKind, Grant, LIQUID_AI,
-    LineId, LineSetup, LineStyle, Mutation, OTHER_AGENTS, Operation, Origin, PageId, Permission,
-    PersonId, Place, Proposal, ProposalId, Purge, Request, RoleId, RoleSetup, Sensitive, Shown,
-    SourceId, Target, Template,
+    Actor, AgentProfileId, Allows, Applied, AreaId, BlockId, Capability, Cell, ChartSource,
+    ChartValue, Created, Error, FieldId, FieldKind, Grant, LIQUID_AI, LineSetup, LineStyle,
+    Mutation, OTHER_AGENTS, Operation, Origin, PageId, Permission, Place, Proposal, ProposalId,
+    Purge, Request, RoleSetup, Sensitive, Shown, Target, Template,
 };
-use serde_json::{Value, json};
-use std::path::PathBuf;
-
-const READ: Allows = Allows {
-    read: true,
-    propose: false,
-    apply: false,
-    approve: false,
-    manage: false,
-};
-
-const EDIT: Allows = Allows {
-    apply: true,
-    ..READ
-};
-
-const SUGGEST: Allows = Allows {
-    propose: true,
-    ..READ
-};
-
-struct Folder(PathBuf);
-
-impl Folder {
-    fn new(name: &str) -> Self {
-        let name = format!("liquid-agents-{name}-{}", std::process::id());
-        let dir = std::env::temp_dir().join(name);
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        Self(dir)
-    }
-}
-
-impl Drop for Folder {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
-
-fn table(workspace: &mut Workspace, area: &AreaId, name: &str) -> BlockId {
-    let Created::Table(table) = created(
-        workspace,
-        Mutation::CreateTable {
-            id: None,
-            area: area.clone(),
-            name: name.into(),
-        },
-    ) else {
-        panic!("a Table")
-    };
-    table
-}
-
-fn agent(profile: &str) -> Actor {
-    Actor::Agent {
-        profile: AgentProfileId::new(profile),
-        for_person: PersonId::new("benni"),
-        thread: format!("thread-{profile}"),
-    }
-}
+use serde_json::json;
 
 struct Office {
-    workspace: Workspace,
+    w: Workspace,
     area: AreaId,
     page: PageId,
     expenses: BlockId,
@@ -80,21 +20,10 @@ struct Office {
 
 impl Office {
     fn new() -> Self {
-        let mut workspace = workspace();
-        let area = area(&mut workspace, "Private");
-        let page = page(&mut workspace, &area, "Budget");
-        let Created::Table(expenses) = created(
-            &mut workspace,
-            Mutation::CreateTable {
-                id: None,
-                area: area.clone(),
-                name: "Expenses".into(),
-            },
-        ) else {
-            panic!("a Table")
-        };
+        let (mut workspace, area, page) = private_page("Budget");
+        let expenses = table_in_area(&mut workspace, &area, "Expenses");
         Self {
-            workspace,
+            w: workspace,
             area,
             page,
             expenses,
@@ -102,7 +31,7 @@ impl Office {
     }
 
     fn act(&mut self, actor: &Actor, mutation: Mutation) -> Result<Applied, Error> {
-        self.workspace.apply(Request {
+        self.w.apply(Request {
             actor: actor.clone(),
             origin: Origin::Ui,
             mutation,
@@ -110,7 +39,7 @@ impl Office {
     }
 
     fn edit(&mut self, mutation: Mutation) -> Result<Applied, Error> {
-        apply(&mut self.workspace, mutation)
+        apply(&mut self.w, mutation)
     }
 
     fn proposed(&mut self, actor: &Actor, mutation: Mutation) -> ProposalId {
@@ -120,27 +49,20 @@ impl Office {
         }
     }
 
-    fn role(&mut self, name: &str, grants: Vec<Grant>, sensitive: &[Sensitive]) -> RoleId {
-        let setup = RoleSetup {
-            name: name.into(),
-            grants,
-            sensitive: sensitive.to_vec(),
-        };
-        match self.edit(Mutation::CreateRole { setup }).unwrap().created {
-            Some(Created::Role(role)) => role,
-            other => panic!("a Role, got {other:?}"),
+    fn assign(&mut self, grants: Vec<Grant>) {
+        let role = role(&mut self.w, grants, Sensitive::ALL.into());
+        set_agent_role(&mut self.w, role);
+    }
+
+    fn local(&self, allows: Allows) -> Grant {
+        Grant {
+            target: Target::Area(self.area.clone()),
+            allows,
         }
     }
 
-    fn assign(&mut self, profile: &str, role: &RoleId) -> Result<Applied, Error> {
-        self.edit(Mutation::SetAgentRole {
-            agent: AgentProfileId::new(profile),
-            role: role.clone(),
-        })
-    }
-
     fn page_entries(&mut self) -> Vec<liquid_core::PageEntry> {
-        self.workspace.pages(&self.area).unwrap()
+        self.w.pages(&self.area).unwrap()
     }
 
     fn has_page(&mut self) -> bool {
@@ -156,26 +78,14 @@ impl Office {
     }
 
     fn proposals(&mut self) -> Vec<Proposal> {
-        self.workspace.proposals().unwrap()
-    }
-
-    fn trusted(&mut self, profile: &str) -> Actor {
-        self.edit(Mutation::AllowAgentGrant {
-            thread: format!("thread-{profile}"),
-            profile: AgentProfileId::new(profile),
-            role: Template::CanManage.id(),
-            area: None,
-            expires: None,
-        })
-        .unwrap();
-        agent(profile)
+        self.w.proposals().unwrap()
     }
 }
 
 #[test]
 fn an_agent_deleting_a_page_proposes_and_approval_deletes_it_and_undo_restores_it() {
     let mut office = Office::new();
-    let scribe = office.trusted("scribe");
+    let scribe = scribe(&mut office.w, Template::CanManage);
     let page = office.page.clone();
     let proposal = office.proposed(&scribe, Mutation::DeletePage { page });
     assert!(office.has_page(), "a proposal deletes nothing");
@@ -185,21 +95,30 @@ fn an_agent_deleting_a_page_proposes_and_approval_deletes_it_and_undo_restores_i
     assert_eq!(listed[0].actor, scribe);
     assert_eq!(listed[0].description, "Deleted the Page “Budget”");
 
-    office
-        .workspace
-        .approve(&owner(), &Permission::Owner, &proposal)
-        .unwrap();
+    let approve = |w: &mut Workspace, template: Template| {
+        w.approve(&owner(), &Permission::Role(template.id()), &proposal)
+    };
+    assert!(matches!(
+        approve(&mut office.w, Template::CanEdit),
+        Err(Error::Denied {
+            capability: Capability::Approve,
+            ..
+        })
+    ));
+    assert!(office.has_page());
+    assert_eq!(office.proposals().len(), 1);
+    approve(&mut office.w, Template::CanManage).unwrap();
     assert!(!office.has_page());
     assert!(office.proposals().is_empty());
 
-    assert!(office.workspace.undo(&owner()).unwrap().is_some());
+    assert!(office.w.undo(&owner()).unwrap().is_some());
     assert!(office.has_page());
 }
 
 #[test]
 fn changes_to_roles_assignments_and_protection_wait_for_an_agent() {
     let mut office = Office::new();
-    let scribe = office.trusted("scribe");
+    let scribe = scribe(&mut office.w, Template::CanManage);
     let page = office.page.clone();
     office.proposed(
         &scribe,
@@ -226,9 +145,9 @@ fn changes_to_roles_assignments_and_protection_wait_for_an_agent() {
         },
     );
     assert_eq!(office.proposals().len(), 3);
-    assert_eq!(office.workspace.roles().unwrap().len(), 3);
+    assert_eq!(office.w.roles().unwrap().len(), 3);
     assert_eq!(
-        office.workspace.agent_roles().unwrap(),
+        office.w.agent_roles().unwrap(),
         [
             (AgentProfileId::new(LIQUID_AI), Template::CanEdit.id()),
             (AgentProfileId::new(OTHER_AGENTS), Template::CanEdit.id()),
@@ -240,12 +159,12 @@ fn changes_to_roles_assignments_and_protection_wait_for_an_agent() {
 #[test]
 fn approving_refuses_with_a_reason_when_its_target_is_gone_and_keeps_the_proposal() {
     let mut office = Office::new();
-    let scribe = office.trusted("scribe");
+    let scribe = scribe(&mut office.w, Template::CanManage);
     let page = office.page.clone();
     let proposal = office.proposed(&scribe, Mutation::DeletePage { page: page.clone() });
     office.edit(Mutation::DeletePage { page }).unwrap();
     let refused = office
-        .workspace
+        .w
         .approve(&owner(), &Permission::Owner, &proposal)
         .unwrap_err();
     assert_eq!(
@@ -256,113 +175,159 @@ fn approving_refuses_with_a_reason_when_its_target_is_gone_and_keeps_the_proposa
 }
 
 #[test]
-fn a_role_without_approve_cannot_approve_and_one_with_it_can() {
+fn denied_edits_name_only_targets_inside_the_current_grant() {
+    use Mutation::*;
     let mut office = Office::new();
-    let scribe = office.trusted("scribe");
-    let page = office.page.clone();
-    let proposal = office.proposed(&scribe, Mutation::DeletePage { page });
-    let refused = office
-        .workspace
-        .approve(
-            &owner(),
-            &Permission::Role(Template::CanEdit.id()),
-            &proposal,
-        )
-        .unwrap_err();
-    assert!(matches!(
-        refused,
-        Error::Denied {
-            capability: Capability::Approve,
-            ..
-        }
-    ));
-    assert!(office.has_page());
-    assert_eq!(office.proposals().len(), 1);
-
     office
-        .workspace
-        .approve(
-            &owner(),
-            &Permission::Role(Template::CanManage.id()),
-            &proposal,
-        )
+        .edit(RenameWorkspace {
+            name: "Books".into(),
+        })
         .unwrap();
-    assert!(!office.has_page());
+    let actor = scribe(&mut office.w, Template::CanView);
+    let other = area(&mut office.w, "Other");
+    for (mutation, name) in [
+        (RenameWorkspace { name: "New".into() }, "Books"),
+        (
+            RenameArea {
+                area: office.area.clone(),
+                name: "New".into(),
+            },
+            "Private",
+        ),
+        (
+            RenamePage {
+                page: office.page.clone(),
+                title: "New".into(),
+            },
+            "Budget",
+        ),
+        (
+            RenameDatabase {
+                block: office.expenses.clone(),
+                name: "New".into(),
+            },
+            "Expenses",
+        ),
+    ] {
+        for (area, disclosed) in [(None, name), (Some(other.clone()), "")] {
+            allow_grant(&mut office.w, "t", Template::CanView, area, None);
+            assert_eq!(
+                office.act(&actor, mutation.clone()).unwrap_err(),
+                Error::Denied {
+                    capability: Capability::Apply,
+                    table: disclosed.into()
+                }
+            );
+        }
+    }
+    assert!(office.proposals().is_empty());
 }
 
 #[test]
-fn a_copy_or_placement_of_a_table_needs_read_on_it() {
+fn copying_or_binding_requires_read_on_the_source() {
+    use Mutation::*;
     let mut office = Office::new();
-    let archive = area(&mut office.workspace, "Archive");
-    let secret = table(&mut office.workspace, &archive, "Secret");
-    let area = office.area.clone();
+    let w = &mut office.w;
+    let archive = area(w, "Archive");
+    let source = page(w, &archive, "Records");
+    let secret = table(w, &source, "Secret").0;
+    let (_, from) = section(w, &source, None, "Confidential");
     let page = office.page.clone();
-    let editor = office.role(
-        "Editor",
-        vec![Grant {
-            target: Target::Area(area.clone()),
-            allows: EDIT,
-        }],
-        &Sensitive::ALL,
+    let (_, view) = table(w, &page, "Public");
+    w.set_app_runtime(liquid_core::AppRuntime {
+        program: worker_program(),
+        confinement: confinement(),
+    });
+    let (app, _) = create_app(
+        w,
+        &page,
+        r#"import {app,connection} from "liquid:app";
+        export default app({tables:{},connections:{records:connection()},queries:{},actions:{}});"#,
     );
-    office.assign("scribe", &editor).unwrap();
-    let scribe = office.trusted("scribe");
-    let refused = office
-        .act(
-            &scribe,
-            Mutation::DuplicateTable {
-                id: None,
-                page: page.clone(),
-                after: None,
-                table: secret.clone(),
-                name: "Copy".into(),
-                tabs: Vec::new(),
-            },
-        )
-        .unwrap_err();
-    assert_eq!(
-        refused,
-        Error::Denied {
-            capability: Capability::Read,
-            table: String::new(),
-        }
-    );
-    let refused = office
-        .act(
-            &scribe,
-            Mutation::AddTableView {
-                page,
-                after: None,
-                table: secret,
-                title: "Peek".into(),
-                tabs: Vec::new(),
-            },
-        )
-        .unwrap_err();
-    assert!(matches!(
-        refused,
-        Error::Denied {
-            capability: Capability::Read,
-            ..
-        }
-    ));
-    assert_eq!(office.proposals().len(), 0);
+    let copies = [
+        DuplicateTable {
+            id: None,
+            page: page.clone(),
+            after: None,
+            table: secret.clone(),
+            name: "Copy".into(),
+            tabs: vec![],
+        },
+        AddTableView {
+            page: page.clone(),
+            after: None,
+            table: secret.clone(),
+            title: "Peek".into(),
+            tabs: vec![],
+        },
+        SetViewTable {
+            page: page.clone(),
+            view,
+            table: secret.clone(),
+        },
+        CopyBlock {
+            page: page.clone(),
+            after: None,
+            source: source.clone(),
+            view: from,
+        },
+        InsertTemplate {
+            page: page.clone(),
+            after: None,
+            template: source.clone(),
+        },
+        CreatePageFrom {
+            area: office.area.clone(),
+            parent: None,
+            template: source,
+            id: None,
+        },
+        SetAppDraftConnection {
+            page: page.clone(),
+            block: app.clone(),
+            alias: "records".into(),
+            table: secret.clone(),
+        },
+    ];
+    office.assign(vec![office.local(EDIT)]);
+    let scribe = scribe(&mut office.w, Template::CanManage);
+    let area = office.area.clone();
+    let destination = |w: &mut Workspace| (w.views(&page, 0, usize::MAX), w.pages(&area));
+    let before = destination(&mut office.w);
+    for mutation in &copies {
+        assert_eq!(
+            office.act(&scribe, mutation.clone()).unwrap_err(),
+            unreadable(),
+            "{mutation:?}"
+        );
+    }
+    assert_eq!(destination(&mut office.w), before);
+    assert!(office.proposals().is_empty());
+    office.assign(vec![
+        office.local(EDIT),
+        Grant {
+            target: Target::Area(archive),
+            allows: READ,
+        },
+    ]);
+    for mutation in copies {
+        office.act(&scribe, mutation).unwrap();
+    }
+    let bind = BindAppConnection {
+        page: page.clone(),
+        block: app.clone(),
+        alias: "records".into(),
+        table: secret,
+    };
+    assert_eq!(office.act(&scribe, bind).unwrap_err(), Error::NotAllowed);
+    assert!(office.w.app(&page, &app).unwrap().connections.is_empty());
 }
 
 #[test]
 fn purging_a_page_or_table_for_good_takes_its_proposals_and_their_history_with_it() {
     let mut office = Office::new();
-    let area = office.area.clone();
-    let suggester = office.role(
-        "Suggester",
-        vec![Grant {
-            target: Target::Area(area),
-            allows: SUGGEST,
-        }],
-        &Sensitive::ALL,
-    );
-    office.assign("scribe", &suggester).unwrap();
-    let scribe = office.trusted("scribe");
+    office.assign(vec![office.local(SUGGEST)]);
+    let scribe = scribe(&mut office.w, Template::CanManage);
     let (page, expenses) = (office.page.clone(), office.expenses.clone());
     office.proposed(
         &scribe,
@@ -373,7 +338,7 @@ fn purging_a_page_or_table_for_good_takes_its_proposals_and_their_history_with_i
     );
     let denied = office.proposed(&scribe, Mutation::DeletePage { page: page.clone() });
     office
-        .workspace
+        .w
         .deny(&owner(), &Permission::Owner, &denied)
         .unwrap();
     let row = office.proposed(
@@ -387,10 +352,7 @@ fn purging_a_page_or_table_for_good_takes_its_proposals_and_their_history_with_i
     office
         .edit(Mutation::DeletePage { page: page.clone() })
         .unwrap();
-    office
-        .workspace
-        .purge(&owner(), &Purge::Page(page))
-        .unwrap();
+    office.w.purge(&owner(), &Purge::Page(page)).unwrap();
     let listed: Vec<ProposalId> = office.proposals().into_iter().map(|kept| kept.id).collect();
     assert_eq!(listed, [row]);
 
@@ -399,12 +361,9 @@ fn purging_a_page_or_table_for_good_takes_its_proposals_and_their_history_with_i
             block: expenses.clone(),
         })
         .unwrap();
-    office
-        .workspace
-        .purge(&owner(), &Purge::Table(expenses))
-        .unwrap();
+    office.w.purge(&owner(), &Purge::Table(expenses)).unwrap();
     assert!(office.proposals().is_empty());
-    let history = office.workspace.history(None, 100).unwrap();
+    let history = office.w.history(None, 100).unwrap();
     assert!(
         history.iter().all(|action| !matches!(
             action.operation,
@@ -414,551 +373,303 @@ fn purging_a_page_or_table_for_good_takes_its_proposals_and_their_history_with_i
     );
 }
 
+fn unreadable() -> Error {
+    Error::Denied {
+        capability: Capability::Read,
+        table: String::new(),
+    }
+}
+
+fn formula(table: &BlockId, field: &FieldId, formula: String) -> Mutation {
+    Mutation::SetFieldFormula {
+        block: table.clone(),
+        field: field.clone(),
+        formula,
+    }
+}
+
+fn line(formula: String) -> LineSetup {
+    LineSetup {
+        label: "Total".into(),
+        formula,
+        style: LineStyle::Plain,
+    }
+}
+
 #[test]
-fn a_chart_or_formula_reading_a_source_or_page_outside_the_agents_reads_is_refused() {
-    let folder = Folder::new("derived-reads");
+fn derived_fields_hide_every_unreadable_reference_from_writes_reads_sorts_and_filters() {
+    let mut office = Office::new();
+    let page = office.page.clone();
+    let t = office.expenses.clone();
+    let archive = area(&mut office.w, "Archive");
+    let other = common::page(&mut office.w, &archive, "Ledger");
+    let w = &mut office.w;
+    let folder = Folder::new("reads");
     let path = folder.0.join("ledger.csv");
     std::fs::write(&path, "Date,Amount\n2026-10-24,3200\n").unwrap();
-    let mut office = Office::new();
-    let archive = area(&mut office.workspace, "Archive");
-    let Created::Source(source) = office
-        .workspace
+    let Some(Created::Source(source)) = w
         .add_source(&owner(), &archive, None, path.to_str().unwrap())
         .unwrap()
         .created
-        .unwrap()
     else {
-        panic!("a Source")
+        panic!()
     };
-    let ledger = page(&mut office.workspace, &archive, "Ledger");
-    let (calculation, _) = block(
-        &mut office.workspace,
-        Mutation::AddCalculationBlock {
-            id: None,
-            page: ledger.clone(),
-            after: None,
+    let Shown::Table(csv) = w.source_file(&source, "").unwrap().shown else {
+        panic!()
+    };
+    let column = &csv.columns[1].id;
+    let secret = table_in_area(w, &archive, "Secret");
+    let amount = field(w, &secret, "Amount", FieldKind::Number);
+    let payroll = row(w, &secret);
+    set_cell(w, &secret, &payroll, &amount, Cell::Number(42.));
+    let sum = format!("SUM({{{secret}.{amount}}})");
+    let ledger = table_in_area(w, &office.area, "Ledger");
+    let [inner, local] = [&ledger, &t].map(|table| {
+        let id = field(w, table, "Inner", FieldKind::Formula);
+        apply(w, formula(table, &id, sum.clone())).unwrap();
+        id
+    });
+    let expense = row(w, &t);
+    let receipts = field(w, &t, "Receipts", FieldKind::File);
+    let mut upload = w.begin_upload(&owner(), 3).unwrap();
+    w.upload(&mut upload, b"123").unwrap();
+    let receipt = liquid_core::Media {
+        name: "tax.txt".into(),
+        media_type: "text/plain".into(),
+        attachment: w.finish_upload(upload).unwrap().id,
+        size: 3,
+    };
+    set_cell(w, &t, &expense, &receipts, Cell::Files(vec![receipt]));
+    let related = field(w, &t, "Payroll", FieldKind::Link);
+    apply(
+        w,
+        Mutation::SetFieldLink {
+            block: t.clone(),
+            field: related.clone(),
+            table: Some(secret.clone()),
         },
+    )
+    .unwrap();
+    set_cell(
+        w,
+        &t,
+        &expense,
+        &related,
+        Cell::Links(vec![payroll.clone()]),
     );
-    let line = office
-        .workspace
-        .calculation(&ledger, &calculation)
-        .unwrap()
-        .unwrap()
-        .lines[0]
-        .id
-        .clone();
-    let Created::Field(total) = created(
-        &mut office.workspace,
-        Mutation::AddField {
-            block: office.expenses.clone(),
-            place: Place::Last,
-            name: "Ledger".into(),
-            kind: FieldKind::Formula,
+    let link = field(w, &t, "Entry", FieldKind::Link);
+    apply(
+        w,
+        Mutation::SetFieldLink {
+            block: t.clone(),
+            field: link.clone(),
+            table: Some(ledger.clone()),
         },
-    ) else {
-        panic!("a Field")
-    };
-    let Created::Block { block: chart, .. } = office
-        .edit(Mutation::AddChartBlock {
-            id: None,
-            page: office.page.clone(),
-            after: None,
-        })
-        .unwrap()
-        .created
-        .unwrap()
-    else {
-        panic!("a Chart Block")
-    };
-    let (page, expenses) = (office.page.clone(), office.expenses.clone());
-    let set_chart = |source: ChartSource| Mutation::SetChart {
-        page: page.clone(),
-        block: chart.clone(),
-        setup: ChartSetup {
-            kind: ChartKind::Bar,
-            source: Some(source),
-            group: None,
-            value: ChartValue::Count,
-        },
-    };
-    let from_calculation = ChartSource::Calculation {
-        page: ledger.clone(),
-        block: calculation.clone(),
-    };
-    let formula = Mutation::SetFieldFormula {
-        block: expenses.clone(),
-        field: total.clone(),
-        formula: format!("{{{ledger}.{calculation}.{line}}}"),
-    };
-    let refused = Error::Denied {
-        capability: Capability::Read,
-        table: String::new(),
-    };
-
-    let editor = office.role(
-        "Editor",
-        vec![Grant {
-            target: Target::Area(office.area.clone()),
-            allows: EDIT,
-        }],
-        &Sensitive::ALL,
+    )
+    .unwrap();
+    let direct = chart(w, &page, ChartSource::Table(secret), ChartValue::Count);
+    let nested = chart(
+        w,
+        &page,
+        ChartSource::Table(ledger.clone()),
+        ChartValue::Sum(inner.clone()),
     );
-    office.assign("scribe", &editor).unwrap();
-    let scribe = office.trusted("scribe");
-    assert_eq!(
-        office
-            .act(&scribe, set_chart(ChartSource::Source(source.clone())))
-            .unwrap_err(),
-        refused
-    );
-    assert_eq!(
-        office
-            .act(&scribe, set_chart(from_calculation.clone()))
-            .unwrap_err(),
-        refused
-    );
-    assert_eq!(office.act(&scribe, formula.clone()).unwrap_err(), refused);
-
-    let reviewer = office.role(
-        "Reviewer",
-        vec![
-            Grant {
-                target: Target::Area(office.area.clone()),
-                allows: EDIT,
-            },
-            Grant {
-                target: Target::Area(archive),
-                allows: READ,
-            },
-        ],
-        &Sensitive::ALL,
-    );
-    office.assign("scribe", &reviewer).unwrap();
-    office
-        .act(&scribe, set_chart(ChartSource::Source(source)))
-        .unwrap();
-    office.act(&scribe, set_chart(from_calculation)).unwrap();
-    office.act(&scribe, formula).unwrap();
-}
-
-struct Reading {
-    office: Office,
-    scribe: Actor,
-    expenses: BlockId,
-    secret: BlockId,
-    secret_amount: FieldId,
-    ledger: BlockId,
-    ledger_inner: FieldId,
-    entry: FieldId,
-    spend_inner: FieldId,
-    source: SourceId,
-    source_amount: String,
-    chart_secret: BlockId,
-    chart_inner: BlockId,
-    calc: BlockId,
-    calc_line: LineId,
-    _folder: Folder,
-}
-
-fn chart_on(office: &mut Office, page: &PageId, source: ChartSource, value: ChartValue) -> BlockId {
-    let Created::Block { block, .. } = office
-        .edit(Mutation::AddChartBlock {
-            id: None,
+    let (calc, id) = calculation(w, &page);
+    apply(
+        w,
+        Mutation::SetLine {
             page: page.clone(),
-            after: None,
-        })
-        .unwrap()
-        .created
-        .unwrap()
-    else {
-        panic!("a Chart Block")
-    };
-    office
-        .edit(Mutation::SetChart {
-            page: page.clone(),
-            block: block.clone(),
-            setup: ChartSetup {
-                kind: ChartKind::Bar,
-                source: Some(source),
-                group: None,
-                value,
-            },
-        })
-        .unwrap();
-    block
-}
-
-impl Reading {
-    fn new() -> Self {
-        let mut office = Office::new();
-        let folder = Folder::new("reads");
-        let work = area(&mut office.workspace, "Work");
-        let secret = table(&mut office.workspace, &work, "Secret");
-        let secret_amount = field(&mut office.workspace, &secret, "Amount", FieldKind::Number);
-        let payroll = row(&mut office.workspace, &secret);
-        set_cell(
-            &mut office.workspace,
-            &secret,
-            &payroll,
-            &secret_amount,
-            Cell::Number(42.0),
-        );
-        let path = folder.0.join("ledger.csv");
-        std::fs::write(&path, "Date,Amount\n2026-10-24,3200\n").unwrap();
-        let Created::Source(source) = office
-            .workspace
-            .add_source(&owner(), &work, None, path.to_str().unwrap())
-            .unwrap()
-            .created
-            .unwrap()
-        else {
-            panic!("a Source")
-        };
-        let Shown::Table(csv) = office.workspace.source_file(&source, "").unwrap().shown else {
-            panic!("a table")
-        };
-        let source_amount = csv.columns[1].id.to_string();
-
-        let area = office.area.clone();
-        let ledger = table(&mut office.workspace, &area, "Ledger");
-        let ledger_inner = field(&mut office.workspace, &ledger, "Inner", FieldKind::Formula);
-        office
-            .edit(Mutation::SetFieldFormula {
-                block: ledger.clone(),
-                field: ledger_inner.clone(),
-                formula: format!("SUM({{{secret}.{secret_amount}}})"),
-            })
-            .unwrap();
-
-        let expenses = office.expenses.clone();
-        row(&mut office.workspace, &expenses);
-        let entry = field(&mut office.workspace, &expenses, "Entry", FieldKind::Link);
-        office
-            .edit(Mutation::SetFieldLink {
-                block: expenses.clone(),
-                field: entry.clone(),
-                table: Some(ledger.clone()),
-            })
-            .unwrap();
-        let spend_inner = field(
-            &mut office.workspace,
-            &expenses,
-            "Inner",
-            FieldKind::Formula,
-        );
-        office
-            .edit(Mutation::SetFieldFormula {
-                block: expenses.clone(),
-                field: spend_inner.clone(),
-                formula: format!("SUM({{{secret}.{secret_amount}}})"),
-            })
-            .unwrap();
-
-        let page = office.page.clone();
-        let chart_secret = chart_on(
-            &mut office,
+            block: calc.clone(),
+            line: id.clone(),
+            setup: line(sum.clone()),
+        },
+    )
+    .unwrap();
+    let (remote, remote_line) = calculation(w, &other);
+    let probe = field(w, &t, "Remote", FieldKind::Formula);
+    let cross_area = [
+        set_chart(
             &page,
-            ChartSource::Table(secret.clone()),
+            &direct,
+            ChartSource::Source(source.clone()),
             ChartValue::Count,
-        );
-        let chart_inner = chart_on(
-            &mut office,
+        ),
+        set_chart(
             &page,
-            ChartSource::Table(ledger.clone()),
-            ChartValue::Sum(ledger_inner.clone()),
-        );
-        let (calc, _) = block(
-            &mut office.workspace,
-            Mutation::AddCalculationBlock {
-                id: None,
-                page: page.clone(),
-                after: None,
+            &direct,
+            ChartSource::Calculation {
+                page: other.clone(),
+                block: remote.clone(),
             },
-        );
-        let calc_line = office
-            .workspace
-            .calculation(&page, &calc)
-            .unwrap()
-            .unwrap()
-            .lines[0]
-            .id
-            .clone();
-        office
-            .edit(Mutation::SetLine {
-                page: page.clone(),
-                block: calc.clone(),
-                line: calc_line.clone(),
-                setup: LineSetup {
-                    label: "Secret".into(),
-                    formula: format!("SUM({{{secret}.{secret_amount}}})"),
-                    style: LineStyle::Plain,
-                },
-            })
-            .unwrap();
-
-        let editor = office.role(
-            "Editor",
-            vec![Grant {
-                target: Target::Area(area),
-                allows: EDIT,
-            }],
-            &Sensitive::ALL,
-        );
-        office.assign("scribe", &editor).unwrap();
-        let scribe = office.trusted("scribe");
-        Self {
-            office,
-            scribe,
-            expenses,
-            secret,
-            secret_amount,
-            ledger,
-            ledger_inner,
-            entry,
-            spend_inner,
-            source,
-            source_amount,
-            chart_secret,
-            chart_inner,
-            calc,
-            calc_line,
-            _folder: folder,
-        }
-    }
-
-    fn call(&mut self, command: &str, args: Value) -> Result<Value, liquid_channel::Failure> {
-        let scribe = self.scribe.clone();
-        self.office
-            .workspace
-            .cli(scribe, command, args)
-            .map(|(value, _)| value)
-    }
-
-    fn probe(&mut self, name: &str, formula: &str) -> FieldId {
-        let expenses = self.expenses.clone();
-        let probe = field(
-            &mut self.office.workspace,
-            &expenses,
-            name,
-            FieldKind::Formula,
-        );
-        self.office
-            .edit(Mutation::SetFieldFormula {
-                block: expenses,
-                field: probe.clone(),
-                formula: formula.into(),
-            })
-            .unwrap();
-        probe
-    }
-}
-
-#[test]
-fn a_non_owner_gets_no_value_built_from_a_table_it_cannot_read_by_any_reference_kind() {
-    let mut reading = Reading::new();
-    let page = reading.office.page.clone();
-    let refused = Error::Denied {
-        capability: Capability::Read,
-        table: String::new(),
-    };
-    let kinds = [
-        ("a same-row field", format!("{{{}}}", reading.spend_inner)),
-        (
-            "a column of another table's formula field",
-            format!("SUM({{{}.{}}})", reading.ledger, reading.ledger_inner),
+            ChartValue::Count,
         ),
-        (
-            "a lookup through a link to a formula field",
-            format!(
-                "SUM({{{}.{}}}.{{{}}})",
-                reading.expenses, reading.entry, reading.ledger_inner
-            ),
-        ),
-        (
-            "a same-row link lookup",
-            format!("SUM({{{}}}.{{{}}})", reading.entry, reading.ledger_inner),
-        ),
-        (
-            "a column of a Source",
-            format!("SUM({{{}.{}}})", reading.source, reading.source_amount),
-        ),
-        (
-            "a chart series of a table it cannot read",
-            format!("SUM({{{page}.{}}})", reading.chart_secret),
-        ),
-        (
-            "a chart series valued by a formula field",
-            format!("SUM({{{page}.{}}})", reading.chart_inner),
-        ),
-        (
-            "a calculation line",
-            format!("SUM({{{page}.{}.{}}})", reading.calc, reading.calc_line),
-        ),
+        formula(&t, &probe, format!("{{{other}.{remote}.{remote_line}}}")),
     ];
-    for (index, (kind, text)) in kinds.into_iter().enumerate() {
-        let name = format!("Probe {index}");
-        let expenses = reading.expenses.clone();
-        let probe = field(
-            &mut reading.office.workspace,
-            &expenses,
-            &name,
-            FieldKind::Formula,
-        );
+    office.assign(vec![office.local(EDIT)]);
+    let actor = scribe(&mut office.w, Template::CanManage);
+    for mutation in &cross_area {
         assert_eq!(
-            reading
-                .office
-                .act(
-                    &reading.scribe,
-                    Mutation::SetFieldFormula {
-                        block: expenses.clone(),
-                        field: probe.clone(),
-                        formula: text.clone(),
-                    },
-                )
-                .unwrap_err(),
-            refused,
-            "{kind} is written"
+            office.act(&actor, mutation.clone()).unwrap_err(),
+            unreadable()
         );
-        reading
-            .office
-            .edit(Mutation::SetFieldFormula {
-                block: expenses.clone(),
-                field: probe.clone(),
-                formula: text.clone(),
-            })
-            .unwrap();
-        let listed = reading
-            .call("table rows", json!({"table": "Expenses"}))
-            .unwrap();
-        assert!(
-            listed["rows"][0]["cells"][name.as_str()].is_null(),
-            "{kind}"
-        );
-        assert!(
-            listed["rows"][0]["hidden"]
-                .as_array()
-                .unwrap()
-                .contains(&json!(name)),
-            "{kind}"
-        );
-        for args in [
-            json!({"table": "Expenses", "sort": [name]}),
-            json!({"table": "Expenses", "where": [format!("{name}=1")]}),
-        ] {
-            assert_eq!(
-                reading.call("table rows", args).unwrap_err().code,
-                "denied",
-                "{kind} sorts or filters"
-            );
-        }
     }
     let above = Mutation::AddLine {
-        page,
-        block: reading.calc.clone(),
-        after: Some(reading.calc_line.clone()),
-        line: LineSetup {
-            label: "Above".into(),
-            formula: "SUM(ABOVE)".into(),
-            style: LineStyle::Plain,
-        },
+        page: page.clone(),
+        block: calc.clone(),
+        after: Some(id.clone()),
+        line: line("SUM(ABOVE)".into()),
     };
-    assert_eq!(
-        reading.office.act(&reading.scribe, above).unwrap_err(),
-        refused,
-        "a line summing the lines above"
-    );
-}
-
-#[test]
-fn a_cycle_of_reads_terminates_and_the_loop_still_hides_its_hidden_source() {
-    let mut reading = Reading::new();
-    let expenses = reading.expenses.clone();
-    let first = field(
-        &mut reading.office.workspace,
-        &expenses,
-        "Loop A",
-        FieldKind::Formula,
-    );
-    let second = field(
-        &mut reading.office.workspace,
-        &expenses,
-        "Loop B",
-        FieldKind::Formula,
-    );
-    reading
-        .office
-        .edit(Mutation::SetFieldFormula {
-            block: expenses.clone(),
-            field: first.clone(),
-            formula: format!("{{{second}}}"),
-        })
-        .unwrap();
-    reading
-        .office
-        .edit(Mutation::SetFieldFormula {
-            block: expenses.clone(),
-            field: second.clone(),
-            formula: format!(
-                "{{{first}}}+SUM({{{}.{}}})",
-                reading.secret, reading.secret_amount
-            ),
-        })
-        .unwrap();
-    let listed = reading
-        .call("table rows", json!({"table": "Expenses"}))
-        .unwrap();
-    let hidden = listed["rows"][0]["hidden"].as_array().unwrap();
-    assert!(hidden.contains(&json!("Loop A")), "{hidden:?}");
-    assert!(hidden.contains(&json!("Loop B")), "{hidden:?}");
-
-    let page = reading.office.page.clone();
-    let (loop_calc, _) = block(
-        &mut reading.office.workspace,
-        Mutation::AddCalculationBlock {
-            id: None,
-            page: page.clone(),
-            after: None,
-        },
-    );
-    let loop_chart = chart_on(
-        &mut reading.office,
+    assert_eq!(office.act(&actor, above).unwrap_err(), unreadable());
+    let probes = [
+        format!("{{{local}}}"),
+        format!("SUM({{{ledger}.{inner}}})"),
+        format!("SUM({{{t}.{link}}}.{{{inner}}})"),
+        format!("SUM({{{link}}}.{{{inner}}})"),
+        format!("SUM({{{source}.{column}}})"),
+        format!("SUM({{{page}.{direct}}})"),
+        format!("SUM({{{page}.{nested}}})"),
+        format!("SUM({{{page}.{calc}.{id}}})"),
+    ];
+    for (index, text) in probes.iter().enumerate() {
+        let name = format!("Probe {index}");
+        let id = field(&mut office.w, &t, &name, FieldKind::Formula);
+        let mutation = formula(&t, &id, text.clone());
+        assert_eq!(
+            office.act(&actor, mutation.clone()).unwrap_err(),
+            unreadable(),
+            "{text}"
+        );
+        office.edit(mutation).unwrap();
+    }
+    let w = &mut office.w;
+    let [a, b] = ["Loop A", "Loop B"].map(|name| field(w, &t, name, FieldKind::Formula));
+    apply(w, formula(&t, &a, format!("{{{b}}}"))).unwrap();
+    apply(w, formula(&t, &b, format!("{{{a}}}+{sum}"))).unwrap();
+    let (cycle, cycle_line) = calculation(w, &page);
+    let graph = chart(
+        w,
         &page,
         ChartSource::Calculation {
             page: page.clone(),
-            block: loop_calc.clone(),
+            block: cycle.clone(),
         },
         ChartValue::Count,
     );
-    let loop_line = reading
-        .office
-        .workspace
-        .calculation(&page, &loop_calc)
-        .unwrap()
-        .unwrap()
-        .lines[0]
-        .id
-        .clone();
-    reading
-        .office
-        .edit(Mutation::SetLine {
-            page: page.clone(),
-            block: loop_calc,
-            line: loop_line,
-            setup: LineSetup {
-                label: "Loop".into(),
-                formula: format!("SUM({{{page}.{loop_chart}}})"),
-                style: LineStyle::Plain,
+    let series = format!("SUM({{{page}.{graph}}})");
+    apply(
+        w,
+        Mutation::SetLine {
+            page,
+            block: cycle,
+            line: cycle_line,
+            setup: line(series.clone()),
+        },
+    )
+    .unwrap();
+    let public = field(w, &t, "Public", FieldKind::Formula);
+    apply(w, formula(&t, &public, series)).unwrap();
+    let (full, _) = w
+        .cli(owner(), "table rows", json!({"table":"Expenses"}))
+        .unwrap();
+    assert_eq!(
+        full["rows"][0]["cells"]["Payroll"],
+        json!([payroll.to_string()])
+    );
+    assert_eq!(full["rows"][0]["cells"]["Inner"], json!(42.0));
+    let mut rows = |args| w.cli(actor.clone(), "table rows", args).map(|(v, _)| v);
+    let listed = rows(json!({"table":"Expenses"})).unwrap();
+    let row = &listed["rows"][0];
+    assert_eq!(row["cells"]["Receipts"], json!(["tax.txt"]));
+    let hidden = row["hidden"].as_array().unwrap();
+    for name in ["Loop A", "Loop B", "Payroll", "Inner"] {
+        assert_eq!(row["cells"].get(name), Some(&serde_json::Value::Null));
+        assert!(hidden.contains(&json!(name)));
+    }
+    assert!(!hidden.contains(&json!("Public")));
+    for (index, text) in probes.iter().enumerate() {
+        let name = format!("Probe {index}");
+        assert!(
+            row["cells"][&name].is_null() && hidden.contains(&json!(name)),
+            "{text}"
+        );
+        for args in [
+            json!({"table":"Expenses","sort":[name]}),
+            json!({"table":"Expenses","where":[format!("{name}=1")]}),
+        ] {
+            assert_eq!(rows(args).unwrap_err().code, "denied", "{text}");
+        }
+    }
+    office.assign(vec![
+        office.local(EDIT),
+        Grant {
+            target: Target::Area(archive),
+            allows: READ,
+        },
+    ]);
+    for mutation in cross_area {
+        office.act(&actor, mutation).unwrap();
+    }
+}
+
+#[test]
+fn protection_keeps_only_selected_writers_and_roles_in_use_cannot_be_removed() {
+    use Mutation::*;
+    let mut office = Office::new();
+    let setup = RoleSetup {
+        name: "Expenses".into(),
+        grants: vec![office.local(EDIT)],
+        sensitive: vec![],
+    };
+    let role = role(&mut office.w, setup.grants.clone(), vec![]);
+    let table = office.expenses.clone();
+    let editor = Template::CanEdit.id();
+    let remove = || RemoveRole { role: role.clone() };
+    set_agent_role(&mut office.w, role.clone());
+    assert_eq!(office.edit(remove()), Err(Error::NotAllowed));
+    assert_eq!(
+        office.edit(RemoveRole {
+            role: editor.clone()
+        }),
+        Err(Error::NotAllowed)
+    );
+    assert_eq!(
+        office.edit(SetRole {
+            role: Template::CanManage.id(),
+            setup: setup.clone()
+        }),
+        Err(Error::NotAllowed)
+    );
+    for allowed in [true, false] {
+        let keep = if allowed { vec![role.clone()] } else { vec![] };
+        office
+            .edit(ProtectTable {
+                table: table.clone(),
+                roles: keep,
+            })
+            .unwrap();
+        assert_eq!(office.w.allows(&editor, &table).unwrap(), READ);
+        assert_eq!(
+            office.w.allows(&role, &table).unwrap(),
+            if allowed { EDIT } else { READ }
+        );
+    }
+    office
+        .edit(UnprotectTable {
+            table: table.clone(),
+        })
+        .unwrap();
+    assert_eq!(office.w.allows(&editor, &table).unwrap(), EDIT);
+    office
+        .edit(SetRole {
+            role: role.clone(),
+            setup: RoleSetup {
+                grants: vec![],
+                ..setup
             },
         })
         .unwrap();
-    reading.probe("Loop probe", &format!("SUM({{{page}.{loop_chart}}})"));
-    let listed = reading
-        .call("table rows", json!({"table": "Expenses"}))
-        .unwrap();
-    assert!(
-        !listed["rows"][0]["hidden"]
-            .as_array()
-            .unwrap()
-            .contains(&json!("Loop probe"))
-    );
+    assert_eq!(office.w.allows(&role, &table).unwrap(), Allows::default());
+    set_agent_role(&mut office.w, editor);
+    office.edit(remove()).unwrap();
+    assert_eq!(office.w.allows(&role, &table), Err(Error::NotFound));
 }

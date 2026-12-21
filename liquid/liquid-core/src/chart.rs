@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use automerge::AutoCommit;
 use automerge::ReadDoc;
 use automerge::transaction::Transactable;
@@ -271,15 +273,18 @@ fn chart_references(formula: &str) -> Vec<(PageId, BlockId)> {
         .collect()
 }
 
-fn edit_readers<S: Store>(
+pub(crate) fn readers<S: Store>(
     workspace: &mut Workspace<S>,
     reader: &Used,
-    formula: &str,
+    formulas: &[String],
     add: bool,
 ) -> Result<Vec<Document>, Error> {
     let key = reader_key(reader);
     let mut touched = Vec::new();
-    for (page, chart) in chart_references(formula) {
+    for (page, chart) in formulas
+        .iter()
+        .flat_map(|formula| chart_references(formula))
+    {
         let Ok(doc) = workspace.doc(&Document::Page(page.clone())) else {
             continue;
         };
@@ -294,19 +299,6 @@ fn edit_readers<S: Store>(
             continue;
         }
         touched.push(Document::Page(page));
-    }
-    Ok(touched)
-}
-
-pub(crate) fn readers<S: Store>(
-    workspace: &mut Workspace<S>,
-    reader: &Used,
-    formulas: &[String],
-    add: bool,
-) -> Result<Vec<Document>, Error> {
-    let mut touched = Vec::new();
-    for formula in formulas {
-        touched.extend(edit_readers(workspace, reader, formula, add)?);
     }
     Ok(touched)
 }
@@ -374,97 +366,119 @@ fn table_points<S: Store>(
         .group
         .as_ref()
         .and_then(|group| database.fields.iter().find(|field| field.id == *group));
-    let mut buckets: Vec<(Option<Cell>, String)> = match group {
-        None => vec![(None, database.name.clone())],
-        Some(field) if field.kind == FieldKind::Checkbox => vec![
-            (Some(Cell::Checkbox(false)), "No".into()),
-            (Some(Cell::Checkbox(true)), "Yes".into()),
-        ],
-        Some(field) => field
-            .options
-            .iter()
-            .map(|option| (Some(Cell::Select(option.id.clone())), option.name.clone()))
-            .collect(),
-    };
-    let average = matches!(setup.value, ChartValue::Average(_));
-    let mut sums: Vec<(f64, usize)> = vec![(0.0, 0); buckets.len()];
-    let mut held = vec![0usize; buckets.len()];
-    for row in &rows {
-        let (key, label) = match group {
-            None => (None, database.name.clone()),
-            Some(field) => match row.cell(&field.id) {
-                Some(Cell::Checkbox(true)) => (Some(Cell::Checkbox(true)), "Yes".into()),
-                _ if field.kind == FieldKind::Checkbox => {
-                    (Some(Cell::Checkbox(false)), "No".into())
-                }
-                Some(Cell::Select(option)) => (
-                    Some(Cell::Select(option.clone())),
-                    field
-                        .options
-                        .iter()
-                        .find(|known| known.id == *option)
-                        .map_or_else(String::new, |known| known.name.clone()),
-                ),
-                Some(Cell::Text(text)) => (Some(Cell::Text(text.clone())), text.clone()),
-                _ => (None, String::new()),
-            },
-        };
-        let at = match buckets.iter().position(|(known, _)| *known == key) {
-            Some(at) => at,
-            None if buckets.len() < MAX_CHART_POINTS + MAX_OPTIONS => {
-                buckets.push((key, label));
-                sums.push((0.0, 0));
-                held.push(0);
-                buckets.len() - 1
+    let mut buckets = Buckets::new(MAX_CHART_POINTS + MAX_OPTIONS, &setup.value);
+    if let Some(field) = group {
+        if field.kind == FieldKind::Checkbox {
+            buckets.slot(Key::Checked(false), "No");
+            buckets.slot(Key::Checked(true), "Yes");
+        } else {
+            for option in &field.options {
+                buckets.slot(Key::Option(option.id.as_str()), &option.name);
             }
-            None => continue,
-        };
-        held[at] += 1;
-        let number = match &setup.value {
-            ChartValue::Count => Some(1.0),
-            ChartValue::Sum(field) | ChartValue::Average(field) => number(row, field),
-        };
-        if let Some(number) = number {
-            accumulate(&mut sums[at], number, average);
         }
     }
-    Ok(buckets
-        .into_iter()
-        .zip(sums)
-        .zip(held)
-        .filter(|((_, (value, _)), held)| *held > 0 && value.is_finite())
-        .map(|(((_, label), (value, _)), _)| ChartPoint {
-            label: if label.is_empty() {
-                "Empty".into()
-            } else {
-                label
+    for row in &rows {
+        let (key, label) = match group {
+            None => (Key::Blank, database.name.as_str()),
+            Some(field) => match row.cell(&field.id) {
+                Some(Cell::Checkbox(true)) => (Key::Checked(true), "Yes"),
+                _ if field.kind == FieldKind::Checkbox => (Key::Checked(false), "No"),
+                Some(Cell::Select(option)) => (Key::Option(option.as_str()), ""),
+                Some(Cell::Text(text)) => (Key::Text(text), text.as_str()),
+                _ => (Key::Blank, ""),
             },
-            value,
-        })
+        };
+        let value = match &setup.value {
+            ChartValue::Count => Some(1.0),
+            ChartValue::Sum(field) | ChartValue::Average(field) => row.number(field),
+        };
+        buckets.add(key, label, value);
+    }
+    Ok(buckets
+        .points()
+        .filter(|point| point.value.is_finite())
         .collect())
 }
 
-fn accumulate(total: &mut (f64, usize), number: f64, average: bool) {
-    total.1 += 1;
-    if average {
-        let count = total.1 as f64;
-        total.0 += number / count - total.0 / count;
-    } else {
-        total.0 += number;
-    }
+#[derive(Hash, PartialEq, Eq)]
+enum Key<'a> {
+    Blank,
+    Checked(bool),
+    Option(&'a str),
+    Text(&'a str),
 }
 
-fn number(row: &crate::Row, field: &FieldId) -> Option<f64> {
-    match row.cell(field) {
-        Some(Cell::Number(number)) => Some(*number),
-        Some(_) => None,
-        None => row
-            .computed
-            .iter()
-            .find_map(|(computed, value)| match value {
-                Value::Number(number) if computed == field => Some(*number),
-                _ => None,
-            }),
+#[derive(Default)]
+struct Bucket<'a> {
+    label: &'a str,
+    used: bool,
+    value: f64,
+    count: usize,
+}
+
+struct Buckets<'a> {
+    positions: HashMap<Key<'a>, usize>,
+    slots: Vec<Bucket<'a>>,
+    limit: usize,
+    average: bool,
+}
+
+impl<'a> Buckets<'a> {
+    fn new(limit: usize, value: &ChartValue) -> Self {
+        Self {
+            positions: HashMap::new(),
+            slots: vec![],
+            limit,
+            average: matches!(value, ChartValue::Average(_)),
+        }
+    }
+
+    fn slot(&mut self, key: Key<'a>, label: &'a str) -> Option<&mut Bucket<'a>> {
+        let next = self.slots.len();
+        let at = if next == self.limit {
+            *self.positions.get(&key)?
+        } else {
+            *self.positions.entry(key).or_insert_with(|| {
+                self.slots.push(Bucket {
+                    label,
+                    ..Default::default()
+                });
+                next
+            })
+        };
+        self.slots.get_mut(at)
+    }
+
+    fn add(&mut self, key: Key<'a>, label: &'a str, number: Option<f64>) {
+        let average = self.average;
+        let Some(slot) = self.slot(key, label) else {
+            return;
+        };
+        slot.used = true;
+        if let Some(number) = number {
+            slot.count += 1;
+            let n = slot.count as f64;
+            slot.value += if average {
+                number / n - slot.value / n
+            } else {
+                number
+            };
+        }
+    }
+
+    fn points(self) -> impl Iterator<Item = ChartPoint> {
+        self.slots
+            .into_iter()
+            .filter(|slot| slot.used)
+            .map(|slot| ChartPoint {
+                label: if slot.label.is_empty() {
+                    "Empty"
+                } else {
+                    slot.label
+                }
+                .into(),
+                value: slot.value,
+            })
     }
 }
 
@@ -478,40 +492,16 @@ fn source_points(name: &str, table: &SourceTable, setup: &ChartSetup) -> Vec<Cha
             None => return Vec::new(),
         },
     };
-    let average = matches!(setup.value, ChartValue::Average(_));
-    let mut labels: Vec<String> = Vec::new();
-    let mut sums: Vec<(f64, usize)> = Vec::new();
+    let mut buckets = Buckets::new(MAX_CHART_POINTS, &setup.value);
     for row in &table.rows {
-        let label = group.map_or_else(|| name.to_string(), |at| row[at].trim().to_string());
-        let slot = match labels.iter().position(|known| *known == label) {
-            Some(slot) => slot,
-            None if labels.len() < MAX_CHART_POINTS => {
-                labels.push(label);
-                sums.push((0.0, 0));
-                labels.len() - 1
-            }
-            None => continue,
-        };
+        let label = group.map_or(name, |at| row[at].trim());
         let number = match value {
             None => Some(1.0),
             Some(at) => crate::source::number(&row[at], table.comma),
         };
-        if let Some(number) = number {
-            accumulate(&mut sums[slot], number, average);
-        }
+        buckets.add(Key::Text(label), label, number);
     }
-    let mut points: Vec<ChartPoint> = labels
-        .into_iter()
-        .zip(sums)
-        .map(|(label, (value, _))| ChartPoint {
-            label: if label.is_empty() {
-                "Empty".into()
-            } else {
-                label
-            },
-            value,
-        })
-        .collect();
+    let mut points: Vec<_> = buckets.points().collect();
     let dated = |label: &str| {
         let bytes = label.as_bytes();
         bytes.len() == 10

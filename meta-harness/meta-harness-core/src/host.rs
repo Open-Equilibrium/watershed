@@ -38,6 +38,10 @@ pub struct Host {
     origin: String,
 }
 
+pub(crate) fn each(value: &Value) -> impl Iterator<Item = &Value> {
+    value.as_array().into_iter().flatten()
+}
+
 impl Host {
     pub async fn start(config: HostConfig) -> Result<Self, String> {
         std::fs::create_dir_all(&config.home)
@@ -74,10 +78,7 @@ impl Host {
             .first("orchestration.subscribeShell")
             .await?
             .ok_or("T3 sent no projects")?;
-        let existing = snapshot["snapshot"]["projects"]
-            .as_array()
-            .into_iter()
-            .flatten()
+        let existing = each(&snapshot["snapshot"]["projects"])
             .find(|p| {
                 p["workspaceRoot"].as_str() == Some(root.as_str()) && p["deletedAt"].is_null()
             })
@@ -139,10 +140,7 @@ impl Host {
 
     pub(crate) async fn peer_url(&self) -> Result<String, String> {
         let config = self.config().await?;
-        let tailnet = config["directEndpoints"]
-            .as_array()
-            .into_iter()
-            .flatten()
+        let tailnet = each(&config["directEndpoints"])
             .find(|endpoint| endpoint["kind"] == "tailnet")
             .and_then(|endpoint| endpoint["httpBaseUrl"].as_str().map(str::to_owned));
         Ok(tailnet.unwrap_or_else(|| self.origin.clone()))
@@ -258,7 +256,7 @@ pub struct Provider {
 }
 
 pub fn providers_of(config: &Value) -> Vec<Provider> {
-    listed(&config["providers"])
+    each(&config["providers"])
         .filter(|p| p["enabled"].as_bool().unwrap_or(true))
         .map(|p| Provider {
             instance: text(&p["instanceId"]),
@@ -266,7 +264,7 @@ pub fn providers_of(config: &Value) -> Vec<Provider> {
                 .as_str()
                 .map_or_else(|| text(&p["instanceId"]), str::to_owned),
             available: p["availability"] != "unavailable" && p["status"] != "error",
-            models: listed(&p["models"])
+            models: each(&p["models"])
                 .map(|m| Model {
                     id: text(&m["slug"]),
                     name: text(&m["name"]),
@@ -275,7 +273,7 @@ pub fn providers_of(config: &Value) -> Vec<Provider> {
                     sub_provider: optional(&m["subProvider"]),
                     is_new: m["badge"] == "new",
                     is_legacy: m["isLegacy"] == true,
-                    options: listed(&m["capabilities"]["optionDescriptors"])
+                    options: each(&m["capabilities"]["optionDescriptors"])
                         .map(model_option)
                         .collect(),
                 })
@@ -284,24 +282,19 @@ pub fn providers_of(config: &Value) -> Vec<Provider> {
         .collect()
 }
 
-fn listed(value: &Value) -> impl Iterator<Item = &Value> {
-    value.as_array().into_iter().flatten()
-}
-
 fn optional(value: &Value) -> Option<String> {
     value.as_str().map(str::to_owned)
 }
 
 fn model_option(option: &Value) -> ModelOption {
-    let offered = |choice: &&Value| {
-        listed(&option["promptInjectedValues"]).all(|typed| *typed != choice["id"])
-    };
+    let offered =
+        |choice: &&Value| each(&option["promptInjectedValues"]).all(|typed| *typed != choice["id"]);
     ModelOption {
         id: text(&option["id"]),
         label: text(&option["label"]),
         role: optional(&option["role"]),
         toggle: option["type"] == "boolean",
-        choices: listed(&option["options"])
+        choices: each(&option["options"])
             .filter(offered)
             .map(|c| ModelOptionChoice {
                 id: text(&c["id"]),
@@ -309,7 +302,7 @@ fn model_option(option: &Value) -> ModelOption {
                 description: optional(&c["description"]),
             })
             .collect(),
-        default: listed(&option["options"])
+        default: each(&option["options"])
             .find(|c| c["isDefault"] == true)
             .map(|c| text(&c["id"])),
         current: match &option["currentValue"] {
@@ -398,35 +391,20 @@ pub struct Catalog {
 }
 
 pub fn catalog_of(config: &Value, cwd: &str, instance: &str) -> Catalog {
-    let Some(snapshot) = config["providers"]
-        .as_array()
-        .into_iter()
-        .flatten()
+    let Some(snapshot) = each(&config["providers"])
         .find(|p| p["instanceId"] == instance)
-        .and_then(|p| {
-            p["workspaceSnapshots"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .find(|s| s["cwd"] == cwd)
-        })
+        .and_then(|p| each(&p["workspaceSnapshots"]).find(|s| s["cwd"] == cwd))
     else {
         return Catalog::default();
     };
     Catalog {
-        commands: snapshot["slashCommands"]
-            .as_array()
-            .into_iter()
-            .flatten()
+        commands: each(&snapshot["slashCommands"])
             .map(|c| SlashCommand {
                 name: text(&c["name"]),
                 description: text(&c["description"]),
             })
             .collect(),
-        skills: snapshot["skills"]
-            .as_array()
-            .into_iter()
-            .flatten()
+        skills: each(&snapshot["skills"])
             .filter(|s| s["enabled"] == true)
             .map(|s| ProviderSkill {
                 name: text(&s["name"]),
@@ -462,10 +440,7 @@ impl ModelChoice {
         Some(Self {
             instance: value["instanceId"].as_str()?.to_owned(),
             model: value["model"].as_str()?.to_owned(),
-            options: value["options"]
-                .as_array()
-                .into_iter()
-                .flatten()
+            options: each(&value["options"])
                 .filter_map(|o| {
                     Some((
                         o["id"].as_str()?.to_owned(),
@@ -526,17 +501,11 @@ pub(crate) async fn pick_thread_id(
 
 async fn listed_threads(client: &Client) -> Result<Vec<HostThread>, String> {
     let snapshot = shell_snapshot(client).await?;
-    let roots: HashMap<&str, &str> = snapshot["snapshot"]["projects"]
-        .as_array()
-        .into_iter()
-        .flatten()
+    let roots: HashMap<&str, &str> = each(&snapshot["snapshot"]["projects"])
         .filter(|p| p["deletedAt"].is_null())
         .filter_map(|p| Some((p["id"].as_str()?, p["workspaceRoot"].as_str()?)))
         .collect();
-    let mut threads: Vec<HostThread> = snapshot["snapshot"]["threads"]
-        .as_array()
-        .into_iter()
-        .flatten()
+    let mut threads: Vec<HostThread> = each(&snapshot["snapshot"]["threads"])
         .filter(|t| t["deletedAt"].is_null())
         .filter_map(|t| {
             let root = roots.get(t["projectId"].as_str()?)?;
@@ -749,12 +718,7 @@ impl Project {
             .title
             .clone()
             .unwrap_or_else(|| start.text.lines().next().unwrap_or_default().to_owned());
-        let (text, context) = crate::composer::message(
-            &start.text,
-            &start.outgoing.review_comments,
-            &start.outgoing.preview_annotations,
-            &start.outgoing.attachments,
-        )?;
+        let (text, context) = crate::composer::message(&start.text, &start.outgoing)?;
         let strategy = match &start.workspace {
             Workspace::Checkout => json!({"type": "root"}),
             Workspace::NewWorktree { base, branch } => {
@@ -833,10 +797,7 @@ impl Project {
             None => json!({"type": "scratch"}),
             Some(root) => {
                 let snapshot = shell_snapshot(&self.client).await?;
-                let id = snapshot["snapshot"]["projects"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
+                let id = each(&snapshot["snapshot"]["projects"])
                     .filter(|p| p["deletedAt"].is_null())
                     .find(|p| p["workspaceRoot"] == root)
                     .and_then(|p| p["id"].as_str())
@@ -943,10 +904,7 @@ impl Project {
                 json!({"query": query.trim(), "limit": 50}),
             )
             .await?;
-        Ok(found["matches"]
-            .as_array()
-            .into_iter()
-            .flatten()
+        Ok(each(&found["matches"])
             .filter_map(|found| {
                 Some(ThreadMatch {
                     thread_id: found["threadId"].as_str()?.to_owned(),

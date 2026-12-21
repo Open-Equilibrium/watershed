@@ -51,73 +51,36 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    fn shell(extra: Value) -> Value {
-        let mut thread = json!({
-            "activeRunId": null,
-            "activityRunStatus": null,
-            "blockedOnThreadWait": false,
-            "pendingRuntimeRequest": null,
-            "lastError": null,
-            "latestRunCompletedAt": null,
-            "lastVisitedAt": null,
-            "interactionMode": "default",
-            "hasActionableProposedPlan": false,
-        });
-        for (key, value) in extra.as_object().into_iter().flatten() {
-            thread[key] = value.clone();
-        }
-        thread
-    }
-
     #[test]
-    fn a_thread_shows_the_state_word_t3_code_gives_it_in_its_order() {
-        let cases = [
-            (json!({"activeRunId": "run"}), Some(ThreadState::Working)),
+    fn pending_requests_and_live_runs_take_precedence_over_unread_results() {
+        use ThreadState::*;
+        let later = "2026-12-06T10:00:00Z";
+        let earlier = "2026-12-06T09:00:00Z";
+        let mut shell = json!({"latestRunCompletedAt":earlier,"lastVisitedAt":later});
+        assert_eq!(of(&shell), None);
+        for (field, value, expected) in [
+            ("lastVisitedAt", json!("2026-12-06T08:00:00Z"), Completed),
+            ("lastError", json!("rate limited"), Failed),
+            ("activeRunId", json!("run"), Working),
+            ("activityRunStatus", json!("starting"), Connecting),
+            ("blockedOnThreadWait", json!(true), Waiting),
             (
-                json!({"activeRunId": "run", "activityRunStatus": "starting"}),
-                Some(ThreadState::Connecting),
+                "pendingRuntimeRequest",
+                json!({"kind":"command"}),
+                PendingApproval,
             ),
             (
-                json!({"activeRunId": "run", "blockedOnThreadWait": true}),
-                Some(ThreadState::Waiting),
+                "pendingRuntimeRequest",
+                json!({"kind":"user_input"}),
+                AwaitingInput,
             ),
-            (
-                json!({"pendingRuntimeRequest": {"kind": "command", "status": "pending"}}),
-                Some(ThreadState::PendingApproval),
-            ),
-            (
-                json!({"pendingRuntimeRequest": {"kind": "user_input", "status": "pending"}}),
-                Some(ThreadState::AwaitingInput),
-            ),
-            (
-                json!({
-                    "lastError": "rate limited",
-                    "latestRunCompletedAt": "2026-12-06T10:00:00Z",
-                    "lastVisitedAt": "2026-12-06T09:00:00Z",
-                }),
-                Some(ThreadState::Failed),
-            ),
-            (
-                json!({"interactionMode": "plan", "hasActionableProposedPlan": true}),
-                None,
-            ),
-            (
-                json!({
-                    "latestRunCompletedAt": "2026-12-06T10:00:00Z",
-                    "lastVisitedAt": "2026-12-06T09:00:00Z",
-                }),
-                Some(ThreadState::Completed),
-            ),
-            (
-                json!({
-                    "latestRunCompletedAt": "2026-12-06T08:00:00Z",
-                    "lastVisitedAt": "2026-12-06T09:00:00Z",
-                }),
-                None,
-            ),
-        ];
-        for (extra, expected) in cases {
-            assert_eq!(of(&shell(extra.clone())), expected, "{extra}");
+        ] {
+            shell[field] = value;
+            assert_eq!(of(&shell), Some(expected), "{shell}");
         }
+        assert_eq!(
+            of(&json!({"interactionMode":"plan","hasActionableProposedPlan":true})),
+            None
+        );
     }
 }

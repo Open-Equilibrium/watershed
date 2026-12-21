@@ -2,9 +2,8 @@ use std::collections::HashMap;
 
 use serde_json::Value;
 
-use super::record::{
-    describe, duration, ended, pending, status_of, text_of, turn_of, turns, usage_of,
-};
+use super::record::{describe, duration, ended, status_of, text_of, turn_of, turns, usage_of};
+use super::requests::pending;
 use super::{ChatItem, Snapshot, State, ThreadEvent};
 use crate::event::{AgentEvent, ItemDetail, ItemId, RequestId, TurnId};
 use crate::t3::{Change, Projection};
@@ -16,14 +15,14 @@ fn item_id(items: &mut HashMap<String, ItemId>, id: &Value) -> ItemId {
         .or_insert(next)
 }
 
-pub(super) fn restore(state: &mut State, snapshot: &Value) {
-    state.projection = Projection::from_snapshot(&snapshot["projection"]);
+pub(super) fn restore(state: &mut State, snapshot: &mut Value) {
+    state.projection = Projection::from_snapshot(snapshot["projection"].take());
     state.sequence = snapshot["snapshotSequence"].as_u64().unwrap_or_default();
     state.subscribers.clear();
     state.metadata += 1;
 }
 
-pub(super) fn apply(state: &mut State, message: &Value) {
+pub(super) fn apply(state: &mut State, message: &mut Value) {
     if message["kind"] != "event" {
         return;
     }
@@ -32,15 +31,14 @@ pub(super) fn apply(state: &mut State, message: &Value) {
         return;
     }
     state.sequence = sequence;
-    let event = &message["event"];
-    let change = state.projection.apply(event);
+    let change = state.projection.apply(message["event"].take());
     if matches!(change, Change::Thread) {
         state.metadata += 1;
     }
     if matches!(change, Change::Run(_) | Change::Thread | Change::Other) {
-        state.wake_lineage();
+        state.lineage.send_replace(());
     }
-    let events = translate(state, change, &event["payload"]);
+    let events = translate(state, change);
     state.subscribers.retain(|subscriber| {
         events.iter().all(|event| {
             subscriber
@@ -53,9 +51,11 @@ pub(super) fn apply(state: &mut State, message: &Value) {
     });
 }
 
-fn translate(state: &mut State, change: Change, payload: &Value) -> Vec<AgentEvent> {
+fn translate(state: &mut State, change: Change) -> Vec<AgentEvent> {
     match change {
-        Change::Run(before) => {
+        Change::Run(update) => {
+            let payload = &state.projection.runs[update.index];
+            let before = update.before;
             let turn = TurnId(payload["ordinal"].as_u64().unwrap_or_default());
             let was = before.as_ref().and_then(|run| run["status"].as_str());
             let status = payload["status"].as_str();
@@ -80,7 +80,9 @@ fn translate(state: &mut State, change: Change, payload: &Value) -> Vec<AgentEve
                 _ => vec![AgentEvent::TurnsChanged],
             }
         }
-        Change::TurnItem(before) => {
+        Change::TurnItem(update) => {
+            let payload = &state.projection.turn_items[update.index];
+            let before = update.before;
             if !state.projection.visible(payload) {
                 return Vec::new();
             }
@@ -142,17 +144,23 @@ fn translate(state: &mut State, change: Change, payload: &Value) -> Vec<AgentEve
             events.extend(request);
             events
         }
-        Change::ProviderTurn => match usage_of(payload) {
-            Some(usage) if payload["status"] == "completed" => {
-                vec![AgentEvent::ModelRequestCompleted {
-                    turn: turn_of(&state.projection, payload),
-                    usage,
-                }]
+        Change::ProviderTurn(index) => {
+            let payload = &state.projection.provider_turns[index];
+            match usage_of(payload) {
+                Some(usage) if payload["status"] == "completed" => {
+                    vec![AgentEvent::ModelRequestCompleted {
+                        turn: turn_of(&state.projection, payload),
+                        usage,
+                    }]
+                }
+                _ => Vec::new(),
             }
-            _ => Vec::new(),
-        },
+        }
         Change::Checkpoint => vec![AgentEvent::TurnsChanged],
-        Change::RuntimeRequest(was_pending) => {
+        Change::RuntimeRequest(update) => {
+            let payload = &state.projection.runtime_requests[update.index];
+            let before = update.before;
+            let was_pending = before.is_some_and(|r| r["status"] == "pending");
             let request = RequestId(payload["id"].as_str().unwrap_or_default().to_owned());
             if was_pending && payload["status"] != "pending" {
                 vec![AgentEvent::RequestResolved { request }]

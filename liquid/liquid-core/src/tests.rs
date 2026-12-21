@@ -384,6 +384,160 @@ fn two_replicas_that_each_remove_a_different_tab_leave_the_view_one_tab() {
     );
 }
 
+#[test]
+fn denials_survive_capacity_pressure() {
+    let mut w = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    for i in 1..crate::MAX_AGENT_GRANTS {
+        w.write_agent_grant(
+            &i.to_string(),
+            true,
+            &[("profile", "scribe"), ("state", "denied")],
+        )
+        .unwrap();
+    }
+    let request = |thread: &str| Mutation::RequestAgentGrant {
+        thread: thread.into(),
+        profile: AgentProfileId::new("scribe"),
+    };
+    apply(&mut w, request("last")).unwrap();
+    apply(
+        &mut w,
+        Mutation::DenyAgentGrant {
+            thread: "last".into(),
+        },
+    )
+    .unwrap();
+    let before = w.agent_grants().unwrap();
+    assert_eq!(before.len(), crate::MAX_AGENT_GRANTS);
+    assert!(
+        before
+            .iter()
+            .all(|grant| grant.state == crate::GrantState::Denied)
+    );
+    assert_eq!(apply(&mut w, request("new")), Err(Error::TooMany));
+    assert_eq!(w.agent_grants().unwrap(), before);
+}
+
+fn leave_one_slot(doc: &mut AutoCommit, map: &automerge::ObjId, limit: usize) {
+    for i in doc.length(map)..limit - 1 {
+        crate::model::insert_in(
+            doc,
+            map,
+            &format!("{i:032x}"),
+            &[("sort", "a0"), ("kind", "text"), ("name", "Item")],
+        )
+        .unwrap();
+    }
+}
+
+#[test]
+fn fields_and_options_are_bounded_and_removal_frees_capacity() {
+    use crate::{database, model};
+    let doc = &mut AutoCommit::new();
+    model::create_maps(doc, &[model::BLOCKS]).unwrap();
+    let table = BlockId::new().unwrap();
+    database::create(doc, &table).unwrap();
+    let entry = model::live(doc, model::BLOCKS, table.as_str()).unwrap();
+    let fields = model::child(doc, &entry, "fields").unwrap();
+    leave_one_slot(doc, &fields, crate::MAX_FIELDS);
+    let add = |doc: &mut AutoCommit| {
+        database::add_field(doc, &table, Place::First, "Category", FieldKind::Select)
+    };
+    let field = add(doc).unwrap();
+    assert_eq!(
+        database::read(doc, &table).unwrap().unwrap().fields.len(),
+        crate::MAX_FIELDS
+    );
+    assert_eq!(add(doc), Err(Error::TooMany));
+    database::remove_field(doc, &table, &field).unwrap();
+    let field = add(doc).unwrap();
+    let entry = database::field(doc, &table, &field).unwrap().0;
+    let options = model::child(doc, &entry, database::OPTIONS).unwrap();
+    leave_one_slot(doc, &options, crate::MAX_OPTIONS);
+    database::add_option(doc, &table, &field, "Last", 0).unwrap();
+    assert_eq!(
+        database::add_option(doc, &table, &field, "Extra", 0),
+        Err(Error::TooMany)
+    );
+}
+
+#[test]
+fn calculation_lines_stop_at_capacity() {
+    use crate::{calculation, model};
+    let doc = &mut AutoCommit::new();
+    model::create_maps(doc, &[model::BLOCKS]).unwrap();
+    let report = BlockId::new().unwrap();
+    calculation::create(doc, &report).unwrap();
+    let entry = model::live(doc, model::BLOCKS, report.as_str()).unwrap();
+    let lines = model::child(doc, &entry, "lines").unwrap();
+    leave_one_slot(doc, &lines, crate::MAX_LINES);
+    let line = crate::LineSetup {
+        label: "Last".into(),
+        formula: "1".into(),
+        style: crate::LineStyle::Plain,
+    };
+    calculation::add_line(doc, &report, None, &line).unwrap();
+    assert_eq!(
+        calculation::add_line(doc, &report, None, &line),
+        Err(Error::TooMany)
+    );
+}
+
+#[test]
+fn annotation_limits_apply_per_page_per_document_and_per_read() {
+    use crate::{
+        Content, MAX_BOARD_POINTS, MAX_DOC_PAGES, MAX_DRAWING_POINTS, MAX_ELEMENTS, MAX_POINTS,
+        drawing, model,
+    };
+    let doc = &mut AutoCommit::new();
+    model::create_maps(doc, &[model::BLOCKS]).unwrap();
+    let media = |doc: &mut AutoCommit| {
+        let id = BlockId::new().unwrap();
+        let entry =
+            model::insert(doc, model::BLOCKS, id.as_str(), &[(model::KIND, "media")]).unwrap();
+        (id, entry)
+    };
+    let line = |page, points| stroke(page, points, |at| [at as f32, 1.0, 0.5]);
+    let (pdf, entry) = media(doc);
+    let elements = doc
+        .put_object(&entry, "elements", automerge::ObjType::Map)
+        .unwrap();
+    leave_one_slot(doc, &elements, MAX_ELEMENTS);
+    let add = |doc: &mut AutoCommit, block: &BlockId, element| {
+        drawing::edit(doc, block, &[element], &[], &[])
+    };
+    add(doc, &pdf, box_on(0)).unwrap();
+    assert_eq!(add(doc, &pdf, box_on(0)), Err(Error::TooMany));
+    add(doc, &pdf, box_on(1)).unwrap();
+    assert_eq!(add(doc, &pdf, box_on(MAX_DOC_PAGES)), Err(Error::WrongKind));
+    let board = BlockId::new().unwrap();
+    drawing::create(doc, &board).unwrap();
+    assert_eq!(add(doc, &board, box_on(1)), Err(Error::WrongKind));
+
+    let (pdf, _) = media(doc);
+    assert_eq!(add(doc, &pdf, line(0, MAX_POINTS + 1)), Err(Error::TooMany));
+    let boards = (MAX_DRAWING_POINTS / MAX_BOARD_POINTS) as u32;
+    let strokes = MAX_BOARD_POINTS / MAX_POINTS;
+    for page in 0..boards {
+        let full = vec![line(page, MAX_POINTS); strokes];
+        drawing::edit(doc, &pdf, &full, &[], &[]).unwrap();
+        if page == 0 {
+            assert_eq!(add(doc, &pdf, line(0, 1)), Err(Error::TooMany));
+        }
+    }
+    assert_eq!(add(doc, &pdf, line(boards, 1)), Err(Error::TooMany));
+    let read = drawing::read(doc, &pdf, 0..2).unwrap().unwrap();
+    let points: Vec<_> = read
+        .elements
+        .iter()
+        .map(|(_, element)| match &element.content {
+            Content::Stroke { points, .. } => (element.doc_page, points.len() / 12),
+            _ => (element.doc_page, 0),
+        })
+        .collect();
+    assert_eq!(points, vec![(0, MAX_POINTS); strokes]);
+}
+
 fn readers_on<S: Store>(
     workspace: &mut Workspace<S>,
     page: &PageId,
@@ -2462,63 +2616,27 @@ fn an_agent_never_changes_history_or_an_app_version_directly_or_through_a_propos
 }
 
 #[test]
-fn a_page_created_under_a_given_id_has_that_id() {
+fn a_create_under_a_given_id_makes_that_id_once_and_otherwise_changes_nothing() {
     let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
-    let Created::Area(area) = created(
-        &mut workspace,
-        Mutation::CreateArea {
-            id: None,
-            name: "Trips".into(),
-        },
-    ) else {
-        panic!("an area")
-    };
+    let (area, page) = new_page(&mut workspace);
     let id = PageId::parse("0123456789abcdef0123456789abcdef").unwrap();
-    let made = created(
-        &mut workspace,
-        Mutation::CreatePage {
-            area: area.clone(),
-            parent: None,
-            title: "Lisbon".into(),
-            id: Some(id.clone()),
-        },
-    );
-    assert_eq!(made, Created::Page(id.clone()));
-    assert_eq!(workspace.pages(&area).unwrap()[0].id, id);
-}
-
-#[test]
-fn a_create_under_an_id_that_exists_fails_and_changes_nothing() {
-    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
-    let Created::Area(area) = created(
-        &mut workspace,
-        Mutation::CreateArea {
-            id: None,
-            name: "Trips".into(),
-        },
-    ) else {
-        panic!("an area")
-    };
-    let id = PageId::parse("0123456789abcdef0123456789abcdef").unwrap();
-    let page = |title: &str| Mutation::CreatePage {
+    let create = |title: &str| Mutation::CreatePage {
         area: area.clone(),
         parent: None,
         title: title.into(),
         id: Some(id.clone()),
     };
-    created(&mut workspace, page("Lisbon"));
+    assert_eq!(
+        created(&mut workspace, create("Porto")),
+        Created::Page(id.clone())
+    );
     let before = workspace.pages(&area).unwrap();
     assert!(matches!(
-        apply(&mut workspace, page("Porto")),
+        apply(&mut workspace, create("Faro")),
         Err(Error::Refused(_))
     ));
     assert_eq!(workspace.pages(&area).unwrap(), before);
-}
 
-#[test]
-fn a_view_under_an_id_that_exists_is_refused_and_changes_nothing() {
-    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
-    let (_, page) = new_page(&mut workspace);
     let (_, view) = add_text(&mut workspace, &page, None, "one\ntwo\nthree");
     let id = ViewId::parse("fedcba9876543210fedcba9876543210").unwrap();
     let split = |at| Mutation::BreakSection {
@@ -2527,7 +2645,10 @@ fn a_view_under_an_id_that_exists_is_refused_and_changes_nothing() {
         at,
         id: Some(id.clone()),
     };
-    created(&mut workspace, split(8));
+    let Created::Block { view: made, .. } = created(&mut workspace, split(8)) else {
+        panic!("a Section")
+    };
+    assert_eq!(made, id);
     let before = workspace.views(&page, 0, 10).unwrap();
     assert!(matches!(
         apply(&mut workspace, split(4)),
@@ -2537,41 +2658,174 @@ fn a_view_under_an_id_that_exists_is_refused_and_changes_nothing() {
 }
 
 #[test]
-fn a_duplicate_whose_source_cannot_be_read_leaves_no_page_behind() {
+fn a_duplicate_or_import_that_fails_leaves_no_page_behind() {
     let mut workspace = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
-    let (_, page) = new_page(&mut workspace);
+    let (area, page) = new_page(&mut workspace);
+    add_text(&mut workspace, &page, None, "Five days");
     let mut store = workspace.into_store();
     store.unreadable = Some(Document::Page(page.clone()));
     let mut workspace = Workspace::open(store).unwrap();
-    let copy = PageId::parse("0123456789abcdef0123456789abcdef").unwrap();
     let duplicate = Mutation::DuplicatePage {
         page,
         template: false,
-        id: Some(copy.clone()),
+        id: None,
     };
-    assert!(apply(&mut workspace, duplicate).is_err());
-    assert!(matches!(
-        workspace.views(&copy, 0, 10),
-        Err(Error::NotFound)
-    ));
+    let import = Mutation::ImportMarkdown {
+        area: area.clone(),
+        parent: None,
+        files: vec![crate::MarkdownFile {
+            path: "Trip.md".into(),
+            text: "Five days\n\n| City |\n| --- |\n| Lisbon |\n".into(),
+        }],
+        images: Vec::new(),
+    };
+    let pages = workspace.pages(&area).unwrap();
+    for (indexed_failing, mutation) in [(false, &duplicate), (true, &import), (true, &duplicate)] {
+        if indexed_failing {
+            workspace.store.unreadable = None;
+        }
+        workspace.store.indexed_failing = indexed_failing;
+        assert!(matches!(
+            apply(&mut workspace, mutation.clone()),
+            Err(Error::Storage(_))
+        ));
+        assert_eq!(workspace.pages(&area).unwrap(), pages);
+        let mut loaded = Vec::new();
+        workspace.retain_loaded(|document| {
+            loaded.push(document.clone());
+            true
+        });
+        for document in loaded {
+            if let Document::Page(id) = document
+                && pages.iter().all(|page| page.id != id)
+            {
+                assert_eq!(
+                    workspace.views(&id, 0, 10),
+                    Err(Error::NotFound),
+                    "{mutation:?}"
+                );
+            }
+        }
+    }
+}
+
+fn annotated() -> (Workspace<MemoryStore>, PageId, BlockId) {
+    use crate::Mutation::AddMediaBlock;
+    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
+    let (_, page) = new_page(&mut workspace);
+    let owner = Actor::Person(PersonId::new("benni"));
+    let mut upload = workspace.begin_upload(&owner, 7).unwrap();
+    workspace.upload(&mut upload, b"%PDF-1.").unwrap();
+    let attachment = workspace.finish_upload(upload).unwrap();
+    let media = AddMediaBlock {
+        id: None,
+        page: page.clone(),
+        after: None,
+        name: "Rental agreement.pdf".into(),
+        media_type: "application/pdf".into(),
+        attachment: attachment.id,
+    };
+    let Created::Block { block: pdf, .. } = created(&mut workspace, media) else {
+        panic!("a Block")
+    };
+    (workspace, page, pdf)
+}
+
+fn ink(doc_page: u32, content: crate::Content) -> crate::Element {
+    crate::Element {
+        frame: crate::Frame {
+            x: 1.0,
+            y: 2.0,
+            width: 3.0,
+            height: 4.0,
+            rotation: 0.0,
+        },
+        color: crate::InkColor::Text,
+        width: 1,
+        doc_page,
+        content,
+        binding: crate::Binding::default(),
+        replaces: None,
+    }
+}
+
+fn box_on(doc_page: u32) -> crate::Element {
+    ink(
+        doc_page,
+        crate::Content::Shape {
+            shape: crate::Shape::Rectangle,
+            seed: 1,
+        },
+    )
+}
+
+fn stroke(
+    doc_page: u32,
+    points: usize,
+    mut point: impl FnMut(usize) -> [f32; 3],
+) -> crate::Element {
+    let points = (0..points)
+        .flat_map(&mut point)
+        .flat_map(f32::to_le_bytes)
+        .collect();
+    ink(
+        doc_page,
+        crate::Content::Stroke {
+            pen: crate::Pen::Fountain,
+            points,
+        },
+    )
+}
+
+fn draw(
+    workspace: &mut Workspace<MemoryStore>,
+    page: &PageId,
+    block: &BlockId,
+    add: Vec<crate::Element>,
+) -> Result<Applied, Error> {
+    apply(
+        workspace,
+        Mutation::EditDrawing {
+            page: page.clone(),
+            block: block.clone(),
+            add,
+            change: Vec::new(),
+            remove: Vec::new(),
+        },
+    )
 }
 
 #[test]
-fn breaking_a_section_under_a_given_id_makes_that_view() {
-    let mut workspace = Workspace::create(PersonId::new("benni"), MemoryStore::default()).unwrap();
-    let (_, page) = new_page(&mut workspace);
-    let (_, view) = add_text(&mut workspace, &page, None, "one\ntwo");
-    let id = ViewId::parse("fedcba9876543210fedcba9876543210").unwrap();
-    let Created::Block { view: made, .. } = created(
-        &mut workspace,
-        Mutation::BreakSection {
-            page,
-            view,
-            at: 4,
-            id: Some(id.clone()),
-        },
-    ) else {
-        panic!("a Section")
+fn a_page_document_is_refused_past_its_byte_cap_and_keeps_what_it_held() {
+    let (mut workspace, page, pdf) = annotated();
+    workspace.page_bytes = 256 * 1024;
+    let mut seed = 7u32;
+    let mut noisy = |doc_page| {
+        stroke(doc_page, 100, |_| {
+            [0; 3].map(|_| {
+                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                f32::from_bits(seed & 0xBFFF_FFFF)
+            })
+        })
     };
-    assert_eq!(made, id);
+    let (refused, error) = (0..100)
+        .find_map(|doc_page| {
+            let add = (0..20).map(|_| noisy(doc_page)).collect();
+            draw(&mut workspace, &page, &pdf, add)
+                .err()
+                .map(|error| (doc_page, error))
+        })
+        .unwrap();
+    assert_eq!((refused > 1, error), (true, Error::TooLarge));
+    for reopened in [false, true] {
+        if reopened {
+            workspace.close_page(&page);
+        }
+        let mut count = |pages| {
+            let read = workspace.drawing(&page, &pdf, pages).unwrap().unwrap();
+            read.elements.len()
+        };
+        assert_eq!(count(refused - 1..refused), 20);
+        assert_eq!(count(refused..refused + 1), 0);
+    }
 }

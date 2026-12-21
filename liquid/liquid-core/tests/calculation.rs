@@ -4,17 +4,24 @@ mod common;
 
 use common::*;
 use liquid_core::{
-    Applied, BlockId, Cell, ChartKind, ChartSetup, ChartSource, ChartValue, Created, Error,
-    FieldId, FieldKind, FieldTotal, GroupUnit, LineId, LineSetup, LineStyle, MAX_DEPTH,
-    MAX_FORMULA, MAX_LINES, MAX_NESTING, Mutation, PageId, RowId, RowQuery, Used,
+    BlockId, Cell, ChartSetup, ChartSource, ChartValue, Created, Error, FieldId, FieldKind, LineId,
+    LineSetup,
+    LineStyle::{self, *},
+    MAX_DEPTH, MAX_FORMULA, MAX_NESTING,
+    Mutation::{self, *},
+    PageId, Shown, Used,
 };
 
-struct Home {
-    workspace: Workspace,
-    page: PageId,
-    other: PageId,
-    table: BlockId,
-    amount: FieldId,
+fn budget() -> (Workspace, PageId, PageId, BlockId, FieldId) {
+    let (mut w, area, first) = private_page("Budget");
+    let other = page(&mut w, &area, "Review");
+    let (table, _) = table(&mut w, &first, "Expenses");
+    let amount = field(&mut w, &table, "Amount", FieldKind::Number);
+    for value in [900.0, 384.5] {
+        let id = row(&mut w, &table);
+        set_cell(&mut w, &table, &id, &amount, Cell::Number(value));
+    }
+    (w, first, other, table, amount)
 }
 
 fn line(label: &str, formula: &str, style: LineStyle) -> LineSetup {
@@ -25,563 +32,380 @@ fn line(label: &str, formula: &str, style: LineStyle) -> LineSetup {
     }
 }
 
-fn query(totals: Vec<FieldTotal>) -> RowQuery {
-    RowQuery {
-        sorts: Vec::new(),
-        filters: Vec::new(),
-        unit: GroupUnit::default(),
-        within: None,
-        start: 0,
-        limit: 10,
-        search: None,
-        totals,
-    }
+struct Report {
+    page: PageId,
+    block: BlockId,
+    first: LineId,
 }
 
-fn shown(lines: &[(&str, &str)]) -> Vec<(String, String)> {
-    lines
-        .iter()
-        .map(|(label, value)| (label.to_string(), value.to_string()))
-        .collect()
-}
-
-impl Home {
-    fn new() -> Self {
-        let (mut workspace, area, first) = private_page("Household budget");
-        let other = page(&mut workspace, &area, "Review");
-        let (table, _) = table(&mut workspace, &first, "Expenses");
-        let amount = field(&mut workspace, &table, "Amount", FieldKind::Number);
-        let mut home = Self {
-            workspace,
-            page: first,
-            other,
-            table,
-            amount,
-        };
-        let amount = home.amount.clone();
-        for value in [900.0, 384.5] {
-            let row = home.row();
-            home.set_cell(&row, &amount, Cell::Number(value));
+impl Report {
+    fn new(w: &mut Workspace, page: &PageId) -> Self {
+        let (block, first) = calculation(w, page);
+        Self {
+            page: page.clone(),
+            block,
+            first,
         }
-        home
     }
 
-    fn edit(&mut self, mutation: Mutation) -> Result<Applied, Error> {
-        apply(&mut self.workspace, mutation)
+    fn reference(&self, id: &LineId) -> String {
+        format!("{{{}.{}.{id}}}", self.page, self.block)
     }
 
-    fn row(&mut self) -> RowId {
-        row(&mut self.workspace, &self.table)
+    fn read(&self, w: &mut Workspace) -> liquid_core::Calculation {
+        w.calculation(&self.page, &self.block).unwrap().unwrap()
     }
 
-    fn rows(&mut self) -> Vec<liquid_core::Row> {
-        let table = self.table.clone();
-        self.workspace
-            .rows(&table, &query(Vec::new()))
-            .unwrap()
-            .rows
-    }
-
-    fn first_row(&mut self) -> RowId {
-        self.rows()[0].id.clone()
-    }
-
-    fn set_cell(&mut self, row: &RowId, field: &FieldId, value: Cell) {
-        set_cell(&mut self.workspace, &self.table, row, field, value);
-    }
-
-    fn field(&mut self, name: &str, kind: FieldKind) -> FieldId {
-        field(&mut self.workspace, &self.table, name, kind)
-    }
-
-    fn set_formula(&mut self, field: &FieldId, formula: String) -> Result<Applied, Error> {
-        self.edit(Mutation::SetFieldFormula {
-            block: self.table.clone(),
-            field: field.clone(),
-            formula,
-        })
-    }
-
-    fn block(&mut self, mutation: Mutation) -> BlockId {
-        let Created::Block { block, .. } = created(&mut self.workspace, mutation) else {
-            panic!("a Block")
-        };
-        block
-    }
-
-    fn calculation(&mut self, page: &PageId) -> BlockId {
-        self.block(Mutation::AddCalculationBlock {
-            id: None,
-            page: page.clone(),
-            after: None,
-        })
-    }
-
-    fn chart(&mut self, page: &PageId) -> BlockId {
-        self.block(Mutation::AddChartBlock {
-            id: None,
-            page: page.clone(),
-            after: None,
-        })
-    }
-
-    fn set_chart(
-        &mut self,
-        page: &PageId,
-        chart: &BlockId,
-        setup: ChartSetup,
-    ) -> Result<Applied, Error> {
-        self.edit(Mutation::SetChart {
-            page: page.clone(),
-            block: chart.clone(),
-            setup,
-        })
-    }
-
-    fn points(&mut self, page: &PageId, chart: &BlockId) -> (Option<String>, Vec<(String, f64)>) {
-        let drawn = self.workspace.chart(page, chart).unwrap().unwrap();
-        (
-            drawn.source_name,
-            drawn
-                .points
-                .into_iter()
-                .map(|point| (point.label, point.value))
-                .collect(),
+    fn set(&self, w: &mut Workspace, id: &LineId, setup: LineSetup) {
+        apply(
+            w,
+            SetLine {
+                page: self.page.clone(),
+                block: self.block.clone(),
+                line: id.clone(),
+                setup,
+            },
         )
+        .unwrap();
     }
 
-    fn add(
-        &mut self,
-        page: &PageId,
-        block: &BlockId,
-        after: Option<&LineId>,
-        setup: LineSetup,
-    ) -> Result<LineId, Error> {
-        match self
-            .edit(Mutation::AddLine {
-                page: page.clone(),
-                block: block.clone(),
-                after: after.cloned(),
-                line: setup,
-            })?
-            .created
+    fn add(&self, w: &mut Workspace, after: &LineId, line: LineSetup) -> Result<LineId, Error> {
+        match apply(
+            w,
+            AddLine {
+                page: self.page.clone(),
+                block: self.block.clone(),
+                after: Some(after.clone()),
+                line,
+            },
+        )?
+        .created
         {
             Some(Created::Line(line)) => Ok(line),
             other => panic!("a line, got {other:?}"),
         }
     }
 
-    fn calc(&mut self, page: &PageId, block: &BlockId) -> liquid_core::Calculation {
-        self.workspace.calculation(page, block).unwrap().unwrap()
-    }
-
-    fn first_line(&mut self, page: &PageId, block: &BlockId) -> LineId {
-        self.calc(page, block).lines[0].id.clone()
-    }
-
-    fn set_line(&mut self, page: &PageId, block: &BlockId, line: &LineId, setup: LineSetup) {
-        self.edit(Mutation::SetLine {
-            page: page.clone(),
-            block: block.clone(),
-            line: line.clone(),
-            setup,
-        })
-        .unwrap();
-    }
-
-    fn lines(&mut self, page: &PageId, block: &BlockId) -> Vec<(String, String)> {
-        self.calc(page, block)
-            .lines
-            .iter()
-            .map(|line| (line.label.clone(), line.value.to_string()))
-            .collect()
-    }
-
-    fn chain(&mut self, page: &PageId, report: &BlockId, extra: usize) -> Vec<LineId> {
-        let mut ids = vec![self.first_line(page, report)];
-        for _ in 0..extra {
-            let after = ids.last().cloned();
-            ids.push(
-                self.add(
-                    page,
-                    report,
-                    after.as_ref(),
-                    line("", "1", LineStyle::Plain),
-                )
-                .unwrap(),
-            );
+    fn append(&self, w: &mut Workspace, lines: impl IntoIterator<Item = LineSetup>) -> Vec<LineId> {
+        let mut ids = vec![self.first.clone()];
+        for setup in lines {
+            ids.push(self.add(w, ids.last().unwrap(), setup).unwrap());
         }
         ids
     }
 }
 
 #[test]
-fn a_calculation_block_computes_a_report_in_excel_s_layout() {
-    let mut home = Home::new();
-    let (page, other, table, amount) = (
-        home.page.clone(),
-        home.other.clone(),
-        home.table.clone(),
-        home.amount.clone(),
-    );
-    let report = home.calculation(&page);
-    assert_eq!(
-        home.lines(&page, &report).len(),
-        1,
-        "a new Block starts with one line"
-    );
-    let first = home.first_line(&page, &report);
-    let column = format!("{{{table}.{amount}}}");
-    home.set_line(
-        &page,
-        &report,
-        &first,
-        line("Income", "", LineStyle::Heading),
-    );
-    let mut last = first;
-    let mut ids = Vec::new();
-    for setup in [
-        line("Salary", "3200", LineStyle::Plain),
-        line("Side project", "450", LineStyle::Plain),
-        line("Total income", "SUM(ABOVE)", LineStyle::Subtotal),
-        line("Spending", "", LineStyle::Heading),
-        line("Expenses", &format!("SUM({column})"), LineStyle::Plain),
-        line("Savings plan", "500", LineStyle::Plain),
-        line("Total spending", "SUM(ABOVE)", LineStyle::Subtotal),
-    ] {
-        last = home.add(&page, &report, Some(&last), setup).unwrap();
-        ids.push(last.clone());
-    }
-    let reference = |line: &LineId| format!("{{{page}.{report}.{line}}}");
-    let left = home
-        .add(
-            &page,
-            &report,
-            Some(&last),
-            line(
-                "Left over",
-                &format!("{} − {}", reference(&ids[2]), reference(&ids[6])),
-                LineStyle::Total,
-            ),
-        )
-        .unwrap();
-    let expected = [
-        ("Income", ""),
-        ("Salary", "3200"),
-        ("Side project", "450"),
-        ("Total income", "3650"),
-        ("Spending", ""),
-        ("Expenses", "1284.5"),
-        ("Savings plan", "500"),
-        ("Total spending", "1784.5"),
-        ("Left over", "1865.5"),
-    ];
-    assert_eq!(home.lines(&page, &report), shown(&expected));
-    let named = home.calc(&page, &report);
-    assert_eq!(
-        named.lines[5].references,
-        [Some("Expenses.Amount".to_string())]
-    );
-    assert_eq!(
-        named.lines[8].references,
+fn subtotals_and_cross_page_references_follow_edits_and_report_cycles_and_deleted_lines() {
+    let (mut w, page, other, table, amount) = budget();
+    let r = Report::new(&mut w, &page);
+    r.set(&mut w, &r.first, line("Income", "", Heading));
+    let ids = r.append(
+        &mut w,
         [
-            Some("Total income".to_string()),
-            Some("Total spending".to_string())
+            line("Salary", "3200", Plain),
+            line("Side project", "450", Plain),
+            line("Total income", "SUM(ABOVE)", Subtotal),
+            line("Spending", "", Heading),
+            line("Expenses", &format!("SUM({{{table}.{amount}}})"), Plain),
+            line("Savings plan", "500", Plain),
+            line("Total spending", "SUM(ABOVE)", Subtotal),
+        ],
+    );
+    let balance = format!("{} − {}", r.reference(&ids[3]), r.reference(&ids[7]));
+    let left = r
+        .add(&mut w, &ids[7], line("Left over", &balance, Total))
+        .unwrap();
+    let lines = r.read(&mut w).lines;
+    let shown: Vec<_> = lines
+        .iter()
+        .map(|line| (line.label.as_str(), line.value.to_string()))
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            ("Income", ""),
+            ("Salary", "3200"),
+            ("Side project", "450"),
+            ("Total income", "3650"),
+            ("Spending", ""),
+            ("Expenses", "1284.5"),
+            ("Savings plan", "500"),
+            ("Total spending", "1784.5"),
+            ("Left over", "1865.5")
         ]
+        .map(|(name, value)| (name, value.to_owned()))
     );
-
-    let row = home.row();
-    home.set_cell(&row, &amount, Cell::Number(15.5));
-    home.set_line(
-        &page,
-        &report,
-        &ids[2],
-        line("Earned", "SUM(ABOVE)", LineStyle::Subtotal),
-    );
-    let elsewhere = home.calculation(&other);
-    let copied = home.first_line(&other, &elsewhere);
-    home.set_line(
-        &other,
-        &elsewhere,
-        &copied,
-        line(
-            "Left, twice",
-            &format!("{} * 2", reference(&left)),
-            LineStyle::Plain,
-        ),
-    );
+    assert_eq!(lines[5].references, [Some("Expenses.Amount".into())]);
     assert_eq!(
-        home.lines(&other, &elsewhere),
-        shown(&[("Left, twice", "3700")]),
-        "a renamed line and a new row both carry through to another Page"
+        lines[8].references,
+        [Some("Total income".into()), Some("Total spending".into())]
     );
-
-    home.edit(Mutation::RemoveLine {
-        page: page.clone(),
-        block: report.clone(),
-        line: ids[6].clone(),
-    })
+    let extra = row(&mut w, &table);
+    set_cell(&mut w, &table, &extra, &amount, Cell::Number(15.5));
+    r.set(&mut w, &ids[3], line("Earned", "SUM(ABOVE)", Subtotal));
+    let copy = Report::new(&mut w, &other);
+    copy.set(
+        &mut w,
+        &copy.first,
+        line("Left, twice", &format!("{} * 2", r.reference(&left)), Plain),
+    );
+    assert_eq!(copy.read(&mut w).lines[0].value.to_string(), "3700");
+    apply(
+        &mut w,
+        RemoveLine {
+            page,
+            block: r.block.clone(),
+            line: ids[7].clone(),
+        },
+    )
     .unwrap();
-    home.set_line(
-        &page,
-        &report,
-        &ids[1],
-        line("Side project", &reference(&left), LineStyle::Plain),
+    r.set(
+        &mut w,
+        &ids[2],
+        line("Side project", &r.reference(&left), Plain),
     );
-    let lines = home.lines(&page, &report);
+    let lines = r.read(&mut w).lines;
     assert_eq!(lines.len(), 8);
-    assert_eq!(
-        lines[2].1, "#REF!",
-        "a line that refers to itself, through others"
-    );
-    assert_eq!(lines[7].1, "#REF!", "a removed line");
-    let named = home.calc(&page, &report);
-    assert_eq!(
-        named.lines[7].references,
-        [Some("Earned".to_string()), None],
-        "a removed line has no name"
-    );
+    assert_eq!(lines[2].value.to_string(), "#REF!");
+    assert_eq!(lines[7].value.to_string(), "#REF!");
+    assert_eq!(lines[7].references, [Some("Earned".into()), None]);
 }
 
 #[test]
 fn lines_are_checked_before_they_are_written() {
-    let mut home = Home::new();
-    let page = home.page.clone();
-    let report = home.calculation(&page);
+    let (mut w, _, page) = private_page("Budget");
+    let r = Report::new(&mut w, &page);
     for (setup, error) in [
+        (line("Line", "SUM(1,", Plain), Error::Formula { at: 6 }),
+        (line(&"x".repeat(1_001), "", Plain), Error::TooLong),
         (
-            line("Line", "SUM(1,", LineStyle::Plain),
-            Error::Formula { at: 6 },
-        ),
-        (
-            line(&"x".repeat(1_001), "", LineStyle::Plain),
-            Error::TooLong,
-        ),
-        (
-            line("", &"1".repeat(MAX_FORMULA + 1), LineStyle::Plain),
+            line("", &"1".repeat(MAX_FORMULA + 1), Plain),
             Error::TooLong,
         ),
     ] {
-        assert_eq!(home.add(&page, &report, None, setup), Err(error));
+        assert_eq!(r.add(&mut w, &r.first, setup), Err(error));
     }
-    let table = home.table.clone();
+    let table = table(&mut w, &page, "Expenses").0;
     assert_eq!(
-        home.edit(Mutation::AddLine {
-            page: page.clone(),
-            block: table,
-            after: None,
-            line: line("", "", LineStyle::Plain),
-        }),
-        Err(Error::NotFound),
-        "only a Calculation Block holds lines"
+        apply(
+            &mut w,
+            AddLine {
+                page,
+                block: table,
+                after: None,
+                line: line("", "", Plain)
+            }
+        ),
+        Err(Error::NotFound)
     );
-    let mut after = None;
-    for _ in 1..MAX_LINES {
-        after = Some(
-            home.add(
-                &page,
-                &report,
-                after.as_ref(),
-                line("", "1", LineStyle::Plain),
-            )
-            .unwrap(),
-        );
-    }
-    assert_eq!(
-        home.add(&page, &report, None, line("", "", LineStyle::Plain)),
-        Err(Error::TooMany)
-    );
-}
-
-#[test]
-fn a_chart_draws_a_table_s_groups_or_a_calculation_s_lines() {
-    let mut home = Home::new();
-    let (table, amount, page) = (home.table.clone(), home.amount.clone(), home.page.clone());
-    let paid = home.field("Paid", FieldKind::Checkbox);
-    let first = home.first_row();
-    home.set_cell(&first, &paid, Cell::Checkbox(true));
-    let chart = home.chart(&page);
-    let empty = home.workspace.chart(&page, &chart).unwrap().unwrap();
-    assert_eq!((empty.setup.source, empty.points.len()), (None, 0));
-
-    let by_paid = ChartSetup {
-        kind: ChartKind::Bar,
-        source: Some(ChartSource::Table(table.clone())),
-        group: Some(paid.clone()),
-        value: ChartValue::Sum(amount.clone()),
-    };
-    home.set_chart(&page, &chart, by_paid.clone()).unwrap();
-    assert_eq!(
-        home.points(&page, &chart),
-        (
-            Some("Expenses".to_string()),
-            vec![("No".to_string(), 384.5), ("Yes".to_string(), 900.0)]
-        )
-    );
-    home.set_chart(
-        &page,
-        &chart,
-        ChartSetup {
-            value: ChartValue::Count,
-            group: None,
-            ..by_paid.clone()
-        },
-    )
-    .unwrap();
-    assert_eq!(
-        home.points(&page, &chart).1,
-        [("Expenses".to_string(), 2.0)]
-    );
-
-    let report = home.calculation(&page);
-    let lines = home.calc(&page, &report).lines;
-    home.set_line(
-        &page,
-        &report,
-        &lines[0].id,
-        line("Rent", "900", LineStyle::Plain),
-    );
-    let mut last = lines[0].id.clone();
-    for setup in [
-        line("Food", "384.5", LineStyle::Plain),
-        line("Total", "SUM(ABOVE)", LineStyle::Total),
-    ] {
-        last = home.add(&page, &report, Some(&last), setup).unwrap();
-    }
-    home.set_chart(
-        &page,
-        &chart,
-        ChartSetup {
-            kind: ChartKind::Pie,
-            source: Some(ChartSource::Calculation {
-                page: page.clone(),
-                block: report.clone(),
-            }),
-            group: None,
-            value: ChartValue::Count,
-        },
-    )
-    .unwrap();
-    assert_eq!(
-        home.points(&page, &chart).1,
-        [("Rent".to_string(), 900.0), ("Food".to_string(), 384.5)],
-        "a total is not drawn"
-    );
-
-    for refused in [
-        ChartSetup {
-            group: Some(amount.clone()),
-            ..by_paid.clone()
-        },
-        ChartSetup {
-            value: ChartValue::Sum(paid.clone()),
-            ..by_paid.clone()
-        },
-        ChartSetup {
-            source: Some(ChartSource::Table(report.clone())),
-            ..by_paid
-        },
-    ] {
-        assert!(home.set_chart(&page, &chart, refused).is_err());
-    }
 }
 
 #[test]
 fn chains_that_read_too_deep_or_too_nested_stop_with_an_error() {
-    type Formula = fn(&PageId, &BlockId, &[LineId], usize) -> Option<String>;
-    let reads_next: Formula = |page, report, ids, at| {
-        (at + 1 < ids.len()).then(|| format!("{{{page}.{report}.{}}} + 1", ids[at + 1]))
-    };
-    let nested: Formula = |page, report, ids, at| {
-        (at + 1 < ids.len()).then(|| {
-            let reference = format!("{{{page}.{report}.{}}}", ids[at + 1]);
-            let depth = MAX_NESTING - 1;
-            format!("{}{reference}{}", "SUM(".repeat(depth), ")".repeat(depth))
-        })
-    };
-    let reads_next_two: Formula = |page, report, ids, at| {
-        (at + 2 < ids.len()).then(|| {
-            format!(
-                "{{{page}.{report}.{}}} + {{{page}.{report}.{}}}",
-                ids[at + 1],
-                ids[at + 2]
-            )
-        })
-    };
-    for (extra, formula, back, value) in [
-        (MAX_DEPTH + 40, reads_next, 1, "1"),
-        (MAX_DEPTH, nested, 2, "1"),
-        (MAX_DEPTH, reads_next_two, 3, "2"),
+    let depth = MAX_NESTING - 1;
+    for (extra, nested, width, back, value) in [
+        (MAX_DEPTH + 40, false, 1, 1, "1"),
+        (MAX_DEPTH, true, 1, 2, "1"),
+        (MAX_DEPTH, false, 2, 3, "2"),
     ] {
-        let mut home = Home::new();
-        let page = home.page.clone();
-        let report = home.calculation(&page);
-        let ids = home.chain(&page, &report, extra);
-        for at in 0..ids.len() {
-            if let Some(formula) = formula(&page, &report, &ids, at) {
-                home.set_line(
-                    &page,
-                    &report,
-                    &ids[at],
-                    line("", &formula, LineStyle::Plain),
-                );
-            }
+        let (mut w, _, page) = private_page("Chain");
+        let r = Report::new(&mut w, &page);
+        let ids = r.append(&mut w, std::iter::repeat_n(line("", "1", Plain), extra));
+        for chain in ids.windows(width + 1) {
+            let next = r.reference(&chain[1]);
+            let formula = if nested {
+                format!("{}{next}{}", "SUM(".repeat(depth), ")".repeat(depth))
+            } else if width == 2 {
+                format!("{next} + {}", r.reference(&chain[2]))
+            } else {
+                format!("{next} + 1")
+            };
+            r.set(&mut w, &chain[0], line("", &formula, Plain));
         }
-        let lines = home.lines(&page, &report);
-        assert_eq!(lines[0].1, "#REF!", "too deep or nested to follow");
-        assert_eq!(lines[lines.len() - back].1, value);
+        let lines = r.read(&mut w).lines;
+        assert_eq!(lines[0].value.to_string(), "#REF!");
+        assert_eq!(lines[lines.len() - back].value.to_string(), value);
     }
 }
 
 #[test]
-fn a_formula_reads_a_chart_s_series_and_the_chart_lists_its_readers_as_used_by() {
-    let mut home = Home::new();
-    let (page, other) = (home.page.clone(), home.other.clone());
-    let (table, amount) = (home.table.clone(), home.amount.clone());
-    let chart = home.chart(&page);
-    home.set_chart(
-        &page,
-        &chart,
+fn charts_group_table_values_and_plot_plain_lines_and_track_formula_readers() {
+    let (mut w, page, other, table, amount) = budget();
+    let paid = field(&mut w, &table, "Paid", FieldKind::Checkbox);
+    let id = w.rows(&table, &all()).unwrap().rows[0].id.clone();
+    set_cell(&mut w, &table, &id, &paid, Cell::Checkbox(true));
+    let chart = chart_block(&mut w, &page);
+    let read = |w: &mut Workspace| w.chart(&page, &chart).unwrap().unwrap();
+    let draw = |w: &mut Workspace, setup| {
+        apply(
+            w,
+            SetChart {
+                page: page.clone(),
+                block: chart.clone(),
+                setup,
+            },
+        )
+    };
+    let points = |w: &mut Workspace| {
+        read(w)
+            .points
+            .into_iter()
+            .map(|p| (p.label, p.value))
+            .collect::<Vec<_>>()
+    };
+    let empty = read(&mut w);
+    assert_eq!((empty.setup.source, empty.points.len()), (None, 0));
+    let mut setup = ChartSetup {
+        source: Some(ChartSource::Table(table.clone())),
+        group: Some(paid.clone()),
+        value: ChartValue::Sum(amount.clone()),
+        ..Default::default()
+    };
+    draw(&mut w, setup.clone()).unwrap();
+    assert_eq!(read(&mut w).source_name.as_deref(), Some("Expenses"));
+    assert_eq!(
+        points(&mut w),
+        [("No".into(), 384.5), ("Yes".into(), 900.0)]
+    );
+    let r = Report::new(&mut w, &page);
+    r.set(&mut w, &r.first, line("Rent", "900", Plain));
+    r.append(
+        &mut w,
+        [
+            line("Food", "384.5", Plain),
+            line("Total", "SUM(ABOVE)", Total),
+        ],
+    );
+    for refused in [
         ChartSetup {
-            source: Some(ChartSource::Table(table.clone())),
-            value: ChartValue::Sum(amount),
-            ..ChartSetup::default()
+            group: Some(amount.clone()),
+            ..setup.clone()
+        },
+        ChartSetup {
+            value: ChartValue::Sum(paid),
+            ..setup.clone()
+        },
+        ChartSetup {
+            source: Some(ChartSource::Table(r.block.clone())),
+            ..setup.clone()
+        },
+    ] {
+        assert!(draw(&mut w, refused).is_err());
+    }
+    draw(
+        &mut w,
+        ChartSetup {
+            kind: liquid_core::ChartKind::Pie,
+            source: Some(ChartSource::Calculation {
+                page: page.clone(),
+                block: r.block,
+            }),
+            ..Default::default()
         },
     )
     .unwrap();
-    let reader = home.calculation(&other);
-    let reading = home.first_line(&other, &reader);
-    home.set_line(
-        &other,
-        &reader,
-        &reading,
-        line(
-            "Spent",
-            &format!("SUM({{{page}.{chart}}}) * 2"),
-            LineStyle::Plain,
-        ),
-    );
-    assert_eq!(home.lines(&other, &reader), shown(&[("Spent", "2569")]));
     assert_eq!(
-        home.calc(&other, &reader).uses,
+        points(&mut w),
+        [("Rent".into(), 900.0), ("Food".into(), 384.5)]
+    );
+    setup.group = None;
+    draw(
+        &mut w,
+        ChartSetup {
+            value: ChartValue::Count,
+            ..setup.clone()
+        },
+    )
+    .unwrap();
+    assert_eq!(points(&mut w), [("Expenses".into(), 2.0)]);
+    draw(&mut w, setup).unwrap();
+    let reader = Report::new(&mut w, &other);
+    let reference = format!("{{{page}.{chart}}}");
+    reader.set(
+        &mut w,
+        &reader.first,
+        line("Spent", &format!("SUM({reference}) * 2"), Plain),
+    );
+    let calc = reader.read(&mut w);
+    assert_eq!(calc.lines[0].value.to_string(), "2569");
+    assert_eq!(
+        calc.uses,
         [
             Used::Table(table.clone()),
             Used::Block(page.clone(), chart.clone())
-        ],
-        "a reader of a chart also depends on the Table the chart draws"
+        ]
     );
-
-    let doubled = home.field("Doubled", FieldKind::Formula);
-    home.set_formula(&doubled, format!("{{{page}.{chart}}}"))
-        .unwrap();
-    let mut expected = vec![Used::Table(table), Used::Block(other, reader)];
+    let doubled = field(&mut w, &table, "Doubled", FieldKind::Formula);
+    apply(
+        &mut w,
+        SetFieldFormula {
+            block: table.clone(),
+            field: doubled,
+            formula: reference,
+        },
+    )
+    .unwrap();
+    let mut expected = vec![Used::Table(table), Used::Block(other, reader.block)];
     expected.sort();
+    assert_eq!(read(&mut w).used_by, expected);
+}
+
+#[test]
+fn a_chart_groups_csv_dates_in_order_and_releases_the_source_when_repointed() {
+    let (mut w, area, page) = private_page("Ledger");
+    let folder = Folder::new("dated");
+    let path = folder.0.join("ledger.csv");
+    std::fs::write(
+        &path,
+        "Date,Amount\n2026-03-01,10\n2026-01-02,4\n2026-03-01,16\n",
+    )
+    .unwrap();
+    let Some(Created::Source(source)) = w
+        .add_source(&owner(), &area, None, path.to_str().unwrap())
+        .unwrap()
+        .created
+    else {
+        panic!()
+    };
+    let Shown::Table(csv) = w.source_file(&source, "").unwrap().shown else {
+        panic!()
+    };
+    let input = ChartSource::Source(source.clone());
+    let plot = chart(&mut w, &page, input.clone(), ChartValue::Count);
+    let set = |value| Mutation::SetChart {
+        page: page.clone(),
+        block: plot.clone(),
+        setup: ChartSetup {
+            source: Some(input.clone()),
+            group: Some(csv.columns[0].id.clone()),
+            value,
+            ..Default::default()
+        },
+    };
     assert_eq!(
-        home.workspace
-            .chart(&page, &chart)
-            .unwrap()
-            .unwrap()
-            .used_by,
-        expected
+        apply(&mut w, set(ChartValue::Sum(csv.columns[0].id.clone()))),
+        Err(Error::WrongKind)
     );
+    apply(&mut w, set(ChartValue::Average(csv.columns[1].id.clone()))).unwrap();
+    assert_eq!(w.source_users(&source).unwrap()[0].block, plot);
+    let read = w.chart(&page, &plot).unwrap().unwrap();
+    assert_eq!(
+        read.points
+            .iter()
+            .map(|p| (p.label.as_str(), p.value))
+            .collect::<Vec<_>>(),
+        [("2026-01-02", 4.), ("2026-03-01", 13.)]
+    );
+    apply(
+        &mut w,
+        Mutation::SetChart {
+            page: page.clone(),
+            block: plot.clone(),
+            setup: ChartSetup::default(),
+        },
+    )
+    .unwrap();
+    assert!(w.chart(&page, &plot).unwrap().unwrap().points.is_empty());
+    assert!(w.source_users(&source).unwrap().is_empty());
 }

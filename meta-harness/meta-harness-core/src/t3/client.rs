@@ -9,12 +9,9 @@ use serde_json::{Value, json};
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
 use tokio_tungstenite::tungstenite::Message;
-use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 
-use super::http::{Fetched, Http, Issue, Socket};
-use crate::util::{TIMEOUT, lock};
-
-const ORCHESTRATION_PROTOCOL: u32 = 2;
+use super::http::{Fetched, Http, Socket};
+use crate::util::lock;
 
 const RETRY_DELAYS: [Duration; 3] = [
     Duration::from_millis(200),
@@ -38,7 +35,7 @@ enum Waiter {
     Call(oneshot::Sender<Result<Value, String>>),
     Stream {
         items: mpsc::UnboundedSender<Item>,
-        frame: Option<Value>,
+        frame: Option<Message>,
         failure: Slot,
     },
 }
@@ -64,7 +61,7 @@ type Link = Arc<Mutex<State>>;
 pub(crate) struct Client {
     link: Link,
     next: Arc<AtomicU64>,
-    http: Arc<Http>,
+    pub(crate) http: Arc<Http>,
 }
 
 struct Waiting {
@@ -124,43 +121,37 @@ impl Client {
         origin: &str,
         issue: impl Fn() -> BoxFuture<'static, Result<String, String>> + Send + Sync + 'static,
     ) -> Result<Self, String> {
-        let issue: Issue = Arc::new(issue);
-        let http = Http::new(origin, issue.clone())?;
-        let socket = open(origin, &issue).await?;
+        let http = Arc::new(Http::new(origin, Arc::new(issue))?);
+        let socket = http.orchestration().await?;
         let link: Link = Arc::default();
         let served = install(&link, socket);
-        let keeper = tokio::spawn(keep(link.clone(), origin.to_owned(), issue, served));
+        let keeper = tokio::spawn(keep(link.clone(), http.clone(), served));
         lock(&link).keeper = Some(keeper.abort_handle());
         Ok(Self {
             link,
             next: Arc::new(AtomicU64::new(1)),
-            http: Arc::new(http),
+            http,
         })
     }
 
-    pub async fn get(&self, path: &str) -> Result<Fetched, String> {
-        self.http.get(path).await
+    pub async fn asset(&self, name: &str, resource: Value) -> Result<Fetched, String> {
+        let created = self
+            .call("assets.createUrl", json!({"resource":resource}))
+            .await?;
+        self.http
+            .get(
+                created["relativeUrl"]
+                    .as_str()
+                    .ok_or_else(|| format!("T3 gave no address for the {name}"))?,
+            )
+            .await
     }
 
     pub async fn post(&self, path: &str, body: &Value) -> Result<Value, String> {
         self.http.post(path, body).await
     }
 
-    pub async fn preview_tunnel(&self, port: u16) -> Result<Socket, String> {
-        self.http.tunnel(port).await
-    }
-
-    pub async fn browser_view(
-        &self,
-        thread: &str,
-        tab: &str,
-        width: u16,
-        height: u16,
-    ) -> Result<Socket, String> {
-        self.http.browser_view(thread, tab, width, height).await
-    }
-
-    fn request(&self, id: &str, frame: &Value, waiter: Waiter) -> Result<(), String> {
+    fn request(&self, id: &str, frame: Message, waiter: Waiter) -> Result<(), String> {
         let mut state = lock(&self.link);
         if state.closed {
             return Err("T3 closed the connection".to_owned());
@@ -168,7 +159,7 @@ impl Client {
         let Some(out) = &state.out else {
             return Err("T3 is reconnecting; try again".to_owned());
         };
-        out.send(frame_message(frame))
+        out.send(frame)
             .map_err(|_| "T3 connection is closed".to_owned())?;
         state.waiters.insert(id.to_owned(), waiter);
         Ok(())
@@ -178,10 +169,19 @@ impl Client {
         self.next.fetch_add(1, Ordering::Relaxed).to_string()
     }
 
+    pub async fn read<T: serde::de::DeserializeOwned>(
+        &self,
+        tag: &str,
+        payload: Value,
+    ) -> Result<T, String> {
+        serde_json::from_value(self.call(tag, payload).await?)
+            .map_err(|e| format!("T3 answered {tag} unexpectedly: {e}"))
+    }
+
     pub async fn call(&self, tag: &str, payload: Value) -> Result<Value, String> {
         let id = self.next_id();
         let (reply, answer) = oneshot::channel();
-        self.request(&id, &request_frame(&id, tag, payload), Waiter::Call(reply))?;
+        self.request(&id, request_frame(&id, tag, payload), Waiter::Call(reply))?;
         let _waiter = Waiting {
             link: self.link.clone(),
             id,
@@ -225,10 +225,10 @@ impl Client {
         let failure = Slot::default();
         self.request(
             &id,
-            &frame,
+            frame.clone(),
             Waiter::Stream {
                 items,
-                frame: resend.then(|| frame.clone()),
+                frame: resend.then_some(frame),
                 failure: failure.clone(),
             },
         )?;
@@ -248,33 +248,32 @@ impl Client {
         }
         if let Some(keeper) = state.keeper.take() {
             keeper.abort();
-            lose_connection(&mut state);
-            close_for_good(&mut state);
+            disconnect(&mut state, true);
         }
     }
 }
 
-async fn keep(link: Link, origin: String, issue: Issue, mut served: JoinHandle<()>) {
+async fn keep(link: Link, http: Arc<Http>, mut served: JoinHandle<()>) {
     loop {
         let _ = served.await;
-        lose_connection(&mut lock(&link));
-        match reconnect(&origin, &issue, &link).await {
+        disconnect(&mut lock(&link), false);
+        match reconnect(&http, &link).await {
             Some(socket) => served = install(&link, socket),
             None => {
-                close_for_good(&mut lock(&link));
+                disconnect(&mut lock(&link), true);
                 return;
             }
         }
     }
 }
 
-async fn reconnect(origin: &str, issue: &Issue, link: &Link) -> Option<Socket> {
+async fn reconnect(http: &Http, link: &Link) -> Option<Socket> {
     for delay in std::iter::once(Duration::ZERO).chain(RETRY_DELAYS) {
         tokio::time::sleep(delay).await;
         if lock(link).stopping {
             return None;
         }
-        if let Ok(socket) = open(origin, issue).await {
+        if let Ok(socket) = http.orchestration().await {
             return (!lock(link).stopping).then_some(socket);
         }
     }
@@ -291,7 +290,7 @@ fn install(link: &Link, socket: Socket) -> JoinHandle<()> {
                 frame: Some(frame), ..
             } = waiter
             {
-                let _ = out.send(frame_message(frame));
+                let _ = out.send(frame.clone());
             }
         }
         state.out = Some(out);
@@ -304,33 +303,16 @@ fn install(link: &Link, socket: Socket) -> JoinHandle<()> {
     serving
 }
 
-fn lose_connection(state: &mut State) {
+fn disconnect(state: &mut State, permanent: bool) {
     state.out = None;
-    for (id, waiter) in std::mem::take(&mut state.waiters) {
+    state.closed |= permanent;
+    let ended = state.waiters.extract_if(|_, waiter| {
+        permanent || !matches!(waiter, Waiter::Stream { frame: Some(_), .. })
+    });
+    for (_, waiter) in ended {
         match waiter {
-            Waiter::Call(reply) => {
-                let _ = reply.send(Err(LOST_CALL.to_owned()));
-            }
-            Waiter::Stream {
-                frame: None,
-                failure,
-                ..
-            } => {
-                *lock(&failure) = Some(Failure::ConnectionLost);
-            }
-            stream => {
-                state.waiters.insert(id, stream);
-            }
-        }
-    }
-}
-
-fn close_for_good(state: &mut State) {
-    state.closed = true;
-    state.out = None;
-    for waiter in std::mem::take(&mut state.waiters).into_values() {
-        if let Waiter::Stream { failure, .. } = waiter {
-            *lock(&failure) = Some(Failure::ConnectionLost);
+            Waiter::Call(reply) => drop(reply.send(Err(LOST_CALL.to_owned()))),
+            Waiter::Stream { failure, .. } => *lock(&failure) = Some(Failure::ConnectionLost),
         }
     }
 }
@@ -357,12 +339,13 @@ async fn serve(
             let Ok(value) = serde_json::from_str::<Value>(&text) else {
                 continue;
             };
-            let frames = match value {
-                Value::Array(frames) => frames,
-                frame => vec![frame],
-            };
-            for frame in frames {
-                dispatch(&link, &ack, frame);
+            match value {
+                Value::Array(frames) => {
+                    for frame in frames {
+                        dispatch(&link, &ack, frame);
+                    }
+                }
+                frame => dispatch(&link, &ack, frame),
             }
         }
     };
@@ -372,20 +355,21 @@ async fn serve(
     }
 }
 
-fn dispatch(link: &Link, ack: &mpsc::UnboundedSender<Message>, frame: Value) {
-    let Some(request_id) = frame["requestId"].as_str() else {
+fn dispatch(link: &Link, ack: &mpsc::UnboundedSender<Message>, mut frame: Value) {
+    let Some(Value::String(request_id)) = frame.get_mut("requestId").map(Value::take) else {
         return;
     };
     match frame["_tag"].as_str() {
         Some("Chunk") => {
-            let values = frame["values"].as_array().map_or(&[][..], Vec::as_slice);
+            let values = frame.get_mut("values").and_then(Value::as_array_mut);
             let state = lock(link);
-            match state.waiters.get(request_id) {
-                Some(Waiter::Stream { items, .. }) if !values.is_empty() => {
-                    for (index, value) in values.iter().enumerate() {
-                        let last = index + 1 == values.len();
+            match (state.waiters.get(&request_id), values) {
+                (Some(Waiter::Stream { items, .. }), Some(values)) if !values.is_empty() => {
+                    let len = values.len();
+                    for (index, value) in values.drain(..).enumerate() {
+                        let last = index + 1 == len;
                         let _ = items.send(Item {
-                            value: value.clone(),
+                            value,
                             ack: last.then(|| ack.clone()),
                         });
                     }
@@ -399,11 +383,11 @@ fn dispatch(link: &Link, ack: &mpsc::UnboundedSender<Message>, frame: Value) {
         }
         Some("Exit") => {
             let result = if frame["exit"]["_tag"] == "Success" {
-                Ok(frame["exit"]["value"].clone())
+                Ok(frame["exit"]["value"].take())
             } else {
                 Err(cause_text(&frame["exit"]["cause"]))
             };
-            match lock(link).waiters.remove(request_id) {
+            match lock(link).waiters.remove(&request_id) {
                 Some(Waiter::Call(reply)) => {
                     let _ = reply.send(result);
                 }
@@ -417,26 +401,6 @@ fn dispatch(link: &Link, ack: &mpsc::UnboundedSender<Message>, frame: Value) {
         }
         _ => {}
     }
-}
-
-async fn open(origin: &str, issue: &Issue) -> Result<Socket, String> {
-    let token = issue().await?;
-    let url = format!(
-        "{}/ws?orchestrationProtocol={ORCHESTRATION_PROTOCOL}",
-        origin.replacen("http", "ws", 1)
-    );
-    let mut request = url.into_client_request().map_err(|e| e.to_string())?;
-    request.headers_mut().insert(
-        "authorization",
-        format!("Bearer {token}")
-            .parse()
-            .map_err(|_| "token is no header value".to_owned())?,
-    );
-    let (socket, _) = tokio::time::timeout(TIMEOUT, tokio_tungstenite::connect_async(request))
-        .await
-        .map_err(|_| format!("connect {origin}/ws: it did not answer in time"))?
-        .map_err(|e| format!("connect {origin}/ws: {e}"))?;
-    Ok(socket)
 }
 
 fn cause_text(cause: &Value) -> String {
@@ -456,8 +420,10 @@ fn cause_text(cause: &Value) -> String {
         .map_or_else(|| cause.to_string(), str::to_owned)
 }
 
-fn request_frame(id: &str, tag: &str, payload: Value) -> Value {
-    json!({"_tag": "Request", "id": id, "tag": tag, "payload": payload, "headers": []})
+fn request_frame(id: &str, tag: &str, payload: Value) -> Message {
+    frame_message(
+        &json!({"_tag": "Request", "id": id, "tag": tag, "payload": payload, "headers": []}),
+    )
 }
 
 fn frame_message(frame: &Value) -> Message {

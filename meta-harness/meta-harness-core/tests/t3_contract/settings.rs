@@ -1,0 +1,231 @@
+use super::*;
+use meta_harness_core::{
+    HostSettingsPatch, ProjectScriptConfig, ProjectSettingsPatch, default_snooze_presets,
+};
+
+pub(super) async fn round_trip(host: &remote::Host, home: &Path) {
+    let (_dir, repo, _) = fixture();
+    settings(host, home).await;
+    project_settings(host, home, &repo).await;
+    workflows(host).await;
+}
+
+pub(super) async fn empty_usage(host: &remote::Host) {
+    let report = host
+        .usage(30, &meta_harness_core::local_time_zone())
+        .await
+        .unwrap();
+    assert_eq!(report.cost_usd, 0.0);
+    assert_eq!(report.total_tokens, 0);
+    assert!(report.providers.is_empty());
+    for fresh in [false, true] {
+        let limits = host.usage_limits(fresh).await.unwrap();
+        assert!(
+            limits.iter().all(|provider| !provider.provider.is_empty()),
+            "{limits:?}"
+        );
+    }
+}
+
+async fn workflows(host: &remote::Host) {
+    let inbox = host.workflow_runs().await.unwrap();
+    assert!(inbox.runs.is_empty());
+    assert!(inbox.questions.is_empty());
+    host.update_host_settings(&HostSettingsPatch {
+        workflows: Some(true),
+        ..HostSettingsPatch::default()
+    })
+    .await
+    .unwrap();
+    assert!(host.host_settings().await.unwrap().workflows);
+    let saved = host
+        .save_workflow_definition("liquid-check.ts", "export const notAWorkflow = 1;\n")
+        .await
+        .unwrap();
+    let listed = host.workflow_definitions().await.unwrap();
+    let file = listed
+        .files
+        .iter()
+        .find(|file| file.name == "liquid-check.ts")
+        .unwrap_or_else(|| panic!("saved file missing: {listed:?} {saved:?}"));
+    assert!(saved.changed);
+    assert_eq!(file.source, "export const notAWorkflow = 1;\n");
+    let deleted = host
+        .delete_workflow_definition("liquid-check.ts")
+        .await
+        .unwrap();
+    assert!(deleted.changed);
+    let after = host.workflow_definitions().await.unwrap();
+    assert!(
+        after
+            .files
+            .iter()
+            .all(|file| file.name != "liquid-check.ts")
+    );
+}
+
+async fn project_settings(host: &remote::Host, home: &Path, repo: &Path) {
+    let action = ProjectScriptConfig {
+        name: "Unit tests".into(),
+        command: "cargo test".into(),
+        icon: "test".into(),
+        run_on_worktree_create: true,
+        wait_for_setup: true,
+        ..Default::default()
+    };
+    let root = repo.to_string_lossy().into_owned();
+    host.project(repo).await.unwrap();
+    let patch = ProjectSettingsPatch {
+        scripts: Some(vec![action.clone()]),
+        auto_pull: Some(true),
+    };
+    host.update_project_settings(&root, &patch).await.unwrap();
+    let settings = host.project_settings(&root).await.unwrap();
+    assert!(settings.auto_pull);
+    assert_eq!(
+        settings.scripts,
+        vec![ProjectScriptConfig {
+            id: "unit-tests".to_owned(),
+            ..action
+        }],
+        "T3 names an action from its name when it is saved"
+    );
+    let saved = json_file(&home.join("t3/userdata/settings.json"));
+    let entry = &saved["projectSettingsOverrides"];
+    let project = entry.as_object().unwrap().values().next().unwrap();
+    assert_eq!(project["defaultAutoPull"], true);
+    assert_eq!(project["defaultProjectScripts"][0]["icon"], "test");
+    assert_eq!(project["defaultProjectScripts"][0]["async"], false);
+}
+
+async fn settings(host: &remote::Host, home: &Path) {
+    let mut expected = json!({
+        "settle_on_merge":true,"settle_after":{"days":7},"keep_pull_requests":false,
+        "start_from_remote":true, "writing":{"mode":"repo_conventions","custom_instructions":"","follow_templates":true},
+        "snooze_presets":default_snooze_presets(),"auto_resume_limited_threads":false,
+        "snooze_limited_threads":false, "add_project_base_directory":"","ghq_clone_layout":false,
+        "thread_title_instructions":"","worktrees_directory":"","worktree_submodules":"inherit",
+        "branch_naming_mode":"static","branch_name_prefix":"t3","branch_name_instructions":"",
+        "worktree_keep_when":"uncommitted-changes","worktree_after":"off","worktree_settled_after":"off",
+        "worktree_on_delete":false,"worktree_on_merge":false,"worktree_unchanged":false,
+        "worktree_policy_overrides":false,"workflows":false
+    });
+    assert_eq!(json!(host.host_settings().await.unwrap()), expected);
+    let patch = json!({
+        "settle_on_merge":false,"settle_after":"off","keep_pull_requests":true,"start_from_remote":false,
+        "writing":{"mode":"custom","custom_instructions":"Keep commit subjects under 60 characters.","follow_templates":false},
+        "snooze_presets":[{"kind":"after","minutes":30},{"kind":"at","day":"saturday","time":"09:00"}],
+        "auto_resume_limited_threads":true,"snooze_limited_threads":true,
+        "add_project_base_directory":"~/Code","ghq_clone_layout":true,
+        "thread_title_instructions":"Keep titles short.","worktrees_directory":"~/worktrees",
+        "worktree_submodules":"top_level","branch_naming_mode":"custom",
+        "branch_name_instructions":"Use julius/ and the issue ID.","worktree_keep_when":"tracked-changes",
+        "worktree_after":{"days":30},"worktree_settled_after":{"days":0},
+        "worktree_on_delete":true,"worktree_on_merge":true,"worktree_unchanged":true
+    });
+    host.update_host_settings(&serde_json::from_value(patch.clone()).unwrap())
+        .await
+        .unwrap();
+    expected
+        .as_object_mut()
+        .unwrap()
+        .extend(patch.as_object().unwrap().clone());
+    assert_eq!(json!(host.host_settings().await.unwrap()), expected);
+    let saved = json_file(&home.join("t3/userdata/settings.json"));
+    assert_eq!(saved["sidebarAutoSettleOnMerge"], false);
+    assert_eq!(saved["sidebarAutoSettleAfterDays"], serde_json::Value::Null);
+    assert_eq!(saved["sourceControlWritingStyle"]["mode"], "custom");
+    assert_eq!(saved["snoozePresets"], expected["snooze_presets"]);
+    assert_eq!(saved["worktreeSubmodules"], "top-level");
+    assert_eq!(saved["branchNamingMode"], "custom");
+    assert_eq!(saved["storageCleanup"]["worktreeAfterDays"], 30);
+    assert_eq!(
+        saved["storageCleanup"]["worktreeKeepWhen"],
+        "tracked-changes"
+    );
+    let narrow = json!({"writing":{"follow_templates":true},"worktree_submodules":"inherit","worktree_after":"off"});
+    host.update_host_settings(&serde_json::from_value(narrow).unwrap())
+        .await
+        .unwrap();
+    expected["writing"]["follow_templates"] = json!(true);
+    expected["worktree_submodules"] = json!("inherit");
+    expected["worktree_after"] = json!("off");
+    assert_eq!(json!(host.host_settings().await.unwrap()), expected);
+    let saved = json_file(&home.join("t3/userdata/settings.json"));
+    assert_eq!(saved["worktreeSubmodules"], serde_json::Value::Null);
+    assert_eq!(
+        saved["storageCleanup"]["worktreeAfterDays"],
+        serde_json::Value::Null
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_worktree_cleanup_policy_refuses_cleanup_edits_and_still_takes_other_settings() {
+    let (_dir, repo, home) = fixture();
+    std::fs::create_dir_all(home.join("t3/userdata")).unwrap();
+    std::fs::write(
+        home.join("t3/userdata/settings.json"),
+        json!({"providerInstances":{"claudeAgent":{"driver":"claudeAgent","enabled":false}},
+            "enablePreviewTunnel":false, "worktreeCleanup": {"mode": "custom", "rules": {
+            "worktreeKeepWhen": "uncommitted-changes",
+            "worktreeAfterDays": null,
+            "worktreeSettledAfterDays": null,
+            "worktreeOnMerge": false,
+            "worktreeOnDelete": true,
+            "worktreeUnchanged": false,
+        }}})
+        .to_string(),
+    )
+    .unwrap();
+    let (service, host) = start_service(&home).await;
+    let statuses = host.provider_statuses().await.unwrap();
+    let claude = statuses
+        .iter()
+        .find(|status| status.instance == "claudeAgent")
+        .expect("T3 lists the Claude instance, disabled or not");
+    assert!(!claude.enabled);
+    assert_eq!(
+        claude.status,
+        meta_harness_core::ProviderStatusKey::Disabled
+    );
+    assert_eq!(claude.headline, "Disabled");
+    let thread = host
+        .project(&repo)
+        .await
+        .unwrap()
+        .start(start(
+            "Preview",
+            Workspace::Checkout,
+            Permissions::FullAccess,
+        ))
+        .await
+        .unwrap();
+    let target = free_port();
+    thread.preview_open(target).await.unwrap();
+    assert_refused(
+        thread.preview_stream("off", target).await,
+        "The preview tunnel is turned off on this T3 Code server.",
+    );
+    assert!(host.host_settings().await.unwrap().worktree_on_delete);
+    assert_refused(
+        host.update_host_settings(&HostSettingsPatch {
+            worktree_on_delete: Some(false),
+            ..HostSettingsPatch::default()
+        })
+        .await,
+        "project policy",
+    );
+    assert!(host.host_settings().await.unwrap().worktree_on_delete);
+    assert!(json_file(&home.join("t3/userdata/settings.json"))["storageCleanup"].is_null());
+    host.update_host_settings(&HostSettingsPatch {
+        worktrees_directory: Some("~/worktrees".to_owned()),
+        ..HostSettingsPatch::default()
+    })
+    .await
+    .unwrap();
+    assert_eq!(
+        host.host_settings().await.unwrap().worktrees_directory,
+        "~/worktrees"
+    );
+    service.stop().await;
+}

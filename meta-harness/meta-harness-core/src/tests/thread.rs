@@ -1,13 +1,11 @@
+use crate::api::ThreadCall;
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 use tokio_tungstenite::tungstenite::Message;
 
 use super::fake_t3::{Fake, chunk, fail, ok};
 use super::within;
-use crate::event::{
-    AgentEvent, ApprovalOption, ItemDetail, ItemId, ItemKind, ItemStatus, PendingRequest, Request,
-    RequestId, TurnId, Usage,
-};
+use crate::event::{AgentEvent, ItemDetail, ItemKind, ItemStatus, RequestId};
 use crate::thread::{Thread, ThreadEvent};
 use crate::{ModelChoice, Permissions};
 
@@ -119,13 +117,6 @@ async fn live_changes_become_the_agent_events_liquid_shows() {
     )
     .await;
     let (_, mut events) = thread.subscribe();
-    let item = |id: &str| {
-        ItemId(match id {
-            "c1" => 1,
-            "ap1" => 3,
-            _ => 2,
-        })
-    };
     fake.push(
         SUBSCRIBE,
         vec![
@@ -183,107 +174,36 @@ async fn live_changes_become_the_agent_events_liquid_shows() {
         ],
     );
     let seen = until_sequence(&fake, &mut events, 32).await;
-    let request = PendingRequest {
-        id: RequestId("req-9".to_owned()),
-        turn: TurnId(2),
-        request: Request::Approval {
-            kind: "command".to_owned(),
-            prompt: "rm -rf build".to_owned(),
-            reason: None,
-            options: vec![ApprovalOption {
-                decision: "accept".to_owned(),
-                label: "Approve".to_owned(),
-                warning: None,
-            }],
-        },
-    };
-    let usage = Usage {
-        input: 60,
-        output: 20,
-        cache_read: 30,
-        cache_write: 10,
-        reasoning: 5,
-    };
-    let started = |id: &str, kind: ItemKind, detail: ItemDetail| AgentEvent::ItemStarted {
-        turn: TurnId(2),
-        item: item(id),
-        kind,
-        detail,
-    };
-    let delta = |id: &str, text: &str| AgentEvent::ContentDelta {
-        item: item(id),
-        delta: text.to_owned(),
-    };
-    let completed = |id: &str, kind: ItemKind, text: &str, duration_ms: Option<u64>| {
-        AgentEvent::ItemCompleted {
-            turn: TurnId(2),
-            item: item(id),
-            kind,
-            text: text.to_owned(),
-            status: ItemStatus::Completed,
-            duration_ms,
-        }
-    };
     assert_eq!(
-        seen,
-        vec![
-            AgentEvent::TurnsChanged,
-            AgentEvent::TurnCompleted {
-                turn: TurnId(1),
-                checkpoint: Some("1".to_owned())
-            },
-            AgentEvent::TurnStarted { turn: TurnId(2) },
-            AgentEvent::TurnsChanged,
-            started(
-                "c1",
-                ItemKind::CommandExecution,
-                ItemDetail::Tool {
-                    name: "bash".to_owned(),
-                    target: "npm test".to_owned()
-                }
-            ),
-            delta("c1", "line one\nline two"),
-            delta("c1", "\nok"),
-            completed(
-                "c1",
-                ItemKind::CommandExecution,
-                "line one\nline two\nok",
-                Some(3000)
-            ),
-            started("a1", ItemKind::AssistantMessage, ItemDetail::None),
-            delta("a1", "Hi"),
-            delta("a1", " there"),
-            completed("a1", ItemKind::AssistantMessage, "Hi there", None),
-            started(
-                "ap1",
-                ItemKind::ApprovalRequest,
-                ItemDetail::Request {
-                    request: RequestId("req-9".to_owned())
-                }
-            ),
-            AgentEvent::RequestOpened { request },
-            AgentEvent::RequestResolved {
-                request: RequestId("req-9".to_owned())
-            },
-            AgentEvent::ModelRequestCompleted {
-                turn: TurnId(2),
-                usage,
-            },
-            AgentEvent::TurnsChanged,
-            AgentEvent::TurnAborted {
-                turn: TurnId(3),
-                checkpoint: Some("3".to_owned())
-            },
-            AgentEvent::RolledBack,
-            AgentEvent::ThreadChanged,
-            AgentEvent::ThreadChanged,
-            AgentEvent::ThreadChanged,
-            AgentEvent::ThreadChanged,
-            AgentEvent::TurnCompleted {
-                turn: TurnId(2),
-                checkpoint: Some("2".to_owned())
-            },
-        ]
+        json!(seen),
+        json!([
+            "TurnsChanged",
+            {"TurnCompleted":{"turn":1,"checkpoint":"1"}},
+            {"TurnStarted":{"turn":2}},
+            "TurnsChanged",
+            {"ItemStarted":{"turn":2,"item":1,"kind":"CommandExecution",
+                "detail":{"Tool":{"name":"bash","target":"npm test"}}}},
+            {"ContentDelta":{"item":1,"delta":"line one\nline two"}},
+            {"ContentDelta":{"item":1,"delta":"\nok"}},
+            {"ItemCompleted":{"turn":2,"item":1,"kind":"CommandExecution",
+                "text":"line one\nline two\nok","status":"Completed","duration_ms":3000}},
+            {"ItemStarted":{"turn":2,"item":2,"kind":"AssistantMessage","detail":"None"}},
+            {"ContentDelta":{"item":2,"delta":"Hi"}},
+            {"ContentDelta":{"item":2,"delta":" there"}},
+            {"ItemCompleted":{"turn":2,"item":2,"kind":"AssistantMessage",
+                "text":"Hi there","status":"Completed","duration_ms":null}},
+            {"ItemStarted":{"turn":2,"item":3,"kind":"ApprovalRequest","detail":{"Request":{"request":"req-9"}}}},
+            {"RequestOpened":{"request":{"id":"req-9","turn":2,"request":{"Approval":{
+                "kind":"command","prompt":"rm -rf build","reason":null,
+                "options":[{"decision":"accept","label":"Approve","warning":null}]}}}}},
+            {"RequestResolved":{"request":"req-9"}},
+            {"ModelRequestCompleted":{"turn":2,"usage":{"input":60,"output":20,
+                "cache_read":30,"cache_write":10,"reasoning":5}}},
+            "TurnsChanged",
+            {"TurnAborted":{"turn":3,"checkpoint":"3"}},
+            "RolledBack", "ThreadChanged", "ThreadChanged", "ThreadChanged", "ThreadChanged",
+            {"TurnCompleted":{"turn":2,"checkpoint":"2"}}
+        ])
     );
     assert_eq!(thread.title(), "Renamed");
     let pulls = thread.record()["thread"]["pullRequests"].clone();
@@ -292,312 +212,123 @@ async fn live_changes_become_the_agent_events_liquid_shows() {
 }
 
 #[tokio::test]
-async fn an_approval_item_that_arrives_before_its_request_opens_when_the_request_turns_pending() {
-    let (fake, thread) = follow(
-        projection(json!({"runs": [run("r2", 2, "running", "m2")]})),
-        5,
-    )
-    .await;
-    let (_, mut events) = thread.subscribe();
-    fake.push(
-        SUBSCRIBE,
-        vec![
-            event(6, "turn-item.updated", json!({"id": "ap2", "runId": "r2", "type": "approval_request",
-                "requestId": "req-10", "requestKind": "command", "prompt": "rm -rf build", "status": "waiting",
-                "options": [{"decision": "accept", "label": "Approve"}]})),
-            event(7, "runtime-request.updated", json!({"id": "req-10", "status": "pending"})),
-            event(8, "runtime-request.updated", json!({"id": "req-10", "status": "resolved"})),
-        ],
-    );
-    let seen = until_sequence(&fake, &mut events, 9).await;
-    let request = PendingRequest {
-        id: RequestId("req-10".to_owned()),
-        turn: TurnId(2),
-        request: Request::Approval {
-            kind: "command".to_owned(),
-            prompt: "rm -rf build".to_owned(),
-            reason: None,
-            options: vec![ApprovalOption {
-                decision: "accept".to_owned(),
-                label: "Approve".to_owned(),
-                warning: None,
-            }],
-        },
-    };
-    assert_eq!(
-        seen,
-        vec![
-            AgentEvent::ItemStarted {
-                turn: TurnId(2),
-                item: ItemId(1),
-                kind: ItemKind::ApprovalRequest,
-                detail: ItemDetail::Request {
-                    request: RequestId("req-10".to_owned())
-                },
-            },
-            AgentEvent::RequestOpened { request },
-            AgentEvent::RequestResolved {
-                request: RequestId("req-10".to_owned())
-            },
-        ]
-    );
-}
-
-#[tokio::test]
-async fn an_approval_whose_request_id_arrives_after_the_request_is_pending_opens_then() {
-    let (fake, thread) = follow(
-        projection(json!({"runs": [run("r2", 2, "running", "m2")]})),
-        5,
-    )
-    .await;
-    let (_, mut events) = thread.subscribe();
-    fake.push(
-        SUBSCRIBE,
-        vec![
-            event(6, "turn-item.updated", json!({"id": "ap2", "runId": "r2", "type": "approval_request",
-                "requestKind": "command", "prompt": "rm -rf build", "status": "waiting",
-                "options": [{"decision": "accept", "label": "Approve"}]})),
-            event(7, "runtime-request.updated", json!({"id": "req-10", "status": "pending"})),
-            event(8, "turn-item.updated", json!({"id": "ap2", "runId": "r2", "type": "approval_request",
-                "requestId": "req-10", "requestKind": "command", "prompt": "rm -rf build", "status": "waiting",
-                "options": [{"decision": "accept", "label": "Approve"}]})),
-        ],
-    );
-    let seen = until_sequence(&fake, &mut events, 9).await;
-    let opened = seen
-        .iter()
-        .filter(|event| matches!(event, AgentEvent::RequestOpened { .. }))
-        .count();
-    assert_eq!(opened, 1);
-    assert!(seen.contains(&AgentEvent::ItemUpdated {
-        item: ItemId(1),
-        detail: ItemDetail::Request {
-            request: RequestId("req-10".to_owned()),
-        },
-    }));
-    assert!(seen.contains(&AgentEvent::RequestOpened {
-        request: PendingRequest {
-            id: RequestId("req-10".to_owned()),
-            turn: TurnId(2),
-            request: Request::Approval {
-                kind: "command".to_owned(),
-                prompt: "rm -rf build".to_owned(),
-                reason: None,
-                options: vec![ApprovalOption {
-                    decision: "accept".to_owned(),
-                    label: "Approve".to_owned(),
-                    warning: None,
-                }],
-            },
-        },
-    }));
-}
-
-#[tokio::test]
-async fn a_cancelled_or_interrupted_item_is_finished_live_and_in_the_snapshot() {
-    let (fake, thread) = follow(
-        projection(json!({
-            "runs": [run("r2", 2, "running", "m2")],
-            "turnItems": [{"id": "c1", "runId": "r2", "type": "command_execution", "status": "interrupted",
-                "input": "npm test", "startedAt": "2026-11-15T10:02:00.000Z", "completedAt": "2026-11-15T10:02:01.000Z"}],
-        })),
-        5,
-    )
-    .await;
-    assert_eq!(
-        thread.snapshot().transcript[0].status,
-        Some(ItemStatus::Stopped)
-    );
-    let (_, mut events) = thread.subscribe();
-    fake.push(
-        SUBSCRIBE,
-        vec![event(
-            6,
-            "turn-item.updated",
-            json!({"id": "c2", "runId": "r2", "type": "command_execution",
-            "status": "cancelled", "input": "npm test"}),
-        )],
-    );
-    let seen = until_sequence(&fake, &mut events, 7).await;
-    assert_eq!(
-        seen,
-        vec![
-            AgentEvent::ItemStarted {
-                turn: TurnId(2),
-                item: ItemId(2),
-                kind: ItemKind::CommandExecution,
-                detail: ItemDetail::Tool {
-                    name: "bash".to_owned(),
-                    target: "npm test".to_owned()
-                },
-            },
-            AgentEvent::ItemCompleted {
-                turn: TurnId(2),
-                item: ItemId(2),
-                kind: ItemKind::CommandExecution,
-                text: String::new(),
-                status: ItemStatus::Stopped,
-                duration_ms: None,
-            },
-        ]
-    );
-}
-
-#[tokio::test]
-async fn an_approval_request_takes_its_place_in_the_transcript_while_pending() {
-    let (_fake, thread) = follow(
-        projection(json!({
-            "runs": [run("r2", 2, "running", "m2")],
-            "runtimeRequests": [{"id": "req-5", "status": "pending"}],
-            "turnItems": [
-                {"id": "a1", "runId": "r2", "type": "assistant_message", "status": "completed", "text": "First"},
-                {"id": "ap1", "runId": "r2", "type": "approval_request", "requestId": "req-5", "requestKind": "command",
-                    "prompt": "rm -rf build", "status": "waiting", "options": []},
-                {"id": "a2", "runId": "r2", "type": "assistant_message", "status": "completed", "text": "Last"},
+async fn approval_opens_once_regardless_of_which_id_arrives_last() {
+    for late_id in [false, true] {
+        let (fake, thread) =
+            follow(projection(json!({"runs":[run("r",2,"running","m")]})), 0).await;
+        let (_, mut events) = thread.subscribe();
+        let mut item = json!({"id":"ap","runId":"r","type":"approval_request","requestKind":"command","prompt":"ls",
+            "options":[{"decision":"accept","label":"Approve"}]});
+        if !late_id {
+            item["requestId"] = json!("q");
+        }
+        let first = event(1, "turn-item.updated", item.clone());
+        item["requestId"] = json!("q");
+        fake.push(
+            SUBSCRIBE,
+            vec![
+                first,
+                event(
+                    2,
+                    "runtime-request.updated",
+                    json!({"id":"q","status":"pending"}),
+                ),
+                event(3, "turn-item.updated", item),
+                event(
+                    4,
+                    "runtime-request.updated",
+                    json!({"id":"q","status":"resolved"}),
+                ),
             ],
-        })),
-        5,
-    )
-    .await;
-    let places: Vec<(ItemKind, ItemDetail)> = thread
-        .snapshot()
-        .transcript
-        .into_iter()
-        .map(|item| (item.kind, item.detail))
-        .collect();
-    assert_eq!(
-        places,
-        vec![
-            (ItemKind::AssistantMessage, ItemDetail::None),
-            (
-                ItemKind::ApprovalRequest,
-                ItemDetail::Request {
-                    request: RequestId("req-5".to_owned())
-                }
-            ),
-            (ItemKind::AssistantMessage, ItemDetail::None),
-        ]
-    );
+        );
+        let seen = until_sequence(&fake, &mut events, 5).await;
+        let mut expected = vec![
+            json!({"ItemStarted":{"turn":2,"item":1,"kind":"ApprovalRequest",
+            "detail":{"Request":{"request":if late_id {""} else {"q"}}}}}),
+        ];
+        if late_id {
+            expected.push(json!({"ItemUpdated":{"item":1,"detail":{"Request":{"request":"q"}}}}));
+        }
+        expected.extend([
+            json!({"RequestOpened":{"request":{"id":"q","turn":2,"request":{"Approval":{
+                "kind":"command","prompt":"ls","reason":null,
+                "options":[{"decision":"accept","label":"Approve","warning":null}]}}}}}),
+            json!({"RequestResolved":{"request":"q"}}),
+        ]);
+        assert_eq!(json!(seen), json!(expected));
+    }
 }
 
 #[tokio::test]
-async fn an_assistant_message_names_the_message_t3_cites_it_by() {
-    let (_fake, thread) = follow(
-        projection(json!({
-            "runs": [run("r2", 2, "running", "m2")],
-            "turnItems": [
-                {"id": "a1", "runId": "r2", "type": "assistant_message", "status": "completed",
-                    "messageId": "msg-42", "text": "Hi"},
-            ],
-        })),
-        5,
-    )
-    .await;
+async fn pending_approval_keeps_its_place_between_messages() {
+    let (_fake,thread)=follow(projection(json!({
+        "runtimeRequests":[{"id":"q","status":"pending"}],
+        "turnItems":[
+            {"id":"a","type":"assistant_message","messageId":"msg-42","text":"First"},
+            {"id":"p","type":"approval_request","requestId":"q","requestKind":"command","prompt":"ls"},
+            {"id":"b","type":"assistant_message","text":"Last"}
+        ]
+    })),1).await;
+    let snapshot = thread.snapshot();
+    let items = &snapshot.transcript;
+    assert_eq!(items.len(), 3);
     assert_eq!(
-        thread.snapshot().transcript[0].detail,
+        items[0].detail,
         ItemDetail::Message {
-            message_id: "msg-42".to_owned()
+            message_id: "msg-42".into()
         }
     );
+    assert_eq!(items[1].kind, ItemKind::ApprovalRequest);
+    assert_eq!(
+        items[1].detail,
+        ItemDetail::Request {
+            request: snapshot.requests[0].id.clone()
+        }
+    );
+    assert_eq!(items[2].kind, ItemKind::AssistantMessage);
 }
 
 #[tokio::test]
-async fn a_steer_says_whether_the_agent_has_read_it() {
-    let (fake, thread) = follow(
-        projection(json!({
-            "runs": [run("r2", 2, "running", "m2")],
-            "turnItems": [{"id": "s1", "runId": "r2", "type": "user_message", "status": "pending",
-                "inputIntent": "steer", "text": "You okay?"}],
-        })),
-        5,
-    )
-    .await;
-    let steer = ItemDetail::Steer {
-        waiting: true,
+async fn stopped_commands_steers_and_notices_match_their_live_updates() {
+    let (fake,thread)=follow(projection(json!({
+        "runs":[run("r",2,"running","m")],
+        "turnItems":[
+            {"id":"a","runId":"r","type":"command_execution","status":"interrupted"},
+            {"id":"s","runId":"r","type":"user_message","status":"pending","inputIntent":"steer","text":"Hi"},
+            {"id":"w","runId":"r","type":"system_notice","status":"completed","level":"warning","message":"Rate limit"}
+        ]
+    })),0).await;
+    let (snapshot, mut events) = thread.subscribe();
+    let initial = snapshot.transcript;
+    let steer = |waiting| ItemDetail::Steer {
+        waiting,
         promoted: false,
     };
-    assert_eq!(thread.snapshot().transcript[0].detail, steer);
-    let (_, mut events) = thread.subscribe();
-    fake.push(
-        SUBSCRIBE,
-        vec![event(
-            6,
-            "turn-item.updated",
-            json!({"id": "s1", "runId": "r2", "type": "user_message",
-            "status": "completed", "inputIntent": "steer", "text": "You okay?"}),
-        )],
-    );
-    let seen = until_sequence(&fake, &mut events, 7).await;
+    assert_eq!(initial[0].status, Some(ItemStatus::Stopped));
+    assert_eq!(initial[1].detail, steer(true));
+    assert_eq!(initial[2].detail, ItemDetail::Notice { warning: true });
+    assert_eq!(initial[2].text, "Rate limit");
+    fake.push(SUBSCRIBE,vec![
+        event(1,"turn-item.updated",json!({"id":"c","runId":"r","type":"command_execution","status":"cancelled","input":"npm test"})),
+        event(2,"turn-item.updated",json!({"id":"s","runId":"r","type":"user_message","status":"completed","inputIntent":"steer","text":"Hi"})),
+        event(3,"turn-item.updated",json!({"id":"i","runId":"r","type":"system_notice","status":"completed","level":"info","message":"Resumed"})),
+    ]);
+    let seen = until_sequence(&fake, &mut events, 4).await;
+    let done = |item, kind: &str, text: &str, status: &str| {
+        json!({"ItemCompleted":{"turn":2,"item":item,"kind":kind,
+        "text":text,"status":status,"duration_ms":null}})
+    };
     assert_eq!(
-        seen,
-        vec![
-            AgentEvent::ItemUpdated {
-                item: ItemId(1),
-                detail: ItemDetail::Steer {
-                    waiting: false,
-                    promoted: false,
-                },
-            },
-            AgentEvent::ItemCompleted {
-                turn: TurnId(2),
-                item: ItemId(1),
-                kind: ItemKind::UserMessage,
-                text: "You okay?".to_owned(),
-                status: ItemStatus::Completed,
-                duration_ms: None,
-            },
-        ]
-    );
-}
-
-#[tokio::test]
-async fn a_system_notice_is_a_timeline_entry_that_warns_when_its_level_is_not_info() {
-    let (fake, thread) = follow(
-        projection(json!({
-            "runs": [run("r2", 2, "running", "m2")],
-            "turnItems": [{"id": "n1", "runId": "r2", "type": "system_notice", "status": "completed",
-                "level": "warning", "message": "Rate limit reached"}],
-        })),
-        5,
-    )
-    .await;
-    let transcript = thread.snapshot().transcript;
-    assert_eq!(transcript[0].kind, ItemKind::SystemNotice);
-    assert_eq!(transcript[0].detail, ItemDetail::Notice { warning: true });
-    assert_eq!(transcript[0].text, "Rate limit reached");
-    let (_, mut events) = thread.subscribe();
-    fake.push(
-        SUBSCRIBE,
-        vec![event(
-            6,
-            "turn-item.updated",
-            json!({"id": "n2", "runId": "r2", "type": "system_notice",
-            "status": "completed", "level": "info", "message": "Resumed"}),
-        )],
-    );
-    let seen = until_sequence(&fake, &mut events, 7).await;
-    assert_eq!(
-        seen,
-        vec![
-            AgentEvent::ItemStarted {
-                turn: TurnId(2),
-                item: ItemId(2),
-                kind: ItemKind::SystemNotice,
-                detail: ItemDetail::Notice { warning: false },
-            },
-            AgentEvent::ContentDelta {
-                item: ItemId(2),
-                delta: "Resumed".to_owned(),
-            },
-            AgentEvent::ItemCompleted {
-                turn: TurnId(2),
-                item: ItemId(2),
-                kind: ItemKind::SystemNotice,
-                text: "Resumed".to_owned(),
-                status: ItemStatus::Completed,
-                duration_ms: None,
-            },
-        ]
+        json!(seen),
+        json!([
+            {"ItemStarted":{"turn":2,"item":4,"kind":"CommandExecution","detail":{"Tool":{"name":"bash","target":"npm test"}}}},
+            done(4,"CommandExecution","","Stopped"),
+            {"ItemUpdated":{"item":2,"detail":steer(false)}},
+            done(2,"UserMessage","Hi","Completed"),
+            {"ItemStarted":{"turn":2,"item":5,"kind":"SystemNotice","detail":{"Notice":{"warning":false}}}},
+            {"ContentDelta":{"item":5,"delta":"Resumed"}},
+            done(5,"SystemNotice","Resumed","Completed")
+        ])
     );
 }
 
@@ -614,23 +345,38 @@ async fn commands_name_the_request_queued_turn_or_message_they_act_on() {
                  "questions": [
                      {"id": "scope", "header": "Scope", "question": "Which?", "options": [], "multiSelect": false},
                      {"id": "tags", "header": "Tags", "question": "Any?", "options": [], "multiSelect": true},
+                     {"id": "labels", "header": "Labels", "question": "Which?", "options": [], "multiSelect": true},
                  ]},
             ],
         })),
         1,
     )
     .await;
-    thread.send("later", false).await.unwrap();
+    thread
+        .send_with("later", false, Default::default())
+        .await
+        .unwrap();
     assert_eq!(
         command(&fake),
         json!({"type": "message.dispatch", "threadId": "thread-1", "text": "later",
             "attachments": [], "createdBy": "user", "creationSource": "web",
             "dispatchMode": {"type": "queue_after_active"}})
     );
-    thread.send("now", true).await.unwrap();
+    thread
+        .send_with("now", true, Default::default())
+        .await
+        .unwrap();
     let sent = command(&fake);
     assert_eq!(sent["dispatchMode"], json!({"type": "start_immediately"}));
     assert_eq!(sent["deliveryIntent"], "steer");
+    thread.forward(ThreadCall::Visit).await.unwrap();
+    let mut visit = command(&fake);
+    let at = visit.as_object_mut().unwrap().remove("visitedAt").unwrap();
+    assert!(crate::t3::millis(&at).is_some());
+    assert_eq!(
+        visit,
+        json!({"type":"thread.visit","threadId":"thread-1","opened":true})
+    );
     thread.stop().await.unwrap();
     assert_eq!(
         command(&fake),
@@ -638,7 +384,10 @@ async fn commands_name_the_request_queued_turn_or_message_they_act_on() {
     );
 
     thread
-        .respond(&RequestId("req-1".to_owned()), "accept")
+        .forward(ThreadCall::Respond {
+            request: "req-1".into(),
+            decision: "accept".into(),
+        })
         .await
         .unwrap();
     assert_eq!(
@@ -651,17 +400,18 @@ async fn commands_name_the_request_queued_turn_or_message_they_act_on() {
             &RequestId("req-2".to_owned()),
             &[
                 ("scope".to_owned(), vec!["docs".to_owned()]),
-                ("tags".to_owned(), vec!["a".to_owned(), "b".to_owned()]),
+                ("tags".to_owned(), vec!["a".to_owned()]),
+                ("labels".into(), vec!["a".into(), "b".into()]),
             ],
         )
         .await
         .unwrap();
     assert_eq!(
         command(&fake)["answers"],
-        json!({"scope": "docs", "tags": ["a", "b"]})
+        json!({"scope": "docs", "tags": ["a"], "labels": ["a","b"]})
     );
     thread
-        .dismiss(&RequestId("req-2".to_owned()))
+        .forward(ThreadCall::Dismiss("req-2".into()))
         .await
         .unwrap();
     assert_eq!(
@@ -688,7 +438,10 @@ async fn commands_name_the_request_queued_turn_or_message_they_act_on() {
         command(&fake),
         json!({"type": "queued-run.start", "threadId": "thread-1", "runId": "r7"})
     );
-    thread.send("go", false).await.unwrap();
+    thread
+        .send_with("go", false, Default::default())
+        .await
+        .unwrap();
     let sent = command(&fake);
     assert_eq!(sent["dispatchMode"], json!({"type": "start_immediately"}));
     assert_eq!(sent["deliveryIntent"], "auto");
@@ -765,7 +518,8 @@ async fn a_reply_whose_run_was_reverted_is_ended_and_a_running_one_is_not() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_browser_tab_list_t3_fails_to_send_after_a_change_is_fetched_again() {
+async fn server_tab_commands_keep_the_tab_identity_and_a_failed_refresh_retries() {
+    use crate::{BrowserAdjust, BrowserViewport};
     let lists = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let counted = lists.clone();
     let (fake, thread) = follow_answering(projection(json!({})), 1, move |tag, _, id| match tag {
@@ -775,10 +529,61 @@ async fn a_browser_tab_list_t3_fails_to_send_after_a_change_is_fetched_again() {
             _ => vec![ok(id, json!({"sessions": []}))],
         },
         "subscribePreviewEvents" => Vec::new(),
+        "preview.open" => vec![ok(id, json!({"tabId":"tab-1","runtime":"server","navStatus":{"_tag":"Idle"}}))],
         _ => vec![ok(id, json!({}))],
     })
     .await;
+    let viewport = BrowserViewport::Freeform {
+        width: 800,
+        height: 600,
+    };
+    let tab = thread
+        .browser_open(Some("http://localhost/"), Some(&viewport))
+        .await
+        .unwrap()
+        .tab;
+    let adjust = BrowserAdjust {
+        zoom_factor: Some(1.5),
+        hard_reload: true,
+        ..Default::default()
+    };
+    thread
+        .forward(ThreadCall::BrowserAdjust {
+            tab: tab.clone(),
+            adjust,
+        })
+        .await
+        .unwrap();
+    thread
+        .forward(ThreadCall::BrowserResize {
+            tab: tab.clone(),
+            viewport: BrowserViewport::Fill,
+        })
+        .await
+        .unwrap();
     let mut tabs = thread.browser_tabs().await.unwrap();
+    thread.forward(ThreadCall::BrowserClose(tab)).await.unwrap();
+    for (tag, expected) in [
+        (
+            "preview.open",
+            json!({"threadId":"thread-1","runtime":"server","url":"http://localhost/",
+            "viewport":{"_tag":"freeform","width":800,"height":600}}),
+        ),
+        (
+            "preview.adjust",
+            json!({"threadId":"thread-1","tabId":"tab-1","zoomFactor":1.5,"hardReload":true}),
+        ),
+        (
+            "preview.resize",
+            json!({"threadId":"thread-1","tabId":"tab-1","viewport":{"_tag":"fill"}}),
+        ),
+        (
+            "preview.close",
+            json!({"threadId":"thread-1","tabId":"tab-1"}),
+        ),
+    ] {
+        assert_eq!(fake.payloads(tag), [expected], "{tag}");
+    }
     assert_eq!(tabs.current().len(), 1);
 
     fake.push(
@@ -788,4 +593,74 @@ async fn a_browser_tab_list_t3_fails_to_send_after_a_change_is_fetched_again() {
 
     let closed = within("the list after T3 failed once", tabs.changed()).await;
     assert_eq!(closed, Some(Vec::new()));
+}
+
+#[tokio::test]
+async fn handoff_commands_stay_on_the_open_thread_and_other_calls_are_refused() {
+    use ThreadCall::*;
+    let (fake, thread) = follow_answering(projection(json!({})), 1, |tag, _, id| {
+        if tag != "threadHandoff.options" {
+            return vec![ok(id, json!({}))];
+        }
+        vec![ok(
+            id,
+            json!({"options":[{"environmentId":"b","label":"Desk"}]}),
+        )]
+    })
+    .await;
+    let options = thread.forward(HandoffOptions).await.unwrap();
+    assert_eq!(options[0]["environmentId"], "b");
+    thread.forward(HandoffCancel).await.unwrap();
+    thread.forward(HandoffAdopt).await.unwrap();
+    for tag in [
+        "threadHandoff.options",
+        "threadHandoff.cancel",
+        "threadHandoff.adopt",
+    ] {
+        assert_eq!(fake.payloads(tag), [json!({"threadId":"thread-1"})]);
+    }
+    assert!(thread.forward(PreviewOpen(1234)).await.is_err());
+}
+
+#[tokio::test]
+async fn terminal_commands_stay_in_the_worktree_and_only_close_discards_history() {
+    let mut snapshot = projection(json!({}));
+    snapshot["thread"]["worktreePath"] = json!("/checkout");
+    let (fake, thread) = follow(snapshot, 1).await;
+    for (wire, tag, mut expected) in [
+        (
+            json!({"terminal_open":{"terminal":"build","cols":80,"rows":24}}),
+            "terminal.open",
+            json!({"cwd":"/checkout","worktreePath":"/checkout","cols":80,"rows":24,
+            "env":{"T3CODE_PROJECT_ROOT":"/repo","T3CODE_WORKTREE_PATH":"/checkout"}}),
+        ),
+        (
+            json!({"terminal_write":{"terminal":"build","data":"pwd"}}),
+            "terminal.write",
+            json!({"data":"pwd"}),
+        ),
+        (
+            json!({"terminal_resize":{"terminal":"build","cols":120,"rows":40}}),
+            "terminal.resize",
+            json!({"cols":120,"rows":40}),
+        ),
+        (
+            json!({"terminal_clear":"build"}),
+            "terminal.clear",
+            json!({}),
+        ),
+        (
+            json!({"terminal_close":"build"}),
+            "terminal.close",
+            json!({"deleteHistory":true}),
+        ),
+    ] {
+        thread
+            .forward(serde_json::from_value(wire).unwrap())
+            .await
+            .unwrap();
+        expected["threadId"] = json!("thread-1");
+        expected["terminalId"] = json!("build");
+        assert_eq!(fake.payloads(tag), [expected], "{tag}");
+    }
 }

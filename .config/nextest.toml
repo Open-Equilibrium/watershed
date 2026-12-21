@@ -16,5 +16,5 @@ test-group = 't3-server'
 priority = 100
 
 [[profile.default.overrides]]
-filter = 'binary(annotation) | binary(agent_grants)'
+filter = 'binary(agent_grants)'
 priority = 90

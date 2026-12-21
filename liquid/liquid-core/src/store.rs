@@ -130,6 +130,29 @@ impl MemoryStore {
         Ok(())
     }
 
+    fn older(
+        &self,
+        before: Option<&ActionId>,
+        limit: usize,
+        keep: impl Fn(&Action) -> bool,
+    ) -> Result<Vec<Action>, Error> {
+        let end = match before {
+            None => self.actions.len(),
+            Some(id) => self
+                .actions
+                .iter()
+                .position(|action| &action.id == id)
+                .ok_or(Error::NotFound)?,
+        };
+        Ok(self.actions[..end]
+            .iter()
+            .rev()
+            .filter(|action| keep(action))
+            .take(limit)
+            .cloned()
+            .collect())
+    }
+
     fn write_index(&mut self, writes: &[IndexWrite]) {
         for write in writes {
             self.search
@@ -193,20 +216,7 @@ impl Store for MemoryStore {
     }
 
     fn history(&mut self, before: Option<&ActionId>, limit: usize) -> Result<Vec<Action>, Error> {
-        let end = match before {
-            None => self.actions.len(),
-            Some(id) => self
-                .actions
-                .iter()
-                .position(|action| &action.id == id)
-                .ok_or(Error::NotFound)?,
-        };
-        Ok(self.actions[..end]
-            .iter()
-            .rev()
-            .take(limit)
-            .cloned()
-            .collect())
+        self.older(before, limit, |_| true)
     }
 
     fn history_of(
@@ -215,26 +225,12 @@ impl Store for MemoryStore {
         before: Option<&ActionId>,
         limit: usize,
     ) -> Result<Vec<Action>, Error> {
-        let end = match before {
-            None => self.actions.len(),
-            Some(id) => self
-                .actions
+        self.older(before, limit, |action| {
+            action
+                .changes
                 .iter()
-                .position(|action| &action.id == id)
-                .ok_or(Error::NotFound)?,
-        };
-        Ok(self.actions[..end]
-            .iter()
-            .rev()
-            .filter(|action| {
-                action
-                    .changes
-                    .iter()
-                    .any(|(document, _)| documents.contains(document))
-            })
-            .take(limit)
-            .cloned()
-            .collect())
+                .any(|(document, _)| documents.contains(document))
+        })
     }
 
     fn history_strict(

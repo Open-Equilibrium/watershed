@@ -157,6 +157,12 @@ pub(crate) fn load(bytes: &[u8], device: &ActorId) -> Result<AutoCommit, Error> 
     Ok(AutoCommit::load_with_options(bytes, options)?.with_actor(device.clone()))
 }
 
+pub(crate) fn has_all(doc: &AutoCommit, heads: &[automerge::ChangeHash]) -> bool {
+    heads
+        .iter()
+        .all(|hash| doc.get_change_by_hash(hash).is_some())
+}
+
 pub(crate) fn create_maps(doc: &mut AutoCommit, keys: &[&str]) -> Result<(), Error> {
     for key in keys {
         doc.put_object(ROOT, *key, ObjType::Map)?;

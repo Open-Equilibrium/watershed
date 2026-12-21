@@ -52,33 +52,6 @@ fn relative(from: &str, to: &str) -> String {
     parts.join("/")
 }
 
-pub(crate) fn cell_text(field: &crate::Field, cell: &Cell) -> String {
-    match cell {
-        Cell::Empty => String::new(),
-        Cell::Text(text) | Cell::Date(text) => text.clone(),
-        Cell::Number(number) => number.to_string(),
-        Cell::Select(option) => field
-            .options
-            .iter()
-            .find(|shown| &shown.id == option)
-            .map(|shown| shown.name.clone())
-            .unwrap_or_default(),
-        Cell::Checkbox(done) => {
-            if *done {
-                "x".into()
-            } else {
-                String::new()
-            }
-        }
-        Cell::Files(files) => files
-            .iter()
-            .map(|file| file.name.as_str())
-            .collect::<Vec<_>>()
-            .join(", "),
-        Cell::Links(_) => String::new(),
-    }
-}
-
 fn value_text(value: &crate::Value) -> String {
     match value {
         crate::Value::Blank | crate::Value::Error(_) => String::new(),
@@ -273,10 +246,7 @@ impl<S: Store> Workspace<S> {
         for (page, index, items) in contents {
             self.fill_page(&page, &files[index].path, None, items, &mut import)?;
         }
-        let mut written = import.written;
-        written.touched.sort_by_key(Document::key);
-        written.touched.dedup();
-        Ok(written)
+        Ok(import.written)
     }
 
     pub(crate) fn write_paste_markdown(
@@ -308,6 +278,11 @@ impl<S: Store> Workspace<S> {
                 .ok_or(Error::NotFound)?
                 .block
                 .clone();
+            let doc = self.page_doc(page)?;
+            let text = crate::model::section_object(doc, block.as_str()).ok_or(Error::NotFound)?;
+            if !section::is_marker(doc, &text, at) {
+                return Err(Error::OutOfRange);
+            }
             self.step(
                 &Mutation::EditSection {
                     page: page.clone(),
@@ -335,8 +310,6 @@ impl<S: Store> Workspace<S> {
         self.fill_page(page, "", after, markdown::paste(text, false), &mut import)?;
         let mut written = import.written;
         written.created = Some(tail);
-        written.touched.sort_by_key(Document::key);
-        written.touched.dedup();
         Ok(written)
     }
 
@@ -840,7 +813,7 @@ impl<S: Store> Workspace<S> {
                                 row.cells
                                     .iter()
                                     .find(|(id, _)| id == &field.id)
-                                    .map(|(_, cell)| cell_text(field, cell))
+                                    .map(|(_, cell)| cell.text(field))
                             })
                             .unwrap_or_default()
                     })

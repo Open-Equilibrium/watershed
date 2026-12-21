@@ -1884,20 +1884,25 @@ void main() {
     expect(project.session.gitBackend.calls, contains('init'));
   });
 
-  testWidgets('the permission menu of a running thread says a change '
-      'applies from the next message', (tester) async {
+  testWidgets('the permission menu of a running thread says when a change '
+      'applies and that some providers must stop first', (tester) async {
     await show(tester);
     state.thread.permissions.value = BridgePermissions.autoAcceptEdits;
     await tester.pumpAndSettle();
     await tap(tester, find.text('Auto-accept edits'));
-    expectNone(find.text('Applies from your next message'));
+    expectNone(find.textContaining('Applies from your next message'));
     await tester.tapAt(Offset.zero);
     await tester.pumpAndSettle();
 
     state.thread.status.value = RunStatus.running;
     await tester.pumpAndSettle();
     await tap(tester, find.text('Auto-accept edits'));
-    expectOne(find.text('Applies from your next message'));
+    expectOne(
+      find.text(
+        'Applies from your next message. '
+        'Some providers need the turn stopped first.',
+      ),
+    );
   });
 
   testWidgets('Initialize Git does nothing while the thread runs', (

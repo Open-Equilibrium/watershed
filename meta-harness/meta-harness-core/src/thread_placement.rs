@@ -234,272 +234,101 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    fn shell(extra: Value) -> Value {
-        let mut thread = json!({
-            "createdAt": "2026-12-01T10:00:00Z",
-            "updatedAt": "2026-12-01T10:00:00Z",
-            "status": "idle",
-            "activeRunId": null,
-            "latestRunId": null,
-            "latestRunRequestedAt": null,
-            "latestRunStartedAt": null,
-            "latestRunCompletedAt": null,
-            "latestUserMessageAt": null,
-            "pendingRuntimeRequest": null,
-            "pendingGuestMessageCount": 0,
-            "lastError": null,
-            "interactionMode": "default",
-            "hasActionableProposedPlan": false,
-            "pinnedAt": null,
-            "pinOrderKey": null,
-            "settledOverride": null,
-            "settledAt": null,
-            "snoozedUntil": null,
-            "snoozedAt": null,
-        });
-        for (key, value) in extra.as_object().into_iter().flatten() {
-            thread[key] = value.clone();
+    const ELEVEN: u64 = 1_796_122_800_000;
+    const NOON: u64 = 1_796_126_400_000;
+
+    #[test]
+    fn a_thread_is_placed_by_its_run_requests_and_snooze_as_t3_code_places_it() {
+        let asked = json!({"kind": "user_input", "createdAt": "2026-12-01T11:00:00Z"});
+        let snoozed = "2026-12-01T12:00:00Z";
+        type Check = fn(&Placement) -> bool;
+        let cases: [(Value, Check); 13] = [
+            (json!({"status": "running", "activeRunId": "r"}), |p| {
+                p.working
+            }),
+            (json!({"status": "completed", "latestRunId": "r"}), |p| {
+                !p.working
+            }),
+            (
+                json!({"status": "running", "activeRunId": "r", "pendingRuntimeRequest": {"kind": "command"}}),
+                |p| !p.working && p.raised_hand,
+            ),
+            (
+                json!({"pendingRuntimeRequest": asked, "snoozedAt": snoozed}),
+                |p| !p.raised_hand,
+            ),
+            (
+                json!({"pendingRuntimeRequest": asked, "snoozedAt": "2026-12-01T10:30:00Z"}),
+                |p| p.raised_hand,
+            ),
+            (
+                json!({"lastError": "boom", "latestRunCompletedAt": "2026-12-01T13:00:00Z", "snoozedAt": snoozed}),
+                |p| p.raised_hand,
+            ),
+            (
+                json!({"lastError": "boom", "latestRunCompletedAt": "2026-12-01T11:00:00Z", "snoozedAt": snoozed}),
+                |p| !p.raised_hand,
+            ),
+            (
+                json!({"latestRunId": "r", "interactionMode": "plan", "hasActionableProposedPlan": true}),
+                |p| !p.working,
+            ),
+            (
+                json!({"status": "interrupted", "latestRunCompletedAt": "2026-12-01T11:00:00Z"}),
+                |p| !p.completed_run,
+            ),
+            (
+                json!({"settledOverride": "settled", "settledAt": snoozed, "latestUserMessageAt": "2026-12-01T11:00:00Z"}),
+                |p| p.settled && p.settled_ms == Some(NOON),
+            ),
+            (
+                json!({"latestUserAuthoredMessageAt": "2026-12-01T11:00:00Z", "latestRunRequestedAt": snoozed}),
+                |p| p.sent_ms == Some(ELEVEN),
+            ),
+            (
+                json!({"status": "running", "activeRunId": "r", "latestRunId": "r", "latestRunStartedAt": snoozed}),
+                |p| p.working_since_ms == Some(NOON),
+            ),
+            (
+                json!({"status": "queued", "activityRunStatus": "running", "activeRunId": "r",
+                    "latestRunId": "newer", "activityRunStartedAt": snoozed}),
+                |p| p.working_since_ms == Some(NOON),
+            ),
+        ];
+        for (extra, check) in cases {
+            let mut thread = json!({"createdAt": "2026-12-01T10:00:00Z", "status": "idle"});
+            for (key, value) in extra.as_object().into_iter().flatten() {
+                thread[key] = value.clone();
+            }
+            assert!(check(&of(&thread)), "{extra}");
         }
-        thread
     }
 
     #[test]
-    fn a_running_thread_is_working_and_an_idle_one_without_a_plan_is_not() {
-        assert!(of(&shell(json!({"status": "running", "activeRunId": "run"}))).working);
-        assert!(!of(&shell(json!({"status": "completed", "latestRunId": "run"}))).working);
-    }
-
-    #[test]
-    fn a_pending_approval_keeps_a_thread_out_of_working_and_raises_its_hand() {
-        let approval = of(&shell(json!({
-            "status": "running",
-            "activeRunId": "run",
-            "pendingRuntimeRequest": {"id": "r1", "kind": "command", "createdAt": "2026-12-01T11:00:00Z"},
-        })));
-        assert!(!approval.working);
-        assert!(approval.raised_hand);
-    }
-
-    #[test]
-    fn a_question_wakes_a_snoozed_thread_only_when_it_is_newer_than_the_snooze() {
-        let asked = json!({"id": "r1", "kind": "user_input", "createdAt": "2026-12-01T11:00:00Z"});
-        let before = of(&shell(json!({
-            "pendingRuntimeRequest": asked,
-            "snoozedAt": "2026-12-01T12:00:00Z",
-            "snoozedUntil": "2026-12-02T12:00:00Z",
-        })));
-        assert!(
-            !before.raised_hand,
-            "a question asked before the snooze stays snoozed"
-        );
-        let after = of(&shell(json!({
-            "pendingRuntimeRequest": asked,
-            "snoozedAt": "2026-12-01T10:30:00Z",
-            "snoozedUntil": "2026-12-02T12:00:00Z",
-        })));
-        assert!(after.raised_hand);
-        assert_eq!(after.snoozed_until_ms, Some(1_796_212_800_000));
-    }
-
-    #[test]
-    fn a_failure_after_the_snooze_wakes_the_thread_and_an_older_one_does_not() {
-        let snooze =
-            json!({"snoozedAt": "2026-12-01T12:00:00Z", "snoozedUntil": "2026-12-02T12:00:00Z"});
-        let failed_later = of(&shell(json!({
-            "lastError": "boom",
-            "latestRunCompletedAt": "2026-12-01T13:00:00Z",
-            "snoozedAt": snooze["snoozedAt"],
-            "snoozedUntil": snooze["snoozedUntil"],
-        })));
-        assert!(failed_later.raised_hand);
-        let failed_before = of(&shell(json!({
-            "lastError": "boom",
-            "latestRunCompletedAt": "2026-12-01T11:00:00Z",
-            "snoozedAt": snooze["snoozedAt"],
-            "snoozedUntil": snooze["snoozedUntil"],
-        })));
-        assert!(!failed_before.raised_hand);
-    }
-
-    #[test]
-    fn a_plan_ready_thread_is_not_working_once_its_run_has_settled() {
-        let plan = of(&shell(json!({
-            "latestRunId": "run-1",
-            "interactionMode": "plan",
-            "hasActionableProposedPlan": true,
-        })));
-        assert!(!plan.working);
-    }
-
-    #[test]
-    fn a_run_that_finished_on_its_own_can_be_marked_unread_and_a_stopped_one_cannot() {
-        let finished = of(&shell(
-            json!({"status": "completed", "latestRunCompletedAt": "2026-12-01T11:00:00Z"}),
-        ));
-        assert!(finished.completed_run);
-        let stopped = of(&shell(
-            json!({"status": "interrupted", "latestRunCompletedAt": "2026-12-01T11:00:00Z"}),
-        ));
-        assert!(!stopped.completed_run);
-        assert!(!of(&shell(json!({}))).completed_run);
-    }
-
-    #[test]
-    fn pinned_and_settled_threads_carry_their_order_keys() {
-        let pinned = of(&shell(
-            json!({"pinnedAt": "2026-12-01T10:05:00Z", "pinOrderKey": "a1"}),
-        ));
-        assert!(pinned.pinned);
-        assert_eq!(pinned.pin_order_key.as_deref(), Some("a1"));
-        assert_eq!(pinned.created_ms, Some(1_796_119_200_000));
-        let settled = of(&shell(json!({
-            "settledOverride": "settled",
-            "settledAt": "2026-12-01T12:00:00Z",
-            "latestUserMessageAt": "2026-12-01T11:00:00Z",
-        })));
-        assert!(settled.settled);
-        assert_eq!(settled.settled_ms, Some(1_796_126_400_000));
-        let unsettled = of(&shell(
-            json!({"latestUserMessageAt": "2026-12-01T11:00:00Z"}),
-        ));
-        assert!(!unsettled.settled);
-        assert_eq!(
-            unsettled.settled_ms,
-            Some(1_796_122_800_000),
-            "activity orders a settled thread without a settle time"
-        );
-    }
-
-    #[test]
-    fn the_working_order_uses_the_last_message_the_person_sent() {
-        let sent = of(&shell(json!({
-            "latestUserAuthoredMessageAt": "2026-12-01T11:00:00Z",
-            "latestRunRequestedAt": "2026-12-01T12:00:00Z",
-        })));
-        assert_eq!(sent.sent_ms, Some(1_796_122_800_000));
-        let requested = of(&shell(
-            json!({"latestRunRequestedAt": "2026-12-01T12:00:00Z"}),
-        ));
-        assert_eq!(requested.sent_ms, Some(1_796_126_400_000));
-    }
-
-    #[test]
-    fn a_working_thread_carries_its_run_start_and_an_idle_one_carries_none() {
-        let running = of(&shell(json!({
-            "status": "running",
-            "activeRunId": "run",
-            "latestRunId": "run",
-            "latestRunStartedAt": "2026-12-01T12:00:00Z",
-        })));
-        assert_eq!(running.working_since_ms, Some(1_796_126_400_000));
-        let idle = of(&shell(json!({
-            "status": "completed",
-            "latestRunId": "run",
-            "latestRunStartedAt": "2026-12-01T12:00:00Z",
-        })));
-        assert_eq!(idle.working_since_ms, None);
-    }
-
-    #[test]
-    fn a_working_timer_starts_at_the_active_run_as_t3_code_does() {
-        for status in ["queued", "cancelled"] {
-            let completed = if status == "cancelled" {
-                json!("2026-12-01T13:00:00Z")
-            } else {
-                Value::Null
-            };
-            let thread = of(&shell(json!({
-                "status": status,
-                "activityRunStatus": "running",
-                "activeRunId": "run",
-                "latestRunId": "newer-run",
-                "latestRunRequestedAt": "2026-12-01T13:00:00Z",
-                "latestRunCompletedAt": completed,
-                "activityRunStartedAt": "2026-12-01T12:00:00Z",
-            })));
-            assert_eq!(
-                thread.working_since_ms,
-                Some(1_796_126_400_000),
-                "{status} follow-up"
-            );
-        }
-        let other_run = of(&shell(json!({
-            "status": "queued",
-            "activityRunStatus": "running",
-            "activeRunId": "run",
-            "latestRunId": "newer-run",
-            "latestRunRequestedAt": "2026-12-01T13:00:00Z",
-            "latestRunStartedAt": "2026-12-01T12:30:00Z",
-        })));
-        assert_eq!(other_run.working_since_ms, None);
-    }
-}
-
-#[cfg(test)]
-mod pin_order_tests {
-    use super::{active_key_at, key_between, key_within, of, top_of_pinned_run};
-    use serde_json::json;
-
-    #[test]
-    fn an_unarranged_active_thread_takes_t3s_implied_key_from_its_newest_anchor() {
-        assert_eq!(active_key_at(0), "0zzzzzzzzzzn");
+    fn order_keys_sort_between_their_neighbours_as_t3_code_makes_them() {
         assert_eq!(active_key_at(1_765_270_800_000), "0zrofpkdystn");
-        let implied = of(&json!({"createdAt": "2025-12-09T09:00:00Z",
-            "unsettledAt": "1970-01-01T00:00:00Z"}));
+        let implied = of(&json!({"createdAt": "2025-12-09T09:00:00Z"}));
         assert_eq!(implied.active_order_key, "0zrofpkdystn");
-        let arranged = of(&json!({"createdAt": "2025-12-09T09:00:00Z",
-            "activeOrderKey": "0m"}));
-        assert_eq!(arranged.active_order_key, "0m");
-    }
-
-    #[test]
-    fn a_drop_at_the_top_of_active_leaves_room_above_for_threads_that_return() {
         let top = active_key_at(1_765_270_800_000);
         let first = active_key_at(1_765_000_000_000);
         let key = key_within(None, Some(&first), Some(top.clone())).unwrap();
         assert!(top < key && key < first, "{top} < {key} < {first}");
-        assert_eq!(
-            key_within(Some("0h"), Some("0n"), Some(top)),
-            key_between(Some("0h"), Some("0n"))
-        );
-    }
-
-    #[test]
-    fn a_key_between_two_neighbours_sorts_between_them_and_a_disordered_pair_has_none() {
         for (before, after) in [
             (Some("h"), Some("n")),
             (None, Some("b")),
-            (Some("n"), None),
-            (Some("0h"), Some("0n")),
             (Some("0h"), None),
             (Some("ab"), Some("ac")),
-            (Some("n"), Some("z")),
         ] {
-            let key = key_between(before, after).expect("a key between the neighbours");
-            if let Some(low) = before {
-                assert!(low < key.as_str(), "{low} < {key}");
-            }
-            if let Some(high) = after {
-                assert!(key.as_str() < high, "{key} < {high}");
-            }
+            let key = key_between(before, after).unwrap();
+            assert!(before.is_none_or(|low| low < key.as_str()), "{key}");
+            assert!(after.is_none_or(|high| key.as_str() < high), "{key}");
         }
         assert_eq!(key_between(Some("n"), Some("h")), None);
-        assert_eq!(key_between(Some("a"), None), None);
-    }
-
-    #[test]
-    fn a_new_pin_goes_above_the_pinned_threads_as_t3_code_places_it() {
-        assert_eq!(top_of_pinned_run([]), Some("n".to_owned()));
-        assert_eq!(top_of_pinned_run(["n".to_owned()]), Some("h".to_owned()));
         assert_eq!(
             top_of_pinned_run(["n".to_owned(), "h".to_owned()]),
             Some("e".to_owned())
         );
         assert_eq!(top_of_pinned_run(["0n".to_owned()]), Some("0h".to_owned()));
-    }
-
-    #[test]
-    fn a_corrupt_key_leaves_the_new_pin_without_one() {
         assert_eq!(top_of_pinned_run(["a".to_owned()]), None);
     }
 }

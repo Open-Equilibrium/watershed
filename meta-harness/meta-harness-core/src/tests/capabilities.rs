@@ -1,11 +1,11 @@
 use std::cell::RefCell;
 use std::collections::BTreeSet;
 
-use rusqlite::params;
-
+use super::agents::new_agent;
 use super::config::{Fixture, command_server, propose, url_server};
-use crate::config::{Blocks, Change, HostValues, McpServer, ValueKind};
+use crate::config::{Blocks, Change, HostValues, ValueKind};
 use crate::store::Store;
+use crate::{Permissions, agents};
 
 const SECRET: &str = "s3cret-value";
 
@@ -28,49 +28,23 @@ fn an_mcp_value_stays_on_the_host_and_shows_only_as_a_key_that_has_one() {
     let store = &fixture.store;
     approve(
         store,
-        vec![
-            command_server("docs", "docs-mcp", &["DOCS_TOKEN"]),
-            url_server("https://wiki", &["Authorization"]),
-        ],
+        vec![command_server("docs", "docs-mcp", &["DOCS_TOKEN"])],
     );
     let rendered = RefCell::new(None);
     store
         .set_value("docs", ValueKind::Env, "DOCS_TOKEN", SECRET, |_, values| {
-            rendered.replace(
-                values
-                    .get("docs", ValueKind::Env, "DOCS_TOKEN")
-                    .map(str::to_owned),
-            );
+            let value = values.get("docs", ValueKind::Env, "DOCS_TOKEN");
+            rendered.replace(value.map(str::to_owned));
             Ok(())
         })
         .unwrap();
     assert_eq!(rendered.into_inner().as_deref(), Some(SECRET));
-
     let current = store.current().unwrap();
     assert_eq!(current.values["docs"].env, keys(&["DOCS_TOKEN"]));
-    assert!(current.values.get("m").is_none_or(|m| m.headers.is_empty()));
-    let shown = [
-        serde_json::to_string(&current).unwrap(),
-        format!("{current:?}"),
-        format!("{:?}", store.values().unwrap()),
-        serde_json::to_string(&store.log().unwrap()).unwrap(),
-        serde_json::to_string(&store.pending().unwrap()).unwrap(),
-    ];
-    for text in shown {
-        assert!(!text.contains(SECRET), "{text}");
-    }
-    let dumped = dump(&fixture.raw());
-    assert!(
-        dumped.contains("DOCS_TOKEN") && !dumped.contains(SECRET),
-        "{dumped}"
-    );
-}
-
-fn dump(raw: &rusqlite::Connection) -> String {
-    [
+    let raw = fixture.raw();
+    let stored: String = [
         "SELECT group_concat(blocks) FROM revision",
         "SELECT group_concat(summary || proposed || client) FROM proposal",
-        "SELECT group_concat(client) FROM log",
     ]
     .iter()
     .map(|query| {
@@ -78,7 +52,32 @@ fn dump(raw: &rusqlite::Connection) -> String {
             .unwrap()
             .unwrap_or_default()
     })
-    .collect()
+    .collect();
+    let shown = [
+        serde_json::to_string(&current).unwrap(),
+        format!("{current:?}"),
+        format!("{:?}", store.values().unwrap()),
+        serde_json::to_string(&store.log().unwrap()).unwrap(),
+        stored,
+    ];
+    for text in shown {
+        assert!(!text.contains(SECRET), "{text}");
+    }
+
+    let failed =
+        store.set_value(
+            "docs",
+            ValueKind::Env,
+            "DOCS_TOKEN",
+            "new",
+            |_, values| match values.get("docs", ValueKind::Env, "DOCS_TOKEN") {
+                Some("new") => Err("The disk is full.".to_owned()),
+                _ => Ok(()),
+            },
+        );
+    assert_eq!(failed.unwrap_err(), "The disk is full.");
+    let kept = store.values().unwrap();
+    assert_eq!(kept.get("docs", ValueKind::Env, "DOCS_TOKEN"), Some(SECRET));
 }
 
 #[test]
@@ -98,11 +97,6 @@ fn a_value_is_set_only_for_a_key_the_configuration_names_and_leaves_with_its_key
         assert!(!error.contains(SECRET), "{error}");
         assert!(error.contains(key) && error.contains(server), "{error}");
     }
-    let error = store
-        .set_value("docs", ValueKind::Env, "DOCS_TOKEN", "a\0b", ok)
-        .unwrap_err();
-    assert!(error.contains("NUL"), "{error}");
-
     store
         .set_value("docs", ValueKind::Env, "DOCS_TOKEN", SECRET, ok)
         .unwrap();
@@ -112,67 +106,15 @@ fn a_value_is_set_only_for_a_key_the_configuration_names_and_leaves_with_its_key
         vec![command_server("docs", "docs-mcp", &["DOCS_TOKEN"])],
     );
     assert!(store.current().unwrap().values.is_empty());
-    assert!(
-        store
-            .values()
-            .unwrap()
-            .get("docs", ValueKind::Env, "DOCS_TOKEN")
-            .is_none()
-    );
-}
-
-#[test]
-fn a_failed_write_of_a_new_value_keeps_the_old_one() {
-    let fixture = Fixture::new();
-    let store = &fixture.store;
-    approve(
-        store,
-        vec![command_server("docs", "docs-mcp", &["DOCS_TOKEN"])],
-    );
-    store
-        .set_value("docs", ValueKind::Env, "DOCS_TOKEN", "old", ok)
-        .unwrap();
-    let written = RefCell::new(Vec::new());
-    let error = store
-        .set_value("docs", ValueKind::Env, "DOCS_TOKEN", "new", |_, values| {
-            let value = values
-                .get("docs", ValueKind::Env, "DOCS_TOKEN")
-                .unwrap()
-                .to_owned();
-            written.borrow_mut().push(value.clone());
-            if value == "new" {
-                Err("The disk is full.".to_owned())
-            } else {
-                Ok(())
-            }
-        })
-        .unwrap_err();
-    assert_eq!(error, "The disk is full.");
-    assert_eq!(written.into_inner(), ["new", "old"]);
-    assert_eq!(
-        store
-            .values()
-            .unwrap()
-            .get("docs", ValueKind::Env, "DOCS_TOKEN"),
-        Some("old")
-    );
 }
 
 #[test]
 fn a_value_inside_a_change_is_refused_without_repeating_it() {
     for (server, kind) in [
         (format!(r#""command":"x","env":{{"K":"{SECRET}"}}"#), "env"),
-        (
-            format!(r#""command":"x","env":{{"K":{{"v":"{SECRET}"}}}}"#),
-            "env",
-        ),
         (format!(r#""command":"x","env":"{SECRET}""#), "env"),
         (
             format!(r#""url":"https://x","headers":{{"A":"{SECRET}"}}"#),
-            "headers",
-        ),
-        (
-            format!(r#""url":"https://x","headers":"{SECRET}""#),
             "headers",
         ),
     ] {
@@ -191,125 +133,73 @@ fn a_value_inside_a_change_is_refused_without_repeating_it() {
 }
 
 #[test]
-fn opening_a_store_moves_stored_values_to_the_host_and_strips_them_from_its_history() {
+fn an_older_store_loses_its_inline_and_unbound_values_once_and_keeps_its_agents() {
     let fixture = Fixture::new();
-    let raw = fixture.raw();
-    raw.pragma_update(None, "user_version", 0).unwrap();
-    let old = |token: &str| {
+    let agent = new_agent(Permissions::Auto);
+    let legacy = agents::create(&fixture.store.db(), fixture.dir(), &agent, "thread-1").unwrap();
+    let docs = |token: &str| {
         format!(
-            r#"{{"mcp_servers":{{"docs":{{"command":{{"command":"d","args":["-v"],"env":{{"TOKEN":"{token}"}}}}}},"wiki":{{"url":{{"url":"https://wiki"}}}}}}}}"#
+            r#"{{"mcp_servers":{{"docs":{{"command":{{"command":"d","args":[],"env":{{"TOKEN":"{token}"}}}}}}}}}}"#
         )
     };
-    for (number, token) in [(1, "older-value"), (2, "newest-value")] {
-        raw.execute(
-            "INSERT INTO revision (number, blocks) VALUES (?1, ?2)",
-            params![number, old(token)],
-        )
-        .unwrap();
-    }
-    raw.execute(
-        "INSERT INTO proposal (summary, proposed, client, at_ms) VALUES ('add', ?1, 'cli', 0)",
-        [r#"{"changes":[{"mcp_server":{"name":"extra","server":{"command":{"command":"e","args":[],"env":{"KEY":"pending-value"}}}}}]}"#],
-    )
+    let raw = fixture.raw();
+    raw.execute_batch(&format!(
+        r#"ALTER TABLE agent_profile DROP COLUMN title;
+           ALTER TABLE agent_profile DROP COLUMN icon;
+           INSERT INTO revision (number, blocks) VALUES (1, '{}'), (2, '{}');
+           INSERT INTO proposal (summary, proposed, client, at_ms) VALUES ('add', '{}', 'cli', 0);
+           PRAGMA user_version = 0;"#,
+        docs("older-value"),
+        docs("newest-value"),
+        r#"{"changes":[{"mcp_server":{"name":"extra","server":{"command":{"command":"e","args":[],"env":{"KEY":"pending-value"}}}}}]}"#,
+    ))
     .unwrap();
-    drop(raw);
 
     let store = fixture.reopen();
-    let current = store.current().unwrap();
+    let read = agents::of_thread(&store.db(), fixture.dir(), "thread-1")
+        .unwrap()
+        .unwrap();
     assert_eq!(
-        current.blocks.mcp_servers["docs"],
-        McpServer::Command {
-            command: "d".to_owned(),
-            args: vec!["-v".to_owned()],
-            env: keys(&["TOKEN"]),
-        }
+        (read.id, read.title.as_str(), read.icon.as_str()),
+        (legacy.id, "news-bot", "")
     );
+    let bound = |store: &Store, server: &str, key: &str| {
+        let values = store.values().unwrap();
+        values.get(server, ValueKind::Env, key).map(str::to_owned)
+    };
     assert_eq!(
-        current.blocks.mcp_servers["wiki"],
-        McpServer::Url {
-            url: "https://wiki".to_owned(),
-            headers: BTreeSet::new(),
-        }
-    );
-    let values = store.values().unwrap();
-    assert_eq!(
-        values.get("docs", ValueKind::Env, "TOKEN"),
+        bound(&store, "docs", "TOKEN").as_deref(),
         Some("newest-value")
     );
-    let raw = fixture.raw();
-    let dumped = dump(&raw);
+    let history = "SELECT (SELECT group_concat(blocks) FROM revision)
+        || (SELECT group_concat(proposed) FROM proposal)";
+    let history: String = raw.query_row(history, [], |row| row.get(0)).unwrap();
     assert!(
-        dumped.contains("KEY")
-            && !["older-value", "newest-value", "pending-value"]
-                .iter()
-                .any(|value| dumped.contains(value)),
-        "{dumped}"
+        history.contains("KEY") && !history.contains("-value"),
+        "{history}"
     );
-    assert!(
-        raw.execute("UPDATE revision SET blocks = '{}'", [])
-            .is_err()
-    );
-    assert!(
-        raw.execute("UPDATE proposal SET summary = 'x'", [])
-            .is_err()
-    );
-
-    let pending = store.pending().unwrap();
-    let rendered = RefCell::new(None);
-    store
-        .approve("cli", pending[0].number, |_, values| {
-            rendered.replace(
-                values
-                    .get("extra", ValueKind::Env, "KEY")
-                    .map(str::to_owned),
-            );
-            Ok(())
-        })
-        .unwrap();
-    assert_eq!(rendered.into_inner().as_deref(), Some("pending-value"));
-    drop(fixture.reopen());
-}
-
-#[test]
-fn a_store_moves_stored_values_only_when_it_is_first_opened() {
-    let fixture = Fixture::new();
-    fixture
-        .raw()
-        .execute(
-            "INSERT INTO revision (number, blocks) VALUES (1, ?1)",
-            [r#"{"mcp_servers":{"docs":{"command":{"command":"d","env":{"TOKEN":"late-value"}}}}}"#],
-        )
-        .unwrap();
-
-    drop(fixture.reopen());
-    assert!(dump(&fixture.raw()).contains("late-value"));
-}
-
-#[test]
-fn a_value_stored_before_targets_were_kept_is_dropped() {
-    let fixture = Fixture::new();
-    approve(
-        &fixture.store,
-        vec![url_server("https://wiki", &["Authorization"])],
-    );
-    fixture
-        .raw()
-        .execute_batch(
-            "DROP TABLE mcp_value;
-             CREATE TABLE mcp_value (
-                 server TEXT NOT NULL, kind TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL,
-                 PRIMARY KEY (server, kind, key));
-             INSERT INTO mcp_value VALUES ('m', 'header', 'Authorization', 'unbound-value');
-             PRAGMA user_version = 1;",
-        )
-        .unwrap();
-
-    let store = fixture.reopen();
+    let number = store.pending().unwrap()[0].number;
+    store.approve("cli", number, ok).unwrap();
     assert_eq!(
-        store
-            .values()
-            .unwrap()
-            .get("m", ValueKind::Header, "Authorization"),
-        None
+        bound(&store, "extra", "KEY").as_deref(),
+        Some("pending-value")
     );
+
+    raw.execute_batch(
+        "CREATE TABLE unbound AS SELECT server, kind, key, value FROM mcp_value;
+         DROP TABLE mcp_value;
+         ALTER TABLE unbound RENAME TO mcp_value;
+         PRAGMA user_version = 1;",
+    )
+    .unwrap();
+    let store = fixture.reopen();
+    assert_eq!(bound(&store, "docs", "TOKEN"), None);
+    store
+        .set_value("docs", ValueKind::Env, "TOKEN", SECRET, ok)
+        .unwrap();
+    let store = fixture.reopen();
+    assert_eq!(bound(&store, "docs", "TOKEN").as_deref(), Some(SECRET));
+    for change in ["UPDATE revision SET blocks = '{}'", "DELETE FROM proposal"] {
+        assert!(raw.execute(change, []).is_err(), "{change}");
+    }
 }

@@ -174,17 +174,7 @@ fn retarget(db: &Connection, blocks: &Blocks) -> Result<(), String> {
 }
 
 pub(crate) fn bind(db: &Connection) -> Result<(), String> {
-    let has_target: bool = db
-        .query_row(
-            "SELECT count(*) FROM pragma_table_info('mcp_value') WHERE name = 'target'",
-            [],
-            |row| row.get(0),
-        )
-        .map_err(failed)?;
-    if !has_target {
-        db.execute_batch("ALTER TABLE mcp_value ADD COLUMN target TEXT")
-            .map_err(failed)?;
-    }
+    crate::store::add_columns(db, "mcp_value", &[("target", "TEXT")])?;
     let blocks: Blocks = db
         .query_row(
             "SELECT blocks FROM revision ORDER BY number DESC LIMIT 1",

@@ -130,7 +130,7 @@ pub struct Manager {
     home_of: fn(&str) -> Option<String>,
     start: Vec<Step>,
     stop: Vec<Step>,
-    stop_without_file: Vec<Step>,
+    stop_without_file: Option<Vec<Step>>,
     restore: Vec<Step>,
     restart: Vec<Step>,
 }
@@ -154,7 +154,7 @@ impl Manager {
                 step("launchctl", &["bootstrap", &domain, &plist], true),
             ],
             stop: vec![step("launchctl", &["bootout", &target], false)],
-            stop_without_file: vec![step("launchctl", &["bootout", &target], false)],
+            stop_without_file: None,
             restore: Vec::new(),
             restart: vec![step("launchctl", &["bootstrap", &domain, &plist], true)],
             file,
@@ -177,7 +177,7 @@ impl Manager {
                 &["--user", "disable", "--now", UNIT],
                 false,
             )],
-            stop_without_file: vec![step("systemctl", &["--user", "stop", UNIT], false)],
+            stop_without_file: Some(vec![step("systemctl", &["--user", "stop", UNIT], false)]),
             restore: vec![step("systemctl", &["--user", "daemon-reload"], false)],
             restart: vec![step("systemctl", &["--user", "restart", UNIT], true)],
         }
@@ -186,34 +186,27 @@ impl Manager {
     pub fn task_scheduler(local: &Path) -> Self {
         let file = local.join("Meta-Harness").join("meta-harness-task.xml");
         let xml = file.to_string_lossy().into_owned();
-        let create = step(
-            "schtasks",
-            &["/Create", "/TN", TASK, "/XML", &xml, "/F"],
-            true,
-        );
-        let run = step("schtasks", &["/Run", "/TN", TASK], true);
-        Self {
-            render: task_of,
-            wide: true,
-            home_of: task_home,
-            start: vec![step("schtasks", &["/End", "/TN", TASK], false), create, run],
-            stop: vec![
-                step("schtasks", &["/End", "/TN", TASK], false),
-                step("schtasks", &["/Delete", "/TN", TASK, "/F"], false),
-            ],
-            stop_without_file: vec![
-                step("schtasks", &["/End", "/TN", TASK], false),
-                step("schtasks", &["/Delete", "/TN", TASK, "/F"], false),
-            ],
-            restore: vec![step("schtasks", &["/Delete", "/TN", TASK, "/F"], false)],
-            restart: vec![
+        let end = || step("schtasks", &["/End", "/TN", TASK], false);
+        let delete = || step("schtasks", &["/Delete", "/TN", TASK, "/F"], false);
+        let restart = || {
+            vec![
                 step(
                     "schtasks",
                     &["/Create", "/TN", TASK, "/XML", &xml, "/F"],
                     true,
                 ),
                 step("schtasks", &["/Run", "/TN", TASK], true),
-            ],
+            ]
+        };
+        Self {
+            render: task_of,
+            wide: true,
+            home_of: task_home,
+            start: std::iter::once(end()).chain(restart()).collect(),
+            stop: vec![end(), delete()],
+            stop_without_file: None,
+            restore: vec![delete()],
+            restart: restart(),
             file,
         }
     }
@@ -245,26 +238,33 @@ impl Manager {
     }
 
     pub fn current() -> Result<Self, String> {
-        let home = std::env::home_dir().ok_or("The home folder is unknown.")?;
-        if cfg!(target_os = "macos") {
-            #[cfg(unix)]
-            return Ok(Self::launchd(&home, rustix::process::getuid().as_raw()));
-            #[cfg(not(unix))]
-            return Err("Meta-Harness has no login service on this platform yet.".to_owned());
-        } else if cfg!(windows) {
-            let local = std::env::var_os("LOCALAPPDATA")
-                .map(PathBuf::from)
-                .filter(|p| p.is_absolute())
-                .ok_or("LOCALAPPDATA is not set, so the login task has no place.")?;
-            Ok(Self::task_scheduler(&local))
-        } else if cfg!(target_os = "linux") {
-            let config = std::env::var_os("XDG_CONFIG_HOME")
-                .map(PathBuf::from)
-                .filter(|p| p.is_absolute())
-                .unwrap_or_else(|| home.join(".config"));
-            Ok(Self::systemd(&config))
-        } else {
-            Err("Meta-Harness has no login service on this platform yet.".to_owned())
+        #[cfg(unix)]
+        let uid = Some(rustix::process::getuid().as_raw());
+        #[cfg(not(unix))]
+        let uid = None;
+        Self::for_platform(std::env::consts::OS, std::env::home_dir(), uid, |name| {
+            std::env::var_os(name)
+        })
+    }
+
+    fn for_platform(
+        os: &str,
+        home: Option<PathBuf>,
+        uid: Option<u32>,
+        var: impl Fn(&str) -> Option<std::ffi::OsString>,
+    ) -> Result<Self, String> {
+        let home = home.ok_or("The home folder is unknown.")?;
+        let absolute = |name| var(name).map(PathBuf::from).filter(|p| p.is_absolute());
+        match (os, uid) {
+            ("macos", Some(uid)) => Ok(Self::launchd(&home, uid)),
+            ("windows", _) => Ok(Self::task_scheduler(
+                &absolute("LOCALAPPDATA")
+                    .ok_or("LOCALAPPDATA is not set, so the login task has no place.")?,
+            )),
+            ("linux", _) => Ok(Self::systemd(
+                &absolute("XDG_CONFIG_HOME").unwrap_or_else(|| home.join(".config")),
+            )),
+            _ => Err("Meta-Harness has no login service on this platform yet.".to_owned()),
         }
     }
 
@@ -338,10 +338,9 @@ impl Manager {
         &self,
         mut run: impl FnMut(&Step) -> Result<(), String>,
     ) -> Result<Vec<String>, String> {
-        let stop = if self.file.exists() {
-            &self.stop
-        } else {
-            &self.stop_without_file
+        let stop = match &self.stop_without_file {
+            Some(steps) if !self.file.exists() => steps,
+            _ => &self.stop,
         };
         let mut failures = Vec::new();
         for step in stop {

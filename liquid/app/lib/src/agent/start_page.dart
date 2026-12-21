@@ -115,7 +115,8 @@ class ComposerChips extends StatelessWidget {
 String? _permissionsNote(SessionState state) =>
     state.thread.status.value == RunStatus.idle
     ? null
-    : 'Applies from your next message';
+    : 'Applies from your next message. '
+          'Some providers need the turn stopped first.';
 
 class StartStrip extends StatelessWidget {
   const StartStrip({super.key, required this.state});
