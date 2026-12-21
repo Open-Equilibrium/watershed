@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
-import '../diff/review_styles.dart';
 import '../rust/api/events.dart';
 import '../rust/api/git.dart';
 import '../session/session_state.dart';
@@ -69,10 +68,7 @@ class _CommitDialogState extends State<_CommitDialog> {
       ];
       final all = chosen.length == files.length;
       final none = chosen.isEmpty;
-      final muted = TextStyle(
-        color: ws.textMuted,
-        fontSize: WsMetrics.fsCompact,
-      );
+      final muted = compactStyle(ws.textMuted);
       const noChange = 'Choose at least one change to commit';
       return ActionDialog(
         title: 'Commit changes',
@@ -95,10 +91,7 @@ class _CommitDialogState extends State<_CommitDialog> {
           ),
           Container(
             padding: const EdgeInsets.all(WsMetrics.space4),
-            decoration: BoxDecoration(
-              color: ws.subtle,
-              borderRadius: BorderRadius.circular(WsMetrics.radius),
-            ),
+            decoration: roundedBox(ws.subtle),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: WsMetrics.space3,
@@ -112,17 +105,11 @@ class _CommitDialogState extends State<_CommitDialog> {
                         status?.branch ?? '(detached HEAD)',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: ws.reviewTitle,
+                        style: compactStyle(ws.text, WsMetrics.fwMedium),
                       ),
                     ),
                     if (status?.defaultBranch ?? false)
-                      Text(
-                        'Default branch',
-                        style: TextStyle(
-                          color: ws.warning,
-                          fontSize: WsMetrics.fsSmall,
-                        ),
-                      ),
+                      Text('Default branch', style: smallStyle(ws.warning)),
                   ],
                 ),
                 Row(
@@ -162,10 +149,7 @@ class _CommitDialogState extends State<_CommitDialog> {
                     children: [
                       Container(
                         height: 176,
-                        decoration: BoxDecoration(
-                          color: ws.surface,
-                          borderRadius: BorderRadius.circular(WsMetrics.radius),
-                        ),
+                        decoration: roundedBox(ws.surface),
                         child: ListView(
                           padding: const EdgeInsets.all(WsMetrics.space2),
                           children: [
@@ -199,7 +183,10 @@ class _CommitDialogState extends State<_CommitDialog> {
               ],
             ),
           ),
-          Text('Commit message (optional)', style: ws.reviewTitle),
+          Text(
+            'Commit message (optional)',
+            style: compactStyle(ws.text, WsMetrics.fwMedium),
+          ),
           TextField(
             controller: _message,
             minLines: 1,
@@ -217,7 +204,7 @@ class _CommitDialogState extends State<_CommitDialog> {
   Widget _row(BuildContext context, BridgeFileChange file) {
     final ws = context.ws;
     final excluded = _excluded.contains(file.path);
-    final muted = TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsCompact);
+    final muted = compactStyle(ws.textMuted);
     return Row(
       spacing: WsMetrics.space2,
       children: [

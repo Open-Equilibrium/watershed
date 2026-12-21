@@ -210,7 +210,7 @@ class _ShortcutsPaneState extends State<ShortcutsPane> {
 
   Widget _main(BuildContext context, ShortcutSettings settings, Widget? _) {
     final ws = context.ws;
-    final small = TextStyle(color: ws.textFaint, fontSize: WsMetrics.fsSmall);
+    final small = smallStyle(ws.textFaint);
     final left = matchingGroups(
       [if (settings.liquidKey) liquidKeyGroup, ...leftGroups],
       settings,
@@ -243,10 +243,7 @@ class _ShortcutsPaneState extends State<ShortcutsPane> {
                     horizontal: WsMetrics.space3,
                   ),
                   alignment: Alignment.centerLeft,
-                  decoration: BoxDecoration(
-                    border: Border.all(color: ws.borderStrong),
-                    borderRadius: BorderRadius.circular(WsMetrics.radius),
-                  ),
+                  decoration: roundedBox(null, border: ws.borderStrong),
                   child: Row(
                     children: [
                       Icon(LucideIcons.search, size: 14, color: ws.textFaint),
@@ -280,10 +277,7 @@ class _ShortcutsPaneState extends State<ShortcutsPane> {
               child: Text(
                 'Caps Lock is the Liquid key. Liquid commands use it; their ⌘ shortcuts keep '
                 'working and show in the menu bar.',
-                style: TextStyle(
-                  color: ws.textMuted,
-                  fontSize: WsMetrics.fsSmall,
-                ),
+                style: smallStyle(ws.textMuted),
               ),
             ),
           LayoutBuilder(
@@ -365,11 +359,7 @@ class _ShortcutsPaneState extends State<ShortcutsPane> {
                   ),
               ],
             ),
-            style: TextStyle(
-              color: ws.textMuted,
-              fontSize: WsMetrics.fsSmall,
-              fontWeight: WsMetrics.fwSemibold,
-            ),
+            style: smallStyle(ws.textMuted, WsMetrics.fwSemibold),
           ),
         ),
         for (final entry in entries)
@@ -487,10 +477,7 @@ class _ProfileRow extends StatelessWidget {
               if (settings.profile == Profile.custom)
                 Text(
                   'based on ${settings.base.label}',
-                  style: TextStyle(
-                    color: ws.textFaint,
-                    fontSize: WsMetrics.fsSmall,
-                  ),
+                  style: smallStyle(ws.textFaint),
                 ),
             ],
           ),
@@ -599,15 +586,11 @@ class _Kbd extends StatelessWidget {
       constraints: const BoxConstraints(minWidth: 22),
       padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
       alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: switch (tone) {
-          _Tone.plain || _Tone.changed => ws.subtle,
-          _Tone.faint => null,
-          _Tone.recording => ws.card,
-        },
-        border: Border.all(color: border),
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
-      ),
+      decoration: roundedBox(switch (tone) {
+        _Tone.plain || _Tone.changed => ws.subtle,
+        _Tone.faint => null,
+        _Tone.recording => ws.card,
+      }, border: border),
       child: Text(
         text,
         style: TextStyle(
@@ -635,10 +618,7 @@ class _Link extends StatelessWidget {
   Widget build(BuildContext context) => InkWell(
     onTap: onTap,
     borderRadius: BorderRadius.circular(WsMetrics.radius),
-    child: Text(
-      text,
-      style: TextStyle(color: context.ws.accent, fontSize: WsMetrics.fsSmall),
-    ),
+    child: Text(text, style: smallStyle(context.ws.accent)),
   );
 }
 
@@ -682,11 +662,7 @@ class _ReplaceCustom extends StatelessWidget {
             horizontal: WsMetrics.space4,
             vertical: WsMetrics.space3,
           ),
-          decoration: BoxDecoration(
-            color: ws.warningSubtle,
-            border: Border.all(color: ws.warningBorder),
-            borderRadius: BorderRadius.circular(WsMetrics.radius),
-          ),
+          decoration: roundedBox(ws.warningSubtle, border: ws.warningBorder),
           child: Material(
             type: MaterialType.transparency,
             child: Column(
@@ -714,10 +690,7 @@ class _ReplaceCustom extends StatelessWidget {
                 ),
                 Text(
                   'To change that profile instead, cancel and choose Custom.',
-                  style: TextStyle(
-                    color: ws.textMuted,
-                    fontSize: WsMetrics.fsSmall,
-                  ),
+                  style: smallStyle(ws.textMuted),
                 ),
                 const SizedBox(height: WsMetrics.space3),
                 FocusTraversalGroup(

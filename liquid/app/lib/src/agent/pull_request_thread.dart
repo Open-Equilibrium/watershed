@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../controls.dart';
-import '../diff/review_styles.dart';
 import '../rust/api/git.dart';
 import '../session/backend.dart';
 import '../session/session_state.dart';
@@ -216,14 +215,14 @@ class _PullRequestThreadViewState extends State<PullRequestThreadView> {
     final comments = _comments;
     final remarks = threadText(comments).isNotEmpty;
     final count = thread.commentCount;
-    final muted = ws.reviewMeta;
+    final muted = smallStyle(ws.textMuted);
     final heading =
         '${thread.resolved ? 'Resolved' : 'Open'} · '
         '$count ${count == 1 ? 'comment' : 'comments'}';
     return Container(
       margin: const EdgeInsets.all(WsMetrics.space3),
       padding: const EdgeInsets.all(WsMetrics.space3),
-      decoration: ws.reviewSurface,
+      decoration: roundedBox(ws.surface, border: ws.border),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: WsMetrics.space2,
@@ -306,7 +305,7 @@ class _PullRequestThreadViewState extends State<PullRequestThreadView> {
                 onChanged: (text) => widget.state.replyDrafts[_draft] = text,
                 minLines: 1,
                 maxLines: 4,
-                style: ws.reviewText,
+                style: compactStyle(ws.text),
                 decoration: InputDecoration.collapsed(
                   hintText: 'Reply',
                   hintStyle: TextStyle(color: ws.textMuted),
@@ -352,11 +351,7 @@ class _Comment extends StatelessWidget {
       children: [
         Text(
           '${comment.author ?? 'Someone'} · $when',
-          style: TextStyle(
-            fontSize: WsMetrics.fsSmall,
-            fontWeight: WsMetrics.fwMedium,
-            color: ws.textMuted,
-          ),
+          style: smallStyle(ws.textMuted, WsMetrics.fwMedium),
         ),
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -402,7 +397,7 @@ class _CommentEditor extends StatelessWidget {
           minLines: 1,
           maxLines: 8,
           inputFormatters: [LengthLimitingTextInputFormatter(commentMaxLength)],
-          style: ws.reviewText,
+          style: compactStyle(ws.text),
           decoration: InputDecoration.collapsed(
             hintText: 'Edit comment',
             hintStyle: TextStyle(color: ws.textMuted),

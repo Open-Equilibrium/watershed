@@ -274,10 +274,7 @@ class _SnoozeOptionsEditorState extends State<SnoozeOptionsEditor> {
               ]),
             ),
           ),
-        Text(
-          'Menu now: ${menu.join(' · ')}',
-          style: TextStyle(color: ws.textFaint, fontSize: WsMetrics.fsSmall),
-        ),
+        Text('Menu now: ${menu.join(' · ')}', style: smallStyle(ws.textFaint)),
         const SizedBox(height: WsMetrics.space3),
         Row(
           children: [
@@ -365,10 +362,7 @@ class _SnoozeOptionRow extends StatelessWidget {
         if (preset.kind == BridgeSnoozeKind.after)
           _DurationFields(preset: preset, onChanged: onChanged)
         else ...[
-          Text(
-            'at',
-            style: TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsSmall),
-          ),
+          Text('at', style: smallStyle(ws.textMuted)),
           const SizedBox(width: WsMetrics.space2),
           SizedBox(
             width: 72,
@@ -389,7 +383,7 @@ class _SnoozeOptionRow extends StatelessWidget {
                 ? 'Passed for today'
                 : '${resolved.label} ${resolved.when}',
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsSmall),
+            style: smallStyle(ws.textMuted),
           ),
         ),
         LiquidIconButton(

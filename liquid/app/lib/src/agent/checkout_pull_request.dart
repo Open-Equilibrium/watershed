@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
-import '../diff/review_styles.dart';
 import '../rust/api/git.dart';
 import '../session/backend.dart';
 import '../session/session_state.dart';
@@ -217,7 +216,10 @@ class _CheckoutPullRequestState extends State<_CheckoutPullRequest> {
           'then create the draft thread in the main repo or in a dedicated worktree.',
           style: DangerDialog.text(context),
         ),
-        Text(_capital(terms.singular), style: ws.reviewTitle),
+        Text(
+          _capital(terms.singular),
+          style: compactStyle(ws.text, WsMetrics.fwMedium),
+        ),
         TextField(
           controller: _input,
           autofocus: true,
@@ -261,10 +263,7 @@ class _Resolved extends StatelessWidget {
     final ws = context.ws;
     return Container(
       padding: const EdgeInsets.all(WsMetrics.space4),
-      decoration: BoxDecoration(
-        color: ws.subtle,
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
-      ),
+      decoration: roundedBox(ws.subtle),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -276,13 +275,13 @@ class _Resolved extends StatelessWidget {
                   pr.title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: ws.reviewTitle,
+                  style: compactStyle(ws.text, WsMetrics.fwMedium),
                 ),
                 Text(
                   '#${pr.number} · ${pr.head} to ${pr.base}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: ws.reviewMeta,
+                  style: smallStyle(ws.textMuted),
                 ),
               ],
             ),
@@ -290,10 +289,7 @@ class _Resolved extends StatelessWidget {
           const SizedBox(width: WsMetrics.space3),
           Text(
             _capital(pr.state),
-            style: TextStyle(
-              fontSize: WsMetrics.fsCompact,
-              color: pr.state == 'open' ? ws.success : ws.textMuted,
-            ),
+            style: compactStyle(pr.state == 'open' ? ws.success : ws.textMuted),
           ),
         ],
       ),

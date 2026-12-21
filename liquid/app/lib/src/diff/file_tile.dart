@@ -73,14 +73,8 @@ class FileTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final ws = context.ws;
     final change = row.change;
-    Widget letter(String mark, Color color) => Text(
-      mark,
-      style: TextStyle(
-        color: color,
-        fontSize: WsMetrics.fsSmall,
-        fontWeight: WsMetrics.fwSemibold,
-      ),
-    );
+    Widget letter(String mark, Color color) =>
+        Text(mark, style: smallStyle(color, WsMetrics.fwSemibold));
     final lead = switch (change?.status) {
       BridgeChangeStatus.added => letter('A', ws.success),
       BridgeChangeStatus.deleted => letter('D', ws.danger),
@@ -102,10 +96,7 @@ class FileTile extends StatelessWidget {
           left: WsMetrics.space3 + row.depth * WsMetrics.space5,
           right: WsMetrics.space3,
         ),
-        decoration: BoxDecoration(
-          color: selected ? ws.selected : null,
-          borderRadius: BorderRadius.circular(WsMetrics.radius),
-        ),
+        decoration: roundedBox(selected ? ws.selected : null),
         child: Row(
           children: [
             SizedBox(width: 16, child: lead),
@@ -118,10 +109,7 @@ class FileTile extends StatelessWidget {
               child: Text(
                 row.name,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: selected ? ws.text : ws.textMuted,
-                  fontSize: WsMetrics.fsCompact,
-                ),
+                style: compactStyle(selected ? ws.text : ws.textMuted),
               ),
             ),
             if (change != null)

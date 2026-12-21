@@ -186,11 +186,7 @@ class SettingsSectionTitle extends StatelessWidget {
     padding: const EdgeInsets.only(bottom: WsMetrics.space3),
     child: Text(
       title,
-      style: TextStyle(
-        color: context.ws.textMuted,
-        fontSize: WsMetrics.fsSmall,
-        fontWeight: WsMetrics.fwMedium,
-      ),
+      style: smallStyle(context.ws.textMuted, WsMetrics.fwMedium),
     ),
   );
 }
@@ -263,13 +259,7 @@ class SettingRow extends StatelessWidget {
                       title,
                       style: const TextStyle(fontWeight: WsMetrics.fwMedium),
                     ),
-                    Text(
-                      description,
-                      style: TextStyle(
-                        color: ws.textMuted,
-                        fontSize: WsMetrics.fsCompact,
-                      ),
-                    ),
+                    Text(description, style: compactStyle(ws.textMuted)),
                   ],
                 ),
               ),
@@ -420,13 +410,7 @@ class _CommitTextFieldState extends State<CommitTextField> {
         decoration: InputDecoration(hintText: widget.hint, isDense: true),
       ),
       if (_problem case final problem?)
-        Text(
-          problem,
-          style: TextStyle(
-            color: context.ws.danger,
-            fontSize: WsMetrics.fsSmall,
-          ),
-        ),
+        Text(problem, style: smallStyle(context.ws.danger)),
     ],
   );
 }

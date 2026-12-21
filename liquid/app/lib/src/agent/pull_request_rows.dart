@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../controls.dart';
-import '../diff/review_styles.dart';
 import '../menu.dart';
 import '../rust/api/git.dart';
 import '../session/session_state.dart';
@@ -259,7 +258,7 @@ class _PullRequestRowState extends State<_PullRequestRow> {
                       detail?.title ?? pr.title,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: ws.reviewTitle,
+                      style: compactStyle(ws.text, WsMetrics.fwMedium),
                     ),
                   ),
                 ],
@@ -320,11 +319,7 @@ class _TrailingButton extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
           child: Text(
             busy ? action.pending : action.label,
-            style: TextStyle(
-              fontSize: WsMetrics.fsSmall,
-              fontWeight: WsMetrics.fwMedium,
-              color: busy ? ws.textFaint : tone,
-            ),
+            style: smallStyle(busy ? ws.textFaint : tone, WsMetrics.fwMedium),
           ),
         ),
       ),
@@ -427,9 +422,12 @@ class _ChecksBodyState extends State<_ChecksBody> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(rollupLabel(detail.checksState), style: ws.reviewTitle),
+          Text(
+            rollupLabel(detail.checksState),
+            style: compactStyle(ws.text, WsMetrics.fwMedium),
+          ),
           if (detail.checksSummary.isNotEmpty)
-            Text(detail.checksSummary, style: ws.reviewMeta),
+            Text(detail.checksSummary, style: smallStyle(ws.textMuted)),
           const SizedBox(height: WsMetrics.space2),
           for (final check in [
             ...unfinished,
@@ -444,11 +442,7 @@ class _ChecksBodyState extends State<_ChecksBody> {
                 padding: const EdgeInsets.symmetric(vertical: WsMetrics.space2),
                 child: Text(
                   _showAll ? 'Show less' : 'Show all',
-                  style: TextStyle(
-                    fontSize: WsMetrics.fsSmall,
-                    fontWeight: WsMetrics.fwMedium,
-                    color: ws.accent,
-                  ),
+                  style: smallStyle(ws.accent, WsMetrics.fwMedium),
                 ),
               ),
             ),

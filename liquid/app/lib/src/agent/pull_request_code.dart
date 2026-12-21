@@ -9,7 +9,6 @@ import '../diff/diff_settings.dart';
 import '../diff/file_tile.dart';
 import '../diff/review_comment_views.dart';
 import '../diff/review_comments.dart';
-import '../diff/review_styles.dart';
 import '../diff/stacked_diff.dart';
 import '../diff/test_files.dart';
 import '../diff/whitespace.dart';
@@ -416,10 +415,7 @@ class _PullRequestCodeState extends State<PullRequestCode> {
     final changed = state == 'dismissed';
     final label = Text(
       changed ? 'Changed' : 'Viewed',
-      style: TextStyle(
-        fontSize: WsMetrics.fsSmall,
-        color: changed ? ws.warning : ws.textMuted,
-      ),
+      style: smallStyle(changed ? ws.warning : ws.textMuted),
     );
     return Padding(
       padding: const EdgeInsets.only(left: WsMetrics.space3),
@@ -521,7 +517,7 @@ class _PullRequestCodeState extends State<PullRequestCode> {
     final ws = context.ws;
     Widget heading(String text) => Padding(
       padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
-      child: Text(text, style: ws.reviewTitle),
+      child: Text(text, style: compactStyle(ws.text, WsMetrics.fwMedium)),
     );
     Widget place(String path, int? line) => Padding(
       padding: const EdgeInsets.fromLTRB(
@@ -642,7 +638,7 @@ class _PullRequestCodeState extends State<PullRequestCode> {
         .where((change) => _viewed[change.path] == 'viewed')
         .length;
     final environment = widget.detail?.viewedFiles == 'environment';
-    final muted = ws.reviewMeta;
+    final muted = smallStyle(ws.textMuted);
     final count = Text(
       '$viewedCount / ${_changes.length} viewed',
       style: muted,

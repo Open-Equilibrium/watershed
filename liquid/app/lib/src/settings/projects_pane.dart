@@ -165,10 +165,7 @@ class _ProjectSettingsState
           widget.project.title,
           style: const TextStyle(fontWeight: WsMetrics.fwSemibold),
         ),
-        Text(
-          widget.project.root,
-          style: TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsSmall),
-        ),
+        Text(widget.project.root, style: smallStyle(ws.textMuted)),
         const SizedBox(height: WsMetrics.space5),
         if (settings == null) ...[
           if (problem == null) const LoadingRow(),
@@ -372,13 +369,7 @@ class _ActionDialogState extends State<_ActionDialog> {
         (on) => setState(() => _stopOnSettle = on),
       ),
       if (_problem case final problem?)
-        Text(
-          problem,
-          style: TextStyle(
-            color: context.ws.danger,
-            fontSize: WsMetrics.fsSmall,
-          ),
-        ),
+        Text(problem, style: smallStyle(context.ws.danger)),
     ],
   );
 }

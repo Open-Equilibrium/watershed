@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../diff/review_styles.dart';
 import '../rust/api/git.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -66,7 +65,7 @@ class _EventRow extends StatelessWidget {
               children: [
                 Text(
                   '${event.author ?? 'Someone'} $verb · $when',
-                  style: ws.reviewMeta,
+                  style: smallStyle(ws.textMuted),
                 ),
                 if (event.kind == 'commit')
                   Text(event.text, style: TextStyle(color: ws.text))

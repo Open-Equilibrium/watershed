@@ -161,10 +161,7 @@ class _HtmlRenderRowState extends State<HtmlRenderRow> {
           if (snapshot.hasError) {
             return Text(
               'Unable to load ${widget.render.title}',
-              style: TextStyle(
-                fontSize: WsMetrics.fsSmall,
-                color: ws.textMuted,
-              ),
+              style: smallStyle(ws.textMuted),
             );
           }
           final html = snapshot.data;

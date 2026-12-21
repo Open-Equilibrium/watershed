@@ -186,7 +186,7 @@ class _WorkflowDefinitionsViewState extends State<WorkflowDefinitionsView> {
       );
     }
     final ws = context.ws;
-    final muted = TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textMuted);
+    final muted = smallStyle(ws.textMuted);
     return ListView(
       padding: const EdgeInsets.all(WsMetrics.space4),
       children: [
@@ -220,10 +220,7 @@ class _WorkflowDefinitionsViewState extends State<WorkflowDefinitionsView> {
                             autofocus: true,
                             controller: _name,
                             onSubmitted: (_) => _create(),
-                            style: TextStyle(
-                              fontSize: WsMetrics.fsCompact,
-                              color: ws.text,
-                            ),
+                            style: compactStyle(ws.text),
                             decoration: InputDecoration(
                               isDense: true,
                               hintText: 'release.ts',
@@ -255,10 +252,7 @@ class _WorkflowDefinitionsViewState extends State<WorkflowDefinitionsView> {
           )
         else
           DecoratedBox(
-            decoration: BoxDecoration(
-              border: Border.all(color: ws.border),
-              borderRadius: BorderRadius.circular(WsMetrics.radius),
-            ),
+            decoration: roundedBox(null, border: ws.border),
             child: Column(
               children: [
                 for (final file in files.files)
@@ -315,10 +309,7 @@ class _FileRow extends StatelessWidget {
                                 .map((tag) => tag.replaceFirst(_version, ''))
                                 .join(', '),
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: WsMetrics.fsSmall,
-                        color: ws.textMuted,
-                      ),
+                      style: smallStyle(ws.textMuted),
                     ),
                   ],
                 ),
@@ -326,11 +317,7 @@ class _FileRow extends StatelessWidget {
               if (file.problems.isNotEmpty)
                 Text(
                   'Does not load',
-                  style: TextStyle(
-                    fontSize: WsMetrics.fsSmall,
-                    fontWeight: WsMetrics.fwMedium,
-                    color: ws.danger,
-                  ),
+                  style: smallStyle(ws.danger, WsMetrics.fwMedium),
                 ),
             ],
           ),
@@ -463,13 +450,7 @@ class _EditorState extends State<_Editor> {
               children: [
                 const Spacer(),
                 if (status != null)
-                  Text(
-                    status,
-                    style: TextStyle(
-                      fontSize: WsMetrics.fsSmall,
-                      color: ws.textMuted,
-                    ),
-                  ),
+                  Text(status, style: smallStyle(ws.textMuted)),
                 if (widget.onDelete != null)
                   SecondaryButton(
                     label: 'Delete',
@@ -537,17 +518,14 @@ class ProblemList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final style = TextStyle(fontSize: WsMetrics.fsSmall, color: ws.text);
+    final style = smallStyle(ws.text);
     return Container(
       margin: const EdgeInsets.symmetric(
         horizontal: WsMetrics.space4,
         vertical: WsMetrics.space2,
       ),
       padding: const EdgeInsets.all(WsMetrics.space3),
-      decoration: BoxDecoration(
-        color: ws.dangerSubtle,
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
-      ),
+      decoration: roundedBox(ws.dangerSubtle),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: WsMetrics.space1,

@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../controls.dart';
-import '../diff/review_styles.dart';
 import '../menu.dart';
 import '../rust/api/git.dart';
 import '../session/session_state.dart';
@@ -359,7 +358,7 @@ class _BranchPickerState extends State<_BranchPicker> {
                               key: const Key('branch-search'),
                               controller: _query,
                               autofocus: true,
-                              style: ws.reviewText,
+                              style: compactStyle(ws.text),
                               decoration: InputDecoration(
                                 isDense: true,
                                 hintText: 'Search refs…',
@@ -496,7 +495,7 @@ class _MenuRow extends StatelessWidget {
                 Flexible(
                   child: Text(
                     detail,
-                    style: ws.reviewHint,
+                    style: smallStyle(ws.textFaint),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -522,6 +521,6 @@ class _Foot extends StatelessWidget {
       WsMetrics.space3,
       WsMetrics.space1,
     ),
-    child: Text(text, style: context.ws.reviewHint),
+    child: Text(text, style: smallStyle(context.ws.textFaint)),
   );
 }

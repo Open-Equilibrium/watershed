@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../controls.dart';
-import '../diff/review_styles.dart';
 import '../menu.dart';
 import '../rust/api/git.dart';
 import '../session/backend.dart';
@@ -524,7 +523,7 @@ class PullRequestBehind extends StatelessWidget {
     final commits = behind == null
         ? ''
         : ' by $behind ${behind == 1 ? 'commit' : 'commits'}';
-    final muted = ws.reviewMeta;
+    final muted = smallStyle(ws.textMuted);
     return MenuButton<String>(
       key: const Key('pull request behind'),
       icon: LucideIcons.triangleAlert,
@@ -553,7 +552,7 @@ class PullRequestBehind extends StatelessWidget {
               children: [
                 Text(
                   'This branch is out-of-date with ${detail.base}$commits.',
-                  style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.text),
+                  style: smallStyle(ws.text),
                 ),
                 Text('Changes can be cleanly merged.', style: muted),
               ],
@@ -696,19 +695,13 @@ class _AutoMergeBadge extends StatelessWidget {
           horizontal: WsMetrics.space2,
           vertical: WsMetrics.space1,
         ),
-        decoration: BoxDecoration(
-          color: ws.accentSubtle,
-          borderRadius: BorderRadius.circular(WsMetrics.radius),
-        ),
+        decoration: roundedBox(ws.accentSubtle),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           spacing: WsMetrics.space1,
           children: [
             Icon(LucideIcons.gitMerge, size: 14, color: ws.accent),
-            Text(
-              label,
-              style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.accent),
-            ),
+            Text(label, style: smallStyle(ws.accent)),
           ],
         ),
       ),

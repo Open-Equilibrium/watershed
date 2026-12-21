@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../rust/api/host_settings.dart';
 import '../session/backend.dart';
 import '../theme/theme.dart';
-import '../theme/tokens.g.dart';
 import 'host_settings_pane.dart';
 import 'snooze_options.dart';
 
@@ -236,13 +235,7 @@ class _DaysFieldState extends State<_DaysField> {
         ),
       ),
       if (_problem case final problem?)
-        Text(
-          problem,
-          style: TextStyle(
-            color: context.ws.danger,
-            fontSize: WsMetrics.fsSmall,
-          ),
-        ),
+        Text(problem, style: smallStyle(context.ws.danger)),
     ],
   );
 }

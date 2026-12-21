@@ -10,7 +10,6 @@ import '../session/session_state.dart';
 import '../shortcuts/keymap.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'review_styles.dart';
 import 'base_ref_picker.dart';
 import 'diff_model.dart';
 import 'diff_settings.dart';
@@ -482,7 +481,7 @@ class _DiffViewState extends State<DiffView> {
               Text(
                 '${_changes.length} file${_changes.length == 1 ? '' : 's'} · '
                 '+$added −$removed',
-                style: context.ws.reviewHint,
+                style: smallStyle(context.ws.textFaint),
               ),
             ],
           ),

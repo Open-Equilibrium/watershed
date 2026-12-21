@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
-import '../diff/review_styles.dart';
 import '../menu.dart';
 import '../rust/api/git.dart';
 import '../session/session_state.dart';
@@ -66,7 +65,7 @@ class _Progress extends StatelessWidget {
                   running.label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: ws.reviewTitle,
+                  style: compactStyle(ws.text, WsMetrics.fwMedium),
                 ),
                 if (running.output case final output?)
                   Tooltip(
@@ -75,7 +74,7 @@ class _Progress extends StatelessWidget {
                       output,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: ws.reviewMeta,
+                      style: smallStyle(ws.textMuted),
                     ),
                   ),
               ],
@@ -123,14 +122,14 @@ class _Result extends StatelessWidget {
                   result.title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: ws.reviewTitle,
+                  style: compactStyle(ws.text, WsMetrics.fwMedium),
                 ),
                 if (result.description case final description?)
                   Text(
                     description,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: ws.reviewMeta,
+                    style: smallStyle(ws.textMuted),
                   ),
               ],
             ),

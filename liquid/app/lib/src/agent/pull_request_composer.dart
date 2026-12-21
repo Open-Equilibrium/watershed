@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
-import '../diff/review_styles.dart';
 import '../rust/api/git.dart';
 import '../session/backend.dart';
 import '../session/session_state.dart';
@@ -110,7 +109,7 @@ class _PullRequestComposerState extends State<PullRequestComposer> {
             controller: _text,
             minLines: 1,
             maxLines: 4,
-            style: ws.reviewText,
+            style: compactStyle(ws.text),
             decoration: InputDecoration.collapsed(
               hintText: pending.isEmpty
                   ? 'Leave a comment…'

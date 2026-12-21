@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
-import '../diff/review_styles.dart';
 import '../format.dart';
 import '../menu.dart';
 import '../rust/api/git.dart';
@@ -675,7 +674,7 @@ class _IssuesPageState extends GitListState<IssuesPage> {
     final ws = context.ws;
     final more = _cursors.keys.any((key) => key.startsWith('$host '));
     final failed = _moreFailed[host];
-    final muted = ws.reviewMeta;
+    final muted = smallStyle(ws.textMuted);
     return [
       if (sections > 1)
         Padding(

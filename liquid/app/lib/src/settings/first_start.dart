@@ -135,11 +135,7 @@ class _Choice extends StatelessWidget {
                     width: 26,
                     height: 26,
                     alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: ws.subtle,
-                      border: Border.all(color: ws.borderStrong),
-                      borderRadius: BorderRadius.circular(WsMetrics.radius),
-                    ),
+                    decoration: roundedBox(ws.subtle, border: ws.borderStrong),
                     child: Text(cap),
                   ),
                   const SizedBox(width: WsMetrics.space3),
@@ -163,13 +159,7 @@ class _Choice extends StatelessWidget {
                 ),
               if (note case final note?) ...[
                 const SizedBox(height: WsMetrics.space2),
-                Text(
-                  note,
-                  style: TextStyle(
-                    color: ws.textFaint,
-                    fontSize: WsMetrics.fsSmall,
-                  ),
-                ),
+                Text(note, style: smallStyle(ws.textFaint)),
               ],
               const Spacer(),
               const SizedBox(height: WsMetrics.space4),

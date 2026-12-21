@@ -112,11 +112,7 @@ class _ProvidersPaneState extends State<ProvidersPane> {
           children: [
             Text(
               textGenerationText.title,
-              style: TextStyle(
-                fontSize: WsMetrics.fsUi,
-                fontWeight: WsMetrics.fwSemibold,
-                color: ws.text,
-              ),
+              style: uiStyle(ws.text, WsMetrics.fwSemibold),
             ),
             if (_choice case final choice?
                 when choice.instance != _defaultChoice.instance ||
@@ -127,10 +123,7 @@ class _ProvidersPaneState extends State<ProvidersPane> {
               ),
           ],
         ),
-        Text(
-          textGenerationText.description,
-          style: TextStyle(fontSize: WsMetrics.fsCompact, color: ws.textMuted),
-        ),
+        Text(textGenerationText.description, style: compactStyle(ws.textMuted)),
         if (_providers case final providers?)
           ModelMenu(
             providers: providers,
@@ -140,10 +133,7 @@ class _ProvidersPaneState extends State<ProvidersPane> {
             onFavorite: (model) => unawaited(_star(model)),
           )
         else
-          Text(
-            'Reading the models…',
-            style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textFaint),
-          ),
+          Text('Reading the models…', style: smallStyle(ws.textFaint)),
         if (_problem case final problem?) WarningNotice(problem, danger: true),
       ],
     );
@@ -177,13 +167,7 @@ class _ProviderStatusRow extends StatelessWidget {
               style: const TextStyle(fontWeight: WsMetrics.fwSemibold),
             ),
             if (status.version case final version?)
-              Text(
-                version,
-                style: TextStyle(
-                  color: ws.textMuted,
-                  fontSize: WsMetrics.fsSmall,
-                ),
-              ),
+              Text(version, style: smallStyle(ws.textMuted)),
           ],
         ),
         Row(
@@ -195,15 +179,7 @@ class _ProviderStatusRow extends StatelessWidget {
             ),
             Text(status.headline),
             if (status.detail case final detail?)
-              Flexible(
-                child: Text(
-                  detail,
-                  style: TextStyle(
-                    color: ws.textMuted,
-                    fontSize: WsMetrics.fsSmall,
-                  ),
-                ),
-              ),
+              Flexible(child: Text(detail, style: smallStyle(ws.textMuted))),
           ],
         ),
       ],

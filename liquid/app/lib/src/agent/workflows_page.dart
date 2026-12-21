@@ -266,9 +266,7 @@ class _WorkflowsPageState extends State<WorkflowsPage> {
     return Container(
       height: 44,
       padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space4),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: ws.border)),
-      ),
+      decoration: ruledBox(ws),
       child: Row(
         spacing: WsMetrics.space2,
         children: [
@@ -441,7 +439,7 @@ class _WorkflowsPageState extends State<WorkflowsPage> {
     }
     final ws = context.ws;
     final run = detail.run;
-    final muted = TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textMuted);
+    final muted = smallStyle(ws.textMuted);
     final paused = run.status == 'paused';
     return ListView(
       padding: const EdgeInsets.all(WsMetrics.space4),
@@ -452,11 +450,7 @@ class _WorkflowsPageState extends State<WorkflowsPage> {
             Expanded(
               child: Text(
                 run.title,
-                style: TextStyle(
-                  fontSize: WsMetrics.fsCompact,
-                  fontWeight: WsMetrics.fwMedium,
-                  color: ws.text,
-                ),
+                style: compactStyle(ws.text, WsMetrics.fwMedium),
               ),
             ),
             if (run.ended == null)
@@ -492,13 +486,7 @@ class _WorkflowsPageState extends State<WorkflowsPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  step.name,
-                  style: TextStyle(
-                    fontSize: WsMetrics.fsCompact,
-                    color: ws.text,
-                  ),
-                ),
+                Text(step.name, style: compactStyle(ws.text)),
                 Text(
                   [
                     step.kind,
@@ -553,14 +541,11 @@ class _PauseCard extends StatelessWidget {
         .any((step) => step.status == 'completed');
     final updated = DateTime.tryParse(detail.run.updated);
     final now = DateTime.now();
-    final muted = TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textMuted);
+    final muted = smallStyle(ws.textMuted);
     return Container(
       margin: const EdgeInsets.only(top: WsMetrics.space3),
       padding: const EdgeInsets.all(WsMetrics.space3),
-      decoration: BoxDecoration(
-        border: Border.all(color: ws.danger.withValues(alpha: 0.4)),
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
-      ),
+      decoration: roundedBox(null, border: ws.danger.withValues(alpha: 0.4)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: WsMetrics.space2,
@@ -575,11 +560,7 @@ class _PauseCard extends StatelessWidget {
                   children: [
                     Text(
                       step == null ? 'Paused' : 'Paused at ${step.name}',
-                      style: TextStyle(
-                        fontSize: WsMetrics.fsCompact,
-                        fontWeight: WsMetrics.fwMedium,
-                        color: ws.text,
-                      ),
+                      style: compactStyle(ws.text, WsMetrics.fwMedium),
                     ),
                     Text(
                       [
@@ -602,10 +583,7 @@ class _PauseCard extends StatelessWidget {
             ],
           ),
           if (detail.run.detail case final reason?)
-            Text(
-              reason,
-              style: TextStyle(fontSize: WsMetrics.fsCompact, color: ws.text),
-            ),
+            Text(reason, style: compactStyle(ws.text)),
           if (kept)
             Text(
               'Only the failed step runs again; what finished before it is kept.',
@@ -625,7 +603,7 @@ class _Off extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final muted = TextStyle(fontSize: WsMetrics.fsCompact, color: ws.textMuted);
+    final muted = compactStyle(ws.textMuted);
     return Center(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -699,20 +677,13 @@ class _RunRow extends StatelessWidget {
               run.title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: WsMetrics.fsCompact,
-                fontWeight: WsMetrics.fwMedium,
-                color: ws.text,
-              ),
+              style: compactStyle(ws.text, WsMetrics.fwMedium),
             ),
             Text(
               _meta(run),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: WsMetrics.fsSmall,
-                color: ws.textMuted,
-              ),
+              style: smallStyle(ws.textMuted),
             ),
           ],
         ),

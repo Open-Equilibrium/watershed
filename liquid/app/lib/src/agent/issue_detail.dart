@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../controls.dart';
-import '../diff/review_styles.dart';
 import '../menu.dart';
 import '../rust/api/git.dart';
 import '../session/backend.dart';
@@ -270,8 +269,8 @@ class _IssueDetailViewState extends State<IssueDetailView> {
   Widget build(BuildContext context) {
     final ws = context.ws;
     final summary = _detail.summary;
-    final muted = ws.reviewMeta;
-    final heading = ws.reviewTitle;
+    final muted = smallStyle(ws.textMuted);
+    final heading = compactStyle(ws.text, WsMetrics.fwMedium);
     final activity = [
       for (final comment in {
         for (final comment in [..._older, ..._detail.comments])
@@ -636,7 +635,7 @@ class _IssueDetailViewState extends State<IssueDetailView> {
     if (!enabled) {
       return Tooltip(
         message: disabledReason,
-        child: Text(label, style: context.ws.reviewMeta),
+        child: Text(label, style: smallStyle(context.ws.textMuted)),
       );
     }
     return FutureBuilder<BridgeIssueCandidates?>(

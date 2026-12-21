@@ -140,10 +140,7 @@ class _TurnChartState extends State<TurnChart> {
 
 const _tipWidth = 196.0;
 
-BoxDecoration statisticsTipDecoration(WsPalette ws) => BoxDecoration(
-  color: ws.text,
-  borderRadius: BorderRadius.circular(WsMetrics.radius),
-);
+BoxDecoration statisticsTipDecoration(WsPalette ws) => roundedBox(ws.text);
 
 const statisticsTipPadding = EdgeInsets.symmetric(
   horizontal: 10,

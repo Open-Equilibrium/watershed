@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../controls.dart';
-import '../diff/review_styles.dart';
 import '../format.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
@@ -82,9 +81,7 @@ abstract class GitListState<W extends StatefulWidget> extends State<W> {
           Container(
             height: 38,
             padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space4),
-            decoration: BoxDecoration(
-              border: Border(bottom: BorderSide(color: ws.border)),
-            ),
+            decoration: ruledBox(ws),
             child: Row(
               spacing: WsMetrics.space2,
               children: [
@@ -170,7 +167,7 @@ class GitSummaryRow extends StatelessWidget {
       title,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
-      style: ws.reviewTitle,
+      style: compactStyle(ws.text, WsMetrics.fwMedium),
     );
     final meta = Text(
       [
@@ -180,7 +177,7 @@ class GitSummaryRow extends StatelessWidget {
       ].join(' · '),
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
-      style: ws.reviewMeta,
+      style: smallStyle(ws.textMuted),
     );
     return InkWell(
       onTap: onTap,
@@ -239,6 +236,6 @@ class GitProblem extends StatelessWidget {
       horizontal: WsMetrics.space4,
       vertical: WsMetrics.space2,
     ),
-    child: Text(text, style: context.ws.reviewMeta),
+    child: Text(text, style: smallStyle(context.ws.textMuted)),
   );
 }

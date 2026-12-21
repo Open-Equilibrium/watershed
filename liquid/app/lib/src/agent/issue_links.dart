@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
-import '../diff/review_styles.dart';
 import '../format.dart';
 import '../menu.dart';
 import '../rust/api/git.dart';
@@ -332,7 +331,10 @@ class _ThreadRow extends StatelessWidget {
                   style: TextStyle(color: ws.text),
                 ),
               ),
-              Text(linked ? 'Linked' : project, style: ws.reviewMeta),
+              Text(
+                linked ? 'Linked' : project,
+                style: smallStyle(ws.textMuted),
+              ),
             ],
           ),
         ),

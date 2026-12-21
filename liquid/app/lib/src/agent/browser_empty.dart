@@ -109,10 +109,7 @@ class _Nothing extends StatelessWidget {
             Container(
               width: 36,
               height: 36,
-              decoration: BoxDecoration(
-                color: ws.surface,
-                borderRadius: BorderRadius.circular(WsMetrics.radius),
-              ),
+              decoration: roundedBox(ws.surface),
               child: Icon(LucideIcons.globe, size: 18, color: ws.textMuted),
             ),
             Text(
@@ -169,10 +166,7 @@ class _Section extends StatelessWidget {
           ],
         ),
         DecoratedBox(
-          decoration: BoxDecoration(
-            border: Border.all(color: ws.border),
-            borderRadius: BorderRadius.circular(WsMetrics.radius),
-          ),
+          decoration: roundedBox(null, border: ws.border),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(WsMetrics.radius),
             child: Column(
@@ -188,13 +182,7 @@ class _Section extends StatelessWidget {
         if (footer case final footer?)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space1),
-            child: Text(
-              footer,
-              style: TextStyle(
-                fontSize: WsMetrics.fsSmall,
-                color: ws.textMuted,
-              ),
-            ),
+            child: Text(footer, style: smallStyle(ws.textMuted)),
           ),
       ],
     );
@@ -268,10 +256,7 @@ class _RowState extends State<_Row> {
                             widget.description,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: WsMetrics.fsSmall,
-                              color: ws.textMuted,
-                            ),
+                            style: smallStyle(ws.textMuted),
                           ),
                         ],
                       ),

@@ -164,6 +164,27 @@ TextStyle headingStyle(double size, double lineHeight, Color color) {
   );
 }
 
+BoxDecoration roundedBox(Color? fill, {Color? border, double width = 1}) =>
+    BoxDecoration(
+      color: fill,
+      borderRadius: BorderRadius.circular(WsMetrics.radius),
+      border: border == null ? null : Border.all(color: border, width: width),
+    );
+
+BoxDecoration ruledBox(WsPalette ws, [Color? fill]) => BoxDecoration(
+  color: fill,
+  border: Border(bottom: BorderSide(color: ws.border)),
+);
+
+TextStyle smallStyle(Color color, [FontWeight? weight]) =>
+    TextStyle(fontSize: WsMetrics.fsSmall, fontWeight: weight, color: color);
+
+TextStyle compactStyle(Color color, [FontWeight? weight]) =>
+    TextStyle(fontSize: WsMetrics.fsCompact, fontWeight: weight, color: color);
+
+TextStyle uiStyle(Color color, [FontWeight? weight]) =>
+    TextStyle(fontSize: WsMetrics.fsUi, fontWeight: weight, color: color);
+
 TextStyle monoStyle(BuildContext context, {Color? color}) => TextStyle(
   fontFamily: 'Menlo',
   fontFamilyFallback: WsMetrics.fontMono,

@@ -284,10 +284,7 @@ class ServerControlStrip extends StatelessWidget {
                     view.status,
                     key: const Key('server browser status'),
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: WsMetrics.fsSmall,
-                      color: ws.textMuted,
-                    ),
+                    style: smallStyle(ws.textMuted),
                   ),
                 ),
               ),
@@ -519,13 +516,7 @@ class _ServerPageViewState extends State<ServerPageView> {
           children: [
             Text(dialog.message, style: TextStyle(color: ws.text)),
             if (!_view.inControl)
-              Text(
-                'Take control to respond.',
-                style: TextStyle(
-                  fontSize: WsMetrics.fsSmall,
-                  color: ws.textMuted,
-                ),
-              )
+              Text('Take control to respond.', style: smallStyle(ws.textMuted))
             else ...[
               if (dialog.type == 'prompt')
                 TextField(

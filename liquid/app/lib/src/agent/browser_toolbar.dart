@@ -57,9 +57,7 @@ Widget browserToolbar(
   return Container(
     height: browserToolbarHeight,
     padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
-    decoration: BoxDecoration(
-      border: Border(bottom: BorderSide(color: ws.border)),
-    ),
+    decoration: ruledBox(ws),
     child: Row(
       children: [
         LiquidIconButton(

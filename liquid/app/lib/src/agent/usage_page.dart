@@ -178,9 +178,7 @@ class _UsagePageState extends State<UsagePage> {
             Container(
               height: 38,
               padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space4),
-              decoration: BoxDecoration(
-                border: Border(bottom: BorderSide(color: ws.border)),
-              ),
+              decoration: ruledBox(ws),
               child: Row(
                 children: [
                   Text(
@@ -192,13 +190,7 @@ class _UsagePageState extends State<UsagePage> {
                   ),
                   if (_metric != _Metric.limits) ...[
                     const SizedBox(width: WsMetrics.space3),
-                    Text(
-                      _windowLabel,
-                      style: TextStyle(
-                        fontSize: WsMetrics.fsSmall,
-                        color: ws.textMuted,
-                      ),
-                    ),
+                    Text(_windowLabel, style: smallStyle(ws.textMuted)),
                   ],
                   const Spacer(),
                   LiquidIconButton(
@@ -294,17 +286,13 @@ class _UsagePageState extends State<UsagePage> {
     if (ranked.isEmpty) return const _Notice('No activity in this window.');
     final ws = context.ws;
     final cost = _metric == _Metric.cost;
-    final muted = TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textMuted);
+    final muted = smallStyle(ws.textMuted);
     final hourly = _days <= 1;
     final heading = cost
         ? (hourly ? 'Hourly cost' : 'Daily cost')
         : (hourly ? 'Hourly processed tokens' : 'Daily processed tokens');
     final split = report.split;
-    final sectionTitle = TextStyle(
-      fontSize: WsMetrics.fsCompact,
-      fontWeight: WsMetrics.fwMedium,
-      color: ws.text,
-    );
+    final sectionTitle = compactStyle(ws.text, WsMetrics.fwMedium);
     return ListView(
       padding: const EdgeInsets.fromLTRB(
         WsMetrics.space4,
@@ -462,7 +450,7 @@ class _ProviderRow extends StatelessWidget {
         : '${formatPercent(share)} of tokens · '
               '${_usd.format(provider.costUsd)}';
     final permille = (share * 1000).round().clamp(0, 1000);
-    final small = TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textMuted);
+    final small = smallStyle(ws.textMuted);
     return Padding(
       padding: const EdgeInsets.only(top: WsMetrics.space4),
       child: Column(
@@ -479,11 +467,7 @@ class _ProviderRow extends StatelessWidget {
               ),
               Text(
                 providerName(provider.provider),
-                style: TextStyle(
-                  fontSize: WsMetrics.fsCompact,
-                  fontWeight: WsMetrics.fwMedium,
-                  color: ws.text,
-                ),
+                style: compactStyle(ws.text, WsMetrics.fwMedium),
               ),
               Expanded(
                 child: Text(plural(provider.sessions, 'session'), style: small),
@@ -525,7 +509,7 @@ class _ModelTable extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final head = TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textMuted);
+    final head = smallStyle(ws.textMuted);
     final cell = TextStyle(
       fontSize: WsMetrics.fsSmall,
       fontFeatures: const [FontFeature.tabularFigures()],

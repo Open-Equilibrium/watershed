@@ -6,7 +6,6 @@ import '../menu.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'review_styles.dart';
 
 class BaseRefPicker extends StatefulWidget {
   const BaseRefPicker({
@@ -47,7 +46,7 @@ class _BaseRefPickerState extends State<BaseRefPicker> {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final muted = ws.reviewMeta;
+    final muted = smallStyle(ws.textMuted);
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -83,10 +82,7 @@ class _BaseRefPickerState extends State<BaseRefPicker> {
           child: Container(
             height: 28,
             padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
-            decoration: BoxDecoration(
-              border: Border.all(color: ws.borderStrong),
-              borderRadius: BorderRadius.circular(WsMetrics.radius),
-            ),
+            decoration: roundedBox(null, border: ws.borderStrong),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [

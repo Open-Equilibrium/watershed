@@ -11,7 +11,6 @@ import '../text.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'review_styles.dart';
 import 'diff_lines.dart';
 import 'diff_model.dart';
 import 'review_comment_views.dart';
@@ -456,7 +455,10 @@ class _Header extends StatelessWidget {
                   style: monoStyle(context),
                 ),
               ),
-              Text('+${change.added} −${change.removed}', style: ws.reviewHint),
+              Text(
+                '+${change.added} −${change.removed}',
+                style: smallStyle(ws.textFaint),
+              ),
               ?trailing,
             ],
           ),
@@ -504,10 +506,9 @@ class DiffToggle extends StatelessWidget {
               widthFactor: 1,
               child: Text(
                 label,
-                style: TextStyle(
-                  fontSize: WsMetrics.fsCompact,
-                  color: on ? ws.accent : ws.textMuted,
-                  fontWeight: on ? WsMetrics.fwMedium : WsMetrics.fwRegular,
+                style: compactStyle(
+                  on ? ws.accent : ws.textMuted,
+                  on ? WsMetrics.fwMedium : WsMetrics.fwRegular,
                 ),
               ),
             ),

@@ -139,25 +139,13 @@ class _StatisticsPanelState extends State<StatisticsPanel> {
       Padding(
         padding: const EdgeInsets.all(WsMetrics.space6),
         child: problem == null
-            ? Text(
-                'Reading the statistics…',
-                style: TextStyle(
-                  fontSize: WsMetrics.fsSmall,
-                  color: ws.textFaint,
-                ),
-              )
+            ? Text('Reading the statistics…', style: smallStyle(ws.textFaint))
             : Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 spacing: 4,
                 children: [
                   _heading(ws, problem.title),
-                  Text(
-                    problem.text,
-                    style: TextStyle(
-                      fontSize: WsMetrics.fsSmall,
-                      color: ws.textMuted,
-                    ),
-                  ),
+                  Text(problem.text, style: smallStyle(ws.textMuted)),
                 ],
               ),
       );
@@ -168,19 +156,13 @@ class _StatisticsPanelState extends State<StatisticsPanel> {
       left: WsMetrics.space6,
       right: WsMetrics.space3,
     ),
-    decoration: BoxDecoration(
-      border: Border(bottom: BorderSide(color: ws.border)),
-    ),
+    decoration: ruledBox(ws),
     child: Row(
       spacing: 10,
       children: [
         Text(
           'Thread statistics',
-          style: TextStyle(
-            fontSize: WsMetrics.fsUi,
-            fontWeight: WsMetrics.fwSemibold,
-            color: ws.text,
-          ),
+          style: uiStyle(ws.text, WsMetrics.fwSemibold),
         ),
         const Spacer(),
         Segments<_View>(
@@ -222,7 +204,7 @@ class _StatisticsPanelState extends State<StatisticsPanel> {
         _heading(ws, 'T3 Code reports no cost'),
         Text(
           'Tokens and times are counted from the thread and are on their views.',
-          style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textMuted),
+          style: smallStyle(ws.textMuted),
         ),
       ],
     ),
@@ -259,13 +241,7 @@ class _StatisticsPanelState extends State<StatisticsPanel> {
                     color: ws.text,
                   ),
                 ),
-                Text(
-                  caption,
-                  style: TextStyle(
-                    fontSize: WsMetrics.fsSmall,
-                    color: ws.textFaint,
-                  ),
-                ),
+                Text(caption, style: smallStyle(ws.textFaint)),
               ],
             ),
             ...who,
@@ -476,13 +452,7 @@ class _StatisticsPanelState extends State<StatisticsPanel> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   spacing: 2,
                   children: [
-                    Text(
-                      label,
-                      style: TextStyle(
-                        fontSize: WsMetrics.fsSmall,
-                        color: ws.textFaint,
-                      ),
-                    ),
+                    Text(label, style: smallStyle(ws.textFaint)),
                     Text(
                       value,
                       style: TextStyle(
@@ -626,13 +596,7 @@ class _StatisticsPanelState extends State<StatisticsPanel> {
                       segments: [BarSegment(turn.workingMs!, ws.data1)],
                     ),
               trailing: turn.failed > 0
-                  ? Text(
-                      '${turn.failed} failed',
-                      style: TextStyle(
-                        fontSize: WsMetrics.fsSmall,
-                        color: ws.danger,
-                      ),
-                    )
+                  ? Text('${turn.failed} failed', style: smallStyle(ws.danger))
                   : null,
             ),
             _number(
@@ -655,20 +619,14 @@ class _StatisticsPanelState extends State<StatisticsPanel> {
       Flexible(
         child: Text(
           'puts a question in the input; nothing is sent until you send it',
-          style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textFaint),
+          style: smallStyle(ws.textFaint),
         ),
       ),
     ],
   );
 
-  Widget _heading(WsPalette ws, String text) => Text(
-    text,
-    style: TextStyle(
-      fontSize: WsMetrics.fsCompact,
-      fontWeight: WsMetrics.fwMedium,
-      color: ws.text,
-    ),
-  );
+  Widget _heading(WsPalette ws, String text) =>
+      Text(text, style: compactStyle(ws.text, WsMetrics.fwMedium));
 
   Widget _who(
     WsPalette ws, {
@@ -688,7 +646,7 @@ class _StatisticsPanelState extends State<StatisticsPanel> {
             child: Text(
               name,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: WsMetrics.fsCompact, color: ws.text),
+              style: compactStyle(ws.text),
             ),
           ),
           Text(
@@ -702,17 +660,12 @@ class _StatisticsPanelState extends State<StatisticsPanel> {
           ),
         ],
       ),
-      Text(
-        caption,
-        style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textFaint),
-      ),
+      Text(caption, style: smallStyle(ws.textFaint)),
     ],
   );
 
-  Widget _index(WsPalette ws, int index) => Text(
-    '${index + 1}',
-    style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textFaint),
-  );
+  Widget _index(WsPalette ws, int index) =>
+      Text('${index + 1}', style: smallStyle(ws.textFaint));
 
   Widget _name(
     WsPalette ws,
@@ -735,7 +688,7 @@ class _StatisticsPanelState extends State<StatisticsPanel> {
               overflow: TextOverflow.ellipsis,
               style: mono
                   ? monoStyle(context).copyWith(fontSize: WsMetrics.fsSmall)
-                  : TextStyle(fontSize: WsMetrics.fsCompact, color: ws.text),
+                  : compactStyle(ws.text),
             ),
           ),
           ?trailing,

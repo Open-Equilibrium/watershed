@@ -95,12 +95,7 @@ class ZoomRow extends StatelessWidget {
       child: Row(
         spacing: WsMetrics.space1,
         children: [
-          Expanded(
-            child: Text(
-              'Zoom',
-              style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
-            ),
-          ),
+          Expanded(child: Text('Zoom', style: uiStyle(ws.text))),
           LiquidIconButton(
             icon: LucideIcons.minus,
             tooltip: 'Zoom out',

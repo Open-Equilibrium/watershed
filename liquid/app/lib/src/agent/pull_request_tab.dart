@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../diff/diff_settings.dart';
-import '../diff/review_styles.dart';
 import '../rust/api/git.dart';
 import '../session/backend.dart';
 import '../session/session_state.dart';
@@ -319,7 +318,7 @@ class _PullRequestViewState extends State<PullRequestView> {
       detail?.draft ?? pr.draft,
       ws,
     );
-    final muted = ws.reviewMeta;
+    final muted = smallStyle(ws.textMuted);
     final numbers = monoStyle(context)
         .copyWith(fontSize: WsMetrics.fsSmall, fontWeight: WsMetrics.fwRegular);
     return Column(
@@ -351,7 +350,7 @@ class _PullRequestViewState extends State<PullRequestView> {
                   Expanded(
                     child: Text(
                       detail?.title ?? pr.title,
-                      style: ws.reviewTitle,
+                      style: compactStyle(ws.text, WsMetrics.fwMedium),
                     ),
                   ),
                   LiquidIconButton(
@@ -538,7 +537,7 @@ class _PullRequestViewState extends State<PullRequestView> {
           if (detail.checksState != 'none')
             Text(
               rollupLabel(detail.checksState),
-              style: context.ws.reviewTitle,
+              style: compactStyle(context.ws.text, WsMetrics.fwMedium),
             ),
           if (detail.checksSummary.isNotEmpty)
             Text(detail.checksSummary, style: muted),
@@ -561,7 +560,7 @@ class _Loaded<T> extends StatelessWidget {
     future: future,
     builder: (context, snapshot) {
       if (snapshot.hasData) return builder(snapshot.requireData);
-      final muted = context.ws.reviewMeta;
+      final muted = smallStyle(context.ws.textMuted);
       return Text(
         snapshot.hasError ? 'Could not load this tab.' : 'Loading…',
         style: muted,

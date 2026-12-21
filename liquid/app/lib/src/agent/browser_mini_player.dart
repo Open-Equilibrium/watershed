@@ -177,11 +177,7 @@ class _BrowserMiniPlayerState extends State<BrowserMiniPlayer> {
                 cursor: SystemMouseCursors.grab,
                 child: Container(
                   padding: const EdgeInsets.all(2),
-                  decoration: BoxDecoration(
-                    color: ws.surface,
-                    border: Border.all(color: ws.border),
-                    borderRadius: BorderRadius.circular(WsMetrics.radius),
-                  ),
+                  decoration: roundedBox(ws.surface, border: ws.border),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [

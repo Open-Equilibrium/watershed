@@ -7,7 +7,6 @@ import '../rust/api/session.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'review_styles.dart';
 
 class ReviewCommentBlock extends StatelessWidget {
   const ReviewCommentBlock({
@@ -26,7 +25,7 @@ class ReviewCommentBlock extends StatelessWidget {
     final ws = context.ws;
     return Container(
       padding: const EdgeInsets.all(WsMetrics.space3),
-      decoration: ws.reviewSurface,
+      decoration: roundedBox(ws.surface, border: ws.border),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -37,14 +36,10 @@ class ReviewCommentBlock extends StatelessWidget {
                 if (note case final note?)
                   Text(
                     note,
-                    style: TextStyle(
-                      color: ws.textMuted,
-                      fontSize: WsMetrics.fsSmall,
-                      fontWeight: WsMetrics.fwMedium,
-                    ),
+                    style: smallStyle(ws.textMuted, WsMetrics.fwMedium),
                   ),
                 Text(comment.text),
-                Text(comment.rangeLabel, style: ws.reviewMeta),
+                Text(comment.rangeLabel, style: smallStyle(ws.textMuted)),
               ],
             ),
           ),
@@ -110,7 +105,7 @@ class _ReviewCommentBoxState extends State<ReviewCommentBox> {
       },
       child: Container(
         padding: const EdgeInsets.all(WsMetrics.space3),
-        decoration: ws.reviewSurface,
+        decoration: roundedBox(ws.surface, border: ws.border),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -136,7 +131,10 @@ class _ReviewCommentBoxState extends State<ReviewCommentBox> {
               spacing: WsMetrics.space2,
               runSpacing: WsMetrics.space2,
               children: [
-                Text('$modifier + Enter to send', style: ws.reviewHint),
+                Text(
+                  '$modifier + Enter to send',
+                  style: smallStyle(ws.textFaint),
+                ),
                 GhostButton(label: 'Cancel', onPressed: widget.onCancel),
                 PrimaryButton(label: widget.submitLabel, onPressed: _send),
               ],

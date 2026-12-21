@@ -8,7 +8,6 @@ import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'review_styles.dart';
 import 'diff_model.dart';
 import 'diff_settings.dart';
 import 'diff_view.dart';
@@ -77,10 +76,7 @@ class DiffPanel extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(
                       horizontal: WsMetrics.space3,
                     ),
-                    decoration: BoxDecoration(
-                      color: ws.hover,
-                      borderRadius: BorderRadius.circular(WsMetrics.radius),
-                    ),
+                    decoration: roundedBox(ws.hover),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       spacing: WsMetrics.space2,
@@ -90,7 +86,10 @@ class DiffPanel extends StatelessWidget {
                           size: 16,
                           color: ws.textFaint,
                         ),
-                        Text('Diff', style: ws.reviewTitle),
+                        Text(
+                          'Diff',
+                          style: compactStyle(ws.text, WsMetrics.fwMedium),
+                        ),
                         LiquidIconButton(
                           key: const Key('diff-panel-close'),
                           icon: LucideIcons.x,

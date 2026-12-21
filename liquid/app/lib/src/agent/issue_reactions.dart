@@ -151,9 +151,8 @@ class _IssueReactionBarState extends State<IssueReactionBar> {
                       Text(_emoji(reaction.content)),
                       Text(
                         '${reaction.count}',
-                        style: TextStyle(
-                          fontSize: WsMetrics.fsSmall,
-                          color: reaction.mine ? ws.text : ws.textMuted,
+                        style: smallStyle(
+                          reaction.mine ? ws.text : ws.textMuted,
                         ),
                       ),
                     ],

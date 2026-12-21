@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
-import '../diff/review_styles.dart';
 import '../menu.dart';
 import '../rust/api/git.dart';
 import '../session/session_state.dart';
@@ -182,7 +181,7 @@ class _IssueMenuState extends State<IssueMenu> {
         if (!known.contains(issue.url)) issue,
     ];
     final shown = [..._assigned, ...open];
-    final faint = ws.reviewHint;
+    final faint = smallStyle(ws.textFaint);
     return FloatingPanel(
       key: const Key('issue picker'),
       width: _width,
@@ -237,10 +236,7 @@ class _IssueMenuState extends State<IssueMenu> {
                         '${shown[index].displayKey} ${shown[index].title}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: WsMetrics.fsUi,
-                          color: ws.text,
-                        ),
+                        style: uiStyle(ws.text),
                       ),
                     ),
                   ],
