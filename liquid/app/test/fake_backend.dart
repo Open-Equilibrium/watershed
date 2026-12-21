@@ -128,6 +128,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
   BridgeHostSettings hostSettingsValue = fakeHostSettings();
   Object? hostSettingsError;
   List<BridgeModelFavorite> favoriteList = [];
+  BridgeCatalog catalogValue = const BridgeCatalog(commands: [], skills: []);
   final catalogTools = <(BridgeSetChoice, BridgeToolChanges)>[];
   final textGenerationGates = <String, Completer<void>>{};
   bool onlyInWorktree = false;
@@ -623,7 +624,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
     BridgeToolChanges changes = noToolChanges,
   }) async {
     catalogTools.add((choice, changes));
-    return const BridgeCatalog(commands: [], skills: []);
+    return catalogValue;
   }
 
   @override

@@ -54,10 +54,10 @@ class ModelMenu extends StatefulWidget {
   final ValueChanged<BridgePermissions>? onPermissions;
 
   @override
-  State<ModelMenu> createState() => _ModelMenuState();
+  State<ModelMenu> createState() => ModelMenuState();
 }
 
-class _ModelMenuState extends State<ModelMenu> {
+class ModelMenuState extends State<ModelMenu> {
   static const _optionsWidth = 192.0;
   static const _panelWidth = 360.0 + _optionsWidth;
   static const _bodyHeight = 346.0;
@@ -78,9 +78,9 @@ class _ModelMenuState extends State<ModelMenu> {
   final _railFocus = <String, FocusNode>{};
 
   @override
-  void didUpdateWidget(ModelMenu old) {
-    super.didUpdateWidget(old);
-    if (_toLevels && widget.choice != old.choice) _focusLevels();
+  void didUpdateWidget(ModelMenu oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_toLevels && widget.choice != oldWidget.choice) _focusLevels();
   }
 
   @override
@@ -290,8 +290,10 @@ class _ModelMenuState extends State<ModelMenu> {
     _field.requestFocus();
   }
 
-  void _toggle() {
-    if (_menu.isShowing) return _close();
+  void _toggle() => _menu.isShowing ? _close() : show();
+
+  void show() {
+    if (_menu.isShowing) return;
     final current = widget.choice?.instance;
     final pickable = widget.providers.where((provider) => provider.available);
     _section = _favoritesSection;

@@ -30,11 +30,13 @@ import 'attachment_strip.dart';
 import 'chat_settings.dart';
 import 'citation_text.dart';
 import 'composer_attachments.dart';
+import 'composer_commands.dart';
 import 'composer_queue.dart';
 import 'files_panel.dart';
 import 'issue_picker.dart';
 import 'mention_menu.dart';
 import 'mention_offers.dart';
+import 'model_picker.dart';
 import 'primary_action.dart';
 import 'start_page.dart';
 
@@ -69,7 +71,11 @@ class _ComposerState extends State<Composer> with Listening {
   BridgeTurn? _editing;
   final _primary = GlobalKey<PrimaryActionState>();
   var _submitting = 0;
-  late final _mentions = MentionOffers(widget.state);
+  final _models = GlobalKey<ModelMenuState>();
+  late final _mentions = MentionOffers(
+    widget.state,
+    onModel: () => _models.currentState?.show(),
+  );
   late DraftKey _draftKey;
   ComposerAttachments get _attachments =>
       widget.state.composerDrafts.attachments;
@@ -259,6 +265,15 @@ class _ComposerState extends State<Composer> with Listening {
             annotations.isEmpty &&
             !issued) ||
         !_attachmentsCanSend()) {
+      return;
+    }
+    if (_editing == null &&
+        _waitingApprovals.isEmpty &&
+        files.isEmpty &&
+        reviews.isEmpty &&
+        annotations.isEmpty &&
+        isForkCommand(typed)) {
+      forkLatest(widget.state, clear: () => drafts.replace(''));
       return;
     }
     final text = typed.isEmpty && !issued ? attachmentOnlyPrompt : typed;
@@ -633,7 +648,9 @@ class _ComposerState extends State<Composer> with Listening {
                         onPressed: () => unawaited(_pickFiles()),
                       ),
                       const SizedBox(width: WsMetrics.space2),
-                      Expanded(child: ComposerChips(state: state)),
+                      Expanded(
+                        child: ComposerChips(state: state, models: _models),
+                      ),
                       const SizedBox(width: WsMetrics.space3),
                       PrimaryAction(
                         key: _primary,

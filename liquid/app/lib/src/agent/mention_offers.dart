@@ -6,21 +6,30 @@ import 'package:flutter/services.dart';
 
 import '../menu.dart';
 import '../session/session_state.dart';
-import '../text.dart';
 import 'citation_text.dart';
+import 'composer_commands.dart';
+import 'composer_trigger.dart';
 import 'mention_menu.dart';
 
+const _model = 'model';
+const _fork = 'fork';
+
 class MentionOffers extends ChangeNotifier {
-  MentionOffers(this.state);
+  MentionOffers(this.state, {required this.onModel});
 
   final SessionState state;
+  final VoidCallback onModel;
   final menu = OverlayPortalController();
   var choices = const <MentionChoice>[];
   var chosen = 0;
   var _found = const <MentionChoice>[];
   String? _foundFor;
-  String? _dismissedFor;
+  ComposerTrigger? _trigger;
+  ComposerTrigger? _dismissed;
+  var _seen = '';
   var _lookups = 0;
+
+  TextEditingController get _draft => state.composerDrafts.composer;
 
   void reset() {
     _lookups++;
@@ -29,7 +38,15 @@ class MentionOffers extends ChangeNotifier {
     chosen = 0;
     _found = const [];
     _foundFor = null;
-    _dismissedFor = null;
+    _trigger = null;
+    _dismissed = null;
+    _seen = _draft.text;
+  }
+
+  void write(TextEditingValue value) {
+    _seen = value.text;
+    _trigger = null;
+    replaceDraft(_draft, value);
   }
 
   void forget() => _foundFor = null;
@@ -45,47 +62,85 @@ class MentionOffers extends ChangeNotifier {
     super.dispose();
   }
 
+  void _follow(TextEditingValue value) {
+    final next = composerTriggerAt(value);
+    final edited = value.text != _seen;
+    _seen = value.text;
+    final dismissed = sameTrigger(_dismissed, next);
+    if (!dismissed) _dismissed = null;
+    _trigger = !dismissed && (edited || sameTrigger(_trigger, next))
+        ? next
+        : null;
+  }
+
   void offer() {
-    final value = state.composerDrafts.composer.value;
-    final mention = mentionOf(value);
-    final key = mention == null ? null : '${mention.trigger}${mention.query}';
+    final value = _draft.value;
+    _follow(value);
+    final trigger = state.thread.session == null ? null : _trigger;
+    final key = trigger == null ? null : '${trigger.sign}${trigger.query}';
     if (key != _foundFor) {
       _foundFor = key;
       _found = const [];
-      if (mention != null && state.thread.session != null) {
-        unawaited(_find(mention.trigger, mention.query));
-      }
+      if (trigger != null) unawaited(_find(trigger.sign, trigger.query));
     }
-    final own = state.agents.hostedOf(state.thread);
-    final choices = value.text == _dismissedFor || state.thread.session == null
+    final choices = trigger == null
         ? const <MentionChoice>[]
-        : [
-            ...mentionChoices(
-              value,
-              agents: [
-                for (final hosted in state.agents.list.value)
-                  if (identical(hosted.host, state.thread.host) &&
-                      hosted.agent.named &&
-                      hosted != own)
-                    (
-                      name: hosted.name,
-                      label: hosted.title,
-                      detail: hosted.title == hosted.name
-                          ? 'Agent'
-                          : hosted.name,
-                      kind: MentionKind.agent,
-                      icon: hosted.agent.icon,
-                    ),
-              ],
-            ),
-            ..._found,
-          ];
+        : _choices(trigger, first: atPromptStart(value.text, trigger));
     if (choices.isEmpty && this.choices.isEmpty) return;
     if (!listEquals(choices, this.choices)) chosen = 0;
     this.choices = choices;
     notifyListeners();
     choices.isEmpty ? menu.hide() : menu.show();
   }
+
+  List<MentionChoice> _choices(ComposerTrigger trigger, {required bool first}) {
+    final wanted = trigger.query.toLowerCase();
+    return switch (trigger.sign) {
+      '@' => [if (first) ..._agents(wanted), ..._found],
+      '/' => [..._builtIn(wanted, first: first), if (first) ..._found],
+      _ => _found,
+    };
+  }
+
+  List<MentionChoice> _agents(String wanted) {
+    final own = state.agents.hostedOf(state.thread);
+    return [
+      for (final hosted in state.agents.list.value)
+        if (identical(hosted.host, state.thread.host) &&
+            hosted.agent.named &&
+            hosted != own &&
+            (hosted.name.toLowerCase().contains(wanted) ||
+                hosted.title.toLowerCase().contains(wanted)))
+          (
+            name: hosted.name,
+            label: hosted.title,
+            detail: hosted.title == hosted.name ? 'Agent' : hosted.name,
+            kind: MentionKind.agent,
+            icon: hosted.agent.icon,
+          ),
+    ];
+  }
+
+  List<MentionChoice> _builtIn(String wanted, {required bool first}) => [
+    for (final (name, detail, offered) in [
+      (_model, 'Switch response model for this thread', true),
+      (
+        _fork,
+        'Fork from the last response',
+        first &&
+            state.thread.requests.value.isEmpty &&
+            latestReplyTurn(state.thread) != null,
+      ),
+    ])
+      if (offered && name.contains(wanted))
+        (
+          name: name,
+          detail: detail,
+          label: null,
+          kind: MentionKind.builtIn,
+          icon: '',
+        ),
+  ];
 
   Future<void> _find(String trigger, String query) async {
     final lookups = _lookups;
@@ -128,22 +183,28 @@ class MentionOffers extends ChangeNotifier {
               ? catalog.skills.map(
                   (s) => (s.name, s.description, MentionKind.skill),
                 )
-              : catalog.commands.map(
-                  (c) => (c.name, c.description, MentionKind.command),
-                ))
+              : catalog.commands
+                    .where((c) => c.name != _fork && c.name != _model)
+                    .map((c) => (c.name, c.description, MentionKind.command)))
         if (name.toLowerCase().contains(wanted))
           (name: name, detail: detail, label: null, kind: kind, icon: ''),
     ];
   }
 
   void take(MentionChoice choice) {
-    final text =
-        '${switch (choice.kind) {
-          MentionKind.skill => r'$',
-          MentionKind.command => '/',
-          _ => '@',
-        }}${choice.name} ';
-    replaceDraft(state.composerDrafts.composer, textAtEnd(text));
+    final trigger = _trigger;
+    if (trigger == null) return;
+    void put(String text) =>
+        write(withTriggerReplaced(_draft.value, trigger, text));
+    if (choice.kind != MentionKind.builtIn) {
+      put('${choice.kind.sign}${choice.name} ');
+    } else if (choice.name == _fork) {
+      forkLatest(state, clear: () => put(''));
+    } else {
+      put('');
+      onModel();
+    }
+    offer();
   }
 
   KeyEventResult key(KeyEvent event) {
@@ -153,7 +214,8 @@ class MentionOffers extends ChangeNotifier {
       return KeyEventResult.handled;
     }
     if (event.logicalKey == LogicalKeyboardKey.escape) {
-      _dismissedFor = state.composerDrafts.composer.text;
+      _dismissed = _trigger;
+      _trigger = null;
       offer();
       return KeyEventResult.handled;
     }

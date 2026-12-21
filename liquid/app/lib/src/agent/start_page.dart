@@ -54,11 +54,12 @@ class StartPage extends StatelessWidget {
 }
 
 class ComposerChips extends StatelessWidget {
-  const ComposerChips({super.key, required this.state});
+  const ComposerChips({super.key, required this.state, this.models});
 
   static const _roomForPermissionsLabel = 340.0;
 
   final SessionState state;
+  final GlobalKey<ModelMenuState>? models;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -86,6 +87,7 @@ class ComposerChips extends StatelessWidget {
           children: [
             Flexible(
               child: ModelMenu(
+                key: models,
                 providers: thread.providers.value,
                 favorites: thread.favorites.value,
                 choice: thread.model.value,
