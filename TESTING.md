@@ -34,6 +34,8 @@ Flutter builds including tests compile the bridge via native_toolchain_rust and 
 
 The `css_conformance` tests lay out and paint each case in `liquid/app/test/css_conformance/cases/` through the App worker and compare it with Chromium's recorded result in `expected/`. They need `cargo build -p liquid-app-runtime --features worker,unconfined-for-tests` (the gate runs it), but no browser. `known.txt` lists the cases that still differ, with the cause; one that starts to match fails until it leaves the list. On macOS the gate also compares what the app's own renderer (`--enable-impeller`) paints, without that list. `CSS_DIFFERENCES=1` prints the listed differences and `CSS_PICTURES=<folder>` saves what Liquid painted. Record new cases with `node scripts/css-reference.mjs`.
 
+`node scripts/app-locales.mjs` writes the language table of Apps from Chromium and compares every format Apps accept with Chromium; `--check` only compares.
+
 `node scripts/css-pages.mjs <folder of Apps>... --out <folder>` compares whole Apps with Chromium on a Mac: boxes, lines of text and pixels at 390 and 760 px, light and dark, on a 2x screen, drawn by the macOS app's renderer. Build it first with `liquid/app/tool/app-lab build`. The limits are in [pixels.dart](liquid/app/test/css_conformance/pixels.dart); a spot counts only where Chromium's GPU and software drawing agree. A second run continues where the first stopped. `report.html` in the output ranks the causes beside both pictures. Apps whose number is divisible by three stay unseen without `--unseen`, for a final check on Apps nobody tuned for.
 
 ## CI

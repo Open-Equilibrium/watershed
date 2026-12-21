@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 
 mod fields;
 mod live;
+mod locales;
 mod names;
 
 const APP: &str = r#"import { add } from "./math";

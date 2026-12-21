@@ -4,7 +4,7 @@ use crate::{
     css,
     error::{build, worker},
     fault::Faults,
-    transform::{Modules, SDK_MODULE, SDK_SOURCE, resolve},
+    transform::{Modules, SDK_MODULE, resolve, sdk_for},
 };
 use rquickjs::{
     Context, Ctx, Error as JsError, Function, IntoJs, Module, Object, Persistent, Runtime, Value,
@@ -13,7 +13,7 @@ use rquickjs::{
     prelude::Rest,
 };
 use serde_json::Value as Json;
-use std::{cell::RefCell, rc::Rc};
+use std::{borrow::Cow, cell::RefCell, rc::Rc};
 
 const HOST_GLOBAL: &str = "__liquid_host";
 const CSS_GLOBAL: &str = "__liquid_css";
@@ -43,11 +43,11 @@ impl Loader for AppModules {
         _: Option<ImportAttributes<'js>>,
     ) -> rquickjs::Result<Module<'js, Declared>> {
         let code = match self.0.get(name) {
-            Some(built) => built.code.as_str(),
-            None if name == SDK_MODULE => SDK_SOURCE,
+            Some(built) => Cow::Borrowed(built.code.as_str()),
+            None if name == SDK_MODULE => sdk_for(&self.0),
             None => return Err(JsError::new_loading(name)),
         };
-        Module::declare(ctx.clone(), name, code)
+        Module::declare(ctx.clone(), name, code.as_ref())
     }
 }
 

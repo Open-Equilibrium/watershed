@@ -8,6 +8,7 @@ use oxc_span::SourceType;
 use oxc_syntax::module_record::{ExportExportName, ImportImportName};
 use oxc_transformer::{JsxOptions, JsxRuntime, TransformOptions, Transformer};
 use std::{
+    borrow::Cow,
     collections::{BTreeMap, BTreeSet},
     path::Path,
     rc::Rc,
@@ -15,7 +16,7 @@ use std::{
 };
 
 pub const SDK_MODULE: &str = "liquid:app";
-pub const SDK_SOURCE: &str = concat!(
+const SDK_SOURCE: &str = concat!(
     include_str!("sdk/markup.js"),
     include_str!("sdk/data.js"),
     include_str!("sdk/view.js"),
@@ -31,6 +32,7 @@ pub const SDK_SOURCE: &str = concat!(
     include_str!("sdk/states.js"),
     include_str!("sdk/canvas.js"),
 );
+const LOCALES: &str = concat!(include_str!("sdk/locales.js"), include_str!("sdk/intl.js"));
 
 pub type Modules = BTreeMap<String, Rc<Built>>;
 
@@ -39,6 +41,14 @@ pub struct Built {
     pub code: String,
     pub map: String,
     pub imports: Vec<(String, usize)>,
+}
+
+pub fn sdk_for(modules: &Modules) -> Cow<'static, str> {
+    let speaks = |built: &Rc<Built>| built.code.contains("toLocale") || built.code.contains("Intl");
+    match modules.values().any(speaks) {
+        true => Cow::Owned([SDK_SOURCE, LOCALES].concat()),
+        false => Cow::Borrowed(SDK_SOURCE),
+    }
 }
 
 fn sdk_exports() -> &'static BTreeSet<String> {
