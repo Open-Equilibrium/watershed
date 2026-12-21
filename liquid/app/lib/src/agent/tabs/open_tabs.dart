@@ -2,9 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
-import '../session/backend.dart';
-import '../session/session_state.dart';
-import '../workspace/workspace_state.dart';
+import '../../session/backend.dart';
+import '../../session/session_state.dart';
+import '../../workspace/workspace_state.dart';
 import 'kept_scroll.dart';
 import 'tab_label.dart';
 import 'tab_place.dart';

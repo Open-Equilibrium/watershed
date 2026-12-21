@@ -1,6 +1,6 @@
-import '../rust/api/source.dart';
-import '../session/session_state.dart';
-import '../workspace/workspace_state.dart';
+import '../../rust/api/source.dart';
+import '../../session/session_state.dart';
+import '../../workspace/workspace_state.dart';
 
 sealed class TabPlace {
   const TabPlace();

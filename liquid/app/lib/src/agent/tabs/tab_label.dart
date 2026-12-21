@@ -1,12 +1,12 @@
 import 'package:flutter/widgets.dart';
 
-import '../rust/api/source.dart';
-import '../session/session_state.dart';
-import '../theme/icons.dart';
-import '../workspace/explorer.dart' show untitled;
-import '../workspace/lookup.dart';
-import '../workspace/source_kind.dart';
-import '../workspace/workspace_state.dart';
+import '../../rust/api/source.dart';
+import '../../session/session_state.dart';
+import '../../theme/icons.dart';
+import '../../workspace/explorer.dart' show untitled;
+import '../../workspace/lookup.dart';
+import '../../workspace/source_kind.dart';
+import '../../workspace/workspace_state.dart';
 import 'tab_place.dart';
 
 const _titleRunes = 200;

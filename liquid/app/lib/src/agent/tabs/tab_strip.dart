@@ -6,16 +6,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 
-import '../after_build.dart';
-import '../agent/agents_section.dart' show AgentIcon;
-import '../controls.dart';
-import '../listening.dart';
-import '../menu.dart';
-import '../shortcuts/keymap.dart';
-import '../theme/icons.dart';
-import '../theme/theme.dart';
-import '../theme/tokens.g.dart';
-import '../workspace/page_icon.dart';
+import '../../after_build.dart';
+import '../../controls.dart';
+import '../../listening.dart';
+import '../../menu.dart';
+import '../../shortcuts/keymap.dart';
+import '../../theme/icons.dart';
+import '../../theme/theme.dart';
+import '../../theme/tokens.g.dart';
+import '../../workspace/page_icon.dart';
+import '../agents_section.dart' show AgentIcon;
 import 'open_tabs.dart';
 import 'tab_label.dart';
 

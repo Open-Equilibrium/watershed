@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/tabs/tab_strip.dart';
 import 'package:liquid/src/capabilities/first_open.dart';
 import 'package:liquid/src/capabilities/sidebar.dart';
 import 'package:liquid/src/capabilities/sync.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/session/session_state.dart';
-import 'package:liquid/src/tabs/tab_strip.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
 
 import 'capabilities_workspace_fake.dart';

@@ -1,15 +1,15 @@
 import 'package:flutter/material.dart';
 
-import '../agent/threads_section.dart' show sidebarThreads;
-import '../controls.dart';
-import '../session/session_state.dart';
-import '../shortcuts/keymap.dart';
-import '../theme/icons.dart';
-import '../theme/theme.dart';
-import '../theme/tokens.g.dart';
-import '../workspace/lookup.dart';
-import '../workspace/page_icon.dart';
-import '../workspace/workspace_state.dart';
+import '../../controls.dart';
+import '../../session/session_state.dart';
+import '../../shortcuts/keymap.dart';
+import '../../theme/icons.dart';
+import '../../theme/theme.dart';
+import '../../theme/tokens.g.dart';
+import '../../workspace/lookup.dart';
+import '../../workspace/page_icon.dart';
+import '../../workspace/workspace_state.dart';
+import '../threads_section.dart' show sidebarThreads;
 
 const _shownRecent = 5;
 const _newTabWidth = 360.0;

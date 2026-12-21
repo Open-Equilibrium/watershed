@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
-import '../tabs/open_aside.dart';
 import '../theme/glass.dart' show increaseContrast;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../workspace/open_aside.dart';
 
 const double sideInset = 10;
 
