@@ -1,0 +1,1 @@
+effects backdrop-filter: the test renderer ignores where a blur ends; the renderer of the macOS app matches, which the gate checks there, but for up to 36 of 255 on hard stripes at the glass edge: Chromium mirrors the backdrop at the left and top edge, Flutter's bounded blur leaves it out; a shader that mirrors it before the blur would close this

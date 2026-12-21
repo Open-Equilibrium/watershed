@@ -68,24 +68,37 @@ Matrix4? shapeMatrix(Box box, Rect view) {
   return matrix;
 }
 
-const undrawnShapes = {'defs', 'linearGradient', 'radialGradient', 'stop'};
+const undrawnShapes = {
+  'defs',
+  'linearGradient',
+  'radialGradient',
+  'stop',
+  'marker',
+};
 
 bool strokes(Box box) =>
     box.style.map['stroke'] != null && box.style.map['stroke'] != 'none';
 
 bool fills(Box box) => box.style.map['fill'] != 'none';
 
-Path pathOf(Box box) => (box.shapeCache ??= _pathOf(box)) as Path;
+Path pathOf(Box box) => ((box.shapeCache ??= _pathOf(box)) as Path)
+  ..fillType = box.style.str('fill-rule') == 'evenodd'
+      ? PathFillType.evenOdd
+      : PathFillType.nonZero;
+
+List<Offset> pointsOf(Box box) {
+  final parts = numbers('${box.props['points'] ?? ''}');
+  return [
+    for (var i = 0; i + 1 < parts.length; i += 2)
+      Offset(number(parts[i]), number(parts[i + 1])),
+  ];
+}
 
 Path _pathOf(Box box) {
   double at(String name) => number(box.props[name]);
   switch (box.tag) {
     case 'path':
-      final path = svgPath('${box.props['d'] ?? ''}');
-      if (box.style.str('fill-rule') == 'evenodd') {
-        path.fillType = PathFillType.evenOdd;
-      }
-      return path;
+      return svgPath('${box.props['d'] ?? ''}');
     case 'rect':
       final rx = number(box.props['rx'], at('ry'));
       return Path()..addRRect(
@@ -111,11 +124,7 @@ Path _pathOf(Box box) {
         ..moveTo(at('x1'), at('y1'))
         ..lineTo(at('x2'), at('y2'));
     case 'polyline' || 'polygon':
-      final parts = numbers('${box.props['points'] ?? ''}');
-      return Path()..addPolygon([
-        for (var i = 0; i + 1 < parts.length; i += 2)
-          Offset(number(parts[i]), number(parts[i + 1])),
-      ], box.tag == 'polygon');
+      return Path()..addPolygon(pointsOf(box), box.tag == 'polygon');
     default:
       return Path();
   }

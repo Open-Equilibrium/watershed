@@ -7,7 +7,12 @@ const REACH: f64 = 1e6;
 #[derive(Clone, Debug)]
 pub struct Context {
     pub em: f64,
+    pub parent: f64,
+    pub parent_ex: f64,
     pub rem: f64,
+    pub zero: f64,
+    pub ex: f64,
+    pub line: f64,
     pub width: f64,
     pub height: f64,
     pub dark: bool,
@@ -19,7 +24,12 @@ impl Default for Context {
     fn default() -> Self {
         Self {
             em: 16.0,
+            parent: 16.0,
+            parent_ex: 8.0,
             rem: 16.0,
+            zero: 8.0,
+            ex: 8.0,
+            line: 19.0,
             width: 800.0,
             height: 600.0,
             dark: false,
@@ -172,8 +182,9 @@ fn dimension(number: f64, unit: &str, context: &Context) -> Result<Quantity, Str
         "px" => 1.0,
         "em" => context.em,
         "rem" => context.rem,
-        "ch" | "ex" => context.em * 0.5,
-        "lh" => context.em * 1.4,
+        "ch" => context.zero,
+        "ex" => context.ex,
+        "lh" => context.line,
         "pt" => 4.0 / 3.0,
         "in" => 96.0,
         "cm" => 96.0 / 2.54,

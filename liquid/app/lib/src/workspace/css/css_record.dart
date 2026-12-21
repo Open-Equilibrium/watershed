@@ -17,18 +17,20 @@ final class Drawn extends Entry {
 }
 
 final class Live extends Entry {
-  Live(this.box, this.at, this.clips);
+  Live(this.box, this.at, this.clips, {this.back = false, this.front = false});
 
   final Box box;
   final Offset at;
   final List<BoxClip> clips;
+  final bool back;
+  final bool front;
 }
 
 typedef Record = ({List<Entry> self, List<Entry> flow});
 
 Record recordOf(Box box, ContentPainter content) {
-  final self = _Recorder(content).._self(Offset.zero, box);
-  final flow = _Recorder(content).._inside(Offset.zero, box);
+  final self = _Recorder(content).._back(Offset.zero, box);
+  final flow = _Recorder(content).._whole(Offset.zero, box);
   return (self: self._ended(), flow: flow._ended());
 }
 
@@ -38,6 +40,7 @@ final class _Recorder {
   final ContentPainter _content;
   final _entries = <Entry>[];
   final _clips = <BoxClip>[];
+  final _outlined = <(Box, Offset, List<BoxClip>)>[];
   ui.PictureRecorder? _open;
   Canvas? _canvas;
 
@@ -47,7 +50,7 @@ final class _Recorder {
     for (final (box, at) in _clips) {
       canvas
         ..save()
-        ..clipRRect(innerShape(box, at));
+        ..clipRRect(clipShape(box, at));
     }
     return canvas;
   }
@@ -56,7 +59,7 @@ final class _Recorder {
     _clips.add((box, at));
     _canvas
       ?..save()
-      ..clipRRect(innerShape(box, at));
+      ..clipRRect(clipShape(box, at));
   }
 
   void _pop() {
@@ -77,30 +80,74 @@ final class _Recorder {
     return _entries;
   }
 
-  void _self(Offset at, Box box) {
+  void _back(Offset at, Box box) {
     if (!box.style.visible) return;
+    if (outlined(box.style)) _outlined.add((box, at, [..._clips]));
     if (_separate(box)) {
       _cut();
-      _entries.add(Live(box, at, [..._clips]));
+      _entries.add(Live(box, at, [..._clips], back: true));
       return;
     }
-    _content.content(_surface, at, box);
+    _content.back(_surface, at, box);
   }
 
-  void _inside(Offset at, Box box) {
-    final children = box.children;
-    if (children.isEmpty || box.tag == 'svg' || box.tag == 'img') return;
+  void _front(Offset at, Box box) {
+    if (!box.isText && !box.style.visible) return;
+    if (_separate(box)) {
+      _cut();
+      _entries.add(Live(box, at, [..._clips], front: true));
+      return;
+    }
+    if (box.isText || _painted.contains(box.tag) || box.marked) {
+      _content.content(_surface, at, box);
+    }
+    if (box.inlines.any((inline) => outlined(inline.style))) {
+      _outlined.add((box, at, [..._clips]));
+    }
+  }
+
+  void _whole(Offset at, Box box) {
+    _blocks(at, box);
+    _front(at, box);
+    _inside(at, box, _inline);
+    if (box.clips && !box.layered) _content.bars(_surface, at, box);
+    if (box.layered) _outlined.add((box, at, const []));
+    for (final (box, at, clips) in _outlined) {
+      final canvas = _surface..save();
+      for (final (box, at) in clips) {
+        canvas.clipRRect(clipShape(box, at));
+      }
+      _content.outline(canvas, at, box);
+      canvas.restore();
+    }
+  }
+
+  void _inside(Offset at, Box box, void Function(Offset at, Box box) visit) {
+    if (box.children.isEmpty || box.tag == 'svg' || box.tag == 'img') return;
     if (box.clips) _push(box, at);
     final start = at - box.scroll;
-    for (final child in children) {
-      if (child.layered) continue;
-      _self(start + child.pos, child);
-      _inside(start + child.pos, child);
+    for (final child in box.children) {
+      if (!child.layered) visit(start + child.pos, child);
     }
     if (box.clips) _pop();
-    if (box.clips && !box.layered) _content.bars(_surface, at, box);
+  }
+
+  void _blocks(Offset at, Box box) => _inside(at, box, (at, child) {
+    if (child.isText || child.alone) return;
+    _back(at, child);
+    _blocks(at, child);
+  });
+
+  void _inline(Offset at, Box box) {
+    if (box.alone) _back(at, box);
+    if (box.alone) _blocks(at, box);
+    _front(at, box);
+    _inside(at, box, _inline);
+    if (box.clips) _content.bars(_surface, at, box);
   }
 }
+
+const _painted = {'svg', 'img', 'canvas', 'progress', 'meter', markerTag};
 
 bool _separate(Box box) =>
     box.isWidget ||

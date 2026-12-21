@@ -32,7 +32,7 @@ function asset(url) {
   return readFileSync(new URL(own ? name : `../../assets/fonts/${name}`, folder));
 }
 
-function mount({ css, view }) {
+async function mount({ css, view }) {
   const kept = view.replace(/\{"(.*?)"\}/g, (_, text) => JSON.parse(`"${text}"`).replace(/ /g, "\ue000").replace(/\n/g, "\ue001").replace(/\t/g, "\ue002"));
   const xml = kept.replace(/=\{true\}/g, '=""').replace(/=\{(.*?)\}/g, '="$1"');
   const source = new DOMParser().parseFromString(xml, "text/xml");
@@ -47,6 +47,7 @@ function mount({ css, view }) {
     for (const { name, value } of node.attributes) {
       made.setAttribute(names[name] ?? (camel.test(name) ? name : name.replace(/[A-Z]/g, c => `-${c.toLowerCase()}`)), value);
     }
+    if (made.matches("textarea[value]")) made.append(made.getAttribute("value"));
     for (const child of node.childNodes) {
       if (child.nodeType === 1) made.append(make(child, drawn));
       if (child.nodeType !== 3) continue;
@@ -62,6 +63,7 @@ function mount({ css, view }) {
   const style = document.createElement("style");
   style.textContent = css;
   document.head.append(style);
+  await Promise.all([...document.fonts].map(face => face.load()));
   document.body.append(make(source.documentElement, false));
 }
 

@@ -190,3 +190,103 @@ div.page 0 10 400 295
  div.font 10 175 380 50 | 20 190 20 20
  div.space 0 235 400 30 | 5 245 10 10
  div.axis 0 275 400 30 | 10 285 10 10
+=== all-at-once 6cfcaa0b
+# 400
+div.page 0 0 400 170
+ div.unset 0 5 20 20 | 0 5 20 20
+ div.initial 20 8 16 16 | 20 8 16 16
+ div.revert 0 30 400 30 | 0 35 20 20
+ div.inherit 0 60 400 30 | 0 65 20 20
+ div.back 0 92 26 26 | 3 95 20 20
+ div 10 130 380 40 | 20 145 10 10
+=== ring-button 3f958e78
+# 400
+div.page 0 0 120 60
+ button.b 10 14 40 20
+:
+13x fff
+1x fff*10 -*40
+3x fff*9 -*42
+1x fff*9 -*5 efefef*32 -*5
+12x fff*9 -*4 efefef*34 -*4
+1x fff*9 -*5 efefef*32 -*5
+3x fff*9 -*42
+1x fff*10 -*40
+=== ring-field 6954edf1
+# 400
+div.page 0 0 120 60
+ input.b 10 16 46 24
+:
+15x fff
+1x fff*10 -*46
+3x fff*9 -*48
+1x fff*9 -*6 fff*36 -*6
+1x fff*9 -*5 fff*38 -*5
+14x fff*9 -*4 fff*40 -*4
+1x fff*9 -*5 fff*38 -*5
+1x fff*9 -*6 fff*36 -*6
+3x fff*9 -*48
+1x fff*10 -*46
+# 400 dark
+div.page 0 0 120 60
+ input.b 10 16 46 24
+:
+14x fff
+1x fff*9 -*48
+4x fff*8 -*50
+1x fff*8 -*7 3b3b3b*36 -*7
+1x fff*8 -*6 3b3b3b*38 -*6
+14x fff*8 -*5 3b3b3b*40 -*5
+1x fff*8 -*6 3b3b3b*38 -*6
+1x fff*8 -*7 3b3b3b*36 -*7
+4x fff*8 -*50
+1x fff*9 -*48
+=== ring-tick 2ff3cabe
+# 400
+div.page 0 0 120 60
+ input.b 14 18 13 13
+:
+14x fff
+1x fff*11 -*19
+5x fff*10 -*21
+1x fff*10 -*7 fff*7 -*7
+7x fff*10 -*6 fff*9 -*6
+1x fff*10 -*7 fff*7 -*7
+5x fff*10 -*21
+1x fff*11 -*19
+=== ring-element 625e8a31
+# 400
+div.page 0 0 120 60
+ div.b 10 10 40 20
+:
+8x fff
+1x fff*12 -*36
+1x fff*10 -*40
+2x fff*9 -*42
+1x fff*8 -*8 fff*28 -*8
+1x fff*8 -*6 fff*32 -*6
+2x fff*8 -*5 fff*34 -*5
+1x fff*8 -*4 fff*35 -*5
+7x fff*8 -*4 fff*36 -*4
+2x fff*8 -*5 fff*34 -*5
+1x fff*8 -*6 fff*32 -*6
+1x fff*8 -*9 fff*26 -*9
+1x fff*8 -*44
+1x fff*9 -*42
+1x fff*10 -*40
+1x fff*12 -*36
+=== ring-plain 6f9f1e21
+# 400
+div.page 0 0 120 60
+ div.b 10 10 40 20
+:
+8x fff
+1x fff*9 -*42
+3x fff*8 -*44
+1x fff*8 -*6 fff*32 -*6
+1x fff*8 -*5 fff*34 -*5
+12x fff*8 -*4 fff*36 -*4
+1x fff*8 -*5 fff*34 -*5
+1x fff*8 -*6 fff*32 -*6
+3x fff*8 -*44
+1x fff*9 -*42

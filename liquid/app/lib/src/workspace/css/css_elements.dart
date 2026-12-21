@@ -3,6 +3,7 @@ import 'package:flutter/painting.dart';
 import 'css_box.dart';
 import 'css_events.dart';
 import 'css_geometry.dart';
+import 'css_lines.dart';
 import 'css_scene.dart';
 import 'css_value.dart';
 
@@ -69,43 +70,19 @@ final class CssElements {
     }
     for (final text in scene.root!.all) {
       if (!text.isText || !text.inlines.contains(box)) continue;
-      var (at, from, to) = (0, -1, 0);
-      for (final piece in text.pieces!) {
-        final next = at + piece.text.length;
-        if (piece.box?.within(box) ?? false) {
-          if (from < 0) from = at;
-          to = next;
-        }
-        at = next;
-      }
-      if (from < 0) break;
-      final lines = text.painter!.getBoxesForSelection(
-        TextSelection(baseOffset: from, extentOffset: to),
-      );
+      final (pieces, parts) = (text.pieces!, text.lines?.parts ?? const []);
+      final lines = [
+        for (final part in parts.whereType<BoxPart>())
+          if (identical(pieces[part.piece].host, box)) part.rect,
+      ];
       if (lines.isEmpty) break;
-      return (
-        text,
-        lines
-            .map((line) => line.toRect())
-            .reduce((a, b) => a.expandToInclude(b)),
-      );
+      return (text, lines.reduce((a, b) => a.expandToInclude(b)));
     }
     return (box, Rect.zero);
   }
 
-  Rect _global(Box box, Rect rect) {
-    var held = rect.shift(box.global - box.owner.global);
-    for (Box? up = box.owner; up != null;) {
-      if (identical(up, scene.root)) break;
-      if (boxMatrix(up) case final matrix?) {
-        held = MatrixUtils.transformRect(matrix, held);
-      }
-      final outer = up.anchor?.owner;
-      held = held.shift(up.global - (outer?.global ?? Offset.zero) + stuck(up));
-      up = outer;
-    }
-    return held;
-  }
+  Rect _global(Box box, Rect rect) =>
+      MatrixUtils.transformRect(placeOf(scene.root!, box), rect);
 
   Offset _offset(Box box) {
     var at = box.pos;

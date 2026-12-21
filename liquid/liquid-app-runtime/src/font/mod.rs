@@ -4,7 +4,7 @@ mod layout;
 mod memory;
 mod outline;
 mod rebuild;
-mod unpack;
+pub mod unpack;
 mod variation;
 
 use crate::{

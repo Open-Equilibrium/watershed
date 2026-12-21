@@ -27,9 +27,10 @@ import 'css_value.dart';
 const _measureEvery = Duration(milliseconds: 100);
 
 class CssView extends StatefulWidget {
-  const CssView({super.key, required this.app});
+  const CssView({super.key, required this.app, this.height});
 
   final AppView app;
+  final double? height;
 
   static bool shows(Map<String, Object?> tree) => tree['css'] != null;
 
@@ -71,6 +72,8 @@ class CssViewState extends State<CssView> with SingleTickerProviderStateMixin {
   var _steadied = Duration.zero;
   Json _around = const {};
   double _width = 0;
+  double _window = 0;
+  double _height = 0;
   Duration? _last;
   var _awaiting = false;
   var _restyleAgain = false;
@@ -103,11 +106,10 @@ class CssViewState extends State<CssView> with SingleTickerProviderStateMixin {
     }
     final media = MediaQuery.of(context);
     final ws = context.ws;
-    final height = page != null && page.hasViewportDimension
-        ? page.viewportDimension
-        : media.size.height;
+    _window = media.size.height;
+    scene.ink.ratio = media.devicePixelRatio;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _resized());
     _around = {
-      'height': height,
       'dark': Theme.of(context).brightness == Brightness.dark,
       'reduced': media.disableAnimations,
       'theme': {
@@ -204,6 +206,24 @@ class CssViewState extends State<CssView> with SingleTickerProviderStateMixin {
     if (mounted) setState(() {});
   }
 
+  double _visibleHeight() {
+    final page = _page;
+    final shown = page != null && page.hasViewportDimension
+        ? page.viewportDimension
+        : _window;
+    return math.max(0, widget.height ?? shown);
+  }
+
+  @override
+  void didUpdateWidget(CssView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.height != oldWidget.height) scheduleMicrotask(_resized);
+  }
+
+  void _resized() {
+    if (mounted && _asked > 0 && _visibleHeight() != _height) _restyle();
+  }
+
   void _reopened() {
     _shown = false;
     _awaiting = false;
@@ -263,7 +283,12 @@ class CssViewState extends State<CssView> with SingleTickerProviderStateMixin {
       'op': 'style',
       'turn': _asked,
       'version': _tree == null ? 0 : _css['version'],
-      'around': {..._around, 'width': _width, if (!fresh) ...input.states},
+      'around': {
+        ..._around,
+        'width': _width,
+        'height': _height = _visibleHeight(),
+        if (!fresh) ...input.states,
+      },
     });
   }
 

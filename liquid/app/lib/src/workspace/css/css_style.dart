@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:flutter/painting.dart' show TextLeadingDistribution, TextStyle;
@@ -50,6 +51,21 @@ bool _forLayout(String name) =>
     name.startsWith('border-') &&
         (name.endsWith('-width') || name.endsWith('-style'));
 
+bool _forWords(String name) =>
+    const {
+      'line-height',
+      'letter-spacing',
+      'word-spacing',
+      'word-break',
+      'white-space',
+      'overflow-wrap',
+      'text-align',
+      'text-overflow',
+      'line-clamp',
+      'vertical-align',
+    }.contains(name) ||
+    name.startsWith('font-');
+
 final class CssStyle {
   CssStyle(this.map);
 
@@ -82,6 +98,7 @@ final class CssStyle {
   late final int? z = map['z-index'] is num
       ? (map['z-index']! as num).round()
       : null;
+  late final bool loose = position == 'absolute' || position == 'fixed';
   late final bool positioned = position != 'static';
   late final bool transformed =
       list('transform').isNotEmpty ||
@@ -89,13 +106,23 @@ final class CssStyle {
       list('rotate').isNotEmpty ||
       list('scale').isNotEmpty;
   late final double perspective = n('perspective');
-  late final bool preserves = str('transform-style') == 'preserve-3d';
+  late final bool deepens =
+      str('transform-style') == 'preserve-3d' &&
+      !clipsX &&
+      !clipsY &&
+      opacity >= 1 &&
+      filters.isEmpty &&
+      backdrop.isEmpty &&
+      blend == null &&
+      mask is! Map &&
+      clip.isEmpty &&
+      str('isolation') != 'isolate';
   late final List<Object?> filters = list('filter');
   late final List<Object?> backdrop = list('backdrop-filter');
   late final BlendMode? blend = _blend(str('mix-blend-mode', 'normal'));
   late final Object? mask = map['mask-image'];
   late final List<Object?> clip = list('clip-path');
-  late final Path outline = svgPath('${clip.last}');
+  late final Path outline = svgPath('${clip[1]}');
   late final bool nowrap = const {'nowrap', 'pre'}.contains(str('white-space'));
   late final bool clipsX = str('overflow-x', 'visible') != 'visible';
   late final bool clipsY = str('overflow-y', 'visible') != 'visible';
@@ -107,6 +134,11 @@ final class CssStyle {
     'auto',
     'scroll',
   }.contains(str('overflow-y'));
+  late final bool scrolls = const {
+    'hidden',
+    'auto',
+    'scroll',
+  }.any((word) => word == map['overflow-x'] || word == map['overflow-y']);
   late final bool clipsText = list('background-clip').contains('text');
 
   late final bool stacks =
@@ -116,7 +148,7 @@ final class CssStyle {
       opacity < 1 ||
       transformed ||
       perspective > 0 ||
-      preserves ||
+      deepens ||
       filters.isNotEmpty ||
       backdrop.isNotEmpty ||
       blend != null ||
@@ -209,15 +241,31 @@ final class CssStyle {
       if (raw case [num x, num y, num blur, _, final colour, ...])
         Shadow(
           offset: Offset(x.toDouble(), y.toDouble()),
-          blurRadius: blur.toDouble(),
+          blurRadius: math.max(0, blur / 2 - 0.5) * math.sqrt(3),
           color: colourOf(colour) ?? const Color(0xff000000),
         ),
   ];
 
-  TextStyle text(CssFonts fonts, {Color? ink}) {
+  late final Json words = {
+    for (final MapEntry(:key, :value) in map.entries)
+      if (_forWords(key)) key: value,
+  };
+
+  bool preserves(int char) => switch (str('white-space')) {
+    'pre' || 'pre-wrap' => true,
+    'pre-line' => char == 0x0a,
+    _ => false,
+  };
+
+  TextStyle text(
+    CssFonts fonts, {
+    Color? ink,
+    double spread = 0,
+    double? height,
+  }) {
     final families = [
       for (final family in list('font-family')) fonts.name('$family'),
-      '.AppleSystemUIFont',
+      CssFonts.last,
     ];
     final weight = n('font-weight', 400);
     return TextStyle(
@@ -230,10 +278,10 @@ final class CssStyle {
       fontStyle: str('font-style', 'normal') == 'normal'
           ? FontStyle.normal
           : FontStyle.italic,
-      height: lineHeight,
+      height: height,
       leadingDistribution: TextLeadingDistribution.even,
       letterSpacing: n('letter-spacing'),
-      wordSpacing: n('word-spacing'),
+      wordSpacing: n('word-spacing') + spread,
       textBaseline: TextBaseline.alphabetic,
       shadows: ink == null ? textShadows : null,
       fontFeatures: [

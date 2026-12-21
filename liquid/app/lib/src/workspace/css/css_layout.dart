@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter/painting.dart';
 
 import 'css_box.dart';
+import 'css_control.dart';
 import 'css_layout_native.dart';
 import 'css_replaced.dart';
 import 'css_value.dart';
@@ -44,11 +45,13 @@ final class BoxLayout {
     _inside(box).forEach(_visit);
   }
 
-  Json _style(Box box) => box.isText
-      ? const {}
-      : replaced.contains(box.tag)
-      ? replacedStyle(box, host.natural(box))
-      : box.style.layout;
+  Json _style(Box box) {
+    if (box.isText) return const {};
+    if (controlOf(box) case final control?) return controlStyle(box, control);
+    return replaced.contains(box.tag) || box.isWidget
+        ? replacedStyle(box, host.natural(box))
+        : box.style.layout;
+  }
 
   void restyle(Box box) {
     final style = _style(box);
@@ -63,15 +66,22 @@ final class BoxLayout {
     _stale = true;
   }
 
-  Size compute(double width, double height) {
+  Size compute(double width, double height, {bool fit = false}) {
     if (_stale || _space != (width, height)) {
       _space = (width, height);
       _stale = false;
       _out = _tree.compute(
         width,
         height,
-        (node, knownWidth, knownHeight, width, height) =>
-            host.measure(boxes[node], knownWidth, knownHeight, width, height),
+        (node, knownWidth, knownHeight, width, height, basis) => host.measure(
+          boxes[node],
+          knownWidth,
+          knownHeight,
+          width,
+          height,
+          basis,
+        ),
+        fit: fit,
       );
       _apply();
     }
@@ -110,9 +120,10 @@ abstract interface class LayoutHost {
     double knownHeight,
     double width,
     double height,
+    double basis,
   );
 
-  Size? natural(Box box);
+  Natural? natural(Box box);
 
   void settle(Box box);
 }

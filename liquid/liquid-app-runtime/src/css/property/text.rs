@@ -1,6 +1,6 @@
 use super::names::KEYWORDS;
-use super::{Outcome, Props, bounded, declare_known, keywords};
-use crate::css::tokens::{Token, print, split, words};
+use super::{Outcome, Props, bounded, choice, declare_known, expression, keywords};
+use crate::css::tokens::{Token, print, split, trimmed, words};
 use crate::css::value::{Context, Quantity, evaluate};
 use serde_json::{Value as Json, json};
 
@@ -9,11 +9,13 @@ pub fn declare(name: &'static str, value: &[Token], context: &Context, out: &mut
         "font" => return font(value, context, out),
         "text-decoration" => return decoration(value, context, out),
         "list-style" => return list_style(value, context, out),
+        "font-variant" => return variant(value, context, out),
         "font-family" => families(value),
         "font-size" => json!(font_size(value, context)?),
         "font-weight" => json!(weight(value, context)?),
         "line-height" => line_height(value, context)?,
         "content" => content(value)?,
+        "vertical-align" => vertical_align(value, context)?,
         _ => settings(value)?,
     };
     out.push((name, json));
@@ -57,6 +59,15 @@ fn line_height(value: &[Token], context: &Context) -> Outcome<Json> {
     })
 }
 
+fn vertical_align(value: &[Token], context: &Context) -> Outcome<Json> {
+    const WORDS: &str = "baseline middle top bottom text-top text-bottom sub super";
+    match value {
+        [Token::Ident(word)] if word == "middle" => Ok(json!({"middle": context.parent_ex / 2.0})),
+        [Token::Ident(_)] => choice(value, WORDS),
+        value => Ok(expression(value, true, context)?.json()),
+    }
+}
+
 fn settings(value: &[Token]) -> Outcome<Json> {
     let mut settings = Vec::new();
     for part in split(value, &Token::Comma) {
@@ -96,11 +107,41 @@ fn decoration(value: &[Token], context: &Context, out: &mut Props) -> Outcome {
 }
 
 fn list_style(value: &[Token], context: &Context, out: &mut Props) -> Outcome {
-    for word in words(value) {
-        if !matches!(word, Token::Ident(place) if place == "inside" || place == "outside") {
-            let word = std::slice::from_ref(word);
-            declare_known("list-style-type", word, context, out)?;
+    each(
+        value,
+        &["list-style-type", "list-style-position"],
+        context,
+        out,
+    )
+}
+
+fn variant(value: &[Token], context: &Context, out: &mut Props) -> Outcome {
+    let (caps, numbers): (Vec<Token>, Vec<Token>) = value
+        .iter()
+        .cloned()
+        .partition(|token| matches!(token, Token::Ident(word) if word.ends_with("caps")));
+    for (name, words) in [
+        ("font-variant-caps", trimmed(&caps)),
+        ("font-variant-numeric", trimmed(&numbers)),
+    ] {
+        if !words.is_empty() {
+            declare_known(name, words, context, out)?;
         }
+    }
+    Ok(())
+}
+
+fn each(value: &[Token], names: &[&str], context: &Context, out: &mut Props) -> Outcome {
+    for word in words(value) {
+        let word = std::slice::from_ref(word);
+        let mut found = Err(String::new());
+        for name in names {
+            found = declare_known(name, word, context, out);
+            if found.is_ok() {
+                break;
+            }
+        }
+        found?;
     }
     Ok(())
 }
@@ -130,12 +171,12 @@ fn font_size(value: &[Token], context: &Context) -> Outcome<f64> {
             "large" => 18.0,
             "x-large" => 24.0,
             "xx-large" => 32.0,
-            "smaller" => context.em / 1.2,
-            "larger" => context.em * 1.2,
+            "smaller" => context.parent / 1.2,
+            "larger" => context.parent * 1.2,
             _ => return Err("use a length such as 15px or 1.2rem".into()),
         },
         value => match evaluate(value, context)? {
-            Quantity::Percent(share) => share / 100.0 * context.em,
+            Quantity::Percent(share) => share / 100.0 * context.parent,
             quantity => {
                 let expr = quantity
                     .expr()
@@ -169,16 +210,8 @@ fn font(value: &[Token], context: &Context, out: &mut Props) -> Outcome {
     let mut rest = at + 1;
     if tokens.get(rest) == Some(&&Token::Delim('/')) {
         let height = tokens.get(rest + 1).ok_or_else(bad)?;
-        let inner = Context {
-            em: size,
-            ..context.clone()
-        };
-        declare_known(
-            "line-height",
-            std::slice::from_ref(*height),
-            &inner,
-            &mut props,
-        )?;
+        let height = std::slice::from_ref(*height);
+        declare_known("line-height", height, context, &mut props)?;
         rest += 2;
     } else {
         props.push(("line-height", json!("normal")));

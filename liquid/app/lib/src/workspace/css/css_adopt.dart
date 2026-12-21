@@ -6,6 +6,7 @@ void adopt(Box old, Box next, double now) {
   next
     ..token = old.token
     ..scroll = old.scroll
+    ..touch = old.touch
     ..motion = old.motion
     ..drawing = old.drawing
     ..child = old.child;
@@ -42,11 +43,15 @@ bool keepLayout(Box old, Box next) {
   bool walk(Box a, Box b) {
     if (a.tag != b.tag ||
         a.children.length != b.children.length ||
+        a.inlines.length != b.inlines.length ||
         a.isText != b.isText ||
         (a.kit == null) != (b.kit == null)) {
       return false;
     }
     pairs.add((a, b));
+    for (final (index, inline) in a.inlines.indexed) {
+      pairs.add((inline, b.inlines[index]));
+    }
     if (a.shape) return true;
     for (var i = 0; i < a.children.length; i++) {
       if (!walk(a.children[i], b.children[i])) return false;
@@ -74,7 +79,7 @@ bool keepLayout(Box old, Box next) {
       ..content = a.content
       ..border = a.border
       ..padding = a.padding
-      ..painter = a.painter
+      ..lines = a.lines
       ..node = a.node;
     if (a.layout case final layout?) {
       b.layout = layout;
@@ -91,10 +96,14 @@ bool keepLayout(Box old, Box next) {
 
 bool _sameText(Box a, Box b) {
   final (old, next) = (a.pieces!, b.pieces!);
-  if (old.length != next.length || !identical(a.base, b.base)) return false;
-  for (var i = 0; i < old.length; i++) {
-    if (old[i].text != next[i].text ||
-        !identical(old[i].style, next[i].style)) {
+  if (old.length != next.length) return false;
+  if (!same(a.parent!.style.words, b.parent!.style.words)) return false;
+  for (final (index, piece) in old.indexed) {
+    final other = next[index];
+    if (piece.kind != other.kind ||
+        piece.edge != other.edge ||
+        piece.text != other.text ||
+        !same(piece.host.style.words, other.host.style.words)) {
       return false;
     }
   }

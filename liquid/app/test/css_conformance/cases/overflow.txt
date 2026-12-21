@@ -123,3 +123,32 @@
   <div className="row v2"><div className="a" /></div>
   <div className="row v3"><div className="a" /></div>
 </div>
+
+=== sticky-sides scroll=.box,40
+.box { width: 100px; height: 80px; overflow: auto; scrollbar-width: none; position: relative; }
+.foot { position: sticky; bottom: 5px; height: 20px; margin-bottom: 10px; }
+.head { position: sticky; top: 0; height: 10px; margin-top: 10px; }
+.part { height: 90px; padding: 10px; }
+.side { position: sticky; left: 10px; top: 20%; width: 30px; height: 10px; }
+.wide { width: 200px; height: 60px; }
+---
+<div className="page">
+  <div className="box">
+    <div className="part"><div className="head" /></div>
+    <div className="part"><div className="side" /><div className="wide" /><div className="foot" /></div>
+    <div className="part" />
+  </div>
+</div>
+
+=== one-axis-clip paint=5
+.row { width: 60px; height: 30px; margin: 20px; border: 5px solid #00f; border-radius: 15px; }
+.a { width: 100px; height: 60px; margin: -10px; background: #f00; }
+.x { overflow-x: clip; }
+.y { overflow-y: clip; }
+.both { overflow: clip; }
+---
+<div className="page">
+  <div className="row x"><div className="a" /></div>
+  <div className="row y"><div className="a" /></div>
+  <div className="row both"><div className="a" /></div>
+</div>

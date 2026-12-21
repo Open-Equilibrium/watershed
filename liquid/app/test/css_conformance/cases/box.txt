@@ -245,3 +245,27 @@
   <div className="c" />
   <div className="frame"><div className="pin" /></div>
 </div>
+
+=== content-limits
+.page { width: 100px; }
+.a { min-width: max-content; background: #f00; }
+.b { min-width: min-content; width: 10px; padding: 5px; }
+.c { max-width: max-content; }
+.d { max-width: min-content; padding: 0 5px; box-sizing: border-box; }
+.e { max-width: fit-content; }
+.f { min-height: min-content; max-height: max-content; }
+.g { min-height: max-content; max-height: min-content; }
+.h { max-height: fit-content; }
+.row { display: flex; }
+---
+<div className="page">
+  <div className="a">xx xx xx xx</div>
+  <div className="b">xx xx</div>
+  <div className="c">x</div>
+  <div className="d">xx x</div>
+  <div className="e">xx</div>
+  <div className="f">x</div>
+  <div className="g">x</div>
+  <div className="h">x</div>
+  <div className="row"><div className="a">xx xx xx</div><div className="d">x x x</div></div>
+</div>

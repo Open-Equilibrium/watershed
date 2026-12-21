@@ -210,7 +210,7 @@ svg { width: 120px; height: 120px; display: block; }
   <svg className="a shown" viewBox="0 0 40 40"><rect x="-10" y="10" width="60" height="20" fill="#f00" /></svg>
 </div>
 
-=== marker refused paint=2
+=== marker paint=2
 svg { width: 200px; height: 100px; display: block; }
 ---
 <div className="page">
@@ -225,7 +225,7 @@ svg { width: 200px; height: 100px; display: block; }
   </svg>
 </div>
 
-=== marker-css refused paint=2
+=== marker-css paint=2
 svg { width: 200px; height: 100px; display: block; }
 line { marker-end: url(#tip); marker-start: url(#dot); stroke: #00f; stroke-width: 5; }
 ---
@@ -236,5 +236,33 @@ line { marker-end: url(#tip); marker-start: url(#dot); stroke: #00f; stroke-widt
     <marker id="dot" refX="5" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse"><circle cx="5" cy="5" r="5" fill="#0f0" /></marker>
   </defs>
   <line x1="20" y1="20" x2="100" y2="20" />
+  </svg>
+</div>
+
+=== marker-turns paint=2
+svg { width: 300px; height: 200px; display: block; }
+path, polyline, polygon, line { fill: none; stroke: #00f; stroke-width: 2; }
+.all { marker: url(#tip); }
+.none { marker: none; }
+.arrow { fill: #f00; stroke: none; marker: none; }
+.mid { marker-mid: url(#tip); }
+.shown { overflow: visible; }
+---
+<div className="page">
+  <svg viewBox="0 0 300 200">
+    <defs>
+      <marker id="tip" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="8" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" className="arrow" /></marker>
+      <marker id="fixed" refX="2" markerWidth="6" markerHeight="6" orient="90"><rect width="6" height="3" fill="#0a0" /></marker>
+      <marker id="wide" className="shown" markerWidth="4" markerHeight="4" markerUnits="userSpaceOnUse"><rect width="12" height="8" fill="#0a0" /></marker>
+    </defs>
+    <path className="all" d="M20 20h40v40h-40" />
+    <path className="all" d="M100 20c40 0 40 40 0 40s-20 20 30 20" />
+    <path className="all" d="M160 20q30 40 60 0t30 30" />
+    <path className="all" d="M20 100a30 20 0 0 1 60 0" />
+    <path className="all" d="M100 100h40v30zM160 100l20 20" />
+    <polygon className="all" points="210,100 250,100 230,130" />
+    <polyline className="mid" points="20,150 50,180 80,150 110,180" />
+    <line x1="130" y1="160" x2="170" y2="160" markerStart="url(#fixed)" markerEnd="url(#wide)" />
+    <line className="none" x1="200" y1="160" x2="240" y2="160" markerEnd="url(#tip)" />
   </svg>
 </div>

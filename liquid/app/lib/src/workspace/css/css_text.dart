@@ -1,0 +1,349 @@
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
+import 'package:flutter/painting.dart';
+
+import 'css_background.dart';
+import 'css_box.dart';
+import 'css_decor.dart';
+import 'css_ink.dart';
+import 'css_line.dart';
+import 'css_lines.dart';
+import 'css_shape.dart';
+import 'css_style.dart';
+import 'css_value.dart';
+
+typedef _Rule = ({Box box, bool inline, List<String> lines});
+
+final class TextInk {
+  TextInk(this.shaper);
+
+  final TextShaper shaper;
+
+  AppInk get ink => shaper.ink;
+
+  void paint(Canvas canvas, Offset at, Box text) {
+    final lines = text.lines;
+    if (lines == null) return;
+    final pieces = text.pieces!;
+    final base = _outside(text.parent!);
+    final open = Map<Box, BoxPart>.identity();
+    final fragments = _fragments(text);
+    for (final part in lines.parts) {
+      switch (part) {
+        case BoxPart():
+          final box = pieces[part.piece].host;
+          open[box] = part;
+          if (!box.style.visible) continue;
+          if (box.style.clipsText) _inked(canvas, at, text, box, part);
+          if (fragments[box] case final all?) {
+            _decor(canvas, at, text, box, part, all);
+          }
+        case TextPart():
+          final host = part.ellipsis ? text.parent! : pieces[part.piece].host;
+          if (!host.style.visible) continue;
+          final rules = [..._rules(host, text), ...base];
+          _ruled(canvas, at, text, part, rules, open, through: false);
+          _words(canvas, at, part, pieces, host.style);
+          _ruled(canvas, at, text, part, rules, open, through: true);
+        case AtomicPart():
+          break;
+      }
+    }
+  }
+
+  void outlines(Canvas canvas, Offset at, Box text) {
+    final pieces = text.pieces!;
+    for (final MapEntry(key: box, value: parts) in _fragments(text).entries) {
+      for (final part in parts) {
+        assert(identical(pieces[part.piece].host, box), 'a part of its box');
+        paintOutline(canvas, ink, _snapped(at, text, part.rect), box);
+      }
+    }
+  }
+
+  Rect _snapped(Offset at, Box text, Rect rect) =>
+      ink.snap(rect.shift(at), text.global - at);
+
+  Map<Box, List<BoxPart>> _fragments(Box text) {
+    final made = Map<Box, List<BoxPart>>.identity();
+    for (final part in text.lines!.parts) {
+      if (part is! BoxPart) continue;
+      final box = text.pieces![part.piece].host;
+      if (paintsOf(box.style) > 0) made.putIfAbsent(box, () => []).add(part);
+    }
+    return made;
+  }
+
+  void _decor(
+    Canvas canvas,
+    Offset at,
+    Box text,
+    Box box,
+    BoxPart part,
+    List<BoxPart> all,
+  ) {
+    if (all.length == 1) {
+      paintDecor(canvas, ink, _snapped(at, text, part.rect), box);
+      return;
+    }
+    _sliced(canvas, at, part, all, (whole) {
+      paintDecor(canvas, ink, whole, box);
+    });
+  }
+
+  void _sliced(
+    Canvas canvas,
+    Offset at,
+    BoxPart part,
+    List<BoxPart> all,
+    void Function(Rect whole) paint,
+  ) {
+    final before = all
+        .takeWhile((other) => !identical(other, part))
+        .fold(0.0, (sum, other) => sum + other.rect.width);
+    final wide = all.fold(0.0, (sum, other) => sum + other.rect.width);
+    final rect = part.rect.shift(at);
+    const far = 1e4;
+    canvas
+      ..save()
+      ..clipRect(
+        Rect.fromLTRB(
+          identical(part, all.first) ? rect.left - far : rect.left,
+          rect.top - far,
+          identical(part, all.last) ? rect.right + far : rect.right,
+          rect.bottom + far,
+        ),
+      );
+    paint(Rect.fromLTWH(rect.left - before, rect.top, wide, rect.height));
+    canvas.restore();
+  }
+
+  void _inked(Canvas canvas, Offset at, Box text, Box box, BoxPart part) {
+    canvas.saveLayer(null, Paint());
+    stencil(canvas, at, text, within: box);
+    canvas.saveLayer(null, Paint()..blendMode = BlendMode.srcIn);
+    final all = [
+      for (final other in text.lines!.parts)
+        if (other is BoxPart && identical(text.pieces![other.piece].host, box))
+          other,
+    ];
+    _sliced(canvas, at, part, all, (whole) {
+      paintBackground(canvas, whole, box.style.shape(whole), box, ink);
+    });
+    canvas
+      ..restore()
+      ..restore();
+  }
+
+  void stencil(Canvas canvas, Offset at, Box text, {Box? within}) {
+    final pieces = text.pieces!;
+    for (final part in text.lines?.parts ?? const <Part>[]) {
+      if (part is! TextPart) continue;
+      final host = part.ellipsis ? text.parent! : pieces[part.piece].host;
+      if (!host.style.visible || within != null && !host.within(within)) {
+        continue;
+      }
+      _words(canvas, at, part, pieces, host.style, black: true);
+    }
+  }
+
+  void _words(
+    Canvas canvas,
+    Offset at,
+    TextPart part,
+    List<Piece> pieces,
+    CssStyle style, {
+    bool black = false,
+  }) {
+    final shaped = shaper.shape(
+      part.text(pieces),
+      style,
+      spread: part.spread,
+      colour: black ? const Color(0xff000000) : null,
+    );
+    canvas.drawParagraph(
+      shaped.paragraph,
+      at +
+          Offset(
+            part.rect.left - style.n('letter-spacing') / 2,
+            part.baseline - shaped.baseline,
+          ),
+    );
+  }
+
+  List<_Rule> _rules(Box host, Box text) => [
+    for (
+      Box? up = host;
+      up != null && !identical(up, text.parent);
+      up = up.parent
+    )
+      if (_lines(up) case final lines?) (box: up, inline: true, lines: lines),
+  ];
+
+  List<_Rule> _outside(Box container) {
+    final made = <_Rule>[];
+    for (Box? up = container; up != null; up = up.parent) {
+      if (_lines(up) case final lines?) {
+        made.add((box: up, inline: false, lines: lines));
+      }
+      if (up.style.loose || up.style.display.startsWith('inline')) break;
+    }
+    return made;
+  }
+
+  static List<String>? _lines(Box box) {
+    final words = box.style.str('text-decoration-line', 'none');
+    return words == 'none' ? null : words.split(' ');
+  }
+
+  void _ruled(
+    Canvas canvas,
+    Offset at,
+    Box text,
+    TextPart part,
+    List<_Rule> rules,
+    Map<Box, BoxPart> open, {
+    required bool through,
+  }) {
+    for (final (:box, :inline, :lines) in rules.reversed) {
+      final style = box.style;
+      final font = shaper.strut(style);
+      final baseline = inline
+          ? open[box]?.baseline ?? part.baseline
+          : part.around;
+      final given = style.map['text-decoration-thickness'];
+      final size = style.fontSize;
+      final thick = given is num
+          ? math.max(1.0, given.roundToDouble())
+          : math.max(1.0, size / 10);
+      final offset = style.map['text-underline-offset'];
+      final gap = offset is num
+          ? offset.roundToDouble()
+          : math.max(1.0, (thick / 2).ceilToDouble());
+      final top = baseline - font.ascent;
+      for (final line in lines) {
+        final y = switch (line) {
+          'underline' when !through => baseline + gap,
+          'overline' when !through => top - thick,
+          'line-through' when through =>
+            top + 2 * font.exactAscent / 3 - thick / 2,
+          _ => null,
+        };
+        if (y == null) continue;
+        final rect = Rect.fromLTWH(
+          part.rect.left,
+          y,
+          part.rect.width,
+          thick,
+        ).shift(at);
+        _rule(canvas, at, text, part, rect, style, skips: !through);
+      }
+    }
+  }
+
+  void _rule(
+    Canvas canvas,
+    Offset at,
+    Box text,
+    TextPart part,
+    Rect rect,
+    CssStyle style, {
+    required bool skips,
+  }) {
+    final colour = colourOf(style.map['text-decoration-color']) ?? style.colour;
+    final kind = style.str('text-decoration-style', 'solid');
+    final thick = rect.height;
+    final step = kind == 'double' || kind == 'wavy' ? thick + 1 : 0.0;
+    final band = kind == 'wavy'
+        ? Rect.fromLTRB(
+            rect.left,
+            rect.top - 0.5,
+            rect.right,
+            rect.bottom + step + thick * 2,
+          )
+        : Rect.fromLTRB(rect.left, rect.top, rect.right, rect.bottom + step);
+    void draw() {
+      switch (kind) {
+        case 'wavy':
+          canvas
+            ..save()
+            ..clipRect(
+              band
+                  .inflate(thick * 2)
+                  .intersect(Rect.fromLTRB(rect.left, -1e5, rect.right, 1e5)),
+            );
+          _wave(canvas, rect, thick, colour);
+          canvas.restore();
+        case 'dotted' || 'dashed':
+          final y = rect.top.roundToDouble() + thick / 2;
+          strokeLine(
+            canvas,
+            ink,
+            Offset(rect.left, y),
+            Offset(rect.right, y),
+            colour,
+            thick,
+            kind,
+          );
+        default:
+          for (final y in [rect.top, if (step > 0) rect.top + step]) {
+            canvas.drawRect(
+              Rect.fromLTWH(
+                rect.left,
+                y.roundToDouble(),
+                rect.width,
+                thick.floorToDouble(),
+              ),
+              Paint()..color = colour,
+            );
+          }
+      }
+    }
+
+    final words = part.text(text.pieces!);
+    if (!skips || !_reaches.hasMatch(words)) return draw();
+    final reach = math.min(thick, 13.0);
+    final layer = band.inflate(thick * 2);
+    canvas.saveLayer(layer, Paint());
+    draw();
+    canvas
+      ..saveLayer(
+        layer,
+        Paint()
+          ..blendMode = BlendMode.dstOut
+          ..imageFilter = ui.ImageFilter.dilate(
+            radiusX: reach,
+            radiusY: band.height,
+          ),
+      )
+      ..clipRect(band);
+    final pieces = text.pieces!;
+    final host = part.ellipsis ? text.parent! : pieces[part.piece].host;
+    _words(canvas, at, part, pieces, host.style, black: true);
+    canvas
+      ..restore()
+      ..restore();
+  }
+
+  static final _reaches = RegExp(
+    r'[^\sa-fh-ik-or-xzA-IK-PR-Z0-9.:!?*+\-=<>#%&~]',
+  );
+
+  void _wave(Canvas canvas, Rect rect, double thick, Color colour) {
+    final length = 1 + 2 * (2 * thick + 0.5).roundToDouble();
+    final swing = 0.5 + (3 * thick + 0.5).roundToDouble();
+    final path = Path()
+      ..moveTo(rect.left, rect.top.roundToDouble() + thick + 1.5);
+    for (var x = 0.0; x < rect.width && x < 1e4; x += length) {
+      path.relativeCubicTo(length / 2, swing, length / 2, -swing, length, 0);
+    }
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = colour
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = thick,
+    );
+  }
+}

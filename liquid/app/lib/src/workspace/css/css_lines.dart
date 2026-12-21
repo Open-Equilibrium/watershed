@@ -1,0 +1,447 @@
+import 'dart:math' as math;
+import 'dart:ui';
+
+import 'package:flutter/widgets.dart' show EdgeInsets, StringCharacters;
+
+import 'css_box.dart';
+import 'css_break.dart';
+import 'css_inline.dart';
+import 'css_shape.dart';
+import 'css_style.dart';
+import 'css_value.dart';
+
+typedef Atomic = ({Size size, double rise, EdgeInsets margin});
+typedef Sides = ({EdgeInsets margin, EdgeInsets border, EdgeInsets padding});
+
+abstract interface class InlineHost {
+  Atomic atomic(Box box);
+
+  Sides sides(Box box);
+}
+
+sealed class Part {
+  Part(this.piece);
+
+  final int piece;
+  Rect rect = Rect.zero;
+}
+
+final class BoxPart extends Part {
+  BoxPart(super.piece, {required this.first});
+
+  final bool first;
+  bool last = false;
+  double baseline = 0;
+}
+
+final class AtomicPart extends Part {
+  AtomicPart(super.piece);
+}
+
+final class TextPart extends Part {
+  TextPart(super.piece, this.from, this.to);
+
+  final int from;
+  int to;
+  double baseline = 0;
+  double around = 0;
+  double spread = 0;
+
+  bool get ellipsis => piece < 0;
+
+  String text(List<Piece> pieces) =>
+      ellipsis ? '…' : pieces[piece].text.substring(from, to);
+}
+
+final class InlineLines {
+  InlineLines(this.parts, this.height, this.first, this.last, this.width);
+
+  final List<Part> parts;
+  final double height;
+  final double first;
+  final double last;
+  final double width;
+}
+
+final class _Group {
+  _Group([this.edge]);
+
+  final String? edge;
+  final parts = <Part>[];
+  double top = double.infinity;
+  double bottom = double.negativeInfinity;
+
+  double get tall => bottom < top ? 0 : bottom - top;
+
+  void hold(double above, double below) {
+    top = math.min(top, above);
+    bottom = math.max(bottom, below);
+  }
+}
+
+final class _Open {
+  _Open(this.piece, this.style, this.strut, this.shift, this.group, this.part);
+
+  final int piece;
+  final CssStyle style;
+  final Shaped strut;
+  final double shift;
+  final _Group group;
+  final BoxPart? part;
+}
+
+final class LinePlacer {
+  LinePlacer(this.base, this.pieces, this.shaper, this.host, this.room);
+
+  final CssStyle base;
+  final List<Piece> pieces;
+  final TextShaper shaper;
+  final InlineHost host;
+  final double room;
+
+  final _parts = <Part>[];
+  final _held = <int>[];
+  var _groups = <_Group>[];
+  var _open = <_Open>[];
+  double _x = 0;
+  double _y = 0;
+
+  InlineLines place(
+    List<Line> lines, {
+    String? align,
+    int? most,
+    bool cut = false,
+  }) {
+    var (first, last, wide) = (-1.0, 0.0, 0.0);
+    final shown = most == null || most >= lines.length
+        ? lines
+        : lines.take(most);
+    for (final (index, line) in shown.indexed) {
+      final start = _parts.length;
+      final (baseline, right) = _line(line, align);
+      final more = shown.length < lines.length && index == shown.length - 1;
+      if (more || cut && right > room + 0.01) _cut(start, right);
+      if (first < 0) first = baseline;
+      last = baseline;
+      wide = math.max(wide, right);
+    }
+    return InlineLines(_parts, _y, math.max(0, first), last, wide);
+  }
+
+  (double, double) _leading(CssStyle style, Shaped strut) {
+    final tall = (shaper.lineHeight(style) * 64).floorToDouble() / 64;
+    final half = ((tall - strut.ascent - strut.descent) / 2).floorToDouble();
+    final above = strut.ascent + half;
+    return (above, tall - above);
+  }
+
+  bool _fills(Line line) => line.units.any((unit) {
+    final piece = pieces[unit.piece];
+    return switch (piece.kind) {
+      PieceKind.text =>
+        unit.to > unit.from || unit.forced || piece.style.preserves(0x20),
+      PieceKind.atomic => true,
+      _ => piece.edge && host.sides(piece.host).solid,
+    };
+  });
+
+  (double, double) _line(Line line, String? align) {
+    final slack = math.max(0.0, room - line.width);
+    final spare = room.isFinite ? slack : 0.0;
+    final spaces = align == 'justify' && !line.forced
+        ? line.units.fold(0, (sum, unit) => sum + _spaces(unit))
+        : 0;
+    final spread = spaces > 0 ? spare / spaces : 0.0;
+    _x = switch (align) {
+      'right' || 'end' => spare,
+      'center' => (spare * 32).floorToDouble() / 64,
+      _ => 0,
+    };
+    final root = _Group();
+    _groups = [root];
+    final strut = shaper.strut(base);
+    _open = [_Open(-1, base, strut, 0, root, null)];
+    final filled = _fills(line);
+    if (filled) {
+      final (above, below) = _leading(base, strut);
+      root.hold(-above, below);
+    }
+    final again = [..._held];
+    _held.clear();
+    for (final piece in again) {
+      _enter(piece, first: false);
+    }
+    for (final unit in line.units) {
+      _unit(unit, spread);
+    }
+    final right = _x;
+    for (final state in _open.skip(1).toList().reversed) {
+      _held.insert(0, state.piece);
+      _leave(state, last: false);
+    }
+    return (_settle(filled), right);
+  }
+
+  int _spaces(Unit unit) => pieces[unit.piece].kind == PieceKind.text
+      ? pieces[unit.piece].text
+            .substring(unit.from, unit.to)
+            .codeUnits
+            .where(isBlank)
+            .length
+      : 0;
+
+  double _settle(bool filled) {
+    if (!filled) {
+      for (final part in _groups.expand((group) => group.parts)) {
+        part.rect = part.rect.translate(0, _y);
+      }
+      return _y;
+    }
+    final root = _groups.first;
+    var (top, bottom) = (root.top, root.bottom);
+    for (final group in _groups.skip(1)) {
+      if (group.edge == 'top') bottom = math.max(bottom, top + group.tall);
+      if (group.edge == 'bottom') top = math.min(top, bottom - group.tall);
+    }
+    for (final group in _groups) {
+      final by =
+          _y -
+          top +
+          switch (group.edge) {
+            'top' => top - group.top,
+            'bottom' => bottom - group.bottom,
+            _ => 0,
+          };
+      for (final part in group.parts) {
+        part.rect = part.rect.translate(0, by);
+        if (part is BoxPart) part.baseline += by;
+        if (part is TextPart) {
+          part
+            ..baseline += by
+            ..around = _y - top;
+        }
+      }
+    }
+    final baseline = _y - top;
+    _y += bottom - top;
+    return baseline;
+  }
+
+  void _keep(Part part, _Group group) {
+    _parts.add(part);
+    group.parts.add(part);
+  }
+
+  (double, _Group) _shifted(CssStyle style, double above, double below) {
+    final parent = _open.last;
+    final size = parent.style.fontSize;
+    double from(double by) => parent.shift + by;
+    switch (style.map['vertical-align']) {
+      case 'top' || 'bottom':
+        final group = _Group(style.str('vertical-align'));
+        _groups.add(group);
+        return (0, group);
+      case 'sub':
+        return (from(size / 5 + 1), parent.group);
+      case 'super':
+        return (from(-size / 3 - 1), parent.group);
+      case {'middle': final num half}:
+        return (from((above - below) / 2 - half), parent.group);
+      case 'text-top':
+        return (from(above - parent.strut.ascent), parent.group);
+      case 'text-bottom':
+        return (from(parent.strut.descent - below), parent.group);
+      case num() || List() || Map():
+        final basis = shaper.lineHeight(style);
+        final by = resolve(style.map['vertical-align'], basis);
+        return (from(-by), parent.group);
+      default:
+        return (from(0), parent.group);
+    }
+  }
+
+  void _enter(int piece, {required bool first}) {
+    final box = pieces[piece].host;
+    final sides = host.sides(box);
+    final strut = shaper.strut(box.style);
+    final (above, below) = _leading(box.style, strut);
+    final (shift, group) = _shifted(box.style, above, below);
+    if (first) _x += sides.margin.left;
+    final edge = sides.border + sides.padding;
+    final part = BoxPart(piece, first: first)..baseline = shift;
+    part.rect = Rect.fromLTRB(
+      _x,
+      shift - strut.ascent - edge.top,
+      _x,
+      shift + strut.descent + edge.bottom,
+    );
+    _keep(part, group);
+    group.hold(shift - above, shift + below);
+    if (first) _x += edge.left;
+    _open.add(_Open(piece, box.style, strut, shift, group, part));
+  }
+
+  void _leave(_Open state, {required bool last}) {
+    final sides = host.sides(pieces[state.piece].host);
+    if (last) _x += sides.padding.right + sides.border.right;
+    final part = state.part!..last = last;
+    part.rect = Rect.fromLTRB(
+      part.rect.left,
+      part.rect.top,
+      _x,
+      part.rect.bottom,
+    );
+    if (last) _x += sides.margin.right;
+    _open.remove(state);
+  }
+
+  void _unit(Unit unit, double spread) {
+    final piece = pieces[unit.piece];
+    switch (piece.kind) {
+      case PieceKind.open:
+        _enter(unit.piece, first: piece.edge);
+      case PieceKind.close:
+        _leave(_open.last, last: piece.edge);
+      case PieceKind.atomic:
+        final (:size, :rise, :margin) = host.atomic(piece.host);
+        final (shift, group) = _shifted(
+          piece.host.style,
+          rise,
+          size.height - rise,
+        );
+        final part = AtomicPart(unit.piece)
+          ..rect = margin.deflateRect(Offset(_x, shift - rise) & size);
+        _keep(part, group);
+        group.hold(shift - rise, shift - rise + size.height);
+        _x += size.width;
+      case PieceKind.text:
+        _text(unit, piece, spread);
+    }
+  }
+
+  void _text(Unit unit, Piece piece, double spread) {
+    if (unit.forced) return;
+    final state = _open.last;
+    final wide = unit.tab
+        ? _tabbed(piece.style)
+        : unit.width + unit.space + spread * _spaces(unit);
+    final last = _parts.lastOrNull;
+    if (last is TextPart &&
+        last.piece == unit.piece &&
+        last.to == unit.from &&
+        !unit.tab &&
+        last.rect.right == _x) {
+      last
+        ..to = unit.to
+        ..rect = Rect.fromLTRB(
+          last.rect.left,
+          last.rect.top,
+          _x + wide,
+          last.rect.bottom,
+        );
+    } else if (!unit.tab && unit.to > unit.from) {
+      final part = TextPart(unit.piece, unit.from, unit.to)
+        ..spread = spread
+        ..baseline = state.shift
+        ..rect = Rect.fromLTRB(
+          _x,
+          state.shift - state.strut.ascent,
+          _x + wide,
+          state.shift + state.strut.descent,
+        );
+      _keep(part, state.group);
+      if (piece.style.lineHeight == null) {
+        final shaped = shaper.shape(piece.text, piece.style);
+        final half = ((shaped.tall - shaped.ascent - shaped.descent) / 2)
+            .floorToDouble();
+        final above = shaped.ascent + half;
+        state.group.hold(
+          state.shift - above,
+          state.shift + shaped.tall - above,
+        );
+      }
+    }
+    _x += wide;
+  }
+
+  double _tabbed(CssStyle style) => tabAt(shaper, style, _x);
+
+  void _cut(int start, double right) {
+    final sign = shaper.shape('…', base);
+    final wide = sign.between(0, 1);
+    final limit = math.max(0.0, room - wide);
+    var end = math.min(right, limit);
+    TextPart? model;
+    for (var at = start; at < _parts.length; at++) {
+      final part = _parts[at];
+      if (part is! TextPart) {
+        if (part.rect.right > limit) end = math.min(end, part.rect.left);
+        continue;
+      }
+      model ??= part;
+      if (part.rect.right <= limit) {
+        model = part;
+        end = part.rect.right;
+        continue;
+      }
+      final to = _fitting(part, limit - part.rect.left);
+      if (to > part.from || at == start) model = part;
+      part.to = to;
+      end = part.rect.left + placeIn(shaper, pieces, part, to);
+      part.rect = Rect.fromLTRB(
+        part.rect.left,
+        part.rect.top,
+        end,
+        part.rect.bottom,
+      );
+      _parts.removeRange(at + 1, _parts.length);
+      break;
+    }
+    if (model == null) return;
+    final strut = shaper.strut(base);
+    _parts.add(
+      TextPart(-1, 0, 1)
+        ..baseline = model.around
+        ..around = model.around
+        ..rect = Rect.fromLTWH(
+          end,
+          model.around - strut.ascent,
+          wide,
+          strut.ascent + strut.descent,
+        ),
+    );
+  }
+
+  int _fitting(TextPart part, double wide) {
+    final piece = pieces[part.piece];
+    final shaped = shaper.shape(piece.text, piece.style);
+    var at = part.from;
+    for (final char in part.text(pieces).characters) {
+      if (shaped.between(part.from, at + char.length) > wide + 0.01) break;
+      at += char.length;
+    }
+    return at;
+  }
+}
+
+double placeIn(
+  TextShaper shaper,
+  List<Piece> pieces,
+  TextPart part,
+  int offset,
+) {
+  if (part.ellipsis) return offset > part.from ? part.rect.width : 0;
+  final piece = pieces[part.piece];
+  final blanks = part.spread == 0
+      ? 0
+      : piece.text.substring(part.from, offset).codeUnits.where(isBlank).length;
+  return shaper.shape(piece.text, piece.style).between(part.from, offset) +
+      blanks * part.spread;
+}
+
+extension on Sides {
+  bool get solid =>
+      margin.left != 0 ||
+      margin.right != 0 ||
+      (border + padding).horizontal != 0;
+}

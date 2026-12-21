@@ -104,7 +104,7 @@
 ---
 <div className="page"><div className="shrink"><div className="wide" /><div className="half" /></div></div>
 
-=== vertical-align-length refused
+=== vertical-align-length
 .a { display: inline-block; width: 20px; height: 20px; }
 .up { vertical-align: 10px; }
 .down { vertical-align: -10px; }
@@ -117,3 +117,10 @@
   <div>x<span className="a share" />x</div>
   <div>x<span className="em">x</span></div>
 </div>
+
+=== inline-block-painted paint=5
+.a { display: inline-block; width: 20px; height: 20px; background: #f00; border: 5px solid #00f; }
+.b { display: inline-flex; padding: 5px; background: #0f0; }
+.c { background: #ff0; width: 10px; height: 10px; }
+---
+<div className="page">x<span className="a" /><span className="b"><span className="c" /></span></div>

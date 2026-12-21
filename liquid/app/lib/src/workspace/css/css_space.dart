@@ -1,0 +1,163 @@
+import 'dart:math' as math;
+import 'dart:ui';
+
+import 'package:flutter/painting.dart' show MatrixUtils;
+import 'package:vector_math/vector_math_64.dart' show Matrix4, Vector3, Vector4;
+
+import 'css_box.dart';
+import 'css_value.dart';
+
+Matrix4? _own(Box box) {
+  final parent = box.parent;
+  final deep = parent?.style.perspective ?? 0;
+  if (!box.style.transformed && deep <= 0) return null;
+  final matrix = box.style.transform(box.size);
+  if (deep > 0) {
+    final origin = parent!.style.map['perspective-origin'] == null
+        ? parent.size.center(Offset.zero)
+        : positionOf(parent.style.map['perspective-origin'], parent.size);
+    final at = origin - box.pos;
+    matrix.leftMultiply(
+      Matrix4.translationValues(at.dx, at.dy, 0)
+        ..multiply(Matrix4.identity()..setEntry(3, 2, -1 / deep))
+        ..translateByDouble(-at.dx, -at.dy, 0, 1),
+    );
+  }
+  return matrix;
+}
+
+Matrix4 _flat(Matrix4 matrix) => matrix.clone()..setRow(2, Vector4(0, 0, 1, 0));
+
+Matrix4? boxMatrix(Box box) => switch (_own(box)) {
+  final matrix? => _flat(matrix),
+  null => null,
+};
+
+bool inSpace(Box box) => box.parent?.style.deepens ?? false;
+
+Box spaceOf(Box box) => inSpace(box) ? spaceOf(box.parent!) : box;
+
+Matrix4 _placed(Box box) {
+  final own = _own(box) ?? Matrix4.identity();
+  if (!inSpace(box)) return own;
+  final parent = box.parent!;
+  final by = box.global - parent.global;
+  return _placed(parent)
+    ..translateByDouble(by.dx, by.dy, 0, 1)
+    ..multiply(own);
+}
+
+Matrix4 spaceMatrix(Box box) => _flat(_placed(box));
+
+bool turnedAway(Box box) {
+  if (box.style.str('backface-visibility') != 'hidden') return false;
+  final matrix = _placed(box);
+  Offset at(double x, double y) =>
+      MatrixUtils.transformPoint(matrix, Offset(x, y));
+  final (a, b, c) = (at(0, 0), at(10, 0), at(0, 10));
+  final (u, v) = (b - a, c - a);
+  return u.dx * v.dy - u.dy * v.dx < 0;
+}
+
+final class Plane {
+  Plane(this.box, this.matrix, this._corners, this._points, {this.cut = false});
+
+  factory Plane.of(Box box) {
+    final matrix = _placed(box);
+    final rect = box.rect;
+    final corners = [
+      rect.topLeft,
+      rect.topRight,
+      rect.bottomRight,
+      rect.bottomLeft,
+    ];
+    return Plane(box, _flat(matrix), corners, [
+      for (final corner in corners) _deepPoint(matrix, corner),
+    ]);
+  }
+
+  final Box box;
+  final Matrix4 matrix;
+  final List<Offset> _corners;
+  final List<Vector4> _points;
+  final bool cut;
+
+  Path? shape(Offset at) =>
+      cut ? (Path()..addPolygon(_corners, true)).shift(at) : null;
+
+  late final _seen = [for (final point in _points) point.xyz / point.w];
+
+  Vector3 get _normal {
+    final normal = (_seen[1] - _seen[0]).cross(_seen[2] - _seen[0]);
+    if (normal.length2 < 1e-9) return Vector3(0, 0, 1);
+    normal.normalize();
+    return normal.z < 0 ? -normal : normal;
+  }
+
+  Plane? _half(List<double> far, {required bool front}) {
+    final (corners, points) = (<Offset>[], <Vector4>[]);
+    for (var i = 0; i < _points.length; i++) {
+      final j = (i + 1) % _points.length;
+      final (a, b) = (far[i] * _points[i].w, far[j] * _points[j].w);
+      if (front ? a >= 0 : a <= 0) {
+        corners.add(_corners[i]);
+        points.add(_points[i]);
+      }
+      if (a * b < 0) {
+        final share = a / (a - b);
+        corners.add(Offset.lerp(_corners[i], _corners[j], share)!);
+        points.add(_points[i] + (_points[j] - _points[i]) * share);
+      }
+    }
+    return corners.length < 3
+        ? null
+        : Plane(box, matrix, corners, points, cut: true);
+  }
+}
+
+Vector4 _deepPoint(Matrix4 matrix, Offset at) {
+  final found = matrix.transformed(Vector4(at.dx, at.dy, 0, 1));
+  return found..w = math.max(found.w, 1e-3);
+}
+
+List<Plane> planesOf(Box root) {
+  final found = <Plane>[];
+  void visit(Box box) {
+    if (box.style.deepens || !turnedAway(box)) found.add(Plane.of(box));
+    if (!box.style.deepens) return;
+    box.layers.where((layer) => identical(layer.parent, box)).forEach(visit);
+  }
+
+  visit(root);
+  return _ordered(found);
+}
+
+List<Plane> _ordered(List<Plane> all) {
+  if (all.length < 2) return all;
+  final first = all.first;
+  final normal = first._normal;
+  final level = normal.dot(first._seen.first);
+  final (behind, within, before) = (<Plane>[], [first], <Plane>[]);
+  for (final plane in all.skip(1)) {
+    final far = [
+      for (final point in plane._seen)
+        switch (normal.dot(point) - level) {
+          final by when by.abs() < 0.05 => 0.0,
+          final by => by,
+        },
+    ];
+    final (front, back) = (far.any((by) => by > 0), far.any((by) => by < 0));
+    if (front && back) {
+      if (plane._half(far, front: true) case final half?) before.add(half);
+      if (plane._half(far, front: false) case final half?) behind.add(half);
+    } else {
+      (front
+              ? before
+              : back
+              ? behind
+              : within)
+          .add(plane);
+    }
+  }
+  return [..._ordered(behind), ...within, ..._ordered(before)];
+}

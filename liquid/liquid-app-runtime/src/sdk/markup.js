@@ -10,7 +10,7 @@ const KIT = new Set([Stack, Row, Card, Heading, Text, Button, TextField, NumberF
 export const Fragment = Symbol.for("liquid.fragment");
 
 const words = (text) => new Set(text.split(" "));
-const SHAPES = words("svg g path rect circle ellipse line polyline polygon text defs linearGradient radialGradient stop");
+const SHAPES = words("svg g path rect circle ellipse line polyline polygon text defs linearGradient radialGradient stop marker");
 const TAGS = words("div span p h1 h2 h3 h4 h5 h6 ul ol li dl dt dd button input textarea select option label img br hr strong b em i u s del small sub sup code pre kbd samp mark cite blockquote section article header footer main nav aside form figure figcaption fieldset address canvas progress meter time");
 const HINTS = {
   a: "Apps cannot open addresses; use <button onClick>", table: "use display: grid, or the Table component",
@@ -29,7 +29,7 @@ const PROPS = {
   textarea: words("autoFocus value placeholder rows disabled name"), select: words("autoFocus value disabled name"),
   button: words("autoFocus disabled type name value"), progress: words("value max"), meter: words("value max min"), ol: words("start"),
 };
-const SHAPE = words("d x y x1 y1 x2 y2 cx cy r rx ry width height viewBox preserveAspectRatio points transform fill stroke strokeWidth strokeLinecap strokeLinejoin strokeDasharray strokeDashoffset strokeMiterlimit fillOpacity strokeOpacity fillRule clipRule opacity textAnchor dominantBaseline fontSize fontWeight fontFamily letterSpacing offset stopColor stopOpacity gradientUnits gradientTransform spreadMethod fx fy dx dy pathLength vectorEffect xmlns");
+const SHAPE = words("d x y x1 y1 x2 y2 cx cy r rx ry width height viewBox preserveAspectRatio points transform fill stroke strokeWidth strokeLinecap strokeLinejoin strokeDasharray strokeDashoffset strokeMiterlimit fillOpacity strokeOpacity fillRule clipRule opacity textAnchor dominantBaseline fontSize fontWeight fontFamily letterSpacing offset stopColor stopOpacity gradientUnits gradientTransform spreadMethod fx fy dx dy pathLength vectorEffect xmlns markerStart markerMid markerEnd markerWidth markerHeight markerUnits refX refY orient");
 const PROP_HINTS = {
   class: "use className", for: "use htmlFor", onclick: "use onClick", href: "Apps cannot open addresses; use onClick",
   dangerouslySetInnerHTML: "write the elements as TSX", autofocus: "use autoFocus",
@@ -39,7 +39,7 @@ const PROP_HINTS = {
 };
 const INPUTS = words("text number password search email tel checkbox radio range");
 const UNITLESS = words("opacity zIndex flex flexGrow flexShrink order fontWeight lineHeight lineClamp WebkitLineClamp gridRow gridColumn gridRowStart gridRowEnd gridColumnStart gridColumnEnd gridArea aspectRatio scale strokeWidth fillOpacity strokeOpacity animationIterationCount strokeDashoffset strokeDasharray");
-const PAINT = words("fill stroke strokeWidth strokeLinecap strokeLinejoin strokeDasharray strokeDashoffset fillOpacity strokeOpacity fillRule opacity textAnchor fontSize fontWeight fontFamily stopColor stopOpacity");
+const PAINT = words("fill stroke strokeWidth strokeLinecap strokeLinejoin strokeDasharray strokeDashoffset fillOpacity strokeOpacity fillRule opacity textAnchor fontSize fontWeight fontFamily stopColor stopOpacity markerStart markerMid markerEnd");
 const checked = new Map();
 
 const kebab = (name) => name.startsWith("--") ? name

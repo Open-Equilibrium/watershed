@@ -24,6 +24,7 @@ pub const INHERITED: &[&str] = &[
     "cursor",
     "pointer-events",
     "list-style-type",
+    "list-style-position",
     "caret-color",
     "accent-color",
     "fill",
@@ -37,6 +38,9 @@ pub const INHERITED: &[&str] = &[
     "stroke-opacity",
     "fill-rule",
     "text-anchor",
+    "marker-start",
+    "marker-mid",
+    "marker-end",
 ];
 
 pub const KEYWORDS: &[(&str, &str)] = &[
@@ -74,20 +78,26 @@ pub const KEYWORDS: &[(&str, &str)] = &[
         "justify-self",
         "auto normal start end left right self-start self-end flex-start flex-end center baseline stretch",
     ),
-    ("border-top-style", "none hidden solid dashed dotted double"),
+    (
+        "border-top-style",
+        "none hidden solid dashed dotted double groove ridge inset outset",
+    ),
     (
         "border-right-style",
-        "none hidden solid dashed dotted double",
+        "none hidden solid dashed dotted double groove ridge inset outset",
     ),
     (
         "border-bottom-style",
-        "none hidden solid dashed dotted double",
+        "none hidden solid dashed dotted double groove ridge inset outset",
     ),
     (
         "border-left-style",
-        "none hidden solid dashed dotted double",
+        "none hidden solid dashed dotted double groove ridge inset outset",
     ),
-    ("outline-style", "none solid dashed dotted double auto"),
+    (
+        "outline-style",
+        "none solid dashed dotted double groove ridge inset outset auto",
+    ),
     ("font-style", "normal italic oblique"),
     (
         "font-variant-numeric",
@@ -112,6 +122,7 @@ pub const KEYWORDS: &[(&str, &str)] = &[
         "auto default pointer text move grab grabbing crosshair not-allowed wait progress help zoom-in zoom-out none ew-resize ns-resize col-resize row-resize",
     ),
     ("list-style-type", "none disc circle square decimal"),
+    ("list-style-position", "outside inside"),
     ("object-fit", "fill contain cover none scale-down"),
     (
         "mix-blend-mode",
@@ -121,10 +132,6 @@ pub const KEYWORDS: &[(&str, &str)] = &[
     ("transform-style", "flat preserve-3d"),
     ("backface-visibility", "visible hidden"),
     ("scrollbar-width", "auto thin none"),
-    (
-        "vertical-align",
-        "baseline middle top bottom text-top text-bottom sub super",
-    ),
     ("stroke-linecap", "butt round square"),
     ("stroke-linejoin", "miter round bevel"),
     ("fill-rule", "nonzero evenodd"),
@@ -141,10 +148,18 @@ pub const LENGTHS: &[(&str, u8, &str)] = &[
         PERCENT,
         "auto min-content max-content fit-content",
     ),
-    ("min-width", PERCENT, "auto"),
-    ("min-height", PERCENT, "auto"),
-    ("max-width", PERCENT, "none"),
-    ("max-height", PERCENT, "none"),
+    ("min-width", PERCENT, "auto min-content max-content"),
+    ("min-height", PERCENT, "auto min-content max-content"),
+    (
+        "max-width",
+        PERCENT,
+        "none min-content max-content fit-content",
+    ),
+    (
+        "max-height",
+        PERCENT,
+        "none min-content max-content fit-content",
+    ),
     ("margin-top", PERCENT | NEGATIVE, "auto"),
     ("margin-right", PERCENT | NEGATIVE, "auto"),
     ("margin-bottom", PERCENT | NEGATIVE, "auto"),
@@ -245,10 +260,12 @@ pub const OTHERS: &[&str] = &[
     "grid-column-end",
     "aspect-ratio",
     "font",
+    "font-variant",
     "font-family",
     "font-size",
     "font-weight",
     "line-height",
+    "vertical-align",
     "font-feature-settings",
     "font-variation-settings",
     "text-decoration",
@@ -291,6 +308,10 @@ pub const OTHERS: &[&str] = &[
     "stroke-width",
     "stroke-dasharray",
     "stroke-dashoffset",
+    "marker",
+    "marker-start",
+    "marker-mid",
+    "marker-end",
     "margin-inline",
     "margin-block",
     "padding-inline",
@@ -315,7 +336,10 @@ const HINTS: &[(&str, &str)] = &[
         "grid",
         "write grid-template-columns, grid-template-rows and grid-auto-flow",
     ),
-    ("all", "set the properties you want to change"),
+    (
+        "all",
+        "all takes inherit, initial, unset or revert; otherwise set the properties you want to change",
+    ),
     ("table-layout", "use display: grid or the Table component"),
     (
         "border-collapse",
@@ -405,12 +429,11 @@ pub fn canonical(name: &str) -> &str {
         "border-inline-end" => "border-right",
         "border-block-start" => "border-top",
         "border-block-end" => "border-bottom",
-        "font-variant" => "font-variant-numeric",
         other => other,
     }
 }
 
-fn all_names() -> impl Iterator<Item = &'static str> {
+pub fn all_names() -> impl Iterator<Item = &'static str> {
     let listed = OTHERS.iter().chain(COLOURS).copied();
     listed
         .chain(KEYWORDS.iter().map(|(name, _)| *name))
@@ -447,46 +470,6 @@ fn distance(a: &str, b: &str) -> usize {
         }
     }
     row[b.len()]
-}
-
-pub fn longhands(name: &str) -> Option<Vec<&'static str>> {
-    let name = canonical(name);
-    let starts = |prefix: &str| {
-        all_names()
-            .filter(|known| known.starts_with(prefix))
-            .collect()
-    };
-    let list: Vec<&'static str> = match name {
-        "background" => starts("background-"),
-        "border" => all_names()
-            .filter(|known| {
-                known.starts_with("border-")
-                    && ["-width", "-color"].iter().any(|end| known.ends_with(end))
-                    && known.matches('-').count() == 2
-            })
-            .collect(),
-        "border-color" => SIDES
-            .iter()
-            .filter_map(|side| known(&format!("border-{side}-color")))
-            .collect(),
-        "border-width" => SIDES
-            .iter()
-            .filter_map(|side| known(&format!("border-{side}-width")))
-            .collect(),
-        "border-radius" => all_names()
-            .filter(|known| known.ends_with("-radius") && *known != "border-radius")
-            .collect(),
-        "margin" | "padding" => SIDES
-            .iter()
-            .filter_map(|side| known(&format!("{name}-{side}")))
-            .collect(),
-        "inset" => vec!["top", "right", "bottom", "left"],
-        "gap" => vec!["row-gap", "column-gap"],
-        "flex" => vec!["flex-grow", "flex-shrink", "flex-basis"],
-        "outline" => vec!["outline-width", "outline-color", "outline-offset"],
-        name => vec![known(name)?],
-    };
-    Some(list)
 }
 
 pub const SIDES: [&str; 4] = ["top", "right", "bottom", "left"];

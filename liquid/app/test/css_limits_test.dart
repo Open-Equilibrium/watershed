@@ -244,4 +244,43 @@ void main() {
     ].reduce((sum, pixels) => sum + pixels);
     expect(spent, lessThanOrEqualTo(maxTilePixels));
   });
+
+  testWidgets('a line paints its marks until the budget is spent', (
+    tester,
+  ) async {
+    final kit = CssKit(tester);
+    final points = ['5,5', ...List.filled(maxMarks, '20,5'), '80,5', '90,5'];
+    await kit.show(
+      el(
+        'svg',
+        0,
+        0,
+        [
+          el(
+            'marker',
+            1,
+            1,
+            [
+              el('rect', 2, 2, const [], {'width': 6, 'height': 6}),
+            ],
+            {'id': 'dot', 'markerWidth': 6, 'markerHeight': 6},
+          ),
+          el('polyline', 3, 3, const [], {'points': points.join(' ')}),
+        ],
+        {'width': 100, 'height': 20},
+      ),
+      [
+        {'display': 'block', 'width': 100, 'height': 20},
+        {'display': 'block'},
+        {'display': 'block', 'fill': '#ff0000ff'},
+        {
+          'display': 'block',
+          'fill': 'none',
+          'marker-mid': {'id': 'dot'},
+        },
+      ],
+    );
+    expect(await kit.pixel(22, 47), const Color(0xffff0000));
+    expect(await kit.pixel(82, 47), isNot(const Color(0xffff0000)));
+  });
 }

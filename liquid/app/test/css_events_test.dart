@@ -146,7 +146,7 @@ void main() {
       ]),
       [
         _block,
-        {..._block, 'height': 20},
+        {..._block, 'width': 200, 'height': 20},
       ],
     );
     Future<void> click(double x, double y) =>

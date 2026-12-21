@@ -4,13 +4,35 @@ import 'dart:ui' as ui;
 import 'package:flutter/painting.dart';
 import 'package:flutter/rendering.dart' show RenderBox;
 
+import 'css_flow.dart';
 import 'css_layout.dart';
+import 'css_lines.dart';
 import 'css_motion.dart';
 import 'css_record.dart';
 import 'css_style.dart';
 import 'css_value.dart';
 
-typedef Piece = ({String text, CssStyle style, Box? box, bool atomic});
+enum PieceKind { text, atomic, open, close }
+
+final class Piece {
+  const Piece(this.kind, this.host, {this.text = '', this.edge = true});
+
+  const Piece.atomic(this.host)
+    : kind = PieceKind.atomic,
+      text = '\ufffc',
+      edge = true;
+
+  final PieceKind kind;
+  final Box host;
+  final String text;
+  final bool edge;
+
+  bool get atomic => kind == PieceKind.atomic;
+
+  bool get fills => atomic || kind == PieceKind.text;
+
+  CssStyle get style => atomic ? host.parent!.style : host.style;
+}
 
 final class Box {
   Box(this.tag, this.props, this.base, {this.id, this.pieces}) : style = base;
@@ -23,6 +45,7 @@ final class Box {
   CssStyle style;
   CssStyle? placeholder;
   int sensitive = 0;
+  int touch = 0;
 
   Object token = Object();
   Box? parent;
@@ -41,9 +64,8 @@ final class Box {
   Offset scroll = Offset.zero;
   BoxLayout? layout;
 
-  TextPainter? painter;
-  TextPainter? inked;
-  List<PlaceholderDimensions> holes = const [];
+  TextFlow? flow;
+  InlineLines? lines;
   Motion? motion;
   RenderBox? child;
   (ui.Picture, bool)? drawing;
@@ -64,10 +86,12 @@ final class Box {
 
   Rect get contentRect => padding.deflateRect(inner);
 
-  Size get scrollRange => Size(
-    math.max(0, content.width - (size.width - border.right)),
-    math.max(0, content.height - (size.height - border.bottom)),
-  );
+  Size get scrollRange => replaced.contains(tag)
+      ? Size.zero
+      : Size(
+          math.max(0, content.width - (size.width - border.right)),
+          math.max(0, content.height - (size.height - border.bottom)),
+        );
 
   bool get clips => style.clipsX || style.clipsY;
 
@@ -96,6 +120,23 @@ final class Box {
     _ => null,
   };
 
+  bool get marked => style.display == 'list-item';
+
+  bool atomic = false;
+
+  late final bool _item = const {
+    'flex',
+    'inline-flex',
+    'grid',
+    'inline-grid',
+  }.contains(parent?.base.display);
+
+  late final bool alone = atomic || parent == null || _item;
+
+  int? get z => style.positioned || _item ? style.z : null;
+
+  bool get stacks => style.stacks || z != null;
+
   bool get isWidget => kit != null || widgets.contains(tag);
 
   bool get ticks =>
@@ -121,4 +162,5 @@ final class Box {
 final _heading = RegExp(r'^h[1-6]$');
 
 const widgets = {'input', 'textarea', 'select'};
-const replaced = {'img', 'canvas', 'svg', ...widgets};
+const markerTag = '::marker';
+const replaced = {'img', 'canvas', 'svg', markerTag, ...widgets};

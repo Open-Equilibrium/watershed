@@ -332,7 +332,7 @@ fn free_markup_is_styled_restyled_without_app_code_and_drawn_frame_by_frame() {
     assert_eq!(colour(&seen[1], &page(&seen[1])), "#ff0000ff");
     assert_eq!(
         (&button(&seen[1])["d"], &seen[1]["css"]["timers"][0][1]),
-        (&json!(9), &json!(500))
+        (&json!(11), &json!(500))
     );
     assert_eq!(
         page(&seen[1])["children"][3]["children"][0]["children"][0]["type"],

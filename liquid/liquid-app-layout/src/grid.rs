@@ -100,7 +100,7 @@ pub fn placement(style: &Map<String, Value>, name: &str) -> GridPlacement<String
             let line = line.as_i64().unwrap_or(1).clamp(-most, most);
             GridPlacement::Line((line as i16).into())
         }
-        Some(Value::String(line)) if line != "auto" => GridPlacement::NamedLine(line.clone(), 1),
+        Some(Value::String(line)) if line != "auto" => GridPlacement::NamedLine(line.clone(), 0),
         Some(Value::Object(span)) => {
             let span = span.get("span").and_then(Value::as_i64).unwrap_or(1);
             GridPlacement::Span(span.clamp(1, most) as u16)

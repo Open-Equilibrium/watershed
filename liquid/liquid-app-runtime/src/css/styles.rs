@@ -1,3 +1,5 @@
+use super::assets;
+use super::faces::Faces;
 use super::media::Screen;
 use super::selector::{Element, Generated, Selector};
 use super::sheet::{Declaration, Ids, Keyframes, Rule, Sheet, parse};
@@ -30,6 +32,7 @@ pub struct Styles {
     keyframes: Vec<Keyframes>,
     pub fonts: Vec<Json>,
     pub urls: Vec<(String, String)>,
+    pub faces: Faces,
     index: HashMap<Key, Vec<(usize, usize)>>,
     stateful: Vec<(usize, usize)>,
 }
@@ -63,6 +66,15 @@ impl Styles {
             }
         }
         Ok(styles)
+    }
+
+    pub fn learn(&mut self, files: &BTreeMap<String, String>) {
+        for font in &self.fonts {
+            let file = font["file"].as_str().and_then(|file| files.get(file));
+            if let Some(bytes) = file.and_then(|text| assets::decode(text)) {
+                self.faces.learn(font, &bytes);
+            }
+        }
     }
 
     fn add(&mut self, agent: bool, sheet: Sheet) {

@@ -1,7 +1,5 @@
 import 'dart:math' as math;
 
-import 'package:flutter/animation.dart' show Cubic;
-
 import 'css_lerp.dart';
 import 'css_style.dart';
 import 'css_value.dart';
@@ -11,12 +9,14 @@ double eased(Object? curve, double t) {
     case ['cb', num x1, num y1, num x2, num y2]:
       if (x1 == y1 && x2 == y2) return t;
       if (t <= 0 || t >= 1) return t.clamp(0, 1);
-      return Cubic(
-        x1.toDouble(),
-        y1.toDouble(),
-        x2.toDouble(),
-        y2.toDouble(),
-      ).transform(t);
+      double along(num a, num b, double s) =>
+          3 * a * s * (1 - s) * (1 - s) + 3 * b * s * s * (1 - s) + s * s * s;
+      var (low, high) = (0.0, 1.0);
+      for (var turn = 0; turn < 32; turn++) {
+        final middle = (low + high) / 2;
+        along(x1, x2, middle) < t ? low = middle : high = middle;
+      }
+      return along(y1, y2, low);
     case ['steps', num count, final edge]:
       final step = (t * count).floor() + (edge == 'start' ? 1 : 0);
       return (step / count).clamp(0, 1);
@@ -74,8 +74,16 @@ Object? _startOf(CssStyle style, String name) {
 }
 
 final class _Transition {
-  _Transition(this.from, this.to, this.start, this.length, this.curve);
+  _Transition(
+    this.name,
+    this.from,
+    this.to,
+    this.start,
+    this.length,
+    this.curve,
+  );
 
+  final String name;
   final Object? from;
   final Object? to;
   final double start;
@@ -86,7 +94,7 @@ final class _Transition {
 
   Object? at(double now) => now <= start
       ? from
-      : lerpValue(from, to, eased(curve, (now - start) / length));
+      : lerpNamed(name, from, to, eased(curve, (now - start) / length));
 }
 
 final class Motion {
@@ -124,7 +132,9 @@ final class Motion {
       final delay = number(next.cycled('transition-delay', index));
       final from = shown.map[name] ?? _startOf(shown, name);
       if (length + delay <= 0 || from == null || to == null) continue;
+      if (!glides(name, from, to)) continue;
       _transitions[name] = _Transition(
+        name,
         from,
         to,
         now + delay,
@@ -235,7 +245,7 @@ final class Motion {
       }
       final span = to - from;
       final share = span <= 0 ? 1.0 : (at - from) / span;
-      over[name] = lerpValue(before, after, eased(own ?? curve, share));
+      over[name] = lerpNamed(name, before, after, eased(own ?? curve, share));
     }
   }
 }

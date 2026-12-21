@@ -10,6 +10,7 @@ typedef Measure = (double, double, double) Function(
   double knownHeight,
   double width,
   double height,
+  double basis,
 );
 
 const layoutFields = 15;
@@ -20,6 +21,7 @@ const _library = 'package:liquid/src/rust/frb_generated.io.dart';
 
 typedef _MeasureNative = Void Function(
   Uint32,
+  Float,
   Float,
   Float,
   Float,
@@ -57,6 +59,7 @@ external bool _dirty(Pointer<_Handle> tree, int node);
     Pointer<_Handle>,
     Float,
     Float,
+    Bool,
     Pointer<NativeFunction<_MeasureNative>>,
     Pointer<Float>,
     Size,
@@ -66,6 +69,7 @@ external bool _compute(
   Pointer<_Handle> tree,
   double width,
   double height,
+  bool fit,
   Pointer<NativeFunction<_MeasureNative>> measure,
   Pointer<Float> out,
   int length,
@@ -85,6 +89,7 @@ void _measure(
   double knownHeight,
   double width,
   double height,
+  double basis,
   Pointer<Float> out,
 ) {
   final (measure, failed) = _asked!;
@@ -95,6 +100,7 @@ void _measure(
       knownHeight,
       width,
       height,
+      basis,
     );
     out[0] = made;
     out[1] = tall;
@@ -144,14 +150,27 @@ final class LayoutTree implements Finalizable {
     if (!done) throw StateError('the App layout refused a change');
   }
 
-  Float32List compute(double width, double height, Measure measure) {
+  Float32List compute(
+    double width,
+    double height,
+    Measure measure, {
+    bool fit = false,
+  }) {
     final length = _count * layoutFields;
     final out = calloc<Float>(length);
     final outer = _asked;
     (Object, StackTrace)? failure;
     _asked = (measure, (error, stack) => failure ??= (error, stack));
     try {
-      final done = _compute(_handle, width, height, _callback, out, length);
+      final done = _compute(
+        _handle,
+        width,
+        height,
+        fit,
+        _callback,
+        out,
+        length,
+      );
       if (failure case (final error, final stack)) {
         Error.throwWithStackTrace(error, stack);
       }

@@ -16,6 +16,7 @@ pub const ELEMENTS: &[&str] = &[
     "linearGradient",
     "radialGradient",
     "stop",
+    "marker",
 ];
 const SKIPPED: &[&str] = &["title", "desc", "metadata"];
 

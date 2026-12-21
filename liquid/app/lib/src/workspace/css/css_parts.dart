@@ -35,7 +35,11 @@ final class SceneParts {
             box,
             box.kit != null && box.tag != 'select'
                 ? AppKit(node: box.kit!, send: input.events.app.send)
-                : CssField(box: box, input: input, fonts: scene.ink.fonts),
+                : CssField(
+                    box: box,
+                    input: input,
+                    shaper: scene.measure.shaper,
+                  ),
           ),
         ),
       for (final box in all)
@@ -94,8 +98,8 @@ final class SceneParts {
         final live = box.parent!.props['aria-live'] != null;
         final plain = [
           for (final piece in box.pieces!)
-            if (piece.box case final inner? when piece.atomic)
-              inner.all.any(acts) ? ' ' : wordsOf(inner)
+            if (piece.atomic)
+              piece.host.all.any(acts) ? ' ' : wordsOf(piece.host)
             else
               piece.text,
         ].join().trim();

@@ -14,6 +14,7 @@ import 'package:liquid/src/workspace/css/css_view.dart';
 final class CssWorkspace implements LiquidWorkspace {
   final files = <String, String>{};
   final sent = <(int, Object?)>[];
+  Future<void> Function(int handler, Object? value)? answer;
   final views = StreamController<BridgeAppView>(sync: true);
 
   @override
@@ -29,7 +30,10 @@ final class CssWorkspace implements LiquidWorkspace {
     required int view,
     required int handlerId,
     required String value,
-  }) async => sent.add((handlerId, jsonDecode(value)));
+  }) async {
+    sent.add((handlerId, jsonDecode(value)));
+    await answer?.call(handlerId, jsonDecode(value));
+  }
 
   @override
   Future<void> confirmAppView({

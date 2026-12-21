@@ -189,3 +189,31 @@
 .b { width: 50px; height: 20px; }
 ---
 <div className="page"><div className="a" /><div className="b" /></div>
+
+=== cube paint=5
+.scene { perspective: 400px; width: 100px; height: 100px; margin: 40px; }
+.cube, .face { position: absolute; width: 100px; height: 100px; }
+.cube { transform-style: preserve-3d; transform: rotateX(-25deg) rotateY(35deg); }
+.v1 { background: #f00; transform: translateZ(50px); }
+.v2 { background: #0f0; transform: rotateY(90deg) translateZ(50px); }
+.v3 { background: #00f; transform: rotateY(180deg) translateZ(50px); }
+.v4 { background: #ff0; transform: rotateY(-90deg) translateZ(50px); }
+.v5 { background: #0ff; transform: rotateX(90deg) translateZ(50px); }
+.v6 { background: #f0f; transform: rotateX(-90deg) translateZ(50px); }
+---
+<div className="page"><div className="scene"><div className="cube">
+  <div className="face v1" /><div className="face v2" /><div className="face v3" /><div className="face v4" /><div className="face v5" /><div className="face v6" />
+</div></div></div>
+
+=== crossing-planes paint=5
+.scene { perspective: 400px; width: 100px; height: 100px; margin: 20px 40px; transform-style: preserve-3d; }
+.a { width: 100px; height: 100px; background: #f00; transform: rotateY(40deg); }
+.b { width: 100px; height: 100px; margin-top: -100px; background: #00f; transform: rotateY(-40deg); }
+.group { transform-style: preserve-3d; transform: translateZ(-20px) rotateX(20deg); }
+.flat { opacity: 0.99; }
+---
+<div className="page">
+  <div className="scene"><div className="a" /><div className="b" /></div>
+  <div className="scene"><div className="group"><div className="a" /><div className="b" /></div></div>
+  <div className="scene"><div className="group flat"><div className="a" /><div className="b" /></div></div>
+</div>

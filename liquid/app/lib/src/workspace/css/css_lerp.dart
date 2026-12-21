@@ -34,12 +34,27 @@ bool _functions(Object? value) =>
     value is List &&
     value.every((part) => part is List && part.first is String);
 
+bool glides(String name, Object? a, Object? b) =>
+    name == 'visibility' ||
+    a is! String ||
+    b is! String ||
+    colourOf(a) != null && colourOf(b) != null;
+
+Object? lerpNamed(String name, Object? a, Object? b, double t) {
+  if (name != 'visibility' || a == b) return lerpValue(a, b, t);
+  return t <= 0
+      ? a
+      : t >= 1
+      ? b
+      : 'visible';
+}
+
 Object? lerpValue(Object? a, Object? b, double t) {
   if (identical(a, b)) return b;
   if (a is num && b is num) return a + (b - a) * t;
   if (a is String && b is String) {
     final (from, to) = (colourOf(a), colourOf(b));
-    if (from != null && to != null) return hexOf(_mix(from, to, t));
+    if (from != null && to != null) return hexOf(mixed(from, to, t));
     return t < 0.5 ? a : b;
   }
   if (a is num && b is List && b.length == 2) return lerpValue([a, 0], b, t);
@@ -80,7 +95,7 @@ List<Object?> _lerpFunctions(List<Object?> a, List<Object?> b, double t) {
   return parts;
 }
 
-Color _mix(Color a, Color b, double t) {
+Color mixed(Color a, Color b, double t) {
   final alpha = a.a + (b.a - a.a) * t;
   if (alpha <= 0) return const Color(0x00000000);
   double part(double x, double y) =>

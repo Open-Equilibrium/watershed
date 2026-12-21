@@ -127,11 +127,11 @@ fn stops(parts: &[&[Token]], conic: bool, space: &str, context: &Context) -> Out
     if found.len() < 2 {
         return Err("a gradient needs at least two colour stops".into());
     }
-    if space != "srgb" {
-        found = subdivided(found, space)?;
-    }
     if found.len() > MAX_CSS_STOPS {
         return Err(format!("a gradient has at most {MAX_CSS_STOPS} stops"));
+    }
+    if space != "srgb" {
+        found = subdivided(found, space)?;
     }
     Ok(found
         .into_iter()
@@ -141,41 +141,46 @@ fn stops(parts: &[&[Token]], conic: bool, space: &str, context: &Context) -> Out
 
 fn subdivided(found: Vec<([f64; 4], Json)>, space: &str) -> Outcome<Vec<([f64; 4], Json)>> {
     let count = found.len();
-    let mut places: Vec<Option<f64>> = Vec::new();
+    let mut places: Vec<Option<[f64; 2]>> = Vec::new();
     for (_, place) in &found {
-        places.push(match place {
-            Json::Null => None,
-            place => match place.as_array().map(Vec::as_slice) {
-                Some([px, share]) if px.as_f64() == Some(0.0) => share.as_f64(),
-                _ if place.as_f64() == Some(0.0) => Some(0.0),
-                _ => return Err(format!("'in {space}' needs stops in percent")),
+        let pair = place.as_array().map(Vec::as_slice);
+        places.push(match (place, pair) {
+            (Json::Null, _) => None,
+            (_, Some([px, share])) => px
+                .as_f64()
+                .zip(share.as_f64())
+                .map(|(px, share)| [px, share]),
+            _ => match place.as_f64() {
+                Some(px) => Some([px, 0.0]),
+                None => return Err(format!("'in {space}' needs plain stops")),
             },
         });
     }
-    places[0].get_or_insert(0.0);
-    places[count - 1].get_or_insert(100.0);
+    places[0].get_or_insert([0.0, 0.0]);
+    places[count - 1].get_or_insert([0.0, 100.0]);
+    let between = |from: [f64; 2], to: [f64; 2], share: f64| {
+        [0, 1].map(|index: usize| from[index] + (to[index] - from[index]) * share)
+    };
     for index in 1..count - 1 {
         if places[index].is_none() {
-            let before = places[index - 1].unwrap_or(0.0);
-            let ahead = (index..count)
-                .find(|at| places[*at].is_some())
-                .unwrap_or(count - 1);
-            let after = places[ahead].unwrap_or(100.0);
-            places[index] = Some(before + (after - before) / (ahead - index + 1) as f64);
+            let before = places[index - 1].unwrap_or_default();
+            let ahead = (index..count).find(|at| places[*at].is_some());
+            let ahead = ahead.unwrap_or(count - 1);
+            let after = places[ahead].unwrap_or_default();
+            places[index] = Some(between(before, after, 1.0 / (ahead - index + 1) as f64));
         }
     }
+    let steps = ((MAX_CSS_STOPS - 1) / (count - 1)).clamp(1, 96);
     let mut made = Vec::new();
     for index in 0..count - 1 {
-        let (from, to) = (
-            places[index].unwrap_or(0.0),
-            places[index + 1].unwrap_or(100.0),
-        );
-        for step in 0..8 {
-            let share = f64::from(step) / 8.0;
+        let from = places[index].unwrap_or_default();
+        let to = places[index + 1].unwrap_or_default();
+        for step in 0..steps {
+            let share = step as f64 / steps as f64;
             let mixed = blend(space, found[index].0, found[index + 1].0, share)?;
-            made.push((mixed, json!([0, from + (to - from) * share])));
+            made.push((mixed, json!(between(from, to, share))));
         }
     }
-    made.push((found[count - 1].0, json!([0, places[count - 1]])));
+    made.push((found[count - 1].0, json!(places[count - 1])));
     Ok(made)
 }

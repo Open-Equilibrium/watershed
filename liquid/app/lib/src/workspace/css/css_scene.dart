@@ -99,10 +99,7 @@ final class Scene extends ChangeNotifier {
         _unsettle(box);
         relayout = true;
       }
-      if (motion.touched.any(_inherits) ||
-          deep && before.colour != next.colour) {
-        _recolour(box, before, next);
-      }
+      if (deep && !box.shape && !same(before.words, next.words)) _reword(box);
     }
     if (arranged) arrange(root!);
     notifyListeners();
@@ -111,45 +108,35 @@ final class Scene extends ChangeNotifier {
   void _unsettle(Box box) {
     var line = box.layout?.root.anchor;
     while (line != null) {
-      line.layout?.dirty(line);
+      line
+        ..flow = null
+        ..layout?.dirty(line);
       line = line.layout?.root.anchor;
     }
   }
 
-  static bool _inherits(String name) => name == 'color' || name == 'fill';
-
-  void _recolour(Box box, CssStyle before, CssStyle next) {
+  void _reword(Box box) {
     for (final child in box.children) {
-      if (!child.isText) continue;
-      final pieces = child.pieces!;
-      for (var i = 0; i < pieces.length; i++) {
-        if (!pieces[i].atomic && pieces[i].box == null) {
-          pieces[i] = (
-            text: pieces[i].text,
-            style: next,
-            box: null,
-            atomic: false,
-          );
-        }
-      }
-      child
-        ..style = next
-        ..painter = null
-        ..inked = null;
-      if (relayout) {
-        child.layout?.dirty(child);
-        _unsettle(child);
-      } else {
-        measure.settle(child);
-      }
+      if (child.isText) _unword(child);
+    }
+    if (box.anchor case final line? when box.node < 0 && line.isText) {
+      _unword(line);
     }
   }
 
+  void _unword(Box line) {
+    line.flow = null;
+    line.layout?.dirty(line);
+    _unsettle(line);
+    relayout = true;
+  }
+
   void forget() {
+    measure.shaper.clear();
     for (final box in root?.all ?? const <Box>[]) {
       box
-        ..painter = null
-        ..inked = null
+        ..flow = null
+        ..lines = null
         ..layout = null
         ..record = null;
     }

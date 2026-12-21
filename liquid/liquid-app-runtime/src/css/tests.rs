@@ -384,3 +384,165 @@ fn effects_flutter_cannot_apply_around_a_field_are_refused_at_their_line() {
     let soft = ".a { filter: blur(2px); opacity: .5; clip-path: circle(40%) }";
     assert!(styled(soft, &holds(node("input", "", json!([]))), &around).is_ok());
 }
+
+#[test]
+fn a_shorthand_sets_inherits_and_resets_every_part_it_stands_for() {
+    let css = "
+        .a { border: 2px solid red; font: 10px/2 Ahem; list-style: square inside; outline: 1px solid red; outline-offset: 4px; }
+        .b { border: inherit; list-style: unset; outline: 3px solid blue; }
+        .c { line-height: 7; font: 20px/1.5em Menlo; border: 1px solid; border: initial; }
+        .d { font-size: 30px; font: inherit; border-style: inherit; }
+        p { margin: 5px; opacity: 0.5; }
+        .e { margin: revert; all: revert; width: 2em; }
+        .f { all: unset; }
+    ";
+    let kinds = [
+        ("div", "b"),
+        ("div", "c"),
+        ("div", "d"),
+        ("p", "e"),
+        ("button", "f"),
+    ];
+    let inner = kinds.map(|(kind, class)| node(kind, class, json!([])));
+    let tree = node("div", "a", json!(inner));
+    let made = styled(css, &tree, &Surroundings::default()).unwrap();
+    let (b, c, d) = (at(&made, &[0]), at(&made, &[1]), at(&made, &[2]));
+    assert_eq!(
+        (&b["border-top-style"], &b["border-left-width"]),
+        (&json!("solid"), &json!(2.0))
+    );
+    assert_eq!(
+        (&b["list-style-type"], &b["list-style-position"]),
+        (&json!("square"), &json!("inside"))
+    );
+    assert_eq!(
+        (&b["outline-width"], &b["outline-offset"]),
+        (&json!(3.0), &Value::Null)
+    );
+    assert_eq!(
+        (&c["font-size"], &c["line-height"]),
+        (&json!(20.0), &json!({"px": 30.0}))
+    );
+    assert_eq!(
+        (&c["border-top-width"], &c["border-top-style"]),
+        (&Value::Null, &Value::Null)
+    );
+    assert_eq!(
+        (&d["font-size"], &d["line-height"]),
+        (&json!(10.0), &json!(2.0))
+    );
+    assert_eq!(
+        (&d["border-top-style"], &d["border-top-width"]),
+        (&json!("solid"), &Value::Null)
+    );
+    let (e, f) = (at(&made, &[3]), at(&made, &[4]));
+    assert_eq!(
+        (&e["margin-top"], &e["opacity"], &e["width"]),
+        (&json!(10.0), &Value::Null, &json!(20.0))
+    );
+    assert_eq!(
+        (&f["padding-left"], &f["font-size"]),
+        (&Value::Null, &json!(10.0))
+    );
+    assert!(refused(".a { all: 3px }").contains("inherit"));
+}
+
+#[test]
+fn a_control_keeps_the_browsers_look_until_its_author_draws_it() {
+    let look = |css: &str, tag: &str, kind: &str, dark: bool| {
+        let css = format!(".a {{ {css} }}");
+        let mut control = node(tag, "a", json!([]));
+        control["props"]["type"] = json!(kind);
+        let around = Surroundings {
+            dark,
+            ..Surroundings::default()
+        };
+        at(&styled(&css, &control, &around).unwrap(), &[]).clone()
+    };
+    let appearance =
+        |css: &str, tag: &str, kind: &str| look(css, tag, kind, false)["appearance"].clone();
+    for tag in ["button", "input", "textarea", "select", "progress"] {
+        assert_eq!(appearance("color: red; padding: 3px", tag, ""), "auto");
+        assert_eq!(appearance("background: red", tag, ""), "styled");
+        assert_eq!(appearance("border-width: 1px", tag, ""), "styled");
+        assert_eq!(appearance("appearance: none", tag, ""), "none");
+        assert_eq!(look("", tag, "", true)["appearance"], "dark");
+    }
+    assert_eq!(appearance("box-shadow: 0 0 3px red", "input", ""), "styled");
+    assert_eq!(appearance("box-shadow: 0 0 3px red", "button", ""), "auto");
+    for kind in ["checkbox", "radio", "range"] {
+        let drawn = look("background: red; border: 1px solid", "input", kind, false);
+        assert_eq!(drawn["appearance"], "auto");
+        assert!(drawn.get("background-color").is_none() && drawn.get("border-top-width").is_none());
+    }
+    let bare = look("appearance: none", "input", "range", true);
+    assert_eq!(bare["appearance"], "none dark");
+}
+
+#[test]
+fn lengths_references_and_stops_reach_the_painter_resolved() {
+    let read = |css: &str| {
+        let css = format!(".a {{ font-size: 20px; line-height: 2; {css} }}");
+        let made = styled(&css, &node("div", "a", json!([])), &Surroundings::default());
+        at(&made.unwrap(), &[]).clone()
+    };
+    assert_eq!(read("vertical-align: 0.5em")["vertical-align"], 10.0);
+    assert_eq!(
+        read("vertical-align: -25%")["vertical-align"],
+        json!([0.0, -25.0])
+    );
+    assert_eq!(read("vertical-align: super")["vertical-align"], "super");
+    let marked = read("marker: url(#tip); marker-mid: none");
+    assert_eq!(marked["marker-start"], json!({"id": "tip"}));
+    assert_eq!(marked["marker-mid"], "none");
+    assert!(refused(".a { marker-end: url(./tip.svg) }").contains("url(#tip)"));
+    let thick = read("text-decoration-thickness: from-font")["text-decoration-thickness"].clone();
+    assert!(thick.as_f64().unwrap() > 0.0);
+    let mixed = read("background: linear-gradient(in oklab, red 10px, blue calc(100% - 10px))");
+    let stops = mixed["background-image"][0]["s"].as_array().unwrap();
+    assert!((8..=MAX_CSS_STOPS).contains(&stops.len()));
+    assert_eq!(stops.last().unwrap()[1], json!([-10.0, 100.0]));
+}
+
+#[test]
+fn a_packed_font_measures_like_the_font_inside() {
+    const HAND: &[u8] = include_bytes!("../../../app/assets/fonts/excalifont.ttf");
+    let long = |at: usize| u32::from_be_bytes(HAND[at..at + 4].try_into().unwrap()) as usize;
+    let count = usize::from(HAND[5]);
+    let shift = 44 + 20 * count - (12 + 16 * count);
+    let size = ((HAND.len() + shift) as u32).to_be_bytes();
+    let counted = [0, count as u8, 0, 0];
+    let mut packed = [&b"wOFF\0\x01\0\0"[..], &size, &counted, &[0; 28]].concat();
+    for record in (0..count).map(|index| 12 + 16 * index) {
+        let place = (long(record + 8) + shift) as u32;
+        let length = &HAND[record + 12..record + 16];
+        let sum = &HAND[record + 4..record + 8];
+        packed.extend(
+            [
+                &HAND[record..record + 4],
+                &place.to_be_bytes(),
+                length,
+                length,
+                sum,
+            ]
+            .concat(),
+        );
+    }
+    packed.extend(&HAND[12 + 16 * count..]);
+
+    let height = |bytes: &[u8]| {
+        let css = "@font-face { font-family: Hand; src: url(\"./hand.woff\"); } .a { font: 100px Hand; width: 1ch; height: 1ex; }";
+        let mut styles = Styles::new(&[("a.css", css)]).unwrap();
+        styles.learn(&[("hand.woff".to_owned(), encoded(bytes))].into());
+        let made = style(
+            &styles,
+            &node("div", "a", json!([])),
+            &Surroundings::default(),
+        );
+        let made = made.unwrap();
+        let root = at(&made, &[]).clone();
+        (root["width"].clone(), root["height"].clone())
+    };
+    assert_eq!(height(&packed), height(HAND));
+    assert_ne!(height(&packed), height(b"wOFF"));
+}

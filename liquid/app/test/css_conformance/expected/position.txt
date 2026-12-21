@@ -180,3 +180,18 @@ div.page 0 0 400 100
  div.left 370 10 20 20
  div.late 10 10 20 20
  div.none 0 0 20 20
+=== flex-item-layers 23d97e57
+# 400
+div.page 0 0 400 60
+ div.frame 0 0 60 30
+  div.a 0 0 30 30
+  div.b 0 0 60 30
+  div.c 0 0 45 30
+  div.d 0 0 50 30
+ div.block 0 40 400 20
+  div.a 0 40 30 20
+  div.b 0 40 60 20
+:
+6x f00*6 00f*6
+2x fff
+4x fc0003*6 00f*6

@@ -5,38 +5,53 @@ import 'package:flutter/painting.dart';
 import 'css_background.dart';
 import 'css_border.dart';
 import 'css_box.dart';
+import 'css_control.dart';
 import 'css_decor.dart';
 import 'css_ink.dart';
-import 'css_line.dart';
+import 'css_marker.dart';
 import 'css_measure.dart';
+import 'css_native.dart';
 import 'css_replaced.dart';
+import 'css_shadow.dart';
 import 'css_svg.dart';
-import 'css_value.dart';
+import 'css_text.dart';
 
 final class ContentPainter {
   ContentPainter(this.measure);
 
   final BoxMeasure measure;
 
+  late final _words = TextInk(measure.shaper);
+
   AppInk get ink => measure.ink;
 
-  void content(Canvas canvas, Offset at, Box box) {
-    if (box.isText) {
-      if (box.painter case final painter?) {
-        decorateText(canvas, ink, at, box, painter, over: false);
-        painter.paint(canvas, at);
-        decorateText(canvas, ink, at, box, painter, over: true);
-      }
+  void outline(Canvas canvas, Offset at, Box box) => box.isText
+      ? _words.outlines(canvas, at, box)
+      : paintOutline(canvas, ink, _snapped(at, box, box.rect), box);
+
+  Rect _snapped(Offset at, Box box, Rect rect) =>
+      ink.snap(rect.shift(at), box.global - at);
+
+  void back(Canvas canvas, Offset at, Box box) {
+    final (rect, control) = (_snapped(at, box, box.rect), controlOf(box));
+    if (control != null && isNative(box.style)) {
+      drawOuterShadows(canvas, box.style, box.style.shape(rect));
+      NativePainter(canvas, box, rect).paint(control);
       return;
     }
-    if (paintsOf(box.style) > 0) paintDecor(canvas, ink, at, box);
+    if (paintsOf(box.style) > 0) paintDecor(canvas, ink, rect, box);
+    if (control == Control.range) NativePainter(canvas, box, rect).thumb();
     if (box.style.clipsText) _inkedBackground(canvas, at, box);
+  }
+
+  void content(Canvas canvas, Offset at, Box box) {
+    if (box.isText) return _words.paint(canvas, at, box);
     final space = box.contentRect.shift(at);
     switch (box.tag) {
       case 'svg':
-        SvgPainter(box, ink).paint(canvas, space);
+        SvgPainter(box, ink).paint(canvas, space, clipped: box.clips);
       case 'img':
-        _image(canvas, space, at, box);
+        _image(canvas, _snapped(at, box, box.contentRect), at, box);
       case 'canvas':
         if (box.drawing case (final picture, final isolated)) {
           canvas
@@ -48,20 +63,47 @@ final class ContentPainter {
           if (isolated) canvas.restore();
           canvas.restore();
         }
-      case 'progress' || 'meter':
-        final most = number(box.props['max'], 1);
-        final share = (number(box.props['value']) / most).clamp(0.0, 1.0);
-        final accent = colourOf(box.style.map['accent-color']);
-        canvas
-          ..save()
-          ..clipRRect(innerShape(box, at))
-          ..drawRect(
-            space.topLeft & Size(space.width * share, space.height),
-            Paint()..color = accent ?? box.style.colour,
-          )
-          ..restore();
+      case 'progress' || 'meter' when !isNative(box.style):
+        paintPlainBar(canvas, box, space);
+      case 'select':
+        _choice(canvas, space, box);
+        if (hasLook(box.style)) paintArrow(canvas, box, box.inner.shift(at));
+      case markerTag:
+        paintSymbol(canvas, at, box.style, measure.shaper);
+      case 'textarea':
+        paintHandle(canvas, box.inner.shift(at));
     }
-    if (box.style.display == 'list-item') _marker(canvas, at, box);
+    if (box.marked) _marker(canvas, at, box);
+  }
+
+  void _choice(Canvas canvas, Rect space, Box box) {
+    final text = measure.shaper.shape(labelOfChoice(box), box.style);
+    final look = hasLook(box.style);
+    final start = space.left + (look ? 4 : 0);
+    final room = look ? space.width - 16 : space.width;
+    final spare = math.max(0.0, room - text.width);
+    final left = switch (box.style.str('text-align')) {
+      'center' => spare / 2,
+      'right' || 'end' => spare,
+      _ => 0.0,
+    };
+    final top =
+        controlBaseline(box, Control.menu, measure.shaper)! - text.baseline;
+    canvas
+      ..save()
+      ..clipRect(
+        Rect.fromLTRB(
+          start,
+          space.top,
+          start + math.max(0, room),
+          space.bottom,
+        ),
+      )
+      ..drawParagraph(
+        text.paragraph,
+        Offset(start + left, space.top - box.contentRect.top + top),
+      )
+      ..restore();
   }
 
   void _image(Canvas canvas, Rect space, Offset at, Box box) {
@@ -70,7 +112,7 @@ final class ContentPainter {
       ..save()
       ..clipRRect(innerShape(box, at));
     if (box.children.firstOrNull case final drawing?) {
-      final size = measure.natural(drawing) ?? space.size;
+      final size = concrete(measure.natural(drawing)!, space.size);
       final placed = fitted(space, size, fit, box);
       SvgPainter(drawing, ink).paint(canvas, placed);
     } else if (ink.images('${box.props['src']}') case final image?) {
@@ -89,11 +131,7 @@ final class ContentPainter {
     canvas.saveLayer(null, Paint());
     final start = box.global;
     for (final text in box.all.where((child) => child.isText)) {
-      final painter = text.inked ??= measure.painterOf(text, black: true);
-      if (text.holes.isNotEmpty) painter.setPlaceholderDimensions(text.holes);
-      painter
-        ..layout(minWidth: text.size.width, maxWidth: text.size.width)
-        ..paint(canvas, at + text.global - start);
+      _words.stencil(canvas, at + text.global - start, text);
     }
     canvas.saveLayer(null, Paint()..blendMode = BlendMode.srcIn);
     final rect = at & box.size;
@@ -104,29 +142,14 @@ final class ContentPainter {
   }
 
   void _marker(Canvas canvas, Offset at, Box box) {
-    final kind = box.style.str('list-style-type', 'disc');
-    if (kind == 'none') return;
-    final style = box.style;
-    final middle = (style.lineHeight ?? 1.2) * style.fontSize / 2;
-    if (kind == 'decimal') {
-      final painter = TextPainter(
-        text: TextSpan(text: '${box.number}.', style: style.text(ink.fonts)),
-        textDirection: TextDirection.ltr,
-      )..layout();
-      painter
-        ..paint(canvas, at + Offset(-painter.width - 6, 0))
-        ..dispose();
-      return;
-    }
-    final centre = at + Offset(-14, middle);
-    final radius = style.fontSize * 0.17;
-    final paint = Paint()..color = style.colour;
-    if (kind == 'square') {
-      canvas.drawRect(Rect.fromCircle(center: centre, radius: radius), paint);
-    } else {
-      if (kind == 'circle') paint.style = PaintingStyle.stroke;
-      canvas.drawCircle(centre, radius, paint);
-    }
+    if (marksInside(box)) return;
+    final shaper = measure.shaper;
+    final inner = box.contentRect;
+    final empty =
+        inner.top +
+        textBaseline(shaper.lineHeight(box.style), shaper.strut(box.style));
+    final down = baselineOf(box, shaper, last: false) ?? empty;
+    paintOutsideMarker(canvas, at + Offset(0, down), box, shaper);
   }
 
   void bars(Canvas canvas, Offset at, Box box) {

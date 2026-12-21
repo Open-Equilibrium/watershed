@@ -89,24 +89,29 @@ class _Stage extends StatelessWidget {
       child: child!,
     ),
     home: Scaffold(
-      body: SingleChildScrollView(
-        controller: _page,
-        child: Align(
-          alignment: Alignment.topLeft,
-          child: RepaintBoundary(
-            key: _picture,
-            child: Builder(
-              builder: (context) => Container(
-                color: Theme.of(context).scaffoldBackgroundColor,
-                width: width + 32,
-                padding: const EdgeInsets.all(16),
-                child: ListenableBuilder(
-                  listenable: app,
-                  builder: (_, _) => switch (app.tree) {
-                    null => const SizedBox(height: 40),
-                    final tree when CssView.shows(tree) => CssView(app: app),
-                    final tree => AppKit(node: tree, send: app.send),
-                  },
+      body: LayoutBuilder(
+        builder: (context, size) => SingleChildScrollView(
+          controller: _page,
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: RepaintBoundary(
+              key: _picture,
+              child: Builder(
+                builder: (context) => Container(
+                  color: Theme.of(context).scaffoldBackgroundColor,
+                  width: width + 32,
+                  padding: const EdgeInsets.all(16),
+                  child: ListenableBuilder(
+                    listenable: app,
+                    builder: (_, _) => switch (app.tree) {
+                      null => const SizedBox(height: 40),
+                      final tree when CssView.shows(tree) => CssView(
+                        app: app,
+                        height: size.maxHeight - 32,
+                      ),
+                      final tree => AppKit(node: tree, send: app.send),
+                    },
+                  ),
                 ),
               ),
             ),

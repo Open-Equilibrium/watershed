@@ -5,8 +5,9 @@ import 'package:flutter/services.dart';
 
 import '../../menu.dart';
 import 'css_box.dart';
-import 'css_fonts.dart';
+import 'css_control.dart';
 import 'css_input.dart';
+import 'css_shape.dart';
 import 'css_value.dart';
 
 class CssField extends StatelessWidget {
@@ -14,12 +15,12 @@ class CssField extends StatelessWidget {
     super.key,
     required this.box,
     required this.input,
-    required this.fonts,
+    required this.shaper,
   });
 
   final Box box;
   final CssInput input;
-  final CssFonts fonts;
+  final TextShaper shaper;
 
   @override
   Widget build(BuildContext context) {
@@ -27,29 +28,20 @@ class CssField extends StatelessWidget {
     return switch (box.props['type']) {
       'checkbox' || 'radio' => _Tick(box: box, input: input),
       'range' => _Range(box: box, input: input),
-      _ => _Text(box: box, input: input, fonts: fonts),
+      _ => _Text(box: box, input: input, shaper: shaper),
     };
   }
 
   Widget _select() {
-    final options = <(String, String)>[
-      for (final raw in (box.kit!['children']! as List).whereType<Json>())
-        () {
-          final label = (raw['children']! as List).join();
-          return ('${(raw['props']! as Json)['value'] ?? label}', label);
-        }(),
-    ];
-    final value = '${box.props['value'] ?? options.firstOrNull?.$1 ?? ''}';
-    final shown = options.where((option) => option.$1 == value).firstOrNull?.$2;
-    final style = box.style.text(fonts);
+    final chosen = chosenOf(box);
     return MenuButton<String>(
       width: 200,
       enabled: !box.disabled,
       entries: (choose) => [
-        for (final (option, label) in options)
+        for (final (option, label) in optionsOf(box))
           MenuRow(
             label: label,
-            checked: option == value,
+            checked: option == chosen,
             onTap: () => choose(option),
           ),
       ],
@@ -61,6 +53,7 @@ class CssField extends StatelessWidget {
           button: true,
           enabled: open != null,
           label: box.word('aria-label'),
+          value: labelOfChoice(box),
           child: Focus(
             focusNode: input.focusOf(box),
             canRequestFocus: open != null,
@@ -68,20 +61,7 @@ class CssField extends StatelessWidget {
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: open,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Flexible(
-                    child: Text(
-                      shown ?? value,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: style,
-                    ),
-                  ),
-                  Text('  ▾', style: style),
-                ],
-              ),
+              child: const SizedBox.expand(),
             ),
           ),
         );
@@ -91,11 +71,11 @@ class CssField extends StatelessWidget {
 }
 
 class _Text extends StatefulWidget {
-  const _Text({required this.box, required this.input, required this.fonts});
+  const _Text({required this.box, required this.input, required this.shaper});
 
   final Box box;
   final CssInput input;
-  final CssFonts fonts;
+  final TextShaper shaper;
 
   @override
   State<_Text> createState() => _TextState();
@@ -192,8 +172,8 @@ class _TextState extends State<_Text> implements CssTextControl {
   @override
   Widget build(BuildContext context) {
     final box = widget.box;
-    final fonts = widget.fonts;
     final long = box.tag == 'textarea';
+    final (:style, :hint, :down) = _dressed(long: long);
     final field = TextField(
       controller: _text,
       focusNode: _focus,
@@ -201,12 +181,13 @@ class _TextState extends State<_Text> implements CssTextControl {
       obscureText: box.props['type'] == 'password',
       maxLines: long ? null : 1,
       expands: long && box.size.height > 0,
+      textAlignVertical: long ? TextAlignVertical.top : null,
       textAlign: switch (box.style.str('text-align')) {
         'center' => TextAlign.center,
         'right' || 'end' => TextAlign.right,
         _ => TextAlign.left,
       },
-      style: box.style.text(fonts),
+      style: style,
       cursorColor: colourOf(box.style.map['caret-color']) ?? box.style.colour,
       inputFormatters: [
         if (box.props['type'] == 'number')
@@ -214,14 +195,38 @@ class _TextState extends State<_Text> implements CssTextControl {
       ],
       decoration: InputDecoration.collapsed(
         hintText: box.word('placeholder'),
-        hintStyle: box.placeholder?.text(fonts),
+        hintStyle: hint,
       ),
       onChanged: _changed,
       onEditingComplete: long ? null : _text.clearComposing,
       onSubmitted: long ? null : (_) => _input.submitted(box),
     );
     final label = box.word('aria-label');
-    return label != null ? Semantics(label: label, child: field) : field;
+    return Transform.translate(
+      offset: Offset(0, down),
+      child: Align(
+        alignment: long ? Alignment.topLeft : Alignment.centerLeft,
+        child: label != null ? Semantics(label: label, child: field) : field,
+      ),
+    );
+  }
+
+  ({TextStyle style, TextStyle? hint, double down}) _dressed({
+    required bool long,
+  }) {
+    final (box, shaper) = (widget.box, widget.shaper);
+    final strut = shaper.strut(box.style);
+    final tall = long
+        ? shaper.lineHeight(box.style)
+        : textHeight(box.style, shaper);
+    final own = strut.paragraph.height;
+    final height = long ? tall / box.style.fontSize : null;
+    final fonts = shaper.ink.fonts;
+    return (
+      style: box.style.text(fonts, height: height),
+      hint: box.placeholder?.text(fonts, height: height),
+      down: textBaseline(tall, strut) - tall / 2 - (strut.baseline - own / 2),
+    );
   }
 }
 
@@ -235,7 +240,6 @@ class _Tick extends StatelessWidget {
   Widget build(BuildContext context) {
     final round = box.props['type'] == 'radio';
     final on = box.props['checked'] == true;
-    final accent = colourOf(box.style.map['accent-color']);
     return Semantics(
       checked: on,
       inMutuallyExclusiveGroup: round,
@@ -244,74 +248,13 @@ class _Tick extends StatelessWidget {
       child: Focus(
         focusNode: input.focusOf(box),
         onFocusChange: (on) => input.focused(box, on: on),
-        child: SizedBox.square(
-          dimension: 16,
-          child: CustomPaint(
-            painter: _TickPainter(
-              on: on,
-              round: round,
-              accent: accent ?? const Color(0xff2563eb),
-              line: box.style.colour.withValues(alpha: 0.5),
-            ),
-          ),
-        ),
+        child: const SizedBox.expand(),
       ),
     );
   }
 }
 
-class _TickPainter extends CustomPainter {
-  const _TickPainter({
-    required this.on,
-    required this.round,
-    required this.accent,
-    required this.line,
-  });
-
-  final bool on;
-  final bool round;
-  final Color accent;
-  final Color line;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rect = (Offset.zero & size).deflate(0.75);
-    final radius = Radius.circular(round ? size.width : size.width * 0.25);
-    final shape = RRect.fromRectAndRadius(rect, radius);
-    if (!on) {
-      canvas.drawRRect(
-        shape,
-        Paint()
-          ..color = line
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.5,
-      );
-      return;
-    }
-    canvas.drawRRect(shape, Paint()..color = accent);
-    final light = Paint()..color = const Color(0xffffffff);
-    if (round) {
-      canvas.drawCircle(size.center(Offset.zero), size.width * 0.18, light);
-      return;
-    }
-    canvas.drawPath(
-      Path()
-        ..moveTo(size.width * 0.27, size.height * 0.52)
-        ..lineTo(size.width * 0.44, size.height * 0.68)
-        ..lineTo(size.width * 0.74, size.height * 0.34),
-      light
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = size.width * 0.12,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_TickPainter old) =>
-      old.on != on ||
-      old.round != round ||
-      old.accent != accent ||
-      old.line != line;
-}
+const _unseen = Color(0x00000000);
 
 class _Range extends StatelessWidget {
   const _Range({required this.box, required this.input});
@@ -324,18 +267,25 @@ class _Range extends StatelessWidget {
     final least = number(box.props['min']);
     final most = number(box.props['max'], 100);
     final step = number(box.props['step'], 1);
-    final accent =
-        colourOf(box.style.map['accent-color']) ?? const Color(0xff2563eb);
     String text(double value) =>
         value == value.roundToDouble() ? '${value.round()}' : '$value';
     return SliderTheme(
-      data: SliderThemeData(
-        trackHeight: 4,
-        activeTrackColor: accent,
-        inactiveTrackColor: box.style.colour.withValues(alpha: 0.2),
-        thumbColor: accent,
-        overlayShape: SliderComponentShape.noOverlay,
-        thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
+      data: const SliderThemeData(
+        trackHeight: 8,
+        activeTrackColor: _unseen,
+        inactiveTrackColor: _unseen,
+        disabledActiveTrackColor: _unseen,
+        disabledInactiveTrackColor: _unseen,
+        activeTickMarkColor: _unseen,
+        inactiveTickMarkColor: _unseen,
+        thumbColor: _unseen,
+        disabledThumbColor: _unseen,
+        overlayShape: RoundSliderOverlayShape(overlayRadius: 0),
+        thumbShape: RoundSliderThumbShape(
+          enabledThumbRadius: 8,
+          elevation: 0,
+          pressedElevation: 0,
+        ),
       ),
       child: Slider(
         focusNode: input.focusOf(box),

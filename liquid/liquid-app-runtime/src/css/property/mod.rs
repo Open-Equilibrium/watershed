@@ -7,6 +7,7 @@ mod grid;
 mod motion;
 mod names;
 mod position;
+mod shorthand;
 mod stroke;
 mod text;
 mod transform;
@@ -19,7 +20,8 @@ use names::{NEGATIVE, PERCENT, canonical};
 use serde_json::{Value as Json, json};
 
 pub use motion::ease;
-pub use names::{INHERITED, longhands, unknown};
+pub use names::{INHERITED, unknown};
+pub use shorthand::{is_shorthand, longhands};
 
 pub type Props = Vec<(&'static str, Json)>;
 type Outcome<T = ()> = Result<T, String>;
@@ -71,9 +73,9 @@ fn declare_known(name: &str, value: &[Token], context: &Context, out: &mut Props
         "border" | "outline" => border::declare,
         "background" | "mask" => background::declare,
         "transition" | "animation" => motion::declare,
-        "font" | "line" | "list" | "content" => text::declare,
+        "font" | "line" | "list" | "content" | "vertical" => text::declare,
         "text" if *name == "text-decoration" => text::declare,
-        "stroke" => stroke::declare,
+        "stroke" | "marker" => stroke::declare,
         "box" | "text" | "filter" | "backdrop" | "clip" => effect::declare,
         "transform" | "perspective" | "object" | "translate" | "rotate" | "scale" => {
             transform::declare
@@ -170,10 +172,7 @@ fn paint_colour(name: &str, value: &[Token], context: &Context) -> Outcome<Json>
         match value {
             [Token::Ident(none)] if none == "none" => return Ok(json!("none")),
             [Token::Url(url)] => {
-                let id = url
-                    .strip_prefix('#')
-                    .ok_or("url() here names a gradient, for example url(#sky)")?;
-                return Ok(json!({"id": id}));
+                return reference(url, "a gradient, for example url(#sky)");
             }
             _ => {}
         }
@@ -186,6 +185,12 @@ fn paint_colour(name: &str, value: &[Token], context: &Context) -> Outcome<Json>
         return Err("it takes one colour".into());
     };
     Ok(json!(colour::hex(colour::parse(token, context)?)))
+}
+
+fn reference(url: &str, what: &str) -> Outcome<Json> {
+    let id = url.strip_prefix('#');
+    let id = id.ok_or_else(|| format!("url() here names {what}"))?;
+    Ok(json!({"id": id}))
 }
 
 fn angle(value: &[Token], context: &Context) -> Outcome<f64> {

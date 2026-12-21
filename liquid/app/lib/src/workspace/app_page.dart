@@ -196,17 +196,19 @@ class _AppPageState extends State<AppPage> {
                 ),
               ),
             ),
-            _Part.app => ListenableBuilder(
-              listenable: _app,
-              builder: (context, _) => SingleChildScrollView(
-                padding: const EdgeInsets.all(WsMetrics.space7),
-                child: Align(
-                  alignment: Alignment.topCenter,
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxWidth: WsMetrics.widthReading,
+            _Part.app => LayoutBuilder(
+              builder: (context, size) => ListenableBuilder(
+                listenable: _app,
+                builder: (context, _) => SingleChildScrollView(
+                  padding: const EdgeInsets.all(WsMetrics.space7),
+                  child: Align(
+                    alignment: Alignment.topCenter,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: WsMetrics.widthReading,
+                      ),
+                      child: _tree(size.maxHeight - WsMetrics.space7 * 2),
                     ),
-                    child: _tree(),
                   ),
                 ),
               ),
@@ -217,10 +219,10 @@ class _AppPageState extends State<AppPage> {
     );
   }
 
-  Widget _tree() {
+  Widget _tree(double height) {
     if (_app.tree case final tree?) {
       return CssView.shows(tree)
-          ? CssView(app: _app)
+          ? CssView(app: _app, height: height)
           : AppKit(node: tree, send: _app.send);
     }
     if (_app.error case final error?) return AppErrorView(message: error);

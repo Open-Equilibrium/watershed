@@ -275,3 +275,49 @@ button:focus { height: 30px; }
   <div className="space">x</div>
   <div className="axis">x</div>
 </div>
+
+=== all-at-once
+.page > div { border: 5px solid #f00; font: 10px/2 Ahem; margin: 10px; padding: 5px; display: flex; }
+.page > .unset { all: unset; }
+.page > .initial { all: initial; font-family: Ahem; }
+.page > .revert { all: revert; }
+.page > .inherit { all: inherit; }
+.page > .back { all: unset; border: 3px solid #00f; }
+---
+<div className="page">
+  <div className="unset">x</div>
+  <div className="initial">x</div>
+  <div className="revert">x</div>
+  <div className="inherit">x</div>
+  <div className="back">x</div>
+  <div>x</div>
+</div>
+
+=== ring-button focus=.b paint=1
+.page { padding: 10px; width: 100px; height: 40px; }
+.b { width: 40px; height: 20px; }
+---
+<div className="page"><button className="b" /></div>
+
+=== ring-field focus=.b paint=1 dark
+.page { padding: 10px; width: 100px; height: 40px; }
+.b { font: 10px Ahem; width: 40px; height: 20px; caret-color: transparent; border: 1px solid #ff0000; }
+---
+<div className="page"><input className="b" /></div>
+
+=== ring-tick focus=.b paint=1
+.page { padding: 10px; width: 100px; height: 40px; }
+---
+<div className="page"><input className="b" type="checkbox" /></div>
+
+=== ring-element focus=.b paint=1
+.page { padding: 10px; width: 100px; height: 40px; }
+.b { width: 40px; height: 20px; border-radius: 6px; }
+---
+<div className="page"><div className="b" tabIndex={0} /></div>
+
+=== ring-plain focus=.b paint=1
+.page { padding: 10px; width: 100px; height: 40px; }
+.b { width: 40px; height: 20px; }
+---
+<div className="page"><div className="b" tabIndex={0} /></div>
