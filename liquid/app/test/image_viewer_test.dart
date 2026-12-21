@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -5,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/image_marks.dart';
 import 'package:liquid/src/agent/image_viewer.dart';
+import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/workspace/media_block.dart';
 
 import 'chat_kit.dart';
@@ -67,6 +69,18 @@ void main() {
     await decoded(tester);
   }
 
+  LiquidIconButton button(WidgetTester tester, String tooltip) => tester.widget(
+    find.byWidgetPredicate(
+      (widget) => widget is LiquidIconButton && widget.tooltip == tooltip,
+    ),
+  );
+
+  Future<void> drawStroke(WidgetTester tester) async {
+    await tap(tester, find.byTooltip('Draw on image'));
+    await tester.drag(surface, const Offset(40, 20));
+    await tester.pumpAndSettle();
+  }
+
   testWidgets('an attached image opens large, arrows step through the others, '
       'and Escape closes it', (tester) async {
     await showAttached(tester, ['one.png', 'notes.txt', 'two.png']);
@@ -119,10 +133,20 @@ void main() {
       'as it was; letters typed in a label stay in it', (tester) async {
     final chat = await showAttached(tester, ['shot.png']);
     await open(tester, 'shot.png');
-    await tap(tester, find.byTooltip('Draw on image'));
-    await tester.drag(surface, const Offset(40, 20));
-    await tester.pumpAndSettle();
+    await drawStroke(tester);
+    expect(button(tester, 'Undo').onPressed, isNotNull);
     await chat.press(LogicalKeyboardKey.keyZ);
+    expect(button(tester, 'Undo').onPressed, isNull);
+
+    for (final (letter, tool) in [
+      (LogicalKeyboardKey.keyA, 'Draw an arrow (A)'),
+      (LogicalKeyboardKey.keyE, 'Erase a stroke (E)'),
+      (LogicalKeyboardKey.keyD, 'Draw freehand (D)'),
+    ]) {
+      expect(button(tester, tool).on, isFalse);
+      await key(tester, letter);
+      expect(button(tester, tool).on, isTrue);
+    }
 
     await key(tester, LogicalKeyboardKey.keyT);
     await tester.tapAt(tester.getCenter(surface));
@@ -145,9 +169,7 @@ void main() {
   ) async {
     final chat = await showAttached(tester, ['shot.png']);
     await open(tester, 'shot.png');
-    await tap(tester, find.byTooltip('Draw on image'));
-    await tester.drag(surface, const Offset(40, 20));
-    await tester.pumpAndSettle();
+    await drawStroke(tester);
     chat.host.failures['upload shot.png'] = 'offline';
     await tap(tester, find.text('Done'));
     await decoded(tester);
@@ -158,6 +180,44 @@ void main() {
     await tap(tester, find.text('Done'));
     await decoded(tester);
     expectNone(surface);
+  });
+
+  testWidgets('a drawing being saved can no longer be cancelled', (
+    tester,
+  ) async {
+    final chat = await showAttached(tester, ['shot.png']);
+    await open(tester, 'shot.png');
+    await drawStroke(tester);
+    final storing = chat.host.gates['upload shot.png'] = Completer<void>();
+    await tap(tester, find.text('Done'));
+    await decoded(tester);
+    expect(button(tester, 'Cancel drawing').onPressed, isNull);
+    await key(tester, LogicalKeyboardKey.escape);
+    expectOne(surface);
+
+    storing.complete();
+    await decoded(tester);
+    expectNone(surface);
+    expect(chat.state.composerDrafts.attachments.items.single.id, 'att-2');
+  });
+
+  testWidgets('a drawing whose image leaves the composer while it is saved '
+      'closes with it', (tester) async {
+    final chat = await showAttached(tester, ['shot.png']);
+    await open(tester, 'shot.png');
+    await drawStroke(tester);
+    final storing = chat.host.gates['upload shot.png'] = Completer<void>();
+    await tap(tester, find.text('Done'));
+    await decoded(tester);
+    final files = chat.state.composerDrafts.attachments;
+    await files.remove(files.items.single.key);
+    await tester.pumpAndSettle();
+    expectNone(viewer);
+
+    storing.complete();
+    await decoded(tester);
+    expect(tester.takeException(), isNull);
+    expect(chat.host.discarded, ['att-1', 'att-2']);
   });
 
   test('erase hits a label or stroke by its box and an arrow by its line', () {

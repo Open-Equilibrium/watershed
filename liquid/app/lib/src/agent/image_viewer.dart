@@ -235,10 +235,14 @@ class _ImageViewerState extends State<ImageViewer> {
                 onDone: () => unawaited(_done()),
               ),
             ),
-            LiquidIconButton(
-              icon: LucideIcons.x,
-              tooltip: 'Cancel drawing',
-              onPressed: _cancelDrawing,
+            ListenableBuilder(
+              listenable: drawing,
+              builder: (context, _) => LiquidIconButton(
+                icon: LucideIcons.x,
+                tooltip: 'Cancel drawing',
+                disabledReason: savingDrawing,
+                onPressed: drawing.saving ? null : _cancelDrawing,
+              ),
             ),
           ],
         ],

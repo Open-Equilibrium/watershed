@@ -22,6 +22,8 @@ enum DrawingTool {
   final IconData icon;
 }
 
+const savingDrawing = 'Saving the drawing…';
+
 const _lineWidth = 4.0;
 const _labelSize = 20.0;
 const _white = Color(0xffffffff);
@@ -52,6 +54,7 @@ class ImageDrawing extends ChangeNotifier {
   ImageMark? _live;
   var saving = false;
   var failed = false;
+  var _closed = false;
 
   Size get size => Size(image.width.toDouble(), image.height.toDouble());
 
@@ -89,6 +92,7 @@ class ImageDrawing extends ChangeNotifier {
 
   @override
   void dispose() {
+    _closed = true;
     label.dispose();
     super.dispose();
   }
@@ -186,7 +190,7 @@ class ImageDrawing extends ChangeNotifier {
       return false;
     } finally {
       saving = false;
-      notifyListeners();
+      if (!_closed) notifyListeners();
     }
   }
 }
@@ -356,7 +360,7 @@ class DrawingToolbar extends StatelessWidget {
               ),
               PrimaryButton(
                 label: 'Done',
-                disabledReason: 'Saving the drawing…',
+                disabledReason: savingDrawing,
                 onPressed: drawing.saving ? null : onDone,
               ),
             ],
