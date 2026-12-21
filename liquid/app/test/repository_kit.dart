@@ -132,6 +132,8 @@ class FakeReads implements RepositoryReads {
   final lookups = <String, BridgeGitHubRepositoryLookup>{};
   Completer<void>? lookupGate;
   Completer<void>? checkoutGate;
+  Completer<void>? threadsGate;
+  Object? threadsError;
   BridgeGitHubStatus status = const BridgeGitHubStatus(
     state: BridgeGitHubState.signedIn,
     login: 'akim',
@@ -176,5 +178,12 @@ class FakeReads implements RepositoryReads {
   Future<BridgeGitHubStatus> githubStatus(String? environment) async => status;
 
   @override
-  Future<List<BridgeHostThread>> threads(String? environment) async => const [];
+  Future<List<BridgeHostThread>> threads(
+    BridgeSourceRepository repository,
+    String? environment,
+  ) async {
+    await threadsGate?.future;
+    if (threadsError case final error?) throw error;
+    return const [];
+  }
 }

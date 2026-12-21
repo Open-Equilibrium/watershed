@@ -145,7 +145,10 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
       sourceId: widget.open.source!,
     );
     final environment = readThrough ?? _reads.threadsEnvironment;
-    final threads = await _reads.threads(environment);
+    final repository = source?.repository;
+    final threads = repository == null
+        ? const <BridgeHostThread>[]
+        : await _reads.threads(repository, environment);
     if (!mounted) return;
     setState(() {
       _source = source;

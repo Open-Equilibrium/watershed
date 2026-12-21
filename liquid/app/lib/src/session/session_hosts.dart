@@ -35,22 +35,26 @@ class GitPages {
     return git;
   }
 
+  Future<List<String>> rootsOf(
+    BridgeSourceRepository repository,
+    String? address,
+  ) async {
+    final wanted = keyOf(repository);
+    return [
+      for (final project
+          in await _state._agents[address]?.gitProjects() ??
+              const <BridgeHostProject>[])
+        if (githubRemoteOf(project.remoteUrl) case final remote?
+            when keyOf(remote) == wanted)
+          project.root,
+    ];
+  }
+
   Future<RepositoryCheckout?> repository(
     BridgeSourceRepository repository,
     String? address,
   ) async {
-    final host = _state._agents[address];
-    if (host == null) return null;
-    final projects = await host.gitProjects();
-    final root = projects
-        .where(
-          (project) => switch (githubRemoteOf(project.remoteUrl)) {
-            final remote? => keyOf(remote) == keyOf(repository),
-            null => false,
-          },
-        )
-        .firstOrNull
-        ?.root;
+    final root = (await rootsOf(repository, address)).firstOrNull;
     if (root == null) return null;
     final git = checkout((
       address: address,
