@@ -168,6 +168,54 @@ void main() {
     expect(chat.actions.single, startsWith('send Plan the release attachme'));
   });
 
+  testWidgets('a message sent while another is on its way leaves out the '
+      'other’s files, which a failed send gives back', (tester) async {
+    pickNotes();
+    final chat = await showChat(tester);
+    await chat.attachFiles();
+    final first = chat.session.gates['send'] = Completer<void>();
+    await chat.submit('Plan the release');
+    expect(chat.submitButton.onPressed, isNull);
+    await key(tester, LogicalKeyboardKey.enter);
+    await chat.submit('Then the tests');
+    expect(chat.actions, [
+      'send Plan the release attachments=att-1',
+      'send Then the tests',
+    ]);
+
+    chat.session.failures['send'] = 'the host is busy';
+    first.complete();
+    await tester.pumpAndSettle();
+    expect(chat.draft.text, 'Plan the release');
+    chat.session.failures.clear();
+    await chat.submit();
+    expect(chat.actions.last, startsWith('send Plan the release attachme'));
+    expect(attached(chat), isEmpty);
+  });
+
+  testWidgets('⏎ pressed again while a new thread starts sends its files '
+      'once', (tester) async {
+    pickNotes();
+    final chat = await showChat(tester, open: null);
+    await chat.attachFiles();
+    final starting = chat.host.gates['start'] = Completer<void>();
+    await chat.enter('Plan the release');
+    await key(tester, LogicalKeyboardKey.enter);
+    await stash(chat);
+    expect(chat.state.stash.value, isEmpty);
+    expect(attached(chat), ['notes.txt']);
+
+    starting.complete();
+    await tester.pumpAndSettle();
+    expect(
+      chat.host.calls.where((call) => call.startsWith('start ')),
+      hasLength(1),
+    );
+    expect(attached(chat), isEmpty);
+    expect(chat.draft.text, isEmpty);
+    expect(chat.host.discarded, isEmpty);
+  });
+
   testWidgets('files sent while they are being stashed stay with the message', (
     tester,
   ) async {

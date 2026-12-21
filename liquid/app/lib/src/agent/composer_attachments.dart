@@ -102,7 +102,7 @@ class ComposerAttachments extends ChangeNotifier {
   ];
 
   List<BridgeAttachment> get ready => [
-    for (final item in _items)
+    for (final item in unsent)
       if (item.state == ComposerAttachmentState.ready) item.uploaded!,
   ];
 
@@ -236,11 +236,11 @@ class ComposerAttachments extends ChangeNotifier {
 
   void release(List<BridgeAttachment> files, {required bool delivered}) {
     for (final BridgeAttachment(:id) in files) {
-      if (!_sending.containsKey(id)) continue;
+      final held = _sending.containsKey(id);
       final environment = _sending.remove(id);
       final item = _items.where((item) => item.uploaded?.id == id).firstOrNull;
       if (item == null) {
-        if (!delivered) unawaited(_discard(environment, id));
+        if (held && !delivered) unawaited(_discard(environment, id));
       } else if (delivered) {
         _items.remove(item);
         _release(item.key);
