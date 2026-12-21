@@ -1165,7 +1165,7 @@ class _ThreadCard extends StatelessWidget {
                     padding: EdgeInsetsDirectional.fromSTEB(
                       sideInset,
                       WsMetrics.space2,
-                      tide ? SoftStart.endPadding : sideInset,
+                      sideInset,
                       WsMetrics.space2,
                     ),
                     child: Column(
@@ -1184,7 +1184,7 @@ class _ThreadCard extends StatelessWidget {
                                 ),
                               ),
                             ),
-                            Flexible(
+                            Expanded(
                               child: Stack(
                                 alignment: Alignment.centerRight,
                                 children: [

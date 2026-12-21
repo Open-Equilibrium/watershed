@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -372,7 +371,6 @@ class _CapRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final controls = menu == null ? 0.0 : WsMetrics.rowMenu;
     final text = TextStyle(
       color: row.pale
           ? ws.textFaint
@@ -388,9 +386,7 @@ class _CapRow extends StatelessWidget {
       height: WsMetrics.rowSide,
       padding: EdgeInsetsDirectional.only(
         start: sideInset + row.depth * 18,
-        end: selected
-            ? math.max(sideInset, SoftStart.endPadding - controls)
-            : sideInset,
+        end: sideInset,
       ),
       child: Row(
         children: [
