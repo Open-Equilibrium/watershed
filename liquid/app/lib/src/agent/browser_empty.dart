@@ -8,6 +8,7 @@ import '../rust/api/details.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'page_notice.dart';
 
 class BrowserEmpty extends StatelessWidget {
   const BrowserEmpty({
@@ -27,7 +28,15 @@ class BrowserEmpty extends StatelessWidget {
     builder: (context, _) {
       final recent = history.recent;
       final live = servers.value;
-      if (recent.isEmpty && live.isEmpty) return const _Nothing();
+      if (recent.isEmpty && live.isEmpty) {
+        return const TitledNotice(
+          icon: LucideIcons.globe,
+          title: 'No preview yet',
+          detail:
+              'Type a URL above, or run a dev script. Local servers this '
+              'thread starts will show up here automatically.',
+        );
+      }
       final now = DateTime.now();
       return SingleChildScrollView(
         padding: const EdgeInsets.symmetric(
@@ -91,45 +100,6 @@ String _label(Uri url) {
   final fragment = url.hasFragment ? '#${url.fragment}' : '';
   final host = url.hasPort ? '${url.host}:${url.port}' : url.host;
   return '$host$path$query$fragment';
-}
-
-class _Nothing extends StatelessWidget {
-  const _Nothing();
-
-  @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(WsMetrics.space4),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          spacing: WsMetrics.space2,
-          children: [
-            Container(
-              width: 36,
-              height: 36,
-              decoration: roundedBox(ws.surface),
-              child: Icon(LucideIcons.globe, size: 18, color: ws.textMuted),
-            ),
-            Text(
-              'No preview yet',
-              style: TextStyle(color: ws.text, fontWeight: WsMetrics.fwMedium),
-            ),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 360),
-              child: Text(
-                'Type a URL above, or run a dev script. Local servers this '
-                'thread starts will show up here automatically.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: ws.textMuted),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 }
 
 class _Section extends StatelessWidget {

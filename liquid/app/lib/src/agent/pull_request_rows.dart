@@ -3,13 +3,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../controls.dart';
 import '../menu.dart';
 import '../rust/api/git.dart';
 import '../session/session_state.dart';
 import '../theme/text_figures.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'confirm_action.dart';
 import 'failures.dart';
 import 'pull_request_actions.dart';
 import 'pull_request_checks.dart';
@@ -21,27 +21,13 @@ Future<bool> confirmMerge(
   BridgePullRequestDetail detail,
   String method,
   String singular,
-) async {
-  final merge = await showDialog<bool>(
-    context: context,
-    builder: (context) => ActionDialog(
-      title: 'Merge $singular?',
-      actions: [
-        PrimaryButton(
-          label: 'Merge',
-          onPressed: () => Navigator.of(context).pop(true),
-        ),
-      ],
-      children: [
-        Text(
-          'This merges #${detail.number} with ${mergeMethodLabels[method] ?? method}.',
-          style: DangerDialog.text(context),
-        ),
-      ],
-    ),
-  );
-  return merge == true;
-}
+) => confirmAction(
+  context,
+  title: 'Merge $singular?',
+  action: 'Merge',
+  text:
+      'This merges #${detail.number} with ${mergeMethodLabels[method] ?? method}.',
+);
 
 class PullRequestRows extends StatelessWidget {
   const PullRequestRows({super.key, required this.state, required this.onOpen});

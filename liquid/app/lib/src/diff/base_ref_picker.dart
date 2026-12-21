@@ -4,9 +4,9 @@ import 'package:flutter/material.dart';
 
 import '../choice_rows.dart';
 import '../menu.dart';
-import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'menu_trigger.dart';
 
 class BaseRefPicker extends StatefulWidget {
   const BaseRefPicker({
@@ -72,26 +72,7 @@ class _BaseRefPickerState extends State<BaseRefPicker> {
             widget.chosen,
             choose,
           ),
-          child: Container(
-            height: 28,
-            padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
-            decoration: roundedBox(null, border: ws.borderStrong),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Flexible(
-                  child: Text(
-                    widget.base,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.labelMedium,
-                  ),
-                ),
-                const SizedBox(width: WsMetrics.space2),
-                Icon(LucideIcons.chevronDown, size: 13, color: ws.textFaint),
-              ],
-            ),
-          ),
+          child: MenuTrigger(widget.base),
         ),
       ],
     );

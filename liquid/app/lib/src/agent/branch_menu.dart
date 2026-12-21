@@ -13,6 +13,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/row_menu.dart';
 import 'checkout_pull_request.dart';
+import 'confirm_action.dart';
 import 'failures.dart';
 import 'session_card_rows.dart';
 
@@ -222,25 +223,12 @@ Future<bool> _carryChanges(
   String branch,
 ) async {
   if (state.thread.git.value.status.value?.changes.isEmpty ?? true) return true;
-  final confirmed = await showDialog<bool>(
-    context: context,
-    builder: (context) => ActionDialog(
-      title: 'Switch to $branch?',
-      actions: [
-        PrimaryButton(
-          label: 'Switch branch',
-          onPressed: () => Navigator.of(context).pop(true),
-        ),
-      ],
-      children: [
-        Text(
-          'You have uncommitted changes. They’ll carry over to the other branch, or block the switch if they conflict.',
-          style: DangerDialog.text(context),
-        ),
-      ],
-    ),
+  return confirmAction(
+    context,
+    title: 'Switch to $branch?',
+    action: 'Switch branch',
+    text: 'You have uncommitted changes. They’ll carry over to the other branch, or block the switch if they conflict.',
   );
-  return confirmed ?? false;
 }
 
 class _BranchPicker extends StatefulWidget {

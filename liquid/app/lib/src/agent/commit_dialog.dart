@@ -159,24 +159,7 @@ class _CommitDialogState extends State<_CommitDialog> {
                       ),
                       Align(
                         alignment: Alignment.centerRight,
-                        child: Text.rich(
-                          TextSpan(
-                            children: [
-                              TextSpan(
-                                text:
-                                    '+${chosen.fold(0, (sum, file) => sum + file.added)}',
-                                style: TextStyle(color: ws.diffAddStrong),
-                              ),
-                              TextSpan(text: ' / ', style: muted),
-                              TextSpan(
-                                text:
-                                    '-${chosen.fold(0, (sum, file) => sum + file.removed)}',
-                                style: TextStyle(color: ws.diffDelStrong),
-                              ),
-                            ],
-                          ),
-                          style: monoStyle(context),
-                        ),
+                        child: _counts(chosen),
                       ),
                     ],
                   ),
@@ -200,6 +183,26 @@ class _CommitDialogState extends State<_CommitDialog> {
       );
     },
   );
+
+  Widget _counts(List<BridgeFileChange> files) {
+    final ws = context.ws;
+    return Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(
+            text: '+${files.fold(0, (sum, file) => sum + file.added)}',
+            style: TextStyle(color: ws.diffAddStrong),
+          ),
+          TextSpan(text: ' / ', style: compactStyle(ws.textMuted)),
+          TextSpan(
+            text: '-${files.fold(0, (sum, file) => sum + file.removed)}',
+            style: TextStyle(color: ws.diffDelStrong),
+          ),
+        ],
+      ),
+      style: monoStyle(context),
+    );
+  }
 
   Widget _row(BuildContext context, BridgeFileChange file) {
     final ws = context.ws;
@@ -227,25 +230,7 @@ class _CommitDialogState extends State<_CommitDialog> {
             style: monoStyle(context, color: excluded ? ws.textMuted : null),
           ),
         ),
-        if (excluded)
-          Text('Excluded', style: muted)
-        else
-          Text.rich(
-            TextSpan(
-              children: [
-                TextSpan(
-                  text: '+${file.added}',
-                  style: TextStyle(color: ws.diffAddStrong),
-                ),
-                TextSpan(text: ' / ', style: muted),
-                TextSpan(
-                  text: '-${file.removed}',
-                  style: TextStyle(color: ws.diffDelStrong),
-                ),
-              ],
-            ),
-            style: monoStyle(context),
-          ),
+        if (excluded) Text('Excluded', style: muted) else _counts([file]),
       ],
     );
   }

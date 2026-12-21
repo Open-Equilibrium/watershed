@@ -504,12 +504,7 @@ class _ServerPageViewState extends State<ServerPageView> {
       label: 'Browser dialog',
       child: Container(
         padding: const EdgeInsets.all(WsMetrics.space3),
-        decoration: BoxDecoration(
-          color: ws.card,
-          border: Border.all(color: ws.border),
-          borderRadius: BorderRadius.circular(WsMetrics.radius),
-          boxShadow: ws.shadow,
-        ),
+        decoration: _floatingBox(ws),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: WsMetrics.space2,
@@ -565,12 +560,7 @@ class _ServerPageViewState extends State<ServerPageView> {
             constraints: BoxConstraints(
               maxHeight: math.max(80, size.height - anchor.dy),
             ),
-            decoration: BoxDecoration(
-              color: ws.card,
-              border: Border.all(color: ws.border),
-              borderRadius: BorderRadius.circular(WsMetrics.radius),
-              boxShadow: ws.shadow,
-            ),
+            decoration: _floatingBox(ws),
             child: ListView(
               shrinkWrap: true,
               padding: const EdgeInsets.symmetric(vertical: WsMetrics.space1),
@@ -602,6 +592,9 @@ class _ServerPageViewState extends State<ServerPageView> {
     );
   }
 }
+
+BoxDecoration _floatingBox(WsPalette ws) =>
+    roundedBox(ws.card, border: ws.border).copyWith(boxShadow: ws.shadow);
 
 const _cursorSize = 20.0;
 const _recent = Duration(milliseconds: 700);

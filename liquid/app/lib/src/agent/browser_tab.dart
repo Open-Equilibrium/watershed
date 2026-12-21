@@ -389,6 +389,19 @@ class _BrowserTabState extends State<BrowserTab> {
     final found = widget.page.found;
     final viewport = widget.page.viewport;
     final failure = _status.failure;
+    MenuRow onPage(
+      ValueChanged<VoidCallback> choose,
+      String label,
+      VoidCallback run, {
+      Key? key,
+      String? detail,
+    }) => MenuRow(
+      key: key,
+      label: label,
+      detail: detail,
+      disabledReason: openPageFirst,
+      onTap: url == null ? null : () => choose(run),
+    );
     return Actions(
       actions: {
         FocusBrowserAddressIntent: CallbackAction<FocusBrowserAddressIntent>(
@@ -478,48 +491,41 @@ class _BrowserTabState extends State<BrowserTab> {
                       ),
                   ],
                   entries: (choose) => [
-                    MenuRow(
+                    onPage(
+                      choose,
+                      'Find on page',
+                      _openFind,
                       key: const Key('browser find'),
-                      label: 'Find on page',
                       detail: Fixed.browserFind.display,
-                      disabledReason: openPageFirst,
-                      onTap: url == null ? null : () => choose(_openFind),
                     ),
-                    MenuRow(
-                      label: 'Hard reload',
-                      disabledReason: openPageFirst,
-                      onTap: url == null
-                          ? null
-                          : () => choose(() => unawaited(_hardReload())),
+                    onPage(
+                      choose,
+                      'Hard reload',
+                      () => unawaited(_hardReload()),
                     ),
-                    MenuRow(
-                      label: 'Open DevTools',
-                      disabledReason: openPageFirst,
-                      onTap: url == null
-                          ? null
-                          : () => choose(() => unawaited(_inspect())),
+                    onPage(
+                      choose,
+                      'Open DevTools',
+                      () => unawaited(_inspect()),
                     ),
-                    MenuRow(
-                      label: widget.page.separate
-                          ? 'Close separate preview window'
-                          : 'Open separate preview window',
-                      disabledReason: openPageFirst,
-                      onTap: url == null
-                          ? null
-                          : () => choose(
-                              () => unawaited(
-                                widget.page.separate
-                                    ? widget.page.closeSeparate()
-                                    : widget.page.openSeparate(),
-                              ),
-                            ),
-                    ),
+                    if (widget.page.separate)
+                      onPage(
+                        choose,
+                        'Close separate preview window',
+                        () => unawaited(widget.page.closeSeparate()),
+                      )
+                    else
+                      onPage(
+                        choose,
+                        'Open separate preview window',
+                        () => unawaited(widget.page.openSeparate()),
+                      ),
                     if (widget.onMoveToServer case final move?)
-                      MenuRow(
+                      onPage(
+                        choose,
+                        openInServerBrowser,
+                        move,
                         key: const Key('browser move to server'),
-                        label: openInServerBrowser,
-                        disabledReason: openPageFirst,
-                        onTap: url == null ? null : () => choose(move),
                       ),
                     ...browserDisplayMenu(
                       choose,

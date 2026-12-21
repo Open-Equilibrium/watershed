@@ -8,6 +8,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../session/turn_scope.dart';
+import 'menu_trigger.dart';
 
 class TurnHeader extends StatelessWidget {
   const TurnHeader({
@@ -100,27 +101,7 @@ class TurnHeader extends StatelessWidget {
       tooltip: 'Choose the turn',
       onSelected: onSelect,
       entries: entries,
-      child: Container(
-        height: 28,
-        padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
-        decoration: roundedBox(null, border: ws.borderStrong),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Flexible(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.labelMedium
-                    ?.copyWith(fontWeight: WsMetrics.fwSemibold),
-              ),
-            ),
-            const SizedBox(width: WsMetrics.space2),
-            Icon(LucideIcons.chevronDown, size: 13, color: ws.textFaint),
-          ],
-        ),
-      ),
+      child: MenuTrigger(label, weight: WsMetrics.fwSemibold),
     );
   }
 }

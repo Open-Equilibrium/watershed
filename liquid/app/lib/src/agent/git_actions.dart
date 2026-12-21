@@ -30,7 +30,15 @@ class GitActionsControl extends StatelessWidget {
         }
         if (!git.gitThread) return const SizedBox.shrink();
         if (git.result.value case final result?) {
-          return _Result(result: result);
+          return _StatusRow(
+            leading: Icon(
+              LucideIcons.check,
+              size: 14,
+              color: context.ws.success,
+            ),
+            title: result.title,
+            description: result.description,
+          );
         }
         return _SplitRow(state: state, git: git);
       },
@@ -44,64 +52,44 @@ class _Progress extends StatelessWidget {
   final GitRunning running;
 
   @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: 10,
-        vertical: WsMetrics.space2,
+  Widget build(BuildContext context) => _StatusRow(
+    leading: const SizedBox.square(
+      dimension: 14,
+      child: CircularProgressIndicator(strokeWidth: 1.5),
+    ),
+    title: running.label,
+    description: running.output,
+    tooltip: running.output,
+    trailing: StreamBuilder<int>(
+      stream: Stream.periodic(const Duration(seconds: 1), (tick) => tick),
+      builder: (context, _) => Text(
+        elapsed(DateTime.now().difference(running.since)),
+        style: smallStyle(context.ws.textFaint).tabular,
       ),
-      child: Row(
-        spacing: 10,
-        children: [
-          const SizedBox.square(
-            dimension: 14,
-            child: CircularProgressIndicator(strokeWidth: 1.5),
-          ),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  running.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: compactStyle(ws.text, WsMetrics.fwMedium),
-                ),
-                if (running.output case final output?)
-                  Tooltip(
-                    message: output,
-                    child: Text(
-                      output,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: smallStyle(ws.textMuted),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          StreamBuilder<int>(
-            stream: Stream.periodic(const Duration(seconds: 1), (tick) => tick),
-            builder: (context, _) => Text(
-              elapsed(DateTime.now().difference(running.since)),
-              style: smallStyle(ws.textFaint).tabular,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+    ),
+  );
 }
 
-class _Result extends StatelessWidget {
-  const _Result({required this.result});
+class _StatusRow extends StatelessWidget {
+  const _StatusRow({
+    required this.leading,
+    required this.title,
+    required this.description,
+    this.tooltip,
+    this.trailing,
+  });
 
-  final GitResult result;
+  final Widget leading;
+  final String title;
+  final String? description;
+  final String? tooltip;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
+    Text line(String text, TextStyle style) =>
+        Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: style);
     return Padding(
       padding: const EdgeInsets.symmetric(
         horizontal: 10,
@@ -110,27 +98,24 @@ class _Result extends StatelessWidget {
       child: Row(
         spacing: 10,
         children: [
-          Icon(LucideIcons.check, size: 14, color: ws.success),
+          leading,
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  result.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: compactStyle(ws.text, WsMetrics.fwMedium),
-                ),
-                if (result.description case final description?)
-                  Text(
-                    description,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: smallStyle(ws.textMuted),
-                  ),
+                line(title, compactStyle(ws.text, WsMetrics.fwMedium)),
+                if (description case final description?)
+                  if (tooltip case final tooltip?)
+                    Tooltip(
+                      message: tooltip,
+                      child: line(description, smallStyle(ws.textMuted)),
+                    )
+                  else
+                    line(description, smallStyle(ws.textMuted)),
               ],
             ),
           ),
+          ?trailing,
         ],
       ),
     );
