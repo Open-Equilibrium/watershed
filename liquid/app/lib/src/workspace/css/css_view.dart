@@ -8,8 +8,11 @@ import 'package:flutter/services.dart';
 
 import '../../theme/theme.dart';
 import '../app_view.dart';
+import 'css_asks.dart';
 import 'css_assets.dart';
 import 'css_canvas.dart';
+import 'css_elements.dart';
+import 'css_events.dart';
 import 'css_fonts.dart';
 import 'css_ink.dart';
 import 'css_input.dart';
@@ -17,7 +20,11 @@ import 'css_limits.dart';
 import 'css_parts.dart';
 import 'css_render.dart';
 import 'css_scene.dart';
+import 'css_scroll.dart';
+import 'css_timers.dart';
 import 'css_value.dart';
+
+const _measureEvery = Duration(milliseconds: 100);
 
 class CssView extends StatefulWidget {
   const CssView({super.key, required this.app, this.height});
@@ -34,18 +41,35 @@ class CssView extends StatefulWidget {
 class CssViewState extends State<CssView> with SingleTickerProviderStateMixin {
   late final _assets = CssAssets(widget.app, _loaded);
   late final scene = Scene(AppInk(fonts: CssFonts(), images: _assets.image));
-  late final _input = CssInput(
+  late final elements = CssElements(scene);
+  late final _events = CssEvents(
     scene: scene,
-    send: widget.app.send,
+    app: widget.app,
+    fresh: elements.fresh,
+  );
+  late final _scrolls = CssScroll(scene, moved: _settle);
+  late final input = CssInput(
+    scene: scene,
+    events: _events,
+    scrolls: _scrolls,
     restyle: _restyle,
   );
-  late final _parts = SceneParts(scene, _input);
+  late final _asks = CssAsks(
+    app: widget.app,
+    elements: elements,
+    input: input,
+    scrolls: _scrolls,
+  );
+  late final _timers = CssTimers((id) => widget.app.send(id, null));
+  late final _parts = SceneParts(scene, input);
   late final Ticker _ticker = createTicker((elapsed) {
     _guarded(() => _tick(elapsed));
   });
-  final _timers = <int, (int, Timer)>{};
-  final _handlers = <int, int>{};
   Json? _tree;
+  Json _state = const {};
+  int _measured = 0;
+  var _settling = false;
+  var _steadied = Duration.zero;
   Json _around = const {};
   double _width = 0;
   double _window = 0;
@@ -69,7 +93,7 @@ class CssViewState extends State<CssView> with SingleTickerProviderStateMixin {
     widget.app
       ..onFrame = ((frame) => _guarded(() => _framed(frame)))
       ..addListener(_listened);
-    HardwareKeyboard.instance.addHandler(_input.keyed);
+    HardwareKeyboard.instance.addHandler(input.keyed);
   }
 
   @override
@@ -78,7 +102,7 @@ class CssViewState extends State<CssView> with SingleTickerProviderStateMixin {
     final page = Scrollable.maybeOf(context)?.position;
     if (page != _page) {
       _page?.removeListener(_look);
-      _page = page?..addListener(_look);
+      _scrolls.page = _page = page?..addListener(_look);
     }
     final media = MediaQuery.of(context);
     final ws = context.ws;
@@ -115,13 +139,12 @@ class CssViewState extends State<CssView> with SingleTickerProviderStateMixin {
     widget.app
       ..onFrame = null
       ..removeListener(_listened);
-    HardwareKeyboard.instance.removeHandler(_input.keyed);
+    HardwareKeyboard.instance.removeHandler(input.keyed);
     _page?.removeListener(_look);
     _ticker.dispose();
-    for (final (_, timer) in _timers.values) {
-      timer.cancel();
-    }
-    _input.dispose();
+    _timers.clear();
+    _scrolls.dispose();
+    input.dispose();
     _assets.dispose();
     scene.dispose();
     super.dispose();
@@ -161,6 +184,7 @@ class CssViewState extends State<CssView> with SingleTickerProviderStateMixin {
     admit(tree);
     _tree = tree;
     final css = _css;
+    if (css['turn'] == null && _shown) return _reopened();
     if (css['turn'] == _asked) _awaiting = false;
     _framing = false;
     if (_restyleAgain && !_awaiting) _restyle();
@@ -169,12 +193,14 @@ class CssViewState extends State<CssView> with SingleTickerProviderStateMixin {
       _shown = true;
     }
     _assets.declare(css['fonts']! as List);
+    _events.version = number(css['version']).toInt();
     scene.update(tree);
-    _input.rebind();
-    _retime();
+    input.rebind();
+    elements.track();
     for (final box in scene.canvases) {
       _pendingFrames.add(box.canvas!);
     }
+    _accept(css);
     _look();
     _pump();
     if (mounted) setState(() {});
@@ -198,7 +224,54 @@ class CssViewState extends State<CssView> with SingleTickerProviderStateMixin {
     if (mounted && _asked > 0 && _visibleHeight() != _height) _restyle();
   }
 
-  void _restyle() {
+  void _reopened() {
+    _shown = false;
+    _awaiting = false;
+    _framing = false;
+    _measured = 0;
+    _timers.clear();
+    elements.reset();
+    _events.release();
+    _restyle(fresh: true);
+  }
+
+  void _accept(Json css) {
+    _state = css;
+    _timers.want((css['timers'] as List?) ?? const []);
+    _events.heard(css);
+    _settle();
+  }
+
+  void _settle() {
+    final idle =
+        !elements.watched &&
+        _state['wait'] != true &&
+        ((_state['asks'] as List?) ?? const []).isEmpty;
+    if (idle || _settling) return;
+    _settling = true;
+    SchedulerBinding.instance
+      ..addPostFrameCallback((_) {
+        _settling = false;
+        if (mounted) _guarded(_settled);
+      })
+      ..ensureVisualUpdate();
+  }
+
+  void _settled() {
+    if (scene.relayout) return _settle();
+    final ran = _asks.run((_state['asks'] as List?) ?? const []);
+    final boxes = elements.fresh();
+    final render = number(_state['render']).toInt();
+    final due = _state['wait'] == true && render != _measured;
+    if (!ran && boxes.isEmpty && !due) return;
+    _measured = render;
+    _control({'op': 'measure', 'render': render, 'boxes': boxes});
+  }
+
+  void _control(Json message) =>
+      widget.app.send(0, {...message, 'ran': widget.app.ran});
+
+  void _restyle({bool fresh = false}) {
     if (_awaiting) {
       _restyleAgain = true;
       return;
@@ -206,7 +279,7 @@ class CssViewState extends State<CssView> with SingleTickerProviderStateMixin {
     _restyleAgain = false;
     _awaiting = true;
     _asked = ++_turn;
-    widget.app.send(0, {
+    _control({
       'op': 'style',
       'turn': _asked,
       'version': _tree == null ? 0 : _css['version'],
@@ -214,7 +287,7 @@ class CssViewState extends State<CssView> with SingleTickerProviderStateMixin {
         ..._around,
         'width': _width,
         'height': _height = _visibleHeight(),
-        ..._input.states,
+        if (!fresh) ...input.states,
       },
     });
   }
@@ -225,26 +298,6 @@ class CssViewState extends State<CssView> with SingleTickerProviderStateMixin {
     scheduleMicrotask(() {
       if (mounted) _restyle();
     });
-  }
-
-  void _retime() {
-    final wanted = _visible ? (_css['timers'] as List?) ?? const [] : const [];
-    for (final index in _timers.keys.toList()) {
-      if (index >= wanted.length ||
-          (wanted[index] as List)[1] != _timers[index]!.$1) {
-        _timers.remove(index)!.$2.cancel();
-      }
-    }
-    for (final (index, raw) in wanted.indexed) {
-      final [handler as int, ms as num] = raw as List;
-      _handlers[index] = handler;
-      _timers[index] ??= (
-        ms.round(),
-        Timer.periodic(Duration(milliseconds: ms.round()), (_) {
-          widget.app.send(_handlers[index]!, null);
-        }),
-      );
-    }
   }
 
   void _look() {
@@ -258,14 +311,15 @@ class CssViewState extends State<CssView> with SingleTickerProviderStateMixin {
           box.getTransformTo(viewport),
           Offset.zero & box.size,
         );
-        visible = rect.overlaps(Offset.zero & viewport.size);
+        final window = Offset.zero & viewport.size;
+        visible = rect.overlaps(window);
+        elements.window = window.shift(-rect.topLeft);
       }
     }
-    if (visible != _visible) {
-      _visible = visible;
-      _retime();
-    }
+    _visible = visible;
+    _timers.paused = !visible;
     _run();
+    _settle();
   }
 
   bool get _animated =>
@@ -275,6 +329,7 @@ class CssViewState extends State<CssView> with SingleTickerProviderStateMixin {
     final run = _visible && (scene.moving || _animated);
     if (run && !_ticker.isActive) {
       _last = null;
+      _steadied = Duration.zero;
       unawaited(_ticker.start());
     } else if (!run && _ticker.isActive) {
       _ticker.stop();
@@ -287,13 +342,20 @@ class CssViewState extends State<CssView> with SingleTickerProviderStateMixin {
         : (elapsed - _last!).inMicroseconds / Duration.microsecondsPerSecond;
     _last = elapsed;
     scene.step(scene.now + math.min(passed, 0.25));
+    if (scene.moving && elapsed - _steadied > _measureEvery) {
+      _steadied = elapsed;
+      _settle();
+    }
     if (_animated) {
       for (final box in scene.canvases) {
         if (box.props['animate'] == true) _pendingFrames.add(box.canvas!);
       }
       _pump();
     }
-    if (!scene.moving && !_animated) _ticker.stop();
+    if (!scene.moving && !_animated) {
+      _ticker.stop();
+      _settle();
+    }
   }
 
   void _pump() {
@@ -312,7 +374,7 @@ class CssViewState extends State<CssView> with SingleTickerProviderStateMixin {
     final before = _drawnAt[index] ?? scene.now;
     _drawnAt[index] = scene.now;
     _turn++;
-    widget.app.send(0, {
+    _control({
       'op': 'frame',
       'turn': -_turn,
       'canvas': index,
@@ -321,12 +383,16 @@ class CssViewState extends State<CssView> with SingleTickerProviderStateMixin {
         'dt': scene.now - before,
         'width': box.contentRect.width,
         'height': box.contentRect.height,
-        'reduced': scene.still,
       },
     });
   }
 
   void _framed(Json frame) {
+    if (frame['css'] case final Json css) {
+      admitState(css);
+      _accept(css);
+    }
+    if (frame['canvas'] == null) return;
     _framing = false;
     final box = scene.canvases
         .where((box) => box.canvas == frame['canvas'])
@@ -353,7 +419,7 @@ class CssViewState extends State<CssView> with SingleTickerProviderStateMixin {
         style: const TextStyle(),
         child: SceneView(
           scene: scene,
-          input: _input,
+          input: input,
           guard: _guarded,
           children: parts,
         ),

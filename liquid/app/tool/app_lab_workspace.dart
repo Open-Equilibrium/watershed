@@ -33,7 +33,8 @@ final class LabWorkspace implements LiquidWorkspace {
     if (said['kind'] == 'files') return _files.complete(text);
     final kind = BridgeAppViewKind.values.byName(said['kind']! as String);
     if (text.startsWith('{"canvas":')) {
-      frames.add((jsonDecode(text) as Map<String, Object?>)['canvas']! as int);
+      final frame = jsonDecode(text) as Map<String, Object?>;
+      if (frame['canvas'] case final int canvas) frames.add(canvas);
     }
     _views.add(BridgeAppView(kind: kind, text: text));
     if (!answered.isCompleted) answered.complete();

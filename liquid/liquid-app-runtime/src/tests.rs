@@ -5,6 +5,8 @@ use crate::{
 };
 use serde_json::{Value, json};
 
+mod live;
+
 const APP: &str = r#"import { add } from "./math";
 import { app, query, action, table, text } from "liquid:app";
 const items = table("Items", { name: text() });
@@ -239,13 +241,13 @@ fn a_view_keeps_its_state_across_events_and_pushed_results_and_ends_with_its_clo
         json!({"op": "open_view", "view": 1}),
         answer(json!({"pending": true})),
         render("dispatch", json!([1, null])),
-        render("dispatch", json!([4, null])),
+        render("dispatch", json!([2, null])),
         refuse("first"),
         refuse("second"),
         render("push", json!([1, 7])),
         render("fail", json!([1, "the query broke"])),
         render("push", json!([1, 8])),
-        render("dispatch", json!([9, null])),
+        render("dispatch", json!([1, null])),
         json!({"op": "close_view", "view": 1}),
         render("push", json!([1, 7])),
         json!("not a request"),
@@ -330,7 +332,7 @@ fn free_markup_is_styled_restyled_without_app_code_and_drawn_frame_by_frame() {
     assert_eq!(colour(&seen[1], &page(&seen[1])), "#ff0000ff");
     assert_eq!(
         (&button(&seen[1])["d"], &seen[1]["css"]["timers"][0][1]),
-        (&json!(9), &json!(500))
+        (&json!(11), &json!(500))
     );
     assert_eq!(
         page(&seen[1])["children"][3]["children"][0]["children"][0]["type"],

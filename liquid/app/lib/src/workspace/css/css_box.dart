@@ -47,6 +47,7 @@ final class Box {
   int sensitive = 0;
   int touch = 0;
 
+  Object token = Object();
   Box? parent;
   List<Box> children = [];
   List<Box> inlines = const [];

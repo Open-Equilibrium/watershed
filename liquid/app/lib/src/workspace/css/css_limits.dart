@@ -8,6 +8,10 @@ const maxStops = 128;
 const maxEffects = 64;
 const maxTimers = 100;
 const minTimerMs = 50;
+const maxTimerMs = 0x7fffffff;
+const maxAsks = 64;
+const maxAskText = 8192;
+const maxWatched = 500;
 const maxBlur = 200;
 const maxDrawCommands = 20000;
 const maxDashes = 100000;
@@ -32,13 +36,18 @@ void admit(Json tree) {
   final css = tree['css']! as Json;
   final styles = (css['styles']! as List).cast<Json>();
   final heavy = [for (final style in styles) _checked(style)];
-  _timers((css['timers'] as List?) ?? const []);
-  var (parts, effects) = (0, 0);
+  admitState(css);
+  var (parts, effects, watched) = (0, 0, 0);
   void visit(Json node, int depth) {
     if (++parts > maxParts) throw const AppRefused('It has too many elements.');
     if (depth > maxDepth) throw const AppRefused('It nests too deeply.');
     if (node['id'] case final int id when id < 0 || id >= maxNodes) {
       throw const AppRefused('It has too many elements.');
+    }
+    if (node['props'] case {'ref': final Object? id}) {
+      if (id is! int || ++watched > maxWatched) {
+        throw const AppRefused('It uses more than $maxWatched elements.');
+      }
     }
     if (node['s'] case final int style when heavy[style]) {
       if (++effects > maxEffects) {
@@ -53,12 +62,35 @@ void admit(Json tree) {
   visit(tree, 1);
 }
 
+void admitState(Json css) {
+  _timers((css['timers'] as List?) ?? const []);
+  _asks((css['asks'] as List?) ?? const []);
+}
+
+void _asks(List<Object?> asks) {
+  if (asks.length > maxAsks) throw const AppRefused('It asks for too much.');
+  for (final ask in asks) {
+    final [turn, id, what, ...rest] = ask! as List;
+    final sound = rest.every(
+      (part) =>
+          part == null ||
+          part is bool ||
+          part is num && part.isFinite ||
+          part is String && part.length <= maxAskText,
+    );
+    if (turn is! int || id is! int || what is! String || !sound) {
+      throw const AppRefused('It asks for something unknown.');
+    }
+  }
+}
+
 void _timers(List<Object?> timers) {
   if (timers.length > maxTimers) {
     throw const AppRefused('It runs more than $maxTimers timers.');
   }
   for (final timer in timers) {
-    if (number((timer! as List)[1]) < minTimerMs) {
+    final [id, ms, ..._] = timer! as List;
+    if (id is! int || number(ms) < minTimerMs || number(ms) > maxTimerMs) {
       throw const AppRefused('A timer runs too often.');
     }
   }

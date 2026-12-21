@@ -64,27 +64,56 @@ export declare function useQuery<T = unknown>(name: string, args?: Record<string
 export declare function useAction<A = Record<string, unknown>, R = unknown>(name: string): (args?: A) => Promise<R>;
 export declare function useRef<T>(initial: T): { current: T };
 export declare function useMemo<T>(make: () => T, deps: unknown[]): T;
-export declare function useEffect(run: () => void | (() => void), deps: unknown[]): void;
-export declare function useInterval(run: () => void | Promise<void>, ms: number | null): void;
+export declare function useEffect(run: () => void | (() => void), deps?: unknown[]): void;
+export declare function useInterval(run: (() => void | Promise<void>) | null, ms: number | null): void;
 
+export interface AppRect { x: number; y: number; width: number; height: number; left: number; top: number; right: number; bottom: number }
+export interface ScrollTo { left?: number; top?: number; behavior?: "auto" | "instant" | "smooth" }
+type Edge = "start" | "center" | "end" | "nearest";
+export interface AppElement {
+  readonly tagName: string; readonly id: string; readonly className: string; readonly name: string; readonly type: string;
+  readonly dataset: Record<string, string>; readonly disabled: boolean; readonly value: string; readonly checked: boolean;
+  readonly parentElement: AppElement | null;
+  readonly offsetLeft: number; readonly offsetTop: number; readonly offsetWidth: number; readonly offsetHeight: number;
+  readonly clientLeft: number; readonly clientTop: number; readonly clientWidth: number; readonly clientHeight: number;
+  readonly scrollWidth: number; readonly scrollHeight: number; scrollLeft: number; scrollTop: number;
+  getAttribute(name: string): string | null; contains(other: AppElement | null): boolean; getBoundingClientRect(): AppRect;
+  scrollTo(to: ScrollTo): void; scrollTo(left: number, top: number): void; scrollBy(by: ScrollTo): void; scrollBy(left: number, top: number): void;
+  scrollIntoView(how?: boolean | { block?: Edge; inline?: Edge; behavior?: "auto" | "instant" | "smooth" }): void;
+  focus(): void; blur(): void; setPointerCapture(pointerId?: number): void; releasePointerCapture(pointerId?: number): void;
+}
 export interface AppEvent {
-  type: string;
-  target: { value?: string; checked?: boolean };
-  x: number; y: number; width: number; height: number; key: string; repeat: boolean; deltaY: number;
-  shiftKey: boolean; metaKey: boolean; ctrlKey: boolean; altKey: boolean;
+  readonly type: string; readonly target: AppElement; readonly currentTarget: AppElement; readonly defaultPrevented: boolean;
+  x: number; y: number; width: number; height: number; clientX: number; clientY: number;
+  pointerId: number; pointerType: "mouse" | "touch" | "pen"; button: number; buttons: number; deltaX: number; deltaY: number;
+  key: string; code: string; repeat: boolean; shiftKey: boolean; metaKey: boolean; ctrlKey: boolean; altKey: boolean;
   preventDefault(): void; stopPropagation(): void;
 }
 type Listener = (event: AppEvent) => void | Promise<void>;
 
-export interface Frame { time: number; dt: number; width: number; height: number; reduced: boolean }
+export interface Frame { time: number; dt: number; width: number; height: number; reduced: boolean; dark: boolean; style: { getPropertyValue(name: string): string } }
 
 export interface Markup {
   className?: string; style?: Record<string, string | number>; id?: string; title?: string; role?: string; tabIndex?: number; key?: string | number;
-  children?: Child;
+  ref?: { current: AppElement | null } | ((element: AppElement | null) => void); autoFocus?: boolean; children?: Child;
   onClick?: Listener; onDoubleClick?: Listener; onPointerDown?: Listener; onPointerMove?: Listener; onPointerUp?: Listener;
   onPointerEnter?: Listener; onPointerLeave?: Listener; onKeyDown?: Listener; onKeyUp?: Listener; onChange?: Listener; onInput?: Listener;
-  onFocus?: Listener; onBlur?: Listener; onWheel?: Listener;
+  onFocus?: Listener; onBlur?: Listener; onWheel?: Listener; onSubmit?: Listener;
   draw?: (context: CanvasRenderingContext2D, frame: Frame) => void; animate?: boolean;
   [attribute: string]: unknown;
 }
-declare global { namespace JSX { interface IntrinsicElements { [element: string]: Markup } } }
+declare global {
+  function setTimeout(run: (...args: any[]) => void, ms?: number, ...args: unknown[]): number;
+  function setInterval(run: (...args: any[]) => void, ms: number, ...args: unknown[]): number;
+  function clearTimeout(id?: number | null): void;
+  function clearInterval(id?: number | null): void;
+  class ResizeObserver {
+    constructor(run: (entries: { target: AppElement; contentRect: AppRect; contentBoxSize: { inlineSize: number; blockSize: number }[]; borderBoxSize: { inlineSize: number; blockSize: number }[] }[], observer: ResizeObserver) => void);
+    observe(element: AppElement): void; unobserve(element: AppElement): void; disconnect(): void;
+  }
+  class IntersectionObserver {
+    constructor(run: (entries: { target: AppElement; isIntersecting: boolean; intersectionRatio: number; boundingClientRect: AppRect; intersectionRect: AppRect }[], observer: IntersectionObserver) => void, options?: { threshold?: number | number[] });
+    observe(element: AppElement): void; unobserve(element: AppElement): void; disconnect(): void;
+  }
+  namespace JSX { interface IntrinsicElements { [element: string]: Markup } }
+}

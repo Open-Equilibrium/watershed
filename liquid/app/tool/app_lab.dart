@@ -2,16 +2,15 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/app_kit.dart';
 import 'package:liquid/src/workspace/app_view.dart';
-import 'package:liquid/src/workspace/css/css_box.dart';
 import 'package:liquid/src/workspace/css/css_view.dart';
 import 'package:liquid/src/workspace/css/css_words.dart';
 
+import 'app_lab_acts.dart';
 import 'app_lab_measure.dart';
 import 'app_lab_workspace.dart';
 
@@ -146,6 +145,7 @@ CssViewState? _view(Element element) {
 
 Future<void> _act(CssViewState view, String step) async {
   final at = step.indexOf(':');
+  if (at < 0) throw 'Unknown step: $step';
   final (name, arg) = (step.substring(0, at), step.substring(at + 1));
   switch (name) {
     case 'wait':
@@ -153,54 +153,46 @@ Future<void> _act(CssViewState view, String step) async {
     case 'key':
       final [key, ...times] = arg.split('*');
       for (var i = 0; i < int.parse(times.firstOrNull ?? '1'); i++) {
-        final box = view.scene.root!.all.firstWhere(
-          (box) => box.handler('onKeyDown') != null,
-          orElse: () => throw 'No element listens to keys.',
-        );
-        view.widget.app.send(box.handler('onKeyDown')!, {
-          'key': key == 'Space' ? ' ' : key,
-          'repeat': false,
-        });
+        await pressKey(view, key);
         await _wait('0.04');
       }
     case 'hover' || 'click':
-      await _point(view, _target(view, arg), press: name == 'click');
+      final at = await _shownAt(targetOf(view, arg));
+      if (name == 'hover') movePointer(at);
+      if (name == 'click') clickAt(at);
+      await _wait('0.15');
+    case 'drag':
+      final (label, by) = _given(arg);
+      final [dx, dy] = by.split(',').map(double.parse).toList();
+      await dragFrom(await _shownAt(targetOf(view, label)), Offset(dx, dy));
+      await _wait('0.15');
+    case 'scroll':
+      final (label, by) = _given(arg);
+      final at = await _shownAt(targetOf(view, label));
+      scrollAt(at, double.parse(by));
+      await _wait('0.15');
+    case 'type':
+      final (label, text) = _given(arg);
+      clickAt(await _shownAt(targetOf(view, label)));
+      await _wait('0.1');
+      typeText(text);
       await _wait('0.15');
     default:
       throw 'Unknown step: $step';
   }
 }
 
-Box _target(CssViewState view, String wanted) {
-  bool acts(Box box) =>
-      box.handler('onClick') != null || box.handler('onPointerDown') != null;
-  String said(Box box) =>
-      '${box.props['aria-label'] ?? [for (final child in box.children)
-                if (child.isText) ...child.pieces!.map((piece) => piece.text)].join()}'
-          .trim();
-  final all = view.scene.root!.all.where((box) => !box.isText).toList();
-  final named = all.where((box) => said(box) == wanted);
-  final found = wanted.startsWith('.')
-      ? all.where(acts).elementAtOrNull(int.parse(wanted.substring(1)))
-      : named.where(acts).firstOrNull ?? named.firstOrNull;
-  return found ?? (throw 'No element is called “$wanted”.');
+(String, String) _given(String arg) {
+  final at = arg.lastIndexOf('>');
+  if (at < 0) throw 'Write “label>value”, not “$arg”.';
+  return (arg.substring(0, at), arg.substring(at + 1));
 }
 
-Future<void> _point(CssViewState view, Box box, {required bool press}) async {
-  Offset place() => (view.context.findRenderObject()! as RenderBox)
-      .localToGlobal(box.global + box.size.center(Offset.zero));
+Future<Offset> _shownAt(Offset Function() place) async {
   final wanted = _page.offset + place().dy - 200;
   _page.jumpTo(wanted.clamp(0, _page.position.maxScrollExtent));
   await WidgetsBinding.instance.endOfFrame;
-  const mouse = PointerDeviceKind.mouse;
-  final at = place();
-  [
-    PointerHoverEvent(position: at, kind: mouse),
-    if (press) ...[
-      PointerDownEvent(position: at, kind: mouse, buttons: kPrimaryButton),
-      PointerUpEvent(position: at, kind: mouse),
-    ],
-  ].forEach(GestureBinding.instance.handlePointerEvent);
+  return place();
 }
 
 Future<void> _shoot(String out) async {

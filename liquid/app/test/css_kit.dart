@@ -75,8 +75,13 @@ final class CssKit {
 
   final WidgetTester tester;
   final workspace = CssWorkspace();
-  late final app = AppView(workspace, page: 'p', block: 'b', refused: (_) {})
-    ..open();
+  final reported = <String>[];
+  late final app = AppView(
+    workspace,
+    page: 'p',
+    block: 'b',
+    refused: reported.add,
+  )..open();
 
   CssViewState get state => tester.state(find.byType(CssView));
 
@@ -91,6 +96,7 @@ final class CssKit {
     Map<String, Object?> tree,
     List<Object?> styles, {
     Object? timers,
+    Map<String, Object?> state = const {},
   }) {
     final turn = asked('style').last['turn'];
     arrive(
@@ -102,6 +108,7 @@ final class CssKit {
           'version': 1,
           'turn': turn,
           'timers': timers,
+          ...state,
         },
       }),
     );
@@ -117,47 +124,69 @@ final class CssKit {
     }),
   );
 
+  void tell(Map<String, Object?> state) => arrive(
+    jsonEncode({
+      'type': 'frame',
+      'canvas': null,
+      'draw': <Object?>[],
+      'tree': null,
+      'css': state,
+    }),
+  );
+
+  Iterable<Map<String, Object?>> events(String on) => [
+    for (final (_, value) in workspace.sent)
+      if (value case {'sent': {'on': final String name}} when name == on)
+        value as Map<String, Object?>,
+  ];
+
   void arrive(String text) => workspace.views.add(
     BridgeAppView(kind: BridgeAppViewKind.tree, text: text),
   );
 
-  Future<void> show(Map<String, Object?> tree, List<Object?> styles) async {
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: liquidTheme(Brightness.light),
-        home: Scaffold(
-          body: RepaintBoundary(
-            key: const Key('page'),
-            child: Align(
-              alignment: Alignment.topLeft,
-              child: SizedBox(
-                width: 200,
-                child: Column(
-                  children: [
-                    const SizedBox(
-                      key: Key('header'),
-                      height: 40,
-                      width: 200,
-                      child: ColoredBox(color: Color(0xff00ff00)),
-                    ),
-                    ListenableBuilder(
-                      listenable: app,
-                      builder: (_, _) => switch (app.error) {
-                        final error? => Text(error, key: const Key('refused')),
-                        null => CssView(app: app),
-                      },
-                    ),
-                    const SizedBox(height: 40),
-                  ],
-                ),
+  Future<void> place(Brightness brightness) => tester.pumpWidget(
+    MaterialApp(
+      theme: liquidTheme(brightness),
+      home: Scaffold(
+        body: RepaintBoundary(
+          key: const Key('page'),
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              width: 200,
+              child: Column(
+                children: [
+                  const SizedBox(
+                    key: Key('header'),
+                    height: 40,
+                    width: 200,
+                    child: ColoredBox(color: Color(0xff00ff00)),
+                  ),
+                  ListenableBuilder(
+                    listenable: app,
+                    builder: (_, _) => switch (app.error) {
+                      final error? => Text(error, key: const Key('refused')),
+                      null => CssView(app: app),
+                    },
+                  ),
+                  const SizedBox(height: 40),
+                ],
               ),
             ),
           ),
         ),
       ),
-    );
+    ),
+  );
+
+  Future<void> show(
+    Map<String, Object?> tree,
+    List<Object?> styles, {
+    Map<String, Object?> state = const {},
+  }) async {
+    await place(Brightness.light);
     await tester.pump();
-    answer(tree, styles);
+    answer(tree, styles, state: state);
     await tester.pump();
     await tester.pump();
   }

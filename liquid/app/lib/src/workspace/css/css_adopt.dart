@@ -4,6 +4,7 @@ import 'css_value.dart';
 
 void adopt(Box old, Box next, double now) {
   next
+    ..token = old.token
     ..scroll = old.scroll
     ..motion = old.motion
     ..drawing = old.drawing
@@ -32,7 +33,7 @@ void _pair(List<Box> old, List<Box> next, double now) {
   }
   counts.clear();
   for (final box in next) {
-    if (known[name(box)] case final match?) adopt(match, box, now);
+    if (known.remove(name(box)) case final match?) adopt(match, box, now);
   }
 }
 

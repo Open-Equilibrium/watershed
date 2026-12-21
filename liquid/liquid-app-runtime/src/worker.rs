@@ -4,9 +4,10 @@ use crate::{
     cache::BuildCache,
     engine::Engine,
     error::worker,
+    look::Look,
     protocol::{Request, Response},
     transform::{self, Modules},
-    view::{Look, View},
+    view::View,
 };
 use serde_json::Value;
 use std::{
@@ -77,7 +78,7 @@ struct App {
 struct Session {
     cache: BuildCache,
     app: Option<App>,
-    views: BTreeMap<u64, View>,
+    views: BTreeMap<u64, Result<View, AppError>>,
     channel: Rc<RefCell<Channel>>,
 }
 
@@ -96,16 +97,7 @@ impl Session {
                     .and_then(|mut engine| engine.call(&export, &args));
                 self.channel.borrow_mut().failure().map_or(outcome, Err)
             }
-            Request::OpenView { view } => self.engine(Some(UI_ENTRY)).and_then(|engine| {
-                let look = self
-                    .app
-                    .as_ref()
-                    .map(|app| app.look.clone())
-                    .unwrap_or_default();
-                let (opened, tree) = View::open(engine, look)?;
-                self.views.insert(view, opened);
-                Ok(tree)
-            }),
+            Request::OpenView { view } => self.open(view),
             Request::Render { view, method, args } => self.render(view, &method, args),
             Request::CloseView { view } => {
                 self.views.remove(&view);
@@ -149,14 +141,28 @@ impl Session {
         Engine::new(app.modules.clone(), entry, self.channel.clone())
     }
 
+    fn open(&mut self, view: u64) -> Result<Value, AppError> {
+        let look = self.app.as_ref().map(|app| app.look.clone());
+        let opened = self
+            .engine(Some(UI_ENTRY))
+            .and_then(|engine| View::open(engine, look.unwrap_or_default()));
+        let (held, outcome) = match opened {
+            Ok((opened, tree)) => (Ok(opened), Ok(tree)),
+            Err(error) => (Err(error.clone()), Err(error)),
+        };
+        self.views.insert(view, held);
+        outcome
+    }
+
     fn render(&mut self, view: u64, method: &str, args: Value) -> Result<Value, AppError> {
-        let mut open = self
-            .views
-            .remove(&view)
-            .ok_or_else(|| worker("the App view is not open"))?;
+        let held = self.views.get_mut(&view);
+        let held = held.ok_or_else(|| worker("the App view is not open"))?;
+        let open = held.as_mut().map_err(|first| first.clone())?;
         let outcome = open.render(method, args);
-        if !matches!(&outcome, Err(error) if error.kind() == AppErrorKind::Limit) {
-            self.views.insert(view, open);
+        if let Err(error) = &outcome
+            && error.kind() == AppErrorKind::Limit
+        {
+            *held = Err(error.clone());
         }
         outcome
     }

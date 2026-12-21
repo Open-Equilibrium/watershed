@@ -174,9 +174,11 @@ final class CasePage {
   Future<void> settle() async {
     final options = item.options;
     if (options['scroll']?.split(',') case [final selector, final top]) {
-      _input.scroll(
-        _pick(selector)..scroll = Offset(0, double.parse(top)),
-        Offset.zero,
+      _input.scrolls.to(
+        _pick(selector),
+        null,
+        double.parse(top),
+        smooth: false,
       );
       await _quiet();
     }
