@@ -11,6 +11,7 @@ import 'package:liquid/src/agent/approval_card.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/agent/chat_view.dart';
 import 'package:liquid/src/agent/files_panel.dart';
+import 'package:liquid/src/agent/held_list.dart';
 import 'package:liquid/src/agent/composer_attachments.dart';
 import 'package:liquid/src/agent/html_render_webkit.dart';
 import 'package:liquid/src/agent/issues_page.dart';
@@ -41,6 +42,7 @@ import 'package:liquid/src/rust/api/terminal.dart';
 import 'package:liquid/src/theme/glass.dart';
 import 'package:liquid/src/theme/icons.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
+import 'package:liquid/src/workspace/document_find.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
 import 'package:liquid/src/workspace/media_block.dart';
 import 'package:liquid/src/workspace/section/section_editor.dart';
@@ -1589,6 +1591,228 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
+
+  group('while a turn runs', () {
+    final streamed = item(900, BridgeItemKind.assistantMessage);
+
+    Future<void> showRunning(WidgetTester tester) => show(
+      tester,
+      transcript: [
+        for (var n = 1; n <= 40; n++) userMessage(n, 'Message $n'),
+        chatItem(streamed, 40, 'Working on it.'),
+      ],
+      turns: [turnOf(40, status: BridgeTurnStatus.running)],
+    );
+
+    Future<void> wheel(WidgetTester tester, double by) async {
+      tester.binding.handlePointerEvent(
+        PointerScrollEvent(
+          position: tester.getCenter(find.byType(ChatView)),
+          scrollDelta: Offset(0, by),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> streamMore(WidgetTester tester) => emit(
+      tester,
+      (at) => event(
+        BridgeEventKind.contentDelta,
+        at,
+        item: streamed,
+        text: '\n\nMore\n\ntext\n\nfollows.',
+      ),
+    );
+
+    Future<void> addRow(WidgetTester tester, int id) => emit(
+      tester,
+      (at) => event(
+        BridgeEventKind.itemStarted,
+        at,
+        turn: 40,
+        item: item(id, BridgeItemKind.assistantMessage),
+        text: '',
+      ),
+    );
+
+    Future<void> setTurn(WidgetTester tester, BridgeTurnStatus status) {
+      project.session.turnList = [turnOf(40, status: status)];
+      return emit(tester, (at) => event(BridgeEventKind.turnsChanged, at));
+    }
+
+    for (final (distance, wheeled) in [
+      ('a little', -200.0),
+      ('far', -1200.0),
+    ]) {
+      testWidgets('the row being read stays where it is, scrolled up '
+          '$distance', (tester) async {
+        await showRunning(tester);
+        await wheel(tester, wheeled);
+        final read = find.text(wheeled == -200 ? 'Message 36' : 'Message 24');
+        final top = tester.getTopLeft(read).dy;
+        void expectHeld(String after) => expect(
+          tester.getTopLeft(read).dy,
+          moreOrLessEquals(top, epsilon: 0.5),
+          reason: after,
+        );
+
+        await streamMore(tester);
+        expectHeld('a reply grew');
+        await addRow(tester, 901);
+        expectHeld('a row arrived');
+        await setTurn(tester, BridgeTurnStatus.aborted);
+        expectHeld('the working row went away');
+        await setTurn(tester, BridgeTurnStatus.running);
+        expectHeld('the working row appeared');
+        await wheel(tester, -40);
+        expect(
+          tester.getTopLeft(read).dy,
+          moreOrLessEquals(top + 40, epsilon: 0.5),
+        );
+
+        await tester.tap(find.text('Scroll to end'));
+        await tester.pumpAndSettle();
+        expectNone(find.text('Scroll to end'));
+        expectOne(find.byType(WorkingRow));
+      });
+    }
+
+    testWidgets('scrolling back over a reply that grew unseen moves the rows '
+        'by what the wheel turns', (tester) async {
+      await showRunning(tester);
+      await wheel(tester, -1200);
+      for (var times = 0; times < 6; times++) {
+        await streamMore(tester);
+      }
+      for (var turned = 0; turned < 11; turned++) {
+        final row = [
+          for (var n = 40; n > 0; n--)
+            if (find.text('Message $n').hitTestable() case final found
+                when found.evaluate().isNotEmpty &&
+                    tester.getTopLeft(found).dy > 200)
+              found,
+        ].last;
+        final top = tester.getTopLeft(row).dy;
+        await wheel(tester, 100);
+        expect(
+          tester.getTopLeft(row).dy,
+          moreOrLessEquals(top - 100, epsilon: 0.5),
+        );
+      }
+    });
+
+    testWidgets('a reply taller than the view keeps the line being read '
+        'where it is as text follows it', (tester) async {
+      await showRunning(tester);
+      await emit(
+        tester,
+        (at) => event(
+          BridgeEventKind.contentDelta,
+          at,
+          item: streamed,
+          text: [for (var n = 0; n < 80; n++) '\n\nLine $n.'].join(),
+        ),
+      );
+      await wheel(tester, -400);
+      final read = find.text('Line 60.', findRichText: true);
+      final top = tester.getTopLeft(read).dy;
+      await streamMore(tester);
+      expect(tester.getTopLeft(read).dy, moreOrLessEquals(top, epsilon: 0.5));
+    });
+
+    testWidgets('queueing a message leaves the row being read where it is, '
+        'and sending one returns to the end', (tester) async {
+      await showRunning(tester);
+      await wheel(tester, -200);
+      final read = find.text('Message 36');
+      final top = tester.getTopLeft(read).dy;
+      await tester.enterText(find.byKey(const Key('composer')), 'Later');
+      await chord(tester, LogicalKeyboardKey.enter);
+      expect(tester.getTopLeft(read).dy, moreOrLessEquals(top, epsilon: 0.5));
+
+      await tester.enterText(find.byKey(const Key('composer')), 'Go on');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expectNone(find.text('Scroll to end'));
+      expect(actions().where((call) => call.contains('Later')), hasLength(1));
+      expect(actions().where((call) => call.contains('Go on')), hasLength(1));
+    });
+
+    testWidgets('a jump to a prompt, from the minimap or from find, shows it '
+        'and holds it while text arrives', (tester) async {
+      await showRunning(tester);
+      Future<void> expectHeld(String prompt) async {
+        final shown = find.descendant(
+          of: find.byType(HeldList),
+          matching: find.text(prompt),
+        );
+        final top = tester.getTopLeft(shown).dy;
+        expect(
+          tester.getRect(find.byType(ChatView)).contains(Offset(800, top)),
+          isTrue,
+        );
+        await streamMore(tester);
+        await addRow(tester, 901);
+        expect(
+          tester.getTopLeft(shown).dy,
+          moreOrLessEquals(top, epsilon: 0.5),
+        );
+      }
+
+      await tester.tap(find.byKey(const Key('minimap mark')).at(4));
+      await tester.pumpAndSettle();
+      await expectHeld('Message 5');
+
+      await chord(tester, LogicalKeyboardKey.keyF);
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(DocumentFind),
+          matching: find.byType(TextField),
+        ),
+        'Message 20',
+      );
+      await tester.pumpAndSettle();
+      await expectHeld('Message 20');
+    });
+
+    testWidgets('at the end the view follows the newest text', (tester) async {
+      await showRunning(tester);
+      final bottom = tester.getBottomLeft(find.byType(WorkingRow)).dy;
+      await streamMore(tester);
+      await addRow(tester, 901);
+      expect(
+        tester.getBottomLeft(find.byType(WorkingRow)).dy,
+        moreOrLessEquals(bottom, epsilon: 0.5),
+      );
+      expectNone(find.text('Scroll to end'));
+    });
+
+    testWidgets('a view brought back to the end by a reply getting shorter '
+        'rests there and offers no Scroll to end', (tester) async {
+      await showRunning(tester);
+      await streamMore(tester);
+      final working = find.byType(WorkingRow);
+      final bottom = tester.getBottomLeft(working).dy;
+      await wheel(tester, -10);
+      expectOne(find.text('Scroll to end'));
+      project.session.emit(
+        event(
+          BridgeEventKind.itemCompleted,
+          ++sequence,
+          item: streamed,
+          text: 'Done.',
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(
+        tester.getBottomLeft(working).dy,
+        moreOrLessEquals(bottom, epsilon: 0.5),
+      );
+      await tester.pumpAndSettle();
+      expectNone(find.text('Scroll to end'));
+    });
+  });
 
   testWidgets('Scroll to end floats 4 points above the composer, whatever '
       'its height', (tester) async {
