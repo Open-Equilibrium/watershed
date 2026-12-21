@@ -700,7 +700,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
                                 onRename: _renameTab,
                                 onCopyLink: _copyLink,
                                 onDelete: _deleteTab,
-                                onMove: _dropTab,
+                                onMove: _moveTab,
                                 onAddView: (view) => unawaited(_addView(view)),
                               ),
                             RepositoryToolbar(
@@ -854,27 +854,16 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     );
   }
 
-  void _dropTab(BridgeSourceTab moved, BridgeSourceTab onto) {
-    if (moved.id == onto.id) return;
-    final from = _tabs.indexWhere((tab) => tab.id == moved.id);
-    final to = _tabs.indexWhere((tab) => tab.id == onto.id);
-    if (from < 0 || to < 0) return;
-    final rest = [
-      for (final tab in _tabs)
-        if (tab.id != moved.id) tab.id,
-    ];
-    final at = rest.indexOf(onto.id) + (from < to ? 1 : 0);
-    unawaited(
-      _tabWrite(
-        'move',
-        () => widget.state.workspace.moveSourceTab(
-          sourceId: widget.open.source!,
-          tabId: moved.id,
-          after: at == 0 ? null : rest[at - 1],
-        ),
+  void _moveTab(String moved, String? after) => unawaited(
+    _tabWrite(
+      'move',
+      () => widget.state.workspace.moveSourceTab(
+        sourceId: widget.open.source!,
+        tabId: moved,
+        after: after,
       ),
-    );
-  }
+    ),
+  );
 
   Future<void> _tabWrite(
     String verb,

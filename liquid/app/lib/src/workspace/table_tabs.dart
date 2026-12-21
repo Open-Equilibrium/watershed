@@ -102,20 +102,6 @@ class _TabStripState extends State<TabStrip> with TabName<TabStrip> {
     if (tab != null && name != tab.name) widget.onRename(id, name);
   }
 
-  void _dropped(String moved, BridgeTab onto) {
-    if (moved == onto.id) return;
-    final tabs = widget.tabs;
-    final from = tabs.indexWhere((tab) => tab.id == moved);
-    final to = tabs.indexWhere((tab) => tab.id == onto.id);
-    if (from < 0 || to < 0) return;
-    final rest = [
-      for (final tab in tabs)
-        if (tab.id != moved) tab.id,
-    ];
-    final at = rest.indexOf(onto.id) + (from < to ? 1 : 0);
-    widget.onMove(moved, at == 0 ? null : rest[at - 1]);
-  }
-
   Widget _menu(BridgeTab tab, VoidCallback close) => queryMenu([
     queryChoice(
       close,
@@ -179,34 +165,25 @@ class _TabStripState extends State<TabStrip> with TabName<TabStrip> {
             ],
           ),
         );
-        return DragTarget<String>(
-          onAcceptWithDetails: (dropped) => _dropped(dropped.data, tab),
-          builder: (context, _, _) => Draggable<String>(
-            data: tab.id,
-            axis: Axis.horizontal,
-            feedback: Material(color: Colors.transparent, child: shown),
-            childWhenDragging: Opacity(opacity: 0.4, child: shown),
-            child: Semantics(
-              button: true,
-              selected: on,
-              label: '${tab.name} tab',
-              child: GestureDetector(
-                key: Key('tab ${tab.id}'),
-                behavior: HitTestBehavior.opaque,
-                onTap: () {
-                  if (renaming == tab.id) return;
-                  if (on) {
-                    toggle();
-                  } else {
-                    widget.onSelect(tab.id);
-                  }
-                },
-                onSecondaryTap: () {
-                  if (!on) widget.onSelect(tab.id);
-                  toggle();
-                },
-                child: shown,
-              ),
+        return movable(
+          tab.id,
+          ids: [for (final tab in widget.tabs) tab.id],
+          onMove: widget.onMove,
+          shown: shown,
+          child: Semantics(
+            button: true,
+            selected: on,
+            label: '${tab.name} tab',
+            child: GestureDetector(
+              key: Key('tab ${tab.id}'),
+              behavior: HitTestBehavior.opaque,
+              onTap: () =>
+                  press(tab.id, on, () => widget.onSelect(tab.id), toggle),
+              onSecondaryTap: () {
+                if (!on) widget.onSelect(tab.id);
+                toggle();
+              },
+              child: shown,
             ),
           ),
         );

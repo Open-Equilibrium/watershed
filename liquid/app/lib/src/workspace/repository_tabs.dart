@@ -33,7 +33,7 @@ class RepositoryTabStrip extends StatefulWidget {
   final void Function(BridgeSourceTab tab, String name) onRename;
   final ValueChanged<BridgeSourceTab> onCopyLink;
   final ValueChanged<BridgeSourceTab> onDelete;
-  final void Function(BridgeSourceTab moved, BridgeSourceTab onto) onMove;
+  final void Function(String moved, String? after) onMove;
   final ValueChanged<IssueView> onAddView;
 
   @override
@@ -57,15 +57,8 @@ class _RepositoryTabStripState extends State<RepositoryTabStrip>
     final editing = renaming == tab.id;
     return QueryAnchor(
       anchor: (toggle, open) {
-        void activate() {
-          if (editing) return;
-          if (on) {
-            toggle();
-          } else {
-            widget.onSelect(tab);
-          }
-        }
-
+        void activate() =>
+            press(tab.id, on, () => widget.onSelect(tab), toggle);
         final shown = Container(
           alignment: Alignment.center,
           padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
@@ -88,30 +81,27 @@ class _RepositoryTabStripState extends State<RepositoryTabStrip>
                   ),
                 ),
         );
-        return DragTarget<BridgeSourceTab>(
-          onAcceptWithDetails: (dropped) => widget.onMove(dropped.data, tab),
-          builder: (context, _, _) => Draggable<BridgeSourceTab>(
-            data: tab,
-            axis: Axis.horizontal,
-            feedback: Material(color: Colors.transparent, child: shown),
-            childWhenDragging: Opacity(opacity: 0.4, child: shown),
-            child: Semantics(
-              label:
-                  '${tab.name}, View tab ${index + 1} of ${tabs.length}${on ? ', selected' : ''}',
-              button: true,
-              selected: on,
-              excludeSemantics: !editing,
-              onTap: activate,
-              child: GestureDetector(
-                onSecondaryTap: () {
-                  if (!on) widget.onSelect(tab);
-                  toggle();
-                },
-                child: InkWell(
-                  key: Key('view ${tab.id}'),
-                  onTap: activate,
-                  child: shown,
-                ),
+        return movable(
+          tab.id,
+          ids: [for (final tab in tabs) tab.id],
+          onMove: widget.onMove,
+          shown: shown,
+          child: Semantics(
+            label:
+                '${tab.name}, View tab ${index + 1} of ${tabs.length}${on ? ', selected' : ''}',
+            button: true,
+            selected: on,
+            excludeSemantics: !editing,
+            onTap: activate,
+            child: GestureDetector(
+              onSecondaryTap: () {
+                if (!on) widget.onSelect(tab);
+                toggle();
+              },
+              child: InkWell(
+                key: Key('view ${tab.id}'),
+                onTap: activate,
+                child: shown,
               ),
             ),
           ),

@@ -49,6 +49,35 @@ mixin TabName<T extends StatefulWidget> on State<T> {
     ),
   );
 
+  void press(String id, bool on, VoidCallback select, VoidCallback toggle) {
+    if (renaming == id) return;
+    on ? toggle() : select();
+  }
+
+  Widget movable(
+    String id, {
+    required List<String> ids,
+    required void Function(String moved, String? after) onMove,
+    required Widget shown,
+    required Widget child,
+  }) => DragTarget<String>(
+    onAcceptWithDetails: (dropped) {
+      final moved = dropped.data;
+      final from = ids.indexOf(moved);
+      if (moved == id || from < 0) return;
+      final rest = [...ids]..removeAt(from);
+      final at = rest.indexOf(id) + (from < ids.indexOf(id) ? 1 : 0);
+      onMove(moved, at == 0 ? null : rest[at - 1]);
+    },
+    builder: (context, _, _) => Draggable<String>(
+      data: id,
+      axis: Axis.horizontal,
+      feedback: Material(color: Colors.transparent, child: shown),
+      childWhenDragging: Opacity(opacity: 0.4, child: shown),
+      child: child,
+    ),
+  );
+
   @override
   void dispose() {
     _name.dispose();
