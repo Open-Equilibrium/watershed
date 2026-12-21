@@ -1,4 +1,5 @@
 use super::cascade::Surroundings;
+use super::parts;
 use super::selector::Element;
 use serde_json::Value as Json;
 use std::collections::BTreeSet;
@@ -14,6 +15,7 @@ pub struct Node<'t> {
     parent: Option<usize>,
     previous: Option<usize>,
     pub children: Vec<usize>,
+    pub parts: Vec<usize>,
     index: usize,
 }
 
@@ -106,6 +108,10 @@ impl Element for At<'_, '_> {
             .fold(0, |all, (bit, set)| all | (u8::from(*set) << bit))
     }
 
+    fn is_part(self) -> bool {
+        parts::is_part(self.node().tag)
+    }
+
     fn parent(self) -> Option<Self> {
         self.node().parent.map(|parent| At(self.0, parent))
     }
@@ -129,7 +135,12 @@ impl Element for At<'_, '_> {
 
     fn is_empty(self) -> bool {
         let children = self.node().json["children"].as_array();
-        children.is_none_or(Vec::is_empty)
+        let real = |child: &Json| {
+            child["type"]
+                .as_str()
+                .is_none_or(|tag| !parts::is_part(tag))
+        };
+        !children.is_some_and(|children| children.iter().any(real))
     }
 }
 
@@ -140,7 +151,12 @@ impl<'t> Elements<'t> {
             around,
             within: BTreeSet::new(),
         };
-        elements.add(root, None, None, 0);
+        let mut waiting = Vec::new();
+        elements.add(root, None, None, 0, &mut waiting);
+        while let Some((json, parent)) = waiting.pop() {
+            let id = elements.add(json, Some(parent), None, 0, &mut waiting);
+            elements.nodes[parent].parts.push(id);
+        }
         let mut at = around
             .focus
             .map(|focus| focus as usize)
@@ -158,6 +174,7 @@ impl<'t> Elements<'t> {
         parent: Option<usize>,
         previous: Option<usize>,
         index: usize,
+        waiting: &mut Vec<(&'t Json, usize)>,
     ) -> usize {
         let id = self.nodes.len();
         self.nodes.push(Node {
@@ -171,17 +188,24 @@ impl<'t> Elements<'t> {
             parent,
             previous,
             children: Vec::new(),
+            parts: Vec::new(),
             index,
         });
         let mut last = None;
+        let mut parts = Vec::new();
         for child in json["children"].as_array().into_iter().flatten() {
-            if child["type"].is_string() {
+            if let Some(tag) = child["type"].as_str() {
+                if parts::is_part(tag) {
+                    parts.push((child, id));
+                    continue;
+                }
                 let place = self.nodes[id].children.len();
-                let child = self.add(child, Some(id), last, place);
+                let child = self.add(child, Some(id), last, place, waiting);
                 self.nodes[id].children.push(child);
                 last = Some(child);
             }
         }
+        waiting.extend(parts.into_iter().rev());
         id
     }
 }

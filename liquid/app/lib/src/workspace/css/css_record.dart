@@ -99,7 +99,10 @@ final class _Recorder {
       _entries.add(Live(box, at, [..._clips], front: true));
       return;
     }
-    if (box.isText || _painted.contains(box.tag) || box.marked) {
+    if (box.isText ||
+        _painted.contains(box.tag) ||
+        box.marked ||
+        box.handle != null) {
       _content.content(_surface, at, box);
     }
     if (box.inlines.any((inline) => outlined(inline.style))) {

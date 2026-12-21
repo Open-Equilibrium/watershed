@@ -54,6 +54,8 @@ final class CssAsks {
         input.texts[box.token]?.select(from, to);
       case ('picker', _):
         input.openers[box.token]?.call();
+      case ('report', [final String message]):
+        input.noted(box, message);
       case ('blur', _):
         input.blur(box);
       case ('capture', _):

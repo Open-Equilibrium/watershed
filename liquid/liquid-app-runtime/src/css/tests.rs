@@ -546,3 +546,52 @@ fn a_packed_font_measures_like_the_font_inside() {
     assert_eq!(height(&packed), height(HAND));
     assert_ne!(height(&packed), height(b"wOFF"));
 }
+
+#[test]
+fn a_field_part_is_styled_through_its_field_and_counts_as_no_child() {
+    let part =
+        |name: &str, children: Value| json!({"type": name, "props": {}, "children": children});
+    let swatch = part("::-webkit-color-swatch", json!([]));
+    let wrapper = part("::-webkit-color-swatch-wrapper", json!([swatch]));
+    let field = json!({"type": "input", "props": {"className": "a", "type": "color"}, "children": [wrapper]});
+    let tree = json!({"type": "div", "props": {}, "children": [field, node("p", "b", json!([]))]});
+    let css = "
+        * { margin-left: 1px; }
+        .a::-webkit-color-swatch, p::-webkit-color-swatch-wrapper { margin-left: 2px; }
+        .a::-webkit-color-swatch-wrapper { padding: 9px; }
+        .a:empty { margin-left: 3px; }
+        .b:hover { margin-left: 4px; }
+    ";
+    let around = Surroundings {
+        hover: [3].into(),
+        ..Surroundings::default()
+    };
+    let made = styled(css, &tree, &around).unwrap();
+    assert_eq!(at(&made, &[0])["margin-left"], json!(3.0));
+    assert_eq!(at(&made, &[0, 0])["margin-left"], Value::Null);
+    assert_eq!(at(&made, &[0, 0])["padding-top"], json!(9.0));
+    assert_eq!(at(&made, &[0, 0, 0])["margin-left"], json!(2.0));
+    assert_eq!(at(&made, &[1])["margin-left"], json!(4.0));
+    let shown = &made["children"][0]["children"];
+    assert_eq!(
+        (&shown[0]["children"][0]["id"], &shown[1]["id"]),
+        (&Value::Null, &json!(3))
+    );
+    for (css, hint) in [
+        ("input::-webkit-slider-thumb { color: red }", "accent-color"),
+        ("div::-webkit-scrollbar { width: 1px }", "scrollbar-width"),
+        (
+            "input::-webkit-color-swatch p { color: red }",
+            "nothing can follow",
+        ),
+        (
+            "input::-webkit-color-swatch:hover { color: red }",
+            "nothing can follow",
+        ),
+        ("input::-liquid-row { color: red }", "belong to Liquid"),
+        ("select:-liquid-list { color: red }", "belong to Liquid"),
+        ("p::first-line { color: red }", "::before"),
+    ] {
+        assert!(refused(css).contains(hint), "{css}: {}", refused(css));
+    }
+}

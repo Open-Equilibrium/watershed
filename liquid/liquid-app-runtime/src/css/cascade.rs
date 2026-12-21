@@ -1,6 +1,7 @@
 use super::computed::{Computed, MemoKey};
 use super::elements::{At, Elements};
 use super::media::Screen;
+use super::parts::is_part;
 use super::selector::{Element, Generated};
 use super::sheet::Declarations;
 use super::styles::{Match, Styles};
@@ -137,20 +138,25 @@ impl Pass<'_, '_> {
         if let Some(before) = self.generated(index, Generated::Before, "::before", &computed)? {
             children.push(before);
         }
-        let mut inner = node.children.iter();
+        let (mut inner, mut parts) = (node.children.iter(), node.parts.iter());
         for child in node.json["children"].as_array().into_iter().flatten() {
-            children.push(match child["type"].is_string() {
-                true => {
-                    let next = inner.next().copied().unwrap_or(index);
-                    self.element(next, &computed)?
+            let next = match child["type"].as_str() {
+                Some(tag) if is_part(tag) => parts.next(),
+                Some(_) => inner.next(),
+                None => {
+                    children.push(child.clone());
+                    continue;
                 }
-                false => child.clone(),
-            });
+            };
+            children.push(self.element(next.copied().unwrap_or(index), &computed)?);
         }
         if let Some(after) = self.generated(index, Generated::After, "::after", &computed)? {
             children.push(after);
         }
         let mut made = json!({"type": node.tag, "id": index, "s": computed.id, "props": props, "children": children});
+        if is_part(node.tag) {
+            made["id"] = Json::Null;
+        }
         let states = self.styles.sensitive(At(self.elements, index));
         if states != 0 {
             made["d"] = json!(states);

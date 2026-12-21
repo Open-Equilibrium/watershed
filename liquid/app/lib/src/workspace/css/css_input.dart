@@ -10,6 +10,9 @@ import 'css_events.dart';
 import 'css_keyboard.dart';
 import 'css_keys.dart';
 import 'css_kinds.dart';
+import 'css_moments.dart';
+import 'css_notes.dart';
+import 'css_presses.dart';
 import 'css_scene.dart';
 import 'css_scroll.dart';
 import 'css_value.dart';
@@ -19,6 +22,7 @@ const _active = 2;
 const _focus = 4 | 8 | 16;
 
 abstract interface class CssTextControl {
+  bool get offering;
   bool get composing;
   Json get marks;
   bool takes(String key);
@@ -43,12 +47,16 @@ final class CssInput {
   final void Function() restyle;
   final texts = <Object, CssTextControl>{};
   final openers = <Object, VoidCallback?>{};
+  final note = ValueNotifier<Note?>(null);
+  late final moments = CssMoments(this);
+  late final inner = CssPresses(this);
   final _nodes = <Object, FocusNode>{};
   var _boxes = <Object, Box>{};
   var _hovered = <Box>[];
   Box? _pressed;
   Box? _captured;
   Box? _focused;
+  Box? _picked;
   int? _pointer;
   var _keyboard = false;
   var _used = false;
@@ -74,6 +82,7 @@ final class CssInput {
 
   void rebind() {
     _boxes = {for (final box in scene.root!.all) box.token: box};
+    marked();
     scrolls.boxes = _boxes;
     _hovered = [for (final box in _hovered) ?_boxes[box.token]];
     _pressed = _boxes[_pressed?.token];
@@ -96,7 +105,25 @@ final class CssInput {
     return false;
   }
 
+  void marked() {
+    final focused = _focused == null ? null : now(_focused!);
+    final next = focused == null || !focused.isMoment
+        ? null
+        : moments.picked(focused);
+    if (identical(next, _picked)) return;
+    for (final (box, on) in [(_picked, false), (next, true)]) {
+      if (box == null) continue;
+      box
+        ..picked = on
+        ..owner.record = null;
+    }
+    _picked = next;
+    scene.painted();
+  }
+
   void dispose() {
+    inner.stop();
+    note.dispose();
     _move = null;
     FocusManager.instance.removeListener(_refocused);
     GestureBinding.instance.pointerRouter.removeGlobalRoute(_touched);
@@ -162,7 +189,11 @@ final class CssInput {
 
   void hover(PointerEvent event, {bool left = false}) {
     final hit = left ? null : scene.hit(event.localPosition);
-    cursor = _cursors[hit?.style.str('cursor')] ?? MouseCursor.defer;
+    final pulls =
+        hit?.handle?.contains(scene.toLocal(hit, event.localPosition)) ?? false;
+    cursor = pulls
+        ? SystemMouseCursors.resizeUpLeftDownRight
+        : _cursors[hit?.style.str('cursor')] ?? MouseCursor.defer;
     final next = _chain(hit).toList();
     if (next.length == _hovered.length &&
         (next.isEmpty || identical(next.first, _hovered.first))) {
@@ -216,6 +247,7 @@ final class CssInput {
       focusOf(_focused!).unfocus();
     }
     _emit('onPointerDown', hit, event, 0);
+    if (hit != null) inner.down(hit, event);
     _changed(const [], _chain(hit), _active);
   }
 
@@ -230,6 +262,7 @@ final class CssInput {
   Box? _under(Offset at) => _captured ?? scene.hit(at) ?? scene.root;
 
   void move(PointerEvent event) {
+    if (inner.move(event)) return;
     hover(event);
     if (!events.hears(_under(event.localPosition), 'onPointerMove')) return;
     _move = () => events.send([
@@ -260,6 +293,7 @@ final class CssInput {
     final pressed = _pressed;
     if (pressed == null) return;
     final at = event.localPosition;
+    inner.stop();
     _emit('onPointerUp', _under(at), event, 0);
     _pressed = null;
     _captured = null;
@@ -269,6 +303,7 @@ final class CssInput {
     if (common == null) return;
     if (common.writes && focusable(common)) focusOf(common).requestFocus();
     click(common, at, _pointed(event, 0));
+    inner.up(common);
     final now = DateTime.now();
     final (before, place) = _clicked;
     final twice =
@@ -279,6 +314,7 @@ final class CssInput {
   }
 
   void cancel() {
+    inner.stop();
     final pressed = _pressed;
     _pressed = null;
     _captured = null;
@@ -325,7 +361,11 @@ final class CssInput {
     events.send([CssStep('onClick', box, at: middle, value: heldKeys())]);
   }
 
+  void noted(Box box, String text) =>
+      note.value = (token: box.token, text: text);
+
   int changed(Box field, Json value) {
+    note.value = null;
     final box = now(field);
     return events.send([
       CssStep('onInput', box, value: {...value, ...marks(box)}),
@@ -365,8 +405,10 @@ final class CssInput {
       events.send([CssStep('onFocus', box)]);
     } else if (_focused?.token == box.token) {
       _focused = null;
+      if (note.value?.token == box.token) note.value = null;
       events.send([CssStep('onBlur', box, value: marks(box))]);
     }
+    marked();
     if (_chain(box).any((up) => up.sensitive & _focus != 0)) restyle();
   }
 

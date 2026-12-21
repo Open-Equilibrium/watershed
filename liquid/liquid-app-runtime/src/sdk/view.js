@@ -9,7 +9,7 @@ class Node {
     Object.assign(this, {
       type, parent, props: null, kids: null, seen: 0, turn: 0, order: -1, cells: null, at: 0,
       ids: null, id: 0, key: "", ref: null, element: null, box: null, held: null, given: null,
-      host: null, form: null, pick: null, options: [], legend: null, out: null, own: null, shown: "",
+      host: null, form: null, pick: null, options: [], legend: null, out: null, inner: [], own: null, shown: "",
     });
   }
 }
@@ -103,6 +103,7 @@ function hosted(child, node, key) {
   const children = encode(child.children, node, []);
   view.host = outer;
   sweep(node);
+  node.inner = children;
   return node.out = { type, props, children };
 }
 

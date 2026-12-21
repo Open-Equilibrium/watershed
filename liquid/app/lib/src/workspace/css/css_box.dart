@@ -47,6 +47,8 @@ final class Box {
   CssStyle? placeholder;
   int sensitive = 0;
   int touch = 0;
+  bool picked = false;
+  Size? pulled;
 
   Object token = Object();
   Box? parent;
@@ -62,6 +64,7 @@ final class Box {
   Size content = Size.zero;
   EdgeInsets border = EdgeInsets.zero;
   EdgeInsets padding = EdgeInsets.zero;
+  EdgeInsets inset = EdgeInsets.zero;
   Offset scroll = Offset.zero;
   BoxLayout? layout;
 
@@ -82,6 +85,8 @@ final class Box {
   bool get isText => pieces != null;
 
   Rect get rect => Offset.zero & size;
+
+  Rect get frame => inset.deflateRect(rect);
 
   Rect get inner => border.deflateRect(rect);
 

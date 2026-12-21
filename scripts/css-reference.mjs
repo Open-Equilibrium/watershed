@@ -63,7 +63,7 @@ async function mount({ css, view }) {
       if (text) made.append(text);
     }
     if (made.matches("select[value]")) {
-      const chosen = made.getAttribute("value").replace(/[[\]"]/g, "").split(",");
+      const chosen = made.getAttribute("value").replace(/[[\]']/g, "").split(",");
       for (const option of made.options) option.selected = chosen.includes(option.value);
     }
     return made;
@@ -189,6 +189,7 @@ async function snapshots(page, tools, item) {
         if (!options.paint) continue;
         const height = await page.evaluate(() => Math.max(1, Math.ceil(document.documentElement.getBoundingClientRect().height)));
         const png = (await page.screenshot({ fullPage: true, clip: { x: 0, y: 0, width, height } })).toString("base64");
+        if (process.env.CSS_PICTURES) writeFileSync(`${process.env.CSS_PICTURES}/${item.file.replace(".txt", "")}-${item.name}${theme === "dark" ? "-dark" : ""}.png`, png, "base64");
         out.push(":", ...await tools.evaluate(sample, { png, step: Number(options.paint) }));
       }
       if (options.active) await page.mouse.up();

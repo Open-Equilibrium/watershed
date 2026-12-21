@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/painting.dart';
 
 import 'css_background.dart';
@@ -20,6 +22,7 @@ void paintDecor(
   Rect rect,
   Box box, {
   double alpha = 1,
+  Rect? gap,
 }) {
   final style = box.style;
   final shape = style.shape(rect);
@@ -28,7 +31,13 @@ void paintDecor(
     paintBackground(canvas, rect, shape, box, ink, alpha: alpha);
   }
   drawInsetShadows(canvas, box, shape);
-  if (style.bordered) drawBorders(canvas, ink, style, shape);
+  if (!style.bordered) return;
+  if (gap == null) return drawBorders(canvas, ink, style, shape);
+  canvas
+    ..save()
+    ..clipRect(gap, clipOp: ui.ClipOp.difference);
+  drawBorders(canvas, ink, style, shape);
+  canvas.restore();
 }
 
 void paintOutline(Canvas canvas, AppInk ink, Rect rect, Box box) {

@@ -10,6 +10,7 @@ const maxTimers = 100;
 const minTimerMs = 50;
 const maxTimerMs = 0x7fffffff;
 const maxAsks = 64;
+const maxChoices = 500;
 const maxAskText = 8192;
 const maxWatched = 500;
 const maxBlur = 200;
@@ -49,6 +50,16 @@ void admit(Json tree) {
     if (node['props'] case {'ref': final Object? id}) {
       if (id is! int || ++watched > maxWatched) {
         throw const AppRefused('It uses more than $maxWatched elements.');
+      }
+    }
+    if (node['props'] case final Json props) {
+      for (final name in const ['choices', 'widest']) {
+        if (props[name] case final List<Object?> many
+            when many.length > maxChoices) {
+          throw const AppRefused(
+            'A field offers more than $maxChoices choices.',
+          );
+        }
       }
     }
     if (node['s'] case final int style when heavy[style]) {

@@ -1,0 +1,247 @@
+=== press-types paint=1 dark
+.page { width: 300px; height: 120px; }
+input { font-family: Ahem; }
+.own { border: 0; padding: 5px 10px; background: #ff0000; width: 90px; height: 30px; }
+.wide { display: block; width: 100%; }
+---
+<div className="page">
+  <input type="submit" /><input type="reset" /><input type="button" /><input type="button" value="x  y" />
+  <input type="submit" disabled={true} value="xx" /><input className="own" type="submit" value="xx" /><input className="wide" type="submit" value="xx" />
+</div>
+
+=== moments-default paint=1 dark
+.page { width: 380px; height: 160px; }
+input { font-family: Ahem; font-size: 8px; }
+---
+<div className="page">
+  <input type="date" /><input type="time" /><input type="month" /><input type="week" /><input type="datetime-local" />
+  <input type="date" value="2024-02-29" /><input type="time" value="14:05" /><input type="time" value="00:05:30" /><input type="month" value="2024-09" />
+  <input type="week" value="2024-W05" /><input type="datetime-local" value="2024-12-31T23:59" />
+  <input type="date" disabled={true} /><input type="date" readOnly={true} value="2024-02-29" />
+</div>
+
+=== moments-fonts
+input { display: block; }
+.big { font: 30px Ahem; }
+.plain { font: inherit; }
+---
+<div className="page"><input className="big" type="date" /><input className="plain" type="time" value="14:05" /><input className="plain" type="datetime-local" /></div>
+
+=== moments-styled paint=1
+.page { width: 380px; height: 200px; }
+input { font: 10px Ahem; }
+.wide { display: block; width: 100%; padding: 5px 10px; border: 2px solid #ff0000; border-radius: 8px; box-sizing: border-box; }
+.high { height: 50px; background: #ffff00; }
+.thin { width: 60px; }
+.bare { border: 0; padding: 0; background: none; appearance: none; }
+.blue { color: #0000ff; }
+---
+<div className="page">
+  <input className="wide" type="date" value="2024-02-29" /><input className="high" type="time" value="10:00" /><input className="thin" type="date" value="2024-02-29" />
+  <input className="bare" type="month" value="2024-02" /><input className="blue" type="week" value="2024-W02" />
+</div>
+
+=== moments-parts paint=1
+.page { width: 380px; height: 100px; }
+input { font: 10px Ahem; }
+.a::-webkit-calendar-picker-indicator { display: none; }
+.b::-webkit-datetime-edit { padding: 5px; background: #ffff00; }
+.b::-webkit-calendar-picker-indicator { background: #ff0000; width: 20px; height: 10px; padding: 0; }
+.c::-webkit-datetime-edit-month-field { color: #ff0000; }
+.c::-webkit-datetime-edit-text { color: #0000ff; }
+---
+<div className="page">
+  <input className="a" type="date" value="2024-02-29" /><input className="b" type="date" value="2024-02-29" /><input className="c" type="date" value="2024-02-29" />
+</div>
+
+=== moments-placed
+.row { display: flex; gap: 5px; width: 380px; height: 40px; }
+.base { align-items: baseline; }
+.tall { font-size: 30px; }
+input { font: 10px Ahem; }
+.grow { flex: 1; min-width: 0; }
+---
+<div className="page">
+  <div className="row"><input type="date" /><input className="grow" type="time" /></div>
+  <div className="row base"><span className="tall">x</span><input type="date" /><input type="color" /></div>
+  <div>x<input type="date" />x<input type="color" />x</div>
+</div>
+
+=== colours paint=1 dark
+.page { width: 300px; height: 120px; }
+.own { width: 30px; height: 30px; padding: 0; border: 0; background: none; }
+.round::-webkit-color-swatch-wrapper { padding: 0; }
+.round::-webkit-color-swatch { border: 2px solid #ff0000; border-radius: 8px; }
+---
+<div className="page">
+  <input type="color" /><input type="color" value="#ff8800" /><input type="color" value="#ff8800" disabled={true} />
+  <input className="own" type="color" value="#00ff00" /><input className="round" type="color" value="#00ff00" />
+</div>
+
+=== numbers paint=1 dark
+.page { width: 380px; height: 100px; }
+input { font: 10px Ahem; }
+.end { text-align: right; width: 80px; }
+.mid { text-align: center; width: 80px; }
+.none { width: 80px; text-align: right; }
+.none::-webkit-inner-spin-button, .none::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.some { width: 80px; }
+.some::-webkit-inner-spin-button { opacity: 1; }
+---
+<div className="page">
+  <input value="xx" /><input type="number" value="12" /><input className="end" type="number" value="12" /><input className="none" type="number" value="12" /><input className="some" type="number" value="12" /><input className="mid" value="xx" /><input className="end" value="xx" />
+</div>
+
+=== number-touched hover=.a paint=1 dark
+.page { width: 200px; height: 60px; padding: 10px; }
+.a { font: 10px Ahem; width: 80px; text-align: right; }
+---
+<div className="page"><input className="a" type="number" value="12" /></div>
+
+=== searches paint=1 dark
+.page { width: 380px; height: 100px; }
+input { font: 10px Ahem; }
+.end { text-align: right; width: 80px; }
+.none { width: 80px; text-align: right; }
+.none::-webkit-search-cancel-button { display: none; }
+---
+<div className="page">
+  <input type="search" /><input className="end" type="search" value="xx" /><input className="none" type="search" value="xx" />
+</div>
+
+=== search-touched hover=.a paint=1 dark
+.page { width: 200px; height: 60px; padding: 10px; }
+.a { font: 26px Ahem; width: 140px; }
+---
+<div className="page"><input className="a" type="search" value="x" /></div>
+
+=== field-lengths
+input, textarea { font: 10px Ahem; }
+---
+<div className="page"><input size={5} /><input type="number" size={5} /><input type="email" size={40} /><textarea cols={10} rows={4} /><textarea cols={30} /></div>
+
+=== lists-default paint=1 dark
+.page { width: 380px; height: 260px; }
+select { font-family: Ahem; font-size: 10px; scrollbar-width: none; }
+optgroup { font-weight: 400; }
+---
+<div className="page">
+  <select multiple={true} defaultValue={['b','d']}><option value="a">x</option><option value="b">xx</option><option value="c" disabled={true}>xxx</option><option value="d">xxxx</option><option value="e">x</option></select>
+  <select size={2}><option>x</option><option>xx</option><option>xxx</option></select>
+  <select size={6} defaultValue="b"><option value="a">x</option><optgroup label="xxxxx"><option value="b">xx</option><option value="c">xxx</option></optgroup></select>
+  <select size={3} disabled={true}><option>x</option></select>
+</div>
+
+=== lists-styled paint=1
+.page { width: 380px; height: 160px; }
+select { font: 10px Ahem; }
+.own { border: 3px solid #ff0000; padding: 5px; width: 120px; height: 60px; background: #ffff00; }
+.own option { padding: 4px; }
+.own option:checked { color: #0000ff; }
+.flat { appearance: none; border: 0; overflow: hidden; }
+---
+<div className="page">
+  <select className="own" size={3} defaultValue="b"><option value="a">x</option><option value="b">xx</option></select>
+  <select className="flat" size={3} defaultValue="b"><option value="a">x</option><option value="b">xx</option></select>
+</div>
+
+=== grouped-menu paint=1
+select { font: 10px Ahem; }
+---
+<div className="page"><select defaultValue="b"><option value="a">x</option><optgroup label="xxxxxxxxxxx"><option value="b">xx</option></optgroup></select><select><option label="xxxx">x</option></select></div>
+
+=== sets paint=1 dark
+.page { width: 380px; height: 330px; }
+.tall { font-size: 40px; }
+.own { border: 10px solid #ff0000; padding: 0; margin: 0; }
+.own legend { padding: 0; margin-left: 20px; }
+.none { border: 0; }
+.round { border: 1px solid #000; border-radius: 10px; background: #ffff00; }
+---
+<div className="page">
+  <fieldset><legend>xx</legend>xxx</fieldset>
+  <fieldset><legend className="tall">xx</legend>xxx</fieldset>
+  <fieldset className="own"><legend>xx</legend>xxx</fieldset>
+  <fieldset className="none"><legend>xx</legend>xxx</fieldset>
+  <fieldset className="round"><legend>xx</legend><div>xxx</div></fieldset>
+  <fieldset>xxx</fieldset>
+</div>
+
+=== set-legends
+fieldset { width: 200px; }
+.a { display: flex; gap: 10px; }
+.full { width: 100%; }
+.right { margin-left: auto; }
+.off { position: absolute; }
+---
+<div className="page">
+  <fieldset className="a"><legend>xx</legend><span>x</span><span>xx</span></fieldset>
+  <fieldset><legend className="full">xx</legend>x</fieldset>
+  <fieldset><legend className="right">xx</legend>x</fieldset>
+  <fieldset><p>x</p><legend>xx</legend><legend>x</legend></fieldset>
+</div>
+
+=== set-disabled paint=1 dark
+.page { width: 300px; height: 100px; }
+button, input { font: 10px Ahem; }
+---
+<div className="page"><fieldset disabled={true}><legend><input defaultValue="x" /></legend><input defaultValue="x" /><button>x</button><input type="checkbox" /></fieldset></div>
+
+=== meters paint=1 dark
+.page { width: 380px; height: 60px; }
+---
+<div className="page">
+  <meter value={2} min={0} max={10} low={3} high={7} /><meter value={5} min={0} max={10} low={3} high={7} /><meter value={9} min={0} max={10} low={3} high={7} />
+  <meter value={2} min={0} max={10} low={3} high={7} optimum={9} /><meter value={5} max={10} low={3} high={7} optimum={9} /><meter value={9} max={10} low={3} high={7} optimum={9} />
+  <meter value={2} max={10} low={3} high={7} optimum={1} /><meter value={9} max={10} low={3} high={7} optimum={1} />
+</div>
+
+=== meters-plain paint=1
+.page { width: 380px; height: 60px; }
+meter { appearance: none; }
+---
+<div className="page">
+  <meter value={2} max={10} low={3} high={7} /><meter value={9} max={10} low={3} high={7} optimum={1} /><meter value={5} max={10} low={3} high={7} optimum={9} />
+</div>
+
+=== states paint=2
+.page { width: 200px; }
+input, select, textarea { display: block; border: 0; padding: 0; width: 20px; height: 8px; appearance: none; background: #000000; font-size: 1px; }
+input:disabled { width: 30px; }
+input:enabled { height: 10px; }
+.r1:required { width: 40px; }
+.r2:optional { width: 50px; }
+.r3:valid { width: 60px; }
+.r4:invalid { width: 70px; }
+.r5:in-range { width: 80px; }
+.r6:out-of-range { width: 90px; }
+.r7:placeholder-shown { width: 100px; }
+.r8:read-only { width: 110px; }
+.r9:read-write { width: 120px; }
+.r10:indeterminate { width: 130px; }
+.r11:checked { width: 140px; }
+.r12:user-valid, .r12:user-invalid { width: 150px; }
+.r13:default { width: 160px; }
+---
+<div className="page">
+  <input disabled={true} /><input className="r1" required={true} /><input className="r2" /><input className="r3" type="email" defaultValue="a@b" /><input className="r4" type="email" defaultValue="a" />
+  <input className="r5" type="number" min={1} max={5} defaultValue="3" /><input className="r6" type="number" max={5} defaultValue="7" /><input className="r5" defaultValue="3" />
+  <input className="r7" placeholder="x" /><input className="r7" placeholder="x" defaultValue="y" /><input className="r8" readOnly={true} /><input className="r8" /><input className="r9" /><input className="r9" type="checkbox" />
+  <input className="r10" type="radio" name="n" /><input className="r11" type="checkbox" defaultChecked={true} /><input className="r12" required={true} />
+  <input className="r13" type="checkbox" defaultChecked={true} /><select className="r4" required={true}><option value="">x</option></select><textarea className="r4" required={true} />
+</div>
+
+=== resizes paint=1 dark
+.page { width: 300px; height: 160px; }
+textarea { width: 80px; height: 40px; }
+.a { resize: none; }
+.b { resize: vertical; }
+.c { resize: both; overflow: hidden; }
+.d { resize: horizontal; overflow: auto; width: 60px; height: 40px; border: 1px solid #ff0000; }
+---
+<div className="page"><textarea /><textarea className="a" /><textarea className="b" /><textarea className="c" /><div className="d" /></div>
+
+=== waiting-progress
+progress { display: block; }
+---
+<div className="page"><progress /><progress max={5} value={7} /></div>

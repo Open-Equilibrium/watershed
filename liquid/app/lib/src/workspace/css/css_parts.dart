@@ -6,6 +6,8 @@ import 'css_box.dart';
 import 'css_kinds.dart';
 import 'css_fields.dart';
 import 'css_input.dart';
+import 'css_notes.dart';
+import 'css_pickers.dart';
 import 'css_render.dart';
 import 'css_scene.dart';
 import 'css_value.dart';
@@ -36,10 +38,14 @@ final class SceneParts {
             box,
             box.kit != null && box.tag != 'select'
                 ? AppKit(node: box.kit!, send: input.events.app.send)
-                : CssField(
+                : CssNote(
                     box: box,
-                    input: input,
-                    shaper: scene.measure.shaper,
+                    note: input.note,
+                    child: CssField(
+                      box: box,
+                      input: input,
+                      shaper: scene.measure.shaper,
+                    ),
                   ),
           ),
         ),
@@ -149,13 +155,22 @@ final class SceneParts {
               button: !region,
               enabled: region ? null : !box.disabled,
               label: name,
+              value: CssPicker.fits(box) ? '${box.props['value'] ?? ''}' : null,
               onTap: region
                   ? null
                   : () => input.click(
                       box,
                       box.global + box.size.center(Offset.zero),
                     ),
-              child: focus,
+              child: CssPicker.fits(box)
+                  ? CssNote(
+                      box: box,
+                      note: input.note,
+                      child: CssPicker(box: box, input: input, child: focus),
+                    )
+                  : box.kind == 'list'
+                  ? CssNote(box: box, note: input.note, child: focus)
+                  : focus,
             ),
     );
   }

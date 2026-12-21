@@ -8,6 +8,7 @@ import 'css_box.dart';
 import 'css_control.dart';
 import 'css_decor.dart';
 import 'css_ink.dart';
+import 'css_kinds.dart';
 import 'css_marker.dart';
 import 'css_measure.dart';
 import 'css_native.dart';
@@ -33,14 +34,22 @@ final class ContentPainter {
       ink.snap(rect.shift(at), box.global - at);
 
   void back(Canvas canvas, Offset at, Box box) {
-    final (rect, control) = (_snapped(at, box, box.rect), controlOf(box));
+    final (rect, control) = (_snapped(at, box, box.frame), controlOf(box));
     if (control != null && isNative(box.style)) {
       drawOuterShadows(canvas, box.style, box.style.shape(rect));
       NativePainter(canvas, box, rect).paint(control);
       return;
     }
-    if (paintsOf(box.style) > 0) paintDecor(canvas, ink, rect, box);
+    if (box.legend case final legend? when paintsOf(box.style) > 0) {
+      final words = (at + legend.pos) & legend.size;
+      paintDecor(canvas, ink, rect, box, gap: words);
+    } else if (paintsOf(box.style) > 0) {
+      paintDecor(canvas, ink, rect, box);
+    }
     if (control == Control.range) NativePainter(canvas, box, rect).thumb();
+    if (box.picked) {
+      canvas.drawRect(rect, Paint()..color = const Color(0x803297fd));
+    }
     if (box.style.clipsText) _inkedBackground(canvas, at, box);
   }
 
@@ -70,9 +79,8 @@ final class ContentPainter {
         if (hasLook(box.style)) paintArrow(canvas, box, box.inner.shift(at));
       case markerTag:
         paintSymbol(canvas, at, box.style, measure.shaper);
-      case 'textarea':
-        paintHandle(canvas, box.inner.shift(at));
     }
+    if (box.handle != null) paintHandle(canvas, box.inner.shift(at));
     if (box.marked) _marker(canvas, at, box);
   }
 

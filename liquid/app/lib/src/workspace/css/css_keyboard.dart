@@ -30,7 +30,8 @@ KeyEventResult keyed(CssInput input, Box box, KeyEvent event) {
       ...input.marks(box),
     },
   );
-  final layer = up || name != 'Escape' ? null : layerOf(box);
+  final offering = input.texts[box.token]?.offering ?? false;
+  final layer = up || name != 'Escape' || offering ? null : layerOf(box);
   if (input.texts[box.token] case final text? when layer == null) {
     return _typed(input, box, text, step, name);
   }
@@ -65,6 +66,29 @@ KeyEventResult keyed(CssInput input, Box box, KeyEvent event) {
   if (name == 'Tab' && heard && !up) {
     final back = HardwareKeyboard.instance.isShiftPressed;
     return after(() => input.leave(box, back: back));
+  }
+  if (box.isMoment && !up) {
+    final arrow = const {'ArrowUp', 'ArrowDown'}.contains(name);
+    if (name == 'Tab') {
+      final back = HardwareKeyboard.instance.isShiftPressed;
+      return after(() {
+        if (!input.moments.move(box, back ? -1 : 1)) {
+          input.leave(box, back: back);
+        }
+      });
+    }
+    if (name == ' ' || arrow && HardwareKeyboard.instance.isAltPressed) {
+      return after(() => input.openers[box.token]?.call());
+    }
+    if (name == 'Enter') return after(() => input.submitted(box));
+    return after(() => input.moments.key(box, name));
+  }
+  if (box.kind == 'color' && first && (name == ' ' || name == 'Enter')) {
+    return after(() => input.openers[box.token]?.call());
+  }
+  if (box.kind == 'list' && !up && input.inner.walk(box, name)) {
+    events.send([step]);
+    return KeyEventResult.handled;
   }
   final opens =
       first && (name == ' ' || name == 'Enter' || name == 'ArrowDown');

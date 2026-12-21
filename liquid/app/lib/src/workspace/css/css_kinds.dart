@@ -1,9 +1,19 @@
+import 'dart:ui';
+
 import 'css_box.dart';
 import 'css_value.dart';
 
 const pressTypes = {'submit', 'reset', 'button'};
 const tickTypes = {'checkbox', 'radio'};
 const momentTypes = {'date', 'time', 'datetime-local', 'month', 'week'};
+const editorTag = '::-liquid-editor';
+const sizeTag = '::-liquid-size';
+const spinTag = '::-webkit-inner-spin-button';
+const cancelTag = '::-webkit-search-cancel-button';
+const indicatorTag = '::-webkit-calendar-picker-indicator';
+const swatchTag = '::-webkit-color-swatch';
+const _leaves = {editorTag, sizeTag, spinTag, cancelTag};
+const _caretRoom = 3.0;
 const _enclosed = {...pressTypes, ...momentTypes, 'color', 'hidden'};
 const _pictured = {'img', 'canvas', 'svg', markerTag};
 const _inert = {'button', 'input', 'select', 'textarea', 'option'};
@@ -28,7 +38,40 @@ extension BoxKinds on Box {
 
   bool get isWidget => kit != null || isField;
 
-  bool get replaced => isField || _pictured.contains(tag);
+  Rect? get handle {
+    final plain =
+        tag != 'textarea' && style.str('overflow-y', 'visible') == 'visible';
+    if (style.str('resize', 'none') == 'none' || plain) return null;
+    return const Offset(15, 15) * -1 + inner.bottomRight & const Size(15, 15);
+  }
+
+  Box? get legend => tag != 'fieldset'
+      ? null
+      : children
+            .where((child) => child.tag == 'legend' && !child.base.loose)
+            .firstOrNull;
+
+  bool get lined => kind == 'number' || kind == 'search';
+
+  bool get replaced =>
+      isField && !lined || _pictured.contains(tag) || _leaves.contains(tag);
+
+  bool get isPart => tag.startsWith('::') && tag != markerTag;
+
+  Box get host => chain.firstWhere((up) => !up.isPart);
+
+  Rect get fieldRect {
+    final own = contentRect;
+    if (!writes) return own;
+    Rect wider(Offset at, Size size) =>
+        at & Size(size.width + _caretRoom, size.height);
+    final editor = lined ? inside(editorTag) : null;
+    if (editor == null) return wider(own.topLeft, own.size);
+    return wider(editor.global - global, editor.size);
+  }
+
+  Box? inside(String part) =>
+      all.where((inner) => inner.tag == part).firstOrNull;
 
   bool get ticks => tag == 'input' && tickTypes.contains(kind);
 

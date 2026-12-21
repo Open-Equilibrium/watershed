@@ -411,3 +411,36 @@ fn the_c_interface_refuses_bad_input_and_a_change_while_it_measures() {
         liquid_app_layout_free(null_mut());
     }
 }
+
+#[test]
+fn a_legend_sits_in_the_top_border_and_widens_only_an_open_fieldset() {
+    let framed = |fieldset: Value, legend: Value| {
+        let mut fieldset = fieldset;
+        for side in ["top", "right", "bottom", "left"] {
+            fieldset[format!("border-{side}-width")] = json!(2);
+        }
+        fieldset["legend"] = json!(0);
+        let mut tree = LayoutTree::new(&json!([
+            {"s": {"display": "flex", "align-items": "flex-start"}, "c": [1]},
+            {"s": fieldset, "c": [2, 4]},
+            {"s": legend, "c": [3]},
+            {"s": {}, "c": [], "m": true},
+            {"s": {"height": 10}, "c": []}
+        ]))
+        .unwrap();
+        let laid = place(&mut tree, 300.0).unwrap();
+        let mut out = vec![0.0; tree.len() * FIELDS];
+        tree.write(&mut out);
+        (laid, out[FIELDS + FIELDS - 2])
+    };
+    let (laid, inset) = framed(json!({"padding-left": 5}), json!({}));
+    assert_eq!(laid[1], [0.0, 0.0, 0.0, 109.0, 22.0]);
+    assert_eq!((laid[2], inset), ([1.0, 7.0, 0.0, 100.0, 10.0], 4.0));
+    assert_eq!(laid[4][2], 10.0);
+    let (laid, _) = framed(json!({"width": 60}), json!({"margin-left": "auto"}));
+    assert_eq!((laid[1][3], laid[2][1], laid[2][3]), (64.0, 2.0, 60.0));
+    let (laid, _) = framed(json!({"width": 200}), json!({"margin-left": "auto"}));
+    assert_eq!(laid[2][1], 102.0);
+    let lost = json!([{"s": {"legend": 7}, "c": [1]}, {"s": {"height": 5}, "c": []}]);
+    assert_eq!(boxes(lost, 100.0)[1][4], 5.0);
+}

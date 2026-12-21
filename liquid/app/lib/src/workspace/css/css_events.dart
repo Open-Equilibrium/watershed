@@ -46,7 +46,7 @@ final class CssEvents {
         if (_path(step) case final path? when _matters(step, path))
           {
             'on': step.on,
-            'target': step.box?.id,
+            'target': step.box?.host.id,
             'path': path,
             'value': step.value,
             if (index > 0) 'default': true,

@@ -106,6 +106,13 @@ final class Scene extends ChangeNotifier {
     notifyListeners();
   }
 
+  void resized(Box box) {
+    box.layout?.restyle(box);
+    _unsettle(box);
+    relayout = true;
+    notifyListeners();
+  }
+
   void _unsettle(Box box) {
     var line = box.layout?.root.anchor;
     while (line != null) {

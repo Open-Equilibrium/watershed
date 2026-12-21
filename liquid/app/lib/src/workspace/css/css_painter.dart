@@ -297,7 +297,7 @@ final class ScenePainter {
       content.content(context.canvas, at, box);
     }
     if (box.child case final child? when box.isWidget) {
-      context.paintChild(child, at + box.contentRect.topLeft);
+      context.paintChild(child, at + box.fieldRect.topLeft);
     }
   }
 }

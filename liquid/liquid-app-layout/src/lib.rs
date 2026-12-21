@@ -1,10 +1,13 @@
+mod columns;
 mod ffi;
 mod grid;
+mod legend;
 mod length;
 mod limits;
 mod replaced;
 mod seen;
 mod style;
+mod table;
 mod tree;
 
 pub use ffi::{

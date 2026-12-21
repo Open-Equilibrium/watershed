@@ -3,18 +3,40 @@ import 'dart:math' as math;
 import 'package:flutter/painting.dart';
 
 import 'css_box.dart';
+import 'css_inner.dart';
 import 'css_kinds.dart';
 import 'css_shape.dart';
 import 'css_style.dart';
 import 'css_value.dart';
 
-enum Control { push, text, area, menu, tick, range, bar }
+enum Control {
+  push,
+  text,
+  area,
+  menu,
+  list,
+  moment,
+  colour,
+  tick,
+  range,
+  bar,
+  size,
+  editor,
+  spin,
+  cancel,
+}
 
 Control? controlOf(Box box) => switch (box.tag) {
   _ when box.presses && box.tag != 'summary' => Control.push,
   'textarea' => Control.area,
-  'select' when !box.lists => Control.menu,
+  'select' => box.lists ? Control.list : Control.menu,
   'progress' || 'meter' => Control.bar,
+  sizeTag => Control.size,
+  editorTag => Control.editor,
+  spinTag => Control.spin,
+  cancelTag => Control.cancel,
+  'input' when box.isMoment => Control.moment,
+  'input' when box.kind == 'color' => Control.colour,
   'input' when box.isField => switch (box.kind) {
     'checkbox' || 'radio' => Control.tick,
     'range' => Control.range,
@@ -35,11 +57,14 @@ const _aside = {'flex', 'inline-flex', 'grid', 'inline-grid'};
 
 Json controlStyle(Box box, Control control) => {
   ...box.style.layout,
-  if (control != Control.bar) 'shrinks': true,
-  if (control != Control.bar && control != Control.push) 'squeezes': true,
+  if (control == Control.list && box.style.map['height'] == null)
+    'height': _listHeight(box),
+  if (control != Control.bar && !box.isPart) 'shrinks': true,
+  if (control != Control.bar && control != Control.push && !box.isPart)
+    'squeezes': true,
   if (switch (control) {
     Control.push => !_aside.contains(box.style.display),
-    Control.text || Control.menu => true,
+    Control.text || Control.menu || Control.moment => true,
     _ => false,
   })
     'centers': true,
@@ -63,7 +88,25 @@ const _unmeasured = {
   'serif',
 };
 
-double _letters(CssStyle style, TextShaper shaper, int count, double extra) {
+double _listHeight(Box box) {
+  final style = box.style;
+  final edges = style.str('box-sizing') != 'border-box'
+      ? 0.0
+      : style.borderWidths[1] +
+            style.borderWidths[3] +
+            resolve(style.map['padding-top'], 0) +
+            resolve(style.map['padding-bottom'], 0);
+  return number(box.props['rows'], 4) * (1.2 * style.fontSize + 1) + edges;
+}
+
+double sizeOf(Box box) => math.max(1, number(box.props['size'], 20));
+
+double lettersWide(
+  CssStyle style,
+  TextShaper shaper,
+  double count, [
+  double extra = 0,
+]) {
   double wide(String text) =>
       shaper.shape(text, style).between(0, 1) - style.n('letter-spacing');
   final family = '${style.list('font-family').firstOrNull}'.toLowerCase();
@@ -86,18 +129,20 @@ double textHeight(CssStyle style, TextShaper shaper) =>
   switch (control) {
     case Control.text:
       final tall = textHeight(style, shaper);
-      final wide = _letters(style, shaper, 20, 0);
+      final wide = lettersWide(style, shaper, sizeOf(box));
       return (Size(wide, tall), textBaseline(tall, strut));
     case Control.area:
       final bar = style.scrollsY ? 16.0 : 0.0;
-      final wide = _letters(style, shaper, 20, bar);
+      final cols = math.max(1.0, number(box.props['cols'], 20));
+      final wide = lettersWide(style, shaper, cols, bar);
       final rows = math.max(1, number(box.props['rows'], 2));
       return (Size(wide, shaper.lineHeight(style) * rows), -1);
     case Control.menu:
       final more = hasLook(style) ? const Offset(16, 2) : Offset.zero;
       var wide = 0.0;
-      for (final (_, label) in optionsOf(box)) {
-        wide = math.max(wide, shaper.shape(label, style).width);
+      for (final option in optionsOf(box).where((option) => !option.heading)) {
+        final text = '${option.inside ? '    ' : ''}${option.label}';
+        wide = math.max(wide, shaper.shape(text, style).width);
       }
       final tall = hasLook(style)
           ? strut.ascent + strut.descent
@@ -108,7 +153,20 @@ double textHeight(CssStyle style, TextShaper shaper) =>
       return (hasLook(style) ? const Size.square(13) : Size.zero, -1);
     case Control.range:
       return (const Size(129, 16), -1);
-    case Control.push || Control.bar:
+    case Control.size:
+      return (Size(innerWidth(box, shaper), 0), -1);
+    case Control.editor:
+      final tall = textHeight(style, shaper);
+      return (Size(0, tall), textBaseline(tall, strut));
+    case Control.spin:
+      return (Size(hasLook(style) ? 11 : 0, 0), -1);
+    case Control.cancel:
+      return (Size.square(hasLook(style) ? cancelSide(box) : 0), -1);
+    case Control.push ||
+        Control.bar ||
+        Control.moment ||
+        Control.colour ||
+        Control.list:
       return (Size.zero, -1);
   }
 }
@@ -122,32 +180,86 @@ double? controlBaseline(Box box, Control control, TextShaper shaper) {
       return null;
     case Control.tick || Control.range:
       return box.size.height;
-    case Control.text || Control.menu:
+    case Control.text || Control.menu || Control.editor:
       final (size, baseline) = controlSize(box, control, shaper);
       final inner = box.contentRect;
       return inner.top + (inner.height - size.height) / 2 + baseline;
+    case Control.colour:
+      final swatch = box.inside(swatchTag);
+      if (swatch == null) return null;
+      return (swatch.global - box.global).dy + swatch.size.height;
     case Control.push:
       return box.children.isEmpty ? box.contentRect.bottom : null;
-    case Control.area || Control.bar:
+    case _:
       return null;
   }
 }
 
-List<(String, String)> optionsOf(Box box) => [
-  for (final raw in (box.kit!['children']! as List).whereType<Json>())
-    () {
-      final label = (raw['children']! as List).join().trim();
-      return ('${(raw['props']! as Json)['value'] ?? label}', label);
-    }(),
-];
+typedef Choice = ({
+  String value,
+  String label,
+  bool off,
+  bool heading,
+  bool chosen,
+  bool inside,
+});
 
-String chosenOf(Box box) =>
-    '${box.props['value'] ?? optionsOf(box).firstOrNull?.$1 ?? ''}';
+List<Choice> optionsOf(Box box) =>
+    _choices((box.kit?['children'] as List?) ?? const []).toList();
 
-String labelOfChoice(Box box) {
-  final chosen = chosenOf(box);
-  final all = optionsOf(box).where((option) => option.$1 == chosen);
-  return all.firstOrNull?.$2 ?? chosen;
+Iterable<Choice> _choices(
+  List<Object?> children, {
+  bool off = false,
+  bool inside = false,
+}) sync* {
+  for (final raw in children.whereType<Json>()) {
+    final props = raw['props']! as Json;
+    final inner = (raw['children'] as List?) ?? const [];
+    final heading = raw['type'] == 'optgroup';
+    final shut = off || props['disabled'] == true;
+    final text = inner.where((part) => part is! Json).join().trim();
+    if (!heading && raw['type'] != 'option') continue;
+    yield (
+      value: '${props['value'] ?? text}',
+      label: '${props['label'] ?? text}',
+      off: shut,
+      heading: heading,
+      chosen: props['checked'] == true,
+      inside: inside,
+    );
+    if (heading) yield* _choices(inner, off: shut, inside: true);
+  }
+}
+
+String labelOfChoice(Box box) =>
+    optionsOf(box).where((option) => option.chosen).firstOrNull?.label ?? '';
+
+enum Mark { good, fair, poor }
+
+Mark markOf(Box box) {
+  final least = number(box.props['min']);
+  final most = math.max(least, number(box.props['max'], 1));
+  double held(String name, double usual, double low) =>
+      number(box.props[name], usual).clamp(low, most);
+  final low = held('low', least, least);
+  final high = held('high', most, low);
+  final best = held('optimum', (least + most) / 2, least);
+  final value = held('value', least, least);
+  if (best < low) {
+    return value <= low
+        ? Mark.good
+        : value <= high
+        ? Mark.fair
+        : Mark.poor;
+  }
+  if (best > high) {
+    return value >= high
+        ? Mark.good
+        : value >= low
+        ? Mark.fair
+        : Mark.poor;
+  }
+  return value >= low && value <= high ? Mark.good : Mark.fair;
 }
 
 double shareOf(Box box) {

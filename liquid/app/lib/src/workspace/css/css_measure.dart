@@ -168,12 +168,12 @@ double? baselineOf(Box box, TextShaper shaper, {required bool last}) {
     return last ? lines?.last : lines?.first;
   }
   final control = controlOf(box);
-  if (control != null && control != Control.push) {
+  if (control != null && control != Control.push && control != Control.moment) {
     return controlBaseline(box, control, shaper);
   }
   final display = box.style.display;
   final lined = display.endsWith('flex') || display.endsWith('grid');
-  if (box.style.scrolls && !lined && control == null) return null;
+  if (last && box.style.scrolls && !lined && control == null) return null;
   final inside = box.children.where(_flows);
   if (lined) {
     final aligned = inside.where(

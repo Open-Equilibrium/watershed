@@ -9,6 +9,7 @@ import 'css_control.dart';
 import 'css_input.dart';
 import 'css_kinds.dart';
 import 'css_shape.dart';
+import 'css_suggestions.dart';
 import 'css_value.dart';
 
 class CssField extends StatelessWidget {
@@ -34,17 +35,19 @@ class CssField extends StatelessWidget {
   }
 
   Widget _select() {
-    final chosen = chosenOf(box);
     return MenuButton<String>(
       width: 200,
       enabled: !box.disabled,
       entries: (choose) => [
-        for (final (option, label) in optionsOf(box))
-          MenuRow(
-            label: label,
-            checked: option == chosen,
-            onTap: () => choose(option),
-          ),
+        for (final option in optionsOf(box))
+          if (option.heading)
+            MenuHeading(option.label)
+          else
+            MenuRow(
+              label: option.label,
+              checked: option.chosen,
+              onTap: option.off ? null : () => choose(option.value),
+            ),
       ],
       onSelected: (choice) => input.changed(box, {'value': choice}),
       trigger: (open) {
@@ -85,9 +88,21 @@ class _Text extends StatefulWidget {
 class _TextState extends State<_Text> implements CssTextControl {
   late final _text = TextEditingController(text: _value);
   late final _focus = widget.input.focusOf(widget.box);
+  late final _offers = Suggestions(
+    offered: () => suggestionsOf(_input.now(widget.box), _text.text),
+    onTake: (value) {
+      _text.value = TextEditingValue(
+        text: value,
+        selection: TextSelection.collapsed(offset: value.length),
+      );
+      _changed(value);
+    },
+  );
   int _sent = 0;
 
   CssInput get _input => widget.input;
+
+  bool get _offered => widget.box.props['choices'] != null;
 
   String get _value {
     final props = _input.now(widget.box).props;
@@ -118,6 +133,11 @@ class _TextState extends State<_Text> implements CssTextControl {
     );
   }
 
+  void _typed(String value) {
+    _changed(value);
+    if (_offered) _offers.show();
+  }
+
   void _changed(String value) =>
       _sent = _input.changed(widget.box, {'value': value});
 
@@ -128,8 +148,14 @@ class _TextState extends State<_Text> implements CssTextControl {
   };
 
   @override
-  bool takes(String key) =>
-      widget.box.kind == 'number' && (key == 'ArrowUp' || key == 'ArrowDown');
+  bool get offering => _offers.open;
+
+  @override
+  bool takes(String key) => switch (key) {
+    'ArrowUp' || 'ArrowDown' => widget.box.kind == 'number' || _offered,
+    'Enter' || 'Escape' => offering,
+    _ => false,
+  };
 
   @override
   void select(int from, int to) {
@@ -145,7 +171,7 @@ class _TextState extends State<_Text> implements CssTextControl {
 
   @override
   void act(String key, {required bool shift}) {
-    if (!mounted) return;
+    if (!mounted || _offered && _offers.act(key)) return;
     final held = _text.selection;
     switch (key) {
       case 'Enter' when widget.box.tag == 'textarea':
@@ -186,6 +212,7 @@ class _TextState extends State<_Text> implements CssTextControl {
     }
     _input.events.answered.removeListener(_follow);
     _focus.removeListener(_focused);
+    _offers.dispose();
     _text.dispose();
     super.dispose();
   }
@@ -223,7 +250,7 @@ class _TextState extends State<_Text> implements CssTextControl {
         hintText: box.word('placeholder'),
         hintStyle: hint,
       ),
-      onChanged: _changed,
+      onChanged: _typed,
       onTapOutside: (event) {
         if (!_input.owns(event)) _focus.unfocus();
       },
@@ -231,13 +258,16 @@ class _TextState extends State<_Text> implements CssTextControl {
       onSubmitted: long ? null : (_) => _input.submitted(box),
     );
     final label = box.word('aria-label');
-    return Transform.translate(
+    final placed = Transform.translate(
       offset: Offset(0, down),
       child: Align(
         alignment: long ? Alignment.topLeft : Alignment.centerLeft,
         child: label != null ? Semantics(label: label, child: field) : field,
       ),
     );
+    return _offered
+        ? _offers.around(math.max(140, box.size.width), placed)
+        : placed;
   }
 
   ({TextStyle style, TextStyle? hint, double down}) _dressed({

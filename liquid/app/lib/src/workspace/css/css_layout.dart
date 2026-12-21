@@ -46,12 +46,26 @@ final class BoxLayout {
     _inside(box).forEach(_visit);
   }
 
-  Json _style(Box box) {
+  Json _style(Box box) => switch (box.pulled) {
+    null => _styled(box),
+    final size => {
+      ..._styled(box),
+      'width': size.width,
+      'height': size.height,
+      'box-sizing': 'border-box',
+    },
+  };
+
+  Json _styled(Box box) {
     if (box.isText) return const {};
     if (controlOf(box) case final control?) return controlStyle(box, control);
     return box.replaced || box.isWidget
         ? replacedStyle(box, host.natural(box))
-        : box.style.layout;
+        : {
+            ...box.style.layout,
+            if (box.legend case final legend?)
+              'legend': box.children.indexOf(legend),
+          };
   }
 
   void restyle(Box box) {
@@ -103,6 +117,7 @@ final class BoxLayout {
         ..size = Size(f(3), f(4))
         ..content = Size(f(5), f(6))
         ..border = EdgeInsets.fromLTRB(f(7), f(8), f(9), f(10))
+        ..inset = EdgeInsets.only(top: f(15), bottom: f(16))
         ..padding = EdgeInsets.fromLTRB(f(11), f(12), f(13), f(14));
       final range = box.scrollRange;
       box.scroll = Offset(

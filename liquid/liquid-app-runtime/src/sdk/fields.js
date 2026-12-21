@@ -2,6 +2,7 @@ const LIVE = words("input textarea select option optgroup button fieldset form d
 const TICKS = words("checkbox radio"), PRESSED = words("submit reset button image");
 const LISTED = words("input textarea select button output fieldset");
 const FREE = words("range color hidden submit reset button image checkbox radio");
+const CHOICES = 500;
 const RESTS = ["value", "checked"];
 
 const kindOf = ({ type, props }) => type === "input" ? `${props.type ?? "text"}`.toLowerCase() : type;
@@ -128,12 +129,21 @@ function faultOf(node, groups) {
 
 const radios = (group) => ({ required: group.some(({ props }) => props.required), checked: group.some(({ own }) => own?.checked) });
 
+function starts(node) {
+  if (isTick(node)) return node.props.defaultChecked === true;
+  if (node.type === "option") return node.pick !== null && listed(startOf(node.pick.props)).includes(optionValue(node));
+  return sends(node) && node.form !== null && fieldsOf(node.form).find(sends) === node;
+}
+
+const rowsOf = ({ size, multiple }) => size > 1 || multiple && size > 0 ? Math.trunc(size) : multiple ? 4 : undefined;
+
 function flagsOf(node, fault, off, holds, groups) {
   const { props, own, type } = node;
   const kind = kindOf(node);
   const flags = [];
   if (LISTED.has(type) || type === "option" || type === "optgroup") flags.push(off ? "disabled" : "enabled");
   if (type === "form" || type === "fieldset") flags.push(holds ? "invalid" : "valid");
+  if (starts(node)) flags.push("default");
   if (type === "details" || type === "dialog") flags.push(...own.open ? ["open"] : [], ...own.modal ? ["modal"] : []);
   if (type === "button" || !own || !["input", "textarea", "select"].includes(type)) return flags;
   const typed = type !== "select" && !FREE.has(kind);
@@ -150,7 +160,15 @@ function flagsOf(node, fault, off, holds, groups) {
   if (typed && !MOMENTS.has(kind) && given(props.placeholder) && own.text === "") flags.push("placeholder-shown");
   if (kind === "checkbox" && own.half || kind === "radio" && !groups.get(groupName(node)).checked) flags.push("indeterminate");
   if (isTick(node) && own.checked) flags.push("checked");
+  if (isPick(node) && rowsOf(props)) flags.push("-liquid-list");
   return flags;
+}
+
+function choicesOf({ type, props }) {
+  if (type !== "input" || !given(props.list)) return undefined;
+  const list = view.order.find((other) => other.type === "datalist" && other.props.id === props.list);
+  return view.order.filter((node) => list && node.type === "option" && node.props.disabled !== true && inside(node, list))
+    .slice(0, CHOICES).map((option) => [optionValue(option), `${option.props.label ?? said(option.out).trim()}`]);
 }
 
 function present() {
@@ -168,12 +186,12 @@ function present() {
     const flags = flagsOf(node, faults.get(node), off, holds, groups);
     const now = {};
     if (off) now.disabled = true;
-    if (node.type === "details" || node.type === "dialog") now.open = node.own.open;
+    if (node.type === "details" || node.type === "dialog") Object.assign(now, { open: node.own.open, modal: node.own.modal || undefined });
     if (isTick(node)) Object.assign(now, { checked: node.own.checked, half: node.own.half || undefined });
-    else if (isPick(node)) now.value = valueOf(node);
+    else if (isPick(node)) Object.assign(now, { value: valueOf(node), rows: rowsOf(node.props) });
     else if (node.type === "input" || node.type === "textarea") {
       const shown = kindOf(node) === "range" || kindOf(node) === "color" || MOMENTS.has(kindOf(node));
-      Object.assign(now, { value: shown ? valueOf(node) : node.own.text, part: node.own.part || undefined });
+      Object.assign(now, { value: shown ? valueOf(node) : node.own.text, part: node.own.part || undefined, choices: choicesOf(node) });
     }
     if (picked.has(node)) {
       now.checked = true;
@@ -184,6 +202,7 @@ function present() {
     changed ||= text !== node.shown;
     node.shown = text;
     node.out.now = now;
+    node.out.children = partsOf(node, now);
   }
   return changed;
 }

@@ -9,6 +9,7 @@ import 'package:flutter/widgets.dart';
 
 import 'css_box.dart';
 import 'css_input.dart';
+import 'css_kinds.dart';
 import 'css_scene.dart';
 
 typedef Guard = bool Function(void Function() act);
@@ -187,11 +188,11 @@ class RenderScene extends RenderBox
       final data = child.parentData! as _PartData;
       final box = data.box!;
       child.layout(
-        BoxConstraints.tight(data.content ? box.contentRect.size : box.size),
+        BoxConstraints.tight(data.content ? box.fieldRect.size : box.size),
         parentUsesSize: data.content,
       );
       data.offset =
-          box.global + (data.content ? box.contentRect.topLeft : Offset.zero);
+          box.global + (data.content ? box.fieldRect.topLeft : Offset.zero);
     }
   }
 
@@ -214,10 +215,10 @@ class RenderScene extends RenderBox
   @override
   bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
     if (scene.relayout) return false;
-    final box = scene.hit(position);
+    final box = _field(position);
     final child = box?.child;
     if (box == null || child == null) return false;
-    final local = scene.toLocal(box, position) - box.contentRect.topLeft;
+    final local = scene.toLocal(box, position) - box.fieldRect.topLeft;
     return result.addWithPaintOffset(
       offset: position - local,
       position: position,
@@ -225,11 +226,16 @@ class RenderScene extends RenderBox
     );
   }
 
+  Box? _field(Offset at) {
+    final hit = scene.hit(at);
+    return hit?.tag == editorTag ? hit!.host : hit;
+  }
+
   @override
   void handleEvent(PointerEvent event, HitTestEntry entry) {
     final late = scene.relayout || _late.isNotEmpty;
     if (event is PointerDownEvent &&
-        (late || scene.hit(event.localPosition)?.child == null)) {
+        (late || _field(event.localPosition)?.child == null)) {
       _eager.addPointer(event);
     }
     if (!late) {
