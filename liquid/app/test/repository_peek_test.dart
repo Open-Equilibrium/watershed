@@ -431,6 +431,31 @@ void main() {
     expect(session.thread.issue.value?.detail.summary.reference.key, '97');
   });
 
+  testWidgets('Start thread on a branch starts a new worktree from the listed '
+      'remote branch', (tester) async {
+    git.remoteBranchList = const [
+      BridgeRemoteBranch(
+        name: 'feature',
+        shown: 'feature',
+        remote: 'upstream',
+        default_: false,
+      ),
+    ];
+    await pump(
+      tester,
+      list: BridgeSourceList.branches,
+      tabs: [sourceTabOf('all', BridgeSourceList.branches, 'All')],
+    );
+    session.thread.newWorktree.value = false;
+    await tester.tap(find.text('feature'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Start thread on this branch'));
+    await tester.pumpAndSettle();
+    expect(session.thread.startRoot.value, _root);
+    expect(session.thread.newWorktree.value, isTrue);
+    expect(session.thread.base.value, 'upstream/feature');
+  });
+
   testWidgets('Checkout… on a pull request uses the reading host’s checkout', (
     tester,
   ) async {
