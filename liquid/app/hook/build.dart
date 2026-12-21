@@ -17,9 +17,14 @@ const bridgeInputs = [
 
 void main(List<String> args) async {
   await build(args, (input, output) async {
-    await const FlutterRustBridgeNativeAssetsBuilder(
+    await FlutterRustBridgeNativeAssetsBuilder(
       cratePath: '../liquid-bridge',
-      extraCargoBuildArgs: ['--locked'],
+      extraCargoBuildArgs: const ['--locked'],
+      extraCargoEnvironmentVariables: {
+        'CARGO_TARGET_DIR': input.packageRoot
+            .resolve('../../target')
+            .toFilePath(),
+      },
     ).run(input: input, output: output, logger: buildLog(stdout));
     output.dependencies.addAll([
       for (final file in bridgeInputs) input.packageRoot.resolve(file),
