@@ -14,6 +14,9 @@ import 'css_value.dart';
     (_Replay(commands, ink).._run())._ended();
 
 final class _State {
+  _State(this.font);
+
+  TextStyle font;
   Paint fill = Paint()..color = const Color(0xff000000);
   Paint stroke = Paint()
     ..color = const Color(0xff000000)
@@ -26,10 +29,9 @@ final class _State {
   BlendMode blend = BlendMode.srcOver;
   String align = 'start';
   String baseline = 'alphabetic';
-  TextStyle font = const TextStyle(fontSize: 10, fontFamily: 'Helvetica Neue');
   List<double> dashes = const [];
 
-  _State copy() => _State()
+  _State copy() => _State(font)
     ..fill = Paint.from(fill)
     ..stroke = Paint.from(stroke)
     ..alpha = alpha
@@ -38,7 +40,6 @@ final class _State {
     ..blend = blend
     ..align = align
     ..baseline = baseline
-    ..font = font
     ..dashes = dashes;
 }
 
@@ -52,7 +53,7 @@ final class _Replay {
   final _recorder = ui.PictureRecorder();
   late final _canvas = Canvas(_recorder);
   final _stack = <_State>[];
-  var _state = _State();
+  late var _state = _State(_ink.fonts.canvas('10px sans-serif'));
   var _path = Path();
   var _at = 0;
   var _inked = false;
@@ -204,7 +205,7 @@ final class _Replay {
     var drawn = 0;
     while (_at < _list.length) {
       if (++drawn > maxDrawCommands) {
-        throw const AppRefused('A _canvas draws too much.');
+        throw const AppRefused('A canvas draws too much.');
       }
       final code = _list[_at++]! as int;
       switch (code) {
@@ -359,7 +360,7 @@ final class _Replay {
                   .storage,
             );
         default:
-          throw StateError('an App _canvas sent an unknown command $code');
+          throw StateError('an App canvas sent an unknown command $code');
       }
     }
   }
