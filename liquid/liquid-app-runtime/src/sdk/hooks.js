@@ -69,13 +69,15 @@ export function useContext(context) {
   return context.fallback;
 }
 
+export function use(context) {
+  if (typeof context?.Provider !== "function") throw new Error("use() takes a context; for data use useQuery, and await a promise in useEffect or in onClick");
+  return useContext(context);
+}
+
 export function useImperativeHandle(ref, make, deps) {
   effect(() => {
     if (!ref) return undefined;
-    const made = make();
-    const set = (value) => typeof ref === "function" ? ref(value) : ref.current = value;
-    set(made);
-    return () => set(null);
+    return lend(ref, make()) ?? (() => void lend(ref, null));
   }, deps && [...deps, ref], HANDLES);
 }
 

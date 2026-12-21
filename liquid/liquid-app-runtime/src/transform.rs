@@ -1,4 +1,4 @@
-use crate::{AppError, css, error::build as build_error};
+use crate::{AppError, css, error::build as build_error, names};
 use oxc_allocator::Allocator;
 use oxc_codegen::{Codegen, CodegenOptions};
 use oxc_diagnostics::Diagnostic;
@@ -98,13 +98,19 @@ pub fn build(path: &str, source: &str) -> Result<Built, AppError> {
             ImportImportName::Name(name) if !sdk_exports().contains(name.name.as_str()) => {
                 return fail(
                     name.span.start,
-                    &format!("{SDK_MODULE} has no export named {}", name.name),
+                    &format!(
+                        "{SDK_MODULE} has no export named {}; {}",
+                        name.name,
+                        names::instead(&name.name)
+                    ),
                 );
             }
             ImportImportName::Default(_) => {
                 return fail(
                     entry.statement_span.start,
-                    &format!("{SDK_MODULE} has no default export"),
+                    &format!(
+                        "{SDK_MODULE} has no default export; write import {{ useState }} from \"{SDK_MODULE}\""
+                    ),
                 );
             }
             _ => {}
@@ -179,9 +185,13 @@ pub fn link(
     for (name, built) in &modules {
         for (specifier, offset) in &built.imports {
             if resolve(|file| modules.contains_key(file), name, specifier).is_none() {
-                let message = format!(
-                    "'{specifier}' is not an App file or '{SDK_MODULE}'; Apps import only their own files"
-                );
+                let instead = if names::is_react(specifier) {
+                    format!("import useState and the other names from \"{SDK_MODULE}\"")
+                } else {
+                    "Apps import only their own files".to_owned()
+                };
+                let message =
+                    format!("'{specifier}' is not an App file or '{SDK_MODULE}'; {instead}");
                 return Err(error_at(name, &files[name], *offset, &message));
             }
         }

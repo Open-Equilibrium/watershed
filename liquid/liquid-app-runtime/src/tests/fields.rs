@@ -302,3 +302,35 @@ fn details_open_one_of_their_name_and_a_dialog_closes_by_form_or_escape() {
     let said = &find(tree(&seen[5]), "said")["children"][0];
     assert_eq!(said, "b open, a closed, close yes, cancel, close yes");
 }
+
+#[test]
+fn use_reads_a_context_and_refuses_a_promise() {
+    let ui = |given: &str| {
+        format!(
+            r#"import {{ createContext, use }} from "liquid:app";
+const Unit = createContext("m");
+const Shown = () => <p id="said">{{use({given})}}</p>;
+export default () => <Unit value="km"><Shown /></Unit>;"#
+        )
+    };
+    let shows = &run(&ui("Unit"), &[])[0];
+    assert_eq!(find(tree(shows), "said")["children"][0], "km", "{shows}");
+    let refused = run(&ui("Promise.resolve(1)"), &[])[0].to_string();
+    assert!(refused.contains("useQuery"), "{refused}");
+}
+
+#[test]
+fn a_function_ref_may_return_what_undoes_it() {
+    let ui = r#"import { useState } from "liquid:app";
+const seen = [];
+export default function View() {
+  const [on, set] = useState(true);
+  const [clean] = useState(() => (node) => { seen.push(node ? "in" : "null"); return () => seen.push("out"); });
+  const [plain] = useState(() => (node) => { seen.push(node ? "set" : "unset"); });
+  const [, show] = useState(0);
+  return <main>{on && <i ref={clean} />}{on && <b ref={plain} />}
+    <button id="drop" onClick={() => set(false)} /><button id="say" onClick={() => show(1)} /><p id="said">{seen.join()}</p></main>;
+}"#;
+    let steps = [("onClick", "drop", json!({})), ("onClick", "say", json!({}))];
+    assert_eq!(says(ui, &steps)[2], "in,set,out,unset");
+}

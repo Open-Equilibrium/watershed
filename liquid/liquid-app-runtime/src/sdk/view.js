@@ -163,10 +163,16 @@ function refer(node, ref) {
   if (node.ref === ref) return;
   const old = node.ref;
   node.ref = ref;
-  if (typeof old === "function") old(null);
+  if (node.unrefer) node.unrefer();
+  else if (typeof old === "function") old(null);
   else if (old && old.current === node.element) old.current = null;
-  if (typeof ref === "function") ref(handle(node));
-  else if (ref) ref.current = handle(node);
+  node.unrefer = ref ? lend(ref, handle(node)) : null;
+}
+
+function lend(ref, value) {
+  if (typeof ref !== "function") ref.current = value;
+  const undo = typeof ref === "function" ? ref(value) : null;
+  return typeof undo === "function" ? undo : null;
 }
 
 function flush(turn, rank = LATE) {

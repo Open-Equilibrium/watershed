@@ -26,6 +26,8 @@ export declare function app(spec: { tables?: Record<string, AppTable>; connectio
 
 export type Child = Element | string | number | boolean | null | undefined | Child[];
 export interface Element { type: unknown; props: Record<string, unknown>; children: Child[] }
+export type Component<P = {}> = (props: P) => Child;
+export declare const Fragment: Component<{ key?: string | number; children?: Child }>;
 
 export type ColorToken = "text" | "textMuted" | "accent" | "success" | "warning" | "danger" | "data1" | "data2" | "data3";
 
@@ -62,17 +64,33 @@ export declare function Label(props: Labelled & Coloured & { x: number; y: numbe
 export declare function useState<T>(initial: T | (() => T)): [T, (next: T | ((previous: T) => T)) => void];
 export declare function useQuery<T = unknown>(name: string, args?: Record<string, unknown>): T | undefined;
 export declare function useAction<A = Record<string, unknown>, R = unknown>(name: string): (args?: A) => Promise<R>;
-export declare function useRef<T>(initial: T): { current: T };
-export declare function useMemo<T>(make: () => T, deps: unknown[]): T;
+export interface RefObject<T> { current: T }
+export type Ref<T> = RefObject<T | null> | ((value: T | null) => void | (() => void)) | null;
+export declare function useRef<T>(initial: T | null): RefObject<T | null>;
+export declare function useRef<T>(initial: T): RefObject<T>;
+export declare function useMemo<T>(make: () => T, deps?: unknown[]): T;
+export declare function useCallback<T extends (...args: any[]) => unknown>(run: T, deps?: unknown[]): T;
 export declare function useEffect(run: () => void | (() => void), deps?: unknown[]): void;
+export declare function useLayoutEffect(run: () => void | (() => void), deps?: unknown[]): void;
+export declare function useReducer<S, A = void>(reduce: (state: S, action: A) => S, start: S): [S, (action: A) => void];
+export declare function useReducer<S, I, A = void>(reduce: (state: S, action: A) => S, start: I, begin: (start: I) => S): [S, (action: A) => void];
+export declare function useId(): string;
+export interface Context<T> extends Component<{ value: T; children?: Child }> { Provider: Component<{ value: T; children?: Child }>; Consumer: Component<{ children: (value: T) => Child }> }
+export declare function createContext<T>(fallback: T): Context<T>;
+export declare function useContext<T>(context: Context<T>): T;
+export declare function use<T>(context: Context<T>): T;
+export declare function useImperativeHandle<T>(ref: Ref<T> | undefined, make: () => T, deps?: unknown[]): void;
+export declare function forwardRef<T, P = {}>(render: (props: P, ref: Ref<T>) => Child): Component<P & { ref?: Ref<T> }>;
+export declare function memo<P>(component: Component<P>): Component<P>;
 export declare function useInterval(run: (() => void | Promise<void>) | null, ms: number | null): void;
 
 export interface AppRect { x: number; y: number; width: number; height: number; left: number; top: number; right: number; bottom: number }
 export interface ScrollTo { left?: number; top?: number; behavior?: "auto" | "instant" | "smooth" }
 type Edge = "start" | "center" | "end" | "nearest";
+export type AppValidity = Record<"valid" | "valueMissing" | "typeMismatch" | "patternMismatch" | "tooLong" | "tooShort" | "rangeUnderflow" | "rangeOverflow" | "stepMismatch" | "badInput" | "customError", boolean>;
 export interface AppElement {
   readonly tagName: string; readonly id: string; readonly className: string; readonly name: string; readonly type: string;
-  readonly dataset: Record<string, string>; readonly disabled: boolean; readonly value: string; readonly checked: boolean;
+  readonly dataset: Record<string, string>; readonly disabled: boolean;
   readonly parentElement: AppElement | null;
   readonly offsetLeft: number; readonly offsetTop: number; readonly offsetWidth: number; readonly offsetHeight: number;
   readonly clientLeft: number; readonly clientTop: number; readonly clientWidth: number; readonly clientHeight: number;
@@ -80,13 +98,22 @@ export interface AppElement {
   getAttribute(name: string): string | null; contains(other: AppElement | null): boolean; getBoundingClientRect(): AppRect;
   scrollTo(to: ScrollTo): void; scrollTo(left: number, top: number): void; scrollBy(by: ScrollTo): void; scrollBy(left: number, top: number): void;
   scrollIntoView(how?: boolean | { block?: Edge; inline?: Edge; behavior?: "auto" | "instant" | "smooth" }): void;
-  focus(): void; blur(): void; setPointerCapture(pointerId?: number): void; releasePointerCapture(pointerId?: number): void;
+  value: string; checked: boolean; indeterminate: boolean; valueAsNumber: number; readonly valueAsDate: Date | null; readonly defaultValue: string;
+  selectionStart: number | null; selectionEnd: number | null; select(): void; setSelectionRange(start: number, end: number): void;
+  readonly options: AppElement[]; readonly selectedOptions: AppElement[]; selectedIndex: number; readonly selected: boolean; readonly text: string;
+  readonly form: AppElement | null; readonly elements: AppElement[] & Record<string, AppElement>; readonly required: boolean;
+  readonly willValidate: boolean; readonly validity: AppValidity; readonly validationMessage: string;
+  checkValidity(): boolean; reportValidity(): boolean; setCustomValidity(message: string): void;
+  stepUp(count?: number): void; stepDown(count?: number): void; showPicker(): void; reset(): void; requestSubmit(button?: AppElement): void;
+  open: boolean; returnValue: string; show(): void; showModal(): void; close(returnValue?: string): void;
+  click(): void; focus(): void; blur(): void; setPointerCapture(pointerId?: number): void; releasePointerCapture(pointerId?: number): void;
 }
 export interface AppEvent {
   readonly type: string; readonly target: AppElement; readonly currentTarget: AppElement; readonly defaultPrevented: boolean;
   x: number; y: number; width: number; height: number; clientX: number; clientY: number;
   pointerId: number; pointerType: "mouse" | "touch" | "pen"; button: number; buttons: number; deltaX: number; deltaY: number;
   key: string; code: string; repeat: boolean; shiftKey: boolean; metaKey: boolean; ctrlKey: boolean; altKey: boolean;
+  submitter: AppElement | null; oldState: "open" | "closed"; newState: "open" | "closed";
   preventDefault(): void; stopPropagation(): void;
 }
 type Listener = (event: AppEvent) => void | Promise<void>;
@@ -95,10 +122,11 @@ export interface Frame { time: number; dt: number; width: number; height: number
 
 export interface Markup {
   className?: string; style?: Record<string, string | number>; id?: string; title?: string; role?: string; tabIndex?: number; key?: string | number;
-  ref?: { current: AppElement | null } | ((element: AppElement | null) => void); autoFocus?: boolean; children?: Child;
+  ref?: Ref<AppElement>; autoFocus?: boolean; children?: Child;
   onClick?: Listener; onDoubleClick?: Listener; onPointerDown?: Listener; onPointerMove?: Listener; onPointerUp?: Listener;
   onPointerEnter?: Listener; onPointerLeave?: Listener; onKeyDown?: Listener; onKeyUp?: Listener; onChange?: Listener; onInput?: Listener;
   onFocus?: Listener; onBlur?: Listener; onWheel?: Listener; onSubmit?: Listener;
+  onReset?: Listener; onInvalid?: Listener; onToggle?: Listener; onClose?: Listener; onCancel?: Listener;
   draw?: (context: CanvasRenderingContext2D, frame: Frame) => void; animate?: boolean;
   [attribute: string]: unknown;
 }
@@ -107,6 +135,12 @@ declare global {
   function setInterval(run: (...args: any[]) => void, ms: number, ...args: unknown[]): number;
   function clearTimeout(id?: number | null): void;
   function clearInterval(id?: number | null): void;
+  class FormData {
+    constructor(form?: AppElement, submitter?: AppElement | null);
+    append(name: string, value: string): void; delete(name: string): void; get(name: string): string | null; getAll(name: string): string[];
+    has(name: string): boolean; set(name: string, value: string): void; forEach(run: (value: string, name: string) => void): void;
+    entries(): IterableIterator<[string, string]>; keys(): IterableIterator<string>; values(): IterableIterator<string>; [Symbol.iterator](): IterableIterator<[string, string]>;
+  }
   class ResizeObserver {
     constructor(run: (entries: { target: AppElement; contentRect: AppRect; contentBoxSize: { inlineSize: number; blockSize: number }[]; borderBoxSize: { inlineSize: number; blockSize: number }[] }[], observer: ResizeObserver) => void);
     observe(element: AppElement): void; unobserve(element: AppElement): void; disconnect(): void;
@@ -115,5 +149,11 @@ declare global {
     constructor(run: (entries: { target: AppElement; isIntersecting: boolean; intersectionRatio: number; boundingClientRect: AppRect; intersectionRect: AppRect }[], observer: IntersectionObserver) => void, options?: { threshold?: number | number[] });
     observe(element: AppElement): void; unobserve(element: AppElement): void; disconnect(): void;
   }
-  namespace JSX { interface IntrinsicElements { [element: string]: Markup } }
+  namespace JSX {
+    type Element = import("liquid:app").Element;
+    type ElementType = string | ((props: any) => Child);
+    interface ElementChildrenAttribute { children: unknown }
+    interface IntrinsicAttributes { key?: string | number }
+    interface IntrinsicElements { [element: string]: Markup }
+  }
 }
