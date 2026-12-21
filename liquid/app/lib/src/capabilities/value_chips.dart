@@ -13,153 +13,7 @@ import '../theme/tokens.g.dart';
 import '../workspace/formula_text.dart' show chipMark;
 import '../workspace/paste.dart' show writeClipboard;
 import 'sync_report.dart' show listed;
-
-enum ValueSection { env, headers }
-
-const _sections = {'env': ValueSection.env, 'headers': ValueSection.headers};
-
-class ValueSlot {
-  const ValueSlot({
-    required this.section,
-    required this.key,
-    required this.keyStart,
-    required this.start,
-    required this.end,
-  });
-
-  final ValueSection section;
-  final String key;
-  final int keyStart;
-  final int start;
-  final int end;
-}
-
-class _Frame {
-  _Frame({required this.object, this.section});
-
-  final bool object;
-  final ValueSection? section;
-  String key = '';
-  int keyStart = -1;
-  bool afterColon = false;
-}
-
-bool _space(String char) => char == ' ' || char == '\t' || char == '\r';
-
-bool _stops(String char) => _space(char) || '\n{}[]:,"'.contains(char);
-
-int _stringEnd(String text, int at) {
-  var end = at + 1;
-  while (end < text.length) {
-    final char = text[end];
-    if (char == '\n') return end;
-    end += char == '\\' ? 2 : 1;
-    if (char == '"') return end;
-  }
-  return text.length;
-}
-
-int _wordEnd(String text, int at) {
-  var end = at + 1;
-  while (end < text.length && !_stops(text[end])) {
-    end++;
-  }
-  return end;
-}
-
-int _nestedEnd(String text, int at) {
-  var depth = 0;
-  var end = at;
-  while (end < text.length) {
-    final char = text[end];
-    if (char == '"') {
-      end = _stringEnd(text, end);
-      continue;
-    }
-    if (char == '{' || char == '[') depth++;
-    if (char == '}' || char == ']') depth--;
-    end++;
-    if (depth == 0) return end;
-  }
-  final line = text.indexOf('\n', at);
-  return line < 0 ? text.length : line;
-}
-
-int jsonEnd(String text, int at) => switch (text[at]) {
-  '{' || '[' => _nestedEnd(text, at),
-  '"' => _stringEnd(text, at),
-  _ => _wordEnd(text, at),
-};
-
-List<ValueSlot> valueSlots(String text) {
-  final slots = <ValueSlot>[];
-  final stack = <_Frame>[];
-  var at = 0;
-  while (at < text.length) {
-    final char = text[at];
-    if (_space(char) || char == '\n') {
-      at++;
-      continue;
-    }
-    final frame = stack.lastOrNull;
-    final value = frame != null && frame.object && frame.afterColon;
-    if (value && frame.section != null && !'}]:,'.contains(char)) {
-      final end = jsonEnd(text, at);
-      slots.add(
-        ValueSlot(
-          section: frame.section!,
-          key: frame.key,
-          keyStart: frame.keyStart < 0 ? at : frame.keyStart,
-          start: at,
-          end: end,
-        ),
-      );
-      at = end;
-      continue;
-    }
-    switch (char) {
-      case '{' || '[':
-        stack.add(
-          _Frame(
-            object: char == '{',
-            section: char == '{' && value && stack.length == 1
-                ? _sections[frame.key]
-                : null,
-          ),
-        );
-        at++;
-      case '}' || ']':
-        if (stack.isNotEmpty) stack.removeLast();
-        stack.lastOrNull?.afterColon = false;
-        at++;
-      case ':':
-        frame?.afterColon = true;
-        at++;
-      case ',':
-        frame
-          ?..afterColon = false
-          ..key = ''
-          ..keyStart = -1;
-        at++;
-      case '"':
-        final end = _stringEnd(text, at);
-        if (frame != null && frame.object && !frame.afterColon) {
-          frame
-            ..key = text
-                .substring(
-                  at + 1,
-                  end - (end - 1 > at && text[end - 1] == '"' ? 1 : 0),
-                )
-                .replaceAll(r'\"', '"')
-            ..keyStart = at;
-        }
-        at = end;
-      default:
-        at = _wordEnd(text, at);
-    }
-  }
-  return slots;
-}
+import 'value_slots.dart';
 
 String _replaceSlots(String text, String by) {
   var result = text;
@@ -231,7 +85,7 @@ class ValueChipFormatter extends TextInputFormatter {
       return null;
     }
     var next = at + 1;
-    while (next < after.text.length && _space(after.text[next])) {
+    while (next < after.text.length && isJsonSpace(after.text[next])) {
       next++;
     }
     return next == after.text.length || '\n,}'.contains(after.text[next])
@@ -261,7 +115,7 @@ TextEditingValue? removeEntry(TextEditingValue value) {
   var from = slot.keyStart;
   var to = slot.end;
   var after = to;
-  while (after < text.length && _space(text[after])) {
+  while (after < text.length && isJsonSpace(text[after])) {
     after++;
   }
   if (after < text.length && text[after] == ',') {
@@ -269,7 +123,7 @@ TextEditingValue? removeEntry(TextEditingValue value) {
   } else {
     var before = from;
     while (before > 0 &&
-        (_space(text[before - 1]) || text[before - 1] == '\n')) {
+        (isJsonSpace(text[before - 1]) || text[before - 1] == '\n')) {
       before--;
     }
     if (before > 0 && text[before - 1] == ',') from = before - 1;

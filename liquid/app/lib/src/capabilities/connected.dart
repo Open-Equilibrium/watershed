@@ -112,11 +112,16 @@ class ConnectedCapabilities {
 
   List<CheckHost> _checkHosts() => [
     for (final address in sync.threadsFirst(sync.followers))
-      if (sync.online(address))
+      if (hosts.links.environmentOf(address) case final environment?)
         CheckHost(
           sync.nameOf(address),
-          (file, text, mcpServer) =>
-              hosts.links.check(address, file, text, mcpServer: mcpServer),
+          (file, text, mcpServer) => hosts.links.check(
+            address,
+            file,
+            text,
+            mcpServer: mcpServer,
+            environment: environment,
+          ),
         ),
   ];
 

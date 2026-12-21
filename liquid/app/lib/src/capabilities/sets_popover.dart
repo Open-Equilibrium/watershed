@@ -15,7 +15,6 @@ import 'area_page.dart';
 import 'area_state.dart';
 import 'catalog_changes.dart';
 import 'catalog_dialogs.dart';
-import 'glyphs.dart';
 
 const _width = 324.0;
 const _inset = 10.0;
@@ -32,7 +31,7 @@ class SetsBar extends StatelessWidget {
     final sets = caps.tree.value?.setsWith(item.id) ?? const [];
     final (IconData icon, List<(String, bool)> line) = switch (item) {
       _ when item.liquid != null => (
-        CapabilityGlyphs.set,
+        LucideIcons.layers,
         [('Always on', true), (', in every set and with No set', false)],
       ),
       _ when item.kind == BridgeCapabilityKind.instruction => (
@@ -44,9 +43,9 @@ class SetsBar extends StatelessWidget {
           ),
         ],
       ),
-      _ when sets.isEmpty => (CapabilityGlyphs.set, [('In no set', true)]),
+      _ when sets.isEmpty => (LucideIcons.layers, [('In no set', true)]),
       _ => (
-        CapabilityGlyphs.set,
+        LucideIcons.layers,
         [
           ('In sets: ', false),
           ...strongNames([for (final set in sets) set.name]),
@@ -134,7 +133,7 @@ class _SetsButtonState extends State<SetsButton> {
                 spacing: 6,
                 children: [
                   Icon(
-                    CapabilityGlyphs.set,
+                    LucideIcons.layers,
                     size: WsMetrics.iconMd,
                     color: open ? ws.text : ws.textMuted,
                   ),
@@ -264,7 +263,7 @@ class _SetsPanelState extends State<_SetsPanel> {
                             for (final set in sets)
                               EntrySwitch(
                                 key: ValueKey(set.id),
-                                icon: CapabilityGlyphs.set,
+                                icon: LucideIcons.layers,
                                 name: set.name,
                                 label: _label(set),
                                 on: set.holds(item.id),

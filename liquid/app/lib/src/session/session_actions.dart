@@ -394,7 +394,7 @@ extension ThreadActions on ThreadSession {
       var resumed = false;
       starting.value = true;
       try {
-        if (root == null) {
+        if (project || root == null) {
           final target = await _state.newTarget(this);
           address = target.address;
           root = target.root;
@@ -404,9 +404,10 @@ extension ThreadActions on ThreadSession {
         try {
           host = this.host = hostToStart(address);
           _state._rekeyDraft(this, _state.environmentOf(address));
-          if (startAttempted && await _startedOn(host)) {
+          final started = startAttempted ? await _startedOn(host) : null;
+          if (started != null) {
             resumed = true;
-            next = await host.open(root!, key.thread);
+            next = started;
           } else {
             startAttempted = true;
             next = await host.start(
@@ -433,7 +434,7 @@ extension ThreadActions on ThreadSession {
             );
           }
         } on Object {
-          if (!await _recorded()) {
+          if (project || !await _recorded()) {
             if (!project) await _state.discardFolder(root!);
             address = null;
             root = null;
@@ -528,12 +529,34 @@ extension ThreadActions on ThreadSession {
     base.value = picked.before.base;
   }
 
-  Future<bool> _startedOn(HostBackend host) async =>
-      (await host.threads()).any((listed) => listed.thread.id == key.thread);
+  Future<BridgeHostThread?> _listedOn(HostBackend host) async =>
+      (await host.threads())
+          .where((listed) => listed.thread.id == key.thread)
+          .firstOrNull;
+
+  Future<SessionBackend?> _startedOn(HostBackend host) async {
+    final listed = await _listedOn(host);
+    if (listed == null) return null;
+    final left = await host.open(listed.root, key.thread);
+    try {
+      if ((await left.turns()).isNotEmpty) {
+        root = listed.root;
+        return left;
+      }
+    } on Object {
+      left.close();
+      rethrow;
+    }
+    left.close();
+    if (listed.root != root) {
+      _state._rekeyDraft(this, key.environment, thread: _newThreadId());
+    }
+    return null;
+  }
 
   Future<bool> _recorded() async {
     try {
-      return host != null && await _startedOn(host!);
+      return host != null && await _listedOn(host!) != null;
     } on Object {
       return false;
     }

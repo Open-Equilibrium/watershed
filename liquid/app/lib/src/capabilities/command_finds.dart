@@ -1,7 +1,6 @@
 import '../workspace/command_center.dart' show CommandFind;
 import '../theme/icons.dart';
 import 'area_state.dart';
-import 'glyphs.dart';
 
 final _word = RegExp(r'^(prompt|command)s?$', caseSensitive: false);
 
@@ -20,7 +19,7 @@ List<CommandFind> skillFinds(
   ];
   CommandFind find(String id, String label, String? detail) => (
     group: 'Skills',
-    icon: CapabilityGlyphs.skill,
+    icon: LucideIcons.bookText,
     label: label,
     detail: detail,
     run: () async => open(id),

@@ -17,7 +17,6 @@ import 'area_state.dart';
 import 'catalog_changes.dart';
 import 'catalog_dialogs.dart';
 import 'entry_menus.dart';
-import 'glyphs.dart';
 import 'sync_report.dart';
 
 class SetPage extends StatelessWidget {
@@ -72,7 +71,7 @@ class SetPage extends StatelessWidget {
       leading: switch (used.values.firstOrNull) {
         final agent? => AgentIcon(title: agent.title, icon: agent.icon),
         null => Icon(
-          CapabilityGlyphs.set,
+          LucideIcons.layers,
           size: WsMetrics.iconMd,
           color: ws.textFaint,
         ),
@@ -146,7 +145,7 @@ class SetPage extends StatelessWidget {
       if (tree.liquidSkills.isNotEmpty) ...[
         const EntryLine(icon: LucideIcons.folder, name: liquidDefaults),
         EntryLine(
-          icon: CapabilityGlyphs.skill,
+          icon: LucideIcons.bookText,
           name: [for (final skill in tree.liquidSkills) skill.name].join(', '),
           trailing: Text('Always on', style: captionStyle(ws.textFaint)),
           indented: true,
@@ -157,7 +156,7 @@ class SetPage extends StatelessWidget {
         tree.skills,
         (skill) => skill.folder,
         (skill, indented) =>
-            _switch(skill.id, skill.shown, CapabilityGlyphs.skill, indented),
+            _switch(skill.id, skill.shown, LucideIcons.bookText, indented),
       ),
     ];
   }
@@ -173,7 +172,7 @@ class SetPage extends StatelessWidget {
         (server, indented) => _switch(
           server.id,
           serverName(server.name),
-          CapabilityGlyphs.server,
+          LucideIcons.plug,
           indented,
         ),
       ),
@@ -192,9 +191,12 @@ class _Heading extends StatelessWidget {
       top: WsMetrics.space3,
       bottom: WsMetrics.space1,
     ),
-    child: Text(
-      text,
-      style: captionStyle(context.ws.textMuted, weight: WsMetrics.fwSemibold),
+    child: Semantics(
+      header: true,
+      child: Text(
+        text,
+        style: captionStyle(context.ws.textMuted, weight: WsMetrics.fwSemibold),
+      ),
     ),
   );
 }

@@ -108,6 +108,13 @@ void main() {
     }
     expect(find.text('Every agent'), findsNWidgets(3));
     expectOne(find.text('Always on'));
+    for (final heading in ['Instructions', 'Skills', 'MCP servers']) {
+      final shown = find.descendant(
+        of: find.byType(AreaPage),
+        matching: find.text(heading),
+      );
+      expect(tester.getSemantics(shown), isSemantics(isHeader: true));
+    }
     expectOne(find.text('liquid-apps, liquid-tables, liquid-workspace'));
     expectOne(
       find.text(

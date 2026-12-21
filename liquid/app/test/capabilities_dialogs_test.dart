@@ -4,8 +4,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/capabilities/area_state.dart';
 import 'package:liquid/src/controls.dart';
+import 'package:liquid/src/theme/tokens.g.dart';
 
 import 'capabilities_workspace_fake.dart';
+
+const _serverRule =
+    'Up to 48 lowercase letters, numbers, - or _, starting with a letter';
 
 Future<void> _pick(WidgetTester tester, String label) async {
   await tester.tap(find.text(label).last);
@@ -36,6 +40,11 @@ void main() {
     await tester.enterText(field('Name'), 'Budget Check');
     await tester.enterText(field('Description'), 'Checks budgets.');
     await tester.pumpAndSettle();
+    expect(tester.widget<PrimaryButton>(create).onPressed, isNull);
+
+    await tester.enterText(field('Name'), 'budget-check');
+    await tester.pumpAndSettle();
+    expect(find.text('Another skill has that name.'), findsOneWidget);
     expect(tester.widget<PrimaryButton>(create).onPressed, isNull);
 
     await tester.enterText(field('Name'), 'cost-check');
@@ -89,6 +98,22 @@ void main() {
       ),
       findsOneWidget,
     );
+    final create = find.widgetWithText(PrimaryButton, 'Create MCP server');
+    expect(find.text(_serverRule), findsOneWidget);
+    for (final (typed, problem) in [
+      ('Linear', _serverRule),
+      ('9lives', _serverRule),
+      ('a' * 49, _serverRule),
+      ('github', 'Another MCP server has that name.'),
+    ]) {
+      await tester.enterText(field('Name'), typed);
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<Text>(find.text(problem)).style!.color,
+        WsPalette.light.danger,
+      );
+      expect(tester.widget<PrimaryButton>(create).onPressed, isNull);
+    }
     await tester.enterText(field('Name'), 'linear');
     await _pick(tester, 'URL');
     await tester.tap(find.widgetWithText(PrimaryButton, 'Create MCP server'));
@@ -124,6 +149,29 @@ void main() {
     await tester.pumpAndSettle();
     expect(inSidebar('changelog'), findsOneWidget);
     expect(inSidebar('release-notes'), findsNothing);
+  });
+
+  testWidgets('Rename… checks the name of a skill or MCP server as typed', (
+    tester,
+  ) async {
+    await kit.show(tester);
+    final rename = find.widgetWithText(PrimaryButton, 'Rename');
+    for (final (item, refused, problem) in [
+      ('release-notes', 'Release', 'Lowercase letters, numbers and hyphens'),
+      ('release-notes', 'budget-check', 'Another skill has that name.'),
+      ('github', 'GitHub', _serverRule),
+      ('github', 'calendar', 'Another MCP server has that name.'),
+    ]) {
+      await _folderMenu(tester, item);
+      await _pick(tester, 'Rename…');
+      await tester.enterText(field('Name'), refused);
+      await tester.pumpAndSettle();
+      expect(find.text(problem), findsOneWidget);
+      expect(tester.widget<PrimaryButton>(rename).onPressed, isNull);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+    }
+    expect(kit.api.calls, isEmpty);
   });
 
   testWidgets('deleting asks in the shared danger dialog and names the hosts', (

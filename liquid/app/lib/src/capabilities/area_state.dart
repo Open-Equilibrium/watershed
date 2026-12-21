@@ -115,9 +115,14 @@ class CapabilitiesState {
 
   Future<void> _readNotes() async {
     final read = tree.value;
+    if (read == null) return;
+    if (read.clis.isEmpty) {
+      notes.value = const SkillNotes(namedBy: {});
+      return;
+    }
     try {
       final export = await api.capabilitiesExport();
-      if (_disposed || read != tree.value || read == null) return;
+      if (_disposed || read != tree.value) return;
       final own = {for (final skill in read.skills) skill.name};
       notes.value = SkillNotes.read([
         for (final skill in export.skills)

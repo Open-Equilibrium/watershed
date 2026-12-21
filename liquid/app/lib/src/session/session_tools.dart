@@ -194,7 +194,7 @@ class ThreadTools extends ChangeNotifier {
       }, 'change the capability set');
       final sets = _found?.sets;
       if (sent && sets != null) _reported = _resolve(sets, next);
-      if (!sent || next == _wanted) _wanted = null;
+      if (next == _wanted) _wanted = null;
     }
     _changing = null;
     _changed();

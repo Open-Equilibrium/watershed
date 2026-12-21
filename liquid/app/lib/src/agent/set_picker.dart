@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../menu.dart';
-import '../rust/api/session.dart';
 import '../rust/api/thread_tools.dart';
 import '../session/agents_state.dart';
 import '../session/session_state.dart';
@@ -14,8 +13,8 @@ import 'adjust_tools.dart';
 import 'session_card_layout.dart';
 import 'session_card_rows.dart';
 import 'permissions_menu.dart' show StartChip;
+import 'set_rules.dart';
 
-const setClosed = 'The set can change once the current work finishes.';
 const customTools = 'This thread has its own tools and follows no set.';
 
 const _applies = 'Applies from the next message.';
@@ -23,32 +22,6 @@ const _menuWidth = 368.0;
 
 String changesText(int changes) =>
     changes == 1 ? '1 change' : '$changes changes';
-
-String? providerNote(List<BridgeProvider> providers, String? instance) {
-  if (instance == null || sharesHome(providers, instance)) return null;
-  final provider = _providerOf(providers, instance);
-  final name = provider?.name ?? instance;
-  final driver = provider?.driver ?? instance;
-  if (driver == 'pi' || driver == 'muse') {
-    return '$name gets no skills or MCP servers from a set.';
-  }
-  return [
-    '$name doesn’t get these skills; Claude Code and Codex do.',
-    if (driver == 'opencode')
-      'An $name server set by URL gets no MCP servers either.',
-  ].join(' ');
-}
-
-BridgeProvider? _providerOf(List<BridgeProvider> providers, String instance) =>
-    providers.where((provider) => provider.instance == instance).firstOrNull;
-
-bool sharesHome(List<BridgeProvider> providers, String instance) => const {
-  'claudeAgent',
-  'codex',
-}.contains(_providerOf(providers, instance)?.driver ?? instance);
-
-String setName(BridgeHostSets sets, String? id) =>
-    setNamed(sets, id)?.name ?? 'No set';
 
 List<MenuEntry> _setEntries({
   required BridgeHostSets sets,
@@ -363,9 +336,11 @@ class AgentSetRow extends StatelessWidget {
       },
       entries: (choose) {
         final closed = thread.tools.closed && thread.key.thread == agent.thread;
+        final offered = thread.tools.sets ?? sets;
+        final current = setNamed(offered, agent.setId)?.id;
         return _setEntries(
-          sets: thread.tools.sets ?? sets,
-          current: (id) => id == agent.setId,
+          sets: offered,
+          current: (id) => id == current,
           onPick: closed ? null : choose,
           caption: [
             ?providerNote(thread.providers.value, agent.model.instance),
