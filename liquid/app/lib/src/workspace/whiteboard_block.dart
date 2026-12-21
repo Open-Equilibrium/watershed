@@ -243,18 +243,7 @@ class _DrawingFrameState extends State<DrawingFrame> implements CellDrop {
 
   void _delete() {
     _more.hide();
-    unawaited(
-      widget.views
-          .write(
-            mutation(
-              BridgeMutationKind.removeView,
-              page: widget.views.page,
-              view: widget.view.id,
-            ),
-            [widget.view.block],
-          )
-          .then<void>((_) {}, onError: (Object _) {}),
-    );
+    unawaited(widget.views.removeBlock(widget.view));
   }
 
   @override
@@ -429,11 +418,7 @@ class PageCounter extends StatelessWidget {
 }
 
 class DrawingFullScreen extends StatefulWidget {
-  const DrawingFullScreen({
-    super.key,
-    required this.views,
-    required this.view,
-  });
+  const DrawingFullScreen({super.key, required this.views, required this.view});
 
   final PageViews views;
   final BridgeView view;

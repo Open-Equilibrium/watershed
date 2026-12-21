@@ -458,18 +458,7 @@ class _MediaBlockState extends State<MediaBlock> {
 
   void _delete() {
     _more.hide();
-    unawaited(
-      widget.views
-          .write(
-            mutation(
-              BridgeMutationKind.removeView,
-              page: widget.views.page,
-              view: widget.view.id,
-            ),
-            [widget.view.block],
-          )
-          .then<void>((_) {}, onError: (Object _) {}),
-    );
+    unawaited(widget.views.removeBlock(widget.view));
   }
 
   List<MenuEntry> _rows() => [

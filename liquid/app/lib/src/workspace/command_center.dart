@@ -13,6 +13,7 @@ import '../theme/tumbled.dart';
 import '../theme/tokens.g.dart';
 import '../session/session_state.dart';
 import '../shortcuts/keymap.dart';
+import 'block_insert.dart';
 import 'explorer.dart' show untitled;
 import 'markdown_export.dart';
 import 'media_block.dart';
@@ -465,17 +466,7 @@ class _CommandCenterState extends State<CommandCenter> {
       page: views.page,
     );
     if (app == null) return;
-    final after = await _after(views);
-    await views.write(
-      mutation(
-        BridgeMutationKind.addAppView,
-        page: views.page,
-        after: after,
-        block: app.id,
-        text: app.name,
-      ),
-      const [],
-    );
+    await views.addAppView(app, await _after(views));
   }
 
   Future<void> _add(SlashCommand command) async {
@@ -488,59 +479,26 @@ class _CommandCenterState extends State<CommandCenter> {
         : null;
     if (command.block == BridgeBlockKind.database && picked == null) return;
     final after = await _after(views);
-    BridgeMutation change(BridgeMutationKind kind, {String text = ''}) =>
-        mutation(kind, page: views.page, after: after, text: text);
+    Future<BridgeApplied> add(BridgeMutationKind kind) =>
+        views.addBlock(kind, after, text: '');
     try {
       switch (command) {
         case SlashCommand(:final template?):
-          await views.write(
-            mutation(
-              BridgeMutationKind.insertTemplate,
-              page: views.page,
-              after: after,
-              template: template,
-            ),
-            const [],
-          );
+          await views.insertTemplate(template, after);
         case SlashCommand(block: BridgeBlockKind.database, :final layout):
-          await views.write(switch (picked) {
-            (table: final table?, :final tabs) => mutation(
-              BridgeMutationKind.addTableView,
-              page: views.page,
-              after: after,
-              block: table.id,
-              text: table.name,
-              tabs: tabs,
-            ),
-            _ => mutation(
-              BridgeMutationKind.addDatabaseBlock,
-              page: views.page,
-              after: after,
-              text: '',
-              layout: layout,
-            ),
-          }, const []);
+          await views.addTable(picked, layout, after);
         case SlashCommand(block: BridgeBlockKind.whiteboard):
-          await views.write(
-            change(BridgeMutationKind.addWhiteboardBlock),
-            const [],
-          );
+          await add(BridgeMutationKind.addWhiteboardBlock);
         case SlashCommand(block: BridgeBlockKind.chart):
-          await views.write(change(BridgeMutationKind.addChartBlock), const []);
+          await add(BridgeMutationKind.addChartBlock);
         case SlashCommand(block: BridgeBlockKind.calculation):
-          await views.write(
-            change(BridgeMutationKind.addCalculationBlock),
-            const [],
-          );
+          await add(BridgeMutationKind.addCalculationBlock);
         case SlashCommand(block: BridgeBlockKind.media):
           final files = await MediaPlatform.pickFiles();
           if (files.isNotEmpty) await addMedia(views, files, after: after);
         case SlashCommand(block: final kind?)
             when kind == BridgeBlockKind.code || kind == BridgeBlockKind.math:
-          final added = await views.write(
-            change(BridgeMutationKind.addSection),
-            const [],
-          );
+          final added = await add(BridgeMutationKind.addSection);
           await views.write(
             mutation(
               kind == BridgeBlockKind.code
@@ -552,10 +510,7 @@ class _CommandCenterState extends State<CommandCenter> {
             const [],
           );
         case SlashCommand(:final style):
-          final added = await views.write(
-            change(BridgeMutationKind.addSection),
-            const [],
-          );
+          final added = await add(BridgeMutationKind.addSection);
           if (style != null && style != BridgeTextStyle.paragraph) {
             await views.write(
               mutation(

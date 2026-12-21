@@ -10,6 +10,7 @@ import '../rust/api/workspace.dart';
 import '../shortcuts/keymap.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'block_insert.dart';
 import 'explorer.dart' show untitled;
 import 'formula_field.dart';
 import 'formula_references.dart';
@@ -602,17 +603,7 @@ class SectionBlockState extends State<SectionBlock>
     if (choice.formula) return editor?.typeText('=');
     final views = widget.views;
     if (choice.template case final template?) {
-      return _insert(para, (after) async {
-        await views.write(
-          mutation(
-            BridgeMutationKind.insertTemplate,
-            page: _page,
-            after: after,
-            template: template,
-          ),
-          const [],
-        );
-      });
+      return _insert(para, (after) => views.insertTemplate(template, after));
     }
     switch (choice.block) {
       case BridgeBlockKind.code || BridgeBlockKind.math:
@@ -624,42 +615,23 @@ class SectionBlockState extends State<SectionBlock>
       case BridgeBlockKind.whiteboard:
         final board = newId();
         views.focusBoard.value = board;
-        return _insert(para, (after) async {
-          await views.write(
-            mutation(
-              BridgeMutationKind.addWhiteboardBlock,
-              page: _page,
-              after: after,
-              id: board,
-            ),
-            const [],
-          );
-        });
+        return _insert(
+          para,
+          (after) => views.addBlock(
+            BridgeMutationKind.addWhiteboardBlock,
+            after,
+            id: board,
+          ),
+        );
       case BridgeBlockKind.chart || BridgeBlockKind.calculation:
         final kind = choice.block == BridgeBlockKind.chart
             ? BridgeMutationKind.addChartBlock
             : BridgeMutationKind.addCalculationBlock;
-        return _insert(para, (after) async {
-          await views.write(
-            mutation(kind, page: _page, after: after),
-            const [],
-          );
-        });
+        return _insert(para, (after) => views.addBlock(kind, after));
       case BridgeBlockKind.app:
         final app = await pickApp(context, _state, page: _page);
         if (app == null || !mounted) return;
-        return _insert(para, (after) async {
-          await views.write(
-            mutation(
-              BridgeMutationKind.addAppView,
-              page: _page,
-              after: after,
-              block: app.id,
-              text: app.name,
-            ),
-            const [],
-          );
-        });
+        return _insert(para, (after) => views.addAppView(app, after));
       default:
     }
     TableChoice? picked;
@@ -670,24 +642,7 @@ class SectionBlockState extends State<SectionBlock>
     final id = newId();
     final window = widget.index + 1;
     _insert(para, (after) async {
-      final added = await views.write(switch (picked) {
-        (table: final table?, :final tabs) => mutation(
-          BridgeMutationKind.addTableView,
-          page: _page,
-          after: after,
-          block: table.id,
-          text: table.name,
-          tabs: tabs,
-        ),
-        _ => mutation(
-          BridgeMutationKind.addDatabaseBlock,
-          page: _page,
-          after: after,
-          text: '',
-          layout: choice.layout,
-          id: id,
-        ),
-      }, const []);
+      final added = await views.addTable(picked, choice.layout, after, id: id);
       if (!mounted || _focus.hasFocus) {
         views.seekTo(Caret(added.view!, 0), window: window);
       }

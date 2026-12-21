@@ -10,12 +10,11 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'chooser.dart';
+import 'block_insert.dart';
 import 'explorer.dart' show untitled;
 import 'page_icon.dart';
 import 'table_tabs.dart';
 import 'workspace_state.dart';
-
-typedef TableChoice = ({BridgeTable? table, List<BridgeTab> tabs});
 
 typedef _Offered = ({String title, String detail, List<BridgeTab> tabs});
 
@@ -138,9 +137,8 @@ class _AddView extends StatelessWidget {
         ChoiceList(
           count: views.length + 1,
           headings: const {1: 'Or copy the tabs of'},
-          onChoose: (index) => Navigator.of(context).pop(
-            index == 0 ? [tabOfLayout(layout)] : views[index - 1].tabs,
-          ),
+          onChoose: (index) => Navigator.of(context)
+              .pop(index == 0 ? [tabOfLayout(layout)] : views[index - 1].tabs),
           itemBuilder: (context, index, chosen) => Container(
             child: index == 0
                 ? text('Start with one ${layoutName(layout)} tab')

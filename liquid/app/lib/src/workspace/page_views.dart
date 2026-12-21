@@ -571,6 +571,11 @@ class PageViews extends ChangeNotifier {
     if (!_disposed) _settled.add(block);
   }
 
+  Future<void> removeBlock(BridgeView view) => write(
+    mutation(BridgeMutationKind.removeView, page: page, view: view.id),
+    [view.block],
+  ).then((_) {}, onError: (Object _) {});
+
   Future<void> duplicateBlock(BridgeView view) => write(
     mutation(
       BridgeMutationKind.copyBlock,
