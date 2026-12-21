@@ -95,7 +95,7 @@ void main() {
     }) async {
       final host = FakeAgentHost();
       host.session
-        ..current = snapshotOf(tools: tools)
+        ..tools = tools
         ..chosen = choiceOf('claude-opus-5-5')
         ..isBuiltIn = builtIn;
       final state = SessionState(host);

@@ -319,6 +319,7 @@ extension ThreadActions on ThreadSession {
         if (_modelChange case final change?) {
           if (!await change || _left) return false;
         }
+        if (!await tools.settled() || _left) return false;
         final mode = permissions.value;
         final applied = await session.permissions();
         if (applied != null &&
@@ -410,6 +411,8 @@ extension ThreadActions on ThreadSession {
               ),
               reviewComments: reviewComments,
               previewAnnotations: previewAnnotations,
+              choice: tools.given.choice,
+              changes: tools.given.changes,
             );
           }
         } on Object {
@@ -680,21 +683,9 @@ extension ThreadActions on ThreadSession {
     final instance = model.value?.instance;
     final host = _state._viewProject;
     if (root == null || instance == null || host == null) return null;
-    final (choice, changes) = toolChoice;
+    final (:choice, :changes) = tools.given;
     return host.catalog(root!, instance, choice: choice, changes: changes);
   }
-
-  (BridgeSetChoice, BridgeToolChanges) get toolChoice => switch (tools.value) {
-    _ when builtIn || sessionBuiltIn.value => (noSet, noToolChanges),
-    BridgeThreadTools(
-      kind: BridgeThreadSetKind.oneSet,
-      :final setId,
-      :final changes,
-    ) =>
-      (BridgeSetChoice(kind: BridgeSetChoiceKind.oneSet, id: setId), changes),
-    BridgeThreadTools(:final changes) => (noSet, changes),
-    null => (defaultSet, noToolChanges),
-  };
 
   Future<void> setPermissions(BridgePermissions next) async {
     permissions.value = next;

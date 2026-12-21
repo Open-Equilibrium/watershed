@@ -322,7 +322,7 @@ void main() {
   testWidgets("the card's Name row picks the agent's icon", (tester) async {
     await show(tester, agents: [agentOf('news-bot', thread: 'thread-1')]);
 
-    await tap(tester, find.byKey(const Key('add page icon')));
+    await tap(tester, find.byKey(const Key('agent icon')));
     await tester.enterText(find.byKey(const Key('icon search')), 'mon');
     await tester.pumpAndSettle();
     await tap(tester, find.text('💰').last);

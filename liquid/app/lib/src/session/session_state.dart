@@ -45,6 +45,7 @@ part 'session_hosts.dart';
 part 'session_lifecycle.dart';
 part 'session_panels.dart';
 part 'session_thread.dart';
+part 'session_tools.dart';
 
 enum RunStatus { idle, running, waitingForYou }
 
@@ -253,6 +254,7 @@ class SessionState {
   final replyDrafts = <String, String>{};
 
   final annotationSend = ValueNotifier<int>(0);
+  final toolsChanged = ValueNotifier<int>(0);
   final attachPaths = ValueNotifier<List<String>>(const []);
   final statisticsOpen = ValueNotifier(false);
   final annotations = ValueNotifier<List<BridgePreviewAnnotation>>(const []);
