@@ -24,7 +24,7 @@ class GitPages {
     if (scope.own case final own?) return own;
     final at = root ?? scope.projects.first;
     final host = _state._agents[scope.address];
-    if (host == null) return const NoCheckout();
+    if (host == null) return GitBackend.unanswered();
     final key = (scope.address, at);
     if (_opened[key] case (final from, final git) when identical(from, host)) {
       return git;
@@ -246,9 +246,7 @@ extension SessionHosts on SessionState {
       if (known == null) rethrow;
       return known;
     }
-    if (projects.any(
-      (project) => githubRemoteOf(project.remoteUrl) != null,
-    )) {
+    if (projects.any((project) => githubRemoteOf(project.remoteUrl) != null)) {
       githubProjects.value = true;
     }
     final roots = [
@@ -344,7 +342,7 @@ extension SessionHosts on SessionState {
     final root = thread.startRoot.value;
     final host = _agents[thread.startHostAddress];
     thread._setGit(
-      root == null || host == null ? const NoCheckout() : host.git(root),
+      root == null || host == null ? GitBackend.unanswered() : host.git(root),
     );
   }
 

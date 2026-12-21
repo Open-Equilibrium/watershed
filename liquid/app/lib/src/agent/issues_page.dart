@@ -103,7 +103,7 @@ class _IssuesPageState extends State<IssuesPage> {
 
   GitBackend get _git => switch (_scope) {
     final scope? => _pages.checkout(scope),
-    null => const NoCheckout(),
+    null => GitBackend.unanswered(),
   };
 
   Future<BridgeIssueListing?> _read({bool deep = false}) {

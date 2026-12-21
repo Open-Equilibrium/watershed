@@ -69,7 +69,7 @@ class ThreadSession {
   final providers = ValueNotifier<List<BridgeProvider>>(const []);
   final favorites = ValueNotifier<List<BridgeModelFavorite>>(const []);
   final lastVisit = ValueNotifier<int?>(null);
-  late final git = ValueNotifier<GitState>(_gitFor(const NoCheckout()));
+  late final git = ValueNotifier<GitState>(_gitFor(GitBackend.unanswered()));
   final changes = ValueNotifier<List<BridgeAgentChange>>(const []);
   final mentions = ValueNotifier<List<BridgeMention>>(const []);
 
@@ -123,7 +123,7 @@ class ThreadSession {
     _follows.clear();
     _session?.close();
     _session = null;
-    _setGit(const NoCheckout());
+    _setGit(GitBackend.unanswered());
   }
 
   Future<_Opened?> _readOpened(SessionBackend next) async {
