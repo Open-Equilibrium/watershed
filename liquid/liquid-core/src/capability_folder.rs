@@ -2,7 +2,7 @@ use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ObjId, ReadDoc};
 use serde::{Deserialize, Serialize};
 
-use crate::capability::{CODES, CapabilityRef, DESCRIPTION, Kind};
+use crate::capability::{CODES, CapabilityEdit, CapabilityRef, DESCRIPTION, Kind};
 use crate::capability_named::Named;
 use crate::capability_rules::{check_description, check_line};
 use crate::model::{self, KIND, NAME, PAGES};
@@ -71,6 +71,7 @@ pub struct CliEntry {
     pub command: String,
     pub description: String,
     pub folder: Option<FolderId>,
+    pub edited: Option<CapabilityEdit>,
 }
 
 pub(crate) fn folder_in(
@@ -111,6 +112,7 @@ pub(crate) fn clis(doc: &AutoCommit) -> Vec<CliEntry> {
             command: text(&entry, COMMAND),
             description: text(&entry, DESCRIPTION),
             folder: folder_in(&live, &entry, FolderKind::Cli),
+            edited: None,
         })
         .collect()
 }

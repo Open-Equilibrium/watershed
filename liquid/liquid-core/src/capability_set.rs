@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ObjId, ObjType, ROOT, ReadDoc};
 
-use crate::capability::{CapabilityRef, Content, Kind};
+use crate::capability::{CapabilityEdit, CapabilityRef, Content, Kind};
 use crate::capability_named::Named;
 use crate::model::{self, NAME};
 use crate::store::{Store, Write};
@@ -27,6 +27,7 @@ pub struct CapabilitySet {
     pub name: String,
     pub skills: Vec<PageId>,
     pub servers: Vec<BlockId>,
+    pub edited: Option<CapabilityEdit>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -121,6 +122,7 @@ pub(crate) fn sets(doc: &AutoCommit, content: &Content) -> Vec<CapabilitySet> {
             servers: on(Kind::McpServer, SERVERS)
                 .filter_map(|held| held.id.code().ok().cloned())
                 .collect(),
+            edited: None,
         });
     }
     found

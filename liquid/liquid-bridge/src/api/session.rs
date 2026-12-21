@@ -171,6 +171,7 @@ pub(crate) static RUNTIME: LazyLock<Runtime> = LazyLock::new(|| {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeProvider {
     pub instance: String,
+    pub driver: String,
     pub name: String,
     pub available: bool,
     pub models: Vec<BridgeModel>,

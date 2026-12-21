@@ -1,6 +1,6 @@
 use liquid_core::{CapabilityRef, FolderItem, Mutation};
 
-use super::capabilities_area::created;
+use super::capabilities_area::{BridgeCapabilityEdit, created};
 use super::replica::LiquidWorkspace;
 use crate::given::given;
 use crate::mirror::Mirror;
@@ -11,6 +11,7 @@ pub struct BridgeCapabilitySet {
     pub name: String,
     pub skill_ids: Vec<String>,
     pub server_ids: Vec<String>,
+    pub edited: Option<BridgeCapabilityEdit>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -20,6 +21,7 @@ pub struct BridgeCliEntry {
     pub command: String,
     pub description: String,
     pub folder: Option<String>,
+    pub edited: Option<BridgeCapabilityEdit>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

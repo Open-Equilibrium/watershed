@@ -666,8 +666,9 @@ impl<S: Store> Workspace<S> {
             Mutation::NewSkill {
                 name,
                 description,
+                by_name,
                 id,
-            } => self.write_new_skill(name, description, id.as_ref()),
+            } => self.write_new_skill(name, description, *by_name, id.as_ref()),
             Mutation::AddSkillFile {
                 skill,
                 path,
@@ -682,6 +683,9 @@ impl<S: Store> Workspace<S> {
             Mutation::SetCodeText { code, text } => self.write_code_text(code, text),
             Mutation::SetSkillDescription { skill, description } => {
                 self.write_skill_description(skill, description)
+            }
+            Mutation::SetSkillByName { skill, by_name } => {
+                self.write_skill_by_name(skill, *by_name)
             }
             Mutation::CreateSet { name, id } => self.write_create_set(name, id.as_ref()),
             Mutation::RenameSet { set, name } => self.write_rename_set(set, name),

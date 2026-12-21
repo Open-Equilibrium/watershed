@@ -126,9 +126,13 @@ abstract class AgentHost implements RustOpaqueInterface {
 
   Future<BridgeCapabilities> capabilitiesCurrent();
 
+  Future<List<String>> capabilitiesFixVersion({required String server});
+
   Future<void> capabilitiesFollow({required BridgeFollows follows});
 
   Future<BridgeFollows?> capabilitiesFollows();
+
+  Future<Map<String, BigInt>> capabilitiesSetThreads();
 
   Future<void> capabilitiesSetVersionCheck({required bool enabled});
 
@@ -878,12 +882,14 @@ class BridgePreviewRect {
 
 class BridgeProvider {
   final String instance;
+  final String driver;
   final String name;
   final bool available;
   final List<BridgeModel> models;
 
   const BridgeProvider({
     required this.instance,
+    required this.driver,
     required this.name,
     required this.available,
     required this.models,
@@ -891,7 +897,11 @@ class BridgeProvider {
 
   @override
   int get hashCode =>
-      instance.hashCode ^ name.hashCode ^ available.hashCode ^ models.hashCode;
+      instance.hashCode ^
+      driver.hashCode ^
+      name.hashCode ^
+      available.hashCode ^
+      models.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -899,6 +909,7 @@ class BridgeProvider {
       other is BridgeProvider &&
           runtimeType == other.runtimeType &&
           instance == other.instance &&
+          driver == other.driver &&
           name == other.name &&
           available == other.available &&
           models == other.models;

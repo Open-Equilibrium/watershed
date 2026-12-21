@@ -38,6 +38,7 @@ class BridgeCapabilityEntry {
   final BridgeCapabilityEdit? edited;
   final String? folder;
   final String? skippedVersion;
+  final String? fixedVersion;
 
   const BridgeCapabilityEntry({
     required this.id,
@@ -46,6 +47,7 @@ class BridgeCapabilityEntry {
     this.edited,
     this.folder,
     this.skippedVersion,
+    this.fixedVersion,
   });
 
   @override
@@ -55,7 +57,8 @@ class BridgeCapabilityEntry {
       name.hashCode ^
       edited.hashCode ^
       folder.hashCode ^
-      skippedVersion.hashCode;
+      skippedVersion.hashCode ^
+      fixedVersion.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -67,7 +70,8 @@ class BridgeCapabilityEntry {
           name == other.name &&
           edited == other.edited &&
           folder == other.folder &&
-          skippedVersion == other.skippedVersion;
+          skippedVersion == other.skippedVersion &&
+          fixedVersion == other.fixedVersion;
 }
 
 enum BridgeCapabilityKind {
@@ -161,6 +165,7 @@ class BridgeSkillEntry {
   final String id;
   final String name;
   final String description;
+  final bool byName;
   final BridgeCapabilityEdit? edited;
   final List<BridgeCapabilityEntry> files;
   final String? folder;
@@ -169,6 +174,7 @@ class BridgeSkillEntry {
     required this.id,
     required this.name,
     required this.description,
+    required this.byName,
     this.edited,
     required this.files,
     this.folder,
@@ -179,6 +185,7 @@ class BridgeSkillEntry {
       id.hashCode ^
       name.hashCode ^
       description.hashCode ^
+      byName.hashCode ^
       edited.hashCode ^
       files.hashCode ^
       folder.hashCode;
@@ -191,6 +198,7 @@ class BridgeSkillEntry {
           id == other.id &&
           name == other.name &&
           description == other.description &&
+          byName == other.byName &&
           edited == other.edited &&
           files == other.files &&
           folder == other.folder;

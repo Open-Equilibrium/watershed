@@ -1,3 +1,7 @@
+use std::collections::HashMap;
+
+use meta_harness_core::McpServer;
+
 use crate::api::session::{AgentHost, AgentSession, run};
 use crate::mirror::Mirror;
 
@@ -21,6 +25,7 @@ pub struct BridgeHostSets {
     pub sets: Vec<BridgeHostSet>,
     pub skills: Vec<BridgeSetEntry>,
     pub servers: Vec<BridgeSetEntry>,
+    pub liquid_skills: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -83,6 +88,7 @@ pub struct BridgeServerVersion {
     pub package: String,
     pub current: String,
     pub latest: Option<String>,
+    pub newer: bool,
     pub released_ms: Option<i64>,
     pub checked_ms: Option<i64>,
     pub error: Option<String>,
@@ -105,6 +111,18 @@ impl AgentHost {
 
     pub fn capabilities_set_version_check(&self, enabled: bool) -> Result<(), String> {
         run(self.host.set_version_check(enabled))
+    }
+
+    pub fn capabilities_fix_version(&self, server: String) -> Result<Vec<String>, String> {
+        let server = serde_json::from_str(&server).map_err(|error| error.to_string())?;
+        match run(self.host.fix_version(server))? {
+            McpServer::Command { args, .. } => Ok(args),
+            McpServer::Url { .. } => Err("Only a command starts a package.".into()),
+        }
+    }
+
+    pub fn capabilities_set_threads(&self) -> Result<HashMap<String, u64>, String> {
+        run(self.host.set_threads()).map(|threads| threads.into_iter().collect())
     }
 }
 

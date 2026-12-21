@@ -1,6 +1,7 @@
 use crate::capability::DESCRIPTION;
 
 const NAME: &str = "name";
+const BY_NAME: &str = "disable-model-invocation";
 
 pub(crate) struct SkillMd {
     pub(crate) description: String,
@@ -57,6 +58,28 @@ pub(crate) fn render(name: &str, description: &str, front_matter: &str, body: &s
     } else {
         format!("{head}\n{body}")
     }
+}
+
+pub(crate) fn by_name(front_matter: &str) -> bool {
+    let entries = entries(front_matter);
+    let mut held = entries.iter().filter(|(key, _)| *key == BY_NAME);
+    let on = ["true", "yes", "on", "y", "1"];
+    held.next()
+        .is_some_and(|(_, raw)| on.contains(&scalar(raw).to_ascii_lowercase().as_str()))
+}
+
+pub(crate) fn with_by_name(front_matter: &str, on: bool) -> String {
+    if by_name(front_matter) == on {
+        return front_matter.to_owned();
+    }
+    let others = entries(front_matter)
+        .into_iter()
+        .filter(|(key, _)| *key != BY_NAME);
+    let mut text: String = others.map(|(_, raw)| raw).collect();
+    if on {
+        text.push_str(&format!("{BY_NAME}: true\n"));
+    }
+    text
 }
 
 fn split(text: &str) -> Option<(&str, &str)> {
@@ -120,10 +143,20 @@ fn scalar(raw: &str) -> String {
         .collect::<Vec<_>>()
         .join(" ");
     if joined.starts_with(['"', '\'']) {
-        unquote(&joined)
+        unquote(quoted(&joined))
     } else {
         without_comment(&joined)
     }
+}
+
+fn quoted(text: &str) -> &str {
+    let quote = &text[..1];
+    let end = text.match_indices(quote).skip(1).find(|(at, _)| {
+        let rest = &text[at + 1..];
+        rest.trim().is_empty()
+            || rest.trim_start_matches(' ').len() < rest.len() && rest.trim_start().starts_with('#')
+    });
+    end.map_or(text, |(at, _)| &text[..=at])
 }
 
 fn without_comment(text: &str) -> String {

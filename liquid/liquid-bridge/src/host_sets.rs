@@ -1,6 +1,7 @@
 use liquid_core::{CapabilityExport, ExportedSet};
 use meta_harness_core::visible_name;
 
+use crate::api::skills::names;
 use crate::api::thread_tools::{BridgeHostSet, BridgeHostSets};
 use crate::mirror::Mirror;
 
@@ -55,5 +56,6 @@ pub(crate) fn host_sets(export: &CapabilityExport) -> BridgeHostSets {
         sets,
         skills: export.skill_ids.clone().mirror(),
         servers: export.server_ids.clone().mirror(),
+        liquid_skills: names().map(str::to_owned).collect(),
     }
 }

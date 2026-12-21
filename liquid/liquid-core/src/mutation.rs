@@ -809,6 +809,8 @@ pub enum Mutation {
     NewSkill {
         name: String,
         description: String,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        by_name: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         id: Option<PageId>,
     },
@@ -840,6 +842,10 @@ pub enum Mutation {
     SetSkillDescription {
         skill: PageId,
         description: String,
+    },
+    SetSkillByName {
+        skill: PageId,
+        by_name: bool,
     },
     CreateSet {
         name: String,

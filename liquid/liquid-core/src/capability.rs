@@ -9,7 +9,12 @@ use crate::model::{self, AREAS, KIND, NAME, PAGES, PARENT, TEXT, TITLE};
 use crate::source::SOURCES;
 use crate::store::Store;
 use crate::workspace::Workspace;
-use crate::{Actor, AreaId, BlockId, Document, Error, FolderId, Mutation, PageId, SetId};
+use crate::{
+    Actor, AreaId, BlockId, Document, Error, FolderId, Mutation, Operation, PageId, SetId,
+    skill_file,
+};
+
+const EDITS_READ: usize = 256;
 
 pub(crate) const CODES: &str = "codes";
 pub(crate) const CAPABILITIES: &str = "capabilities";
@@ -79,6 +84,7 @@ pub struct SkillEntry {
     pub page: PageId,
     pub name: String,
     pub description: String,
+    pub by_name: bool,
     pub edited: Option<CapabilityEdit>,
     pub files: Vec<SkillFile>,
     pub folder: Option<FolderId>,
@@ -282,6 +288,7 @@ impl<S: Store> Workspace<S> {
                 page,
                 name: held.name.clone(),
                 description: held.description.clone(),
+                by_name: skill_file::by_name(&held.front_matter),
                 edited: self.edited(&held.id)?,
                 files,
                 folder: held.folder.clone(),
@@ -296,7 +303,49 @@ impl<S: Store> Workspace<S> {
                 skipped_version: held.skipped_version.clone(),
             });
         }
+        self.date_catalog(&mut tree)?;
         Ok(Some(tree))
+    }
+
+    fn date_catalog(&mut self, tree: &mut CapabilityTree) -> Result<(), Error> {
+        let document = Document::Area(tree.area.clone());
+        for action in self.store.history_of(&[document], None, EDITS_READ)? {
+            let Operation::Mutation(mutation) = &action.operation else {
+                continue;
+            };
+            let edited = match mutation {
+                Mutation::CreateSet { name, id: None } => {
+                    let mut sets = tree.sets.iter_mut();
+                    sets.find(|set| set.name == *name)
+                        .map(|set| &mut set.edited)
+                }
+                Mutation::CreateSet { id: Some(set), .. }
+                | Mutation::RenameSet { set, .. }
+                | Mutation::SwitchSetEntry { set, .. } => {
+                    let mut sets = tree.sets.iter_mut();
+                    sets.find(|held| held.id == *set)
+                        .map(|held| &mut held.edited)
+                }
+                Mutation::NewCli { name, id: None, .. } => {
+                    let mut clis = tree.clis.iter_mut();
+                    clis.find(|cli| cli.name == *name)
+                        .map(|cli| &mut cli.edited)
+                }
+                Mutation::NewCli { id: Some(cli), .. } | Mutation::EditCli { cli, .. } => {
+                    let mut clis = tree.clis.iter_mut();
+                    clis.find(|held| held.id == *cli)
+                        .map(|held| &mut held.edited)
+                }
+                _ => None,
+            };
+            if let Some(edited) = edited {
+                edited.get_or_insert(CapabilityEdit {
+                    actor: action.actor,
+                    at: action.at,
+                });
+            }
+        }
+        Ok(())
     }
 
     pub fn capability_item(&mut self, id: &str) -> Result<CapabilityRef, Error> {

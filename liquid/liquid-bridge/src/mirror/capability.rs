@@ -48,20 +48,22 @@ mirrors! {
     (edit: CapabilityEdit) -> BridgeCapabilityEdit { actor, at }
     (review: CodeReview) -> BridgeCodeReview { code, action, line }
     (skill: SkillEntry) -> BridgeSkillEntry {
-        id: skill.page.mirror(), name, description, edited, files, folder,
+        id: skill.page.mirror(), name, description, by_name, edited, files, folder,
     }
     (found: InstructionEntry) -> BridgeCapabilityEntry {
         id: found.page.mirror(), kind: BridgeCapabilityKind::Instruction, name, edited,
-        folder: None, skipped_version: None,
+        folder: None, skipped_version: None, fixed_version: None,
     }
     (found: McpServerEntry) -> BridgeCapabilityEntry {
         id: found.code.mirror(), kind: BridgeCapabilityKind::McpServer, name, edited,
-        folder, skipped_version,
+        folder, skipped_version, fixed_version: None,
     }
     (set: CapabilitySet) -> BridgeCapabilitySet {
-        id, name, skill_ids: set.skills.mirror(), server_ids: set.servers.mirror(),
+        id, name, skill_ids: set.skills.mirror(), server_ids: set.servers.mirror(), edited,
     }
-    (cli: CliEntry) -> BridgeCliEntry { id, name, command, description, folder }
+    (cli: CliEntry) -> BridgeCliEntry {
+        id, name, command, description, folder, edited,
+    }
     (folder: CapabilityFolder) -> BridgeCapabilityFolder { id, kind, name }
 }
 
@@ -84,6 +86,7 @@ impl Mirror<BridgeCapabilityEntry> for SkillFile {
             edited: self.edited.mirror(),
             folder: None,
             skipped_version: None,
+            fixed_version: None,
         }
     }
 }
