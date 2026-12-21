@@ -8,6 +8,7 @@ import '../rust/api/source.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'choice_anchor.dart';
 import 'repository_columns.dart';
 import 'repository_rows.dart';
 import 'table_query.dart';

@@ -13,6 +13,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'cell_values.dart';
+import 'choice_anchor.dart';
 import 'automation_tokens.dart';
 import 'automations.dart';
 import 'explorer.dart' show untitled;

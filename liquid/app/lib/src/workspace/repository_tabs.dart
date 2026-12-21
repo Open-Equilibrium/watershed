@@ -7,6 +7,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../menu.dart';
+import 'choice_anchor.dart';
 import 'lookup.dart';
 import 'tab_name.dart';
 import 'table_query.dart';

@@ -18,33 +18,6 @@ import 'table_cells.dart';
 const _menuWidth = 280.0;
 const _menuHeight = 360.0;
 
-class QueryAnchor extends StatefulWidget {
-  const QueryAnchor({super.key, required this.anchor, required this.menu});
-
-  final Widget Function(VoidCallback toggle, bool open) anchor;
-  final Widget Function(VoidCallback close) menu;
-
-  @override
-  State<QueryAnchor> createState() => _QueryAnchorState();
-}
-
-class _QueryAnchorState extends State<QueryAnchor> {
-  final _menu = OverlayPortalController();
-
-  void _close() {
-    if (mounted && _menu.isShowing) setState(_menu.hide);
-  }
-
-  @override
-  Widget build(BuildContext context) => AnchoredMenu(
-    controller: _menu,
-    height: _menuHeight,
-    onTapOutside: (_) => _close(),
-    menu: (_) => widget.menu(_close),
-    child: widget.anchor(() => setState(_menu.toggle), _menu.isShowing),
-  );
-}
-
 class QueryChip extends StatelessWidget {
   const QueryChip({
     super.key,

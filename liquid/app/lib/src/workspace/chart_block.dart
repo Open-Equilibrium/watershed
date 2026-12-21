@@ -15,6 +15,7 @@ import '../theme/tokens.g.dart';
 import 'block_title_field.dart';
 import 'explorer.dart' show untitled;
 import 'follow.dart';
+import 'choice_anchor.dart';
 import 'lookup.dart';
 import 'page_block.dart';
 import 'source_kind.dart';
@@ -85,7 +86,6 @@ class _ChartBlockState extends NamedBlockState<ChartBlock> {
     failed: _report,
   );
   final _panel = OverlayPortalController();
-  final _kinds = OverlayPortalController();
 
   WorkspaceState get _state => widget.views.state;
   String get _page => widget.views.page;
@@ -338,24 +338,20 @@ class _ChartBlockState extends NamedBlockState<ChartBlock> {
                     focusNode: nameFocus,
                   ),
                 ),
-                AnchoredMenu(
-                  controller: _kinds,
-                  onTapOutside: (_) => setState(_kinds.hide),
-                  menu: (_) => choiceMenu([
+                QueryAnchor(
+                  height: null,
+                  menu: choosing([
                     for (final kind in BridgeChartKind.values)
                       (
                         chartKindName(kind),
                         kind == _setup.kind,
-                        () {
-                          setState(_kinds.hide);
-                          _set(_with(kind: kind));
-                        },
+                        () => _set(_with(kind: kind)),
                       ),
                   ]),
-                  child: _Chip(
+                  anchor: (toggle, _) => _Chip(
                     key: const Key('chart kind'),
                     label: chartKindName(_setup.kind),
-                    onTap: () => setState(_kinds.toggle),
+                    onTap: toggle,
                   ),
                 ),
                 const SizedBox(width: WsMetrics.space3),
@@ -699,7 +695,7 @@ class ChartPanel extends StatelessWidget {
   }
 }
 
-class _Field extends StatefulWidget {
+class _Field extends StatelessWidget {
   const _Field({
     required this.group,
     required this.label,
@@ -710,14 +706,7 @@ class _Field extends StatefulWidget {
   final Object group;
   final String label;
   final String value;
-  final List<(String, bool, VoidCallback)> choices;
-
-  @override
-  State<_Field> createState() => _FieldState();
-}
-
-class _FieldState extends State<_Field> {
-  final _menu = OverlayPortalController();
+  final List<Choice> choices;
 
   @override
   Widget build(BuildContext context) {
@@ -726,28 +715,17 @@ class _FieldState extends State<_Field> {
       children: [
         SizedBox(
           width: 88,
-          child: Text(widget.label, style: TextStyle(color: ws.textMuted)),
+          child: Text(label, style: TextStyle(color: ws.textMuted)),
         ),
         Expanded(
-          child: AnchoredMenu(
-            controller: _menu,
-            group: widget.group,
-            onTapOutside: (_) => setState(_menu.hide),
-            menu: (_) => choiceMenu([
-              for (final (label, chosen, onTap) in widget.choices)
-                (
-                  label,
-                  chosen,
-                  () {
-                    setState(_menu.hide);
-                    onTap();
-                  },
-                ),
-            ]),
-            child: GestureDetector(
-              key: Key('chart ${widget.label}'),
+          child: QueryAnchor(
+            height: null,
+            group: group,
+            menu: choosing(choices),
+            anchor: (toggle, _) => GestureDetector(
+              key: Key('chart $label'),
               behavior: HitTestBehavior.opaque,
-              onTap: () => setState(_menu.toggle),
+              onTap: toggle,
               child: Container(
                 height: 28,
                 padding: const EdgeInsets.symmetric(
@@ -757,10 +735,7 @@ class _FieldState extends State<_Field> {
                 child: Row(
                   children: [
                     Expanded(
-                      child: Text(
-                        widget.value,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+                      child: Text(value, overflow: TextOverflow.ellipsis),
                     ),
                     Icon(
                       LucideIcons.chevronDown,
