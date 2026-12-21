@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/events.dart';
+import 'package:liquid/src/rust/api/capability_sets.dart';
 import 'package:liquid/src/rust/api/thread_tools.dart';
 import 'package:liquid/src/session/backend.dart';
 import 'package:liquid/src/session/session_state.dart';
@@ -90,6 +91,7 @@ void main() {
       name: 'Night shift',
       skills: [],
       servers: [],
+      tools: [],
     );
     final studio =
         SetsHost(
@@ -254,6 +256,7 @@ void main() {
           name: 'Recruiting',
           skills: [],
           servers: [],
+          tools: [],
         ),
       ],
     );
@@ -302,6 +305,53 @@ void main() {
       );
       await tap(tester, row('Hiring'));
       expectOne(inPicker('Hiring'));
+    });
+  }
+
+  for (final (driver, note) in const [
+    (
+      'cursor',
+      'github, mail are off here while a set limits their tools, as Agent '
+          'doesn’t say which thread asks.',
+    ),
+    (
+      'kiro',
+      'github, mail may be off here while a set limits their tools, as Agent '
+          'may not say which thread asks.',
+    ),
+    ('codex', null),
+  ]) {
+    testWidgets('the menu says which limited servers $driver may miss', (
+      tester,
+    ) async {
+      BridgeToolChoice reading(String server) => BridgeToolChoice(
+        server: server,
+        mode: BridgeToolMode.readOnly,
+        tools: const [],
+      );
+      final limited = BridgeHostSet(
+        id: 'set-hiring',
+        name: 'Hiring',
+        skills: const [],
+        servers: const ['github', 'mail'],
+        tools: [reading('mail'), reading('github')],
+      );
+      final host = SetsHost(sets: hostSetsOf(sets: [limited, everyday]))
+        ..providerList = [
+          BridgeProvider(
+            instance: driver,
+            driver: driver,
+            name: 'Agent',
+            available: true,
+            models: [modelOf('model-1', 'Model 1')],
+          ),
+        ];
+      await showThread(tester, host, open: null);
+      await tap(tester, picker);
+      expect(
+        find.textContaining(note ?? 'off here'),
+        note == null ? findsNothing : findsOneWidget,
+      );
     });
   }
 

@@ -11,6 +11,23 @@ Set<String> _members(
     if (names.contains(entry.name) && alive.contains(entry.id)) entry.id,
 };
 
+Map<String, String> _limits(
+  BridgeHostSet set,
+  List<BridgeSetEntry> servers,
+  Set<String> alive,
+) {
+  final ids = {for (final entry in servers) entry.name: entry.id};
+  return {
+    for (final choice in set.tools)
+      if (ids[choice.server] case final id? when alive.contains(id))
+        id: [
+          choice.mode.name,
+          ...[for (final tool in choice.tools) '${tool.name}=${tool.enabled}']
+            ..sort(),
+        ].join('\n'),
+  };
+}
+
 int setChanges(BridgeHostSets? held, BridgeHostSets? wanted) {
   final before = {
     for (final set in held?.sets ?? <BridgeHostSet>[]) set.id: set,
@@ -32,6 +49,10 @@ int setChanges(BridgeHostSets? held, BridgeHostSets? wanted) {
       setEquals(
         _members(a.servers, held.servers, servers),
         _members(b.servers, wanted.servers, servers),
+      ) &&
+      mapEquals(
+        _limits(a, held.servers, servers),
+        _limits(b, wanted.servers, servers),
       );
   var changes = before.keys.where((id) => !after.containsKey(id)).length;
   for (final MapEntry(:key, :value) in after.entries) {

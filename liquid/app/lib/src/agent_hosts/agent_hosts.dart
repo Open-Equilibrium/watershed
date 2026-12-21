@@ -276,6 +276,17 @@ abstract interface class AgentHostLinks {
     String? environment,
   });
 
+  Future<List<BridgeServerTools>> serverTools(
+    String? address, {
+    String? environment,
+  });
+
+  Future<BridgeServerTools> lookUpTools(
+    String? address,
+    String server, {
+    String? environment,
+  });
+
   Future<BridgeFollowedSets> sets(String? address, {String? environment});
 
   Future<Map<String, int>> setThreads(String? address, {String? environment});

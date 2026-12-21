@@ -255,6 +255,36 @@ class FakeHostLinks implements AgentHostLinks {
         const BridgeVersions(check: true, servers: []);
   }
 
+  final toolsOn = <String?, List<BridgeServerTools>>{};
+  final looks = <(String?, String)>[];
+  BridgeServerTools Function(String server)? look;
+
+  @override
+  Future<List<BridgeServerTools>> serverTools(
+    String? address, {
+    String? environment,
+  }) async {
+    _on(address, environment);
+    return toolsOn[address] ?? const [];
+  }
+
+  @override
+  Future<BridgeServerTools> lookUpTools(
+    String? address,
+    String server, {
+    String? environment,
+  }) async {
+    _on(address, environment);
+    looks.add((address, server));
+    final seen = look!(server);
+    toolsOn[address] = [
+      for (final held in toolsOn[address] ?? const <BridgeServerTools>[])
+        if (held.server != server) held,
+      seen,
+    ];
+    return seen;
+  }
+
   @override
   Future<void> setVersionCheck(
     String? address, {

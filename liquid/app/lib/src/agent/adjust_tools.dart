@@ -4,9 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../controls.dart';
+import '../capabilities/tool_choice.dart';
 import '../entry_switch.dart';
 import '../menu.dart' show menuInset;
 import '../owned_subtree.dart';
+import '../rust/api/capability_sets.dart' show BridgeToolChoice;
 import '../rust/api/thread_tools.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
@@ -191,7 +193,15 @@ class _AdjustToolsState extends State<_AdjustTools> {
                     _switch(name, set?.skills, skills, server: false),
                 if (serverNames.isNotEmpty) const _Heading('MCP servers'),
                 for (final name in serverNames)
-                  _switch(name, set?.servers, servers, server: true),
+                  _switch(
+                    name,
+                    set?.servers,
+                    servers,
+                    server: true,
+                    limit: set?.tools
+                        .where((choice) => choice.server == name)
+                        .firstOrNull,
+                  ),
               ],
             ),
           ),
@@ -214,6 +224,7 @@ class _AdjustToolsState extends State<_AdjustTools> {
                     ?providerNote(
                       widget.thread.providers.value,
                       widget.thread.model.value?.instance,
+                      sets,
                     ),
                     _tools.closed
                         ? setClosed
@@ -245,6 +256,7 @@ class _AdjustToolsState extends State<_AdjustTools> {
     List<String>? named,
     List<BridgeToolSwitch> changes, {
     required bool server,
+    BridgeToolChoice? limit,
   }) {
     final own = changes.where((change) => change.name == name).firstOrNull;
     final on = own?.enabled ?? named?.contains(name) ?? false;
@@ -254,7 +266,9 @@ class _AdjustToolsState extends State<_AdjustTools> {
       name: name,
       label: '$name in this thread',
       note: own == null
-          ? null
+          ? on && limit != null
+                ? ServerChoice(name, limit).note
+                : null
           : on
           ? 'On here'
           : 'Off here',

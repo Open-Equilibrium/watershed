@@ -128,6 +128,12 @@ class HostBackend {
 
   Future<BridgeVersions> capabilitiesVersions() => _host.capabilitiesVersions();
 
+  Future<List<BridgeServerTools>> capabilitiesServerTools() =>
+      _host.capabilitiesServerTools();
+
+  Future<BridgeServerTools> capabilitiesLookUpTools(String server) =>
+      _host.capabilitiesLookUpTools(server: server);
+
   Future<void> capabilitiesSetVersionCheck(bool enabled) =>
       _host.capabilitiesSetVersionCheck(enabled: enabled);
 
