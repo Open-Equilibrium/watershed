@@ -1,5 +1,8 @@
 use crate::{AppError, error::worker};
-use std::{path::Path, process::Command};
+use std::{
+    path::{Path, PathBuf},
+    process::Command,
+};
 
 pub const SEATBELT_PROFILE: &str = "(version 1)\n(deny default)\n(allow process-exec (literal (param \"WORKER\")))\n(allow sysctl-read)\n(allow file-read* (literal \"/\") (literal (param \"WORKER\")) (subpath \"/System\") (subpath \"/usr/lib\"))\n(allow file-map-executable (subpath \"/System\") (subpath \"/usr/lib\"))\n";
 
@@ -29,6 +32,12 @@ impl Confinement {
             _ => None,
         }
     }
+}
+
+pub(crate) fn worker_file(program: &Path) -> Result<PathBuf, AppError> {
+    program
+        .canonicalize()
+        .map_err(|error| worker(format!("the App worker is unavailable: {error}")))
 }
 
 pub(crate) fn command(program: &Path, confinement: Confinement) -> Result<Command, AppError> {

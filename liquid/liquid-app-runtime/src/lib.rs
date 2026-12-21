@@ -9,6 +9,9 @@ mod css;
 #[cfg(feature = "worker")]
 mod engine;
 mod error;
+#[cfg(feature = "worker")]
+mod font;
+mod font_check;
 mod host;
 mod limits;
 mod protocol;
@@ -25,6 +28,9 @@ mod view;
 mod worker;
 
 pub use error::{AppError, AppErrorKind};
+#[cfg(feature = "worker")]
+pub use font::CappedAllocator;
+pub use font_check::{Dropped, RebuiltFont, rebuild_font};
 pub use host::{AppWorker, Host, LoadReport, ViewRequest, worker_program};
 pub use limits::*;
 pub use sandbox::{Confinement, SEATBELT_PROFILE};

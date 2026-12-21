@@ -76,9 +76,7 @@ impl Drop for Process {
 
 impl AppWorker {
     pub fn spawn(program: &Path, confinement: Confinement) -> Result<Self, AppError> {
-        let program = program
-            .canonicalize()
-            .map_err(|error| worker(format!("the App worker is unavailable: {error}")))?;
+        let program = sandbox::worker_file(program)?;
         let mut this = Self {
             program,
             confinement,
