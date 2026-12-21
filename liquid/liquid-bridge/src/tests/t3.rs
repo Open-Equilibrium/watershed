@@ -1,4 +1,5 @@
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use meta_harness_core::{AcpAgent, Service, ServiceConfig};
 
@@ -57,5 +58,14 @@ pub(super) fn scripted() -> BridgeModelChoice {
         option_ids: Vec::new(),
         values: Vec::new(),
         toggle_ids: Vec::new(),
+    }
+}
+
+#[track_caller]
+pub(super) fn until(ready: impl Fn() -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(60);
+    while !ready() {
+        assert!(Instant::now() < deadline, "T3 did not apply the change");
+        std::thread::sleep(Duration::from_millis(50));
     }
 }

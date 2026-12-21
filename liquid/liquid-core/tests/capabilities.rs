@@ -510,7 +510,12 @@ fn a_take_over_announces_each_kind_in_turn_and_a_new_server_once() {
     assert!(
         matches!(
             swapped.changed[..],
-            [.., Changed::Views(_), Changed::Pages(_)]
+            [
+                Changed::Capabilities,
+                ..,
+                Changed::Block(..),
+                Changed::Pages(_)
+            ]
         ),
         "{:?}",
         swapped.changed

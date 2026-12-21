@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use meta_harness_core::Service;
 
-use super::t3::{Home, scripted, start, stop};
+use super::t3::{Home, scripted, start, stop, until};
 use crate::api::attachments::BridgeAttachmentKind;
 use crate::api::details::BridgeLineageRelation;
 use crate::api::events::{BridgeChangeStatus, BridgeEvent, BridgeEventKind, BridgeItemKind};
@@ -178,15 +178,6 @@ fn answer_reached_liquid(snapshot: &BridgeSnapshot, events: &[BridgeEvent]) -> b
 
 fn answered(event: &BridgeEvent, text: &str) -> bool {
     event.kind == BridgeEventKind::ItemCompleted && event.text.as_deref() == Some(text)
-}
-
-#[track_caller]
-fn until(ready: impl Fn() -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(60);
-    while !ready() {
-        assert!(Instant::now() < deadline, "T3 did not apply the change");
-        std::thread::sleep(Duration::from_millis(50));
-    }
 }
 
 fn completed(n: usize) -> impl Fn(&AgentSession) -> bool {

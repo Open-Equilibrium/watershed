@@ -1,6 +1,6 @@
 use std::time::{Duration, Instant};
 
-use super::t3::{Home, scripted, start, stop};
+use super::t3::{Home, scripted, start, stop, until};
 use crate::api::browser::{BridgeBrowserViewport, BridgeBrowserViewportKind};
 use crate::api::details::{BridgeSchedule, BridgeScheduleKind};
 use crate::api::git::{
@@ -236,7 +236,13 @@ fn a_session_reaches_its_files_browser_and_place_and_refuses_what_is_not_its_own
     let reorder = |pinned| project.reorder_thread(THREAD.into(), pinned, None, None);
     assert!(reorder(true).unwrap_err().contains("is not pinned"));
     reorder(false).unwrap();
-    project.move_thread(THREAD.into(), None).unwrap();
+    until(|| match project.move_thread(THREAD.into(), None) {
+        Ok(()) => true,
+        Err(error) => {
+            assert!(error.contains("still saving a checkpoint"), "{error}");
+            false
+        }
+    });
     session.set_branch("side".into(), None).unwrap();
     let issue = || BridgeIssueRef {
         project_id: "p".into(),
