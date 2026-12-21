@@ -1,8 +1,8 @@
 import 'package:flutter/foundation.dart';
 
-import '../format.dart';
 import '../rust/api/events.dart';
 import '../rust/api/thread.dart';
+import 'session_statistics.dart';
 
 class ItemView {
   ItemView({
