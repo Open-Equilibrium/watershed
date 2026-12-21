@@ -5,7 +5,6 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../browser/browser_address.dart';
 import '../browser/browser_engine.dart';
 import '../browser/server_input.dart';
 import '../browser/server_tabs.dart';
@@ -19,6 +18,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'browser_device_frame.dart';
 import 'browser_device_toolbar.dart';
+import 'browser_toolbar.dart';
 import 'browser_zoom.dart';
 
 const serverTakeControl = 'Take control to use the page.';
@@ -85,19 +85,6 @@ class _ServerBrowserTabState extends State<ServerBrowserTab> {
     if (!_focus.hasFocus) _address.text = widget.tab.url ?? '';
   }
 
-  void _submit(String text) {
-    final Uri? address;
-    try {
-      address = browserAddressOf(text);
-    } on FormatException catch (error) {
-      widget.onError(error.message);
-      return;
-    }
-    if (address == null) return;
-    _focus.unfocus();
-    _view.send({'type': 'navigate', 'url': address.toString()});
-  }
-
   void _adjust({
     String? colorScheme,
     double? zoomFactor,
@@ -136,7 +123,6 @@ class _ServerBrowserTabState extends State<ServerBrowserTab> {
 
   @override
   Widget build(BuildContext context) {
-    final ws = context.ws;
     final tab = widget.tab;
     final viewport = deviceViewport(tab.viewport);
     final loading = tab.state == BridgeServerBrowserTabState.loading;
@@ -151,136 +137,61 @@ class _ServerBrowserTabState extends State<ServerBrowserTab> {
           builder: (context, box) => Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Container(
-                height: browserToolbarHeight,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: WsMetrics.space2,
-                ),
-                decoration: BoxDecoration(
-                  border: Border(bottom: BorderSide(color: ws.border)),
-                ),
-                child: Row(
-                  children: [
+              browserToolbar(
+                context,
+                prefix: 'server browser',
+                loading: loading,
+                locked: control ? null : serverTakeControl,
+                back: tab.canGoBack
+                    ? () => send({'type': 'history', 'delta': -1})
+                    : null,
+                forward: tab.canGoForward
+                    ? () => send({'type': 'history', 'delta': 1})
+                    : null,
+                refresh: () =>
+                    send({'type': loading ? 'stopLoading' : 'reload'}),
+                address: _address,
+                focus: _focus,
+                onError: widget.onError,
+                navigate: (url) =>
+                    _view.send({'type': 'navigate', 'url': url.toString()}),
+                actions: [
+                  if (widget.onFloat case final float?)
                     LiquidIconButton(
-                      key: const Key('server browser back'),
-                      icon: LucideIcons.arrowLeft,
-                      tooltip: 'Back',
-                      disabledReason: control
-                          ? 'No earlier page in this tab.'
-                          : serverTakeControl,
-                      onPressed: control && tab.canGoBack
-                          ? () => send({'type': 'history', 'delta': -1})
-                          : null,
+                      key: const Key('server browser float'),
+                      icon: LucideIcons.pictureInPicture2,
+                      tooltip: 'Float preview over chat',
+                      onPressed: float,
                     ),
-                    LiquidIconButton(
-                      key: const Key('server browser forward'),
-                      icon: LucideIcons.arrowRight,
-                      tooltip: 'Forward',
-                      disabledReason: control
-                          ? 'No later page in this tab.'
-                          : serverTakeControl,
-                      onPressed: control && tab.canGoForward
-                          ? () => send({'type': 'history', 'delta': 1})
-                          : null,
+                ],
+                entries: (choose) => [
+                  MenuRow(
+                    label: 'Hard reload',
+                    onTap: () => choose(() => _adjust(hardReload: true)),
+                  ),
+                  MenuRow(
+                    key: const Key('server browser move here'),
+                    label: openOnThisComputer,
+                    disabledReason: openPageFirst,
+                    onTap: tab.url == null
+                        ? null
+                        : () => choose(widget.onMoveHere),
+                  ),
+                  ...browserDisplayMenu(
+                    choose,
+                    showDevice: viewport != null,
+                    toggleDevice: () => _toggleDeviceToolbar(box.biggest),
+                    appearance: appearance ?? BrowserAppearance.system,
+                    onAppearance: (choice) => _adjust(colorScheme: choice.name),
+                    zoom: ZoomRow(
+                      zoom: zoom,
+                      enabled: true,
+                      onZoom: (by) => _adjust(zoomFactor: zoomStep(zoom, by)),
                     ),
-                    LiquidIconButton(
-                      key: const Key('server browser refresh'),
-                      icon: LucideIcons.refreshCw,
-                      spinning: loading,
-                      tooltip: loading ? 'Stop' : 'Refresh',
-                      disabledReason: serverTakeControl,
-                      onPressed: !control
-                          ? null
-                          : () => send({
-                              'type': loading ? 'stopLoading' : 'reload',
-                            }),
-                    ),
-                    Expanded(
-                      child: TextField(
-                        key: const Key('server browser address'),
-                        controller: _address,
-                        focusNode: _focus,
-                        enabled: control,
-                        textInputAction: TextInputAction.go,
-                        onSubmitted: _submit,
-                        decoration: const InputDecoration.collapsed(
-                          hintText: 'Search or enter URL',
-                        ),
-                        style: TextStyle(color: ws.text),
-                      ),
-                    ),
-                    if (widget.onFloat case final float?)
-                      LiquidIconButton(
-                        key: const Key('server browser float'),
-                        icon: LucideIcons.pictureInPicture2,
-                        tooltip: 'Float preview over chat',
-                        onPressed: float,
-                      ),
-                    MenuButton<VoidCallback>(
-                      key: const Key('server browser menu'),
-                      tooltip: 'More',
-                      semanticsLabel: 'Preview menu',
-                      icon: LucideIcons.ellipsisVertical,
-                      end: true,
-                      width: 220,
-                      onSelected: (run) => run(),
-                      entries: (choose) => [
-                        MenuRow(
-                          label: 'Hard reload',
-                          onTap: () => choose(() => _adjust(hardReload: true)),
-                        ),
-                        MenuRow(
-                          key: const Key('server browser move here'),
-                          label: openOnThisComputer,
-                          disabledReason: 'Open a page first.',
-                          onTap: tab.url == null
-                              ? null
-                              : () => choose(widget.onMoveHere),
-                        ),
-                        MenuRow(
-                          label: viewport == null
-                              ? 'Show device toolbar'
-                              : 'Hide device toolbar',
-                          onTap: () =>
-                              choose(() => _toggleDeviceToolbar(box.biggest)),
-                        ),
-                        MenuRow.submenu(
-                          label: 'Appearance',
-                          submenu: [
-                            for (final choice in BrowserAppearance.values)
-                              MenuRow(
-                                label: choice.label,
-                                checked:
-                                    (appearance ?? BrowserAppearance.system) ==
-                                    choice,
-                                onTap: () => choose(
-                                  () => _adjust(colorScheme: choice.name),
-                                ),
-                              ),
-                          ],
-                        ),
-                        const MenuDivider(),
-                        MenuWidget(
-                          ZoomRow(
-                            zoom: zoom,
-                            enabled: true,
-                            onZoom: (by) =>
-                                _adjust(zoomFactor: zoomStep(zoom, by)),
-                          ),
-                        ),
-                        const MenuDivider(),
-                        MenuRow(
-                          label: 'Clear cookies',
-                          onTap: () => choose(() => _adjust(clear: 'cookies')),
-                        ),
-                        MenuRow(
-                          label: 'Clear cache',
-                          onTap: () => choose(() => _adjust(clear: 'cache')),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
+                    clearCookies: () => _adjust(clear: 'cookies'),
+                    clearCache: () => _adjust(clear: 'cache'),
+                  ),
+                ],
               ),
               ServerControlStrip(view: _view),
               if (viewport != null)

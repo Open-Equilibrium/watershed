@@ -27,17 +27,32 @@ Map<String, Object?> control(String controller) => {
   'dialog': null,
 };
 
+List<BridgeBrowserViewItem> frameFor(String controller) => [
+  message({'type': 'viewport', 'width': 800, 'height': 600}),
+  BridgeBrowserViewItem(
+    kind: BridgeBrowserViewKind.frame,
+    frame: Uint8List.fromList([1]),
+    message: '',
+    code: 0,
+  ),
+  message(control(controller)),
+];
+
 void main() {
   late FakeSession session;
   late int movedHere;
   ui.Image? image;
 
-  Future<void> show(WidgetTester tester, BridgeServerBrowserTab tab) async {
-    session = FakeSession();
-    movedHere = 0;
+  Future<void> prepareFrame(WidgetTester tester) async {
     image ??= await tester.runAsync(
       () => createTestImage(width: 800, height: 600),
     );
+  }
+
+  Future<void> show(WidgetTester tester, BridgeServerBrowserTab tab) async {
+    session = FakeSession();
+    movedHere = 0;
+    await prepareFrame(tester);
     await pumpApp(
       tester,
       Scaffold(
@@ -102,14 +117,7 @@ void main() {
       'takes control', (tester) async {
     await show(tester, browserTabOf('t1', url: 'https://a.dev/'));
     await hear(tester, [
-      message({'type': 'viewport', 'width': 800, 'height': 600}),
-      BridgeBrowserViewItem(
-        kind: BridgeBrowserViewKind.frame,
-        frame: Uint8List.fromList([1]),
-        message: '',
-        code: 0,
-      ),
-      message(control('agent')),
+      ...frameFor('agent'),
       message({
         'type': 'pointer',
         'phase': 'move',
@@ -126,6 +134,7 @@ void main() {
   testWidgets('the floating view keeps T3\'s viewport and passes a trackpad '
       'scroll to the page as a wheel', (tester) async {
     session = FakeSession();
+    await prepareFrame(tester);
     await pumpApp(
       tester,
       ServerFloatingView(
@@ -136,16 +145,7 @@ void main() {
       size: const Size(400, 300),
     );
     await tester.pump(const Duration(milliseconds: 200));
-    await hear(tester, [
-      message({'type': 'viewport', 'width': 800, 'height': 600}),
-      BridgeBrowserViewItem(
-        kind: BridgeBrowserViewKind.frame,
-        frame: Uint8List.fromList([1]),
-        message: '',
-        code: 0,
-      ),
-      message(control('agent')),
-    ]);
+    await hear(tester, [...frameFor('agent')]);
     await tap(tester, find.text('Take control'));
     await hear(tester, [message(control('you'))]);
     final center = tester.getCenter(
@@ -169,16 +169,7 @@ void main() {
     'click there reaches no page',
     (tester) async {
       await show(tester, browserTabOf('t1', url: 'https://a.dev/'));
-      await hear(tester, [
-        message({'type': 'viewport', 'width': 800, 'height': 600}),
-        BridgeBrowserViewItem(
-          kind: BridgeBrowserViewKind.frame,
-          frame: Uint8List.fromList([1]),
-          message: '',
-          code: 0,
-        ),
-        message(control('you')),
-      ]);
+      await hear(tester, [...frameFor('you')]);
       final frame = find.byKey(const Key('server browser frame'));
       final drag = await tester.startGesture(tester.getCenter(frame));
       await drag.moveTo(tester.getTopLeft(frame) + const Offset(1, 1));
