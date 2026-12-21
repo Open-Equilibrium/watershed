@@ -127,7 +127,10 @@ pub const KEYWORDS: &[(&str, &str)] = &[
         "cursor",
         "auto default pointer text move grab grabbing crosshair not-allowed wait progress help zoom-in zoom-out none ew-resize ns-resize col-resize row-resize",
     ),
-    ("list-style-type", "none disc circle square decimal"),
+    (
+        "list-style-type",
+        "none disc circle square disclosure-open disclosure-closed decimal decimal-leading-zero lower-alpha lower-latin upper-alpha upper-latin lower-roman upper-roman lower-greek",
+    ),
     ("list-style-position", "outside inside"),
     ("object-fit", "fill contain cover none scale-down"),
     (

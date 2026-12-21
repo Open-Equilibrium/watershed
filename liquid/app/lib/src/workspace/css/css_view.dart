@@ -286,7 +286,7 @@ class CssViewState extends State<CssView> with SingleTickerProviderStateMixin {
       'around': {
         ..._around,
         'width': _width,
-        'height': _height = _visibleHeight(),
+        'height': scene.view = _height = _visibleHeight(),
         if (!fresh) ...input.states,
       },
     });
@@ -314,6 +314,7 @@ class CssViewState extends State<CssView> with SingleTickerProviderStateMixin {
         final window = Offset.zero & viewport.size;
         visible = rect.overlaps(window);
         elements.window = window.shift(-rect.topLeft);
+        scene.from = -rect.top;
       }
     }
     _visible = visible;

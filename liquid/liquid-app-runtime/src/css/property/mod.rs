@@ -40,6 +40,10 @@ pub fn declare(name: &str, value: &[Token], context: &Context, out: &mut Props) 
 }
 
 fn declare_known(name: &str, value: &[Token], context: &Context, out: &mut Props) -> Outcome {
+    if let ("list-style-type", [Token::Text(text)]) = (name, value) {
+        out.push(("list-style-type", json!({"text": text})));
+        return Ok(());
+    }
     if let Some((name, allowed)) = names::KEYWORDS.iter().find(|(known, _)| *known == name) {
         out.push((name, json!(keywords(name, value, allowed)?)));
         return Ok(());

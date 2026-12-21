@@ -6,6 +6,7 @@ import 'css_events.dart';
 import 'css_input.dart';
 import 'css_keys.dart';
 import 'css_kinds.dart';
+import 'css_layers.dart';
 
 const _turns = {
   'ArrowUp': -1,
@@ -31,7 +32,7 @@ KeyEventResult keyed(CssInput input, Box box, KeyEvent event) {
     },
   );
   final offering = input.texts[box.token]?.offering ?? false;
-  final layer = up || name != 'Escape' || offering ? null : layerOf(box);
+  final layer = up || name != 'Escape' || offering ? null : box.layer;
   if (input.texts[box.token] case final text? when layer == null) {
     return _typed(input, box, text, step, name);
   }
@@ -63,7 +64,7 @@ KeyEventResult keyed(CssInput input, Box box, KeyEvent event) {
   if (!up && box.kind == 'radio' && _turns.containsKey(name)) {
     return after(() => _turn(input, box, _turns[name]!));
   }
-  if (name == 'Tab' && heard && !up) {
+  if (name == 'Tab' && (heard || box.layer != null) && !up) {
     final back = HardwareKeyboard.instance.isShiftPressed;
     return after(() => input.leave(box, back: back));
   }
@@ -100,10 +101,6 @@ KeyEventResult keyed(CssInput input, Box box, KeyEvent event) {
   final typed = name.length == 1 || name.startsWith('Arrow');
   return heard && typed ? KeyEventResult.handled : KeyEventResult.ignored;
 }
-
-Box? layerOf(Box box) => box.chain
-    .where((up) => up.tag == 'dialog' && up.props['modal'] == true)
-    .firstOrNull;
 
 void _turn(CssInput input, Box given, int by) {
   final box = input.now(given);

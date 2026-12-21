@@ -598,3 +598,57 @@ fn a_field_part_is_styled_through_its_field_and_counts_as_no_child() {
         assert!(refused(css).contains(hint), "{css}: {}", refused(css));
     }
 }
+
+#[test]
+fn layers_markers_and_closed_details_reach_flutter_with_their_style() {
+    let of = |name: &str, now: Value, children: Value| json!({"type": name, "props": {}, "children": children, "now": now});
+    let summary = node("summary", "s", json!(["Sum"]));
+    let inside = json!([node("p", "in", json!([])), "text", summary]);
+    let shut = of("details", json!({"open": false}), inside.clone());
+    let open = of("details", json!({"open": true}), inside);
+    let modal = of(
+        "dialog",
+        json!({"open": true, "modal": 1, "is": "open modal"}),
+        json!([]),
+    );
+    let shown = of("dialog", json!({"open": true, "is": "open"}), json!([]));
+    let tree = json!({"type": "div", "props": {}, "children": [shut, open, modal, shown]});
+    let css = "
+        .s::marker { color: #ff0000; content: '> '; }
+        dialog::backdrop { background: #00ff00; }
+        details[open] .in { top: 1px; }
+    ";
+    let made = styled(css, &tree, &Surroundings::default()).unwrap();
+    let style = |id: &Value| &made["css"]["styles"][id.as_u64().unwrap() as usize];
+    let laid = &made["children"][0]["children"];
+    let closed = laid[0]["children"].as_array().unwrap();
+    assert_eq!((closed.len(), &closed[1]["off"]), (2, &json!(true)));
+    let summary = &closed[0];
+    assert_eq!(summary["type"], "summary");
+    assert_eq!(at(&made, &[0, 0])["list-style-type"], "disclosure-closed");
+    assert_eq!(at(&made, &[1, 0])["list-style-type"], "disclosure-open");
+    assert_eq!(summary["mk"][1], "> ");
+    assert_eq!(style(&summary["mk"][0])["color"], "#ff0000ff");
+    let opened = laid[1]["children"].as_array().unwrap();
+    assert_eq!((opened.len(), &opened[1]["off"]), (3, &Value::Null));
+    assert_eq!(at(&made, &[1, 1])["top"], json!(1.0));
+    let [modal, shown] = [2, 3].map(|index| &laid[index]);
+    assert_eq!(style(&modal["bd"])["background-color"], "#00ff00ff");
+    assert_eq!(
+        (
+            at(&made, &[2])["position"].as_str(),
+            at(&made, &[3])["position"].as_str()
+        ),
+        (Some("fixed"), Some("absolute"))
+    );
+    assert_eq!(shown["bd"], Value::Null);
+    for (css, hint) in [
+        (
+            "summary::-webkit-details-marker { display: none }",
+            "list-style: none",
+        ),
+        ("details::details-content { height: 0 }", "<div>"),
+    ] {
+        assert!(refused(css).contains(hint), "{css}: {}", refused(css));
+    }
+}

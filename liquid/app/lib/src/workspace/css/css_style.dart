@@ -115,9 +115,10 @@ final class CssStyle {
   late final double fontSize = n('font-size', 16);
   late final bool visible = str('visibility', 'visible') == 'visible';
   late final bool touchable = str('pointer-events', 'auto') != 'none';
-  late final int? z = map['z-index'] is num
-      ? (map['z-index']! as num).round()
-      : null;
+  late final int? z = switch (map['z-index']) {
+    final num z => z.clamp(-0x7fffffff, 0x7fffffff).round(),
+    _ => null,
+  };
   late final bool loose = position == 'absolute' || position == 'fixed';
   late final bool positioned = position != 'static';
   late final bool transformed =

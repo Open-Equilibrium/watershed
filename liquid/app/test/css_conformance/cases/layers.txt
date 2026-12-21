@@ -1,0 +1,77 @@
+=== details paint=1 dark
+.page { width: 380px; height: 260px; }
+---
+<div className="page"><details><summary>xx xx</summary><p>xxx</p>xx</details><details open={true}><summary>xx</summary><p>xxx</p>xx</details><details open={true}><p>x</p><summary>xx xx</summary><div>xx</div></details></div>
+
+=== details-styled paint=1
+.page { width: 380px; height: 260px; }
+.a { border: 1px solid #ff0000; padding: 5px; }
+.a[open] { background: #ffff00; } .a[open] summary { color: #0000ff; }
+.b summary { list-style: none; }
+.c summary { list-style-position: outside; margin-left: 40px; }
+.d summary { display: flex; gap: 10px; } .d:open > summary { background: #00ff00; }
+.e summary::marker { color: #ff0000; font-size: 30px; }
+.f summary::marker { content: "x "; }
+---
+<div className="page"><details open={true} className="a"><summary>xx</summary>xxx</details><details className="a"><summary>xx</summary>xxx</details><details className="b"><summary>x</summary>x</details><details className="c"><summary>x</summary>x</details><details open={true} className="d"><summary>x<b>xx</b></summary>x</details><details className="e"><summary>x</summary>x</details><details className="f"><summary>x</summary>x</details></div>
+
+=== dialog paint=2 dark
+.page { width: 380px; height: 200px; }
+---
+<div className="page"><p>xxx</p><dialog open={true}>xx xx<p>x</p></dialog><dialog>x</dialog><p>xxxxx</p></div>
+
+=== modal paint=2 dark modal=.a
+.page { width: 380px; height: 580px; }
+---
+<div className="page"><p>xxx</p><section><dialog className="a">xx xx<p>x</p></dialog></section><p>xxxxx</p></div>
+
+=== modal-styled paint=2 modal=.a
+.page { width: 380px; height: 600px; }
+.wrap { overflow: hidden; width: 50px; height: 50px; transform: translate(20px, 20px); position: relative; z-index: 5; background: #00ff00; }
+.over { position: relative; z-index: 9999; background: #ff00ff; width: 300px; height: 330px; }
+.a { width: 80%; max-width: 250px; padding: 20px; border: 0; border-radius: 12px; background: #ffff00; box-shadow: 0 0 0 4px #0000ff; }
+.a::backdrop { background: rgba(255, 0, 0, 0.4); }
+---
+<div className="page"><div className="wrap"><dialog className="a"><p>x xx xxx xxxx xx</p><div className="wrap">xx</div></dialog></div><div className="over">x</div></div>
+
+=== modal-placed paint=2 modal=.a
+.page { width: 380px; height: 600px; }
+.a { margin: 0; top: 30px; left: auto; right: 10px; height: 200px; padding: 0; }
+.a::backdrop { background: transparent; }
+.in { height: 100%; background: #00ff00; }
+---
+<div className="page"><dialog className="a"><div className="in">xx</div></dialog></div>
+
+=== modal-tall paint=2 modal=.a
+.page { width: 380px; height: 600px; }
+.a { scrollbar-width: none; }
+.in { height: 900px; width: 900px; background: linear-gradient(#ff0000, #0000ff); }
+---
+<div className="page"><dialog className="a"><div className="in">xx</div></dialog></div>
+
+=== modal-drawer paint=2 modal=.a
+.page { width: 380px; height: 600px; }
+.a { inset: auto 0 0 0; margin: 0; width: 100%; max-width: none; border-width: 2px 0 0; box-sizing: border-box; display: grid; gap: 10px; }
+.a:not([open]) { display: none; }
+.a:modal { color: #0000ff; }
+---
+<div className="page"><dialog className="a"><p>x</p><p>xx</p></dialog></div>
+
+=== lists paint=2
+.page { width: 380px; height: 720px; }
+ol, ul { margin: 0; padding-left: 80px; }
+.a { list-style-type: disclosure-closed; } .b { list-style: disclosure-open inside; }
+.c { list-style-type: lower-latin; } .d { list-style-type: upper-latin; } .e { list-style-type: lower-roman; }
+.f { list-style-type: upper-roman; } .g { list-style-type: decimal-leading-zero; }
+.i { list-style-type: "x "; } .k { list-style: lower-alpha inside; }
+.m li::marker { color: #ff0000; } .n li::marker { content: "xx"; } .o li::marker { font-size: 10px; color: #0000ff; }
+---
+<div className="page">
+  <ul className="a"><li>x</li></ul><ul className="b"><li>x</li></ul>
+  <ol className="c" start={26}><li>x</li><li>x</li></ol>
+  <ol className="d"><li>x</li></ol><ol className="e" start={3}><li>x</li></ol><ol className="f" start={3}><li>x</li></ol><ol className="g"><li>x</li></ol>
+  <ul className="i"><li>x</li></ul><ol className="k"><li>x</li></ol>
+  <ol type="a" reversed={true}><li>x</li><li value={9}>x</li><li>x</li></ol>
+  <ol type="A"><li>x</li></ol><ol type="i"><li>x</li></ol><ol type="I"><li>x</li></ol>
+  <ul className="m"><li>x</li></ul><ol className="n"><li>x</li></ol><ol className="o"><li>x</li></ol><ul className="o"><li>x</li></ul>
+</div>

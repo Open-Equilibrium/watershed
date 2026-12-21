@@ -21,6 +21,8 @@ pub enum Generated {
     Before,
     After,
     Placeholder,
+    Marker,
+    Backdrop,
 }
 
 #[derive(Clone, Debug)]
@@ -304,6 +306,8 @@ fn generated(token: &Token) -> Option<Generated> {
         Token::Ident(name) if name == "before" => Some(Generated::Before),
         Token::Ident(name) if name == "after" => Some(Generated::After),
         Token::Ident(name) if name == "placeholder" => Some(Generated::Placeholder),
+        Token::Ident(name) if name == "marker" => Some(Generated::Marker),
+        Token::Ident(name) if name == "backdrop" => Some(Generated::Backdrop),
         _ => None,
     }
 }

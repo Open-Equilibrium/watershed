@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart' show RenderBox;
 
 import 'css_flow.dart';
 import 'css_kinds.dart';
+import 'css_layers.dart';
 import 'css_layout.dart';
 import 'css_lines.dart';
 import 'css_motion.dart';
@@ -85,6 +86,8 @@ final class Box {
   List<Box> layers = [];
   Record? record;
   int number = 1;
+  CssStyle? markerStyle;
+  String? markerText;
 
   bool get isText => pieces != null;
 
@@ -143,7 +146,11 @@ final class Box {
 
   late final bool alone = atomic || parent == null || _item;
 
-  int? get z => style.positioned || _item ? style.z : null;
+  int? get z => isRoom
+      ? _above
+      : style.positioned || _item
+      ? style.z
+      : null;
 
   bool get stacks => style.stacks || z != null;
 
@@ -162,6 +169,8 @@ final class Box {
     }
   }
 }
+
+const _above = 1 << 40;
 
 final _heading = RegExp(r'^h[1-6]$');
 

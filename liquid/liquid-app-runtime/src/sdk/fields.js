@@ -186,7 +186,7 @@ function present() {
     const flags = flagsOf(node, faults.get(node), off, holds, groups);
     const now = {};
     if (off) now.disabled = true;
-    if (node.type === "details" || node.type === "dialog") Object.assign(now, { open: node.own.open, modal: node.own.modal || undefined });
+    if (node.type === "details" || node.type === "dialog") Object.assign(now, { open: node.own.open, modal: view.layers.indexOf(node) + 1 || undefined });
     if (isTick(node)) Object.assign(now, { checked: node.own.checked, half: node.own.half || undefined });
     else if (isPick(node)) Object.assign(now, { value: valueOf(node), rows: rowsOf(node.props) });
     else if (node.type === "input" || node.type === "textarea") {

@@ -103,6 +103,7 @@ function hosted(child, node, key) {
   const children = encode(child.children, node, []);
   view.host = outer;
   sweep(node);
+  if (type === "details" && !children.some((inner) => inner.type === "summary")) throw new Error("<details> needs a <summary>; it is what the reader sees and opens");
   node.inner = children;
   return node.out = { type, props, children };
 }
@@ -152,6 +153,7 @@ function unmount(node) {
   if (node.id !== 0) view.follows--;
   if (node.ref) refer(node, null);
   for (const observer of view.observers) observer.forget(node);
+  view.layers = view.layers.filter((layer) => layer !== node);
   node.order = -1;
   node.box = null;
   for (const kid of node.kids?.values() ?? []) unmount(kid);

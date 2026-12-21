@@ -44,12 +44,26 @@ Map<String, String> filesOf(Case item) {
         'import { app } from "liquid:app";\n'
         'export default app({ tables: {}, queries: {}, actions: {} });',
     'ui.tsx':
+        'import { useEffect, useRef } from "liquid:app";\n'
         'import "./styles.css";\n'
-        'export default function View() { return (${item.view}); }',
+        'export default function View() {\n'
+        '  const modal = useRef(null);\n'
+        '  useEffect(() => modal.current?.showModal(), []);\n'
+        '  return (${_view(item)});\n'
+        '}',
     'styles.css':
         '${text('$folder/base.css')}\n${item.css}\n'
         '* { caret-color: transparent !important; }',
   };
+}
+
+String _view(Case item) {
+  final name = item.options['modal']?.substring(1);
+  if (name == null) return item.view;
+  return item.view.replaceFirst(
+    '<dialog className="$name"',
+    '<dialog ref={modal} className="$name"',
+  );
 }
 
 final class CasePage {
@@ -247,12 +261,13 @@ final class CasePage {
         lines: words.lines[box] ?? const [],
       ));
       if (const {'svg', 'select', 'img'}.contains(tag)) return;
-      for (final child in (node['children'] as List? ?? const [])) {
-        if (child case {'id': int(), 'type': final String type}
-            when type != 'br' && !type.startsWith(':')) {
-          visit(child as Map<String, Object?>);
-        }
-      }
+      final inside = [
+        for (final child in (node['children'] as List? ?? const []))
+          if (child case {'id': int(), 'type': final String type}
+              when type != 'br' && !type.startsWith(':'))
+            child as Map<String, Object?>,
+      ]..sort((one, other) => (one['id']! as int) - (other['id']! as int));
+      inside.forEach(visit);
     }
 
     final page = _app.tree!['children']! as List;

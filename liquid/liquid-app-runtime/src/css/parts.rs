@@ -45,6 +45,8 @@ fn instead(name: &str) -> &'static str {
         }
         _ if name.contains("scrollbar") => "use scrollbar-width",
         "selection" => "selected text keeps the colour of the system",
+        "-webkit-details-marker" => "use summary { list-style: none } or summary::marker",
+        "details-content" => "put the content in a <div> and style that",
         "file-selector-button" => "an App opens no files",
         _ => {
             "use ::before, ::after, ::placeholder, ::marker, ::backdrop or a part of a field such as ::-webkit-datetime-edit, ::-webkit-calendar-picker-indicator, ::-webkit-inner-spin-button, ::-webkit-search-cancel-button or ::-webkit-color-swatch"

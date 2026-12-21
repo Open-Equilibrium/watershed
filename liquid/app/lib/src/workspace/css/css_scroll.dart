@@ -4,6 +4,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import 'css_box.dart';
+import 'css_layers.dart';
 import 'css_scene.dart';
 
 const _glide = Duration(milliseconds: 300);
@@ -27,6 +28,7 @@ final class CssScroll {
       final across =
           box.style.scrollsX && room(box.scroll.dx, by.dx, range.width);
       if (down && by.dy.abs() >= by.dx.abs() || across) return box;
+      if (box.isLayer) return null;
     }
     return null;
   }

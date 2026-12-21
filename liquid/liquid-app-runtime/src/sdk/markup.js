@@ -47,6 +47,8 @@ const PROP_HINTS = {
   onKeyPress: "use onKeyDown", onBeforeInput: "use onChange and leave out what you refuse", defaultValue: "use value",
   selected: "use value or defaultValue on the <select>", dir: "Apps write from left to right", contentEditable: "use <textarea>",
   target: "a form of an App sends nothing; use onSubmit", encType: "a form of an App sends nothing; use onSubmit", accept: "Apps read files only through Liquid; keep them in a file() field",
+  popover: "use <dialog> with show() or showModal(), or draw it from state", popoverTarget: "open a <dialog> with show() in onClick",
+  closedby: "in onClick of the <dialog>, call close() when event.target is event.currentTarget",
   onScroll: "read scrollTop from a ref, or watch an element with IntersectionObserver",
 };
 const INPUTS = words("text number password search email url tel date time datetime-local month week color range checkbox radio submit reset button hidden");

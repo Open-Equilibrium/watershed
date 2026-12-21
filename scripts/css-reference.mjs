@@ -97,11 +97,11 @@ function measure() {
   };
   const visit = (element, depth) => {
     const { left, top, width, height } = element.getBoundingClientRect();
-    const shown = element.getClientRects().length > 0;
+    const shown = element.getClientRects().length > 0 && element.checkVisibility();
     const name = [element.localName, ...element.classList].join(".");
     const { textOverflow, webkitLineClamp } = getComputedStyle(element);
     const whole = textOverflow === "clip" && webkitLineClamp === "none";
-    const text = shown && whole && !element.matches("textarea, select, option") ? lines(element) : [];
+    const text = shown && whole && !element.matches("textarea, select, option, details:not([open])") ? lines(element) : [];
     out.push(`${" ".repeat(depth)}${name} ${shown ? [left, top, width, height].map(round).join(" ") : "-"}${text.length ? ` | ${text.join(", ")}` : ""}`);
     if (!element.matches("svg, select")) for (const child of element.querySelectorAll(":scope > :not(br)")) visit(child, depth + 1);
   };
@@ -152,6 +152,7 @@ async function settle(page, { options }) {
     const { x, y, width, height } = await page.locator(selector).first().boundingBox();
     await page.mouse.move(x + width / 2, y + height / 2);
   };
+  if (options.modal) await page.locator(options.modal).evaluate(element => element.showModal());
   if (options.scroll) {
     const [selector, top] = options.scroll.split(",");
     await page.locator(selector).evaluate((element, y) => { element.scrollTop = y; }, Number(top));

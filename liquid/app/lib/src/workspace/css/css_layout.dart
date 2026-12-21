@@ -5,6 +5,7 @@ import 'package:flutter/painting.dart';
 import 'css_box.dart';
 import 'css_control.dart';
 import 'css_kinds.dart';
+import 'css_layers.dart';
 import 'css_layout_native.dart';
 import 'css_replaced.dart';
 import 'css_value.dart';
@@ -36,7 +37,7 @@ final class BoxLayout {
       box.isText || box.kit != null || box.replaced;
 
   static Iterable<Box> _inside(Box box) =>
-      _measured(box) ? const [] : box.children;
+      _measured(box) ? const [] : box.children.where((child) => !child.isRoom);
 
   void _visit(Box box) {
     box
@@ -101,7 +102,7 @@ final class BoxLayout {
       );
       _apply();
     }
-    return root.size;
+    return Size(_out![3], _out![4]);
   }
 
   void _apply() {

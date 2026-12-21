@@ -10,6 +10,7 @@ import 'css_events.dart';
 import 'css_keyboard.dart';
 import 'css_keys.dart';
 import 'css_kinds.dart';
+import 'css_layers.dart';
 import 'css_moments.dart';
 import 'css_notes.dart';
 import 'css_presses.dart';
@@ -58,7 +59,7 @@ final class CssInput {
   Box? _focused;
   Box? _picked;
   int? _pointer;
-  var _keyboard = false;
+  var _keyboard = true;
   var _used = false;
   VoidCallback? _move;
   var _moving = false;
@@ -141,7 +142,9 @@ final class CssInput {
   bool owns(PointerEvent event) => event.pointer == _pointer;
 
   void _touched(PointerEvent event) {
-    if (event is PointerDownEvent) _used = owns(event);
+    if (event is! PointerDownEvent) return;
+    _used = owns(event);
+    _keyboard = false;
   }
 
   Iterable<Box> _chain(Box? box) => box?.chain ?? const [];
@@ -243,8 +246,14 @@ final class CssInput {
     final touched = event.kind != PointerDeviceKind.mouse;
     if (target != null && target.kit == null && !(touched && target.writes)) {
       focusOf(target).requestFocus();
-    } else if (target == null && _focused != null) {
-      focusOf(_focused!).unfocus();
+    } else if (target == null) {
+      final modal = scene.modal;
+      final focused = _focused;
+      if (modal != null) {
+        focusOf(modal).requestFocus();
+      } else if (focused != null) {
+        focusOf(focused).unfocus();
+      }
     }
     _emit('onPointerDown', hit, event, 0);
     if (hit != null) inner.down(hit, event);
@@ -381,12 +390,14 @@ final class CssInput {
   bool focusable(Box box) =>
       !box.inert &&
       box.id != null &&
+      scene.open(box) &&
       box.style.visible &&
       (box.isField ||
           box.isMoment ||
           box.presses ||
           box.kind == 'color' ||
           box.kind == 'list' ||
+          box.isLayer ||
           box.props['tabIndex'] != null ||
           box.handler('onClick') != null ||
           box.handler('onKeyDown') != null);
@@ -413,12 +424,27 @@ final class CssInput {
   }
 
   void leave(Box box, {required bool back}) {
+    if (box.layer case final modal?) return _turn(modal, box, back ? -1 : 1);
     final node = focusOf(box);
     if (back) {
       node.previousFocus();
     } else {
       node.nextFocus();
     }
+  }
+
+  void _turn(Box modal, Box box, int by) {
+    final stops = [
+      for (final other in modal.all)
+        if (focusable(other) &&
+            number(other.props['tabIndex']) >= 0 &&
+            !other.isLayer)
+          other,
+    ];
+    if (stops.isEmpty) return focusOf(modal).requestFocus();
+    final at = stops.indexWhere((stop) => identical(stop.token, box.token));
+    final next = at < 0 && by < 0 ? stops.length - 1 : at + by;
+    focusOf(stops[next % stops.length]).requestFocus();
   }
 
   KeyEventResult key(Box box, KeyEvent event) {

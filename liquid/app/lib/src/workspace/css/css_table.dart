@@ -13,7 +13,7 @@ abstract interface class BoxMaker {
   Box bare(Json node);
   Box whole(Json node);
   void fill(Box box, List<Object?> children);
-  Iterable<Object?> flat(List<Object?> children);
+  Iterable<Object?> flat(Box owner, List<Object?> children);
 }
 
 const _most = 1000;
@@ -161,7 +161,7 @@ final class TableMaker {
     final (captions, columns) = (<Json>[], <Json>[]);
     final rest = <Object?>[];
     Json? head, foot;
-    for (final child in maker.flat(children)) {
+    for (final child in maker.flat(table, children)) {
       switch (_kind(child)) {
         case 'table-caption':
           captions.add(child! as Json);
@@ -230,7 +230,7 @@ final class TableMaker {
     _filled(
       grid,
       section,
-      maker.flat((node['children'] as List?) ?? const []).toList(),
+      maker.flat(section, (node['children'] as List?) ?? const []).toList(),
     );
   }
 
@@ -242,7 +242,9 @@ final class TableMaker {
       final List<Object?> inside;
       if (run case [final Json node] when _kind(node) == 'table-row') {
         row = maker.bare(node);
-        inside = maker.flat((node['children'] as List?) ?? const []).toList();
+        inside = maker
+            .flat(row, (node['children'] as List?) ?? const [])
+            .toList();
       } else {
         row = _plain(section.base, 'table-row');
         inside = run;
@@ -307,7 +309,10 @@ final class TableMaker {
         continue;
       }
       final inside = [
-        for (final child in maker.flat((node['children'] as List?) ?? const []))
+        for (final child in maker.flat(
+          box,
+          (node['children'] as List?) ?? const [],
+        ))
           if (_kind(child) == 'table-column') child! as Json,
       ];
       for (final inner in inside) {

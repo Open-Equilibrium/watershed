@@ -6,6 +6,7 @@ import 'css_box.dart';
 import 'css_kinds.dart';
 import 'css_fields.dart';
 import 'css_input.dart';
+import 'css_layers.dart';
 import 'css_notes.dart';
 import 'css_pickers.dart';
 import 'css_render.dart';
@@ -34,7 +35,7 @@ final class SceneParts {
           key: ValueKey(('widget', box.token)),
           box: box,
           content: true,
-          child: _inOrder(
+          child: _reachable(
             box,
             box.kit != null && box.tag != 'select'
                 ? AppKit(node: box.kit!, send: input.events.app.send)
@@ -53,6 +54,14 @@ final class SceneParts {
         if (input.focusable(box) && !box.isWidget) _focusTarget(box),
       if (semantics) ..._spoken(),
     ];
+  }
+
+  Widget _reachable(Box box, Widget child) {
+    final shut = !scene.open(box);
+    return ExcludeFocus(
+      excluding: shut,
+      child: ExcludeSemantics(excluding: shut, child: _inOrder(box, child)),
+    );
   }
 
   Widget _inOrder(Box box, Widget child) => Semantics(
@@ -127,7 +136,7 @@ final class SceneParts {
       box.children.forEach(visit);
     }
 
-    visit(scene.root!);
+    visit(scene.modal ?? scene.root!);
     return parts;
   }
 
@@ -139,7 +148,7 @@ final class SceneParts {
     final silent = region && name.isEmpty;
     final focus = Focus(
       focusNode: input.focusOf(box),
-      skipTraversal: number(box.props['tabIndex']) < 0,
+      skipTraversal: number(box.props['tabIndex']) < 0 || box.isLayer,
       includeSemantics: !silent,
       onFocusChange: (on) => input.focused(box, on: on),
       child: const SizedBox.expand(),
