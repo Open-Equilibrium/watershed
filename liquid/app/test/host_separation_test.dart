@@ -1,8 +1,13 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/agent_chat.dart';
 import 'package:liquid/src/agent/approval_card.dart';
+import 'package:liquid/src/agent/card_lineage.dart';
+import 'package:liquid/src/agent/threads_section.dart';
 import 'package:liquid/src/browser/browser_engine.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/agents.dart';
@@ -41,28 +46,64 @@ class _TwoHosts {
     await tester.pumpAndSettle();
   }
 
-  Future<void> releaseAcross(Finder button) async {
+  Future<void> releaseAcross(
+    Finder button, {
+    Future<void> Function()? move,
+    bool repainted = false,
+  }) async {
     final press = await tester.startGesture(tester.getCenter(button));
     await tester.pump();
-    await cross();
+    await (move ?? cross)();
+    if (repainted) await tester.pumpAndSettle();
     await press.up();
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
   }
 }
 
-Future<_TwoHosts> _show(
-  WidgetTester tester, [
-  void Function(FakeSession session, String place)? fill,
-]) async {
-  final there = FakeAgentHost()
-    ..environment = 'env-remote'
-    ..threadList = [threadOf('thread-1', title: 'Remote work')];
-  fill?.call(there.session, 'there');
+typedef _Fill = void Function(FakeAgentHost host, String place);
+
+class _Action {
+  const _Action(this.name, this.fill, this.sent, this.button, {this.open});
+
+  final String name;
+  final _Fill fill;
+  final String sent;
+  final Finder button;
+  final Future<void> Function(ChatBench chat)? open;
+
+  Future<void> show(ChatBench chat) async {
+    await chat.tester.pumpAndSettle();
+    await chat.tester.pump(const Duration(milliseconds: 500));
+    await open?.call(chat);
+  }
+
+  int reached(FakeAgentHost host) => [
+    ...host.calls,
+    ...host.session.calls,
+  ].where((call) => call == sent).length;
+}
+
+FakeAgentHost _hostWith(_Fill? fill, String place, {String? environment}) {
+  final host = FakeAgentHost()
+    ..environment = environment ?? 'env-$place'
+    ..onlyInWorktree = true
+    ..threadList = [
+      threadOf('thread-1', title: 'Work $place', worktree: '/work/tree'),
+    ];
+  fill?.call(host, place);
+  return host;
+}
+
+HostThread _listed(ChatBench chat) =>
+    chat.state.listedThread('thread-1', chat.state.hostOf(null))!;
+
+Future<_TwoHosts> _show(WidgetTester tester, [_Fill? fill]) async {
+  final there = _hostWith(fill, _remote);
   final chat = await showChat(
     tester,
     threads: [threadOf('thread-1', title: 'Fix login')],
-    prepare: (host) => fill?.call(host.session, 'here'),
+    prepare: (host) => fill?.call(host, 'here'),
   );
   await chat.state.addHost(_remote, there);
   await tester.pumpAndSettle();
@@ -72,25 +113,66 @@ Future<_TwoHosts> _show(
 void main() {
   setUp(readPlainMarkdown);
 
-  void Function(FakeSession, String) asking(
-    BridgeRequest Function(String place) request,
-  ) =>
-      (session, place) => session
-        ..current = snapshotOf(
-          transcript: [userMessage(1, 'Run the build')],
-          turns: [runningTurn(1), queuedTurn(2, 'Queued $place')],
-          requests: [request(place)],
-        )
-        ..turnList = [runningTurn(1), queuedTurn(2, 'Queued $place')];
+  _Fill asking(BridgeRequest Function(String place) request) =>
+      (host, place) => host.session.current = snapshotOf(
+        transcript: [userMessage(1, 'Run the build')],
+        turns: host.session.turnList = [runningTurn(1)],
+        requests: [request(place)],
+      );
 
-  void busy(FakeSession session, String place) => session
-    ..current = snapshotOf(
-      transcript: [userMessage(1, 'Run the build')],
-      turns: [runningTurn(1), queuedTurn(2, 'Queued $place')],
-    )
-    ..turnList = [runningTurn(1), queuedTurn(2, 'Queued $place')];
+  void busy(FakeAgentHost host, String place) =>
+      host.session.current = snapshotOf(
+        transcript: [userMessage(1, 'Run the build')],
+        turns: host.session.turnList = [
+          runningTurn(1),
+          queuedTurn(2, 'Queued $place'),
+        ],
+      );
 
-  void working(FakeSession session, String place) => session
+  void done(FakeAgentHost host, String place) =>
+      host.session.current = snapshotOf(
+        transcript: [userMessage(1, 'Run the build')],
+        turns: host.session.turnList = [turnOf(1)],
+      );
+
+  void hosting(FakeAgentHost host, String place) {
+    host
+      ..agentList = [agentOf('news-bot', thread: 'thread-1')]
+      ..changeList = const [
+        BridgeAgentChange(
+          id: 5,
+          kind: BridgeAgentChangeKind.instructions,
+          thread: 'thread-1',
+          turn: 1,
+          before: '# a\n',
+          after: '# b\n',
+          held: true,
+          undone: false,
+        ),
+      ];
+    done(host, place);
+  }
+
+  void mentioning(FakeAgentHost host, String place) {
+    host
+      ..agentList = [agentOf('scout', thread: 'thread-scout')]
+      ..mentionList = [
+        BridgeMention(
+          agent: 'agent-scout',
+          name: 'scout',
+          title: 'Scout',
+          thread: 'thread-scout',
+          message: 'msg-1',
+          text: 'is main green?',
+          createdMs: 2000,
+          answered: true,
+          answer: 'Yes $place.',
+        ),
+      ];
+    done(host, place);
+  }
+
+  void working(FakeAgentHost host, String place) => host.session
     ..automationList = [taskOf()]
     ..serverList = [serverOf(3000)]
     ..family = lineageWith(
@@ -117,34 +199,193 @@ void main() {
     ]),
   );
 
-  for (final (name, fill, button) in [
-    (
+  for (final action in [
+    _Action(
       'an approval',
       asking((place) => approvalOf('r1', prompt: 'rm $place')),
+      'respond r1 accept',
       find.text('Approve'),
     ),
-    ('an answer', question, find.text('Small')),
-    ('a dismissed question', question, find.byTooltip('Close')),
-    ('Stop', busy, find.byType(StopButton)),
-    ('Send now', busy, find.text('Send now')),
-    ('Remove from queue', busy, find.byTooltip('Remove from queue')),
-    ('Run now', working, find.byTooltip('Run now')),
-    ('a paused task', working, find.byType(Switch)),
-    ('Stop server', working, find.byTooltip('Stop server')),
-    ('Stop subagent', working, find.byTooltip('Stop subagent')),
-    (
+    _Action('an answer', question, 'answer r1 scope=Small', find.text('Small')),
+    _Action(
+      'a dismissed question',
+      question,
+      'dismiss r1',
+      find.byTooltip('Close'),
+    ),
+    _Action('Stop', busy, 'stop', find.byType(StopButton)),
+    _Action(
+      'a steering message',
+      busy,
+      'steer Go on',
+      find.byType(SendButton),
+      open: (chat) => chat.type('Go on'),
+    ),
+    _Action('Send now', busy, 'send now 2', find.text('Send now')),
+    _Action(
+      'Remove from queue',
+      busy,
+      'cancel 2',
+      find.byTooltip('Remove from queue'),
+    ),
+    _Action(
+      'a revert',
+      done,
+      'revert 1 files=false',
+      find.text('Revert and keep changes'),
+      open: (chat) async {
+        final mouse = await chat.tester.createGesture(
+          kind: PointerDeviceKind.mouse,
+        );
+        await mouse.addPointer(
+          location: chat.tester.getCenter(find.text('Run the build')),
+        );
+        await chat.tester.pumpAndSettle();
+        await tap(chat.tester, find.text('Edit from here'));
+        await mouse.removePointer();
+      },
+    ),
+    _Action(
+      'a deletion with its worktree',
+      done,
+      'delete thread-1 worktree=true',
+      find.text('Delete thread'),
+      open: (chat) async {
+        await tap(
+          chat.tester,
+          find.descendant(
+            of: find.byType(ThreadsSection),
+            matching: find.text('Work $_remote'),
+          ),
+          buttons: kSecondaryButton,
+        );
+        await tap(chat.tester, find.text('Delete…'));
+        await tap(chat.tester, find.text('Also delete the worktree'));
+      },
+    ),
+    _Action(
+      'the agent’s Permissions',
+      hosting,
+      'agent update agent-news-bot rename=null model=null permissions=fullAccess',
+      find.text('Full access').last,
+      open: (chat) => tap(chat.tester, find.text('Permissions')),
+    ),
+    _Action(
+      'the agent’s Instructions',
+      hosting,
+      'agent instructions agent-news-bot',
+      find.text('Save'),
+      open: (chat) async {
+        await tap(chat.tester, find.text('Instructions'));
+        await chat.tester.enterText(find.byType(TextField).last, '# news');
+        await chat.tester.pumpAndSettle();
+      },
+    ),
+    _Action(
+      'an applied agent change',
+      hosting,
+      'agent apply agent-news-bot 5',
+      find.byKey(const Key('change-5-Apply')),
+    ),
+    _Action('Run now', working, 'run automation a1', find.byTooltip('Run now')),
+    _Action(
+      'a paused task',
+      working,
+      'automation a1 enabled=false',
+      find.byType(Switch),
+    ),
+    _Action(
+      'Stop server',
+      working,
+      'stop server 4242 3000',
+      find.byTooltip('Stop server'),
+    ),
+    _Action(
+      'Stop subagent',
+      working,
+      'stop subagent sub-1',
+      find.byTooltip('Stop subagent'),
+    ),
+    _Action(
       'Merge back',
       working,
+      'merge back',
       find.byTooltip('Merge this conversation back into Main'),
     ),
+    _Action(
+      'a related thread',
+      working,
+      'open sub-1',
+      find.descendant(
+        of: find.byType(LineageSection),
+        matching: find.text('Scout'),
+      ),
+    ),
+    _Action(
+      'a mentioned agent',
+      mentioning,
+      'open thread-scout',
+      find.descendant(
+        of: find.byType(MentionBlock),
+        matching: find.text('Open'),
+      ),
+    ),
   ]) {
-    testWidgets('$name pressed for a thread never reaches the thread with the '
-        'same ids on another host', (tester) async {
-      final hosts = await _show(tester, fill);
-      await tester.pump(const Duration(milliseconds: 500));
-      await hosts.releaseAcross(button);
-      expect(hosts.elsewhere, isEmpty);
-      expect(hosts.here, isEmpty);
+    testWidgets('${action.name} never reaches a thread or agent host other '
+        'than the one it was shown for, and works again after a reconnect', (
+      tester,
+    ) async {
+      Future<(ChatBench, FakeAgentHost)> show() async {
+        final hosts = await _show(tester, action.fill);
+        await hosts.cross();
+        await action.show(hosts.chat);
+        return (hosts.chat, hosts.there);
+      }
+
+      for (final repainted in [false, true]) {
+        final (chat, _) = await show();
+        await _TwoHosts(chat, chat.host).releaseAcross(
+          action.button,
+          move: () => chat.state.openThread('thread-1', root: acmeRoot),
+          repainted: repainted,
+        );
+        expect(action.reached(chat.host), 0, reason: 'switched before');
+      }
+
+      final (switched, there) = await show();
+      await tester.tap(action.button);
+      await switched.state.openThread('thread-1', root: acmeRoot);
+      await tester.pumpAndSettle();
+      expect(action.reached(switched.host), 0, reason: 'switched after');
+      expect(action.reached(there), lessThan(2));
+
+      for (final (same, repainted) in [
+        (false, false),
+        (false, true),
+        (true, false),
+        (true, true),
+      ]) {
+        final (chat, before) = await show();
+        final next = _hostWith(
+          action.fill,
+          _remote,
+          environment: same ? before.environment : 'env-other',
+        );
+        await _TwoHosts(chat, before).releaseAcross(
+          action.button,
+          move: () => chat.state.addHost(_remote, next),
+          repainted: repainted,
+        );
+        if (find.byType(Dialog).evaluate().isNotEmpty) {
+          await tap(tester, action.button);
+        }
+        expect(action.reached(next), 0, reason: 'replaced, same: $same');
+        if (!same) continue;
+        await action.show(chat);
+        await tap(tester, action.button);
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(action.reached(next), 1, reason: 'reconnected');
+      }
     });
   }
 
@@ -158,12 +399,63 @@ void main() {
     expectOne(
       find.descendant(
         of: find.byType(ApprovalRow),
-        matching: find.text('rm there'),
+        matching: find.text('rm remote'),
       ),
     );
     await tap(tester, find.text('Decline'));
     expect(hosts.elsewhere, ['respond r1 decline']);
   });
+
+  for (final (name, renew) in <(String, Future<void> Function(ChatBench))>[
+    (
+      'its agent host reconnected',
+      (chat) => chat.state.addHost(
+        null,
+        FakeAgentHost(session: chat.session)..threadList = chat.host.threadList,
+      ),
+    ),
+    ('it was opened again', (chat) => chat.state.openListed(_listed(chat))),
+    (
+      'it moved to another project',
+      (chat) => chat.state.moveThread(_listed(chat), '/work/other'),
+    ),
+    (
+      'opening it had failed and ⌘1 tried again',
+      (chat) async {
+        chat.host.openError = 'the host is busy';
+        await chat.state.openListed(_listed(chat));
+        chat.host.openError = null;
+        await chat.press(LogicalKeyboardKey.digit1);
+      },
+    ),
+  ]) {
+    testWidgets('a thread shows and answers what waits now once $name', (
+      tester,
+    ) async {
+      final chat = await showChat(
+        tester,
+        threads: [threadOf('thread-1', title: 'Fix login')],
+        size: const Size(2200, 900),
+        requests: [approvalOf('r1', prompt: 'rm old')],
+      );
+      await chat.openPanel('Browser');
+      final next = chat.host.session = FakeSession()
+        ..sessionTitle = 'Fix sign-in'
+        ..current = snapshotOf(requests: [approvalOf('r2', prompt: 'rm new')]);
+      await renew(chat);
+      await tester.pumpAndSettle();
+      expectNone(find.text('rm old'));
+      expectOne(find.text('rm new'));
+      expectOne(chat.inHeader('Fix sign-in'));
+      next.browserTabUpdates.add([
+        browserTabOf('t1', title: 'App', url: 'http://localhost:3000/'),
+      ]);
+      await tester.pumpAndSettle();
+      expectOne(find.text('App'));
+      await tap(tester, find.text('Approve'));
+      expect(next.calls, contains('respond r2 accept'));
+    });
+  }
 
   testWidgets('an answer to a request that ended in the meantime is not sent', (
     tester,
@@ -181,66 +473,15 @@ void main() {
     expect(chat.actions, isEmpty);
   });
 
-  testWidgets('a revert confirmed after another host’s thread opened reverts '
-      'neither', (tester) async {
-    final hosts = await _show(
-      tester,
-      (session, place) => session
-        ..current = snapshotOf(
-          transcript: [userMessage(1, 'Run the build')],
-          turns: [turnOf(1)],
-        )
-        ..turnList = [turnOf(1)],
-    );
-    await hosts.chat.hover(find.text('Run the build'));
-    await tap(tester, find.text('Edit from here'));
-    await hosts.cross();
-    await tester.pumpAndSettle();
-    await tap(tester, find.text('Revert and keep changes'));
-    expect(hosts.elsewhere, isEmpty);
-    expect(hosts.here, isEmpty);
-  });
-
   testWidgets('the sidebar lists the threads of the same id on both hosts, and '
       'an agent takes only its own thread out of the list', (tester) async {
     final hosts = await _show(tester);
-    expectOne(find.text('Remote work'));
+    expectOne(find.text('Work remote'));
     hosts.there.agentList = [agentOf('news-bot', thread: 'thread-1')];
     await hosts.chat.state.agents.load();
     await tester.pumpAndSettle();
     expectOne(find.byKey(const Key('session-thread-1')));
-    expectNone(find.text('Remote work'));
-  });
-
-  testWidgets('an agent change applied for one host never reaches the agent '
-      'with the same id on another', (tester) async {
-    void agent(FakeSession session, String place) =>
-        session.current = snapshotOf(
-          transcript: [userMessage(1, 'Read our feeds.'), reply(1, 'Done.')],
-          turns: [turnOf(1)],
-        );
-    final hosts = await _show(tester, agent);
-    for (final host in [hosts.chat.host, hosts.there]) {
-      host
-        ..agentList = [agentOf('news-bot', thread: 'thread-1')]
-        ..changeList = const [
-          BridgeAgentChange(
-            id: 5,
-            kind: BridgeAgentChangeKind.instructions,
-            thread: 'thread-1',
-            turn: 1,
-            before: '# a\n',
-            after: '# b\n',
-            held: true,
-            undone: false,
-          ),
-        ];
-    }
-    await hosts.chat.state.agents.load();
-    await hosts.cross();
-    await hosts.back();
-    await hosts.releaseAcross(find.byKey(const Key('change-5-Apply')));
-    expect(hosts.there.calls, isNot(contains(startsWith('agent apply'))));
+    expectNone(find.text('Work remote'));
   });
 
   group('a Browser annotation', () {
@@ -283,19 +524,13 @@ void main() {
       await tester.pumpAndSettle();
       expectNone(_chip);
       await hosts.back();
+      final listed = chat.state.listedThread(
+        'thread-1',
+        chat.state.hostOf(_remote),
+      )!;
       for (final end in [
-        () => chat.state.archive(
-          'thread-1',
-          address: _remote,
-          root: acmeRoot,
-          archived: true,
-        ),
-        () => chat.state.delete(
-          'thread-1',
-          address: _remote,
-          root: acmeRoot,
-          worktree: false,
-        ),
+        () => chat.state.archive(listed, archived: true),
+        () => chat.state.delete(listed, worktree: false),
       ]) {
         expect(await end(), isTrue);
         await tester.pumpAndSettle();
@@ -303,6 +538,26 @@ void main() {
         expect([for (final e in chat.engines) e.disposed], [false, true]);
       }
     });
+
+    for (final (name, end) in <(String, Future<bool> Function(ChatBench))>[
+      ('archived', (chat) => chat.state.archive(_listed(chat), archived: true)),
+      ('deleted', (chat) => chat.state.delete(_listed(chat), worktree: false)),
+    ]) {
+      testWidgets('is not put back by a send that fails once its thread was '
+          '$name', (tester) async {
+        final chat = (await _show(tester)).chat;
+        await chat.attachPick(_note);
+        final sending = chat.session.gates['send'] = Completer<void>();
+        chat.session.sendError = StateError('offline');
+        await chat.submit('Fix this page');
+        expect(await end(chat), isTrue);
+        sending.complete();
+        await tester.pumpAndSettle();
+        await chat.open('thread-1');
+        expectNone(_chip);
+        expect(chat.draft.text, name == 'deleted' ? isEmpty : 'Fix this page');
+      });
+    }
 
     testWidgets('attached as the other host’s thread opens stays with the page '
         'it was drawn on', (tester) async {
@@ -352,7 +607,7 @@ void main() {
       'steers that host’s page', (tester) async {
     final hosts = await _show(
       tester,
-      (session, place) => session.browserTabList = [
+      (host, place) => host.session.browserTabList = [
         browserTabOf('t1', title: 'App', url: 'http://$place:3000/'),
       ],
     );

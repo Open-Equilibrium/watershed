@@ -18,6 +18,7 @@ import '../diff/diff_model.dart';
 import '../diff/diff_settings.dart';
 import '../diff/diff_view.dart';
 import '../listening.dart';
+import '../owned_subtree.dart';
 import '../session/agents_state.dart';
 import '../session/assistant_citation.dart';
 import '../session/backend.dart';
@@ -430,6 +431,7 @@ class _AgentShellState extends State<AgentShell> with Listening {
   }
 
   final _page = ValueNotifier<AgentPage?>(null);
+  final _sidePage = GlobalKey();
 
   void _showPage(AgentPage page) {
     _settings.value = null;
@@ -865,43 +867,48 @@ class _AgentShellState extends State<AgentShell> with Listening {
         onStartNew: () => unawaited(widget.workspaces!.create()),
       ),
     ),
-    null => ListenableBuilder(
-      listenable: Listenable.merge([
-        ?widget.workspace?.open,
-        ?widget.state?.agents.list,
-        ?widget.state?.current,
-      ]),
-      builder: (context, agent) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(
-            child: _inCard(
-              _surface(agent),
-              bottom: widget.state == null ? WsMetrics.space3 : 0,
+    null => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          child: _inCard(
+            ListenableBuilder(
+              listenable: Listenable.merge([
+                ?widget.workspace?.open,
+                ?widget.state?.agents.list,
+              ]),
+              builder: (_, agent) => _surface(agent),
+              child: _owned(_agentSurface),
             ),
+            bottom: widget.state == null ? WsMetrics.space3 : 0,
           ),
-          if (widget.state case final state?)
-            GitStatusBuilder(
-              state: state,
-              builder: (git) => ListenableBuilder(
-                listenable: _panels!.tab,
-                builder: (context, _) => StatusBar(
-                  key: ObjectKey(state.thread),
-                  state: state,
-                  keys: _panels.tab.value == RightTab.diff && git.gitThread
-                      ? diffKeys()
-                      : '',
-                ),
-              ),
-            ),
-        ],
-      ),
-      child: switch (widget.state) {
-        final state? => _agentSurface(context, state),
-        null => null,
-      },
+        ),
+        ?_owned(_statusBar),
+      ],
     ),
   };
+
+  Widget? _owned(Widget Function(SessionState state, ThreadSession thread) of) {
+    final state = widget.state;
+    if (state == null) return null;
+    return OwnedSubtree(
+      owner: state.current,
+      builder: (_, thread) => of(state, thread),
+    );
+  }
+
+  Widget _statusBar(SessionState state, ThreadSession _) => GitStatusBuilder(
+    state: state,
+    builder: (git) => ListenableBuilder(
+      listenable: _panels!.tab,
+      builder: (context, _) => StatusBar(
+        state: state,
+        keys: _panels.tab.value == RightTab.diff && git.gitThread
+            ? diffKeys()
+            : '',
+      ),
+    ),
+  );
 
   Widget _inCard(Widget child, {double bottom = WsMetrics.space3}) => Padding(
     padding: EdgeInsets.fromLTRB(
@@ -1119,7 +1126,7 @@ class _AgentShellState extends State<AgentShell> with Listening {
     );
   }
 
-  Widget _agentSurface(BuildContext context, SessionState state) {
+  Widget _agentSurface(SessionState state, ThreadSession thread) {
     final panels = _panels!;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1137,22 +1144,11 @@ class _AgentShellState extends State<AgentShell> with Listening {
                 child: ListenableBuilder(
                   listenable: Listenable.merge([
                     panels.tab,
-                    state.thread.readingChat,
-                    state.open,
+                    thread.readingChat,
                   ]),
                   builder: (context, _) {
                     panels.serverTabs;
                     final tab = panels.tab.value;
-                    final thread = state.thread;
-                    final input = KeyedSubtree(
-                      key: ObjectKey(state.thread),
-                      child: ActionArea(
-                        state: state,
-                        composer: state.composerDrafts.composer,
-                        composerFocus: _composerFocus,
-                        chatSettings: _chatSettings,
-                      ),
-                    );
                     return SessionCardArea(
                       state: state,
                       workspace: widget.workspace,
@@ -1161,7 +1157,7 @@ class _AgentShellState extends State<AgentShell> with Listening {
                       diffSettings: _diffSettings,
                       viewportWidth: MediaQuery.sizeOf(context).width,
                       onChanges: _openDiff,
-                      onRunScript: (script) => panels.runScript(thread, script),
+                      onRunScript: panels.runScript,
                       onPullRequest: _openPullRequest,
                       onDismiss: _closeCardPopover,
                       diff: tab == null
@@ -1176,9 +1172,13 @@ class _AgentShellState extends State<AgentShell> with Listening {
                               onAddToChat: _addToChat,
                             ),
                       child: ChatView(
-                        key: ObjectKey(state.thread),
                         state: state,
-                        input: input,
+                        input: ActionArea(
+                          state: state,
+                          composer: state.composerDrafts.composer,
+                          composerFocus: _composerFocus,
+                          chatSettings: _chatSettings,
+                        ),
                         cards: _cards,
                         finding: _finding,
                         onOpenDiff: (turn) => _openDiff(OneTurn(turn)),
@@ -1228,6 +1228,7 @@ class _AgentShellState extends State<AgentShell> with Listening {
                       if (_page.value case final page?)
                         Positioned.fill(
                           child: SidePage(
+                            key: _sidePage,
                             page: page,
                             state: state,
                             onClose: _closePage,
@@ -1239,13 +1240,13 @@ class _AgentShellState extends State<AgentShell> with Listening {
                       if (_filePicker.value)
                         Positioned.fill(
                           child: FilePicker(
-                            git: state.thread.git.value.backend,
+                            git: thread.git.value.backend,
                             onOpen: _openFile,
                             onClose: () => _filePicker.value = false,
                           ),
                         ),
                       if (_projectSearch.value)
-                        if (state.thread.session case final session?)
+                        if (thread.session case final session?)
                           Positioned.fill(
                             child: ProjectSearch(
                               session: session,

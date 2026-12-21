@@ -18,10 +18,7 @@ class EnvironmentRow extends StatelessWidget {
     valueListenable: state.recent,
     builder: (context, _, _) {
       final ws = context.ws;
-      final listed = state.listedThread(
-        state.thread.session?.id,
-        state.thread.address,
-      );
+      final listed = state.thread.listed;
       final worktree = listed?.thread.worktree;
       final path = worktree ?? listed?.root;
       final row = CardRow(

@@ -31,8 +31,8 @@ extension SessionHandoff on SessionState {
         );
         return;
       }
-      session.locate(found.address, root);
-      await session.attach(await host.open(root, threadId), host);
+      session.locate(host, found.address, root);
+      await session.attach(await host.open(root, threadId));
     } on Object catch (error) {
       if (!session._left) {
         notify(NoticeLevel.error, '$openFailure: $error');
@@ -42,17 +42,10 @@ extension SessionHandoff on SessionState {
 }
 
 extension ThreadHandoff on ThreadSession {
-  Future<void> cancelHandoff() async {
-    final id = _session?.id;
-    final root = this.root;
-    if (id == null || root == null) return;
-    await _state.act(
-      () => _state._connected(address).handoffCancel(root, id),
-      'keep the thread here',
-    );
-  }
-
-  HostThread? get handoffListing => _state.listedThread(_session?.id, address);
+  Future<void> cancelHandoff() => _state.act(
+    () => _onHost((host, root, id) => host.handoffCancel(root, id)),
+    'keep the thread here',
+  );
 
   Future<void> readHandoff() async {
     final session = _session;

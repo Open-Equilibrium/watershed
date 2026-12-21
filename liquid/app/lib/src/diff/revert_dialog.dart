@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../owned_subtree.dart';
 import '../session/session_state.dart';
 import '../theme/theme.dart';
 
@@ -13,7 +14,7 @@ Future<void> confirmRevert(
   final restorable = thread.turns.value.any(
     (t) => t.number == turn && t.checkpoint,
   );
-  final restoreFiles = await showDialog<bool>(
+  final restoreFiles = await showOwnedDialog<bool>(
     context: context,
     builder: (context) => ActionDialog(
       title: 'Edit from here?',

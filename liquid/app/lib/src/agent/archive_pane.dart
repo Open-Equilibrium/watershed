@@ -74,14 +74,8 @@ class ArchivedThreadsPane extends StatelessWidget {
                   ),
                   SecondaryButton(
                     label: 'Unarchive',
-                    onPressed: () => unawaited(
-                      state.archive(
-                        listed.thread.id,
-                        address: listed.address,
-                        root: listed.root,
-                        archived: false,
-                      ),
-                    ),
+                    onPressed: () =>
+                        unawaited(state.archive(listed, archived: false)),
                   ),
                   const SizedBox(width: WsMetrics.space2),
                   LiquidIconButton(

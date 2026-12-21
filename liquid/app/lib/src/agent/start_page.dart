@@ -88,7 +88,7 @@ class ComposerChips extends StatelessWidget {
                 favorites: thread.favorites.value,
                 choice: thread.model.value,
                 onChanged: (next) => unawaited(thread.setModel(next)),
-                onFavorite: (model) => unawaited(state.toggleFavorite(model)),
+                onFavorite: (model) => unawaited(thread.toggleFavorite(model)),
                 permissions: permissions,
                 permissionsNote: note,
                 onPermissions: (next) => unawaited(thread.setPermissions(next)),

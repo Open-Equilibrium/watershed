@@ -308,9 +308,10 @@ class MentionBlock extends StatelessWidget {
   Widget _card(BuildContext context) {
     final ws = context.ws;
     final prose = Theme.of(context).textTheme.bodyLarge;
-    final hosted = state.agents.list.value
-        .where((listed) => listed.agent.id == mention.agent)
-        .firstOrNull;
+    final hosted = state.agents.on(
+      state.thread.host,
+      (agent) => agent.id == mention.agent,
+    );
     final title = hosted?.title ?? mention.title;
     return Padding(
       padding: const EdgeInsets.only(top: WsMetrics.space4),

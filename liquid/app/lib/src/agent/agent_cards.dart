@@ -154,7 +154,7 @@ class AgentCards {
         workspace.open.value = null;
         unawaited(
           hosted == null
-              ? state.openRelated(thread)
+              ? state.thread.openRelated(thread)
               : state.agents.show(hosted, thread),
         );
       },

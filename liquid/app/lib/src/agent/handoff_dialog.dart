@@ -18,16 +18,8 @@ Future<void> handoffSession(
   HostThread listed, {
   required String Function(String? address) nameOf,
 }) async {
-  final source = state.hostOf(listed.address);
-  if (source == null) {
-    state.notify(
-      NoticeLevel.error,
-      'Could not move the thread: its agent host does not answer.',
-    );
-    return;
-  }
   final model = HandoffModel(
-    source: source,
+    source: listed.host,
     root: listed.root,
     threadId: listed.thread.id,
     sourceName: nameOf(listed.address),

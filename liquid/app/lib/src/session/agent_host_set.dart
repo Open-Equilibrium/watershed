@@ -35,6 +35,16 @@ class AgentHostSet {
 
   String? environmentOf(String? address) => _hosts[address]?.environment;
 
+  String? environmentAt(HostBackend host) => _hosts.values
+      .where((known) => identical(known.backend, host))
+      .firstOrNull
+      ?.environment;
+
+  HostBackend? inEnvironment(String? environment) => _hosts.values
+      .where((known) => known.environment == environment)
+      .firstOrNull
+      ?.backend;
+
   String? machineOf(String? address) => _machines[address];
 
   bool hasName(String? address) => _names.containsKey(address);

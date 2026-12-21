@@ -219,8 +219,7 @@ class RightPanels {
     tab.value = RightTab.files;
   }
 
-  void runScript(ThreadSession thread, BridgeProjectScript script) {
-    if (!identical(thread, state.thread)) return;
+  void runScript(BridgeProjectScript script) {
     final open = terminals;
     if (open == null) return;
     onShowThread();
@@ -353,7 +352,7 @@ class ThreadRightPanel extends StatelessWidget {
         final server = id == null ? null : panels._servers.value?.tab(id);
         if (session == null || server == null) return null;
         return ServerBrowserTab(
-          key: ValueKey((session, server.tab)),
+          key: ValueKey(server.tab),
           session: session,
           tab: server,
           onMoveHere: () => panels._moveHere(server.tab),
@@ -370,11 +369,11 @@ class FloatingBrowser extends StatelessWidget {
   final RightPanels panels;
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([panels._floating, panels.state.open]),
-    builder: (context, _) {
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: panels._floating,
+    builder: (context, floating, _) {
       final thread = panels.state.thread;
-      if (thread.session == null || panels._floating.value != thread.key) {
+      if (thread.session == null || floating != thread.key) {
         return const SizedBox.shrink();
       }
       final page = panels._browserPage;
@@ -395,10 +394,9 @@ class FloatingServerBrowser extends StatelessWidget {
   final RightPanels panels;
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([panels._floatingServer, panels.state.open]),
-    builder: (context, _) {
-      final floating = panels._floatingServer.value;
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: panels._floatingServer,
+    builder: (context, floating, _) {
       final thread = panels.state.thread;
       final session = thread.session;
       if (floating == null ||
@@ -407,7 +405,7 @@ class FloatingServerBrowser extends StatelessWidget {
         return const SizedBox.shrink();
       }
       return BrowserMiniPlayer(
-        key: ValueKey((session, floating.tab)),
+        key: ValueKey(floating.tab),
         view: ServerFloatingView(session: session, tab: floating.tab),
         onDock: () => panels._selectServer(floating.tab),
         onClose: () => panels._floatingServer.value = null,
