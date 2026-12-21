@@ -1,4 +1,5 @@
 mod account;
+mod activity;
 mod agents;
 mod apply;
 mod attachments;

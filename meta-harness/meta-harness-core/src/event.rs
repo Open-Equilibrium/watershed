@@ -58,6 +58,26 @@ pub enum ItemDetail {
     },
 }
 
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Default, PartialEq, Eq)]
+#[serde(default)]
+pub struct Attached {
+    pub files: Vec<crate::Attachment>,
+    pub sizes: Vec<MediaSize>,
+}
+
+impl Attached {
+    pub(crate) fn is_empty(&self) -> bool {
+        self.files.is_empty() && self.sizes.is_empty()
+    }
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct MediaSize {
+    pub source: String,
+    pub width: u32,
+    pub height: u32,
+}
+
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum ToolAction {
     #[default]
@@ -283,6 +303,9 @@ pub enum AgentEvent {
     RolledBack,
     TurnsChanged,
     ThreadChanged,
+    ActivityChanged {
+        activity: Box<crate::ThreadActivity>,
+    },
     AgentChanged,
     ItemStarted {
         turn: TurnId,
@@ -291,6 +314,8 @@ pub enum AgentEvent {
         detail: ItemDetail,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         at_ms: Option<u64>,
+        #[serde(default, skip_serializing_if = "Attached::is_empty")]
+        attached: Attached,
     },
     ContentDelta {
         item: ItemId,
@@ -309,6 +334,8 @@ pub enum AgentEvent {
         duration_ms: Option<u64>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         at_ms: Option<u64>,
+        #[serde(default, skip_serializing_if = "Attached::is_empty")]
+        attached: Attached,
     },
     ModelRequestCompleted {
         turn: TurnId,

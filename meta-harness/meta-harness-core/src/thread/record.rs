@@ -4,10 +4,12 @@ use super::timeline_event::chat_event;
 use super::tool_use::{tool_use, unwrapped};
 use super::{Turn, TurnFile, TurnStatus};
 use crate::event::{
-    ItemDetail, ItemKind, ItemStatus, RequestId, StepStatus, TaskStep, TurnId, Usage,
+    Attached, ItemDetail, ItemKind, ItemStatus, MediaSize, RequestId, StepStatus, TaskStep, TurnId,
+    Usage,
 };
 use crate::git::count;
 use crate::t3::{Projection, millis, prompt_of};
+use crate::{Attachment, AttachmentKind};
 
 pub(super) fn active(run: &Value) -> bool {
     matches!(
@@ -203,6 +205,58 @@ pub(crate) fn failed(item: &Value) -> bool {
             .as_i64()
             .map_or(item["outputIndicatesFailure"] == true, |code| code != 0)
         || (item["output"]["isError"] == true && item["type"] == "dynamic_tool")
+}
+
+pub(super) fn attached(item: &Value) -> Attached {
+    if !matches!(
+        item["type"].as_str(),
+        Some("user_message" | "assistant_message")
+    ) {
+        return Attached::default();
+    }
+    let file = |file: &Value| {
+        let field = |key: &str| file[key].as_str().unwrap_or_default().to_owned();
+        Some(Attachment {
+            kind: if file["type"] == "image" {
+                AttachmentKind::Image
+            } else {
+                AttachmentKind::File
+            },
+            id: file["id"].as_str()?.to_owned(),
+            name: field("name"),
+            mime_type: field("mimeType"),
+            size_bytes: file["fullSizeBytes"]
+                .as_u64()
+                .or_else(|| file["sizeBytes"].as_u64())
+                .unwrap_or_default(),
+        })
+    };
+    let side = |value: &Value| {
+        value
+            .as_u64()
+            .and_then(|side| u32::try_from(side).ok())
+            .filter(|&side| side > 0)
+    };
+    Attached {
+        files: item["attachments"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(file)
+            .collect(),
+        sizes: item["mediaSizes"]
+            .as_object()
+            .into_iter()
+            .flatten()
+            .filter_map(|(source, size)| {
+                Some(MediaSize {
+                    source: source.clone(),
+                    width: side(&size["width"])?,
+                    height: side(&size["height"])?,
+                })
+            })
+            .collect(),
+    }
 }
 
 pub(super) fn at(item: &Value) -> Option<u64> {

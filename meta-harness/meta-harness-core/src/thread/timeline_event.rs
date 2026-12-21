@@ -116,7 +116,7 @@ fn subagent(item: &Value, plain: ChatEvent) -> ChatEvent {
     }
 }
 
-fn subagent_title(title: &str) -> String {
+pub(super) fn subagent_title(title: &str) -> String {
     let title = match title.get(..9) {
         Some(prefix) if prefix.eq_ignore_ascii_case("subagent:") => title[9..].trim_start(),
         _ => title,

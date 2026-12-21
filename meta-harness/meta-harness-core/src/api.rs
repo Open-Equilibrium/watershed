@@ -388,6 +388,11 @@ pub(crate) enum ThreadCall {
         reveal: bool,
     },
     ReadAsset(String),
+    ReadMedia(crate::Media),
+    RecoverFromLimit {
+        resume: Option<bool>,
+        snooze: Option<bool>,
+    },
     SearchFiles(ContentQuery),
     SetAutomationEnabled {
         id: String,

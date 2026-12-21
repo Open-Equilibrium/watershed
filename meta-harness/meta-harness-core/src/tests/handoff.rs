@@ -12,6 +12,7 @@ fn item(kind: ItemKind, text: String, n: u64) -> ChatItem {
         status: Some(ItemStatus::Completed),
         duration_ms: None,
         at_ms: None,
+        attached: Default::default(),
     }
 }
 
