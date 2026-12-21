@@ -855,6 +855,43 @@ void main() {
     expect(saved(kit).trigger?.table, table);
   });
 
+  testWidgets('leaving an untouched name keeps the one given elsewhere', (
+    tester,
+  ) async {
+    final kit = await showHeld(tester);
+    await release(tester, kit);
+    final field = find.byKey(const Key('automation name'));
+    String? shown() => tester.widget<TextField>(field).controller?.text;
+    Future<void> renamedElsewhere(String name) async {
+      final now = saved(kit);
+      await kit.fake.apply(
+        mutation: mutation(
+          BridgeMutationKind.setAutomation,
+          automation: 'a1',
+          automationSetup: BridgeAutomationSetup(
+            name: name,
+            trigger: now.trigger,
+            conditions: now.conditions,
+            steps: now.steps,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await tap(tester, field);
+    await renamedElsewhere('Elsewhere');
+    expect(shown(), 'Elsewhere');
+    tester.binding.focusManager.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+    expect(saved(kit).name, 'Elsewhere');
+
+    await rename(tester, 'Mine');
+    expect(saved(kit).name, 'Mine');
+    await renamedElsewhere('Again');
+    expect(shown(), 'Again');
+  });
+
   testWidgets('a refused name gives way to the saved one', (tester) async {
     final kit = await showHeld(tester);
     final field = find.byKey(const Key('automation name'));

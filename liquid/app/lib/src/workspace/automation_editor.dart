@@ -54,6 +54,7 @@ class _AutomationEditorState extends State<AutomationEditor> {
   final _follows = <String, StreamSubscription<BridgeChange>>{};
   final _texts = <String, TextEditingController>{};
   var _name = TextEditingController();
+  String _named = '';
   BridgeTriggerKind? _kind;
   String? _table;
   String? _field;
@@ -116,8 +117,8 @@ class _AutomationEditorState extends State<AutomationEditor> {
   void _sync() {
     final automation = _automation;
     if (automation == null) return;
-    if (!_seen) writeText(_name, TextEditingValue(text: automation.setup.name));
     _seen = true;
+    _showName();
     _showTrigger();
     for (final table in {
       ?_table,
@@ -125,6 +126,13 @@ class _AutomationEditorState extends State<AutomationEditor> {
     }) {
       _need(table);
     }
+  }
+
+  void _showName() {
+    final name = _setup.name;
+    if (_name.text != _named || name == _named) return;
+    _named = name;
+    writeText(_name, TextEditingValue(text: name));
   }
 
   void _showTrigger() {
@@ -205,10 +213,14 @@ class _AutomationEditorState extends State<AutomationEditor> {
   }
 
   void _rename(String name) {
+    if (name == _named) return _showName();
+    _named = name;
     _write(
       (now) => _with(now, name: name),
       refused: () {
-        if (!mounted || _name.text != name) return;
+        if (!mounted) return;
+        _named = _setup.name;
+        if (_name.text != name) return;
         _name = adoptController(
           _name,
           create: (_) => TextEditingController(text: _setup.name),
