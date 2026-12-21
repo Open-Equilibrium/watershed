@@ -34,7 +34,10 @@ class Token extends StatelessWidget {
         ? (Colors.transparent, ws.textFaint, ws.borderStrong)
         : (ws.subtle, ws.text, ws.border);
     return QueryAnchor(
-      menu: choosing(choices),
+      menu: choosing([
+        for (final (label, chosen, onTap) in choices)
+          (label, chosen, chosen ? () {} : onTap),
+      ]),
       height: WsMetrics.rowMenu * choices.length + 2 * WsMetrics.space2,
       anchor: (toggle, _) => Semantics(
         button: true,

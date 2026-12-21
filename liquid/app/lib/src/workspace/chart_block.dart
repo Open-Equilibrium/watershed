@@ -233,12 +233,15 @@ class _ChartBlockState extends NamedBlockState<ChartBlock> {
       final stored = await _state
           .read(query(BridgeQueryKind.chart, page: _page, block: _block))
           .then((read) => read.chart, onError: (Object _) => _chart);
+      final setup = stored?.setup ?? _defaultSetup;
+      final next = edit(setup);
+      if (next == setup) return;
       await widget.views.write(
         mutation(
           BridgeMutationKind.setChart,
           page: _page,
           block: _block,
-          chart: edit(stored?.setup ?? _defaultSetup),
+          chart: next,
         ),
         [_block],
       );
@@ -259,8 +262,9 @@ class _ChartBlockState extends NamedBlockState<ChartBlock> {
     (String?,)? group,
     (BridgeChartValue, String?)? value,
   }) => (setup) {
-    final (table, page, block, file) =
-        source ?? (setup.table, setup.page, setup.block, setup.source);
+    final kept = (setup.table, setup.page, setup.block, setup.source);
+    if (source == kept) return setup;
+    final (table, page, block, file) = source ?? kept;
     final (measure, field) = value ?? (setup.value, setup.field);
     return BridgeChartSetup(
       kind: kind ?? setup.kind,

@@ -48,7 +48,7 @@ Widget Function(VoidCallback close) choosing(List<Choice> choices) =>
           chosen,
           () {
             close();
-            if (!chosen) onTap();
+            onTap();
           },
         ),
     ]);

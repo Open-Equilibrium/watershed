@@ -89,6 +89,55 @@ void main() {
     );
   });
 
+  Future<void> chooseKind(WidgetTester tester, String kind) async {
+    await tap(tester, find.byKey(const Key('chart kind')));
+    await tap(tester, find.text(kind).last);
+  }
+
+  testWidgets('a kind chosen back before the earlier choice is saved wins', (
+    tester,
+  ) async {
+    await kit.show(tester, [
+      const ChartPart(barCount, [BridgeChartPoint(label: 'Home', value: 1)]),
+    ]);
+    kit.fake.deferReads(BridgeQueryKind.chart);
+    await chooseKind(tester, 'Pie');
+    await chooseKind(tester, 'Bar');
+    kit.fake.resumeReads();
+    await tester.pumpAndSettle();
+    expect(lastSet().kind, BridgeChartKind.bar);
+    expectOne(inChart(find.text('Bar')));
+  });
+
+  testWidgets('choosing what a Chart already shows writes nothing', (
+    tester,
+  ) async {
+    await kit.show(tester, [
+      TablePart(expenses),
+      const ChartPart(barCount, [BridgeChartPoint(label: 'Home', value: 1)]),
+    ]);
+    await tap(tester, find.byKey(const Key('chart data')));
+    for (final (field, choice) in [
+      ('From', 'Expenses · Table'),
+      ('Group by', 'Category'),
+    ]) {
+      await tap(tester, find.byKey(Key('chart $field')));
+      await tap(tester, find.text(choice).last);
+    }
+    final written = kit.applied(BridgeMutationKind.setChart).length;
+    for (final (field, choice) in [
+      ('From', 'Expenses · Table'),
+      ('Group by', 'Category'),
+      ('Value', 'Count of rows'),
+      ('Kind', 'Bar'),
+    ]) {
+      await tap(tester, find.byKey(Key('chart $field')));
+      await tap(tester, find.text(choice).last);
+    }
+    expect(kit.applied(BridgeMutationKind.setChart), hasLength(written));
+    expect(lastSet().group, 'category');
+  });
+
   Future<void> lineChartOf(WidgetTester tester, String title) async {
     await kit.show(tester, [
       CalculationPart(const [
