@@ -8,6 +8,7 @@ async fn github_status_names_the_signed_in_login_and_keeps_each_state_apart() {
     let github = |status: &str, auth: &str, account: Value| json!({"kind": "github", "status": status, "auth": {"status": auth, "account": account}});
     let octo = json!({"_tag": "Some", "value": "octo"});
     let nobody = json!({"_tag": "None"});
+    let untold = json!({"_tag": "None", "value": "octo"});
     for (provider, expected) in [
         (
             github("available", "authenticated", octo),
@@ -15,6 +16,14 @@ async fn github_status_names_the_signed_in_login_and_keeps_each_state_apart() {
         ),
         (
             github("available", "authenticated", nobody.clone()),
+            json!("unknown"),
+        ),
+        (
+            github("available", "authenticated", untold),
+            json!("unknown"),
+        ),
+        (
+            github("available", "authenticated", json!({"value": "octo"})),
             json!("unknown"),
         ),
         (

@@ -194,6 +194,13 @@ async fn remote_branches_carry_the_pull_request_that_is_open_on_them_from_any_pa
         ]
     );
     assert_eq!(fake.payloads(SHELL).len(), 2, "one project lookup per read");
+    let page = json!({"projectId": "project-1", "state": "all", "involvement": "all", "limit": 50,
+        "filters": {}});
+    let next = json!({"cursors": {"project-1": "page-2"}});
+    assert_eq!(
+        fake.payloads("pullRequests.list"),
+        [page.clone(), extended(page, next)]
+    );
     assert_eq!(
         json!(git.branch_pull_requests().await.unwrap()),
         json!({"pull_requests": [], "problems": ["Install the GitHub CLI."],

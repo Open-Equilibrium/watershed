@@ -100,11 +100,12 @@ impl PullRequestListing {
             Ok(result) => (result, Value::Null),
             Err(error) => {
                 let mut failure = failure_of(&error);
-                let result = failure["listResult"].take();
-                if failure["_tag"] != "PullRequestUnavailableError" || !result.is_object() {
+                if failure["_tag"] != "PullRequestUnavailableError"
+                    || !failure["listResult"].is_object()
+                {
                     return Err(error);
                 }
-                (result, failure)
+                (failure["listResult"].take(), failure)
             }
         };
         self.pull_requests.extend(list(&result["entries"], |entry| {

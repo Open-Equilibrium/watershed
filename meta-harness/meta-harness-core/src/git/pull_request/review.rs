@@ -121,7 +121,7 @@ impl ReviewThread {
         Self {
             id: text(&thread["id"]),
             path: text(&thread["path"]),
-            line: optional_count(&thread["line"]),
+            line: thread["line"].as_u64().and_then(|n| n.try_into().ok()),
             side: text(&thread["side"]),
             resolved: thread["isResolved"] == true,
             outdated: thread["isOutdated"] == true,
@@ -223,13 +223,15 @@ impl Git {
         number: u64,
         files: Vec<(String, bool)>,
     ) -> Result<(), String> {
+        let reference = self.pull_request_reference(number).await?;
         for batch in files.chunks(VIEWED_BATCH) {
             let marks: Value = batch
                 .iter()
                 .map(|(path, viewed)| json!({"path": path, "viewed": viewed}))
                 .collect();
-            self.act_on_pull_request(number, "setFilesViewed", json!({"files": marks}))
-                .await?;
+            let payload = with(reference.clone(), json!({"files": marks}));
+            let tag = "pullRequests.setFilesViewed";
+            self.client.call(tag, payload).await?;
         }
         Ok(())
     }

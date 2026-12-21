@@ -95,6 +95,7 @@ fn status_of(provider: &Value) -> GitHubStatus {
     let auth = &provider["auth"];
     match auth["status"].as_str() {
         Some("authenticated") => filled(&auth["account"]["value"])
+            .filter(|_| auth["account"]["_tag"] == "Some")
             .map_or(GitHubStatus::Unknown, |login| GitHubStatus::SignedIn {
                 login,
             }),
