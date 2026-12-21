@@ -363,9 +363,11 @@ class AgentSetRow extends StatelessWidget {
       },
       entries: (choose) {
         final closed = thread.tools.closed && thread.key.thread == agent.thread;
+        final offered = thread.tools.sets ?? sets;
+        final current = setNamed(offered, agent.setId)?.id;
         return _setEntries(
-          sets: thread.tools.sets ?? sets,
-          current: (id) => id == agent.setId,
+          sets: offered,
+          current: (id) => id == current,
           onPick: closed ? null : choose,
           caption: [
             ?providerNote(thread.providers.value, agent.model.instance),
