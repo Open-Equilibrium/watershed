@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../controls.dart';
+import 'confirm_danger.dart';
 import 'lookup.dart';
 import 'workspace_state.dart';
 
@@ -13,22 +13,15 @@ Future<void> deletePageAsked(
   final subpages = state.branchOf(area, page).length - 1;
   if (subpages > 0) {
     final title = state.pages(area).value.byId(page)?.title;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (_) => DangerDialog(
-        title:
-            'Delete the Page “${title?.isEmpty ?? true ? 'Untitled' : title}”?',
-        action: 'Delete Page',
-        children: [
-          Text(
-            'Its $subpages ${subpages == 1 ? 'subpage goes' : 'subpages go'} '
-            'with it. Undo brings them back.',
-            style: DangerDialog.text(context),
-          ),
-        ],
-      ),
+    final confirmed = await confirmDanger(
+      context,
+      title: 'Delete the Page “${titled(title)}”?',
+      action: 'Delete Page',
+      text:
+          'Its $subpages ${subpages == 1 ? 'subpage goes' : 'subpages go'} '
+          'with it. Undo brings them back.',
     );
-    if (confirmed != true || !context.mounted) return;
+    if (!confirmed || !context.mounted) return;
   }
   await state.deletePage(area, page);
 }

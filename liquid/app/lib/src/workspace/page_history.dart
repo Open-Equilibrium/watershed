@@ -12,6 +12,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'automations.dart' show DialogHeader;
+import 'confirm_danger.dart';
 import 'history_dialog.dart' show actorName, dayOf;
 import 'lookup.dart';
 import 'page_view.dart';
@@ -152,25 +153,19 @@ class _PageHistoryDialogState extends State<PageHistoryDialog> {
   }
 
   Future<void> _purge() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (_) => DangerDialog(
-        title: 'Delete the earlier versions of “$_title”?',
-        action: 'Delete earlier versions',
-        children: [
-          Text(
-            'The Page stays as it is now. Its ${_versions.length} '
-            '${_versions.length == 1 ? 'version' : 'versions'}, and everything '
-            'only they still hold, such as deleted text, leave this device '
-            'for good. History keeps its entries without their content, and '
-            'none of them can be reverted afterwards. Tables it shows keep '
-            'their own versions; delete those in their menu.',
-            style: DangerDialog.text(context),
-          ),
-        ],
-      ),
+    final confirmed = await confirmDanger(
+      context,
+      title: 'Delete the earlier versions of “$_title”?',
+      action: 'Delete earlier versions',
+      text:
+          'The Page stays as it is now. Its ${_versions.length} '
+          '${_versions.length == 1 ? 'version' : 'versions'}, and everything '
+          'only they still hold, such as deleted text, leave this device '
+          'for good. History keeps its entries without their content, and '
+          'none of them can be reverted afterwards. Tables it shows keep '
+          'their own versions; delete those in their menu.',
     );
-    if (confirmed != true || !mounted) return;
+    if (!confirmed || !mounted) return;
     try {
       await _state.workspace.purge(page: widget.page);
     } on Object catch (error) {

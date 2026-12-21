@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import 'confirm_danger.dart';
 import 'explorer.dart' show untitled;
 import '../controls.dart';
 import '../menu.dart';
@@ -205,21 +206,15 @@ class _SourcePageState extends State<SourcePage> {
   );
 
   Future<void> _remove() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (_) => DangerDialog(
-        title: 'Remove the Source “${_entry?.name ?? ''}”?',
-        action: 'Remove Source',
-        children: [
-          Text(
-            'Liquid stops reading it. The file stays where it is, and History '
-            'can bring the Source back.',
-            style: DangerDialog.text(context),
-          ),
-        ],
-      ),
+    final confirmed = await confirmDanger(
+      context,
+      title: 'Remove the Source “${_entry?.name ?? ''}”?',
+      action: 'Remove Source',
+      text:
+          'Liquid stops reading it. The file stays where it is, and History '
+          'can bring the Source back.',
     );
-    if (confirmed == true) await _state.removeSource(_source);
+    if (confirmed) await _state.removeSource(_source);
   }
 
   void _openPage(String page) => _state.openPageById(page);

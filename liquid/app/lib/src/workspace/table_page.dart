@@ -8,6 +8,7 @@ import '../rust/api/workspace.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'confirm_danger.dart';
 import 'explorer.dart' show untitled;
 import 'follow.dart';
 import 'lookup.dart';
@@ -126,23 +127,17 @@ class _TablePageState extends State<TablePage> {
 
   Future<void> _purge() async {
     final name = titled(_table?.name ?? '');
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (_) => DangerDialog(
-        title: 'Delete the earlier versions of “$name”?',
-        action: 'Delete earlier versions',
-        children: [
-          Text(
-            'The Table stays as it is now. Its earlier versions, and the '
-            'rows and values only they still hold, leave this device for '
-            'good. History keeps its entries without their content, and none '
-            'of them can be reverted afterwards.',
-            style: DangerDialog.text(context),
-          ),
-        ],
-      ),
+    final confirmed = await confirmDanger(
+      context,
+      title: 'Delete the earlier versions of “$name”?',
+      action: 'Delete earlier versions',
+      text:
+          'The Table stays as it is now. Its earlier versions, and the '
+          'rows and values only they still hold, leave this device for '
+          'good. History keeps its entries without their content, and none '
+          'of them can be reverted afterwards.',
     );
-    if (confirmed != true || !mounted) return;
+    if (!confirmed || !mounted) return;
     try {
       await widget.state.workspace.purge(table: widget.table);
     } on Object catch (error) {

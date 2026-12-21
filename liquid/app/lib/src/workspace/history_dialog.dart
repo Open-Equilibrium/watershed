@@ -13,6 +13,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'automations.dart' show DialogHeader;
 import '../session/agents_state.dart' show HostAgent;
+import 'confirm_danger.dart';
 import 'lookup.dart';
 import 'page_icon.dart';
 import 'workspace_state.dart';
@@ -216,33 +217,26 @@ class _HistoryDialogState extends State<HistoryDialog> {
     final page = entry.deletedPage;
     final source = entry.deletedSource;
     if (table == null && page == null && source == null) return;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (_) => DangerDialog(
-        title: 'Delete it for good?',
-        action: 'Delete for good',
-        children: [
-          Text(
-            table != null
-                ? 'The deleted Table’s rows and every earlier version of it '
-                      'leave this device for good. Its deletion can no longer '
-                      'be reverted, and History keeps its entries as “a deleted '
-                      'Table”.'
-                : source != null
-                ? 'The removed Source’s name and its path on this device leave '
-                      'this device for good. Its removal can no longer be '
-                      'reverted, and History keeps its entries without the '
-                      'name.'
-                : 'The deleted Page’s versions and everything only they still '
-                      'hold leave this device for good. Its deletion can no '
-                      'longer be reverted, and History keeps its entries as “a '
-                      'deleted Page”.',
-            style: DangerDialog.text(context),
-          ),
-        ],
-      ),
+    final confirmed = await confirmDanger(
+      context,
+      title: 'Delete it for good?',
+      action: 'Delete for good',
+      text: table != null
+          ? 'The deleted Table’s rows and every earlier version of it '
+                'leave this device for good. Its deletion can no longer '
+                'be reverted, and History keeps its entries as “a deleted '
+                'Table”.'
+          : source != null
+          ? 'The removed Source’s name and its path on this device leave '
+                'this device for good. Its removal can no longer be '
+                'reverted, and History keeps its entries without the '
+                'name.'
+          : 'The deleted Page’s versions and everything only they still '
+                'hold leave this device for good. Its deletion can no '
+                'longer be reverted, and History keeps its entries as “a '
+                'deleted Page”.',
     );
-    if (confirmed != true || !mounted) return;
+    if (!confirmed || !mounted) return;
     try {
       await _state.workspace.purge(page: page, table: table, source: source);
     } on Object catch (error) {

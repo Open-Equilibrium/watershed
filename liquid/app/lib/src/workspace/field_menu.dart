@@ -4,13 +4,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../after_build.dart';
-import '../controls.dart';
 import '../menu.dart';
 import '../rust/api/database.dart';
 import '../text.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'confirm_danger.dart';
 import 'field_panel.dart';
 import 'formula_field.dart';
 import 'formula_text.dart';
@@ -418,43 +418,29 @@ class _FieldMenuState extends State<FieldMenu> {
 Future<bool> confirmRemoveOption(
   BuildContext context,
   BridgeOption option,
-) async =>
-    await showDialog<bool>(
-      context: context,
-      builder: (context) => DangerDialog(
-        title: 'Remove the option “${option.name}”?',
-        action: 'Remove option',
-        children: [
-          Text(
-            'Its values go empty in all rows, and Automations that use it turn off.',
-            style: DangerDialog.text(context),
-          ),
-        ],
-      ),
-    ) ??
-    false;
+) => confirmDanger(
+  context,
+  title: 'Remove the option “${option.name}”?',
+  action: 'Remove option',
+  text:
+      'Its values go empty in all rows, and Automations that use it turn off.',
+);
 
 Future<bool> confirmDeleteField(
   BuildContext context,
   BridgeField field,
   int? rows,
-) async =>
-    await showDialog<bool>(
-      context: context,
-      builder: (context) => DangerDialog(
-        title: 'Delete the field “${field.name}”?',
-        action: 'Delete field',
-        children: [
-          Text(switch (rows) {
-            null => 'Its values in all rows go with it.',
-            0 => 'It holds no values yet.',
-            1 => 'Its value in 1 row goes with it.',
-            _ => 'Its values in all $rows rows go with it.',
-          }, style: DangerDialog.text(context)),
-        ],
-      ),
-    ) ??
-    false;
+) => confirmDanger(
+  context,
+  title: 'Delete the field “${field.name}”?',
+  action: 'Delete field',
+  text: switch (rows) {
+    null => 'Its values in all rows go with it.',
+    0 => 'It holds no values yet.',
+    1 => 'Its value in 1 row goes with it.',
+    _ => 'Its values in all $rows rows go with it.',
+  },
+);
 
 class FieldFormula {
   const FieldFormula({
