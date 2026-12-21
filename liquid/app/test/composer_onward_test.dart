@@ -69,6 +69,48 @@ void main() {
     expect(chat.state.thread.startRoot.value, acmeRoot);
   });
 
+  final settled = placementOf(settled: true);
+
+  testWidgets('⌘⏎ never moves on to a snoozed or settled thread', (
+    tester,
+  ) async {
+    final now = DateTime(2026, 12, 21);
+    final later = now.add(const Duration(days: 1)).millisecondsSinceEpoch;
+    final chat = await showChat(
+      tester,
+      clock: () => now,
+      threads: [
+        threadOf('thread-1'),
+        threadOf('thread-2', placement: placementOf(snoozedUntilMs: later)),
+        threadOf('thread-3', placement: settled),
+      ],
+    );
+    await chat.type('Run the build');
+    await chat.press(LogicalKeyboardKey.enter);
+    expect(chat.state.thread.draft, isTrue);
+    expect(chat.state.thread.startRoot.value, acmeRoot);
+  });
+
+  testWidgets('⌘⏎ passes over a thread settled while it sends', (tester) async {
+    final chat = await showChat(
+      tester,
+      threads: [for (var id = 1; id <= 3; id++) threadOf('thread-$id')],
+    );
+    final sending = chat.session.gates['send'] = Completer<void>();
+    await chat.type('Run the build');
+    await chat.press(LogicalKeyboardKey.enter);
+    chat.host.threadList = [
+      threadOf('thread-1'),
+      threadOf('thread-2', placement: settled),
+      threadOf('thread-3'),
+    ];
+    await chat.state.loadStart();
+    chat.host.session = FakeSession(id: 'thread-3');
+    sending.complete();
+    await tester.pumpAndSettle();
+    expect(chat.state.open.value.thread, 'thread-3');
+  });
+
   testWidgets('⌘⏎ stays on a thread whose send fails, and on one opened '
       'meanwhile', (tester) async {
     final chat = await showTwoThreads(tester);
@@ -95,10 +137,14 @@ void main() {
         const ChatSettings(followUp: FollowUp.queue),
       ),
       transcript: [userMessage(1, 'Run the build')],
-      turns: [runningTurn(1), queuedTurn(2, 'Then the tests')],
+      turns: [
+        runningTurn(1),
+        queuedTurn(2, 'Then the tests'),
+        queuedTurn(3, 'Then the docs'),
+      ],
     );
     await tap(tester, chat.composer);
     await chat.press(LogicalKeyboardKey.enter);
-    expect(chat.actions.single, contains('2'));
+    expect(chat.actions, ['send now 2']);
   });
 }

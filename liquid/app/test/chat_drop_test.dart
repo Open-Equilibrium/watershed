@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/chat_view.dart';
 import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/workspace/paste.dart';
 import 'package:liquid/src/workspace/workspace_state.dart' show SourcePlatform;
 
 import 'chat_kit.dart';
@@ -84,6 +85,35 @@ void main() {
     await tap(tester, ChatBench.attach);
     await tap(tester, find.text('Folder…'));
     expectOne(find.text('Couldn’t open the folder picker'));
+  });
+
+  testWidgets('⌘V in the composer attaches a pasted image and files, and '
+      'mentions a folder', (tester) async {
+    final chat = await showChat(tester);
+    final folder = Directory.systemTemp.createTempSync('chat-paste');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    final docs = Directory('${folder.path}/docs')..createSync();
+    final notes = File('${folder.path}/notes.txt')..writeAsStringSync('abc');
+    final read = readClipboard;
+    addTearDown(() => readClipboard = read);
+    readClipboard = () async => Pasted(
+      image: Uint8List.fromList([1, 2, 3]),
+      files: [notes.path, docs.path],
+    );
+    await tap(tester, chat.composer);
+    await tester.runAsync(() async {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    });
+    await tester.pumpAndSettle();
+    expect(
+      chat.state.composerDrafts.attachments.items.map((item) => item.name),
+      ['Pasted image.png', 'notes.txt'],
+    );
+    expectOne(find.text('notes.txt'));
+    expect(chat.draft.text, '@${docs.path} ');
   });
 
   testWidgets('a thread on another computer takes files, never a folder', (
