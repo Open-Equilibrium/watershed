@@ -114,19 +114,22 @@ class _AutomationEditorState extends State<AutomationEditor> {
     if (automation == null) return;
     if (!_seen) writeText(_name, TextEditingValue(text: automation.setup.name));
     _seen = true;
-    final trigger = _setup.trigger;
-    if (trigger != null && trigger != _stored) {
-      _stored = trigger;
-      _kind = trigger.kind;
-      _table = trigger.table;
-      _field = trigger.field;
-    }
+    _showTrigger();
     for (final table in {
       ?_table,
       for (final step in automation.setup.steps) ?step.table,
     }) {
       _need(table);
     }
+  }
+
+  void _showTrigger() {
+    final trigger = _setup.trigger;
+    if (trigger == null || trigger == _stored) return;
+    _stored = trigger;
+    _kind = trigger.kind;
+    _table = trigger.table;
+    _field = trigger.field;
   }
 
   void _need(String table) {
@@ -197,7 +200,9 @@ class _AutomationEditorState extends State<AutomationEditor> {
             onError: (Object _) {
               if (!identical(_pending, next)) return;
               _pending = null;
-              if (mounted) _changed();
+              if (!mounted) return;
+              _order++;
+              _update(_showTrigger);
             },
           )
           .whenComplete(() => _inFlight--),

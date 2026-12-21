@@ -771,22 +771,28 @@ void main() {
     tester,
   ) async {
     final kit = await showHeld(tester);
-    for (final part in ['Name', 'Paid']) {
+    Future<void> chooseField(String part) async {
       await tap(tester, find.byKey(const Key('token field')));
       await tap(tester, inside(find.byType(Menu), find.text(part)));
     }
+
+    String field() => tester
+        .widgetList<Token>(find.byType(Token))
+        .singleWhere((token) => token.name == 'field')
+        .label;
+
+    await chooseField('Name');
+    await chooseField('Paid');
     final earlier = kit.fake.gate!;
     kit.fake.gate = Completer();
     earlier.complete();
     await tester.pumpAndSettle();
-    expect(
-      tester
-          .widgetList<Token>(find.byType(Token))
-          .singleWhere((token) => token.name == 'field')
-          .label,
-      'Paid',
-    );
+    expect(field(), 'Paid');
     await release(tester, kit);
     expect(kit.fake.automations.single.setup.trigger!.field, 'paid');
+
+    kit.fake.refuseNext = 1;
+    await chooseField('Name');
+    expect(field(), 'Paid', reason: 'a refused trigger is taken back');
   });
 }
