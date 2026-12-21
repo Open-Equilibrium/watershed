@@ -272,7 +272,7 @@ div.page 0 0 400 130
 2x -*80
 1x f00*79 -
 1x -*80
-=== decoration-pattern dafcbe6c
+=== decoration-pattern 2ee0a946
 # 400
 div.page 0 0 400 200
  div.row.v3 0 0 160 60 | 0 10 160 40

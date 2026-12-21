@@ -127,3 +127,40 @@ div.page 0 0 400 90
   div.a 0 30 60 50
  div.row.v3 0 60 60 30
   div.a 0 60 60 50
+=== sticky-sides ed05c10a
+# 400
+div.page 0 0 400 80
+ div.box 0 0 100 80
+  div.part 0 -40 100 110
+   div.head 10 0 80 10
+  div.part 0 70 100 110
+   div.side 10 80 30 10
+   div.wide 10 90 200 60
+   div.foot 10 80 80 20
+  div.part 0 180 100 110
+=== one-axis-clip c93bd554
+# 400
+div.page 0 20 400 160
+ div.row.x 20 20 70 40
+  div.a 15 15 100 60
+ div.row.y 20 80 70 40
+  div.a 15 75 100 60
+ div.row.both 20 140 70 40
+  div.a 15 135 100 60
+:
+3x fff
+2x fff*5 f00*12
+1x fff*4 - f00*12 -
+4x fff*4 00f f00*12 00f
+1x fff*4 - f00*12 -
+4x fff*5 f00*12
+1x fff
+1x fff*5 - 00f*10 -
+6x fff*3 f00*20
+1x fff*5 - 00f*10 -
+4x fff
+1x fff*5 - 00f*10 -
+1x fff*4 -*2 f00*10 -*2
+4x fff*4 00f f00*12 00f
+1x fff*4 -*2 f00*10 -*2
+1x fff*5 - 00f*10 -

@@ -79,6 +79,7 @@ class CssViewState extends State<CssView> with SingleTickerProviderStateMixin {
     }
     final media = MediaQuery.of(context);
     final ws = context.ws;
+    scene.ink.ratio = media.devicePixelRatio;
     final height = page != null && page.hasViewportDimension
         ? page.viewportDimension
         : media.size.height;

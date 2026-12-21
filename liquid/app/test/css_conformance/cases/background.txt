@@ -218,3 +218,14 @@ html { background: #ff0; }
 .page { height: 40px; width: 50px; background: #f00; }
 ---
 <div className="page" />
+
+=== gradient-mixing paint=5
+.row { width: 160px; height: 20px; margin-bottom: 5px; }
+.v1 { background: linear-gradient(90deg, rgb(255 0 0 / 20%), #00f); }
+.v2 { background: linear-gradient(90deg, #f00, rgb(0 255 0 / 30%), transparent); }
+.v3 { background: linear-gradient(90deg in oklab, #f00 20px, #0f0, #00f 140px); }
+.v4 { background: linear-gradient(90deg in oklch, #f00, #00f); }
+.v5 { background: conic-gradient(in oklab, #f00, #00f); }
+.v6 { background: radial-gradient(in srgb-linear, #f00, #00f 60px); }
+---
+<div className="page"><div className="row v1" /><div className="row v2" /><div className="row v3" /><div className="row v4" /><div className="row v5" /><div className="row v6" /></div>

@@ -37,7 +37,7 @@ final class TextInk {
           if (!box.style.visible) continue;
           if (box.style.clipsText) _inked(canvas, at, text, box, part);
           if (fragments[box] case final all?) {
-            _decor(canvas, at, box, part, all);
+            _decor(canvas, at, text, box, part, all);
           }
         case TextPart():
           final host = part.ellipsis ? text.parent! : pieces[part.piece].host;
@@ -57,10 +57,13 @@ final class TextInk {
     for (final MapEntry(key: box, value: parts) in _fragments(text).entries) {
       for (final part in parts) {
         assert(identical(pieces[part.piece].host, box), 'a part of its box');
-        paintOutline(canvas, ink, part.rect.shift(at), box.style);
+        paintOutline(canvas, ink, _snapped(at, text, part.rect), box);
       }
     }
   }
+
+  Rect _snapped(Offset at, Box text, Rect rect) =>
+      ink.snap(rect.shift(at), text.global - at);
 
   Map<Box, List<BoxPart>> _fragments(Box text) {
     final made = Map<Box, List<BoxPart>>.identity();
@@ -75,12 +78,13 @@ final class TextInk {
   void _decor(
     Canvas canvas,
     Offset at,
+    Box text,
     Box box,
     BoxPart part,
     List<BoxPart> all,
   ) {
     if (all.length == 1) {
-      paintDecor(canvas, ink, part.rect.shift(at), box);
+      paintDecor(canvas, ink, _snapped(at, text, part.rect), box);
       return;
     }
     _sliced(canvas, at, part, all, (whole) {
@@ -304,7 +308,6 @@ final class TextInk {
     canvas.saveLayer(layer, Paint());
     draw();
     canvas
-      ..clipRect(band)
       ..saveLayer(
         layer,
         Paint()

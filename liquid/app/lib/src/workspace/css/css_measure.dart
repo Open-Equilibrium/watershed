@@ -3,11 +3,13 @@ import 'dart:math' as math;
 import 'package:flutter/painting.dart';
 
 import 'css_box.dart';
+import 'css_control.dart';
 import 'css_flow.dart';
 import 'css_ink.dart';
 import 'css_layout.dart';
 import 'css_layout_native.dart';
 import 'css_lines.dart';
+import 'css_marker.dart';
 import 'css_replaced.dart';
 import 'css_shape.dart';
 import 'css_value.dart';
@@ -20,7 +22,9 @@ final class BoxMeasure implements LayoutHost {
   Size Function(Box box, double width)? widget;
 
   @override
-  Natural? natural(Box box) => naturalOf(box, ink.images);
+  Natural? natural(Box box) => box.tag == markerTag
+      ? (width: symbolWidth(box.style, shaper), height: 0, ratio: null)
+      : naturalOf(box, ink.images);
 
   TextFlow _flow(Box box, [double? basis]) {
     if (box.flow case final flow? when basis == null || flow.basis == basis) {
@@ -44,6 +48,10 @@ final class BoxMeasure implements LayoutHost {
     double height,
     double basis,
   ) {
+    if (controlOf(box) case final control?) {
+      final (size, baseline) = controlSize(box, control, shaper);
+      return (knownWidth >= 0 ? knownWidth : size.width, size.height, baseline);
+    }
     if (!box.isText) return _widget(box, knownWidth, knownHeight, width);
     final flow = _flow(box, basis);
     final made = knownWidth >= 0
@@ -147,22 +155,25 @@ final class _Around implements InlineHost {
       fit: true,
     );
     final full = margin.inflateSize(size);
-    final rise = baselineOf(box, last: true) ?? size.height + margin.bottom;
+    final rise =
+        baselineOf(box, measure.shaper, last: true) ??
+        size.height + margin.bottom;
     return (size: full, rise: margin.top + rise, margin: margin);
   }
 }
 
-double? baselineOf(Box box, {required bool last}) {
+double? baselineOf(Box box, TextShaper shaper, {required bool last}) {
   if (box.isText) {
     final lines = box.lines;
     return last ? lines?.last : lines?.first;
   }
-  if (box.tag == 'input' || box.tag == 'select') {
-    return box.size.height / 2 + box.style.fontSize * 0.35;
+  final control = controlOf(box);
+  if (control != null && control != Control.push) {
+    return controlBaseline(box, control, shaper);
   }
   final display = box.style.display;
   final lined = display.endsWith('flex') || display.endsWith('grid');
-  if (box.style.scrolls && !lined && !box.tag.startsWith('button')) return null;
+  if (box.style.scrolls && !lined && control == null) return null;
   final inside = box.children.where(_flows);
   if (lined) {
     final aligned = inside.where(
@@ -172,12 +183,14 @@ double? baselineOf(Box box, {required bool last}) {
     );
     final item = aligned.firstOrNull ?? inside.firstOrNull;
     if (item == null) return null;
-    return item.pos.dy + (baselineOf(item, last: false) ?? item.size.height);
+    return item.pos.dy +
+        (baselineOf(item, shaper, last: false) ?? item.size.height);
   }
   for (final child in last ? inside.toList().reversed : inside) {
-    final inner = baselineOf(child, last: last);
+    final inner = baselineOf(child, shaper, last: last);
     if (inner != null) return child.pos.dy + inner;
   }
+  if (control != null) return controlBaseline(box, control, shaper);
   return null;
 }
 

@@ -45,6 +45,7 @@ final class Box {
   CssStyle style;
   CssStyle? placeholder;
   int sensitive = 0;
+  int touch = 0;
 
   Box? parent;
   List<Box> children = [];
@@ -84,10 +85,12 @@ final class Box {
 
   Rect get contentRect => padding.deflateRect(inner);
 
-  Size get scrollRange => Size(
-    math.max(0, content.width - (size.width - border.right)),
-    math.max(0, content.height - (size.height - border.bottom)),
-  );
+  Size get scrollRange => replaced.contains(tag)
+      ? Size.zero
+      : Size(
+          math.max(0, content.width - (size.width - border.right)),
+          math.max(0, content.height - (size.height - border.bottom)),
+        );
 
   bool get clips => style.clipsX || style.clipsY;
 
@@ -118,16 +121,20 @@ final class Box {
 
   bool get marked => style.display == 'list-item';
 
-  late final bool alone = switch (parent) {
-    null => true,
-    final parent when parent.isText => true,
-    final parent => const {
-      'flex',
-      'inline-flex',
-      'grid',
-      'inline-grid',
-    }.contains(parent.base.display),
-  };
+  bool atomic = false;
+
+  late final bool _item = const {
+    'flex',
+    'inline-flex',
+    'grid',
+    'inline-grid',
+  }.contains(parent?.base.display);
+
+  late final bool alone = atomic || parent == null || _item;
+
+  int? get z => style.positioned || _item ? style.z : null;
+
+  bool get stacks => style.stacks || z != null;
 
   bool get isWidget => kit != null || widgets.contains(tag);
 
@@ -154,4 +161,5 @@ final class Box {
 final _heading = RegExp(r'^h[1-6]$');
 
 const widgets = {'input', 'textarea', 'select'};
-const replaced = {'img', 'canvas', 'svg', ...widgets};
+const markerTag = '::marker';
+const replaced = {'img', 'canvas', 'svg', markerTag, ...widgets};

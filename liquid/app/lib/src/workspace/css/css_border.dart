@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/painting.dart';
 
 import 'css_box.dart';
+import 'css_control.dart';
+import 'css_edge.dart';
 import 'css_ink.dart';
 import 'css_line.dart';
 import 'css_style.dart';
@@ -30,6 +32,9 @@ void _drawFrame(
   List<Color> colours,
   List<String> lines,
 ) {
+  if (lines.any(_deep.contains)) {
+    return _drawDeep(canvas, ink, shape, widths, colours, lines);
+  }
   final insets = EdgeInsets.fromLTRB(
     widths[0],
     widths[1],
@@ -68,22 +73,23 @@ void _drawFrame(
     hole.bottomLeft,
   ];
   const edges = [(3, 0), (0, 1), (1, 2), (2, 3)];
+  const joined = {'solid', 'double'};
+  final done = <int>{};
   for (var side = 0; side < 4; side++) {
     final (width, colour, line) = (widths[side], colours[side], lines[side]);
-    if (width <= 0 || colour.a == 0) continue;
-    final (from, to) = edges[side];
+    if (width <= 0 || colour.a == 0 || done.contains(side)) continue;
     if (!alike || rounded) {
+      final part = Path();
+      for (var other = side; other < 4; other++) {
+        final same = colours[other] == colour && lines[other] == line;
+        if (other > side && !(same && joined.contains(line))) continue;
+        final (from, to) = edges[other];
+        part.addPolygon(_mitre(shape, corners, within, from, to), true);
+        done.add(other);
+      }
       canvas
         ..save()
-        ..clipPath(
-          Path()..addPolygon([
-            corners[from],
-            corners[to],
-            within[to],
-            within[from],
-          ], true),
-          doAntiAlias: rounded,
-        );
+        ..clipPath(part, doAntiAlias: rounded);
     }
     switch (line) {
       case 'solid':
@@ -110,6 +116,79 @@ void _drawFrame(
     }
     if (!alike || rounded) canvas.restore();
   }
+}
+
+List<Offset> _mitre(
+  RRect shape,
+  List<Offset> corners,
+  List<Offset> within,
+  int from,
+  int to,
+) {
+  final radii = [
+    shape.tlRadius,
+    shape.trRadius,
+    shape.brRadius,
+    shape.blRadius,
+  ];
+  Offset reach(int corner) {
+    final by = within[corner] - corners[corner];
+    double times(double radius, double width) =>
+        width == 0 ? 1 : math.max(1, radius / width.abs());
+    return by *
+        math.max(times(radii[corner].x, by.dx), times(radii[corner].y, by.dy));
+  }
+
+  final (a, b, u, v) = (corners[from], corners[to], reach(from), reach(to));
+  final cross = u.dx * v.dy - u.dy * v.dx;
+  if (cross.abs() > 1e-6) {
+    final by = b - a;
+    final near = (by.dx * v.dy - by.dy * v.dx) / cross;
+    final far = (by.dx * u.dy - by.dy * u.dx) / cross;
+    if (near > 0 && near < 1 && far > 0 && far < 1) return [a, b, a + u * near];
+  }
+  return [a, b, b + v, a + u];
+}
+
+const _deep = {'inset', 'outset', 'groove', 'ridge'};
+
+void _drawDeep(
+  Canvas canvas,
+  AppInk ink,
+  RRect shape,
+  List<double> widths,
+  List<Color> colours,
+  List<String> lines,
+) {
+  const twofold = {'groove', 'ridge'};
+  List<Color> shaded({required bool outer}) => [
+    for (final (side, colour) in colours.indexed)
+      switch (lines[side]) {
+        'inset' => sunken(colour, side, inwards: true),
+        'outset' => sunken(colour, side, inwards: false),
+        'groove' => sunken(colour, side, inwards: outer),
+        'ridge' => sunken(colour, side, inwards: !outer),
+        _ => colour,
+      },
+  ];
+  final flat = [
+    for (final line in lines) _deep.contains(line) ? 'solid' : line,
+  ];
+  if (!lines.any(twofold.contains)) {
+    _drawFrame(canvas, ink, shape, widths, shaded(outer: true), flat);
+    return;
+  }
+  final half = [
+    for (final (side, width) in widths.indexed)
+      twofold.contains(lines[side]) ? (width / 2).ceilToDouble() : width,
+  ];
+  final rest = [for (final (side, width) in widths.indexed) width - half[side]];
+  _drawFrame(canvas, ink, shape, half, shaded(outer: true), flat);
+  final inner = insetShape(
+    shape,
+    EdgeInsets.fromLTRB(half[0], half[1], half[2], half[3]),
+  );
+  _drawFrame(canvas, ink, inner, rest, shaded(outer: false), flat);
 }
 
 void _stroked(
@@ -197,6 +276,22 @@ RRect insetShape(RRect shape, EdgeInsets by) {
 RRect innerShape(Box box, Offset at) =>
     insetShape(box.style.shape(at & box.size), box.border);
 
+RRect clipShape(Box box, Offset at) {
+  final style = box.style;
+  if (style.clipsX && style.clipsY) return innerShape(box, at);
+  final inner = box.inner.shift(at);
+  const far = 1e5;
+  return RRect.fromRectAndRadius(
+    Rect.fromLTRB(
+      style.clipsX ? inner.left : at.dx - far,
+      style.clipsY ? inner.top : at.dy - far,
+      style.clipsX ? inner.right : at.dx + far,
+      style.clipsY ? inner.bottom : at.dy + far,
+    ),
+    Radius.zero,
+  );
+}
+
 RRect outsetShape(RRect shape, double by) {
   Radius more(Radius radius) {
     double grown(double one) {
@@ -222,17 +317,43 @@ RRect outsetShape(RRect shape, double by) {
   );
 }
 
-void drawOutline(Canvas canvas, AppInk ink, CssStyle style, RRect shape) {
+void _drawRing(Canvas canvas, Box box, Rect rect, Color colour) {
+  final style = box.style;
+  final control = controlOf(box);
+  final native = isNative(style) && control != Control.range;
+  final by = style.n('outline-offset') + (style.bordered ? 0 : 1);
+  final outer = switch (box.props['type']) {
+    'radio' when native => RRect.fromRectAndRadius(
+      rect.inflate(by),
+      Radius.circular(rect.shortestSide),
+    ).scaleRadii(),
+    _ when style.rounded => outsetShape(style.shape(rect), by),
+    _ => RRect.fromRectAndRadius(
+      rect.inflate(by),
+      Radius.circular(native && control != Control.menu ? 3 : 4),
+    ),
+  };
+  canvas.drawDRRect(
+    outer,
+    insetShape(outer, const EdgeInsets.all(2)),
+    Paint()..color = colour,
+  );
+}
+
+void drawOutline(Canvas canvas, AppInk ink, Box box, Rect rect) {
+  final style = box.style;
+  final shape = style.shape(rect);
   final width = style.n('outline-width', 3);
   final grown = outsetShape(shape, style.n('outline-offset') + width);
   final colour = colourOf(style.map['outline-color']) ?? style.colour;
   final kind = style.str('outline-style');
+  if (kind == 'auto') return _drawRing(canvas, box, rect, colour);
   _drawFrame(
     canvas,
     ink,
     grown,
     List.filled(4, width),
     List.filled(4, colour),
-    List.filled(4, kind == 'auto' ? 'solid' : kind),
+    List.filled(4, kind),
   );
 }

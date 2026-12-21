@@ -292,3 +292,32 @@ button:focus { height: 30px; }
   <div className="back">x</div>
   <div>x</div>
 </div>
+
+=== ring-button focus=.b paint=1
+.page { padding: 10px; width: 100px; height: 40px; }
+.b { width: 40px; height: 20px; }
+---
+<div className="page"><button className="b" /></div>
+
+=== ring-field focus=.b paint=1 dark
+.page { padding: 10px; width: 100px; height: 40px; }
+.b { font: 10px Ahem; width: 40px; height: 20px; caret-color: transparent; border: 1px solid #ff0000; }
+---
+<div className="page"><input className="b" /></div>
+
+=== ring-tick focus=.b paint=1
+.page { padding: 10px; width: 100px; height: 40px; }
+---
+<div className="page"><input className="b" type="checkbox" /></div>
+
+=== ring-element focus=.b paint=1
+.page { padding: 10px; width: 100px; height: 40px; }
+.b { width: 40px; height: 20px; border-radius: 6px; }
+---
+<div className="page"><div className="b" tabIndex={0} /></div>
+
+=== ring-plain focus=.b paint=1
+.page { padding: 10px; width: 100px; height: 40px; }
+.b { width: 40px; height: 20px; }
+---
+<div className="page"><div className="b" tabIndex={0} /></div>

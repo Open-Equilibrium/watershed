@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'css_fonts.dart';
 import 'css_ink.dart';
 import 'css_limits.dart';
 import 'css_style.dart';
@@ -8,13 +9,14 @@ import 'css_style.dart';
 double snapped(double px) => (px * 64 - 1e-3).ceilToDouble() / 64;
 
 final class Shaped {
-  Shaped(this.text, this.paragraph) {
+  Shaped(this.text, this.paragraph, {bool raised = false}) {
     final lines = paragraph.computeLineMetrics();
     if (lines.isEmpty) return;
     final line = lines.first;
     exactAscent = line.ascent;
     ascent = line.ascent.roundToDouble();
     descent = line.descent.roundToDouble();
+    if (raised) ascent += (0.15 * (ascent + descent)).roundToDouble();
     baseline = paragraph.alphabeticBaseline;
     gap = math.max(0, line.height - line.ascent - line.descent);
   }
@@ -28,6 +30,8 @@ final class Shaped {
   double gap = 0;
 
   double get tall => ascent + descent + gap.roundToDouble();
+
+  double get width => between(0, text.length);
 
   double between(int from, int to) {
     if (from >= to) return 0;
@@ -54,14 +58,16 @@ final class TextShaper {
     ui.Color? colour,
   }) {
     if (_shapes.length > maxShapes) _shapes.clear();
-    return _shapes[(text, style, spread, colour)] ??= Shaped(text, () {
+    return _shapes[(text, style, spread, colour)] ??= () {
       final font = style.text(ink.fonts, ink: colour, spread: spread);
       final builder = ui.ParagraphBuilder(ui.ParagraphStyle())
         ..pushStyle(font.getTextStyle())
         ..addText(text);
-      return builder.build()
+      final paragraph = builder.build()
         ..layout(const ui.ParagraphConstraints(width: double.infinity));
-    }());
+      final raised = CssFonts.raised.contains(font.fontFamily);
+      return Shaped(text, paragraph, raised: raised);
+    }();
   }
 
   Shaped strut(CssStyle style) => shape('x', style);

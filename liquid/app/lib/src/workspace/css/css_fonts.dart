@@ -10,21 +10,20 @@ final class CssFonts {
 
   static const _generic = {
     'system-ui': '.AppleSystemUIFont',
-    '-apple-system': '.AppleSystemUIFont',
     'blinkmacsystemfont': '.AppleSystemUIFont',
-    'ui-sans-serif': '.AppleSystemUIFont',
-    'sans-serif': 'Helvetica Neue',
-    'ui-rounded': 'Arial Rounded MT Bold',
-    'serif': 'Times New Roman',
-    'ui-serif': 'Iowan Old Style',
-    'monospace': 'Menlo',
-    'ui-monospace': 'Menlo',
-    'cursive': 'Snell Roundhand',
+    'sans-serif': 'Helvetica',
+    'serif': 'Times',
+    'monospace': 'Courier',
+    'cursive': 'Apple Chancery',
     'fantasy': 'Papyrus',
   };
 
   String name(String family) =>
       _own[family] ?? _generic[family.toLowerCase()] ?? family;
+
+  static const last = 'Times';
+
+  static const raised = {'Times', 'Helvetica', 'Courier'};
 
   TextStyle canvas(String font) {
     if (_canvas.length > 500) _canvas.clear();

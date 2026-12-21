@@ -270,3 +270,158 @@ button, input { font: 20px/1.5 Ahem; border: 0; padding: 0; }
   <button>xx</button>
   <input />
 </div>
+
+=== look-buttons paint=1 dark
+.page { width: 200px; height: 80px; }
+button { font-family: Ahem; }
+.wide { width: 80px; height: 30px; }
+---
+<div className="page"><button>xx</button><button disabled={true}>x</button><button className="wide">x</button></div>
+
+=== look-fields paint=1 dark
+.page { width: 300px; height: 200px; }
+input, select, textarea { font: 10px Ahem; width: 80px; }
+.high { height: 40px; }
+---
+<div className="page">
+  <input value="xx" /><input placeholder="x" /><input disabled={true} value="x" />
+  <input className="high" value="x" /><select className="high"><option>x</option></select><select><option>xx</option></select>
+  <select disabled={true}><option>x</option></select><textarea value="x" /><textarea disabled={true} />
+</div>
+
+=== look-choices paint=1 dark
+.page { width: 300px; height: 120px; }
+.big { width: 30px; height: 20px; }
+.sun { accent-color: #ffff00; }
+.sea { accent-color: #008060; }
+---
+<div className="page">
+  <input type="checkbox" /><input type="checkbox" checked={true} /><input type="checkbox" disabled={true} /><input type="checkbox" checked={true} disabled={true} />
+  <input type="radio" /><input type="radio" checked={true} /><input type="radio" disabled={true} /><input type="radio" checked={true} disabled={true} />
+  <input className="big" type="checkbox" checked={true} /><input className="big" type="radio" checked={true} />
+  <input className="sun" type="checkbox" checked={true} /><input className="sun" type="radio" checked={true} />
+  <input className="sea" type="checkbox" checked={true} /><input className="sea" type="radio" checked={true} />
+</div>
+
+=== look-ranges paint=1 dark
+.page { width: 300px; height: 120px; }
+.high { height: 41px; width: 90px; }
+.sun { accent-color: #ffff00; }
+---
+<div className="page">
+  <input type="range" /><input type="range" min={0} max={10} value={2} /><input type="range" disabled={true} />
+  <input className="high" type="range" value={100} /><input className="sun" type="range" value={80} />
+</div>
+
+=== look-bars paint=1 dark
+.page { width: 300px; height: 120px; }
+.high { height: 30px; width: 90px; }
+.sun { accent-color: #ffff00; }
+.own { background: #ff0000; border: 2px solid #0000ff; }
+---
+<div className="page">
+  <progress value={0.5} /><progress value={30} max={40} /><progress className="high" value={0.2} /><progress className="sun" value={0.5} />
+  <meter value={0.5} /><meter className="high" value={0.7} /><progress className="own" value={0.5} /><meter className="own" value={0.5} />
+</div>
+
+=== look-styled paint=1
+.page { width: 300px; height: 160px; }
+button, input, select, textarea { font: 10px Ahem; width: 80px; height: 30px; }
+.border { border: 3px solid #ff0000; }
+.round { border-radius: 8px; }
+.back { background: #ffff00; }
+.glow { box-shadow: 0 0 0 2px #00ff00; }
+---
+<div className="page">
+  <button className="round">x</button><input className="border" value="x" /><select className="border"><option>x</option></select>
+  <button className="back">x</button><input className="back" value="x" /><select className="back"><option>x</option></select>
+  <button className="glow">x</button><input className="glow" value="x" /><select className="glow"><option>x</option></select>
+  <textarea className="back" value="x" />
+</div>
+
+=== look-none paint=1
+button, input, select, textarea { font: 10px Ahem; width: 80px; height: 30px; appearance: none; }
+.free { width: auto; height: auto; }
+---
+<div className="page">
+  <button>x</button><input value="x" /><select><option>x</option></select><textarea value="x" />
+  <select className="free"><option>x</option></select><input className="free" type="checkbox" /><input className="free" type="radio" /><input className="free" type="range" />
+</div>
+
+=== placed-in-flex
+.row { display: flex; gap: 5px; width: 380px; height: 50px; margin-bottom: 10px; }
+.base { align-items: baseline; }
+button, input, select, textarea { font-family: Ahem; }
+.tall { font-size: 30px; }
+input { width: 60px; }
+---
+<div className="page">
+  <div className="row"><button>x</button><input /><select><option>x</option></select><input type="checkbox" /><progress /></div>
+  <div className="row base"><span className="tall">x</span><button>x</button><input /><select><option>x</option></select><input type="checkbox" /></div>
+</div>
+
+=== placed-in-grid
+.grid { display: grid; grid-template-columns: 1fr 1fr 1fr; width: 300px; gap: 5px; }
+button, input, select, textarea { font-family: Ahem; }
+.auto { grid-template-columns: auto auto; }
+.full { width: 100%; }
+---
+<div className="page">
+  <div className="grid"><button>x</button><input className="full" /><select><option>x</option></select><input type="checkbox" /><textarea className="full" /><progress className="full" /></div>
+  <div className="grid auto"><input className="full" /><button className="full">xxxx</button></div>
+</div>
+
+=== placed-in-block
+.page { width: 300px; }
+button, input, select, textarea, progress, meter { display: block; font-family: Ahem; }
+.centre { margin: 0 auto; }
+.inset { position: absolute; left: 10px; right: 10px; }
+.frame { position: relative; height: 60px; }
+---
+<div className="page">
+  <button>x</button><input /><select><option>x</option></select><input type="checkbox" /><textarea /><progress /><meter />
+  <button className="centre">x</button>
+  <div className="frame"><button className="inset">x</button></div>
+  <div className="frame"><input className="inset" /></div>
+</div>
+
+=== placed-in-line
+.page { font-size: 30px; }
+button, input, select, textarea { font-family: Ahem; }
+input, textarea { width: 40px; }
+.high { height: 60px; }
+---
+<div className="page">
+  <div>x<button>x</button><input /><select><option>x</option></select></div>
+  <div>x<button className="high">x</button><input className="high" /><select className="high"><option>x</option></select></div>
+  <div>x<input type="checkbox" /><input type="radio" /><input type="range" /></div>
+  <div>x<textarea /><progress /><meter /></div>
+  <div>x<button /></div>
+</div>
+
+=== percent-in-shrink
+.row { display: flex; width: 300px; }
+.grow { flex: 1; }
+.box { width: min-content; }
+input, select, textarea, button { font-family: Ahem; width: 100%; }
+.pad { padding: 5px 10px; box-sizing: border-box; }
+---
+<div className="page">
+  <div className="row"><div><input /></div><div>xx</div></div>
+  <div className="box"><input className="pad" /></div>
+  <div className="box"><select><option>xxx</option></select></div>
+  <div className="box"><button>xxx</button></div>
+  <div className="box"><textarea /></div>
+</div>
+
+=== rows-and-fonts
+@font-face { font-family: "Serif Test"; src: url("./liquid-serif-bold.ttf"); font-weight: 700; }
+textarea, input, select { font-family: Ahem; font-size: 20px; line-height: 1.5; }
+.serif { font: 700 16px "Serif Test"; }
+.tight { font: 700 20px/10px "Serif Test"; }
+.clip { overflow: hidden; }
+---
+<div className="page">
+  <textarea rows={1} /><textarea className="clip" rows={4} />
+  <input className="serif" /><input className="tight" /><textarea className="serif" /><select className="serif"><option>water</option></select>
+</div>

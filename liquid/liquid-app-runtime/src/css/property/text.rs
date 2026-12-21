@@ -1,5 +1,5 @@
 use super::names::KEYWORDS;
-use super::{Outcome, Props, bounded, declare_known, keywords};
+use super::{Outcome, Props, bounded, choice, declare_known, expression, keywords};
 use crate::css::tokens::{Token, print, split, trimmed, words};
 use crate::css::value::{Context, Quantity, evaluate};
 use serde_json::{Value as Json, json};
@@ -15,6 +15,7 @@ pub fn declare(name: &'static str, value: &[Token], context: &Context, out: &mut
         "font-weight" => json!(weight(value, context)?),
         "line-height" => line_height(value, context)?,
         "content" => content(value)?,
+        "vertical-align" => vertical_align(value, context)?,
         _ => settings(value)?,
     };
     out.push((name, json));
@@ -56,6 +57,15 @@ fn line_height(value: &[Token], context: &Context) -> Outcome<Json> {
         Quantity::Length(expr) => json!({"px": expr.plain().ok_or("use a number or a length")?}),
         _ => return Err("use a number such as 1.4 or a length".into()),
     })
+}
+
+fn vertical_align(value: &[Token], context: &Context) -> Outcome<Json> {
+    const WORDS: &str = "baseline middle top bottom text-top text-bottom sub super";
+    match value {
+        [Token::Ident(word)] if word == "middle" => Ok(json!({"middle": context.parent_ex / 2.0})),
+        [Token::Ident(_)] => choice(value, WORDS),
+        value => Ok(expression(value, true, context)?.json()),
+    }
 }
 
 fn settings(value: &[Token]) -> Outcome<Json> {

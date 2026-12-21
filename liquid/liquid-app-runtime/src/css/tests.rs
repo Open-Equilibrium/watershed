@@ -446,3 +446,60 @@ fn a_shorthand_sets_inherits_and_resets_every_part_it_stands_for() {
     );
     assert!(refused(".a { all: 3px }").contains("inherit"));
 }
+
+#[test]
+fn a_control_keeps_the_browsers_look_until_its_author_draws_it() {
+    let look = |css: &str, tag: &str, kind: &str, dark: bool| {
+        let css = format!(".a {{ {css} }}");
+        let mut control = node(tag, "a", json!([]));
+        control["props"]["type"] = json!(kind);
+        let around = Surroundings {
+            dark,
+            ..Surroundings::default()
+        };
+        at(&styled(&css, &control, &around).unwrap(), &[]).clone()
+    };
+    let appearance =
+        |css: &str, tag: &str, kind: &str| look(css, tag, kind, false)["appearance"].clone();
+    for tag in ["button", "input", "textarea", "select", "progress"] {
+        assert_eq!(appearance("color: red; padding: 3px", tag, ""), "auto");
+        assert_eq!(appearance("background: red", tag, ""), "styled");
+        assert_eq!(appearance("border-width: 1px", tag, ""), "styled");
+        assert_eq!(appearance("appearance: none", tag, ""), "none");
+        assert_eq!(look("", tag, "", true)["appearance"], "dark");
+    }
+    assert_eq!(appearance("box-shadow: 0 0 3px red", "input", ""), "styled");
+    assert_eq!(appearance("box-shadow: 0 0 3px red", "button", ""), "auto");
+    for kind in ["checkbox", "radio", "range"] {
+        let drawn = look("background: red; border: 1px solid", "input", kind, false);
+        assert_eq!(drawn["appearance"], "auto");
+        assert!(drawn.get("background-color").is_none() && drawn.get("border-top-width").is_none());
+    }
+    let bare = look("appearance: none", "input", "range", true);
+    assert_eq!(bare["appearance"], "none dark");
+}
+
+#[test]
+fn lengths_references_and_stops_reach_the_painter_resolved() {
+    let read = |css: &str| {
+        let css = format!(".a {{ font-size: 20px; line-height: 2; {css} }}");
+        let made = styled(&css, &node("div", "a", json!([])), &Surroundings::default());
+        at(&made.unwrap(), &[]).clone()
+    };
+    assert_eq!(read("vertical-align: 0.5em")["vertical-align"], 10.0);
+    assert_eq!(
+        read("vertical-align: -25%")["vertical-align"],
+        json!([0.0, -25.0])
+    );
+    assert_eq!(read("vertical-align: super")["vertical-align"], "super");
+    let marked = read("marker: url(#tip); marker-mid: none");
+    assert_eq!(marked["marker-start"], json!({"id": "tip"}));
+    assert_eq!(marked["marker-mid"], "none");
+    assert!(refused(".a { marker-end: url(./tip.svg) }").contains("url(#tip)"));
+    let thick = read("text-decoration-thickness: from-font")["text-decoration-thickness"].clone();
+    assert!(thick.as_f64().unwrap() > 0.0);
+    let mixed = read("background: linear-gradient(in oklab, red 10px, blue calc(100% - 10px))");
+    let stops = mixed["background-image"][0]["s"].as_array().unwrap();
+    assert!((8..=MAX_CSS_STOPS).contains(&stops.len()));
+    assert_eq!(stops.last().unwrap()[1], json!([-10.0, 100.0]));
+}

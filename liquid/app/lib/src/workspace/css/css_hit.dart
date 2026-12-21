@@ -1,12 +1,11 @@
 import 'package:flutter/painting.dart';
-import 'package:flutter/rendering.dart' show PointerEvent;
-import 'package:vector_math/vector_math_64.dart' show Matrix4;
 
 import 'css_border.dart';
 import 'css_box.dart';
 import 'css_clip.dart';
 import 'css_geometry.dart';
 import 'css_lines.dart';
+import 'css_space.dart';
 import 'css_svg_hit.dart';
 
 Box? hitBox(Box root, Offset at) {
@@ -17,24 +16,28 @@ Box? hitBox(Box root, Offset at) {
 Box? _owned(Box root, Box box, Offset at) {
   var local = at;
   if (!identical(box, root)) {
-    if (turnedAway(box)) return null;
-    if (boxMatrix(box) case final matrix?) {
-      final inverse = Matrix4.tryInvert(
-        PointerEvent.removePerspectiveTransform(matrix),
-      );
-      if (inverse == null) return null;
-      local = MatrixUtils.transformPoint(inverse, at);
+    if (box.style.deepens && !inSpace(box)) return _space(root, box, at);
+    if (!inSpace(box)) {
+      if (turnedAway(box)) return null;
+      if (boxMatrix(box) case final matrix?) {
+        final found = unmapped(matrix, at);
+        if (found == null) return null;
+        local = found;
+      }
     }
     final path = clipPath(box.style, box.rect);
     if (path != null && !path.contains(local)) return null;
   }
   final start = box.global;
+  final layers = box.style.deepens
+      ? box.layers.reversed.where((layer) => !identical(layer.parent, box))
+      : box.layers.reversed;
   Box? through(Iterable<Box> layers) {
     for (final layer in layers) {
       var open = true;
       for (var up = layer.anchor; up != null; up = up.anchor) {
         if (up.clips && up.within(box)) {
-          open &= innerShape(up, up.global - start).contains(local);
+          open &= clipShape(up, up.global - start).contains(local);
         }
         if (identical(up, box)) break;
       }
@@ -45,12 +48,20 @@ Box? _owned(Box root, Box box, Offset at) {
     return null;
   }
 
-  return through(
-        box.layers.reversed.where((layer) => (layer.style.z ?? 0) >= 0),
-      ) ??
+  return through(layers.where((layer) => (layer.z ?? 0) >= 0)) ??
       _flow(box, local) ??
-      through(box.layers.reversed.where((layer) => (layer.style.z ?? 0) < 0)) ??
+      through(layers.where((layer) => (layer.z ?? 0) < 0)) ??
       (_covers(box, local) ? box : null);
+}
+
+Box? _space(Box root, Box space, Offset at) {
+  for (final plane in planesOf(space).reversed) {
+    final local = unmapped(plane.matrix, at);
+    if (local == null) continue;
+    if (!(plane.shape(Offset.zero)?.contains(local) ?? true)) continue;
+    if (_owned(root, plane.box, local) case final found?) return found;
+  }
+  return null;
 }
 
 bool _covers(Box box, Offset at) =>
@@ -63,7 +74,7 @@ Box? _flow(Box box, Offset at) {
     if (!box.rect.contains(at)) return null;
     return hitSvg(box, at, box.contentRect);
   }
-  if (box.clips && !innerShape(box, Offset.zero).contains(at)) return null;
+  if (box.clips && !clipShape(box, Offset.zero).contains(at)) return null;
   final inside = at + box.scroll;
   final open = [
     for (final child in box.children.reversed)

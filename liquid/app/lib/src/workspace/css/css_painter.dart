@@ -6,12 +6,14 @@ import 'css_border.dart';
 import 'css_box.dart';
 import 'css_clip.dart';
 import 'css_content.dart';
+import 'css_control.dart';
 import 'css_decor.dart';
 import 'css_filter.dart';
 import 'css_geometry.dart';
 import 'css_gradient.dart';
 import 'css_ink.dart';
 import 'css_record.dart';
+import 'css_space.dart';
 import 'css_value.dart';
 
 final class ScenePainter {
@@ -36,7 +38,9 @@ final class ScenePainter {
 
   void _context(PaintingContext context, Offset at, Box box) {
     final style = box.style;
-    if (style.opacity <= 0 && !box.heavy || turnedAway(box)) return;
+    if (style.opacity <= 0 && !box.heavy) return;
+    if (style.deepens) return _space(context, at, box);
+    if (turnedAway(box)) return;
     final matrix = boxMatrix(box);
     if (matrix == null) return _effects(context, at, box);
     if (matrix.determinant().abs() < 1e-9) return;
@@ -46,6 +50,29 @@ final class ScenePainter {
       matrix,
       (context, at) => _effects(context, at, box),
     );
+  }
+
+  void _space(PaintingContext context, Offset at, Box root) {
+    for (final plane in planesOf(root)) {
+      final box = plane.box;
+      void paint(PaintingContext context, Offset at) => box.style.deepens
+          ? _content(context, at, box)
+          : _effects(context, at, box);
+      context.pushTransform(box.heavy, at, plane.matrix, (context, at) {
+        if (plane.shape(at) case final shape?) {
+          context.pushClipPath(
+            box.heavy,
+            Offset.zero,
+            shape.getBounds(),
+            shape,
+            (context, _) => paint(context, at),
+            clipBehavior: Clip.hardEdge,
+          );
+        } else {
+          paint(context, at);
+        }
+      });
+    }
   }
 
   void _effects(PaintingContext context, Offset at, Box box) {
@@ -86,6 +113,7 @@ final class ScenePainter {
         box.drawing == null &&
         box.tag != 'img' &&
         paintsOf(style) == 1 &&
+        controlOf(box) == null &&
         !outlined(style) &&
         style.list('box-shadow').isEmpty &&
         style.filters.isEmpty &&
@@ -149,7 +177,7 @@ final class ScenePainter {
   }
 
   void _backed(PaintingContext context, Offset at, Box box) {
-    final filter = imageFilter(box.style.backdrop);
+    final filter = imageFilter(box.style.backdrop, within: at & box.size);
     if (filter == null) {
       final grouped = box.layers.any((layer) => layer.style.blend != null);
       return _group(context, at, box, grouped);
@@ -170,17 +198,16 @@ final class ScenePainter {
 
   void _content(PaintingContext context, Offset at, Box box) {
     final record = box.record ??= recordOf(box, content);
-    final below = box.layers.takeWhile((layer) => (layer.style.z ?? 0) < 0);
+    final layers = box.style.deepens
+        ? box.layers.where((layer) => !identical(layer.parent, box))
+        : box.layers;
+    final below = layers.takeWhile((layer) => (layer.z ?? 0) < 0);
     _draw(context, at, record.self);
     for (final layer in below) {
       _layer(context, at, box, layer);
     }
     _draw(context, at, record.flow);
-    var above = box.layers.skipWhile((layer) => (layer.style.z ?? 0) < 0);
-    if (box.style.deepens) {
-      above = [...above]..sort((a, b) => depthOf(a).compareTo(depthOf(b)));
-    }
-    for (final layer in above) {
+    for (final layer in layers.skipWhile((layer) => (layer.z ?? 0) < 0)) {
       _layer(context, at, box, layer);
     }
     if (box.clips) content.bars(context.canvas, at, box);
@@ -216,7 +243,7 @@ final class ScenePainter {
   ) {
     if (clips.isEmpty) return paint(context);
     final (box, place) = clips.first;
-    final shape = innerShape(box, at + place);
+    final shape = clipShape(box, at + place);
     context.pushClipRRect(
       heavy,
       Offset.zero,
@@ -241,7 +268,7 @@ final class ScenePainter {
       at,
       clips,
       layer.heavy,
-      (context) => layer.style.stacks
+      (context) => layer.stacks
           ? _context(context, at + place, layer)
           : _content(context, at + place, layer),
     );
@@ -251,10 +278,11 @@ final class ScenePainter {
     final box = entry.box;
     if (entry.back) content.back(context.canvas, at, box);
     if (!entry.front) return;
+    if (box.kit == null || box.tag == 'select') {
+      content.content(context.canvas, at, box);
+    }
     if (box.child case final child? when box.isWidget) {
       context.paintChild(child, at + box.contentRect.topLeft);
-      return;
     }
-    if (!box.isWidget) content.content(context.canvas, at, box);
   }
 }

@@ -35,7 +35,11 @@ final class SceneParts {
             box,
             box.kit != null && box.tag != 'select'
                 ? AppKit(node: box.kit!, send: input.send)
-                : CssField(box: box, input: input, fonts: scene.ink.fonts),
+                : CssField(
+                    box: box,
+                    input: input,
+                    shaper: scene.measure.shaper,
+                  ),
           ),
         ),
       for (final box in all)

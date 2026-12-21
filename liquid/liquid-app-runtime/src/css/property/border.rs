@@ -23,13 +23,7 @@ pub fn declare(name: &'static str, value: &[Token], context: &Context, out: &mut
             Ok(())
         }
         "border-radius" => {
-            let mut halves = value.splitn(2, |token| *token == Token::Delim('/'));
-            let across = four(trimmed(halves.next().unwrap_or(value)))?;
-            let down = halves.next().map(|half| four(trimmed(half))).transpose()?;
-            let down = down.unwrap_or_else(|| across.clone());
-            for ((corner, x), y) in CORNERS.into_iter().zip(across).zip(down) {
-                out.push((corner, radii(&x, &y, context)?));
-            }
+            out.extend(CORNERS.into_iter().zip(corners(value, context)?));
             Ok(())
         }
         corner if CORNERS.contains(&corner) => {
@@ -39,6 +33,15 @@ pub fn declare(name: &'static str, value: &[Token], context: &Context, out: &mut
         }
         _ => line(name, value, context, out),
     }
+}
+
+pub fn corners(value: &[Token], context: &Context) -> Outcome<Vec<Json>> {
+    let mut halves = value.splitn(2, |token| *token == Token::Delim('/'));
+    let across = four(trimmed(halves.next().unwrap_or(value)))?;
+    let down = halves.next().map(|half| four(trimmed(half))).transpose()?;
+    let down = down.unwrap_or_else(|| across.clone());
+    let pairs = across.iter().zip(&down);
+    pairs.map(|(x, y)| radii(x, y, context)).collect()
 }
 
 fn radii(x: &[Token], y: &[Token], context: &Context) -> Outcome<Json> {
@@ -54,7 +57,7 @@ fn line(name: &'static str, value: &[Token], context: &Context, out: &mut Props)
         if let Ok(found) = keywords(
             "border-style",
             word,
-            "none hidden solid dashed dotted double auto",
+            "none hidden solid dashed dotted double groove ridge inset outset auto",
         ) {
             style = json!(found);
         } else if let Ok(found) = length(word, 0, "thin medium thick", context) {

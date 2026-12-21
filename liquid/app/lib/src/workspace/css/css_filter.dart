@@ -143,7 +143,7 @@ ColorFilter? _colourFilter(String name, double amount) {
   return null;
 }
 
-ui.ImageFilter? imageFilter(List<Object?> filters) {
+ui.ImageFilter? imageFilter(List<Object?> filters, {Rect? within}) {
   ui.ImageFilter? made;
   for (final raw in filters) {
     final part = raw! as List<Object?>;
@@ -156,6 +156,7 @@ ui.ImageFilter? imageFilter(List<Object?> filters) {
             sigmaX: blurOf(amount),
             sigmaY: blurOf(amount),
             tileMode: TileMode.decal,
+            bounds: within,
           )
         : _colourFilter(name, amount);
     if (next == null) continue;

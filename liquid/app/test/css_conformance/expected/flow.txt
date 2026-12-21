@@ -98,7 +98,7 @@ div.page 0 0 400 30
  div.shrink 0 1 80 20
   div.wide 0 1 80 10
   div.half 0 11 40 10
-=== vertical-align-length 59b3e5d9
+=== vertical-align-length 110702ea
 # 400
 div.page 0 0 400 154
  div 0 0 400 39 | 0 14 60 20
@@ -109,3 +109,17 @@ div.page 0 0 400 154
   span.a.share 20 70 20 20
  div 0 114 400 40 | 0 129 20 20
   span.em 20 119 20 20 | 20 119 20 20
+=== inline-block-painted bdb7bd54
+# 400
+div.page 0 0 400 39 | 0 14 20 20
+ span.a 20 0 30 30
+ span.b 50 15 20 20
+  span.c 55 20 10 10
+:
+1x fff*4 00f*6
+1x fff*4 00f f00*4 00f
+1x -*4 00f f00*4 00f
+1x 000*4 00f f00*4 00f 0f0*4
+1x 000*4 00f f00*4 00f 0f0 ff0*2 0f0
+1x 000*4 00f*6 0f0 ff0*2 0f0
+1x 000*4 fff*6 0f0*4

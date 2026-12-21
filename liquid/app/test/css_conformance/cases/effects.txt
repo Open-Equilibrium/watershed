@@ -188,3 +188,14 @@
 .page { height: 60px; }
 ---
 <div className="page"><div className="a"><div className="b" /></div></div>
+
+=== clip-path-corners paint=2
+.row { width: 80px; height: 60px; background: #f00; margin-bottom: 5px; }
+.v1 { clip-path: inset(5px round 20px 0 10px 30px); }
+.v2 { clip-path: inset(0 round 40px / 20px); }
+.v3 { clip-path: path(evenodd, "M0 0H80V60H0Z M20 20H60V40H20Z"); }
+.v4 { clip-path: path("M0 0H80V60H0Z M20 20H60V40H20Z"); }
+.v5 { clip-path: circle(closest-side at 20px 40px); }
+.v6 { clip-path: ellipse(farthest-side closest-side at 20px 40px); }
+---
+<div className="page"><div className="row v1" /><div className="row v2" /><div className="row v3" /><div className="row v4" /><div className="row v5" /><div className="row v6" /></div>

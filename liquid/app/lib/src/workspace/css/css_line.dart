@@ -26,8 +26,9 @@ List<double>? _pattern(
 }) {
   if (line == 'dotted' && width > 3) {
     final each = width * 2;
-    if (length < each) return [0, each];
-    final gap = _bestGap(length, width, width, closed: closed);
+    final whole = closed ? length : length + width;
+    if (whole < each) return [0, each];
+    final gap = _bestGap(whole, width, width, closed: closed);
     return [0, gap + width - 0.01];
   }
   final thick = width >= 3;

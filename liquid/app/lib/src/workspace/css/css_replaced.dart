@@ -70,8 +70,6 @@ double widgetRoom(Box box, double knownWidth, double width) => knownWidth >= 0
     ? knownWidth
     : width >= 0
     ? width
-    : box.tag == 'select'
-    ? 120.0
     : 280.0;
 
 Rect fitted(Rect space, Size own, String fit, Box box) {

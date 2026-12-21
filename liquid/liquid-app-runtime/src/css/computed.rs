@@ -1,5 +1,6 @@
 use super::cascade::Pass;
 use super::colour::{self, Rgba};
+use super::controls::{is_decor, settle};
 use super::faces::{Face, Faces};
 use super::property::{INHERITED, Props, declare, is_shorthand, longhands};
 use super::selector::Generated;
@@ -12,7 +13,7 @@ use super::variables::{Expansion, Variables, uses_variable};
 use crate::error::{limit, run};
 use crate::{AppError, MAX_CSS_EXPANSION, MAX_WORKER_RESPONSE_BYTES};
 use serde_json::{Map, Value as Json, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 const ATTRIBUTES: &[&str] = &[
@@ -33,6 +34,9 @@ const ATTRIBUTES: &[&str] = &[
     "font-family",
     "stop-color",
     "stop-opacity",
+    "marker-start",
+    "marker-mid",
+    "marker-end",
 ];
 const BLACK: Rgba = [0.0, 0.0, 0.0, 1.0];
 
@@ -45,6 +49,7 @@ pub struct Computed {
     pub line: f64,
     pub face: Face,
     pub colour: Rgba,
+    pub decorated: bool,
     pub id: usize,
 }
 
@@ -68,6 +73,7 @@ impl Computed {
             line: 19.0,
             face: Face::default(),
             colour: BLACK,
+            decorated: false,
             id: usize::MAX,
         }
     }
@@ -130,6 +136,20 @@ fn line_height(value: Option<&Json>, size: f64, face: Face) -> f64 {
     px.unwrap_or(times * size)
 }
 
+fn decorated(declared: &[&Match]) -> bool {
+    let mut chosen = BTreeSet::new();
+    for held in declared.iter().filter(|held| held.origin != Origin::Agent) {
+        let names = longhands(&held.declaration.name).unwrap_or_default();
+        for name in names.into_iter().filter(|name| is_decor(name)) {
+            match is_wide(&held.declaration.value) {
+                Some("revert") => chosen.remove(name),
+                _ => chosen.insert(name),
+            };
+        }
+    }
+    !chosen.is_empty()
+}
+
 struct Base<'a> {
     parent: &'a Computed,
     usual: &'a Values,
@@ -190,6 +210,10 @@ impl Pass<'_, '_> {
             return Ok(known.clone());
         }
         let mut computed = self.compute(&matched, parent)?;
+        let node = &self.elements.nodes[index];
+        let kind = node.json["props"]["type"].as_str().unwrap_or("");
+        let (decorated, dark) = (computed.decorated, self.screen.dark);
+        settle(node.tag, kind, &mut computed.values, decorated, dark);
         computed.id = self.table.len();
         let values = json!(computed.values);
         self.bytes += values.to_string().len();
@@ -304,6 +328,7 @@ impl Pass<'_, '_> {
         let mut context = Context {
             em: parent.size,
             parent: parent.size,
+            parent_ex: parent.face.ex * parent.size,
             rem: self.root_size,
             zero: parent.face.zero * parent.size,
             ex: parent.face.ex * parent.size,
@@ -325,9 +350,9 @@ impl Pass<'_, '_> {
             usual: &usual,
             variables: &variables,
         };
-        let declared = matched.iter().map(|held| &*held.declaration);
+        let declared = matched.iter();
         let declared: Vec<_> = declared
-            .filter(|held| !held.name.starts_with("--"))
+            .filter(|held| !held.declaration.name.starts_with("--"))
             .collect();
         let mut made = Computed {
             values: Values::new(),
@@ -336,10 +361,11 @@ impl Pass<'_, '_> {
             line: parent.line,
             face: parent.face,
             colour: parent.colour,
+            decorated: false,
             id: 0,
         };
         for stage in [Stage::Font, Stage::Line, Stage::Rest] {
-            for held in &declared {
+            for held in declared.iter().map(|held| &*held.declaration) {
                 if stage.touches(&held.name) {
                     self.apply(held, stage, &mut values, &base, &mut context)?;
                 }
@@ -354,7 +380,13 @@ impl Pass<'_, '_> {
             }
         }
         self.animate(&mut values, matched, &variables, &context)?;
+        if let Some(thick) = values.get_mut("text-decoration-thickness")
+            && *thick == "from-font"
+        {
+            *thick = json!(made.face.underline * made.size);
+        }
         made.values = values;
+        made.decorated = decorated(&declared);
         Ok(made)
     }
 

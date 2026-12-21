@@ -13,13 +13,29 @@ final class AppInk {
 
   CssFonts fonts;
   final ImageSource images;
+  double ratio = 1;
   var _dashes = maxDashes;
   var _tilePixels = maxTilePixels;
+  var _marks = maxMarks;
 
   void renew() {
     _dashes = maxDashes;
     _tilePixels = maxTilePixels;
+    _marks = maxMarks;
   }
+
+  Rect snap(Rect rect, Offset away) {
+    final place = rect.shift(away);
+    double even(double edge) => (edge * ratio).roundToDouble() / ratio;
+    return Rect.fromLTRB(
+      even(place.left),
+      even(place.top),
+      even(place.right),
+      even(place.bottom),
+    ).shift(-away);
+  }
+
+  bool spendMarks(int shapes) => (_marks -= shapes) >= 0;
 
   Path dashed(Path path, List<double> pattern, [double offset = 0]) {
     final total = pattern.fold(0.0, (sum, dash) => sum + dash);
@@ -31,11 +47,9 @@ final class AppInk {
       while (at < metric.length) {
         if (_dashes-- <= 0) return path;
         final length = pattern[index % pattern.length];
-        if (index.isEven && at + length > 0) {
-          made.addPath(
-            metric.extractPath(math.max(0, at), at + math.max(length, 0.01)),
-            Offset.zero,
-          );
+        final end = at + math.max(length, 0.01);
+        if (index.isEven && end > 0) {
+          made.addPath(metric.extractPath(math.max(0, at), end), Offset.zero);
         }
         at += length;
         index++;

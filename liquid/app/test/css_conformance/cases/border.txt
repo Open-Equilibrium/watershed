@@ -12,7 +12,7 @@
   <div className="row v6" />
 </div>
 
-=== style-pattern paint=2 pattern
+=== style-pattern paint=2
 .row { width: 100px; height: 20px; border-width: 12px; border-color: #f00; margin-bottom: 5px; }
 .v4 { border-style: dashed; }
 .v5 { border-style: dotted; }
@@ -163,14 +163,22 @@
 .v1 { outline-style: none; }
 .v2 { outline-style: solid; }
 .v5 { outline-style: double; }
+.v6 { outline-style: groove; }
+.v7 { outline-style: ridge; }
+.v8 { outline-style: inset; }
+.v9 { outline-style: outset; }
 ---
 <div className="page">
   <div className="row v1" />
   <div className="row v2" />
   <div className="row v5" />
+  <div className="row v6" />
+  <div className="row v7" />
+  <div className="row v8" />
+  <div className="row v9" />
 </div>
 
-=== outline-pattern paint=2 pattern
+=== outline-pattern paint=2
 .page { padding: 20px; }
 .row { width: 60px; height: 20px; margin-bottom: 30px; outline-width: 6px; outline-color: #f00; outline-offset: 3px; }
 .v3 { outline-style: dashed; }
@@ -205,4 +213,27 @@
   <div className="c" />
   <div className="thin" />
   <div className="medium" />
+</div>
+
+=== deep-styles paint=1
+.page { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; background: #888; }
+.page > div { width: 20px; height: 20px; border: 6px solid #3040ff; }
+.v1 > div { border-width: 3px; }
+.page > .inset { border-style: inset; }
+.page > .outset { border-style: outset; }
+.page > .groove { border-style: groove; }
+.page > .ridge { border-style: ridge; }
+.page > .black { border-color: #000000; }
+.page > .grey { border-color: #888888; }
+.page > .pale { border-color: #f4f4f4; }
+.page > .round { border-radius: 8px; }
+.page > .thin { border-width: 3px 1px 5px 2px; }
+.page > .mixed { border-style: groove solid inset ridge; border-color: #ff0000 #00ff00 #0000ff #ffff00; }
+---
+<div className="page">
+  <div className="inset" /><div className="outset" /><div className="groove" /><div className="ridge" />
+  <div className="inset black" /><div className="outset black" /><div className="groove black" /><div className="ridge black" />
+  <div className="inset grey" /><div className="outset grey" /><div className="groove grey" /><div className="ridge grey" />
+  <div className="inset pale" /><div className="outset pale" /><div className="groove pale" /><div className="ridge pale" />
+  <div className="inset round" /><div className="groove round" /><div className="groove thin" /><div className="mixed" />
 </div>

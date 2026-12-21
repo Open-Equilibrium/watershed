@@ -7,6 +7,7 @@ import 'package:vector_math/vector_math_64.dart' show Matrix4;
 import 'css_box.dart';
 import 'css_filter.dart';
 import 'css_ink.dart';
+import 'css_svg_marker.dart';
 import 'css_svg_shape.dart';
 import 'css_transform.dart';
 import 'css_value.dart';
@@ -14,8 +15,9 @@ import 'css_value.dart';
 final class SvgPainter {
   SvgPainter(this.svg, this.ink) : view = viewOf(svg) {
     for (final box in svg.all) {
-      if (box.tag.endsWith('Gradient') && box.props['id'] is String) {
-        _gradients['${box.props['id']}'] = box;
+      if (box.props['id'] case final String id) {
+        if (box.tag.endsWith('Gradient')) _gradients[id] = box;
+        if (box.tag == 'marker') _markers[id] = box;
       }
     }
   }
@@ -24,12 +26,13 @@ final class SvgPainter {
   final AppInk ink;
   final Rect view;
   final _gradients = <String, Box>{};
+  final _markers = <String, Box>{};
+  final _drawing = <Box>{};
 
-  void paint(Canvas canvas, Rect rect) {
-    canvas
-      ..save()
-      ..clipRect(rect)
-      ..transform(svgMatrix(svg, rect).storage);
+  void paint(Canvas canvas, Rect rect, {bool clipped = true}) {
+    canvas.save();
+    if (clipped) canvas.clipRect(rect);
+    canvas.transform(svgMatrix(svg, rect).storage);
     for (final child in svg.children) {
       _shape(canvas, child);
     }
@@ -43,7 +46,9 @@ final class SvgPainter {
     final filter = imageFilter(style.filters);
     final grouped =
         style.opacity < 1 &&
-            (box.children.isNotEmpty || strokes(box) && fills(box)) ||
+            (box.children.isNotEmpty ||
+                strokes(box) && fills(box) ||
+                marked(box)) ||
         filter != null ||
         style.blend != null;
     if (matrix != null) {
@@ -69,6 +74,7 @@ final class SvgPainter {
           break;
         default:
           _path(canvas, box, pathOf(box), alpha);
+          if (marked(box)) _marks(canvas, box);
       }
     }
     if (box.tag != 'text') {
@@ -78,6 +84,26 @@ final class SvgPainter {
     }
     if (grouped) canvas.restore();
     if (matrix != null) canvas.restore();
+  }
+
+  void _marks(Canvas canvas, Box shape) {
+    for (final (id, joint, side) in markersOn(shape)) {
+      final marker = _markers[id];
+      if (marker == null || !ink.spendMarks(marker.all.length)) continue;
+      final place = markerPlace(marker, shape, joint, side);
+      if (place == null || !_drawing.add(marker)) continue;
+      final (matrix, view) = place;
+      canvas
+        ..save()
+        ..transform(matrix.storage);
+      if (marker.clips) canvas.clipRect(view);
+      canvas.transform(svgMatrix(marker, view).storage);
+      for (final child in marker.children) {
+        _shape(canvas, child);
+      }
+      canvas.restore();
+      _drawing.remove(marker);
+    }
   }
 
   Paint? _paint(Object? source, Rect bounds, double alpha, Color? fallback) {

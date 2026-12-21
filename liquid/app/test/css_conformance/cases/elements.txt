@@ -115,3 +115,16 @@ ul, ol { margin: 0; padding-left: 40px; }
   <ul className="both"><li>p</li></ul>
   <ol className="in"><li>p</li><li>p<ul><li>p</li></ul></li></ol>
 </div>
+
+=== list-empty paint=2
+ul { margin: 0 0 10px; }
+.big { font-size: 40px; line-height: 1; }
+.flat { list-style: none; }
+.boxed > li { background: #ff0; padding: 5px; border-left: 3px solid #00f; }
+---
+<div className="page">
+  <ul><li /><li>x</li><li><p>x</p></li></ul>
+  <ul className="big"><li /><li><div><div>x</div></div></li></ul>
+  <ul className="flat"><li /><li>x</li></ul>
+  <ul className="boxed"><li /><li>x</li></ul>
+</div>

@@ -6,7 +6,53 @@ final _pathToken = RegExp(
   r'[a-zA-Z]|[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?',
 );
 
-Path svgPath(String d) {
+final class Joint {
+  Joint(this.at, [this.arrives]);
+
+  final Offset at;
+  Offset? arrives;
+  Offset? leaves;
+}
+
+final class Joints {
+  final found = <Joint>[];
+  Joint? _opening;
+
+  void start(double x, double y) => found.add(_opening = Joint(Offset(x, y)));
+
+  void close() {
+    if (_opening case final opening?) {
+      step([opening.at]);
+      opening.arrives ??= found.last.arrives;
+      found.last.leaves = opening.leaves;
+    }
+  }
+
+  void step(List<Offset> points) {
+    if (found.isEmpty) return;
+    final from = found.last.at;
+    final all = [from, ...points];
+    final to = all.last;
+    Offset first(Iterable<Offset> steps) =>
+        steps.where((step) => step != Offset.zero).firstOrNull ?? Offset.zero;
+    found.last.leaves ??= first(all.map((point) => point - from));
+    found.add(Joint(to, first(all.reversed.map((point) => to - point))));
+  }
+
+  void arc(Path path) {
+    for (final metric in path.computeMetrics()) {
+      final (start, end) = (
+        metric.getTangentForOffset(0),
+        metric.getTangentForOffset(metric.length),
+      );
+      if (start == null || end == null || found.isEmpty) return;
+      found.last.leaves ??= start.vector;
+      found.add(Joint(end.position, end.vector));
+    }
+  }
+}
+
+Path svgPath(String d, [Joints? joints]) {
   final tokens = [for (final found in _pathToken.allMatches(d)) found[0]!];
   final path = Path();
   var index = 0;
@@ -43,15 +89,19 @@ Path svgPath(String d) {
         (x, y) = (ox + next(), oy + next());
         (startX, startY) = (x, y);
         path.moveTo(x, y);
+        joints?.start(x, y);
       case 'L':
         (x, y) = (ox + next(), oy + next());
         path.lineTo(x, y);
+        joints?.step([Offset(x, y)]);
       case 'H':
         x = ox + next();
         path.lineTo(x, y);
+        joints?.step([Offset(x, y)]);
       case 'V':
         y = oy + next();
         path.lineTo(x, y);
+        joints?.step([Offset(x, y)]);
       case 'C' || 'S':
         final smooth = kind == 'S';
         final reflect = smooth && 'CS'.contains(last) && last.isNotEmpty;
@@ -60,6 +110,11 @@ Path svgPath(String d) {
         (controlX, controlY) = (ox + next(), oy + next());
         (x, y) = (ox + next(), oy + next());
         path.cubicTo(x1, y1, controlX, controlY, x, y);
+        joints?.step([
+          Offset(x1, y1),
+          Offset(controlX, controlY),
+          Offset(x, y),
+        ]);
       case 'Q' || 'T':
         final smooth = kind == 'T';
         final reflect = 'QT'.contains(last) && last.isNotEmpty;
@@ -72,20 +127,29 @@ Path svgPath(String d) {
         }
         (x, y) = (ox + next(), oy + next());
         path.quadraticBezierTo(controlX, controlY, x, y);
+        joints?.step([Offset(controlX, controlY), Offset(x, y)]);
       case 'A':
         final (rx, ry, turn) = (next(), next(), next());
         final (large, sweep) = (flag() != 0, flag() != 0);
+        final from = Offset(x, y);
         (x, y) = (ox + next(), oy + next());
-        path.arcToPoint(
+        void arc(Path path) => path.arcToPoint(
           Offset(x, y),
           radius: Radius.elliptical(rx.abs(), ry.abs()),
           rotation: turn,
           largeArc: large,
           clockwise: sweep,
         );
+        arc(path);
+        if (joints != null) {
+          final alone = Path()..moveTo(from.dx, from.dy);
+          arc(alone);
+          joints.arc(alone);
+        }
       case 'Z':
         path.close();
         (x, y) = (startX, startY);
+        joints?.close();
       default:
         index++;
     }

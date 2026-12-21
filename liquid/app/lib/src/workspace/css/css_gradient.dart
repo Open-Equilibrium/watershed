@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/painting.dart';
 import 'package:vector_math/vector_math_64.dart' show Matrix4;
 
+import 'css_lerp.dart';
 import 'css_value.dart';
 
 ui.Shader gradient(Json layer, Rect rect) {
@@ -114,7 +115,23 @@ ui.Shader gradient(Json layer, Rect rect) {
       at.add(least);
     }
   }
-  return (made, at);
+  return _premixed(made, at);
+}
+
+(List<Color>, List<double>) _premixed(List<Color> colours, List<double> at) {
+  final (made, places) = ([colours.first], [at.first]);
+  for (var i = 1; i < colours.length; i++) {
+    final (from, to) = (colours[i - 1], colours[i]);
+    if (from.a != to.a && from.a > 0 && to.a > 0 && at[i] > at[i - 1]) {
+      for (var step = 1; step < 8; step++) {
+        made.add(mixed(from, to, step / 8));
+        places.add(at[i - 1] + (at[i] - at[i - 1]) * step / 8);
+      }
+    }
+    made.add(to);
+    places.add(at[i]);
+  }
+  return (made, places);
 }
 
 (double, double) _span(List<double> places, TileMode mode) {

@@ -8,6 +8,7 @@ const REACH: f64 = 1e6;
 pub struct Context {
     pub em: f64,
     pub parent: f64,
+    pub parent_ex: f64,
     pub rem: f64,
     pub zero: f64,
     pub ex: f64,
@@ -24,6 +25,7 @@ impl Default for Context {
         Self {
             em: 16.0,
             parent: 16.0,
+            parent_ex: 8.0,
             rem: 16.0,
             zero: 8.0,
             ex: 8.0,

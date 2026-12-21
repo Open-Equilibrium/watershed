@@ -1,4 +1,5 @@
 import 'css_box.dart';
+import 'css_marker.dart';
 import 'css_style.dart';
 import 'css_value.dart';
 
@@ -12,11 +13,12 @@ final class _Builder {
 
   CssStyle _style(Json node) => styles[node['s']! as int];
 
-  Box _element(Json node) {
+  Box _element(Json node, [int number = 1]) {
     final tag = node['type']! as String;
     final props = node['props']! as Json;
     final box = Box(tag, props, _style(node), id: node['id'] as int?)
-      ..sensitive = (node['d'] as int?) ?? 0;
+      ..sensitive = (node['d'] as int?) ?? 0
+      ..number = number;
     if (node['ph'] case final int hint) box.placeholder = styles[hint];
     final children = (node['children'] as List?) ?? const [];
     if (_isKit(tag)) {
@@ -89,6 +91,8 @@ final class _Builder {
       'inline-grid',
     }.contains(box.base.display);
     final run = _Run(this, box);
+    if (marksInside(box)) run.marker();
+    if (children.isEmpty && marksOutside(box)) run.blank();
     var count = number(box.props['start'], 1).toInt();
     for (final child in _flat(children)) {
       if (child is! Json) {
@@ -101,9 +105,8 @@ final class _Builder {
         continue;
       }
       if (!style.loose) run.end();
-      final made = _element(child);
-      if (style.display == 'list-item') made.number = count++;
-      _adopt(box, made);
+      final item = style.display == 'list-item';
+      _adopt(box, _element(child, item ? count++ : 1));
     }
     run.end();
     if (items && box.children.any((child) => child.base.n('order') != 0)) {
@@ -156,6 +159,30 @@ final class _Run {
     pieces.add(Piece(PieceKind.text, host, text: text));
   }
 
+  void marker() {
+    final made = Box(markerTag, const {}, markerStyle(box.base))
+      ..parent = box
+      ..atomic = isSymbol(box.base);
+    if (made.atomic) {
+      pieces.add(Piece.atomic(made));
+    } else {
+      inlines.add(made);
+      pieces
+        ..add(Piece(PieceKind.open, made))
+        ..add(Piece(PieceKind.text, made, text: markerText(box)))
+        ..add(Piece(PieceKind.close, made));
+    }
+    spaced = true;
+  }
+
+  void blank() => pieces.add(
+    Piece.atomic(
+      Box('span', const {}, _blank)
+        ..atomic = true
+        ..parent = box,
+    ),
+  );
+
   void element(Json node, CssStyle style, Box owner) {
     final tag = node['type']! as String;
     if (tag == 'br') {
@@ -170,7 +197,9 @@ final class _Run {
         style.positioned ||
         style.stacks;
     if (whole) {
-      final made = builder._element(node)..parent = owner;
+      final made = builder._element(node)
+        ..atomic = true
+        ..parent = owner;
       pieces.add(Piece.atomic(made));
       spaced = false;
       return;
@@ -229,5 +258,7 @@ final class _Run {
     builder._adopt(box, made);
   }
 }
+
+final _blank = CssStyle(const {'display': 'inline-block'});
 
 bool _isKit(String tag) => tag.startsWith(RegExp('[A-Z]'));

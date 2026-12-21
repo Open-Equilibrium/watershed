@@ -74,8 +74,16 @@ Object? _startOf(CssStyle style, String name) {
 }
 
 final class _Transition {
-  _Transition(this.from, this.to, this.start, this.length, this.curve);
+  _Transition(
+    this.name,
+    this.from,
+    this.to,
+    this.start,
+    this.length,
+    this.curve,
+  );
 
+  final String name;
   final Object? from;
   final Object? to;
   final double start;
@@ -86,7 +94,7 @@ final class _Transition {
 
   Object? at(double now) => now <= start
       ? from
-      : lerpValue(from, to, eased(curve, (now - start) / length));
+      : lerpNamed(name, from, to, eased(curve, (now - start) / length));
 }
 
 final class Motion {
@@ -124,7 +132,9 @@ final class Motion {
       final delay = number(next.cycled('transition-delay', index));
       final from = shown.map[name] ?? _startOf(shown, name);
       if (length + delay <= 0 || from == null || to == null) continue;
+      if (!glides(name, from, to)) continue;
       _transitions[name] = _Transition(
+        name,
         from,
         to,
         now + delay,
@@ -235,7 +245,7 @@ final class Motion {
       }
       final span = to - from;
       final share = span <= 0 ? 1.0 : (at - from) / span;
-      over[name] = lerpValue(before, after, eased(own ?? curve, share));
+      over[name] = lerpNamed(name, before, after, eased(own ?? curve, share));
     }
   }
 }

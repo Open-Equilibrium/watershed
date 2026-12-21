@@ -7,7 +7,6 @@ const _box = 0.5;
 const _line = 1.0;
 const _real = 1.5;
 const _colour = 8;
-const _pattern = 0.35;
 const _white = 0xffffff;
 
 List<String> differences(
@@ -44,9 +43,7 @@ Iterable<String> _compared(Case item, Snapshot wanted, Snapshot drawn) sync* {
     }
   }
   if (wanted.paint case final paint? when paint.isNotEmpty) {
-    yield* item.options.containsKey('pattern')
-        ? _patterns(paint, drawn.paint!)
-        : _colours(paint, drawn.paint!);
+    yield* _colours(paint, drawn.paint!);
   }
 }
 
@@ -58,17 +55,6 @@ bool _near(Rect? a, Rect? b, double most) {
     a.width - b.width,
     a.height - b.height,
   ].every((gap) => gap.abs() <= most + 1e-6);
-}
-
-Iterable<String> _patterns(List<List<int?>> want, List<List<int?>> got) sync* {
-  int painted(List<List<int?>> rows) => rows
-      .expand((row) => row)
-      .where((colour) => colour != null && colour != _white)
-      .length;
-  final (a, b) = (painted(want), painted(got));
-  if ((a - b).abs() > math.max(a, b) * _pattern) {
-    yield '$a painted points, Liquid $b';
-  }
 }
 
 Iterable<String> _colours(List<List<int?>> want, List<List<int?>> got) sync* {

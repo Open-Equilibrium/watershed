@@ -33,8 +33,6 @@ final class Case {
 
   static final _line = RegExp(r'^---$', multiLine: true);
 
-  bool get refused => options.containsKey('refused');
-
   List<double> get widths => [
     for (final width in (options['widths'] ?? '400').split(','))
       double.parse(width),

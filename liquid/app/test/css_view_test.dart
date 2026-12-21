@@ -338,4 +338,57 @@ void main() {
     expect(heard, ['Title', 'Board', 'Inside', 'Go', 'After']);
     semantics.dispose();
   });
+
+  testWidgets('a press goes to the side of a cube that faces the reader', (
+    tester,
+  ) async {
+    final kit = CssKit(tester);
+    Map<String, Object?> side(int angle) => {
+      'display': 'block',
+      'position': 'absolute',
+      'top': 0,
+      'left': 0,
+      'width': 100,
+      'height': 100,
+      'transform': [
+        ['rotate', 0, 1, 0, angle],
+        ['translate', 0, 0, 50],
+      ],
+    };
+    await kit.show(
+      el('html', 0, 0, [
+        el('div', 1, 1, [
+          el('button', 2, 2, const [], {
+            'onClick': {'handler': 7},
+          }),
+          el('button', 3, 3, const [], {
+            'onClick': {'handler': 8},
+          }),
+        ]),
+      ]),
+      [
+        {'display': 'block'},
+        {
+          'display': 'block',
+          'position': 'relative',
+          'width': 100,
+          'height': 100,
+          'transform-style': 'preserve-3d',
+        },
+        side(0),
+        side(180),
+      ],
+    );
+    await tester.tapAt(
+      tester.getTopLeft(find.byType(CssView)) + const Offset(50, 50),
+    );
+    await tester.pump();
+    expect(
+      [
+        for (final (handler, _) in kit.workspace.sent)
+          if (handler > 0) handler,
+      ],
+      [7],
+    );
+  });
 }

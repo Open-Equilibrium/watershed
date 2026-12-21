@@ -7,6 +7,7 @@ const SHORTHANDS: &[(&str, &str)] = &[
     ),
     ("font-variant", "font-variant-numeric font-variant-caps"),
     ("list-style", "list-style-type list-style-position"),
+    ("marker", "marker-start marker-mid marker-end"),
     (
         "text-decoration",
         "text-decoration-line text-decoration-style text-decoration-color text-decoration-thickness",

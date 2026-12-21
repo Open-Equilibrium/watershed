@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:flutter/painting.dart' show TextLeadingDistribution, TextStyle;
@@ -105,13 +106,23 @@ final class CssStyle {
       list('rotate').isNotEmpty ||
       list('scale').isNotEmpty;
   late final double perspective = n('perspective');
-  late final bool deepens = str('transform-style') == 'preserve-3d';
+  late final bool deepens =
+      str('transform-style') == 'preserve-3d' &&
+      !clipsX &&
+      !clipsY &&
+      opacity >= 1 &&
+      filters.isEmpty &&
+      backdrop.isEmpty &&
+      blend == null &&
+      mask is! Map &&
+      clip.isEmpty &&
+      str('isolation') != 'isolate';
   late final List<Object?> filters = list('filter');
   late final List<Object?> backdrop = list('backdrop-filter');
   late final BlendMode? blend = _blend(str('mix-blend-mode', 'normal'));
   late final Object? mask = map['mask-image'];
   late final List<Object?> clip = list('clip-path');
-  late final Path outline = svgPath('${clip.last}');
+  late final Path outline = svgPath('${clip[1]}');
   late final bool nowrap = const {'nowrap', 'pre'}.contains(str('white-space'));
   late final bool clipsX = str('overflow-x', 'visible') != 'visible';
   late final bool clipsY = str('overflow-y', 'visible') != 'visible';
@@ -127,7 +138,7 @@ final class CssStyle {
     'hidden',
     'auto',
     'scroll',
-  }.contains(str('overflow-y'));
+  }.any((word) => word == map['overflow-x'] || word == map['overflow-y']);
   late final bool clipsText = list('background-clip').contains('text');
 
   late final bool stacks =
@@ -230,7 +241,7 @@ final class CssStyle {
       if (raw case [num x, num y, num blur, _, final colour, ...])
         Shadow(
           offset: Offset(x.toDouble(), y.toDouble()),
-          blurRadius: blur.toDouble(),
+          blurRadius: math.max(0, blur / 2 - 0.5) * math.sqrt(3),
           color: colourOf(colour) ?? const Color(0xff000000),
         ),
   ];
@@ -254,7 +265,7 @@ final class CssStyle {
   }) {
     final families = [
       for (final family in list('font-family')) fonts.name('$family'),
-      '.AppleSystemUIFont',
+      CssFonts.last,
     ];
     final weight = n('font-weight', 400);
     return TextStyle(

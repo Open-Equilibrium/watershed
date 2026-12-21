@@ -50,7 +50,7 @@ final class _Recorder {
     for (final (box, at) in _clips) {
       canvas
         ..save()
-        ..clipRRect(innerShape(box, at));
+        ..clipRRect(clipShape(box, at));
     }
     return canvas;
   }
@@ -59,7 +59,7 @@ final class _Recorder {
     _clips.add((box, at));
     _canvas
       ?..save()
-      ..clipRRect(innerShape(box, at));
+      ..clipRRect(clipShape(box, at));
   }
 
   void _pop() {
@@ -115,7 +115,7 @@ final class _Recorder {
     for (final (box, at, clips) in _outlined) {
       final canvas = _surface..save();
       for (final (box, at) in clips) {
-        canvas.clipRRect(innerShape(box, at));
+        canvas.clipRRect(clipShape(box, at));
       }
       _content.outline(canvas, at, box);
       canvas.restore();
@@ -147,7 +147,7 @@ final class _Recorder {
   }
 }
 
-const _painted = {'svg', 'img', 'canvas', 'progress', 'meter'};
+const _painted = {'svg', 'img', 'canvas', 'progress', 'meter', markerTag};
 
 bool _separate(Box box) =>
     box.isWidget ||

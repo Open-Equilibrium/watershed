@@ -31,6 +31,6 @@ void paintDecor(
   if (style.bordered) drawBorders(canvas, ink, style, shape);
 }
 
-void paintOutline(Canvas canvas, AppInk ink, Rect rect, CssStyle style) {
-  if (outlined(style)) drawOutline(canvas, ink, style, style.shape(rect));
+void paintOutline(Canvas canvas, AppInk ink, Rect rect, Box box) {
+  if (outlined(box.style)) drawOutline(canvas, ink, box, rect);
 }

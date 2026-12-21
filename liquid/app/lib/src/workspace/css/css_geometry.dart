@@ -5,87 +5,98 @@ import 'package:flutter/rendering.dart' show PointerEvent;
 import 'package:vector_math/vector_math_64.dart' show Matrix4;
 
 import 'css_box.dart';
+import 'css_space.dart';
 import 'css_value.dart';
-
-Matrix4? boxMatrix(Box box) {
-  final parent = box.parent;
-  final deep = parent?.style.perspective ?? 0;
-  if (!box.style.transformed && deep <= 0) return null;
-  final matrix = box.style.transform(box.size);
-  if (deep > 0) {
-    final origin = parent!.style.map['perspective-origin'] == null
-        ? parent.size.center(Offset.zero)
-        : positionOf(parent.style.map['perspective-origin'], parent.size);
-    final at = origin - box.pos;
-    matrix.leftMultiply(
-      Matrix4.translationValues(at.dx, at.dy, 0)
-        ..multiply(Matrix4.identity()..setEntry(3, 2, -1 / deep))
-        ..translateByDouble(-at.dx, -at.dy, 0, 1),
-    );
-  }
-  return matrix;
-}
-
-Matrix4 _deep(Box box) {
-  final own = boxMatrix(box) ?? Matrix4.identity();
-  final parent = box.parent;
-  if (parent == null || !parent.style.deepens) return own;
-  return _deep(parent)
-    ..translateByDouble(box.pos.dx, box.pos.dy, 0, 1)
-    ..multiply(own);
-}
-
-bool turnedAway(Box box) {
-  if (box.style.str('backface-visibility') != 'hidden') return false;
-  final matrix = _deep(box);
-  Offset at(double x, double y) =>
-      MatrixUtils.transformPoint(matrix, Offset(x, y));
-  final (a, b, c) = (at(0, 0), at(10, 0), at(0, 10));
-  final (u, v) = (b - a, c - a);
-  return u.dx * v.dy - u.dy * v.dx < 0;
-}
 
 Offset stuck(Box box) {
   if (box.style.position != 'sticky') return Offset.zero;
   var up = box.anchor;
-  while (up != null && !up.clips) {
+  while (up != null && !up.style.scrolls) {
     up = up.anchor;
   }
   final frame = up;
   final parent = box.parent;
   if (frame == null || parent == null) return Offset.zero;
-  final top = box.style.map['top'];
-  if (top == null || top == 'auto') return Offset.zero;
-  final at = box.global.dy - frame.global.dy - frame.border.top;
-  final wanted = resolve(top, frame.inner.height) - at;
-  final room =
-      parent.size.height - (box.global.dy - parent.global.dy) - box.size.height;
-  return Offset(0, wanted.clamp(0, math.max(0, room)));
-}
-
-Offset localTo(Box root, Box box, Offset at) {
-  final chain = <Box>[];
-  for (Box? up = box.owner; up != null; up = up.anchor?.owner) {
-    chain.add(up);
-    if (identical(up, root)) break;
+  final view = frame.contentRect.shift(frame.global);
+  final own = box.global & box.size;
+  final held = identical(parent, frame)
+      ? frame.padding.deflateRect(
+          (frame.inner.topLeft + frame.global - frame.scroll) &
+              frame.inner.size + frame.scrollRange.bottomRight(Offset.zero),
+        )
+      : parent.contentRect.shift(parent.global);
+  double margin(String side) =>
+      resolve(box.style.layout['margin-$side'], parent.contentRect.width);
+  double? edge(String side, double basis) {
+    final value = box.style.map[side];
+    return value == null || value == 'auto' ? null : resolve(value, basis);
   }
-  var local = at;
-  var from = Offset.zero;
-  for (final owner in chain.reversed) {
-    local -= owner.global - from + stuck(owner);
-    from = owner.global;
-    if (boxMatrix(owner) case final matrix? when !identical(owner, root)) {
-      final inverse = Matrix4.tryInvert(
-        PointerEvent.removePerspectiveTransform(matrix),
-      );
-      if (inverse != null) local = MatrixUtils.transformPoint(inverse, local);
+
+  double along(
+    double? near,
+    double? far,
+    (double, double) own,
+    (double, double) view,
+    (double, double) held,
+  ) {
+    var by = 0.0;
+    if (far != null) {
+      final wanted = math.min(0.0, view.$2 - far - own.$2);
+      by = math.max(wanted, math.min(0.0, held.$1 - own.$1));
     }
+    if (near != null) {
+      final wanted = math.max(0.0, view.$1 + near - own.$1);
+      final moved = math.min(wanted, math.max(0.0, held.$2 - own.$2));
+      if (moved > 0) by = moved;
+    }
+    return by;
   }
-  return local - (box.global - from);
+
+  return Offset(
+    along(
+      edge('left', view.width),
+      edge('right', view.width),
+      (own.left, own.right),
+      (view.left, view.right),
+      (held.left + margin('left'), held.right - margin('right')),
+    ),
+    along(
+      edge('top', view.height),
+      edge('bottom', view.height),
+      (own.top, own.bottom),
+      (view.top, view.bottom),
+      (held.top + margin('top'), held.bottom - margin('bottom')),
+    ),
+  );
 }
 
-double depthOf(Box box) {
-  final matrix = boxMatrix(box) ?? Matrix4.identity();
-  final (x, y) = (box.size.width / 2, box.size.height / 2);
-  return matrix.entry(2, 0) * x + matrix.entry(2, 1) * y + matrix.entry(2, 3);
+Offset? unmapped(Matrix4 matrix, Offset at) => switch (Matrix4.tryInvert(
+  PointerEvent.removePerspectiveTransform(matrix),
+)) {
+  final inverse? => MatrixUtils.transformPoint(inverse, at),
+  null => null,
+};
+
+Matrix4 placeOf(Box root, Box box) {
+  final chain = <Box>[];
+  Box? up = box.owner;
+  while (up != null && !identical(up, root)) {
+    chain.add(up);
+    up = spaceOf(up).anchor?.owner;
+  }
+  final matrix = Matrix4.identity();
+  var from = root.global;
+  for (final owner in chain.reversed) {
+    final start = spaceOf(owner);
+    final by = start.global - from + stuck(start);
+    from = owner.global;
+    matrix.translateByDouble(by.dx, by.dy, 0, 1);
+    final own = inSpace(owner) ? spaceMatrix(owner) : boxMatrix(owner);
+    if (own != null) matrix.multiply(own);
+  }
+  final by = box.global - from;
+  return matrix..translateByDouble(by.dx, by.dy, 0, 1);
 }
+
+Offset localTo(Box root, Box box, Offset at) =>
+    unmapped(placeOf(root, box), at) ?? at;

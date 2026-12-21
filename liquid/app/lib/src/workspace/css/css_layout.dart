@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter/painting.dart';
 
 import 'css_box.dart';
+import 'css_control.dart';
 import 'css_layout_native.dart';
 import 'css_replaced.dart';
 import 'css_value.dart';
@@ -44,11 +45,13 @@ final class BoxLayout {
     _inside(box).forEach(_visit);
   }
 
-  Json _style(Box box) => box.isText
-      ? const {}
-      : replaced.contains(box.tag) || box.isWidget
-      ? replacedStyle(box, host.natural(box))
-      : box.style.layout;
+  Json _style(Box box) {
+    if (box.isText) return const {};
+    if (controlOf(box) case final control?) return controlStyle(box, control);
+    return replaced.contains(box.tag) || box.isWidget
+        ? replacedStyle(box, host.natural(box))
+        : box.style.layout;
+  }
 
   void restyle(Box box) {
     final style = _style(box);

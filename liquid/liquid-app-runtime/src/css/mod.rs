@@ -3,6 +3,7 @@ mod cascade;
 mod colour;
 mod colour_space;
 mod computed;
+mod controls;
 mod elements;
 mod faces;
 mod font_face;

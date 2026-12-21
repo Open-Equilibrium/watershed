@@ -167,7 +167,7 @@ final class CasePage {
   }
 
   Rect _bounds(Box box, [Rect? inner]) => MatrixUtils.transformRect(
-    _placed(_state.scene.root!, box),
+    placeOf(_state.scene.root!, box),
     inner ?? Offset.zero & box.size,
   );
 
@@ -274,24 +274,6 @@ final class CasePage {
         ],
     ];
   }
-}
-
-Matrix4 _placed(Box root, Box box) {
-  final owners = <Box>[];
-  for (Box? up = box.owner; up != null; up = up.anchor?.owner) {
-    if (identical(up, root)) break;
-    owners.add(up);
-  }
-  final matrix = Matrix4.identity();
-  var from = Offset.zero;
-  for (final owner in owners.reversed) {
-    final by = owner.global - from + stuck(owner);
-    from = owner.global;
-    matrix.translateByDouble(by.dx, by.dy, 0, 1);
-    if (boxMatrix(owner) case final own?) matrix.multiply(own);
-  }
-  final by = box.global - from;
-  return matrix..translateByDouble(by.dx, by.dy, 0, 1);
 }
 
 final class _Words {

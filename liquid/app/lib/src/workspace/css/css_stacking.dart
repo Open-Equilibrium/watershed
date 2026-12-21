@@ -5,9 +5,9 @@ void arrange(Box top) {
     final style = box.style;
     final layered =
         identical(box, top) ||
-        !box.shape && !box.isText && (style.stacks || style.positioned);
+        !box.shape && !box.isText && (box.stacks || style.positioned);
     final stacks =
-        identical(box, top) || !box.shape && !box.isText && style.stacks;
+        identical(box, top) || !box.shape && !box.isText && box.stacks;
     box
       ..layered = layered
       ..owner = layered ? box : owner
@@ -31,7 +31,7 @@ void arrange(Box top) {
         for (final (index, layer) in box.layers.indexed) layer: index,
       };
       box.layers.sort((a, b) {
-        final by = (a.style.z ?? 0).compareTo(b.style.z ?? 0);
+        final by = (a.z ?? 0).compareTo(b.z ?? 0);
         return by != 0 ? by : places[a]!.compareTo(places[b]!);
       });
     }

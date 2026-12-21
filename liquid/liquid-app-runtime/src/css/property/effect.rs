@@ -1,5 +1,5 @@
 use super::position::centre;
-use super::{Outcome, Props, angle, bounded, expression, is, layers, lengths, px};
+use super::{Outcome, Props, angle, border, bounded, expression, is, layers, lengths, px};
 use crate::css::colour::{self, hex};
 use crate::css::tokens::{Token, split, trimmed, words};
 use crate::css::value::{Context, Quantity, evaluate};
@@ -126,7 +126,7 @@ fn clip(value: &[Token], context: &Context) -> Outcome<Json> {
         "inset" => inset(&tokens, context),
         "polygon" => polygon(args, context),
         "path" => match tokens.last() {
-            Some(Token::Text(d)) => Ok(json!(["path", d])),
+            Some(Token::Text(d)) => Ok(json!(["path", d, rule(args)])),
             _ => Err("path() takes a quoted SVG path".into()),
         },
         other => Err(format!("{other}() is not one of {SHAPES}")),
@@ -168,20 +168,33 @@ fn inset(tokens: &[&Token], context: &Context) -> Outcome<Json> {
         let token = given.filter_map(|at| edges.get(at)).next();
         read(token.ok_or("inset() needs a length")?)
     };
-    let corner = corners.first().map_or(Ok(json!(0)), |token| read(token))?;
+    let corners: Vec<Token> = corners.iter().map(|token| (*token).clone()).collect();
+    let corners = match corners.is_empty() {
+        true => vec![json!([0, 0]); 4],
+        false => border::corners(&corners, context)?,
+    };
     Ok(json!([
         "inset",
         edge(0)?,
         edge(1)?,
         edge(2)?,
         edge(3)?,
-        corner
+        corners
     ]))
+}
+
+fn rule(args: &[Token]) -> &'static str {
+    let first = split(args, &Token::Comma).into_iter().next();
+    match first.is_some_and(|first| is(trimmed(first), "evenodd")) {
+        true => "evenodd",
+        false => "nonzero",
+    }
 }
 
 fn polygon(args: &[Token], context: &Context) -> Outcome<Json> {
     let mut points = Vec::new();
     for part in split(args, &Token::Comma) {
+        let part = trimmed(part);
         if is(part, "nonzero") || is(part, "evenodd") {
             continue;
         }
@@ -191,5 +204,5 @@ fn polygon(args: &[Token], context: &Context) -> Outcome<Json> {
         }
         points.push(json!(pair));
     }
-    Ok(json!(["polygon", bounded(points)?]))
+    Ok(json!(["polygon", bounded(points)?, rule(args)]))
 }
