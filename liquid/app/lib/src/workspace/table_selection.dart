@@ -360,7 +360,7 @@ class CellSelection extends ChangeNotifier {
           (option) =>
               write(row, field, textValue(BridgeCellKind.select, option)),
         )
-        .then<void>((_) {}, onError: (Object _) {});
+        .ignore();
   }
 
   void pickDay(DateTime? day, {bool stay = true}) {
@@ -577,7 +577,7 @@ class CellSelection extends ChangeNotifier {
       return;
     }
     _written.remove((row.id, field.id));
-    write(row, field, cell).then<void>((_) {}, onError: (Object _) {});
+    write(row, field, cell).ignore();
   }
 
   void read(int? Function(String row) rowIndex) {

@@ -322,16 +322,14 @@ class _TablePageState extends State<TablePage> {
                                 (
                                   LucideIcons.lockOpen,
                                   'Stop protecting',
-                                  () => unawaited(
-                                    widget.state
-                                        .apply(
-                                          mutation(
-                                            BridgeMutationKind.unprotectTable,
-                                            block: widget.table,
-                                          ),
-                                        )
-                                        .then<void>((_) {}, onError: (_) {}),
-                                  ),
+                                  () => widget.state
+                                      .apply(
+                                        mutation(
+                                          BridgeMutationKind.unprotectTable,
+                                          block: widget.table,
+                                        ),
+                                      )
+                                      .ignore(),
                                 )
                               else
                                 (

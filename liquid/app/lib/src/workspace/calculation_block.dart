@@ -321,12 +321,12 @@ class _LineState extends State<_Line> {
 
   void _saveLabel() {
     if (_label.text == _line.label) return;
-    unawaited(widget.set(label: _label.text).then((_) {}, onError: (_) {}));
+    widget.set(label: _label.text).ignore();
   }
 
   void _restyle(BridgeLineStyle style) {
     if (style == _line.style) return;
-    unawaited(widget.set(style: style).then((_) {}, onError: (_) {}));
+    widget.set(style: style).ignore();
   }
 
   @override
