@@ -135,7 +135,7 @@ class SessionState {
     agents.composing.value ? newAgentDraft : draftOfThread(thread.key),
   );
 
-  late final _agents = AgentHostSet(() => unawaited(agents.agentChanged()));
+  late final _agents = AgentHostSet(_agentsAnnounced);
 
   late final agents = AgentsState(this);
 

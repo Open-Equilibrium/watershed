@@ -431,6 +431,16 @@ async fn threads_and_agents_follow_their_capability_set_through_every_change() {
     assert!(project.start(lost).await.is_err());
     assert_eq!(bound(), before, "a start that failed leaves no set behind");
 
+    let listed = project.threads().await.unwrap();
+    let delete = async |id: &str| {
+        let thread = listed.iter().find(|listed| listed.id == id).unwrap();
+        project.delete(thread, false).await.unwrap();
+    };
+    delete(fresh.id()).await;
+    assert_eq!(bound(), before - 1, "a deleted thread leaves no set behind");
+    delete(second.id()).await;
+    assert_eq!(bound(), before - 1, "an agent keeps the set of its thread");
+
     apply_sets(&host, "w1", vec![set_of("everyday", &["alpha"])]).await;
     on_set(&next, ThreadSet::None, &[]).await;
     service.stop().await;

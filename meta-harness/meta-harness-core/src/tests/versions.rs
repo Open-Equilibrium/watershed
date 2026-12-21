@@ -219,7 +219,6 @@ async fn a_failed_check_says_so_asks_nobody_else_and_keeps_the_version_found_bef
         "echo 'https://user:token@registry'",
         r#"echo '{"version":"--registry=https://user:token@x"}'"#,
         r#"echo '{"error":{"code":"E404"}}'"#,
-        "yes 9.9.9",
     ]
     .into_iter()
     .enumerate()
@@ -234,6 +233,26 @@ async fn a_failed_check_says_so_asks_nobody_else_and_keeps_the_version_found_bef
     assert_eq!(host.runs("uv"), 0);
     let web = &host.versions()["web"];
     assert_eq!(web.latest.as_deref(), Some("1.3.0"));
+}
+
+#[tokio::test]
+async fn an_endless_answer_ends_the_check_at_the_output_cap_and_not_at_the_time_limit() {
+    let host = Host::new(vec![server("web", "npx", "demo@1.2.3", &[])]);
+    let written = host.fixture.dir().join("written");
+    let kilobyte = "9".repeat(1023);
+    host.install(
+        "npm",
+        &format!(
+            "trap '' PIPE; n=0; while echo {kilobyte} 2>/dev/null; do n=$((n+1)); done; \
+             echo $n > '{}'; exit 1",
+            written.display()
+        ),
+    );
+    host.look().await;
+    let error = host.versions()["web"].error.clone().unwrap();
+    assert_eq!(error, "Couldn't check: npm reported an error.");
+    let kilobytes: u64 = read(&written).lines().last().unwrap().parse().unwrap();
+    assert!((4096..8192).contains(&kilobytes), "{kilobytes} KiB");
 }
 
 #[tokio::test]

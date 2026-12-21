@@ -203,7 +203,9 @@ class _CapabilitySideRowState extends State<CapabilitySideRow> {
           selected: widget.selected,
           child: Focus(
             focusNode: node,
-            onKeyEvent: (_, event) => widget.onKey(event),
+            onKeyEvent: (node, event) => node.hasPrimaryFocus
+                ? widget.onKey(event)
+                : KeyEventResult.ignored,
             child: InkWell(
               onTap: () {
                 node.requestFocus();

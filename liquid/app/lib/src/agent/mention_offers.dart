@@ -32,7 +32,9 @@ class MentionOffers extends ChangeNotifier {
     _dismissedFor = null;
   }
 
-  void forget() => _foundFor = null;
+  void forgetCatalog() {
+    if (_foundFor?.startsWith('@') != true) _foundFor = null;
+  }
 
   void choose(int index) {
     chosen = index;
