@@ -23,18 +23,13 @@ pub const HISTORY_DEFAULT: usize = 20;
 pub const HISTORY_MAX: usize = 200;
 
 const SUPPORT_DIR: &str = "Library/Application Support/Liquid";
-const SOCKET_DIR: &str = "cli";
-const SOCKET_FILE: &str = "channel.sock";
-const OFF_FILE: &str = "channel-off";
-const LINK_DIR: &str = "bin";
-const LINK_FILE: &str = "liq";
 
 pub fn socket_path_in(home: &Path) -> PathBuf {
-    home.join(SUPPORT_DIR).join(SOCKET_DIR).join(SOCKET_FILE)
+    home.join(SUPPORT_DIR).join("cli/channel.sock")
 }
 
 pub fn liq_link_in(home: &Path) -> PathBuf {
-    home.join(SUPPORT_DIR).join(LINK_DIR).join(LINK_FILE)
+    home.join(SUPPORT_DIR).join("bin/liq")
 }
 
 pub fn liq_link() -> Result<PathBuf, String> {
@@ -58,7 +53,7 @@ pub fn point_liq_link(link: &Path, bundled: &Path) -> Result<(), String> {
 }
 
 pub fn off_path(socket: &Path) -> PathBuf {
-    socket.with_file_name(OFF_FILE)
+    socket.with_file_name("channel-off")
 }
 
 pub fn socket_path() -> Result<PathBuf, String> {
@@ -119,17 +114,14 @@ pub struct Response {
 
 impl From<Result<Value, Failure>> for Response {
     fn from(outcome: Result<Value, Failure>) -> Self {
-        match outcome {
-            Ok(result) => Self {
-                ok: true,
-                result: Some(result),
-                error: None,
-            },
-            Err(error) => Self {
-                ok: false,
-                result: None,
-                error: Some(error),
-            },
+        let (result, error) = match outcome {
+            Ok(value) => (Some(value), None),
+            Err(error) => (None, Some(error)),
+        };
+        Self {
+            ok: error.is_none(),
+            result,
+            error,
         }
     }
 }
