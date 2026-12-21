@@ -143,8 +143,7 @@ void main() {
     (tester) async {
       await kit.show(tester, [const TextPart('Intro'), const CodePart('')]);
       await caretInCode(tester, 0);
-      kit.fake.deferredKinds = {BridgeQueryKind.section};
-      kit.fake.deferred = [];
+      kit.fake.deferReads(BridgeQueryKind.section);
       await key(tester, LogicalKeyboardKey.backspace);
       await tester.tap(find.byKey(const Key('page-title')));
       await tester.pump();

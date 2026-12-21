@@ -37,17 +37,13 @@ void main() {
   testWidgets('Delete View… opens at once and asks about the last View when '
       'the Table answers', (tester) async {
     await kit.show(tester, [TablePart(rows)]);
-    kit.fake.deferred = [];
-    kit.fake.deferredKinds = {BridgeQueryKind.tableViews};
+    kit.fake.deferReads(BridgeQueryKind.tableViews);
     await tap(tester, find.byKey(const Key('view actions')));
     await tester.tap(find.text('Delete View…'));
     await tester.pump();
     expect(find.textContaining('Delete the View'), findsOneWidget);
     expect(find.text('Delete the last View of “Expenses”?'), findsNothing);
-    kit.fake.deferredKinds = {};
-    for (final release in [...kit.fake.deferred!]) {
-      release.complete();
-    }
+    kit.fake.resumeReads();
     await tester.pumpAndSettle();
     expect(find.text('Delete the last View of “Expenses”?'), findsOneWidget);
   });
@@ -125,17 +121,13 @@ void main() {
         tabs: [tabOf(BridgeLayout.table, name: 'By amount')],
       ),
     );
-    kit.fake.deferred = [];
-    kit.fake.deferredKinds = {BridgeQueryKind.tableViews};
+    kit.fake.deferReads(BridgeQueryKind.tableViews);
     await tap(tester, find.byKey(const Key('view actions')));
     await tester.tap(find.text('Delete View…'));
     await tester.pump();
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
-    kit.fake.deferredKinds = {};
-    for (final release in [...kit.fake.deferred!]) {
-      release.complete();
-    }
+    kit.fake.resumeReads();
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('view actions')), findsNWidgets(2));
     expect(viewsOf(table), hasLength(2));

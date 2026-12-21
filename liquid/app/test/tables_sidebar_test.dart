@@ -83,16 +83,12 @@ void main() {
     await kit.show(tester, [TablePart(rows)]);
     await tap(tester, inSidebar(find.text('Expenses')));
     await tap(tester, find.byKey(const Key('table actions')));
-    kit.fake.deferred = [];
-    kit.fake.deferredKinds = {BridgeQueryKind.rows};
+    kit.fake.deferReads(BridgeQueryKind.rows);
     await tester.tap(find.text('Delete Table…'));
     await tester.pump();
     expect(find.text('Delete the Table “Expenses”?'), findsOneWidget);
     expect(find.textContaining('go with it'), findsNothing);
-    kit.fake.deferredKinds = {};
-    for (final release in [...kit.fake.deferred!]) {
-      release.complete();
-    }
+    kit.fake.resumeReads();
     await tester.pumpAndSettle();
     expect(find.textContaining('go with it'), findsOneWidget);
   });
@@ -123,21 +119,22 @@ void main() {
     expect(kit.workspace.open.value?.table, made.id);
   });
 
-  testWidgets('a new Table shows no read banner while its creation is pending', (
-    tester,
-  ) async {
-    await kit.show(tester, []);
-    final gate = kit.fake.gate = Completer<void>();
-    kit.fake.gatedKinds = {BridgeMutationKind.createTable};
-    await tester.tap(find.byTooltip('New Table'));
-    await tester.pumpAndSettle();
-    expect(find.byType(TablePage), findsOneWidget);
-    expect(find.textContaining('could not read the Workspace'), findsNothing);
-    gate.complete();
-    await tester.pumpAndSettle();
-    expect(find.textContaining('could not read the Workspace'), findsNothing);
-    expect(kit.fake.tables, hasLength(1));
-  });
+  testWidgets(
+    'a new Table shows no read banner while its creation is pending',
+    (tester) async {
+      await kit.show(tester, []);
+      final gate = kit.fake.gate = Completer<void>();
+      kit.fake.gatedKinds = {BridgeMutationKind.createTable};
+      await tester.tap(find.byTooltip('New Table'));
+      await tester.pumpAndSettle();
+      expect(find.byType(TablePage), findsOneWidget);
+      expect(find.textContaining('could not read the Workspace'), findsNothing);
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(find.textContaining('could not read the Workspace'), findsNothing);
+      expect(kit.fake.tables, hasLength(1));
+    },
+  );
 
   test('folded sections are kept on this device', () async {
     final dir = await Directory.systemTemp.createTemp('liquid-sidebar');

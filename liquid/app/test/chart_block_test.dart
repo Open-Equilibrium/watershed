@@ -77,16 +77,12 @@ void main() {
     );
     await tester.pumpAndSettle();
     await tap(tester, find.byKey(const Key('chart data')));
-    kit.fake.deferredKinds = {BridgeQueryKind.chart};
-    kit.fake.deferred = [];
+    kit.fake.deferReads(BridgeQueryKind.chart);
     await tap(tester, find.byKey(const Key('chart Group by')));
     await tap(tester, find.text('Category').last);
     await tap(tester, find.byKey(const Key('chart kind')));
     await tap(tester, find.text('Pie'));
-    kit.fake.deferredKinds = {};
-    for (final release in [...kit.fake.deferred!]) {
-      release.complete();
-    }
+    kit.fake.resumeReads();
     await tester.pumpAndSettle();
     expect(
       (lastSet().kind, lastSet().group),

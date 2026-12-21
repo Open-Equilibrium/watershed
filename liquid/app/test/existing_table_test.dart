@@ -90,8 +90,7 @@ void main() {
   ) async {
     await kit.show(tester, [const TextPart('')]);
     await addTable(tester, 'Expenses');
-    kit.fake.deferred = [];
-    kit.fake.deferredKinds = {BridgeQueryKind.tableViews};
+    kit.fake.deferReads(BridgeQueryKind.tableViews);
     await slash(tester, 'table');
     await key(tester, LogicalKeyboardKey.arrowDown);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
@@ -118,17 +117,13 @@ void main() {
         tabs: [tabOf(BridgeLayout.table, name: 'By amount')],
       ),
     );
-    kit.fake.deferred = [];
-    kit.fake.deferredKinds = {BridgeQueryKind.tableViews};
+    kit.fake.deferReads(BridgeQueryKind.tableViews);
     await slash(tester, 'table');
     await key(tester, LogicalKeyboardKey.arrowDown);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pump();
     expect(find.text('Or copy the tabs of'), findsNothing);
-    kit.fake.deferredKinds = {};
-    for (final release in [...kit.fake.deferred!]) {
-      release.complete();
-    }
+    kit.fake.resumeReads();
     await tester.pumpAndSettle();
     expect(find.text('Or copy the tabs of'), findsOneWidget);
     await key(tester, LogicalKeyboardKey.enter);

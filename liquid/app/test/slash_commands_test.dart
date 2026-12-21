@@ -180,8 +180,7 @@ void main() {
       await tester.pump();
       await typeIn(tester, '/');
       await typeIn(tester, 'inline');
-      kit.fake.deferredKinds = {BridgeQueryKind.tables};
-      kit.fake.deferred = [];
+      kit.fake.deferReads(BridgeQueryKind.tables);
       await key(tester, LogicalKeyboardKey.enter);
       await tester.runAsync(() => Future<void>.delayed(Duration.zero));
       expect(kit.fake.deferred, isNotEmpty);

@@ -104,8 +104,7 @@ void main() {
   ) async {
     await kit.show(tester, const [TextPart('Intro'), TextPart('Below')]);
     await place(tester, 1, (para: 0, offset: 0));
-    kit.fake.deferredKinds = {BridgeQueryKind.section};
-    kit.fake.deferred = [];
+    kit.fake.deferReads(BridgeQueryKind.section);
     await key(tester, LogicalKeyboardKey.backspace);
     await tester.tap(find.byKey(const Key('page-title')));
     await tester.pump();
@@ -238,15 +237,11 @@ void main() {
       await tester.tap(find.byKey(const Key('page-title')));
       final scroll = find.byType(CustomScrollView).last;
       final top = tester.widget<CustomScrollView>(scroll).controller!.offset;
-      kit.fake.deferred = [];
-      kit.fake.deferredKinds = {BridgeQueryKind.views};
+      kit.fake.deferReads(BridgeQueryKind.views);
       await key(tester, LogicalKeyboardKey.arrowDown);
       await tester.tap(kit.inTable(find.byKey(const ValueKey('cell r1 name'))));
       await tester.pumpAndSettle();
-      kit.fake.deferredKinds = {};
-      for (final release in [...kit.fake.deferred!]) {
-        release.complete();
-      }
+      kit.fake.resumeReads();
       await tester.pumpAndSettle();
       expect(kit.applied(BridgeMutationKind.addSection), isEmpty);
       expect(kit.fake.views[kit.page], hasLength(120));
@@ -297,16 +292,12 @@ void main() {
         const TextPart('Hello'),
       ]);
       await tester.tap(find.byKey(const Key('page-title')));
-      kit.fake.deferred = [];
-      kit.fake.deferredKinds = {BridgeQueryKind.views};
+      kit.fake.deferReads(BridgeQueryKind.views);
       await key(tester, LogicalKeyboardKey.arrowDown);
       await tester.tap(kit.inTable(find.byKey(const ValueKey('cell r1 name'))));
       await tester.tap(find.byKey(const Key('page-title')));
       await key(tester, LogicalKeyboardKey.arrowDown);
-      kit.fake.deferredKinds = {};
-      for (final release in [...kit.fake.deferred!]) {
-        release.complete();
-      }
+      kit.fake.resumeReads();
       await tester.pumpAndSettle();
       expect(FocusManager.instance.primaryFocus?.debugLabel, 'Section');
     },
@@ -370,14 +361,10 @@ void main() {
       'popover', (tester) async {
     await kit.show(tester, const [TextPart('Spent ')]);
     await place(tester, 0, (para: 0, offset: 6));
-    kit.fake.deferred = [];
-    kit.fake.deferredKinds = {BridgeQueryKind.tables};
+    kit.fake.deferReads(BridgeQueryKind.tables);
     await typeIn(tester, '=');
     kit.workspace.dropPendingPlacements();
-    kit.fake.deferredKinds = {};
-    for (final release in [...kit.fake.deferred!]) {
-      release.complete();
-    }
+    kit.fake.resumeReads();
     await tester.pumpAndSettle();
     expect(find.byType(FormulaField), findsNothing);
   });
@@ -445,15 +432,11 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      kit.fake.deferred = [];
-      kit.fake.deferredKinds = {BridgeQueryKind.section};
+      kit.fake.deferReads(BridgeQueryKind.section);
       await key(tester, LogicalKeyboardKey.enter);
       kit.workspace.dropPendingPlacements();
       editorOf(tester, 0).select((para: 0, offset: 0));
-      kit.fake.deferredKinds = {};
-      for (final release in [...kit.fake.deferred!]) {
-        release.complete();
-      }
+      kit.fake.resumeReads();
       await tester.pumpAndSettle();
       expect(editorOf(tester, 0).caret, (para: 0, offset: 0));
     },
@@ -570,17 +553,13 @@ void main() {
       kit.fake.gate = Completer<void>();
       kit.fake.gatedKinds = {BridgeMutationKind.addSection};
       await key(tester, LogicalKeyboardKey.enter);
-      kit.fake.deferred = [];
-      kit.fake.deferredKinds = {BridgeQueryKind.views};
+      kit.fake.deferReads(BridgeQueryKind.views);
       kit.fake.gate!.complete();
       await tester.pumpAndSettle();
       expect(sections(), [
         [''],
       ]);
-      kit.fake.deferredKinds = {};
-      for (final release in [...kit.fake.deferred!]) {
-        release.complete();
-      }
+      kit.fake.resumeReads();
       for (
         var frame = 0;
         frame < 20 && find.byType(SectionEditor).evaluate().isEmpty;
@@ -657,10 +636,7 @@ void main() {
       await kit.show(
         tester,
         [const CodePart('x = 1'), TablePart(expenses)],
-        before: () {
-          kit.fake.deferred = [];
-          kit.fake.deferredKinds = {BridgeQueryKind.code};
-        },
+        before: () => kit.fake.deferReads(BridgeQueryKind.code),
         settle: false,
       );
       await tester.tap(find.byKey(const Key('page-title')));
@@ -668,10 +644,7 @@ void main() {
       await tester.pump();
       await tester.tap(kit.inTable(find.byKey(const ValueKey('cell r1 name'))));
       kit.workspace.dropPendingPlacements();
-      kit.fake.deferredKinds = {};
-      for (final release in [...kit.fake.deferred!]) {
-        release.complete();
-      }
+      kit.fake.resumeReads();
       await tester.pumpAndSettle();
       expect(
         tester
@@ -686,20 +659,12 @@ void main() {
   testWidgets(
     'a click below a mounted Section whose editor is still loading adds the paragraph once the Section has loaded',
     (tester) async {
-      await kit.show(
-        tester,
-        const [TextPart('Hello')],
-        before: () {
-          kit.fake.deferred = [];
-          kit.fake.deferredKinds = {BridgeQueryKind.section};
-        },
-      );
+      await kit.show(tester, const [
+        TextPart('Hello'),
+      ], before: () => kit.fake.deferReads(BridgeQueryKind.section));
       final views = kit.workspace.currentPage.value!;
       views.caretAfter(views.count! - 1);
-      kit.fake.deferredKinds = {};
-      for (final release in [...kit.fake.deferred!]) {
-        release.complete();
-      }
+      kit.fake.resumeReads();
       await tester.pumpAndSettle();
       expect(sections(), [
         ['Hello', ''],

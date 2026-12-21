@@ -66,16 +66,12 @@ void main() {
     kit.workspace.openTable(table);
     await tester.pumpAndSettle();
     await tap(tester, find.byKey(const Key('table actions')));
-    kit.fake.deferred = [];
-    kit.fake.deferredKinds = {BridgeQueryKind.allows};
+    kit.fake.deferReads(BridgeQueryKind.allows);
     await tester.tap(find.text('Protect…'));
     await tester.pump();
     expect(find.text('Protect “Expenses”?'), findsOneWidget);
     expect(find.byKey(const Key('keep $canEdit')), findsNothing);
-    kit.fake.deferredKinds = {};
-    for (final release in [...kit.fake.deferred!]) {
-      release.complete();
-    }
+    kit.fake.resumeReads();
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('keep $canEdit')), findsOneWidget);
   });
