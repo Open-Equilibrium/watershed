@@ -60,6 +60,7 @@ import 'action_area.dart';
 import 'agent_cards.dart';
 import 'archive_pane.dart';
 import 'browser_tab.dart';
+import 'chat_drop.dart';
 import 'chat_settings.dart';
 import 'chat_view.dart';
 import 'citation_text.dart';
@@ -1198,6 +1199,29 @@ class _AgentShellState extends State<AgentShell> with Listening {
     );
   }
 
+  Widget _dropping(SessionState state, ThreadSession thread, Widget chat) =>
+      ListenableBuilder(
+        listenable: Listenable.merge([
+          _settings,
+          _page,
+          thread.request,
+          thread.handoff,
+          state.agents.open,
+        ]),
+        builder: (context, child) => ChatDrop(
+          enabled:
+              _settings.value == null &&
+              _page.value == null &&
+              !asksQuestions(thread.request.value) &&
+              thread.handoff.value == null &&
+              !state.agents.earlier,
+          onPaths: (paths) =>
+              state.attachPaths.value = [...state.attachPaths.value, ...paths],
+          child: child!,
+        ),
+        child: chat,
+      );
+
   Widget _agentSurface(SessionState state, ThreadSession thread) {
     final panels = _panels!;
     return Column(
@@ -1244,21 +1268,25 @@ class _AgentShellState extends State<AgentShell> with Listening {
                               onCloseDiff: () => _toggleRight(RightTab.diff),
                               onAddToChat: _addToChat,
                             ),
-                      child: ChatView(
-                        state: state,
-                        input: ActionArea(
+                      child: _dropping(
+                        state,
+                        thread,
+                        ChatView(
                           state: state,
-                          composer: state.composerDrafts.composer,
-                          composerFocus: _composerFocus,
+                          input: ActionArea(
+                            state: state,
+                            composer: state.composerDrafts.composer,
+                            composerFocus: _composerFocus,
+                            chatSettings: _chatSettings,
+                          ),
+                          cards: _cards,
+                          finding: _finding,
+                          onOpenDiff: (turn) => _openDiff(OneTurn(turn)),
                           chatSettings: _chatSettings,
+                          openCode: widget.capabilities == null
+                              ? null
+                              : _openCapability,
                         ),
-                        cards: _cards,
-                        finding: _finding,
-                        onOpenDiff: (turn) => _openDiff(OneTurn(turn)),
-                        chatSettings: _chatSettings,
-                        openCode: widget.capabilities == null
-                            ? null
-                            : _openCapability,
                       ),
                     );
                   },
