@@ -53,6 +53,7 @@ class RepositoryPeek extends StatefulWidget {
 class _RepositoryPeekState extends State<RepositoryPeek> {
   late Future<_Opened?> _opened = _open();
   var _reads = 0;
+  var _asked = 0;
 
   Future<_Opened?> _open() async {
     final checkout = await widget.checkout;
@@ -68,12 +69,24 @@ class _RepositoryPeekState extends State<RepositoryPeek> {
   }
 
   Future<void> _refresh() async {
+    final asked = ++_asked;
     final next = _open();
+    try {
+      await next;
+    } on Object catch (error) {
+      if (!mounted || asked != _asked) return;
+      final what = widget.row is IssueRow ? 'issue' : 'pull request';
+      widget.state.notify(
+        NoticeLevel.error,
+        'Could not read this $what. $error',
+      );
+      return;
+    }
+    if (!mounted || asked != _asked) return;
     setState(() {
       _opened = next;
       _reads++;
     });
-    await next.catchError((Object _) => null);
   }
 
   KeyEventResult _key(KeyEvent event) {
@@ -113,7 +126,8 @@ class _RepositoryPeekState extends State<RepositoryPeek> {
               future: _opened,
               builder: (context, snapshot) {
                 if (snapshot.hasError) return _notice(ws, 'Could not read it.');
-                if (snapshot.connectionState != ConnectionState.done) {
+                if (!snapshot.hasData &&
+                    snapshot.connectionState != ConnectionState.done) {
                   return _notice(ws, 'Loading…');
                 }
                 final opened = snapshot.data;

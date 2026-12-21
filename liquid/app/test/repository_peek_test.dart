@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/pull_request_tab.dart' show PullRequestView;
 import 'package:liquid/src/agent/session_menus.dart' show runOpener;
 import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/source.dart';
@@ -294,6 +296,45 @@ void main() {
     await press(tester, LogicalKeyboardKey.escape);
     expect(_peek, findsNothing);
     expect(_focusLabel, 'repository grid');
+  });
+
+  testWidgets('a refresh keeps the pull request and its tab on screen until '
+      'the new read arrives', (tester) async {
+    await pump(tester);
+    await tester.tap(find.text('Fix login timeout'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Timeline'));
+    await tester.pumpAndSettle();
+    final view = tester.state(find.byType(PullRequestView));
+    final read = git.gates['pullRequest'] = Completer<void>();
+    git.detail = pullRequestDetailOf(number: 212, title: 'Fix login timeouts');
+    await tester.tap(find.byKey(const Key('pull request menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Refresh'));
+    await tester.pumpAndSettle();
+    expect(tester.state(find.byType(PullRequestView)), same(view));
+    read.complete();
+    await tester.pumpAndSettle();
+    expect(tester.state(find.byType(PullRequestView)), same(view));
+    expect(
+      tester.widget<PullRequestView>(find.byType(PullRequestView)).detail,
+      git.detail,
+    );
+  });
+
+  testWidgets('a refresh that fails keeps the pull request and says why', (
+    tester,
+  ) async {
+    await pump(tester);
+    await tester.tap(find.text('Fix login timeout'));
+    await tester.pumpAndSettle();
+    git.failures['pullRequest'] = StateError('GitHub is down');
+    await tester.tap(find.byKey(const Key('pull request menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Refresh'));
+    await tester.pumpAndSettle();
+    expect(find.byType(PullRequestView), findsOne);
+    expect(session.notices.value.last.text, contains('GitHub is down'));
   });
 
   testWidgets('F6 moves focus between the list and the peek', (tester) async {
