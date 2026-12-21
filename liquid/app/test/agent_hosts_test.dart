@@ -103,7 +103,14 @@ class FakeLinks implements AgentHostLinks {
   }
 
   @override
-  Future<void> follow(String? address, BridgeFollows follows) async {
+  String? environmentOf(String? address) => null;
+
+  @override
+  Future<void> follow(
+    String? address,
+    BridgeFollows follows, {
+    String? environment,
+  }) async {
     followed.add((address, follows));
     hostFollows[address] = follows;
   }
@@ -151,15 +158,17 @@ class FakeLinks implements AgentHostLinks {
     String? address,
     BridgeFollows follows,
     BridgeCapabilities desired,
-    List<BridgeBlock> overwrite,
-  ) async => const BridgeApplyReport(blocks: [], values: []);
+    List<BridgeBlock> overwrite, {
+    String? environment,
+  }) async => const BridgeApplyReport(blocks: [], values: []);
 
   @override
   Future<BridgeApplyReport> compare(
     String? address,
     String workspace,
-    BridgeCapabilities desired,
-  ) async => const BridgeApplyReport(blocks: [], values: []);
+    BridgeCapabilities desired, {
+    String? environment,
+  }) async => const BridgeApplyReport(blocks: [], values: []);
 
   @override
   Future<BridgeGitHubStatus> githubStatus(String? address) async =>
@@ -169,7 +178,10 @@ class FakeLinks implements AgentHostLinks {
       );
 
   @override
-  Future<BridgeCapabilities> current(String? address) async =>
+  Future<BridgeCapabilities> current(
+    String? address, {
+    String? environment,
+  }) async =>
       const BridgeCapabilities(instructions: [], skills: [], mcpServers: []);
 
   @override

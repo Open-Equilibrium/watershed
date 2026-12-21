@@ -114,13 +114,17 @@ class ThreadTools extends ChangeNotifier {
 
   Future<void> read() async {
     final address = _address;
-    final host = _state.hostOf(address);
+    final host = _thread.viewHost;
     if (host == null || _tide) return;
     final reading = ++_reads;
     try {
       final sets = await host.capabilitiesSets();
       final followed = await host.capabilitiesFollows();
-      if (_thread._left || reading != _reads || address != _address) return;
+      if (_thread._left ||
+          reading != _reads ||
+          !identical(host, _thread.viewHost)) {
+        return;
+      }
       if (_found != null && _found!.address != address) {
         _picked = (choice: defaultSet, changes: noToolChanges);
       }

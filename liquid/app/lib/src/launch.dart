@@ -172,19 +172,23 @@ class RustAgentHostLinks implements AgentHostLinks {
     return null;
   }
 
-  HostBackend _connected(String? address) =>
-      _state.hostOf(address) ??
-      (throw AgentHostsError(
-        'Liquid is not connected to ${address ?? thisMacName}.',
-      ));
+  HostBackend _connected(String? address, [String? environment]) =>
+      _state.answers(address)
+      ? _state.liveHost(address, environment)
+      : throw AgentHostsError(
+          'Liquid is not connected to ${address ?? thisMacName}.',
+        );
 
   @override
   Future<BridgeFollows?> follows(String? address) async =>
       _connected(address).capabilitiesFollows();
 
   @override
-  Future<void> follow(String? address, BridgeFollows follows) async =>
-      _connected(address).capabilitiesFollow(follows);
+  Future<void> follow(
+    String? address,
+    BridgeFollows follows, {
+    String? environment,
+  }) async => _connected(address, environment).capabilitiesFollow(follows);
 
   @override
   Listenable get connections => _state.hostProblems;
@@ -193,23 +197,34 @@ class RustAgentHostLinks implements AgentHostLinks {
   bool online(String? address) => _state.answers(address);
 
   @override
+  String? environmentOf(String? address) => _state.environmentOf(address);
+
+  @override
   Future<BridgeApplyReport> apply(
     String? address,
     BridgeFollows follows,
     BridgeCapabilities desired,
-    List<BridgeBlock> overwrite,
-  ) async => _connected(address).capabilitiesApply(follows, desired, overwrite);
+    List<BridgeBlock> overwrite, {
+    String? environment,
+  }) async => _connected(
+    address,
+    environment,
+  ).capabilitiesApply(follows, desired, overwrite);
 
   @override
   Future<BridgeApplyReport> compare(
     String? address,
     String workspace,
-    BridgeCapabilities desired,
-  ) async => _connected(address).capabilitiesCompare(workspace, desired);
+    BridgeCapabilities desired, {
+    String? environment,
+  }) async =>
+      _connected(address, environment).capabilitiesCompare(workspace, desired);
 
   @override
-  Future<BridgeCapabilities> current(String? address) async =>
-      _connected(address).capabilitiesCurrent();
+  Future<BridgeCapabilities> current(
+    String? address, {
+    String? environment,
+  }) async => _connected(address, environment).capabilitiesCurrent();
 
   @override
   Future<BridgeGitHubStatus> githubStatus(String? address) async =>

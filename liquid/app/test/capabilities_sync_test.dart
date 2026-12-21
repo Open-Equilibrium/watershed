@@ -428,6 +428,89 @@ void main() {
     );
   });
 
+  group('another agent host at the same address', () {
+    const theirs = '{"command":"theirs"}';
+
+    testWidgets('gets nothing that was still on its way to the first one', (
+      tester,
+    ) async {
+      final stall = links.stallFollow[laptop] = Completer();
+      const byFolder = BridgeFollows(workspace: folder, name: 'Studio North');
+      links.following[laptop] = byFolder;
+      final s = start(saved: [saved('Laptop', laptop, follows: byFolder)]);
+      unawaited(s.start());
+      await settle(tester);
+      links.following[laptop] = other;
+      links.replace(laptop, FakeHost({github: theirs}));
+      links.stallFollow.clear();
+      stall.complete();
+      await settle(tester);
+
+      expect(links.hosts[laptop]!.blocks, {github: theirs});
+      expect(links.following[laptop], other);
+    });
+
+    testWidgets('keeps its own version of a block that was to be overwritten '
+        'on the first one', (tester) async {
+      final s = start(saved: [saved('Laptop', laptop)]);
+      await s.start();
+      await settle(tester);
+      links.hosts[laptop]!.blocks[github] = '{"command":"gh2"}';
+      await s.retry(laptop);
+      expect(s.resultOf(github).differs.single.name, 'Laptop');
+
+      final confirmed = s.overwriter(laptop, github);
+      links.replace(laptop, FakeHost({github: theirs}));
+      await settle(tester);
+      await expectLater(confirmed(), throwsStateError);
+      await s.retry(laptop);
+
+      expect(links.hosts[laptop]!.blocks[github], theirs);
+      final differs = s.resultOf(github).differs.single.state as Differs;
+      expect(hostVersion(differs.report), theirs);
+    });
+
+    testWidgets('keeps its own version when the first one was taken over', (
+      tester,
+    ) async {
+      final s = start(saved: [saved('Laptop', laptop)]);
+      await s.start();
+      await settle(tester);
+      links.hosts[laptop]!.blocks[github] = '{"command":"gh2"}';
+      await s.retry(laptop);
+
+      final stall = model.stallExport = Completer();
+      final taking = s.takeOver(laptop, github);
+      await settle(tester);
+      links.replace(laptop, FakeHost({github: theirs}));
+      stall.complete();
+      await taking;
+      await settle(tester);
+
+      expect(model.config[github], '{"command":"gh2"}');
+      expect(links.hosts[laptop]!.blocks[github], theirs);
+    });
+
+    testWidgets('keeps its own configuration when it answers during the first '
+        'import', (tester) async {
+      model = FakeArea()..stallImport = Completer();
+      final mine = {codeReview: 'Review', github: '{"command":"gh"}'};
+      links.hosts[null] = FakeHost({...mine});
+      links.hosts[laptop] = FakeHost({...mine});
+      final s = start(saved: [saved('Laptop', laptop)]);
+      unawaited(s.start());
+      await settle(tester);
+      expect(model.log, ['import from This Mac']);
+
+      links.replace(laptop, FakeHost({github: theirs}));
+      model.stallImport!.complete();
+      await settle(tester);
+
+      expect(links.hosts[laptop]!.blocks[github], theirs);
+      expect(s.resultOf(github).differs.single.name, 'Laptop');
+    });
+  });
+
   testWidgets('a host still following the Workspace folder is moved to the '
       'Area before it gets the Workspace, and the Area id is kept', (
     tester,

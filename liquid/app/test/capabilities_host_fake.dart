@@ -99,6 +99,7 @@ class FakeHost {
 class FakeHostLinks implements AgentHostLinks {
   final hosts = <String?, FakeHost>{};
   final up = <String?>{};
+  final environments = <String?, String>{};
   final following = <String?, BridgeFollows>{};
   final followed = <(String?, String)>[];
   final applied = <String?>[];
@@ -132,11 +133,35 @@ class FakeHostLinks implements AgentHostLinks {
   bool online(String? address) => up.contains(address);
 
   @override
+  String? environmentOf(String? address) =>
+      up.contains(address) ? environments[address] ?? 'env-$address' : null;
+
+  FakeHost _on(String? address, String? environment) {
+    if (!up.contains(address)) throw StateError('not connected');
+    if (environment != null && environment != environmentOf(address)) {
+      throw StateError('another host');
+    }
+    return hosts[address]!;
+  }
+
+  void replace(String? address, FakeHost host) {
+    reach(address, online: false);
+    hosts[address] = host;
+    environments[address] = 'env-new';
+    reach(address);
+  }
+
+  @override
   Future<BridgeFollows?> follows(String? address) async => following[address];
 
   @override
-  Future<void> follow(String? address, BridgeFollows follows) async {
+  Future<void> follow(
+    String? address,
+    BridgeFollows follows, {
+    String? environment,
+  }) async {
     await stallFollow[address]?.future;
+    _on(address, environment);
     followed.add((address, follows.workspace));
     following[address] = follows;
   }
@@ -146,9 +171,10 @@ class FakeHostLinks implements AgentHostLinks {
     String? address,
     BridgeFollows follows,
     BridgeCapabilities desired,
-    List<BridgeBlock> overwrite,
-  ) async {
-    if (!up.contains(address)) throw StateError('not connected');
+    List<BridgeBlock> overwrite, {
+    String? environment,
+  }) async {
+    final host = _on(address, environment);
     final followed = following[address]?.workspace;
     if (followed != null && followed != follows.workspace) {
       throw StateError('This agent host follows another Workspace');
@@ -156,9 +182,9 @@ class FakeHostLinks implements AgentHostLinks {
     applied.add(address);
     await stall?.future;
     following[address] = follows;
-    if (hosts[address]!.setsError case final error?) throw error;
-    hosts[address]!.sets = desired.sets;
-    return hosts[address]!.plan(versionsOf(desired), {
+    if (host.setsError case final error?) throw error;
+    host.sets = desired.sets;
+    return host.plan(versionsOf(desired), {
       for (final block in overwrite) (kind: block.kind, name: block.name),
     }, write: true);
   }
@@ -167,17 +193,19 @@ class FakeHostLinks implements AgentHostLinks {
   Future<BridgeApplyReport> compare(
     String? address,
     String workspace,
-    BridgeCapabilities desired,
-  ) async {
+    BridgeCapabilities desired, {
+    String? environment,
+  }) async {
+    final host = _on(address, environment);
     await stallCompare[address]?.future;
-    return hosts[address]!.plan(versionsOf(desired), {}, write: false);
+    return host.plan(versionsOf(desired), {}, write: false);
   }
 
   @override
-  Future<BridgeCapabilities> current(String? address) async {
-    if (!up.contains(address)) throw StateError('not connected');
-    return capabilitiesOf(hosts[address]!.blocks);
-  }
+  Future<BridgeCapabilities> current(
+    String? address, {
+    String? environment,
+  }) async => capabilitiesOf(_on(address, environment).blocks);
 
   BridgeCheck Function(String text) answer = (_) =>
       const BridgeCheck(checked: true, diagnostics: []);
@@ -249,6 +277,7 @@ class FakeArea implements CapabilitiesModel {
   Future<List<BridgeCodeReview>> Function() reviews = () async => const [];
   String Function(String text) taken = (text) => text;
   Completer<void>? stallExport;
+  Completer<void>? stallImport;
   Object? readError;
   Object? importError;
 
@@ -307,6 +336,7 @@ class FakeArea implements CapabilitiesModel {
   @override
   Future<void> import(String host, BridgeCapabilities desired) async {
     log.add('import from $host');
+    await stallImport?.future;
     if (importError case final error?) throw error;
     config = versionsOf(desired)
         .map((block, version) => MapEntry(block, _taken(version)));
