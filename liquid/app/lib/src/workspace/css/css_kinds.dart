@@ -79,6 +79,8 @@ extension BoxKinds on Box {
       tag == 'textarea' ||
       isField && tag == 'input' && !ticks && kind != 'range';
 
+  bool get links => tag == 'a' && props['href'] != null;
+
   bool get presses => switch (tag) {
     'button' => true,
     'summary' => parent?.tag == 'details',

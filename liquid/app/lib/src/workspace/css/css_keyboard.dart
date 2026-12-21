@@ -56,7 +56,8 @@ KeyEventResult keyed(CssInput input, Box box, KeyEvent event) {
   }
   final clicks = box.presses || !box.isField && events.hears(box, 'onClick');
   if (first &&
-      (name == ' ' && (clicks || box.ticks) || name == 'Enter' && clicks)) {
+      (name == ' ' && (clicks || box.ticks) ||
+          name == 'Enter' && (clicks || box.links))) {
     final middle = box.global + box.size.center(Offset.zero);
     events.send([step, CssStep('onClick', box, at: middle, value: heldKeys())]);
     return KeyEventResult.handled;

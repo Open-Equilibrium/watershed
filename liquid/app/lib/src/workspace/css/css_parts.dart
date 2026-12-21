@@ -161,7 +161,8 @@ final class SceneParts {
           : Semantics(
               container: true,
               sortKey: OrdinalSortKey((_order[box] ?? 0).toDouble()),
-              button: !region,
+              button: !region && !box.links,
+              link: box.links,
               enabled: region ? null : !box.disabled,
               label: name,
               value: CssPicker.fits(box) ? '${box.props['value'] ?? ''}' : null,

@@ -420,6 +420,7 @@ final class CssInput {
       (box.isField ||
           box.isMoment ||
           box.presses ||
+          box.links ||
           box.kind == 'color' ||
           box.kind == 'list' ||
           box.isLayer ||

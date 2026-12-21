@@ -72,6 +72,10 @@ impl Element for At<'_, '_> {
     }
 
     fn flag(self, name: &str) -> bool {
+        if matches!(name, "link" | "any-link" | "visited") {
+            let links = self.node().tag == "a" && self.attribute("href").is_some();
+            return links && name != "visited";
+        }
         let json = self.node().json;
         let Some(flags) = json["now"]["is"].as_str() else {
             let off = self.attribute("disabled").is_some();

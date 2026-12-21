@@ -65,8 +65,11 @@ pub trait Element: Copy {
     fn is_part(self) -> bool;
 }
 
-const STATES: &str = ":hover, :active, :focus, :focus-visible, :focus-within, :first-child, :last-child, :only-child, :nth-child(), :nth-last-child(), :nth-of-type(), :first-of-type, :last-of-type, :not(), :is(), :where(), :root, :empty, :disabled, :enabled, :checked, :indeterminate, :required, :optional, :valid, :invalid, :user-valid, :user-invalid, :in-range, :out-of-range, :placeholder-shown, :read-only, :read-write, :default, :open, :modal";
-const FLAGS: [&str; 19] = [
+const STATES: &str = ":hover, :active, :focus, :focus-visible, :focus-within, :first-child, :last-child, :only-child, :nth-child(), :nth-last-child(), :nth-of-type(), :first-of-type, :last-of-type, :not(), :is(), :where(), :root, :empty, :disabled, :enabled, :checked, :indeterminate, :required, :optional, :valid, :invalid, :user-valid, :user-invalid, :in-range, :out-of-range, :placeholder-shown, :read-only, :read-write, :default, :open, :modal, :link, :any-link, :visited";
+const FLAGS: [&str; 22] = [
+    "link",
+    "any-link",
+    "visited",
     "disabled",
     "enabled",
     "checked",

@@ -197,7 +197,7 @@ impl AppCheck {
         json!({
             "built": self.built,
             "errors": self.errors,
-            "notes": self.notes,
+            "notes": self.notes.iter().cloned().chain(astray(&self.tree)).collect::<Vec<_>>(),
             "declaration": self.declaration,
             "ui": text_list(&self.tree),
             "presses": self.presses,
@@ -362,6 +362,23 @@ fn refs(node: &Value) -> Vec<u64> {
         .collect()
 }
 
+fn addresses(node: &Value) -> Vec<&str> {
+    let own = node["props"]["href"].as_str();
+    own.into_iter()
+        .filter(|address| node["type"] == "a" && !address.starts_with('#'))
+        .chain(children(node).flat_map(addresses))
+        .collect()
+}
+
+fn astray(tree: &Value) -> Option<String> {
+    let found = addresses(tree);
+    let first = found.first()?.chars().take(80).collect::<String>();
+    Some(format!(
+        "{} <a href> of this App open nothing, for example {first}; an App opens no address, only \"#id\" goes to a place in it",
+        found.len()
+    ))
+}
+
 fn element_kind(tree: &Value, handler: u64) -> Option<&str> {
     let kind = tree["type"].as_str();
     let held = handlers(&tree["props"]).find(|(_, id)| *id == handler);
@@ -454,7 +471,7 @@ fn free_lines(node: &Value, kind: &str, depth: usize, lines: &mut Vec<String>) {
         .collect();
     let silent = !children(node).any(|child| words(child).is_some());
     let field = matches!(kind, "input" | "textarea" | "select");
-    let plain = name.is_none() && events.is_empty() && !field && silent;
+    let plain = name.is_none() && events.is_empty() && !field && silent && props["href"].is_null();
     let hidden = props["aria-hidden"] == "true" || props["aria-hidden"] == true;
     if hidden || matches!(kind, "defs" | "br") || (kind == "canvas" && plain) {
         return;
@@ -466,8 +483,12 @@ fn free_lines(node: &Value, kind: &str, depth: usize, lines: &mut Vec<String>) {
         if let Some(name) = name {
             line.push_str(&format!(" \"{name}\""));
         }
-        if let Some(value) = props.get("value").or(props.get("checked")) {
+        let value = props.get("value").or(props.get("checked"));
+        if let Some(value) = value.filter(|value| **value != "") {
             line.push_str(&format!(" = {value}"));
+        }
+        if let Some(address) = props["href"].as_str() {
+            line.push_str(&format!(" -> {address}"));
         }
         if props["disabled"] == true {
             line.push_str(" (disabled)");

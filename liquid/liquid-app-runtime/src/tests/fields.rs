@@ -337,3 +337,25 @@ export default function View() {
     ];
     assert_eq!(says(ui, &steps)[2], "in,set,out,unset");
 }
+
+#[test]
+fn a_link_goes_to_a_place_in_the_app_and_nowhere_else() {
+    let ui = r##"export default () => <main>
+  <a id="far" href="https://example.com/x">x</a><a id="near" href="#part%20two">y</a>
+  <a id="off" href="#held" onClick={(event) => event.preventDefault()}>z</a><a id="top" href="#">t</a>
+  <details id="held"><summary>s</summary><p id="part two">here</p></details></main>;"##;
+    let steps = ["far", "near", "off", "top"].map(|id| ("onClick", id, json!({})));
+    let seen = acts(ui, &steps);
+    let asked: Vec<Vec<Value>> = seen[1..]
+        .iter()
+        .map(|answer| {
+            let asks = css(answer)["asks"].as_array().cloned().unwrap_or_default();
+            asks.iter().map(|ask| ask[2].clone()).collect()
+        })
+        .collect();
+    assert_eq!(asked[0], [json!(null); 0]);
+    assert_eq!(asked[1], ["reveal", "focus"]);
+    assert_eq!(state(&seen[2], "held")["open"], true, "{}", seen[2]);
+    assert_eq!(asked[2], asked[1], "nothing new");
+    assert_eq!(asked[3], ["reveal", "focus", "reveal", "focus"]);
+}

@@ -38,7 +38,10 @@ final class CssEvents {
       _always.contains(step.on) ||
       step.on == 'onBlur' && (step.box?.acts ?? false) ||
       step.on == 'onClick' &&
-          (step.box?.chain.any((up) => up.acts || up.tag == 'label') ?? false);
+          (step.box?.chain.any(
+                (up) => up.acts || up.links || up.tag == 'label',
+              ) ??
+              false);
 
   int send(List<CssStep> steps, {Settled? then, bool reply = false}) {
     final heard = [

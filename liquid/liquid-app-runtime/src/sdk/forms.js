@@ -126,6 +126,7 @@ function activate(node) {
       return field && field !== node ? void press(field, {}) : undefined;
     }
     if (at.type === "summary" && at.host?.type === "details") return setOpen(at.host, !at.host.own.open);
+    if (at.type === "a" && at.props.href !== undefined) return travel(`${at.props.href}`);
     if (!HANDLED.has(at.type)) continue;
     if (isOff(at)) return;
     const form = formOf(at);
@@ -133,6 +134,18 @@ function activate(node) {
     if (form && resets(at)) return void view.queue.push(() => reset(form));
     return;
   }
+}
+
+function travel(address) {
+  if (!address.startsWith("#")) return;
+  let name = address.slice(1);
+  try { name = decodeURIComponent(name); } catch {}
+  const named = view.order.find((node) => `${node.props.id ?? ""}` === name) ?? view.order.find((node) => node.type === "a" && node.props.name === name);
+  const place = name === "" ? view.order[0] : named ?? (name.toLowerCase() === "top" ? view.order[0] : undefined);
+  if (!place) return;
+  for (let up = place.host; up; up = up.host) if (up.type === "details") setOpen(up, true);
+  ask(place, "reveal", "start", "nearest", false);
+  ask(place, "focus");
 }
 
 function setOpen(node, open) {

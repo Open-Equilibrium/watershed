@@ -11,9 +11,8 @@ export const Fragment = Symbol.for("liquid.fragment");
 
 const words = (text) => new Set(text.split(" "));
 const SHAPES = words("svg g path rect circle ellipse line polyline polygon text defs linearGradient radialGradient stop marker");
-const TAGS = words("div span p h1 h2 h3 h4 h5 h6 hgroup ul ol menu li dl dt dd button input textarea select option optgroup datalist label legend output img br wbr hr strong b em i u s del ins small sub sup code pre kbd samp var dfn abbr cite q data mark bdi blockquote section article search header footer main nav aside form figure figcaption fieldset address canvas progress meter time table caption colgroup col thead tbody tfoot tr td th details summary dialog");
+const TAGS = words("div span a p h1 h2 h3 h4 h5 h6 hgroup ul ol menu li dl dt dd button input textarea select option optgroup datalist label legend output img br wbr hr strong b em i u s big del ins small sub sup code pre kbd samp var dfn abbr cite q data mark bdi blockquote section article search header footer main nav aside form figure figcaption fieldset address canvas progress meter time table caption colgroup col thead tbody tfoot tr td th details summary dialog");
 const HINTS = {
-  a: "Apps cannot open addresses; use <button onClick>",
   style: "put CSS in a .css file and import it", link: "import \"./styles.css\" in ui.tsx", script: "import the file in ui.tsx",
   iframe: "Apps cannot show web pages", video: "video is not supported yet; animate with @keyframes or <canvas>",
   audio: "sound is not supported yet", use: "write the shape where you need it", clipPath: "use the CSS property clip-path",
@@ -26,7 +25,7 @@ const COMMON = words("ref className style id title role tabIndex key hidden auto
 const EVENTS = words("onClick onDoubleClick onPointerDown onPointerMove onPointerUp onPointerCancel onPointerEnter onPointerLeave onKeyDown onKeyUp onChange onInput onFocus onBlur onWheel onSubmit onReset onInvalid onToggle onClose onCancel");
 const SENDS = "type name value disabled form formAction formNoValidate";
 const PROPS = {
-  img: words("src alt width height"), canvas: words("width height draw animate"), label: words("htmlFor"), time: words("dateTime"),
+  a: words("href target rel hrefLang type name"), img: words("src alt width height"), canvas: words("width height draw animate"), label: words("htmlFor"), time: words("dateTime"),
   input: words(`${SENDS} checked defaultValue defaultChecked placeholder min max step pattern required readOnly multiple minLength maxLength size list autoComplete`),
   textarea: words("value defaultValue placeholder rows cols wrap name disabled required readOnly minLength maxLength form autoComplete"),
   select: words("value defaultValue name disabled required multiple size form autoComplete"),
@@ -39,7 +38,7 @@ const PROPS = {
 };
 const SHAPE = words("d x y x1 y1 x2 y2 cx cy r rx ry width height viewBox preserveAspectRatio points transform fill stroke strokeWidth strokeLinecap strokeLinejoin strokeDasharray strokeDashoffset strokeMiterlimit fillOpacity strokeOpacity fillRule clipRule opacity textAnchor dominantBaseline fontSize fontWeight fontFamily letterSpacing offset stopColor stopOpacity gradientUnits gradientTransform spreadMethod fx fy dx dy pathLength vectorEffect xmlns markerStart markerMid markerEnd markerWidth markerHeight markerUnits refX refY orient");
 const PROP_HINTS = {
-  class: "use className", for: "use htmlFor", onclick: "use onClick", href: "Apps cannot open addresses; use onClick",
+  class: "use className", for: "use htmlFor", onclick: "use onClick", href: "put it on an <a>, or use onClick", download: "an App saves no files; show the text for people to copy",
   dangerouslySetInnerHTML: "write the elements as TSX", autofocus: "use autoFocus",
   onMouseEnter: "use onPointerEnter or :hover", onMouseLeave: "use onPointerLeave or :hover", onMouseDown: "use onPointerDown",
   onMouseMove: "use onPointerMove", onMouseUp: "use onPointerUp", onTouchStart: "use onPointerDown", onPress: "use onClick",

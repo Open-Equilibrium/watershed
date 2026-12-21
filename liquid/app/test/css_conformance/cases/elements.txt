@@ -145,3 +145,38 @@ ul { margin: 0 0 10px; }
   <div><q>x <q>x</q> x</q> <var>x</var> <dfn>x</dfn> <bdi>x</bdi></div>
   <div>xxxxxxxx<wbr />xxxxxxxx<wbr />xxxxxxxx</div>
 </div>
+
+=== links paint=5
+.page { width: 200px; }
+.plain { text-decoration: none; color: inherit; }
+.card { display: block; padding: 5px; border: 1px solid; }
+---
+<div className="page">
+  <p><a href="#x">xx</a> <a>xx</a> <a href="https://example.com/x" target="_blank" rel="noreferrer">xx</a></p>
+  <p><a className="plain" href="#x">xx</a> <big>xx<big>xx</big></big></p>
+  <a className="card" href="#x"><strong>xx</strong></a>
+</div>
+
+=== links-dark paint=5 dark
+.page { width: 200px; }
+---
+<div className="page"><p><a href="#x">xx</a> <a>xx</a></p></div>
+
+=== links-focus paint=1 focus=.to
+.page { width: 200px; }
+---
+<div className="page"><p>x <a className="to" href="#x">xx</a></p></div>
+
+=== links-pressed paint=5 active=.to
+.page { width: 200px; }
+---
+<div className="page"><p>x <a className="to" href="#x">xx</a></p></div>
+
+=== links-states
+a { display: block; width: 10px; height: 10px; }
+a:link { width: 30px; }
+a:any-link { height: 20px; }
+a:visited { width: 50px; }
+a:not(:link) { width: 60px; }
+---
+<div className="page"><a href="#x">x</a><a>x</a><a href="">x</a></div>
