@@ -17,6 +17,7 @@ import 'model_options.dart';
 import 'model_picker.dart';
 import 'project_picker.dart';
 import 'provider_mark.dart';
+import 'set_picker.dart';
 
 class StartPage extends StatelessWidget {
   const StartPage({super.key, required this.state});
@@ -70,6 +71,7 @@ class ComposerChips extends StatelessWidget {
       state.thread.permissions,
       state.thread.status,
       state.thread.items,
+      state.thread.tools,
     ]),
     builder: (context, _) {
       final permissions = state.thread.permissions.value;
@@ -97,6 +99,13 @@ class ComposerChips extends StatelessWidget {
                 docked: true,
               ),
             ),
+            if (state.thread.tools.sets != null)
+              SetPicker(
+                state: state,
+                thread: state.thread,
+                iconOnly: room.maxWidth < _roomForPermissionsLabel,
+                maxWidth: room.maxWidth / 2,
+              ),
             if (state.thread.items.value.isNotEmpty && permissions != usual)
               PermissionsMenu(
                 value: permissions,

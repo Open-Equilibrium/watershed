@@ -28,6 +28,7 @@ import '../diff/diff_view.dart';
 import '../session/turn_scope.dart';
 import '../rust/api/browser.dart';
 import '../rust/api/details.dart';
+import '../rust/api/thread_tools.dart';
 import '../session/agents_state.dart';
 import '../session/assistant_citation.dart';
 import '../session/projects.dart';
@@ -915,6 +916,22 @@ class _AgentShellState extends State<AgentShell> {
     _pickSection(RailItem.capabilities);
   }
 
+  VoidCallback? _sourceOpener(BridgeInstructionSource source) {
+    if (source.origin == BridgeInstructionOrigin.project) {
+      return () => _openFile(source.name);
+    }
+    final tree = widget.capabilities?.tree.value;
+    if (source.origin != BridgeInstructionOrigin.everyAgent ||
+        tree == null ||
+        tree.area != widget.state?.thread.tools.followedWorkspace) {
+      return null;
+    }
+    final entry = tree.instructions
+        .where((entry) => entry.name == source.name)
+        .firstOrNull;
+    return entry == null ? null : () => _openCapability(entry.id);
+  }
+
   List<CommandOpen> _capabilityOpens() {
     final caps = widget.capabilities;
     final tree = caps?.tree.value;
@@ -1549,6 +1566,7 @@ class _AgentShellState extends State<AgentShell> {
                     return SessionCardArea(
                       state: state,
                       workspace: widget.workspace,
+                      sourceOpener: _sourceOpener,
                       settings: _cardSettings,
                       visibility: _card,
                       diffSettings: _diffSettings,

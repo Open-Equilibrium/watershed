@@ -273,6 +273,7 @@ class _ComposerState extends State<Composer> {
     widget.chatSettings?.addListener(_settingsChanged);
     widget.controller.addListener(_offer);
     widget.state.agents.list.addListener(_offer);
+    widget.state.toolsChanged.addListener(_toolsChanged);
     widget.state.annotationSend.addListener(_sendAnnotated);
     widget.state.attachPaths.addListener(_attachRequested);
     widget.state.lastCitation.addListener(_citeAdded);
@@ -410,6 +411,7 @@ class _ComposerState extends State<Composer> {
     widget.controller.removeListener(_offer);
     widget.chatSettings?.removeListener(_settingsChanged);
     widget.state.agents.list.removeListener(_offer);
+    widget.state.toolsChanged.removeListener(_toolsChanged);
     widget.state.annotationSend.removeListener(_sendAnnotated);
     widget.state.attachPaths.removeListener(_attachRequested);
     widget.state.lastCitation.removeListener(_citeAdded);
@@ -433,6 +435,11 @@ class _ComposerState extends State<Composer> {
     }
     _edit(latest);
     return KeyEventResult.handled;
+  }
+
+  void _toolsChanged() {
+    _foundFor = null;
+    _offer();
   }
 
   void _offer() {
