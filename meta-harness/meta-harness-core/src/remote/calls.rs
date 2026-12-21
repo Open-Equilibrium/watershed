@@ -11,7 +11,7 @@ use base64::Engine as _;
 use crate::{
     Attachment, AttachmentKind, GitHubRepositoryLookup, GitHubStatus, HostProject, HostSettings,
     HostSettingsPatch, HostThread, ModelChoice, ModelFavorite, ProjectSettings,
-    ProjectSettingsPatch, Provider, ProviderLimits, ProviderStatus, UsageReport,
+    ProjectSettingsPatch, Provider, ProviderLimits, ProviderStatus, ToolChanges, UsageReport,
     WorkflowDefinitions, WorkflowInbox, WorkflowRunDetail, WorkflowWrite,
 };
 
@@ -57,8 +57,10 @@ impl Host {
         set_source_control_writer_model(choice: Option<&ModelChoice>) -> () =>
             Call::Host(HostCall::SetSourceControlWriterModel(choice.cloned()));
         favorites() -> Vec<ModelFavorite> => Call::Host(HostCall::Favorites);
-        catalog(cwd: &str, instance: &str) -> crate::Catalog =>
-            Call::Host(HostCall::Catalog { cwd: cwd.to_owned(), instance: instance.to_owned() });
+        catalog(cwd: &str, instance: &str, set: SetChoice, changes: ToolChanges) -> crate::Catalog =>
+            Call::Host(HostCall::Catalog {
+                cwd: cwd.to_owned(), instance: instance.to_owned(), set, changes,
+            });
         set_favorites(favorites: &[ModelFavorite]) -> () =>
             Call::Host(HostCall::SetFavorites(favorites.to_vec()));
         host_settings() -> HostSettings => Call::Host(HostCall::HostSettings);

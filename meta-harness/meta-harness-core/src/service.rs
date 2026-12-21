@@ -770,7 +770,15 @@ impl Session {
             HostCall::DeleteWorkflowDefinition(name) => {
                 to(host.delete_workflow_definition(&name).await?)
             }
-            HostCall::Catalog { cwd, instance } => to(host.catalog(&cwd, &instance).await?),
+            HostCall::Catalog {
+                cwd,
+                instance,
+                set,
+                changes,
+            } => {
+                let tools = sets::chosen(&self.shared, &set, changes)?;
+                to(host.catalog(&cwd, &instance, &tools).await?)
+            }
         }
     }
 

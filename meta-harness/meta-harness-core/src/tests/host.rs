@@ -321,3 +321,33 @@ async fn a_start_with_tools_launches_into_the_empty_thread_an_interrupted_one_le
             .all(|l| l["threadId"] == ID && l["reuseExistingThread"] == true)
     );
 }
+
+#[test]
+fn a_catalog_offers_only_the_skills_and_commands_a_thread_s_set_leaves_on() {
+    let named = |names: &[&str]| -> Vec<_> {
+        let entry = |name: &&str| json!({"name": name, "description": "", "enabled": true});
+        names.iter().map(entry).collect()
+    };
+    let config = json!({
+        "settings": {"disabledSkills": ["review", "Notes"]},
+        "providers": [{"instanceId": "claude", "workspaceSnapshots": [{"cwd": "/repo",
+            "skills": named(&["Review", "notes", "liquid-tables"]),
+            "slashCommands": named(&["review", "notes", "compact"])}]}],
+    });
+    let offered = |on: &[&str]| {
+        let tools = crate::ToolChanges {
+            skills: on.iter().map(|name| ((*name).to_owned(), true)).collect(),
+            ..Default::default()
+        };
+        let catalog = crate::host::catalog_of(&config, "/repo", "claude", &tools);
+        let skills: Vec<_> = catalog.skills.into_iter().map(|s| s.name).collect();
+        let commands: Vec<_> = catalog.commands.into_iter().map(|c| c.name).collect();
+        (skills.join(" "), commands.join(" "))
+    };
+    let pair = |skills: &str, commands: &str| (skills.to_owned(), commands.to_owned());
+    assert_eq!(offered(&[]), pair("liquid-tables", "compact"));
+    assert_eq!(
+        offered(&["review"]),
+        pair("Review liquid-tables", "review compact")
+    );
+}

@@ -171,6 +171,10 @@ pub(crate) enum HostCall {
     Catalog {
         cwd: String,
         instance: String,
+        #[serde(default)]
+        set: SetChoice,
+        #[serde(default)]
+        changes: ToolChanges,
     },
     Projects,
     GitProjects,

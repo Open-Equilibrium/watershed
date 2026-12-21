@@ -9,7 +9,7 @@ use crate::api::ThreadCall;
 use crate::store::Store;
 use crate::t3::Client;
 use crate::thread_sets::{self, Binding, Offered};
-use crate::{Project, Snapshot, StartThread, Thread, ToolChanges};
+use crate::{Project, SetChoice, Snapshot, StartThread, Thread, ToolChanges};
 
 #[derive(Default)]
 pub(crate) struct ThreadSets {
@@ -219,6 +219,16 @@ pub(super) async fn start(
     shared.thread_sets.wake();
     let tools = tools(shared, &id)?;
     project.launch_as(id, left, start, &tools).await
+}
+
+pub(super) fn chosen(
+    shared: &Shared,
+    choice: &SetChoice,
+    changes: ToolChanges,
+) -> Result<ToolChanges, String> {
+    let offered = offered(shared)?;
+    let bound = offered.chosen(choice, changes).unwrap_or_default();
+    Ok(offered.tools(&bound))
 }
 
 pub(super) fn tools(shared: &Shared, thread: &str) -> Result<ToolChanges, String> {

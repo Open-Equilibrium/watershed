@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
@@ -115,11 +115,16 @@ impl Host {
         listed_threads(&self.client).await
     }
 
-    pub async fn catalog(&self, cwd: &str, instance: &str) -> Result<Catalog, String> {
+    pub(crate) async fn catalog(
+        &self,
+        cwd: &str,
+        instance: &str,
+        tools: &ToolChanges,
+    ) -> Result<Catalog, String> {
         self.client
             .call("server.refreshProviders", json!({"cwd": cwd}))
             .await?;
-        Ok(catalog_of(&self.config().await?, cwd, instance))
+        Ok(catalog_of(&self.config().await?, cwd, instance, tools))
     }
 
     pub async fn providers(&self) -> Result<Vec<Provider>, String> {
@@ -391,22 +396,38 @@ pub struct Catalog {
     pub skills: Vec<ProviderSkill>,
 }
 
-pub fn catalog_of(config: &Value, cwd: &str, instance: &str) -> Catalog {
+pub(crate) fn catalog_of(
+    config: &Value,
+    cwd: &str,
+    instance: &str,
+    tools: &ToolChanges,
+) -> Catalog {
     let Some(snapshot) = each(&config["providers"])
         .find(|p| p["instanceId"] == instance)
         .and_then(|p| each(&p["workspaceSnapshots"]).find(|s| s["cwd"] == cwd))
     else {
         return Catalog::default();
     };
+    let on: HashSet<String> = tools
+        .skills
+        .keys()
+        .map(|name| name.to_lowercase())
+        .collect();
+    let off: HashSet<String> = each(&config["settings"]["disabledSkills"])
+        .map(|name| text(name).to_lowercase())
+        .filter(|name| !on.contains(name))
+        .collect();
+    let offered = |entry: &&Value| !off.contains(&text(&entry["name"]).to_lowercase());
     Catalog {
         commands: each(&snapshot["slashCommands"])
+            .filter(offered)
             .map(|c| SlashCommand {
                 name: text(&c["name"]),
                 description: text(&c["description"]),
             })
             .collect(),
         skills: each(&snapshot["skills"])
-            .filter(|s| s["enabled"] == true)
+            .filter(|s| s["enabled"] == true && offered(s))
             .map(|s| ProviderSkill {
                 name: text(&s["name"]),
                 description: text(&s["description"]),
