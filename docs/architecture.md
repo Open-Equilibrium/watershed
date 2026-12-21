@@ -17,6 +17,7 @@ flowchart TD
   LS --> LC
   LC --> AR[liquid-app-runtime]
   L --> AR
+  L --> AL[liquid-app-layout]
   LCH --> AR
   LCLI[liquid-cli] --> LCH
 ```
