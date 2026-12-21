@@ -4,6 +4,7 @@ use serde_json::{Value, json};
 use tokio_tungstenite::tungstenite::Message;
 
 use super::fake_t3::{Fake, chunk, fail, ok};
+use super::thread::{follow_answering, projection};
 use super::{Dir, until};
 use crate::service::sets::ThreadSets;
 use crate::store::Store;
@@ -283,31 +284,33 @@ fn a_renamed_entry_keeps_a_threads_own_change_and_a_removed_one_drops_it() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_refused_switch_returns_t3_s_words_and_keeps_the_set() {
+async fn a_switch_shows_at_once_and_a_refused_one_returns_t3_s_words_and_keeps_the_set() {
     const BUSY: &str = "Tools can change once the thread's current work finishes.";
     let refusal = json!([{"_tag": "Fail", "error": {"message": BUSY}}]);
-    let fake = Fake::start(move |_, _, id| vec![fail(id, refusal.clone())]).await;
+    let (_fake, thread) = follow_answering(projection(json!({})), 1, move |_, command, id| {
+        let busy = command["toolOverrides"]["mcpServers"]["wiki"] == true;
+        vec![if busy {
+            fail(id, refusal.clone())
+        } else {
+            ok(id, json!({}))
+        }]
+    })
+    .await;
     let dir = Dir::new();
     let store = Store::open(&dir.join("meta-harness.sqlite")).unwrap();
-    thread_sets::set(&store.db(), "thread-1", Some(&to("everyday"))).unwrap();
-    let sets = sets(
+    let offered = offered(Some(sets(
         None,
         &[("everyday", &[], &["mail"]), ("hiring", &[], &["wiki"])],
-    );
-    let refused = ThreadSets::default()
-        .switch(
-            &fake.client().await,
-            &store,
-            &offered(Some(sets)),
-            "thread-1",
-            Some(&to("hiring")),
-        )
-        .await;
-    assert_eq!(refused, Err(BUSY.to_owned()));
-    assert_eq!(
-        thread_sets::bound(&store.db(), "thread-1").unwrap(),
-        Some(to("everyday"))
-    );
+    )));
+    let threads = ThreadSets::default();
+    for (set, answer) in [("everyday", Ok(())), ("hiring", Err(BUSY.to_owned()))] {
+        let wanted = to(set);
+        let switched = threads.switch(&store, &offered, &thread, Some(&wanted));
+        assert_eq!(switched.await, answer);
+        let bound = thread_sets::bound(&store.db(), "thread-1").unwrap();
+        assert_eq!(bound, Some(to("everyday")));
+        assert_eq!(thread.tools(), changes(&[], &[("mail", true)]));
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]

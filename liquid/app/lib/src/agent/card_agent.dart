@@ -12,11 +12,13 @@ import '../session/agents_state.dart';
 import '../session/session_state.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import '../workspace/page_icon.dart';
 import '../workspace/roles.dart' show agentRoleOf;
 import '../workspace/workspace_state.dart';
 import 'agent_dialogs.dart';
+import 'agents_section.dart' show AgentIcon;
+import 'instruction_list.dart';
 import 'session_card_rows.dart';
+import 'set_picker.dart';
 import 'start_page.dart' show permissionsText;
 
 class AgentSection extends StatefulWidget {
@@ -24,12 +26,14 @@ class AgentSection extends StatefulWidget {
     super.key,
     required this.state,
     this.workspace,
+    this.sourceOpener,
     required this.hosted,
     required this.divided,
   });
 
   final SessionState state;
   final WorkspaceState? workspace;
+  final SourceOpener? sourceOpener;
   final HostAgent hosted;
   final bool divided;
 
@@ -115,7 +119,31 @@ class _AgentSectionState extends State<AgentSection> {
         if (thread != agent.thread) thread,
     ];
     final local = widget.hosted.address == null && Platform.isMacOS;
-    return CardSection(
+    final grouped = widget.state.thread.tools.sets != null;
+    final instructionsRow = CardRow(
+      onTap: () => showEditInstructions(context, agents),
+      children: [
+        Expanded(
+          child: Text(
+            grouped ? 'This agent' : 'Instructions',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        Text('Edit', style: link),
+      ],
+    );
+    final instructionsText = Padding(
+      padding: const EdgeInsets.fromLTRB(10, 0, 10, WsMetrics.space2),
+      child: Text(
+        _summary,
+        key: const Key('agent-instructions'),
+        maxLines: 3,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsSmall),
+      ),
+    );
+    final section = CardSection(
       divided: widget.divided,
       children: [
         const CardHeading(title: 'Agent'),
@@ -123,22 +151,33 @@ class _AgentSectionState extends State<AgentSection> {
           onTap: () =>
               unawaited(showRenameAgent(context, agents, widget.hosted)),
           children: [
-            const Flexible(
-              child: Text('Name', maxLines: 1, overflow: TextOverflow.ellipsis),
-            ),
-            TitleIconButton(
-              state: widget.workspace,
-              icon: agent.icon,
-              shown: true,
-              onIcon: (icon) => agents.setIconOf(widget.hosted, icon),
-            ),
+            const Text('Name'),
             Expanded(
-              child: Text(
-                agent.named ? agent.title : 'Not named yet',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.end,
-                style: faint,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                spacing: WsMetrics.space2,
+                children: [
+                  Tooltip(
+                    message: 'Change icon',
+                    child: InkWell(
+                      key: const Key('agent icon'),
+                      customBorder: const CircleBorder(),
+                      focusColor: ws.glassHighlightRim,
+                      onTap: () => unawaited(
+                        showAgentIcon(context, agents, widget.hosted),
+                      ),
+                      child: AgentIcon(title: agent.title, icon: agent.icon),
+                    ),
+                  ),
+                  Flexible(
+                    child: Text(
+                      agent.named ? agent.title : 'Not named yet',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: faint,
+                    ),
+                  ),
+                ],
               ),
             ),
             Text('Rename', style: link),
@@ -199,29 +238,8 @@ class _AgentSectionState extends State<AgentSection> {
           onSelect: (permissions) =>
               unawaited(agents.setPermissions(permissions)),
         ),
-        CardRow(
-          onTap: () => showEditInstructions(context, agents),
-          children: [
-            const Expanded(
-              child: Text(
-                'Instructions',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            Text('Edit', style: link),
-          ],
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(10, 0, 10, WsMetrics.space2),
-          child: Text(
-            _summary,
-            key: const Key('agent-instructions'),
-            maxLines: 3,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsSmall),
-          ),
-        ),
+        if (grouped) AgentSetRow(state: widget.state, hosted: widget.hosted),
+        if (!grouped) ...[instructionsRow, instructionsText],
         CardRow(
           onTap: local
               ? () => unawaited(Process.run('open', [agent.memory]))
@@ -252,6 +270,21 @@ class _AgentSectionState extends State<AgentSection> {
             hosted: widget.hosted,
             earlier: earlier,
           ),
+      ],
+    );
+    if (!grouped) return section;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        section,
+        InstructionList(
+          thread: widget.state.thread,
+          divided: true,
+          openerOf: widget.sourceOpener,
+          agentRow: instructionsRow,
+          agentText: instructionsText,
+        ),
       ],
     );
   }

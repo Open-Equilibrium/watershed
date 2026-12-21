@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/agent_chat.dart';
 import 'package:liquid/src/agent/mention_menu.dart';
 import 'package:liquid/src/controls.dart';
+import 'package:liquid/src/agent/session_card_rows.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/diff/diff_model.dart';
 import 'package:liquid/src/menu.dart';
@@ -19,6 +20,7 @@ import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/theme/icons.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/theme/tokens.g.dart';
 
@@ -322,7 +324,7 @@ void main() {
   testWidgets("the card's Name row picks the agent's icon", (tester) async {
     await show(tester, agents: [agentOf('news-bot', thread: 'thread-1')]);
 
-    await tap(tester, find.byKey(const Key('add page icon')));
+    await tap(tester, find.byKey(const Key('agent icon')));
     await tester.enterText(find.byKey(const Key('icon search')), 'mon');
     await tester.pumpAndSettle();
     await tap(tester, find.text('💰').last);
@@ -333,6 +335,20 @@ void main() {
       ),
     );
     expect(find.text('💰'), findsNWidgets(2), reason: 'the row and the card');
+  });
+
+  testWidgets("the card's choices end at the same edge as its other rows", (
+    tester,
+  ) async {
+    await show(tester, agents: [agentOf('news-bot', thread: 'thread-1')]);
+    double end(Finder finder) => tester.getTopRight(finder.last).dx;
+    Finder arrow(String label) => find.descendant(
+      of: find.ancestor(of: find.text(label), matching: find.byType(CardRow)),
+      matching: find.byIcon(LucideIcons.chevronDown),
+    );
+    final edge = end(find.text('Rename'));
+    expect(end(arrow('Model')), closeTo(edge, 1));
+    expect(end(arrow('Permissions')), closeTo(edge, 1));
   });
 
   testWidgets('a change to the agent is read at once: the card shows its new '

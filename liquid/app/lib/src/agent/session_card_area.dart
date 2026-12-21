@@ -9,6 +9,7 @@ import '../rust/api/details.dart';
 import '../shortcuts/keymap.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/workspace_state.dart';
+import 'instruction_list.dart';
 import 'session_card.dart';
 import 'session_card_layout.dart';
 import 'session_card_settings.dart';
@@ -86,11 +87,13 @@ class SessionCardArea extends StatelessWidget {
     required this.onDismiss,
     required this.child,
     this.workspace,
+    this.sourceOpener,
     this.diff,
   });
 
   final SessionState state;
   final WorkspaceState? workspace;
+  final SourceOpener? sourceOpener;
   final SessionCardSettingsController settings;
   final CardVisibility visibility;
 
@@ -142,6 +145,7 @@ class SessionCardArea extends StatelessWidget {
       child: SessionCard(
         state: state,
         workspace: workspace,
+        sourceOpener: sourceOpener,
         settings: settings,
         onChanges: onChanges,
         onRunScript: onRunScript,

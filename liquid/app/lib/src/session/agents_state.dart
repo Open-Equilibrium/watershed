@@ -156,6 +156,7 @@ class AgentsState {
             mode,
             request,
             thread: draft.key.thread,
+            choice: draft.tools.given.choice,
           );
         } on Object {
           if (!project) await _state.discardFolder(target.root);
@@ -255,6 +256,12 @@ class AgentsState {
     hosted,
     'change the icon',
     (host, id) => host.agentUpdate(id, icon: icon),
+  );
+
+  Future<void> setSetOf(HostAgent hosted, String? set) => _changeOf(
+    hosted,
+    'change the capability set',
+    (host, id) => host.agentUpdate(id, choice: choiceOfSet(set)),
   );
 
   Future<void> setModel(BridgeModelChoice model) => _change(
