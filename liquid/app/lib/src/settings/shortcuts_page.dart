@@ -374,18 +374,14 @@ class _ShortcutsPaneState extends State<ShortcutsPane> {
         ),
         for (final entry in entries)
           if (entry.command case final command?)
-            ..._commandRows(context, settings, command)
+            ..._commandRows(settings, command)
           else
             _Row(label: entry.label, keys: [_Kbd(entry.fixedKeys)]),
       ],
     );
   }
 
-  List<Widget> _commandRows(
-    BuildContext context,
-    ShortcutSettings settings,
-    Command command,
-  ) {
+  List<Widget> _commandRows(ShortcutSettings settings, Command command) {
     if (_recording == command) {
       final pressed = _pressed;
       final conflicts = _conflicts;

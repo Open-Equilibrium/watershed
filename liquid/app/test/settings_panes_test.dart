@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/diff/diff_settings.dart';
 import 'package:liquid/src/rust/api/host_settings.dart';
 import 'package:liquid/src/settings/client_pages.dart';
@@ -19,6 +20,39 @@ void main() {
     tester.binding.focusManager.primaryFocus?.unfocus();
     await tester.pumpAndSettle();
   }
+
+  testWidgets(
+    'resetting follow-ups leaves activity and preview choices intact',
+    (tester) async {
+      final settings = ChatSettingsController();
+      await show(tester, ChatPane(settings: settings));
+      await tap(tester, find.text('Queue'));
+      await tap(tester, find.text('Zen'));
+      await tap(tester, find.byType(Switch));
+      expect(settings.value.followUp, FollowUp.queue);
+      await tap(tester, find.byTooltip('Reset follow-up behavior to default'));
+      expect(settings.value.followUp, FollowUp.steer);
+      expect(settings.value.toolCalls, ToolCallVisibility.zen);
+      expect(settings.value.autoShowFloatingPreview, isFalse);
+    },
+  );
+
+  testWidgets('inactive cleanup refuses zero days and can be turned off', (
+    tester,
+  ) async {
+    final host = FakeAgentHost();
+    await show(tester, WorktreesPane(host: host));
+    final toggle = find.byKey(const Key('delete-inactive-worktrees'));
+    await tap(tester, toggle);
+    expect(host.hostSettingsValue.worktreeAfter.days, 8);
+    await edit(tester, 'inactive-worktree-days', '0');
+    expectOne(find.text('Enter a number from 1 to 3650'));
+    expect(host.hostSettingsValue.worktreeAfter.days, 8);
+    await edit(tester, 'inactive-worktree-days', '1');
+    expect(host.hostSettingsValue.worktreeAfter.days, 1);
+    await tap(tester, toggle);
+    expect(host.hostSettingsValue.worktreeAfter.enabled, isFalse);
+  });
 
   testWidgets(
     'diff defaults reset independently and survive a settings round trip',
