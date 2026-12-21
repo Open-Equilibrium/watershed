@@ -6,7 +6,9 @@ import 'package:flutter/services.dart';
 
 import 'package:desktop_drop/desktop_drop.dart';
 
+import '../after_build.dart';
 import '../controls.dart';
+import '../listening.dart';
 import 'chat_settings.dart';
 import 'citation_text.dart';
 import '../diff/review_comments.dart';
@@ -68,28 +70,20 @@ class ActionArea extends StatefulWidget {
   State<ActionArea> createState() => _ActionAreaState();
 }
 
-class _ActionAreaState extends State<ActionArea> {
+class _ActionAreaState extends State<ActionArea> with Listening {
   bool _questioning = false;
 
   @override
   void initState() {
     super.initState();
     _questioning = _asksQuestions(widget.state.thread.request.value);
-    widget.state.thread.request.addListener(_changed);
-  }
-
-  @override
-  void dispose() {
-    widget.state.thread.request.removeListener(_changed);
-    super.dispose();
+    listen(widget.state.thread.request, _changed);
   }
 
   void _changed() {
     final questioning = _asksQuestions(widget.state.thread.request.value);
     if (_questioning && !questioning) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) widget.composerFocus?.requestFocus();
-      });
+      afterBuild(() => widget.composerFocus?.requestFocus());
     }
     _questioning = questioning;
   }
@@ -168,20 +162,19 @@ class _HostReconnecting extends StatefulWidget {
   State<_HostReconnecting> createState() => _HostReconnectingState();
 }
 
-class _HostReconnectingState extends State<_HostReconnecting> {
+class _HostReconnectingState extends State<_HostReconnecting> with Listening {
   Timer? _grace;
   bool _elapsed = false;
 
   @override
   void initState() {
     super.initState();
-    widget.state.sessionProblem.addListener(_changed);
+    listen(widget.state.sessionProblem, _changed);
     _changed();
   }
 
   @override
   void dispose() {
-    widget.state.sessionProblem.removeListener(_changed);
     _grace?.cancel();
     super.dispose();
   }
@@ -239,7 +232,7 @@ class Composer extends StatefulWidget {
   State<Composer> createState() => _ComposerState();
 }
 
-class _ComposerState extends State<Composer> {
+class _ComposerState extends State<Composer> with Listening {
   BridgeTurn? _editing;
   final _primary = GlobalKey<PrimaryActionState>();
   final _submitting = <ThreadSession>[];
@@ -269,13 +262,13 @@ class _ComposerState extends State<Composer> {
   void initState() {
     super.initState();
     _draftKey = widget.state.composerDrafts.key;
-    widget.state.composerDrafts.addListener(_draftsChanged);
-    widget.chatSettings?.addListener(_settingsChanged);
+    listen(widget.state.composerDrafts, _draftsChanged);
+    listen(widget.chatSettings, _settingsChanged);
     widget.controller.addListener(_offer);
-    widget.state.agents.list.addListener(_offer);
-    widget.state.annotationSend.addListener(_sendAnnotated);
-    widget.state.attachPaths.addListener(_attachRequested);
-    widget.state.lastCitation.addListener(_citeAdded);
+    listen(widget.state.agents.list, _offer);
+    listen(widget.state.annotationSend, _sendAnnotated);
+    listen(widget.state.attachPaths, _attachRequested);
+    listen(widget.state.lastCitation, _citeAdded);
     widget.focusNode?.onKeyEvent = _keyEvent;
     HardwareKeyboard.instance.addHandler(_watchPaste);
   }
@@ -316,12 +309,7 @@ class _ComposerState extends State<Composer> {
     return [
       if (pasted.image case final image?)
         MediaSource.bytes('Pasted image.png', image),
-      for (final path in pasted.files)
-        MediaSource.file(
-          _nameOf(path),
-          path,
-          await MediaPlatform.fileSize(path),
-        ),
+      for (final path in pasted.files) await _fileSource(path),
     ];
   }
 
@@ -331,15 +319,7 @@ class _ComposerState extends State<Composer> {
     final paths = widget.state.attachPaths.value;
     if (paths.isEmpty) return;
     widget.state.attachPaths.value = const [];
-    unawaited(
-      _addFiles(
-        Future.wait([
-          for (final path in paths)
-            MediaPlatform.fileSize(path)
-                .then((size) => MediaSource.file(_nameOf(path), path, size)),
-        ]),
-      ),
-    );
+    unawaited(_addFiles(Future.wait(paths.map(_fileSource))));
   }
 
   bool _attachmentsCanSend() {
@@ -358,12 +338,7 @@ class _ComposerState extends State<Composer> {
 
   Future<List<MediaSource>> _droppedFiles(DropDoneDetails details) async => [
     for (final item in details.files)
-      if (item is! DropItemDirectory)
-        MediaSource.file(
-          _nameOf(item.path),
-          item.path,
-          await MediaPlatform.fileSize(item.path),
-        ),
+      if (item is! DropItemDirectory) await _fileSource(item.path),
   ];
 
   Future<void> _addFiles(Future<List<MediaSource>> sources) async {
@@ -406,13 +381,7 @@ class _ComposerState extends State<Composer> {
 
   @override
   void dispose() {
-    widget.state.composerDrafts.removeListener(_draftsChanged);
     widget.controller.removeListener(_offer);
-    widget.chatSettings?.removeListener(_settingsChanged);
-    widget.state.agents.list.removeListener(_offer);
-    widget.state.annotationSend.removeListener(_sendAnnotated);
-    widget.state.attachPaths.removeListener(_attachRequested);
-    widget.state.lastCitation.removeListener(_citeAdded);
     widget.focusNode?.onKeyEvent = null;
     HardwareKeyboard.instance.removeHandler(_watchPaste);
     super.dispose();
@@ -518,27 +487,18 @@ class _ComposerState extends State<Composer> {
     final catalog = await widget.state.thread.providerCatalog();
     if (catalog == null) return const [];
     final wanted = query.toLowerCase();
-    return trigger == r'$'
-        ? [
-            for (final skill in catalog.skills)
-              if (skill.name.toLowerCase().contains(wanted))
-                (
-                  name: skill.name,
-                  detail: skill.description,
-                  label: null,
-                  kind: MentionKind.skill,
-                ),
-          ]
-        : [
-            for (final command in catalog.commands)
-              if (command.name.toLowerCase().contains(wanted))
-                (
-                  name: command.name,
-                  detail: command.description,
-                  label: null,
-                  kind: MentionKind.command,
-                ),
-          ];
+    return [
+      for (final (name, detail, kind)
+          in trigger == r'$'
+              ? catalog.skills.map(
+                  (s) => (s.name, s.description, MentionKind.skill),
+                )
+              : catalog.commands.map(
+                  (c) => (c.name, c.description, MentionKind.command),
+                ))
+        if (name.toLowerCase().contains(wanted))
+          (name: name, detail: detail, label: null, kind: kind),
+    ];
   }
 
   void _take(MentionChoice choice) {
@@ -548,13 +508,7 @@ class _ComposerState extends State<Composer> {
           MentionKind.command => '/',
           _ => '@',
         }}${choice.name} ';
-    replaceDraft(
-      widget.controller,
-      TextEditingValue(
-        text: text,
-        selection: TextSelection.collapsed(offset: text.length),
-      ),
-    );
+    replaceDraft(widget.controller, textAtEnd(text));
   }
 
   KeyEventResult _menuKey(KeyEvent event) {
@@ -672,22 +626,23 @@ class _ComposerState extends State<Composer> {
     );
     _submitting.remove(owner);
     if (mounted) setState(() {});
-    if (sent) from.forget(attachments);
-    if (!sent && reviewComments.isNotEmpty) {
+    if (sent) {
+      from.forget(attachments);
+      return;
+    }
+    if (reviewComments.isNotEmpty) {
       owner.diff.comments.value = [
         ...reviewComments,
         ...owner.diff.comments.value,
       ];
     }
-    if (!sent && previewAnnotations.isNotEmpty) {
+    if (previewAnnotations.isNotEmpty) {
       widget.state.restoreAnnotations(thread, previewAnnotations);
     }
-    if (!sent) {
-      widget.state.composerDrafts.merge(
-        typedIn ? draftOfThread(owner.key) : taken.key,
-        taken.text,
-      );
-    }
+    widget.state.composerDrafts.merge(
+      typedIn ? draftOfThread(owner.key) : taken.key,
+      taken.text,
+    );
   }
 
   void _sendInNewThread(SessionState state) {
@@ -726,13 +681,7 @@ class _ComposerState extends State<Composer> {
 
   void _edit(BridgeTurn turn) {
     setState(() => _editing = turn);
-    replaceDraft(
-      widget.controller,
-      TextEditingValue(
-        text: turn.prompt,
-        selection: TextSelection.collapsed(offset: turn.prompt.length),
-      ),
-    );
+    replaceDraft(widget.controller, textAtEnd(turn.prompt));
     widget.focusNode?.requestFocus();
   }
 
@@ -746,13 +695,7 @@ class _ComposerState extends State<Composer> {
       onWillAcceptWithDetails: (_) => !state.agents.earlier,
       onAcceptWithDetails: (details) {
         final text = withMention(controller.text, details.data.text);
-        replaceDraft(
-          controller,
-          TextEditingValue(
-            text: text,
-            selection: TextSelection.collapsed(offset: text.length),
-          ),
-        );
+        replaceDraft(controller, textAtEnd(text));
       },
       builder: (context, hovering, _) => DropTarget(
         onDragDone: (details) => unawaited(_dropped(details)),
@@ -874,50 +817,23 @@ class _ComposerState extends State<Composer> {
                               child: Column(
                                 children: [
                                   StartIssueChip(thread: state.thread),
-                                  ValueListenableBuilder(
-                                    valueListenable: state.thread.diff.comments,
-                                    builder: (context, comments, _) =>
-                                        comments.isEmpty
-                                        ? const SizedBox.shrink()
-                                        : Padding(
-                                            padding: const EdgeInsets.only(
-                                              bottom: WsMetrics.space2,
-                                            ),
-                                            child: ChipRow(
-                                              items: comments,
-                                              label: reviewCommentLabel,
-                                              removeTooltip:
-                                                  'Remove review comment',
-                                              maxWidth: double.infinity,
-                                              onRemove: (comment) =>
-                                                  _keepReviews(
-                                                    state.thread,
-                                                    comments,
-                                                    removing: comment,
-                                                  ),
-                                            ),
-                                          ),
+                                  _Chips(
+                                    items: state.thread.diff.comments,
+                                    label: reviewCommentLabel,
+                                    removeTooltip: 'Remove review comment',
+                                    maxWidth: double.infinity,
+                                    onRemove: (comment) => _keepReviews(
+                                      state.thread,
+                                      state.thread.diff.comments.value,
+                                      removing: comment,
+                                    ),
                                   ),
-                                  ValueListenableBuilder(
-                                    valueListenable: state.annotations,
-                                    builder: (context, annotations, _) =>
-                                        annotations.isEmpty
-                                        ? const SizedBox.shrink()
-                                        : Padding(
-                                            padding: const EdgeInsets.only(
-                                              bottom: WsMetrics.space2,
-                                            ),
-                                            child: ChipRow(
-                                              items: annotations,
-                                              label: browserAnnotationLabel,
-                                              removeTooltip:
-                                                  'Remove annotation',
-                                              onRemove: (annotation) =>
-                                                  state.removeAnnotations([
-                                                    annotation,
-                                                  ]),
-                                            ),
-                                          ),
+                                  _Chips(
+                                    items: state.annotations,
+                                    label: browserAnnotationLabel,
+                                    removeTooltip: 'Remove annotation',
+                                    onRemove: (annotation) =>
+                                        state.removeAnnotations([annotation]),
                                   ),
                                   AttachmentStrip(attachments: _attachments),
                                 ],
@@ -1072,7 +988,44 @@ class _ComposerState extends State<Composer> {
   }
 }
 
-String _nameOf(String path) => path.split(RegExp(r'[/\\]')).last;
+Future<MediaSource> _fileSource(String path) async => MediaSource.file(
+  path.split(RegExp(r'[/\\]')).last,
+  path,
+  await MediaPlatform.fileSize(path),
+);
+
+class _Chips<T extends Object> extends StatelessWidget {
+  const _Chips({
+    required this.items,
+    required this.label,
+    required this.removeTooltip,
+    required this.onRemove,
+    this.maxWidth = 240,
+  });
+
+  final ValueListenable<List<T>> items;
+  final String Function(T item) label;
+  final String removeTooltip;
+  final ValueChanged<T> onRemove;
+  final double maxWidth;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: items,
+    builder: (context, shown, _) => shown.isEmpty
+        ? const SizedBox.shrink()
+        : Padding(
+            padding: const EdgeInsets.only(bottom: WsMetrics.space2),
+            child: ChipRow(
+              items: shown,
+              label: label,
+              removeTooltip: removeTooltip,
+              maxWidth: maxWidth,
+              onRemove: onRemove,
+            ),
+          ),
+  );
+}
 
 class _QueueIcon extends StatelessWidget {
   const _QueueIcon({

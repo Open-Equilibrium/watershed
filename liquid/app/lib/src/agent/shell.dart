@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:ui';
 
 import 'package:flutter/gestures.dart';
@@ -9,40 +8,32 @@ import 'package:flutter/services.dart';
 import '../agent_hosts/agent_hosts.dart';
 import '../agent_hosts/agent_hosts_pane.dart';
 import '../appearance.dart';
+import '../after_build.dart';
 import '../browser/browser_engine.dart';
-import '../browser/browser_history.dart';
-import '../browser/browser_pages.dart';
+import '../listening.dart';
+import '../text.dart';
+import 'right_panels.dart';
 import '../browser/browser_webkit.dart';
-import '../browser/server_tabs.dart';
 import '../capabilities/area_state.dart';
 import '../capabilities/area_view.dart';
 import '../capabilities/sidebar.dart';
 import 'right_panel.dart';
 import '../diff/diff_model.dart';
-import '../diff/diff_panel.dart';
 import '../diff/diff_settings.dart';
 import 'chat_settings.dart';
 import 'citation_text.dart';
 import 'layout_settings.dart';
 import '../diff/diff_view.dart';
 import '../session/turn_scope.dart';
-import '../rust/api/browser.dart';
-import '../rust/api/details.dart';
 import '../session/agents_state.dart';
 import '../session/assistant_citation.dart';
 import '../session/projects.dart';
 import '../session/session_state.dart';
-import '../terminal/terminal_panel.dart';
-import '../terminal/thread_terminals.dart';
-import 'browser_mini_player.dart';
 import 'browser_tab.dart';
-import 'server_browser_tab.dart';
 import 'file_picker.dart';
 import 'files_panel.dart';
 import 'git_actions.dart';
 import 'project_search.dart';
-import 'pull_request_tab.dart';
-import 'session_menus.dart';
 import 'session_header.dart';
 import 'shell_menus.dart';
 import 'side_pages.dart';
@@ -160,22 +151,19 @@ const _toggleStart =
     WsMetrics.widthCommandEntry +
     WsMetrics.space2;
 
-class _AgentShellState extends State<AgentShell> {
+class _AgentShellState extends State<AgentShell> with Listening {
   final _composerFocus = FocusNode(debugLabel: 'composer');
 
-  final _rightTab = ValueNotifier<RightTab?>(null);
-  final _floating = ValueNotifier<String?>(null);
-  final _serverTab = ValueNotifier<String?>(null);
-  final _floatingServer = ValueNotifier<({String thread, String tab})?>(null);
-  ServerTabs? _serverTabs;
-  SessionBackend? _serverSession;
-  ThreadTerminals? _terminals;
-  SessionBackend? _terminalSession;
+  late final _panels = switch (widget.state) {
+    final state? => RightPanels(
+      state: state,
+      engine: widget.browserEngine ?? webKitBrowserEngine,
+      chatSettings: _chatSettings,
+      onShowThread: _showSession,
+    ),
+    null => null,
+  };
   StreamSubscription<String>? _archived;
-  late final _browsers = BrowserPages(
-    widget.browserEngine ?? webKitBrowserEngine,
-    histories: browserHistories,
-  );
   final _card = CardVisibility();
   final _cardToggleFocus = FocusNode(debugLabel: 'session card');
   late final _settings =
@@ -228,10 +216,8 @@ class _AgentShellState extends State<AgentShell> {
   void initState() {
     super.initState();
     widget.workspaces?.shellMounted();
-    widget.state?.githubProjects.addListener(_offerRepositories);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _offerRepositories();
-    });
+    listen(widget.state?.githubProjects, _offerRepositories);
+    afterBuild(_offerRepositories);
     HardwareKeyboard.instance.addHandler(_liquidTap);
     HardwareKeyboard.instance.addHandler(_keyDown);
     GestureBinding.instance.pointerRouter.addGlobalRoute(_pointer);
@@ -240,29 +226,31 @@ class _AgentShellState extends State<AgentShell> {
       _automations,
       _filePicker,
       _projectSearch,
-      ?widget.workspace?.pageHistory,
-      ?widget.workspace?.history,
+      widget.workspace?.pageHistory,
+      widget.workspace?.history,
     ]) {
-      other.addListener(_overlaid);
+      listen(other, _overlaid);
     }
     _lifecycle;
     if (widget.capabilities case final caps?) unawaited(caps.load());
-    _diffSettings.addListener(_hideWhitespace);
+    listen(_diffSettings, _hideWhitespace);
     _hideWhitespace();
     if (widget.state case final state?) {
       state.hostLabel = _hostName;
-      state.current.addListener(_threadChanged);
+      listen(state.current, _threadChanged);
       _bindThread();
-      state.composerDrafts
-        ..createWith(
-          (value) => CitationText.fromValue(value, onOpen: _openCitation),
-        )
-        ..addListener(_composerChanged);
-      state.threadDeleted.addListener(_threadDeleted);
-      _archived = state.threadArchived.listen(_threadArchived);
+      state.composerDrafts.createWith(
+        (value) => CitationText.fromValue(value, onOpen: _openCitation),
+      );
+      listen(state.composerDrafts, _composerChanged);
+      listen(state.threadDeleted, _panels!.threadDeleted);
+      _archived = state.threadArchived.listen((id) {
+        _panels.threadArchived(id);
+        setState(() {});
+      });
       unawaited(state.loadStart());
     }
-    widget.workspace?.open.addListener(_pageOpened);
+    listen(widget.workspace?.open, _pageOpened);
     widget.workspace?.notify = widget.state?.notify;
     final askState = widget.state;
     widget.workspace?.askLiquid = askState == null
@@ -282,7 +270,7 @@ class _AgentShellState extends State<AgentShell> {
       _hooks.add((settings, report, outcome));
     }
     if (_shortcuts.firstStart) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _askProfile());
+      afterBuild(_askProfile);
     }
   }
 
@@ -350,12 +338,7 @@ class _AgentShellState extends State<AgentShell> {
   void _addToChat(String mention) {
     final drafts = widget.state!.composerDrafts;
     final text = withMention(drafts.composer.text, mention);
-    drafts.write(
-      TextEditingValue(
-        text: text,
-        selection: TextSelection.collapsed(offset: text.length),
-      ),
-    );
+    drafts.write(textAtEnd(text));
     _composerFocus.requestFocus();
   }
 
@@ -396,38 +379,24 @@ class _AgentShellState extends State<AgentShell> {
 
   @override
   void dispose() {
-    widget.state?.githubProjects.removeListener(_offerRepositories);
     _cards?.dispose();
     widget.workspaces?.shellUnmounted();
     HardwareKeyboard.instance.removeHandler(_liquidTap);
     HardwareKeyboard.instance.removeHandler(_keyDown);
     GestureBinding.instance.pointerRouter.removeGlobalRoute(_pointer);
     _liquidAlone?.cancel();
-    widget.workspace?.history.removeListener(_overlaid);
-    widget.workspace?.pageHistory.removeListener(_overlaid);
     widget.workspace?.askLiquid = null;
     widget.workspace?.askTide = null;
     _commandCenter.dispose();
     _automations.dispose();
     _filePicker.dispose();
     _projectSearch.dispose();
-    _files.dispose();
-    widget.workspace?.open.removeListener(_pageOpened);
     _lifecycle.dispose();
-    widget.state?.current.removeListener(_threadChanged);
-    widget.state?.composerDrafts.removeListener(_composerChanged);
     _bound?.request.removeListener(_requestChanged);
-    widget.state?.threadDeleted.removeListener(_threadDeleted);
     unawaited(_archived?.cancel());
     _composerFocus.dispose();
-    _rightTab.dispose();
-    _floating.dispose();
-    _serverTab.dispose();
-    _floatingServer.dispose();
-    _serverTabs?.dispose();
     _page.dispose();
-    _terminals?.dispose();
-    _browsers.disposeAll();
+    _panels?.dispose();
     _finding.dispose();
     _card.dispose();
     _cardToggleFocus.dispose();
@@ -439,11 +408,10 @@ class _AgentShellState extends State<AgentShell> {
     }
     _saveFailure.dispose();
     if (widget.shortcuts == null) _shortcuts.dispose();
-    _diffSettings.removeListener(_hideWhitespace);
+    super.dispose();
     if (widget.diffSettings == null) _diffSettings.dispose();
     if (widget.cardSettings == null) _cardSettings.dispose();
     if (widget.layout == null) _layout.dispose();
-    super.dispose();
   }
 
   void _pageOpened() {
@@ -475,10 +443,7 @@ class _AgentShellState extends State<AgentShell> {
     _follow(RailItem.messages);
   }
 
-  void _closePage() {
-    _page.value = null;
-    _focus.requestFocus();
-  }
+  void _closePage() => _closeOverlay(_page, null);
 
   void _escape(SessionState state) {
     if (state.notice.value != null) {
@@ -493,226 +458,26 @@ class _AgentShellState extends State<AgentShell> {
   void _openDiff(DiffScope scope) {
     unawaited(widget.state!.thread.showTurns(scope));
     _showSession();
-    _rightTab.value = RightTab.diff;
+    _panels!.tab.value = RightTab.diff;
   }
 
-  ThreadTerminals? _threadTerminals() {
-    final session = widget.state?.thread.session;
-    if (session == null) return null;
-    if (!identical(session, _terminalSession)) {
-      _terminals?.dispose();
-      _terminals = null;
-      _terminalSession = session;
-    }
-    return _terminals ??= ThreadTerminals(
-      session,
-      onError: (text) => widget.state?.notify(NoticeLevel.error, text),
-    );
-  }
+  void _openPullRequest() => _panels!.select(RightTab.pullRequest);
 
-  ServerTabs? _threadServerTabs() {
-    final session = widget.state?.thread.session;
-    if (!identical(session, _serverSession)) {
-      _serverTabs?.dispose();
-      _serverTabs = null;
-      _serverSession = session;
-      if (session == null) return null;
-      final tabs = ServerTabs(
-        session,
-        onReveal: _revealServer,
-        onError: (text) => widget.state?.notify(NoticeLevel.error, text),
-      );
-      tabs.addListener(_serverTabsChanged);
-      _serverTabs = tabs;
-      unawaited(tabs.start());
-    }
-    return _serverTabs;
-  }
-
-  void _serverTabsChanged() {
-    final tabs = _serverTabs;
-    if (tabs == null) return;
-    final shown = _serverTab.value;
-    if (_rightTab.value == RightTab.server &&
-        (shown == null || tabs.tab(shown) == null)) {
-      _floating.value = null;
-      _rightTab.value = RightTab.browser;
-    }
-    final floating = _floatingServer.value;
-    if (floating != null && tabs.tab(floating.tab) == null) {
-      _floatingServer.value = null;
-    }
-  }
-
-  void _revealServer(ServerReveal reveal) {
-    if (!_chatSettings.value.autoShowFloatingPreview && !reveal.force) return;
-    if (reveal.listed) {
-      if (reveal.force) _selectServer(reveal.tab);
-      return;
-    }
-    _floatServer(reveal.tab);
-  }
-
-  void _selectServer(String tab) {
-    _showSession();
-    _showServer(tab);
-  }
-
-  void _showServer(String tab) {
-    final floating = _floatingServer.value;
-    if (floating?.tab == tab) _floatingServer.value = null;
-    _serverTab.value = tab;
-    _rightTab.value = RightTab.server;
-  }
-
-  void _floatServer(String tab) {
-    final thread = widget.state?.thread.session?.id;
-    if (thread == null) return;
-    _floating.value = null;
-    if (_rightTab.value == RightTab.server && _serverTab.value == tab) {
-      _rightTab.value = null;
-    }
-    _floatingServer.value = (thread: thread, tab: tab);
-  }
-
-  Future<void> _moveToServer() async {
-    final tabs = _threadServerTabs();
-    final thread = widget.state?.thread.session?.id;
-    final page = _browserPage();
-    final url = page.status.url;
-    if (tabs == null || thread == null || url == null) return;
-    _showSession();
-    final opened = await tabs.open(
-      url: url.toString(),
-      viewport: page.viewport == null ? null : serverViewport(page.viewport),
-    );
-    if (opened == null || !mounted) return;
-    _showServer(opened.tab);
-    _browsers.discard(thread);
-  }
-
-  void _moveHere(String tab) {
-    final tabs = _serverTabs;
-    final server = tabs?.tab(tab);
-    final url = Uri.tryParse(server?.url ?? '');
-    if (tabs == null || url == null) return;
-    _browserPage()
-      ..setViewport(deviceViewport(server?.viewport))
-      ..openWhenShown(url);
-    if (_floatingServer.value?.tab == tab) _floatingServer.value = null;
-    _selectRight(RightTab.browser);
-    unawaited(tabs.close(tab, failure: serverMoveFailed));
-  }
-
-  Widget _rightPanel(
-    SessionState state,
-    RightTab tab,
-    Widget Function(RightTab tab) child,
-  ) {
-    final tabs = _threadServerTabs();
-    return GitStatusBuilder(
-      state: state,
-      builder: (git) => ListenableBuilder(
-        listenable: Listenable.merge([?tabs, _serverTab]),
-        builder: (context, _) {
-          final gitThread = git.gitThread;
-          final shown = shownRightTab(tab, git: gitThread);
-          return RightPanel(
-            tab: shown,
-            git: gitThread,
-            onTab: _selectRight,
-            servers: [
-              for (final server
-                  in tabs?.tabs ?? const <BridgeServerBrowserTab>[])
-                (id: server.tab, title: serverTabTitle(server)),
-            ],
-            server: _serverTab.value,
-            onServer: _selectServer,
-            onCloseServer: (id) => unawaited(tabs?.close(id)),
-            child: child(shown),
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _serverPanel(SessionState state) {
-    final session = state.thread.session;
-    final id = _serverTab.value;
-    final server = id == null ? null : _serverTabs?.tab(id);
-    if (session == null || server == null) return const SizedBox.shrink();
-    return ServerBrowserTab(
-      key: ValueKey(server.tab),
-      session: session,
-      tab: server,
-      onMoveHere: () => _moveHere(server.tab),
-      onFloat: () => _floatServer(server.tab),
-      onError: (text) => state.notify(NoticeLevel.error, text),
-    );
-  }
-
-  BrowserPage _browserPage() =>
-      _browsers.pageOf(widget.state?.thread.key.thread);
-
-  void _threadDeleted() {
-    final id = widget.state?.threadDeleted.value;
-    if (id != null) _browsers.discard(id);
-  }
-
-  void _threadArchived(String id) {
-    if (id != widget.state?.thread.key.thread) _browsers.discard(id);
-    setState(() {});
-  }
-
-  void _selectRight(RightTab tab) {
-    _showSession();
-    if (tab == RightTab.browser) _floating.value = null;
-    _rightTab.value = tab;
-    final terminals = tab == RightTab.terminal ? _threadTerminals() : null;
-    if (terminals != null && terminals.terminals.isEmpty) {
-      unawaited(terminals.add());
-    }
-  }
-
-  void _openPullRequest() => _selectRight(RightTab.pullRequest);
-
-  final _files = FilesController();
   final _filePicker = ValueNotifier(false);
   final _projectSearch = ValueNotifier(false);
 
   void _openFile(String path, {int? line}) {
     _filePicker.value = false;
     _projectSearch.value = false;
-    _showSession();
-    _files.open(path, line: line);
-    _rightTab.value = RightTab.files;
+    _panels!.openFile(path, line: line);
     _focus.requestFocus();
   }
 
-  void _runScript(BridgeProjectScript script) {
-    final terminals = _threadTerminals();
-    if (terminals == null) return;
-    _showSession();
-    _rightTab.value = RightTab.terminal;
-    if (!terminals.full) unawaited(terminals.add());
-    terminals.active?.type(' ${script.command}\r');
-  }
-
-  RightTab? get _shownRight {
-    final tab = _rightTab.value;
-    final state = widget.state;
-    return tab == null
-        ? null
-        : shownRightTab(
-            tab,
-            git: state != null && state.thread.git.value.gitThread,
-          );
-  }
-
   void _toggleRight(RightTab tab) {
-    if (_shownRight != tab) return _selectRight(tab);
+    final panels = _panels!;
+    if (!panels.shows(tab)) return panels.select(tab);
     _showSession();
-    _rightTab.value = null;
+    panels.tab.value = null;
     _focus.requestFocus();
   }
 
@@ -741,9 +506,7 @@ class _AgentShellState extends State<AgentShell> {
     _showSession();
     _card.toggle();
     if (_card.shown) {
-      WidgetsBinding.instance.addPostFrameCallback(
-        (_) => _card.focusFirstControl(),
-      );
+      afterBuild(_card.focusFirstControl);
     }
   }
 
@@ -798,9 +561,7 @@ class _AgentShellState extends State<AgentShell> {
     String draft,
   ) async {
     _showSession();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _composerFocus.requestFocus();
-    });
+    afterBuild(_composerFocus.requestFocus);
     await state.openThread(
       hosted.agent.thread,
       address: hosted.address,
@@ -949,21 +710,11 @@ class _AgentShellState extends State<AgentShell> {
 
   final _automations = ValueNotifier(false);
 
-  void _toggleCommandCenter() {
-    if (_commandCenter.value) {
-      _commandCenter.value = false;
-    } else {
-      _showCommandCenter();
-    }
-  }
+  void _toggleCommandCenter() => _commandCenter.value = !_commandCenter.value;
 
-  void _showCommandCenter() {
-    _commandCenter.value = true;
-  }
+  void _showCommandCenter() => _commandCenter.value = true;
 
-  void _showAutomations() {
-    _automations.value = true;
-  }
+  void _showAutomations() => _automations.value = true;
 
   Timer? _liquidAlone;
 
@@ -1192,11 +943,11 @@ class _AgentShellState extends State<AgentShell> {
             GitStatusBuilder(
               state: state,
               builder: (git) => ListenableBuilder(
-                listenable: _rightTab,
+                listenable: _panels!.tab,
                 builder: (context, _) => StatusBar(
                   key: ObjectKey(state.thread),
                   state: state,
-                  keys: _rightTab.value == RightTab.diff && git.gitThread
+                  keys: _panels.tab.value == RightTab.diff && git.gitThread
                       ? diffKeys()
                       : '',
                 ),
@@ -1296,6 +1047,9 @@ class _AgentShellState extends State<AgentShell> {
     );
   }
 
+  Widget? _pane<T extends Object>(T? owner, Widget Function(T owner) build) =>
+      owner == null ? null : build(owner);
+
   Widget _withSettings(HostBackend? host, Widget child) => ListenableBuilder(
     listenable: _settings,
     builder: (context, _) => Stack(
@@ -1316,22 +1070,24 @@ class _AgentShellState extends State<AgentShell> {
                 onDismissSaveFailure: () => _saveFailure.value = null,
                 chat: ChatPane(settings: _chatSettings, state: widget.state),
                 diffs: DiffsPane(settings: _diffSettings),
-                providers: host == null ? null : ProvidersPane(host: host),
-                threads: host == null
-                    ? null
-                    : ThreadsPane(
-                        host: host,
-                        onSaved: () =>
-                            unawaited(widget.state?.readSnoozePresets()),
-                      ),
-                projects: host == null ? null : ProjectsPane(host: host),
-                sourceControl: host == null
-                    ? null
-                    : SourceControlPane(host: host),
-                worktrees: host == null ? null : WorktreesPane(host: host),
-                labs: host == null ? null : LabsPane(host: host),
-                general: switch (widget.workspace) {
-                  final workspace? => WorkspaceGeneralPane(
+                providers: _pane(host, (host) => ProvidersPane(host: host)),
+                threads: _pane(
+                  host,
+                  (host) => ThreadsPane(
+                    host: host,
+                    onSaved: () => unawaited(widget.state?.readSnoozePresets()),
+                  ),
+                ),
+                projects: _pane(host, (host) => ProjectsPane(host: host)),
+                sourceControl: _pane(
+                  host,
+                  (host) => SourceControlPane(host: host),
+                ),
+                worktrees: _pane(host, (host) => WorktreesPane(host: host)),
+                labs: _pane(host, (host) => LabsPane(host: host)),
+                general: _pane(
+                  widget.workspace,
+                  (workspace) => WorkspaceGeneralPane(
                     state: workspace,
                     dir: switch (widget.workspaces) {
                       final workspaces? when workspaces.entries.isNotEmpty =>
@@ -1339,28 +1095,33 @@ class _AgentShellState extends State<AgentShell> {
                       _ => 'Workspace',
                     },
                   ),
-                  null => null,
-                },
-                roles: switch (widget.workspace) {
-                  final workspace? => RolesPane(state: workspace),
-                  null => null,
-                },
-                archive: widget.state == null
-                    ? null
-                    : ArchivedThreadsPane(state: widget.state!),
-                agentHosts: widget.agentHosts == null
-                    ? null
-                    : AgentHostsPane(
-                        hosts: widget.agentHosts!,
-                        saveOutcome: (failure) =>
-                            _saveOutcome(widget.agentHosts!, failure),
-                      ),
+                ),
+                roles: _pane(
+                  widget.workspace,
+                  (workspace) => RolesPane(state: workspace),
+                ),
+                archive: _pane(
+                  widget.state,
+                  (state) => ArchivedThreadsPane(state: state),
+                ),
+                agentHosts: _pane(
+                  widget.agentHosts,
+                  (hosts) => AgentHostsPane(
+                    hosts: hosts,
+                    saveOutcome: (failure) => _saveOutcome(hosts, failure),
+                  ),
+                ),
               ),
             ),
           ),
       ],
     ),
   );
+
+  void _closeOverlay<T>(ValueNotifier<T> overlay, T closed) {
+    overlay.value = closed;
+    _focus.requestFocus();
+  }
 
   Widget _withCommandCenter(Widget child) {
     final workspace = widget.workspace;
@@ -1383,10 +1144,7 @@ class _AgentShellState extends State<AgentShell> {
                 state: workspace,
                 agents: widget.state?.agents.list.value ?? const [],
                 block: shown,
-                onClose: () {
-                  workspace.history.value = null;
-                  _focus.requestFocus();
-                },
+                onClose: () => _closeOverlay(workspace.history, null),
               ),
             ),
           if (workspace.pageHistory.value case final page?)
@@ -1396,20 +1154,14 @@ class _AgentShellState extends State<AgentShell> {
                 state: workspace,
                 agents: widget.state?.agents.list.value ?? const [],
                 page: page,
-                onClose: () {
-                  workspace.pageHistory.value = null;
-                  _focus.requestFocus();
-                },
+                onClose: () => _closeOverlay(workspace.pageHistory, null),
               ),
             ),
           if (_automations.value)
             Positioned.fill(
               child: AutomationsDialog(
                 state: workspace,
-                onClose: () {
-                  _automations.value = false;
-                  _focus.requestFocus();
-                },
+                onClose: () => _closeOverlay(_automations, false),
               ),
             ),
           if (_commandCenter.value)
@@ -1417,10 +1169,7 @@ class _AgentShellState extends State<AgentShell> {
               child: CommandCenter(
                 state: workspace,
                 sessions: widget.state,
-                onClose: () {
-                  _commandCenter.value = false;
-                  _focus.requestFocus();
-                },
+                onClose: () => _closeOverlay(_commandCenter, false),
                 onNewPage: _newPage,
                 onSettings: _toggleSettings,
                 onAutomations: _showAutomations,
@@ -1474,12 +1223,14 @@ class _AgentShellState extends State<AgentShell> {
     final status = git.status.value;
     final gitThread = git.gitThread;
     final initialize = gitInitOffer(state, git);
-    CommandAction page(IconData icon, String label, AgentPage page) => (
-      icon: icon,
-      label: label,
-      disabled: null,
-      run: () async => _showPage(page),
-    );
+    CommandAction action(
+      IconData icon,
+      String label,
+      Future<void> Function() run, [
+      String? disabled,
+    ]) => (icon: icon, label: label, disabled: disabled, run: run);
+    CommandAction page(IconData icon, String label, AgentPage page) =>
+        action(icon, label, () async => _showPage(page));
     return [
       if (state.otherGitHosts.any) ...[
         page(
@@ -1491,30 +1242,29 @@ class _AgentShellState extends State<AgentShell> {
       ],
       page(LucideIcons.gitBranch, 'Workflows', AgentPage.workflows),
       if (gitThread && !state.thread.draft && status?.pullRequest != null)
-        (
-          icon: LucideIcons.gitPullRequest,
-          label: 'Pull request of this thread',
-          disabled: null,
-          run: () async => _openPullRequest(),
+        action(
+          LucideIcons.gitPullRequest,
+          'Pull request of this thread',
+          () async => _openPullRequest(),
         ),
       if (gitThread && status != null)
-        (
-          icon: LucideIcons.gitPullRequestArrow,
-          label: 'Checkout pull request…',
-          disabled: null,
-          run: () => showCheckoutPullRequestDialog(context, state, status),
+        action(
+          LucideIcons.gitPullRequestArrow,
+          'Checkout pull request…',
+          () => showCheckoutPullRequestDialog(context, state, status),
         ),
       if (initialize.offered)
-        (
-          icon: LucideIcons.gitBranchPlus,
-          label: 'Initialize Git',
-          disabled: initialize.blocked,
-          run: git.initialize,
+        action(
+          LucideIcons.gitBranchPlus,
+          'Initialize Git',
+          git.initialize,
+          initialize.blocked,
         ),
     ];
   }
 
   Widget _agentSurface(BuildContext context, SessionState state) {
+    final panels = _panels!;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1530,13 +1280,13 @@ class _AgentShellState extends State<AgentShell> {
               Positioned.fill(
                 child: ListenableBuilder(
                   listenable: Listenable.merge([
-                    _rightTab,
+                    panels.tab,
                     state.thread.readingChat,
                     state.open,
                   ]),
                   builder: (context, _) {
-                    _threadServerTabs();
-                    final tab = _rightTab.value;
+                    panels.serverTabs;
+                    final tab = panels.tab.value;
                     final input = KeyedSubtree(
                       key: ObjectKey(state.thread),
                       child: ActionArea(
@@ -1554,94 +1304,19 @@ class _AgentShellState extends State<AgentShell> {
                       diffSettings: _diffSettings,
                       viewportWidth: MediaQuery.sizeOf(context).width,
                       onChanges: _openDiff,
-                      onRunScript: _runScript,
+                      onRunScript: panels.runScript,
                       onPullRequest: _openPullRequest,
                       onDismiss: _closeCardPopover,
                       diff: tab == null
                           ? null
-                          : _rightPanel(
-                              state,
-                              tab,
-                              (tab) => switch (tab) {
-                                RightTab.diff => DiffPanel(
-                                  state: state,
-                                  settings: _diffSettings,
-                                  parse: widget.parseDiff,
-                                  onClose: () => _toggleRight(RightTab.diff),
-                                ),
-                                RightTab.browser => BrowserTab(
-                                  page: _browserPage(),
-                                  remote: state.thread.address != null,
-                                  relay: state.thread.session,
-                                  history: _browsers.historyOf(
-                                    '${state.thread.address}|${state.thread.root}',
-                                  ),
-                                  servers: state.thread.servers,
-                                  onError: (text) =>
-                                      state.notify(NoticeLevel.error, text),
-                                  onInfo: (text) =>
-                                      state.notify(NoticeLevel.info, text),
-                                  onOpenInBrowser: (url) =>
-                                      openInBrowser(state, url.toString()),
-                                  onAttach: (path) => state.attachPaths.value =
-                                      [...state.attachPaths.value, path],
-                                  onReveal: (path) => unawaited(
-                                    Process.run('open', ['-R', path]),
-                                  ),
-                                  onFloat: () {
-                                    _floatingServer.value = null;
-                                    _floating.value = state.thread.session?.id;
-                                    _rightTab.value = null;
-                                  },
-                                  onMoveToServer: state.thread.session == null
-                                      ? null
-                                      : () => unawaited(_moveToServer()),
-                                  onAnnotate: (pick) => state.annotate(
-                                    pick.annotation,
-                                    send: pick.send,
-                                    screenshot: pick.screenshot,
-                                  ),
-                                ),
-                                RightTab.terminal =>
-                                  switch (_threadTerminals()) {
-                                    final terminals? => TerminalPanel(
-                                      terminals: terminals,
-                                    ),
-                                    null => const SizedBox.shrink(),
-                                  },
-                                RightTab.pullRequest => PullRequestTab(
-                                  state: state,
-                                  diffSettings: _diffSettings,
-                                ),
-                                RightTab.files =>
-                                  switch (state.thread.session) {
-                                    final session? => FilesPanel(
-                                      session: session,
-                                      files: _files,
-                                      onSaved: (where) => state.notify(
-                                        NoticeLevel.info,
-                                        'Saved to $where',
-                                      ),
-                                      onError: (text) =>
-                                          state.notify(NoticeLevel.error, text),
-                                      local: state.thread.address == null,
-                                      localHost: state.hostOf(null),
-                                      place: switch (state.thread.address) {
-                                        final address? => state.hostLabel?.call(
-                                          address,
-                                        ),
-                                        null => null,
-                                      },
-                                      preferredEditor: () =>
-                                          _cardSettings.value.editor,
-                                      onOpened: (text) =>
-                                          state.notify(NoticeLevel.info, text),
-                                      onAddToChat: _addToChat,
-                                    ),
-                                    null => const SizedBox.shrink(),
-                                  },
-                                RightTab.server => _serverPanel(state),
-                              },
+                          : ThreadRightPanel(
+                              panels: panels,
+                              tab: tab,
+                              diffSettings: _diffSettings,
+                              cardSettings: _cardSettings,
+                              parseDiff: widget.parseDiff,
+                              onCloseDiff: () => _toggleRight(RightTab.diff),
+                              onAddToChat: _addToChat,
                             ),
                       child: ChatView(
                         key: ObjectKey(state.thread),
@@ -1726,45 +1401,8 @@ class _AgentShellState extends State<AgentShell> {
                   ),
                 ),
               ),
-              ListenableBuilder(
-                listenable: Listenable.merge([_floatingServer, state.open]),
-                builder: (context, _) {
-                  final floating = _floatingServer.value;
-                  final session = state.thread.session;
-                  if (floating == null ||
-                      session == null ||
-                      floating.thread != session.id) {
-                    return const SizedBox.shrink();
-                  }
-                  return BrowserMiniPlayer(
-                    key: ValueKey(floating.tab),
-                    view: ServerFloatingView(
-                      session: session,
-                      tab: floating.tab,
-                    ),
-                    onDock: () => _selectServer(floating.tab),
-                    onClose: () => _floatingServer.value = null,
-                    onError: (text) => state.notify(NoticeLevel.error, text),
-                  );
-                },
-              ),
-              ListenableBuilder(
-                listenable: Listenable.merge([_floating, state.open]),
-                builder: (context, _) {
-                  final thread = _floating.value;
-                  if (thread == null || thread != state.thread.session?.id) {
-                    return const SizedBox.shrink();
-                  }
-                  final page = _browserPage();
-                  if (page.unloadedUrl != null) return const SizedBox.shrink();
-                  return BrowserMiniPlayer(
-                    page: page,
-                    onDock: () => _selectRight(RightTab.browser),
-                    onClose: () => _floating.value = null,
-                    onError: (text) => state.notify(NoticeLevel.error, text),
-                  );
-                },
-              ),
+              FloatingServerBrowser(panels: panels),
+              FloatingBrowser(panels: panels),
             ],
           ),
         ),

@@ -63,13 +63,7 @@ class _SessionTitleState extends State<SessionTitle> {
 
   void _begin() {
     final title = widget.state.thread.sessionTitle.value ?? '';
-    writeText(
-      _field,
-      TextEditingValue(
-        text: title,
-        selection: TextSelection.collapsed(offset: title.length),
-      ),
-    );
+    writeText(_field, textAtEnd(title));
     setState(() => _renaming = true);
   }
 
