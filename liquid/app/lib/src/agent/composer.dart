@@ -362,10 +362,12 @@ class _ComposerState extends State<Composer> with Listening {
     final text = typed.isEmpty ? attachmentOnlyPrompt : typed;
     final from = _attachments;
     final taken = drafts.takeSent();
-    state.newSession(start: (address: _thread.address, root: root));
+    final started = state.newSession(
+      start: (address: _thread.address, root: root),
+    );
     unawaited(
       _deliver(
-        state.thread,
+        started,
         text,
         steer: false,
         taken: taken,

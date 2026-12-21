@@ -18,6 +18,7 @@ class SlashCommand {
     this.layout = BridgeLayout.table,
     this.template,
     this.formula = false,
+    this.also = const [],
   });
 
   final String? template;
@@ -33,6 +34,8 @@ class SlashCommand {
   final bool formula;
 
   final String? description;
+
+  final List<String> also;
 
   String? get shortcut => block == BridgeBlockKind.code
       ? codeShortcut
@@ -115,10 +118,11 @@ const slashCommands = [
     description: 'An existing App',
   ),
   SlashCommand(
-    'Chat',
+    'Conversation',
     LucideIcons.messagesSquare,
-    block: BridgeBlockKind.chat,
+    block: BridgeBlockKind.conversation,
     description: 'An agent thread',
+    also: ['chat', 'messages', 'mail', 'thread'],
   ),
   SlashCommand(
     'Math',
@@ -163,8 +167,10 @@ List<SlashCommand> slashCommandsFor(
   String query, {
   List<BridgePage> templates = const [],
   bool blank = false,
-}) => [
-  for (final choice in [
+}) {
+  final typed = query.toLowerCase();
+  bool named(SlashCommand choice) => choice.label.toLowerCase().contains(typed);
+  final choices = [
     ...slashCommands,
     if (blank) drawCommand,
     for (final template in templates)
@@ -174,9 +180,14 @@ List<SlashCommand> slashCommandsFor(
         description: 'Template',
         template: template.id,
       ),
-  ])
-    if (choice.label.toLowerCase().contains(query.toLowerCase())) choice,
-];
+  ];
+  return [
+    ...choices.where(named),
+    for (final choice in choices)
+      if (!named(choice) && choice.also.any((word) => word.startsWith(typed)))
+        choice,
+  ];
+}
 
 class SlashCommands extends StatelessWidget {
   const SlashCommands({

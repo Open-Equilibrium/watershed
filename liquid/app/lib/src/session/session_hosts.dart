@@ -126,6 +126,7 @@ extension SessionHosts on SessionState {
       hostProblems.value[address] ?? _notConnected;
 
   Future<void> readSnoozePresets() async {
+    if (main != null) return;
     final host = startHost;
     if (host == null) return;
     try {
@@ -361,7 +362,9 @@ extension SessionHosts on SessionState {
     _setProblem(address, null);
     _gitProjects.remove(address);
     unawaited(otherGitHosts.mark(address, false));
-    _checkoutIfIdle(address);
+    for (final state in together) {
+      state._checkoutIfIdle(address);
+    }
     await loadStart();
   }
 

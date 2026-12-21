@@ -10,7 +10,7 @@ use crate::workspace_page::block_changed;
 use crate::workspace_table::table_changed;
 use crate::{
     BlockKind, Changed, Content, Created, Document, Error, Mutation, Used, calculation, chart,
-    chat, database, drawing, tab,
+    conversation, database, drawing, tab,
 };
 
 const MAX_ICON: usize = 64;
@@ -266,36 +266,36 @@ impl<S: Store> Workspace<S> {
                 }
                 Ok(written)
             }
-            Mutation::AddChatBlock {
+            Mutation::AddConversationBlock {
                 page,
                 after,
                 id,
-                chat: shown,
+                conversation: shown,
             } => self.add_block(
                 page,
                 after.as_ref(),
-                BlockKind::Chat,
+                BlockKind::Conversation,
                 id.as_ref(),
-                |doc, block| chat::create(doc, block, shown.as_ref()),
+                |doc, block| conversation::create(doc, block, shown.as_ref()),
             ),
-            Mutation::SetChat {
+            Mutation::SetConversation {
                 page,
                 block,
-                chat: shown,
+                conversation: shown,
             } => {
-                chat::set(self.page_doc(page)?, block, shown)?;
+                conversation::set(self.page_doc(page)?, block, shown)?;
                 Ok(block_changed(page, block, None))
             }
-            Mutation::FollowChatTitle { page, block, title } => {
-                chat::follow_title(self.page_doc(page)?, block, title)?;
+            Mutation::FollowConversationTitle { page, block, title } => {
+                conversation::follow_title(self.page_doc(page)?, block, title)?;
                 Ok(block_changed(page, block, None))
             }
-            Mutation::SetChatHeight {
+            Mutation::SetConversationHeight {
                 page,
                 block,
                 height,
             } => {
-                chat::set_height(self.page_doc(page)?, block, *height)?;
+                conversation::set_height(self.page_doc(page)?, block, *height)?;
                 Ok(block_changed(page, block, None))
             }
             Mutation::AddLine {

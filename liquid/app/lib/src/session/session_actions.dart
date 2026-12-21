@@ -80,7 +80,9 @@ extension SessionActions on SessionState {
       act(() => projects.add(root), 'remember the project');
 
   Future<void> removeProject(String root) async {
-    if (startRoot.value == root) chooseStartRoot(null);
+    for (final state in (main ?? this).together) {
+      if (state.startRoot.value == root) state.chooseStartRoot(null);
+    }
     await act(() => projects.remove(root), 'remove the project');
   }
 
@@ -132,6 +134,7 @@ extension SessionActions on SessionState {
       listed.host.onlySessionInWorktree(listed.root, listed.thread.id);
 
   Future<bool> delete(HostThread listed, {required bool worktree}) =>
+      main?.delete(listed, worktree: worktree) ??
       act(() async {
         final key = _keyOn(listed.host, listed.thread.id);
         leaving?.call(key);
@@ -139,7 +142,7 @@ extension SessionActions on SessionState {
         await listed.host.delete(listed.root, key.thread, worktree: worktree);
         _moveKept(key, null);
         composerDrafts.drop(draftOfThread(key));
-        _pendingPermissions.remove(key);
+        _permissionPicks.remove(key);
         await loadStart();
       }, 'delete the thread');
 
@@ -202,22 +205,25 @@ extension SessionActions on SessionState {
     notify(NoticeLevel.info, 'Thread workspace updated');
     await loadStart();
     final moved = listedThread(id, host);
-    if (moved != null && isOpenThread(moved) && thread.root != moved.root) {
-      await openListed(moved);
+    if (moved == null) return true;
+    for (final state in (main ?? this).together) {
+      if (state.isOpenThread(moved) && state.thread.root != moved.root) {
+        await state.place(moved);
+      }
     }
     return true;
   }
 
-  Future<bool> archive(HostThread listed, {required bool archived}) => act(
-    () async {
-      final HostThread(:host, :root, thread: BridgeThreadSummary(:id)) = listed;
-      final key = _keyOn(host, id);
-      await host.archive(root, id, archived: archived);
-      if (archived) _moveKept(key, null);
-      await loadStart();
-    },
-    archived ? 'archive the thread' : 'restore the thread',
-  );
+  Future<bool> archive(HostThread listed, {required bool archived}) =>
+      main?.archive(listed, archived: archived) ??
+      act(() async {
+        final HostThread(:host, :root, thread: BridgeThreadSummary(:id)) =
+            listed;
+        final key = _keyOn(host, id);
+        await host.archive(root, id, archived: archived);
+        if (archived) _moveKept(key, null);
+        await loadStart();
+      }, archived ? 'archive the thread' : 'restore the thread');
 
   HostThread? listedThread(String? id, HostBackend? host) => recent.value
       .where((listed) => listed.thread.id == id && identical(listed.host, host))
@@ -290,6 +296,9 @@ extension ThreadActions on ThreadSession {
     favorites.value = next;
     final host = viewHost;
     if (host == null) return;
+    for (final SessionState(:thread) in (_state.main ?? _state).together) {
+      if (identical(thread.viewHost, host)) thread.favorites.value = next;
+    }
     await _state.act(() => host.setFavorites(next), 'save the favorite models');
   }
 
@@ -310,6 +319,29 @@ extension ThreadActions on ThreadSession {
     List<BridgeReviewComment> reviewComments = const [],
     List<BridgePreviewAnnotation> previewAnnotations = const [],
     List<BridgeRequest> decline = const [],
+  }) async {
+    sending.value++;
+    try {
+      return await _send(
+        text,
+        steer: steer,
+        attachments: attachments,
+        reviewComments: reviewComments,
+        previewAnnotations: previewAnnotations,
+        decline: decline,
+      );
+    } finally {
+      sending.value--;
+    }
+  }
+
+  Future<bool> _send(
+    String text, {
+    required bool steer,
+    required List<BridgeAttachment> attachments,
+    required List<BridgeReviewComment> reviewComments,
+    required List<BridgePreviewAnnotation> previewAnnotations,
+    required List<BridgeRequest> decline,
   }) async {
     final shots = <BridgeAttachment>[];
     try {
@@ -337,18 +369,7 @@ extension ThreadActions on ThreadSession {
           if (!await change || _left) return false;
         }
         if (!await tools.settled() || _left) return false;
-        final mode = permissions.value;
-        final applied = await session.permissions();
-        if (applied != null &&
-            applied != mode &&
-            !await _state.act(
-              () => session.setPermissions(mode),
-              'change the permissions',
-            )) {
-          return false;
-        }
-        _state._pendingPermissions.remove(key);
-        if (_left) return false;
+        if (!await _applyPermissions(session) || _left) return false;
         final uploaded = await _state._withShots(
           attachments,
           previewAnnotations,
@@ -566,7 +587,9 @@ extension ThreadActions on ThreadSession {
   Future<void> setBranch(String branch, {String? worktree}) async {
     final session = _open;
     await session.setBranch(branch, worktree: worktree);
-    if (!_left) _setGit(session.git());
+    for (final view in _state.viewsOf(this)) {
+      if (view._session case final open?) view._setGit(open.git());
+    }
   }
 
   Future<void> stop() => _state.act(() => _open.stop(), 'stop the turn');
@@ -678,7 +701,9 @@ extension ThreadActions on ThreadSession {
     await change;
     if (!identical(_modelChange, change)) return;
     _modelChange = null;
-    await readStatistics();
+    await Future.wait([
+      for (final view in _state.viewsOf(this)) view.readStatistics(),
+    ]);
   }
 
   Future<bool> _applyModel(
@@ -692,7 +717,10 @@ extension ThreadActions on ThreadSession {
       'apply the model selection',
     );
     if (applied) {
-      _modelInEffect = next;
+      for (final view in _state.viewsOf(this)) {
+        view._modelInEffect = next;
+        if (view._modelChange == null) view.model.value = next;
+      }
     } else if (!_left && identical(model.value, next)) {
       model.value = _modelInEffect;
     }
@@ -710,7 +738,51 @@ extension ThreadActions on ThreadSession {
   Future<void> setPermissions(BridgePermissions next) async {
     if (_refuses('change the permissions')) return;
     permissions.value = next;
-    if (!draft) _state._pendingPermissions[key] = next;
+    if (draft) return;
+    final open = (_state.main ?? _state).together;
+    _state._permissionPicks.putIfAbsent(key, () => {})
+      ..removeWhere(
+        (view, picked) => picked.index > next.index || !open.contains(view),
+      )
+      ..[_state] = next;
+    for (final ThreadSession(:permissions) in _state.viewsOf(this)) {
+      if (permissions.value.index > next.index) permissions.value = next;
+    }
+  }
+
+  BridgePermissions _startingPermissions(BridgePermissions? applied) {
+    final picks = _state._permissionPicks[key];
+    if (picks?[_state] case final picked?) return picked;
+    final known = [?applied, ?_state.agents.hostedOf(this)?.agent.permissions];
+    if (known.isEmpty) return permissions.value;
+    return [
+      ...known,
+      ...?picks?.values,
+    ].reduce((least, mode) => mode.index < least.index ? mode : least);
+  }
+
+  Future<bool> _applyPermissions(SessionBackend session) async {
+    final applied = await session.permissions();
+    final mode = permissions.value;
+    final picks = _state._permissionPicks[key];
+    if (applied == null) {
+      picks?.remove(_state);
+      return true;
+    }
+    final raised = mode.index > applied.index && picks?[_state] != mode;
+    final settled = raised ? applied : mode;
+    if (settled != applied &&
+        !await _state.act(
+          () => session.setPermissions(settled),
+          'change the permissions',
+        )) {
+      return false;
+    }
+    picks?.removeWhere((_, picked) => picked == settled);
+    for (final view in _state.viewsOf(this)) {
+      if (picks?[view._state] == null) view.permissions.value = settled;
+    }
+    return true;
   }
 
   Future<void> toggleOpenPin() => _changeOpen(
@@ -734,7 +806,9 @@ extension ThreadActions on ThreadSession {
 
   Future<void> renameSession(String title) => _state.act(() async {
     await _onHost((host, root, id) => host.rename(root, id, title: title));
-    sessionTitle.value = title;
+    for (final view in _state.viewsOf(this)) {
+      view.sessionTitle.value = title;
+    }
     await _state.loadStart();
   }, 'rename the thread');
 

@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
-import '../rust/api/chat.dart';
+import '../rust/api/conversation.dart';
 import '../rust/api/workspace.dart';
 import '../session/session_state.dart';
 import '../workspace/workspace_state.dart';
@@ -13,10 +13,18 @@ import 'citation_text.dart';
 const hostGrace = Duration(seconds: 5);
 const _titleRunes = 250;
 
-enum ChatPlace { loading, shown, failed, archived, deleted, offline, unlinked }
+enum ConversationPlace {
+  loading,
+  shown,
+  failed,
+  archived,
+  deleted,
+  offline,
+  unlinked,
+}
 
-class ChatBlocks {
-  ChatBlocks({
+class ConversationBlocks {
+  ConversationBlocks({
     required this.main,
     required this.onDiff,
     required this.onHosts,
@@ -32,16 +40,24 @@ class ChatBlocks {
   final ValueChanged<int> onDiff;
   final VoidCallback onHosts;
 
-  final _held = <(String, String), ChatBlockSession>{};
+  final _held = <(String, String), ConversationBlockSession>{};
+  Future<bool>? _listing;
 
-  ChatBlockSession of(WorkspaceState workspace, String page, String block) =>
-      _held[(page, block)] ??= ChatBlockSession._(
-        main,
-        workspace,
-        page,
-        block,
-        () => _held.remove((page, block))?._close(),
-      );
+  Future<bool> _list() =>
+      _listing ??= main.loadThreads().whenComplete(() => _listing = null);
+
+  ConversationBlockSession of(
+    WorkspaceState workspace,
+    String page,
+    String block,
+  ) => _held[(page, block)] ??= ConversationBlockSession._(
+    main,
+    workspace,
+    page,
+    block,
+    _list,
+    () => _held.remove((page, block))?._close(),
+  );
 
   void dispose() {
     for (final held in [..._held.values]) {
@@ -51,12 +67,13 @@ class ChatBlocks {
   }
 }
 
-class ChatBlockSession extends ChangeNotifier {
-  ChatBlockSession._(
+class ConversationBlockSession extends ChangeNotifier {
+  ConversationBlockSession._(
     this.main,
     this.workspace,
     this.page,
     this.block,
+    this._list,
     this._done,
   ) {
     main.recent.addListener(_sync);
@@ -70,14 +87,15 @@ class ChatBlockSession extends ChangeNotifier {
   final WorkspaceState workspace;
   final String page;
   final String block;
+  final Future<bool> Function() _list;
   final VoidCallback _done;
   late final StreamSubscription<ThreadMove> _moves;
 
   final _viewers = <Object, bool>{};
-  BridgeChat? _record;
+  BridgeConversation? _record;
   SessionState? _session;
   ThreadSession? _bound;
-  var _place = ChatPlace.loading;
+  var _place = ConversationPlace.loading;
   Timer? _grace;
   var _waited = false;
   var _checking = false;
@@ -87,23 +105,23 @@ class ChatBlockSession extends ChangeNotifier {
   var _reads = 0;
   String? _followed;
 
-  BridgeChat? get record => _record;
+  BridgeConversation? get record => _record;
 
-  ChatPlace get place => _place;
+  ConversationPlace get place => _place;
 
   SessionState? get session => _session;
 
-  BridgeChatThread? get chat => _fresh ? null : _record?.thread;
+  BridgeConversationThread? get conversation => _fresh ? null : _record?.thread;
 
-  bool get isNew => _record != null && chat == null;
+  bool get isNew => _record != null && conversation == null;
 
   String get title => switch (_bound) {
     ThreadSession(draft: false, sessionTitle: ValueListenable(:final value?)) =>
       value,
-    _ => chat?.title ?? '',
+    _ => conversation?.title ?? '',
   };
 
-  HostThread? get listed => switch (chat) {
+  HostThread? get listed => switch (conversation) {
     final at? => main.listedThread(
       at.thread,
       main.hostIn(at.environment)?.host,
@@ -112,7 +130,7 @@ class ChatBlockSession extends ChangeNotifier {
   };
 
   String? get hostProblem {
-    final at = chat;
+    final at = conversation;
     if (at == null) return null;
     for (final MapEntry(key: address, value: problem)
         in main.hostProblems.value.entries) {
@@ -137,10 +155,10 @@ class ChatBlockSession extends ChangeNotifier {
   Future<void> read() async {
     final read = ++_reads;
     final answer = await workspace.read(
-      query(BridgeQueryKind.chat, page: page, block: block),
+      query(BridgeQueryKind.conversation, page: page, block: block),
     );
     if (_closed || read != _reads) return;
-    _record = answer.chat;
+    _record = answer.conversation;
     _sync();
   }
 
@@ -155,7 +173,7 @@ class ChatBlockSession extends ChangeNotifier {
       );
     }
     return _keep(
-      BridgeChatThread(
+      BridgeConversationThread(
         address: listed.address,
         environment: environment,
         thread: listed.thread.id,
@@ -181,18 +199,20 @@ class ChatBlockSession extends ChangeNotifier {
     if (!main.isOpenThread(listed)) await main.openListed(listed);
   }
 
-  Future<void> _keep(BridgeChatThread next) async {
+  Future<void> _keep(BridgeConversationThread next) async {
     _fresh = false;
     _reads++;
-    _record = BridgeChat(thread: next, height: _record?.height);
+    final known = _record?.thread == next;
+    _record = BridgeConversation(thread: next, height: _record?.height);
     _sync();
+    if (known) return;
     try {
       await workspace.apply(
         mutation(
-          BridgeMutationKind.setChat,
+          BridgeMutationKind.setConversation,
           page: page,
           block: block,
-          chat: next,
+          conversation: next,
         ),
       );
     } on Object {
@@ -201,13 +221,15 @@ class ChatBlockSession extends ChangeNotifier {
   }
 
   bool _isAt(ThreadKey key) =>
-      key.thread == chat?.thread && key.environment == chat?.environment;
+      key.thread == conversation?.thread &&
+      key.environment == conversation?.environment;
 
   bool get _visible => _viewers.containsValue(true);
 
   bool get _unsent => switch (_session) {
     final session? =>
       session.thread.starting.value ||
+          session.thread.sending.value > 0 ||
           session.thread.draft && !session.composerDrafts.idle,
     null => false,
   };
@@ -217,18 +239,19 @@ class ChatBlockSession extends ChangeNotifier {
     if (!_visible) {
       if (_unsent) return;
       _drop();
+      _place = ConversationPlace.loading;
       if (_viewers.isEmpty) _done();
       return;
     }
-    _place = _record == null ? ChatPlace.loading : _find();
+    _place = _record == null ? ConversationPlace.loading : _find();
     notifyListeners();
   }
 
-  ChatPlace _find() {
-    final at = chat;
+  ConversationPlace _find() {
+    final at = conversation;
     if (at == null) {
       _draft();
-      return ChatPlace.shown;
+      return ConversationPlace.shown;
     }
     final host = main.hostIn(at.environment)?.host;
     final follows = _bound != null && !_bound!.draft && _isAt(_bound!.key);
@@ -242,15 +265,15 @@ class ChatBlockSession extends ChangeNotifier {
     if (listed == null) {
       if (!_checked) {
         if (!_checking) unawaited(_recheck());
-        return follows ? _shown : ChatPlace.loading;
+        return follows ? _shown : ConversationPlace.loading;
       }
       _drop();
-      return ChatPlace.deleted;
+      return ConversationPlace.deleted;
     }
     _checked = false;
     if (listed.thread.archived) {
       _drop();
-      return ChatPlace.archived;
+      return ConversationPlace.archived;
     }
     if (!follows) {
       final session = _open();
@@ -259,29 +282,29 @@ class ChatBlockSession extends ChangeNotifier {
     return _shown;
   }
 
-  ChatPlace get _shown {
+  ConversationPlace get _shown {
     final thread = _bound!;
     return thread.session != null
-        ? ChatPlace.shown
+        ? ConversationPlace.shown
         : thread.openFailed.value
-        ? ChatPlace.failed
-        : ChatPlace.loading;
+        ? ConversationPlace.failed
+        : ConversationPlace.loading;
   }
 
-  ChatPlace _withoutHost() {
+  ConversationPlace _withoutHost() {
     _drop();
-    if (hostProblem != null) return ChatPlace.offline;
-    if (_waited) return ChatPlace.unlinked;
+    if (hostProblem != null) return ConversationPlace.offline;
+    if (_waited) return ConversationPlace.unlinked;
     _grace ??= Timer(hostGrace, () {
       _waited = true;
       _sync();
     });
-    return ChatPlace.loading;
+    return ConversationPlace.loading;
   }
 
   Future<void> _recheck() async {
     _checking = true;
-    _checked = await main.loadThreads();
+    _checked = await _list();
     _checking = false;
     _sync();
   }
@@ -317,6 +340,7 @@ class ChatBlockSession extends ChangeNotifier {
     thread?.sessionTitle.addListener(_titled);
     thread?.openFailed.addListener(_sync);
     thread?.starting.addListener(_startedOrNot);
+    thread?.sending.addListener(_sent);
   }
 
   void _rebound() {
@@ -330,6 +354,11 @@ class ChatBlockSession extends ChangeNotifier {
     thread?.sessionTitle.removeListener(_titled);
     thread?.openFailed.removeListener(_sync);
     thread?.starting.removeListener(_startedOrNot);
+    thread?.sending.removeListener(_sent);
+  }
+
+  void _sent() {
+    if (!_visible && !_unsent) Timer.run(_sync);
   }
 
   void _startedOrNot() {
@@ -339,7 +368,7 @@ class ChatBlockSession extends ChangeNotifier {
     if (thread.draft || environment == null) return Timer.run(_sync);
     unawaited(
       _keep(
-        BridgeChatThread(
+        BridgeConversationThread(
           address: thread.address,
           environment: environment,
           thread: thread.key.thread,
@@ -357,7 +386,7 @@ class ChatBlockSession extends ChangeNotifier {
         thread.draft ||
         thread.starting.value ||
         title.isEmpty ||
-        title == chat?.title ||
+        title == conversation?.title ||
         title == _followed ||
         !_isAt(thread.key)) {
       return;
@@ -367,7 +396,7 @@ class ChatBlockSession extends ChangeNotifier {
       workspace
           .apply(
             mutation(
-              BridgeMutationKind.followChatTitle,
+              BridgeMutationKind.followConversationTitle,
               page: page,
               block: block,
               text: title,

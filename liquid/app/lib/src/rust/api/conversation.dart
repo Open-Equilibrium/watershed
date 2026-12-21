@@ -9,11 +9,11 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `eq`, `eq`, `fmt`, `fmt`
 
-class BridgeChat {
-  final BridgeChatThread? thread;
+class BridgeConversation {
+  final BridgeConversationThread? thread;
   final PlatformInt64? height;
 
-  const BridgeChat({this.thread, this.height});
+  const BridgeConversation({this.thread, this.height});
 
   @override
   int get hashCode => thread.hashCode ^ height.hashCode;
@@ -21,19 +21,19 @@ class BridgeChat {
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is BridgeChat &&
+      other is BridgeConversation &&
           runtimeType == other.runtimeType &&
           thread == other.thread &&
           height == other.height;
 }
 
-class BridgeChatThread {
+class BridgeConversationThread {
   final String? address;
   final String environment;
   final String thread;
   final String title;
 
-  const BridgeChatThread({
+  const BridgeConversationThread({
     this.address,
     required this.environment,
     required this.thread,
@@ -50,7 +50,7 @@ class BridgeChatThread {
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is BridgeChatThread &&
+      other is BridgeConversationThread &&
           runtimeType == other.runtimeType &&
           address == other.address &&
           environment == other.environment &&

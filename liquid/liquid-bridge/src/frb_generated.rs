@@ -17932,7 +17932,8 @@ impl SseDecode for crate::api::workspace::BridgeAnswer {
         let mut var_lines = <Vec<crate::api::calculation::BridgeLine>>::sse_decode(deserializer);
         let mut var_totals = <Vec<crate::api::database::BridgeComputed>>::sse_decode(deserializer);
         let mut var_chart = <Option<crate::api::chart::BridgeChart>>::sse_decode(deserializer);
-        let mut var_chat = <Option<crate::api::chat::BridgeChat>>::sse_decode(deserializer);
+        let mut var_conversation =
+            <Option<crate::api::conversation::BridgeConversation>>::sse_decode(deserializer);
         let mut var_follows =
             <Vec<crate::api::workspace::BridgeResource>>::sse_decode(deserializer);
         let mut var_automations =
@@ -17970,7 +17971,7 @@ impl SseDecode for crate::api::workspace::BridgeAnswer {
             lines: var_lines,
             totals: var_totals,
             chart: var_chart,
-            chat: var_chat,
+            conversation: var_conversation,
             follows: var_follows,
             automations: var_automations,
             roles: var_roles,
@@ -18385,7 +18386,7 @@ impl SseDecode for crate::api::workspace::BridgeBlockKind {
             6 => crate::api::workspace::BridgeBlockKind::Chart,
             7 => crate::api::workspace::BridgeBlockKind::Math,
             8 => crate::api::workspace::BridgeBlockKind::App,
-            9 => crate::api::workspace::BridgeBlockKind::Chat,
+            9 => crate::api::workspace::BridgeBlockKind::Conversation,
             10 => crate::api::workspace::BridgeBlockKind::Unknown,
             _ => unreachable!("Invalid variant for BridgeBlockKind: {}", inner),
         };
@@ -18828,34 +18829,6 @@ impl SseDecode for crate::api::chart::BridgeChartValue {
     }
 }
 
-impl SseDecode for crate::api::chat::BridgeChat {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut var_thread = <Option<crate::api::chat::BridgeChatThread>>::sse_decode(deserializer);
-        let mut var_height = <Option<i64>>::sse_decode(deserializer);
-        return crate::api::chat::BridgeChat {
-            thread: var_thread,
-            height: var_height,
-        };
-    }
-}
-
-impl SseDecode for crate::api::chat::BridgeChatThread {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut var_address = <Option<String>>::sse_decode(deserializer);
-        let mut var_environment = <String>::sse_decode(deserializer);
-        let mut var_thread = <String>::sse_decode(deserializer);
-        let mut var_title = <String>::sse_decode(deserializer);
-        return crate::api::chat::BridgeChatThread {
-            address: var_address,
-            environment: var_environment,
-            thread: var_thread,
-            title: var_title,
-        };
-    }
-}
-
 impl SseDecode for crate::api::capabilities::BridgeCheck {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -19030,6 +19003,35 @@ impl SseDecode for crate::api::thread::BridgeContext {
             tokens: var_tokens,
             window: var_window,
             compacts_at: var_compactsAt,
+        };
+    }
+}
+
+impl SseDecode for crate::api::conversation::BridgeConversation {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_thread =
+            <Option<crate::api::conversation::BridgeConversationThread>>::sse_decode(deserializer);
+        let mut var_height = <Option<i64>>::sse_decode(deserializer);
+        return crate::api::conversation::BridgeConversation {
+            thread: var_thread,
+            height: var_height,
+        };
+    }
+}
+
+impl SseDecode for crate::api::conversation::BridgeConversationThread {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_address = <Option<String>>::sse_decode(deserializer);
+        let mut var_environment = <String>::sse_decode(deserializer);
+        let mut var_thread = <String>::sse_decode(deserializer);
+        let mut var_title = <String>::sse_decode(deserializer);
+        return crate::api::conversation::BridgeConversationThread {
+            address: var_address,
+            environment: var_environment,
+            thread: var_thread,
+            title: var_title,
         };
     }
 }
@@ -21229,7 +21231,8 @@ impl SseDecode for crate::api::workspace::BridgeMutation {
             <Option<crate::api::calculation::BridgeLineSetup>>::sse_decode(deserializer);
         let mut var_total = <Option<crate::api::database::BridgeTotal>>::sse_decode(deserializer);
         let mut var_chart = <Option<crate::api::chart::BridgeChartSetup>>::sse_decode(deserializer);
-        let mut var_chat = <Option<crate::api::chat::BridgeChatThread>>::sse_decode(deserializer);
+        let mut var_conversation =
+            <Option<crate::api::conversation::BridgeConversationThread>>::sse_decode(deserializer);
         let mut var_height = <Option<i64>>::sse_decode(deserializer);
         let mut var_automation = <Option<String>>::sse_decode(deserializer);
         let mut var_automationSetup =
@@ -21285,7 +21288,7 @@ impl SseDecode for crate::api::workspace::BridgeMutation {
             line_setup: var_lineSetup,
             total: var_total,
             chart: var_chart,
-            chat: var_chat,
+            conversation: var_conversation,
             height: var_height,
             automation: var_automation,
             automation_setup: var_automationSetup,
@@ -21348,10 +21351,10 @@ impl SseDecode for crate::api::workspace::BridgeMutationKind {
             36 => crate::api::workspace::BridgeMutationKind::AddCalculationBlock,
             37 => crate::api::workspace::BridgeMutationKind::AddChartBlock,
             38 => crate::api::workspace::BridgeMutationKind::SetChart,
-            39 => crate::api::workspace::BridgeMutationKind::AddChatBlock,
-            40 => crate::api::workspace::BridgeMutationKind::SetChat,
-            41 => crate::api::workspace::BridgeMutationKind::FollowChatTitle,
-            42 => crate::api::workspace::BridgeMutationKind::SetChatHeight,
+            39 => crate::api::workspace::BridgeMutationKind::AddConversationBlock,
+            40 => crate::api::workspace::BridgeMutationKind::SetConversation,
+            41 => crate::api::workspace::BridgeMutationKind::FollowConversationTitle,
+            42 => crate::api::workspace::BridgeMutationKind::SetConversationHeight,
             43 => crate::api::workspace::BridgeMutationKind::AddLine,
             44 => crate::api::workspace::BridgeMutationKind::SetLine,
             45 => crate::api::workspace::BridgeMutationKind::RemoveLine,
@@ -22204,7 +22207,7 @@ impl SseDecode for crate::api::workspace::BridgeQueryKind {
             8 => crate::api::workspace::BridgeQueryKind::Drawing,
             9 => crate::api::workspace::BridgeQueryKind::Calculation,
             10 => crate::api::workspace::BridgeQueryKind::Chart,
-            11 => crate::api::workspace::BridgeQueryKind::Chat,
+            11 => crate::api::workspace::BridgeQueryKind::Conversation,
             12 => crate::api::workspace::BridgeQueryKind::Database,
             13 => crate::api::workspace::BridgeQueryKind::Rows,
             14 => crate::api::workspace::BridgeQueryKind::Groups,
@@ -27098,30 +27101,6 @@ impl SseDecode for Option<crate::api::chart::BridgeChartSetup> {
     }
 }
 
-impl SseDecode for Option<crate::api::chat::BridgeChat> {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        if (<bool>::sse_decode(deserializer)) {
-            return Some(<crate::api::chat::BridgeChat>::sse_decode(deserializer));
-        } else {
-            return None;
-        }
-    }
-}
-
-impl SseDecode for Option<crate::api::chat::BridgeChatThread> {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        if (<bool>::sse_decode(deserializer)) {
-            return Some(<crate::api::chat::BridgeChatThread>::sse_decode(
-                deserializer,
-            ));
-        } else {
-            return None;
-        }
-    }
-}
-
 impl SseDecode for Option<crate::api::thread::BridgeContext> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -27129,6 +27108,32 @@ impl SseDecode for Option<crate::api::thread::BridgeContext> {
             return Some(<crate::api::thread::BridgeContext>::sse_decode(
                 deserializer,
             ));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<crate::api::conversation::BridgeConversation> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::conversation::BridgeConversation>::sse_decode(
+                deserializer,
+            ));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<crate::api::conversation::BridgeConversationThread> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(
+                <crate::api::conversation::BridgeConversationThread>::sse_decode(deserializer),
+            );
         } else {
             return None;
         }
@@ -29966,7 +29971,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::workspace::BridgeAnswer {
             self.lines.into_into_dart().into_dart(),
             self.totals.into_into_dart().into_dart(),
             self.chart.into_into_dart().into_dart(),
-            self.chat.into_into_dart().into_dart(),
+            self.conversation.into_into_dart().into_dart(),
             self.follows.into_into_dart().into_dart(),
             self.automations.into_into_dart().into_dart(),
             self.roles.into_into_dart().into_dart(),
@@ -30554,7 +30559,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::workspace::BridgeBlockKind {
             Self::Chart => 6.into_dart(),
             Self::Math => 7.into_dart(),
             Self::App => 8.into_dart(),
-            Self::Chat => 9.into_dart(),
+            Self::Conversation => 9.into_dart(),
             Self::Unknown => 10.into_dart(),
             _ => unreachable!(),
         }
@@ -31180,47 +31185,6 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::chart::BridgeChartValue>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
-impl flutter_rust_bridge::IntoDart for crate::api::chat::BridgeChat {
-    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
-        [
-            self.thread.into_into_dart().into_dart(),
-            self.height.into_into_dart().into_dart(),
-        ]
-        .into_dart()
-    }
-}
-impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::chat::BridgeChat {}
-impl flutter_rust_bridge::IntoIntoDart<crate::api::chat::BridgeChat>
-    for crate::api::chat::BridgeChat
-{
-    fn into_into_dart(self) -> crate::api::chat::BridgeChat {
-        self
-    }
-}
-// Codec=Dco (DartCObject based), see doc to use other codecs
-impl flutter_rust_bridge::IntoDart for crate::api::chat::BridgeChatThread {
-    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
-        [
-            self.address.into_into_dart().into_dart(),
-            self.environment.into_into_dart().into_dart(),
-            self.thread.into_into_dart().into_dart(),
-            self.title.into_into_dart().into_dart(),
-        ]
-        .into_dart()
-    }
-}
-impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
-    for crate::api::chat::BridgeChatThread
-{
-}
-impl flutter_rust_bridge::IntoIntoDart<crate::api::chat::BridgeChatThread>
-    for crate::api::chat::BridgeChatThread
-{
-    fn into_into_dart(self) -> crate::api::chat::BridgeChatThread {
-        self
-    }
-}
-// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::capabilities::BridgeCheck {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -31486,6 +31450,50 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::thread::BridgeContext>
     for crate::api::thread::BridgeContext
 {
     fn into_into_dart(self) -> crate::api::thread::BridgeContext {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::conversation::BridgeConversation {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.thread.into_into_dart().into_dart(),
+            self.height.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::conversation::BridgeConversation
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::conversation::BridgeConversation>
+    for crate::api::conversation::BridgeConversation
+{
+    fn into_into_dart(self) -> crate::api::conversation::BridgeConversation {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::conversation::BridgeConversationThread {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.address.into_into_dart().into_dart(),
+            self.environment.into_into_dart().into_dart(),
+            self.thread.into_into_dart().into_dart(),
+            self.title.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::conversation::BridgeConversationThread
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::conversation::BridgeConversationThread>
+    for crate::api::conversation::BridgeConversationThread
+{
+    fn into_into_dart(self) -> crate::api::conversation::BridgeConversationThread {
         self
     }
 }
@@ -34350,7 +34358,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::workspace::BridgeMutation {
             self.line_setup.into_into_dart().into_dart(),
             self.total.into_into_dart().into_dart(),
             self.chart.into_into_dart().into_dart(),
-            self.chat.into_into_dart().into_dart(),
+            self.conversation.into_into_dart().into_dart(),
             self.height.into_into_dart().into_dart(),
             self.automation.into_into_dart().into_dart(),
             self.automation_setup.into_into_dart().into_dart(),
@@ -34423,10 +34431,10 @@ impl flutter_rust_bridge::IntoDart for crate::api::workspace::BridgeMutationKind
             Self::AddCalculationBlock => 36.into_dart(),
             Self::AddChartBlock => 37.into_dart(),
             Self::SetChart => 38.into_dart(),
-            Self::AddChatBlock => 39.into_dart(),
-            Self::SetChat => 40.into_dart(),
-            Self::FollowChatTitle => 41.into_dart(),
-            Self::SetChatHeight => 42.into_dart(),
+            Self::AddConversationBlock => 39.into_dart(),
+            Self::SetConversation => 40.into_dart(),
+            Self::FollowConversationTitle => 41.into_dart(),
+            Self::SetConversationHeight => 42.into_dart(),
             Self::AddLine => 43.into_dart(),
             Self::SetLine => 44.into_dart(),
             Self::RemoveLine => 45.into_dart(),
@@ -35519,7 +35527,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::workspace::BridgeQueryKind {
             Self::Drawing => 8.into_dart(),
             Self::Calculation => 9.into_dart(),
             Self::Chart => 10.into_dart(),
-            Self::Chat => 11.into_dart(),
+            Self::Conversation => 11.into_dart(),
             Self::Database => 12.into_dart(),
             Self::Rows => 13.into_dart(),
             Self::Groups => 14.into_dart(),
@@ -39152,7 +39160,10 @@ impl SseEncode for crate::api::workspace::BridgeAnswer {
         <Vec<crate::api::calculation::BridgeLine>>::sse_encode(self.lines, serializer);
         <Vec<crate::api::database::BridgeComputed>>::sse_encode(self.totals, serializer);
         <Option<crate::api::chart::BridgeChart>>::sse_encode(self.chart, serializer);
-        <Option<crate::api::chat::BridgeChat>>::sse_encode(self.chat, serializer);
+        <Option<crate::api::conversation::BridgeConversation>>::sse_encode(
+            self.conversation,
+            serializer,
+        );
         <Vec<crate::api::workspace::BridgeResource>>::sse_encode(self.follows, serializer);
         <Vec<crate::api::automation::BridgeWorkspaceAutomation>>::sse_encode(
             self.automations,
@@ -39455,7 +39466,7 @@ impl SseEncode for crate::api::workspace::BridgeBlockKind {
                 crate::api::workspace::BridgeBlockKind::Chart => 6,
                 crate::api::workspace::BridgeBlockKind::Math => 7,
                 crate::api::workspace::BridgeBlockKind::App => 8,
-                crate::api::workspace::BridgeBlockKind::Chat => 9,
+                crate::api::workspace::BridgeBlockKind::Conversation => 9,
                 crate::api::workspace::BridgeBlockKind::Unknown => 10,
                 _ => {
                     unimplemented!("");
@@ -39832,24 +39843,6 @@ impl SseEncode for crate::api::chart::BridgeChartValue {
     }
 }
 
-impl SseEncode for crate::api::chat::BridgeChat {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <Option<crate::api::chat::BridgeChatThread>>::sse_encode(self.thread, serializer);
-        <Option<i64>>::sse_encode(self.height, serializer);
-    }
-}
-
-impl SseEncode for crate::api::chat::BridgeChatThread {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <Option<String>>::sse_encode(self.address, serializer);
-        <String>::sse_encode(self.environment, serializer);
-        <String>::sse_encode(self.thread, serializer);
-        <String>::sse_encode(self.title, serializer);
-    }
-}
-
 impl SseEncode for crate::api::capabilities::BridgeCheck {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -39979,6 +39972,27 @@ impl SseEncode for crate::api::thread::BridgeContext {
         <Option<i64>>::sse_encode(self.tokens, serializer);
         <i64>::sse_encode(self.window, serializer);
         <Option<i64>>::sse_encode(self.compacts_at, serializer);
+    }
+}
+
+impl SseEncode for crate::api::conversation::BridgeConversation {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Option<crate::api::conversation::BridgeConversationThread>>::sse_encode(
+            self.thread,
+            serializer,
+        );
+        <Option<i64>>::sse_encode(self.height, serializer);
+    }
+}
+
+impl SseEncode for crate::api::conversation::BridgeConversationThread {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Option<String>>::sse_encode(self.address, serializer);
+        <String>::sse_encode(self.environment, serializer);
+        <String>::sse_encode(self.thread, serializer);
+        <String>::sse_encode(self.title, serializer);
     }
 }
 
@@ -41600,7 +41614,10 @@ impl SseEncode for crate::api::workspace::BridgeMutation {
         <Option<crate::api::calculation::BridgeLineSetup>>::sse_encode(self.line_setup, serializer);
         <Option<crate::api::database::BridgeTotal>>::sse_encode(self.total, serializer);
         <Option<crate::api::chart::BridgeChartSetup>>::sse_encode(self.chart, serializer);
-        <Option<crate::api::chat::BridgeChatThread>>::sse_encode(self.chat, serializer);
+        <Option<crate::api::conversation::BridgeConversationThread>>::sse_encode(
+            self.conversation,
+            serializer,
+        );
         <Option<i64>>::sse_encode(self.height, serializer);
         <Option<String>>::sse_encode(self.automation, serializer);
         <Option<crate::api::automation::BridgeAutomationSetup>>::sse_encode(
@@ -41665,10 +41682,10 @@ impl SseEncode for crate::api::workspace::BridgeMutationKind {
                 crate::api::workspace::BridgeMutationKind::AddCalculationBlock => 36,
                 crate::api::workspace::BridgeMutationKind::AddChartBlock => 37,
                 crate::api::workspace::BridgeMutationKind::SetChart => 38,
-                crate::api::workspace::BridgeMutationKind::AddChatBlock => 39,
-                crate::api::workspace::BridgeMutationKind::SetChat => 40,
-                crate::api::workspace::BridgeMutationKind::FollowChatTitle => 41,
-                crate::api::workspace::BridgeMutationKind::SetChatHeight => 42,
+                crate::api::workspace::BridgeMutationKind::AddConversationBlock => 39,
+                crate::api::workspace::BridgeMutationKind::SetConversation => 40,
+                crate::api::workspace::BridgeMutationKind::FollowConversationTitle => 41,
+                crate::api::workspace::BridgeMutationKind::SetConversationHeight => 42,
                 crate::api::workspace::BridgeMutationKind::AddLine => 43,
                 crate::api::workspace::BridgeMutationKind::SetLine => 44,
                 crate::api::workspace::BridgeMutationKind::RemoveLine => 45,
@@ -42318,7 +42335,7 @@ impl SseEncode for crate::api::workspace::BridgeQueryKind {
                 crate::api::workspace::BridgeQueryKind::Drawing => 8,
                 crate::api::workspace::BridgeQueryKind::Calculation => 9,
                 crate::api::workspace::BridgeQueryKind::Chart => 10,
-                crate::api::workspace::BridgeQueryKind::Chat => 11,
+                crate::api::workspace::BridgeQueryKind::Conversation => 11,
                 crate::api::workspace::BridgeQueryKind::Database => 12,
                 crate::api::workspace::BridgeQueryKind::Rows => 13,
                 crate::api::workspace::BridgeQueryKind::Groups => 14,
@@ -45980,32 +45997,32 @@ impl SseEncode for Option<crate::api::chart::BridgeChartSetup> {
     }
 }
 
-impl SseEncode for Option<crate::api::chat::BridgeChat> {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <bool>::sse_encode(self.is_some(), serializer);
-        if let Some(value) = self {
-            <crate::api::chat::BridgeChat>::sse_encode(value, serializer);
-        }
-    }
-}
-
-impl SseEncode for Option<crate::api::chat::BridgeChatThread> {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <bool>::sse_encode(self.is_some(), serializer);
-        if let Some(value) = self {
-            <crate::api::chat::BridgeChatThread>::sse_encode(value, serializer);
-        }
-    }
-}
-
 impl SseEncode for Option<crate::api::thread::BridgeContext> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
             <crate::api::thread::BridgeContext>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<crate::api::conversation::BridgeConversation> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::conversation::BridgeConversation>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<crate::api::conversation::BridgeConversationThread> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::conversation::BridgeConversationThread>::sse_encode(value, serializer);
         }
     }
 }

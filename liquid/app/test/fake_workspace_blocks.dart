@@ -19,7 +19,9 @@ extension _FakeBlocks on FakeWorkspace {
         if (media[original.block] case final shown?) {
           media[copy.block] = shown;
         }
-        if (chats[original.block] case final chat?) chats[copy.block] = chat;
+        if (conversations[original.block] case final conversation?) {
+          conversations[copy.block] = conversation;
+        }
         return _placeView(mutation, copy);
       case BridgeMutationKind.addMediaBlock:
         final file = attachments[mutation.attachment]!;
@@ -58,21 +60,23 @@ extension _FakeBlocks on FakeWorkspace {
           value: BridgeChartValue.count,
         );
         return _placeView(mutation, view);
-      case BridgeMutationKind.addChatBlock:
-        final view = _newView(BridgeBlockKind.chat, id: mutation.id);
-        chats[view.block] = BridgeChat(thread: mutation.chat);
+      case BridgeMutationKind.addConversationBlock:
+        final view = _newView(BridgeBlockKind.conversation, id: mutation.id);
+        conversations[view.block] = BridgeConversation(
+          thread: mutation.conversation,
+        );
         return _placeView(mutation, view);
-      case BridgeMutationKind.setChat ||
-          BridgeMutationKind.followChatTitle ||
-          BridgeMutationKind.setChatHeight:
-        final BridgeChat(:thread, :height) =
-            chats[mutation.block] ?? (throw 'not found');
-        chats[mutation.block!] = BridgeChat(
+      case BridgeMutationKind.setConversation ||
+          BridgeMutationKind.followConversationTitle ||
+          BridgeMutationKind.setConversationHeight:
+        final BridgeConversation(:thread, :height) =
+            conversations[mutation.block] ?? (throw 'not found');
+        conversations[mutation.block!] = BridgeConversation(
           height: mutation.height ?? height,
           thread:
-              mutation.chat ??
+              mutation.conversation ??
               switch (thread) {
-                final thread? => BridgeChatThread(
+                final thread? => BridgeConversationThread(
                   address: thread.address,
                   environment: thread.environment,
                   thread: thread.thread,

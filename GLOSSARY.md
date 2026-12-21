@@ -65,7 +65,7 @@ Use these names consistently. For behavior see the [topic index](README.md#topic
 - **Media Block** — displayed image or file. **Attachment** — encrypted file parts in the replica deduplicated by SHA-256.
 - **Whiteboard Block** — unbounded canvas. **Drawing** — independently mergeable elements on a Whiteboard or annotated Media Block.
 - **Sticky note** — square with auto-fitting text. **Picture** — aspect-preserving image Attachment. **Shape binding** — arrow endpoint or centered text that moves with a shape.
-- **Chat** — conversation Block for people or agents. **Chat Block** — Block that shows one agent thread on a Page and stores only its reference: agent host, thread ID and last seen title. **Inbox** — cross-Chat and Table queue for approvals, questions, mentions, messages and upcoming tasks.
+- **Conversation** — one exchange in Messages, among people or with an agent; as a Block it shows on a Page. The Block shows an agent thread and stores only its reference: agent host, thread ID and last seen title. **Inbox** — cross-Conversation and Table queue for approvals, questions, mentions, messages and upcoming tasks.
 
 ## Agent surface
 

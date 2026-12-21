@@ -9,8 +9,13 @@ import '../theme/tokens.g.dart';
 import 'page_block.dart';
 import 'workspace_state.dart';
 
-class ChatHeading extends StatelessWidget {
-  const ChatHeading({super.key, required this.title, this.detail, this.action});
+class ConversationHeading extends StatelessWidget {
+  const ConversationHeading({
+    super.key,
+    required this.title,
+    this.detail,
+    this.action,
+  });
 
   final String title;
   final String? detail;
@@ -58,14 +63,18 @@ class ChatHeading extends StatelessWidget {
   }
 }
 
-class ChatReference extends PageBlock {
-  const ChatReference({super.key, required super.views, required super.view});
+class ConversationReference extends PageBlock {
+  const ConversationReference({
+    super.key,
+    required super.views,
+    required super.view,
+  });
 
   @override
-  State<ChatReference> createState() => _ChatReferenceState();
+  State<ConversationReference> createState() => _ConversationReferenceState();
 }
 
-class _ChatReferenceState extends State<ChatReference> {
+class _ConversationReferenceState extends State<ConversationReference> {
   late final BlockWatch _watch;
   var _title = '';
 
@@ -91,12 +100,13 @@ class _ChatReferenceState extends State<ChatReference> {
     try {
       final answer = await state.read(
         query(
-          BridgeQueryKind.chat,
+          BridgeQueryKind.conversation,
           page: widget.views.page,
           block: widget.view.block,
         ),
       );
-      if (mounted) setState(() => _title = answer.chat?.thread?.title ?? '');
+      if (!mounted) return;
+      setState(() => _title = answer.conversation?.thread?.title ?? '');
     } on Object catch (error) {
       if (mounted) state.readFailed(error);
     }
@@ -108,8 +118,8 @@ class _ChatReferenceState extends State<ChatReference> {
     return Container(
       margin: const EdgeInsets.symmetric(vertical: WsMetrics.space1),
       decoration: roundedBox(ws.card, border: ws.border),
-      child: ChatHeading(
-        title: _title.isEmpty ? 'Chat' : _title,
+      child: ConversationHeading(
+        title: _title.isEmpty ? 'Conversation' : _title,
         detail: 'Messages stay on the agent host',
       ),
     );

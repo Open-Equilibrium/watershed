@@ -61,12 +61,12 @@ import 'action_area.dart';
 import 'agent_cards.dart';
 import 'archive_pane.dart';
 import 'browser_tab.dart';
-import 'chat_blocks.dart';
 import 'chat_settings.dart';
 import 'chat_view.dart';
 import 'citation_text.dart';
 import 'command_center_entry.dart';
 import 'command_entries.dart';
+import 'conversation_blocks.dart';
 import 'file_picker.dart';
 import 'files_panel.dart';
 import 'git_actions.dart';
@@ -199,8 +199,8 @@ class _AgentShellState extends State<AgentShell> with Listening {
   late final _cards = widget.state == null || widget.workspace == null
       ? null
       : AgentCards(state: widget.state!, workspace: widget.workspace!);
-  late final _chats = switch (widget.state) {
-    final state? => ChatBlocks(
+  late final _conversations = switch (widget.state) {
+    final state? => ConversationBlocks(
       main: state,
       cards: _cards,
       chatSettings: _chatSettings,
@@ -412,7 +412,7 @@ class _AgentShellState extends State<AgentShell> with Listening {
 
   @override
   void dispose() {
-    _chats?.dispose();
+    _conversations?.dispose();
     if (widget.state?.showThread == _showAside) {
       widget.state?.showThread = null;
     }
@@ -1207,7 +1207,7 @@ class _AgentShellState extends State<AgentShell> with Listening {
             open: open,
             workspace: widget.workspace,
             sessions: widget.state,
-            chats: _chats,
+            conversations: _conversations,
           ),
         ),
         open == null ? _withoutPlace() : const SizedBox.shrink(),
