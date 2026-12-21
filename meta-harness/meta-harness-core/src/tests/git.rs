@@ -168,6 +168,51 @@ async fn branch_pull_requests_are_read_across_pages_with_one_project_lookup() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn an_open_pull_request_on_a_branch_wins_over_a_closed_or_merged_one_in_any_order() {
+    let mut closed = pull_request_entry(5, "feature", "passing");
+    closed["state"] = json!("closed");
+    let mut merged = pull_request_entry(9, "other", "passing");
+    merged["state"] = json!("merged");
+    let mut late_closed = pull_request_entry(3, "feature", "passing");
+    late_closed["state"] = json!("closed");
+    let (_, git) = checkout(move |tag, payload, id| match tag {
+        "orchestration.subscribeShell" => vec![chunk(id, vec![github_shell()])],
+        "pullRequests.list" => {
+            if payload["cursors"] == json!({"project-1": "page-2"}) {
+                vec![ok(
+                    id,
+                    pull_requests_page(
+                        vec![
+                            pull_request_entry(42, "feature", "failing"),
+                            pull_request_entry(10, "other", "passing"),
+                            late_closed.clone(),
+                        ],
+                        json!({}),
+                    ),
+                )]
+            } else {
+                vec![ok(
+                    id,
+                    pull_requests_page(
+                        vec![closed.clone(), merged.clone()],
+                        json!({"project-1": "page-2"}),
+                    ),
+                )]
+            }
+        }
+        other => panic!("the branches page asked T3 for {other}"),
+    })
+    .await;
+    let read = git.branch_pull_requests().await.unwrap();
+    let found: Vec<(&str, u64, &str)> = read
+        .pull_requests
+        .iter()
+        .map(|pull| (pull.head.as_str(), pull.number, pull.state.as_str()))
+        .collect();
+    assert_eq!(found, [("feature", 42, "open"), ("other", 10, "open")]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn branch_pull_requests_say_why_github_cannot_list_them() {
     let cause = json!([{"_tag": "Fail", "error": {
         "_tag": "PullRequestUnavailableError", "reason": "cli-missing",

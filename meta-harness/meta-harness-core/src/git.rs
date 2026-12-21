@@ -351,12 +351,16 @@ impl Git {
                 }
             };
             for pull in listed.pull_requests {
-                if !read
+                match read
                     .pull_requests
                     .iter()
-                    .any(|known| known.head == pull.head)
+                    .position(|known| known.head == pull.head)
                 {
-                    read.pull_requests.push(pull);
+                    None => read.pull_requests.push(pull),
+                    Some(at) if pull.state == "open" && read.pull_requests[at].state != "open" => {
+                        read.pull_requests[at] = pull;
+                    }
+                    Some(_) => {}
                 }
             }
             for problem in listed.problems {
