@@ -40,3 +40,8 @@ Widget composingField(TextEditingController controller, Widget field) => Focus(
       : KeyEventResult.skipRemainingHandlers,
   child: field,
 );
+
+TextEditingValue textAtEnd(String text) => TextEditingValue(
+  text: text,
+  selection: TextSelection.collapsed(offset: text.length),
+);

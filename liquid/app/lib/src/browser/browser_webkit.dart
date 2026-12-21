@@ -69,13 +69,20 @@ const shortcutScript = r'''(function () {
   });
 })()''';
 
+NavigationDecision browserNavigation(NavigationRequest request) {
+  final uri = Uri.tryParse(request.url);
+  return uri != null && browserMayShow(uri)
+      ? NavigationDecision.navigate
+      : NavigationDecision.prevent;
+}
+
 class WebKitBrowserEngine implements BrowserEngine {
   WebKitBrowserEngine(this._report) {
     unawaited(_controller.setJavaScriptMode(JavaScriptMode.unrestricted));
     unawaited(
       _controller.setNavigationDelegate(
         NavigationDelegate(
-          onNavigationRequest: _decide,
+          onNavigationRequest: browserNavigation,
           onPageStarted: (url) {
             _failure = null;
             unawaited(_changed(url: url, loading: true));
@@ -120,13 +127,6 @@ class WebKitBrowserEngine implements BrowserEngine {
         },
       ),
     );
-  }
-
-  static NavigationDecision _decide(NavigationRequest request) {
-    final uri = Uri.tryParse(request.url);
-    return uri != null && browserMayShow(uri)
-        ? NavigationDecision.navigate
-        : NavigationDecision.prevent;
   }
 
   final BrowserReport _report;

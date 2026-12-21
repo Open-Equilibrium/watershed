@@ -90,15 +90,11 @@ class _WorkflowQuestionCardState extends State<WorkflowQuestionCard> {
   Widget build(BuildContext context) {
     final ws = context.ws;
     final question = widget.question;
-    final small = TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textMuted);
+    final small = smallStyle(ws.textMuted);
     return Container(
       margin: const EdgeInsets.only(bottom: WsMetrics.space3),
       padding: const EdgeInsets.all(WsMetrics.space3),
-      decoration: BoxDecoration(
-        color: ws.surface,
-        border: Border.all(color: ws.border),
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
-      ),
+      decoration: roundedBox(ws.surface, border: ws.border),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: WsMetrics.space2,
@@ -106,11 +102,7 @@ class _WorkflowQuestionCardState extends State<WorkflowQuestionCard> {
           if (widget.runTitle case final title?) Text(title, style: small),
           Text(
             question.title,
-            style: TextStyle(
-              fontSize: WsMetrics.fsCompact,
-              fontWeight: WsMetrics.fwMedium,
-              color: ws.text,
-            ),
+            style: compactStyle(ws.text, WsMetrics.fwMedium),
           ),
           if (widget.answered case final answered?)
             Row(
@@ -120,10 +112,7 @@ class _WorkflowQuestionCardState extends State<WorkflowQuestionCard> {
                 Expanded(
                   child: Text(
                     'Answered $answered. The run goes on without you.',
-                    style: TextStyle(
-                      fontSize: WsMetrics.fsCompact,
-                      color: ws.text,
-                    ),
+                    style: compactStyle(ws.text),
                   ),
                 ),
               ],
@@ -156,7 +145,7 @@ class _WorkflowQuestionCardState extends State<WorkflowQuestionCard> {
                 enabled: _pending == null,
                 minLines: 2,
                 maxLines: 4,
-                style: TextStyle(fontSize: WsMetrics.fsCompact, color: ws.text),
+                style: compactStyle(ws.text),
                 decoration: InputDecoration(
                   isDense: true,
                   hintText: 'Reason. Goes with whichever answer you pick.',
@@ -208,10 +197,9 @@ class _Choice extends StatelessWidget {
             horizontal: WsMetrics.space3,
             vertical: WsMetrics.space2,
           ),
-          decoration: BoxDecoration(
-            color: armed ? ws.accentSubtle : null,
-            border: Border.all(color: armed ? ws.accent : ws.border),
-            borderRadius: BorderRadius.circular(WsMetrics.radius),
+          decoration: roundedBox(
+            armed ? ws.accentSubtle : null,
+            border: armed ? ws.accent : ws.border,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -219,21 +207,14 @@ class _Choice extends StatelessWidget {
             children: [
               Text(
                 choice.shown,
-                style: TextStyle(
-                  fontSize: WsMetrics.fsCompact,
-                  fontWeight: WsMetrics.fwMedium,
-                  color: ws.text,
-                ),
+                style: compactStyle(ws.text, WsMetrics.fwMedium),
               ),
               if (choice.description case final description?)
                 Text(
                   description,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: WsMetrics.fsSmall,
-                    color: ws.textMuted,
-                  ),
+                  style: smallStyle(ws.textMuted),
                 ),
             ],
           ),

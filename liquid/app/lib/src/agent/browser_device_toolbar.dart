@@ -209,9 +209,7 @@ class _BrowserDeviceToolbarState extends State<BrowserDeviceToolbar> {
       key: const Key('browser device toolbar'),
       height: browserToolbarHeight,
       padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: ws.border)),
-      ),
+      decoration: ruledBox(ws),
       child: Row(
         children: [
           Expanded(
@@ -221,13 +219,7 @@ class _BrowserDeviceToolbarState extends State<BrowserDeviceToolbar> {
                 spacing: WsMetrics.space2,
                 children: [
                   if (withDimensions)
-                    Text(
-                      'Dimensions',
-                      style: TextStyle(
-                        fontSize: WsMetrics.fsSmall,
-                        color: ws.textMuted,
-                      ),
-                    ),
+                    Text('Dimensions', style: smallStyle(ws.textMuted)),
                   MenuButton<DevicePreset?>(
                     key: const Key('device preset'),
                     width: 220,
@@ -272,13 +264,7 @@ class _BrowserDeviceToolbarState extends State<BrowserDeviceToolbar> {
                     ),
                   ),
                   _sizeField('width', _width, _widthFocus),
-                  Text(
-                    '×',
-                    style: TextStyle(
-                      fontSize: WsMetrics.fsSmall,
-                      color: ws.textMuted,
-                    ),
-                  ),
+                  Text('×', style: smallStyle(ws.textMuted)),
                   _sizeField('height', _height, _heightFocus),
                   LiquidIconButton(
                     key: const Key('aspect ratio lock'),

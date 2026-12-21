@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
-import '../rust/api/events.dart';
 import '../rust/api/git.dart';
 import '../rust/api/session.dart';
 import 'backend.dart';
@@ -18,7 +17,15 @@ enum QuickKind { runAction, runPull, openPublish, showHint }
 
 @immutable
 class QuickAction {
-  const QuickAction(this.label, this.kind, {this.action, this.hint});
+  const QuickAction(this.label, this.kind) : action = null, hint = null;
+
+  const QuickAction.run(this.label, BridgeGitAction this.action)
+    : kind = QuickKind.runAction,
+      hint = null;
+
+  const QuickAction.hint(String this.hint, [this.label = 'Commit'])
+    : kind = QuickKind.showHint,
+      action = null;
 
   final String label;
   final QuickKind kind;
@@ -127,15 +134,11 @@ class GitState {
     if (number == null) return;
     _pullTimer?.cancel();
     final attempt = ++_pullAttempt;
-    final detail = await _git
-        .pullRequest(number)
-        .then<BridgePullRequestDetail?>(
-          (value) => value,
-          onError: (Object _) => null,
-        );
-    if (attempt != _pullAttempt) return;
-    if (detail != null) pullRequest.value = detail;
-    _schedulePullRequest();
+    try {
+      final detail = await _git.pullRequest(number);
+      if (attempt == _pullAttempt) pullRequest.value = detail;
+    } on Object catch (_) {}
+    if (attempt == _pullAttempt) _schedulePullRequest();
   }
 
   void _schedulePullRequest() {
@@ -175,78 +178,59 @@ class GitState {
   }) async {
     if (busy) return;
     _showResult(null);
-    final since = DateTime.now();
-    running.value = (
-      label: 'Starting source control action…',
-      output: null,
-      since: since,
-    );
-    try {
-      await for (final step in _git.run(
-        action,
-        message: message,
-        files: files,
-        featureBranch: featureBranch,
-      )) {
-        switch (step.kind) {
-          case BridgeGitProgressKind.phase:
-            running.value = (label: step.text, output: null, since: since);
-          case BridgeGitProgressKind.hook:
-            running.value = (
-              label: 'Running ${step.text}…',
-              output: null,
-              since: since,
-            );
-          case BridgeGitProgressKind.output:
-            final current = running.value;
-            if (current != null) {
-              running.value = (
-                label: current.label,
-                output: step.text,
-                since: since,
-              );
-            }
-          case BridgeGitProgressKind.finished:
-            _showResult((title: step.text, description: step.description));
-          case BridgeGitProgressKind.failed:
-            onError('Action failed', step.text);
+    await _whileBusy(
+      'Starting source control action…',
+      'Action failed',
+      () async {
+        await for (final step in _git.run(
+          action,
+          message: message,
+          files: files,
+          featureBranch: featureBranch,
+        )) {
+          switch (step.kind) {
+            case BridgeGitProgressKind.phase:
+              _progress(step.text);
+            case BridgeGitProgressKind.hook:
+              _progress('Running ${step.text}…');
+            case BridgeGitProgressKind.output:
+              _progress(running.value!.label, step.text);
+            case BridgeGitProgressKind.finished:
+              _showResult((title: step.text, description: step.description));
+            case BridgeGitProgressKind.failed:
+              onError('Action failed', step.text);
+          }
         }
-      }
-    } on Object catch (error) {
-      onError('Action failed', '$error');
-    } finally {
-      running.value = null;
-    }
+      },
+    );
   }
 
-  Future<void> pull() async {
-    if (busy) return;
-    running.value = (
-      label: 'Pulling latest changes…',
-      output: null,
-      since: DateTime.now(),
-    );
-    try {
-      final (title, description) = await _git.pull();
-      _showResult((title: title, description: description));
-    } on Object catch (error) {
-      onError('Pull failed', '$error');
-    } finally {
-      running.value = null;
-    }
-  }
+  Future<void> pull() =>
+      _whileBusy('Pulling latest changes…', 'Pull failed', () async {
+        final (title, description) = await _git.pull();
+        _showResult((title: title, description: description));
+      });
 
-  Future<void> initialize() async {
+  Future<void> initialize() =>
+      _whileBusy('Initializing…', 'Git initialization failed', _git.init);
+
+  void _progress(String label, [String? output]) => running.value = (
+    label: label,
+    output: output,
+    since: running.value?.since ?? DateTime.now(),
+  );
+
+  Future<void> _whileBusy(
+    String label,
+    String failure,
+    Future<void> Function() action,
+  ) async {
     if (busy) return;
-    running.value = (
-      label: 'Initializing…',
-      output: null,
-      since: DateTime.now(),
-    );
+    _progress(label);
     try {
-      await _git.init();
+      await action();
     } on Object catch (error) {
-      onError('Git initialization failed', '$error');
+      onError(failure, '$error');
     } finally {
       running.value = null;
     }
@@ -266,110 +250,69 @@ class GitState {
   void dispose() {
     _resultTimer?.cancel();
     _pullTimer?.cancel();
+    _followed = null;
     unawaited(_watch.cancel());
     _git.close();
   }
 }
 
 QuickAction resolveQuickAction(BridgeGitStatus? status, {required bool busy}) {
-  if (busy) {
-    return const QuickAction(
-      'Commit',
-      QuickKind.showHint,
-      hint: 'Git action in progress.',
-    );
-  }
+  if (busy) return const QuickAction.hint('Git action in progress.');
   if (status == null) {
-    return const QuickAction(
-      'Commit',
-      QuickKind.showHint,
-      hint: 'Git status is unavailable.',
-    );
+    return const QuickAction.hint('Git status is unavailable.');
   }
   final terms = terminologyFor(status);
-  final changes = status.changes.isNotEmpty;
   final openPr = status.pullRequest?.state == 'open';
   final ahead = status.ahead > 0;
   final behind = status.behind > 0;
-  final defaultDelta = (status.aheadOfDefault ?? status.ahead) > 0;
   final defaultRef = status.defaultBranch;
-  const upToDate = QuickAction(
-    'Commit',
-    QuickKind.showHint,
-    hint: 'Branch is up to date. No action needed.',
-  );
+  const upToDate = QuickAction.hint('Branch is up to date. No action needed.');
   QuickAction pushOrCreate() => openPr || defaultRef
-      ? QuickAction(
+      ? QuickAction.run(
           'Push',
-          QuickKind.runAction,
-          action: defaultRef
-              ? BridgeGitAction.commitPush
-              : BridgeGitAction.push,
+          defaultRef ? BridgeGitAction.commitPush : BridgeGitAction.push,
         )
-      : QuickAction(
+      : QuickAction.run(
           'Push & create ${terms.short}',
-          QuickKind.runAction,
-          action: BridgeGitAction.createPullRequest,
+          BridgeGitAction.createPullRequest,
         );
   if (status.branch == null) {
-    return QuickAction(
-      'Commit',
-      QuickKind.showHint,
-      hint:
-          'Create and checkout a ref before pushing or opening a ${terms.singular}.',
+    return QuickAction.hint(
+      'Create and checkout a ref before pushing or opening a ${terms.singular}.',
     );
   }
-  if (changes) {
+  if (status.changes.isNotEmpty) {
     if (behind || (!status.upstream && !status.remote)) {
-      return const QuickAction(
-        'Commit',
-        QuickKind.runAction,
-        action: BridgeGitAction.commit,
-      );
+      return const QuickAction.run('Commit', BridgeGitAction.commit);
     }
-    if (openPr || defaultRef) {
-      return const QuickAction(
-        'Commit & push',
-        QuickKind.runAction,
-        action: BridgeGitAction.commitPush,
-      );
-    }
-    return QuickAction(
-      'Commit, push & ${terms.short}',
-      QuickKind.runAction,
-      action: BridgeGitAction.commitPushPullRequest,
-    );
+    return openPr || defaultRef
+        ? const QuickAction.run('Commit & push', BridgeGitAction.commitPush)
+        : QuickAction.run(
+            'Commit, push & ${terms.short}',
+            BridgeGitAction.commitPushPullRequest,
+          );
   }
   if (!status.upstream) {
     if (!status.remote) {
       return const QuickAction('Publish repository', QuickKind.openPublish);
     }
-    if (!ahead) {
-      return openPr
-          ? upToDate
-          : const QuickAction(
-              'Push',
-              QuickKind.showHint,
-              hint: 'No local commits to push.',
-            );
-    }
-    return pushOrCreate();
+    if (ahead) return pushOrCreate();
+    return openPr
+        ? upToDate
+        : const QuickAction.hint('No local commits to push.', 'Push');
   }
   if (ahead && behind) {
-    return const QuickAction(
+    return const QuickAction.hint(
+      'Branch has diverged from upstream. Rebase/merge first.',
       'Sync ref',
-      QuickKind.showHint,
-      hint: 'Branch has diverged from upstream. Rebase/merge first.',
     );
   }
   if (behind) return const QuickAction('Pull', QuickKind.runPull);
   if (ahead) return pushOrCreate();
-  if (openPr) return upToDate;
-  if (defaultDelta && !defaultRef) {
-    return QuickAction(
+  if (!openPr && !defaultRef && (status.aheadOfDefault ?? status.ahead) > 0) {
+    return QuickAction.run(
       'Create ${terms.short}',
-      QuickKind.runAction,
-      action: BridgeGitAction.createPullRequest,
+      BridgeGitAction.createPullRequest,
     );
   }
   return upToDate;
@@ -425,37 +368,24 @@ List<(MenuItem, String?)> buildMenuItems(
   required bool includesCommit,
   required Terminology terms,
 }) {
-  final suffix =
-      ' on “$branch”. You can continue on this ref or create a feature ref and run the same '
-      'action there.';
   final pushes =
       action == BridgeGitAction.push || action == BridgeGitAction.commitPush;
-  if (pushes) {
-    return includesCommit
-        ? (
-            title: 'Commit & push to default ref?',
-            description: 'This action will commit and push changes$suffix',
-            continueLabel: 'Commit & push to $branch',
-          )
-        : (
-            title: 'Push to default ref?',
-            description: 'This action will push local commits$suffix',
-            continueLabel: 'Push to $branch',
-          );
-  }
-  return includesCommit
-      ? (
-          title: 'Commit, push & create ${terms.short} from default ref?',
-          description:
-              'This action will commit, push, and create a ${terms.singular}$suffix',
-          continueLabel: 'Commit, push & create ${terms.short}',
-        )
-      : (
-          title: 'Push & create ${terms.short} from default ref?',
-          description:
-              'This action will push local commits and create a ${terms.singular}$suffix',
-          continueLabel: 'Push & create ${terms.short}',
-        );
+  final name = pushes
+      ? (includesCommit ? 'Commit & push' : 'Push')
+      : '${includesCommit ? 'Commit, push' : 'Push'} & create ${terms.short}';
+  final does = switch ((includesCommit, pushes)) {
+    (true, true) => 'commit and push changes',
+    (false, true) => 'push local commits',
+    (true, false) => 'commit, push, and create a ${terms.singular}',
+    (false, false) => 'push local commits and create a ${terms.singular}',
+  };
+  return (
+    title: '$name ${pushes ? 'to' : 'from'} default ref?',
+    description:
+        'This action will $does on “$branch”. You can continue on this ref or '
+        'create a feature ref and run the same action there.',
+    continueLabel: pushes ? '$name to $branch' : name,
+  );
 }
 
 String? featureBranchUnavailable(
@@ -479,203 +409,4 @@ String elapsed(Duration duration) {
   final seconds = duration.inSeconds;
   if (seconds < 60) return '${seconds}s';
   return '${seconds ~/ 60}m ${seconds % 60}s';
-}
-
-class NoCheckout implements GitBackend {
-  const NoCheckout();
-
-  static final _error = StateError(
-    'No agent host answers, so there is no checkout.',
-  );
-
-  static Never _unanswered() => throw _error;
-
-  @override
-  Future<List<BridgePathEntry>> searchEntries(String query, int limit) async =>
-      _unanswered();
-  @override
-  Future<BridgeGitStatus> status() async => _unanswered();
-  @override
-  Stream<BridgeGitStatus> watch() => Stream.error(_error);
-  @override
-  Future<BridgeRefs> refs(
-    String query, {
-    int cursor = 0,
-    int limit = 50,
-  }) async => _unanswered();
-
-  @override
-  Future<BridgeRemoteBranches> remoteBranches(
-    String query, {
-    int cursor = 0,
-    int limit = 50,
-  }) async => _unanswered();
-  @override
-  Future<void> switchTo(String name) async => _unanswered();
-  @override
-  Future<void> createBranch(String name) async => _unanswered();
-  @override
-  Future<void> init() async => _unanswered();
-  @override
-  Future<(String, String)> pull() async => _unanswered();
-  @override
-  Stream<BridgeGitProgress> run(
-    BridgeGitAction action, {
-    String? message,
-    List<String>? files,
-    bool featureBranch = false,
-  }) => Stream.error(_error);
-  @override
-  Future<List<BridgeFileChange>> uncommittedChanges({
-    required bool hideWhitespace,
-  }) async => _unanswered();
-  @override
-  Future<String> uncommittedPatch(
-    String path, {
-    required bool hideWhitespace,
-  }) async => _unanswered();
-  @override
-  Future<BridgeResolvedPullRequest> resolvePullRequest(
-    String reference,
-  ) async => _unanswered();
-  @override
-  Future<BridgeCheckedOut> checkOutPullRequest(
-    String reference, {
-    required bool worktree,
-  }) async => _unanswered();
-  @override
-  Future<void> publish(
-    String provider,
-    String repository, {
-    required bool public,
-  }) async => _unanswered();
-  @override
-  Future<List<BridgeFileChange>> branchChanges({
-    required bool hideWhitespace,
-    String? baseRef,
-  }) async => _unanswered();
-  @override
-  Future<String> branchPatch(
-    String path, {
-    required bool hideWhitespace,
-    String? baseRef,
-  }) async => _unanswered();
-  @override
-  Future<BridgePullRequestDetail> pullRequest(int number) async =>
-      _unanswered();
-  @override
-  Future<BridgePullRequestListing> pullRequests(
-    BridgePullRequestFilter filter,
-  ) async => _unanswered();
-  @override
-  Future<BridgeIssueListing> issues(BridgeIssueQuery query) async =>
-      _unanswered();
-  @override
-  Future<BridgeIssueDetail> issue(BridgeIssueRef reference) async =>
-      _unanswered();
-  @override
-  Future<BridgeIssueCommentPage> issueComments(
-    BridgeIssueRef reference,
-    String cursor,
-  ) async => _unanswered();
-  @override
-  Future<void> commentOnIssue(
-    BridgeIssueRef reference,
-    String body, {
-    String? audience,
-  }) async => _unanswered();
-  @override
-  Future<void> reactToIssue(
-    BridgeIssueRef reference, {
-    String? subject,
-    required String content,
-    required bool reacted,
-  }) async => _unanswered();
-  @override
-  Future<List<BridgeIssueThread>> issueThreads(
-    BridgeIssueRef reference,
-  ) async => _unanswered();
-  @override
-  Future<void> updateIssue(
-    BridgeIssueRef reference,
-    BridgeIssueEdit edit,
-  ) async => _unanswered();
-  @override
-  Future<void> setIssueState(BridgeIssueRef reference, String state) async =>
-      _unanswered();
-  @override
-  Future<BridgeIssueCandidates> issueCandidates(
-    BridgeIssueScope scope, {
-    String? query,
-  }) async => _unanswered();
-  @override
-  Future<void> runPullRequestAction(
-    int number,
-    String action, {
-    String? mergeMethod,
-    String? updateMethod,
-    String? expectedHeadSha,
-  }) async => _unanswered();
-  @override
-  Future<BridgePullRequestDiff> pullRequestFiles(
-    int number, {
-    String? commit,
-  }) async => _unanswered();
-  @override
-  Future<void> updatePullRequestComment(
-    int number,
-    String comment,
-    String body,
-  ) async => _unanswered();
-  @override
-  Future<BridgeReviewGuide> reviewGuide(int number) async => _unanswered();
-  @override
-  Future<void> generateReviewGuide(int number) async => _unanswered();
-  @override
-  Future<List<BridgeTimelineEvent>> pullRequestTimeline(int number) async =>
-      _unanswered();
-  @override
-  Future<void> submitPullRequestReview(
-    int number,
-    BridgeReviewVerdict verdict,
-    String body, {
-    List<BridgeLineComment> comments = const [],
-  }) async => _unanswered();
-  @override
-  Future<List<BridgeReviewThread>> pullRequestThreads(int number) async =>
-      _unanswered();
-  @override
-  Future<BridgeThreadPage> pullRequestThreadComments(
-    int number,
-    String thread,
-    String cursor,
-  ) async => _unanswered();
-  @override
-  Future<void> replyToPullRequestThread(
-    int number,
-    String thread,
-    String body,
-  ) async => _unanswered();
-  @override
-  Future<void> resolvePullRequestThread(
-    int number,
-    String thread, {
-    required bool resolved,
-  }) async => _unanswered();
-  @override
-  Future<List<BridgeFileViewed>> pullRequestViewed(int number) async =>
-      _unanswered();
-  @override
-  Future<void> setPullRequestViewed(
-    int number,
-    List<BridgeViewedChange> changes,
-  ) async => _unanswered();
-  @override
-  Future<void> commentOnPullRequest(int number, String body) async =>
-      _unanswered();
-  @override
-  Future<BridgeCheckedOut> pullRequestWorktree(String url) async =>
-      _unanswered();
-  @override
-  void close() {}
 }

@@ -7,6 +7,7 @@ import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/theme/theme.dart';
 
 import 'fake_backend.dart';
+import 'focus_kit.dart';
 
 Future<void> _pump(WidgetTester tester, Widget dialog) async {
   await tester.pumpWidget(
@@ -43,8 +44,8 @@ void main() {
       );
       await tester.enterText(find.byKey(const Key('file picker')), 'main');
       await tester.pumpAndSettle();
-      expect(find.text('main.dart'), findsOneWidget);
-      expect(find.text('util.dart'), findsNothing);
+      expectOne(find.text('main.dart'));
+      expectNone(find.text('util.dart'));
 
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pumpAndSettle();
@@ -73,9 +74,9 @@ void main() {
       );
       await tester.enterText(find.byType(TextField), 'alpha');
       await tester.pumpAndSettle();
-      expect(find.text('a.txt'), findsOneWidget);
-      expect(find.text('b.txt'), findsNothing);
-      expect(find.text('beta alpha'), findsOneWidget);
+      expectOne(find.text('a.txt'));
+      expectNone(find.text('b.txt'));
+      expectOne(find.text('beta alpha'));
 
       await tester.tap(find.text('beta alpha'));
       await tester.pumpAndSettle();
@@ -94,6 +95,6 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), '(');
     await tester.pumpAndSettle();
-    expect(find.text('Invalid regular expression'), findsOneWidget);
+    expectOne(find.text('Invalid regular expression'));
   });
 }

@@ -9,7 +9,7 @@ import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'start_page.dart' show StartChip;
+import 'permissions_menu.dart' show StartChip;
 
 const _width = 340.0;
 const _height = 360.0;
@@ -181,7 +181,7 @@ class _IssueMenuState extends State<IssueMenu> {
         if (!known.contains(issue.url)) issue,
     ];
     final shown = [..._assigned, ...open];
-    final faint = TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textFaint);
+    final faint = smallStyle(ws.textFaint);
     return FloatingPanel(
       key: const Key('issue picker'),
       width: _width,
@@ -236,10 +236,7 @@ class _IssueMenuState extends State<IssueMenu> {
                         '${shown[index].displayKey} ${shown[index].title}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: WsMetrics.fsUi,
-                          color: ws.text,
-                        ),
+                        style: uiStyle(ws.text),
                       ),
                     ),
                   ],

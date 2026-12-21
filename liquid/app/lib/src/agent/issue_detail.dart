@@ -2,9 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:intl/intl.dart';
 
+import '../choice_rows.dart';
 import '../controls.dart';
+import '../listening.dart';
 import '../menu.dart';
 import '../rust/api/git.dart';
 import '../session/backend.dart';
@@ -13,6 +14,8 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/markdown_view.dart';
+import 'failures.dart';
+import 'git_list.dart';
 import 'issue_reactions.dart';
 
 final _drafts = <String, ({String body, String audience})>{};
@@ -39,16 +42,12 @@ String issueEventSentence(BridgeIssueEvent event) {
   };
 }
 
-String _when(String at) {
-  final time = DateTime.tryParse(at)?.toLocal();
-  return time == null ? at : DateFormat('MMM d, HH:mm').format(time);
-}
-
 class IssueDetailView extends StatefulWidget {
   const IssueDetailView({
     super.key,
     required this.state,
     required this.git,
+    required this.environment,
     required this.detail,
     required this.reads,
     required this.onChanged,
@@ -58,6 +57,7 @@ class IssueDetailView extends StatefulWidget {
 
   final SessionState state;
   final GitBackend git;
+  final String? environment;
   final BridgeIssueDetail detail;
   final VoidCallback onChanged;
 
@@ -65,7 +65,7 @@ class IssueDetailView extends StatefulWidget {
   State<IssueDetailView> createState() => _IssueDetailViewState();
 }
 
-class _IssueDetailViewState extends State<IssueDetailView> {
+class _IssueDetailViewState extends State<IssueDetailView> with Listening {
   final _comment = TextEditingController();
   final _title = TextEditingController();
   final _body = TextEditingController();
@@ -81,8 +81,7 @@ class _IssueDetailViewState extends State<IssueDetailView> {
 
   late var _labels = _detail.labels;
   late var _people = _detail.assignees;
-  late final _draftKey =
-      '${widget.state.composerAddress}:${_detail.summary.url}';
+  late final _draftKey = '${widget.environment}:${_detail.summary.url}';
   late var _audience = _drafts[_draftKey]?.audience ?? 'internal';
 
   BridgeIssueRef get _reference => _detail.summary.reference;
@@ -97,7 +96,7 @@ class _IssueDetailViewState extends State<IssueDetailView> {
     _comment
       ..text = _drafts[_draftKey]?.body ?? ''
       ..addListener(_keepDraft);
-    _draftsChanged.addListener(_showDraft);
+    listen(_draftsChanged, _showDraft);
   }
 
   void _keepDraft() {
@@ -122,24 +121,16 @@ class _IssueDetailViewState extends State<IssueDetailView> {
     _draftsChanged.value++;
   }
 
-  Future<bool> _react(String? subject, String content, bool reacted) async {
-    try {
-      await _git.reactToIssue(
-        _reference,
-        subject: subject,
-        content: content,
-        reacted: reacted,
-      );
-      widget.onChanged();
-      return true;
-    } on Object catch (error) {
-      widget.state.notify(
-        NoticeLevel.error,
-        'The reaction could not be saved. $error',
-      );
-      return false;
-    }
-  }
+  Future<bool> _react(String? subject, String content, bool reacted) =>
+      widget.state.reported('The reaction could not be saved', () async {
+        await _git.reactToIssue(
+          _reference,
+          subject: subject,
+          content: content,
+          reacted: reacted,
+        );
+        widget.onChanged();
+      });
 
   @override
   void didUpdateWidget(IssueDetailView old) {
@@ -166,7 +157,6 @@ class _IssueDetailViewState extends State<IssueDetailView> {
 
   @override
   void dispose() {
-    _draftsChanged.removeListener(_showDraft);
     _comment.dispose();
     _title.dispose();
     _body.dispose();
@@ -180,11 +170,9 @@ class _IssueDetailViewState extends State<IssueDetailView> {
     _writes++;
     return _queue = _queue.then((_) async {
       if (mounted) setState(() => _busy = true);
-      try {
+      await widget.state.reported(failure, () async {
         await call();
-      } on Object catch (error) {
-        widget.state.notify(NoticeLevel.error, '$failure. $error');
-      }
+      });
       if (--_writes == 0) widget.onChanged();
       if (mounted) setState(() => _busy = false);
     });
@@ -194,7 +182,7 @@ class _IssueDetailViewState extends State<IssueDetailView> {
     final cursor = _cursor;
     if (cursor == null || _loadingOlder) return;
     setState(() => _loadingOlder = true);
-    try {
+    await widget.state.reported('Older comments could not be read', () async {
       final page = await _git.issueComments(_reference, cursor);
       if (mounted) {
         setState(() {
@@ -202,12 +190,7 @@ class _IssueDetailViewState extends State<IssueDetailView> {
           _cursor = page.more;
         });
       }
-    } on Object catch (error) {
-      widget.state.notify(
-        NoticeLevel.error,
-        'Older comments could not be read. $error',
-      );
-    }
+    });
     if (mounted) setState(() => _loadingOlder = false);
   }
 
@@ -249,37 +232,25 @@ class _IssueDetailViewState extends State<IssueDetailView> {
 
   Future<BridgeIssueCandidates?> _readChoices() {
     final reference = _reference;
-    return _git
-        .issueCandidates(
-          BridgeIssueScope(
-            projectId: reference.projectId,
-            tracker: reference.tracker,
-            host: reference.host,
-            scope: reference.scope,
-          ),
-        )
-        .then<BridgeIssueCandidates?>(
-          (choices) => choices,
-          onError: (Object error) {
-            widget.state.notify(
-              NoticeLevel.error,
-              'The tracker\'s labels and people could not be read. $error',
-            );
-            return null;
-          },
-        );
+    return widget.state.tryRead(
+      _git.issueCandidates(
+        BridgeIssueScope(
+          projectId: reference.projectId,
+          tracker: reference.tracker,
+          host: reference.host,
+          scope: reference.scope,
+        ),
+      ),
+      "The tracker's labels and people could not be read",
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     final summary = _detail.summary;
-    final muted = TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textMuted);
-    final heading = TextStyle(
-      fontSize: WsMetrics.fsCompact,
-      fontWeight: WsMetrics.fwMedium,
-      color: ws.text,
-    );
+    final muted = smallStyle(ws.textMuted);
+    final heading = compactStyle(ws.text, WsMetrics.fwMedium);
     final activity = [
       for (final comment in {
         for (final comment in [..._older, ..._detail.comments])
@@ -378,48 +349,28 @@ class _IssueDetailViewState extends State<IssueDetailView> {
               Text(summary.stateName, style: muted),
             _picker(
               key: const Key('issue labels'),
-              label: _labels.isEmpty
-                  ? 'No labels'
-                  : [for (final label in _labels) label.shown].join(', '),
+              emptyLabel: 'No labels',
               tooltip: 'Change labels',
               enabled: _detail.canLabel,
               disabledReason:
                   'Changing labels needs triage access on this tracker.',
               options: (choices) => choices.labels,
               held: _labels,
-              onPick: (labels) {
-                setState(() => _labels = labels);
-                unawaited(
-                  _update(
-                    BridgeIssueEdit(
-                      labels: [for (final label in labels) label.value],
-                    ),
-                  ),
-                );
-              },
+              onPick: (labels) => _labels = labels,
+              edit: (values) => BridgeIssueEdit(labels: values),
               empty: 'This tracker has no labels.',
               failed: 'The labels could not be read',
             ),
             _picker(
               key: const Key('issue assignees'),
-              label: _people.isEmpty
-                  ? 'No one assigned'
-                  : [for (final person in _people) person.shown].join(', '),
+              emptyLabel: 'No one assigned',
               tooltip: 'Change assignees',
               enabled: _detail.canAssign,
               disabledReason: 'You cannot assign people here.',
               options: (choices) => choices.assignees,
               held: _people,
-              onPick: (people) {
-                setState(() => _people = people);
-                unawaited(
-                  _update(
-                    BridgeIssueEdit(
-                      assignees: [for (final person in people) person.value],
-                    ),
-                  ),
-                );
-              },
+              onPick: (people) => _people = people,
+              edit: (values) => BridgeIssueEdit(assignees: values),
               empty: 'Nobody can be assigned here.',
               failed: 'The people could not be read',
             ),
@@ -541,7 +492,7 @@ class _IssueDetailViewState extends State<IssueDetailView> {
                     spacing: WsMetrics.space2,
                     children: [
                       Text(
-                        '${comment.author ?? 'Someone'} · ${_when(comment.at)}',
+                        '${comment.author ?? 'Someone'} · ${activityTime(comment.at)}',
                         style: muted.copyWith(fontWeight: WsMetrics.fwMedium),
                       ),
                       if (comment.internal)
@@ -567,7 +518,7 @@ class _IssueDetailViewState extends State<IssueDetailView> {
               padding: const EdgeInsets.only(top: WsMetrics.space2),
               child: Text(
                 '${event.actor ?? 'Someone'} ${issueEventSentence(event)} · '
-                '${_when(event.at)}',
+                '${activityTime(event.at)}',
                 style: muted,
               ),
             ),
@@ -620,14 +571,8 @@ class _IssueDetailViewState extends State<IssueDetailView> {
                           setState(() => _audience = audience);
                           _keepDraft();
                         },
-                        entries: (choose) => [
-                          for (final (value, label) in _audiences)
-                            MenuRow(
-                              label: label,
-                              checked: _audience == value,
-                              onTap: () => choose(value),
-                            ),
-                        ],
+                        entries: (choose) =>
+                            choiceRows(_audiences, _audience, choose),
                       ),
                     PrimaryButton(
                       label: _busy ? 'Posting comment' : 'Comment',
@@ -646,7 +591,8 @@ class _IssueDetailViewState extends State<IssueDetailView> {
 
   Widget _picker({
     required Key key,
-    required String label,
+    required String emptyLabel,
+    required BridgeIssueEdit Function(List<String>) edit,
     required String tooltip,
     required bool enabled,
     required String disabledReason,
@@ -657,16 +603,13 @@ class _IssueDetailViewState extends State<IssueDetailView> {
     required String empty,
     required String failed,
   }) {
+    final label = held.isEmpty
+        ? emptyLabel
+        : held.map((item) => item.shown).join(', ');
     if (!enabled) {
       return Tooltip(
         message: disabledReason,
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: WsMetrics.fsSmall,
-            color: context.ws.textMuted,
-          ),
-        ),
+        child: Text(label, style: smallStyle(context.ws.textMuted)),
       );
     }
     return FutureBuilder<BridgeIssueCandidates?>(
@@ -683,50 +626,35 @@ class _IssueDetailViewState extends State<IssueDetailView> {
           }
         },
         trigger: (open) => SecondaryButton(label: label, onPressed: open),
-        onSelected: (picked) => onPick(
-          held.any((item) => item.value == picked.value)
-              ? [
-                  for (final item in held)
-                    if (item.value != picked.value) item,
-                ]
-              : [...held, picked],
-        ),
+        onSelected: (picked) {
+          final next = held
+              .where((item) => item.value != picked.value)
+              .toList();
+          if (next.length == held.length) next.add(picked);
+          setState(() => onPick(next));
+          unawaited(_update(edit([for (final item in next) item.value])));
+        },
         entries: (choose) {
+          List<MenuEntry> notice(String text) => [
+            MenuWidget(
+              Padding(
+                padding: const EdgeInsets.all(WsMetrics.space3),
+                child: Text(text),
+              ),
+            ),
+          ];
           final choices = snapshot.data;
-          if (choices == null &&
-              snapshot.connectionState == ConnectionState.done) {
-            return [
-              MenuWidget(
-                Padding(
-                  padding: const EdgeInsets.all(WsMetrics.space3),
-                  child: Text(failed),
-                ),
-              ),
-            ];
-          }
           if (choices == null) {
-            return [
-              MenuWidget(
-                const Padding(
-                  padding: EdgeInsets.all(WsMetrics.space3),
-                  child: Text('Loading…'),
-                ),
-              ),
-            ];
+            return notice(
+              snapshot.connectionState == ConnectionState.done
+                  ? failed
+                  : 'Loading…',
+            );
           }
           final all = {
             for (final item in [...held, ...options(choices)]) item.value: item,
           }.values.toList();
-          if (all.isEmpty) {
-            return [
-              MenuWidget(
-                Padding(
-                  padding: const EdgeInsets.all(WsMetrics.space3),
-                  child: Text(empty),
-                ),
-              ),
-            ];
-          }
+          if (all.isEmpty) return notice(empty);
           return [
             for (final option in all)
               MenuRow(

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -14,92 +15,10 @@ import 'package:liquid/src/whiteboard/board_controller.dart';
 import 'package:liquid/src/whiteboard/ink_geometry.dart';
 import 'package:liquid/src/whiteboard/ink_text.dart';
 
+import 'package:liquid/src/workspace/paste.dart';
+
 import 'focus_kit.dart';
 import 'page_kit.dart';
-
-final picturePng = Uint8List.fromList(const <int>[
-  137,
-  80,
-  78,
-  71,
-  13,
-  10,
-  26,
-  10,
-  0,
-  0,
-  0,
-  13,
-  73,
-  72,
-  68,
-  82,
-  0,
-  0,
-  0,
-  4,
-  0,
-  0,
-  0,
-  2,
-  8,
-  2,
-  0,
-  0,
-  0,
-  240,
-  202,
-  234,
-  52,
-  0,
-  0,
-  0,
-  24,
-  73,
-  68,
-  65,
-  84,
-  120,
-  156,
-  99,
-  56,
-  193,
-  16,
-  117,
-  66,
-  46,
-  234,
-  132,
-  77,
-  212,
-  137,
-  168,
-  40,
-  6,
-  100,
-  14,
-  0,
-  136,
-  30,
-  10,
-  121,
-  234,
-  81,
-  139,
-  243,
-  0,
-  0,
-  0,
-  0,
-  73,
-  69,
-  78,
-  68,
-  174,
-  66,
-  96,
-  130,
-]);
 
 List<Offset> across(double y, {double step = 5}) => [
   for (var x = 100.0; x <= 300; x += step) Offset(x, y),
@@ -125,16 +44,16 @@ BridgeElement stroke(
 BridgeElement box(Rect frame, String color) =>
     newElement(BridgeElementKind.shape, frame: frame, color: color, width: 1);
 
-Finder textSize(String label) => find.descendant(
-  of: find.byKey(const Key('whiteboard text sizes')),
-  matching: find.text(label),
-);
+Finder textSize(String label) =>
+    inside(find.byKey(const Key('whiteboard text sizes')), find.text(label));
 
 void main() {
   final kit = PageKit();
 
   setUp(() {
     boardTools
+      ..colors.addAll(BoardTools().colors)
+      ..widths.addAll(BoardTools().widths)
       ..customInks.clear()
       ..tool = BoardTool.pen
       ..pen = BridgePen.fountain
@@ -204,6 +123,93 @@ void main() {
     await gesture.up();
     await tester.pumpAndSettle();
   }
+
+  Future<void> tapKey(WidgetTester tester, String label) =>
+      tap(tester, find.byKey(Key(label)));
+
+  testWidgets('a custom pen keeps its ink and width across tool changes', (
+    tester,
+  ) async {
+    await showFocused(tester);
+    await tapKey(tester, 'tool pen');
+    await tapKey(tester, 'variant brush');
+    await tapKey(tester, 'custom color');
+    await tapKey(tester, 'grid #1971c2');
+    await tap(
+      tester,
+      inside(find.byKey(const Key('whiteboard widths')), find.text('L')),
+    );
+    await tapKey(tester, 'tool eraser');
+    await tapKey(tester, 'tool eraser');
+    await tapKey(tester, 'variant whole');
+    await tapKey(tester, 'tool pen');
+    await draw(tester, across(145));
+    final pen = lastEdit().add.single;
+    expect((pen.pen, pen.width, pen.color), (BridgePen.brush, 2, '#1971c2'));
+    await tapKey(tester, 'tool eraser');
+    await draw(tester, [const Offset(180, 130), const Offset(180, 155)]);
+    expect(stored(), isEmpty);
+  });
+
+  testWidgets(
+    'select all scales and rotates a group together and edits just its ink',
+    (tester) async {
+      await showFocused(tester, [
+        box(const Rect.fromLTWH(100, 100, 40, 50), InkName.data1),
+        box(const Rect.fromLTWH(160, 100, 40, 50), InkName.data2),
+      ]);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+      await key(tester, LogicalKeyboardKey.keyA);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+      await draw(tester, [const Offset(200, 150), const Offset(300, 200)]);
+      expect(stored().map(frameOf), [
+        const Rect.fromLTWH(100, 100, 80, 100),
+        const Rect.fromLTWH(220, 100, 80, 100),
+      ]);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shift);
+      await draw(tester, [const Offset(200, 80), const Offset(266, 152)]);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shift);
+      expect(
+        stored().map((e) => e.rotation),
+        everyElement(closeTo(math.pi / 2, 0.001)),
+      );
+      await tapKey(tester, 'color ${InkName.data3}');
+      expect(stored().map((e) => e.color), everyElement(InkName.data3));
+      await tap(tester, find.text('Clean'));
+      expect(
+        kit.fake.whiteboards.values.single.style,
+        BridgeDrawingStyle.clean,
+      );
+      await tapKey(tester, 'whiteboard delete');
+      expect(stored(), isEmpty);
+    },
+  );
+
+  testWidgets(
+    'pasting an image keeps its bytes and aspect ratio through a resize',
+    (tester) async {
+      final read = readClipboard;
+      addTearDown(() => readClipboard = read);
+      final image = base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAACgAAAAeCAIAAADRv8uKAAAAK0lEQVR4nO3NMQ0AAAgDsMlBNnKQhQw4mvRvputExGKxWCwWi8VisVj8N158a1NqSEcsCQAAAABJRU5ErkJggg==',
+      );
+      readClipboard = () async => Pasted(image: image);
+      await showFocused(tester);
+      final board = kit.boardOf(tester);
+      unawaited(board.pasteFiles(const Offset(100, 100)));
+      await tester.pump();
+      await decoded(tester);
+      await tester.pumpAndSettle();
+      final pasted = stored().single;
+      expect(kit.fake.attachments[pasted.media!.attachment], image);
+      expect(frameOf(pasted), const Rect.fromLTWH(100, 100, 40, 30));
+      await key(tester, LogicalKeyboardKey.keyV);
+      await clickAt(tester, const Offset(120, 115));
+      await draw(tester, [const Offset(140, 130), const Offset(180, 135)]);
+      expect(frameOf(stored().single), const Rect.fromLTWH(100, 100, 80, 60));
+      expect(stored().single.media, pasted.media);
+    },
+  );
 
   testWidgets('the eraser can take only the highlighter\'s marks', (
     tester,
@@ -306,7 +312,7 @@ void main() {
         const Offset(80, 180),
         const Offset(80, 85),
       ]);
-      expect(find.byKey(const Key('whiteboard delete')), findsOneWidget);
+      expectOne(find.byKey(const Key('whiteboard delete')));
       await draw(tester, [const Offset(140, 125), const Offset(160, 145)]);
       final [moved] = lastEdit().change;
       expect(moved.id, 'element 0');
@@ -324,7 +330,7 @@ void main() {
     await clickAt(tester, const Offset(120, 120));
     await tester.enterText(find.byKey(const Key('whiteboard text')), 'Lisbon');
     await tap(tester, find.byKey(const Key('whiteboard text')));
-    expect(find.byKey(const Key('whiteboard text')), findsOneWidget);
+    expectOne(find.byKey(const Key('whiteboard text')));
     expect(kit.applied(BridgeMutationKind.editDrawing), isEmpty);
     await clickAt(tester, const Offset(500, 300));
     final [text] = lastEdit().add;
@@ -344,12 +350,12 @@ void main() {
         'Lisbon',
       );
       await tap(tester, find.byKey(const ValueKey('tool lasso')));
-      expect(find.byKey(const Key('whiteboard tools')), findsOneWidget);
+      expectOne(find.byKey(const Key('whiteboard tools')));
       await clickAt(tester, const Offset(150, 125));
       expect(kit.boardOf(tester).selected, equals({stored().single.id}));
       await tester.tapAt(const Offset(5, 5));
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('whiteboard tools')), findsNothing);
+      expectNone(find.byKey(const Key('whiteboard tools')));
     },
   );
 
@@ -548,7 +554,7 @@ void main() {
     ]);
     await hover(tester);
     await tap(tester, find.byKey(const Key('whiteboard full screen')));
-    expect(find.byKey(const Key('whiteboard done')), findsOneWidget);
+    expectOne(find.byKey(const Key('whiteboard done')));
     final block = kit.fake.whiteboards.keys.single;
     kit.fake.whiteboards.remove(block);
     kit.fake.followed
@@ -559,6 +565,6 @@ void main() {
         )
         .forEach(kit.fake.announce);
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('whiteboard done')), findsNothing);
+    expectNone(find.byKey(const Key('whiteboard done')));
   });
 }

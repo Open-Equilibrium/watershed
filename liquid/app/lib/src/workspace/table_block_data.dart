@@ -46,21 +46,18 @@ extension _TableBlockData on _TableBlockState {
   void _setQuery(BridgeMutation change) => unawaited(_write(change));
 
   Future<void> _writeField(BridgeMutation change) =>
-      widget.views.write(change, const []).then((_) {
+      _table.write(change).then((_) {
         if (mounted) unawaited(_read());
       }, onError: (Object _) {});
 
   Future<BridgeApplied> _addFieldWrite(String text, BridgeFieldKind kind) =>
-      widget.views.write(
-        mutation(
+      _table.write(
+        _table.change(
           BridgeMutationKind.addField,
-          page: _page,
-          block: _block,
           text: text,
           fieldKind: kind,
           last: true,
         ),
-        const [],
       );
 
   Future<void> _setCell(
@@ -68,13 +65,10 @@ extension _TableBlockData on _TableBlockState {
     BridgeField field,
     BridgeCell cell,
   ) async {
-    final database = _database;
-    if (database == null) return;
-    await _data(
-      database,
-      _cells.numbers,
-      _cells.days,
-    ).typeCell(row.id, field, cell);
+    if (_database case final database?) {
+      final data = _data(database, _cells.numbers, _cells.days);
+      await data.write(await data.typedCell(row.id, field, cell));
+    }
   }
 
   void _report(Object error) {
@@ -131,5 +125,5 @@ extension _TableBlockData on _TableBlockState {
   }
 
   Future<void> _write(BridgeMutation change) =>
-      widget.views.write(change, const []).then((_) {}, onError: (Object _) {});
+      _table.write(change).then((_) {}, onError: (Object _) {});
 }

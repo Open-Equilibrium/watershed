@@ -3,10 +3,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/agent/sidebar.dart';
 
+import 'focus_kit.dart';
 import 'page_kit.dart';
 
-Finder inSidebar(Finder finder) =>
-    find.descendant(of: find.byType(Sidebar), matching: finder);
+Finder inSidebar(Finder finder) => inside(find.byType(Sidebar), finder);
 
 void main() {
   testWidgets('a Page takes an emoji or an icon beside its title, shown in the '
@@ -18,37 +18,23 @@ void main() {
         if (mutation.kind == BridgeMutationKind.setPageIcon) mutation.text,
     ];
 
-    await tester.tap(find.byKey(const Key('add page icon')));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const Key('icon search')), 'mon');
-    await tester.pumpAndSettle();
-    expect(find.text('🏠'), findsNothing);
-    await tester.tap(find.text('💰').last);
-    await tester.pumpAndSettle();
+    await tap(tester, find.byKey(const Key('add page icon')));
+    await typeInto(tester, find.byKey(const Key('icon search')), 'mon');
+    expectNone(find.text('🏠'));
+    await tap(tester, find.text('💰').last);
     expect(icons(), ['💰']);
-    expect(inSidebar(find.text('💰')), findsOneWidget);
-    expect(
-      find.descendant(
-        of: find.byKey(const Key('page-header')),
-        matching: find.text('💰'),
-      ),
-      findsOneWidget,
-    );
+    expectOne(inSidebar(find.text('💰')));
+    expectOne(inside(find.byKey(const Key('page-header')), find.text('💰')));
 
-    await tester.tap(find.byKey(const Key('page icon')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('icon Recent 💰')), findsOneWidget);
-    await tester.tap(find.text('Icons'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('icon Icons lucide:rocket')));
-    await tester.pumpAndSettle();
+    await tap(tester, find.byKey(const Key('page icon')));
+    expectOne(find.byKey(const ValueKey('icon Recent 💰')));
+    await tap(tester, find.text('Icons'));
+    await tap(tester, find.byKey(const ValueKey('icon Icons lucide:rocket')));
     expect(icons().last, 'lucide:rocket');
 
-    await tester.tap(find.byKey(const Key('page icon')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Remove'));
-    await tester.pumpAndSettle();
+    await tap(tester, find.byKey(const Key('page icon')));
+    await tap(tester, find.text('Remove'));
     expect(icons().last, '');
-    expect(inSidebar(find.text('💰')), findsNothing);
+    expectNone(inSidebar(find.text('💰')));
   });
 }

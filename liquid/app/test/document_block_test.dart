@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -8,21 +7,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/drawing.dart';
+import 'package:liquid/src/rust/api/media.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/whiteboard/board.dart';
 import 'package:liquid/src/whiteboard/board_controller.dart';
 import 'package:liquid/src/whiteboard/ink_geometry.dart';
+import 'package:liquid/src/workspace/document_find.dart';
 import 'package:liquid/src/workspace/media_block.dart';
 import 'package:liquid/src/workspace/pdf_pages.dart';
 
 import 'fake_workspace.dart';
 import 'focus_kit.dart';
 import 'page_kit.dart';
-
-final tramPng = base64Decode(
-  'iVBORw0KGgoAAAANSUhEUgAAACgAAAAeCAIAAADRv8uKAAAAK0lEQVR4nO3NMQ0AAAgDsMlBNnKQ'
-  'hQw4mvRvputExGKxWCwWi8VisVj8N158a1NqSEcsCQAAAABJRU5ErkJggg==',
-);
 
 void main() {
   final kit = PageKit(statusBar: true);
@@ -103,8 +99,7 @@ void main() {
   }
 
   Future<void> focusPdf(WidgetTester tester) async {
-    await tester.tap(find.byKey(const Key('document')));
-    await tester.pumpAndSettle();
+    await tap(tester, find.byKey(const Key('document')));
   }
 
   BoardController board(WidgetTester tester) => kit.boardOf(tester);
@@ -144,14 +139,13 @@ void main() {
     );
     addTearDown(mouse.removePointer);
     await tester.pump();
-    await tester.tap(find.byKey(const Key('document full screen')));
-    await tester.pumpAndSettle();
+    await tap(tester, find.byKey(const Key('document full screen')));
   }
 
   testWidgets('a PDF shows its pages, and full screen pages', (tester) async {
     await showPdf(tester);
-    expect(find.byKey(const Key('document')), findsOneWidget);
-    expect(find.text('1 / 3'), findsOneWidget);
+    expectOne(find.byKey(const Key('document')));
+    expectOne(find.text('1 / 3'));
     expect(board(tester).sheets, hasLength(3));
     expect(rendered.map((page) => page.$1), contains(0));
     expect(
@@ -161,13 +155,11 @@ void main() {
     );
 
     await openFullScreen(tester);
-    expect(find.text('Rental agreement.pdf'), findsOneWidget);
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
-    await tester.pumpAndSettle();
-    expect(find.text('2 / 3'), findsOneWidget);
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
-    await tester.pumpAndSettle();
-    expect(find.text('3 / 3'), findsOneWidget);
+    expectOne(find.text('Rental agreement.pdf'));
+    await key(tester, LogicalKeyboardKey.arrowDown);
+    expectOne(find.text('2 / 3'));
+    await key(tester, LogicalKeyboardKey.arrowDown);
+    expectOne(find.text('3 / 3'));
   });
 
   testWidgets('a PDF that fails to open is shown as its file, not as loading', (
@@ -178,9 +170,9 @@ void main() {
       const TextPart('The flat, signed:'),
       const MediaPart('Rental agreement.pdf', [37, 80, 68, 70]),
     ], pdfRenderer: true);
-    expect(find.byKey(const Key('document loading')), findsNothing);
-    expect(find.textContaining('Liquid could not show'), findsOneWidget);
-    expect(find.text('Rental agreement.pdf'), findsOneWidget);
+    expectNone(find.byKey(const Key('document loading')));
+    expectOne(find.textContaining('Liquid could not show'));
+    expectOne(find.text('Rental agreement.pdf'));
   });
 
   testWidgets('Save as writes the notes into a copy of the PDF', (
@@ -216,8 +208,7 @@ void main() {
       ],
     );
     await hoverPdf(tester);
-    await tester.tap(find.byKey(const Key('document save')));
-    await tester.pumpAndSettle();
+    await tap(tester, find.byKey(const Key('document save')));
     expect(saved.single.$1, '/Copies/Rental agreement.pdf');
     expect(saved.single.$2.map((page) => page['index']), [1]);
   });
@@ -234,16 +225,16 @@ void main() {
     );
     await hoverPdf(tester);
     await tap(tester, find.byKey(const Key('document find')));
-    await tester.enterText(
+    await typeInto(
+      tester,
       find.byKey(const Key('document find field')),
       'lease',
     );
-    await tester.pumpAndSettle();
-    expect(find.text('1 of 2'), findsOneWidget);
+    expectOne(find.text('1 of 2'));
     expect(board(tester).pages!.marks, hasLength(2));
 
     await tap(tester, find.byKey(const Key('document find next')));
-    expect(find.text('2 of 2'), findsOneWidget);
+    expectOne(find.text('2 of 2'));
     expect(board(tester).pages!.current, 1);
 
     await tap(tester, find.byKey(const Key('document find close')));
@@ -264,7 +255,40 @@ void main() {
     expect(stroke.docPage, 1);
     expect(stroke.x, closeTo(100, 1));
     expect(stroke.y, closeTo(100, 1));
-    expect(find.text('2 / 3'), findsOneWidget);
+    expectOne(find.text('2 / 3'));
+  });
+
+  testWidgets('an image moved to another page keeps its picture', (
+    tester,
+  ) async {
+    const media = BridgeMedia(
+      name: 'Stamp.png',
+      mediaType: 'image/png',
+      attachment: 'stamp',
+      size: 1,
+    );
+    await showPdf(
+      tester,
+      ink: [
+        newElement(
+          BridgeElementKind.image,
+          frame: const Rect.fromLTWH(100, 100, 40, 30),
+          color: InkName.text,
+          width: 1,
+          media: media,
+        ),
+      ],
+    );
+    final notes = board(tester);
+    final second = notes.sheets[1].topLeft + const Offset(100, 100);
+    await notes.edit(
+      change: [
+        changeOf(notes.elements.single, frame: second & const Size(40, 30)),
+      ],
+    );
+    await tester.pumpAndSettle();
+    final moved = kit.fake.whiteboards.values.single.elements.single;
+    expect((moved.docPage, moved.media), (1, media));
   });
 
   testWidgets('a PDF over 100 MiB takes no notes into a copy', (tester) async {
@@ -288,9 +312,28 @@ void main() {
       ],
     );
     await hoverPdf(tester);
-    await tester.tap(find.byKey(const Key('document save')));
-    await tester.pumpAndSettle();
+    await tap(tester, find.byKey(const Key('document save')));
     expect(asked, isEmpty, reason: 'no location is asked for');
-    expect(find.textContaining('cannot add notes'), findsOneWidget);
+    expectOne(find.textContaining('cannot add notes'));
   });
+
+  for (final autofocus in [true, false]) {
+    testWidgets('the find bar respects autofocus=$autofocus', (tester) async {
+      await pumpApp(
+        tester,
+        Scaffold(
+          body: DocumentFind(
+            label: '',
+            autofocus: autofocus,
+            onQuery: (_) {},
+            onStep: (_) {},
+            onClose: () {},
+          ),
+        ),
+      );
+      final bar = FocusManager.instance.primaryFocus?.context
+          ?.findAncestorWidgetOfExactType<DocumentFind>();
+      expect(bar != null, autofocus);
+    });
+  }
 }

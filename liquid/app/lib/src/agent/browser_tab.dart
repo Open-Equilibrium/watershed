@@ -27,6 +27,7 @@ import 'browser_device_handles.dart';
 import 'browser_device_toolbar.dart';
 import 'browser_empty.dart';
 import 'browser_unreachable.dart';
+import 'browser_toolbar.dart';
 import 'browser_zoom.dart';
 
 const _noSession =
@@ -198,19 +199,6 @@ class _BrowserTabState extends State<BrowserTab> {
     writeText(_address, TextEditingValue(text: _status.url?.toString() ?? ''));
   }
 
-  void _submit(String text) {
-    final Uri? address;
-    try {
-      address = browserAddressOf(text);
-    } on FormatException catch (error) {
-      widget.onError(error.message);
-      return;
-    }
-    if (address == null) return;
-    _focus.unfocus();
-    _open(address);
-  }
-
   bool _viaRelay(Uri address) => widget.remote && browserIsLoopback(address);
 
   void _resume({required bool relayChanged}) {
@@ -306,8 +294,14 @@ class _BrowserTabState extends State<BrowserTab> {
   }
 
   Future<void> _hardReload() async {
-    await widget.page.clearCache();
-    if (mounted) _refresh();
+    final BrowserTab(:page, :relay) = widget;
+    await page.clearCache();
+    if (!mounted ||
+        !identical(page, widget.page) ||
+        !identical(relay, widget.relay)) {
+      return;
+    }
+    _refresh();
   }
 
   String? _captured;
@@ -396,12 +390,24 @@ class _BrowserTabState extends State<BrowserTab> {
 
   @override
   Widget build(BuildContext context) {
-    final ws = context.ws;
     final url = _status.url;
     final loading = _status.loading;
     final found = widget.page.found;
     final viewport = widget.page.viewport;
     final failure = _status.failure;
+    MenuRow onPage(
+      ValueChanged<VoidCallback> choose,
+      String label,
+      VoidCallback run, {
+      Key? key,
+      String? detail,
+    }) => MenuRow(
+      key: key,
+      label: label,
+      detail: detail,
+      disabledReason: openPageFirst,
+      onTap: url == null ? null : () => choose(run),
+    );
     return Actions(
       actions: {
         FocusBrowserAddressIntent: CallbackAction<FocusBrowserAddressIntent>(
@@ -424,213 +430,125 @@ class _BrowserTabState extends State<BrowserTab> {
           children: [
             Stack(
               children: [
-                Container(
-                  height: browserToolbarHeight,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: WsMetrics.space2,
-                  ),
-                  decoration: BoxDecoration(
-                    border: Border(bottom: BorderSide(color: ws.border)),
-                  ),
-                  child: Row(
-                    children: [
+                browserToolbar(
+                  context,
+                  prefix: 'browser',
+                  loading: loading,
+                  back: _status.canGoBack ? widget.page.back : null,
+                  forward: _status.canGoForward ? widget.page.forward : null,
+                  refresh: loading
+                      ? widget.page.stop
+                      : url == null
+                      ? null
+                      : _refresh,
+                  address: _address,
+                  focus: _focus,
+                  onKeyEvent: _key,
+                  onError: widget.onError,
+                  navigate: _open,
+                  listenable: widget.page,
+                  actions: [
+                    LiquidIconButton(
+                      key: const Key('browser open'),
+                      icon: LucideIcons.externalLink,
+                      tooltip: 'Open in system browser',
+                      disabledReason: openPageFirst,
+                      onPressed: url == null
+                          ? null
+                          : () => widget.onOpenInBrowser(url),
+                    ),
+                    LiquidIconButton(
+                      key: const Key('browser annotate'),
+                      icon: LucideIcons.mousePointerClick,
+                      on: widget.page.picking,
+                      tooltip: widget.page.picking
+                          ? 'Cancel annotation (Esc)'
+                          : 'Annotate elements, regions, and drawings',
+                      semanticsLabel: widget.page.picking
+                          ? 'Cancel annotation'
+                          : 'Annotate preview',
+                      disabledReason: widget.page.separate
+                          ? browserSeparateNote
+                          : openPageFirst,
+                      focusNode: _annotateFocus,
+                      onPressed: url == null || widget.page.separate
+                          ? null
+                          : _toggleAnnotate,
+                    ),
+                    LiquidIconButton(
+                      key: const Key('browser capture'),
+                      icon: LucideIcons.camera,
+                      tooltip: 'Capture screenshot',
+                      disabledReason: openPageFirst,
+                      onPressed: url == null || _capturing
+                          ? null
+                          : () => unawaited(_capture(url)),
+                    ),
+                    if (widget.onFloat case final float?)
                       LiquidIconButton(
-                        key: const Key('browser back'),
-                        icon: LucideIcons.arrowLeft,
-                        tooltip: 'Back',
-                        disabledReason: 'No earlier page in this tab.',
-                        onPressed: _status.canGoBack ? widget.page.back : null,
+                        key: const Key('browser float'),
+                        icon: LucideIcons.pictureInPicture2,
+                        tooltip: 'Float preview over chat',
+                        disabledReason: url == null
+                            ? openPageFirst
+                            : 'A page through the preview relay stays in '
+                                  'the right panel.',
+                        onPressed: url == null || _viaRelay(url) ? null : float,
                       ),
-                      LiquidIconButton(
-                        key: const Key('browser forward'),
-                        icon: LucideIcons.arrowRight,
-                        tooltip: 'Forward',
-                        disabledReason: 'No later page in this tab.',
-                        onPressed: _status.canGoForward
-                            ? widget.page.forward
-                            : null,
+                  ],
+                  entries: (choose) => [
+                    onPage(
+                      choose,
+                      'Find on page',
+                      _openFind,
+                      key: const Key('browser find'),
+                      detail: Fixed.browserFind.display,
+                    ),
+                    onPage(
+                      choose,
+                      'Hard reload',
+                      () => unawaited(_hardReload()),
+                    ),
+                    onPage(
+                      choose,
+                      'Open DevTools',
+                      () => unawaited(_inspect()),
+                    ),
+                    if (widget.page.separate)
+                      onPage(
+                        choose,
+                        'Close separate preview window',
+                        () => unawaited(widget.page.closeSeparate()),
+                      )
+                    else
+                      onPage(
+                        choose,
+                        'Open separate preview window',
+                        () => unawaited(widget.page.openSeparate()),
                       ),
-                      LiquidIconButton(
-                        key: const Key('browser refresh'),
-                        icon: LucideIcons.refreshCw,
-                        spinning: loading,
-                        tooltip: loading ? 'Stop' : 'Refresh',
-                        disabledReason: 'Open a page first.',
-                        onPressed: loading
-                            ? widget.page.stop
-                            : url == null
-                            ? null
-                            : _refresh,
+                    if (widget.onMoveToServer case final move?)
+                      onPage(
+                        choose,
+                        openInServerBrowser,
+                        move,
+                        key: const Key('browser move to server'),
                       ),
-                      Expanded(
-                        child: Focus(
-                          onKeyEvent: _key,
-                          child: TextField(
-                            key: const Key('browser address'),
-                            controller: _address,
-                            focusNode: _focus,
-                            textInputAction: TextInputAction.go,
-                            onSubmitted: _submit,
-                            decoration: const InputDecoration.collapsed(
-                              hintText: 'Search or enter URL',
-                            ),
-                            style: TextStyle(color: ws.text),
-                          ),
-                        ),
+                    ...browserDisplayMenu(
+                      choose,
+                      enabled: url != null,
+                      showDevice: viewport != null,
+                      toggleDevice: _toggleDeviceToolbar,
+                      appearance: widget.page.appearance,
+                      onAppearance: (choice) =>
+                          unawaited(widget.page.setAppearance(choice)),
+                      zoom: ZoomRow.page(
+                        page: widget.page,
+                        enabled: url != null,
                       ),
-                      LiquidIconButton(
-                        key: const Key('browser open'),
-                        icon: LucideIcons.externalLink,
-                        tooltip: 'Open in system browser',
-                        disabledReason: 'Open a page first.',
-                        onPressed: url == null
-                            ? null
-                            : () => widget.onOpenInBrowser(url),
-                      ),
-                      LiquidIconButton(
-                        key: const Key('browser annotate'),
-                        icon: LucideIcons.mousePointerClick,
-                        on: widget.page.picking,
-                        tooltip: widget.page.picking
-                            ? 'Cancel annotation (Esc)'
-                            : 'Annotate elements, regions, and drawings',
-                        semanticsLabel: widget.page.picking
-                            ? 'Cancel annotation'
-                            : 'Annotate preview',
-                        disabledReason: widget.page.separate
-                            ? browserSeparateNote
-                            : 'Open a page first.',
-                        focusNode: _annotateFocus,
-                        onPressed: url == null || widget.page.separate
-                            ? null
-                            : _toggleAnnotate,
-                      ),
-                      LiquidIconButton(
-                        key: const Key('browser capture'),
-                        icon: LucideIcons.camera,
-                        tooltip: 'Capture screenshot',
-                        disabledReason: 'Open a page first.',
-                        onPressed: url == null || _capturing
-                            ? null
-                            : () => unawaited(_capture(url)),
-                      ),
-                      if (widget.onFloat case final float?)
-                        LiquidIconButton(
-                          key: const Key('browser float'),
-                          icon: LucideIcons.pictureInPicture2,
-                          tooltip: 'Float preview over chat',
-                          disabledReason: url == null
-                              ? 'Open a page first.'
-                              : 'A page through the preview relay stays in '
-                                    'the right panel.',
-                          onPressed: url == null || _viaRelay(url)
-                              ? null
-                              : float,
-                        ),
-                      MenuButton<VoidCallback>(
-                        key: const Key('browser menu'),
-                        tooltip: 'More',
-                        semanticsLabel: 'Preview menu',
-                        icon: LucideIcons.ellipsisVertical,
-                        end: true,
-                        width: 220,
-                        listenable: widget.page,
-                        onSelected: (run) => run(),
-                        entries: (choose) => [
-                          MenuRow(
-                            key: const Key('browser find'),
-                            label: 'Find on page',
-                            detail: Fixed.browserFind.display,
-                            disabledReason: 'Open a page first.',
-                            onTap: url == null ? null : () => choose(_openFind),
-                          ),
-                          MenuRow(
-                            label: 'Hard reload',
-                            disabledReason: 'Open a page first.',
-                            onTap: url == null
-                                ? null
-                                : () => choose(() => unawaited(_hardReload())),
-                          ),
-                          MenuRow(
-                            label: 'Open DevTools',
-                            disabledReason: 'Open a page first.',
-                            onTap: url == null
-                                ? null
-                                : () => choose(() => unawaited(_inspect())),
-                          ),
-                          MenuRow(
-                            label: widget.page.separate
-                                ? 'Close separate preview window'
-                                : 'Open separate preview window',
-                            disabledReason: 'Open a page first.',
-                            onTap: url == null
-                                ? null
-                                : () => choose(
-                                    () => unawaited(
-                                      widget.page.separate
-                                          ? widget.page.closeSeparate()
-                                          : widget.page.openSeparate(),
-                                    ),
-                                  ),
-                          ),
-                          if (widget.onMoveToServer case final move?)
-                            MenuRow(
-                              key: const Key('browser move to server'),
-                              label: openInServerBrowser,
-                              disabledReason: 'Open a page first.',
-                              onTap: url == null ? null : () => choose(move),
-                            ),
-                          MenuRow(
-                            label: viewport == null
-                                ? 'Show device toolbar'
-                                : 'Hide device toolbar',
-                            disabledReason: 'Open a page first.',
-                            onTap: url == null
-                                ? null
-                                : () => choose(_toggleDeviceToolbar),
-                          ),
-                          MenuRow.submenu(
-                            label: 'Appearance',
-                            disabledReason: url == null
-                                ? 'Open a page first.'
-                                : null,
-                            submenu: [
-                              for (final appearance in BrowserAppearance.values)
-                                MenuRow(
-                                  label: appearance.label,
-                                  checked: widget.page.appearance == appearance,
-                                  onTap: () => choose(
-                                    () => unawaited(
-                                      widget.page.setAppearance(appearance),
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                          const MenuDivider(),
-                          MenuWidget(
-                            ZoomRow.page(
-                              page: widget.page,
-                              enabled: url != null,
-                            ),
-                          ),
-                          const MenuDivider(),
-                          MenuRow(
-                            label: 'Clear cookies',
-                            onTap: () => choose(
-                              () => unawaited(widget.page.clearCookies()),
-                            ),
-                          ),
-                          MenuRow(
-                            label: 'Clear cache',
-                            onTap: () => choose(
-                              () => unawaited(widget.page.clearCache()),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
+                      clearCookies: () => unawaited(widget.page.clearCookies()),
+                      clearCache: () => unawaited(widget.page.clearCache()),
+                    ),
+                  ],
                 ),
                 if (loading)
                   const Positioned(

@@ -71,12 +71,12 @@ void main() {
     (tester) async {
       await kit.show(tester, [TablePart(expenses, fields: const [])]);
       expect(tester.takeException(), isNull);
-      expect(kit.inTable(find.text('Expenses')), findsOneWidget);
-      expect(kit.inTable(find.text('2 rows')), findsOneWidget);
+      expectOne(kit.inTable(find.text('Expenses')));
+      expectOne(kit.inTable(find.text('2 rows')));
       await openPanel(tester);
       await key(tester, LogicalKeyboardKey.enter);
       expect(kit.applied(BridgeMutationKind.addField).single.last, isTrue);
-      expect(kit.inTable(find.text('Text')), findsOneWidget);
+      expectOne(kit.inTable(find.text('Text')));
     },
   );
 
@@ -108,7 +108,7 @@ void main() {
       await tester.pump();
       kit.fake.rows[table]!.removeAt(0);
       await releaseReads(tester, rowReads);
-      expect(kit.inTable(find.text('2 rows')), findsOneWidget);
+      expectOne(kit.inTable(find.text('2 rows')));
       kit.fake.putRows(kit.page, table, [...kit.fake.rows[table]!]);
       await tester.pumpAndSettle();
       kit.fake.putRows(kit.page, table, [kit.fake.rows[table]!.first]);
@@ -118,4 +118,14 @@ void main() {
       expect(kit.fake.rows[table], hasLength(2));
     },
   );
+
+  testWidgets('a Block of a kind this Liquid cannot read names that kind', (
+    tester,
+  ) async {
+    await kit.show(tester, [
+      const TextPart('Above'),
+      const UnknownPart('video'),
+    ]);
+    expectOne(find.text('This “video” Block needs a newer version of Liquid.'));
+  });
 }

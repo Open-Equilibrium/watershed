@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../listening.dart';
+import '../after_build.dart';
 import '../controls.dart';
 import '../format.dart';
 import '../session/session_state.dart';
@@ -10,7 +12,7 @@ import '../shortcuts/shortcut_reveal.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import 'sidebar.dart';
+import 'thread_card.dart';
 
 const noticeFade = Duration(seconds: 6);
 
@@ -25,7 +27,7 @@ class StatusBar extends StatefulWidget {
   State<StatusBar> createState() => _StatusBarState();
 }
 
-class _StatusBarState extends State<StatusBar> {
+class _StatusBarState extends State<StatusBar> with Listening<StatusBar> {
   final _list = OverlayPortalController();
   final _anchor = LayerLink();
   final _listFocus = FocusNode(debugLabel: 'notifications');
@@ -34,7 +36,7 @@ class _StatusBarState extends State<StatusBar> {
   void _toggle() {
     if (_list.isShowing) return _list.hide();
     _list.show();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    afterBuild(() {
       if (_list.isShowing) _listFocus.requestFocus();
     });
   }
@@ -42,15 +44,13 @@ class _StatusBarState extends State<StatusBar> {
   @override
   void initState() {
     super.initState();
-    widget.state.thread.request.addListener(_asked);
-    widget.state.notice.addListener(_noticed);
+    listen(widget.state.thread.request, _asked);
+    listen(widget.state.notice, _noticed);
   }
 
   @override
   void dispose() {
     _fade?.cancel();
-    widget.state.notice.removeListener(_noticed);
-    widget.state.thread.request.removeListener(_asked);
     _listFocus.dispose();
     super.dispose();
   }
@@ -225,7 +225,7 @@ class _NoticeListState extends State<_NoticeList> {
   Widget build(BuildContext context) {
     final ws = context.ws;
     final state = widget.state;
-    final small = TextStyle(color: ws.textFaint, fontSize: WsMetrics.fsSmall);
+    final small = smallStyle(ws.textFaint);
     return CallbackShortcuts(
       bindings: {escapeKey: widget.onClose},
       child: Focus(

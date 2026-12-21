@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../after_build.dart';
 import '../controls.dart';
 import '../rust/api/media.dart';
 import '../rust/api/workspace.dart';
@@ -140,9 +141,7 @@ class _DocumentBlockState extends State<DocumentBlock> {
   void _openFind() {
     if (!(_board.pages?.hasText ?? false)) return;
     setState(() => _finding = true);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _findFocus.requestFocus();
-    });
+    afterBuild(_findFocus.requestFocus);
   }
 
   void _closeFind() {
@@ -225,10 +224,7 @@ class _DocumentBlockState extends State<DocumentBlock> {
         key: const Key('document loading'),
         height: documentHeight,
         margin: const EdgeInsets.symmetric(vertical: WsMetrics.space1),
-        decoration: BoxDecoration(
-          color: context.ws.subtle,
-          borderRadius: BorderRadius.circular(WsMetrics.radius),
-        ),
+        decoration: roundedBox(context.ws.subtle),
       );
     }
     return LayoutBuilder(

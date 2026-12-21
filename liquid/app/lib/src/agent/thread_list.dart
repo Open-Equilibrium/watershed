@@ -27,8 +27,11 @@ class ThreadList {
   ];
 }
 
+bool isSnoozed(BridgeThreadPlacement placement, DateTime now) =>
+    (placement.snoozedUntilMs ?? 0) > now.millisecondsSinceEpoch &&
+    !placement.raisedHand;
+
 ThreadList partitionThreads(Iterable<HostThread> threads, DateTime now) {
-  final nowMs = now.millisecondsSinceEpoch;
   final pinned = <HostThread>[];
   final working = <HostThread>[];
   final active = <HostThread>[];
@@ -36,8 +39,7 @@ ThreadList partitionThreads(Iterable<HostThread> threads, DateTime now) {
   final settled = <HostThread>[];
   for (final listed in threads) {
     final placement = listed.thread.placement;
-    final until = placement.snoozedUntilMs;
-    if (until != null && until > nowMs && !placement.raisedHand) {
+    if (isSnoozed(placement, now)) {
       snoozed.add(listed);
     } else if (placement.settled) {
       settled.add(listed);

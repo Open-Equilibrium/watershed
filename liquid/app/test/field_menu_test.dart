@@ -12,7 +12,7 @@ void main() {
   final kit = PageKit();
 
   final menu = find.byKey(const Key('field menu'));
-  Finder inMenu(Finder finder) => find.descendant(of: menu, matching: finder);
+  Finder inMenu(Finder finder) => inside(menu, finder);
   Finder header(String name) => kit.inTable(find.text(name));
   final dialog = find.byType(Dialog);
 
@@ -27,8 +27,7 @@ void main() {
       tap(tester, chevron(name));
 
   Future<void> type(WidgetTester tester, String name) async {
-    await tester.enterText(inMenu(find.byType(TextField)), name);
-    await tester.pumpAndSettle();
+    await typeInto(tester, inMenu(find.byType(TextField)), name);
   }
 
   List<(String?, String?)> renamed() => [
@@ -50,13 +49,7 @@ void main() {
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
     await tap(tester, inMenu(find.byKey(const Key('option color 3'))));
-    expect(
-      find.descendant(
-        of: find.byKey(const Key('option home')),
-        matching: find.text('House'),
-      ),
-      findsOneWidget,
-    );
+    expectOne(inside(find.byKey(const Key('option home')), find.text('House')));
     final written = kit.applied(BridgeMutationKind.setOption).last;
     expect(
       (written.field, written.option, written.text, written.color),
@@ -68,14 +61,25 @@ void main() {
     'Remove option clears the option from the column once confirmed',
     (tester) async {
       await kit.show(tester, [TablePart(expenses)]);
-      await open(tester, 'Category');
-      await tap(tester, inMenu(find.text('Options')));
-      await tap(tester, inMenu(find.text('Home')));
-      await tap(tester, inMenu(find.byKey(const Key('option remove home'))));
+      Future<void> ask() async {
+        await open(tester, 'Category');
+        await tap(tester, inMenu(find.text('Options')));
+        await tap(tester, inMenu(find.text('Home')));
+        await tap(tester, inMenu(find.byKey(const Key('option remove home'))));
+        expectOne(find.text('Remove the option “Home”?'));
+      }
+
+      await ask();
+      await tap(tester, find.text('Cancel'));
+      expect(kit.applied(BridgeMutationKind.removeOption), isEmpty);
+      if (menu.evaluate().isNotEmpty) {
+        await key(tester, LogicalKeyboardKey.escape);
+      }
+      await ask();
       await key(tester, LogicalKeyboardKey.enter);
       final removed = kit.applied(BridgeMutationKind.removeOption).single;
       expect((removed.field, removed.option), ('category', 'home'));
-      expect(find.byKey(const Key('option home')), findsNothing);
+      expectNone(find.byKey(const Key('option home')));
     },
   );
 
@@ -107,14 +111,18 @@ void main() {
     await kit.show(tester, [TablePart(expenses)]);
     await open(tester, 'Category');
     await tap(tester, inMenu(find.text('Delete field…')));
-    expect(menu, findsNothing);
-    expect(find.text('Delete the field “Category”?'), findsOneWidget);
-    expect(find.text('Its values in all 2 rows go with it.'), findsOneWidget);
+    expectNone(menu);
+    expectOne(find.text('Delete the field “Category”?'));
+    expectOne(find.text('Its values in all 2 rows go with it.'));
+    await tap(tester, find.text('Cancel'));
+    expect(kit.applied(BridgeMutationKind.removeField), isEmpty);
+    await open(tester, 'Category');
+    await tap(tester, inMenu(find.text('Delete field…')));
     await key(tester, LogicalKeyboardKey.enter);
-    expect(dialog, findsNothing);
+    expectNone(dialog);
     final removed = kit.applied(BridgeMutationKind.removeField).single;
     expect(removed.field, 'category');
-    expect(header('Category'), findsNothing);
+    expectNone(header('Category'));
   });
 
   testWidgets('⏎ renames, even with the pointer on Delete', (tester) async {
@@ -128,7 +136,7 @@ void main() {
     await tester.pumpAndSettle();
     await type(tester, 'Kind');
     await key(tester, LogicalKeyboardKey.enter);
-    expect(dialog, findsNothing);
+    expectNone(dialog);
     expect(renamed(), [('category', 'Kind')]);
   });
 }

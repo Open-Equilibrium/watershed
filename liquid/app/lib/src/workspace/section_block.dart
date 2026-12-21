@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../after_build.dart';
 import '../menu.dart';
 import '../rust/api/markdown.dart';
 import '../rust/api/section.dart';
@@ -10,12 +11,13 @@ import '../rust/api/workspace.dart';
 import '../shortcuts/keymap.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'block_insert.dart';
 import 'explorer.dart' show untitled;
-import 'follow.dart';
 import 'formula_field.dart';
 import 'formula_references.dart';
 import 'formula_text.dart';
 import 'media_block.dart';
+import 'page_block.dart';
 import 'page_views.dart';
 import 'paste.dart';
 import 'section/section_editor.dart';
@@ -71,8 +73,7 @@ class SectionBlockState extends State<SectionBlock>
   final _loads = ValueNotifier<int>(0);
   int _reads = 0;
 
-  StreamSubscription<BridgeChange>? _followed;
-  StreamSubscription<String>? _settled;
+  BlockWatch? _changes;
 
   final _menu = OverlayPortalController();
   final _formulaCard = OverlayPortalController();
@@ -99,9 +100,7 @@ class SectionBlockState extends State<SectionBlock>
     widget.views.ready.addListener(_readied);
     _loads.addListener(_placeAfterLoad);
     _focus.addListener(_focusChanged);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _takeCaret();
-    });
+    afterBuild(_takeCaret);
   }
 
   @override
@@ -118,22 +117,14 @@ class SectionBlockState extends State<SectionBlock>
 
   void _follow(String block) {
     _block = block;
-    unawaited(_followed?.cancel());
-    unawaited(_settled?.cancel());
-    _followed = follow(
-      _state.workspace,
-      BridgeResource(kind: BridgeResourceKind.block, page: _page, block: block),
-    ).listen((_) => unawaited(_read()), onError: _report);
-    _settled = widget.views.settled
-        .where((settled) => settled == block)
-        .listen((_) => unawaited(_read()));
+    _changes?.dispose();
+    _changes = BlockWatch(widget.views, block, _read, _report);
     unawaited(_read());
   }
 
   @override
   void dispose() {
-    unawaited(_followed?.cancel());
-    unawaited(_settled?.cancel());
+    _changes?.dispose();
     widget.views.caret.removeListener(_takeCaret);
     widget.views.state.pendingPlacementsDropped.removeListener(_forgetPending);
     widget.views.ready.removeListener(_readied);
@@ -295,8 +286,7 @@ class SectionBlockState extends State<SectionBlock>
   }
 
   void _placeAfterLoad() {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
+    afterBuild(() {
       if (_valueAt case final at?) {
         _valueAt = null;
         if (model.valueAt(at) case final value?) {
@@ -611,17 +601,7 @@ class SectionBlockState extends State<SectionBlock>
     if (choice.formula) return editor?.typeText('=');
     final views = widget.views;
     if (choice.template case final template?) {
-      return _insert(para, (after) async {
-        await views.write(
-          mutation(
-            BridgeMutationKind.insertTemplate,
-            page: _page,
-            after: after,
-            template: template,
-          ),
-          const [],
-        );
-      });
+      return _insert(para, (after) => views.insertTemplate(template, after));
     }
     switch (choice.block) {
       case BridgeBlockKind.code || BridgeBlockKind.math:
@@ -633,42 +613,20 @@ class SectionBlockState extends State<SectionBlock>
       case BridgeBlockKind.whiteboard:
         final board = newId();
         views.focusBoard.value = board;
-        return _insert(para, (after) async {
-          await views.write(
-            mutation(
-              BridgeMutationKind.addWhiteboardBlock,
-              page: _page,
-              after: after,
-              id: board,
-            ),
-            const [],
-          );
-        });
+        return _insert(
+          para,
+          (after) =>
+              views.addBlock(addedBlocks[choice.block]!, after, id: board),
+        );
       case BridgeBlockKind.chart || BridgeBlockKind.calculation:
-        final kind = choice.block == BridgeBlockKind.chart
-            ? BridgeMutationKind.addChartBlock
-            : BridgeMutationKind.addCalculationBlock;
-        return _insert(para, (after) async {
-          await views.write(
-            mutation(kind, page: _page, after: after),
-            const [],
-          );
-        });
+        return _insert(
+          para,
+          (after) => views.addBlock(addedBlocks[choice.block]!, after),
+        );
       case BridgeBlockKind.app:
         final app = await pickApp(context, _state, page: _page);
         if (app == null || !mounted) return;
-        return _insert(para, (after) async {
-          await views.write(
-            mutation(
-              BridgeMutationKind.addAppView,
-              page: _page,
-              after: after,
-              block: app.id,
-              text: app.name,
-            ),
-            const [],
-          );
-        });
+        return _insert(para, (after) => views.addAppView(app, after));
       default:
     }
     TableChoice? picked;
@@ -679,24 +637,7 @@ class SectionBlockState extends State<SectionBlock>
     final id = newId();
     final window = widget.index + 1;
     _insert(para, (after) async {
-      final added = await views.write(switch (picked) {
-        (table: final table?, :final tabs) => mutation(
-          BridgeMutationKind.addTableView,
-          page: _page,
-          after: after,
-          block: table.id,
-          text: table.name,
-          tabs: tabs,
-        ),
-        _ => mutation(
-          BridgeMutationKind.addDatabaseBlock,
-          page: _page,
-          after: after,
-          text: '',
-          layout: choice.layout,
-          id: id,
-        ),
-      }, const []);
+      final added = await views.addTable(picked, choice.layout, after, id: id);
       if (!mounted || _focus.hasFocus) {
         views.seekTo(Caret(added.view!, 0), window: window);
       }
@@ -1062,11 +1003,7 @@ class _FormulaCard extends StatelessWidget {
     return Container(
       width: 320,
       padding: const EdgeInsets.all(WsMetrics.space2),
-      decoration: BoxDecoration(
-        color: ws.card,
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
-        border: Border.all(color: ws.border),
-      ),
+      decoration: roundedBox(ws.card, border: ws.border),
       child: FormulaField(
         key: ValueKey('section formula ${edit.at.para} ${edit.at.offset}'),
         formula: formula,

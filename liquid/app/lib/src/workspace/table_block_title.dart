@@ -12,13 +12,6 @@ extension _TableBlockTitle on _TableBlockState {
     }
   }
 
-  void _left() {
-    if (_nameFocus.hasFocus) return;
-    _name.write();
-    if (widget.views.pending(widget.view.id) > 0) return;
-    _name.show(widget.view.title);
-  }
-
   void _openTable() => _state.openTable(_block);
 
   Future<({bool isLast, List<BridgeDependent> dependents})> _lastView() async {
@@ -35,7 +28,7 @@ extension _TableBlockTitle on _TableBlockState {
   }
 
   Future<void> _deleteView() async {
-    final view = widget.view.title.isEmpty ? untitled : widget.view.title;
+    final view = titled(widget.view.title);
     final chosen = await showDialog<LastView>(
       context: context,
       builder: (_) => LoadedDialog(
@@ -94,8 +87,8 @@ extension _TableBlockTitle on _TableBlockState {
           page: _page,
           after: widget.view.id,
           block: _block,
-          text: '${name.isEmpty ? untitled : name} copy',
-          tabs: widget.view.tabs,
+          text: '${titled(name)} copy',
+          tabs: _tabs,
         ),
       ),
     );
@@ -118,7 +111,7 @@ extension _TableBlockTitle on _TableBlockState {
 
   Future<void> _copy() async {
     final name = _database?.name ?? widget.view.title;
-    final text = name.isEmpty ? untitled : name;
+    final text = titled(name);
     _state.copiedView = null;
     _state.copiedBlock = null;
     try {
@@ -129,7 +122,7 @@ extension _TableBlockTitle on _TableBlockState {
         change: written.change,
         table: _block,
         title: widget.view.title,
-        tabs: widget.view.tabs,
+        tabs: _tabs,
       );
     } on Object catch (error) {
       _state.report('Liquid could not copy the View: $error');
@@ -139,7 +132,7 @@ extension _TableBlockTitle on _TableBlockState {
   Future<void> _pasteAsView(CopiedView copied) async {
     widget.views.pastedCopy.value = null;
     try {
-      await widget.views.write(
+      await _table.write(
         mutation(
           BridgeMutationKind.addTableView,
           page: _page,
@@ -148,11 +141,9 @@ extension _TableBlockTitle on _TableBlockState {
           text: copied.title,
           tabs: copied.tabs,
         ),
-        const [],
       );
-      await widget.views.write(
+      await _table.write(
         mutation(BridgeMutationKind.deleteTable, block: _block),
-        const [],
       );
     } on Object {
       return;
@@ -176,13 +167,7 @@ extension _TableBlockTitle on _TableBlockState {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
-                  'Pasted as a copy',
-                  style: TextStyle(
-                    fontSize: WsMetrics.fsCompact,
-                    color: ws.textMuted,
-                  ),
-                ),
+                Text('Pasted as a copy', style: compactStyle(ws.textMuted)),
                 const SizedBox(width: WsMetrics.space2),
                 TextButton(
                   onPressed: () => unawaited(_pasteAsView(pasted.copied)),
@@ -213,8 +198,7 @@ extension _TableBlockTitle on _TableBlockState {
             ValueListenableBuilder(
               valueListenable: _state.tables,
               builder: (context, tables, _) => PageIcon(
-                tables.where((table) => table.id == _block).firstOrNull?.icon ??
-                    '',
+                tables.byId(_block)?.icon ?? '',
                 fallback: LucideIcons.table,
                 size: 16,
                 color: ws.textFaint,
@@ -223,8 +207,8 @@ extension _TableBlockTitle on _TableBlockState {
             const SizedBox(width: WsMetrics.space3),
             Expanded(
               child: BlockTitleField(
-                controller: _name.controller,
-                focusNode: _nameFocus,
+                controller: name.controller,
+                focusNode: nameFocus,
                 selectAllOnFocus: false,
               ),
             ),

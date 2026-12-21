@@ -62,7 +62,7 @@ class _PullRequestGuideState extends State<PullRequestGuide> {
     String? detail,
   }) {
     final ws = context.ws;
-    final muted = TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textMuted);
+    final muted = smallStyle(ws.textMuted);
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: readingWidth),
@@ -70,14 +70,7 @@ class _PullRequestGuideState extends State<PullRequestGuide> {
           mainAxisSize: MainAxisSize.min,
           spacing: WsMetrics.space2,
           children: [
-            Text(
-              title,
-              style: TextStyle(
-                fontSize: WsMetrics.fsCompact,
-                fontWeight: WsMetrics.fwMedium,
-                color: ws.text,
-              ),
-            ),
+            Text(title, style: compactStyle(ws.text, WsMetrics.fwMedium)),
             if (text.isNotEmpty)
               Text(text, textAlign: TextAlign.center, style: muted),
             if (action case (final label, final run))
@@ -130,7 +123,7 @@ class _PullRequestGuideState extends State<PullRequestGuide> {
       return _empty('No review guide yet', 'This change has no files to tour.');
     }
     final ws = context.ws;
-    final muted = TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textMuted);
+    final muted = smallStyle(ws.textMuted);
     final current = state?.currentHeadSha;
     final stale = current != null && current != guide.headSha;
     final index = _stop.clamp(0, guide.stops.length - 1);
@@ -185,22 +178,12 @@ class _PullRequestGuideState extends State<PullRequestGuide> {
                 ),
             ],
           ),
-          Text(
-            stop.title,
-            style: TextStyle(
-              fontSize: WsMetrics.fsCompact,
-              fontWeight: WsMetrics.fwMedium,
-              color: ws.text,
-            ),
-          ),
+          Text(stop.title, style: compactStyle(ws.text, WsMetrics.fwMedium)),
           MarkdownView(text: stop.summary, chat: true),
           if (stop.attentionKind case final kind?)
             Container(
               padding: const EdgeInsets.all(WsMetrics.space2),
-              decoration: BoxDecoration(
-                color: ws.warningSubtle,
-                borderRadius: BorderRadius.circular(WsMetrics.radius),
-              ),
+              decoration: roundedBox(ws.warningSubtle),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 spacing: WsMetrics.space1,
@@ -281,22 +264,13 @@ class _Banner extends StatelessWidget {
     final ws = context.ws;
     return Container(
       padding: const EdgeInsets.all(WsMetrics.space2),
-      decoration: BoxDecoration(
-        color: ws.subtle,
-        border: Border.all(color: ws.border),
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
-      ),
+      decoration: roundedBox(ws.subtle, border: ws.border),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              Expanded(
-                child: Text(
-                  text,
-                  style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.text),
-                ),
-              ),
+              Expanded(child: Text(text, style: smallStyle(ws.text))),
               GhostButton(label: 'Rewrite', onPressed: onRewrite),
             ],
           ),
@@ -313,14 +287,8 @@ class _Heading extends StatelessWidget {
   final String text;
 
   @override
-  Widget build(BuildContext context) => Text(
-    text,
-    style: TextStyle(
-      fontSize: WsMetrics.fsSmall,
-      fontWeight: WsMetrics.fwMedium,
-      color: context.ws.textMuted,
-    ),
-  );
+  Widget build(BuildContext context) =>
+      Text(text, style: smallStyle(context.ws.textMuted, WsMetrics.fwMedium));
 }
 
 class _Excerpt extends StatelessWidget {
@@ -337,7 +305,7 @@ class _Excerpt extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final muted = TextStyle(fontSize: WsMetrics.fsSmall, color: ws.textMuted);
+    final muted = smallStyle(ws.textMuted);
     final mono = monoStyle(context).copyWith(fontSize: WsMetrics.fsSmall);
     final old = excerpt.side == 'old';
     final lines = [
@@ -348,20 +316,14 @@ class _Excerpt extends StatelessWidget {
     ];
     final shown = lines.take(_excerptMax).toList();
     return Container(
-      decoration: BoxDecoration(
-        border: Border.all(color: ws.border),
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
-      ),
+      decoration: roundedBox(null, border: ws.border),
       padding: const EdgeInsets.all(WsMetrics.space2),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: WsMetrics.space1,
         children: [
           if (excerpt.caption.isNotEmpty)
-            Text(
-              excerpt.caption,
-              style: TextStyle(fontSize: WsMetrics.fsSmall, color: ws.text),
-            ),
+            Text(excerpt.caption, style: smallStyle(ws.text)),
           Row(
             children: [
               Expanded(child: Text(excerpt.path, style: mono)),

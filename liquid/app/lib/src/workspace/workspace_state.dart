@@ -22,6 +22,7 @@ import '../session/session_state.dart';
 import 'agent_work.dart';
 import 'follow.dart';
 import 'page_views.dart';
+import 'pending_setup.dart';
 import 'repository_rows.dart';
 
 const window = 500;
@@ -184,6 +185,8 @@ typedef CopiedView = ({
 });
 
 typedef CopiedBlock = ({String text, int? change, String page, String view});
+
+bool unreported(Object _) => false;
 
 class EditChain {
   Object? refused;
@@ -424,7 +427,7 @@ class WorkspaceState {
   Future<void> keep(List<String> actions) => track(_keep(actions));
 
   Future<void> _keep(List<String> actions) async {
-    await _applied;
+    await settled;
     try {
       await workspace.keep(actions: actions);
     } on Object catch (error) {
@@ -441,7 +444,7 @@ class WorkspaceState {
     List<String> actions,
     bool explain,
   ) async {
-    await _applied;
+    await settled;
     final BridgeReverted reverted;
     try {
       reverted = await workspace.revert(actions: actions);
@@ -472,7 +475,7 @@ class WorkspaceState {
   Future<void> redo() => track(_revise(workspace.redo, 'redo'));
 
   Future<void> _revise(Future<bool> Function() revise, String what) async {
-    await _applied;
+    await settled;
     try {
       await revise();
     } on Object catch (error) {
@@ -505,7 +508,7 @@ class WorkspaceState {
       track(_press(table, row, field));
 
   Future<void> _press(String table, String row, String field) async {
-    await _applied;
+    await settled;
     try {
       _ran(await workspace.press(table: table, row: row, field: field));
     } on Object catch (error) {
@@ -517,7 +520,7 @@ class WorkspaceState {
       track(_testAutomation(automation));
 
   Future<void> _testAutomation(String automation) async {
-    await _applied;
+    await settled;
     try {
       _ran([await workspace.test(automation: automation)]);
     } on Object catch (error) {
@@ -885,6 +888,8 @@ class WorkspaceState {
     return answer;
   }
 
+  final setups = <String, SetupQueue>{};
+
   Future<List<(String, BridgeView)>> viewsOfPages() async {
     final found = <(String, BridgeView)>[];
     for (final area in areas.value) {
@@ -902,7 +907,8 @@ class WorkspaceState {
     problem.value = read;
   }
 
-  Future<void> get settled => _applied;
+  Future<void> get settled =>
+      Future.wait([_applied, for (final queue in setups.values) queue.done]);
 
   Future<BridgeApplied> apply(
     BridgeMutation change, {
@@ -1044,7 +1050,7 @@ class WorkspaceState {
         on: template,
         id: id,
       ),
-      shouldReport: (_) => false,
+      shouldReport: unreported,
     );
     open.value = OpenPage(area, id);
     try {
@@ -1073,7 +1079,7 @@ class WorkspaceState {
         template: template,
         id: id,
       ),
-      shouldReport: (_) => false,
+      shouldReport: unreported,
     );
     open.value = OpenPage(area, id);
     try {

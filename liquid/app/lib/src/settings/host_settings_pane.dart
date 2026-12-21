@@ -49,16 +49,57 @@ BridgeHostSettings applyHostSettingsPatch(
   workflows: patch.workflows ?? settings.workflows,
 );
 
-class HostSettingsPane extends StatefulWidget {
+class LiveHost extends InheritedWidget {
+  const LiveHost({super.key, required this.find, required super.child});
+
+  final HostBackend Function() find;
+
+  @override
+  bool updateShouldNotify(LiveHost oldWidget) => false;
+}
+
+abstract class HostPane extends StatefulWidget {
+  const HostPane({super.key, required this.host});
+
+  final HostBackend host;
+}
+
+abstract class HostPaneState<W extends HostPane> extends State<W> {
+  Future<void> _saves = Future.value();
+
+  Future<void> read();
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(read());
+  }
+
+  @override
+  void didUpdateWidget(W oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (identical(oldWidget.host, widget.host)) return;
+    unawaited(_saves.then((_) => read()));
+  }
+
+  Future<void> queue(Future<void> Function(HostBackend host) write) {
+    final host = widget.host;
+    final find = context.getInheritedWidgetOfExactType<LiveHost>()?.find;
+    final save = _saves.then((_) => write(find == null ? host : find()));
+    _saves = save.catchError((_) {});
+    return save;
+  }
+}
+
+class HostSettingsPane extends HostPane {
   const HostSettingsPane({
     super.key,
-    required this.host,
+    required super.host,
     required this.title,
     required this.builder,
     this.onSaved,
   });
 
-  final HostBackend host;
   final String title;
   final VoidCallback? onSaved;
   final Widget Function(
@@ -72,83 +113,110 @@ class HostSettingsPane extends StatefulWidget {
   State<HostSettingsPane> createState() => _HostSettingsPaneState();
 }
 
-class _HostSettingsPaneState extends State<HostSettingsPane> {
-  BridgeHostSettings? _settings;
-  String? _problem;
-  int _generation = 0;
-  Future<void> _saves = Future.value();
+abstract class SettingsState<W extends HostPane, S extends Object>
+    extends HostPaneState<W> {
+  S? settings;
+  String? problem;
+
+  String get description;
+  Future<S> load();
 
   @override
-  void initState() {
-    super.initState();
-    unawaited(_read());
-  }
-
-  Future<void> _read() async {
+  Future<void> read() async {
     try {
-      final settings = await widget.host.hostSettings();
-      if (mounted) setState(() => _settings = settings);
+      final result = await load();
+      if (!mounted) return;
+      setState(() {
+        if (settings == null) problem = null;
+        settings = result;
+      });
     } on Object catch (error) {
-      if (mounted) {
-        setState(
-          () =>
-              _problem = 'Could not read the ${widget.title} settings: $error',
-        );
+      if (mounted && settings == null) {
+        setState(() => problem = 'Could not read the $description: $error');
       }
     }
   }
 
-  void _save(BridgeHostSettingsPatch patch) {
-    final current = _settings;
-    if (current == null) return;
-    final generation = ++_generation;
+  void save(
+    S next,
+    Future<void> Function(HostBackend host) write, {
+    VoidCallback? onSaved,
+  }) {
     setState(() {
-      _settings = applyHostSettingsPatch(current, patch);
-      _problem = null;
+      settings = next;
+      problem = null;
     });
-    final save = _saves.then((_) => widget.host.updateHostSettings(patch));
-    _saves = save.catchError((_) {});
+    final pending = queue(write);
+    final queued = _saves;
     unawaited(
-      save.then((_) => widget.onSaved?.call()).catchError((Object error) {
-        if (!mounted || generation != _generation) return;
-        setState(
-          () =>
-              _problem = 'Could not save the ${widget.title} settings: $error',
-        );
-        unawaited(_read());
+      pending.then((_) => onSaved?.call()).catchError((Object error) {
+        if (!mounted || queued != _saves) return;
+        setState(() => problem = 'Could not save the $description: $error');
+        unawaited(read());
       }),
     );
   }
+}
+
+class _HostSettingsPaneState
+    extends SettingsState<HostSettingsPane, BridgeHostSettings> {
+  @override
+  String get description => '${widget.title} settings';
 
   @override
-  Widget build(BuildContext context) {
-    final settings = _settings;
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(
-        WsMetrics.space6,
-        WsMetrics.space5,
-        WsMetrics.space6,
-        WsMetrics.space5,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            widget.title,
-            style: Theme.of(context).textTheme.titleMedium
-                ?.copyWith(fontWeight: WsMetrics.fwSemibold),
-          ),
-          const SizedBox(height: WsMetrics.space5),
-          if (settings != null)
-            widget.builder(context, settings, _save)
-          else if (_problem == null)
-            const LoadingRow(),
-          if (_problem case final problem?)
-            WarningNotice(problem, danger: true),
-        ],
-      ),
-    );
-  }
+  Future<BridgeHostSettings> load() => widget.host.hostSettings();
+
+  void _save(BridgeHostSettingsPatch patch) => save(
+    applyHostSettingsPatch(settings!, patch),
+    (host) => host.updateHostSettings(patch),
+    onSaved: () => widget.onSaved?.call(),
+  );
+
+  @override
+  Widget build(BuildContext context) => SettingsPane(
+    title: widget.title,
+    children: [
+      if (settings case final current?)
+        widget.builder(context, current, _save)
+      else if (problem == null)
+        const LoadingRow(),
+      if (problem case final message?) WarningNotice(message, danger: true),
+    ],
+  );
+}
+
+class SettingsPane extends StatelessWidget {
+  const SettingsPane({
+    super.key,
+    required this.title,
+    required this.children,
+    this.spacing = 0,
+  });
+
+  final String title;
+  final List<Widget> children;
+  final double spacing;
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+    padding: const EdgeInsets.symmetric(
+      horizontal: WsMetrics.space6,
+      vertical: WsMetrics.space5,
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: spacing,
+      children: [
+        Text(
+          title,
+          style: Theme.of(context).textTheme.titleMedium
+              ?.copyWith(fontWeight: WsMetrics.fwSemibold),
+        ),
+        if (spacing == 0) const SizedBox(height: WsMetrics.space5),
+        ...children,
+      ],
+    ),
+  );
 }
 
 class SettingsSectionTitle extends StatelessWidget {
@@ -161,11 +229,7 @@ class SettingsSectionTitle extends StatelessWidget {
     padding: const EdgeInsets.only(bottom: WsMetrics.space3),
     child: Text(
       title,
-      style: TextStyle(
-        color: context.ws.textMuted,
-        fontSize: WsMetrics.fsSmall,
-        fontWeight: WsMetrics.fwMedium,
-      ),
+      style: smallStyle(context.ws.textMuted, WsMetrics.fwMedium),
     ),
   );
 }
@@ -238,13 +302,7 @@ class SettingRow extends StatelessWidget {
                       title,
                       style: const TextStyle(fontWeight: WsMetrics.fwMedium),
                     ),
-                    Text(
-                      description,
-                      style: TextStyle(
-                        color: ws.textMuted,
-                        fontSize: WsMetrics.fsCompact,
-                      ),
-                    ),
+                    Text(description, style: compactStyle(ws.textMuted)),
                   ],
                 ),
               ),
@@ -283,6 +341,61 @@ class SettingResetIcon extends StatelessWidget {
   );
 }
 
+SettingRow switchSetting(
+  SettingText text, {
+  Key? key,
+  required bool value,
+  required ValueChanged<bool>? onChanged,
+  bool? defaultValue,
+  String? resetLabel,
+}) => SettingRow.text(
+  text,
+  control: SettingSwitch(
+    key: key,
+    value: value,
+    resetLabel: resetLabel,
+    resetTo: value == defaultValue ? null : defaultValue,
+    onChanged: onChanged,
+  ),
+);
+
+SettingRow textSetting(
+  SettingText text, {
+  required Key fieldKey,
+  required String value,
+  required String hint,
+  required String resetLabel,
+  required ValueChanged<String> onCommit,
+  String defaultValue = '',
+  bool multiline = false,
+}) {
+  final reset = value == defaultValue
+      ? null
+      : SettingResetIcon(
+          label: resetLabel,
+          onPressed: () => onCommit(defaultValue),
+        );
+  final field = CommitTextField(
+    key: fieldKey,
+    value: value,
+    hint: hint,
+    minLines: multiline ? 4 : null,
+    maxLines: multiline ? 4 : 1,
+    onCommit: onCommit,
+  );
+  if (multiline) return SettingRow.text(text, control: reset, below: field);
+  return SettingRow.text(
+    text,
+    control: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox(width: 240, child: field),
+        ?reset,
+      ],
+    ),
+  );
+}
+
 class CommitTextField extends StatefulWidget {
   const CommitTextField({
     super.key,
@@ -292,6 +405,8 @@ class CommitTextField extends StatefulWidget {
     this.validate,
     this.minLines,
     this.maxLines = 1,
+    this.dense = true,
+    this.keepsEntry = false,
   });
 
   final String value;
@@ -301,6 +416,8 @@ class CommitTextField extends StatefulWidget {
   final String? Function(String text)? validate;
   final int? minLines;
   final int maxLines;
+  final bool dense;
+  final bool keepsEntry;
 
   @override
   State<CommitTextField> createState() => _CommitTextFieldState();
@@ -320,7 +437,7 @@ class _CommitTextFieldState extends State<CommitTextField> {
   @override
   void didUpdateWidget(CommitTextField old) {
     super.didUpdateWidget(old);
-    if (old.value != widget.value && !_focus.hasFocus) {
+    if (!widget.keepsEntry && old.value != widget.value && !_focus.hasFocus) {
       _text.text = widget.value;
     }
   }
@@ -355,16 +472,13 @@ class _CommitTextFieldState extends State<CommitTextField> {
         minLines: widget.minLines,
         maxLines: widget.maxLines,
         onSubmitted: (_) => _commit(),
-        decoration: InputDecoration(hintText: widget.hint, isDense: true),
+        decoration: InputDecoration(
+          hintText: widget.hint,
+          isDense: widget.dense,
+        ),
       ),
       if (_problem case final problem?)
-        Text(
-          problem,
-          style: TextStyle(
-            color: context.ws.danger,
-            fontSize: WsMetrics.fsSmall,
-          ),
-        ),
+        Text(problem, style: smallStyle(context.ws.danger)),
     ],
   );
 }
@@ -403,20 +517,23 @@ class SettingSwitch extends StatelessWidget {
     required this.value,
     required this.onChanged,
     this.resetLabel,
-    this.onReset,
+    this.resetTo,
   });
 
   final bool value;
   final ValueChanged<bool>? onChanged;
   final String? resetLabel;
-  final VoidCallback? onReset;
+  final bool? resetTo;
 
   @override
   Widget build(BuildContext context) => Row(
     mainAxisSize: MainAxisSize.min,
     children: [
-      if (resetLabel != null && onReset != null) ...[
-        SettingResetIcon(label: resetLabel!, onPressed: onReset!),
+      if (resetLabel != null && resetTo != null && onChanged != null) ...[
+        SettingResetIcon(
+          label: resetLabel!,
+          onPressed: () => onChanged!(resetTo!),
+        ),
         const SizedBox(width: WsMetrics.space2),
       ],
       Switch(

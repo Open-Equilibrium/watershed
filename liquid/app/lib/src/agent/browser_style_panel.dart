@@ -289,13 +289,7 @@ class _Row extends StatelessWidget {
       children: [
         SizedBox(
           width: _labelWidth,
-          child: Text(
-            label,
-            style: TextStyle(
-              color: context.ws.textMuted,
-              fontSize: WsMetrics.fsSmall,
-            ),
-          ),
+          child: Text(label, style: smallStyle(context.ws.textMuted)),
         ),
         const SizedBox(width: WsMetrics.space2),
         Expanded(child: child),

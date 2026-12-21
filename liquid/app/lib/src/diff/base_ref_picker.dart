@@ -2,10 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../choice_rows.dart';
 import '../menu.dart';
-import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'menu_trigger.dart';
 
 class BaseRefPicker extends StatefulWidget {
   const BaseRefPicker({
@@ -46,7 +47,7 @@ class _BaseRefPickerState extends State<BaseRefPicker> {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final muted = TextStyle(color: ws.textMuted, fontSize: WsMetrics.fsSmall);
+    final muted = smallStyle(ws.textMuted);
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -66,42 +67,12 @@ class _BaseRefPickerState extends State<BaseRefPicker> {
         MenuButton<String?>(
           tooltip: 'Change the base to compare with',
           onSelected: widget.onChoose,
-          entries: (choose) => [
-            MenuRow(
-              label: 'Automatic',
-              checked: widget.chosen == null,
-              onTap: () => choose(null),
-            ),
-            for (final name in _names)
-              MenuRow(
-                label: name,
-                checked: name == widget.chosen,
-                onTap: () => choose(name),
-              ),
-          ],
-          child: Container(
-            height: 28,
-            padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
-            decoration: BoxDecoration(
-              border: Border.all(color: ws.borderStrong),
-              borderRadius: BorderRadius.circular(WsMetrics.radius),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Flexible(
-                  child: Text(
-                    widget.base,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.labelMedium,
-                  ),
-                ),
-                const SizedBox(width: WsMetrics.space2),
-                Icon(LucideIcons.chevronDown, size: 13, color: ws.textFaint),
-              ],
-            ),
+          entries: (choose) => choiceRows<String?>(
+            [(null, 'Automatic'), for (final name in _names) (name, name)],
+            widget.chosen,
+            choose,
           ),
+          child: MenuTrigger(widget.base),
         ),
       ],
     );

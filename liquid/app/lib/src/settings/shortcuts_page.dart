@@ -7,124 +7,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../shortcuts/keymap.dart';
 import '../shortcuts/shortcut_store.dart';
-
-class _Entry {
-  const _Entry(Command this.command) : fixed = null, system = null;
-  const _Entry.fixed(Fixed this.fixed) : command = null, system = null;
-
-  const _Entry.system(String label, String keys)
-    : system = (label, keys),
-      command = null,
-      fixed = null;
-
-  final Command? command;
-  final Fixed? fixed;
-  final (String, String)? system;
-
-  String? get fixedLabel => fixed?.label ?? system?.$1;
-  String? get fixedKeys => fixed?.display ?? system?.$2;
-}
-
-typedef _Group = (String title, String? note, List<_Entry> entries);
-
-const _liquidKeyGroup = (
-  'Liquid key',
-  'every app',
-  [
-    _Entry.system('Open Liquid', 'tap ⇪'),
-    _Entry.system('Caps Lock on or off', '⇧⇪'),
-    _Entry.system('Show shortcuts in Liquid', 'hold ⇪'),
-  ],
-);
-
-const List<_Group> _left = [
-  (
-    'App',
-    'menu bar shows ⌘',
-    [
-      _Entry(Command.newSession),
-      _Entry(Command.newBuiltInThread),
-      _Entry(Command.newPage),
-      _Entry(Command.settings),
-      _Entry(Command.commandCenter),
-      _Entry(Command.diff),
-      _Entry(Command.terminal),
-      _Entry(Command.usage),
-      _Entry(Command.sessionDetails),
-      _Entry(Command.toggleSidebar),
-      _Entry(Command.rightPanel),
-      _Entry(Command.focusInput),
-      _Entry(Command.findInThread),
-      _Entry.fixed(Fixed.switchWorkspace),
-      _Entry.fixed(Fixed.jumpToThread),
-    ],
-  ),
-  (
-    'Input area',
-    null,
-    [
-      _Entry(Command.send),
-      _Entry(Command.queue),
-      _Entry(Command.sendInNewThread),
-      _Entry(Command.steerQueued),
-      _Entry(Command.editQueued),
-      _Entry.fixed(Fixed.newLine),
-      _Entry(Command.stop),
-      _Entry(Command.dismissNotice),
-    ],
-  ),
-  (
-    'Page',
-    null,
-    [
-      _Entry(Command.toggleToDo),
-      _Entry.fixed(Fixed.newBlockOrLine),
-      _Entry.fixed(Fixed.addLink),
-      _Entry.fixed(Fixed.findInDocument),
-      _Entry.fixed(Fixed.clearFormatting),
-      _Entry(Command.moveBlockUp),
-      _Entry(Command.moveBlockDown),
-      _Entry.fixed(Fixed.deleteBlock),
-    ],
-  ),
-  ('Table', null, [_Entry(Command.insertRowBelow), _Entry(Command.deleteRow)]),
-];
-
-const List<_Group> _right = [
-  (
-    'Agent questions',
-    null,
-    [
-      _Entry(Command.answer),
-      _Entry(Command.answerEditor),
-      _Entry.fixed(Fixed.moveThroughOptions),
-      _Entry(Command.dismissQuestion),
-    ],
-  ),
-  (
-    'Diff',
-    null,
-    [
-      _Entry.fixed(Fixed.previousOrNextFile),
-      _Entry.fixed(Fixed.foldFolder),
-      _Entry.fixed(Fixed.previousOrNextHunk),
-      _Entry.fixed(Fixed.unifiedOrSplit),
-      _Entry.fixed(Fixed.hideWhitespace),
-      _Entry.fixed(Fixed.turnMenu),
-    ],
-  ),
-  (
-    'Browser',
-    null,
-    [
-      _Entry.fixed(Fixed.browserFind),
-      _Entry.fixed(Fixed.browserReload),
-      _Entry.fixed(Fixed.browserZoomIn),
-      _Entry.fixed(Fixed.browserZoomOut),
-      _Entry.fixed(Fixed.browserResetZoom),
-    ],
-  ),
-];
+import 'shortcut_groups.dart';
 
 class ShortcutsPane extends StatefulWidget {
   const ShortcutsPane({super.key, required this.shortcuts});
@@ -135,13 +18,15 @@ class ShortcutsPane extends StatefulWidget {
   State<ShortcutsPane> createState() => _ShortcutsPaneState();
 }
 
+typedef _Conflict = ({Keys keys, List<Command> owners});
+
 class _ShortcutsPaneState extends State<ShortcutsPane> {
   final _keys = FocusNode(debugLabel: 'shortcuts');
   final _search = TextEditingController();
 
   Command? _recording;
   Keys? _pressed;
-  List<({Keys keys, List<Command> owners})> _conflicts = const [];
+  List<_Conflict> _conflicts = const [];
 
   bool _restoring = false;
 
@@ -172,13 +57,13 @@ class _ShortcutsPaneState extends State<ShortcutsPane> {
     super.dispose();
   }
 
-  void _record(Command command) {
+  void _record(Command command, {List<_Conflict> conflicts = const []}) {
     setState(() {
       _recording = command;
-      _pressed = null;
-      _conflicts = const [];
+      _pressed = conflicts.firstOrNull?.keys;
+      _conflicts = conflicts;
       _refused = null;
-      _restoring = false;
+      _restoring = conflicts.isNotEmpty;
     });
     _keys.requestFocus();
   }
@@ -205,14 +90,7 @@ class _ShortcutsPaneState extends State<ShortcutsPane> {
       _shortcuts.change(restored);
       return;
     }
-    setState(() {
-      _recording = command;
-      _pressed = conflicts.first.keys;
-      _conflicts = conflicts;
-      _refused = null;
-      _restoring = true;
-    });
-    _keys.requestFocus();
+    _record(command, conflicts: conflicts);
   }
 
   void _restore(Command command) {
@@ -281,13 +159,11 @@ class _ShortcutsPaneState extends State<ShortcutsPane> {
     liquidKey,
   };
 
-  static final _navigation = {LogicalKeyboardKey.tab};
-
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     final command = _recording;
     if (command == null ||
         !node.hasPrimaryFocus ||
-        _navigation.contains(event.logicalKey)) {
+        event.logicalKey == LogicalKeyboardKey.tab) {
       return KeyEventResult.ignored;
     }
     if (event is! KeyDownEvent || _modifiers.contains(event.logicalKey)) {
@@ -325,19 +201,6 @@ class _ShortcutsPaneState extends State<ShortcutsPane> {
     return KeyEventResult.handled;
   }
 
-  bool _matches(_Entry entry, ShortcutSettings settings) {
-    final query = _search.text.trim().toLowerCase();
-    if (query.isEmpty) return true;
-    final command = entry.command;
-    final texts = command == null
-        ? [entry.fixedLabel!, entry.fixedKeys!]
-        : [
-            command.label,
-            for (final keys in settings.bindings(command)) keys.label,
-          ];
-    return texts.any((text) => text.toLowerCase().contains(query));
-  }
-
   @override
   Widget build(BuildContext context) => Focus(
     focusNode: _keys,
@@ -347,15 +210,13 @@ class _ShortcutsPaneState extends State<ShortcutsPane> {
 
   Widget _main(BuildContext context, ShortcutSettings settings, Widget? _) {
     final ws = context.ws;
-    final small = TextStyle(color: ws.textFaint, fontSize: WsMetrics.fsSmall);
-    List<_Group> visible(List<_Group> groups) => [
-      for (final (title, note, entries) in groups)
-        if (entries.where((entry) => _matches(entry, settings)).toList()
-            case final shown when shown.isNotEmpty)
-          (title, note, shown),
-    ];
-    final left = visible([if (settings.liquidKey) _liquidKeyGroup, ..._left]);
-    final right = visible(_right);
+    final small = smallStyle(ws.textFaint);
+    final left = matchingGroups(
+      [if (settings.liquidKey) liquidKeyGroup, ...leftGroups],
+      settings,
+      _search.text,
+    );
+    final right = matchingGroups(rightGroups, settings, _search.text);
     final changed = settings.changes.length;
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(
@@ -382,10 +243,7 @@ class _ShortcutsPaneState extends State<ShortcutsPane> {
                     horizontal: WsMetrics.space3,
                   ),
                   alignment: Alignment.centerLeft,
-                  decoration: BoxDecoration(
-                    border: Border.all(color: ws.borderStrong),
-                    borderRadius: BorderRadius.circular(WsMetrics.radius),
-                  ),
+                  decoration: roundedBox(null, border: ws.borderStrong),
                   child: Row(
                     children: [
                       Icon(LucideIcons.search, size: 14, color: ws.textFaint),
@@ -419,15 +277,12 @@ class _ShortcutsPaneState extends State<ShortcutsPane> {
               child: Text(
                 'Caps Lock is the Liquid key. Liquid commands use it; their ⌘ shortcuts keep '
                 'working and show in the menu bar.',
-                style: TextStyle(
-                  color: ws.textMuted,
-                  fontSize: WsMetrics.fsSmall,
-                ),
+                style: smallStyle(ws.textMuted),
               ),
             ),
           LayoutBuilder(
             builder: (context, constraints) {
-              Widget column(List<_Group> groups) => Column(
+              Widget column(List<ShortcutGroup> groups) => Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   for (final group in groups) _group(context, settings, group),
@@ -473,7 +328,11 @@ class _ShortcutsPaneState extends State<ShortcutsPane> {
     );
   }
 
-  Widget _group(BuildContext context, ShortcutSettings settings, _Group group) {
+  Widget _group(
+    BuildContext context,
+    ShortcutSettings settings,
+    ShortcutGroup group,
+  ) {
     final ws = context.ws;
     final (title, note, entries) = group;
     return Column(
@@ -500,28 +359,19 @@ class _ShortcutsPaneState extends State<ShortcutsPane> {
                   ),
               ],
             ),
-            style: TextStyle(
-              color: ws.textMuted,
-              fontSize: WsMetrics.fsSmall,
-              fontWeight: WsMetrics.fwSemibold,
-            ),
+            style: smallStyle(ws.textMuted, WsMetrics.fwSemibold),
           ),
         ),
         for (final entry in entries)
           if (entry.command case final command?)
-            ..._commandRows(context, settings, command)
+            ..._commandRows(settings, command)
           else
-            _Row(label: entry.fixedLabel!, keys: [_Kbd(entry.fixedKeys!)]),
+            _Row(label: entry.label, keys: [_Kbd(entry.fixedKeys)]),
       ],
     );
   }
 
-  List<Widget> _commandRows(
-    BuildContext context,
-    ShortcutSettings settings,
-    Command command,
-  ) {
-    final bindings = settings.bindings(command);
+  List<Widget> _commandRows(ShortcutSettings settings, Command command) {
     if (_recording == command) {
       final pressed = _pressed;
       final conflicts = _conflicts;
@@ -562,6 +412,7 @@ class _ShortcutsPaneState extends State<ShortcutsPane> {
         ],
       ];
     }
+    final bindings = settings.bindings(command);
     final changed = settings.changed(command);
     final defaults = settings.defaultLabel(command);
     return [
@@ -626,10 +477,7 @@ class _ProfileRow extends StatelessWidget {
               if (settings.profile == Profile.custom)
                 Text(
                   'based on ${settings.base.label}',
-                  style: TextStyle(
-                    color: ws.textFaint,
-                    fontSize: WsMetrics.fsSmall,
-                  ),
+                  style: smallStyle(ws.textFaint),
                 ),
             ],
           ),
@@ -738,15 +586,11 @@ class _Kbd extends StatelessWidget {
       constraints: const BoxConstraints(minWidth: 22),
       padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
       alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: switch (tone) {
-          _Tone.plain || _Tone.changed => ws.subtle,
-          _Tone.faint => null,
-          _Tone.recording => ws.card,
-        },
-        border: Border.all(color: border),
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
-      ),
+      decoration: roundedBox(switch (tone) {
+        _Tone.plain || _Tone.changed => ws.subtle,
+        _Tone.faint => null,
+        _Tone.recording => ws.card,
+      }, border: border),
       child: Text(
         text,
         style: TextStyle(
@@ -774,10 +618,7 @@ class _Link extends StatelessWidget {
   Widget build(BuildContext context) => InkWell(
     onTap: onTap,
     borderRadius: BorderRadius.circular(WsMetrics.radius),
-    child: Text(
-      text,
-      style: TextStyle(color: context.ws.accent, fontSize: WsMetrics.fsSmall),
-    ),
+    child: Text(text, style: smallStyle(context.ws.accent)),
   );
 }
 
@@ -821,11 +662,7 @@ class _ReplaceCustom extends StatelessWidget {
             horizontal: WsMetrics.space4,
             vertical: WsMetrics.space3,
           ),
-          decoration: BoxDecoration(
-            color: ws.warningSubtle,
-            border: Border.all(color: ws.warningBorder),
-            borderRadius: BorderRadius.circular(WsMetrics.radius),
-          ),
+          decoration: roundedBox(ws.warningSubtle, border: ws.warningBorder),
           child: Material(
             type: MaterialType.transparency,
             child: Column(
@@ -853,10 +690,7 @@ class _ReplaceCustom extends StatelessWidget {
                 ),
                 Text(
                   'To change that profile instead, cancel and choose Custom.',
-                  style: TextStyle(
-                    color: ws.textMuted,
-                    fontSize: WsMetrics.fsSmall,
-                  ),
+                  style: smallStyle(ws.textMuted),
                 ),
                 const SizedBox(height: WsMetrics.space3),
                 FocusTraversalGroup(

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../browser/browser_engine.dart';
 import '../controls.dart';
 import '../theme/icons.dart';
+import '../theme/text_figures.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'browser_pill.dart';
@@ -95,12 +96,7 @@ class ZoomRow extends StatelessWidget {
       child: Row(
         spacing: WsMetrics.space1,
         children: [
-          Expanded(
-            child: Text(
-              'Zoom',
-              style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
-            ),
-          ),
+          Expanded(child: Text('Zoom', style: uiStyle(ws.text))),
           LiquidIconButton(
             icon: LucideIcons.minus,
             tooltip: 'Zoom out',
@@ -113,11 +109,7 @@ class ZoomRow extends StatelessWidget {
               zoomPercent(zoom),
               key: const Key('zoom percent'),
               textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: WsMetrics.fsSmall,
-                color: ws.textMuted,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
+              style: smallStyle(ws.textMuted).tabular,
             ),
           ),
           LiquidIconButton(

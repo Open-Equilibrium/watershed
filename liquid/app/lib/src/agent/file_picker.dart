@@ -112,9 +112,7 @@ class _FilePickerState extends State<FilePicker> {
                     padding: const EdgeInsets.symmetric(
                       horizontal: WsMetrics.space3,
                     ),
-                    decoration: BoxDecoration(
-                      border: Border(bottom: BorderSide(color: ws.border)),
-                    ),
+                    decoration: ruledBox(ws),
                     child: Row(
                       children: [
                         Icon(
@@ -174,10 +172,7 @@ class _FilePickerState extends State<FilePicker> {
                                     path.substring(0, slash),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: WsMetrics.fsSmall,
-                                      color: ws.textFaint,
-                                    ),
+                                    style: smallStyle(ws.textFaint),
                                   ),
                                 ),
                           onTap: take,

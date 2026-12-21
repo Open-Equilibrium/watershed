@@ -43,7 +43,7 @@ extension _TableBlockLayouts on _TableBlockState {
           week
               ? weekLabel(_month, locale)
               : DateFormat.yMMMM(locale).format(_month),
-          style: TextStyle(fontSize: WsMetrics.fsCompact, color: ws.text),
+          style: compactStyle(ws.text),
         ),
         const SizedBox(width: WsMetrics.space2),
         arrow(
@@ -58,13 +58,7 @@ extension _TableBlockLayouts on _TableBlockState {
           onTap: () => _update(() => _month = week ? _today() : _thisMonth()),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space1),
-            child: Text(
-              'Today',
-              style: TextStyle(
-                fontSize: WsMetrics.fsCompact,
-                color: ws.textMuted,
-              ),
-            ),
+            child: Text('Today', style: compactStyle(ws.textMuted)),
           ),
         ),
         arrow(
@@ -83,21 +77,15 @@ extension _TableBlockLayouts on _TableBlockState {
     onTap: () => _setWeek(!_tab.week),
     child: Text(
       _tab.week ? 'Month' : 'Week',
-      style: TextStyle(
-        fontSize: WsMetrics.fsCompact,
-        color: context.ws.textMuted,
-      ),
+      style: compactStyle(context.ws.textMuted),
     ),
   );
 
   TableData _data(BridgeDatabase database, NumberFormat numbers, String days) =>
       TableData(
-        page: _page,
-        block: _block,
+        widget.views,
+        _block,
         database: database,
-        read: _state.read,
-        write: (change) => widget.views.write(change, const []),
-        press: (row, field) => _state.press(_block, row, field),
         numbers: numbers,
         days: days,
       );
@@ -110,16 +98,13 @@ extension _TableBlockLayouts on _TableBlockState {
         'In progress',
         'Done',
       ].indexed) {
-        await widget.views.write(
-          mutation(
+        await _table.write(
+          _table.change(
             BridgeMutationKind.addOption,
-            page: _page,
-            block: _block,
             field: added.field,
             text: name,
             color: color,
           ),
-          const [],
         );
       }
       _setGroup(added.field);
@@ -146,7 +131,6 @@ extension _TableBlockLayouts on _TableBlockState {
     final dates = database.fields.where(
       (field) => field.kind == BridgeFieldKind.date,
     );
-    return dates.where((field) => field.id == _tab.date).firstOrNull ??
-        dates.firstOrNull;
+    return dates.byId(_tab.date) ?? dates.firstOrNull;
   }
 }
