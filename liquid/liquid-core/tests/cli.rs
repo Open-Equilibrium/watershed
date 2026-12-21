@@ -1,0 +1,96 @@
+#![allow(clippy::unwrap_used)]
+
+mod common;
+
+use common::*;
+use liquid_core::{FieldKind, Grant, Mutation, Repository, Target, Template};
+use serde_json::{Value, json};
+
+#[test]
+fn liq_refuses_with_a_code_an_agent_can_act_on_and_changes_nothing() {
+    let (mut w, area, page) = private_page("Trip");
+    let table = table_in_area(&mut w, &area, "Costs");
+    let status = field(&mut w, &table, "Status", FieldKind::Select);
+    option(&mut w, &table, &status, "Open");
+    field(&mut w, &table, "Paid", FieldKind::Checkbox);
+    field(&mut w, &table, "Cost", FieldKind::Number);
+    field(&mut w, &table, "Receipt", FieldKind::File);
+    let row = row(&mut w, &table).to_string();
+    let actor = scribe(&mut w, Template::CanEdit);
+    let set = |cell: &str| json!({"table": "Costs", "row": row, "set": [cell]});
+
+    for cell in ["Cost=12.5", "Status=Open", "Paid=true"] {
+        let (done, _) = w.cli(actor.clone(), "row set", set(cell)).unwrap();
+        assert!(done["action"].is_string(), "{cell}");
+    }
+    let rows = json!({"table": table.to_string(), "where": ["Status=Open", "Paid=true"]});
+    let (rows, _) = w.cli(actor.clone(), "table rows", rows).unwrap();
+    let cells = &rows["rows"][0]["cells"];
+    assert_eq!(
+        (&cells["Cost"], &cells["Paid"]),
+        (&json!(12.5), &json!(true))
+    );
+
+    let before = w.history(None, 100).unwrap().len();
+    let costs = |key: &str, value: Value| json!({"table": "Costs", key: value});
+    let cases = [
+        ("row set", set("Cost=much"), "bad_value"),
+        ("row set", set("Paid=maybe"), "bad_value"),
+        ("row set", set("Status=Lost"), "bad_value"),
+        ("row set", set("Receipt=a.pdf"), "unsupported"),
+        ("row set", set("Cost"), "usage"),
+        ("row set", set("Nope=1"), "not_found"),
+        ("row rm", costs("row", json!("no-id")), "not_found"),
+        ("row add", costs("set", json!("Cost=1")), "usage"),
+        ("row add", costs("set", json!([1])), "usage"),
+        ("table rows", costs("limit", json!(0)), "usage"),
+        ("table rows", costs("limit", json!(1_000_000)), "limit"),
+        ("table rows", costs("cursor", json!("next")), "usage"),
+        (
+            "table rows",
+            costs("sort", json!(["Nope:desc"])),
+            "not_found",
+        ),
+        ("table read", json!({"table": "Nope"}), "not_found"),
+        ("table read", json!({}), "usage"),
+        ("page read", json!({"page": "Nope"}), "not_found"),
+        ("page new", json!({}), "usage"),
+        ("history", json!({"limit": 1_000_000}), "limit"),
+        ("page burn", json!({}), "unknown_command"),
+    ];
+    for (command, args, code) in cases {
+        let failure = w.cli(actor.clone(), command, args.clone()).unwrap_err();
+        assert_eq!(failure.code, code, "{command} {args}");
+        if code == "limit" {
+            assert_eq!(failure.command.as_deref(), Some(command));
+        }
+    }
+    assert_eq!(w.history(None, 100).unwrap().len(), before);
+
+    let repositories = Mutation::AddRepositories {
+        area,
+        parent: None,
+        repositories: vec![Repository {
+            owner: "Open-Equilibrium".into(),
+            name: "watershed".into(),
+        }],
+    };
+    apply(&mut w, repositories).unwrap();
+    for narrowed in [false, true] {
+        if narrowed {
+            let read_page = Grant {
+                target: Target::Page(page.clone()),
+                allows: READ,
+            };
+            let narrow = role(&mut w, vec![read_page], Vec::new());
+            set_agent_role(&mut w, narrow);
+        }
+        let others = usize::from(!narrowed);
+        for (command, count) in [("pages", 1), ("tables", others), ("sources", others)] {
+            let (listed, _) = w.cli(actor.clone(), command, json!({})).unwrap();
+            assert_eq!(listed.as_array().unwrap().len(), count, "{command}");
+        }
+    }
+    let whole = w.cli(actor, "history", json!({})).unwrap_err();
+    assert_eq!(whole.code, "denied");
+}

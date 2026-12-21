@@ -4,689 +4,510 @@ mod common;
 
 use common::*;
 use liquid_core::{
-    Actor, AgentProfileId, Allows, Applied, AreaId, Created, Document, EntryQuery, Error, Found,
-    Grant, Mutation, Origin, PersonId, Place, Purge, Repository, Request, RoleSetup, SourceFilter,
-    SourceId, SourceKind, SourceList, SourceTabId, SourceTabSetup, Store, Target,
+    Actor, Applied, AreaId, Changed, Created, Document, Error, Found, Grant, Mutation, Origin,
+    Place, Purge, Repository, Request, SourceFilter, SourceId, SourceKind, SourceLink, SourceList,
+    SourceTab, SourceTabId, SourceTabSetup, Store, Target, Template, github_view, source_link,
+    source_reference,
 };
 
-fn repository(owner: &str, name: &str) -> Repository {
+use SourceList::{Branches, Issues, PullRequests};
+
+const HOST: &str = "https://github.com/Open-Equilibrium/watershed";
+const WATERSHED: (&str, &str) = ("Open-Equilibrium", "watershed");
+const BRAND: (&str, &str) = ("studio-north", "brand");
+const PULLS: [&str; 4] = ["Open", "Reviewing", "Authored", "Closed"];
+
+fn repository((owner, name): (&str, &str)) -> Repository {
     Repository {
         owner: owner.into(),
         name: name.into(),
     }
 }
 
-fn add_repositories(
-    workspace: &mut Workspace,
-    area: &AreaId,
-    repositories: &[(&str, &str)],
-) -> Result<Applied, Error> {
-    apply(
-        workspace,
-        Mutation::AddRepositories {
-            area: area.clone(),
-            parent: None,
-            repositories: repositories
-                .iter()
-                .map(|(owner, name)| repository(owner, name))
-                .collect(),
-        },
-    )
-}
-
-fn add_one(workspace: &mut Workspace, area: &AreaId, owner: &str, name: &str) -> SourceId {
-    let Some(Created::Sources(added)) = add_repositories(workspace, area, &[(owner, name)])
-        .unwrap()
-        .created
-    else {
+fn add(w: &mut Workspace, area: &AreaId, names: &[(&str, &str)]) -> Result<Vec<SourceId>, Error> {
+    let add = Mutation::AddRepositories {
+        area: area.clone(),
+        parent: None,
+        repositories: names.iter().copied().map(repository).collect(),
+    };
+    let Some(Created::Sources(added)) = apply(w, add)?.created else {
         panic!("Sources")
     };
-    added[0].clone()
+    Ok(added)
 }
 
-fn tab_names(workspace: &mut Workspace, source: &SourceId, list: SourceList) -> Vec<String> {
-    workspace
-        .source_tabs(source)
-        .unwrap()
+fn with_watershed() -> (Workspace, AreaId, SourceId) {
+    let (mut w, area, _) = private_page("Projects");
+    let source = add(&mut w, &area, &[WATERSHED]).unwrap().remove(0);
+    (w, area, source)
+}
+
+fn change(source: &SourceId, to: (&str, &str)) -> Mutation {
+    Mutation::ChangeRepository {
+        source: source.clone(),
+        repository: repository(to),
+    }
+}
+
+fn remove(source: &SourceId) -> Mutation {
+    Mutation::RemoveSource {
+        source: source.clone(),
+    }
+}
+
+fn repositories(w: &mut Workspace, area: &AreaId) -> Vec<String> {
+    let sources = w.sources(area).unwrap().into_iter();
+    let shown = sources.map(|source| match source.kind {
+        SourceKind::Repository { owner, name } => format!("{owner}/{name}"),
+        kind => format!("{kind:?}"),
+    });
+    shown.collect()
+}
+
+fn tabs(w: &mut Workspace, source: &SourceId, list: SourceList) -> Vec<SourceTab> {
+    let mut tabs = w.source_tabs(source).unwrap();
+    tabs.retain(|tab| tab.list == list);
+    tabs
+}
+
+fn tab_names(w: &mut Workspace, source: &SourceId, list: SourceList) -> Vec<String> {
+    tabs(w, source, list)
         .into_iter()
-        .filter(|tab| tab.list == list)
         .map(|tab| tab.name)
         .collect()
 }
 
-fn tab_id(
-    workspace: &mut Workspace,
-    source: &SourceId,
-    list: SourceList,
-    name: &str,
-) -> SourceTabId {
-    workspace
-        .source_tabs(source)
-        .unwrap()
-        .into_iter()
-        .find(|tab| tab.list == list && tab.name == name)
-        .unwrap()
-        .id
+fn tab_id(w: &mut Workspace, source: &SourceId, list: SourceList, name: &str) -> SourceTabId {
+    let mut tabs = tabs(w, source, list).into_iter();
+    tabs.find(|tab| tab.name == name).unwrap().id
 }
 
 fn filters(pairs: &[(&str, &str)]) -> SourceTabSetup {
+    let filters = pairs.iter().map(|(field, value)| SourceFilter {
+        field: (*field).into(),
+        value: (*value).into(),
+    });
     SourceTabSetup {
-        filters: pairs
-            .iter()
-            .map(|(field, value)| SourceFilter {
-                field: (*field).into(),
-                value: (*value).into(),
-            })
-            .collect(),
+        filters: filters.collect(),
         ..SourceTabSetup::default()
     }
 }
 
-fn heads(store: &mut impl Store, document: &Document) -> Vec<automerge::ChangeHash> {
-    automerge::AutoCommit::load(&store.chunks(document).unwrap().concat())
-        .unwrap()
-        .get_heads()
-}
-
-fn entries(workspace: &mut Workspace) -> Vec<liquid_core::Entry> {
-    workspace
-        .entries(&EntryQuery {
-            page: None,
-            actor: None,
-            origin: None,
-            before: None,
-            block: None,
-            agents: false,
-            to_review: false,
-            limit: 10,
-        })
-        .unwrap()
-        .entries
-}
-
-#[test]
-fn three_repositories_added_at_once_are_one_history_entry_that_revert_removes() {
-    let (mut workspace, area, _) = private_page("Projects");
-    let applied = add_repositories(
-        &mut workspace,
-        &area,
-        &[
-            ("Open-Equilibrium", "watershed"),
-            ("studio-north", "brand"),
-            ("studio-north", "site"),
-        ],
-    )
-    .unwrap();
-
-    let Some(Created::Sources(added)) = applied.created.clone() else {
-        panic!("Sources")
-    };
-    assert_eq!(added.len(), 3);
-    let kinds: Vec<SourceKind> = workspace
-        .sources(&area)
-        .unwrap()
-        .into_iter()
-        .map(|source| source.kind)
-        .collect();
-    assert_eq!(
-        kinds,
-        [
-            SourceKind::Repository {
-                owner: "Open-Equilibrium".into(),
-                name: "watershed".into(),
-            },
-            SourceKind::Repository {
-                owner: "studio-north".into(),
-                name: "brand".into(),
-            },
-            SourceKind::Repository {
-                owner: "studio-north".into(),
-                name: "site".into(),
-            },
-        ]
-    );
-    assert_eq!(workspace.history(None, 1).unwrap()[0].id, applied.action);
-
-    workspace
-        .revert(&owner(), std::slice::from_ref(&applied.action))
-        .unwrap();
-    assert!(workspace.sources(&area).unwrap().is_empty());
-}
-
-#[test]
-fn a_repository_source_starts_with_the_view_tabs_of_its_three_lists() {
-    let (mut workspace, area, _) = private_page("Projects");
-    let source = add_one(&mut workspace, &area, "Open-Equilibrium", "watershed");
-
-    assert_eq!(
-        tab_names(&mut workspace, &source, SourceList::PullRequests),
-        ["Open", "Reviewing", "Authored", "Closed"]
-    );
-    assert_eq!(
-        tab_names(&mut workspace, &source, SourceList::Issues),
-        ["Open", "Assigned to me", "Opened by me", "Closed"]
-    );
-    assert_eq!(
-        tab_names(&mut workspace, &source, SourceList::Branches),
-        ["All", "With pull request", "Without"]
-    );
-    let open = tab_id(&mut workspace, &source, SourceList::PullRequests, "Open");
-    for tab in workspace.source_tabs(&source).unwrap() {
-        let hidden: &[&str] = match tab.list {
-            SourceList::PullRequests => &["branch", "labels", "created"],
-            SourceList::Issues => &["created", "closed"],
-            SourceList::Branches => &[],
-        };
-        assert_eq!(tab.setup.hidden, hidden, "{}", tab.name);
-        if tab.id == open {
-            assert_eq!(tab.setup.filters, filters(&[("state", "open")]).filters);
-        }
+fn add_tab(source: &SourceId, list: SourceList, name: &str, setup: SourceTabSetup) -> Mutation {
+    Mutation::AddSourceTab {
+        source: source.clone(),
+        after: None,
+        list,
+        name: name.into(),
+        setup,
     }
 }
 
+fn update_tab(source: &SourceId, tab: &SourceTabId, name: &str, setup: SourceTabSetup) -> Mutation {
+    Mutation::UpdateSourceTab {
+        source: source.clone(),
+        tab: tab.clone(),
+        name: name.into(),
+        setup,
+    }
+}
+
+fn revert(w: &mut Workspace, applied: &Applied) -> Result<Applied, Error> {
+    w.revert(&owner(), std::slice::from_ref(&applied.action))
+}
+
+fn already_added() -> Error {
+    Error::Refused("Already added".into())
+}
+
 #[test]
-fn view_tabs_add_rename_reorder_and_delete_and_a_removal_reverts() {
-    let (mut workspace, area, _) = private_page("Projects");
-    let source = add_one(&mut workspace, &area, "Open-Equilibrium", "watershed");
-    let open = tab_id(&mut workspace, &source, SourceList::PullRequests, "Open");
-    let added = apply(
-        &mut workspace,
-        Mutation::AddSourceTab {
-            source: source.clone(),
-            after: Some(open),
-            list: SourceList::PullRequests,
-            name: "Mine".into(),
-            setup: filters(&[("involvement", "authored")]),
-        },
-    )
-    .unwrap();
-    let Some(Created::SourceTab(mine)) = added.created else {
+fn repositories_added_at_once_are_one_history_entry_with_their_view_tabs() {
+    let (mut w, area, _) = private_page("Projects");
+    let sources = add(&mut w, &area, &[WATERSHED, BRAND, ("studio-north", "site")]).unwrap();
+    let names = [
+        "Open-Equilibrium/watershed",
+        "studio-north/brand",
+        "studio-north/site",
+    ];
+    assert_eq!(repositories(&mut w, &area), names);
+    let issues = ["Open", "Assigned to me", "Opened by me", "Closed"];
+    let lists: [(_, &[&str], &[&str]); 3] = [
+        (PullRequests, &PULLS, &["branch", "labels", "created"]),
+        (Issues, &issues, &["created", "closed"]),
+        (Branches, &["All", "With pull request", "Without"], &[]),
+    ];
+    for (list, names, hidden) in lists {
+        assert_eq!(tab_names(&mut w, &sources[0], list), names);
+        let tabs = tabs(&mut w, &sources[0], list);
+        assert!(tabs.iter().all(|tab| tab.setup.hidden == hidden));
+        let first = if list == Branches {
+            filters(&[])
+        } else {
+            filters(&[("state", "open")])
+        };
+        assert_eq!(tabs[0].setup.filters, first.filters);
+    }
+
+    let added = entries(&mut w)[0].actions.clone();
+    w.revert(&owner(), &added).unwrap();
+    assert!(w.sources(&area).unwrap().is_empty());
+}
+
+#[test]
+fn view_tabs_add_rename_reorder_and_delete_and_only_a_role_that_applies_may() {
+    let (mut w, _, source) = with_watershed();
+    let reader = Grant {
+        target: Target::Workspace,
+        allows: READ,
+    };
+    let reader = role(&mut w, vec![reader], Vec::new());
+    set_agent_role(&mut w, reader);
+    let viewer = scribe(&mut w, Template::CanEdit);
+    let open = tab_id(&mut w, &source, PullRequests, "Open");
+    let mine = Mutation::AddSourceTab {
+        source: source.clone(),
+        after: Some(open),
+        list: PullRequests,
+        name: "Mine".into(),
+        setup: filters(&[("involvement", "authored")]),
+    };
+    let Some(Created::SourceTab(tab)) = step(&mut w, &viewer, mine).created else {
         panic!("a View tab")
     };
+    let names = |w: &mut Workspace| tab_names(w, &source, PullRequests);
     assert_eq!(
-        tab_names(&mut workspace, &source, SourceList::PullRequests),
+        names(&mut w),
         ["Open", "Mine", "Reviewing", "Authored", "Closed"]
     );
 
-    apply(
-        &mut workspace,
-        Mutation::UpdateSourceTab {
-            source: source.clone(),
-            tab: mine.clone(),
-            name: "Authored by me".into(),
-            setup: filters(&[("involvement", "authored"), ("state", "open")]),
-        },
-    )
-    .unwrap();
-    apply(
-        &mut workspace,
-        Mutation::MoveSourceTab {
-            source: source.clone(),
-            tab: mine.clone(),
-            place: Place::First,
-        },
-    )
-    .unwrap();
-    assert_eq!(
-        tab_names(&mut workspace, &source, SourceList::PullRequests),
-        ["Authored by me", "Open", "Reviewing", "Authored", "Closed"]
-    );
+    let setup = filters(&[("involvement", "authored"), ("state", "open")]);
+    step(&mut w, &viewer, update_tab(&source, &tab, "By me", setup));
+    let first = Mutation::MoveSourceTab {
+        source: source.clone(),
+        tab: tab.clone(),
+        place: Place::First,
+    };
+    step(&mut w, &viewer, first);
+    let moved = ["By me", "Open", "Reviewing", "Authored", "Closed"];
+    assert_eq!(names(&mut w), moved);
+    let delete = Mutation::RemoveSourceTab {
+        source: source.clone(),
+        tab,
+    };
+    let removed = step(&mut w, &viewer, delete);
+    assert_eq!(names(&mut w), PULLS);
+    revert(&mut w, &removed).unwrap();
+    assert_eq!(names(&mut w), moved);
+}
 
-    let removed = apply(
-        &mut workspace,
-        Mutation::RemoveSourceTab {
-            source: source.clone(),
-            tab: mine.clone(),
-        },
-    )
-    .unwrap();
-    assert_eq!(
-        tab_names(&mut workspace, &source, SourceList::PullRequests),
-        ["Open", "Reviewing", "Authored", "Closed"]
-    );
-
-    workspace
-        .revert(&owner(), std::slice::from_ref(&removed.action))
-        .unwrap();
-    let restored = workspace
-        .source_tabs(&source)
-        .unwrap()
-        .into_iter()
-        .find(|tab| tab.id == mine)
-        .unwrap();
-    assert_eq!(restored.name, "Authored by me");
-    assert_eq!(
-        tab_names(&mut workspace, &source, SourceList::PullRequests),
-        ["Authored by me", "Open", "Reviewing", "Authored", "Closed"]
-    );
+fn step(w: &mut Workspace, viewer: &Actor, mutation: Mutation) -> Applied {
+    let refused = w.apply(Request {
+        actor: viewer.clone(),
+        origin: Origin::Api,
+        mutation: mutation.clone(),
+    });
+    assert!(matches!(refused, Err(Error::Denied { .. })), "{refused:?}");
+    apply(w, mutation).unwrap()
 }
 
 #[test]
-fn a_read_only_role_cannot_change_a_view_tab() {
-    let (mut workspace, area, _) = private_page("Projects");
-    let source = add_one(&mut workspace, &area, "Open-Equilibrium", "watershed");
-    let open = tab_id(&mut workspace, &source, SourceList::PullRequests, "Open");
-    let setup = RoleSetup {
-        name: "Reader".into(),
-        grants: vec![Grant {
-            target: Target::Workspace,
-            allows: Allows {
-                read: true,
-                propose: false,
-                apply: false,
-                approve: false,
-                manage: false,
-            },
-        }],
-        sensitive: Vec::new(),
-    };
-    let Some(Created::Role(reader)) = apply(&mut workspace, Mutation::CreateRole { setup })
-        .unwrap()
-        .created
-    else {
-        panic!("a Role")
-    };
-    apply(
-        &mut workspace,
-        Mutation::SetAgentRole {
-            agent: AgentProfileId::new("viewer"),
-            role: reader.clone(),
-        },
-    )
-    .unwrap();
-    apply(
-        &mut workspace,
-        Mutation::AllowAgentGrant {
-            thread: "thread-viewer".into(),
-            profile: AgentProfileId::new("viewer"),
-            role: reader,
-            area: None,
-            expires: None,
-        },
-    )
-    .unwrap();
-    let viewer = Actor::Agent {
-        profile: AgentProfileId::new("viewer"),
-        for_person: PersonId::new("benni"),
-        thread: "thread-viewer".into(),
-    };
-    let before = workspace.source_tabs(&source).unwrap();
-    let attempts = [
-        Mutation::AddSourceTab {
-            source: source.clone(),
-            after: None,
-            list: SourceList::Issues,
-            name: "Mine".into(),
-            setup: SourceTabSetup::default(),
-        },
-        Mutation::UpdateSourceTab {
-            source: source.clone(),
-            tab: open.clone(),
-            name: "Changed".into(),
-            setup: SourceTabSetup::default(),
-        },
-        Mutation::MoveSourceTab {
-            source: source.clone(),
-            tab: open.clone(),
-            place: Place::Last,
-        },
-        Mutation::RemoveSourceTab {
-            source: source.clone(),
-            tab: open.clone(),
-        },
-    ];
-    for mutation in attempts {
-        let refused = workspace.apply(Request {
-            actor: viewer.clone(),
-            origin: Origin::Api,
-            mutation,
-        });
-        assert!(matches!(refused, Err(Error::Denied { .. })), "{refused:?}");
-    }
-    assert_eq!(workspace.source_tabs(&source).unwrap(), before);
-}
-
-#[test]
-fn the_read_through_host_stays_on_this_device_and_out_of_the_workspace() {
-    let (mut workspace, area, _) = private_page("Projects");
-    let source = add_one(&mut workspace, &area, "Open-Equilibrium", "watershed");
-    let mut store = liquid_core::Workspace::open(workspace.into_store())
-        .unwrap()
-        .into_store();
-    let shared: Vec<(Document, Vec<automerge::ChangeHash>)> = [
+fn the_read_through_host_stays_on_this_device_and_goes_with_its_source() {
+    let (w, area, source) = with_watershed();
+    let documents = [
         Document::Workspace,
-        Document::Area(area.clone()),
+        Document::Area(area),
         Document::Source(source.clone()),
-    ]
-    .into_iter()
-    .map(|document| {
-        let heads = heads(&mut store, &document);
-        (document, heads)
-    })
-    .collect();
-    let mut workspace = liquid_core::Workspace::open(store).unwrap();
-    workspace
-        .set_read_through(&owner(), &source, Some("build-box"))
+    ];
+    let heads = |store: &mut liquid_core::MemoryStore| {
+        documents.each_ref().map(|document| {
+            let bytes = store.chunks(document).unwrap().concat();
+            automerge::AutoCommit::load(&bytes).unwrap().get_heads()
+        })
+    };
+    let mut store = Workspace::open(w.into_store()).unwrap().into_store();
+    let before = heads(&mut store);
+    let mut w = Workspace::open(store).unwrap();
+    w.set_read_through(&owner(), &source, Some("build-box"))
         .unwrap();
-    assert_eq!(
-        workspace.read_through(&source).unwrap().as_deref(),
-        Some("build-box")
-    );
-    let history = serde_json::to_string(&workspace.history(None, 100).unwrap()).unwrap();
+    let history = serde_json::to_string(&w.history(None, 100).unwrap()).unwrap();
     assert!(!history.contains("build-box"));
+    let mut store = w.into_store();
+    assert_eq!(heads(&mut store), before);
 
-    let mut store = workspace.into_store();
-    for (document, before) in shared {
-        assert_eq!(heads(&mut store, &document), before, "{document:?}");
-    }
-    let mut reopened = liquid_core::Workspace::open(store).unwrap();
+    let mut w = Workspace::open(store).unwrap();
     assert_eq!(
-        reopened.read_through(&source).unwrap().as_deref(),
+        w.read_through(&source).unwrap().as_deref(),
         Some("build-box")
     );
+    apply(&mut w, remove(&source)).unwrap();
+    w.purge(&owner(), &Purge::Source(source.clone())).unwrap();
+    assert_eq!(w.read_through(&source).unwrap(), None);
 }
 
 #[test]
-fn removing_a_repository_for_good_clears_its_read_through_host() {
-    let (mut workspace, area, _) = private_page("Projects");
-    let source = add_one(&mut workspace, &area, "Open-Equilibrium", "watershed");
-    workspace
-        .set_read_through(&owner(), &source, Some("build-box"))
-        .unwrap();
-    apply(
-        &mut workspace,
-        Mutation::RemoveSource {
-            source: source.clone(),
-        },
-    )
-    .unwrap();
-    workspace
-        .purge(&owner(), &Purge::Source(source.clone()))
-        .unwrap();
-    assert_eq!(workspace.read_through(&source).unwrap(), None);
+fn a_repository_is_in_the_workspace_once_in_any_case_and_area() {
+    let (mut w, area, source) = with_watershed();
+    let client = common::area(&mut w, "Client work");
+    for twice in [&[("open-equilibrium", "WATERSHED")][..], &[BRAND, BRAND]] {
+        assert_eq!(add(&mut w, &client, twice), Err(already_added()));
+    }
+    assert!(w.sources(&client).unwrap().is_empty());
+    let follow = |to| Mutation::FollowRepositoryRename {
+        source: source.clone(),
+        repository: repository(to),
+    };
+    add(&mut w, &area, &[BRAND]).unwrap();
+    for duplicate in [change(&source, BRAND), follow(BRAND)] {
+        assert_eq!(apply(&mut w, duplicate), Err(already_added()));
+    }
+
+    let liquid = ("Open-Equilibrium", "liquid");
+    let edits = [
+        (follow(liquid), "Followed GitHub's rename"),
+        (change(&source, WATERSHED), "Changed a Source's repository"),
+    ];
+    for (edit, title) in edits {
+        apply(&mut w, edit).unwrap();
+        assert_eq!(entries(&mut w)[0].title, title);
+    }
+    for edit in [change(&source, liquid), remove(&source)] {
+        let edited = apply(&mut w, edit).unwrap();
+        let again = add(&mut w, &area, &[("open-equilibrium", "WATERSHED")]).unwrap();
+        let held = repositories(&mut w, &area);
+        assert_eq!(revert(&mut w, &edited), Err(already_added()));
+        assert_eq!(repositories(&mut w, &area), held);
+        apply(&mut w, remove(&again[0])).unwrap();
+        revert(&mut w, &edited).unwrap();
+        let both = ["Open-Equilibrium/watershed", "studio-north/brand"];
+        assert_eq!(repositories(&mut w, &area), both);
+    }
 }
 
 #[test]
-fn a_repository_already_in_the_workspace_is_refused_in_any_case_and_area() {
-    let (mut workspace, area, _) = private_page("Projects");
-    let client = common::area(&mut workspace, "Client work");
-    add_one(&mut workspace, &area, "Open-Equilibrium", "watershed");
-
-    assert_eq!(
-        add_repositories(
-            &mut workspace,
-            &client,
-            &[("open-equilibrium", "WATERSHED")]
-        )
-        .unwrap_err(),
-        Error::Refused("Already added".into())
+fn a_repository_is_searchable_and_refuses_what_only_a_file_source_or_another_list_takes() {
+    let (mut w, area, source) = with_watershed();
+    let other = add(&mut w, &area, &[BRAND]).unwrap().remove(0);
+    let train = add_tab(&source, Issues, "Release train", SourceTabSetup::default());
+    apply(&mut w, train).unwrap();
+    let with = add_tab(
+        &source,
+        Branches,
+        "With",
+        filters(&[("pull_request", "with")]),
     );
-    assert_eq!(
-        add_repositories(
-            &mut workspace,
-            &client,
-            &[("studio-north", "brand"), ("studio-north", "brand")]
-        )
-        .unwrap_err(),
-        Error::Refused("Already added".into())
-    );
-    assert!(workspace.sources(&client).unwrap().is_empty());
-}
+    apply(&mut w, with).unwrap();
 
-#[test]
-fn reverting_a_removal_refuses_a_repository_added_again_in_the_meantime() {
-    let (mut workspace, area, _) = private_page("Projects");
-    let source = add_one(&mut workspace, &area, "Open-Equilibrium", "watershed");
-    let removed = apply(
-        &mut workspace,
-        Mutation::RemoveSource {
-            source: source.clone(),
-        },
-    )
-    .unwrap();
-    let newer = add_one(&mut workspace, &area, "open-equilibrium", "WATERSHED");
-
-    assert_eq!(
-        workspace
-            .revert(&owner(), std::slice::from_ref(&removed.action))
-            .unwrap_err(),
-        Error::Refused("Already added".into())
-    );
-    let kept: Vec<_> = workspace
-        .sources(&area)
-        .unwrap()
-        .into_iter()
-        .map(|entry| entry.id)
-        .collect();
-    assert_eq!(kept, [newer]);
-}
-
-#[test]
-fn reverting_a_repository_change_refuses_the_old_repository_added_again_in_the_meantime() {
-    let (mut workspace, area, _) = private_page("Projects");
-    let source = add_one(&mut workspace, &area, "Open-Equilibrium", "watershed");
-    let changed = apply(
-        &mut workspace,
-        Mutation::ChangeRepository {
-            source: source.clone(),
-            repository: repository("Open-Equilibrium", "liquid"),
-        },
-    )
-    .unwrap();
-    add_one(&mut workspace, &area, "Open-Equilibrium", "watershed");
-
-    assert_eq!(
-        workspace
-            .revert(&owner(), std::slice::from_ref(&changed.action))
-            .unwrap_err(),
-        Error::Refused("Already added".into())
-    );
-    assert_eq!(
-        workspace
-            .sources(&area)
-            .unwrap()
-            .into_iter()
-            .map(|source| source.kind)
-            .collect::<Vec<_>>(),
-        [
-            SourceKind::Repository {
-                owner: "Open-Equilibrium".into(),
-                name: "liquid".into(),
-            },
-            SourceKind::Repository {
-                owner: "Open-Equilibrium".into(),
-                name: "watershed".into(),
-            },
-        ]
-    );
-}
-
-#[test]
-fn following_a_rename_and_changing_a_repository_are_recorded_and_refuse_a_duplicate() {
-    let (mut workspace, area, _) = private_page("Projects");
-    let source = add_one(&mut workspace, &area, "Open-Equilibrium", "watershed");
-    add_one(&mut workspace, &area, "studio-north", "brand");
-
-    apply(
-        &mut workspace,
-        Mutation::FollowRepositoryRename {
-            source: source.clone(),
-            repository: repository("Open-Equilibrium", "liquid"),
-        },
-    )
-    .unwrap();
-    assert_eq!(
-        workspace.sources(&area).unwrap()[0].kind,
-        SourceKind::Repository {
+    let assignee = filters(&[("assignee", "benni")]);
+    let as_file = Mutation::AddSource {
+        area: area.clone(),
+        parent: None,
+        name: "watershed".into(),
+        kind: SourceKind::Repository {
             owner: "Open-Equilibrium".into(),
-            name: "liquid".into(),
-        }
-    );
-    assert_eq!(entries(&mut workspace)[0].title, "Followed GitHub's rename");
-
-    for duplicate in [
-        Mutation::ChangeRepository {
-            source: source.clone(),
-            repository: repository("studio-north", "brand"),
+            name: "watershed".into(),
         },
-        Mutation::FollowRepositoryRename {
-            source: source.clone(),
-            repository: repository("studio-north", "brand"),
-        },
+    };
+    let rename = Mutation::RenameSource {
+        source: source.clone(),
+        name: "Watershed".into(),
+    };
+    for refused in [
+        rename,
+        as_file,
+        add_tab(&source, PullRequests, "Me", assignee),
     ] {
+        assert_eq!(apply(&mut w, refused), Err(Error::WrongKind));
+    }
+    let refused = add(&mut w, &area, &[("acme.corp", "app")]);
+    assert_eq!(refused, Err(Error::WrongKind));
+    add(&mut w, &area, &[("acme_enterprise", "app")]).unwrap();
+
+    let found = |w: &mut Workspace, query: &str| -> Vec<String> {
+        let hits = w.search(query, Found::Source, 10).unwrap().into_iter();
+        hits.map(|hit| hit.id).collect()
+    };
+    for query in ["watershed", "release"] {
+        assert_eq!(found(&mut w, query), [source.to_string()]);
+    }
+    apply(&mut w, remove(&source)).unwrap();
+    assert!(found(&mut w, "release").is_empty());
+    assert_eq!(w.source_tabs(&source), Err(Error::NotFound));
+    assert_eq!(w.source_tabs(&other).unwrap().len(), 11);
+}
+
+#[test]
+fn a_view_tab_becomes_its_github_address_and_says_which_filters_github_drops() {
+    let open = "+is%3Aopen";
+    let cases = [
+        (PullRequests, vec![], Some(open)),
+        (PullRequests, vec![("state", "open")], Some(open)),
+        (
+            PullRequests,
+            vec![("state", "closed")],
+            Some("+is%3Aclosed+is%3Aunmerged"),
+        ),
+        (
+            PullRequests,
+            vec![("state", "merged")],
+            Some("+is%3Amerged"),
+        ),
+        (
+            PullRequests,
+            vec![("state", "all"), ("draft", "hide")],
+            Some("+draft%3Afalse"),
+        ),
+        (PullRequests, vec![("state", "sideways")], None),
+        (Issues, vec![("state", "open")], Some(open)),
+        (Issues, vec![("state", "closed")], Some("+is%3Aclosed")),
+        (Issues, vec![("state", "all")], Some("")),
+    ];
+    let opened = [
+        (
+            PullRequests,
+            "involvement",
+            "reviewing",
+            Some("review-requested%3A%40me"),
+        ),
+        (
+            PullRequests,
+            "involvement",
+            "authored",
+            Some("author%3A%40me"),
+        ),
+        (PullRequests, "involvement", "all", Some("")),
+        (PullRequests, "draft", "only", Some("draft%3Atrue")),
+        (PullRequests, "draft", "all", Some("")),
+        (
+            PullRequests,
+            "review",
+            "approved",
+            Some("review%3Aapproved"),
+        ),
+        (
+            PullRequests,
+            "review",
+            "changes-requested",
+            Some("review%3Achanges_requested"),
+        ),
+        (
+            PullRequests,
+            "review",
+            "review-required",
+            Some("review%3Arequired"),
+        ),
+        (PullRequests, "review", "none", Some("review%3Anone")),
+        (PullRequests, "review", "all", Some("")),
+        (PullRequests, "checks", "passing", Some("status%3Asuccess")),
+        (PullRequests, "checks", "failing", Some("status%3Afailure")),
+        (PullRequests, "checks", "all", Some("")),
+        (Issues, "involvement", "assigned", Some("assignee%3A%40me")),
+        (Issues, "involvement", "authored", Some("author%3A%40me")),
+        (Issues, "involvement", "mentioned", Some("mentions%3A%40me")),
+        (Issues, "involvement", "all", Some("")),
+        (
+            Issues,
+            "labels",
+            "needs triage",
+            Some("label%3A%22needs+triage%22"),
+        ),
+        (Issues, "labels", "bad\"name", None),
+        (Issues, "assignee", "me", Some("assignee%3A%40me")),
+        (
+            Issues,
+            "assignee",
+            "mona_corp",
+            Some("assignee%3Amona_corp"),
+        ),
+        (Issues, "assignee", "two words", None),
+    ];
+    let shown = |list, pairs: &[(&str, &str)]| {
+        let view = github_view(&repository(WATERSHED), list, &filters(pairs).filters);
+        (view.url, view.partly)
+    };
+    let base = |list| match list {
+        PullRequests => format!("{HOST}/pulls?q=is%3Apr"),
+        _ => format!("{HOST}/issues?q=is%3Aissue"),
+    };
+    for (list, pairs, terms) in cases {
+        let url = base(list) + terms.unwrap_or_default();
+        assert_eq!(shown(list, &pairs), (url, terms.is_none()), "{pairs:?}");
+    }
+    for (list, field, value, term) in opened {
+        let mut url = base(list) + open;
+        if let Some(term) = term.filter(|term| !term.is_empty()) {
+            url = format!("{url}+{term}");
+        }
         assert_eq!(
-            apply(&mut workspace, duplicate).unwrap_err(),
-            Error::Refused("Already added".into())
+            shown(list, &[(field, value)]),
+            (url, term.is_none()),
+            "{field}={value}"
         );
     }
-    apply(
-        &mut workspace,
-        Mutation::ChangeRepository {
-            source: source.clone(),
-            repository: repository("Open-Equilibrium", "watershed-next"),
-        },
-    )
-    .unwrap();
-    assert_eq!(
-        entries(&mut workspace)[0].title,
-        "Changed a Source's repository"
-    );
+    for (pairs, partly) in [(&[][..], false), (&[("pull_request", "with")], true)] {
+        assert_eq!(shown(Branches, pairs), (format!("{HOST}/branches"), partly));
+    }
 }
 
 #[test]
-fn a_repository_takes_its_name_from_github_and_is_no_file_source() {
-    let (mut workspace, area, _) = private_page("Projects");
-    let source = add_one(&mut workspace, &area, "Open-Equilibrium", "watershed");
-    assert_eq!(
-        apply(
-            &mut workspace,
-            Mutation::RenameSource {
-                source,
-                name: "Watershed".into(),
-            },
-        )
-        .unwrap_err(),
-        Error::WrongKind
-    );
-    assert_eq!(
-        apply(
-            &mut workspace,
-            Mutation::AddSource {
-                area: area.clone(),
-                parent: None,
-                name: "watershed".into(),
-                kind: SourceKind::Repository {
-                    owner: "Open-Equilibrium".into(),
-                    name: "watershed".into(),
-                },
-            },
-        )
-        .unwrap_err(),
-        Error::WrongKind
-    );
-}
-
-#[test]
-fn removing_a_repository_removes_its_view_tabs_and_no_others() {
-    let (mut workspace, area, _) = private_page("Projects");
-    let removed = add_one(&mut workspace, &area, "Open-Equilibrium", "watershed");
-    let kept = add_one(&mut workspace, &area, "studio-north", "brand");
-    apply(
-        &mut workspace,
-        Mutation::RemoveSource {
-            source: removed.clone(),
-        },
-    )
-    .unwrap();
-
-    assert_eq!(
-        workspace.source_tabs(&removed).unwrap_err(),
-        Error::NotFound
-    );
-    assert_eq!(workspace.source_tabs(&kept).unwrap().len(), 11);
-    let listed: Vec<SourceId> = workspace
-        .sources(&area)
-        .unwrap()
-        .into_iter()
-        .map(|source| source.id)
-        .collect();
-    assert_eq!(listed, [kept]);
-}
-
-#[test]
-fn a_repository_is_found_by_its_name_and_by_its_view_tab_names() {
-    let (mut workspace, area, _) = private_page("Projects");
-    let source = add_one(&mut workspace, &area, "Open-Equilibrium", "watershed");
-    add_one(&mut workspace, &area, "studio-north", "brand");
-    apply(
-        &mut workspace,
-        Mutation::AddSourceTab {
-            source: source.clone(),
-            after: None,
-            list: SourceList::Issues,
-            name: "Release train".into(),
-            setup: SourceTabSetup::default(),
-        },
-    )
-    .unwrap();
-    let found = |workspace: &mut Workspace, query: &str| -> Vec<String> {
-        workspace
-            .search(query, Found::Source, 10)
-            .unwrap()
-            .into_iter()
-            .map(|hit| hit.id)
-            .collect()
+fn a_view_tab_link_is_sent_as_its_github_address_and_again_when_its_source_changes() {
+    let (mut w, area, source) = with_watershed();
+    let other = add(&mut w, &area, &[BRAND]).unwrap().remove(0);
+    let open = tab_id(&mut w, &source, PullRequests, "Open");
+    let without = tab_id(&mut w, &source, Branches, "Without");
+    let gone = SourceTabId::parse(&"0".repeat(32)).unwrap();
+    let link = source_link(&source, PullRequests, &open);
+    assert_eq!(link, format!("liquid://source/{source}/pulls/{open}"));
+    let read = SourceLink {
+        source: source.clone(),
+        list: PullRequests,
+        tab: open.clone(),
     };
-    assert_eq!(found(&mut workspace, "watershed"), [source.to_string()]);
-    assert_eq!(found(&mut workspace, "release"), [source.to_string()]);
+    assert_eq!(source_reference(&link), Some(read));
+    for other in [
+        format!("liquid://page/{source}/{open}"),
+        format!("liquid://source/{source}/nope/{open}"),
+        format!("liquid://source/{source}/pulls"),
+        format!("{link}/extra"),
+        format!("liquid://source/not-an-id/pulls/{open}"),
+    ] {
+        assert_eq!(source_reference(&other), None, "{other}");
+    }
 
-    apply(
-        &mut workspace,
-        Mutation::RemoveSource {
-            source: source.clone(),
-        },
-    )
-    .unwrap();
-    assert!(found(&mut workspace, "release").is_empty());
-}
-
-#[test]
-fn a_view_tab_filters_only_on_fields_its_list_has() {
-    let (mut workspace, area, _) = private_page("Projects");
-    let source = add_one(&mut workspace, &area, "Open-Equilibrium", "watershed");
-    assert_eq!(
-        apply(
-            &mut workspace,
-            Mutation::AddSourceTab {
-                source: source.clone(),
-                after: None,
-                list: SourceList::PullRequests,
-                name: "Assigned".into(),
-                setup: filters(&[("assignee", "benni")]),
-            },
-        )
-        .unwrap_err(),
-        Error::WrongKind
+    let text = format!(
+        "Read [Open]({link}) and [Without]({}) and [Gone]({}).\n",
+        source_link(&source, Branches, &without),
+        source_link(&source, PullRequests, &gone),
     );
-    apply(
-        &mut workspace,
-        Mutation::AddSourceTab {
-            source,
-            after: None,
-            list: SourceList::Branches,
-            name: "Pull request only".into(),
-            setup: filters(&[("pull_request", "with")]),
-        },
-    )
-    .unwrap();
-}
-
-#[test]
-fn an_owner_may_hold_an_underscore_but_no_other_symbol() {
-    let (mut workspace, area, _) = private_page("Projects");
-    add_one(&mut workspace, &area, "acme_enterprise", "app");
+    apply(&mut w, Mutation::CreateCapabilities { id: None }).unwrap();
+    let write = Mutation::TakeOver {
+        host: "This Mac".into(),
+        instructions: [("Triage".to_owned(), Some(text))].into(),
+        skills: Default::default(),
+        mcp_servers: Default::default(),
+    };
+    apply(&mut w, write).unwrap();
     assert_eq!(
-        add_repositories(&mut workspace, &area, &[("acme.corp", "app")]).unwrap_err(),
-        Error::WrongKind
+        w.export_capabilities().unwrap().instructions["Triage"],
+        format!(
+            "Read [Open]({HOST}/pulls?q=is%3Apr+is%3Aopen) and [Without (filters partly shown on GitHub)]({HOST}/branches) and [Gone](liquid://source/{source}/pulls/{gone}).\n"
+        ),
     );
+
+    let closed = || filters(&[("state", "closed")]);
+    let other_open = tab_id(&mut w, &other, PullRequests, "Open");
+    let edits = [
+        (update_tab(&other, &other_open, "Open", closed()), false),
+        (update_tab(&source, &open, "Open", closed()), true),
+        (change(&source, ("Open-Equilibrium", "liquid")), true),
+        (remove(&source), true),
+    ];
+    let resends = |applied: &Applied| applied.changed.contains(&Changed::Capabilities);
+    for (edit, expected) in edits {
+        let shown = format!("{edit:?}");
+        let applied = apply(&mut w, edit).unwrap();
+        assert_eq!(resends(&applied), expected, "{shown}");
+        if expected {
+            assert!(resends(&revert(&mut w, &applied).unwrap()), "{shown}");
+        }
+    }
 }

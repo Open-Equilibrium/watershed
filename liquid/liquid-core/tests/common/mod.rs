@@ -5,9 +5,9 @@ use std::path::PathBuf;
 use liquid_app_runtime::Confinement;
 use liquid_core::{
     Actor, AgentProfileId, Allows, AppRuntime, Applied, AreaId, BlockId, Cell, ChartSetup,
-    ChartSource, ChartValue, Created, Error, FieldId, FieldKind, Grant, GroupUnit, Layout, LineId,
-    MemoryStore, Mutation, OptionId, Origin, PageId, PersonId, Place, Request, RoleId, RoleSetup,
-    RowId, RowQuery, SectionEdit, Sensitive, Store, Template, ViewId,
+    ChartSource, ChartValue, Created, Entry, EntryQuery, Error, FieldId, FieldKind, Grant,
+    GroupUnit, Layout, LineId, MemoryStore, Mutation, OptionId, Origin, PageId, PersonId, Place,
+    Request, RoleId, RoleSetup, RowId, RowQuery, SectionEdit, Sensitive, Store, Template, ViewId,
 };
 
 pub type Workspace = liquid_core::Workspace<MemoryStore>;
@@ -414,4 +414,18 @@ pub fn table_id_of(w: &mut Workspace, name: &str) -> Option<BlockId> {
         .into_iter()
         .find(|table| table.name == name)
         .map(|table| table.id)
+}
+
+pub fn entries<S: Store>(w: &mut liquid_core::Workspace<S>) -> Vec<Entry> {
+    let query = EntryQuery {
+        page: None,
+        actor: None,
+        origin: None,
+        before: None,
+        block: None,
+        agents: false,
+        to_review: false,
+        limit: 10,
+    };
+    w.entries(&query).unwrap().entries
 }
