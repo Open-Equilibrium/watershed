@@ -450,8 +450,7 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     if (row != null && _peek != null) _setPeek(row);
   }
 
-  void _focusedRow(RepositoryList? list, void Function(RepositoryRow) act) {
-    if (!_grid.hasPrimaryFocus || list == null) return;
+  void _focusedRow(RepositoryList list, void Function(RepositoryRow) act) {
     for (final row in _visible(list)) {
       if (row.key == _focusKey) act(row);
     }
@@ -511,8 +510,30 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     }
   }
 
-  void _openMenu() {
-    if (_grid.hasPrimaryFocus) _menu.currentState?.show();
+  void _openMenu() => _menu.currentState?.show();
+
+  KeyEventResult _gridKey(KeyEvent event) {
+    final list = _list;
+    if (!_grid.hasPrimaryFocus || list == null) return KeyEventResult.ignored;
+    final keys = <SingleActivator, VoidCallback>{
+      const SingleActivator(LogicalKeyboardKey.arrowDown): () => _move(1, list),
+      const SingleActivator(LogicalKeyboardKey.arrowUp): () => _move(-1, list),
+      const SingleActivator(LogicalKeyboardKey.enter): () =>
+          _focusedRow(list, _open),
+      const SingleActivator(LogicalKeyboardKey.enter, meta: true): () =>
+          _focusedRow(list, _openOnGitHub),
+      if (_peek != null)
+        const SingleActivator(LogicalKeyboardKey.escape): _closePeek,
+      const SingleActivator(LogicalKeyboardKey.f10, shift: true): _openMenu,
+      const SingleActivator(LogicalKeyboardKey.contextMenu): _openMenu,
+    };
+    for (final MapEntry(key: activator, value: run) in keys.entries) {
+      if (activator.accepts(event, HardwareKeyboard.instance)) {
+        run();
+        return KeyEventResult.handled;
+      }
+    }
+    return KeyEventResult.ignored;
   }
 
   Widget _peekPanel(
@@ -521,17 +542,15 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     Future<RepositoryCheckout?> checkout, {
     required bool expanded,
   }) {
-    final panel = Focus(
+    final panel = RepositoryPeek(
+      key: ValueKey('peek ${row.key}'),
       focusNode: _peekFocus,
-      child: RepositoryPeek(
-        key: ValueKey('peek ${row.key}'),
-        state: session,
-        row: row,
-        checkout: checkout,
-        expanded: expanded,
-        onExpand: () => setState(() => _expanded = !_expanded),
-        onClose: _closePeek,
-      ),
+      state: session,
+      row: row,
+      checkout: checkout,
+      expanded: expanded,
+      onExpand: () => setState(() => _expanded = !_expanded),
+      onClose: _closePeek,
     );
     return expanded
         ? Expanded(child: panel)
@@ -614,25 +633,11 @@ class _RepositoryListPageState extends State<RepositoryListPage> {
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.keyR, meta: true): _askRefresh,
-        const SingleActivator(LogicalKeyboardKey.arrowDown): () {
-          if (_grid.hasPrimaryFocus && list != null) _move(1, list);
-        },
-        const SingleActivator(LogicalKeyboardKey.arrowUp): () {
-          if (_grid.hasPrimaryFocus && list != null) _move(-1, list);
-        },
-        const SingleActivator(LogicalKeyboardKey.enter): () =>
-            _focusedRow(list, _open),
-        const SingleActivator(LogicalKeyboardKey.enter, meta: true): () =>
-            _focusedRow(list, _openOnGitHub),
-        const SingleActivator(LogicalKeyboardKey.escape): () {
-          if (_peek != null) _closePeek();
-        },
         const SingleActivator(LogicalKeyboardKey.f6): _toggleFocus,
-        const SingleActivator(LogicalKeyboardKey.f10, shift: true): _openMenu,
-        const SingleActivator(LogicalKeyboardKey.contextMenu): _openMenu,
       },
       child: Focus(
         focusNode: _grid,
+        onKeyEvent: (_, event) => _gridKey(event),
         child: ColoredBox(
           color: ws.card,
           child: Column(

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../agent/issue_detail.dart';
 import '../agent/pull_request_checks.dart';
@@ -28,6 +29,7 @@ typedef _Opened = ({RepositoryCheckout checkout, Object detail});
 class RepositoryPeek extends StatefulWidget {
   const RepositoryPeek({
     super.key,
+    required this.focusNode,
     required this.state,
     required this.row,
     required this.checkout,
@@ -36,6 +38,7 @@ class RepositoryPeek extends StatefulWidget {
     required this.onClose,
   });
 
+  final FocusNode focusNode;
   final SessionState state;
   final RepositoryRow row;
   final Future<RepositoryCheckout?> checkout;
@@ -73,8 +76,27 @@ class _RepositoryPeekState extends State<RepositoryPeek> {
     await next.catchError((Object _) => null);
   }
 
+  KeyEventResult _key(KeyEvent event) {
+    const close = SingleActivator(LogicalKeyboardKey.escape);
+    final typing =
+        FocusManager.instance.primaryFocus?.context
+            ?.findAncestorWidgetOfExactType<EditableText>() !=
+        null;
+    if (typing || !close.accepts(event, HardwareKeyboard.instance)) {
+      return KeyEventResult.ignored;
+    }
+    widget.onClose();
+    return KeyEventResult.handled;
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Focus(
+    focusNode: widget.focusNode,
+    onKeyEvent: (_, event) => _key(event),
+    child: _panel(context),
+  );
+
+  Widget _panel(BuildContext context) {
     final ws = context.ws;
     return Container(
       key: const Key('repository peek'),

@@ -8,6 +8,7 @@ import 'package:liquid/src/agent/session_menus.dart' show runOpener;
 import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/source.dart';
 import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/workspace/markdown_view.dart';
 import 'package:liquid/src/workspace/repository_list.dart';
 import 'package:liquid/src/workspace/repository_rows.dart';
 import 'package:liquid/src/workspace/table_query.dart' show ChoiceMenu;
@@ -54,6 +55,7 @@ void main() {
     hostGit = FakeGit();
     reads = FakeReads(git);
     opened.clear();
+    ChatMarkdown.read = (text) => plainMarkdown(text, true);
     runOpener = (program, arguments) async {
       opened.add(arguments.single);
       return ProcessResult(0, 0, '', '');
@@ -232,6 +234,66 @@ void main() {
     await press(tester, LogicalKeyboardKey.arrowDown);
     await press(tester, LogicalKeyboardKey.enter);
     expect(_peekHeader('#218'), findsOne);
+  });
+
+  testWidgets('a comment typed in the peek gets ⏎, the arrows and esc', (
+    tester,
+  ) async {
+    final csv = issueOf(number: 97, title: 'CSV export breaks on commas');
+    git
+      ..issueListing = BridgeIssueListing(
+        issues: [csv],
+        problems: const [],
+        projects: const [],
+        scopes: const [],
+        trackers: const [],
+        nextCursors: const [],
+      )
+      ..issueDetails['97'] = detailOf(summary: csv);
+    await pump(
+      tester,
+      list: BridgeSourceList.issues,
+      tabs: [sourceTabOf('all', BridgeSourceList.issues, 'All')],
+    );
+    await tester.tap(find.text('CSV export breaks on commas'));
+    await tester.pumpAndSettle();
+    final field = find.byKey(const Key('issue comment'));
+    await tester.ensureVisible(field);
+    await tester.enterText(field, 'one\ntwo');
+    await tester.pumpAndSettle();
+    final typed = tester.widget<TextField>(field).controller!;
+    expect(await tester.sendKeyEvent(LogicalKeyboardKey.enter), isFalse);
+    await press(tester, LogicalKeyboardKey.arrowUp);
+    expect(typed.selection.extentOffset, lessThan(4));
+    await press(tester, LogicalKeyboardKey.arrowDown);
+    expect(typed.selection.extentOffset, greaterThan(3));
+    await press(tester, LogicalKeyboardKey.escape);
+    expect(_peek, findsOne);
+    expect(typed.text, 'one\ntwo');
+  });
+
+  testWidgets('⏎ activates a focused toolbar button beside an open peek', (
+    tester,
+  ) async {
+    await pump(tester);
+    await tester.tap(find.text('Fix login timeout'));
+    await tester.pumpAndSettle();
+    await tabTo(tester, find.byKey(const Key('refresh')));
+    final calls = git.calls.length;
+    await press(tester, LogicalKeyboardKey.enter);
+    expect(git.calls.skip(calls), contains('list open all'));
+  });
+
+  testWidgets('esc closes the peek while the peek has focus', (tester) async {
+    await pump(tester);
+    await tester.tap(find.text('Fix login timeout'));
+    await tester.pumpAndSettle();
+    await press(tester, LogicalKeyboardKey.f6);
+    await press(tester, LogicalKeyboardKey.tab);
+    expect(_focusLabel, isNot('repository grid'));
+    await press(tester, LogicalKeyboardKey.escape);
+    expect(_peek, findsNothing);
+    expect(_focusLabel, 'repository grid');
   });
 
   testWidgets('F6 moves focus between the list and the peek', (tester) async {
