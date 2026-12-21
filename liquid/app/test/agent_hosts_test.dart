@@ -722,6 +722,24 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets('two hosts that report one name each keep their own switch for '
+      'the version check', (tester) async {
+    const twin = 'http://192.168.1.21:7350';
+    final hosts = controller(
+      settings: const AgentHostsSettings([
+        mini,
+        SavedAgentHost(name: 'Studio mini', address: twin, client: 'client-2'),
+      ]),
+    );
+    final links = hosts.links as FakeLinks
+      ..versionChecks.addAll({remote: true, twin: true});
+    bridge.reaches[twin] = BridgeReach.connected;
+    await show(tester, hosts);
+    await tap(tester, find.byKey(const Key('version check $twin')));
+    expect(links.versionChecks, containsPair(remote, true));
+    expect(links.versionChecks, containsPair(twin, false));
+  });
+
   testWidgets('a change meant for one host never reaches the host that '
       'replaced it, whose own switch is read', (tester) async {
     final hosts = controller(settings: const AgentHostsSettings([mini]));
@@ -730,7 +748,7 @@ void main() {
       ..environments[remote] = 'env-old';
     await show(tester, hosts);
     EntrySwitch check() => tester.widget<EntrySwitch>(
-      find.byKey(const Key('version check Studio mini')),
+      find.byKey(const Key('version check $remote')),
     );
     await tap(tester, follows(remote));
     await tap(tester, inMenu('Studio North'));
