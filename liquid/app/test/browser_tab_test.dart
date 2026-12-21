@@ -1535,7 +1535,8 @@ void main() {
     testWidgets('a hard reload whose cache clears after the $name changed '
         'reloads nothing', (tester) async {
       await show(tester);
-      await showTab(tester, page, remote: true, relay: FakeSession());
+      final relay = FakeSession();
+      await showTab(tester, page, remote: true, relay: relay);
       await page.load(Uri.parse('https://example.com/docs'));
       await tester.pumpAndSettle();
       final clearing = engine.cacheGate = Completer<void>();
@@ -1550,7 +1551,7 @@ void main() {
         tester,
         replace ? other : page,
         remote: true,
-        relay: FakeSession(),
+        relay: replace ? relay : FakeSession(),
       );
       clearing.complete();
       await tester.pumpAndSettle();

@@ -402,7 +402,9 @@ void main() {
           final loading = Completer<void>();
           if (!loaded) remote.gates['pullRequest'] = loading;
           await hosts.cross();
-          await tester.pump();
+          for (var step = 0; step < 5; step++) {
+            await tester.idle();
+          }
           await tester.pump();
           loading.complete();
           await tester.pumpAndSettle();
