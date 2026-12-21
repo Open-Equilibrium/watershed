@@ -28,6 +28,7 @@ BridgeRequest _request(
       name: 'GITHUB_TOKEN',
       label: 'GITHUB_TOKEN',
       secret: true,
+      optional: false,
     ),
   ],
 }) => BridgeRequest(
@@ -211,11 +212,17 @@ void main() {
         label: 'Staging database',
         file: true,
         fields: const [
-          BridgeSecretField(name: 'DB_USER', label: 'User', secret: false),
+          BridgeSecretField(
+            name: 'DB_USER',
+            label: 'User',
+            secret: false,
+            optional: false,
+          ),
           BridgeSecretField(
             name: 'DB_PASSWORD',
             label: 'Password',
             secret: true,
+            optional: false,
           ),
         ],
       );
@@ -256,6 +263,48 @@ void main() {
     },
   );
 
+  for (final (required, typed, saved) in [
+    (true, 'dbuser', 'DB_USER=dbuser DB_CODE='),
+    (false, '', null),
+  ]) {
+    testWidgets(
+      'an optional field may stay empty ${required ? 'beside a required value' : 'but not alone'}',
+      (tester) async {
+        final session = FakeSession();
+        final request = _request(
+          's2',
+          label: 'Staging database',
+          fields: [
+            BridgeSecretField(
+              name: 'DB_USER',
+              label: 'User',
+              secret: false,
+              optional: !required,
+            ),
+            const BridgeSecretField(
+              name: 'DB_CODE',
+              label: 'Code',
+              secret: true,
+              optional: true,
+            ),
+          ],
+        );
+        final state = await _open(tester, session, [request]);
+        await _card(tester, state, request);
+
+        expect(find.text('Code (optional)'), findsOneWidget);
+        expect(find.text('User'), required ? findsOneWidget : findsNothing);
+        await _type(tester, find.byType(EditableText).first, typed);
+        await tap(tester, find.text('Save securely'));
+
+        expect(
+          session.calls.where((call) => call.startsWith('answerSecret')),
+          saved == null ? isEmpty : ['answerSecret s2 $saved'],
+        );
+      },
+    );
+  }
+
   testWidgets('a click on the card focuses its first empty field', (
     tester,
   ) async {
@@ -264,8 +313,18 @@ void main() {
       label: 'Staging database',
       file: true,
       fields: const [
-        BridgeSecretField(name: 'DB_USER', label: 'User', secret: false),
-        BridgeSecretField(name: 'DB_PASSWORD', label: 'Password', secret: true),
+        BridgeSecretField(
+          name: 'DB_USER',
+          label: 'User',
+          secret: false,
+          optional: false,
+        ),
+        BridgeSecretField(
+          name: 'DB_PASSWORD',
+          label: 'Password',
+          secret: true,
+          optional: false,
+        ),
       ],
     );
     final state = await _open(tester, FakeSession(), [request]);

@@ -100,7 +100,8 @@ def prompt(mid, sid, script):
         say(sid, ask_secret(sid, {"label": "API token", "reason": "To call the API", "placeholder": "tok_"}))
     elif script == "secrets":
         say(sid, ask_secret(sid, {"label": "Login", "reason": "To sign in", "fields": [
-            {"name": "user", "label": "User", "secret": False}, {"name": "password", "label": "Password"}]}))
+            {"name": "user", "label": "User", "secret": False}, {"name": "password", "label": "Password"},
+            {"name": "code", "label": "Code", "optional": True}]}))
     elif script == "wait":
         cancelled[sid].wait()
         reason = "cancelled"

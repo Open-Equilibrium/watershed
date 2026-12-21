@@ -20564,11 +20564,13 @@ impl SseDecode for crate::api::events::BridgeSecretField {
         let mut var_label = <String>::sse_decode(deserializer);
         let mut var_placeholder = <Option<String>>::sse_decode(deserializer);
         let mut var_secret = <bool>::sse_decode(deserializer);
+        let mut var_optional = <bool>::sse_decode(deserializer);
         return crate::api::events::BridgeSecretField {
             name: var_name,
             label: var_label,
             placeholder: var_placeholder,
             secret: var_secret,
+            optional: var_optional,
         };
     }
 }
@@ -32902,6 +32904,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::events::BridgeSecretField {
             self.label.into_into_dart().into_dart(),
             self.placeholder.into_into_dart().into_dart(),
             self.secret.into_into_dart().into_dart(),
+            self.optional.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -38721,6 +38724,7 @@ impl SseEncode for crate::api::events::BridgeSecretField {
         <String>::sse_encode(self.label, serializer);
         <Option<String>>::sse_encode(self.placeholder, serializer);
         <bool>::sse_encode(self.secret, serializer);
+        <bool>::sse_encode(self.optional, serializer);
     }
 }
 
