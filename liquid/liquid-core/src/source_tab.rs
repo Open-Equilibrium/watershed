@@ -1,12 +1,12 @@
 use automerge::transaction::Transactable;
-use automerge::{AutoCommit, ObjId, ObjType, ROOT};
+use automerge::{AutoCommit, ObjId};
 use serde::{Deserialize, Serialize};
 
 use crate::model::{self, Entry, NAME, SORT};
 use crate::workspace::{Workspace, Written};
-use crate::{Changed, Created, Document, Error, Limit, Place, SourceId, SourceTabId, Store};
+use crate::{Created, Document, Error, Limit, Place, SourceId, SourceTabId, Store};
 
-pub(crate) const TABS: &str = "tabs";
+const TABS: &str = "tabs";
 const LIST: &str = "list";
 const SETUP: &str = "setup";
 const MAX_SOURCE_TABS: usize = 48;
@@ -24,6 +24,8 @@ pub enum SourceList {
 }
 
 impl SourceList {
+    const ALL: [Self; 3] = [Self::PullRequests, Self::Issues, Self::Branches];
+
     pub(crate) fn key(self) -> &'static str {
         match self {
             Self::PullRequests => "pulls",
@@ -33,12 +35,7 @@ impl SourceList {
     }
 
     pub(crate) fn parse(key: &str) -> Option<Self> {
-        match key {
-            "pulls" => Some(Self::PullRequests),
-            "issues" => Some(Self::Issues),
-            "branches" => Some(Self::Branches),
-            _ => None,
-        }
+        Self::ALL.into_iter().find(|list| list.key() == key)
     }
 
     fn fields(self) -> &'static [&'static str] {
@@ -76,79 +73,78 @@ pub struct SourceTab {
     pub setup: SourceTabSetup,
 }
 
-fn filters(pairs: &[(&str, &str)]) -> SourceTabSetup {
-    SourceTabSetup {
-        filters: pairs
-            .iter()
-            .map(|(field, value)| SourceFilter {
-                field: (*field).into(),
-                value: (*value).into(),
-            })
-            .collect(),
-        ..SourceTabSetup::default()
-    }
-}
+type Filters = &'static [(&'static str, &'static str)];
 
-fn defaults(list: SourceList) -> Vec<(&'static str, SourceTabSetup)> {
+fn defaults(list: SourceList) -> (&'static [&'static str], &'static [(&'static str, Filters)]) {
     match list {
-        SourceList::PullRequests => vec![
-            ("Open", filters(&[("state", "open")])),
-            ("Reviewing", filters(&[("involvement", "reviewing")])),
-            ("Authored", filters(&[("involvement", "authored")])),
-            ("Closed", filters(&[("state", "closed")])),
-        ],
-        SourceList::Issues => vec![
-            ("Open", filters(&[("state", "open")])),
-            ("Assigned to me", filters(&[("involvement", "assigned")])),
-            ("Opened by me", filters(&[("involvement", "authored")])),
-            ("Closed", filters(&[("state", "closed")])),
-        ],
-        SourceList::Branches => vec![
-            ("All", SourceTabSetup::default()),
-            ("With pull request", filters(&[("pull_request", "with")])),
-            ("Without", filters(&[("pull_request", "without")])),
-        ],
+        SourceList::PullRequests => (
+            &["branch", "labels", "created"],
+            &[
+                ("Open", &[("state", "open")]),
+                ("Reviewing", &[("involvement", "reviewing")]),
+                ("Authored", &[("involvement", "authored")]),
+                ("Closed", &[("state", "closed")]),
+            ],
+        ),
+        SourceList::Issues => (
+            &["created", "closed"],
+            &[
+                ("Open", &[("state", "open")]),
+                ("Assigned to me", &[("involvement", "assigned")]),
+                ("Opened by me", &[("involvement", "authored")]),
+                ("Closed", &[("state", "closed")]),
+            ],
+        ),
+        SourceList::Branches => (
+            &[],
+            &[
+                ("All", &[]),
+                ("With pull request", &[("pull_request", "with")]),
+                ("Without", &[("pull_request", "without")]),
+            ],
+        ),
     }
 }
 
-fn hidden_by_default(list: SourceList) -> &'static [&'static str] {
-    match list {
-        SourceList::PullRequests => &["branch", "labels", "created"],
-        SourceList::Issues => &["created", "closed"],
-        SourceList::Branches => &[],
-    }
-}
-
-pub(crate) fn seed(content: &mut AutoCommit, tabs: &ObjId) -> Result<(), Error> {
-    for list in [
-        SourceList::PullRequests,
-        SourceList::Issues,
-        SourceList::Branches,
-    ] {
-        for (name, mut setup) in defaults(list) {
-            setup.hidden = hidden_by_default(list)
-                .iter()
-                .map(|&column| column.into())
-                .collect();
-            let placed = of_list(model::sorted_in(content, tabs), list);
-            let last = placed.last().map(|entry| entry.id.as_str());
-            let sort = model::sort_after(&placed, last)?;
-            let id = SourceTabId::new()?;
-            let json = encode(&setup)?;
-            model::insert_in(
-                content,
-                tabs,
-                id.as_str(),
-                &[
-                    (SORT, sort.as_str()),
-                    (NAME, name),
-                    (LIST, list.key()),
-                    (SETUP, json.as_str()),
-                ],
-            )?;
+pub(crate) fn seed(content: &mut AutoCommit) -> Result<(), Error> {
+    let tabs = model::ensure_map(content, TABS)?;
+    for list in SourceList::ALL {
+        let (hidden, named) = defaults(list);
+        for (name, filters) in named {
+            let filters = filters.iter().map(|&(field, value)| SourceFilter {
+                field: field.into(),
+                value: value.into(),
+            });
+            let setup = SourceTabSetup {
+                filters: filters.collect(),
+                hidden: hidden.iter().map(|&column| column.into()).collect(),
+                ..SourceTabSetup::default()
+            };
+            insert(content, &tabs, list, name, &setup, Place::Last)?;
         }
     }
     Ok(())
+}
+
+fn insert(
+    content: &mut AutoCommit,
+    tabs: &ObjId,
+    list: SourceList,
+    name: &str,
+    setup: &SourceTabSetup,
+    place: Place<&str>,
+) -> Result<SourceTabId, Error> {
+    let id = SourceTabId::new()?;
+    let sort = model::sort_at(&of_list(content, tabs, list), place)?;
+    let setup = encode(setup)?;
+    let fields = [
+        (SORT, sort.as_str()),
+        (NAME, name),
+        (LIST, list.key()),
+        (SETUP, setup.as_str()),
+    ];
+    model::insert_in(content, tabs, id.as_str(), &fields)?;
+    Ok(id)
 }
 
 fn check(list: SourceList, name: &str, setup: &SourceTabSetup) -> Result<(), Error> {
@@ -180,54 +176,64 @@ fn check(list: SourceList, name: &str, setup: &SourceTabSetup) -> Result<(), Err
     Ok(())
 }
 
-fn encode(setup: &SourceTabSetup) -> Result<String, Error> {
-    serde_json::to_string(setup).map_err(|error| Error::Document(error.to_string()))
+fn unreadable(error: impl ToString) -> Error {
+    Error::Document(error.to_string())
 }
 
-fn of_list(entries: Vec<Entry>, list: SourceList) -> Vec<Entry> {
+fn encode(setup: &SourceTabSetup) -> Result<String, Error> {
+    serde_json::to_string(setup).map_err(unreadable)
+}
+
+fn of_list(content: &AutoCommit, tabs: &ObjId, list: SourceList) -> Vec<Entry> {
+    let mut entries = model::sorted_in(content, tabs);
+    entries.retain(|entry| entry.get(LIST) == Some(list.key()));
     entries
-        .into_iter()
-        .filter(|entry| entry.get(LIST) == Some(list.key()))
-        .collect()
+}
+
+fn list_of(key: Option<&str>) -> Result<SourceList, Error> {
+    key.and_then(SourceList::parse)
+        .ok_or_else(|| unreadable("a View tab without a list"))
 }
 
 fn tab_of(entry: &Entry) -> Result<SourceTab, Error> {
-    let list = entry
-        .get(LIST)
-        .and_then(SourceList::parse)
-        .ok_or_else(|| Error::Document("a View tab without a list".into()))?;
-    let setup = serde_json::from_str(entry.get(SETUP).unwrap_or("{}"))
-        .map_err(|error| Error::Document(error.to_string()))?;
     Ok(SourceTab {
         id: SourceTabId::stored(&entry.id),
-        list,
+        list: list_of(entry.get(LIST))?,
         name: entry.get(NAME).unwrap_or_default().to_string(),
-        setup,
+        setup: serde_json::from_str(entry.get(SETUP).unwrap_or("{}")).map_err(unreadable)?,
     })
 }
 
-fn tabs_map(content: &mut AutoCommit) -> Result<ObjId, Error> {
-    match model::child(content, &ROOT, TABS) {
-        Some(map) => Ok(map),
-        None => Ok(content.put_object(ROOT, TABS, ObjType::Map)?),
-    }
+struct Tabs<'a> {
+    content: &'a mut AutoCommit,
+    map: ObjId,
+    written: Written,
 }
 
-fn list_at(content: &AutoCommit, entry: &ObjId) -> Result<SourceList, Error> {
-    model::string(content, entry, LIST)
-        .as_deref()
-        .and_then(SourceList::parse)
-        .ok_or_else(|| Error::Document("a View tab without a list".into()))
+impl Tabs<'_> {
+    fn entry(&self, tab: &SourceTabId) -> Result<(ObjId, SourceList), Error> {
+        let entry = model::live_in(self.content, &self.map, tab.as_str()).ok_or(Error::NotFound)?;
+        let list = list_of(model::string(self.content, &entry, LIST).as_deref())?;
+        Ok((entry, list))
+    }
 }
 
 impl<S: Store> Workspace<S> {
     pub fn source_tabs(&mut self, source: &SourceId) -> Result<Vec<SourceTab>, Error> {
         self.area_of_source(source)?;
         let content = self.doc(&Document::Source(source.clone()))?;
-        let Some(map) = model::child(content, &ROOT, TABS) else {
-            return Ok(Vec::new());
-        };
-        model::sorted_in(content, &map).iter().map(tab_of).collect()
+        model::sorted(content, TABS).iter().map(tab_of).collect()
+    }
+
+    fn repository_tabs(&mut self, source: &SourceId) -> Result<Tabs<'_>, Error> {
+        let area = self.area_of_source(source)?;
+        self.repository_of(source)?;
+        let content = self.doc(&Document::Source(source.clone()))?;
+        Ok(Tabs {
+            map: model::ensure_map(content, TABS)?,
+            content,
+            written: Written::source(source, area),
+        })
     }
 
     pub(crate) fn write_add_source_tab(
@@ -239,36 +245,17 @@ impl<S: Store> Workspace<S> {
         setup: &SourceTabSetup,
     ) -> Result<Written, Error> {
         check(list, name, setup)?;
-        let area = self.area_of_source(source)?;
-        self.repository_of(source)?;
-        let id = SourceTabId::new()?;
-        let content = self.doc(&Document::Source(source.clone()))?;
-        let map = tabs_map(content)?;
-        let all = model::sorted_in(content, &map);
-        if all.len() >= MAX_SOURCE_TABS {
+        let mut tabs = self.repository_tabs(source)?;
+        if model::sorted_in(tabs.content, &tabs.map).len() >= MAX_SOURCE_TABS {
             return Err(Error::Limit(Limit {
                 name: "View tabs",
                 value: MAX_SOURCE_TABS,
             }));
         }
-        let placed = of_list(all, list);
         let place = after.map_or(Place::First, |after| Place::After(after.as_str()));
-        let sort = model::sort_at(&placed, place)?;
-        let json = encode(setup)?;
-        model::insert_in(
-            content,
-            &map,
-            id.as_str(),
-            &[
-                (SORT, sort.as_str()),
-                (NAME, name),
-                (LIST, list.key()),
-                (SETUP, json.as_str()),
-            ],
-        )?;
-        let mut written = Written::new(Document::Source(source.clone()), Changed::Pages(area));
-        written.created = Some(Created::SourceTab(id));
-        Ok(written)
+        let id = insert(tabs.content, &tabs.map, list, name, setup, place)?;
+        tabs.written.created = Some(Created::SourceTab(id));
+        Ok(tabs.written)
     }
 
     pub(crate) fn write_update_source_tab(
@@ -278,20 +265,12 @@ impl<S: Store> Workspace<S> {
         name: &str,
         setup: &SourceTabSetup,
     ) -> Result<Written, Error> {
-        let area = self.area_of_source(source)?;
-        self.repository_of(source)?;
-        let content = self.doc(&Document::Source(source.clone()))?;
-        let map = tabs_map(content)?;
-        let entry = model::live_in(content, &map, tab.as_str()).ok_or(Error::NotFound)?;
-        let list = list_at(content, &entry)?;
+        let tabs = self.repository_tabs(source)?;
+        let (entry, list) = tabs.entry(tab)?;
         check(list, name, setup)?;
-        let json = encode(setup)?;
-        content.put(&entry, NAME, name)?;
-        content.put(&entry, SETUP, json)?;
-        Ok(Written::new(
-            Document::Source(source.clone()),
-            Changed::Pages(area),
-        ))
+        tabs.content.put(&entry, NAME, name)?;
+        tabs.content.put(&entry, SETUP, encode(setup)?)?;
+        Ok(tabs.written)
     }
 
     pub(crate) fn write_move_source_tab(
@@ -300,22 +279,13 @@ impl<S: Store> Workspace<S> {
         tab: &SourceTabId,
         place: Place<&SourceTabId>,
     ) -> Result<Written, Error> {
-        let area = self.area_of_source(source)?;
-        self.repository_of(source)?;
-        let content = self.doc(&Document::Source(source.clone()))?;
-        let map = tabs_map(content)?;
-        let entry = model::live_in(content, &map, tab.as_str()).ok_or(Error::NotFound)?;
-        let list = list_at(content, &entry)?;
-        let siblings: Vec<Entry> = of_list(model::sorted_in(content, &map), list)
-            .into_iter()
-            .filter(|known| known.id != tab.as_str())
-            .collect();
+        let tabs = self.repository_tabs(source)?;
+        let (entry, list) = tabs.entry(tab)?;
+        let mut siblings = of_list(tabs.content, &tabs.map, list);
+        siblings.retain(|known| known.id != tab.as_str());
         let sort = model::sort_at(&siblings, place.map(SourceTabId::as_str))?;
-        content.put(&entry, SORT, sort)?;
-        Ok(Written::new(
-            Document::Source(source.clone()),
-            Changed::Pages(area),
-        ))
+        tabs.content.put(&entry, SORT, sort)?;
+        Ok(tabs.written)
     }
 
     pub(crate) fn write_remove_source_tab(
@@ -323,15 +293,9 @@ impl<S: Store> Workspace<S> {
         source: &SourceId,
         tab: &SourceTabId,
     ) -> Result<Written, Error> {
-        let area = self.area_of_source(source)?;
-        self.repository_of(source)?;
-        let content = self.doc(&Document::Source(source.clone()))?;
-        let map = tabs_map(content)?;
-        let entry = model::live_in(content, &map, tab.as_str()).ok_or(Error::NotFound)?;
-        model::mark_deleted(content, &entry)?;
-        Ok(Written::new(
-            Document::Source(source.clone()),
-            Changed::Pages(area),
-        ))
+        let tabs = self.repository_tabs(source)?;
+        let (entry, _) = tabs.entry(tab)?;
+        model::mark_deleted(tabs.content, &entry)?;
+        Ok(tabs.written)
     }
 }

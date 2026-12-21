@@ -11,6 +11,10 @@ mod attachment;
 mod automation;
 mod calculation;
 mod capability;
+mod capability_edit;
+mod capability_rules;
+mod capability_text;
+mod capability_title;
 mod capability_transfer;
 mod chart;
 mod cli;
@@ -44,6 +48,7 @@ mod section_value;
 mod skill_file;
 mod sort_key;
 mod source;
+mod source_file;
 mod source_repository;
 mod source_tab;
 mod store;
@@ -122,7 +127,7 @@ pub use mutation::{
     Request, TextStyle,
 };
 pub use proposal::Proposal;
-pub use repository_link::{GithubView, Qualifier, github_view, qualifier};
+pub use repository_link::{GithubView, github_view};
 pub use review::{
     CodeReview, Pending, ReviewMarks, ReviewState, by_agent, reverting, reviewable, settled,
 };
@@ -136,9 +141,9 @@ pub use search::{
     Found, Hit, INDEX_VERSION, IndexEntry, IndexWrite, block_of, is_chunk_of, search_words,
 };
 pub use section::{Paragraph, Run, SectionEdit, TextMark};
-pub use source::{
-    Column, FileEntry, MAX_SOURCE_CELLS, MAX_SOURCE_FILE, Shown, SourceEntry, SourceFile,
-    SourceKind, SourceTable, SourceUser, list_source, read_source,
+pub use source::{SourceEntry, SourceKind, SourceUser};
+pub use source_file::{
+    Column, FileEntry, MAX_SOURCE_FILE, Shown, SourceFile, SourceTable, list_source, read_source,
 };
 pub use source_repository::Repository;
 pub use source_tab::{SourceFilter, SourceList, SourceTab, SourceTabSetup};

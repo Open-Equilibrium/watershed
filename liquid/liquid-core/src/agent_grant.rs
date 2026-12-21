@@ -1,7 +1,7 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use automerge::ReadDoc;
 use automerge::transaction::Transactable;
-use automerge::{AutoCommit, ObjType, ROOT, ReadDoc};
 
 use crate::model::{self, Entry};
 use crate::store::Store;
@@ -89,13 +89,6 @@ fn now_ms() -> i64 {
         .as_millis() as i64
 }
 
-fn top(doc: &mut AutoCommit) -> Result<automerge::ObjId, Error> {
-    match model::child(doc, &ROOT, GRANTS) {
-        Some(map) => Ok(map),
-        None => Ok(doc.put_object(ROOT, GRANTS, ObjType::Map)?),
-    }
-}
-
 impl<S: Store> Workspace<S> {
     pub fn agent_grants(&mut self) -> Result<Vec<AgentGrant>, Error> {
         let doc = self.doc(&Document::Workspace)?;
@@ -152,7 +145,7 @@ impl<S: Store> Workspace<S> {
         fields: &[(&str, &str)],
     ) -> Result<Written, Error> {
         let doc = self.doc(&Document::Workspace)?;
-        let map = top(doc)?;
+        let map = model::ensure_map(doc, GRANTS)?;
         match model::live_in(doc, &map, thread) {
             Some(entry) => {
                 for (key, value) in fields {

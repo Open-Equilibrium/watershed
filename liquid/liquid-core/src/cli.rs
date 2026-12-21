@@ -444,9 +444,9 @@ impl<S: Store> Workspace<S> {
             return Ok(Vec::new());
         }
         Ok(content
-            .codes
+            .items
             .into_iter()
-            .map(|code| (code.id, code.name))
+            .filter_map(|held| Some((held.id.code().ok()?.clone(), held.name)))
             .collect())
     }
 

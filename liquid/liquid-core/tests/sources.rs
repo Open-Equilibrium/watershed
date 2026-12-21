@@ -314,7 +314,8 @@ fn a_folder_source_shows_its_files_and_nothing_outside_it() {
         SourceKind::Folder
     );
 
-    let entries = private.workspace.source_entries(&source, "").unwrap();
+    let entries =
+        liquid_core::list_source(&private.workspace.source_root(&source).unwrap(), "").unwrap();
     let names: Vec<(&str, bool)> = entries
         .iter()
         .map(|entry| (entry.name.as_str(), entry.folder))
@@ -327,7 +328,9 @@ fn a_folder_source_shows_its_files_and_nothing_outside_it() {
             ("schema.sql", false)
         ]
     );
-    let inner = private.workspace.source_entries(&source, "drafts").unwrap();
+    let inner =
+        liquid_core::list_source(&private.workspace.source_root(&source).unwrap(), "drafts")
+            .unwrap();
     assert_eq!(inner[0].name, "idea.txt");
 
     assert_eq!(

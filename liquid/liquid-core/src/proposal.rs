@@ -2,18 +2,18 @@ use std::collections::HashMap;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use automerge::transaction::Transactable;
-use automerge::{AutoCommit, ObjId, ObjType, ROOT};
+use automerge::{AutoCommit, ObjId, ROOT};
 use serde::{Deserialize, Serialize};
 
 use crate::agent::{scope_of, sensitive_kind};
-use crate::model::{self, SORT};
+use crate::model::{self};
 use crate::role::Scope;
 use crate::store::Store;
 use crate::workspace::Written;
 use crate::workspace_commit::Turn;
 use crate::{
     Action, ActionId, Actor, Applied, BlockId, Capability, Changed, Created, Document, Error,
-    Mutation, Operation, Origin, Permission, ProposalId, RowId, Sensitive, Workspace,
+    Mutation, Operation, Origin, Permission, Place, ProposalId, RowId, Sensitive, Workspace,
 };
 
 const PROPOSALS: &str = "proposals";
@@ -51,13 +51,6 @@ pub struct Proposal {
     pub run: Option<(BlockId, String)>,
 }
 
-fn top(doc: &mut AutoCommit) -> Result<ObjId, Error> {
-    match model::child(doc, &ROOT, PROPOSALS) {
-        Some(map) => Ok(map),
-        None => Ok(doc.put_object(ROOT, PROPOSALS, ObjType::Map)?),
-    }
-}
-
 fn read(doc: &AutoCommit) -> Vec<Proposal> {
     let Some(map) = model::child(doc, &ROOT, PROPOSALS) else {
         return Vec::new();
@@ -78,23 +71,21 @@ fn read(doc: &AutoCommit) -> Vec<Proposal> {
 }
 
 fn put(doc: &mut AutoCommit, proposal: &Proposal) -> Result<(), Error> {
-    let map = top(doc)?;
-    let live = model::sorted_in(doc, &map);
-    if live.len() >= MAX_PROPOSALS {
+    let map = model::ensure_map(doc, PROPOSALS)?;
+    if model::sorted_in(doc, &map).len() >= MAX_PROPOSALS {
         return Err(Error::TooMany);
     }
-    let last = live.last().map(|entry| entry.id.as_str());
-    let sort = model::sort_after(&live, last)?;
     let actor = serde_json::to_string(&proposal.actor).map_err(|_| Error::WrongKind)?;
     let steps = serde_json::to_string(&proposal.steps).map_err(|_| Error::WrongKind)?;
     let run = serde_json::to_string(&proposal.run).map_err(|_| Error::WrongKind)?;
     let at = proposal.at.to_string();
-    model::insert_in(
+    model::insert_under(
         doc,
         &map,
         proposal.id.as_str(),
+        None,
+        Place::Last,
         &[
-            (SORT, sort.as_str()),
             (ACTOR, actor.as_str()),
             (AT, at.as_str()),
             (DESCRIPTION, proposal.description.as_str()),

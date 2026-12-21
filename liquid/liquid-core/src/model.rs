@@ -194,7 +194,14 @@ pub(crate) fn insert_in(
     Ok(entry)
 }
 
-fn top(doc: &AutoCommit, map: &str) -> Result<ObjId, Error> {
+pub(crate) fn ensure_map(doc: &mut AutoCommit, key: &str) -> Result<ObjId, Error> {
+    match child(doc, &ROOT, key) {
+        Some(map) => Ok(map),
+        None => Ok(doc.put_object(ROOT, key, ObjType::Map)?),
+    }
+}
+
+pub(crate) fn top(doc: &AutoCommit, map: &str) -> Result<ObjId, Error> {
     child(doc, &ROOT, map).ok_or_else(|| Error::Document(format!("no top-level map {map}")))
 }
 
@@ -325,6 +332,56 @@ pub(crate) fn sort_after(siblings: &[Entry], after: Option<&str>) -> Result<Stri
 
 pub(crate) fn sort_at(siblings: &[Entry], place: Place<&str>) -> Result<String, Error> {
     crate::sort_key::at(siblings, place, |entry| entry.id.as_str(), Entry::sort)
+}
+
+fn siblings(doc: &AutoCommit, map: &ObjId, parent: Option<&str>) -> Vec<Entry> {
+    let mut entries = sorted_in(doc, map);
+    entries.retain(|entry| entry.get(PARENT) == parent);
+    entries
+}
+
+pub(crate) fn live_parent<'a>(
+    doc: &AutoCommit,
+    parent: Option<&'a PageId>,
+) -> Result<Option<&'a str>, Error> {
+    match parent.map(PageId::as_str) {
+        Some(parent) if live(doc, PAGES, parent).is_none() => Err(Error::NotFound),
+        parent => Ok(parent),
+    }
+}
+
+pub(crate) fn insert_under(
+    doc: &mut AutoCommit,
+    map: &ObjId,
+    id: &str,
+    parent: Option<&str>,
+    place: Place<&str>,
+    fields: &[(&str, &str)],
+) -> Result<ObjId, Error> {
+    let sort = sort_at(&siblings(doc, map, parent), place)?;
+    let mut all = vec![(SORT, sort.as_str())];
+    all.extend(parent.map(|parent| (PARENT, parent)));
+    all.extend_from_slice(fields);
+    insert_in(doc, map, id, &all)
+}
+
+pub(crate) fn move_under(
+    doc: &mut AutoCommit,
+    map: &ObjId,
+    id: &str,
+    parent: Option<&str>,
+    place: Place<&str>,
+) -> Result<(), Error> {
+    let entry = live_in(doc, map, id).ok_or(Error::NotFound)?;
+    let mut siblings = siblings(doc, map, parent);
+    siblings.retain(|known| known.id != id);
+    let sort = sort_at(&siblings, place)?;
+    match parent {
+        Some(parent) => doc.put(&entry, PARENT, parent)?,
+        None if doc.get(&entry, PARENT)?.is_some() => doc.delete(&entry, PARENT)?,
+        None => {}
+    }
+    Ok(doc.put(&entry, SORT, sort)?)
 }
 
 pub(crate) fn areas(doc: &AutoCommit) -> Vec<Area> {

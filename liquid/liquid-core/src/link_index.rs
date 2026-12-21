@@ -33,11 +33,10 @@ pub(crate) fn relink(
     linker: &BlockId,
     targets: &[BlockId],
 ) -> Result<(), Error> {
-    let map = match model::child(doc, &ROOT, LINKERS) {
-        Some(map) => map,
-        None if targets.is_empty() => return Ok(()),
-        None => doc.put_object(ROOT, LINKERS, ObjType::Map)?,
-    };
+    if targets.is_empty() && model::child(doc, &ROOT, LINKERS).is_none() {
+        return Ok(());
+    }
+    let map = model::ensure_map(doc, LINKERS)?;
     for target in keys(doc, &map) {
         let Some(found) = model::child(doc, &map, &target) else {
             continue;
@@ -79,9 +78,7 @@ impl<S: Store> Workspace<S> {
             edges.push((table.id.clone(), database::link_targets(doc, &table.id)?));
         }
         let doc = self.doc(&Document::Workspace)?;
-        if model::child(doc, &ROOT, LINKERS).is_none() {
-            doc.put_object(ROOT, LINKERS, ObjType::Map)?;
-        }
+        model::ensure_map(doc, LINKERS)?;
         for (linker, targets) in &edges {
             relink(doc, linker, targets)?;
         }
