@@ -40,7 +40,10 @@ class _QueryAnchorState extends State<QueryAnchor> {
   );
 }
 
-Widget Function(VoidCallback close) choosing(List<Choice> choices) =>
+Widget Function(VoidCallback close) choosing(
+  List<Choice> choices, {
+  bool again = true,
+}) =>
     (close) => choiceMenu([
       for (final (label, chosen, onTap) in choices)
         (
@@ -48,7 +51,7 @@ Widget Function(VoidCallback close) choosing(List<Choice> choices) =>
           chosen,
           () {
             close();
-            onTap();
+            if (again || !chosen) onTap();
           },
         ),
     ]);
