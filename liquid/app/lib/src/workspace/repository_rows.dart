@@ -132,8 +132,7 @@ class RepositoryList extends ChangeNotifier {
   RepositoryQuery? _query;
   List<RepositoryRow> _rows = const [];
   List<RepositoryRow>? _waiting;
-  var _order = const <String>[];
-  var _firstPage = 0;
+  int _pages = 1;
   Object? _next;
   int _generation = 0;
   Timer? _timer;
@@ -186,6 +185,7 @@ class RepositoryList extends ChangeNotifier {
 
   void forget() {
     _rows = const [];
+    _pages = 1;
     _waiting = null;
     _next = null;
     forgetThreads();
@@ -228,10 +228,11 @@ class RepositoryList extends ChangeNotifier {
     if (_reads == null || rateLimited) return;
     final same = query == _query;
     _query = query;
+    if (!same) _pages = 1;
     final generation = ++_generation;
     loading = true;
     notifyListeners();
-    final read = await _readFrom(query, null);
+    final read = await _readPages(query, generation);
     if (_disposed || generation != _generation) return;
     loading = false;
     _apply(read, same: same);
@@ -258,7 +259,7 @@ class RepositoryList extends ChangeNotifier {
         for (final row in read.rows)
           if (known.add(row.key)) row,
       ];
-      _order = {..._order, for (final row in read.rows) row.key}.toList();
+      _pages++;
       _next = read.next;
     }
     notifyListeners();
@@ -291,6 +292,23 @@ class RepositoryList extends ChangeNotifier {
           })
         : null;
     _armLimit();
+  }
+
+  Future<_Read> _readPages(RepositoryQuery query, int generation) async {
+    var read = await _readFrom(query, null);
+    final rows = [...read.rows];
+    for (var page = 1; page < _pages; page++) {
+      if (read.problem != null || read.next == null) break;
+      if (_disposed || generation != _generation) break;
+      read = await _readFrom(query, read.next);
+      rows.addAll(read.rows);
+    }
+    return _Read(
+      rows: rows,
+      next: read.next,
+      problem: read.problem,
+      text: read.text,
+    );
   }
 
   Future<_Read> _readFrom(RepositoryQuery query, Object? cursor) async {
@@ -445,46 +463,18 @@ class RepositoryList extends ChangeNotifier {
     }
     final fresh = {for (final row in read.rows) row.key: row};
     if (!same || _rows.isEmpty) {
-      _rows = read.rows;
-      _order = fresh.keys.toList();
-      _firstPage = _order.length;
+      _rows = fresh.values.toList();
       _waiting = null;
-      _next = read.next;
     } else {
       final known = {for (final row in _rows) row.key};
       final arrived = [
-        for (final row in read.rows)
+        for (final row in fresh.values)
           if (!known.contains(row.key)) row,
       ];
-      final firstPage = _order.take(_firstPage).toSet();
-      final pushed = !fresh.keys.every(firstPage.contains);
-      final reach =
-          1 +
-          _order.indexOf(
-            fresh.keys.lastWhere(_order.contains, orElse: () => ''),
-          );
-      final later = read.next == null
-          ? _order.length
-          : pushed
-          ? reach
-          : _firstPage;
-      final beyond = {
-        if (_order.length > _firstPage)
-          for (final key in _order.skip(later))
-            if (!fresh.containsKey(key)) key,
-      };
-      _order = [...fresh.keys, ...beyond];
-      _firstPage = fresh.length;
-      _rows = [
-        for (final row in _rows)
-          if (fresh[row.key] case final update?)
-            update
-          else if (beyond.contains(row.key))
-            row,
-      ];
+      _rows = [for (final row in _rows) ?fresh[row.key]];
       _waiting = arrived.isEmpty ? null : arrived;
-      if (beyond.isEmpty) _next = read.next;
     }
+    _next = read.next;
     refreshedAt = DateTime.now();
   }
 

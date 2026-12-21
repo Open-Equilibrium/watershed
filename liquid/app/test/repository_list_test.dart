@@ -440,94 +440,84 @@ void main() {
     expect(keysOf(list), ['4', '1', '2']);
   });
 
-  test('a row that a new one pushes past the first page stays in the list once '
-      'Load more read the pages after it', () async {
+  test(
+    'after Load more a refresh keeps the rows that moved to another page and '
+    'drops the closed ones',
+    () async {
+      const query = RepositoryQuery(list: BridgeSourceList.pullRequests);
+      final [a, b, c, e] = [
+        prOf(1, 'A'),
+        prOf(2, 'B'),
+        prOf(3, 'C'),
+        prOf(5, 'E'),
+      ];
+      final [f, g] = [prOf(6, 'F'), prOf(7, 'G')];
+      for (final (reason, first, second, shown, waiting) in [
+        ('2 closed', [a, c], [e], ['1', '3', '5'], 0),
+        ('3 closed', [a, b], [e], ['1', '2', '5'], 0),
+        ('2 moved down unseen', [a], [b, c, e], ['1', '2', '3', '5'], 0),
+        (
+          'the first page has no match',
+          <BridgePullRequestSummary>[],
+          [c, e],
+          ['3', '5'],
+          0,
+        ),
+        ('6 opened', [f, a], [b, c, e], ['1', '2', '3', '5'], 1),
+        ('5 moved up, 6 opened', [f, e], [a, b, c], ['1', '2', '3', '5'], 1),
+        ('6 and 7 opened', [g, f], [a, b, c, e], ['1', '2', '3', '5'], 2),
+        (
+          '2 read twice while moving',
+          [a, b],
+          [b, c, e],
+          ['1', '2', '3', '5'],
+          0,
+        ),
+      ]) {
+        git
+          ..listed = [a, b]
+          ..listNext = [const BridgeListCursor(key: 'page', cursor: 'next')]
+          ..listedNext = [c, e];
+        final list = boundList();
+        await list.refresh(query);
+        await list.loadMore();
+        git
+          ..listed = first
+          ..listedNext = second;
+        await list.refresh(query);
+        expect(keysOf(list), shown, reason: reason);
+        expect(list.waitingCount, waiting, reason: reason);
+        expect(list.hasMore, isFalse, reason: reason);
+        await list.refresh(query);
+        expect(keysOf(list), shown, reason: '$reason, read again');
+        expect(list.waitingCount, waiting, reason: '$reason, read again');
+      }
+    },
+  );
+
+  test('a refresh whose later page fails keeps every row, and a new search '
+      'reads one page again', () async {
+    const query = RepositoryQuery(list: BridgeSourceList.pullRequests);
     git
       ..listed = [prOf(1, 'A'), prOf(2, 'B')]
       ..listNext = [const BridgeListCursor(key: 'page', cursor: 'next')]
       ..listedNext = [prOf(3, 'C')];
     final list = boundList();
-    const query = RepositoryQuery(list: BridgeSourceList.pullRequests);
     await list.refresh(query);
     await list.loadMore();
-    git.listed = [prOf(4, 'D'), prOf(1, 'A')];
-    await list.refresh(query);
-    list.showWaiting();
-    await list.refresh(query);
-    expect(keysOf(list), ['4', '1', '2', '3']);
-  });
-
-  test('a first-page row that closes leaves the list after Load more, and a '
-      'row that only moved to a later page stays', () async {
     git
-      ..listed = [prOf(1, 'A'), prOf(2, 'B')]
-      ..listNext = [const BridgeListCursor(key: 'page', cursor: 'next')]
-      ..listedNext = [prOf(3, 'C'), prOf(5, 'E')];
-    final list = boundList();
-    const query = RepositoryQuery(list: BridgeSourceList.pullRequests);
+      ..listed = [prOf(1, 'A')]
+      ..failures['listMore'] = 'offline';
     await list.refresh(query);
-    await list.loadMore();
-    git.listed = [prOf(1, 'A'), prOf(3, 'C')];
-    await list.refresh(query);
-    expect(keysOf(list), ['1', '3', '5']);
+    expect(keysOf(list), ['1', '2', '3']);
+    expect(list.problem, isNotNull);
 
-    git.listed = [prOf(5, 'E'), prOf(1, 'A')];
-    await list.refresh(query);
-    expect(keysOf(list), ['1', '3', '5']);
-
-    git.listed = [prOf(6, 'F'), prOf(5, 'E')];
-    await list.refresh(query);
-    list.showWaiting();
-    expect(keysOf(list), ['6', '1', '3', '5']);
-
-    git.listed = [prOf(6, 'F'), prOf(1, 'A')];
-    await list.refresh(query);
-    expect(keysOf(list), ['6', '1', '3']);
-
-    git
-      ..listed = [prOf(6, 'F')]
-      ..listNext = null;
-    await list.refresh(query);
-    expect(keysOf(list), ['6']);
-  });
-
-  test('a first page that shrinks, empties or takes in a new last row drops '
-      'its missing rows after Load more', () async {
-    const query = RepositoryQuery(list: BridgeSourceList.pullRequests);
-    for (final (first, kept) in [
-      ([prOf(1, 'A')], ['1', '3', '5']),
-      (<BridgePullRequestSummary>[], ['3', '5']),
-      ([prOf(2, 'B'), prOf(6, 'F')], ['2', '3', '5']),
-    ]) {
-      git
-        ..listed = [prOf(1, 'A'), prOf(2, 'B')]
-        ..listNext = [const BridgeListCursor(key: 'page', cursor: 'next')]
-        ..listedNext = [prOf(3, 'C'), prOf(5, 'E')];
-      final list = boundList();
-      await list.refresh(query);
-      await list.loadMore();
-      git.listed = first;
-      await list.refresh(query);
-      await list.refresh(query);
-      expect(keysOf(list), kept);
-    }
-  });
-
-  test('a row Load more read leaves the list once it was on the first page '
-      'and closed', () async {
-    git
-      ..listed = [prOf(1, 'A'), prOf(2, 'B')]
-      ..listNext = [const BridgeListCursor(key: 'page', cursor: 'next')]
-      ..listedNext = [prOf(3, 'C'), prOf(5, 'E')];
-    final list = boundList();
-    const query = RepositoryQuery(list: BridgeSourceList.pullRequests);
-    await list.refresh(query);
-    await list.loadMore();
-    git.listed = [prOf(3, 'C'), prOf(1, 'A'), prOf(2, 'B')];
-    await list.refresh(query);
-    git.listed = [prOf(1, 'A'), prOf(2, 'B')];
-    await list.refresh(query);
-    expect(keysOf(list), ['1', '2', '5']);
+    await list.refresh(
+      const RepositoryQuery(list: BridgeSourceList.pullRequests, search: 'a'),
+    );
+    expect(keysOf(list), ['1']);
+    expect(list.problem, isNull);
+    expect(list.hasMore, isTrue);
   });
 
   test('a Source pointed at another repository shows only that '
