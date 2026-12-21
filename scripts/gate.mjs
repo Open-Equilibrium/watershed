@@ -49,6 +49,8 @@ function changes(base, ci) {
 
 const options = cmd => ({ cwd: cmd === "flutter" ? join(root, app) : root, stdio: "inherit" });
 const run = (cmd, ...args) => execFileSync(cmd, args, options(cmd));
+const buildWorker = () =>
+  run("cargo", "build", "--locked", "-p", "liquid-app-runtime", "--features", "worker,unconfined-for-tests");
 
 async function test(cmd, ...args) {
   console.time(cmd + " tests");
@@ -79,6 +81,7 @@ async function main([mode, arg, extra]) {
     `, "coverage", ...nextest, "--workspace", "--all-features");
   }
   if (suite === "dart-coverage") {
+    buildWorker();
     run("flutter", "test", "--concurrency=3", "--coverage");
     return run("node", "scripts/check-dart-coverage.mjs");
   }
@@ -96,19 +99,18 @@ async function main([mode, arg, extra]) {
   let packages = suitePackages(plan.rust);
   if ((windows || suite === "rust") && !packages.length) packages = suitePackages(select(["Cargo.toml"]).rust);
   const rust = (!ci || suite === "rust" || windows) && packages.length;
-  if (rust && packages.some(name => name.startsWith("liquid"))) {
-    run("cargo", "build", "--locked", "-p", "liquid-app-runtime", "--features", "worker,unconfined-for-tests");
-  }
+  const flutter = (!ci || suite === "flutter") && plan.flutter.length;
+  if (flutter || (rust && packages.some(name => name.startsWith("liquid")))) buildWorker();
   const python = (!ci || suite === "python") && plan.python &&
     test("node", "scripts/run-python.mjs", "-m", "unittest", "discover", "-s", "tests", "-p", "test_*.py");
   if (rust) await test(...nextest, ...(ci ? [] : ["--profile", "local"]),
     ...packages.flatMap(name => ["-p", name]), ...(windows ? [] : ["--all-features"]));
   await python;
-  if (!ci && plan.flutter.length) {
+  if (!ci && flutter) {
     run("flutter", "pub", "get", "--enforce-lockfile");
     run("flutter", "analyze");
   }
-  if ((!ci || suite === "flutter") && plan.flutter.length) await test("flutter", "test", "--concurrency=3", ...plan.flutter);
+  if (flutter) await test("flutter", "test", "--concurrency=3", ...plan.flutter);
 }
 
 if (import.meta.main) await main(process.argv.slice(2));
