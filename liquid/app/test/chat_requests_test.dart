@@ -63,9 +63,11 @@ void main() {
     expectOne(find.text('rm two'));
   });
 
-  testWidgets('an approval names its kind and warning, and More offers the '
-      'options no button shows', (tester) async {
-    await showRunning(
+  testWidgets('an approval names its kind and warning, and Approve, Decline '
+      'and each option under More send exactly their own answer', (
+    tester,
+  ) async {
+    var chat = await showRunning(
       tester,
       requests: [
         approvalOf(
@@ -83,12 +85,21 @@ void main() {
     );
     expectOne(find.text('Command approval'));
     expectOne(find.text('rm -rf build'));
-    expectOne(find.byTooltip('Runs outside the project'));
+    await tap(tester, find.byTooltip('Runs outside the project'));
+    expect(chat.actions, ['respond a1 accept']);
 
-    final chat = await showRunning(tester, requests: [approvalOf('a1')]);
-    await tap(tester, find.text('More'));
-    await tap(tester, find.text('Always allow this thread'));
-    expect(chat.actions, ['respond a1 acceptForSession']);
+    for (final (labels, answer) in [
+      (['Decline'], 'decline'),
+      (['Approve'], 'accept'),
+      (['More', 'Always allow this thread'], 'acceptForSession'),
+      (['More', 'Cancel'], 'cancel'),
+    ]) {
+      chat = await showRunning(tester, requests: [approvalOf('a1')]);
+      for (final label in labels) {
+        await tap(tester, find.text(label));
+      }
+      expect(chat.actions, ['respond a1 $answer']);
+    }
   });
 
   testWidgets('an approval shows once its request opens, even before its item '
