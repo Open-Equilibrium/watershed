@@ -47,24 +47,19 @@ class AgentsState {
     for (final hosted in list.value) ...hosted.agent.threads,
   };
 
-  HostAgent? ofThread(String? id, String? address) {
-    for (final hosted in list.value) {
-      if (hosted.address == address && hosted.agent.threads.contains(id)) {
-        return hosted;
-      }
-    }
-    return null;
-  }
+  HostAgent? _find(String? address, bool Function(BridgeAgent agent) match) =>
+      list.value
+          .where((hosted) => hosted.address == address && match(hosted.agent))
+          .firstOrNull;
+
+  HostAgent? ofThread(String? id, String? address) =>
+      _find(address, (agent) => agent.threads.contains(id));
 
   HostAgent? hostedOf(ThreadSession thread) =>
       ofThread(thread.key.thread, thread.address);
 
-  HostAgent? named(String name, String? address) {
-    for (final hosted in list.value) {
-      if (hosted.address == address && hosted.name == name) return hosted;
-    }
-    return null;
-  }
+  HostAgent? named(String name, String? address) =>
+      _find(address, (agent) => agent.name == name);
 
   Future<void> load() async {
     final loading = ++_loads;
@@ -207,17 +202,10 @@ class AgentsState {
     final root = thread.root;
     if (found == null || id == null || root == null) return false;
     final (hosted, said) = found;
-    try {
-      await _host(hosted).agentMention(root, hosted.agent.id, id, said);
+    return _state.act(() async {
+      await hostFor(hosted).agentMention(root, hosted.agent.id, id, said);
       await thread.readAgentMentions();
-      return true;
-    } on Object catch (error) {
-      _state.notify(
-        NoticeLevel.error,
-        'Could not send the message to ${hosted.name}: $error',
-      );
-      return false;
-    }
+    }, 'send the message to ${hosted.name}');
   }
 
   (HostAgent, String)? _mentioned(String text) {
@@ -267,17 +255,10 @@ class AgentsState {
     (host, id) => host.agentUpdate(id, permissions: permissions),
   );
 
-  Future<String?> instructions(HostAgent hosted) async {
-    try {
-      return await _host(hosted).agentInstructions(hosted.agent.id);
-    } on Object catch (error) {
-      _state.notify(
-        NoticeLevel.error,
-        'Could not read the instructions: $error',
-      );
-      return null;
-    }
-  }
+  Future<String?> instructions(HostAgent hosted) => _state.attempt(
+    () => hostFor(hosted).agentInstructions(hosted.agent.id),
+    'read the instructions',
+  );
 
   Future<void> setInstructions(HostAgent hosted, String text) => _changeOf(
     hosted,
@@ -292,29 +273,24 @@ class AgentsState {
   ) async {
     final hosted = open.value;
     if (hosted == null) return null;
-    try {
-      final added = await _host(hosted)
+    return _state.attempt(() async {
+      final added = await hostFor(hosted)
           .agentRoutineAdd(hosted.agent.id, title, prompt, schedule);
       await load();
       return added;
-    } on Object catch (error) {
-      _state.notify(NoticeLevel.error, 'Could not add the routine: $error');
-      return null;
-    }
+    }, 'add the routine');
   }
 
   Future<void> remove(HostAgent hosted) async {
     if (open.value?.agent.id == hosted.agent.id) _state.newSession();
-    try {
-      final memory = await _host(hosted).agentRemove(hosted.agent.id);
+    await _state.act(() async {
+      final memory = await hostFor(hosted).agentRemove(hosted.agent.id);
       await load();
       _state.notify(
         NoticeLevel.info,
         'Removed ${hosted.name}; its memory stays in $memory.',
       );
-    } on Object catch (error) {
-      _state.notify(NoticeLevel.error, 'Could not remove the agent: $error');
-    }
+    }, 'remove the agent');
   }
 
   Future<void> _change(
@@ -332,16 +308,14 @@ class AgentsState {
     Future<Object?> Function(HostBackend host, String id) action,
   ) async {
     final thread = _state.thread;
-    try {
-      await action(_host(hosted), hosted.agent.id);
+    await _state.act(() async {
+      await action(hostFor(hosted), hosted.agent.id);
       await load();
       await thread.readAgentChanges();
-    } on Object catch (error) {
-      _state.notify(NoticeLevel.error, 'Could not $what: $error');
-    }
+    }, what);
   }
 
-  HostBackend _host(HostAgent hosted) =>
+  HostBackend hostFor(HostAgent hosted) =>
       _state.hostOf(hosted.address) ??
       (throw StateError('Liquid is not connected to the agent host.'));
 }

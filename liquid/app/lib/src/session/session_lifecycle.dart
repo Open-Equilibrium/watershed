@@ -168,15 +168,7 @@ extension SessionLifecycle on SessionState {
       (folders?.holds(root) ?? false) || ThreadFolders.isNoProjectFolder(root);
 
   Future<void> openRelated(String id) async {
-    final root =
-        recent.value
-            .where(
-              (listed) =>
-                  listed.thread.id == id && listed.address == thread.address,
-            )
-            .firstOrNull
-            ?.root ??
-        thread.root;
+    final root = listedThread(id, thread.address)?.root ?? thread.root;
     if (root == null) {
       notify(NoticeLevel.error, '$openFailure: its folder is unknown.');
       return;

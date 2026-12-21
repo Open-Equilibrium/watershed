@@ -111,17 +111,11 @@ extension ThreadPanels on ThreadSession {
       statisticsProblem.value = (title: 'No statistics shown', text: text);
       _state.notify(NoticeLevel.warning, text);
     }
-    try {
-      final window = await session.context();
-      if (_left) return;
-      contextWindow.value = window;
-    } on Object catch (error) {
-      if (_left) return;
-      _state.notify(
-        NoticeLevel.warning,
-        'Could not read the context window: $error',
-      );
-    }
+    await _read(
+      'the context window',
+      session.context,
+      (value) => contextWindow.value = value,
+    );
     await _read(
       'the usage limits',
       session.usageLimits,

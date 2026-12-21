@@ -382,38 +382,35 @@ class _ChatViewState extends State<ChatView> {
                                       const SinceLastVisit(),
                                     if (item.routine != null)
                                       RoutineHeading(state: state, item: item),
-                                    switch (item.marker) {
-                                      final text? => MoveMarker(text),
-                                      null => switch (item.turnEnd) {
-                                        final turn? => GitStatusBuilder(
-                                          state: state,
-                                          builder: (git) => TurnChanges(
-                                            turn: turn,
-                                            onOpenDiff:
-                                                !git.gitThread ||
-                                                    widget.onOpenDiff == null
-                                                ? null
-                                                : () => widget.onOpenDiff!(
-                                                    turn.number,
-                                                  ),
-                                            onRevert: () => unawaited(
-                                              confirmRevert(
-                                                context,
-                                                state,
-                                                turn.number,
-                                              ),
+                                    switch (item.turnEnd) {
+                                      final turn? => GitStatusBuilder(
+                                        state: state,
+                                        builder: (git) => TurnChanges(
+                                          turn: turn,
+                                          onOpenDiff:
+                                              !git.gitThread ||
+                                                  widget.onOpenDiff == null
+                                              ? null
+                                              : () => widget.onOpenDiff!(
+                                                  turn.number,
+                                                ),
+                                          onRevert: () => unawaited(
+                                            confirmRevert(
+                                              context,
+                                              state,
+                                              turn.number,
                                             ),
                                           ),
                                         ),
-                                        null => ItemTile(
-                                          item: item,
-                                          state: state,
-                                          workspace: widget.cards?.workspace,
-                                          openCode: widget.openCode,
-                                          replyPlace: replies[item.id],
-                                          continuesSteer: continuesSteer,
-                                        ),
-                                      },
+                                      ),
+                                      null => ItemTile(
+                                        item: item,
+                                        state: state,
+                                        workspace: widget.cards?.workspace,
+                                        openCode: widget.openCode,
+                                        replyPlace: replies[item.id],
+                                        continuesSteer: continuesSteer,
+                                      ),
                                     },
                                     if (extras.lastOfTurn.contains(item.id))
                                       AgentTurnLines(
@@ -659,7 +656,6 @@ class _MinimapState extends State<_Minimap> {
 List<List<ItemView>> _rows(List<ItemView> items, AgentExtras extras) {
   bool plain(ItemView item) =>
       (_isToolCall(item) || item.kind == BridgeItemKind.reasoning) &&
-      item.marker == null &&
       item.turnEnd == null &&
       item.routine == null &&
       !extras.divider.contains(item.id);
@@ -707,7 +703,6 @@ typedef _Fold = ({String label, bool open});
     final item = row.first;
     final last = row.last;
     return finished.containsKey(item.turn) &&
-        item.marker == null &&
         item.turnEnd == null &&
         item.routine == null &&
         !extras.divider.contains(item.id) &&
@@ -1639,28 +1634,6 @@ class _ToolRowState extends State<ToolRow> {
           ],
         );
       },
-    );
-  }
-}
-
-class MoveMarker extends StatelessWidget {
-  const MoveMarker(this.text, {super.key});
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    final rule = Expanded(child: Divider(height: 1, color: ws.border));
-    return Row(
-      children: [
-        rule,
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space3),
-          child: Text(text, style: smallStyle(ws.textFaint)),
-        ),
-        rule,
-      ],
     );
   }
 }

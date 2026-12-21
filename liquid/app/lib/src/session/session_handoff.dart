@@ -46,23 +46,13 @@ extension ThreadHandoff on ThreadSession {
     final id = _session?.id;
     final root = this.root;
     if (id == null || root == null) return;
-    try {
-      await _state._connected(address).handoffCancel(root, id);
-    } on Object catch (error) {
-      _state.notify(
-        NoticeLevel.error,
-        'Could not keep the thread here: $error',
-      );
-    }
+    await _state.act(
+      () => _state._connected(address).handoffCancel(root, id),
+      'keep the thread here',
+    );
   }
 
-  HostThread? get handoffListing {
-    final id = _session?.id;
-    if (id == null) return null;
-    return _state.recent.value
-        .where((listed) => listed.thread.id == id && listed.address == address)
-        .firstOrNull;
-  }
+  HostThread? get handoffListing => _state.listedThread(_session?.id, address);
 
   Future<void> readHandoff() async {
     final session = _session;

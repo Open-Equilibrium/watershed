@@ -7,12 +7,10 @@ extension ThreadEvents on ThreadSession {
     _held = null;
     _byId.clear();
     handoff.value = snapshot.handoff;
-    final transcript = snapshot.transcript;
-    for (final entry in transcript) {
-      _byId[_view(entry.item, entry.turn).id] = _settled(
-        _view(entry.item, entry.turn),
-        entry,
-      );
+    for (final BridgeTranscriptItem(:item, :turn, :text)
+        in snapshot.transcript) {
+      final view = _byId[item.id] = _view(item, turn)..text.value = text;
+      if (item.ended) view.end(item);
     }
     _requestsById
       ..clear()
@@ -22,37 +20,17 @@ extension ThreadEvents on ThreadSession {
     _status();
   }
 
-  ItemView _settled(ItemView view, BridgeTranscriptItem entry) {
-    view.text.value = entry.text;
-    view.steps.value = entry.item.steps;
-    view.steer.value = entry.item.steer;
-    if (entry.item.ended) {
-      view.outcome.value = (
-        failed: entry.item.failed,
-        stopped: entry.item.stopped,
-        durationMs: entry.item.durationMs,
-      );
-    }
-    return view;
-  }
-
-  ItemView _view(BridgeItem item, int turn) =>
-      ItemView(
-          id: item.id,
-          kind: item.kind,
-          turn: turn,
-          tool: item.tool,
-          target: item.target,
-          routine: item.routine,
-          requestId: item.requestId,
-          messageId: item.messageId,
-          warning: item.warning,
-          opening: item.opening,
-        )
-        ..steps.value = item.steps
-        ..steer.value = item.steer
-        ..render.value = item.render
-        ..sent.value = item.sent;
+  ItemView _view(BridgeItem item, int turn) => ItemView(
+    id: item.id,
+    kind: item.kind,
+    turn: turn,
+    tool: item.tool,
+    target: item.target,
+    routine: item.routine,
+    messageId: item.messageId,
+    warning: item.warning,
+    opening: item.opening,
+  )..update(item);
 
   void _setTurns(List<BridgeTurn> read) {
     turns.value = read;
@@ -177,12 +155,7 @@ extension ThreadEvents on ThreadSession {
       case BridgeEventKind.itemUpdated:
         final view = _byId[event.item!.id];
         if (view != null) {
-          view
-            ..steps.value = event.item!.steps
-            ..steer.value = event.item!.steer
-            ..render.value = event.item!.render
-            ..sent.value = event.item!.sent
-            ..requestId = event.item!.requestId;
+          view.update(event.item!);
           items.value = [...items.value];
         }
       case BridgeEventKind.agentChanged:
@@ -194,11 +167,7 @@ extension ThreadEvents on ThreadSession {
         final view = _byId[event.item!.id];
         if (view != null) {
           view
-            ..outcome.value = (
-              failed: event.item!.failed,
-              stopped: event.item!.stopped,
-              durationMs: event.item!.durationMs,
-            )
+            ..end(event.item!)
             ..text.value = event.text ?? view.text.value;
           items.value = [...items.value];
         }
@@ -230,19 +199,21 @@ extension ThreadEvents on ThreadSession {
         _status();
       }
       if (ended) {
-        unawaited(_readRepositories(session));
-        final titleRead = ++_titleReads;
-        final title = await session.title();
+        unawaited(
+          _read(
+            'the repositories',
+            session.repositories,
+            (value) => repositories.value = value,
+          ),
+        );
+        await _readTitle();
         if (_left) return;
-        if (titleRead == _titleReads) sessionTitle.value = title;
         unawaited(readChanges());
         unawaited(readStatistics());
         unawaited(_state.loadStart());
       }
     } on Object catch (error) {
-      if (!_left) {
-        _state.notify(NoticeLevel.warning, 'Could not read the turns: $error');
-      }
+      _warn('Could not read the turns: $error');
     }
   }
 
@@ -250,14 +221,9 @@ extension ThreadEvents on ThreadSession {
     final session = _session;
     if (session == null) return;
     final titleRead = ++_titleReads;
-    try {
-      final title = await session.title();
-      if (!_left && titleRead == _titleReads) sessionTitle.value = title;
-    } on Object catch (error) {
-      if (!_left) {
-        _state.notify(NoticeLevel.warning, 'Could not read the title: $error');
-      }
-    }
+    await _read('the title', session.title, (title) {
+      if (titleRead == _titleReads) sessionTitle.value = title;
+    });
   }
 
   void _replay(List<BridgeEvent> held, int after) {
@@ -292,10 +258,4 @@ extension ThreadEvents on ThreadSession {
       }
     }
   }
-
-  Future<void> _readRepositories(SessionBackend session) => _read(
-    'the repositories',
-    session.repositories,
-    (value) => repositories.value = value,
-  );
 }

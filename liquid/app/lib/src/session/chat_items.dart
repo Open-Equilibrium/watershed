@@ -12,7 +12,6 @@ class ItemView {
     this.tool,
     this.target,
     this.turnEnd,
-    this.marker,
     this.routine,
     this.requestId,
     this.messageId,
@@ -30,8 +29,6 @@ class ItemView {
 
   final BridgeTurn? turnEnd;
 
-  final String? marker;
-
   final String? routine;
   String? requestId;
   final String? messageId;
@@ -48,6 +45,20 @@ class ItemView {
   final ValueNotifier<String?> sent = ValueNotifier(null);
 
   final ValueNotifier<List<BridgeTaskStep>> steps = ValueNotifier(const []);
+
+  void update(BridgeItem item) {
+    steps.value = item.steps;
+    steer.value = item.steer;
+    render.value = item.render;
+    sent.value = item.sent;
+    requestId = item.requestId;
+  }
+
+  void end(BridgeItem item) => outcome.value = (
+    failed: item.failed,
+    stopped: item.stopped,
+    durationMs: item.durationMs,
+  );
 }
 
 typedef ItemOutcome = ({bool failed, bool stopped, int? durationMs});

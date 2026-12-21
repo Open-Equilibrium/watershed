@@ -83,21 +83,12 @@ extension SessionActions on SessionState {
     return null;
   }
 
-  Future<void> addProject(String root) async {
-    try {
-      await projects.add(root);
-    } on Object catch (error) {
-      notify(NoticeLevel.error, 'Could not remember the project: $error');
-    }
-  }
+  Future<void> addProject(String root) =>
+      act(() => projects.add(root), 'remember the project');
 
   Future<void> removeProject(String root) async {
     if (startRoot.value == root) chooseStartRoot(null);
-    try {
-      await projects.remove(root);
-    } on Object catch (error) {
-      notify(NoticeLevel.error, 'Could not remove the project: $error');
-    }
+    await act(() => projects.remove(root), 'remove the project');
   }
 
   void chooseStartRoot(String? root) {
@@ -143,7 +134,7 @@ extension SessionActions on SessionState {
     thread.favorites.value = next;
     final host = _viewProject;
     if (host == null) return;
-    await _act(() => host.setFavorites(next), 'save the favorite models');
+    await act(() => host.setFavorites(next), 'save the favorite models');
   }
 
   Future<bool> onlySessionInWorktree(
@@ -157,28 +148,22 @@ extension SessionActions on SessionState {
     required bool worktree,
     required String root,
     String? address,
-  }) async {
-    try {
-      if (open.value.thread == id && thread.address == address) {
-        newSession();
-      }
-      await _connected(address).delete(root, id, worktree: worktree);
-      _setPending(id, const []);
-      threadDeleted.value = id;
-      await loadStart();
-      return true;
-    } on Object catch (error) {
-      notify(NoticeLevel.error, 'Could not delete the thread: $error');
-      return false;
+  }) => act(() async {
+    if (open.value.thread == id && thread.address == address) {
+      newSession();
     }
-  }
+    await _connected(address).delete(root, id, worktree: worktree);
+    _setPending(id, const []);
+    threadDeleted.value = id;
+    await loadStart();
+  }, 'delete the thread');
 
   Future<bool> changeThread({
     required String? address,
     required String root,
     required String id,
     required BridgeThreadChange change,
-  }) => _act(() async {
+  }) => act(() async {
     await _connected(address).changeThread(root, id, change);
     await loadStart();
   }, 'change the thread');
@@ -188,7 +173,7 @@ extension SessionActions on SessionState {
     required String root,
     required String id,
     required DateTime until,
-  }) => _act(() async {
+  }) => act(() async {
     await _connected(address)
         .snoozeThread(root, id, untilMs: until.millisecondsSinceEpoch);
     await loadStart();
@@ -201,7 +186,7 @@ extension SessionActions on SessionState {
     required bool pinned,
     String? before,
     String? after,
-  }) => _act(() async {
+  }) => act(() async {
     await _connected(address)
         .reorderThread(root, id, pinned: pinned, before: before, after: after);
     await loadStart();
@@ -244,9 +229,7 @@ extension SessionActions on SessionState {
     }
     notify(NoticeLevel.info, 'Thread workspace updated');
     await loadStart();
-    final moved = recent.value
-        .where((l) => l.thread.id == id && l.address == address)
-        .firstOrNull;
+    final moved = listedThread(id, address);
     final current = thread;
     if (moved != null &&
         current.key.thread == id &&
@@ -262,7 +245,7 @@ extension SessionActions on SessionState {
     String? address,
     required String root,
     required bool archived,
-  }) => _act(() async {
+  }) => act(() async {
     await _connected(address).archive(root, id, archived: archived);
     if (archived) {
       _setPending(id, const []);
@@ -271,13 +254,23 @@ extension SessionActions on SessionState {
     await loadStart();
   }, archived ? 'archive the thread' : 'restore the thread');
 
-  Future<bool> _act(Future<void> Function() action, String what) async {
+  HostThread? listedThread(String? id, String? address) => recent.value
+      .where((listed) => listed.thread.id == id && listed.address == address)
+      .firstOrNull;
+
+  Future<bool> act(Future<void> Function() action, String what) async =>
+      await attempt(() async {
+        await action();
+        return true;
+      }, what) ??
+      false;
+
+  Future<T?> attempt<T>(Future<T> Function() action, String what) async {
     try {
-      await action();
-      return true;
+      return await action();
     } on Object catch (error) {
       notify(NoticeLevel.error, 'Could not $what: $error');
-      return false;
+      return null;
     }
   }
 }
@@ -323,7 +316,7 @@ extension ThreadActions on ThreadSession {
         final applied = await session.permissions();
         if (applied != null &&
             applied != mode &&
-            !await _state._act(
+            !await _state.act(
               () => session.setPermissions(mode),
               'change the permissions',
             )) {
@@ -487,20 +480,17 @@ extension ThreadActions on ThreadSession {
     HostBackend host,
     String root,
     BridgeIssueSummary picked,
-  ) async {
-    try {
-      await host.linkIssue(
-        root,
-        key.thread,
-        picked.reference,
-        url: picked.url,
-        displayKey: picked.displayKey,
-        title: picked.title,
-      );
-    } on Object catch (error) {
-      _state.notify(NoticeLevel.error, 'Could not link the issue: $error');
-    }
-  }
+  ) => _state.act(
+    () => host.linkIssue(
+      root,
+      key.thread,
+      picked.reference,
+      url: picked.url,
+      displayKey: picked.displayKey,
+      title: picked.title,
+    ),
+    'link the issue',
+  );
 
   void dropIssue() {
     _issuePicks++;
@@ -529,89 +519,66 @@ extension ThreadActions on ThreadSession {
     if (!_left) _setGit(session.git());
   }
 
-  Future<void> stop() async {
-    try {
-      await _session?.stop();
-    } on Object catch (error) {
-      _state.notify(NoticeLevel.error, 'Could not stop the turn: $error');
-    }
-  }
+  Future<void> stop() =>
+      _state.act(() async => await _session?.stop(), 'stop the turn');
 
-  Future<void> sendQueuedNow(BridgeTurn turn) => _state._act(
+  Future<void> sendQueuedNow(BridgeTurn turn) => _state.act(
     () => _session!.sendQueuedNow(turn.number),
     'send the queued message',
   );
 
-  Future<void> editQueued(BridgeTurn turn, String text) => _savingQueued(
-    turn,
-    () => _session!.editQueued(turn.number, text),
-    'update the queued message',
-  );
-
-  Future<void> _savingQueued(
-    BridgeTurn turn,
-    Future<void> Function() action,
-    String what,
-  ) async {
+  Future<void> editQueued(BridgeTurn turn, String text) async {
     savingQueued.value = {...savingQueued.value, turn.number};
-    try {
-      await _state._act(action, what);
-    } finally {
-      savingQueued.value = {...savingQueued.value}..remove(turn.number);
-    }
+    await _state.act(
+      () => _session!.editQueued(turn.number, text),
+      'update the queued message',
+    );
+    savingQueued.value = {...savingQueued.value}..remove(turn.number);
   }
 
-  Future<void> cancelQueued(BridgeTurn turn) => _state._act(
+  Future<void> cancelQueued(BridgeTurn turn) => _state.act(
     () => _session!.cancelQueued(turn.number),
     'remove the queued message',
   );
 
   Future<bool> respond(BridgeRequest request, String decision) =>
-      _state._act(() => _session!.respond(request.id, decision), 'answer');
+      _state.act(() => _session!.respond(request.id, decision), 'answer');
 
   Future<void> answer(
     BridgeRequest request,
     List<BridgeQuestionAnswer> answers,
-  ) => _state._act(() => _session!.answer(request.id, answers), 'answer');
+  ) => _state.act(() => _session!.answer(request.id, answers), 'answer');
 
   Future<void> dismiss(BridgeRequest request) =>
-      _state._act(() => _session!.dismiss(request.id), 'dismiss the question');
+      _state.act(() => _session!.dismiss(request.id), 'dismiss the question');
 
   Future<bool> answerSecret(
     BridgeRequest request,
     Map<String, String> values,
-  ) async {
+  ) => _quietly(
+    () => _session!.answerSecret(request.id, [
+      for (final MapEntry(:key, :value) in values.entries)
+        BridgeSecretValue(field: key, value: value),
+    ]),
+  );
+
+  Future<bool> declineSecret(BridgeRequest request) =>
+      _quietly(() => _session!.declineSecret(request.id));
+
+  Future<bool> _quietly(Future<void> Function() action) async {
     try {
-      await _session!.answerSecret(request.id, [
-        for (final MapEntry(:key, :value) in values.entries)
-          BridgeSecretValue(field: key, value: value),
-      ]);
+      await action();
       return true;
     } on Object {
       return false;
     }
   }
 
-  Future<bool> declineSecret(BridgeRequest request) async {
-    try {
-      await _session!.declineSecret(request.id);
-      return true;
-    } on Object {
-      return false;
-    }
-  }
-
-  Future<bool> revert(int turn, {required bool restoreFiles}) async {
-    try {
-      final text = await _session!.revert(turn, restoreFiles: restoreFiles);
-      final owner = key;
-      if (!_left) _state.composerDrafts.merge(draftOfThread(owner), text);
-      return true;
-    } on Object catch (error) {
-      _state.notify(NoticeLevel.error, 'Could not revert: $error');
-      return false;
-    }
-  }
+  Future<bool> revert(int turn, {required bool restoreFiles}) =>
+      _state.act(() async {
+        final text = await _session!.revert(turn, restoreFiles: restoreFiles);
+        if (!_left) _state.composerDrafts.merge(draftOfThread(key), text);
+      }, 'revert');
 
   Future<void> fork(int turn) async {
     final source = _session;
@@ -664,7 +631,7 @@ extension ThreadActions on ThreadSession {
     Future<bool>? before,
   ) async {
     await before;
-    final applied = await _state._act(
+    final applied = await _state.act(
       () => session.setModel(next),
       'apply the model selection',
     );
@@ -703,9 +670,7 @@ extension ThreadActions on ThreadSession {
     BridgeThreadChange Function(BridgeThreadPlacement placement) choose,
   ) async {
     final id = _session?.id;
-    final listed = _state.recent.value
-        .where((l) => l.thread.id == id && l.address == address)
-        .firstOrNull;
+    final listed = handoffListing;
     if (id == null || root == null || listed == null) return;
     await _state.changeThread(
       address: address,
@@ -715,7 +680,7 @@ extension ThreadActions on ThreadSession {
     );
   }
 
-  Future<void> renameSession(String title) => _state._act(() async {
+  Future<void> renameSession(String title) => _state.act(() async {
     final id = _session?.id;
     if (id == null || root == null) return;
     await _state._connected(address).rename(root!, id, title: title);
@@ -723,50 +688,39 @@ extension ThreadActions on ThreadSession {
     await _state.loadStart();
   }, 'rename the thread');
 
-  Future<String?> exportRecord({
-    required String host,
-    required String day,
-  }) async {
-    try {
-      return await _session?.exportRecord(host: host, day: day);
-    } on Object catch (error) {
-      _state.notify(NoticeLevel.error, 'Could not export the record: $error');
-      return null;
-    }
-  }
+  Future<String?> exportRecord({required String host, required String day}) =>
+      _state.attempt<String?>(
+        () async => _session?.exportRecord(host: host, day: day),
+        'export the record',
+      );
 
   Future<void> stopServer(int pid, int port) =>
-      _state._act(() => _session!.stopServer(pid, port), 'stop server');
+      _state.act(() => _session!.stopServer(pid, port), 'stop server');
 
-  Future<void> setAutomationEnabled(String id, bool enabled) => _state._act(
+  Future<void> setAutomationEnabled(String id, bool enabled) => _state.act(
     () => _session!.setAutomationEnabled(id, enabled: enabled),
     'update automation',
   );
 
   Future<void> runAutomation(String id) =>
-      _state._act(() => _session!.runAutomationNow(id), 'run automation');
+      _state.act(() => _session!.runAutomationNow(id), 'run automation');
 
   Future<void> mergeBack() async {
     final target = lineage.value?.rows
         .where((row) => row.mergeTarget)
         .firstOrNull
         ?.threadId;
-    try {
-      await _session!.mergeBack();
-    } on Object catch (error) {
-      _state.notify(NoticeLevel.error, 'Could not merge back: $error');
-      return;
-    }
+    if (!await _state.act(() => _session!.mergeBack(), 'merge back')) return;
     if (target != null && !_left && root != null) {
       await _state.openThread(target, address: address, root: root!);
     }
   }
 
   Future<void> disconnect() =>
-      _state._act(() => _session!.disconnect(), 'disconnect agent thread');
+      _state.act(() => _session!.disconnect(), 'disconnect agent thread');
 
   Future<void> stopSubagent(String id) =>
-      _state._act(() => _session!.stopSubagent(id), 'stop subagent');
+      _state.act(() => _session!.stopSubagent(id), 'stop subagent');
 }
 
 String _issuePrompt(BridgeIssueDetail issue, String text) => [

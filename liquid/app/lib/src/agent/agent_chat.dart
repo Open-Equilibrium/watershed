@@ -32,7 +32,6 @@ AgentExtras agentExtras(SessionState state, List<ItemView> items) {
   final lastOfTurn = <int>{};
   for (var index = 0; index < items.length; index++) {
     final item = items[index];
-    if (item.marker != null) continue;
     if (index == items.length - 1 || items[index + 1].turn != item.turn) {
       lastOfTurn.add(item.id);
     }

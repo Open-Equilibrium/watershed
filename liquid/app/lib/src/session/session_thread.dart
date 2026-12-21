@@ -154,11 +154,7 @@ class ThreadSession {
     }
     _state._updateSessionProblem();
     readingChat.value = true;
-    lastVisit.value = _state.recent.value
-        .where((listed) => listed.thread.id == next.id)
-        .firstOrNull
-        ?.thread
-        .visitedMs;
+    lastVisit.value = _state.listedThread(next.id, address)?.thread.visitedMs;
     sessionTitle.value = opened.title;
     sessionBuiltIn.value = opened.builtIn;
     if (renameOnAttach) renaming.value = true;
@@ -211,15 +207,13 @@ class ThreadSession {
     await readAgentMentions();
   }
 
-  HostBackend _agentHost(HostAgent hosted) =>
-      _state.hostOf(hosted.address) ??
-      (throw StateError('Liquid is not connected to the agent host.'));
-
   Future<void> readAgentChanges() async {
     final hosted = _state.agents.hostedOf(this);
     if (hosted == null) return;
     try {
-      changes.value = await _agentHost(hosted).agentChanges(hosted.agent.id);
+      changes.value = await _state.agents
+          .hostFor(hosted)
+          .agentChanges(hosted.agent.id);
     } on Object catch (error) {
       _state.notify(NoticeLevel.warning, 'Could not read the agent: $error');
     }
@@ -233,15 +227,12 @@ class ThreadSession {
       final read = await host.agentMentions(id);
       if (_left) return;
       mentions.value = read;
-      _mentionPoll?.cancel();
-      if (read.any((mention) => !mention.answered)) {
-        _mentionPoll = Timer(mentionPoll, () => unawaited(readAgentMentions()));
-      }
     } on Object catch (_) {
-      if (!_left && mentions.value.any((m) => !m.answered)) {
-        _mentionPoll?.cancel();
-        _mentionPoll = Timer(mentionPoll, () => unawaited(readAgentMentions()));
-      }
+      if (_left) return;
+    }
+    _mentionPoll?.cancel();
+    if (mentions.value.any((mention) => !mention.answered)) {
+      _mentionPoll = Timer(mentionPoll, () => unawaited(readAgentMentions()));
     }
   }
 
@@ -291,9 +282,11 @@ class ThreadSession {
         host.favorites,
         (value) => favorites.value = value,
       ),
-      _read('the host name', host.environmentName, (value) {
-        hostName.value = value;
-      }),
+      _read(
+        'the host name',
+        host.environmentName,
+        (value) => hostName.value = value,
+      ),
     ]);
   }
 
@@ -307,17 +300,14 @@ class ThreadSession {
     _follows.add(
       changes().listen(
         set,
-        onError: (Object error) {
-          if (!_left) {
-            _state.notify(
-              NoticeLevel.warning,
-              'Could not follow $what: $error',
-            );
-          }
-        },
+        onError: (Object error) => _warn('Could not follow $what: $error'),
       ),
     );
   });
+
+  void _warn(String text) {
+    if (!_left) _state.notify(NoticeLevel.warning, text);
+  }
 
   Future<void> _read<T>(
     String what,
@@ -328,9 +318,7 @@ class ThreadSession {
       final value = await read();
       if (!_left) set(value);
     } on Object catch (error) {
-      if (!_left) {
-        _state.notify(NoticeLevel.warning, 'Could not read $what: $error');
-      }
+      _warn('Could not read $what: $error');
     }
   }
 
