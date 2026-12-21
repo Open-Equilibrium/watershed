@@ -104,6 +104,7 @@ fn new_agent(name: &str, mut args: &[&str]) -> Result<NewAgent, String> {
         instructions,
         request: None,
         thread: None,
+        set: Default::default(),
     })
 }
 

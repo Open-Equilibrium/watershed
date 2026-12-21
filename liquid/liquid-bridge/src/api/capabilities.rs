@@ -126,7 +126,9 @@ impl AgentHost {
                 }
             }
         }
-        let report = run(self.host.apply(follows_of(follows), blocks, overwrite))?;
+        let report = run(self
+            .host
+            .apply(follows_of(follows), blocks, None, overwrite))?;
         report_of(report, invalid)
     }
 

@@ -26,6 +26,7 @@ mod preview;
 use crate::api::{
     self, Call, Checkout, ConfigCall, HostCall, HostsCall, ProjectCall, Reply, Stream, ThreadCall,
 };
+use crate::config::sets::{NOT_YET, SetChoice};
 use crate::config::{Blocks, Homes, HostValues, Proposed, provider_instances};
 use crate::hosts::{self, Access, Links};
 use crate::store::{Store, now_ms};
@@ -763,6 +764,9 @@ impl Session {
         match call {
             ProjectCall::Threads => to(project.threads().await?),
             ProjectCall::Start(start) => {
+                if start.set != SetChoice::Default || !start.changes.is_empty() {
+                    return Err(NOT_YET.to_owned());
+                }
                 let thread = project.start(start).await?;
                 let id = thread.id().to_owned();
                 self.keep(thread).await;
@@ -822,8 +826,17 @@ impl Session {
             ConfigCall::Apply {
                 workspace,
                 blocks,
+                sets,
                 overwrite,
-            } => to(store.apply(&workspace, &blocks, &overwrite, write)?),
+            } => {
+                if sets.is_some() {
+                    return Err(NOT_YET.to_owned());
+                }
+                to(store.apply(&workspace, &blocks, &overwrite, write)?)
+            }
+            ConfigCall::Versions | ConfigCall::SetVersionCheck(_) => {
+                Err("This agent host does not check MCP server versions yet.".to_owned())
+            }
             ConfigCall::Compare { workspace, blocks } => to(store.compare(&workspace, &blocks)?),
             ConfigCall::Check {
                 file,

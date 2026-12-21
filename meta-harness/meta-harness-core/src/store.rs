@@ -362,6 +362,8 @@ fn record(
         revision,
         blocks: blocks.clone(),
         values: after.keys(blocks),
+        sets: None,
+        versions: Default::default(),
     })
 }
 
@@ -378,6 +380,8 @@ fn current(db: &Connection) -> Result<Current, String> {
         revision: count(revision),
         values: values::load(db)?.keys(&blocks),
         blocks,
+        sets: None,
+        versions: Default::default(),
     })
 }
 

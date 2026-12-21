@@ -2,8 +2,8 @@ use crate::api::{
     self, AgentsCall, Call, ConfigCall, HostCall, HostsCall, RemoteCall, RemoteStatus, T3Pairing,
 };
 use crate::config::{
-    ApplyReport, Block, Blocks, Change, Current, Follows, LogEntry, Proposal, SyntaxCheck,
-    ValueKind,
+    ApplyReport, Block, Blocks, Change, Current, Follows, LogEntry, Proposal, SetChoice, Sets,
+    SyntaxCheck, ValueKind, Versions,
 };
 use crate::hosts::{Access, ClientKind, HostList};
 use base64::Engine as _;
@@ -115,8 +115,15 @@ impl Host {
             });
         follows() -> Option<Follows> => Call::Config(ConfigCall::Follows);
         follow(follows: Follows) -> () => Call::Config(ConfigCall::Follow(follows));
-        apply(workspace: Follows, blocks: Blocks, overwrite: Vec<Block>) -> ApplyReport =>
-            Call::Config(ConfigCall::Apply { workspace, blocks, overwrite });
+        apply(
+            workspace: Follows,
+            blocks: Blocks,
+            sets: Option<Sets>,
+            overwrite: Vec<Block>
+        ) -> ApplyReport =>
+            Call::Config(ConfigCall::Apply { workspace, blocks, sets, overwrite });
+        versions() -> Versions => Call::Config(ConfigCall::Versions);
+        set_version_check(on: bool) -> () => Call::Config(ConfigCall::SetVersionCheck(on));
         check(file: &str, text: &str, mcp_server: bool) -> SyntaxCheck =>
             Call::Config(ConfigCall::Check {
                 file: file.to_owned(),
@@ -157,7 +164,8 @@ impl Host {
             rename: Option<String>,
             icon: Option<String>,
             model: Option<crate::ModelChoice>,
-            permissions: Option<crate::Permissions>
+            permissions: Option<crate::Permissions>,
+            set: Option<SetChoice>
         ) -> crate::Agent =>
             Call::Agents(AgentsCall::Update {
                 name: name.to_owned(),
@@ -165,6 +173,7 @@ impl Host {
                 icon,
                 model,
                 permissions,
+                set,
             });
         agent_instructions(name: &str) -> String =>
             Call::Agents(AgentsCall::Instructions(name.to_owned()));

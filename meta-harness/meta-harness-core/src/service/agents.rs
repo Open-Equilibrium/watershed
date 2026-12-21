@@ -9,6 +9,7 @@ use tokio::task::JoinHandle;
 use super::{Shared, to};
 use crate::agents::{self, Agent, AgentChangeKind, Snapshot};
 use crate::api::AgentsCall;
+use crate::config::sets::{NOT_YET, SetChoice};
 use crate::thread::TurnStatus;
 use crate::{AgentEvent, Permissions, StartThread, Thread, Workspace, handoff};
 
@@ -87,6 +88,9 @@ pub(super) async fn call(shared: &Arc<Shared>, call: AgentsCall) -> Result<Value
             to(listed)
         }
         AgentsCall::Create(new) => {
+            if new.set != SetChoice::Default {
+                return Err(NOT_YET.to_owned());
+            }
             configured(shared, &new.model).await?;
             let thread =
                 crate::host::pick_thread_id(&shared.host.client, new.thread.as_deref()).await?;
@@ -150,7 +154,13 @@ pub(super) async fn call(shared: &Arc<Shared>, call: AgentsCall) -> Result<Value
             icon,
             model,
             permissions,
-        } => update_agent(shared, &name, rename, icon, model, permissions).await,
+            set,
+        } => {
+            if set.is_some() {
+                return Err(NOT_YET.to_owned());
+            }
+            update_agent(shared, &name, rename, icon, model, permissions).await
+        }
         AgentsCall::Instructions(name) => to(agents::instructions(&named(shared, &name)?)?),
         AgentsCall::SetInstructions { name, text } => {
             let agent = staying(shared, &name).await?;
@@ -594,6 +604,8 @@ async fn current(shared: &Shared, agent: &Agent) -> Result<Thread, String> {
                     message_id: Some(agents::message_id(&agent.id, agent.generation)),
                     thread: None,
                     title: Some(agent.title.clone()),
+                    set: SetChoice::Default,
+                    changes: Default::default(),
                     outgoing: Default::default(),
                 },
             )
