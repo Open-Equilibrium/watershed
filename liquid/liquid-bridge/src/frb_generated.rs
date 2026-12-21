@@ -18940,11 +18940,19 @@ impl SseDecode for crate::api::session::BridgeModel {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_id = <String>::sse_decode(deserializer);
         let mut var_name = <String>::sse_decode(deserializer);
+        let mut var_shortName = <Option<String>>::sse_decode(deserializer);
+        let mut var_subProvider = <Option<String>>::sse_decode(deserializer);
+        let mut var_isNew = <bool>::sse_decode(deserializer);
+        let mut var_isLegacy = <bool>::sse_decode(deserializer);
         let mut var_options =
             <Vec<crate::api::session::BridgeModelOption>>::sse_decode(deserializer);
         return crate::api::session::BridgeModel {
             id: var_id,
             name: var_name,
+            short_name: var_shortName,
+            sub_provider: var_subProvider,
+            is_new: var_isNew,
+            is_legacy: var_isLegacy,
             options: var_options,
         };
     }
@@ -18957,11 +18965,13 @@ impl SseDecode for crate::api::session::BridgeModelChoice {
         let mut var_model = <String>::sse_decode(deserializer);
         let mut var_optionIds = <Vec<String>>::sse_decode(deserializer);
         let mut var_values = <Vec<String>>::sse_decode(deserializer);
+        let mut var_toggleIds = <Vec<String>>::sse_decode(deserializer);
         return crate::api::session::BridgeModelChoice {
             instance: var_instance,
             model: var_model,
             option_ids: var_optionIds,
             values: var_values,
+            toggle_ids: var_toggleIds,
         };
     }
 }
@@ -18983,15 +18993,23 @@ impl SseDecode for crate::api::session::BridgeModelOption {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_id = <String>::sse_decode(deserializer);
         let mut var_label = <String>::sse_decode(deserializer);
+        let mut var_role = <Option<String>>::sse_decode(deserializer);
+        let mut var_toggle = <bool>::sse_decode(deserializer);
         let mut var_choices = <Vec<String>>::sse_decode(deserializer);
         let mut var_labels = <Vec<String>>::sse_decode(deserializer);
+        let mut var_descriptions = <Vec<String>>::sse_decode(deserializer);
         let mut var_default_ = <Option<String>>::sse_decode(deserializer);
+        let mut var_current = <Option<String>>::sse_decode(deserializer);
         return crate::api::session::BridgeModelOption {
             id: var_id,
             label: var_label,
+            role: var_role,
+            toggle: var_toggle,
             choices: var_choices,
             labels: var_labels,
+            descriptions: var_descriptions,
             default: var_default_,
+            current: var_current,
         };
     }
 }
@@ -30817,6 +30835,10 @@ impl flutter_rust_bridge::IntoDart for crate::api::session::BridgeModel {
         [
             self.id.into_into_dart().into_dart(),
             self.name.into_into_dart().into_dart(),
+            self.short_name.into_into_dart().into_dart(),
+            self.sub_provider.into_into_dart().into_dart(),
+            self.is_new.into_into_dart().into_dart(),
+            self.is_legacy.into_into_dart().into_dart(),
             self.options.into_into_dart().into_dart(),
         ]
         .into_dart()
@@ -30841,6 +30863,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::session::BridgeModelChoice {
             self.model.into_into_dart().into_dart(),
             self.option_ids.into_into_dart().into_dart(),
             self.values.into_into_dart().into_dart(),
+            self.toggle_ids.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -30883,9 +30906,13 @@ impl flutter_rust_bridge::IntoDart for crate::api::session::BridgeModelOption {
         [
             self.id.into_into_dart().into_dart(),
             self.label.into_into_dart().into_dart(),
+            self.role.into_into_dart().into_dart(),
+            self.toggle.into_into_dart().into_dart(),
             self.choices.into_into_dart().into_dart(),
             self.labels.into_into_dart().into_dart(),
+            self.descriptions.into_into_dart().into_dart(),
             self.default.into_into_dart().into_dart(),
+            self.current.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -37505,6 +37532,10 @@ impl SseEncode for crate::api::session::BridgeModel {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <String>::sse_encode(self.id, serializer);
         <String>::sse_encode(self.name, serializer);
+        <Option<String>>::sse_encode(self.short_name, serializer);
+        <Option<String>>::sse_encode(self.sub_provider, serializer);
+        <bool>::sse_encode(self.is_new, serializer);
+        <bool>::sse_encode(self.is_legacy, serializer);
         <Vec<crate::api::session::BridgeModelOption>>::sse_encode(self.options, serializer);
     }
 }
@@ -37516,6 +37547,7 @@ impl SseEncode for crate::api::session::BridgeModelChoice {
         <String>::sse_encode(self.model, serializer);
         <Vec<String>>::sse_encode(self.option_ids, serializer);
         <Vec<String>>::sse_encode(self.values, serializer);
+        <Vec<String>>::sse_encode(self.toggle_ids, serializer);
     }
 }
 
@@ -37532,9 +37564,13 @@ impl SseEncode for crate::api::session::BridgeModelOption {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <String>::sse_encode(self.id, serializer);
         <String>::sse_encode(self.label, serializer);
+        <Option<String>>::sse_encode(self.role, serializer);
+        <bool>::sse_encode(self.toggle, serializer);
         <Vec<String>>::sse_encode(self.choices, serializer);
         <Vec<String>>::sse_encode(self.labels, serializer);
+        <Vec<String>>::sse_encode(self.descriptions, serializer);
         <Option<String>>::sse_encode(self.default, serializer);
+        <Option<String>>::sse_encode(self.current, serializer);
     }
 }
 

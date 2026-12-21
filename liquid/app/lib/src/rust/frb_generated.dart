@@ -16236,12 +16236,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeModel dco_decode_bridge_model(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 3)
-      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
     return BridgeModel(
       id: dco_decode_String(arr[0]),
       name: dco_decode_String(arr[1]),
-      options: dco_decode_list_bridge_model_option(arr[2]),
+      shortName: dco_decode_opt_String(arr[2]),
+      subProvider: dco_decode_opt_String(arr[3]),
+      isNew: dco_decode_bool(arr[4]),
+      isLegacy: dco_decode_bool(arr[5]),
+      options: dco_decode_list_bridge_model_option(arr[6]),
     );
   }
 
@@ -16249,13 +16253,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeModelChoice dco_decode_bridge_model_choice(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 4)
-      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
     return BridgeModelChoice(
       instance: dco_decode_String(arr[0]),
       model: dco_decode_String(arr[1]),
       optionIds: dco_decode_list_String(arr[2]),
       values: dco_decode_list_String(arr[3]),
+      toggleIds: dco_decode_list_String(arr[4]),
     );
   }
 
@@ -16275,14 +16280,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeModelOption dco_decode_bridge_model_option(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 5)
-      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    if (arr.length != 9)
+      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
     return BridgeModelOption(
       id: dco_decode_String(arr[0]),
       label: dco_decode_String(arr[1]),
-      choices: dco_decode_list_String(arr[2]),
-      labels: dco_decode_list_String(arr[3]),
-      default_: dco_decode_opt_String(arr[4]),
+      role: dco_decode_opt_String(arr[2]),
+      toggle: dco_decode_bool(arr[3]),
+      choices: dco_decode_list_String(arr[4]),
+      labels: dco_decode_list_String(arr[5]),
+      descriptions: dco_decode_list_String(arr[6]),
+      default_: dco_decode_opt_String(arr[7]),
+      current: dco_decode_opt_String(arr[8]),
     );
   }
 
@@ -23553,8 +23562,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_id = sse_decode_String(deserializer);
     var var_name = sse_decode_String(deserializer);
+    var var_shortName = sse_decode_opt_String(deserializer);
+    var var_subProvider = sse_decode_opt_String(deserializer);
+    var var_isNew = sse_decode_bool(deserializer);
+    var var_isLegacy = sse_decode_bool(deserializer);
     var var_options = sse_decode_list_bridge_model_option(deserializer);
-    return BridgeModel(id: var_id, name: var_name, options: var_options);
+    return BridgeModel(
+      id: var_id,
+      name: var_name,
+      shortName: var_shortName,
+      subProvider: var_subProvider,
+      isNew: var_isNew,
+      isLegacy: var_isLegacy,
+      options: var_options,
+    );
   }
 
   @protected
@@ -23566,11 +23587,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_model = sse_decode_String(deserializer);
     var var_optionIds = sse_decode_list_String(deserializer);
     var var_values = sse_decode_list_String(deserializer);
+    var var_toggleIds = sse_decode_list_String(deserializer);
     return BridgeModelChoice(
       instance: var_instance,
       model: var_model,
       optionIds: var_optionIds,
       values: var_values,
+      toggleIds: var_toggleIds,
     );
   }
 
@@ -23591,15 +23614,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_id = sse_decode_String(deserializer);
     var var_label = sse_decode_String(deserializer);
+    var var_role = sse_decode_opt_String(deserializer);
+    var var_toggle = sse_decode_bool(deserializer);
     var var_choices = sse_decode_list_String(deserializer);
     var var_labels = sse_decode_list_String(deserializer);
+    var var_descriptions = sse_decode_list_String(deserializer);
     var var_default_ = sse_decode_opt_String(deserializer);
+    var var_current = sse_decode_opt_String(deserializer);
     return BridgeModelOption(
       id: var_id,
       label: var_label,
+      role: var_role,
+      toggle: var_toggle,
       choices: var_choices,
       labels: var_labels,
+      descriptions: var_descriptions,
       default_: var_default_,
+      current: var_current,
     );
   }
 
@@ -32332,6 +32363,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.id, serializer);
     sse_encode_String(self.name, serializer);
+    sse_encode_opt_String(self.shortName, serializer);
+    sse_encode_opt_String(self.subProvider, serializer);
+    sse_encode_bool(self.isNew, serializer);
+    sse_encode_bool(self.isLegacy, serializer);
     sse_encode_list_bridge_model_option(self.options, serializer);
   }
 
@@ -32345,6 +32380,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.model, serializer);
     sse_encode_list_String(self.optionIds, serializer);
     sse_encode_list_String(self.values, serializer);
+    sse_encode_list_String(self.toggleIds, serializer);
   }
 
   @protected
@@ -32365,9 +32401,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.id, serializer);
     sse_encode_String(self.label, serializer);
+    sse_encode_opt_String(self.role, serializer);
+    sse_encode_bool(self.toggle, serializer);
     sse_encode_list_String(self.choices, serializer);
     sse_encode_list_String(self.labels, serializer);
+    sse_encode_list_String(self.descriptions, serializer);
     sse_encode_opt_String(self.default_, serializer);
+    sse_encode_opt_String(self.current, serializer);
   }
 
   @protected

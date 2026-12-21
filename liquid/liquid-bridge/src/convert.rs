@@ -1,12 +1,12 @@
 use meta_harness_core::{
     AgentEvent, Automation, ChatItem, ChecksState, Context, FileAsset, GitStatus, Group, GuideRun,
     GuideStop, HostResources, ItemDetail, ItemKind, ItemStatus, Lineage, LineageRow, LocalServer,
-    ModelChoice, Pace, PendingRequest, Placement, ProjectScript, Provider, PullRequestCheck,
-    PullRequestDetail, PullRequestFile, PullRequestState, PullRequestSummary, Question, Relation,
-    Repository, Request, ReviewGuideState, ReviewThread, RunStatus, ScheduleKind, Snapshot,
-    Statistics, StepStatus, ThreadChange, ThreadComment, ThreadEvent, ThreadPullRequest,
-    ThreadState, ThreadSummary, TimelineEvent, Turn, TurnStatus, Usage, UsageLimits, visible,
-    visible_lines, visible_name,
+    ModelChoice, OptionValue, Pace, PendingRequest, Placement, ProjectScript, Provider,
+    PullRequestCheck, PullRequestDetail, PullRequestFile, PullRequestState, PullRequestSummary,
+    Question, Relation, Repository, Request, ReviewGuideState, ReviewThread, RunStatus,
+    ScheduleKind, Snapshot, Statistics, StepStatus, ThreadChange, ThreadComment, ThreadEvent,
+    ThreadPullRequest, ThreadState, ThreadSummary, TimelineEvent, Turn, TurnStatus, Usage,
+    UsageLimits, visible, visible_lines, visible_name,
 };
 
 use crate::api::details::{
@@ -453,15 +453,27 @@ pub(crate) fn provider(provider: Provider) -> BridgeProvider {
             .map(|m| BridgeModel {
                 id: m.id,
                 name: visible_name(&m.name),
+                short_name: m.short_name.as_deref().map(visible_name),
+                sub_provider: m.sub_provider.as_deref().map(visible_name),
+                is_new: m.is_new,
+                is_legacy: m.is_legacy,
                 options: m
                     .options
                     .into_iter()
                     .map(|o| BridgeModelOption {
                         id: o.id,
-                        label: o.label,
-                        labels: o.choices.iter().map(|(_, l)| l.clone()).collect(),
-                        choices: o.choices.into_iter().map(|(id, _)| id).collect(),
+                        label: visible_name(&o.label),
+                        role: o.role,
+                        toggle: o.toggle,
+                        labels: o.choices.iter().map(|c| visible_name(&c.label)).collect(),
+                        descriptions: o
+                            .choices
+                            .iter()
+                            .map(|c| visible(c.description.as_deref().unwrap_or_default()))
+                            .collect(),
+                        choices: o.choices.into_iter().map(|c| c.id).collect(),
                         default: o.default,
+                        current: o.current,
                     })
                     .collect(),
             })
@@ -470,11 +482,23 @@ pub(crate) fn provider(provider: Provider) -> BridgeProvider {
 }
 
 pub(crate) fn model_choice(choice: &ModelChoice) -> BridgeModelChoice {
+    let options = &choice.options;
     BridgeModelChoice {
         instance: choice.instance.clone(),
         model: choice.model.clone(),
-        option_ids: choice.options.iter().map(|(id, _)| id.clone()).collect(),
-        values: choice.options.iter().map(|(_, v)| v.clone()).collect(),
+        option_ids: options.iter().map(|(id, _)| id.clone()).collect(),
+        values: options
+            .iter()
+            .map(|(_, value)| match value {
+                OptionValue::Toggle(on) => on.to_string(),
+                OptionValue::Text(text) => text.clone(),
+            })
+            .collect(),
+        toggle_ids: options
+            .iter()
+            .filter(|(_, value)| matches!(value, OptionValue::Toggle(_)))
+            .map(|(id, _)| id.clone())
+            .collect(),
     }
 }
 
@@ -482,10 +506,23 @@ pub(crate) fn to_model_choice(choice: BridgeModelChoice) -> Result<ModelChoice, 
     if choice.option_ids.len() != choice.values.len() {
         return Err("The model's options do not match their values.".to_owned());
     }
+    let toggles = choice.toggle_ids;
     Ok(ModelChoice {
         instance: choice.instance,
         model: choice.model,
-        options: choice.option_ids.into_iter().zip(choice.values).collect(),
+        options: choice
+            .option_ids
+            .into_iter()
+            .zip(choice.values)
+            .map(|(id, value)| {
+                let value = if toggles.contains(&id) {
+                    OptionValue::Toggle(value == "true")
+                } else {
+                    OptionValue::Text(value)
+                };
+                (id, value)
+            })
+            .collect(),
     })
 }
 

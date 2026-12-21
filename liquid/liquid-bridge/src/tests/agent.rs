@@ -121,6 +121,7 @@ fn scripted() -> BridgeModelChoice {
         model: "scripted".to_owned(),
         option_ids: Vec::new(),
         values: Vec::new(),
+        toggle_ids: Vec::new(),
     }
 }
 
