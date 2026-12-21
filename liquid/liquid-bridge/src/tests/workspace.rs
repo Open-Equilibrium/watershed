@@ -961,8 +961,8 @@ fn a_page_moves_inside_another_and_is_deleted_with_its_subpages_through_the_brid
 
 #[test]
 fn a_view_reports_an_app_block_and_an_unknown_kind_by_name() {
-    let view = |kind| {
-        BridgeView::of(liquid_core::View {
+    let view = |kind| -> BridgeView {
+        crate::mirror::Mirror::mirror(liquid_core::View {
             id: liquid_core::ViewId::parse("00000000000000000000000000000001").unwrap(),
             block: liquid_core::BlockId::parse("00000000000000000000000000000002").unwrap(),
             title: String::new(),

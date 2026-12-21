@@ -1,12 +1,13 @@
 use std::collections::HashMap;
-use std::sync::{Mutex, PoisonError};
+use std::sync::Mutex;
 
-use meta_harness_core::{
-    BrowserAdjust, BrowserViewItem, BrowserViewport, ServerBrowserTab, ServerBrowserTabState, Watch,
-};
+use meta_harness_core::{BrowserAdjust, ServerBrowserTab, Watch};
 
 use super::session::{AgentSession, RUNTIME, run};
 use crate::frb_generated::StreamSink;
+use crate::mirror::Mirror;
+use crate::mirror::browser::view_item;
+use crate::state::locked;
 use crate::stream::{self, Generation, attach, attach_results, next_item};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -74,113 +75,6 @@ pub(crate) struct BrowserState {
     views: Mutex<HashMap<String, Generation>>,
 }
 
-impl From<ServerBrowserTab> for BridgeServerBrowserTab {
-    fn from(tab: ServerBrowserTab) -> Self {
-        let (state, failure_code, failure) = match tab.state {
-            ServerBrowserTabState::Idle => (BridgeServerBrowserTabState::Idle, None, None),
-            ServerBrowserTabState::Loading => (BridgeServerBrowserTabState::Loading, None, None),
-            ServerBrowserTabState::Ready => (BridgeServerBrowserTabState::Ready, None, None),
-            ServerBrowserTabState::Failed { code, description } => (
-                BridgeServerBrowserTabState::Failed,
-                Some(code),
-                Some(description),
-            ),
-        };
-        Self {
-            tab: tab.tab,
-            url: tab.url,
-            title: tab.title,
-            state,
-            failure_code,
-            failure,
-            can_go_back: tab.can_go_back,
-            can_go_forward: tab.can_go_forward,
-            agent: tab.agent,
-            reveal: tab.reveal,
-            reveal_force: tab.reveal_force,
-            hidden: tab.hidden,
-            viewport: tab.viewport.map(BridgeBrowserViewport::from),
-            color_scheme: tab.color_scheme,
-            zoom_factor: tab.zoom_factor,
-        }
-    }
-}
-
-impl From<BrowserViewport> for BridgeBrowserViewport {
-    fn from(viewport: BrowserViewport) -> Self {
-        let (kind, width, height, preset) = match viewport {
-            BrowserViewport::Fill => (BridgeBrowserViewportKind::Fill, 0, 0, None),
-            BrowserViewport::Freeform { width, height } => {
-                (BridgeBrowserViewportKind::Freeform, width, height, None)
-            }
-            BrowserViewport::Preset {
-                width,
-                height,
-                preset,
-            } => (
-                BridgeBrowserViewportKind::Preset,
-                width,
-                height,
-                Some(preset),
-            ),
-        };
-        Self {
-            kind,
-            width: i64::from(width),
-            height: i64::from(height),
-            preset,
-        }
-    }
-}
-
-pub(crate) fn core_viewport(viewport: BridgeBrowserViewport) -> Result<BrowserViewport, String> {
-    let side = |value: i64| {
-        u16::try_from(value).map_err(|_| "A browser viewport size is out of range.".to_owned())
-    };
-    Ok(match viewport.kind {
-        BridgeBrowserViewportKind::Fill => BrowserViewport::Fill,
-        BridgeBrowserViewportKind::Freeform => BrowserViewport::Freeform {
-            width: side(viewport.width)?,
-            height: side(viewport.height)?,
-        },
-        BridgeBrowserViewportKind::Preset => BrowserViewport::Preset {
-            width: side(viewport.width)?,
-            height: side(viewport.height)?,
-            preset: viewport
-                .preset
-                .ok_or_else(|| "A preset viewport names no preset.".to_owned())?,
-        },
-    })
-}
-
-fn tabs(list: Vec<ServerBrowserTab>) -> Vec<BridgeServerBrowserTab> {
-    list.into_iter().map(BridgeServerBrowserTab::from).collect()
-}
-
-pub(crate) fn view_item(item: BrowserViewItem) -> Result<BridgeBrowserViewItem, String> {
-    let empty = |kind| BridgeBrowserViewItem {
-        kind,
-        frame: Vec::new(),
-        message: String::new(),
-        code: 0,
-    };
-    Ok(match item {
-        BrowserViewItem::Frame(data) => BridgeBrowserViewItem {
-            frame: BrowserViewItem::frame_bytes(&data)?,
-            ..empty(BridgeBrowserViewKind::Frame)
-        },
-        BrowserViewItem::Message(message) => BridgeBrowserViewItem {
-            message: message.to_string(),
-            ..empty(BridgeBrowserViewKind::Message)
-        },
-        BrowserViewItem::Closed { code, reason } => BridgeBrowserViewItem {
-            message: reason,
-            code: i64::from(code),
-            ..empty(BridgeBrowserViewKind::Closed)
-        },
-    })
-}
-
 fn dimension(value: i64) -> Result<u16, String> {
     u16::try_from(value.clamp(1, 7680)).map_err(|_| "A view size is out of range.".to_owned())
 }
@@ -188,12 +82,8 @@ fn dimension(value: i64) -> Result<u16, String> {
 impl AgentSession {
     pub fn browser_tabs_subscribe(&self) -> Result<Vec<BridgeServerBrowserTab>, String> {
         let watch = run(self.thread.browser_tabs())?;
-        let current = tabs(watch.current());
-        *self
-            .browser
-            .tabs
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner) = Some(watch);
+        let current = watch.current().mirror();
+        *locked(&self.browser.tabs) = Some(watch);
         Ok(current)
     }
 
@@ -202,11 +92,7 @@ impl AgentSession {
         sink: StreamSink<Vec<BridgeServerBrowserTab>>,
     ) -> Result<(), String> {
         attach(sink, |mut deliver| {
-            let watch = self
-                .browser
-                .tabs
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
+            let watch = locked(&self.browser.tabs)
                 .take()
                 .ok_or_else(|| "Subscribe to the browser tabs before streaming them.".to_owned())?;
             let thread = self.thread.clone();
@@ -216,7 +102,7 @@ impl AgentSession {
                     watch,
                     &mut ended,
                     || thread.browser_tabs(),
-                    |list| deliver(tabs(list)),
+                    |list| deliver(list.mirror()),
                 )
                 .await;
             });
@@ -226,11 +112,7 @@ impl AgentSession {
 
     pub fn browser_tabs_stop(&self) {
         self.browser.tabs_generation.stop();
-        self.browser
-            .tabs
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .take();
+        locked(&self.browser.tabs).take();
     }
 
     pub fn browser_open(
@@ -238,9 +120,8 @@ impl AgentSession {
         url: Option<String>,
         viewport: Option<BridgeBrowserViewport>,
     ) -> Result<BridgeServerBrowserTab, String> {
-        let viewport = viewport.map(core_viewport).transpose()?;
-        run(self.thread.browser_open(url.as_deref(), viewport.as_ref()))
-            .map(BridgeServerBrowserTab::from)
+        let viewport = viewport.map(|viewport| viewport.to_core()).transpose()?;
+        run(self.thread.browser_open(url.as_deref(), viewport.as_ref())).map(Mirror::mirror)
     }
 
     pub fn browser_adjust(
@@ -265,7 +146,7 @@ impl AgentSession {
         tab: String,
         viewport: BridgeBrowserViewport,
     ) -> Result<(), String> {
-        let viewport = core_viewport(viewport)?;
+        let viewport = viewport.to_core()?;
         run(self.thread.browser_resize(&tab, &viewport))
     }
 
@@ -288,11 +169,7 @@ impl AgentSession {
         sink: StreamSink<BridgeBrowserViewItem>,
     ) -> Result<(), String> {
         let (width, height) = (dimension(width)?, dimension(height)?);
-        let mut ended = self
-            .browser
-            .views
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
+        let mut ended = locked(&self.browser.views)
             .entry(connection.clone())
             .or_default()
             .replace();
@@ -317,13 +194,7 @@ impl AgentSession {
     }
 
     pub fn browser_view_stop(&self, connection: String) {
-        if let Some(generation) = self
-            .browser
-            .views
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .remove(&connection)
-        {
+        if let Some(generation) = locked(&self.browser.views).remove(&connection) {
             generation.stop();
         }
     }

@@ -1,5 +1,3 @@
-use std::collections::BTreeMap;
-
 use super::app_view::TODO_UI;
 use super::app_view::todo_fixture;
 use super::workspace::{Folder, mutation, open, query_on};
@@ -8,7 +6,6 @@ use crate::api::workspace::{
     BridgeApp, BridgeAppChangeKind, BridgeDraftConnection, BridgeMutation, BridgeMutationKind,
     BridgeQueryKind,
 };
-use liquid_core::{Mutation, PageId};
 
 const CONNECTED_APP: &str = r#"import { app, connection, query } from "liquid:app";
 
@@ -160,17 +157,7 @@ fn connected_app(name: &str) -> (Folder, LiquidWorkspace, String, String, String
         .unwrap()
         .block
         .unwrap();
-    let app = workspace
-        .apply_core(Mutation::CreateApp {
-            page: PageId::parse(&page).unwrap(),
-            after: None,
-            name: "Habits".into(),
-            entry: "app.ts".into(),
-            files: BTreeMap::from([("app.ts".to_owned(), CONNECTED_APP.to_owned())]),
-        })
-        .unwrap()
-        .block
-        .unwrap();
+    let app = workspace.new_app(&page, "Habits", &[("app.ts", CONNECTED_APP)]);
     (folder, workspace, page, app, table)
 }
 

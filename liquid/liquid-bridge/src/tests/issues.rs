@@ -1,10 +1,11 @@
 use meta_harness_core::{IssueRef, IssueSummary};
 
-use crate::api::git::{BridgeIssueRef, BridgeIssueSummary, issue_summary};
+use crate::api::git::{BridgeIssueRef, BridgeIssueSummary};
+use crate::mirror::Mirror;
 
 #[test]
 fn an_issue_crosses_with_its_counts_and_its_title_and_labels_with_hidden_characters_written_out() {
-    let summary = issue_summary(IssueSummary {
+    let summary: BridgeIssueSummary = Mirror::mirror(IssueSummary {
         reference: IssueRef {
             project_id: "project-1".to_owned(),
             tracker: "github".to_owned(),
@@ -55,10 +56,9 @@ fn an_issue_crosses_with_its_counts_and_its_title_and_labels_with_hidden_charact
 
 #[test]
 fn an_issue_keeps_its_raw_title_body_labels_people_and_states_for_edits() {
-    use crate::api::git::issue_detail;
     use meta_harness_core::{IssueAbilities, IssueDetail, IssueReaction};
     let heart = "Love it \u{2764}\u{fe0f}";
-    let detail = issue_detail(IssueDetail {
+    let detail: crate::api::git::BridgeIssueDetail = Mirror::mirror(IssueDetail {
         summary: IssueSummary {
             reference: IssueRef {
                 project_id: "p".to_owned(),
@@ -111,8 +111,13 @@ fn an_issue_keeps_its_raw_title_body_labels_people_and_states_for_edits() {
 
 #[test]
 fn assignee_choices_carry_the_login_the_issue_holds() {
-    use crate::api::git::assignee_choice;
-    let choice = assignee_choice(("MDQ6VXNlcjE=".to_owned(), "ana".to_owned()));
+    let found: crate::api::git::BridgeIssueCandidates = meta_harness_core::IssueCandidates {
+        labels: Vec::new(),
+        assignees: vec![("MDQ6VXNlcjE=".to_owned(), "ana".to_owned())],
+        truncated: false,
+    }
+    .mirror();
+    let choice = &found.assignees[0];
     assert_eq!(
         (choice.value.as_str(), choice.shown.as_str()),
         ("ana", "ana")

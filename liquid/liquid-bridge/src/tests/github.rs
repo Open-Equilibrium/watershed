@@ -3,8 +3,8 @@ use meta_harness_core::{GitHubRepository, GitHubRepositoryLookup, GitHubStatus, 
 use crate::api::git::BridgeReadProblem;
 use crate::api::github::{
     BridgeGitHubRepository, BridgeGitHubRepositoryLookup, BridgeGitHubState, BridgeGitHubStatus,
-    github_status, repository_lookup,
 };
+use crate::mirror::Mirror;
 
 #[test]
 fn a_github_login_and_repository_name_are_shown_without_hidden_characters() {
@@ -77,4 +77,12 @@ fn every_status_and_failure_reason_keeps_its_meaning_across_the_bridge() {
             }
         );
     }
+}
+
+fn github_status(status: GitHubStatus) -> BridgeGitHubStatus {
+    status.mirror()
+}
+
+fn repository_lookup(lookup: GitHubRepositoryLookup) -> BridgeGitHubRepositoryLookup {
+    lookup.mirror()
 }

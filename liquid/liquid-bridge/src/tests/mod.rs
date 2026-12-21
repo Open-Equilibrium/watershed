@@ -25,6 +25,7 @@ mod issues;
 mod markdown;
 mod media;
 mod proposals;
+mod reach;
 mod record;
 mod role;
 mod session;

@@ -699,20 +699,7 @@ pub(super) fn app_on_new_page(
         .unwrap()
         .page
         .unwrap();
-    let app = workspace
-        .apply_core(Mutation::CreateApp {
-            page: PageId::parse(&page).unwrap(),
-            after: None,
-            name: String::new(),
-            entry: "app.ts".into(),
-            files: files
-                .iter()
-                .map(|(path, text)| (path.to_string(), text.to_string()))
-                .collect(),
-        })
-        .unwrap()
-        .block
-        .unwrap();
+    let app = workspace.new_app(&page, "", files);
     (area, page, app)
 }
 

@@ -1,8 +1,6 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use meta_harness_core::{ContentSearch, FileContents, Listing};
-
 use crate::api::git::BridgePathEntry;
 
 pub(crate) fn save_contents(
@@ -23,27 +21,29 @@ pub(crate) fn save_in(downloads: &Path, name: &str, text: &str) -> Result<PathBu
         Some(dot) if dot > 0 => name.split_at(dot),
         _ => (name, ""),
     };
+    let (path, mut file) = first_free(downloads, stem, extension, |path| {
+        std::fs::File::create_new(path)
+    })?;
+    file.write_all(text.as_bytes())
+        .map_err(|error| format!("could not write {}: {error}", path.display()))?;
+    Ok(path)
+}
+
+pub(crate) fn first_free<T>(
+    folder: &Path,
+    stem: &str,
+    extension: &str,
+    create: impl Fn(&Path) -> std::io::Result<T>,
+) -> Result<(PathBuf, T), String> {
+    let mut path = folder.join(format!("{stem}{extension}"));
     let mut number = 1;
     loop {
-        let candidate = if number == 1 {
-            name.to_owned()
-        } else {
-            format!("{stem} {number}{extension}")
-        };
-        let path = downloads.join(candidate);
-        match std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&path)
-        {
-            Ok(mut file) => {
-                file.write_all(text.as_bytes())
-                    .map_err(|error| format!("could not write {}: {error}", path.display()))?;
-                return Ok(path);
-            }
+        match create(&path) {
+            Ok(made) => return Ok((path, made)),
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => number += 1,
             Err(error) => return Err(format!("could not create {}: {error}", path.display())),
         }
+        path = folder.join(format!("{stem} {number}{extension}"));
     }
 }
 
@@ -100,60 +100,6 @@ pub struct BridgeContentSearch {
     pub matches: Vec<BridgeContentMatch>,
     pub truncated: bool,
     pub regex_error: Option<String>,
-}
-
-impl From<Listing> for BridgeFileListing {
-    fn from(listing: Listing) -> Self {
-        Self {
-            entries: listing
-                .entries
-                .into_iter()
-                .map(|entry| BridgePathEntry {
-                    path: entry.path,
-                    directory: entry.directory,
-                    ignored: entry.ignored,
-                })
-                .collect(),
-            truncated: listing.truncated,
-        }
-    }
-}
-
-impl From<FileContents> for BridgeFileContents {
-    fn from(file: FileContents) -> Self {
-        Self {
-            path: file.path,
-            text: file.text,
-            truncated: file.truncated,
-            read_only: file.read_only,
-        }
-    }
-}
-
-impl From<ContentSearch> for BridgeContentSearch {
-    fn from(search: ContentSearch) -> Self {
-        Self {
-            matches: search
-                .matches
-                .into_iter()
-                .map(|found| BridgeContentMatch {
-                    path: found.path,
-                    line: i64::try_from(found.line).unwrap_or(i64::MAX),
-                    text: found.text,
-                    spans: found
-                        .spans
-                        .into_iter()
-                        .map(|span| BridgeTextSpan {
-                            start: i64::try_from(span.start).unwrap_or(i64::MAX),
-                            end: i64::try_from(span.end).unwrap_or(i64::MAX),
-                        })
-                        .collect(),
-                })
-                .collect(),
-            truncated: search.truncated,
-            regex_error: search.regex_error,
-        }
-    }
 }
 
 #[cfg(test)]

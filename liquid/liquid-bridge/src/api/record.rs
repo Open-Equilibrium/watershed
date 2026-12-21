@@ -1,5 +1,7 @@
 use std::path::{Path, PathBuf};
 
+use super::files::first_free;
+
 pub(crate) const README: &str = "Session record
 
 thread.json     T3 Code's record of the thread as Meta-Harness held it when exported: the
@@ -123,20 +125,7 @@ pub(crate) fn write_folder(
     name: &str,
     write: impl FnOnce(&Path) -> Result<(), String>,
 ) -> Result<PathBuf, String> {
-    let mut number = 1;
-    let folder = loop {
-        let candidate = if number == 1 {
-            name.to_owned()
-        } else {
-            format!("{name} {number}")
-        };
-        let folder = downloads.join(candidate);
-        match std::fs::create_dir(&folder) {
-            Ok(()) => break folder,
-            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => number += 1,
-            Err(error) => return Err(format!("could not create {}: {error}", folder.display())),
-        }
-    };
+    let (folder, ()) = first_free(downloads, name, "", |folder| std::fs::create_dir(folder))?;
     let temporary = folder.with_file_name(format!(
         ".{}.partial",
         folder.file_name().unwrap_or_default().to_string_lossy()

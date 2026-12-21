@@ -37,7 +37,7 @@ fn a_panicking_query_frees_the_runner_and_fails_its_rerun() {
     }));
     assert!(panicked.is_err());
     let mut inner = shared.lock().unwrap();
-    assert!(!inner.runner_claimed());
+    assert!(!inner.runner);
     assert_eq!(
         delivered.lock().unwrap().as_slice(),
         [Err("the App query stopped".to_owned())]

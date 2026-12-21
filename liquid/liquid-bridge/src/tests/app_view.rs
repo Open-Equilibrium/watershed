@@ -339,7 +339,7 @@ fn an_open_view_reopens_with_a_fresh_session_when_its_app_files_change() {
     let ui = TODO_UI.replace("Add</Button>", "Save</Button>");
     let (page_id, app_id) = (PageId::parse(&page).unwrap(), BlockId::parse(&app).unwrap());
     workspace
-        .apply_core(Mutation::SetAppDraftFile {
+        .done(Mutation::SetAppDraftFile {
             page: page_id.clone(),
             block: app_id.clone(),
             path: "ui.tsx".into(),
@@ -347,21 +347,21 @@ fn an_open_view_reopens_with_a_fresh_session_when_its_app_files_change() {
         })
         .unwrap();
     workspace
-        .apply_core(Mutation::SetAppDraftSummary {
+        .done(Mutation::SetAppDraftSummary {
             page: page_id.clone(),
             block: app_id.clone(),
             summary: "Saves instead of adds".into(),
         })
         .unwrap();
     workspace
-        .apply_core(Mutation::SetAppDraftCheck {
+        .done(Mutation::SetAppDraftCheck {
             page: page_id.clone(),
             block: app_id.clone(),
             summary: "Checked".into(),
         })
         .unwrap();
     workspace
-        .apply_core(Mutation::ApplyAppDraft {
+        .done(Mutation::ApplyAppDraft {
             page: page_id,
             block: app_id,
             number: 2,
@@ -487,7 +487,7 @@ fn a_view_without_query_watches_fails_when_a_change_removes_its_app() {
     let seen = watch(&workspace, 2, &page, &app, None);
     wait_for(&workspace, 2, &seen, |tree| shows_text(tree, "Ready"));
     workspace
-        .apply_core(Mutation::DeletePage {
+        .done(Mutation::DeletePage {
             page: PageId::parse(&page).unwrap(),
         })
         .unwrap();

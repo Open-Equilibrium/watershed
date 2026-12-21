@@ -5,9 +5,9 @@ use meta_harness_core::{
 
 use crate::api::workflows::{
     BridgeWorkflowChoice, BridgeWorkflowDefinitions, BridgeWorkflowFile, BridgeWorkflowProblem,
-    BridgeWorkflowQuestion, BridgeWorkflowRun, BridgeWorkflowStep, definitions_of, question_of,
-    run_summary, step_entry,
+    BridgeWorkflowQuestion, BridgeWorkflowRun, BridgeWorkflowStep,
 };
+use crate::mirror::Mirror;
 
 #[test]
 fn a_workflow_run_and_its_step_cross_with_their_text_and_hidden_characters_written_out() {
@@ -119,4 +119,20 @@ fn a_definition_file_keeps_its_raw_name_and_source_for_saving_and_shows_its_name
             problems: vec![],
         }
     );
+}
+
+fn run_summary(run: WorkflowRunSummary) -> BridgeWorkflowRun {
+    run.mirror()
+}
+
+fn step_entry(step: WorkflowStepEntry) -> BridgeWorkflowStep {
+    step.mirror()
+}
+
+fn question_of(question: WorkflowQuestion) -> BridgeWorkflowQuestion {
+    question.mirror()
+}
+
+fn definitions_of(definitions: WorkflowDefinitions) -> BridgeWorkflowDefinitions {
+    definitions.mirror()
 }

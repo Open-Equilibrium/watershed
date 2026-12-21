@@ -4,12 +4,14 @@ use meta_harness_core::{
 
 use crate::api::browser::{
     BridgeBrowserViewKind, BridgeBrowserViewport, BridgeBrowserViewportKind,
-    BridgeServerBrowserTab, BridgeServerBrowserTabState, core_viewport, view_item,
+    BridgeServerBrowserTab, BridgeServerBrowserTabState,
 };
+use crate::mirror::Mirror;
+use crate::mirror::browser::view_item;
 
 #[test]
 fn a_server_browser_tab_keeps_its_page_failure_history_and_agent_across_the_bridge() {
-    let tab = BridgeServerBrowserTab::from(ServerBrowserTab {
+    let tab: BridgeServerBrowserTab = Mirror::mirror(ServerBrowserTab {
         tab: "tab-1".to_owned(),
         url: Some("http://localhost:3000/".to_owned()),
         title: Some("Dev".to_owned()),
@@ -46,7 +48,7 @@ fn a_server_browser_tab_keeps_its_page_failure_history_and_agent_across_the_brid
     let viewport = tab.viewport.unwrap();
     assert_eq!(viewport.kind, BridgeBrowserViewportKind::Preset);
     assert_eq!(
-        core_viewport(viewport).unwrap(),
+        viewport.to_core().unwrap(),
         BrowserViewport::Preset {
             width: 390,
             height: 844,
@@ -64,14 +66,24 @@ fn a_viewport_from_liquid_is_refused_when_t3_could_not_hold_it() {
         preset: preset.map(str::to_owned),
     };
     assert_eq!(
-        core_viewport(viewport(BridgeBrowserViewportKind::Freeform, 800, None)).unwrap(),
+        viewport(BridgeBrowserViewportKind::Freeform, 800, None)
+            .to_core()
+            .unwrap(),
         BrowserViewport::Freeform {
             width: 800,
             height: 600
         }
     );
-    assert!(core_viewport(viewport(BridgeBrowserViewportKind::Freeform, 70_000, None)).is_err());
-    assert!(core_viewport(viewport(BridgeBrowserViewportKind::Preset, 800, None)).is_err());
+    assert!(
+        viewport(BridgeBrowserViewportKind::Freeform, 70_000, None)
+            .to_core()
+            .is_err()
+    );
+    assert!(
+        viewport(BridgeBrowserViewportKind::Preset, 800, None)
+            .to_core()
+            .is_err()
+    );
 }
 
 #[test]

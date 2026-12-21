@@ -1,6 +1,7 @@
 use meta_harness_core::{Change, Difference, Direction, McpServer};
 
-use crate::api::handoff::{BridgeConfigKind, BridgeDirection, config_change, unchanged};
+use crate::api::handoff::{BridgeConfigKind, BridgeDirection, unchanged};
+use crate::mirror::Mirror;
 
 fn instruction(direction: Direction) -> Difference {
     Difference {
@@ -35,14 +36,11 @@ fn each_change_carries_its_kind_name_and_direction() {
         ),
         (server, BridgeConfigKind::McpServer, BridgeDirection::Remove),
     ] {
-        let change = config_change(&difference);
+        let change = crossed(&difference);
         assert_eq!(change.kind, kind);
         assert_eq!(change.direction, direction);
     }
-    assert_eq!(
-        config_change(&instruction(Direction::Add)).name,
-        "AGENTS.md"
-    );
+    assert_eq!(crossed(&instruction(Direction::Add)).name, "AGENTS.md");
 }
 
 #[test]
@@ -112,4 +110,8 @@ fn a_pending_or_departing_move_keeps_its_project_and_has_no_thread_yet() {
     assert_eq!(departing.state, BridgeHandoffState::Departing);
     assert_eq!(departing.project_id, None);
     assert_eq!(departing.last_error, None);
+}
+
+fn crossed(difference: &Difference) -> crate::api::handoff::BridgeConfigChange {
+    difference.mirror()
 }

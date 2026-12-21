@@ -1,6 +1,7 @@
 use meta_harness_core::{TokenSplit, UsageModel, UsagePoint, UsageProvider, UsageReport};
 
-use crate::api::usage::usage_report;
+use crate::api::usage::BridgeUsageReport;
+use crate::mirror::Mirror;
 
 #[test]
 fn a_usage_report_crosses_with_its_counts_and_its_names_with_hidden_characters_written_out() {
@@ -10,7 +11,7 @@ fn a_usage_report_crosses_with_its_counts_and_its_names_with_hidden_characters_w
         cache_creation: 5,
         output: 100,
     };
-    let report = usage_report(UsageReport {
+    let report: BridgeUsageReport = Mirror::mirror(UsageReport {
         cost_usd: 2.5,
         total_tokens: 135,
         providers: vec![UsageProvider {

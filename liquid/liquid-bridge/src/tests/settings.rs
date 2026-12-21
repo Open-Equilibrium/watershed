@@ -8,10 +8,22 @@ use crate::api::host_settings::{
     BridgeSnoozeDay, BridgeSnoozeKind, BridgeSnoozePreset, BridgeWorktreeSubmodules,
     BridgeWritingMode,
 };
+use crate::mirror::Mirror;
+
+fn both_ways<A, B>(choices: impl IntoIterator<Item = A>)
+where
+    A: Mirror<B> + Copy + PartialEq + std::fmt::Debug,
+    B: Mirror<A>,
+{
+    for choice in choices {
+        let crossed: B = choice.mirror();
+        assert_eq!(crossed.mirror(), choice);
+    }
+}
 
 #[test]
 fn every_host_setting_choice_survives_the_bridge_in_both_directions() {
-    for day in [
+    both_ways::<_, BridgeSnoozeDay>([
         SnoozeDay::Today,
         SnoozeDay::Tomorrow,
         SnoozeDay::Monday,
@@ -21,47 +33,8 @@ fn every_host_setting_choice_survives_the_bridge_in_both_directions() {
         SnoozeDay::Friday,
         SnoozeDay::Saturday,
         SnoozeDay::Sunday,
-    ] {
-        assert_eq!(SnoozeDay::from(BridgeSnoozeDay::from(day)), day);
-    }
-    for mode in [
-        WritingMode::RepoConventions,
-        WritingMode::ConventionalCommits,
-        WritingMode::Custom,
-    ] {
-        assert_eq!(WritingMode::from(BridgeWritingMode::from(mode)), mode);
-    }
-    for submodules in [
-        WorktreeSubmodules::Inherit,
-        WorktreeSubmodules::Recursive,
-        WorktreeSubmodules::TopLevel,
-        WorktreeSubmodules::Skip,
-    ] {
-        assert_eq!(
-            WorktreeSubmodules::from(BridgeWorktreeSubmodules::from(submodules)),
-            submodules
-        );
-    }
-    for mode in [
-        BranchNamingMode::Static,
-        BranchNamingMode::Semantic,
-        BranchNamingMode::Custom,
-    ] {
-        assert_eq!(
-            BranchNamingMode::from(BridgeBranchNamingMode::from(mode)),
-            mode
-        );
-    }
-    for keep in [
-        KeepWhen::AnyLocalFiles,
-        KeepWhen::UncommittedChanges,
-        KeepWhen::TrackedChanges,
-    ] {
-        assert_eq!(KeepWhen::from(BridgeKeepWhen::from(keep)), keep);
-    }
-    for retention in [Retention::Off, Retention::Days(7)] {
-        assert_eq!(Retention::from(BridgeRetention::from(retention)), retention);
-    }
+    ]);
+    both_ways::<_, BridgeRetention>([Retention::Off, Retention::Days(7)]);
 }
 
 #[test]

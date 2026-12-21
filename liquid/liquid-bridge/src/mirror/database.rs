@@ -1,0 +1,293 @@
+use liquid_core::{
+    Cell, Database, Field, FieldId, FieldKind, FieldTotal, Filter, Group, GroupUnit, Layout, Match,
+    NumberFormat, NumberStyle, Row, RowId, SelectOption, Sort, Tab, TabSetup, Total, Value,
+};
+
+use super::{Mirror, mirrors, same_kinds};
+use crate::api::calculation::BridgeValueKind;
+use crate::api::database::{
+    BridgeCell, BridgeCellKind, BridgeComputed, BridgeDatabase, BridgeField, BridgeFieldCell,
+    BridgeFieldKind, BridgeFieldTotal, BridgeFilter, BridgeGroup, BridgeGroupUnit, BridgeLayout,
+    BridgeLinkedRow, BridgeMatch, BridgeNumberFormat, BridgeNumberStyle, BridgeOption, BridgeRow,
+    BridgeSort, BridgeTab, BridgeTotal,
+};
+use crate::api::media::BridgeMedia;
+use crate::given::{each, each_given, given, needed};
+
+same_kinds! {
+    BridgeFieldKind = FieldKind {
+        Text, Number, Select, Date, Checkbox, File, Formula, Button, Link,
+    }
+    BridgeGroupUnit = GroupUnit { Day, Week, Month }
+    BridgeLayout = Layout { Table, Board, Calendar }
+}
+
+mirrors! {
+    (database: Database) -> BridgeDatabase { name, fields }
+    (field: Field) -> BridgeField { id, name, kind, options, formula, format, link }
+    (option: SelectOption) -> BridgeOption { id, name, color }
+    (sort: Sort) -> BridgeSort { field, descending }
+    (group: Group) -> BridgeGroup { value, count, totals, rows }
+    (computed: (FieldId, Value)) -> BridgeComputed {
+        field: computed.0.to_string(),
+        value: computed.1.to_string(),
+        number: match computed.1 {
+            Value::Number(number) => number,
+            _ => 0.0,
+        },
+        kind: BridgeValueKind::of(&computed.1),
+    }
+    (row: Row) -> BridgeRow {
+        cells: row
+            .cells
+            .into_iter()
+            .map(|(field, cell)| BridgeFieldCell {
+                value: linked(cell, row.links.iter().find(|(known, _)| *known == field)),
+                field: field.to_string(),
+            })
+            .collect(),
+        id, computed,
+    }
+    (tab: Tab) -> BridgeTab {
+        id,
+        name: tab.setup.name,
+        layout: tab.setup.layout.mirror(),
+        group: tab.setup.group.mirror(),
+        group_unit: Some(tab.setup.group_unit.mirror()),
+        cards: tab.setup.cards.mirror(),
+        date: tab.setup.date.mirror(),
+        week: tab.setup.week,
+        sorts: tab.setup.sorts.mirror(),
+        filters: tab.setup.filters.mirror(),
+        folded: tab.setup.folded.mirror(),
+        totals: tab.setup.totals.mirror(),
+    }
+    (format: BridgeNumberFormat) -> NumberFormat {
+        style: match format.style {
+            BridgeNumberStyle::Plain => NumberStyle::Plain,
+            BridgeNumberStyle::Percent => NumberStyle::Percent,
+            BridgeNumberStyle::Currency => NumberStyle::Currency(format.currency),
+        },
+        decimals, thousands,
+    }
+}
+
+impl Mirror<Option<BridgeNumberFormat>> for NumberFormat {
+    fn mirror(self) -> Option<BridgeNumberFormat> {
+        let (style, currency) = match self.style {
+            NumberStyle::Plain => (BridgeNumberStyle::Plain, String::new()),
+            NumberStyle::Percent => (BridgeNumberStyle::Percent, String::new()),
+            NumberStyle::Currency(code) => (BridgeNumberStyle::Currency, code),
+        };
+        Some(BridgeNumberFormat {
+            style,
+            currency,
+            decimals: self.decimals,
+            thousands: self.thousands,
+        })
+    }
+}
+
+type Names = (FieldId, Vec<(RowId, String)>);
+
+fn linked(cell: Cell, names: Option<&Names>) -> BridgeCell {
+    let Cell::Links(rows) = cell else {
+        return cell.mirror();
+    };
+    let names = names.map_or(&[][..], |(_, names)| names);
+    BridgeCell {
+        links: rows
+            .iter()
+            .filter_map(|id| {
+                let (_, name) = names.iter().find(|(known, _)| known == id)?;
+                Some(BridgeLinkedRow {
+                    id: id.to_string(),
+                    name: name.clone(),
+                })
+            })
+            .collect(),
+        ..BridgeCell::empty(BridgeCellKind::Links)
+    }
+}
+
+impl Mirror<BridgeCell> for Cell {
+    fn mirror(self) -> BridgeCell {
+        let empty = BridgeCell::empty;
+        let text = |kind, text| BridgeCell {
+            text: Some(text),
+            ..empty(kind)
+        };
+        match self {
+            Self::Empty => empty(BridgeCellKind::Empty),
+            Self::Text(value) => text(BridgeCellKind::Text, value),
+            Self::Select(option) => text(BridgeCellKind::Select, option.to_string()),
+            Self::Date(day) => text(BridgeCellKind::Date, day),
+            Self::Number(number) => BridgeCell {
+                number,
+                ..empty(BridgeCellKind::Number)
+            },
+            Self::Checkbox(checked) => BridgeCell {
+                checked,
+                ..empty(BridgeCellKind::Checkbox)
+            },
+            Self::Files(files) => BridgeCell {
+                files: files.mirror(),
+                ..empty(BridgeCellKind::Files)
+            },
+            Self::Links(_) => empty(BridgeCellKind::Links),
+        }
+    }
+}
+
+impl BridgeCell {
+    fn empty(kind: BridgeCellKind) -> Self {
+        Self {
+            kind,
+            text: None,
+            number: 0.0,
+            checked: false,
+            files: Vec::new(),
+            links: Vec::new(),
+        }
+    }
+
+    pub(crate) fn to_core(&self) -> Result<Cell, String> {
+        let text = || given(&self.text, "the cell's text");
+        Ok(match self.kind {
+            BridgeCellKind::Empty => Cell::Empty,
+            BridgeCellKind::Text => Cell::Text(text()?),
+            BridgeCellKind::Number => Cell::Number(self.number),
+            BridgeCellKind::Select => Cell::Select(given(&self.text, "option")?),
+            BridgeCellKind::Date => Cell::Date(text()?),
+            BridgeCellKind::Checkbox => Cell::Checkbox(self.checked),
+            BridgeCellKind::Files => Cell::Files(each(&self.files, BridgeMedia::to_core)?),
+            BridgeCellKind::Links => {
+                Cell::Links(each(&self.links, |linked| given(&linked.id, "row"))?)
+            }
+        })
+    }
+}
+
+impl BridgeTotal {
+    pub(crate) fn to_core(self, formula: Option<&str>) -> Total {
+        match self {
+            Self::Sum => Total::Sum,
+            Self::Average => Total::Average,
+            Self::Count => Total::Count,
+            Self::Min => Total::Min,
+            Self::Max => Total::Max,
+            Self::Empty => Total::Empty,
+            Self::Filled => Total::Filled,
+            Self::Formula => Total::Formula(formula.unwrap_or_default().to_string()),
+        }
+    }
+}
+
+impl Mirror<BridgeFieldTotal> for FieldTotal {
+    fn mirror(self) -> BridgeFieldTotal {
+        let (total, formula) = match self.total {
+            Total::Sum => (BridgeTotal::Sum, None),
+            Total::Average => (BridgeTotal::Average, None),
+            Total::Count => (BridgeTotal::Count, None),
+            Total::Min => (BridgeTotal::Min, None),
+            Total::Max => (BridgeTotal::Max, None),
+            Total::Empty => (BridgeTotal::Empty, None),
+            Total::Filled => (BridgeTotal::Filled, None),
+            Total::Formula(formula) => (BridgeTotal::Formula, Some(formula)),
+        };
+        BridgeFieldTotal {
+            field: self.field.mirror(),
+            total,
+            formula,
+        }
+    }
+}
+
+impl Mirror<BridgeFilter> for Filter {
+    fn mirror(self) -> BridgeFilter {
+        let text = |text| Some(Cell::Text(text));
+        let (matches, value, until) = match self.matches {
+            Match::Empty => (BridgeMatch::Empty, None, None),
+            Match::NotEmpty => (BridgeMatch::NotEmpty, None, None),
+            Match::Is(cell) => (BridgeMatch::Is, Some(cell), None),
+            Match::IsNot(cell) => (BridgeMatch::IsNot, Some(cell), None),
+            Match::Above(cell) => (BridgeMatch::Above, Some(cell), None),
+            Match::Below(cell) => (BridgeMatch::Below, Some(cell), None),
+            Match::Contains(part) => (BridgeMatch::Contains, text(part), None),
+            Match::Between(from, until) => (BridgeMatch::Between, text(from), Some(until)),
+        };
+        BridgeFilter {
+            field: self.field.mirror(),
+            matches,
+            value: value.mirror(),
+            until,
+        }
+    }
+}
+
+impl BridgeTab {
+    pub(crate) fn to_core(&self) -> Result<TabSetup, String> {
+        Ok(TabSetup {
+            name: self.name.clone(),
+            layout: self.layout.mirror(),
+            group: given(&self.group, "group")?,
+            group_unit: self.group_unit.mirror().unwrap_or_default(),
+            date: given(&self.date, "date")?,
+            week: self.week,
+            cards: optional_fields(&self.cards)?,
+            sorts: sorts(&self.sorts)?,
+            filters: filters(&self.filters)?,
+            folded: each(&self.folded, BridgeCell::to_core)?,
+            totals: totals(&self.totals)?,
+        })
+    }
+}
+
+pub(crate) fn totals(totals: &[BridgeFieldTotal]) -> Result<Vec<FieldTotal>, String> {
+    each(totals, |total| {
+        Ok(FieldTotal {
+            field: given(&total.field, "total field")?,
+            total: total.total.to_core(total.formula.as_deref()),
+        })
+    })
+}
+
+pub(crate) fn optional_fields(cards: &Option<Vec<String>>) -> Result<Option<Vec<FieldId>>, String> {
+    cards
+        .as_ref()
+        .map(|cards| each_given(cards, "card field"))
+        .transpose()
+}
+
+pub(crate) fn sorts(sorts: &[BridgeSort]) -> Result<Vec<Sort>, String> {
+    each(sorts, |sort| {
+        Ok(Sort {
+            field: given(&sort.field, "field")?,
+            descending: sort.descending,
+        })
+    })
+}
+
+pub(crate) fn filters(filters: &[BridgeFilter]) -> Result<Vec<Filter>, String> {
+    each(filters, filter)
+}
+
+pub(crate) fn filter(filter: &BridgeFilter) -> Result<Filter, String> {
+    let what = "the filter's value";
+    let value = || needed(&filter.value, what);
+    let cell = || value()?.to_core();
+    let text = || given(&value()?.text, what);
+    Ok(Filter {
+        field: given(&filter.field, "field")?,
+        matches: match filter.matches {
+            BridgeMatch::Empty => Match::Empty,
+            BridgeMatch::NotEmpty => Match::NotEmpty,
+            BridgeMatch::Is => Match::Is(cell()?),
+            BridgeMatch::IsNot => Match::IsNot(cell()?),
+            BridgeMatch::Above => Match::Above(cell()?),
+            BridgeMatch::Below => Match::Below(cell()?),
+            BridgeMatch::Contains => Match::Contains(text()?),
+            BridgeMatch::Between => Match::Between(text()?, given(&filter.until, what)?),
+        },
+    })
+}

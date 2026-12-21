@@ -10,9 +10,10 @@ use liquid_core::{
 use serde_json::json;
 
 use super::workspace::{Folder, Memory, query, resource};
-use crate::api::replica::{LiquidWorkspace, state_of};
+use crate::api::replica::LiquidWorkspace;
 use crate::api::workspace::{BridgeQueryKind, BridgeResourceKind};
 use crate::channel::{answer, link_liq};
+use crate::state::state_of;
 use crate::threads;
 
 fn short(name: &str) -> Folder {
