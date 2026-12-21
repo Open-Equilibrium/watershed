@@ -1,10 +1,6 @@
-use std::collections::BTreeMap;
-
 use crate::Mutation;
 use crate::capability::{CapabilityRef, Kind};
-
-pub(crate) type Items = BTreeMap<String, Option<String>>;
-pub(crate) type Skills = BTreeMap<String, Option<BTreeMap<String, String>>>;
+use crate::capability_transfer::{Items, Skills};
 
 fn take_over_title(host: &str, instructions: &Items, skills: &Skills, mcp: &Items) -> String {
     let files = mcp.keys().map(|name| Kind::McpServer.stored_name(name));

@@ -5,13 +5,15 @@ use crate::capability_rules::{
     SKILL_FILE, check_description, check_host_name, check_instruction, check_path, check_text,
     refused,
 };
-use crate::capability_title::{Items, Skills};
 use crate::skill_file;
 use crate::store::Store;
 use crate::workspace::{Loaded, Workspace, Written};
 use crate::{Changed, Created, Document, Error, mcp_value};
 
 const MAX_TOTAL: usize = 8 * 1024 * 1024;
+
+pub(crate) type Items = BTreeMap<String, Option<String>>;
+pub(crate) type Skills = BTreeMap<String, Option<BTreeMap<String, String>>>;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CapabilitySet {

@@ -13,7 +13,6 @@ const TERMS: &[(SourceList, &str, Terms)] = &[
             ("open", "is:open"),
             ("closed", "is:closed is:unmerged"),
             ("merged", "is:merged"),
-            ("all", ""),
         ],
     ),
     (
@@ -22,13 +21,12 @@ const TERMS: &[(SourceList, &str, Terms)] = &[
         &[
             ("reviewing", "review-requested:@me"),
             ("authored", "author:@me"),
-            ("all", ""),
         ],
     ),
     (
         SourceList::PullRequests,
         "draft",
-        &[("only", "draft:true"), ("hide", "draft:false"), ("all", "")],
+        &[("only", "draft:true"), ("hide", "draft:false")],
     ),
     (
         SourceList::PullRequests,
@@ -38,22 +36,17 @@ const TERMS: &[(SourceList, &str, Terms)] = &[
             ("changes-requested", "review:changes_requested"),
             ("review-required", "review:required"),
             ("none", "review:none"),
-            ("all", ""),
         ],
     ),
     (
         SourceList::PullRequests,
         "checks",
-        &[
-            ("passing", "status:success"),
-            ("failing", "status:failure"),
-            ("all", ""),
-        ],
+        &[("passing", "status:success"), ("failing", "status:failure")],
     ),
     (
         SourceList::Issues,
         "state",
-        &[("open", "is:open"), ("closed", "is:closed"), ("all", "")],
+        &[("open", "is:open"), ("closed", "is:closed")],
     ),
     (
         SourceList::Issues,
@@ -62,7 +55,6 @@ const TERMS: &[(SourceList, &str, Terms)] = &[
             ("assigned", "assignee:@me"),
             ("authored", "author:@me"),
             ("mentioned", "mentions:@me"),
-            ("all", ""),
         ],
     ),
 ];
@@ -84,11 +76,12 @@ fn term(list: SourceList, filter: &SourceFilter) -> Option<String> {
         (SourceList::Issues, "assignee", _) if value.bytes().all(login) => {
             Some(format!("assignee:{value}"))
         }
-        _ => TERMS
-            .iter()
-            .find(|(of, name, _)| *of == list && *name == field)
-            .and_then(|(.., terms)| terms.iter().find(|(known, _)| *known == value))
-            .map(|(_, term)| (*term).into()),
+        _ => {
+            let (.., terms) = TERMS.iter().find(|row| (row.0, row.1) == (list, field))?;
+            let every = [("all", "")];
+            let mut terms = terms.iter().chain(&every);
+            terms.find(|term| term.0 == value).map(|term| term.1.into())
+        }
     }
 }
 

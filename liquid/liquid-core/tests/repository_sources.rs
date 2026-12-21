@@ -337,112 +337,68 @@ fn a_repository_is_searchable_and_refuses_what_only_a_file_source_or_another_lis
 
 #[test]
 fn a_view_tab_becomes_its_github_address_and_says_which_filters_github_drops() {
-    let open = "+is%3Aopen";
-    let cases = [
-        (PullRequests, vec![], Some(open)),
-        (PullRequests, vec![("state", "open")], Some(open)),
-        (
-            PullRequests,
-            vec![("state", "closed")],
-            Some("+is%3Aclosed+is%3Aunmerged"),
-        ),
-        (
-            PullRequests,
-            vec![("state", "merged")],
-            Some("+is%3Amerged"),
-        ),
-        (
-            PullRequests,
-            vec![("state", "all"), ("draft", "hide")],
-            Some("+draft%3Afalse"),
-        ),
-        (PullRequests, vec![("state", "sideways")], None),
-        (Issues, vec![("state", "open")], Some(open)),
-        (Issues, vec![("state", "closed")], Some("+is%3Aclosed")),
-        (Issues, vec![("state", "all")], Some("")),
+    const DROPPED: &str = "dropped";
+    let pulls = [
+        ("state=open", "is%3Aopen"),
+        ("state=closed", "is%3Aclosed+is%3Aunmerged"),
+        ("state=merged", "is%3Amerged"),
+        ("state=all", ""),
+        ("state=sideways", DROPPED),
+        ("involvement=reviewing", "review-requested%3A%40me"),
+        ("involvement=authored", "author%3A%40me"),
+        ("involvement=all", ""),
+        ("draft=only", "draft%3Atrue"),
+        ("draft=hide", "draft%3Afalse"),
+        ("draft=all", ""),
+        ("review=approved", "review%3Aapproved"),
+        ("review=changes-requested", "review%3Achanges_requested"),
+        ("review=review-required", "review%3Arequired"),
+        ("review=none", "review%3Anone"),
+        ("review=all", ""),
+        ("checks=passing", "status%3Asuccess"),
+        ("checks=failing", "status%3Afailure"),
+        ("checks=all", ""),
     ];
-    let opened = [
-        (
-            PullRequests,
-            "involvement",
-            "reviewing",
-            Some("review-requested%3A%40me"),
-        ),
-        (
-            PullRequests,
-            "involvement",
-            "authored",
-            Some("author%3A%40me"),
-        ),
-        (PullRequests, "involvement", "all", Some("")),
-        (PullRequests, "draft", "only", Some("draft%3Atrue")),
-        (PullRequests, "draft", "all", Some("")),
-        (
-            PullRequests,
-            "review",
-            "approved",
-            Some("review%3Aapproved"),
-        ),
-        (
-            PullRequests,
-            "review",
-            "changes-requested",
-            Some("review%3Achanges_requested"),
-        ),
-        (
-            PullRequests,
-            "review",
-            "review-required",
-            Some("review%3Arequired"),
-        ),
-        (PullRequests, "review", "none", Some("review%3Anone")),
-        (PullRequests, "review", "all", Some("")),
-        (PullRequests, "checks", "passing", Some("status%3Asuccess")),
-        (PullRequests, "checks", "failing", Some("status%3Afailure")),
-        (PullRequests, "checks", "all", Some("")),
-        (Issues, "involvement", "assigned", Some("assignee%3A%40me")),
-        (Issues, "involvement", "authored", Some("author%3A%40me")),
-        (Issues, "involvement", "mentioned", Some("mentions%3A%40me")),
-        (Issues, "involvement", "all", Some("")),
-        (
-            Issues,
-            "labels",
-            "needs triage",
-            Some("label%3A%22needs+triage%22"),
-        ),
-        (Issues, "labels", "bad\"name", None),
-        (Issues, "assignee", "me", Some("assignee%3A%40me")),
-        (
-            Issues,
-            "assignee",
-            "mona_corp",
-            Some("assignee%3Amona_corp"),
-        ),
-        (Issues, "assignee", "two words", None),
+    let issues = [
+        ("state=open", "is%3Aopen"),
+        ("state=closed", "is%3Aclosed"),
+        ("state=all", ""),
+        ("involvement=assigned", "assignee%3A%40me"),
+        ("involvement=authored", "author%3A%40me"),
+        ("involvement=mentioned", "mentions%3A%40me"),
+        ("involvement=all", ""),
+        ("labels=needs triage", "label%3A%22needs+triage%22"),
+        ("labels=bad\"name", DROPPED),
+        ("assignee=me", "assignee%3A%40me"),
+        ("assignee=mona_corp", "assignee%3Amona_corp"),
+        ("assignee=two words", DROPPED),
     ];
     let shown = |list, pairs: &[(&str, &str)]| {
         let view = github_view(&repository(WATERSHED), list, &filters(pairs).filters);
         (view.url, view.partly)
     };
-    let base = |list| match list {
-        PullRequests => format!("{HOST}/pulls?q=is%3Apr"),
-        _ => format!("{HOST}/issues?q=is%3Aissue"),
-    };
-    for (list, pairs, terms) in cases {
-        let url = base(list) + terms.unwrap_or_default();
-        assert_eq!(shown(list, &pairs), (url, terms.is_none()), "{pairs:?}");
-    }
-    for (list, field, value, term) in opened {
-        let mut url = base(list) + open;
-        if let Some(term) = term.filter(|term| !term.is_empty()) {
-            url = format!("{url}+{term}");
+    for (list, page, cases) in [
+        (PullRequests, "pulls?q=is%3Apr", &pulls[..]),
+        (Issues, "issues?q=is%3Aissue", &issues),
+    ] {
+        let open = format!("{HOST}/{page}+is%3Aopen");
+        assert_eq!(shown(list, &[]), (open.clone(), false));
+        for (filter, term) in cases {
+            let (field, value) = filter.split_once('=').unwrap();
+            let mut url = match field {
+                "state" => format!("{HOST}/{page}"),
+                _ => open.clone(),
+            };
+            let dropped = *term == DROPPED;
+            if !dropped && !term.is_empty() {
+                url = format!("{url}+{term}");
+            }
+            assert_eq!(shown(list, &[(field, value)]), (url, dropped), "{filter}");
         }
-        assert_eq!(
-            shown(list, &[(field, value)]),
-            (url, term.is_none()),
-            "{field}={value}"
-        );
     }
+    let drafts = shown(PullRequests, &[("state", "all"), ("draft", "hide")]);
+    let expected = format!("{HOST}/pulls?q=is%3Apr+draft%3Afalse");
+    assert_eq!(drafts, (expected, false));
     for (pairs, partly) in [(&[][..], false), (&[("pull_request", "with")], true)] {
         assert_eq!(shown(Branches, pairs), (format!("{HOST}/branches"), partly));
     }
