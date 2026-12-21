@@ -1389,6 +1389,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeSetEntry dco_decode_bridge_set_entry(dynamic raw);
 
   @protected
+  BridgeSetLeft dco_decode_bridge_set_left(dynamic raw);
+
+  @protected
   BridgeShape dco_decode_bridge_shape(dynamic raw);
 
   @protected
@@ -2062,6 +2065,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeSetEntry> dco_decode_list_bridge_set_entry(dynamic raw);
+
+  @protected
+  List<BridgeSetLeft> dco_decode_list_bridge_set_left(dynamic raw);
 
   @protected
   List<BridgeShown> dco_decode_list_bridge_shown(dynamic raw);
@@ -4186,6 +4192,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeSetEntry sse_decode_bridge_set_entry(SseDeserializer deserializer);
 
   @protected
+  BridgeSetLeft sse_decode_bridge_set_left(SseDeserializer deserializer);
+
+  @protected
   BridgeShape sse_decode_bridge_shape(SseDeserializer deserializer);
 
   @protected
@@ -5117,6 +5126,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeSetEntry> sse_decode_list_bridge_set_entry(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<BridgeSetLeft> sse_decode_list_bridge_set_left(
     SseDeserializer deserializer,
   );
 
@@ -7916,6 +7930,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_bridge_set_left(BridgeSetLeft self, SseSerializer serializer);
+
+  @protected
   void sse_encode_bridge_shape(BridgeShape self, SseSerializer serializer);
 
   @protected
@@ -9133,6 +9150,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_bridge_set_entry(
     List<BridgeSetEntry> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_bridge_set_left(
+    List<BridgeSetLeft> self,
     SseSerializer serializer,
   );
 
