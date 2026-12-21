@@ -14,57 +14,57 @@ import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import '../workspace/chat_reference.dart';
 import '../workspace/chooser.dart';
+import '../workspace/conversation_reference.dart';
 import '../workspace/media_block.dart';
 import '../workspace/page_block.dart';
 import '../workspace/page_views.dart';
 import '../workspace/wheel_latch.dart';
 import '../workspace/workspace_state.dart';
 import 'action_area.dart';
-import 'chat_blocks.dart';
 import 'chat_view.dart';
+import 'conversation_blocks.dart';
 import 'held_list.dart';
 
-const defaultChatHeight = 480.0;
-const minChatHeight = 360.0;
-const maxChatHeight = 2000.0;
+const defaultConversationHeight = 480.0;
+const minConversationHeight = 360.0;
+const maxConversationHeight = 2000.0;
 const _heightStep = 40.0;
 
-class ChatBlock extends PageBlock {
-  const ChatBlock({
+class ConversationBlock extends PageBlock {
+  const ConversationBlock({
     super.key,
     required super.views,
     required super.view,
-    required this.chats,
+    required this.conversations,
   });
 
-  final ChatBlocks chats;
+  final ConversationBlocks conversations;
 
   @override
-  State<ChatBlock> createState() => _ChatBlockState();
+  State<ConversationBlock> createState() => _ConversationBlockState();
 }
 
-class _ChatBlockState extends State<ChatBlock>
+class _ConversationBlockState extends State<ConversationBlock>
     with Listening
     implements CellDrop {
-  late final ChatBlockSession _held;
+  late final ConversationBlockSession _held;
   late final BlockWatch _watch;
-  final _tile = FocusNode(debugLabel: 'Chat');
-  final _composer = FocusNode(debugLabel: 'Chat composer');
-  final _input = GlobalKey(debugLabel: 'Chat input');
+  final _tile = FocusNode(debugLabel: 'Conversation');
+  final _composer = FocusNode(debugLabel: 'Conversation composer');
+  final _input = GlobalKey(debugLabel: 'Conversation input');
   var _visible = false;
   var _scrolls = false;
   double? _dragged;
 
   PageViews get _views => widget.views;
   BridgeView get _view => widget.view;
-  SessionState get _main => widget.chats.main;
+  SessionState get _main => widget.conversations.main;
 
   @override
   void initState() {
     super.initState();
-    _held = widget.chats.of(_views.state, _views.page, _view.block);
+    _held = widget.conversations.of(_views.state, _views.page, _view.block);
     _watch = BlockWatch(_views, _view.block, _read, _views.state.readFailed);
     _views.blockRows[_view.id] = _rows;
     _views.cellDrops[_view.id] = this;
@@ -123,7 +123,7 @@ class _ChatBlockState extends State<ChatBlock>
 
   List<MenuEntry> _rows() => [
     MenuRow(
-      key: const Key('choose chat'),
+      key: const Key('choose conversation'),
       icon: LucideIcons.messagesSquare,
       label: _held.isNew ? 'Choose a thread…' : 'Choose another thread…',
       onTap: () => unawaited(_choose()),
@@ -147,8 +147,8 @@ class _ChatBlockState extends State<ChatBlock>
     ].join(' · ');
     final picked = await chooseOne<HostThread>(
       context,
-      dialogKey: const Key('chat chooser'),
-      searchKey: const Key('chat search'),
+      dialogKey: const Key('conversation chooser'),
+      searchKey: const Key('conversation search'),
       search: 'Search threads',
       none: 'No threads yet',
       items: [
@@ -162,7 +162,8 @@ class _ChatBlockState extends State<ChatBlock>
         size: WsMetrics.iconSm,
         color: context.ws.textMuted,
       ),
-      rowKey: (listed) => ValueKey('chat ${listed?.thread.id ?? 'new'}'),
+      rowKey: (listed) =>
+          ValueKey('conversation ${listed?.thread.id ?? 'new'}'),
     );
     switch (picked) {
       case (item: final listed?):
@@ -191,17 +192,19 @@ class _ChatBlockState extends State<ChatBlock>
   Future<void> drop(List<MediaSource> sources, Offset global) async {}
 
   double get _height =>
-      _dragged ?? _held.record?.height?.toDouble() ?? defaultChatHeight;
+      _dragged ?? _held.record?.height?.toDouble() ?? defaultConversationHeight;
 
   void _resize(double height) {
-    final next = height.clamp(minChatHeight, maxChatHeight).roundToDouble();
+    final next = height
+        .clamp(minConversationHeight, maxConversationHeight)
+        .roundToDouble();
     if (next == _height && _dragged == null) return;
     setState(() => _dragged = next);
     unawaited(
       _views
           .write(
             mutation(
-              BridgeMutationKind.setChatHeight,
+              BridgeMutationKind.setConversationHeight,
               page: _views.page,
               block: _view.block,
               height: next.round(),
@@ -215,7 +218,8 @@ class _ChatBlockState extends State<ChatBlock>
     );
   }
 
-  bool get _live => _held.place == ChatPlace.shown && _held.session != null;
+  bool get _live =>
+      _held.place == ConversationPlace.shown && _held.session != null;
 
   bool _chains(Offset global) {
     if (!_scrolls) return true;
@@ -232,8 +236,8 @@ class _ChatBlockState extends State<ChatBlock>
     return false;
   }
 
-  Widget _chat() {
-    final chats = widget.chats;
+  Widget _conversation() {
+    final conversations = widget.conversations;
     final session = _held.session!;
     return WheelInside(
       chains: _chains,
@@ -251,14 +255,14 @@ class _ChatBlockState extends State<ChatBlock>
                   state: session,
                   composer: session.composerDrafts.composer,
                   composerFocus: _composer,
-                  chatSettings: chats.chatSettings,
+                  chatSettings: conversations.chatSettings,
                   keepsFocus: () => _tile.hasFocus,
                 ),
               ),
             ),
-            cards: chats.cards,
-            chatSettings: chats.chatSettings,
-            openCode: chats.openCode,
+            cards: conversations.cards,
+            chatSettings: conversations.chatSettings,
+            openCode: conversations.openCode,
             onOpenDiff: (turn) => unawaited(_openDiff(turn)),
           ),
         ),
@@ -267,7 +271,7 @@ class _ChatBlockState extends State<ChatBlock>
   }
 
   Future<void> _openDiff(int turn) async {
-    final onDiff = widget.chats.onDiff;
+    final onDiff = widget.conversations.onDiff;
     await _held.openInMain();
     onDiff(turn);
   }
@@ -302,18 +306,18 @@ class _ChatBlockState extends State<ChatBlock>
   );
 
   Widget _body() {
-    final host = switch (_held.chat?.address) {
+    final host = switch (_held.conversation?.address) {
       final address? => _hostName(address),
       null => 'another device',
     };
     return switch (_held.place) {
-      ChatPlace.loading => const Center(child: LoadingRow()),
-      ChatPlace.shown => _chat(),
-      ChatPlace.failed => _state('Liquid could not open this thread.', [
+      ConversationPlace.loading => const Center(child: LoadingRow()),
+      ConversationPlace.shown => _conversation(),
+      ConversationPlace.failed => _state('Liquid could not open this thread.', [
         SecondaryButton(label: 'Try again', onPressed: _held.retry),
         _another,
       ]),
-      ChatPlace.archived => _state('This thread is archived.', [
+      ConversationPlace.archived => _state('This thread is archived.', [
         SecondaryButton(
           label: 'Unarchive',
           onPressed: () =>
@@ -321,26 +325,26 @@ class _ChatBlockState extends State<ChatBlock>
         ),
         _another,
       ]),
-      ChatPlace.deleted => _state('This thread was deleted.', [
+      ConversationPlace.deleted => _state('This thread was deleted.', [
         _another,
         SecondaryButton(label: 'Delete Block', onPressed: _remove),
       ]),
-      ChatPlace.offline => _state(
-        'Liquid cannot reach the agent host of this chat. '
+      ConversationPlace.offline => _state(
+        'Liquid cannot reach the agent host of this conversation. '
         '${_held.hostProblem ?? ''}',
         [
           SecondaryButton(
             label: 'Agent hosts',
-            onPressed: widget.chats.onHosts,
+            onPressed: widget.conversations.onHosts,
           ),
         ],
       ),
-      ChatPlace.unlinked => _state(
-        'This chat runs on $host, which is not linked on this device.',
+      ConversationPlace.unlinked => _state(
+        'This conversation runs on $host, which is not linked on this device.',
         [
           SecondaryButton(
             label: 'Agent hosts',
-            onPressed: widget.chats.onHosts,
+            onPressed: widget.conversations.onHosts,
           ),
         ],
       ),
@@ -350,7 +354,7 @@ class _ChatBlockState extends State<ChatBlock>
   String get _name => _held.isNew
       ? 'New thread'
       : _held.title.isEmpty
-      ? 'Chat'
+      ? 'Conversation'
       : _held.title;
 
   String? get _detail => switch (_held.listed) {
@@ -361,7 +365,7 @@ class _ChatBlockState extends State<ChatBlock>
     null => null,
   };
 
-  Widget _header() => ChatHeading(
+  Widget _header() => ConversationHeading(
     title: _name,
     detail: _detail,
     action: _held.isNew
@@ -373,7 +377,7 @@ class _ChatBlockState extends State<ChatBlock>
         : _held.listed == null || _held.listed!.thread.archived
         ? null
         : LiquidIconButton(
-            key: const Key('open chat'),
+            key: const Key('open conversation'),
             icon: LucideIcons.maximize2,
             tooltip: 'Open in Messages',
             onPressed: () => unawaited(_held.openInMain()),
@@ -385,24 +389,24 @@ class _ChatBlockState extends State<ChatBlock>
     return Semantics(
       container: true,
       slider: true,
-      label: 'Chat height',
+      label: 'Conversation height',
       value: '${_height.round()}',
       increasedValue:
-          '${(_height + _heightStep).clamp(minChatHeight, maxChatHeight).round()}',
+          '${(_height + _heightStep).clamp(minConversationHeight, maxConversationHeight).round()}',
       decreasedValue:
-          '${(_height - _heightStep).clamp(minChatHeight, maxChatHeight).round()}',
+          '${(_height - _heightStep).clamp(minConversationHeight, maxConversationHeight).round()}',
       onIncrease: () => _resize(_height + _heightStep),
       onDecrease: () => _resize(_height - _heightStep),
       child: MouseRegion(
         cursor: SystemMouseCursors.resizeUpDown,
         child: GestureDetector(
-          key: const Key('chat height'),
+          key: const Key('conversation height'),
           behavior: HitTestBehavior.opaque,
           excludeFromSemantics: true,
           onVerticalDragUpdate: (details) => setState(
             () => _dragged = (_height + details.delta.dy).clamp(
-              minChatHeight,
-              maxChatHeight,
+              minConversationHeight,
+              maxConversationHeight,
             ),
           ),
           onVerticalDragEnd: (_) => _resize(_height),
@@ -429,7 +433,7 @@ class _ChatBlockState extends State<ChatBlock>
     return Semantics(
       container: true,
       explicitChildNodes: true,
-      label: 'Chat, $_name',
+      label: 'Conversation, $_name',
       hint: _live ? 'Press Enter to write, Escape to leave' : null,
       child: CallbackShortcuts(
         bindings: {
@@ -456,7 +460,7 @@ class _ChatBlockState extends State<ChatBlock>
               if (!_tile.hasFocus) _tile.requestFocus();
             },
             child: Container(
-              key: Key('chat ${_view.id}'),
+              key: Key('conversation ${_view.id}'),
               height: _height,
               margin: const EdgeInsets.symmetric(vertical: WsMetrics.space1),
               decoration: roundedBox(ws.card, border: ws.border),

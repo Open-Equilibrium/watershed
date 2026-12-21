@@ -17,7 +17,6 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'calculation_block.dart';
 import 'chart_block.dart';
-import 'chat_reference.dart';
 import 'code_block.dart';
 import 'markdown_export.dart';
 import 'math_block.dart';
@@ -30,6 +29,7 @@ import 'arrange_layout.dart' show arrangedWidth;
 import 'app_block.dart';
 import 'arranged_page.dart';
 import 'block_handle.dart';
+import 'conversation_reference.dart';
 import 'page_views.dart';
 import 'stored_name.dart';
 import 'table_block.dart';
@@ -54,14 +54,14 @@ class WorkspacePage extends StatefulWidget {
     this.header,
     this.meta,
     this.rename,
-    this.chat,
+    this.conversation,
   });
 
   final Widget? header;
   final Widget? meta;
   final Future<void> Function(String title)? rename;
 
-  final Widget Function(PageViews views, BridgeView view)? chat;
+  final Widget Function(PageViews views, BridgeView view)? conversation;
 
   final bool version;
   final BridgeVersionMarks? marks;
@@ -506,9 +506,12 @@ class _WorkspacePageState extends State<WorkspacePage> {
               view: view,
               agents: widget.agents,
             ),
-            BridgeBlockKind.chat =>
-              (widget.version ? null : widget.chat)?.call(_views, view) ??
-                  ChatReference(views: _views, view: view),
+            BridgeBlockKind.conversation =>
+              (widget.version ? null : widget.conversation)?.call(
+                    _views,
+                    view,
+                  ) ??
+                  ConversationReference(views: _views, view: view),
             _ => BlockPlaceholder(kind: view.kindName),
           },
           wide: wide,
