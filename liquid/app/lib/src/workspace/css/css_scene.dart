@@ -101,6 +101,10 @@ final class Scene extends ChangeNotifier {
   }
 
   void _move(Box box) {
+    if (box.isText) {
+      box.style = box.parent!.style;
+      return;
+    }
     final style = box.base;
     if (style.list('animation-name').isEmpty &&
         style.list('transition-property').isEmpty) {
@@ -123,6 +127,9 @@ final class Scene extends ChangeNotifier {
       final next = motion.sample(box.base, now, still: still);
       if (identical(before, next)) continue;
       box.style = next;
+      for (final child in box.children) {
+        if (child.isText) child.style = next;
+      }
       if (before.stacks != next.stacks || before.z != next.z) arranged = true;
       final deep =
           motion.touched.isEmpty ||
