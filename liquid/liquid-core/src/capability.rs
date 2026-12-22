@@ -111,7 +111,7 @@ pub struct CapabilityTree {
     pub folders: Vec<CapabilityFolder>,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Kind {
     Instruction,
     Skill,
@@ -120,7 +120,7 @@ pub(crate) enum Kind {
 }
 
 impl Kind {
-    pub(crate) fn of(item: &CapabilityRef, mark: Option<&str>, nested: bool) -> Self {
+    fn of(item: &CapabilityRef, mark: Option<&str>, nested: bool) -> Self {
         match (item, mark) {
             (CapabilityRef::Page(_), Some(INSTRUCTION)) => Self::Instruction,
             (CapabilityRef::Page(_), Some(SKILL)) => Self::Skill,

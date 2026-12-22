@@ -1,8 +1,9 @@
-use liquid_core::{CapabilityNames, CapabilityRef, CliId, FolderItem, Mutation, SetId};
+use liquid_core::{
+    CapabilityName, CapabilityRef, CliId, FolderItem, Mutation, SentCapability, SetId,
+};
 
-use super::capabilities::BridgeBlock;
+use super::capabilities::{BridgeBlock, BridgeSent, BridgeSentBlock};
 use super::capabilities_area::{BridgeCapabilityEdit, created};
-use super::handoff::BridgeConfigKind;
 use super::replica::LiquidWorkspace;
 use crate::given::given;
 use crate::message::message;
@@ -48,24 +49,20 @@ pub struct BridgeSetLeft {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeGone {
-    pub removed: Vec<BridgeBlock>,
-    pub undone: Vec<BridgeBlock>,
+pub struct BridgeForHost {
+    pub keep: Vec<BridgeBlock>,
+    pub sent: BridgeSent,
 }
 
-fn blocks(names: CapabilityNames) -> Vec<BridgeBlock> {
-    [
-        (BridgeConfigKind::Instruction, names.instructions),
-        (BridgeConfigKind::Skill, names.skills),
-        (BridgeConfigKind::McpServer, names.mcp_servers),
-    ]
-    .into_iter()
-    .flat_map(|(kind, names)| {
-        names
-            .into_iter()
-            .map(move |name| BridgeBlock { kind, name })
-    })
-    .collect()
+fn block((kind, name): CapabilityName) -> BridgeBlock {
+    BridgeBlock {
+        kind: kind.mirror(),
+        name,
+    }
+}
+
+fn named(block: BridgeBlock) -> CapabilityName {
+    (block.kind.mirror(), block.name)
 }
 
 impl LiquidWorkspace {
@@ -73,11 +70,35 @@ impl LiquidWorkspace {
         self.ask(|workspace| workspace.capabilities_untouched())
     }
 
-    pub fn capabilities_gone(&self) -> Result<BridgeGone, String> {
-        let gone = self.ask(|workspace| workspace.gone_capabilities())?;
-        Ok(BridgeGone {
-            removed: blocks(gone.removed),
-            undone: blocks(gone.undone),
+    pub fn capabilities_for_host(
+        &self,
+        held: Vec<BridgeBlock>,
+        sent: Option<BridgeSent>,
+        sending: Vec<BridgeBlock>,
+    ) -> Result<BridgeForHost, String> {
+        let workspace = self.capabilities()?.area;
+        let sent = sent
+            .filter(|sent| sent.workspace == workspace)
+            .into_iter()
+            .flat_map(|sent| sent.blocks)
+            .map(|BridgeSentBlock { block, id, own }| (named(block), SentCapability { id, own }))
+            .collect();
+        let held = held.into_iter().map(named).collect();
+        let sending = sending.into_iter().map(named).collect();
+        let plan = self.ask(|space| space.capabilities_for_host(&held, &sent, &sending))?;
+        let sent = plan.sent.into_iter();
+        Ok(BridgeForHost {
+            keep: plan.keep.into_iter().map(block).collect(),
+            sent: BridgeSent {
+                workspace,
+                blocks: sent
+                    .map(|(name, SentCapability { id, own })| BridgeSentBlock {
+                        block: block(name),
+                        id,
+                        own,
+                    })
+                    .collect(),
+            },
         })
     }
 

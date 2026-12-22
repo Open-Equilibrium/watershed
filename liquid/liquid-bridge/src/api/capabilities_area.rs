@@ -290,6 +290,7 @@ impl LiquidWorkspace {
             skills,
             mcp_servers: export.mcp_servers.mirror(),
             sets: Some(sets),
+            sent: None,
         })
     }
 

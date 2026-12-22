@@ -3,7 +3,7 @@ use liquid_core::{CapabilityExport, ExportedSet};
 use super::space::{Space, all_of};
 use super::t3::{Home, scripted, start, stop, until};
 use crate::api::capabilities::{
-    BridgeBlock, BridgeCapabilities, BridgeCapabilityText, BridgeFollows, BridgeSkill,
+    BridgeCapabilities, BridgeCapabilityText, BridgeFollows, BridgeSkill,
 };
 use crate::api::capability_sets::{BridgeFolderKind, BridgeSetLeft};
 use crate::api::session::{AgentHost, AgentProject, AgentSession, BridgePermissions};
@@ -379,13 +379,6 @@ fn a_new_workspace_that_takes_a_host_over_leaves_its_threads_and_agents_their_to
     let agents = host.agents().unwrap();
     assert_eq!(agents[0].set_id.as_ref(), Some(&shared.set));
 
-    let names = |blocks: Vec<BridgeBlock>| blocks.into_iter().map(|block| block.name);
-    new.undo().unwrap();
-    let gone = new.capabilities_gone().unwrap();
-    assert_eq!(names(gone.removed).count(), 0);
-    assert_eq!(names(gone.undone).collect::<Vec<_>>(), ["review", "mail"]);
-    new.redo().unwrap();
-
     let mail = new.capabilities().unwrap().mcp_servers[0].id.clone();
     new.capabilities_rename(mail, "post".into()).unwrap();
     new.capabilities_rename(review, "audit".into()).unwrap();
@@ -418,6 +411,7 @@ fn an_import_says_what_it_left_out_of_the_sets() {
         skills: Vec::new(),
         mcp_servers: Vec::new(),
         sets: desired.sets.clone(),
+        sent: None,
     };
     bare.capabilities_import("Laptop".into(), only_sets)
         .unwrap();

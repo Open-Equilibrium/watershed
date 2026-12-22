@@ -42,6 +42,7 @@ mirrors! {
         default: sets.default_set, sets,
         skill_ids: sets.skills.mirror(),
         server_ids: sets.servers.mirror(),
+        sent: None,
     }
     (held: HostSets) -> BridgeFollowedSets {
         workspace: held.follows.map(|follows| follows.workspace),

@@ -13,9 +13,9 @@ mod calculation;
 mod capability;
 mod capability_edit;
 mod capability_folder;
-mod capability_gone;
 mod capability_named;
 mod capability_rules;
+mod capability_sent;
 mod capability_set;
 mod capability_taken;
 mod capability_text;
@@ -99,7 +99,9 @@ pub use capability::{
     SkillEntry, SkillFile,
 };
 pub use capability_folder::{CapabilityFolder, CliEntry, FolderItem, FolderKind};
-pub use capability_gone::{CapabilityNames, GoneCapabilities};
+pub use capability_sent::{
+    CapabilityKind, CapabilityName, ForHost, SentCapabilities, SentCapability,
+};
 pub use capability_set::{CapabilitySet, ExportedSet};
 pub use capability_taken::{TakenSet, TakenSets, cut_name, unlike};
 pub use capability_transfer::CapabilityExport;

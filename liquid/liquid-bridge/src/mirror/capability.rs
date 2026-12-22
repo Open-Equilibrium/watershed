@@ -1,19 +1,19 @@
 use std::collections::BTreeMap;
 
 use liquid_core::{
-    CapabilityEdit, CapabilityFolder, CapabilityRef, CapabilitySet, CliEntry, CodeReview,
-    FolderKind, InstructionEntry, McpServerEntry, SkillEntry, SkillFile,
+    CapabilityEdit, CapabilityFolder, CapabilityKind, CapabilityRef, CapabilitySet, CliEntry,
+    CodeReview, FolderKind, InstructionEntry, McpServerEntry, SkillEntry, SkillFile,
 };
 use meta_harness_core::{
     ApplyReport, Block, BlockKind, BlockReport, BlockState, Blocks, Change, Current, Diagnostic,
-    Follows, McpServer, SyntaxCheck, ValueKeys,
+    Follows, McpServer, Sent, SentBlock, SyntaxCheck, ValueKeys,
 };
 
 use super::{Mirror, mirrors, same_fields, same_kinds};
 use crate::api::capabilities::{
     BridgeApplyReport, BridgeBlock, BridgeBlockReport, BridgeBlockState, BridgeCapabilities,
-    BridgeCapabilityText, BridgeCheck, BridgeDiagnostic, BridgeFollows, BridgeSkill,
-    BridgeValueKeys,
+    BridgeCapabilityText, BridgeCheck, BridgeDiagnostic, BridgeFollows, BridgeSent,
+    BridgeSentBlock, BridgeSkill, BridgeValueKeys,
 };
 use crate::api::capabilities_area::{
     BridgeCapabilityEdit, BridgeCapabilityEntry, BridgeCapabilityKind, BridgeCodeReview,
@@ -27,11 +27,14 @@ use crate::api::handoff::BridgeConfigKind;
 same_kinds! {
     BridgeConfigKind = BlockKind { Instruction, Skill, McpServer }
     BridgeFolderKind = FolderKind { Skill, McpServer, Cli }
+    BridgeConfigKind = CapabilityKind { Instruction, Skill, McpServer }
 }
 
 same_fields! {
     BridgeFollows = Follows { workspace, name }
     BridgeBlock = Block { kind, name }
+    BridgeSent = Sent { workspace, blocks }
+    BridgeSentBlock = SentBlock { block, id, own }
 }
 
 mirrors! {
@@ -127,6 +130,11 @@ impl BridgeCapabilities {
                     Ok(BridgeCapabilityText { name, text })
                 })
                 .collect::<Result<_, String>>()?,
+            sent: current
+                .sets
+                .as_ref()
+                .and_then(|sets| sets.sent.clone())
+                .mirror(),
             sets: current.sets.mirror(),
         })
     }

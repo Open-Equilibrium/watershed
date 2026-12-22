@@ -33,6 +33,20 @@ pub struct BridgeCapabilities {
     pub skills: Vec<BridgeSkill>,
     pub mcp_servers: Vec<BridgeCapabilityText>,
     pub sets: Option<BridgeHostSets>,
+    pub sent: Option<BridgeSent>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeSent {
+    pub workspace: String,
+    pub blocks: Vec<BridgeSentBlock>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeSentBlock {
+    pub block: BridgeBlock,
+    pub id: Option<String>,
+    pub own: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -111,8 +125,9 @@ impl AgentHost {
         desired: BridgeCapabilities,
         overwrite: Vec<BridgeBlock>,
     ) -> Result<BridgeApplyReport, String> {
-        let sets: Option<Sets> = desired.sets.clone().mirror();
-        if sets.is_some() {
+        let mut sets: Option<Sets> = desired.sets.clone().mirror();
+        if let Some(sets) = &mut sets {
+            sets.sent = desired.sent.clone().mirror();
             self.keep_built_in_threads_without_a_set(folder)?;
         }
         let (mut blocks, invalid) = desired.blocks();

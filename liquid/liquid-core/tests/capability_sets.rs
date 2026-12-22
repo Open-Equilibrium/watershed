@@ -723,54 +723,6 @@ fn a_take_over_with_more_sets_than_fit_is_refused_before_anything_is_written() {
 }
 
 #[test]
-fn an_undone_take_over_is_told_apart_from_what_a_person_deleted() {
-    let mut w = capabilities();
-    let gone = |w: &mut Workspace| {
-        let gone = w.gone_capabilities().unwrap();
-        [gone.removed, gone.undone].map(|names| {
-            let sorted = names.instructions.into_iter().chain(names.skills);
-            sorted.chain(names.mcp_servers).collect::<Vec<_>>()
-        })
-    };
-    let nothing: [Vec<String>; 2] = Default::default();
-    let all = ["review".to_owned(), "github".to_owned()];
-    let sets = || TakenSets {
-        sets: empty_sets(1),
-        ..TakenSets::default()
-    };
-    done(&mut w, take_over_with("github", sets()));
-    assert_eq!(gone(&mut w), nothing);
-    w.undo(&owner()).unwrap();
-    assert_eq!(gone(&mut w), [vec![], all.to_vec()]);
-    let mut w = Workspace::open(w.into_store()).unwrap();
-    assert_eq!(gone(&mut w), [vec![], all.to_vec()]);
-    w.redo(&owner()).unwrap();
-    assert_eq!(gone(&mut w), nothing);
-
-    let held = tree(&mut w);
-    for item in [
-        CapabilityRef::Page(held.skills[0].page.clone()),
-        CapabilityRef::Code(held.mcp_servers[0].code.clone()),
-    ] {
-        done(&mut w, Mutation::DeleteCapability { item });
-    }
-    assert_eq!(gone(&mut w), [all.to_vec(), vec![]]);
-
-    done(&mut w, take_over_with("github", sets()));
-    w.undo(&owner()).unwrap();
-    assert_eq!(gone(&mut w), [vec![], all.to_vec()], "the newest counts");
-
-    let own = skill(&mut w, "review");
-    w.undo(&owner()).unwrap();
-    assert_eq!(gone(&mut w), [vec![], all.to_vec()]);
-    w.redo(&owner()).unwrap();
-    assert_eq!(gone(&mut w), [vec![], vec!["github".to_owned()]]);
-    let item = CapabilityRef::Page(own);
-    done(&mut w, Mutation::DeleteCapability { item });
-    assert_eq!(gone(&mut w), all.map(|name| vec![name]));
-}
-
-#[test]
 fn an_agent_changes_no_set() {
     let mut w = capabilities();
     let hiring = set(&mut w, "Hiring");
