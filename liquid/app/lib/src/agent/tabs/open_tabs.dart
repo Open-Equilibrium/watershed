@@ -31,6 +31,7 @@ class OpenTabs extends ChangeNotifier {
     _listen(workspace?.open);
     _listen(workspace?.areas);
     _listen(workspace?.tables);
+    _listen(workspace?.rowPages);
     _listen(workspace?.apps);
     _listen(session?.open);
     _listen(session?.current);
@@ -367,6 +368,14 @@ class OpenTabs extends ChangeNotifier {
         if (open.source case final source?) {
           final sources = workspace.sources(open.area);
           return among(sources.value.map((it) => it.id), sources, source);
+        }
+        if (open.rowOf case final table?) {
+          if (workspace.rowPages[open.page] != null) return true;
+          if (workspace.rowPages.gone(open.page)) return false;
+          if (!workspace.tablesRead) return null;
+          return workspace.tables.value.any((known) => known.id == table)
+              ? null
+              : false;
         }
         if (workspace.pageWork(open.page) != null) return null;
         final pages = workspace.pages(open.area);

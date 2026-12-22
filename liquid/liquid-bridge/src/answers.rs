@@ -1,9 +1,14 @@
 use std::path::Path;
 
-use liquid_core::{AreaId, BlockId, Error, FieldId, Found, GroupUnit, PageId, RowQuery, Workspace};
+use liquid_core::{
+    AreaId, BlockId, Error, FieldId, Found, GroupUnit, Hit, PageId, RowId, RowPlace, RowQuery,
+    Workspace,
+};
 
 use crate::api::role::BridgeRoleAllows;
-use crate::api::workspace::{BridgeAnswer, BridgeQuery, BridgeQueryKind as Kind, BridgeShown};
+use crate::api::workspace::{
+    BridgeAnswer, BridgeHit, BridgeQuery, BridgeQueryKind as Kind, BridgeShown,
+};
 use crate::given::{given, window};
 use crate::message::message;
 use crate::mirror::Mirror;
@@ -57,16 +62,32 @@ impl<'a> Asked<'a> {
         (count, self.within(items).map(Mirror::mirror).collect())
     }
 
-    fn rows(&self) -> Result<RowQuery, String> {
+    fn row(&self) -> Result<Option<RowId>, String> {
+        given(&self.query.row, "row")
+    }
+
+    fn row_place(&self, workspace: &mut Workspace<Replica>) -> Result<Option<RowPlace>, Unread> {
+        Ok(match self.row()? {
+            Some(row) => workspace.place_of_row(&self.block()?, &row)?,
+            None => workspace.row_place(&self.page()?)?,
+        })
+    }
+
+    fn rows(
+        &self,
+        workspace: &mut Workspace<Replica>,
+        table: &BlockId,
+    ) -> Result<RowQuery, Unread> {
         let query = self.query;
         let search = query.search.clone();
         if search
             .as_ref()
             .is_some_and(|search| search.chars().count() > liquid_core::MAX_FILTER_TEXT)
         {
-            return Err("the search is too long".into());
+            return Err(Unread("the search is too long".into()));
         }
-        Ok(RowQuery {
+        let page: Option<PageId> = given(&query.page, "page")?;
+        let query = RowQuery {
             sorts: sorts(&query.sorts)?,
             filters: filters(&query.filters)?,
             within: query.within.as_ref().map(filter).transpose()?,
@@ -77,7 +98,8 @@ impl<'a> Asked<'a> {
                 .map_or(GroupUnit::default(), Mirror::mirror),
             search,
             totals: totals(&query.totals)?,
-        })
+        };
+        Ok(workspace.on_page(page.as_ref(), table, query)?)
     }
 
     pub(crate) fn answer(
@@ -124,7 +146,24 @@ impl<'a> Asked<'a> {
                 answer.section = section.unwrap_or_default().mirror();
             }
             Kind::TableDependents => {
-                answer.dependents = workspace.table_dependents(&self.block()?)?.mirror();
+                let table = self.block()?;
+                match self.row()? {
+                    Some(row) => {
+                        answer.dependents = workspace.row_dependents(&table, &row)?.mirror();
+                    }
+                    None => {
+                        answer.dependents = workspace.table_dependents(&table)?.mirror();
+                        answer.count = workspace.written_row_pages(&table)?.len().mirror();
+                    }
+                }
+            }
+            Kind::RowPage => {
+                if let Some(place) = self.row_place(workspace)? {
+                    if place.written {
+                        answer.text = workspace.page_excerpt(&place.page)?;
+                    }
+                    answer.row_page = Some(place.mirror());
+                }
             }
             Kind::BlockMarkdown => {
                 answer.text = Some(workspace.block_markdown(&self.page()?, &self.block()?)?);
@@ -164,7 +203,14 @@ impl<'a> Asked<'a> {
             }
             Kind::Database => answer.database = workspace.database(&self.block()?)?.mirror(),
             Kind::Rows => {
-                let rows = workspace.rows(&self.block()?, &self.rows()?)?;
+                let table = self.block()?;
+                let rows = match self.row()? {
+                    Some(row) => workspace.one_row(&table, &row)?,
+                    None => {
+                        let query = self.rows(workspace, &table)?;
+                        workspace.rows(&table, &query)?
+                    }
+                };
                 answer.totals = rows.totals.mirror();
                 answer.follows = rows.uses.mirror();
                 answer.count = rows.count.mirror();
@@ -174,12 +220,20 @@ impl<'a> Asked<'a> {
                 let text = self.query.search.as_deref().unwrap_or_default();
                 for found in SEARCHED {
                     let hits = workspace.search(text, found, self.limit)?;
-                    answer.hits.extend(hits.into_iter().map(Mirror::mirror));
+                    for hit in hits {
+                        let place = hit_place(workspace, &hit)?;
+                        answer.hits.push(BridgeHit {
+                            row_page: place.mirror(),
+                            ..hit.mirror()
+                        });
+                    }
                 }
             }
             Kind::Groups => {
                 let field: FieldId = given(&self.query.field, "field")?;
-                let groups = workspace.groups(&self.block()?, &self.rows()?, &field)?;
+                let table = self.block()?;
+                let query = self.rows(workspace, &table)?;
+                let groups = workspace.groups(&table, &query, &field)?;
                 answer.groups = groups.mirror();
             }
             Kind::Tables => (answer.count, answer.tables) = self.part(workspace.tables()?),
@@ -236,6 +290,22 @@ impl<'a> Asked<'a> {
     }
 }
 
+fn hit_place(workspace: &mut Workspace<Replica>, hit: &Hit) -> Result<Option<RowPlace>, Error> {
+    match (&hit.page, hit.found) {
+        (Some(page), Found::Text | Found::Media) => workspace.row_place(page),
+        (_, Found::Row) => {
+            let Some((table, row)) = hit.id.split_once('/') else {
+                return Ok(None);
+            };
+            let (Some(table), Some(row)) = (BlockId::parse(table), RowId::parse(row)) else {
+                return Ok(None);
+            };
+            workspace.place_of_row(&table, &row)
+        }
+        _ => Ok(None),
+    }
+}
+
 struct Unread(String);
 
 impl From<String> for Unread {
@@ -271,6 +341,7 @@ fn nothing() -> BridgeAnswer {
         drawing: None,
         database: None,
         rows: Vec::new(),
+        row_page: None,
         groups: Vec::new(),
         hits: Vec::new(),
         tables: Vec::new(),

@@ -177,7 +177,7 @@ class _TablesState extends State<_Tables> {
       listenable: Listenable.merge([state.tables, state.folded, state.open]),
       builder: (context, _) {
         final folded = state.folded.value.contains(_section);
-        final open = state.open.value?.table;
+        final open = state.open.value?.table ?? state.open.value?.rowOf;
         final tables = state.tables.value;
         return SliverMainAxisGroup(
           slivers: [
@@ -207,6 +207,7 @@ class _TablesState extends State<_Tables> {
                     key: ValueKey(table.id),
                     table: table,
                     selected: table.id == open,
+                    reviews: state.reviews,
                     onOpen: () => state.openTable(table.id),
                   );
                 },
@@ -363,11 +364,13 @@ class _TableRow extends StatelessWidget {
     super.key,
     required this.table,
     required this.selected,
+    required this.reviews,
     required this.onOpen,
   });
 
   final BridgeTable table;
   final bool selected;
+  final ValueListenable<List<BridgePending>> reviews;
   final VoidCallback onOpen;
 
   @override
@@ -392,9 +395,40 @@ class _TableRow extends StatelessWidget {
             style: _rowText(context, selected: selected),
           ),
         ),
+        _ToReview(
+          of: table.id,
+          reviews: reviews,
+          counts: (item) => item.tables.contains(table.id),
+        ),
       ],
     );
   }
+}
+
+class _ToReview extends StatelessWidget {
+  const _ToReview({
+    required this.of,
+    required this.reviews,
+    required this.counts,
+  });
+
+  final String of;
+  final ValueListenable<List<BridgePending>> reviews;
+  final bool Function(BridgePending item) counts;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: reviews,
+    builder: (context, pending, _) {
+      final count = pending.where(counts).length;
+      if (count == 0) return const SizedBox.shrink();
+      return ReviewCount(
+        key: ValueKey('review count $of'),
+        count: count,
+        label: '${plural(count, 'agent change')} to review',
+      );
+    },
+  );
 }
 
 class _Area extends StatefulWidget {
@@ -963,19 +997,10 @@ class _PageRow extends StatelessWidget {
               style: _rowText(context, selected: selected),
             ),
           ),
-          ValueListenableBuilder(
-            valueListenable: reviews,
-            builder: (context, pending, _) {
-              final count = pending
-                  .where((item) => item.pages.contains(page.id))
-                  .length;
-              if (count == 0) return const SizedBox.shrink();
-              return ReviewCount(
-                key: ValueKey('review count ${page.id}'),
-                count: count,
-                label: '${plural(count, 'agent change')} to review',
-              );
-            },
+          _ToReview(
+            of: page.id,
+            reviews: reviews,
+            counts: (item) => item.pages.contains(page.id),
           ),
           _AddInside(shown: shown, onAdd: onAddInside),
           menu,

@@ -310,6 +310,10 @@ extension _TableBlockGrid on _TableBlockState {
       days: days,
       uploading: uploading,
       format: field.format,
+      onLink: switch (field.link) {
+        final table? => (row) => unawaited(_state.openRow(table, row)),
+        null => null,
+      },
     );
 
     Widget line({
@@ -614,7 +618,7 @@ extension _TableBlockGrid on _TableBlockState {
                             ),
                           );
                         }
-                        return Align(
+                        final shown = Align(
                           alignment: switch (field.kind) {
                             BridgeFieldKind.number ||
                             BridgeFieldKind.formula => Alignment.centerRight,
@@ -634,6 +638,16 @@ extension _TableBlockGrid on _TableBlockState {
                                     _cells.uploadsOf(row.id, field.id),
                                   ),
                                 ),
+                        );
+                        if (index > 0 || row == null) return shown;
+                        return RowTitle(
+                          page: row.page,
+                          onOpen:
+                              hovered && _rowHandles.handle.isShowing ||
+                                  _cells.selected == (rowIndex, 0)
+                              ? () => _openRow(row.id)
+                              : null,
+                          child: shown,
                         );
                       },
                     ),

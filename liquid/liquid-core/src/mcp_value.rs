@@ -2,7 +2,7 @@ use serde_json::Value;
 
 use crate::Error;
 
-const VALUES_STAY: &str = "A value under env or headers stays on each agent host: write null here and set it there with meta config mcp set-env or set-header.";
+const VALUES_STAY: &str = "A value under env or headers stays on each agent host: write null here; a person sets it there with meta config mcp set-env or set-header.";
 
 const NOT_AN_OBJECT: &str = "An MCP server is a JSON object.";
 

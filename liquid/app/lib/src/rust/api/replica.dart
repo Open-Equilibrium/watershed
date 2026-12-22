@@ -339,6 +339,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<void> restore({required String page, required String to});
 
+  Future<void> restoreFields({required String page, required String to});
+
   Future<BridgeReverted> revert({required List<String> actions});
 
   Future<BridgeReviewMarks> reviewMarks({required String page});
@@ -346,6 +348,11 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   Future<String> revokeAgentGrant({
     required String host,
     required String thread,
+  });
+
+  Future<BridgeRowVersion> rowVersion({
+    required String page,
+    required String to,
   });
 
   Future<String> runAppAction({

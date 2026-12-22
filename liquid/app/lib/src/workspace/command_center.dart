@@ -172,8 +172,10 @@ class _CommandCenterState extends State<CommandCenter> {
   void initState() {
     super.initState();
     _text.addListener(_typed);
+    _state.rowPages.addListener(_redraw);
+    unawaited(_state.findRecentRows());
     if (widget.sessions case final sessions?) {
-      _messages = MessageSearch(sessions)..addListener(_messagesFound);
+      _messages = MessageSearch(sessions)..addListener(_redraw);
     }
     afterBuild(_focus.requestFocus);
   }
@@ -181,6 +183,7 @@ class _CommandCenterState extends State<CommandCenter> {
   @override
   void dispose() {
     _settle?.cancel();
+    _state.rowPages.removeListener(_redraw);
     _messages?.dispose();
     _text.dispose();
     _focus.dispose();
@@ -191,7 +194,7 @@ class _CommandCenterState extends State<CommandCenter> {
     super.dispose();
   }
 
-  void _messagesFound() => setState(() {});
+  void _redraw() => setState(() {});
 
   void _typed() {
     setState(() => _chosen = 0);
@@ -264,7 +267,19 @@ class _CommandCenterState extends State<CommandCenter> {
 
   String _titleOf(String page) => titled(_state.titleOf(page));
 
-  Future<void> _openPage(String page) async => _state.openPageById(page);
+  Future<void> _openPage(String page) => _state.openPageById(page);
+
+  Future<void> _openHit(BridgeHit hit) async {
+    final page = hit.page;
+    if (page == null) return;
+    final opened = await _state.openPageById(page);
+    _state.reveal.value = opened
+        ? (page: page, block: hit.id, caret: hit.found == BridgeFound.text)
+        : null;
+  }
+
+  String _inTable(BridgeRowPage place) =>
+      'in ${titled(_state.tables.value.byId(place.table)?.name)}';
 
   String _tableNameOf(String id) {
     final table = id.split('/').first;
@@ -321,20 +336,20 @@ class _CommandCenterState extends State<CommandCenter> {
         keys: Keymap.of(context).label(Command.newPage),
         run: () async => widget.onNewPage(),
       ),
-      if (views != null) ...[
+      if (views != null && _state.rowPages[views.page] == null)
         _Item(
           group: 'This Page',
           icon: LucideIcons.copy,
           label: 'Duplicate Page',
           run: () => _state.duplicatePage(views.page),
         ),
+      if (views != null)
         _Item(
           group: 'This Page',
           icon: LucideIcons.filePlus,
           label: 'Save as template',
           run: () => _state.duplicatePage(views.page, template: true),
         ),
-      ],
       if (_sourceArea case final area?)
         for (final (_, template) in _state.templates)
           _Item(
@@ -700,18 +715,26 @@ class _CommandCenterState extends State<CommandCenter> {
                   }
                 },
               ),
+              BridgeFound.text when hit.rowPage != null => _Item(
+                group: 'Text',
+                icon: LucideIcons.fileText,
+                label: titled(hit.rowPage!.title),
+                detail: '${_inTable(hit.rowPage!)} · “${hit.text}”',
+                run: () => _openHit(hit),
+              ),
               BridgeFound.text => _Item(
                 group: 'Text',
                 icon: LucideIcons.text,
                 label: hit.text,
                 detail: hit.page == null ? null : _titleOf(hit.page!),
-                run: () async {
-                  if (hit.page case final page?) {
-                    _state.reveal.value = _state.openPageById(page)
-                        ? (page: page, block: hit.id, caret: true)
-                        : null;
-                  }
-                },
+                run: () => _openHit(hit),
+              ),
+              BridgeFound.row when hit.rowPage?.written ?? false => _Item(
+                group: 'Rows',
+                icon: LucideIcons.fileText,
+                label: titled(hit.rowPage!.title),
+                detail: _inTable(hit.rowPage!),
+                run: () async => _state.openRowPage(hit.rowPage!),
               ),
               BridgeFound.row => _Item(
                 group: 'Rows',
@@ -730,13 +753,7 @@ class _CommandCenterState extends State<CommandCenter> {
                 icon: LucideIcons.image,
                 label: hit.text,
                 detail: hit.page == null ? null : _titleOf(hit.page!),
-                run: () async {
-                  if (hit.page case final page?) {
-                    _state.reveal.value = _state.openPageById(page)
-                        ? (page: page, block: hit.id, caret: false)
-                        : null;
-                  }
-                },
+                run: () => _openHit(hit),
               ),
             },
         ..._threads(needle),
@@ -750,9 +767,14 @@ class _CommandCenterState extends State<CommandCenter> {
               .take(3))
         _Item(
           group: 'Recent',
-          icon: _state.iconOf(page),
+          icon: _state.rowPages[page] == null
+              ? _state.iconOf(page)
+              : LucideIcons.fileText,
           label: _titleOf(page),
-          detail: _nameOf(_state.areaOfPage(page)),
+          detail: switch (_state.rowPages[page]) {
+            final place? => _inTable(place),
+            null => _nameOf(_state.areaOfPage(page)),
+          },
           run: () => _openPage(page),
         ),
       ..._opens(null),

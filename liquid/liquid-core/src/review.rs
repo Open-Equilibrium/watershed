@@ -26,6 +26,7 @@ pub struct Pending {
     pub actor: Actor,
     pub title: String,
     pub pages: Vec<PageId>,
+    pub tables: Vec<BlockId>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -113,18 +114,28 @@ impl<S: Store> Workspace<S> {
         let mut pending = Vec::new();
         for action in self.store.reviews()? {
             let mut pages: Vec<PageId> = Vec::new();
+            let mut tables: Vec<BlockId> = Vec::new();
             for (document, _) in &action.changes {
                 let shown = match document {
                     Document::Page(page) => vec![page.clone()],
-                    Document::Table(table) => self
-                        .table_views(table)
-                        .map(|views| views.into_iter().map(|(page, _)| page).collect())
-                        .unwrap_or_default(),
+                    Document::Table(table) => match self.table_views(table) {
+                        Ok(views) => views.into_iter().map(|(page, _)| page).collect(),
+                        Err(Error::NotFound) => Vec::new(),
+                        Err(error) => return Err(error),
+                    },
                     _ => Vec::new(),
                 };
                 for page in shown {
-                    if titles.contains_key(&page) && !pages.contains(&page) {
+                    if pages.contains(&page) {
+                        continue;
+                    }
+                    if titles.contains_key(&page) {
                         pages.push(page);
+                    } else if let Some(table) = self.live_row_page(&page)? {
+                        pages.push(page);
+                        if !tables.contains(&table) {
+                            tables.push(table);
+                        }
                     }
                 }
             }
@@ -134,6 +145,7 @@ impl<S: Store> Workspace<S> {
                 at: action.at,
                 actor: action.actor,
                 pages,
+                tables,
             });
         }
         Ok(pending)
@@ -142,6 +154,11 @@ impl<S: Store> Workspace<S> {
     pub fn review_marks(&mut self, page: &PageId) -> Result<ReviewMarks, Error> {
         let mut documents = self.page_documents(page)?;
         documents.push(Document::Area(self.area_of(page)?));
+        let own = self
+            .row_of(page)?
+            .map(|(table, row)| (Document::Table(table), row))
+            .filter(|(table, _)| !documents.contains(table));
+        documents.extend(own.iter().map(|(table, _)| table.clone()));
         let mut marks = ReviewMarks::default();
         let mut seen: HashSet<(&str, String, String, String)> = HashSet::new();
         for action in self.store.reviews()? {
@@ -179,6 +196,10 @@ impl<S: Store> Workspace<S> {
                         {
                             marks.blocks.push((BlockId::stored(block), id.clone()));
                         }
+                        (Document::Table(_), [BLOCKS, _, ROWS, row, ..])
+                            if own.as_ref().is_some_and(|(table, own)| {
+                                table == document && own.as_str() != *row
+                            }) => {}
                         (Document::Table(_), [BLOCKS, table, ROWS, row, rest @ ..]) => {
                             let live = object(doc, &[BLOCKS, table, ROWS, row]).is_some();
                             let key = |kind, field: &str| {

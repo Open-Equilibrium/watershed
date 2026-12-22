@@ -82,7 +82,7 @@ void main() {
 
     await tester.tap(find.byKey(const Key('include subpages')));
     await settle(tester);
-    expectOne(find.textContaining('and its subpages'));
+    expectOne(find.textContaining('its subpages and the Pages of the rows'));
     await tester.tap(find.byKey(const Key('include subpages')));
     await settle(tester);
     await tester.tap(find.text('Export…'));

@@ -262,6 +262,8 @@ extension _TableBlockQuery on _TableBlockState {
                         filters: filters,
                         numbers: numbers,
                         locale: days,
+                        offersThisRow: (field) =>
+                            _state.offersThisRow(_page, field.link),
                         onSet: (at, filter) =>
                             _setFilter(filters.length, at, filter),
                         onClose: close,

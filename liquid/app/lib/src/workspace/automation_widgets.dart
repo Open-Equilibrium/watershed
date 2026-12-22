@@ -14,6 +14,8 @@ String lastRun(BridgeLastRun? last) {
     if (last.added > 0) rows(last.added.toInt(), 'added'),
     if (last.pages > 0)
       'created ${last.pages} ${last.pages == 1 ? 'Page' : 'Pages'}',
+    if (last.kept > 0)
+      'left ${last.kept} ${last.kept == 1 ? 'Page' : 'Pages'} with text as it was',
     if (last.notified > 0)
       '${last.notified} ${last.notified == 1 ? 'notification' : 'notifications'}',
   ];
