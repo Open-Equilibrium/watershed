@@ -919,6 +919,23 @@ fn vertical_writing_turns_flow_sides_and_refuses_what_cannot_stand() {
 }
 
 #[test]
+fn a_rule_finds_the_body_below_the_root() {
+    let css = "
+        html:not([data-theme='light']) { --ink: green; }
+        body { background: red; padding: 1px; margin: 2px; color: red; }
+        :root:not([data-theme='light']) body { background: blue; color: var(--ink); }
+        html > body { padding: 4px; }
+        body body, body :root { margin: 8px; }
+    ";
+    let made = styled(css, &node("div", "a", json!([])), &Surroundings::default()).unwrap();
+    let page = &made["css"]["styles"][made["s"].as_u64().unwrap() as usize];
+    let held = ["background-color", "color", "padding-top", "margin-top"].map(|name| &page[name]);
+    let blue = json!("#0000ffff");
+    let green = json!("#008000ff");
+    assert_eq!(held, [&blue, &green, &json!(4.0), &json!(2.0)]);
+}
+
+#[test]
 fn html_and_body_size_and_colour_apart() {
     let css = "
         :root { font-size: 20px; color: red; padding: 3px; }
