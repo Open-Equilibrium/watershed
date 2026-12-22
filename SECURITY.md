@@ -76,6 +76,10 @@ T3 owns thread handoff, refusal and recovery. Departed threads are read-only at 
 - Unreachable receivers and lost answers trigger retries for that move after 1 s, doubling to 5 min until acknowledgement, replacement or shutdown. Unreadable memory (including over 100 MiB), refusal, missing link or ended origin session (revoked, expired or replaced on relink) fail permanently. The log records failure and the source agent becomes editable and removable again.
 - Restart re-arms unfinished pending or departed moves. Permanently failed copies get one attempt with edits blocked only during that attempt. Failure to connect ends it, but a lost answer triggers normal retries.
 
+An agent may ask to move its thread to another host. Its card names the suggested host and shows the text that continues there. Nothing moves until a person confirms the move dialog, where they may choose another host; Not now declines the request.
+
+A person's change on the Scheduled tasks page to a routine takes the same path as one on the agent's card, so it is never held or offered for undo as the agent's.
+
 A persistent agent may edit its name and `instructions.md` in its owner-only memory folder and its thread-bound T3 routines. After a scheduled or webhook turn, Meta-Harness rolls these configuration changes back and holds them in Chat for approval or discard. Person-initiated turns, including mentions, show changes with Undo.
 
 **Accepted risks.** An agent acting as the user outside Meta-Harness can bypass review. Content read during a person's turn can induce unwanted changes. A held change stays in effect until the turn ends. A new routine could run once in that interval. Attribution uses the last completed turn, even for external edits to `instructions.md`, so those too may be held after a routine. A routine changed in T3 itself counts as the person's change while no turn of the agent runs, but during a routine's turn it cannot be told from the agent's and is held.
@@ -195,6 +199,15 @@ Meta-Harness reads agent `html_render` pages from T3's asset route as inline `te
 - The sole inbound channel `LiquidRenderSize` accepts only finite heights up to 1,000,000 pixels. Liquid sends its theme via `host-context-changed`.
 
 **Accepted risks.** Renders can run JavaScript, fetch network resources and mislead users. They see no Liquid or T3 credentials.
+
+## Pull request artifacts
+
+An artifact is a report a pull request's checks or author published on GitHub, so its text and page are untrusted. Liquid stores and downloads nothing: Meta-Harness reads text up to 65,536 characters and pages up to 2 MiB through T3 and leaves out what is larger.
+
+- A page shows as source first. It renders only when the person chooses Preview, and shows as source again after leaving the tab.
+- The preview is a separate WebKit view on an opaque `null` origin, with the page in a frame sandboxed to scripts. Its Content Security Policy admits only inline scripts, inline styles and embedded images and fonts, so the page loads nothing from the network and submits no form. Liquid blocks every navigation and gives the page no channel back.
+
+**Accepted risk.** A previewed page can show misleading content inside its frame.
 
 ## Supply chain
 

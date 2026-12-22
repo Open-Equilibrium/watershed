@@ -21,8 +21,8 @@ Use these names consistently. For behavior see the [topic index](README.md#topic
 - **Sandbox** — OS, container or VM enforcement of specified restrictions. Qualify the mechanism and scope. **Access-control list (ACL)** — OS entries granting or denying named users or groups rights beyond file modes.
 - **AgentPulse** — planned Meta-Harness metrics for rework, first-attempt success and cost per productive outcome. Liquid displays them.
 - **Agent profile** — persistent identity, project, model, capability set, private memory, threads and routines on one host. **Agent display name** — editable title distinct from the stable mention slug.
-- **Routine** — scheduled or webhook-triggered T3 task waking a profile's current thread. **Delivery** — whether its message waits in the queue or steers a running turn. **Subagent** — delegated thread reporting to its parent within the parent's authority.
-- **Session record** — exported T3 thread record, turn metadata and omissions. **Turn** — one T3 run, numbered with its checkpoint and diff.
+- **Scheduled task** — T3 task that runs a prompt on a schedule or webhook, in one thread or in a new thread for each run. **Routine** — scheduled task waking a profile's current thread. **Delivery** — whether its message waits in the queue or steers a running turn. **Subagent** — delegated thread reporting to its parent within the parent's authority.
+- **Artifact** — named report published on GitHub for one revision of a pull request, as text, an HTML page or both. **Session record** — exported T3 thread record, turn metadata and omissions. **Turn** — one T3 run, numbered with its checkpoint and diff.
 
 ## Liquid primitives
 
