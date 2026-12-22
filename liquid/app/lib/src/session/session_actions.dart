@@ -449,6 +449,15 @@ extension ThreadActions on ThreadSession {
     await _state.act(session.cancelSetup, 'cancel the worktree setup');
   }
 
+  Future<void> retrySetup(int turn) async {
+    if (!_retryingSetup.add(turn)) return;
+    try {
+      await _state.act(() => _open.retrySetup(turn), 'retry the setup');
+    } finally {
+      _retryingSetup.remove(turn);
+    }
+  }
+
   Stream<BridgeCommandOutput> commandOutput(int item) =>
       _session?.commandOutput(item) ?? const Stream.empty();
 

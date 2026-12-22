@@ -578,6 +578,7 @@ class SessionBackend with HeldOpen {
     compact: compact,
   );
   Future<bool> cancelSetup() => _session.cancelSetup();
+  Future<void> retrySetup(int turn) => _session.retrySetup(turn: turn);
   Future<void> stop() => _session.stop();
   Future<List<BridgeTurn>> turns() => _session.turns();
   Future<List<BridgeFileChange>> turnChanges(

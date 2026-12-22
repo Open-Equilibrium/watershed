@@ -1245,6 +1245,12 @@ class FakeSession with CallHooks, HeldOpen implements SessionBackend {
   }
 
   @override
+  Future<void> retrySetup(int turn) async {
+    calls.add('retry setup $turn');
+    await hook('retry setup');
+  }
+
+  @override
   Future<void> stop() async => calls.add('stop');
 
   @override
@@ -2798,6 +2804,7 @@ BridgeTurn turnOf(
   int added = 0,
   int removed = 0,
   bool checkpoint = true,
+  bool retryable = false,
   int? startedMs,
   int? endedMs,
 }) => BridgeTurn(
@@ -2810,6 +2817,7 @@ BridgeTurn turnOf(
   added: added,
   removed: removed,
   checkpoint: checkpoint,
+  retryable: retryable,
 );
 
 BridgeRequest approvalOf(

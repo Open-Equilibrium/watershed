@@ -114,10 +114,16 @@ String? _note(BridgeChatEvent event) => switch (event.kind) {
       };
 
 class EventRow extends StatefulWidget {
-  const EventRow({super.key, required this.item, required this.onOpenThread});
+  const EventRow({
+    super.key,
+    required this.item,
+    required this.onOpenThread,
+    this.onRetry,
+  });
 
   final ItemView item;
   final ValueChanged<String> onOpenThread;
+  final VoidCallback? onRetry;
 
   @override
   State<EventRow> createState() => _EventRowState();
@@ -170,6 +176,12 @@ class _EventRowState extends State<EventRow> {
         ],
         if (!eventRests(event) && event.kind == BridgeChatEventKind.compaction)
           Icon(LucideIcons.loader, size: 14, color: ws.textFaint),
+        if (widget.onRetry case final retry?)
+          GhostButton(
+            icon: LucideIcons.rotateCcw,
+            label: 'Retry',
+            onPressed: retry,
+          ),
         if (action != null)
           Semantics(
             label: action.spoken,

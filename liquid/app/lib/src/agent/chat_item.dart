@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../diff/revert_dialog.dart';
+import '../rust/api/timeline.dart';
 import '../rust/api/events.dart';
 import '../session/assistant_citation.dart';
 import '../session/session_state.dart';
@@ -130,6 +131,17 @@ class ItemTile extends StatelessWidget {
     };
   }
 
+  bool get _stops =>
+      item.kind == BridgeItemKind.error || item.kind == BridgeItemKind.event;
+
+  VoidCallback? get _retry {
+    final thread = state.thread;
+    final retryable = thread.turns.value.any(
+      (turn) => turn.number == item.turn && turn.retryable,
+    );
+    return retryable ? () => unawaited(thread.retrySetup(item.turn)) : null;
+  }
+
   Widget? _time(int? atMs) =>
       atMs == null ? null : MessageTime(atMs, now: state.clock());
 
@@ -219,6 +231,7 @@ class ItemTile extends StatelessWidget {
         item.sent,
         item.steer,
         item.facts,
+        if (_stops) thread.turns,
       ]),
       builder: (context, _) {
         final text = item.text.value;
@@ -336,12 +349,16 @@ class ItemTile extends StatelessWidget {
             text,
             info: !item.warning,
           ),
-          BridgeItemKind.error => _ErrorRow(text: text),
+          BridgeItemKind.error => _ErrorRow(text: text, onRetry: _retry),
           BridgeItemKind.taskList => TaskListRow(item: item),
           BridgeItemKind.proposedPlan => PlanCard(text: text, state: state),
           BridgeItemKind.event => EventRow(
             item: item,
             onOpenThread: (id) => unawaited(thread.openRelated(id)),
+            onRetry:
+                item.facts.value.event?.kind == BridgeChatEventKind.interrupted
+                ? _retry
+                : null,
           ),
           _ => ToolRow(item: item, output: thread.commandOutput),
         };
@@ -390,13 +407,24 @@ int? _endedAt(SessionState state, int turn) => state.thread.turns.value
     ?.toInt();
 
 class _ErrorRow extends StatelessWidget {
-  const _ErrorRow({required this.text});
+  const _ErrorRow({required this.text, this.onRetry});
 
   final String text;
+  final VoidCallback? onRetry;
 
   @override
-  Widget build(BuildContext context) =>
-      WarningNotice(_errorMessage(text), danger: true);
+  Widget build(BuildContext context) => WarningNotice(
+    _errorMessage(text),
+    danger: true,
+    actions: [
+      if (onRetry != null)
+        SecondaryButton(
+          icon: LucideIcons.rotateCcw,
+          label: 'Retry',
+          onPressed: onRetry,
+        ),
+    ],
+  );
 
   static String _errorMessage(String text) {
     try {
