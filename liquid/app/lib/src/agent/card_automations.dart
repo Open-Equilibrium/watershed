@@ -12,20 +12,6 @@ import '../theme/tokens.g.dart';
 import 'session_card_rows.dart';
 
 const _weekdayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const _monthNames = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'May',
-  'Jun',
-  'Jul',
-  'Aug',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dec',
-];
 
 String scheduleLabel(BridgeSchedule schedule) => switch (schedule.kind) {
   BridgeScheduleKind.webhook => 'On webhook',
@@ -41,7 +27,7 @@ String _onceLabel(String? runAt) {
   final hour = at.hour % 12 == 0 ? 12 : at.hour % 12;
   final minute = at.minute.toString().padLeft(2, '0');
   final half = at.hour < 12 ? 'AM' : 'PM';
-  return '${_monthNames[at.month - 1]} ${at.day}, ${at.year}, $hour:$minute $half';
+  return '${shortMonth(at)} ${at.day}, ${at.year}, $hour:$minute $half';
 }
 
 String _everyLabel(int ms) => ms % 60000 == 0

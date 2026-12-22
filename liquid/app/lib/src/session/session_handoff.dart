@@ -7,6 +7,10 @@ extension SessionHandoff on SessionState {
   }
 
   Future<void> openHandoffTarget(BridgeHandoff move) async {
+    if (main case final main?) {
+      main.showThread?.call();
+      return main.openHandoffTarget(move);
+    }
     final threadId = move.threadId;
     if (threadId == null) return;
     final session = ThreadSession._(

@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use super::workspace::Folder;
-use crate::api::files::{BridgeFileContents, save_contents};
+use crate::api::files::{BridgeFileContents, save_contents, save_in};
 use crate::api::record::{download_dir_in, record_name, write_folder};
 
 fn downloads(name: &str) -> Folder {
@@ -57,10 +57,12 @@ fn a_saved_file_takes_a_free_name_and_a_truncated_one_is_refused() {
         assert_eq!(saved.file_name().unwrap(), name);
         assert_eq!(std::fs::read_to_string(&saved).unwrap(), text);
     }
+    let outside = save_in(&downloads.0, "../../escape.txt", b"three").unwrap();
+    assert_eq!(outside, downloads.0.join("escape.txt"));
     let cut = save_contents(&downloads.0, "big.log", &contents("first part", true));
     let refusal = cut.unwrap_err();
     assert!(refusal.contains("big.log") && refusal.contains("nothing was saved"));
-    assert_eq!(std::fs::read_dir(&downloads.0).unwrap().count(), 2);
+    assert_eq!(std::fs::read_dir(&downloads.0).unwrap().count(), 3);
 }
 
 #[test]

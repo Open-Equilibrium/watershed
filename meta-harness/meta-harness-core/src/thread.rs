@@ -6,11 +6,14 @@ use serde_json::{Value, json};
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 
-use crate::event::{AgentEvent, ItemDetail, ItemId, ItemKind, ItemStatus, PendingRequest, TurnId};
+use crate::event::{
+    AgentEvent, Attached, ItemDetail, ItemId, ItemKind, ItemStatus, PendingRequest, TurnId,
+};
 use crate::handoff::Handoff;
 use crate::t3::{Client, Projection, fresh_id};
 use crate::{Attachment, Outgoing};
 
+mod activity;
 pub(crate) mod details;
 pub(crate) mod files;
 mod forward;
@@ -20,7 +23,10 @@ pub(crate) mod repositories;
 mod requests;
 mod stream;
 mod terminal;
+mod timeline_event;
+mod tool_use;
 
+pub use activity::{BackgroundKind, BackgroundTask, LimitPause, RunPhase, ThreadActivity};
 pub use details::{
     Automation, FileShell, HostResources, LocalServer, Pace, RemoteOpenTarget, RunStatus, Schedule,
     ScheduleKind, UsageLimits, UsageWindow,
@@ -87,6 +93,10 @@ pub struct ChatItem {
     pub text: String,
     pub status: Option<ItemStatus>,
     pub duration_ms: Option<u64>,
+    #[serde(default)]
+    pub at_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Attached::is_empty")]
+    pub attached: Attached,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -99,6 +109,8 @@ pub struct Snapshot {
     pub tools: Option<crate::ThreadTools>,
     #[serde(default)]
     pub instructions: Vec<crate::InstructionSource>,
+    #[serde(default)]
+    pub activity: ThreadActivity,
 }
 
 struct State {
@@ -109,6 +121,7 @@ struct State {
     ended: bool,
     metadata: u64,
     lineage: watch::Sender<()>,
+    activity: ThreadActivity,
 }
 
 struct Follower(JoinHandle<()>);
@@ -150,6 +163,7 @@ impl Thread {
             ended: false,
             metadata: 0,
             lineage: watch::Sender::new(()),
+            activity: ThreadActivity::default(),
         }));
         let applied = state.clone();
         let follower = tokio::spawn(async move {

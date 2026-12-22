@@ -39,6 +39,7 @@ pub(crate) fn pasted(items: Vec<MarkdownItem>) -> Vec<BridgePasted> {
         },
         language,
         text,
+        source: None,
     };
     items
         .into_iter()
@@ -56,7 +57,11 @@ pub(crate) fn pasted(items: Vec<MarkdownItem>) -> Vec<BridgePasted> {
                 let text = rows.join("\n");
                 Some(block(BridgePastedKind::Table, String::new(), text))
             }
-            _ => None,
+            MarkdownItem::Image { path, alt } => Some(BridgePasted {
+                source: Some(path),
+                ..block(BridgePastedKind::Image, String::new(), alt)
+            }),
+            MarkdownItem::Break => None,
         })
         .collect()
 }

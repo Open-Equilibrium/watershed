@@ -378,6 +378,8 @@ void _search() {
       findsOneWidget,
       reason: 'one heading over all the new Blocks',
     );
+    await type(tester, '/message');
+    expectOne(inBar('Conversation'));
     await type(tester, '/white');
     expectOne(inBar('Whiteboard'));
     expectNone(inBar('Text'));

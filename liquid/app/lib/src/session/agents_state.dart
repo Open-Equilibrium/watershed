@@ -33,7 +33,8 @@ class AgentsState {
 
   final SessionState _state;
 
-  final list = ValueNotifier<List<HostAgent>>(const []);
+  late final ValueNotifier<List<HostAgent>> list =
+      _state.main?.agents.list ?? ValueNotifier(const []);
   final composing = ValueNotifier(false);
 
   late final ValueListenable<HostAgent?> open = _OpenAgent(this);
@@ -69,6 +70,7 @@ class AgentsState {
       identical(open.value?.host, hosted.host);
 
   Future<void> load() async {
+    if (_state.main case final main?) return main.agents.load();
     final loading = ++_loads;
     final found = <HostAgent>[];
     for (final address in _state.hostAddresses) {
@@ -97,6 +99,10 @@ class AgentsState {
   bool get creating => _creating;
 
   void compose() {
+    if (_state.main case final main?) {
+      main.showThread?.call();
+      return main.agents.compose();
+    }
     if (composing.value) return;
     _back = _state.thread.session == null ? null : _state.thread.key;
     _state.newSession(agent: true);
@@ -135,6 +141,7 @@ class AgentsState {
         agent = listed;
       } else {
         final target = await _state.newTarget(draft);
+        _state.rekeyDraft(draft, _state.environmentOf(draft.startHostAddress));
         draft.startAttempted = true;
         try {
           agent = await host.agentStart(
@@ -151,6 +158,7 @@ class AgentsState {
         }
       }
       _state.markStarted(draft);
+      unawaited(_state.loadStart());
       await load();
       if (identical(_state.thread, draft)) {
         await show(
@@ -178,9 +186,11 @@ class AgentsState {
           .firstOrNull;
 
   Future<void> agentChanged() async {
-    final thread = _state.thread;
+    final threads = [for (final state in _state.together) state.thread];
     await load();
-    await thread.readAgentChanges();
+    await Future.wait([
+      for (final thread in threads) thread.readAgentChanges(),
+    ]);
   }
 
   Future<void> turnEnded() async {
@@ -198,7 +208,9 @@ class AgentsState {
     final (hosted, said) = found;
     return _state.act(() async {
       await hosted.host.agentMention(root, hosted.agent.id, id, said);
-      await thread.readAgentMentions();
+      await Future.wait([
+        for (final view in _state.viewsOf(thread)) view.readAgentMentions(),
+      ]);
     }, 'send the message to ${hosted.name}');
   }
 
@@ -277,6 +289,7 @@ class AgentsState {
   }, 'add the routine');
 
   Future<void> remove(HostAgent hosted) async {
+    if (_state.main case final main?) return main.agents.remove(hosted);
     if (isOpen(hosted)) _state.newSession();
     await _state.act(() async {
       final memory = await hosted.host.agentRemove(hosted.agent.id);
@@ -297,7 +310,9 @@ class AgentsState {
     await _state.act(() async {
       await action(hosted.host, hosted.agent.id);
       await load();
-      await thread.readAgentChanges();
+      await Future.wait([
+        for (final view in _state.viewsOf(thread)) view.readAgentChanges(),
+      ]);
     }, what);
   }
 }

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/citation_text.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/session/assistant_citation.dart';
@@ -218,7 +219,9 @@ void main() {
     );
     expectOne(find.text('Why slow?'));
     expectNone(find.textContaining('t3-citation'));
-    expectNone(_pencil);
+    expectNone(
+      find.descendant(of: find.byType(CitationChip), matching: _pencil),
+    );
     await tap(tester, find.text('Use the cache'));
     expect(chat.host.calls, contains('open thread-2'));
   });
@@ -275,6 +278,72 @@ void main() {
         cited != null,
       );
     }
+  });
+
+  testWidgets('a reply to a response shows above the composer, keeps the '
+      'draft, goes with the message and comes back when sending fails', (
+    tester,
+  ) async {
+    final chat = await showTwoThreads(
+      tester,
+      transcript: [
+        _ask,
+        chatItem(
+          item(
+            12,
+            BridgeItemKind.assistantMessage,
+            ended: true,
+            messageId: 'msg-42',
+          ),
+          1,
+          'Use the cache.\n\nThen retry.',
+        ),
+      ],
+    );
+    Future<void> reply() =>
+        tap(tester, find.byTooltip('Reply to this response'));
+    await chat.type('Why?');
+    await chat.hover(find.text('Then retry.', findRichText: true));
+    await reply();
+    expectOne(find.text('Replying to'));
+    expectOne(find.text('Use the cache.Then retry.'));
+    expect((chat.draft.text, chat.composerFocused), ('Why?', true));
+    await tap(tester, find.byTooltip('Cancel reply'));
+    expectNone(find.text('Replying to'));
+
+    await reply();
+    final first = chat.session;
+    await chat.open('thread-2');
+    expectNone(find.text('Replying to'));
+    await chat.open('thread-1', first);
+    expectOne(find.text('Replying to'));
+
+    chat.session.sendError = 'offline';
+    await chat.submit();
+    expectOne(find.text('Replying to'));
+    expect(chat.draft.text, 'Why?');
+    chat.session.sendError = null;
+    await chat.submit();
+    expectNone(find.text('Replying to'));
+    final sent = splitAssistantCitations(
+      chat.actions.last.replaceFirst('send ', ''),
+    );
+    expect((sent.body, sent.citations.single.messageId), ('Why?', 'msg-42'));
+  });
+
+  testWidgets('a reply waits for the next message while a queued one is '
+      'edited', (tester) async {
+    final chat = await showChat(
+      tester,
+      transcript: [_ask],
+      turns: [runningTurn(1), queuedTurn(2, 'Later')],
+    );
+    chat.state.composerDrafts.replyTo(_quote);
+    await tap(tester, find.byTooltip('Edit in the composer'));
+    await chat.enter('Sooner');
+    expect(chat.actions.last, contains('Sooner'));
+    expect(chat.actions.last, isNot(contains('t3-citation')));
+    expectOne(find.text('Replying to'));
   });
 }
 

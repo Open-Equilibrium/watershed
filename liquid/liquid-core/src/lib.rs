@@ -24,6 +24,7 @@ mod cli;
 mod cli_page;
 mod cli_table;
 mod connection;
+mod conversation;
 mod database;
 mod database_query;
 mod drawing;
@@ -102,6 +103,10 @@ pub use capability_transfer::CapabilityExport;
 pub use chart::{
     Chart, ChartKind, ChartPoint, ChartSetup, ChartSource, ChartValue, MAX_CHART_POINTS,
 };
+pub use conversation::{
+    Conversation, ConversationThread, MAX_CONVERSATION_HEIGHT, MAX_CONVERSATION_TEXT,
+    MIN_CONVERSATION_HEIGHT,
+};
 pub use database::{
     Database, Field, MAX_FIELDS, MAX_FILES, MAX_OPTIONS, NumberFormat, NumberStyle, Row,
     SelectOption,
@@ -123,9 +128,9 @@ pub use id::{
     SourceTabId, TabId, ViewId,
 };
 pub use markdown::{
-    Item as MarkdownItem, Line as MarkdownLine, chat_task_markers, copy as markdown_of,
-    images as markdown_images, parse as parse_markdown, paste as pasted_markdown,
-    paste_blocks as pasted_blocks,
+    Item as MarkdownItem, Line as MarkdownLine, chat_blocks, chat_task_markers,
+    copy as markdown_of, images as markdown_images, parse as parse_markdown,
+    paste as pasted_markdown,
 };
 pub use model::{
     Area, BlockKind, Code, GRID_COLUMNS, MAX_TILE_ROWS, PageEntry, TableEntry, Tile, View,

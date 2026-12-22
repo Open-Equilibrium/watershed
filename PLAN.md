@@ -17,9 +17,9 @@ Follow ADR-0350 for Liquid's agent surface.
 - **Workflows.** Live updates, a feed with references and linked threads, Needs you shortcuts, external edit warning and remaining Labs settings.
 - **Usage.** Environment/provider filters, Day/Hour table, model dialog, type/speed shares, custom model prices, reset credits, ChatGPT shared usage, partial-scan notice and remembered tab/window.
 - **Sidebar.** Supply issue, subagent, terminal, provider and Woke badges plus model and handoff hover details through Meta-Harness. Add linked issues and PRs in the right panel, Guest Request and Plan Ready labels, multi-select, Turn into project, Filter by project, Find in thread, New thread on a branch, Auto-settle and thread groups (0.1.16 beta).
-- **Composer.** Queued messages need their images, source and order from Meta-Harness, and stashing one while it is edited needs to know its attachments. The stash leaves review comments and Browser annotations in the composer.
+- **Composer.** Queued messages need their images, source and order from Meta-Harness, and stashing one while it is edited needs to know its attachments. The stash leaves a pending reply, review comments and Browser annotations in the composer.
 - **Prompt stash.** Keep stashed prompts and their files over a restart, once the maintainer decides how to store them.
-- **Chat.** Provider setup banners need installation, authentication and setup fields through service and bridge. Expand Tool calls with rows and show Worked for. HTML renders need links, images and `htmlPreviewWidth`. Defer Markdown Mermaid while HTML renders suffice and merman requires unmaintained fonts.
+- **Chat.** Previous and next in an enlarged picture, sound and video. Provider setup banners need installation, authentication and setup fields through service and bridge. HTML renders need links, images and `htmlPreviewWidth`. Defer Markdown Mermaid while HTML renders suffice and merman requires unmaintained fonts.
 
 ## Review follow-ups
 
@@ -51,7 +51,8 @@ Keep Liquid useful offline without agents or a hosted service. Prove reversible 
 - **Capabilities.** Show scripts and MCP servers on Pages only through synced Views. Add memory Pages, `{{name}}` parameters (with GitHub Sources' `repository` and `default_branch` values), MCP secrets and tool lists, held agent Page edits as for code, non-ASCII instructions once titles allow and per-host live requests for offscreen and cross-device status.
 - **Next: Capability sets of the first import.** A first import takes over the host's sets with their ids, names, entries and Default, and keeps threads' own changes. Then drop the warning on the first-open page.
 - **Left from Capability sets.** Import prompts from Codex and Claude Code, showing “from Codex” or “from Claude Code” on the skill. CLIs and environment in a set, the tool list of URL servers, and catalog entries for providers beyond Claude Code and Codex; T3 has no thread override for CLIs, environment or a scheduled task without a thread. List unused CLIs linking to Sources or Files. Check Claude Code's user-level AGENTS.md support before replacing CLAUDE.md. Override system instructions only where supported.
-- **Next, in this order.** Choose the single tools of an MCP server per set: all, read only as the server marks them, or a fixed list; Meta-Harness hides the other tools and refuses their calls. Then the Chat Block: an agent thread as a Block on a Page ([mockup](docs/design/mockups/liquid-app-concept.html)).
+- **Next, in this order.** Choose the single tools of an MCP server per set: all, read only as the server marks them, or a fixed list; Meta-Harness hides the other tools and refuses their calls.
+- **Left from the Conversation Block.** Conversations among people; Templates with a Conversation and Save as Template ([mockup](docs/design/mockups/liquid-app-concept.html)).
 - Measure typing to settle in a 256 KiB Capabilities Code Block, SetCodeText, tree reload, host check and apply per following host ([report only](PERFORMANCE.md#liquid)).
 
 #### M3a — Local Workspace foundation
@@ -63,7 +64,7 @@ Repeat the Section typing spike on a real Mac, including previously passing case
 #### After M3a
 
 - Bring Linux, Windows and Android clients with native keystores, Windows and Android Automerge CI, desktop folder selection, link clipboard readers and native PDF rendering (Windows.Data.Pdf, Android PdfRenderer, Linux choice pending).
-- Start with Page tabs opening new Pages separately and joined to the Page card. Mock up and sequence splits, Tide's tab and Inbox rail entry. Until Inbox, offscreen agent questions show Waiting. Decide wall time versus zoned instant for tasks. Calls and meetings follow core functionality.
+- **Left from tabs (ADR-0368).** Mock up and sequence side-by-side splits, Tide's tab and the Inbox rail entry. Until Inbox, offscreen agent questions show Waiting. Decide wall time versus zoned instant for tasks. Calls and meetings follow core functionality.
 - Localize Liquid text. Remove pre-release Block/database migration and its tests before release.
 - Add Automation notifications using Source column formulas. Decide cross-Page storage for synchronized Chart and Calculation Views and [row Pages](docs/decisions/open-decisions.html#d-115) across Views.
 - Left from the Tables concept (ADR-0244), as Excel's habits: cell ranges selected by drag or ⇧-arrows; ⌘C/⌘V as tab-separated text, so pasting into Excel and back works; pasted rows becoming rows, with more columns than fields adding fields whose kind each pasted column decides; ＋ adding a field at once, without asking for a kind, with a note that names the found kind and offers to change or rename it; the selection's fill handle continuing numbers and days; .xlsx and .csv import and export, formulas translated where Excel has the function; more field kinds (multi-select, person, URL, email, phone, status, created and edited time and by whom) and layouts (list, gallery, timeline).

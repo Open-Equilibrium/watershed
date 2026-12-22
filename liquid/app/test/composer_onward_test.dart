@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/chat_settings.dart';
 import 'package:liquid/src/rust/api/thread.dart';
+import 'package:liquid/src/session/assistant_citation.dart';
 import 'package:liquid/src/session/session_state.dart';
 
 import 'chat_kit.dart';
@@ -68,6 +69,45 @@ void main() {
     await chat.press(LogicalKeyboardKey.enter);
     expect(chat.state.thread.draft, isTrue);
     expect(chat.state.thread.startRoot.value, acmeRoot);
+  });
+
+  testWidgets('a reply stays while its draft is stashed, goes with ⌘⏎ and '
+      'comes back when that fails', (tester) async {
+    final chat = await showTwoThreads(tester);
+    final first = chat.session;
+    final reply = AssistantCitation(
+      environmentId: fakeEnvironment,
+      threadId: 'thread-1',
+      messageId: 'msg-42',
+      text: 'Use the cache',
+      start: 0,
+      end: 13,
+      prefix: '',
+      suffix: '',
+    );
+    chat.state.composerDrafts.replyTo(reply);
+    await chat.type('Why?');
+    await chat.press(LogicalKeyboardKey.keyS);
+    expect(chat.draft.text, isEmpty);
+    expectOne(find.text('Replying to'));
+    await chat.press(LogicalKeyboardKey.keyS);
+    expect(chat.draft.text, 'Why?');
+
+    first.sendError = 'offline';
+    await chat.press(LogicalKeyboardKey.enter);
+    expect(chat.state.open.value.thread, 'thread-1');
+    expect(chat.draft.text, 'Why?');
+    expectOne(find.text('Replying to'));
+
+    first.sendError = null;
+    chat.host.session = FakeSession(id: 'thread-2');
+    await chat.press(LogicalKeyboardKey.enter);
+    expect(
+      ChatBench.actionsOf(first).last,
+      'send ${assistantCitationLink(reply)} Why?',
+    );
+    expect(chat.state.open.value.thread, 'thread-2');
+    expectNone(find.text('Replying to'));
   });
 
   final settled = placementOf(settled: true);

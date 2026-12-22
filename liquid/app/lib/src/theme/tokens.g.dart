@@ -78,6 +78,8 @@ abstract final class WsMetrics {
   static const double rowMenu = 32;
   static const double widthSide = 240;
   static const double widthMenu = 256;
+  static const double widthTab = 200;
+  static const double widthTabMin = 120;
   static const double widthReading = 708;
   static const double widthVersion = 80;
   static const double widthTime = 140;
