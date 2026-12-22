@@ -170,6 +170,7 @@ pub struct BridgeLastRun {
     pub assigned: i64,
     #[frb(default = 0)]
     pub skipped: i64,
+    pub stopped: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]

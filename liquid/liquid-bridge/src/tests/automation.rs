@@ -266,6 +266,7 @@ fn a_step_keeps_its_condition_and_says_why_it_was_skipped() {
         (skipped.step, skipped.what.as_str(), skipped.reason.as_str()),
         (2, "show a notification", reason)
     );
+    assert_eq!(run.stopped, None);
 
     let mut enough = setup;
     enough.steps[0].value = Some(number(7.0));
@@ -282,6 +283,49 @@ fn a_step_keeps_its_condition_and_says_why_it_was_skipped() {
     assert_eq!(listed().last.unwrap().skipped, 0);
     let run = space.history(every_entry()).unwrap().entries.remove(0);
     assert!(run.skipped.is_empty());
+}
+
+#[test]
+fn a_stopped_run_reaches_history_and_last_run_with_its_reason() {
+    let space = Space::new("stopped");
+    let table = space.table("Tickets");
+    let button = space.field(&table, "Check", BridgeFieldKind::Button);
+    let extra = mutation!(
+        AddField,
+        block = &table,
+        last = true,
+        text = "Extra",
+        field_kind = BridgeFieldKind::Text
+    );
+    let extra = space.make(extra);
+    let notify = BridgeStep {
+        message: Some("Yes".into()),
+        ..step(BridgeStepKind::Notify)
+    };
+    let setup = BridgeAutomationSetup {
+        conditions: vec![BridgeFilter {
+            field: extra.field.unwrap(),
+            matches: BridgeMatch::Empty,
+            value: None,
+            until: None,
+        }],
+        ..when(
+            BridgeTriggerKind::Clicked,
+            &table,
+            Some(&button),
+            vec![notify],
+        )
+    };
+    space.make(mutation!(CreateAutomation, automation_setup = setup));
+    let row = space.row(&table);
+    assert!(!space.revert(vec![extra.action]).unwrap().conflict);
+    let reason = Some("its condition uses a field that was deleted");
+    let ran = space.press(table, row, button).unwrap().remove(0);
+    assert_eq!((ran.failure.as_deref(), ran.action), (reason, None));
+    let run = space.history(every_entry()).unwrap().entries.remove(0);
+    assert_eq!(run.stopped.as_deref(), reason);
+    let last = space.find(query!(Automations)).automations.remove(0).last;
+    assert_eq!(last.unwrap().stopped.as_deref(), reason);
 }
 
 #[test]

@@ -153,6 +153,7 @@ impl BridgeEntry {
                 _ => None,
             },
             skipped: entry.skipped.mirror(),
+            stopped: entry.stopped,
         }
     }
 }

@@ -21,7 +21,9 @@ mirrors! {
         id, setup, on, attention, last, owner, role,
     }
     (setup: AutomationSetup) -> BridgeAutomationSetup { name, trigger, conditions, steps }
-    (last: LastRun) -> BridgeLastRun { at, set, added, pages, notified, assigned, skipped }
+    (last: LastRun) -> BridgeLastRun {
+        at, set, added, pages, notified, assigned, skipped, stopped: None,
+    }
     (step: PlannedStep) -> BridgePlannedStep { what, skipped }
     (plan: TestPlan) -> BridgeTestPlan { title, steps, failure: plan.failure.map(message) }
     (ran: Ran) -> BridgeRan {

@@ -83,6 +83,7 @@ pub struct BridgeEntry {
     pub kept_by: Option<BridgeActor>,
     #[frb(default = "const []")]
     pub skipped: Vec<BridgeSkippedStep>,
+    pub stopped: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -184,7 +184,16 @@ impl<'a> Asked<'a> {
             }
             Kind::Tables => (answer.count, answer.tables) = self.part(workspace.tables()?),
             Kind::Automations => {
-                (answer.count, answer.automations) = self.part(workspace.automations()?);
+                let automations = workspace.automations()?;
+                answer.count = automations.len().mirror();
+                for automation in self.within(automations) {
+                    let stopped = workspace.stop_reason(&automation)?;
+                    let mut shown = automation.mirror();
+                    if let Some(last) = &mut shown.last {
+                        last.stopped = stopped;
+                    }
+                    answer.automations.push(shown);
+                }
             }
             Kind::Apps => answer.apps = workspace.apps()?.mirror(),
             Kind::App => {
