@@ -22,6 +22,13 @@ enum ThreadWord {
   done,
 }
 
+bool waitsOnYou(BridgeThreadSummary thread) => switch (thread.state) {
+  BridgeThreadState.pendingApproval ||
+  BridgeThreadState.awaitingInput ||
+  BridgeThreadState.needsYou => true,
+  _ => false,
+};
+
 ThreadWord threadWord(SessionState state, HostThread listed) {
   final open = state.isOpenThread(listed);
   if (open) {

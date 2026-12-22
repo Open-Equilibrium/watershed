@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
 import '../rust/api/session.dart';
 import '../session/projects.dart';
 import '../session/session_state.dart';
@@ -51,16 +52,18 @@ class ThreadCard extends StatelessWidget {
     final project = state.isNoProject(listed)
         ? 'No project'
         : projectName(listed.root);
+    final threadMenu = ThreadMenu(
+      context: context,
+      state: state,
+      listed: listed,
+      now: now,
+      shown: selected,
+      onShow: onShow,
+      onMove: onMove,
+    );
     return RowMenu(
-      actions: ThreadMenu(
-        context: context,
-        state: state,
-        listed: listed,
-        now: now,
-        shown: selected,
-        onShow: onShow,
-        onMove: onMove,
-      ).actions,
+      actions: threadMenu.actions,
+      tools: threadMenu.tools,
       builder: (context, menu, shown) => Tooltip(
         waitDuration: const Duration(milliseconds: 600),
         preferBelow: false,
@@ -147,6 +150,15 @@ class ThreadCard extends StatelessWidget {
                             ),
                           ),
                           ?_pullRequestBadge(context),
+                          if (thread.placement.pinned)
+                            _PinMark(
+                              onPressed: () => unawaited(
+                                state.changeThread(
+                                  listed,
+                                  BridgeThreadChange.unpin,
+                                ),
+                              ),
+                            ),
                         ],
                       ),
                       if (excerpt case final excerpt?)
@@ -254,6 +266,31 @@ class ThreadCard extends StatelessWidget {
 void openCard(SessionState state, HostThread listed, VoidCallback? onShow) {
   if (!state.isOpenThread(listed)) unawaited(state.openListed(listed));
   onShow?.call();
+}
+
+class _PinMark extends StatelessWidget {
+  const _PinMark({required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    return ChromeButton(
+      label: 'Unpin thread',
+      tooltip: 'Unpin thread',
+      onPressed: onPressed,
+      builder: (context, hovered, focused) => FocusRing(
+        shown: focused,
+        shape: const CircleBorder(),
+        child: Icon(
+          LucideIcons.pin,
+          size: WsMetrics.iconSm,
+          color: hovered || focused ? ws.text : ws.textFaint,
+        ),
+      ),
+    );
+  }
 }
 
 class _Excerpt extends StatelessWidget {

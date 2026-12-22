@@ -6,10 +6,14 @@ import 'package:flutter/widgets.dart';
 import '../rust/api/session.dart';
 import '../session/session_state.dart';
 import '../settings/snooze_options.dart';
+import '../controls.dart';
+import '../menu.dart';
+import '../theme/icons.dart';
 import 'custom_snooze_dialog.dart';
 import 'move_thread_dialog.dart';
 import 'session_menus.dart';
 import 'thread_list.dart';
+import 'thread_word.dart';
 
 class ThreadMenu {
   const ThreadMenu({
@@ -56,15 +60,47 @@ class ThreadMenu {
   void _copy(String text) =>
       unawaited(Clipboard.setData(ClipboardData(text: text)));
 
-  List<RowAction?> get actions {
-    final presets = snoozeMenu(
+  List<RowAction?> get _snoozes => [
+    for (final preset in snoozeMenu(
       state.snoozePresets.value ?? defaultSnoozePresets,
       now,
-    );
+    ))
+      RowAction(
+        preset.label,
+        () => unawaited(state.snoozeThread(listed, preset.wake)),
+        detail: preset.when.isEmpty ? null : preset.when,
+      ),
+    null,
+    RowAction('Custom…', () => unawaited(_customSnooze())),
+  ];
+
+  List<Widget> get tools => [
+    if (_snoozed)
+      LiquidIconButton(
+        icon: LucideIcons.alarmClock,
+        tooltip: 'Wake thread',
+        onPressed: () => _change(BridgeThreadChange.unsnooze),
+      )
+    else if (!placement.settled && !waitsOnYou(thread))
+      MenuButton<RowAction>(
+        icon: LucideIcons.alarmClock,
+        tooltip: 'Snooze thread',
+        entries: (choose) => menuEntries(_snoozes, choose),
+        onSelected: (action) => action.onSelected(),
+      ),
+    LiquidIconButton(
+      icon: placement.settled ? LucideIcons.undo2 : LucideIcons.check,
+      tooltip: placement.settled ? 'Un-settle thread' : 'Settle thread',
+      onPressed: () => _change(
+        placement.settled
+            ? BridgeThreadChange.unsettle
+            : BridgeThreadChange.settle,
+      ),
+    ),
+  ];
+
+  List<RowAction?> get actions {
     final open = state.thread;
-    final waiting =
-        thread.state == BridgeThreadState.pendingApproval ||
-        thread.state == BridgeThreadState.awaitingInput;
     return [
       RowAction(
         placement.pinned ? 'Unpin thread' : 'Pin thread',
@@ -82,7 +118,7 @@ class ThreadMenu {
       ),
       if (_snoozed)
         RowAction('Wake thread', () => _change(BridgeThreadChange.unsnooze))
-      else if (waiting)
+      else if (waitsOnYou(thread))
         const RowAction(
           'Snooze',
           _noAction,
@@ -90,16 +126,7 @@ class ThreadMenu {
           disabledReason: 'This thread is waiting on you. Respond to the pending request before snoozing it.',
         )
       else
-        RowAction.submenu('Snooze', [
-          for (final preset in presets)
-            RowAction(
-              preset.label,
-              () => unawaited(state.snoozeThread(listed, preset.wake)),
-              detail: preset.when.isEmpty ? null : preset.when,
-            ),
-          null,
-          RowAction('Custom…', () => unawaited(_customSnooze())),
-        ]),
+        RowAction.submenu('Snooze', _snoozes),
       null,
       RowAction('Rename thread', _rename),
       RowAction(
