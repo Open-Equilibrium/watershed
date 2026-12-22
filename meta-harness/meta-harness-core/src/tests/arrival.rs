@@ -39,10 +39,60 @@ fn a_memory_whose_removal_was_cut_short_is_not_taken_for_an_edited_one() {
     let second = files(&["instructions.md"], "second");
     let instructions = arrival::place_memory(&store, &home, &id, &second).unwrap();
     assert_eq!(instructions, "second");
-    std::fs::write(folder.join("instructions.md"), "mine").unwrap();
+    let instructions = folder.join("instructions.md");
+    let kept = || std::fs::read_to_string(&instructions).unwrap();
+    std::fs::write(&instructions, "mine").unwrap();
     assert!(arrival::discard_memory(&store, &home, &id).is_err());
+    assert_eq!(kept(), "mine");
     assert!(arrival::place_memory(&store, &home, &id, &second).is_err());
-    std::fs::write(folder.join("instructions.md"), "second").unwrap();
+    assert_eq!(kept(), "mine");
+    std::fs::write(&instructions, "second").unwrap();
     arrival::discard_memory(&store, &home, &id).unwrap();
     assert!(!folder.parent().unwrap().exists());
+}
+
+#[test]
+fn a_memory_edited_while_the_next_version_is_written_keeps_the_edit() {
+    let home = Dir::new();
+    let store = Store::open(&home.join("meta-harness.sqlite")).unwrap();
+    let id = arrival::begin(&store.db(), "thread-1").unwrap();
+    let paths: Vec<_> = (0..200).map(|number| format!("days/{number}.md")).collect();
+    let mut paths: Vec<_> = paths.iter().map(String::as_str).collect();
+    paths.push("instructions.md");
+    arrival::place_memory(&store, &home, &id, &files(&paths, "first")).unwrap();
+    let folder = agents::memory(&home, &id);
+    let instructions = folder.join("instructions.md");
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            let staging = folder.with_extension("unpacking");
+            let end = std::time::Instant::now() + super::WAIT;
+            while !staging.exists() && std::time::Instant::now() < end {
+                std::thread::yield_now();
+            }
+            while std::fs::write(&instructions, "mine").is_err() {
+                std::thread::yield_now();
+            }
+        });
+        let _ = arrival::place_memory(&store, &home, &id, &files(&paths, "second"));
+    });
+    assert_eq!(std::fs::read_to_string(&instructions).unwrap(), "mine");
+}
+
+#[test]
+fn discarding_an_arrival_leaves_other_files_beside_its_memory() {
+    let home = Dir::new();
+    let store = Store::open(&home.join("meta-harness.sqlite")).unwrap();
+    let id = arrival::begin(&store.db(), "thread-1").unwrap();
+    let copied = files(&["instructions.md"], "copied");
+    arrival::place_memory(&store, &home, &id, &copied).unwrap();
+    let folder = agents::memory(&home, &id);
+    let saved = folder.with_file_name("saved");
+    std::fs::rename(&folder, &saved).unwrap();
+    for _ in 0..2 {
+        arrival::discard_memory(&store, &home, &id).unwrap();
+        assert!(!folder.exists());
+        let kept = std::fs::read_to_string(saved.join("instructions.md"));
+        assert_eq!(kept.unwrap(), "copied");
+        arrival::place_memory(&store, &home, &id, &copied).unwrap();
+    }
 }
