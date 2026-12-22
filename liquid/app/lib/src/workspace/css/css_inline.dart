@@ -403,17 +403,21 @@ final class LineBreaker {
     bool least = false,
     double indent = 0,
     int from = 0,
+    double Function(int line)? rooms,
   }) {
     final made = <Line>[];
     var start = from;
     while (start < _units.length) {
       final before = start == 0 ? indent : 0.0;
-      final end = _lineEnd(start, room, least: least, before: before);
+      final own = rooms?.call(made.length) ?? room;
+      final end = _lineEnd(start, own, least: least, before: before);
       made.add(line(start, end, before));
       start = end;
     }
     return made;
   }
+
+  Iterable<Unit> after(int at) => _units.skip(at);
 
   bool ends(int at) => at >= _units.length;
 

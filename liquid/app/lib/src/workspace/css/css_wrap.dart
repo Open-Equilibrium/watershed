@@ -17,11 +17,14 @@ typedef _Break = ({
 typedef _Score = ({double score, int from, int line});
 
 final class Wrapping {
-  Wrapping(this.breaker, this.base, this.room);
+  Wrapping(this.breaker, this.base, this.room, [this.rooms]);
 
   final LineBreaker breaker;
   final CssStyle base;
   final double room;
+  final double Function(int line)? rooms;
+
+  double _room(int line) => rooms?.call(line) ?? room;
 
   static const balancedLines = 6;
   static const _prettyLines = 4;
@@ -38,22 +41,29 @@ final class Wrapping {
       if (!usual[at].forced && at + 1 < usual.length) continue;
       final part = usual.sublist(first, at + 1);
       final before = first == 0 ? indent : 0.0;
-      lines.addAll(_eased(part, start, before));
+      lines.addAll(_eased(part, start, before, first));
       start = part.fold(start, (sum, line) => sum + line.units.length);
       first = at + 1;
     }
     return lines;
   }
 
-  List<Line> _eased(List<Line> usual, int start, double indent) {
-    if (usual.length < 2 || usual.any(_odd)) return usual;
+  List<Line> _eased(List<Line> usual, int start, double indent, int first) {
+    if (usual.length < 2 || _odd(usual, first)) return usual;
     final held = math.max(0, usual.length - _prettyLines);
     final lines = usual.sublist(held);
-    if (!_lonely(lines.last) && !_dashed(lines)) return usual;
+    final last = _room(first + usual.length - 1);
+    if (!_lonely(lines.last, last) && !_dashed(lines)) return usual;
     final at = usual
         .take(held)
         .fold(start, (sum, line) => sum + line.units.length);
-    final better = _best(lines, at, held == 0 ? indent : 0, balanced: false);
+    final better = _best(
+      lines,
+      at,
+      held == 0 ? indent : 0,
+      first: first + held,
+      balanced: false,
+    );
     return better == null ? usual : [...usual.take(held), ...better];
   }
 
@@ -61,16 +71,18 @@ final class Wrapping {
     final end = usual.indexWhere((line) => line.forced) + 1;
     final part = usual.sublist(0, end == 0 ? usual.length : end);
     if (part.length < 2 || part.length > balancedLines) return usual;
-    if (part.any(_odd)) return null;
+    if (_odd(part, 0)) return null;
     final better = _best(part, 0, indent, balanced: true);
     return better == null ? null : [...better, ...usual.skip(part.length)];
   }
 
-  bool _odd(Line line) =>
-      line.width > room + 0.02 ||
-      line.units.any((unit) => unit.tab || unit.torn);
+  bool _odd(List<Line> lines, int first) => lines.indexed.any(
+    (held) =>
+        held.$2.width > _room(first + held.$1) + 0.02 ||
+        held.$2.units.any((unit) => unit.tab || unit.torn),
+  );
 
-  bool _lonely(Line line) {
+  bool _lonely(Line line, double room) {
     if (line.width >= room / 3) return false;
     final filling = line.units.lastIndexWhere(
       (unit) => breaker.pieces[unit.piece].fills && !unit.forced,
@@ -130,6 +142,7 @@ final class Wrapping {
     int start,
     double indent, {
     required bool balanced,
+    int first = 0,
   }) {
     final end = usual.fold(start, (sum, line) => sum + line.units.length);
     final breaks = _breaks(start, end);
@@ -146,7 +159,7 @@ final class Wrapping {
       if (!held.hyphen) break;
     }
     final ends = <int>[];
-    final scores = _scores(breaks, indent, balanced: balanced);
+    final scores = _scores(breaks, indent, first, balanced: balanced);
     for (var at = scores.length - 1; at > 0; at = scores[at].from) {
       ends.insert(0, breaks[at].end);
     }
@@ -160,12 +173,13 @@ final class Wrapping {
 
   List<_Score> _scores(
     List<_Break> breaks,
-    double indent, {
+    double indent,
+    int first, {
     required bool balanced,
   }) {
     final scores = <_Score>[(score: 0, from: 0, line: 0)];
     double fits(int line) =>
-        math.max(0, room - (line == 0 ? indent : 0)) + 1 / 64;
+        math.max(0, _room(first + line) - (line == 0 ? indent : 0)) + 1 / 64;
     var active = 0;
     for (var end = 1; end < breaks.length; end++) {
       final ending = breaks[end];

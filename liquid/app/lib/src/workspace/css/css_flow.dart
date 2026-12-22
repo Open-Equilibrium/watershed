@@ -208,6 +208,35 @@ final class _Wrapped {
   bool _within(Line line, int piece) =>
       line.units.any((unit) => unit.piece == piece);
 
+  Iterable<Line>? _eased(LineBreaker breaker, int start, double top) {
+    final base = flow._base;
+    final pretty = base.str('text-wrap-style') == 'pretty';
+    if (!pretty || base.nowrap || !beside.plain(top)) return null;
+    final narrow = beside.narrow(top, double.maxFinite);
+    for (final unit in breaker.after(start)) {
+      final piece = flow.box.pieces![unit.piece];
+      final aligned = piece.style.map['vertical-align'] ?? 'baseline';
+      final lifted = piece.kind == PieceKind.open && aligned != 'baseline';
+      if (narrow && (piece.atomic || lifted)) return null;
+      if (piece.kind == PieceKind.float && !_done(unit.piece)) return null;
+    }
+    final tall = flow.shaper.lineHeight(base);
+    double room(int line) => narrow ? _room(top + line * tall, tall) : width;
+    final before = start == 0 ? indent : 0.0;
+    final usual = breaker.lines(
+      width,
+      from: start,
+      indent: before,
+      rooms: room,
+    );
+    return Wrapping(
+      breaker,
+      base,
+      width,
+      room,
+    ).pretty(usual, from: start, indent: before);
+  }
+
   InlineLines? lines(bool settled) {
     final base = flow._base;
     final breaker = flow._breaker(host);
@@ -216,13 +245,18 @@ final class _Wrapped {
     final cut = base.clipsX && base.str('text-overflow') == 'ellipsis';
     var (first, last, wide) = (-1.0, 0.0, 0.0);
     var start = 0;
+    Iterator<Line>? eased;
     for (var index = 0; !breaker.ends(start); index++) {
       if (index == heights.length) {
         heights.add(flow.shaper.lineHeight(base));
       }
       final tall = heights[index];
       var top = placer.bottom;
-      var (end, line) = _next(breaker, start, top, tall);
+      final usual = eased == null ? _next(breaker, start, top, tall) : null;
+      eased ??= _eased(breaker, start, top)?.iterator;
+      var (end, line) = eased != null && eased.moveNext()
+          ? (start + eased.current.units.length, eased.current)
+          : usual!;
       while (line.width > _room(top, tall) + 0.01) {
         final next = beside.below(top);
         if (next == null || !beside.narrow(top, tall)) break;

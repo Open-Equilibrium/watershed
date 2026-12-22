@@ -42,6 +42,12 @@ final class Beside {
 
   bool narrow(double top, double height) => room(top, height) != (0.0, width);
 
+  bool plain(double top) {
+    final ahead = _over(top, double.infinity).toList();
+    return ahead.length < 3 &&
+        (ahead.last.left, ahead.last.right) == (0.0, width);
+  }
+
   double? below(double top) =>
       _bands.map((band) => band.y).where((y) => y > top).firstOrNull;
 
