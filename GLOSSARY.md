@@ -30,7 +30,7 @@ Use these names consistently. For behavior see the [topic index](README.md#topic
 - **Liquid replica** — complete local working copy. **Headless replica** — UI-free replica of opted-in Workspaces for off-device execution. **Compliance replica** — independently keyed company replica for search, holds and data-loss checks.
 - **Sync Server** — central resumable exchange for committed changes. **CRDT** — conflict-free replicated data type whose independent copies converge deterministically on merge.
 - **Replica key name** — random keystore lookup name stored beside the database. **Recovery key** — alternative way for a person or company to regain Area keys without a signed-in device.
-- **Device table** — local layout and recents data outside sync and History. **Rust–Flutter bridge** — asynchronous calls and bounded streams between Flutter and Rust.
+- **Device table** — local layout and recents data outside sync and History. **Rust–Flutter bridge** — asynchronous calls and bounded streams between Flutter and Rust. **Test entry** — functions of the bridge library, compiled for tests only, that open a Workspace with a given key and hand its answers over without waiting.
 - **Page** — authored ordered Block Views in flow or grid layout. **Home Page** — Page whose document stores a Block. Tables have none.
 - **Block** — typed, addressable content or functionality. **Block Type** — versioned state, behavior, Views, ports, actions, permissions and responsive capabilities shared by one kind.
 - **View** — placement or representation sharing a Block's state. Duplication creates a new Block. **View tab** — named Table, Board or Calendar layout with grouping, sorting and filtering within a Table View.
