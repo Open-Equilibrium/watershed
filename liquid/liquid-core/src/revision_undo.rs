@@ -212,6 +212,21 @@ impl<S: Store> Workspace<S> {
         Ok(rows.map(|row| Document::Page(id_of(table, row))).collect())
     }
 
+    pub(crate) fn live_row_pages(
+        &mut self,
+        documents: &[Document],
+    ) -> Result<HashSet<Document>, Error> {
+        let mut pages = HashSet::new();
+        for document in documents {
+            if let Document::Table(table) = document
+                && self.table_name(table)?.is_some()
+            {
+                pages.extend(self.held_row_pages(table)?);
+            }
+        }
+        Ok(pages)
+    }
+
     fn moved(&mut self, moved: Vec<Document>) -> Result<Vec<Document>, Error> {
         let mut all = moved.clone();
         for document in &moved {

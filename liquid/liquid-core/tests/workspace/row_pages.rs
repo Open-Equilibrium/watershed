@@ -952,3 +952,22 @@ fn the_versions_of_a_row_page_that_shows_its_own_table_begin_with_the_row() {
     let versions = w.versions(&page).unwrap();
     assert_eq!(versions.last().unwrap().after, added.action);
 }
+
+#[test]
+fn a_row_that_a_version_brings_back_is_found_again_through_what_its_page_shows() {
+    let mut t = tickets();
+    let page = t.w.row_page(&t.table, &t.row).unwrap();
+    let plans = table_in_area(&mut t.w, &t.area, "Plans");
+    table_view(&mut t.w, &page, &plans);
+    let then = latest(&mut t.w);
+    let remove = Mutation::RemoveRow {
+        block: t.table.clone(),
+        row: t.row.clone(),
+    };
+    apply(&mut t.w, remove).unwrap();
+    assert!(t.w.table_views(&plans).unwrap().is_empty());
+    t.w.restore(&owner(), &t.board, &then).unwrap();
+    let views = t.w.table_views(&plans).unwrap();
+    assert_eq!(views.len(), 1);
+    assert_eq!(views[0].0, page);
+}

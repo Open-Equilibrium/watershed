@@ -404,6 +404,7 @@ impl<S: Store> Workspace<S> {
         let before = self.indexed(&shown)?;
         let rows = self.rows_of(&shown)?;
         let mut lost = self.live_connections(&shown)?;
+        let row_pages = self.live_row_pages(&shown)?;
         let mut touched = Vec::new();
         for (document, target) in targets {
             let doc = self.doc(&document)?;
@@ -467,6 +468,10 @@ impl<S: Store> Workspace<S> {
         lost.extend(self.stale_views(&returned)?);
         let mut linked = shown.clone();
         linked.extend(touched.iter().filter(|kept| !shown.contains(kept)).cloned());
+        let now = self.live_row_pages(&linked)?;
+        let left: Vec<Document> = row_pages.difference(&now).cloned().collect();
+        lost.extend(self.connections_of(&left)?);
+        linked.extend(now.difference(&row_pages).cloned());
         let connected = self.live_connections(&linked)?;
         let kept: HashSet<&Connection> = connected.iter().collect();
         lost.retain(|connection| !kept.contains(connection));
