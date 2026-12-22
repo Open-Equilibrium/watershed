@@ -410,6 +410,66 @@ fn a_new_workspace_that_takes_a_host_over_leaves_its_threads_and_agents_their_to
 }
 
 #[test]
+fn a_joining_hosts_sets_beside_the_own_ones_leave_its_threads_and_agents_their_tools() {
+    let shared = Shared::new("set-add");
+    let (service, host) = start(&shared.home.0);
+    let limit = only(&shared.server, &[("read", true)]);
+    let limited = shared
+        .space
+        .capabilities_set_tools(shared.set.clone(), limit);
+    limited.unwrap();
+    shared.apply(&host);
+    let project = shared.project(&host);
+    let on = servers(&[("mail", true)]);
+    let sessions = [
+        begin(&project, 1, one(&shared.set), servers(&[])),
+        begin(&project, 2, BridgeSetChoice::no_set(), on),
+    ];
+    let before = sessions.each_ref().map(shown);
+
+    let joined = Shared::new("set-add-joined");
+    let held = host.capabilities_sets().unwrap().sets.unwrap();
+    let mut desired = host.capabilities_current().unwrap();
+    let mut lacking = held.clone();
+    lacking.sets[0].servers.push("gone".into());
+    desired.sets = Some(lacking);
+    let left = joined
+        .space
+        .capabilities_add_sets("Laptop".into(), desired.clone());
+    let missing = BridgeSetLeft {
+        name: "Hiring".into(),
+        entry: Some("gone".into()),
+    };
+    assert_eq!(left.unwrap(), [missing]);
+    let again = joined.space.capabilities_add_sets("Laptop".into(), desired);
+    assert_eq!(again.unwrap(), [], "nothing is left to add");
+
+    let desired = joined.space.capabilities_export().unwrap();
+    host.capabilities_apply_in(&shared.home.0, north(), desired, [Vec::new(), Vec::new()])
+        .unwrap();
+    let sets = host.capabilities_sets().unwrap().sets.unwrap();
+    let named: Vec<_> = sets.sets.iter().map(|set| set.name.as_str()).collect();
+    assert_eq!(named, ["Hiring", "Hiring (Laptop)"]);
+    assert_eq!(sets.default_set, Some(joined.set.clone()));
+    assert_eq!(sets.sets[0].tools, []);
+    assert_eq!(sets.sets[1].id, shared.set);
+    assert_eq!(sets.sets[1].tools, held.sets[0].tools);
+    assert_eq!(sessions.each_ref().map(shown), before);
+    let default = BridgeSetChoice {
+        kind: BridgeSetChoiceKind::DefaultSet,
+        id: None,
+    };
+    let later = begin(&project, 3, default, servers(&[]));
+    assert_eq!(shown(&later).1, Some(joined.set.clone()));
+
+    assert!(joined.space.undo().unwrap());
+    let ids = vec![shared.set.clone()];
+    let unknown = joined.space.capabilities_unknown_sets(ids.clone());
+    assert_eq!(unknown.unwrap(), ids);
+    stop(service);
+}
+
+#[test]
 fn the_tools_chosen_in_a_set_reach_the_host_and_come_back_with_an_import() {
     let shared = Shared::new("set-tools");
     let (service, host) = start(&shared.home.0);

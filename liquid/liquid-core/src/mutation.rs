@@ -938,6 +938,7 @@ pub enum Mutation {
         server: BlockId,
         version: String,
     },
+    StartCapabilities,
     TakeOver {
         host: String,
         instructions: BTreeMap<String, Option<String>>,

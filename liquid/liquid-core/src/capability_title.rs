@@ -60,6 +60,7 @@ fn title(label: Option<(Kind, String)>, mutation: &Mutation) -> String {
     };
     match mutation {
         Mutation::CreateCapabilities { .. } => "Created Capabilities".into(),
+        Mutation::StartCapabilities => "Started Capabilities empty".into(),
         Mutation::NewInstruction { .. } => "Created an instruction".into(),
         Mutation::NewSkill { name, .. } => format!("Created the skill {}", quoted(name)),
         Mutation::AddSkillFile { path, .. } => format!("Added {}", quoted(path)),

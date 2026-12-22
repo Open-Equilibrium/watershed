@@ -133,9 +133,8 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn write_take_over(
         &mut self,
-        instructions: &Items,
-        skills: &Skills,
-        mcp: &Items,
+        host: &str,
+        (instructions, skills, mcp): (&Items, &Skills, &Items),
         sets: &TakenSets,
     ) -> Result<Written, Error> {
         let entries = instructions.len() + skills.len() + mcp.len();
@@ -211,7 +210,7 @@ impl<S: Store> Workspace<S> {
                 }
             }
         }
-        if !self.write_taken_sets(sets)? && first {
+        if !self.write_taken_sets(host, sets)? && first {
             self.write_everyday()?;
         }
         written.touched.sort_by_key(Document::key);

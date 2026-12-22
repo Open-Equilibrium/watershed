@@ -1,7 +1,8 @@
 use std::collections::BTreeMap;
 
 use liquid_core::{
-    Applied, CapabilityRef, Created, Error, McpConnects, Mutation, PageId, TakenSets,
+    Applied, CapabilityRef, Created, Error, McpConnects, Mutation, Origin, PageId, Request,
+    TakenSets,
 };
 use meta_harness_core::{McpServer, fixed_version};
 
@@ -76,6 +77,7 @@ pub struct BridgeCapabilityTree {
     pub clis: Vec<BridgeCliEntry>,
     pub folders: Vec<BridgeCapabilityFolder>,
     pub github_links: Vec<String>,
+    pub started: bool,
 }
 
 fn liquid_skills() -> Result<Vec<BridgeSkill>, String> {
@@ -107,6 +109,13 @@ fn texts(items: Vec<BridgeCapabilityText>) -> BTreeMap<String, Option<String>> {
     items
         .into_iter()
         .map(|item| (item.name, Some(item.text)))
+        .collect()
+}
+
+fn host_skills(skills: Vec<BridgeSkill>) -> BTreeMap<String, Option<BTreeMap<String, String>>> {
+    let theirs = skills.into_iter().filter(|skill| !is_ours(&skill.name));
+    theirs
+        .map(|skill| (skill.name, Some(skill.files.mirror())))
         .collect()
 }
 
@@ -178,6 +187,7 @@ impl LiquidWorkspace {
             clis: tree.clis.mirror(),
             folders: tree.folders.mirror(),
             github_links: github_links.mirror(),
+            started: tree.started,
         })
     }
 
@@ -351,12 +361,7 @@ impl LiquidWorkspace {
         {
             return Err("Capabilities already hold instructions, skills or MCP servers.".into());
         }
-        let skills = desired
-            .skills
-            .into_iter()
-            .filter(|skill| !is_ours(&skill.name))
-            .map(|skill| (skill.name, Some(skill.files.mirror())))
-            .collect();
+        let skills = host_skills(desired.skills);
         let mcp_servers = texts(desired.mcp_servers);
         let sets = desired.sets.as_ref().map(taken_sets).unwrap_or_default();
         let left = desired
@@ -374,6 +379,47 @@ impl LiquidWorkspace {
             self.ensure(take)?;
         }
         Ok(left)
+    }
+
+    pub fn capabilities_add_sets(
+        &self,
+        host: String,
+        desired: BridgeCapabilities,
+    ) -> Result<Vec<BridgeSetLeft>, String> {
+        let Some(mut held) = desired.sets else {
+            return Ok(Vec::new());
+        };
+        let ids = held.sets.iter().map(|set| set.id.clone()).collect();
+        let unknown = self.capabilities_unknown_sets(ids)?;
+        held.sets.retain(|set| unknown.contains(&set.id));
+        let sets = taken_sets(&held);
+        let items = (host_skills(desired.skills), texts(desired.mcp_servers));
+        let added = self.change(|workspace, owner| {
+            let mutation = workspace.adding_sets(host, items, sets.clone())?;
+            workspace.apply(Request {
+                actor: owner.clone(),
+                origin: Origin::Ui,
+                mutation,
+            })
+        });
+        match added {
+            Ok(_) | Err(Error::NoChange) => {}
+            Err(error) => return Err(message(error)),
+        }
+        let tree = self.ask(|workspace| workspace.capabilities())?;
+        let (skills, servers) = tree
+            .map(|tree| (tree.skills, tree.mcp_servers))
+            .unwrap_or_default();
+        let skills = skills.into_iter().map(|skill| (skill.name, ())).collect();
+        let servers = servers.into_iter().map(|server| {
+            let name = server.name.strip_suffix(".json").unwrap_or(&server.name);
+            (name.to_owned(), ())
+        });
+        Ok(left_out(held, &sets, &skills, &servers.collect()))
+    }
+
+    pub fn capabilities_start_empty(&self) -> Result<(), String> {
+        self.ensure(Mutation::StartCapabilities)
     }
 
     pub(super) fn item(&self, item: &str) -> Result<CapabilityRef, String> {

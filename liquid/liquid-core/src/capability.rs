@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use crate::capability_folder::{
     CapabilityFolder, CliEntry, FolderKind, clis, folder_in, folders, skipped_version,
 };
-use crate::capability_set::{CapabilitySet, default_set, sets};
+use crate::capability_set::{CapabilitySet, default_set, sets, started};
 use crate::model::{self, AREAS, KIND, NAME, PAGES, PARENT, TEXT, TITLE};
 use crate::source::SOURCES;
 use crate::store::Store;
@@ -109,6 +109,7 @@ pub struct CapabilityTree {
     pub default_set: Option<SetId>,
     pub clis: Vec<CliEntry>,
     pub folders: Vec<CapabilityFolder>,
+    pub started: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -266,6 +267,7 @@ impl<S: Store> Workspace<S> {
             default_set: default_set(doc),
             clis: clis(doc),
             folders: folders(doc),
+            started: started(doc),
         };
         for held in content.of_kind(Kind::Instruction) {
             tree.instructions.push(InstructionEntry {

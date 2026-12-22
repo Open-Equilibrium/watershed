@@ -8,10 +8,13 @@ use crate::capability::Kind;
 use crate::capability_rules::{MAX_NAME, check_label, refused};
 use crate::capability_set::{DEFAULT_SET, SETS, add_set, default_set, holds, members, switch};
 use crate::capability_tools::choose;
+use crate::capability_transfer::{Items, Skills};
 use crate::model::{self, NAME};
 use crate::store::Store;
 use crate::workspace::Workspace;
-use crate::{BlockId, Document, Error, PageId, SetId, ToolChoice};
+use crate::{BlockId, Document, Error, Mutation, PageId, SetId, ToolChoice};
+
+const MAX_HOST: usize = 24;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TakenSet {
@@ -71,7 +74,47 @@ pub fn unlike(name: &str, most: usize, taken: impl Fn(&str) -> bool) -> String {
         .unwrap_or_default()
 }
 
+fn from_host(name: &str, host: &str) -> String {
+    let shown: String = host.chars().filter(|c| !c.is_control()).collect();
+    let end = match cut_name(&shown, MAX_HOST) {
+        "" => return name.to_owned(),
+        host => format!(" ({host})"),
+    };
+    cut_name(name, MAX_NAME - end.len()).to_owned() + &end
+}
+
 impl<S: Store> Workspace<S> {
+    pub fn adding_sets(
+        &mut self,
+        host: String,
+        (mut skills, mut mcp_servers): (Skills, Items),
+        mut sets: TakenSets,
+    ) -> Result<Mutation, Error> {
+        let ids: Vec<String> = sets.sets.iter().map(|set| set.id.to_string()).collect();
+        let unknown = self.unknown_sets(&ids)?;
+        sets.sets
+            .retain(|set| set.is_usable() && unknown.iter().any(|id| id == set.id.as_str()));
+        let (doc, _) = self.catalog_doc()?;
+        if !model::sorted(doc, SETS.map).is_empty() {
+            sets.default = None;
+        }
+        let content = self.content()?;
+        let lacks = |kind, name: &str| content.named(kind, name).is_none();
+        let uses = |entries: fn(&TakenSet) -> &BTreeSet<String>, name: &str| {
+            sets.sets.iter().any(|set| entries(set).contains(name))
+        };
+        skills.retain(|name, _| lacks(Kind::Skill, name) && uses(|set| &set.skills, name));
+        mcp_servers
+            .retain(|name, _| lacks(Kind::McpServer, name) && uses(|set| &set.servers, name));
+        Ok(Mutation::TakeOver {
+            host,
+            instructions: Items::new(),
+            skills,
+            mcp_servers,
+            sets,
+        })
+    }
+
     pub(crate) fn unused<T: Clone>(
         &mut self,
         id: Option<&T>,
@@ -102,12 +145,16 @@ impl<S: Store> Workspace<S> {
         }
     }
 
-    pub(crate) fn write_taken_sets(&mut self, taken: &TakenSets) -> Result<bool, Error> {
+    pub(crate) fn write_taken_sets(
+        &mut self,
+        host: &str,
+        taken: &TakenSets,
+    ) -> Result<bool, Error> {
         let content = self.content()?;
         let (doc, _) = self.catalog_doc()?;
         let mut any = false;
         for set in &taken.sets {
-            let Some(held) = take_set(doc, set)? else {
+            let Some(held) = take_set(doc, set, host)? else {
                 continue;
             };
             let entries = [(Kind::Skill, &set.skills), (Kind::McpServer, &set.servers)];
@@ -138,7 +185,7 @@ impl<S: Store> Workspace<S> {
     }
 }
 
-fn take_set(doc: &mut AutoCommit, set: &TakenSet) -> Result<Option<ObjId>, Error> {
+fn take_set(doc: &mut AutoCommit, set: &TakenSet, host: &str) -> Result<Option<ObjId>, Error> {
     let id = set.id.as_str();
     if let Ok(held) = SETS.find(doc, id) {
         return Ok(Some(held));
@@ -154,6 +201,11 @@ fn take_set(doc: &mut AutoCommit, set: &TakenSet) -> Result<Option<ObjId>, Error
     if model::child(doc, &sets, id).is_some() {
         doc.delete(&sets, id)?;
     }
-    let name = unlike(&set.name, MAX_NAME, |name| names.contains(name));
+    let clashes = |name: &str| names.contains(name);
+    let name = if clashes(&set.name.to_lowercase()) {
+        unlike(&from_host(&set.name, host), MAX_NAME, clashes)
+    } else {
+        set.name.clone()
+    };
     add_set(doc, &set.id, &name).map(Some)
 }
