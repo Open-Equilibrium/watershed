@@ -76,7 +76,7 @@ class BackgroundWork extends StatefulWidget {
   const BackgroundWork({super.key, required this.tasks, required this.onStop});
 
   final List<BridgeBackgroundTask> tasks;
-  final Future<void> Function() onStop;
+  final Future<void> Function()? onStop;
 
   @override
   State<BackgroundWork> createState() => _BackgroundWorkState();
@@ -100,11 +100,11 @@ class _BackgroundWorkState extends State<BackgroundWork> {
     super.dispose();
   }
 
-  void _stop() {
+  void _stop(Future<void> Function() onStop) {
     setState(() => _asked = {for (final task in widget.tasks) task.id});
     _retry?.cancel();
     _retry = Timer(_stopRetry, () => setState(() => _asked = const {}));
-    unawaited(widget.onStop());
+    unawaited(onStop());
   }
 
   @override
@@ -157,9 +157,9 @@ class _BackgroundWorkState extends State<BackgroundWork> {
           style: smallStyle(context.ws.textMuted),
         ),
       ),
-    if (stop)
+    if (widget.onStop case final onStop? when stop)
       _asked.isEmpty
-          ? GhostButton(label: 'Stop', onPressed: _stop)
+          ? GhostButton(label: 'Stop', onPressed: () => _stop(onStop))
           : Text('Stopping...', style: smallStyle(context.ws.textMuted)),
   ];
 }

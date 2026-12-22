@@ -168,6 +168,25 @@ void main() {
     expectNone(find.text('Waiting on you'));
   });
 
+  testWidgets('work of an earlier turn shows no Stop while another turn runs, '
+      'which that would stop instead', (tester) async {
+    final chat = await showChat(
+      tester,
+      transcript: [userMessage(1, 'Go')],
+      turns: [turnOf(1, status: BridgeTurnStatus.running)],
+    );
+    final activity = BridgeThreadActivity(
+      background: [_task('a', BridgeBackgroundKind.command, label: 'npm test')],
+    );
+    await chat.setActivity(activity);
+    expectOne(find.text('Running · npm test'));
+    expectNone(find.text('Stop'));
+
+    await chat.setTurns([turnOf(1)]);
+    await tester.pump();
+    expectOne(find.text('Stop'));
+  });
+
   testWidgets('a usage limit names its reset, replaces the error it caused and '
       'resumes or snoozes the thread', (tester) async {
     final now = DateTime(2026, 12, 15, 9);

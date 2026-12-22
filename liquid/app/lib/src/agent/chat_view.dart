@@ -388,7 +388,10 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
             if (activity.limit case final limit?)
               LimitNotice(state: state, limit: limit, asking: waiting),
             if (activity.background.isNotEmpty)
-              BackgroundWork(tasks: activity.background, onStop: thread.stop),
+              BackgroundWork(
+                tasks: activity.background,
+                onStop: working == null ? thread.stop : null,
+              ),
             if (phase != null ||
                 (workingTurn != null && !onlyCompacts(items, workingTurn)))
               WorkingRow(
