@@ -51,6 +51,7 @@ impl Server {
                 .current_dir(home)
                 .env("T3CODE_HOME", home)
                 .envs(QUIET_ENV)
+                .env_remove(crate::relay::THREAD)
                 .stdin(Stdio::null())
                 .stdout(Stdio::null())
                 .stderr(Stdio::null())

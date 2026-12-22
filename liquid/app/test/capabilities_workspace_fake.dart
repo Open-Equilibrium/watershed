@@ -75,6 +75,7 @@ class FakeSet {
 
   String name;
   final entries = <String>{};
+  final tools = <String, BridgeToolChoice>{};
 }
 
 typedef FakeCli = ({String name, String command, String description});
@@ -266,6 +267,10 @@ class FakeCapabilities implements LiquidWorkspace {
             name: set.name,
             skillIds: [...set.entries.where(skills.containsKey)],
             serverIds: [...set.entries.where(mcp.containsKey)],
+            tools: [
+              for (final choice in set.tools.values)
+                if (set.entries.contains(choice.server)) choice,
+            ],
             edited: edited[id],
           ),
       ],
@@ -320,6 +325,22 @@ class FakeCapabilities implements LiquidWorkspace {
     final set = sets[setId]!;
     calls.add('${enabled ? 'on' : 'off'} $item in ${set.name}');
     enabled ? set.entries.add(item) : set.entries.remove(item);
+  }
+
+  @override
+  Future<void> capabilitiesSetTools({
+    required String setId,
+    required BridgeToolChoice choice,
+  }) async {
+    final set = sets[setId]!;
+    final on = [
+      for (final tool in choice.tools)
+        if (tool.enabled) tool.name,
+    ];
+    calls.add('tools ${choice.mode.name} $on in ${set.name}');
+    choice.mode == BridgeToolMode.all
+        ? set.tools.remove(choice.server)
+        : set.tools[choice.server] = choice;
   }
 
   @override

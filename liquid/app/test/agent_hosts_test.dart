@@ -130,6 +130,19 @@ class FakeLinks implements AgentHostLinks {
   Object? versionCheckError;
 
   @override
+  Future<List<BridgeServerTools>> serverTools(
+    String? address, {
+    String? environment,
+  }) async => const [];
+
+  @override
+  Future<BridgeServerTools> lookUpTools(
+    String? address,
+    String server, {
+    String? environment,
+  }) => throw UnimplementedError();
+
+  @override
   Future<BridgeVersions> versions(
     String? address, {
     String? environment,

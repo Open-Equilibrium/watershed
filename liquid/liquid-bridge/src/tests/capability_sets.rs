@@ -1,11 +1,13 @@
-use liquid_core::{CapabilityExport, ExportedSet};
+use liquid_core::{CapabilityExport, ExportedSet, MAX_TOOLS, ToolChoice};
 
 use super::space::{Space, all_of};
 use super::t3::{Home, scripted, start, stop, until};
 use crate::api::capabilities::{
     BridgeCapabilities, BridgeCapabilityText, BridgeFollows, BridgeSkill,
 };
-use crate::api::capability_sets::{BridgeFolderKind, BridgeSetLeft};
+use crate::api::capability_sets::{
+    BridgeFolderKind, BridgeSetLeft, BridgeToolChoice, BridgeToolMode,
+};
 use crate::api::session::{AgentHost, AgentProject, AgentSession, BridgePermissions};
 use crate::api::thread_tools::{
     BridgeHostSet, BridgeHostSets, BridgeSetChoice, BridgeSetChoiceKind, BridgeThreadSetKind,
@@ -38,6 +40,14 @@ fn servers(switches: &[(&str, bool)]) -> BridgeToolChanges {
     BridgeToolChanges {
         skills: Vec::new(),
         servers: switches.iter().map(switch).collect(),
+    }
+}
+
+pub(super) fn only(server: &str, tools: &[(&str, bool)]) -> BridgeToolChoice {
+    BridgeToolChoice {
+        server: server.into(),
+        mode: BridgeToolMode::Selected,
+        tools: servers(tools).servers,
     }
 }
 
@@ -398,6 +408,83 @@ fn a_new_workspace_that_takes_a_host_over_leaves_its_threads_and_agents_their_to
 }
 
 #[test]
+fn the_tools_chosen_in_a_set_reach_the_host_and_come_back_with_an_import() {
+    let shared = Shared::new("set-tools");
+    let (service, host) = start(&shared.home.0);
+    let choose = |choice: BridgeToolChoice| {
+        let set = shared.set.clone();
+        shared.space.capabilities_set_tools(set, choice).unwrap();
+    };
+    let on = [("read", true), ("send", false)];
+    choose(only(&shared.server, &on));
+    let held = shared.space.capabilities().unwrap();
+    assert_eq!(held.sets[0].tools, [only(&shared.server, &on)]);
+    let sets = shared.apply(&host);
+    assert_eq!(sets.sets[0].tools, [only("mail", &on)]);
+
+    let new = Space::new("set-tools-new");
+    let mut desired = host.capabilities_current().unwrap();
+    desired.sets = Some(sets);
+    let left = new.capabilities_import("Laptop".into(), desired).unwrap();
+    assert_eq!(left, []);
+    let tree = new.capabilities().unwrap();
+    assert_eq!(
+        tree.sets[0].tools,
+        [only(&tree.mcp_servers[0].id.clone(), &on)]
+    );
+
+    let mode = |mode| BridgeToolChoice {
+        mode,
+        ..only(&shared.server, &[])
+    };
+    choose(mode(BridgeToolMode::ReadOnly));
+    let sets = shared.apply(&host);
+    assert_eq!(sets.sets[0].tools[0].mode, BridgeToolMode::ReadOnly);
+    choose(mode(BridgeToolMode::All));
+    assert_eq!(shared.apply(&host).sets[0].tools, []);
+    stop(service);
+}
+
+#[test]
+fn a_host_reports_the_tools_it_saw_and_why_it_could_not_look_them_up() {
+    let shared = Shared::new("set-look-up");
+    let (service, host) = start(&shared.home.0);
+    let run = |command: &std::path::Path, args: &[&std::path::Path]| {
+        let text = serde_json::json!({"command": command, "args": args, "env": {}});
+        let server = shared.server.clone();
+        let space = &shared.space;
+        space
+            .capabilities_set_code_text(server, text.to_string())
+            .unwrap();
+        shared.apply(&host);
+        host.capabilities_look_up_tools("mail".into())
+    };
+    let missing = shared.home.0.join("no-such-server");
+    let refused = run(&missing, &[]).unwrap_err();
+    assert!(refused.contains("no-such-server"), "{refused}");
+    assert!(host.capabilities_look_up_tools("gone".into()).is_err());
+    assert_eq!(host.capabilities_server_tools().unwrap(), []);
+
+    let script = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../meta-harness/meta-harness-core/tests/fixtures/mcp_server.py");
+    let (python, log) = ("/usr/bin/python3".as_ref(), shared.home.0.join("log"));
+    let seen = run(python, &[&script, "lines".as_ref(), &log]).unwrap();
+    let tools = seen
+        .tools
+        .iter()
+        .map(|tool| (tool.name.as_str(), tool.reads));
+    let marks = [
+        ("read_thing", true),
+        ("twin", false),
+        ("write_thing", false),
+        ("unmarked", false),
+    ];
+    assert_eq!(tools.collect::<Vec<_>>(), marks);
+    assert_eq!(host.capabilities_server_tools().unwrap(), [seen]);
+    stop(service);
+}
+
+#[test]
 fn an_import_says_what_it_left_out_of_the_sets() {
     let shared = Shared::new("set-left");
     let mut desired = shared.space.capabilities_export().unwrap();
@@ -409,6 +496,7 @@ fn an_import_says_what_it_left_out_of_the_sets() {
         name: "Odd".into(),
         skills: Vec::new(),
         servers: vec!["mail".into()],
+        tools: Vec::new(),
     });
     let bare = Space::new("set-left-bare");
     let only_sets = BridgeCapabilities {
@@ -612,4 +700,26 @@ fn a_set_name_a_host_would_refuse_never_keeps_the_other_capabilities_from_it() {
     let sent: Vec<_> = sent.iter().map(|set| set.name.as_str()).collect();
     let (cut, second) = ("é".repeat(32), "é".repeat(31) + " 2");
     assert_eq!(sent, ["Hiring", "hiring 2", "Dev", "Set", &cut, &second]);
+}
+
+#[test]
+fn tool_names_a_host_would_refuse_never_keep_the_other_capabilities_from_it() {
+    let many = (0..MAX_TOOLS).map(|at| (format!("a{at}"), false));
+    let odd = ["\u{200b}", "se\u{202e}nd", " read"].map(|name| (name.to_owned(), true));
+    let tools = many.chain(odd).chain([("read".to_owned(), true)]);
+    let set = ExportedSet {
+        id: "s".into(),
+        name: "Hiring".into(),
+        tools: [("mail".into(), ToolChoice::Selected(tools.collect()))].into(),
+        ..ExportedSet::default()
+    };
+    let export = CapabilityExport {
+        sets: vec![set],
+        ..CapabilityExport::default()
+    };
+    let sent = host_sets(&export).sets.remove(0).tools.remove(0);
+    assert_eq!(sent.tools.len(), MAX_TOOLS);
+    let on: Vec<_> = sent.tools.iter().filter(|tool| tool.enabled).collect();
+    assert_eq!(on.len(), 1);
+    assert_eq!(on[0].name, "read");
 }

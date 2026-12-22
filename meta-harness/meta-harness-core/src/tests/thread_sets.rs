@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use serde_json::{Value, json};
@@ -10,16 +11,18 @@ use super::{Dir, until};
 use crate::config::{Homes, Managed};
 use crate::service::config::Tools;
 use crate::service::sets::ThreadSets;
+use crate::service::tools::inherited;
 use crate::store::Store;
 use crate::t3::Client;
 use crate::thread_sets::{self, Binding, Offered};
 use crate::{
     Blocks, CapabilitySet, CarriedTools, Follows, SetChoice, Sets, ThreadSet, ThreadTools,
-    ToolChanges,
+    ToolChanges, ToolChoice,
 };
 
 const SHELL: &str = "orchestration.subscribeShell";
 const COMMAND: &str = "orchestration.dispatchCommand";
+const MADE: &str = "orchestration.subscribeThread";
 
 fn sets(default: Option<&str>, listed: &[(&str, &[&str], &[&str])]) -> Sets {
     let names = |names: &[&str]| names.iter().map(|name| (*name).to_owned()).collect();
@@ -32,6 +35,7 @@ fn sets(default: Option<&str>, listed: &[(&str, &[&str], &[&str])]) -> Sets {
                 name: (*id).to_owned(),
                 skills: names(skills),
                 servers: names(servers),
+                tools: Default::default(),
             })
             .collect(),
         ..Sets::default()
@@ -84,7 +88,15 @@ fn managed(sets: &Sets) -> Managed {
     Managed {
         servers: every.clone().flat_map(|set| set.servers.clone()).collect(),
         skills: every.flat_map(|set| set.skills.clone()).collect(),
+        relayed: sets.limited_servers().into_keys().collect(),
     }
+}
+
+fn signing_in(sets: &Sets) -> (Managed, String) {
+    let direct = sets.limited_servers()["mail"].clone();
+    let mut managed = managed(sets);
+    managed.servers.insert(direct.clone());
+    (managed, direct)
 }
 
 fn offered(sets: Option<Sets>) -> Offered {
@@ -144,6 +156,99 @@ fn a_thread_gets_its_set_with_its_own_changes_and_an_unknown_set_gives_nothing()
     let before = offered(None);
     assert_eq!(before.chosen(&SetChoice::Default, nothing.clone()), None);
     assert_eq!(before.shown(None, &tools), None);
+}
+
+#[test]
+fn a_limited_server_is_on_only_behind_the_relay_and_its_mark_changes_with_the_choice() {
+    let limited = |choice: ToolChoice| {
+        let mut all = sets(
+            None,
+            &[
+                ("hiring", &[], &["mail", "wiki"]),
+                ("everyday", &[], &["mail"]),
+            ],
+        );
+        all.sets[0].tools = [("mail".to_owned(), choice)].into();
+        all
+    };
+    let selected = |tools: &[(&str, bool)]| {
+        let tools = tools.iter().map(|(name, on)| ((*name).to_owned(), *on));
+        ToolChoice::Selected(tools.collect())
+    };
+    let hiring = to("hiring");
+    let mut seen = std::collections::BTreeSet::new();
+    let one = selected(&[("send", true)]);
+    for choice in [ToolChoice::ReadOnly, one.clone(), selected(&[])] {
+        let offers = offered(Some(limited(choice.clone())));
+        let tools = offers.tools(&hiring);
+        assert!(seen.insert(format!("{:?}", tools.servers)));
+        assert_eq!(offers.choice(&hiring, "mail"), Some(choice));
+        assert_eq!(offers.choice(&hiring, "wiki"), Some(ToolChoice::All));
+        assert_eq!(offers.choice(&hiring, "gone"), None);
+        let mark = tools
+            .servers
+            .keys()
+            .find(|name| name.contains('#'))
+            .unwrap();
+        assert_eq!(offers.choice(&hiring, mark), None);
+        let copied = offers.shown(None, &tools).unwrap();
+        assert_eq!(
+            copied.changes,
+            changes(&[], &[("mail", true), ("wiki", true)])
+        );
+
+        let everyday = to("everyday");
+        assert_eq!(offers.tools(&everyday), changes(&[], &[("mail", true)]));
+        assert_eq!(offers.choice(&everyday, "mail"), Some(ToolChoice::All));
+    }
+    let more = selected(&[("send", true), ("delete", false)]);
+    let tools = |choice| offered(Some(limited(choice))).tools(&hiring);
+    assert_eq!(tools(more), tools(one));
+    assert_eq!(
+        tools(ToolChoice::All),
+        changes(&[], &[("mail", true), ("wiki", true)])
+    );
+
+    let waiting = limited(ToolChoice::ReadOnly);
+    let unplaced = Managed {
+        relayed: Default::default(),
+        ..managed(&waiting)
+    };
+    let offers = Offered::of(Some(waiting), &Blocks::default(), unplaced);
+    assert_eq!(offers.tools(&hiring), changes(&[], &[("wiki", true)]));
+    assert_eq!(offers.choice(&hiring, "mail"), None);
+    let everyday = changes(&[], &[("mail", true)]);
+    assert_eq!(offers.tools(&to("everyday")), everyday);
+
+    let mut sets = limited(ToolChoice::ReadOnly);
+    let (signs_in, entry) = signing_in(&sets);
+    let offers = Offered::of(Some(sets.clone()), &Blocks::default(), signs_in.clone());
+    assert_eq!(offers.tools(&hiring), changes(&[], &[("wiki", true)]));
+    assert_eq!(offers.choice(&hiring, "mail"), None);
+    let everyday = offers.tools(&to("everyday"));
+    let mark = format!("mail#direct:{entry}");
+    let direct = changes(&[], &[(&entry, true), (&mark, true)]);
+    assert_eq!(everyday, direct);
+    let choice = offers.choice(&to("everyday"), "mail");
+    assert_eq!(choice, Some(ToolChoice::All));
+    let copied = offers.shown(None, &everyday).unwrap().changes;
+    assert_eq!(copied, changes(&[], &[("mail", true)]));
+    let unknown = [("mail", true), ("mail#unknown", true)];
+    assert_eq!(offers.unknown(&everyday), changes(&[], &unknown));
+    let off = [("mail", false), ("mail#unknown", false)];
+    let kept = offers.unknown(&changes(&[], &off));
+    assert_eq!(kept, changes(&[], &off[..1]));
+    sets.sets[1].tools = [("mail".to_owned(), ToolChoice::ReadOnly)].into();
+    let (_, next) = signing_in(&sets);
+    assert!(
+        next != entry,
+        "a direct entry belongs to the sets that limit the server"
+    );
+
+    let mut own = hiring;
+    own.changes = changes(&[], &[("mail", false)]);
+    let offers = offered(Some(limited(ToolChoice::ReadOnly)));
+    assert_eq!(offers.choice(&own, "mail"), None);
 }
 
 fn north() -> Follows {
@@ -264,6 +369,149 @@ async fn an_edited_set_reaches_an_idle_thread_now_and_a_busy_one_when_its_turn_e
     without.sort_by(|(one, _), (other, _)| one.cmp(other));
     let nothing = ["busy", "idle"].map(|thread| (thread.to_owned(), json!({})));
     assert_eq!(without, nothing);
+}
+
+fn made_by(thread: &Value) -> Value {
+    let parent = thread.as_str().and_then(|id| id.strip_prefix("copy-of-"));
+    json!({"kind": "snapshot", "projection": {
+        "thread": {"createdBy": "agent", "lineage": {"parentThreadId": parent}}, "messages": []}})
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_limit_reopens_idle_copies_and_unknown_threads_that_had_the_server_before() {
+    let threads = [
+        "everyday",
+        "hiring",
+        "copy-of-hiring",
+        "copy-of-copy-of-hiring",
+        "lone",
+    ];
+    let mail = json!({"mcpServers": {"mail": true}});
+    let mut rows: Vec<_> = threads
+        .map(|thread| row(thread, mail.clone(), Value::Null))
+        .into();
+    let wiki = json!({"mcpServers": {"wiki": true}});
+    rows.push(row("other", wiki, Value::Null));
+    let fake = Fake::start(move |tag, asked, id| match tag {
+        SHELL => vec![chunk(id, vec![listed(rows.clone())])],
+        MADE => vec![chunk(id, vec![made_by(&asked["threadId"])])],
+        _ => vec![ok(id, json!({}))],
+    })
+    .await;
+    let mut both = sets(
+        None,
+        &[("hiring", &[], &["mail"]), ("everyday", &[], &["mail"])],
+    );
+    let bound = [("hiring", "hiring"), ("everyday", "everyday")];
+    let following = Following::start(&fake, &bound, Some(both.clone())).await;
+    fake.received(SHELL, 1).await;
+    let latest = || -> BTreeMap<String, Value> { pushed(&fake).into_iter().collect() };
+    let all = |servers: [Value; 5]| -> BTreeMap<String, Value> {
+        threads
+            .map(str::to_owned)
+            .into_iter()
+            .zip(servers)
+            .collect()
+    };
+    both.sets[0].tools = [("mail".to_owned(), ToolChoice::ReadOnly)].into();
+    following.apply(both.clone());
+    fake.received(COMMAND, 4).await;
+    let on = json!({"mail": true});
+    let limited = json!({"mail": true, "mail#read-only": true});
+    let unknown = json!({"mail": true, "mail#unknown": true});
+    let [one, two, three] = [(); 3].map(|()| limited.clone());
+    let mut behind = all([on.clone(), one, two, three, unknown.clone()]);
+    behind.remove("everyday");
+    assert_eq!(latest(), behind);
+    let bound = thread_sets::all(&following.store.db()).unwrap();
+    assert_eq!(bound.len(), 4);
+    assert_eq!(bound["copy-of-copy-of-hiring"], to("hiring"));
+
+    let (signs_in, entry) = signing_in(&both);
+    following.store.hold(&signs_in).unwrap();
+    following.tools.wake();
+    fake.received(COMMAND, 8).await;
+    let direct = json!({&entry: true, format!("mail#direct:{entry}"): true});
+    let [one, two, three] = [(); 3].map(|()| json!({}));
+    assert_eq!(
+        latest(),
+        all([direct.clone(), one, two, three, unknown.clone()])
+    );
+
+    let stray = json!({"mcpServers": direct});
+    fake.push(SHELL, vec![updated(row("stray", stray, Value::Null))]);
+    fake.received(COMMAND, 9).await;
+    assert_eq!(latest()["stray"], unknown);
+
+    both.sets[0].tools.clear();
+    following.apply(both);
+    fake.received(COMMAND, 15).await;
+    assert_eq!(latest().len(), 6);
+    for (thread, servers) in latest() {
+        assert_eq!(servers, on, "{thread}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn only_a_silent_look_for_a_threads_maker_is_repeated_and_later_each_time() {
+    let (_dir, store) = opened();
+    let store = Arc::new(store);
+    let mut both = sets(
+        None,
+        &[("hiring", &[], &["mail"]), ("everyday", &[], &["mail"])],
+    );
+    both.sets[0].tools = [("mail".to_owned(), ToolChoice::ReadOnly)].into();
+    apply(&store, &both);
+    thread_sets::set(&store.db(), "hiring", Some(&to("hiring"))).unwrap();
+    let unknown = json!({"mcpServers": {"mail": true, "mail#unknown": true}});
+    let threads = ["copy-of-gone", "copy-of-hiring"];
+    let rows = threads.map(|thread| row(thread, unknown.clone(), Value::Null));
+    let (chosen, asks) = (store.clone(), Arc::new(std::sync::Mutex::new(Vec::new())));
+    let asked_at = asks.clone();
+    let fake = Fake::start(move |tag, asked, id| match tag {
+        SHELL => vec![chunk(id, vec![listed(rows.to_vec())])],
+        MADE if asked["threadId"] == "copy-of-gone" => {
+            let refusal = json!([{"_tag": "Fail", "error": {"message": "Not found."}}]);
+            vec![fail(id, refusal)]
+        }
+        MADE => {
+            if asked["threadId"] == "copy-of-hiring" {
+                let mut asks = asked_at.lock().unwrap();
+                asks.push(std::time::Instant::now());
+                if asks.len() < 3 {
+                    return Vec::new();
+                }
+            }
+            if asked["threadId"] == "copy-of-copy-of-hiring" {
+                let everyday = to("everyday");
+                let thread = asked["threadId"].as_str().unwrap();
+                thread_sets::set(&chosen.db(), thread, Some(&everyday)).unwrap();
+            }
+            vec![chunk(id, vec![made_by(&asked["threadId"])])]
+        }
+        _ => vec![ok(id, json!({}))],
+    })
+    .await;
+    let client = fake.client().await;
+    let [answer, retry] = [250, 200].map(std::time::Duration::from_millis);
+    let threads = ThreadSets::waiting(answer, retry);
+    tokio::select! {
+        ended = threads.follow(&client, &store, || {}) => panic!("{ended:?}"),
+        () = fake.received(COMMAND, 1) => {}
+    }
+    let limited = json!({"mail": true, "mail#read-only": true});
+    assert_eq!(pushed(&fake), [("copy-of-hiring".to_owned(), limited)]);
+    let looked = fake.payloads(MADE).into_iter();
+    let gone = looked.filter(|asked| asked["threadId"] == "copy-of-gone");
+    assert_eq!(gone.count(), 1);
+    let asks = asks.lock().unwrap().clone();
+    assert_eq!(asks.len(), 3);
+    assert!(asks[2] - asks[1] >= 2 * retry, "{asks:?}");
+
+    let late = inherited(&client, &store, "copy-of-copy-of-hiring", answer);
+    assert_eq!(late.await, Ok(Some(to("everyday"))));
+    let bound = thread_sets::all(&store.db()).unwrap();
+    assert_eq!(bound["copy-of-copy-of-hiring"], to("everyday"));
 }
 
 #[tokio::test(flavor = "multi_thread")]

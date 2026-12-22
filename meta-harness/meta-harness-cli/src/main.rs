@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use meta_harness_core::{
-    Change, Secret, Service, ServiceConfig, ValueKind, api, default_home, remote, t3_version,
+    Change, Secret, Service, ServiceConfig, ValueKind, api, default_home, relay, remote, t3_version,
 };
 
 const USAGE: &str = "\
@@ -76,6 +76,9 @@ fn main() -> ExitCode {
     for (name, value) in environment {
         unsafe { std::env::set_var(name, value) }
     }
+    if let [relay::COMMAND, rest @ ..] = &args[..] {
+        relay_tools(rest);
+    }
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
@@ -87,6 +90,19 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+fn relay_tools(args: &[&str]) -> ! {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("the runtime starts");
+    let (agent, out) = (tokio::io::stdin(), tokio::io::stdout());
+    let ended = runtime.block_on(relay::run(args, agent, out, stopped()));
+    if let Err(error) = &ended {
+        eprintln!("meta: {error}");
+    }
+    std::process::exit(i32::from(ended.is_err()))
 }
 
 async fn run(args: &[&str]) -> Result<(), String> {
@@ -244,6 +260,7 @@ async fn serve(home: PathBuf) -> Result<(), String> {
     let service = Service::start(ServiceConfig {
         home,
         t3: pinned_t3()?,
+        relay: std::env::current_exe().map_err(|e| format!("Could not find this program: {e}"))?,
         acp_agents: Vec::new(),
     })
     .await?;

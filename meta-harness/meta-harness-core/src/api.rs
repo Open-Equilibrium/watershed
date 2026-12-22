@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::config::{
-    Block, Blocks, Change, Follows, McpServer, SetChoice, Sets, ToolChanges, ValueKind,
+    Block, Blocks, Change, Follows, McpServer, ServerTools, SetChoice, Sets, ToolChanges, ValueKind,
 };
 use crate::files::ContentQuery;
 use crate::hosts::{Access, ClientKind};
@@ -17,7 +17,7 @@ pub const API_HEADER: &str = "meta-harness-api";
 
 pub const PAIRING_HEADER: &str = "meta-harness-pairing";
 
-pub const API_VERSION: u32 = 30;
+pub const API_VERSION: u32 = 31;
 
 pub const UNKNOWN_REQUEST: &str = "Meta-Harness does not understand this request";
 
@@ -588,6 +588,17 @@ pub(crate) enum ConfigCall {
     SetVersionCheck(bool),
     FixVersion(McpServer),
     SetThreads,
+    ToolChoice {
+        server: String,
+        thread: String,
+    },
+    SawTools {
+        server: String,
+        given: String,
+        tools: ServerTools,
+    },
+    LookUpTools(String),
+    ServerTools,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
