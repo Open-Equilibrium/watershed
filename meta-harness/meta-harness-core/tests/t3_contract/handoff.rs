@@ -304,7 +304,7 @@ async fn an_adoption_that_was_cut_off_is_finished_by_the_same_carry() {
     assert_eq!(host.agents().await.unwrap().len(), 1);
 }
 
-fn keep_arrivals(store: &rusqlite::Connection) {
+pub(super) fn keep_arrivals(store: &rusqlite::Connection) {
     store
         .execute_batch(
             "CREATE TABLE kept_arrival AS SELECT * FROM agent_arrival;
@@ -318,7 +318,7 @@ fn keep_arrivals(store: &rusqlite::Connection) {
         .unwrap();
 }
 
-async fn cut_off(host: &remote::Host, store: &rusqlite::Connection) {
+pub(super) async fn cut_off(host: &remote::Host, store: &rusqlite::Connection) {
     settle("the opening message is sent", async || {
         let sql = "SELECT count(*) FROM agent_arrival";
         let open: i64 = store.query_row(sql, [], |row| row.get(0)).unwrap();
@@ -887,7 +887,12 @@ pub(super) async fn titles(host: &remote::Host) -> Vec<String> {
     routines.into_iter().map(|routine| routine.title).collect()
 }
 
-async fn answer_lost(listener: tokio::net::TcpListener, address: String, b: &remote::Host) {
+async fn answer_lost(
+    listener: tokio::net::TcpListener,
+    address: String,
+    b: &remote::Host,
+    arrives: bool,
+) {
     use tokio::io::AsyncWriteExt;
     let (here, _) = listener.accept().await.unwrap();
     let there = tokio::net::TcpStream::connect(address.trim_start_matches("ws://"))
@@ -902,6 +907,9 @@ async fn answer_lost(listener: tokio::net::TcpListener, address: String, b: &rem
             sent += read;
             if sent > LARGE / 2 {
                 back.abort();
+                if !arrives {
+                    return;
+                }
             }
             to_b.write_all(&buffer[..read]).await.unwrap();
         }
@@ -921,8 +929,19 @@ pub(super) async fn answer_lost_once(
     dir: &Path,
     then_fails: bool,
 ) -> (Hosts, remote::Thread, String) {
-    use std::os::unix::fs::PermissionsExt;
     let (link, thread) = departing_bot(dir).await;
+    let address = move_lost_once(dir, &link, &thread, true, then_fails).await;
+    (link, thread, address)
+}
+
+pub(super) async fn move_lost_once(
+    dir: &Path,
+    link: &Hosts,
+    thread: &remote::Thread,
+    arrives: bool,
+    then_fails: bool,
+) -> String {
+    use std::os::unix::fs::PermissionsExt;
     let a = &link.a.1;
     let sent = every_hour("Sent", "Check the feeds.");
     a.agent_routine_add("news-bot", sent).await.unwrap();
@@ -935,12 +954,12 @@ pub(super) async fn answer_lost_once(
         .unwrap();
     point_at(dir, &format!("ws://{}", listener.local_addr().unwrap()));
     let lost = async {
-        answer_lost(listener, address.clone(), &link.b.1).await;
+        answer_lost(listener, address.clone(), &link.b.1, arrives).await;
         if then_fails {
             mode(0o000).unwrap();
         }
     };
-    tokio::join!(lost, depart(&link, &thread));
+    tokio::join!(lost, depart(link, thread));
     if then_fails {
         settle("the next try fails for good", async || {
             move_failed(dir, "news-bot").map(|_| ())
@@ -948,7 +967,7 @@ pub(super) async fn answer_lost_once(
         .await;
         mode(0o600).unwrap();
     }
-    (link, thread, address)
+    address
 }
 
 pub(super) fn point_at(dir: &Path, address: &str) {

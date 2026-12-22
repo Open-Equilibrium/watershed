@@ -890,6 +890,7 @@ pub(crate) fn threads(db: &Connection, id: &str) -> Result<Vec<String>, String> 
 }
 
 pub(crate) fn remove(db: &Connection, id: &str) -> Result<(), String> {
+    crate::arrival::remember(db, id)?;
     update(db, id, "DELETE FROM agent_profile WHERE id = ?1", [id])?;
     for table in [
         "agent_thread",

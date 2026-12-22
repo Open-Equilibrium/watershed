@@ -1,6 +1,6 @@
 use super::handoff::{
-    answer_lost_once, carried, depart, departing_bot, left, linked_as, moved_once, point_at,
-    refused_then_stopped, routine_copy, store, titles,
+    answer_lost_once, carried, cut_off, depart, departing_bot, keep_arrivals, left, linked_as,
+    move_lost_once, moved_once, point_at, refused_then_stopped, routine_copy, store, titles,
 };
 use super::*;
 
@@ -583,6 +583,72 @@ async fn a_move_cut_off_by_a_restart_ends_once_the_destination_has_the_agent() {
     let (_a, a) = start_service(&home).await;
     left(&a).await;
     assert_eq!(titles(&b.1).await, ["Sent"]);
+}
+
+async fn goes_on_once_asked(dir: &Path, a: &remote::Host, address: &str) {
+    point_at(dir, address);
+    let before = a.agents().await.unwrap().remove(0);
+    let project = a.project(&dir.join("repo-a")).await.unwrap();
+    delete(&project, &before.thread).await;
+    let next = replaced(a, &before).await;
+    only_the_thread_differs(&before, &next);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_agent_that_never_arrived_goes_on_as_it_was_once_its_thread_is_deleted() {
+    let dir = tempdir::Dir::new();
+    let (link, thread) = departing_bot(dir.path()).await;
+    let (a, b) = (&link.a.1, &link.b.1);
+    let address = move_lost_once(dir.path(), &link, &thread, false, true).await;
+    assert!(b.agents().await.unwrap().is_empty());
+    goes_on_once_asked(dir.path(), a, &address).await;
+    are(a, &[("Sent", true)]).await;
+    assert!(changed(a).await.is_empty());
+    assert!(b.agents().await.unwrap().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_a_cut_off_adoption_left_is_cleared_or_the_routines_return_paused() {
+    for edited in [false, true] {
+        let dir = tempdir::Dir::new();
+        let (link, thread) = departing_bot(dir.path()).await;
+        let (a, b) = (&link.a.1, &link.b.1);
+        let store = store(dir.path(), "b");
+        keep_arrivals(&store);
+        let address = move_lost_once(dir.path(), &link, &thread, true, true).await;
+        cut_off(b, &store).await;
+        let there = dir.path().join("b");
+        let copy = t3_tasks(&there).await.remove(0);
+        assert_eq!(
+            (&copy["title"], &copy["enabled"]),
+            (&json!("Sent"), &json!(true))
+        );
+        if edited {
+            let mut edit = copy.clone();
+            edit["title"] = json!("Mine");
+            t3_call(&there, "scheduledTasks.upsert", edit).await;
+        }
+        goes_on_once_asked(dir.path(), a, &address).await;
+        are(a, &[("Sent", !edited)]).await;
+        let paused = (AgentChangeKind::RoutineChanged, "Sent".to_owned(), false);
+        assert_eq!(changed(a).await, if edited { vec![paused] } else { vec![] });
+        let kept = t3_tasks(&there).await;
+        let kept: Vec<_> = kept.iter().map(|task| &task["title"]).collect();
+        assert_eq!(kept, if edited { vec!["Mine"] } else { vec![] });
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_agent_removed_where_it_arrived_does_not_come_back_on_the_source() {
+    let dir = tempdir::Dir::new();
+    let (link, thread, address) = answer_lost_once(dir.path(), true).await;
+    let (a, b) = (&link.a.1, &link.b.1);
+    b.agent_remove("news-bot").await.unwrap();
+    point_at(dir.path(), &address);
+    let project = a.project(&dir.path().join("repo-a")).await.unwrap();
+    delete(&project, thread.id()).await;
+    left(a).await;
+    assert!(b.agents().await.unwrap().is_empty());
 }
 
 #[tokio::test(flavor = "multi_thread")]

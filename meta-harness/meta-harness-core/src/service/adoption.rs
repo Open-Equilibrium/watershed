@@ -46,9 +46,26 @@ pub(super) async fn adopt(
     Ok(())
 }
 
-pub(super) async fn adopted(shared: &Shared, thread: &str, handoff: &str) -> Result<bool, String> {
+pub(super) async fn adopted(
+    shared: &Arc<Shared>,
+    thread: &Thread,
+    handoff: &str,
+) -> Result<bool, String> {
     let _serial = shared.agents.serial.lock().await;
-    arrival::acknowledged(&shared.store.db(), thread, handoff)
+    let unfinished = {
+        let db = shared.store.db();
+        if arrival::acknowledged(&db, thread.id(), handoff)? {
+            return Ok(true);
+        }
+        if arrival::may_be_forgotten(&db, thread.id())? {
+            return Err("Whether this move arrived here is no longer known.".to_owned());
+        }
+        arrival::unfinished(&db, thread.id())?
+    };
+    if let Some(id) = unfinished {
+        discard(shared, thread, &id).await?;
+    }
+    Ok(false)
 }
 
 async fn place(
