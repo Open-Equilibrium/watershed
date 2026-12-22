@@ -169,7 +169,7 @@ fn a_listed_thread_carries_the_newest_linked_pull_request_of_its_branch() {
     ]);
     let thread = |branch: &str| {
         let listed = json!({"id": "thread-1", "branch": branch, "pullRequests": pulls});
-        thread_summary(&listed).pull_request
+        thread_summary(&listed, None).pull_request
     };
     let newest = ThreadPullRequest {
         number: 9,
@@ -394,4 +394,48 @@ fn a_catalog_offers_only_the_skills_and_commands_a_thread_s_set_leaves_on() {
         offered(&["review"]),
         pair("Review liquid-tables", "review compact")
     );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_host_lists_running_terminals_and_tells_when_its_threads_change() {
+    use super::fake_t3::chunk;
+    const SHELL: &str = "orchestration.subscribeShell";
+    let fake = Fake::start(|tag, _, id| match tag {
+        SHELL => vec![chunk(
+            id,
+            vec![json!({"snapshot": {
+                "projects": [{"id": "p", "workspaceRoot": "/repo"}],
+                "threads": [{"id": "one", "projectId": "p"}, {"id": "two", "projectId": "p"}]}})],
+        )],
+        "subscribeTerminalMetadata" => vec![chunk(
+            id,
+            vec![json!({"type": "snapshot", "terminals": [
+                {"threadId": "one", "hasRunningSubprocess": true},
+                {"threadId": "one", "hasRunningSubprocess": true},
+                {"threadId": "two", "hasRunningSubprocess": false}]})],
+        )],
+        _ => vec![],
+    })
+    .await;
+    let client = fake.client().await;
+    let running: std::collections::BTreeMap<_, _> = crate::host::threads_with_terminals(&client)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|listed| (listed.thread.id, listed.thread.signals.terminals))
+        .collect();
+    assert_eq!(
+        running,
+        [("one".to_owned(), 2), ("two".to_owned(), 0)].into()
+    );
+
+    let mut changes = crate::host::thread_changes(&client).await.unwrap();
+    changes.changed().await.unwrap();
+    for tag in [SHELL, "subscribeTerminalMetadata"] {
+        fake.push(tag, vec![json!({"sequence": 2})]);
+        tokio::time::timeout(std::time::Duration::from_secs(5), changes.changed())
+            .await
+            .unwrap()
+            .unwrap();
+    }
 }

@@ -184,6 +184,9 @@ pub(crate) enum HostCall {
         repository: String,
     },
     Threads,
+    SearchThreads {
+        query: String,
+    },
     CloneProject {
         remote_url: String,
         path: String,
@@ -254,9 +257,6 @@ pub(crate) enum ProjectCall {
     Change {
         thread: String,
         change: ThreadChange,
-    },
-    Search {
-        query: String,
     },
     MoveThread {
         thread: String,
@@ -592,6 +592,7 @@ pub(crate) enum Stream {
         id: String,
     },
     AgentAnnouncements,
+    ThreadChanges,
     Servers {
         root: String,
         id: String,

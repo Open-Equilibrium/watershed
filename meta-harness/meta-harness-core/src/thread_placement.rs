@@ -1,6 +1,8 @@
 use serde_json::Value;
 
+use crate::host::each;
 use crate::t3::millis;
+use crate::thread_state::{self, Asks};
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Default, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -18,9 +20,17 @@ pub struct Placement {
     pub raised_hand: bool,
     pub completed_run: bool,
     pub active_order_key: String,
+    #[serde(default)]
+    pub ordered: bool,
+    #[serde(default)]
+    pub unsettled_ms: Option<u64>,
+    #[serde(default)]
+    pub snoozed_ms: Option<u64>,
+    #[serde(default)]
+    pub raised_ms: Option<u64>,
 }
 
-pub(crate) fn of(thread: &Value) -> Placement {
+pub(crate) fn of(thread: &Value, children: Option<Asks>) -> Placement {
     let created = millis(&thread["createdAt"]);
     let run_requested = millis(&thread["latestRunRequestedAt"]);
     let run_started = millis(&thread["latestRunStartedAt"]);
@@ -29,32 +39,32 @@ pub(crate) fn of(thread: &Value) -> Placement {
     let snoozed_at = millis(&thread["snoozedAt"]);
     let settled_at = millis(&thread["settledAt"]);
     let request = &thread["pendingRuntimeRequest"];
-    let input = request.is_object() && request["kind"] == "user_input";
-    let approval = request.is_object() && !input;
-    let status = thread["activityRunStatus"]
-        .as_str()
-        .or(thread["status"].as_str());
+    let asked = thread_state::asks(thread).max(children);
+    let approval = asked == Some(Asks::Approval);
+    let input = !approval && (asked.is_some() || thread_state::waits_on_person(thread));
     let active = matches!(
-        status,
+        thread_state::activity(thread),
         Some("preparing" | "queued" | "starting" | "running" | "waiting")
     );
-    let run_settled = !thread["latestRunId"].is_null()
-        && thread["activeRunId"] != thread["latestRunId"]
-        && !active;
-    let plan_ready = thread["interactionMode"] == "plan"
-        && thread["hasActionableProposedPlan"] == true
-        && run_settled;
-    let working = active && !approval && !input && !plan_ready;
+    let working = active && !approval && !input && !thread_state::plan_ready(thread);
 
-    let question_at = millis(&request["createdAt"]);
+    let question_at = each(&thread["pendingBackgroundTasks"])
+        .filter(|task| task["needsUserAction"] == true)
+        .map(|task| millis(&task["needsUserActionAt"]))
+        .chain([(request["kind"] == "user_input")
+            .then(|| millis(&request["createdAt"]))
+            .flatten()])
+        .flatten()
+        .max();
     let question = input
         && match (snoozed_at, question_at) {
             (Some(snoozed), Some(asked)) => asked > snoozed,
             _ => true,
         };
+    let failed_at = run_completed.or(updated);
     let failed = !thread["lastError"].is_null()
-        && match (snoozed_at, run_completed.or(updated)) {
-            (Some(snoozed), Some(failed_at)) => failed_at > snoozed,
+        && match (snoozed_at, failed_at) {
+            (Some(snoozed), Some(at)) => at > snoozed,
             (Some(_), None) => false,
             (None, _) => true,
         };
@@ -101,7 +111,8 @@ pub(crate) fn of(thread: &Value) -> Placement {
         snoozed_until_ms: millis(&thread["snoozedUntil"]),
         raised_hand: approval || question || guest || failed,
         completed_run: !thread["latestRunCompletedAt"].is_null()
-            && !matches!(thread["status"].as_str(), Some("interrupted" | "cancelled")),
+            && !matches!(thread["status"].as_str(), Some("interrupted" | "cancelled"))
+            && thread["latestRunQuiet"] != true,
         active_order_key: thread["activeOrderKey"].as_str().map_or_else(
             || {
                 active_key_at(
@@ -112,6 +123,16 @@ pub(crate) fn of(thread: &Value) -> Placement {
             },
             str::to_owned,
         ),
+        ordered: !thread["activeOrderKey"].is_null(),
+        unsettled_ms: millis(&thread["unsettledAt"]),
+        snoozed_ms: snoozed_at,
+        raised_ms: [
+            failed.then_some(failed_at).flatten(),
+            question.then_some(question_at).flatten(),
+        ]
+        .into_iter()
+        .flatten()
+        .max(),
     }
 }
 
@@ -242,7 +263,7 @@ mod tests {
         let asked = json!({"kind": "user_input", "createdAt": "2026-12-01T11:00:00Z"});
         let snoozed = "2026-12-01T12:00:00Z";
         type Check = fn(&Placement) -> bool;
-        let cases: [(Value, Check); 13] = [
+        let cases: [(Value, Check); 16] = [
             (json!({"status": "running", "activeRunId": "r"}), |p| {
                 p.working
             }),
@@ -294,20 +315,34 @@ mod tests {
                     "latestRunId": "newer", "activityRunStartedAt": snoozed}),
                 |p| p.working_since_ms == Some(NOON),
             ),
+            (
+                json!({"status": "running", "pendingBackgroundTasks": [
+                    {"kind": "command", "needsUserAction": true, "needsUserActionAt": snoozed}],
+                    "snoozedAt": "2026-12-01T10:30:00Z"}),
+                |p| !p.working && p.raised_hand && p.raised_ms == Some(NOON),
+            ),
+            (
+                json!({"latestRunId": "r", "latestRunCompletedAt": snoozed, "latestRunQuiet": true}),
+                |p| !p.completed_run,
+            ),
+            (
+                json!({"activeOrderKey": "h", "unsettledAt": snoozed}),
+                |p| p.ordered && p.unsettled_ms == Some(NOON),
+            ),
         ];
         for (extra, check) in cases {
             let mut thread = json!({"createdAt": "2026-12-01T10:00:00Z", "status": "idle"});
             for (key, value) in extra.as_object().into_iter().flatten() {
                 thread[key] = value.clone();
             }
-            assert!(check(&of(&thread)), "{extra}");
+            assert!(check(&of(&thread, None)), "{extra}");
         }
     }
 
     #[test]
     fn order_keys_sort_between_their_neighbours_as_t3_code_makes_them() {
         assert_eq!(active_key_at(1_765_270_800_000), "0zrofpkdystn");
-        let implied = of(&json!({"createdAt": "2025-12-09T09:00:00Z"}));
+        let implied = of(&json!({"createdAt": "2025-12-09T09:00:00Z"}), None);
         assert_eq!(implied.active_order_key, "0zrofpkdystn");
         let top = active_key_at(1_765_270_800_000);
         let first = active_key_at(1_765_000_000_000);

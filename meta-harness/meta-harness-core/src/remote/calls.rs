@@ -13,8 +13,8 @@ use base64::Engine as _;
 use crate::{
     Attachment, AttachmentKind, GitHubRepositoryLookup, GitHubStatus, HostProject, HostSettings,
     HostSettingsPatch, HostThread, ModelChoice, ModelFavorite, ProjectSettings,
-    ProjectSettingsPatch, Provider, ProviderLimits, ProviderStatus, ToolChanges, UsageReport,
-    WorkflowDefinitions, WorkflowInbox, WorkflowRunDetail, WorkflowWrite,
+    ProjectSettingsPatch, Provider, ProviderLimits, ProviderStatus, ThreadMatch, ToolChanges,
+    UsageReport, WorkflowDefinitions, WorkflowInbox, WorkflowRunDetail, WorkflowWrite,
 };
 
 use super::Host;
@@ -22,6 +22,10 @@ use super::Host;
 impl Host {
     pub async fn agent_announcements(&self) -> Result<crate::remote::Stream<()>, String> {
         self.items(api::Stream::AgentAnnouncements).await
+    }
+
+    pub async fn thread_changes(&self) -> Result<crate::remote::Stream<()>, String> {
+        self.items(api::Stream::ThreadChanges).await
     }
 
     calls! {
@@ -32,6 +36,8 @@ impl Host {
             });
         status() -> api::Status => Call::Host(HostCall::Status);
         threads() -> Vec<HostThread> => Call::Host(HostCall::Threads);
+        search_threads(query: &str) -> Vec<ThreadMatch> =>
+            Call::Host(HostCall::SearchThreads { query: query.to_owned() });
         providers() -> Vec<Provider> => Call::Host(HostCall::Providers);
         environment_name() -> String => Call::Host(HostCall::EnvironmentName);
         environment_machine() -> String => Call::Host(HostCall::EnvironmentMachine);

@@ -1,5 +1,5 @@
 use super::*;
-use meta_harness_core::{IssueRef, ItemKind, StepStatus, TaskStep};
+use meta_harness_core::{IssueRef, ItemKind, StepStatus, TaskStep, Undoable};
 
 pub(super) async fn revert_worktree(host: &remote::Host) {
     let (_dir, repo, _) = fixture();
@@ -215,8 +215,28 @@ pub(super) async fn placement(host: &remote::Host) {
     let completed_at = unread.placement.inbox_ms.expect("the run completed");
     assert!(unread.visited_ms.expect("the read mark is set") < completed_at);
 
-    let found = project.search("It crashes").await.unwrap();
+    let found = host.search_threads("It crashes").await.unwrap();
     assert!(found.iter().any(|m| m.thread_id == id), "{found:?}");
+
+    let place = async || {
+        let at = listed(&project, &id).await.placement;
+        (at.pin_order_key, at.active_order_key, at.unsettled_ms)
+    };
+    project.change(&id, &ThreadChange::Pin).await.unwrap();
+    let (before, placed) = (listed(&project, &id).await.placement, place().await);
+    project.change(&id, &ThreadChange::Settle).await.unwrap();
+    assert_ne!(place().await, placed);
+    let action = Undoable::Settle;
+    project
+        .change(&id, &ThreadChange::Undo { action, before })
+        .await
+        .unwrap();
+    assert_eq!(place().await, placed);
+    project
+        .change(&id, &ThreadChange::AutoSettle(false))
+        .await
+        .unwrap();
+    assert!(listed(&project, &id).await.signals.auto_settle_off);
 
     move_once_saved(&project, &id, None).await;
     assert!(
