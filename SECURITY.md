@@ -35,6 +35,8 @@ Liquid spells out characters that could hide or reorder content (e.g. `<U+202E>`
 
 Composer attachments cross the service socket as one base64 message to T3's loopback upload route. T3 allows 100 per message, 10 MB per GIF, JPEG, PNG or WebP image and 50 MB per other file. T3 stores bytes and removes stale unsent uploads. Liquid keeps bytes only in memory until upload or removal. Discard deletes uploaded files from T3. Neither Liquid nor Meta-Harness logs contents.
 
+Thread notifications, off by default, hand macOS a thread's title and no message text; its Notification Center settings decide whether the lock screen shows them. Liquid settings store the last ten thread searches as plaintext in `sidebar.json` until Clear search history.
+
 Secret answers pass through Liquid and Meta-Harness to T3's secret store. Both intermediaries hold values only in memory until sent and exclude them from storage, logs and errors. Remote answers use paired connections encrypted solely by Tailscale.
 
 ### Files and exports
