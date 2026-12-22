@@ -33,10 +33,11 @@ class LineHeights {
 
   bool measure(int line, double height) {
     if (_known[line] == height) return false;
-    final guessed = !measured(line) && _guess(line) == height;
     _known[line] = height;
-    if (!guessed) _forget(line);
-    return !guessed;
+    if (_tops.length <= line + 1) return false;
+    if (_tops[line + 1] == _tops[line] + height) return false;
+    _forget(line);
+    return true;
   }
 
   double height(int line) => measured(line) ? _known[line] : _guess(line);
