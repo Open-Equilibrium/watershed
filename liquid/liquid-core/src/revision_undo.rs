@@ -3,12 +3,17 @@ use std::collections::HashSet;
 use automerge::transaction::CommitOptions;
 use automerge::{AutoCommit, ChangeHash};
 
+use crate::connection::{self, Connection};
+use crate::model::{self, APPS, TABLES, VIEWS};
 use crate::revision::{HISTORY_BATCH, revertable, together};
+use crate::row_page::id_of;
+use crate::source::SOURCES;
 use crate::store::Store;
-use crate::workspace::{Recorded, Workspace, header};
+use crate::workspace::{Recorded, Workspace, Written, header};
 use crate::{
-    Action, ActionId, Actor, Applied, BlockId, Document, Error, Mutation, Operation, Origin,
-    PageId, Permission, RevertKind, patch, section,
+    Action, ActionId, Actor, Applied, BlockId, BlockKind, Changed, Database, Document, Error,
+    Mutation, Operation, Origin, PageId, Permission, RevertKind, SourceId, Target, ViewId,
+    link_index, patch, section,
 };
 
 enum Visit {
@@ -158,18 +163,196 @@ impl<S: Store> Workspace<S> {
         let stepped: Vec<Document> = steps.iter().map(|(document, _)| document.clone()).collect();
         let before = self.indexed(&stepped)?;
         let repositories = self.repositories()?;
+        let shown = self.shown_in(&stepped)?;
+        let held = self.live_connections(&stepped)?;
         let merged = self
             .merge_reverts(steps, anchors.as_deref(), &message, &mut documents)
-            .and_then(|recorded| {
+            .and_then(|mut recorded| {
+                for document in self.reconnect(&stepped, &shown, held)? {
+                    commit_step(
+                        self.doc(&document)?,
+                        &message,
+                        &document,
+                        &mut documents,
+                        &mut recorded,
+                    )?;
+                }
                 self.refuse_repository_clash(&repositories)?;
                 self.settle(id, action, &documents, recorded, before)
             });
         if merged.is_err() {
+            self.rollback();
             for document in &documents {
                 self.docs.remove(document);
             }
         }
         merged
+    }
+
+    fn shown_in(&mut self, documents: &[Document]) -> Result<HashSet<Document>, Error> {
+        let mut shown = HashSet::new();
+        for document in documents {
+            match document {
+                Document::Workspace => {
+                    let tables = self.tables()?.into_iter();
+                    shown.extend(tables.map(|table| Document::Table(table.id)));
+                }
+                Document::Area(area) => {
+                    let pages = self.pages(area)?.into_iter();
+                    shown.extend(pages.map(|page| Document::Page(page.id)));
+                }
+                Document::Table(table) => shown.extend(self.held_row_pages(table)?),
+                _ => {}
+            }
+        }
+        Ok(shown)
+    }
+
+    fn held_row_pages(&mut self, table: &BlockId) -> Result<Vec<Document>, Error> {
+        let (_, index) = self.database_index(table)?;
+        let rows = index.written_rows();
+        Ok(rows.map(|row| Document::Page(id_of(table, row))).collect())
+    }
+
+    fn moved(&mut self, moved: Vec<Document>) -> Result<Vec<Document>, Error> {
+        let mut all = moved.clone();
+        for document in &moved {
+            if let Document::Table(table) = document {
+                all.extend(self.held_row_pages(table)?);
+            }
+        }
+        Ok(all)
+    }
+
+    fn live_connections(&mut self, documents: &[Document]) -> Result<Vec<Connection>, Error> {
+        let mut live = Vec::new();
+        for document in documents {
+            let shown = match document {
+                Document::Page(page) => self.area_of(page).is_ok(),
+                Document::Table(table) => self.table_name(table)?.is_some(),
+                _ => false,
+            };
+            if shown {
+                live.push(document.clone());
+            }
+        }
+        self.connections_of(&live)
+    }
+
+    fn bury_purged(&mut self) -> Result<Written, Error> {
+        let mut written = Written::new(Document::Workspace, Changed::Workspace);
+        let doc = self.doc(&Document::Workspace)?;
+        let (tables, apps) = (model::purged(doc, TABLES), model::purged(doc, APPS));
+        for app in &apps {
+            if let Some(entry) = model::live(doc, APPS, app) {
+                model::mark_deleted(doc, &entry)?;
+            }
+        }
+        let unnamed = Database {
+            name: String::new(),
+            fields: Vec::new(),
+        };
+        for table in &tables {
+            let doc = self.doc(&Document::Workspace)?;
+            let Some(entry) = model::live(doc, TABLES, table) else {
+                continue;
+            };
+            model::mark_deleted(doc, &entry)?;
+            let table = BlockId::stored(table);
+            link_index::relink(doc, &table, &[])?;
+            self.table_deleted(&table, &unnamed, &mut written)?;
+        }
+        let mut gone: Vec<Target> = tables
+            .iter()
+            .map(|table| Target::Table(BlockId::stored(table)))
+            .collect();
+        for area in self.all_areas()? {
+            let sources = model::purged(self.doc(&Document::Area(area.id))?, SOURCES);
+            gone.extend(
+                sources
+                    .iter()
+                    .map(|id| Target::Source(SourceId::stored(id))),
+            );
+        }
+        self.grants_left(&gone, &mut written)?;
+        Ok(written)
+    }
+
+    fn hide_purged(&mut self, page: &PageId) -> Result<(), Error> {
+        let views = self.page(page)?.1.window(0, usize::MAX);
+        let workspace = self.doc(&Document::Workspace)?;
+        let lost: Vec<ViewId> = views
+            .into_iter()
+            .filter(|view| {
+                let map = match view.kind {
+                    BlockKind::Database => TABLES,
+                    BlockKind::App => APPS,
+                    _ => return false,
+                };
+                model::is_purged(workspace, map, view.block.as_str())
+            })
+            .map(|view| view.id)
+            .collect();
+        let (doc, order) = self.page(page)?;
+        for view in &lost {
+            if let Some(entry) = model::live(doc, VIEWS, view.as_str()) {
+                model::mark_deleted(doc, &entry)?;
+            }
+            order.remove(view);
+        }
+        Ok(())
+    }
+
+    fn reconnect(
+        &mut self,
+        stepped: &[Document],
+        shown: &HashSet<Document>,
+        held: Vec<Connection>,
+    ) -> Result<Vec<Document>, Error> {
+        let mut written = if stepped.contains(&Document::Workspace) {
+            self.bury_purged()?
+        } else {
+            Written::default()
+        };
+        let now = self.shown_in(stepped)?;
+        let came = self.moved(now.difference(shown).cloned().collect())?;
+        let left = self.moved(shown.difference(&now).cloned().collect())?;
+        let mut live = came.clone();
+        live.extend(stepped.iter().cloned());
+        for document in &live {
+            if let Document::Page(page) = document {
+                self.hide_purged(page)?;
+            }
+        }
+        let connected = self.live_connections(&live)?;
+        let mut lost = held;
+        lost.extend(self.connections_of(&left)?);
+        lost.retain(|connection| !connected.contains(connection));
+        for (touched, _) in [
+            connection::disconnect(self, lost)?,
+            connection::connect(self, connected)?,
+        ] {
+            written.touched.extend(touched);
+        }
+        written.touched.extend(live);
+        let mut changed = Vec::new();
+        for document in stepped {
+            match document {
+                Document::Area(area) => changed.push(Changed::Pages(area.clone())),
+                Document::Workspace => changed.push(Changed::Areas),
+                Document::Table(table) => changed.push(Changed::Table(table.clone())),
+                Document::Page(page) => {
+                    let views = self.page(page)?.1.placed_views();
+                    let blocks = views.map(|view| Changed::Block(page.clone(), view.block.clone()));
+                    changed.extend(blocks);
+                }
+                _ => {}
+            }
+        }
+        self.refresh_section_values(&mut written.touched, Some(&changed))?;
+        written.touched.sort_by_key(Document::key);
+        written.touched.dedup();
+        Ok(written.touched)
     }
 
     fn merge_reverts(

@@ -6,8 +6,9 @@ use std::collections::BTreeMap;
 
 use common::*;
 use liquid_core::{
-    Actor, AgentProfileId, Allows, AppCall, BlockId, Created, Document, Error, FieldKind, Grant,
-    Mutation, Origin, PageId, Permission, PersonId, Purge, Sensitive, Store, Target,
+    Actor, AgentProfileId, Allows, AppCall, AutomationSetup, BlockId, Created, Document, Error,
+    FieldKind, Grant, Mutation, Operation, Origin, PageId, Permission, PersonId, Purge, Sensitive,
+    Store, Target, Trigger,
 };
 use serde_json::{Value, json};
 
@@ -210,6 +211,66 @@ fn deleting_an_app_for_good_leaves_nothing_of_it_in_the_store() {
     assert!(store.chunks(&Document::Table(habits)).unwrap().is_empty());
     let kept = serde_json::to_string(&store.history(None, 100).unwrap()).unwrap();
     assert!(!kept.contains("Zebra") && !kept.contains("pelican"));
+}
+
+#[test]
+fn a_page_comes_back_without_the_app_that_was_deleted_for_good() {
+    let (mut w, area, page) = app_workspace();
+    section(&mut w, &page, None, "Drink water");
+    let (app, _) = create_app(&mut w, &page, HABITS);
+    let with_app = w.history(None, 1).unwrap()[0].id.clone();
+    let habits = table_id(&mut w, "Habits");
+    let setup = AutomationSetup {
+        name: "Praise".into(),
+        trigger: Some(Trigger::RowAdded(habits.clone())),
+        conditions: Vec::new(),
+        steps: Vec::new(),
+    };
+    let automation = Mutation::CreateAutomation {
+        setup: Box::new(setup),
+    };
+    apply(&mut w, automation).unwrap();
+    let other = common::page(&mut w, &area, "Other");
+    let shown = Mutation::AddTableView {
+        page: other.clone(),
+        after: None,
+        table: habits.clone(),
+        title: "Mine".into(),
+        tabs: Vec::new(),
+    };
+    apply(&mut w, shown).unwrap();
+    let delete = |page: &PageId| Mutation::DeletePage { page: page.clone() };
+    let other_gone = apply(&mut w, delete(&other)).unwrap().action;
+    let gone = apply(&mut w, delete(&page)).unwrap().action;
+    w.purge(&owner(), &Purge::App(app.clone())).unwrap();
+    for (id, held) in [(&gone, &page), (&other_gone, &other)] {
+        let kept = format!("{:?}", w.changes(std::slice::from_ref(id)).unwrap());
+        assert!(!kept.contains("Habits: "), "{kept}");
+        let history = w.history(None, 100).unwrap();
+        let action = history.iter().find(|action| action.id == *id).unwrap();
+        assert_eq!(action.operation, Operation::Mutation(delete(held)));
+        let kept = serde_json::to_string(action).unwrap();
+        assert!(!kept.contains(app.as_str()) && !kept.contains(habits.as_str()));
+        w.revert(&owner(), std::slice::from_ref(id)).unwrap();
+    }
+    for _ in 0..2 {
+        assert_eq!(texts(&mut w, &page), [["Drink water"]]);
+        assert!(texts(&mut w, &other).is_empty());
+        assert!(w.tables().unwrap().is_empty());
+        assert!(w.automations().unwrap().is_empty());
+        w = Workspace::open(w.into_store()).unwrap();
+    }
+    splice_first(&mut w, &page);
+    let mut then = w.preview(&page, &with_app).unwrap();
+    assert_eq!(then.views(&page, 0, 9).unwrap().len(), 1);
+    w.restore(&owner(), &page, &with_app).unwrap();
+    assert_eq!(texts(&mut w, &page), [["Drink water"]]);
+    assert!(w.tables().unwrap().is_empty());
+}
+
+fn splice_first(w: &mut Workspace, page: &PageId) {
+    let text = w.views(page, 0, 1).unwrap()[0].block.clone();
+    apply(w, splice(page, &text, 1, 0, "Always ")).unwrap();
 }
 
 fn draft_file(w: &mut Workspace, page: &PageId, app: &BlockId, path: &str, text: &str) {

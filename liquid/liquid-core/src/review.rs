@@ -79,11 +79,18 @@ pub fn reviewable(action: &Action) -> bool {
         )
 }
 
-pub fn settled(action: &Action) -> &[ActionId] {
-    match &action.operation {
+pub fn settled<'a>(
+    action: &'a Action,
+    redacted: &'a [Action],
+) -> impl Iterator<Item = &'a ActionId> {
+    let kept: &[ActionId] = match &action.operation {
         Operation::Keep { kept } => kept,
         _ => &[],
-    }
+    };
+    let gone = redacted
+        .iter()
+        .filter(|action| !matches!(action.operation, Operation::Mutation(_)));
+    gone.map(|action| &action.id).chain(kept)
 }
 
 pub fn reverting<E>(

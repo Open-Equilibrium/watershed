@@ -310,7 +310,6 @@ impl<S: Store> Workspace<S> {
                     self,
                     &Used::Block(page.clone(), block.clone()),
                     std::slice::from_ref(&line.formula),
-                    true,
                 )?;
                 Ok(block_changed(page, block, Some(Created::Line(id))).also(touched))
             }
@@ -326,7 +325,6 @@ impl<S: Store> Workspace<S> {
                     self,
                     &Used::Block(page.clone(), block.clone()),
                     std::slice::from_ref(&setup.formula),
-                    true,
                 )?;
                 Ok(block_changed(page, block, None).also(touched))
             }
@@ -418,7 +416,6 @@ impl<S: Store> Workspace<S> {
                     self,
                     &Used::Table(block.clone()),
                     std::slice::from_ref(formula),
-                    true,
                 )?;
                 Ok(table_changed(block, None).also(touched))
             }

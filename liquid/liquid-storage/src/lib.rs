@@ -238,11 +238,7 @@ fn rebuild(db: &Connection, documents: bool) -> Result<(), Error> {
 }
 
 fn review(db: &Connection, seq: i64, action: &Action, redact: &[Action]) -> Result<(), Error> {
-    for id in redact
-        .iter()
-        .map(|a| &a.id)
-        .chain(liquid_core::settled(action))
-    {
+    for id in liquid_core::settled(action, redact) {
         execute(db, "DELETE FROM reviews WHERE action = ?1", [id.as_str()])?;
     }
     let reverting = liquid_core::reverting(action, |id| {

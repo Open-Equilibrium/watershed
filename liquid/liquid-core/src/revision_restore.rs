@@ -15,16 +15,18 @@ use crate::{
     patch, section, source,
 };
 
-fn deleted_views(doc: &AutoCommit, at: &[ChangeHash], tables: &HashSet<String>) -> HashSet<ObjId> {
+fn lost_views(doc: &AutoCommit, at: &[ChangeHash], gone: &HashSet<String>) -> HashSet<ObjId> {
     let Ok(Some((Value::Object(_), views))) = doc.get_at(&ROOT, model::VIEWS, at) else {
         return HashSet::new();
     };
     doc.map_range_at(&views, .., at)
         .filter(|item| {
-            matches!(
-                doc.get_at(item.id(), model::TABLE, at),
-                Ok(Some((Value::Scalar(table), _))) if table.as_str().is_some_and(|table| tables.contains(table))
-            )
+            [model::TABLE, model::APP].iter().any(|key| {
+                matches!(
+                    doc.get_at(item.id(), *key, at),
+                    Ok(Some((Value::Scalar(shown), _))) if shown.as_str().is_some_and(|shown| gone.contains(shown))
+                )
+            })
         })
         .map(|item| item.id())
         .collect()
@@ -39,16 +41,14 @@ pub struct RowVersion {
 type RowThen = (BlockId, RowId, Vec<(FieldId, Cell)>);
 
 impl<S: Store> Workspace<S> {
-    fn deleted_tables(&mut self) -> Result<HashSet<String>, Error> {
+    fn gone_blocks(&mut self) -> Result<HashSet<String>, Error> {
         let workspace = self.doc(&Document::Workspace)?;
-        let Some(map) = model::child(workspace, &ROOT, model::TABLES) else {
-            return Ok(HashSet::new());
-        };
-        Ok(workspace
-            .map_range(&map, ..)
-            .map(|item| item.key.to_string())
-            .filter(|key| model::live_in(workspace, &map, key).is_none())
-            .collect())
+        let tables = model::placements(workspace, model::TABLES).into_iter();
+        let mut gone: HashSet<String> = tables
+            .filter_map(|(id, _, deleted)| deleted.then_some(id))
+            .collect();
+        gone.extend(model::purged(workspace, model::APPS));
+        Ok(gone)
     }
 
     pub(crate) fn page_documents_at(
@@ -334,7 +334,7 @@ impl<S: Store> Workspace<S> {
                 return Err(Error::Purged);
             }
         }
-        let deleted = self.deleted_tables()?;
+        let gone = self.gone_blocks()?;
         let shown: Vec<Document> = targets
             .iter()
             .map(|(document, _)| document.clone())
@@ -349,7 +349,7 @@ impl<S: Store> Workspace<S> {
                 continue;
             }
             let hidden = match document {
-                Document::Page(_) => deleted_views(doc, &target, &deleted),
+                Document::Page(_) => lost_views(doc, &target, &gone),
                 _ => HashSet::new(),
             };
             let patches = doc
@@ -397,7 +397,7 @@ impl<S: Store> Workspace<S> {
             touched.push(Document::Workspace);
         }
         touched.extend(self.remark_row_pages(&touched.clone(), &rows)?);
-        let connections = self.restored_connections(&touched)?;
+        let connections = self.connections_of(&touched)?;
         let (linked, mut linked_changes) = connection::connect(self, connections)?;
         touched.extend(linked);
         linked_changes.extend(self.refresh_section_values(&mut touched, None)?);
@@ -454,6 +454,7 @@ impl<S: Store> Workspace<S> {
             };
             let owner = model::string(doc, &entry, OWNING_APP);
             if model::deleted(doc, &entry)
+                && !model::is_purged(doc, model::TABLES, &key)
                 && owner.is_some_and(|app| apps.iter().any(|known| known.as_str() == app))
             {
                 model::revive(doc, &entry)?;
@@ -463,15 +464,15 @@ impl<S: Store> Workspace<S> {
         Ok(revived)
     }
 
-    fn restored_connections(&mut self, documents: &[Document]) -> Result<Vec<Connection>, Error> {
+    pub(crate) fn connections_of(
+        &mut self,
+        documents: &[Document],
+    ) -> Result<Vec<Connection>, Error> {
         let mut found = Vec::new();
         for document in documents {
             match document {
                 Document::Page(page) => {
-                    let doc = self.doc(document)?;
-                    for view in Order::read(doc).window(0, usize::MAX) {
-                        found.extend(connection::of_block(doc, page, &view.block));
-                    }
+                    found.extend(connection::of_page(self.doc(document)?, page));
                 }
                 Document::Table(table) => {
                     let doc = self.doc(document)?;
@@ -512,7 +513,7 @@ impl<S: Store> Workspace<S> {
         documents.extend(own.filter(|own| !documents.contains(own)));
         let targets: HashMap<Document, Vec<ChangeHash>> =
             self.heads_at(&documents, to)?.into_iter().collect();
-        let deleted = self.deleted_tables()?;
+        let gone = self.gone_blocks()?;
         let mut saved = Vec::new();
         for document in documents {
             let Ok(doc) = self.doc(&document) else {
@@ -523,13 +524,13 @@ impl<S: Store> Workspace<S> {
                     let mut then = doc.fork_at(heads)?;
                     if let Document::Page(_) = document {
                         let at = then.get_heads();
-                        for view in deleted_views(&then, &at, &deleted) {
+                        for view in lost_views(&then, &at, &gone) {
                             model::mark_deleted(&mut then, &view)?;
                         }
                     }
                     if let Document::Area(_) = document {
                         for source in &purged {
-                            source::mark_purged(&mut then, source)?;
+                            model::mark_purged(&mut then, source::SOURCES, source.as_str())?;
                         }
                     }
                     then.save()

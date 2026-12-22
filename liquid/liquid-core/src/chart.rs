@@ -240,7 +240,7 @@ pub(crate) fn read<S: Store>(
     }))
 }
 
-const READERS: &str = "readers:";
+pub(crate) const READERS: &str = "readers:";
 
 fn reader_key(reader: &Used) -> String {
     format!("{READERS}{}", calculation::used_key(reader))
@@ -258,7 +258,7 @@ fn reads(formula: &str, page: &PageId, chart: &BlockId) -> bool {
     })
 }
 
-fn chart_references(formula: &str) -> Vec<(PageId, BlockId)> {
+pub(crate) fn chart_references(formula: &str) -> Vec<(PageId, BlockId)> {
     let Ok(parsed) = Formula::parse(formula) else {
         return Vec::new();
     };
@@ -277,30 +277,41 @@ pub(crate) fn readers<S: Store>(
     workspace: &mut Workspace<S>,
     reader: &Used,
     formulas: &[String],
-    add: bool,
 ) -> Result<Vec<Document>, Error> {
-    let key = reader_key(reader);
     let mut touched = Vec::new();
     for (page, chart) in formulas
         .iter()
         .flat_map(|formula| chart_references(formula))
     {
-        let Ok(doc) = workspace.doc(&Document::Page(page.clone())) else {
-            continue;
-        };
-        let Some(entry) = model::of_kind(doc, chart.as_str(), BlockKind::Chart) else {
-            continue;
-        };
-        if add {
-            doc.put(&entry, key.as_str(), "")?;
-        } else if doc.get(&entry, key.as_str())?.is_some() {
-            doc.delete(&entry, key.as_str())?;
-        } else {
-            continue;
-        }
-        touched.push(Document::Page(page));
+        touched.extend(link_reader(workspace, reader, &page, &chart, true)?);
     }
     Ok(touched)
+}
+
+pub(crate) fn link_reader<S: Store>(
+    workspace: &mut Workspace<S>,
+    reader: &Used,
+    page: &PageId,
+    chart: &BlockId,
+    on: bool,
+) -> Result<Option<Document>, Error> {
+    let key = reader_key(reader);
+    let document = Document::Page(page.clone());
+    let Ok(doc) = workspace.doc(&document) else {
+        return Ok(None);
+    };
+    let Some(entry) = model::of_kind(doc, chart.as_str(), BlockKind::Chart) else {
+        return Ok(None);
+    };
+    if doc.get(&entry, key.as_str())?.is_some() == on {
+        return Ok(None);
+    }
+    if on {
+        doc.put(&entry, key.as_str(), "")?;
+    } else {
+        doc.delete(&entry, key.as_str())?;
+    }
+    Ok(Some(document))
 }
 
 pub(crate) fn users<S: Store>(

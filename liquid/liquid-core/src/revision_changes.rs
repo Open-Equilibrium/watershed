@@ -237,7 +237,13 @@ impl<S: Store> Workspace<S> {
         let mut position: HashMap<Target, usize> = HashMap::new();
         for action in actions.iter().rev() {
             for (document, hash) in &action.changes {
-                let found = self.targets(document, hash)?;
+                let mut found = self.targets(document, hash)?;
+                if *document == Document::Workspace {
+                    let doc = self.doc(document)?;
+                    found.retain(|(target, _)| {
+                        !matches!(target, Target::Table(table) if model::is_purged(doc, TABLES, table))
+                    });
+                }
                 let Some((_, deps)) = found.first() else {
                     continue;
                 };

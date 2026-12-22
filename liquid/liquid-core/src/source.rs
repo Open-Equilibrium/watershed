@@ -4,7 +4,7 @@ use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ROOT, ReadDoc, ScalarValueRef, ValueRef};
 use serde::{Deserialize, Serialize};
 
-use crate::model::{self, KIND, NAME, PARENT};
+use crate::model::{self, KIND, NAME, PARENT, PURGED};
 use crate::store::{Store, Write};
 use crate::workspace::Written;
 use crate::{
@@ -20,8 +20,7 @@ const FILE: &str = "file";
 const FOLDER: &str = "folder";
 pub(crate) const REPOSITORY: &str = "repository";
 pub(crate) const REPO_OWNER: &str = "repository-owner";
-const PURGED: &str = "purged";
-const USED: &str = "used:";
+pub(crate) const USED: &str = "used:";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SourceKind {
@@ -68,23 +67,7 @@ pub(crate) fn live_ids(doc: &AutoCommit) -> Vec<String> {
 pub(crate) fn split_purged(doc: &AutoCommit) -> (Vec<SourceId>, Vec<SourceId>) {
     let ids = model::placements(doc, SOURCES).into_iter();
     ids.map(|(id, _, _)| SourceId::stored(&id))
-        .partition(|id| is_purged(doc, id))
-}
-
-fn is_purged(doc: &AutoCommit, source: &SourceId) -> bool {
-    model::child(doc, &ROOT, SOURCES)
-        .and_then(|map| model::child(doc, &map, source.as_str()))
-        .is_some_and(|entry| model::string(doc, &entry, PURGED).is_some())
-}
-
-pub(crate) fn mark_purged(doc: &mut AutoCommit, source: &SourceId) -> Result<(), Error> {
-    if let Some(map) = model::child(doc, &ROOT, SOURCES)
-        && let Some(entry) = model::child(doc, &map, source.as_str())
-        && model::string(doc, &entry, PURGED).is_none()
-    {
-        doc.put(&entry, PURGED, "true")?;
-    }
-    Ok(())
+        .partition(|id| model::is_purged(doc, SOURCES, id.as_str()))
 }
 
 pub(crate) fn delete_under(doc: &mut AutoCommit, pages: &[PageId]) -> Result<Vec<SourceId>, Error> {
@@ -347,7 +330,7 @@ impl<S: Store> Workspace<S> {
         let area = self.area_holding_source(source)?;
         let doc = self.doc(&Document::Area(area.clone()))?;
         model::live(doc, SOURCES, source.as_str()).ok_or(Error::NotFound)?;
-        if is_purged(doc, source) {
+        if model::is_purged(doc, SOURCES, source.as_str()) {
             return Err(Error::NotFound);
         }
         Ok(area)
@@ -450,7 +433,9 @@ impl<S: Store> Workspace<S> {
         let content = self.doc(&Document::Source(source.clone()))?;
         let key = format!("{USED}{block}");
         if used {
-            content.put(ROOT, key, page.as_str())?;
+            if model::string(content, &ROOT, &key).as_deref() != Some(page.as_str()) {
+                content.put(ROOT, key, page.as_str())?;
+            }
         } else if content.get(ROOT, key.as_str())?.is_some() {
             content.delete(ROOT, key)?;
         }

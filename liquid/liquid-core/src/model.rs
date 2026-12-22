@@ -13,6 +13,7 @@ pub(crate) const AREAS: &str = "areas";
 pub(crate) const PAGES: &str = "pages";
 pub(crate) const BLOCKS: &str = "blocks";
 pub(crate) const VIEWS: &str = "views";
+pub(crate) const PURGED: &str = "purged";
 pub(crate) const NAME: &str = "name";
 pub(crate) const TITLE: &str = "title";
 pub(crate) const PARENT: &str = "parent";
@@ -331,6 +332,30 @@ pub(crate) fn placements(doc: &AutoCommit, map: &str) -> Vec<(String, Option<Str
 
 pub(crate) fn mark_deleted(doc: &mut AutoCommit, obj: &ObjId) -> Result<(), Error> {
     Ok(doc.put(obj, DELETED, true)?)
+}
+
+pub(crate) fn is_purged(doc: &AutoCommit, map: &str, id: &str) -> bool {
+    child(doc, &ROOT, map)
+        .and_then(|map| child(doc, &map, id))
+        .is_some_and(|entry| string(doc, &entry, PURGED).is_some())
+}
+
+pub(crate) fn mark_purged(doc: &mut AutoCommit, map: &str, id: &str) -> Result<(), Error> {
+    if let Some(map) = child(doc, &ROOT, map)
+        && let Some(entry) = child(doc, &map, id)
+        && string(doc, &entry, PURGED).is_none()
+    {
+        doc.put(&entry, PURGED, "true")?;
+    }
+    Ok(())
+}
+
+pub(crate) fn purged(doc: &AutoCommit, map: &str) -> Vec<String> {
+    placements(doc, map)
+        .into_iter()
+        .map(|(id, _, _)| id)
+        .filter(|id| is_purged(doc, map, id))
+        .collect()
 }
 
 pub(crate) fn revive(doc: &mut AutoCommit, obj: &ObjId) -> Result<(), Error> {
