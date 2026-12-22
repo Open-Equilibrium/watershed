@@ -160,3 +160,24 @@ p { margin: 0 0 8px; }
   <div className="c"><div className="a" /><div className="all" /><div className="a" /></div>
   <div className="c"><div className="all" /></div>
 </div>
+
+=== columns-by-width-alone
+.page { width: 300px; }
+p { margin: 0; }
+ul { list-style: none; margin: 0; padding: 0; columns: 200px auto; }
+li { margin: 0 0 24px; }
+.b li { break-inside: avoid; }
+.d { display: block; }
+.h { height: 30px; }
+.t { columns: 100px auto; }
+---
+<div className="page">
+  <ul><li>xx</li></ul><p>x</p>
+  <ul className="b"><li>xx</li><li>xx</li></ul><p>x</p>
+  <ul><li className="d">xx</li></ul><p>x</p>
+  <ul><li className="h">xx</li></ul><p>x</p>
+  <ul><li className="h d"></li></ul><p>x</p>
+  <ul className="t"><li>xx</li></ul><p>x</p>
+  <ul className="t"><li>xx</li><li>xx</li><li>xx</li><li>xx</li></ul><p>x</p>
+  <ul className="t b"><li>xx</li><li>xx</li><li>xx</li></ul><p>x</p>
+</div>
