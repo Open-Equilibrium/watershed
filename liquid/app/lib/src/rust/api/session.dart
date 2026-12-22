@@ -680,7 +680,7 @@ abstract class AgentSession implements RustOpaqueInterface {
 
   Future<String> title();
 
-  Future<List<BridgeFileChange>> turnChanges({
+  Future<List<BridgeDiffSection>> turnChanges({
     required PlatformInt64 from,
     required PlatformInt64 to,
     required bool hideWhitespace,

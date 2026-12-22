@@ -987,6 +987,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeDiagnostic dco_decode_bridge_diagnostic(dynamic raw);
 
   @protected
+  BridgeDiffSection dco_decode_bridge_diff_section(dynamic raw);
+
+  @protected
   BridgeDirection dco_decode_bridge_direction(dynamic raw);
 
   @protected
@@ -2212,6 +2215,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeDiagnostic> dco_decode_list_bridge_diagnostic(dynamic raw);
+
+  @protected
+  List<BridgeDiffSection> dco_decode_list_bridge_diff_section(dynamic raw);
 
   @protected
   List<BridgeDraftConnection> dco_decode_list_bridge_draft_connection(
@@ -4371,6 +4377,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeDiagnostic sse_decode_bridge_diagnostic(SseDeserializer deserializer);
 
   @protected
+  BridgeDiffSection sse_decode_bridge_diff_section(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeDirection sse_decode_bridge_direction(SseDeserializer deserializer);
 
   @protected
@@ -5996,6 +6007,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeDiagnostic> sse_decode_list_bridge_diagnostic(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<BridgeDiffSection> sse_decode_list_bridge_diff_section(
     SseDeserializer deserializer,
   );
 
@@ -8808,6 +8824,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_bridge_diff_section(
+    BridgeDiffSection self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_bridge_direction(
     BridgeDirection self,
     SseSerializer serializer,
@@ -10982,6 +11004,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_bridge_diagnostic(
     List<BridgeDiagnostic> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_bridge_diff_section(
+    List<BridgeDiffSection> self,
     SseSerializer serializer,
   );
 

@@ -1174,7 +1174,7 @@ abstract class RustLibApi extends BaseApi {
 
   Future<String> crateApiSessionAgentSessionTitle({required AgentSession that});
 
-  Future<List<BridgeFileChange>> crateApiSessionAgentSessionTurnChanges({
+  Future<List<BridgeDiffSection>> crateApiSessionAgentSessionTurnChanges({
     required AgentSession that,
     required PlatformInt64 from,
     required PlatformInt64 to,
@@ -10217,7 +10217,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "AgentSession_title", argNames: ["that"]);
 
   @override
-  Future<List<BridgeFileChange>> crateApiSessionAgentSessionTurnChanges({
+  Future<List<BridgeDiffSection>> crateApiSessionAgentSessionTurnChanges({
     required AgentSession that,
     required PlatformInt64 from,
     required PlatformInt64 to,
@@ -10242,7 +10242,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_list_bridge_file_change,
+          decodeSuccessData: sse_decode_list_bridge_diff_section,
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiSessionAgentSessionTurnChangesConstMeta,
@@ -19853,6 +19853,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeDiffSection dco_decode_bridge_diff_section(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return BridgeDiffSection(
+      repositoryPath: dco_decode_opt_String(arr[0]),
+      name: dco_decode_String(arr[1]),
+      folder: dco_decode_String(arr[2]),
+      files: dco_decode_list_bridge_file_change(arr[3]),
+    );
+  }
+
+  @protected
   BridgeDirection dco_decode_bridge_direction(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return BridgeDirection.values[raw as int];
@@ -24190,8 +24204,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeTurn dco_decode_bridge_turn(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 9)
-      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
+    if (arr.length != 10)
+      throw Exception('unexpected arr length: expect 10 but see ${arr.length}');
     return BridgeTurn(
       number: dco_decode_i_64(arr[0]),
       status: dco_decode_bridge_turn_status(arr[1]),
@@ -24202,6 +24216,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       added: dco_decode_i_64(arr[6]),
       removed: dco_decode_i_64(arr[7]),
       checkpoint: dco_decode_bool(arr[8]),
+      repositoriesChanged: dco_decode_bool(arr[9]),
     );
   }
 
@@ -24979,6 +24994,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   List<BridgeDiagnostic> dco_decode_list_bridge_diagnostic(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_bridge_diagnostic).toList();
+  }
+
+  @protected
+  List<BridgeDiffSection> dco_decode_list_bridge_diff_section(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_bridge_diff_section).toList();
   }
 
   @protected
@@ -29679,6 +29700,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       line: var_line,
       column: var_column,
       message: var_message,
+    );
+  }
+
+  @protected
+  BridgeDiffSection sse_decode_bridge_diff_section(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_repositoryPath = sse_decode_opt_String(deserializer);
+    var var_name = sse_decode_String(deserializer);
+    var var_folder = sse_decode_String(deserializer);
+    var var_files = sse_decode_list_bridge_file_change(deserializer);
+    return BridgeDiffSection(
+      repositoryPath: var_repositoryPath,
+      name: var_name,
+      folder: var_folder,
+      files: var_files,
     );
   }
 
@@ -34933,6 +34971,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_added = sse_decode_i_64(deserializer);
     var var_removed = sse_decode_i_64(deserializer);
     var var_checkpoint = sse_decode_bool(deserializer);
+    var var_repositoriesChanged = sse_decode_bool(deserializer);
     return BridgeTurn(
       number: var_number,
       status: var_status,
@@ -34943,6 +34982,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       added: var_added,
       removed: var_removed,
       checkpoint: var_checkpoint,
+      repositoriesChanged: var_repositoriesChanged,
     );
   }
 
@@ -36080,6 +36120,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var ans_ = <BridgeDiagnostic>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_bridge_diagnostic(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<BridgeDiffSection> sse_decode_list_bridge_diff_section(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <BridgeDiffSection>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_bridge_diff_section(deserializer));
     }
     return ans_;
   }
@@ -42495,6 +42549,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_bridge_diff_section(
+    BridgeDiffSection self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_opt_String(self.repositoryPath, serializer);
+    sse_encode_String(self.name, serializer);
+    sse_encode_String(self.folder, serializer);
+    sse_encode_list_bridge_file_change(self.files, serializer);
+  }
+
+  @protected
   void sse_encode_bridge_direction(
     BridgeDirection self,
     SseSerializer serializer,
@@ -46437,6 +46503,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_64(self.added, serializer);
     sse_encode_i_64(self.removed, serializer);
     sse_encode_bool(self.checkpoint, serializer);
+    sse_encode_bool(self.repositoriesChanged, serializer);
   }
 
   @protected
@@ -47341,6 +47408,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_bridge_diagnostic(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_bridge_diff_section(
+    List<BridgeDiffSection> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_bridge_diff_section(item, serializer);
     }
   }
 
@@ -52096,7 +52175,7 @@ class AgentSessionImpl extends RustOpaque implements AgentSession {
   Future<String> title() =>
       RustLib.instance.api.crateApiSessionAgentSessionTitle(that: this);
 
-  Future<List<BridgeFileChange>> turnChanges({
+  Future<List<BridgeDiffSection>> turnChanges({
     required PlatformInt64 from,
     required PlatformInt64 to,
     required bool hideWhitespace,
