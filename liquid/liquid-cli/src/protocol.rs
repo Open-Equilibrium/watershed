@@ -13,12 +13,21 @@ pub(super) fn failed(error: impl std::fmt::Display) -> Failure {
     Failure::new("failed", error.to_string())
 }
 
+fn unanswered(error: io::Error) -> Failure {
+    match error.kind() {
+        io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut => failed(
+            "Liquid did not answer in time. It may still be at work: look before you repeat a change, and give a check less data.",
+        ),
+        _ => failed(error),
+    }
+}
+
 pub(super) fn answer(reader: &mut impl BufRead) -> Result<String, Failure> {
     let mut line = String::new();
     reader
         .take(MAX_RESPONSE_BYTES as u64 + 1)
         .read_line(&mut line)
-        .map_err(failed)?;
+        .map_err(unanswered)?;
     if line.len() > MAX_RESPONSE_BYTES {
         return Err(too_large("An answer", MAX_RESPONSE_BYTES));
     }
@@ -67,5 +76,24 @@ fn unreachable(path: &Path, error: &io::Error) -> Failure {
             format!("liq may not open Liquid's channel: {error}"),
         ),
         _ => failed(error),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    #[test]
+    fn a_silent_liquid_is_named_as_the_cause() {
+        let (ours, _theirs) = UnixStream::pair().unwrap();
+        ours.set_read_timeout(Some(Duration::from_millis(20)))
+            .unwrap();
+        let error = answer(&mut io::BufReader::new(&ours)).unwrap_err();
+        assert!(
+            error.error.contains("did not answer in time"),
+            "{}",
+            error.error
+        );
     }
 }

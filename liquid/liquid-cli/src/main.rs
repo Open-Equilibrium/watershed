@@ -53,13 +53,19 @@ fn run(words: &[String]) -> Result<Response, Failure> {
         "app render" => Some(picture::target(&mut request.args)?),
         _ => None,
     };
+    let slow = matches!(
+        request.command.as_str(),
+        "app check" | "app press" | "app render"
+    );
     let path = liquid_channel::socket_path().map_err(failed)?;
     let sources = import::gather(&paths)?;
     let stream = protocol::send(&path, request)?;
     let mut reader = BufReader::new(&stream);
-    if let Some(file) = picture {
+    if slow {
         let wait = Some(RENDER_WAIT + CLIENT_WAIT);
         stream.set_read_timeout(wait).map_err(failed)?;
+    }
+    if let Some(file) = picture {
         return picture::keep(read_response(&mut reader)?, &file);
     }
     if !sources.is_empty() {
