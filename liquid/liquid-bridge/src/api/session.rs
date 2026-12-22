@@ -1647,10 +1647,6 @@ impl AgentSession {
         run(self.thread.open_in_editor(&editor))
     }
 
-    pub fn terminals(&self) -> Result<Vec<String>, String> {
-        run(self.thread.terminals())
-    }
-
     pub fn terminal_open(&self, terminal: String, cols: i64, rows: i64) -> Result<(), String> {
         let (cols, rows) = grid(cols, rows)?;
         run(self.thread.terminal_open(&terminal, cols, rows))
