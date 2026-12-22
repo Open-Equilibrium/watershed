@@ -1,12 +1,15 @@
-use serde_json::{Value, json};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
-use super::fake_t3::{Fake, chunk, ok};
+use serde_json::{Value, json};
+use tokio::sync::mpsc::Receiver;
+
+use super::fake_t3::{Fake, chunk, fail, ok};
 use super::thread::{SUBSCRIBE, event, follow, follow_answering, projection, run};
-use super::until;
+use super::{until, within};
 use crate::thread::Thread;
 use crate::{
-    CompactFirst, Outgoing, PromptSuggestion, SetupPhase, SetupStageKind, SetupStatus,
-    ThreadActivity,
+    AgentEvent, CompactFirst, Outgoing, PromptSuggestion, SetupPhase, SetupStageKind, SetupStatus,
+    ThreadActivity, ThreadEvent,
 };
 
 const COMMAND: &str = "orchestration.dispatchCommand";
@@ -76,28 +79,79 @@ async fn a_fresh_session_waits_for_a_running_turn_and_never_steers_or_compacts()
     );
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn compact_and_send_compacts_the_history_and_queues_the_message_behind_it() {
-    let (fake, thread) = follow(projection(json!({})), 0).await;
-    let compact = || Outgoing {
+fn compact() -> Outgoing {
+    Outgoing {
         compact: true,
         ..Outgoing::default()
-    };
-    thread.send_with("Go on", false, compact()).await.unwrap();
+    }
+}
+
+fn queued(text: &str) -> Value {
+    json!({"text": text, "dispatchMode": {"type": "queue_after_active"}})
+}
+
+fn compaction() -> Value {
+    json!({"text": "/compact", "dispatchMode": {"type": "start_immediately"},
+        "deliveryIntent": "auto", "idleCompaction": "onReturn"})
+}
+
+fn offers(activity: &ThreadActivity) -> bool {
+    activity.compact_first.is_some()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn compact_and_send_compacts_the_history_once_and_queues_the_messages_behind_it() {
+    let (fake, thread) = compacting(large(|_| {}), config("claudeAgent", "onReturn")).await;
+    shows(&thread, "the compaction", offers).await;
     thread
         .send_with("/Compact keep the plan", false, compact())
         .await
         .unwrap();
+    thread.send_with("Go on", false, compact()).await.unwrap();
+    assert!(!offers(&thread.snapshot().activity));
+    thread.send_with("And on", false, compact()).await.unwrap();
     assert_eq!(
         sent(&fake),
         [
-            json!({"text": "/compact", "dispatchMode": {"type": "start_immediately"},
-                "deliveryIntent": "auto", "idleCompaction": "onReturn"}),
-            json!({"text": "Go on", "dispatchMode": {"type": "queue_after_active"}}),
             json!({"text": "/Compact keep the plan",
                 "dispatchMode": {"type": "start_immediately"}, "deliveryIntent": "auto"}),
+            compaction(),
+            queued("Go on"),
+            queued("And on"),
         ]
     );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_message_that_fails_after_its_compaction_is_sent_again_without_a_second_one() {
+    for (refused, first) in [("/compact", 1), ("Go on", 2)] {
+        let failed = AtomicBool::new(false);
+        let (fake, thread) = follow_answering(large(|_| {}), 0, move |tag, payload, id| {
+            if tag == CONFIG {
+                return vec![ok(id, config("claudeAgent", "onReturn"))];
+            }
+            if payload["text"] == refused && !failed.swap(true, Ordering::SeqCst) {
+                return vec![fail(
+                    id,
+                    json!([{"_tag": "Fail", "error": {"message": "offline"}}]),
+                )];
+            }
+            vec![ok(id, json!({}))]
+        })
+        .await;
+        shows(&thread, "the compaction", offers).await;
+        let error = thread
+            .send_with("Go on", false, compact())
+            .await
+            .unwrap_err();
+        assert_eq!(error.contains("being compacted"), first == 2, "{error}");
+        assert_eq!(offers(&thread.snapshot().activity), first == 1);
+        thread.send_with("Go on", false, compact()).await.unwrap();
+        let mut expected = vec![compaction(); 2];
+        expected.truncate(3 - first);
+        expected.extend(vec![queued("Go on"); first]);
+        assert_eq!(sent(&fake), expected, "{refused}");
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -121,19 +175,30 @@ async fn the_message_that_started_a_fresh_session_says_so() {
 
 fn large(patch: impl Fn(&mut Value)) -> Value {
     let mut records = projection(json!({
-        "runs": [ended("r", 1, "completed")],
+        "runs": [ended("r0", 1, "completed"), ended("r", 2, "completed")],
+        "attempts": [{"id": "a", "runId": "r"}],
         "providerThreads": [{"id": "p", "providerInstanceId": "claude"}],
         "providerTurns": [
-            {"id": "old", "providerThreadId": "p", "tokenUsage": {"usedTokens": 900_000, "updatedAt": STARTED}},
-            {"id": "new", "providerThreadId": "p", "tokenUsage":
-                {"usedTokens": 210_000, "updatedAt": ENDED, "promptCacheTtlMs": 300_000}},
+            {"id": "old", "providerThreadId": "p", "runAttemptId": "a",
+                "tokenUsage": {"usedTokens": 900_000, "updatedAt": STARTED}},
+            used(210_000),
         ],
-        "turnItems": [{"id": "u", "runId": "r", "type": "user_message", "status": "completed", "text": "Go"}],
+        "turnItems": [{"id": "u", "runId": "r0", "type": "user_message", "status": "completed", "text": "Go"}],
     }));
     records["thread"]["activeProviderThreadId"] = json!("p");
     records["thread"]["modelSelection"] = json!({"instanceId": "claude", "model": "opus"});
     patch(&mut records);
     records
+}
+
+fn used(tokens: u64) -> Value {
+    json!({"id": "new", "providerThreadId": "p", "runAttemptId": "a", "tokenUsage":
+        {"usedTokens": tokens, "updatedAt": ENDED, "promptCacheTtlMs": 300_000}})
+}
+
+fn compacted(run: &str) -> Value {
+    json!({"id": "c", "runId": run, "type": "compaction", "status": "completed",
+        "afterTokenCount": 20_000, "completedAt": "2026-11-15T10:02:00.000Z"})
 }
 
 fn config(driver: &str, mode: &str) -> Value {
@@ -170,77 +235,138 @@ async fn a_large_history_whose_cache_expires_can_be_compacted_first() {
     })
     .await;
 
-    let refused = [
-        (large(|_| {}), config("claudeAgent", "off")),
-        (large(|_| {}), config("codex", "onReturn")),
-    ];
-    for (records, config) in refused {
-        let (fake, thread) = compacting(records, config).await;
+    for config in [config("claudeAgent", "off"), config("codex", "onReturn")] {
+        let (fake, thread) = compacting(large(|_| {}), config).await;
         fake.received(CONFIG, 1).await;
-        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        fake.push(
+            SUBSCRIBE,
+            vec![event(1, "provider-turn.updated", used(220_000))],
+        );
+        fake.received(CONFIG, 2).await;
         assert_eq!(thread.snapshot().activity.compact_first, None);
     }
 }
 
-type Change = Box<dyn Fn(&mut Value)>;
+#[tokio::test(flavor = "multi_thread")]
+async fn a_compaction_that_was_rolled_back_leaves_the_history_large() {
+    let (_fake, thread) = compacting(
+        large(|records| {
+            let rolled_back = ended("r2", 3, "rolled_back");
+            records["runs"].as_array_mut().unwrap().push(rolled_back);
+            records["turnItems"]
+                .as_array_mut()
+                .unwrap()
+                .push(compacted("r2"));
+        }),
+        config("claudeAgent", "onReturn"),
+    )
+    .await;
+    shows(&thread, "the compaction", |activity| {
+        activity
+            .compact_first
+            .is_some_and(|first| first.tokens == 210_000)
+    })
+    .await;
+}
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_history_that_is_small_busy_or_kept_on_purpose_is_never_compacted_first() {
+async fn a_history_that_gets_small_busy_or_is_kept_on_purpose_is_not_compacted_first() {
     let question =
         "This session is 2h 10m old and uses 210,000 tokens. Compact it before continuing?";
-    let cases: [(&str, Change); 7] = [
-        (
-            "compacted since",
-            Box::new(|records| {
-                records["turnItems"].as_array_mut().unwrap().push(
-                    json!({"id": "c", "type": "compaction", "status": "completed",
-                        "afterTokenCount": 20_000, "completedAt": "2026-11-15T10:02:00.000Z"}),
-                );
-            }),
-        ),
-        (
-            "rewound",
-            Box::new(|records| {
-                records["runs"] =
-                    json!([ended("r0", 1, "completed"), ended("r", 2, "rolled_back")]);
-                records["attempts"] = json!([{"id": "a", "runId": "r"}]);
-                for turn in records["providerTurns"].as_array_mut().unwrap() {
-                    turn["runAttemptId"] = json!("a");
-                }
-            }),
-        ),
-        (
-            "running",
-            Box::new(|records| records["runs"] = json!([run("r", 1, "running", "m")])),
-        ),
+    let mut elsewhere = large(|_| {})["thread"].take();
+    elsewhere["modelSelection"]["instanceId"] = json!("codex");
+    let cases = [
+        ("small", "provider-turn.updated", used(20_000)),
+        ("compacted since", "turn-item.updated", compacted("r")),
+        ("rewound", "run.updated", ended("r", 2, "rolled_back")),
+        ("running", "run.updated", run("r", 2, "running", "m")),
         (
             "asking",
-            Box::new(|records| {
-                records["runtimeRequests"] = json!([{"id": "q", "status": "pending"}]);
-            }),
+            "runtime-request.updated",
+            json!({"id": "q", "status": "pending"}),
         ),
         (
             "only compacted",
-            Box::new(|records| records["turnItems"][0]["text"] = json!("/compact")),
+            "turn-item.updated",
+            json!({"id": "u", "runId": "r0", "type": "user_message", "status": "completed",
+                "text": "/compact"}),
         ),
         (
             "answered with never",
-            Box::new(move |records| {
-                records["runtimeRequests"] = json!([{"id": "q", "status": "resolved",
-                    "kind": "user_input", "answers": {question: "Don't ask again"}}]);
-            }),
+            "runtime-request.updated",
+            json!({"id": "q", "status": "resolved", "kind": "user_input",
+                "answers": {question: "Don't ask again"}}),
         ),
-        (
-            "handed to another provider",
-            Box::new(|records| records["thread"]["modelSelection"]["instanceId"] = json!("codex")),
-        ),
+        ("handed to another provider", "thread.updated", elsewhere),
     ];
-    for (what, patch) in cases {
-        let (fake, thread) = compacting(large(patch), config("claudeAgent", "onReturn")).await;
-        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-        assert_eq!(thread.snapshot().activity.compact_first, None, "{what}");
-        assert!(fake.payloads(CONFIG).is_empty(), "{what}");
+    for (what, kind, payload) in cases {
+        let (fake, thread) = compacting(large(|_| {}), config("claudeAgent", "onReturn")).await;
+        shows(&thread, "the compaction", offers).await;
+        let (before, mut events) = thread.subscribe();
+        assert!(offers(&before.activity), "{what}");
+        fake.push(SUBSCRIBE, vec![event(1, kind, payload)]);
+        next_activity(&mut events, what, |activity| !offers(activity)).await;
     }
+}
+
+async fn next_activity(
+    events: &mut Receiver<ThreadEvent>,
+    what: &str,
+    is: impl Fn(&ThreadActivity) -> bool,
+) -> ThreadActivity {
+    within(what, async {
+        loop {
+            let told = events.recv().await.expect("the thread still follows");
+            if let AgentEvent::ActivityChanged { activity } = told.event
+                && is(&activity)
+            {
+                return *activity;
+            }
+        }
+    })
+    .await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_thread_recovers_its_notices_after_t3_failed_to_tell_them() {
+    let asked = AtomicUsize::new(0);
+    let (_fake, thread) = follow_answering(large(|_| {}), 0, move |tag, _, id| {
+        let failure = || fail(id, json!([{"_tag": "Fail", "error": {"message": "busy"}}]));
+        let tries = asked.load(Ordering::SeqCst);
+        match tag {
+            CONFIG if tries & 1 == 0 => {
+                asked.fetch_or(1, Ordering::SeqCst);
+                vec![failure()]
+            }
+            CONFIG => vec![ok(id, config("claudeAgent", "onReturn"))],
+            SUGGESTION if tries & 2 == 0 => {
+                asked.fetch_or(2, Ordering::SeqCst);
+                vec![failure()]
+            }
+            SUGGESTION => vec![chunk(
+                id,
+                vec![json!({"runId": "r", "text": "Run the tests"})],
+            )],
+            SETUP if tries & 4 == 0 => {
+                asked.fetch_or(4, Ordering::SeqCst);
+                vec![
+                    chunk(id, vec![setup("running", 1, "pending")]),
+                    ok(id, Value::Null),
+                ]
+            }
+            SETUP => vec![chunk(id, vec![Value::Null])],
+            _ => vec![ok(id, json!({}))],
+        }
+    })
+    .await;
+    shows(&thread, "the running setup", |activity| {
+        activity.setup.is_some()
+    })
+    .await;
+    shows(&thread, "every notice", |activity| {
+        offers(activity) && activity.suggestion.is_some() && activity.setup.is_none()
+    })
+    .await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -267,11 +393,10 @@ async fn the_next_prompt_is_suggested_only_while_its_turn_is_the_latest_complete
     .await;
     let (before, mut events) = thread.subscribe();
     fake.push(SUGGESTION, vec![Value::Null]);
-    let told = events.recv().await.unwrap();
-    let crate::AgentEvent::ActivityChanged { activity } = told.event else {
-        panic!("{told:?}");
-    };
-    assert_eq!(activity.suggestion, None);
+    let activity = next_activity(&mut events, "the withdrawn suggestion", |activity| {
+        activity.suggestion.is_none()
+    })
+    .await;
     assert!(activity.revision > before.activity.revision);
 
     fake.push(SUGGESTION, vec![json!({"runId": "r1", "text": "Again"})]);

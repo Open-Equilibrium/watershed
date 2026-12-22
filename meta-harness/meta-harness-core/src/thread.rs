@@ -321,17 +321,11 @@ impl Thread {
         outgoing: Outgoing,
     ) -> Result<(), String> {
         let (text, context) = crate::composer::message(text, &outgoing)?;
+        let mut compacting = false;
         let delivery = if outgoing.fresh {
             Delivery::Fresh
         } else if outgoing.compact && !compacts(&text) {
-            self.post(
-                &fresh_id("msg"),
-                "/compact",
-                Delivery::Compaction,
-                &[],
-                None,
-            )
-            .await?;
+            compacting = self.compact_once().await?;
             Delivery::Queued
         } else {
             Delivery::Auto { steer }
@@ -344,6 +338,38 @@ impl Thread {
             context,
         )
         .await
+        .map_err(|error| {
+            if compacting {
+                format!("The history is being compacted, but the message was not sent. {error}")
+            } else {
+                error
+            }
+        })
+    }
+
+    async fn compact_once(&self) -> Result<bool, String> {
+        {
+            let state = &mut *self.state();
+            if !state.around.take_compaction(&state.projection) {
+                return Ok(false);
+            }
+            stream::refresh(state);
+        }
+        let posted = self
+            .post(
+                &fresh_id("msg"),
+                "/compact",
+                Delivery::Compaction,
+                &[],
+                None,
+            )
+            .await;
+        if posted.is_err() {
+            let mut state = self.state();
+            state.around.return_compaction();
+            stream::refresh(&mut state);
+        }
+        posted.map(|()| true)
     }
 
     pub(crate) async fn send_once(&self, id: &str, text: &str, steer: bool) -> Result<(), String> {

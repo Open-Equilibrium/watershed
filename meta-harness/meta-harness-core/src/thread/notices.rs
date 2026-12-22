@@ -1,5 +1,4 @@
 use std::collections::HashSet;
-use std::future::pending;
 use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
@@ -10,7 +9,7 @@ use super::State;
 use super::activity::{root_failure, session_error};
 use super::setup::{HeldSetup, WorktreeSetup};
 use super::stream::refresh;
-use crate::t3::{Client, Projection, Subscription, millis};
+use crate::t3::{Client, Pause, Projection, millis};
 use crate::util::lock;
 
 const LARGE_HISTORY: u64 = 200_000;
@@ -43,6 +42,7 @@ pub(super) struct Around {
     setup: HeldSetup,
     compactable: watch::Sender<Compactable>,
     compacts_for: Option<String>,
+    compacting: bool,
 }
 
 impl Around {
@@ -50,8 +50,9 @@ impl Around {
         !self.setup.is_empty()
     }
 
-    pub fn weigh(&self, projection: &Projection) {
+    pub fn weigh(&mut self, projection: &Projection) {
         let now = compactable(projection);
+        self.compacting &= now.is_some();
         self.compactable.send_if_modified(|last| {
             let changed = *last != now;
             *last = now;
@@ -61,7 +62,17 @@ impl Around {
 
     pub fn compact_first(&self, projection: &Projection) -> Option<CompactFirst> {
         let (instance, first) = compactable(projection)?;
-        (self.compacts_for.as_ref() == Some(&instance)).then_some(first)
+        (!self.compacting && self.compacts_for.as_ref() == Some(&instance)).then_some(first)
+    }
+
+    pub fn take_compaction(&mut self, projection: &Projection) -> bool {
+        let offered = self.compact_first(projection).is_some();
+        self.compacting |= offered;
+        offered
+    }
+
+    pub fn return_compaction(&mut self) {
+        self.compacting = false;
     }
 
     pub fn suggestion(&self, projection: &Projection) -> Option<PromptSuggestion> {
@@ -159,19 +170,19 @@ fn history(projection: &Projection) -> Option<CompactFirst> {
         .filter(|run| run["status"] == "rolled_back")
         .filter_map(|run| run["id"].as_str())
         .collect();
-    let dropped = |turn: &Value| {
-        !rolled_back.is_empty()
-            && projection.attempts.iter().any(|attempt| {
-                attempt["id"] == turn["runAttemptId"]
-                    && attempt["runId"]
-                        .as_str()
-                        .is_some_and(|run| rolled_back.contains(run))
-            })
-    };
+    let within = |ids: &HashSet<&str>, id: &Value| id.as_str().is_some_and(|id| ids.contains(id));
+    let dropped: HashSet<&str> = projection
+        .attempts
+        .iter()
+        .filter(|attempt| within(&rolled_back, &attempt["runId"]))
+        .filter_map(|attempt| attempt["id"].as_str())
+        .collect();
     let usage = projection
         .provider_turns
         .iter()
-        .filter(|turn| turn["providerThreadId"] == *active && !dropped(turn))
+        .filter(|turn| {
+            turn["providerThreadId"] == *active && !within(&dropped, &turn["runAttemptId"])
+        })
         .map(|turn| &turn["tokenUsage"])
         .filter(|usage| usage.is_object())
         .max_by_key(|usage| millis(&usage["updatedAt"]));
@@ -192,6 +203,7 @@ fn history(projection: &Projection) -> Option<CompactFirst> {
         .rfind(|item| {
             item["type"] == "compaction"
                 && item["status"] == "completed"
+                && !within(&rolled_back, &item["runId"])
                 && (item["providerThreadId"].is_null()
                     || active.is_null()
                     || item["providerThreadId"] == *active)
@@ -260,65 +272,60 @@ pub(super) fn failure(projection: &Projection) -> Option<ThreadFailure> {
     })
 }
 
-async fn next(stream: &mut Option<Subscription>) -> Value {
-    if let Some(open) = stream
-        && let Some(value) = open.recv().await
-    {
-        return value;
+async fn read_config(client: Client, state: Arc<Mutex<State>>) {
+    let mut compactable = {
+        let state = &mut *lock(&state);
+        state.around.weigh(&state.projection);
+        state.around.compactable.subscribe()
+    };
+    compactable.mark_changed();
+    let mut pause = Pause::default();
+    let mut failed = false;
+    loop {
+        tokio::select! {
+            changed = compactable.changed() => if changed.is_err() {
+                return;
+            },
+            () = pause.wait(), if failed => {}
+        }
+        let asked = compactable.borrow_and_update().clone();
+        failed = false;
+        let Some((instance, _)) = asked else { continue };
+        let Ok(config) = client.call("server.getConfig", json!({})).await else {
+            failed = true;
+            continue;
+        };
+        pause = Pause::default();
+        let mut state = lock(&state);
+        state.around.compacts_for = compacts_idle(&config, &instance).then_some(instance);
+        refresh(&mut state);
     }
-    *stream = None;
-    pending().await
 }
 
 pub(super) fn attend(client: Client, id: String, state: Arc<Mutex<State>>) -> JoinHandle<()> {
     tokio::spawn(async move {
-        let mut suggestions = client
-            .stream(
-                "orchestration.subscribePromptSuggestion",
-                json!({"threadId": id}),
-            )
-            .await
-            .ok();
-        let mut setups = client
-            .stream(
-                "subscribeWorktreeSetup",
-                json!({"threadId": id, "includeProjectCheck": true}),
-            )
-            .await
-            .ok();
-        let mut compactable = {
-            let state = lock(&state);
-            state.around.weigh(&state.projection);
-            state.around.compactable.subscribe()
-        };
-        compactable.mark_changed();
-        loop {
-            tokio::select! {
-                suggestion = next(&mut suggestions) => {
-                    let mut state = lock(&state);
-                    state.around.suggestion = suggestion;
-                    refresh(&mut state);
-                }
-                setup = next(&mut setups) => {
-                    let mut state = lock(&state);
-                    state.around.setup.take_in(setup);
-                    refresh(&mut state);
-                }
-                changed = compactable.changed() => {
-                    if changed.is_err() {
-                        return;
-                    }
-                    let asked = compactable.borrow_and_update().clone();
-                    let Some((instance, _)) = asked else { continue };
-                    let Ok(config) = client.call("server.getConfig", json!({})).await else {
-                        continue;
-                    };
-                    let mut state = lock(&state);
-                    state.around.compacts_for =
-                        compacts_idle(&config, &instance).then_some(instance);
-                    refresh(&mut state);
-                }
-            }
-        }
+        let suggestions = client.follow(
+            "orchestration.subscribePromptSuggestion",
+            json!({"threadId": id}),
+            |suggestion| {
+                let mut state = lock(&state);
+                state.around.suggestion = suggestion;
+                refresh(&mut state);
+            },
+        );
+        let setups = client.follow(
+            "subscribeWorktreeSetup",
+            json!({"threadId": id, "includeProjectCheck": true}),
+            |setup| {
+                let mut state = lock(&state);
+                state.around.setup.take_in(setup);
+                refresh(&mut state);
+            },
+        );
+        tokio::join!(
+            suggestions,
+            setups,
+            read_config(client.clone(), state.clone())
+        );
     })
 }

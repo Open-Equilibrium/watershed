@@ -459,7 +459,7 @@ fn an_event_stream_takes_the_subscription_it_names() {
         .recv_timeout(Duration::from_secs(60))
         .expect("the first subscription's events");
     assert!(
-        follows(&first.snapshot, &event) && event.sequence <= second.snapshot.sequence,
+        follows(&first.snapshot, &event) && !follows(&second.snapshot, &event),
         "{event:?} is not between the snapshots"
     );
     assert!(

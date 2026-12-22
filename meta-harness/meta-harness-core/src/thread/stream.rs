@@ -24,6 +24,7 @@ pub(super) fn restore(state: &mut State, snapshot: &mut Value) {
     state.sequence = snapshot["snapshotSequence"].as_u64().unwrap_or_default();
     state.subscribers.clear();
     state.metadata += 1;
+    state.around.return_compaction();
     state.around.weigh(&state.projection);
 }
 

@@ -84,7 +84,7 @@ fn live(run: &Value) -> bool {
     )
 }
 
-const READ_FIELDS: [&str; 16] = [
+const READ_FIELDS: [&str; 19] = [
     "type",
     "status",
     "runId",
@@ -101,12 +101,19 @@ const READ_FIELDS: [&str; 16] = [
     "prompt",
     "toolName",
     "childThreadId",
+    "providerThreadId",
+    "completedAt",
+    "afterTokenCount",
 ];
+
+const PROMPT_FIELDS: [&str; 2] = ["text", "attachments"];
 
 pub(super) fn may_change(before: Option<&Value>, item: &Value) -> bool {
     before.is_none_or(|before| {
+        let differs = |field: &&str| before[*field] != item[*field];
         before["progress"] != item["progress"]
-            || READ_FIELDS.iter().any(|field| before[field] != item[field])
+            || READ_FIELDS.iter().any(|field| differs(field))
+            || item["type"] == "user_message" && PROMPT_FIELDS.iter().any(|field| differs(field))
     })
 }
 
