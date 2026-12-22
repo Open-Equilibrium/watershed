@@ -88,13 +88,23 @@ final class CssFonts {
       [(5, 50), (6, 50), (12, 0), (18, -25), (36, -50), (73, -50)],
     ),
     indian: (1000, [(12, 38), (17, 20), (28, 0), (34, -10)]),
+    'PingFang': (
+      1000,
+      [
+        ...[(11, 22), (12, 21), (13, 20), (16, 20), (17, 19), (20, 19)],
+        ...[(22, 13), (28, 13), (32, 9), (36, 8), (50, 4)],
+      ],
+    ),
     'Skia': (2048, [(9, 15), (10, 0), (12, -5), (18, -25), (19, -25)]),
   };
 
-  double track(String family, double size) => switch (_tracks[family]) {
-    (final em, final places) => (_at(places, size) - _at(places, 12)) / em,
-    _ => 0,
-  };
+  static final _region = RegExp(r' (SC|TC|HK|MO)$');
+
+  double track(String family, double size) =>
+      switch (_tracks[family] ?? _tracks[family.replaceFirst(_region, '')]) {
+        (final em, final places) => (_at(places, size) - _at(places, 12)) / em,
+        _ => 0,
+      };
 
   static double _at(List<(int, int)> places, double size) {
     var (before, value) = places.first;

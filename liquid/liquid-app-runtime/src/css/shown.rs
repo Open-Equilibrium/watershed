@@ -104,6 +104,10 @@ fn features(values: &Values) -> Vec<Json> {
             list.extend(tags.map(|(tag, on)| json!([tag, on])));
         }
     }
+    let apart = values.get("letter-spacing");
+    if apart.is_some_and(|apart| apart.as_f64() != Some(0.0) && !apart.is_string()) {
+        list.extend([json!(["liga", 0]), json!(["clig", 0])]);
+    }
     let own = values.get("font-feature-settings").and_then(Json::as_array);
     list.extend(own.into_iter().flatten().cloned());
     list
