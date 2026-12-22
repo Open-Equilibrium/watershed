@@ -225,6 +225,59 @@ void _onThePage() {
     expectOne(find.text('This row was deleted.'));
   });
 
+  testWidgets('a Page opened from a search follows the name and the end of its '
+      'row', (tester) async {
+    final kit = TicketKit();
+    await kit.showTickets(tester);
+    final page = kit.pageOf('t1');
+    kit.workspace.openRowPage(
+      BridgeRowPage(
+        page: page,
+        area: kit.fake.areas.first.id,
+        table: kit.tickets,
+        row: 't1',
+        title: 'CSV export breaks',
+        written: false,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await kit.fake.apply(
+      mutation: mutation(
+        BridgeMutationKind.setCell,
+        block: kit.tickets,
+        row: 't1',
+        field: 'title',
+        cell: cell(BridgeCellKind.text, text: 'CSV export fails'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(kit.workspace.rowPages[page]?.title, 'CSV export fails');
+    await kit.fake.apply(
+      mutation: mutation(
+        BridgeMutationKind.removeRow,
+        block: kit.tickets,
+        row: 't1',
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(kit.workspace.rowPages.gone(page), isTrue);
+    expect(kit.workspace.open.value, isNull);
+  });
+
+  testWidgets('a recent row that is gone is not asked for again', (
+    tester,
+  ) async {
+    final kit = TicketKit();
+    await kit.showTickets(tester);
+    final gone = await kit.workspace.rowPages.read(
+      kit.tickets,
+      'old',
+      page: 'page of old',
+    );
+    expect(gone, isNull);
+    expect(kit.workspace.rowPages.gone('page of old'), isTrue);
+  });
+
   testWidgets('Restore asks for text or fields only when both differ', (
     tester,
   ) async {

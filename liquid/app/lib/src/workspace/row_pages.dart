@@ -43,14 +43,16 @@ class RowPages extends ChangeNotifier {
     return null;
   }
 
-  Future<BridgeRowPage?> of(String table, String row) async =>
-      known(table, row) ?? await read(table, row);
+  Future<BridgeRowPage?> of(String table, String row, {String? page}) async =>
+      known(table, row) ?? await read(table, row, page: page);
 
-  Future<BridgeRowPage?> read(String table, String row) async {
+  Future<BridgeRowPage?> read(String table, String row, {String? page}) async {
     final answer = await _workspace.query(
       query: query(BridgeQueryKind.rowPage, block: table, row: row),
     );
-    return _learn(answer.rowPage?.page, answer);
+    final own = answer.rowPage?.page ?? known(table, row)?.page ?? page;
+    if (answer.rowPage == null && own != null) _gone.add(own);
+    return _learn(own, answer);
   }
 
   BridgeRowPage? _learn(String? page, BridgeAnswer answer) {
@@ -58,23 +60,8 @@ class RowPages extends ChangeNotifier {
     if (_disposed || page == null) return place;
     if (place == null) {
       if (_known.remove(page) != null) _gone.add(page);
-    } else {
-      if (_known[page] == place) return place;
-      _known[page] = place;
-      _gone.remove(page);
-      _followed[place.table] ??=
-          follow(
-                _workspace,
-                BridgeResource(
-                  kind: BridgeResourceKind.table,
-                  block: place.table,
-                ),
-              )
-              .skip(1)
-              .listen(
-                (_) => unawaited(_reread(place.table)),
-                onError: _state.readFailed,
-              );
+    } else if (!_keep(place)) {
+      return place;
     }
     notifyListeners();
     if (place != null) found(place);
@@ -82,8 +69,27 @@ class RowPages extends ChangeNotifier {
   }
 
   void learn(BridgeRowPage place) {
+    if (_keep(place)) notifyListeners();
+  }
+
+  bool _keep(BridgeRowPage place) {
+    if (_known[place.page] == place) return false;
     _known[place.page] = place;
     _gone.remove(place.page);
+    _followed[place.table] ??=
+        follow(
+              _workspace,
+              BridgeResource(
+                kind: BridgeResourceKind.table,
+                block: place.table,
+              ),
+            )
+            .skip(1)
+            .listen(
+              (_) => unawaited(_reread(place.table)),
+              onError: _state.readFailed,
+            );
+    return true;
   }
 
   void _tablesChanged() {
