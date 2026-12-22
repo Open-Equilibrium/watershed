@@ -110,6 +110,11 @@ async fn a_subagent_on_a_linked_host_is_read_through_the_host_of_its_thread() {
     let linked = a.hosts().await.unwrap().hosts;
     a.host_remove(&linked[0].name).await.unwrap();
     drop(frames);
+    settle("the open view has ended", async || {
+        let asked = thread.linked_thread_earlier(&studio, &subagent).await;
+        asked.is_err().then_some(())
+    })
+    .await;
     let mut frames = thread
         .linked_thread(&studio, &subagent, None)
         .await
