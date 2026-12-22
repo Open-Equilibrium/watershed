@@ -43,7 +43,7 @@ String relativePath(String path, String? root) {
   return path.substring(base.length + 1);
 }
 
-String _capital(String text) =>
+String capitalized(String text) =>
     text.isEmpty ? text : '${text[0].toUpperCase()}${text.substring(1)}';
 
 String _lower(String text) =>
@@ -115,7 +115,7 @@ String stepLabel(
   }
   if (used == null) {
     final name = [facts.tool ?? '', target].where((s) => s.isNotEmpty);
-    return name.isEmpty ? 'Tool' : _capital(name.join(' '));
+    return name.isEmpty ? 'Tool' : capitalized(name.join(' '));
   }
   if (used.action == BridgeToolAction.read) {
     if (used.files.isEmpty) return 'Read file';
@@ -127,7 +127,7 @@ String stepLabel(
     return _filesLabel(used, item.state, root);
   }
   final label = used.label ?? used.tool ?? facts.tool ?? target;
-  return _capital(label.replaceFirst(_doneSuffix, '').trim());
+  return capitalized(label.replaceFirst(_doneSuffix, '').trim());
 }
 
 String soleStepLabel(ItemView item, {String? root}) =>

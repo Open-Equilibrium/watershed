@@ -164,7 +164,7 @@ String hostName(String url) {
   return host.contains('gitlab') ? 'GitLab' : host;
 }
 
-String _host(String url) {
+String openLabel(String url) {
   final host = Uri.tryParse(url)?.host ?? '';
   if (host == 'github.com') return 'Open on GitHub';
   if (host.contains('gitlab')) return 'Open on GitLab';
@@ -493,7 +493,7 @@ class _PullRequestMoreMenuState extends State<PullRequestMoreMenu> {
         ],
         const MenuDivider(),
         MenuRow(
-          label: _host(detail.url),
+          label: openLabel(detail.url),
           icon: LucideIcons.arrowUpRight,
           onTap: () =>
               choose(() => unawaited(openInBrowser(widget.state, detail.url))),

@@ -17,6 +17,7 @@ import 'git_scope_notice.dart';
 import 'page_notice.dart';
 import 'pull_request_checks.dart';
 import 'pull_request_order.dart';
+import 'pull_request_summary_row.dart';
 import 'pull_request_tab.dart';
 
 enum _Filter {
@@ -290,7 +291,7 @@ class _PullRequestsPageState extends GitListState<PullRequestsPage> {
           size: _sizes.of,
           group: group,
         ))
-          _PullRequestRow(
+          PullRequestSummaryRow(
             key: ValueKey(summary.url),
             summary: summary,
             lines: _sizes.linesOf(summary),
@@ -325,54 +326,4 @@ class _PullRequestsPageState extends GitListState<PullRequestsPage> {
           );
         },
       );
-}
-
-class _PullRequestRow extends StatelessWidget {
-  const _PullRequestRow({
-    super.key,
-    required this.summary,
-    required this.lines,
-    required this.onTap,
-  });
-
-  final BridgePullRequestSummary summary;
-  final BridgeLineCount? lines;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    final presentation = pullRequestPresentation(
-      summary.state,
-      summary.draft,
-      ws,
-    );
-    final checks = summary.checksState;
-    final check = checks == null ? null : rollupIcon(checks, ws);
-    final status = pullRequestStatus(summary, ws);
-    return GitSummaryRow(
-      onTap: onTap,
-      title: summary.title,
-      updated: summary.updated,
-      metadata: [
-        '#${summary.number}',
-        ?summary.author,
-        '${summary.head} → ${summary.base}',
-        if (lines case final lines?) '+${lines.added} −${lines.removed}',
-      ],
-      icon: Icon(presentation.icon, size: 16, color: presentation.tone),
-      check: status != null
-          ? Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: WsMetrics.space1,
-              children: [
-                Icon(status.icon, size: 14, color: status.tone),
-                Text(status.label, style: smallStyle(status.tone)),
-              ],
-            )
-          : check == null
-          ? null
-          : Icon(check.$1, size: 14, color: check.$2),
-    );
-  }
 }

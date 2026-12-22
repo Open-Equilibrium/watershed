@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../format.dart';
 import '../menu.dart';
 import '../rust/api/git.dart';
 import '../session/session_state.dart';
@@ -186,7 +187,7 @@ class _PullRequestRowState extends State<_PullRequestRow> {
       ws,
     );
     final tooltip = detail == null
-        ? '${_capital(widget.terms.singular)} #${pr.number}'
+        ? '${capitalized(widget.terms.singular)} #${pr.number}'
         : _tooltip(detail, presentation.label);
     final trailing = detail == null ? null : _trailing(detail);
     final showChecks =
@@ -432,5 +433,3 @@ String _tooltip(BridgePullRequestDetail detail, String stateLabel) => [
   '${detail.files} ${detail.files == 1 ? 'file' : 'files'} '
       '+${detail.added} −${detail.removed}',
 ].join('\n');
-
-String _capital(String text) => '${text[0].toUpperCase()}${text.substring(1)}';

@@ -2322,8 +2322,12 @@ BridgeThreadSummary threadOf(
   bool regeneratingTitle = false,
   String? branch,
   BridgeThreadPullRequest? pullRequest,
+  List<BridgeLinkedPullRequest>? links,
+  List<BridgeLinkedIssue>? issues,
 }) => BridgeThreadSummary(
   id: id,
+  links: links,
+  issues: issues,
   pullRequest: pullRequest,
   title: title ?? id,
   branch: branch,

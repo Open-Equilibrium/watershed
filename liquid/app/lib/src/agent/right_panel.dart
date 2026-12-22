@@ -11,6 +11,7 @@ enum RightTab {
   files('Files'),
   diff('Diff'),
   pullRequest('Pull request'),
+  linked('Linked items'),
   server('Browser');
 
   const RightTab(this.label);

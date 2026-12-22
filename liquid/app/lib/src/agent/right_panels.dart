@@ -21,6 +21,7 @@ import 'browser_tab.dart';
 import 'chat_settings.dart';
 import 'files_panel.dart';
 import 'git_actions.dart';
+import 'linked_items.dart';
 import 'pull_request_tab.dart';
 import 'right_panel.dart';
 import 'server_browser_tab.dart';
@@ -332,6 +333,8 @@ class ThreadRightPanel extends StatelessWidget {
         return terminals == null ? null : TerminalPanel(terminals: terminals);
       case RightTab.pullRequest:
         return PullRequestTab(state: state, diffSettings: diffSettings);
+      case RightTab.linked:
+        return LinkedItemsTab(key: ValueKey(thread.key), state: state);
       case RightTab.files:
         if (session == null) return null;
         final address = thread.address;

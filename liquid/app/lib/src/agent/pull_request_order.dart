@@ -41,7 +41,7 @@ enum PullRequestGroup {
 
 typedef PullRequestSize = int? Function(BridgePullRequestSummary pull);
 
-int _readiness(BridgePullRequestSummary pull) {
+int mergeReadiness(BridgePullRequestSummary pull) {
   if (pull.conflicting == true) return 4;
   if (pull.state != 'open') return 3;
   if (pull.draft) return 2;
@@ -49,7 +49,7 @@ int _readiness(BridgePullRequestSummary pull) {
   return pull.reviewDecision == 'approved' ? 0 : 1;
 }
 
-int _authorPriority(BridgePullRequestSummary pull) {
+int authorPriority(BridgePullRequestSummary pull) {
   if (pull.state != 'open') return 6;
   if (pull.conflicting == true) return 0;
   if (pull.reviewDecision == 'changes-requested') return 1;
@@ -104,12 +104,13 @@ List<BridgePullRequestSummary> sortPullRequests(
         _recency(a, b),
       ]);
   final compare = switch (sort) {
-    PullRequestSort.ready => (
-      BridgePullRequestSummary a,
-      BridgePullRequestSummary b,
-    ) => _first([_readiness(a).compareTo(_readiness(b)), sized(a, b, 1)]),
+    PullRequestSort.ready =>
+      (BridgePullRequestSummary a, BridgePullRequestSummary b) => _first([
+        mergeReadiness(a).compareTo(mergeReadiness(b)),
+        sized(a, b, 1),
+      ]),
     PullRequestSort.blocked => switch (group) {
-      PullRequestGroup.authored => tiered(_authorPriority),
+      PullRequestGroup.authored => tiered(authorPriority),
       PullRequestGroup.reviewRequested => tiered(
         (pull) => pull.state == 'open' ? 0 : 1,
       ),
