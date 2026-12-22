@@ -238,21 +238,25 @@ async fn usage_limit_sources_added_at_once_or_again_keep_one_entry_each() {
     let (one, two) = (hub("https://hub/one", "key"), hub("https://hub/two", "key"));
     let (first, second) = tokio::join!(add(&client, &edits, &one), add(&client, &edits, &two));
     first.and(second).unwrap();
+    let assert_both = async || {
+        let known = saved(&client).await.unwrap();
+        let known: Vec<_> = known
+            .iter()
+            .map(|source| (source.id.as_str(), source.url.as_str()))
+            .collect();
+        assert_eq!(
+            known,
+            [
+                ("cliproxy-hub", "https://hub/one"),
+                ("cliproxy-hub-2", "https://hub/two")
+            ]
+        );
+    };
+    assert_both().await;
     for source in [&one, &two] {
         add(&client, &edits, source).await.unwrap();
     }
-    let known: Vec<_> = saved(&client).await.unwrap();
-    let known: Vec<_> = known
-        .iter()
-        .map(|source| (source.id.as_str(), source.url.as_str()))
-        .collect();
-    assert_eq!(
-        known,
-        [
-            ("cliproxy-hub", "https://hub/one"),
-            ("cliproxy-hub-2", "https://hub/two")
-        ]
-    );
+    assert_both().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
