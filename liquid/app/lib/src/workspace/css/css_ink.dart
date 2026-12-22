@@ -27,7 +27,7 @@ void cutBy(ui.Canvas canvas, void Function() shape, void Function() source) {
     ..restore();
 }
 
-double level(double place) => place.roundToDouble() - place;
+double level(double place) => (place + 1 / 1024).roundToDouble() - place;
 
 Rect snapped(Rect rect, Offset away) {
   final place = rect.shift(away);
@@ -72,6 +72,16 @@ final class AppInk {
     _space ??= Upright(under.storage, scale);
     final whole = under.multiplied(Matrix4.fromFloat64List(matrix));
     return Upright(whole.storage, scale);
+  }
+
+  Offset eased(Float64List matrix) {
+    if (!ui.ImageFilter.isShaderFilterSupported) return Offset.zero;
+    final space = upright(matrix);
+    final turn = space.redo?.storage;
+    if (turn == null || turn[0].abs() < 1e-6 || turn[1].abs() < 1e-6) {
+      return Offset.zero;
+    }
+    return const Offset(-0.55, 0.12) / (space.scale * space.grow);
   }
 
   void beneath(Matrix4? place, void Function() paint) {

@@ -424,8 +424,10 @@ final class ScenePainter {
     final outside = _inColumn;
     for (var column = 0; column < columns.used; column++) {
       _inColumn = Slice(strip, column);
-      _content(context, at + columns.offset(column), strip);
+      columns.moved = columns.offset(column);
+      _content(context, at + columns.moved, strip);
     }
+    columns.moved = Offset.zero;
     _inColumn = outside;
   }
 

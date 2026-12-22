@@ -631,11 +631,13 @@ final class CssStyle {
       null => usual,
       final given => box.topLeft + positionOf(given, size),
     };
-    return Matrix4.translationValues(origin.dx, origin.dy, 0)
-      ..multiply(matrixOf(list('translate'), size))
+    final turned = matrixOf(list('translate'), size)
       ..multiply(matrixOf(list('rotate'), size))
       ..multiply(matrixOf(list('scale'), size))
-      ..multiply(matrixOf(list('transform'), size))
+      ..multiply(matrixOf(list('transform'), size));
+    evened(turned);
+    return Matrix4.translationValues(origin.dx, origin.dy, 0)
+      ..multiply(turned)
       ..translateByDouble(-origin.dx, -origin.dy, 0, 1);
   }
 }

@@ -48,10 +48,14 @@ Matrix4? _turn(Box box) {
 }
 
 Offset seatOf(Box box) {
-  for (Box? up = box.owner; up != null; up = up.anchor?.owner) {
-    if (_turn(up) != null) return box.global - up.global;
+  var moved = Offset.zero;
+  for (Box? up = box; up != null; up = up.anchor) {
+    if (identical(up, up.owner) && _turn(up) != null) {
+      return box.global + moved - up.global;
+    }
+    moved += up.columns?.moved ?? Offset.zero;
   }
-  return box.global;
+  return box.global + moved;
 }
 
 Offset seated(Box box) {

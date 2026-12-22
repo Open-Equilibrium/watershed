@@ -2,7 +2,7 @@ use crate::parts;
 use crate::subgrid::{ACROSS, DOWN, widths};
 use crate::tree::Pass;
 use taffy::prelude::*;
-use taffy::tree::{LayoutInput, LayoutOutput, RunMode};
+use taffy::tree::{LayoutInput, LayoutOutput, RequestedAxis, RunMode};
 use taffy::{
     DetailedGridTracksInfo, DetailedLayoutInfo, RepetitionCount, TrackSizingFunction,
     compute_grid_layout,
@@ -58,13 +58,11 @@ fn counts_back(line: &Line<GridPlacement<String>>) -> bool {
 }
 
 impl Pass<'_, '_, '_> {
-    fn divides(&self, id: NodeId, inputs: LayoutInput) -> bool {
+    fn fills(&self, id: NodeId, inputs: LayoutInput) -> bool {
         let style = &self.node(id).style;
         let tall = inputs.known_dimensions.height.is_some() || !style.size.height.is_auto();
-        inputs.run_mode == RunMode::PerformLayout
-            && (loose(&style.grid_template_columns, &style.grid_auto_columns)
-                || tall && loose(&style.grid_template_rows, &style.grid_auto_rows)
-                || tall && style.grid_template_rows.is_empty() && self.node(id).children.len() > 1)
+        let many = style.grid_template_rows.is_empty() && self.node(id).children.len() > 1;
+        tall && (many || loose(&style.grid_template_rows, &style.grid_auto_rows))
     }
 
     fn whole(&self, id: NodeId, axis: usize, tracks: &Tracks) -> Option<Tracks> {
@@ -124,7 +122,13 @@ impl Pass<'_, '_, '_> {
 
     pub(crate) fn gridded(&mut self, id: NodeId, inputs: LayoutInput) -> LayoutOutput {
         self.bare(id);
-        if !self.divides(id, inputs) {
+        let fills = self.fills(id, inputs);
+        let style = &self.node(id).style;
+        let spread = fills || loose(&style.grid_template_columns, &style.grid_auto_columns);
+        let measured = inputs.known_dimensions.width.is_some()
+            && inputs.axis != RequestedAxis::Horizontal
+            && inputs.run_mode == RunMode::ComputeSize;
+        if !(measured || inputs.run_mode == RunMode::PerformLayout) || !spread {
             return compute_grid_layout(self, id, inputs);
         }
         let kids = self.node(id).children.clone();
@@ -134,7 +138,7 @@ impl Pass<'_, '_, '_> {
             return LayoutOutput::HIDDEN;
         };
         let columns = self.whole(id, ACROSS, &info.columns);
-        let rows = self.whole(id, DOWN, &info.rows);
+        let rows = self.whole(id, DOWN, &info.rows).filter(|_| fills);
         if columns.is_none() && rows.is_none() {
             return compute_grid_layout(self, id, inputs);
         }
