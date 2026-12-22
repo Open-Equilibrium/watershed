@@ -492,11 +492,14 @@ abstract class AgentSession implements RustOpaqueInterface {
 
   Future<void> handoffCancel();
 
+  Future<void> handoffDecline({required String request});
+
   Future<List<BridgeHandoffOption>> handoffOptions();
 
   Future<BridgeHandoff> handoffStart({
     required String environmentId,
     String? projectId,
+    String? request,
   });
 
   Future<BridgeHostResources> hostResources();

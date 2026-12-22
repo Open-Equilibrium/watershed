@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 enum BridgeBackgroundKind { subagent, command, monitor, task }
 
@@ -69,6 +69,7 @@ class BridgeChatEvent {
   final List<String> from;
   final String? to;
   final String? source;
+  final BridgeHandoffRequest? request;
 
   const BridgeChatEvent({
     required this.kind,
@@ -81,6 +82,7 @@ class BridgeChatEvent {
     required this.from,
     this.to,
     this.source,
+    this.request,
   });
 
   @override
@@ -94,7 +96,8 @@ class BridgeChatEvent {
       tokensAfter.hashCode ^
       from.hashCode ^
       to.hashCode ^
-      source.hashCode;
+      source.hashCode ^
+      request.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -110,7 +113,8 @@ class BridgeChatEvent {
           tokensAfter == other.tokensAfter &&
           from == other.from &&
           to == other.to &&
-          source == other.source;
+          source == other.source &&
+          request == other.request;
 }
 
 enum BridgeChatEventKind {
@@ -124,6 +128,7 @@ enum BridgeChatEventKind {
   subagent,
   notification,
   questions,
+  handoffRequest,
 }
 
 enum BridgeChatEventState {
@@ -137,6 +142,30 @@ enum BridgeChatEventState {
 }
 
 enum BridgeFileOperation { create, edit }
+
+class BridgeHandoffRequest {
+  final String id;
+  final String? environment;
+  final String? project;
+
+  const BridgeHandoffRequest({
+    required this.id,
+    this.environment,
+    this.project,
+  });
+
+  @override
+  int get hashCode => id.hashCode ^ environment.hashCode ^ project.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeHandoffRequest &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          environment == other.environment &&
+          project == other.project;
+}
 
 class BridgeLimitPause {
   final PlatformInt64? resetMs;

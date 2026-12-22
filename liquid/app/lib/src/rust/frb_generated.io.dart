@@ -276,6 +276,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeApproval dco_decode_box_autoadd_bridge_approval(dynamic raw);
 
   @protected
+  BridgeArtifactHtml dco_decode_box_autoadd_bridge_artifact_html(dynamic raw);
+
+  @protected
+  BridgeArtifactPage dco_decode_box_autoadd_bridge_artifact_page(dynamic raw);
+
+  @protected
   BridgeAttention dco_decode_box_autoadd_bridge_attention(dynamic raw);
 
   @protected
@@ -389,6 +395,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeHandoff dco_decode_box_autoadd_bridge_handoff(dynamic raw);
+
+  @protected
+  BridgeHandoffRequest dco_decode_box_autoadd_bridge_handoff_request(
+    dynamic raw,
+  );
 
   @protected
   BridgeHostSets dco_decode_box_autoadd_bridge_host_sets(dynamic raw);
@@ -713,6 +724,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeArea dco_decode_bridge_area(dynamic raw);
+
+  @protected
+  BridgeArtifactHtml dco_decode_bridge_artifact_html(dynamic raw);
+
+  @protected
+  BridgeArtifactPage dco_decode_bridge_artifact_page(dynamic raw);
 
   @protected
   BridgeAttachment dco_decode_bridge_attachment(dynamic raw);
@@ -1067,6 +1084,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeHandoffOption dco_decode_bridge_handoff_option(dynamic raw);
 
   @protected
+  BridgeHandoffRequest dco_decode_bridge_handoff_request(dynamic raw);
+
+  @protected
   BridgeHandoffState dco_decode_bridge_handoff_state(dynamic raw);
 
   @protected
@@ -1389,6 +1409,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgePullRequestActivity dco_decode_bridge_pull_request_activity(
+    dynamic raw,
+  );
+
+  @protected
+  BridgePullRequestArtifact dco_decode_bridge_pull_request_artifact(
+    dynamic raw,
+  );
+
+  @protected
+  BridgePullRequestArtifacts dco_decode_bridge_pull_request_artifacts(
     dynamic raw,
   );
 
@@ -2279,6 +2309,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<BridgePullRequestArtifact> dco_decode_list_bridge_pull_request_artifact(
+    dynamic raw,
+  );
+
+  @protected
   List<BridgePullRequestAt> dco_decode_list_bridge_pull_request_at(dynamic raw);
 
   @protected
@@ -2604,6 +2639,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeApproval? dco_decode_opt_box_autoadd_bridge_approval(dynamic raw);
 
   @protected
+  BridgeArtifactHtml? dco_decode_opt_box_autoadd_bridge_artifact_html(
+    dynamic raw,
+  );
+
+  @protected
   BridgeAttention? dco_decode_opt_box_autoadd_bridge_attention(dynamic raw);
 
   @protected
@@ -2717,6 +2757,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeHandoff? dco_decode_opt_box_autoadd_bridge_handoff(dynamic raw);
+
+  @protected
+  BridgeHandoffRequest? dco_decode_opt_box_autoadd_bridge_handoff_request(
+    dynamic raw,
+  );
 
   @protected
   BridgeHostSets? dco_decode_opt_box_autoadd_bridge_host_sets(dynamic raw);
@@ -3190,6 +3235,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeArtifactHtml sse_decode_box_autoadd_bridge_artifact_html(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeArtifactPage sse_decode_box_autoadd_bridge_artifact_page(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeAttention sse_decode_box_autoadd_bridge_attention(
     SseDeserializer deserializer,
   );
@@ -3345,6 +3400,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeHandoff sse_decode_box_autoadd_bridge_handoff(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeHandoffRequest sse_decode_box_autoadd_bridge_handoff_request(
     SseDeserializer deserializer,
   );
 
@@ -3773,6 +3833,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeArea sse_decode_bridge_area(SseDeserializer deserializer);
+
+  @protected
+  BridgeArtifactHtml sse_decode_bridge_artifact_html(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeArtifactPage sse_decode_bridge_artifact_page(
+    SseDeserializer deserializer,
+  );
 
   @protected
   BridgeAttachment sse_decode_bridge_attachment(SseDeserializer deserializer);
@@ -4227,6 +4297,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeHandoffRequest sse_decode_bridge_handoff_request(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeHandoffState sse_decode_bridge_handoff_state(
     SseDeserializer deserializer,
   );
@@ -4647,6 +4722,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgePullRequestActivity sse_decode_bridge_pull_request_activity(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgePullRequestArtifact sse_decode_bridge_pull_request_artifact(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgePullRequestArtifacts sse_decode_bridge_pull_request_artifacts(
     SseDeserializer deserializer,
   );
 
@@ -5873,6 +5958,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<BridgePullRequestArtifact> sse_decode_list_bridge_pull_request_artifact(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<BridgePullRequestAt> sse_decode_list_bridge_pull_request_at(
     SseDeserializer deserializer,
   );
@@ -6314,6 +6404,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeArtifactHtml? sse_decode_opt_box_autoadd_bridge_artifact_html(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeAttention? sse_decode_opt_box_autoadd_bridge_attention(
     SseDeserializer deserializer,
   );
@@ -6463,6 +6558,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeHandoff? sse_decode_opt_box_autoadd_bridge_handoff(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeHandoffRequest? sse_decode_opt_box_autoadd_bridge_handoff_request(
     SseDeserializer deserializer,
   );
 
@@ -7048,6 +7148,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_bridge_artifact_html(
+    BridgeArtifactHtml self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_bridge_artifact_page(
+    BridgeArtifactPage self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_bridge_attention(
     BridgeAttention self,
     SseSerializer serializer,
@@ -7242,6 +7354,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_bridge_handoff(
     BridgeHandoff self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_bridge_handoff_request(
+    BridgeHandoffRequest self,
     SseSerializer serializer,
   );
 
@@ -7790,6 +7908,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_bridge_area(BridgeArea self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_bridge_artifact_html(
+    BridgeArtifactHtml self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_artifact_page(
+    BridgeArtifactPage self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_bridge_attachment(
@@ -8416,6 +8546,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_bridge_handoff_request(
+    BridgeHandoffRequest self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_bridge_handoff_state(
     BridgeHandoffState self,
     SseSerializer serializer,
@@ -8979,6 +9115,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_bridge_pull_request_activity(
     BridgePullRequestActivity self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_pull_request_artifact(
+    BridgePullRequestArtifact self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_pull_request_artifacts(
+    BridgePullRequestArtifacts self,
     SseSerializer serializer,
   );
 
@@ -10591,6 +10739,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_bridge_pull_request_artifact(
+    List<BridgePullRequestArtifact> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_bridge_pull_request_at(
     List<BridgePullRequestAt> self,
     SseSerializer serializer,
@@ -11161,6 +11315,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_bridge_artifact_html(
+    BridgeArtifactHtml? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_bridge_attention(
     BridgeAttention? self,
     SseSerializer serializer,
@@ -11337,6 +11497,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_bridge_handoff(
     BridgeHandoff? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_bridge_handoff_request(
+    BridgeHandoffRequest? self,
     SseSerializer serializer,
   );
 
