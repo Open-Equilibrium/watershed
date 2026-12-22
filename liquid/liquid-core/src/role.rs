@@ -494,10 +494,10 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn write_remove_role(&mut self, role: &RoleId) -> Result<Written, Error> {
         if Template::of(role).is_some()
-            || self
-                .automations()?
-                .iter()
-                .any(|automation| automation.role == *role)
+            || self.automations()?.iter().any(|automation| {
+                let access = automation.setup.assigns().and_then(crate::Assign::access);
+                automation.role == *role || access.is_some_and(|access| access.role == *role)
+            })
             || self
                 .agent_roles()?
                 .iter()

@@ -7,6 +7,7 @@ mod app_cli;
 mod app_draft;
 mod app_run;
 mod app_tables;
+mod assign;
 mod attachment;
 mod automation;
 mod calculation;
@@ -89,6 +90,10 @@ pub use app_draft::{
     AppDraft, AppVersion, ChangeKind, DraftChange, MAX_SUMMARY_BYTES, actor_label,
 };
 pub use app_run::{APP_PAGE_ROWS, ActionRun, MAX_APP_PAGE_ROWS, QueryLease, QueryRun};
+pub use assign::{
+    Access, Assign, AssignedRow, Assignee, MAX_TASK, ModelPick, NamedAgent, NewThread, Order,
+    Start, StartState, ThreadPermissions, Worker,
+};
 pub use attachment::{Attachment, AttachmentId, MAX_ATTACHMENT, Media, PART, Upload};
 pub use automation::{
     Attention, Automation, AutomationSetup, CellInput, LastRun, MAX_AUTOMATION_TEXT,

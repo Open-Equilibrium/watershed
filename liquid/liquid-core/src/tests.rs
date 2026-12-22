@@ -186,6 +186,10 @@ impl Store for Flaky {
         self.inner.remembered(key)
     }
 
+    fn remembered_under(&mut self, prefix: &str) -> Result<Vec<(String, String)>, Error> {
+        self.inner.remembered_under(prefix)
+    }
+
     fn remember(&mut self, key: &str, value: Option<&str>, most: usize) -> Result<(), Error> {
         self.inner.remember(key, value, most)
     }

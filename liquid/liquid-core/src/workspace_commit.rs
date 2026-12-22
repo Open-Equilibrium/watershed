@@ -111,6 +111,7 @@ impl<S: Store> Workspace<S> {
             self.rollback();
             return Err(error);
         }
+        let arming = self.arming(&actor, approver.as_ref(), &mutation);
         let id = ActionId::new()?;
         let leaving = self.leaving(&mutation);
         let mut written = match self.write(&mutation) {
@@ -177,6 +178,9 @@ impl<S: Store> Workspace<S> {
             written.changed.push(crate::Changed::Reviews);
         }
         self.record(action, &written.touched, Vec::new(), index)?;
+        if let Some((automation, on)) = arming {
+            self.arm(&automation, on)?;
+        }
         let ran = self.run_fired(&actor, &fired, &id);
         Ok(Applied {
             action: id,

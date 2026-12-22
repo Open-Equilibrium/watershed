@@ -522,6 +522,14 @@ impl Store for Sqlite {
         lookup(&self.connection, sql, [key])
     }
 
+    fn remembered_under(&mut self, prefix: &str) -> Result<Vec<(String, String)>, Error> {
+        let sql = "SELECT key, value FROM device
+                   WHERE substr(key, 1, length(?1)) = ?1 ORDER BY rowid";
+        collect(&self.connection, sql, [prefix], |row| {
+            Ok((row.get(0)?, row.get(1)?))
+        })
+    }
+
     fn remember(&mut self, key: &str, value: Option<&str>, most: usize) -> Result<(), Error> {
         let most = i64::try_from(most).map_err(failed)?;
         let tx = self.connection.transaction().map_err(failed)?;

@@ -410,7 +410,9 @@ fn ordered(
 
 pub(crate) fn check_sort(doc: &AutoCommit, block: &BlockId, sort: &Sort) -> Result<(), Error> {
     match field(doc, block, &sort.field)? {
-        (_, FieldKind::File | FieldKind::Button | FieldKind::Link) => Err(Error::WrongKind),
+        (_, FieldKind::File | FieldKind::Button | FieldKind::Link | FieldKind::Agent) => {
+            Err(Error::WrongKind)
+        }
         _ => Ok(()),
     }
 }
@@ -557,6 +559,7 @@ fn kind_rank(cell: &Cell) -> u8 {
         Cell::Select(_) => 5,
         Cell::Files(_) => 6,
         Cell::Links(_) => 7,
+        Cell::Agent(_) => 8,
     }
 }
 

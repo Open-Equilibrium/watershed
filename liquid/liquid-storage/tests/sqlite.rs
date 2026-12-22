@@ -66,6 +66,11 @@ fn encrypted_replica_is_searchable_after_compaction() {
     apply(&mut db, edit(&p, &b, 1001, 0, " Porto by train"));
     let mut sql = db.into_store();
     sql.remember("recent", Some("p"), 1).unwrap();
+    assert_eq!(
+        sql.remembered_under("rec").unwrap(),
+        [("recent".into(), "p".into())]
+    );
+    assert!(sql.remembered_under("p").unwrap().is_empty());
     assert_eq!(sql.index_version().unwrap(), liquid_core::INDEX_VERSION);
     assert_eq!(sql.text_entries().unwrap()[0].1.as_ref(), Some(&p));
     let wal = fs::read(path().with_extension("db-wal")).unwrap();

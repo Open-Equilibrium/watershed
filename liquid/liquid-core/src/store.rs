@@ -62,6 +62,7 @@ pub trait Store {
     fn attachment_size(&mut self, attachment: &AttachmentId) -> Result<Option<u64>, Error>;
     fn part(&mut self, attachment: &AttachmentId, index: u64) -> Result<Option<Vec<u8>>, Error>;
     fn remembered(&mut self, key: &str) -> Result<Option<String>, Error>;
+    fn remembered_under(&mut self, prefix: &str) -> Result<Vec<(String, String)>, Error>;
     fn remember(&mut self, key: &str, value: Option<&str>, most: usize) -> Result<(), Error>;
     fn source_path(&mut self, source: &SourceId) -> Result<Option<String>, Error>;
     fn locate(&mut self, source: &SourceId, path: &str) -> Result<(), Error>;
@@ -317,6 +318,14 @@ impl Store for MemoryStore {
             .iter()
             .find(|(kept, _)| kept == key)
             .map(|(_, value)| value.clone()))
+    }
+
+    fn remembered_under(&mut self, prefix: &str) -> Result<Vec<(String, String)>, Error> {
+        let kept = self
+            .device
+            .iter()
+            .filter(|(key, _)| key.starts_with(prefix));
+        Ok(kept.cloned().collect())
     }
 
     fn remember(&mut self, key: &str, value: Option<&str>, most: usize) -> Result<(), Error> {

@@ -822,6 +822,7 @@ pub(crate) fn value_of(cell: Option<&Cell>, field: &Field) -> Value {
             .find(|known| known.id == *option)
             .map_or(Value::Blank, |known| Value::Text(known.name.clone())),
         Some(Cell::Links(_)) => Value::Blank,
+        Some(Cell::Agent(worker)) => Value::Text(worker.title.clone()),
         Some(Cell::Files(files)) => Value::Text(
             files
                 .iter()

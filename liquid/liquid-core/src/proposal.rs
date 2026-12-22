@@ -235,7 +235,15 @@ impl<S: Store> Workspace<S> {
                 )
             })
             .collect();
-        let summary = summary.join("; ");
+        let mut summary = summary.join("; ");
+        for step in &steps {
+            if let Mutation::CreateAutomation { setup } | Mutation::SetAutomation { setup, .. } =
+                &step.mutation
+                && let Some(assign) = setup.assigns()
+            {
+                summary = format!("{summary}; it {}", self.assign_summary(assign)?);
+            }
+        }
         let description = match &run {
             Some((app, action)) => {
                 let name = self

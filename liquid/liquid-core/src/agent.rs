@@ -567,7 +567,11 @@ impl<S: Store> Workspace<S> {
             Some(kind) => self.sensitive_in(permission, kind)?,
             None => false,
         };
-        Ok(if allows.apply && !sensitive {
+        let starts_agents = self.starts_agents(mutation)?;
+        if starts_agents && matches!(mutation, Mutation::SetAutomationOn { on: true, .. }) {
+            return Err(Error::NotAllowed);
+        }
+        Ok(if allows.apply && !sensitive && !starts_agents {
             Gate::Apply
         } else {
             Gate::Propose
