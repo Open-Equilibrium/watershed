@@ -121,8 +121,8 @@ void main() {
     expect(mac.calls, contains('delete a'));
   });
 
-  testWidgets('editing starts from what the task holds and keeps the schedule '
-      'nobody touched', (tester) async {
+  testWidgets('editing starts from what the task holds and sends only what the '
+      'person touched, also when the task changed meanwhile', (tester) async {
     final once = BridgeSchedule(
       kind: BridgeScheduleKind.once,
       runAt: '2026-12-24T09:00:30Z',
@@ -138,21 +138,26 @@ void main() {
       find.byKey(const Key('routine-prompt')),
       'Read the news.',
     );
+    mac.taskNews.add([
+      _task('a', 'Evening', schedule: _at('19:00', const []), delivery: null),
+      _task('b', 'Digest'),
+    ]);
+    await tester.pumpAndSettle();
     await tap(tester, find.text('Save'));
-    var edit = mac.taskEdits.single;
-    expect((edit.title, edit.prompt), ('Morning', 'Read the news.'));
-    expect(edit.schedule, same(once));
-    expect(edit.delivery, isNull);
+    expect(
+      mac.taskEdits.single,
+      const BridgeTaskEdit(prompt: 'Read the news.'),
+    );
     expectNone(find.text('Edit task'));
 
     await choose(tester, 'Digest', 'Edit');
     expectOne(find.text('07:30'));
     await tap(tester, find.text('Fri'));
     await tap(tester, find.text('Save'));
-    edit = mac.taskEdits.last;
-    expect(edit.schedule.timeOfDay, '07:30');
-    expect([for (final day in edit.schedule.weekdays) day.toInt()], [1, 3, 5]);
-    expect(edit.delivery, BridgeDelivery.queue);
+    final edit = mac.taskEdits.last;
+    expect(edit.schedule!.timeOfDay, '07:30');
+    expect([for (final day in edit.schedule!.weekdays) day.toInt()], [1, 3, 5]);
+    expect((edit.title, edit.prompt, edit.delivery), (null, null, null));
 
     mac.failures['editScheduledTask'] = 'The task is gone.';
     await choose(tester, 'Digest', 'Edit');

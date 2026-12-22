@@ -16,18 +16,22 @@ pub struct BridgeScheduledTask {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeTaskEdit {
-    pub title: String,
-    pub prompt: String,
-    pub schedule: BridgeSchedule,
+    pub title: Option<String>,
+    pub prompt: Option<String>,
+    pub schedule: Option<BridgeSchedule>,
     pub delivery: Option<BridgeDelivery>,
 }
 
 impl BridgeTaskEdit {
     pub(crate) fn to_core(&self) -> Result<TaskEdit, String> {
         Ok(TaskEdit {
-            title: from_visible(&self.title),
-            prompt: from_visible(&self.prompt),
-            schedule: self.schedule.clone().to_core()?,
+            title: self.title.as_deref().map(from_visible),
+            prompt: self.prompt.as_deref().map(from_visible),
+            schedule: self
+                .schedule
+                .as_ref()
+                .map(BridgeSchedule::to_core)
+                .transpose()?,
             delivery: self.delivery.mirror(),
         })
     }

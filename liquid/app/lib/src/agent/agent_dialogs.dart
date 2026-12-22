@@ -179,9 +179,9 @@ Future<void> showAddRoutine(
     action: 'Add routine',
     save: (routine) => agents.addRoutine(
       hosted,
-      routine.title,
-      routine.prompt,
-      routine.schedule,
+      routine.title!,
+      routine.prompt!,
+      routine.schedule!,
       routine.delivery ?? BridgeDelivery.queue,
     ),
   ),
@@ -266,7 +266,6 @@ class _RoutineDialogState extends State<RoutineDialog> {
   }
 
   BridgeSchedule? _schedule() {
-    if (_shown == _entered()) return widget.task?.automation.schedule;
     BridgeSchedule of(
       BridgeScheduleKind kind, {
       int? everyMs,
@@ -320,8 +319,10 @@ class _RoutineDialogState extends State<RoutineDialog> {
       setState(() => _problem = 'A routine needs a prompt.');
       return;
     }
-    final schedule = _schedule();
-    if (schedule == null) {
+    final task = widget.task;
+    final rescheduled = _shown != _entered();
+    final schedule = rescheduled ? _schedule() : null;
+    if (rescheduled && schedule == null) {
       setState(() {});
       return;
     }
@@ -329,10 +330,14 @@ class _RoutineDialogState extends State<RoutineDialog> {
     setState(() => _saving = true);
     final added = await widget.save(
       BridgeTaskEdit(
-        title: title.isEmpty ? prompt.split('\n').first : title,
-        prompt: prompt,
+        title: _title.text == task?.automation.title
+            ? null
+            : title.isEmpty
+            ? prompt.split('\n').first
+            : title,
+        prompt: _prompt.text == task?.prompt ? null : prompt,
         schedule: schedule,
-        delivery: _delivery,
+        delivery: _delivery == task?.automation.delivery ? null : _delivery,
       ),
     );
     if (!mounted) return;

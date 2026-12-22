@@ -809,7 +809,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
     calls.add('edit $id');
     taskEdits.add(edit);
     await hook('editScheduledTask');
-    return edit.schedule.kind == BridgeScheduleKind.webhook
+    return edit.schedule?.kind == BridgeScheduleKind.webhook
         ? 'http://127.0.0.1:3773/api/hooks/$id/secret'
         : null;
   }

@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use super::Host;
 use crate::agents::routine_copy;
@@ -15,11 +15,12 @@ pub struct ScheduledTask {
     pub failure: Option<String>,
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
+#[serde(default)]
 pub struct TaskEdit {
-    pub title: String,
-    pub prompt: String,
-    pub schedule: Schedule,
+    pub title: Option<String>,
+    pub prompt: Option<String>,
+    pub schedule: Option<Schedule>,
     pub delivery: Option<Delivery>,
 }
 
@@ -68,31 +69,29 @@ pub(crate) fn find(list: &Value, id: &str) -> Result<Value, String> {
         .ok_or_else(|| "This scheduled task no longer exists.".to_owned())
 }
 
-#[derive(Default)]
-pub(crate) struct Changed {
-    pub(crate) copy: Option<Value>,
-    pub(crate) webhook: Option<String>,
+pub(crate) enum Changed {
+    Fields(Map<String, Value>),
+    Removed,
 }
 
 pub(crate) async fn change(
     client: &Client,
     task: &Value,
     change: TaskChange,
-) -> Result<Changed, String> {
+) -> Result<(Changed, Option<String>), String> {
     let id = &task["id"];
-    let mut copy = routine_copy(task);
-    match change {
+    let edit = match change {
         TaskChange::RunNow => {
             client
                 .call("scheduledTasks.runNow", json!({"id": id}))
                 .await?;
-            return Ok(Changed::default());
+            return Ok((Changed::Fields(Map::new()), None));
         }
         TaskChange::Delete => {
             client
                 .call("scheduledTasks.delete", json!({"id": id}))
                 .await?;
-            return Ok(Changed::default());
+            return Ok((Changed::Removed, None));
         }
         TaskChange::Enabled(enabled) => {
             client
@@ -101,43 +100,51 @@ pub(crate) async fn change(
                     json!({"id": id, "enabled": enabled}),
                 )
                 .await?;
-            copy["enabled"] = json!(enabled);
-            return Ok(Changed {
-                copy: Some(copy),
-                webhook: None,
-            });
+            let fields = Map::from_iter([("enabled".to_owned(), json!(enabled))]);
+            return Ok((Changed::Fields(fields), None));
         }
-        TaskChange::Delivery(delivery) => deliver(task, &mut copy, delivery)?,
-        TaskChange::Edit(edit) => {
-            copy["title"] = json!(edit.title);
-            copy["prompt"] = json!(edit.prompt);
-            if routine(task).is_none_or(|kept| kept.schedule != edit.schedule) {
-                copy["schedule"] = schedule_json(&edit.schedule);
-            }
-            if let Some(delivery) = edit.delivery {
-                deliver(task, &mut copy, delivery)?;
-            }
-        }
+        TaskChange::Delivery(delivery) => TaskEdit {
+            delivery: Some(delivery),
+            ..TaskEdit::default()
+        },
+        TaskChange::Edit(edit) => edit,
+    };
+    let kept = routine(task);
+    if edit.delivery.is_some() && kept.as_ref().is_none_or(|kept| kept.delivery.is_none()) {
+        return Err("Each run of this task starts anew, so it has no delivery.".to_owned());
     }
+    let schedule = edit.schedule.map(|schedule| match &kept {
+        Some(kept) if kept.schedule == schedule => task["schedule"].clone(),
+        _ => schedule_json(&schedule),
+    });
+    let touched: Vec<_> = [
+        ("title", edit.title.map(Value::from)),
+        ("prompt", edit.prompt.map(Value::from)),
+        ("schedule", schedule),
+        ("sendMode", edit.delivery.map(|to| to.mode().into())),
+    ]
+    .into_iter()
+    .filter_map(|(key, value)| Some((key, value?)))
+    .collect();
+    if touched.is_empty() {
+        return Ok((Changed::Fields(Map::new()), None));
+    }
+    let mut copy = routine_copy(task);
     for key in ["threadId", "threadMode"] {
         if let Some(value) = task.get(key) {
             copy[key] = value.clone();
         }
     }
+    for (key, value) in &touched {
+        copy[*key] = value.clone();
+    }
     copy["requireExisting"] = json!(true);
     let saved = client.call("scheduledTasks.upsert", copy).await?;
     let saved = &saved["task"];
     let opened = task["schedule"]["type"] != "webhook";
-    Ok(Changed {
-        copy: Some(routine_copy(saved)),
-        webhook: webhook(saved).filter(|_| opened),
-    })
-}
-
-fn deliver(task: &Value, copy: &mut Value, delivery: Delivery) -> Result<(), String> {
-    if routine(task).is_none_or(|task| task.delivery.is_none()) {
-        return Err("Each run of this task starts anew, so it has no delivery.".to_owned());
-    }
-    copy["sendMode"] = json!(delivery.mode());
-    Ok(())
+    let fields = touched
+        .into_iter()
+        .map(|(key, _)| (key.to_owned(), saved[key].clone()))
+        .collect();
+    Ok((Changed::Fields(fields), webhook(saved).filter(|_| opened)))
 }

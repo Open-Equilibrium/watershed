@@ -334,9 +334,67 @@ pub(super) async fn changes(host: &remote::Host) {
     );
     held_rename(host, &thread).await;
     tasks(host, &thread).await;
+    edited_during_a_routine_run(host, &thread).await;
     let mut removals = host.agent_announcements().await.unwrap();
     host.agent_remove("news-bot").await.unwrap();
     announced(&mut removals).await;
+}
+
+async fn edited_during_a_routine_run(host: &remote::Host, thread: &remote::Thread) {
+    let add = async |title, prompt| {
+        let routine = every_hour(title, prompt);
+        let added = host.agent_routine_add("news-bot", routine).await.unwrap();
+        (added.id, every_hour(title, prompt).schedule)
+    };
+    let (feeds, hourly) = add("Feeds", "Read.").await;
+    let (runner, _) = add("Runner", "rewrite-task-wait").await;
+    let before = host.agent_changes("news-bot").await.unwrap().len();
+    let live = async || {
+        let tasks = host.watch_scheduled_tasks().await.unwrap().current();
+        let mut tasks = tasks.into_iter();
+        tasks.find(|task| task.automation.id == feeds).unwrap()
+    };
+    thread.run_automation_now(&runner).await.unwrap();
+    let rewritten = settle("the routine run rewrites the other routine", async || {
+        Some(live().await).filter(|task| task.prompt == "Read everything.")
+    })
+    .await;
+    assert_eq!(rewritten.automation.title, "All feeds");
+    assert_ne!(rewritten.automation.schedule, hourly);
+
+    let renamed = TaskEdit {
+        title: Some("Morning feeds".to_owned()),
+        ..TaskEdit::default()
+    };
+    for change in [
+        TaskChange::Enabled(false),
+        TaskChange::Delivery(Delivery::SteerOrStart),
+        TaskChange::Edit(renamed),
+    ] {
+        host.change_task(&feeds, change).await.unwrap();
+    }
+    let changed = live().await;
+    assert_eq!(changed.automation.title, "Morning feeds");
+    assert_eq!(changed.prompt, "Read everything.");
+    assert_eq!(
+        changed.automation.schedule, rewritten.automation.schedule,
+        "an edit leaves what the person did not touch"
+    );
+
+    thread.stop().await.unwrap();
+    let held = change_at(host, "news-bot", before).await;
+    assert_eq!(held.kind, AgentChangeKind::RoutineChanged);
+    assert!(held.held, "the agent's own change still waits for approval");
+    let kept = live().await;
+    assert_eq!(kept.prompt, "Read.");
+    assert_eq!(kept.automation.schedule, hourly);
+    assert_eq!(kept.automation.title, "Morning feeds");
+    assert!(!kept.automation.enabled);
+    assert_eq!(kept.automation.delivery, Some(Delivery::SteerOrStart));
+    assert_eq!(
+        host.agent_changes("news-bot").await.unwrap().len(),
+        before + 1
+    );
 }
 
 async fn tasks(host: &remote::Host, thread: &remote::Thread) {
@@ -355,9 +413,9 @@ async fn tasks(host: &remote::Host, thread: &remote::Thread) {
     assert_eq!(task.thread.as_deref(), Some(thread.id()));
 
     let edit = TaskEdit {
-        title: "Weekly digest".to_owned(),
-        prompt: "Sum up the week.".to_owned(),
-        schedule: task.automation.schedule.clone(),
+        title: Some("Weekly digest".to_owned()),
+        prompt: Some("Sum up the week.".to_owned()),
+        schedule: Some(task.automation.schedule.clone()),
         delivery: Some(Delivery::SteerOrStart),
     };
     let webhook = host.change_task(&added.id, TaskChange::Edit(edit)).await;

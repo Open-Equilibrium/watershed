@@ -32,15 +32,15 @@ fn a_task_shows_hidden_characters_and_saving_it_unchanged_keeps_them() {
     assert_eq!(shown.prompt, "one\ntw<U+200B>o");
     assert_eq!(shown.failure.as_deref(), Some("No<U+202E> model"));
     let saved = BridgeTaskEdit {
-        title: shown.automation.title,
-        prompt: shown.prompt,
-        schedule: shown.automation.schedule,
+        title: Some(shown.automation.title),
+        prompt: Some(shown.prompt),
+        schedule: Some(shown.automation.schedule),
         delivery: shown.automation.delivery,
     }
     .to_core()
     .unwrap();
-    assert_eq!(saved.title, task.automation.title);
-    assert_eq!(saved.prompt, task.prompt);
-    assert_eq!(saved.schedule, task.automation.schedule);
+    assert_eq!(saved.title, Some(task.automation.title));
+    assert_eq!(saved.prompt, Some(task.prompt));
+    assert_eq!(saved.schedule, Some(task.automation.schedule));
     assert_eq!(saved.delivery, task.automation.delivery);
 }

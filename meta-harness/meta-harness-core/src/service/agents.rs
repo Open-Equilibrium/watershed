@@ -3,14 +3,14 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use tokio::task::JoinHandle;
 
 use super::{Shared, sets, to};
 use crate::agents::{self, Agent, AgentChangeKind, Sent, Snapshot};
 use crate::api::{AgentsCall, ThreadCall};
 use crate::handoff::Handoff;
-use crate::host::scheduled_tasks;
+use crate::host::scheduled_tasks::{self, Changed};
 use crate::thread::TurnStatus;
 use crate::{
     AgentEvent, Permissions, SetChoice, StartThread, TaskChange, Thread, Workspace, arrival,
@@ -174,11 +174,8 @@ pub(super) async fn change_automation(
     let _serial = shared.agents.serial.lock().await;
     let answer = thread.forward(call).await?;
     if let Some(agent) = agent()? {
-        absorb_routines(shared, &agent, |routines| {
-            for task in routines.iter_mut().filter(|task| task["id"] == id.as_str()) {
-                task[key] = value.clone();
-            }
-        })?;
+        let fields = Map::from_iter([(key.to_owned(), value)]);
+        absorb_task(shared, &agent, &id, &Changed::Fields(fields))?;
     }
     Ok(answer)
 }
@@ -197,20 +194,25 @@ pub(super) async fn change_task(
     if let Some(agent) = &agent {
         staying(shared, &agent.id).await?;
     }
-    let runs = change == TaskChange::RunNow;
-    let changed = scheduled_tasks::change(&shared.host.client, &task, change).await?;
-    if let Some(agent) = agent.filter(|_| !runs) {
-        absorb_routines(shared, &agent, |routines| match &changed.copy {
-            Some(copy) => {
-                for routine in routines.iter_mut().filter(|routine| routine["id"] == id) {
-                    routine.clone_from(copy);
-                }
-            }
-            None => routines.retain(|routine| routine["id"] != id),
-        })?;
+    let (changed, webhook) = scheduled_tasks::change(&shared.host.client, &task, change).await?;
+    if let Some(agent) = agent {
+        absorb_task(shared, &agent, id, &changed)?;
         announce(shared);
     }
-    to(changed.webhook)
+    to(webhook)
+}
+
+fn absorb_task(shared: &Shared, agent: &Agent, id: &str, changed: &Changed) -> Result<(), String> {
+    absorb_routines(shared, agent, |routines| match changed {
+        Changed::Fields(fields) => {
+            for routine in routines.iter_mut().filter(|routine| routine["id"] == id) {
+                for (key, value) in fields {
+                    routine[key] = value.clone();
+                }
+            }
+        }
+        Changed::Removed => routines.retain(|routine| routine["id"] != id),
+    })
 }
 
 pub(super) async fn call(shared: &Arc<Shared>, call: AgentsCall) -> Result<Value, String> {
@@ -295,9 +297,7 @@ pub(super) async fn call(shared: &Arc<Shared>, call: AgentsCall) -> Result<Value
                 return Err(format!("Agent {name} has no routine {id}."));
             }
             thread.remove_routine(&id).await?;
-            absorb_routines(shared, &agent, |routines| {
-                routines.retain(|task| task["id"] != id.as_str());
-            })?;
+            absorb_task(shared, &agent, &id, &Changed::Removed)?;
             announce(shared);
             to(())
         }
