@@ -109,8 +109,8 @@ fn browser_tab(snapshot: &Value) -> Option<ServerBrowserTab> {
         can_go_back: snapshot["canGoBack"].as_bool().unwrap_or_default(),
         can_go_forward: snapshot["canGoForward"].as_bool().unwrap_or_default(),
         agent: snapshot["automationOwner"].is_string(),
-        reveal: text(&snapshot["revealRequest"]["id"])
-            .filter(|_| snapshot["reveal"].as_bool() == Some(true)),
+        reveal: (snapshot["reveal"].as_bool() == Some(true))
+            .then(|| text(&snapshot["revealRequest"]["id"]).unwrap_or_else(|| "opened".to_owned())),
         reveal_force: snapshot["revealRequest"]["force"].as_bool() == Some(true),
         hidden: snapshot["reveal"].as_bool() == Some(false),
         viewport: serde_json::from_value(snapshot["viewport"].clone()).ok(),
@@ -205,6 +205,12 @@ mod tests {
 
     #[test]
     fn only_server_tabs_are_browser_tabs_with_t3s_page_state_and_agent() {
+        let opened = json!({"sessions": [{"tabId": "t0", "runtime": "server", "reveal": true,
+            "navStatus": {"_tag": "Loading", "url": "https://a.dev/", "title": ""}}]});
+        let [opened] = &browser_tabs(&opened)[..] else {
+            panic!("a page a terminal command opens is a browser tab");
+        };
+        assert!(opened.reveal.is_some() && !opened.reveal_force);
         let list = json!({"sessions": [
             {"tabId": "t1", "runtime": "server", "canGoBack": true,
              "navStatus": {"_tag": "Success", "url": "https://a.dev/", "title": "A"},

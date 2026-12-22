@@ -15,6 +15,7 @@ import 'usage_limits_panel.dart';
 
 const _model = 'model';
 const _fork = 'fork';
+const _own = {_model, _fork, sideCommand, byTheWayCommand};
 
 class MentionOffers extends ChangeNotifier {
   MentionOffers(
@@ -152,31 +153,36 @@ class MentionOffers extends ChangeNotifier {
     ];
   }
 
-  List<MentionChoice> _builtIn(String wanted, {required bool first}) => [
-    for (final (name, detail, offered) in [
-      (_model, 'Switch response model for this thread', true),
-      (
-        _fork,
-        'Fork from the last response',
-        first &&
-            state.thread.requests.value.isEmpty &&
-            latestReplyTurn(state.thread) != null,
-      ),
-      (
-        clearCommand,
-        'Start a fresh session; earlier messages stay visible',
-        first && next.offersClear,
-      ),
-    ])
-      if (offered && name.contains(wanted))
+  List<MentionChoice> _builtIn(String wanted, {required bool first}) {
+    final aside = first && state.thread.sideChatRefusal == null;
+    return [
+      for (final (name, detail, offered) in [
+        (sideCommand, 'Ask a side question in a new side chat', aside),
+        (byTheWayCommand, 'Same as /side', aside),
+        (_model, 'Switch response model for this thread', true),
         (
-          name: name,
-          detail: detail,
-          label: null,
-          kind: MentionKind.builtIn,
-          icon: '',
+          _fork,
+          'Fork from the last response',
+          first &&
+              state.thread.requests.value.isEmpty &&
+              latestReplyTurn(state.thread) != null,
         ),
-  ];
+        (
+          clearCommand,
+          'Start a fresh session; earlier messages stay visible',
+          first && next.offersClear,
+        ),
+      ])
+        if (offered && name.contains(wanted))
+          (
+            name: name,
+            detail: detail,
+            label: null,
+            kind: MentionKind.builtIn,
+            icon: '',
+          ),
+    ];
+  }
 
   Future<void> _find(String trigger, String query) async {
     final lookups = _lookups;
@@ -220,7 +226,7 @@ class MentionOffers extends ChangeNotifier {
                   (s) => (s.name, s.description, MentionKind.skill),
                 )
               : catalog.commands
-                    .where((c) => c.name != _fork && c.name != _model)
+                    .where((c) => !_own.contains(c.name))
                     .map((c) => (c.name, c.description, MentionKind.command)))
         if (name.toLowerCase().contains(wanted))
           (name: name, detail: detail, label: null, kind: kind, icon: ''),
@@ -236,6 +242,8 @@ class MentionOffers extends ChangeNotifier {
       put('${choice.kind.sign}${choice.name} ');
     } else if (choice.name == _fork) {
       forkLatest(state, clear: () => put(''));
+    } else if (choice.name == sideCommand || choice.name == byTheWayCommand) {
+      put('/${choice.name} ');
     } else if (choice.name == clearCommand) {
       put('');
       next.intent.startFresh();

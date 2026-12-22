@@ -32,14 +32,33 @@ class AgentCardFrame extends StatelessWidget {
         children: [
           Text(title, style: Theme.of(context).textTheme.labelMedium),
           ...children,
-          Row(
-            spacing: spacing,
-            children: [
-              Icon(LucideIcons.shield, size: iconSize, color: ws.warning),
-              Text('Waiting for approval', style: compactStyle(ws.warning)),
-              const Spacer(),
-              ...actions,
-            ],
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: spacing,
+              runSpacing: WsMetrics.space2,
+              children: [
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: spacing,
+                  children: [
+                    Icon(LucideIcons.shield, size: iconSize, color: ws.warning),
+                    Text(
+                      'Waiting for approval',
+                      style: compactStyle(ws.warning),
+                    ),
+                  ],
+                ),
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: spacing,
+                  runSpacing: WsMetrics.space2,
+                  children: actions,
+                ),
+              ],
+            ),
           ),
         ],
       ),

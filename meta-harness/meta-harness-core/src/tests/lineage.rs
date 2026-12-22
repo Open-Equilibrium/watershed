@@ -163,6 +163,8 @@ async fn a_fork_resolves_its_parent_and_targets_only_live_turns_and_attached_ses
     let target = "thread-0123456789abcdef01234567";
     assert!(thread.fork(2, None).await.is_err());
     assert_eq!(thread.fork(1, Some(target.into())).await.unwrap(), target);
+    let side = "thread-0123456789abcdef0123456a";
+    assert_eq!(thread.side_chat(Some(side.into())).await.unwrap(), side);
     thread.merge_back().await.unwrap();
     thread.disconnect().await.unwrap();
     thread.stop_subagent("sub-1").await.unwrap();
@@ -181,6 +183,9 @@ async fn a_fork_resolves_its_parent_and_targets_only_live_turns_and_attached_ses
             json!({"type":"thread.fork","createdBy":"user","creationSource":"web",
                 "sourceThreadId":"thread-1","targetThreadId":target,"title":"Draft fork",
                 "sourcePoint":{"type":"run","runId":"r1"}}),
+            json!({"type":"thread.fork","createdBy":"user","creationSource":"web",
+                "sourceThreadId":"thread-1","targetThreadId":side,"title":"Side chat",
+                "sourcePoint":{"type":"latest_stable"},"sideChat":true}),
             json!({"type": "thread.merge_back", "createdBy": "user", "creationSource": "web",
                    "sourceThreadId": "thread-1", "targetThreadId": "t-root",
                    "sourcePoint": {"type": "run", "runId": "r1"}}),

@@ -5,12 +5,12 @@ use meta_harness_core::{
     HostSettings, HostSettingsPatch, KeepWhen, LimitsAccount, Listing, Mention, ModelAlias,
     ModelFallback, ModelPrice, Permissions, ProjectChoice, ProjectFile, ProjectFileStatus,
     ProjectScriptConfig, ProjectSettings, ProjectSettingsPatch, ProviderLimits, ResetCreditOption,
-    ResetCreditUse, ResetCredits, Retention, Schedule, ScheduleKind, SettleAfter, SnoozeDay,
-    SnoozePreset, Span, TokenSplit, UsageAccessRequest, UsageBucket, UsageLimits, UsagePeriod,
-    UsagePrices, UsageRead, UsageSource, UsageSummary, WorkflowChoice, WorkflowDefinitions,
-    WorkflowFile, WorkflowInbox, WorkflowProblem, WorkflowQuestion, WorkflowRunDetail,
-    WorkflowRunSummary, WorkflowStepEntry, WorkflowWrite, WorktreeSubmodules, WritingMode,
-    WritingStylePatch,
+    ResetCreditUse, ResetCredits, Retention, Schedule, ScheduleKind, ScheduledTask, SettleAfter,
+    SnoozeDay, SnoozePreset, Span, TokenSplit, UsageAccessRequest, UsageBucket, UsageLimits,
+    UsagePeriod, UsagePrices, UsageRead, UsageSource, UsageSummary, WorkflowChoice,
+    WorkflowDefinitions, WorkflowFile, WorkflowInbox, WorkflowProblem, WorkflowQuestion,
+    WorkflowRunDetail, WorkflowRunSummary, WorkflowStepEntry, WorkflowWrite, WorktreeSubmodules,
+    WritingMode, WritingStylePatch,
 };
 
 use super::visible::Visible;
@@ -36,6 +36,7 @@ use crate::api::project_settings::{
     BridgeProjectAction, BridgeProjectFile, BridgeProjectFileStatus, BridgeProjectSettings,
     BridgeProjectSettingsPatch,
 };
+use crate::api::scheduled_tasks::BridgeScheduledTask;
 use crate::api::session::{BridgeModelFallback, BridgePermissions};
 use crate::api::usage::{
     BridgeCategoryCost, BridgeExternalUsage, BridgeLimitsAccount, BridgeModelAlias,
@@ -122,9 +123,15 @@ mirrors! {
         after: change.after.text(),
         routine: change
             .routine
-            .and_then(|routine| convert::automations(vec![routine]).pop()),
+            .map(convert::automation),
         undone,
         held,
+    }
+    (task: ScheduledTask) -> BridgeScheduledTask {
+        automation: convert::automation(task.automation),
+        prompt: task.prompt.text(),
+        thread,
+        failure: task.failure.text(),
     }
     (mention: Mention) -> BridgeMention {
         agent,

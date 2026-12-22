@@ -1,6 +1,6 @@
 use super::*;
 
-pub(super) async fn checkout_and_terminal(host: &remote::Host) {
+pub(super) async fn checkout_and_terminal(host: &remote::Host, home: &Path) {
     let (_dir, repo, _) = fixture();
     let pixel = include_bytes!("../fixtures/pixel.png");
     std::fs::write(repo.join("pixel.png"), pixel).unwrap();
@@ -74,5 +74,29 @@ pub(super) async fn checkout_and_terminal(host: &remote::Host) {
         let media = meta_harness_core::Media::File(path);
         assert_eq!(thread.read_media(media).await.unwrap(), image);
     }
+    let checkout = settle("in its worktree", async || thread.worktree().await.unwrap()).await;
+    for (name, mime) in [("clip.mp4", "video/mp4"), ("tone.wav", "audio/wav")] {
+        std::fs::write(checkout.join(name), name).unwrap();
+        let media = meta_harness_core::Media::File(name.to_owned());
+        let read = thread.read_media(media).await.unwrap();
+        assert_eq!(
+            (read.mime_type.as_str(), read.bytes),
+            (mime, name.as_bytes().to_vec())
+        );
+    }
+    let beside = checkout.parent().unwrap().join("beside.png");
+    std::fs::write(&beside, pixel).unwrap();
+    std::fs::write(checkout.join("../notes.txt"), "private").unwrap();
+    for path in ["../beside.png", &beside.to_string_lossy()] {
+        let media = meta_harness_core::Media::File(path.to_owned());
+        assert_eq!(thread.read_media(media).await.unwrap(), image);
+    }
+    let text = meta_harness_core::Media::File("../notes.txt".to_owned());
+    assert_refused(
+        thread.read_media(text).await,
+        "AssetPreviewTypeValidationError",
+    );
     super::terminal::check(&thread).await;
+    super::terminal::command_output(&thread).await;
+    super::terminal::page(&thread, home).await;
 }

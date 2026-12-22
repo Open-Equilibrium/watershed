@@ -325,7 +325,7 @@ class OpenTabs extends ChangeNotifier {
     if (session.showDraft(key)) return true;
     final listed = _listed(place);
     if (listed == null) return false;
-    unawaited(session.openListed(listed));
+    unawaited(session.openListed(listed, inMain: true));
     return true;
   }
 

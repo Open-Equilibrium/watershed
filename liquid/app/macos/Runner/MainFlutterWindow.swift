@@ -71,6 +71,11 @@ class MainFlutterWindow: NSWindow {
     }
   }
 
+  @objc func windowShouldClose(_ sender: NSWindow) -> Bool {
+    NSApp.terminate(sender)
+    return false
+  }
+
   private func titleBarCall(_ call: FlutterMethodCall) {
     switch call.method {
     case "drag":

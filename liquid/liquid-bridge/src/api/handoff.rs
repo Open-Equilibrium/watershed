@@ -89,11 +89,20 @@ impl AgentSession {
         &self,
         environment_id: String,
         project_id: Option<String>,
+        request: Option<String>,
     ) -> Result<BridgeHandoff, String> {
         run(self
             .thread
-            .handoff_start(&environment_id, project_id.as_deref()))
+            .handoff_start(&environment_id, project_id.as_deref(), request.as_deref()))
         .map(handoff_of)
+    }
+
+    pub fn handoff_decline(&self, request: String) -> Result<(), String> {
+        run(self.thread.handoff_decline(&request))
+    }
+
+    pub fn link_decline(&self, request: String) -> Result<(), String> {
+        run(self.thread.link_decline(&request))
     }
 
     pub fn handoff_cancel(&self) -> Result<(), String> {

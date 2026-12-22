@@ -430,4 +430,34 @@ void main() {
     await beside.removeProject(acmeRoot);
     expect((state.startRoot.value, beside.startRoot.value), (null, null));
   });
+
+  testWidgets('a side chat asked for on a Page opens beside its own thread', (
+    tester,
+  ) async {
+    await start(tester);
+    await placeBoth();
+    final sides = state.sideChats = _Sides();
+    expect(await beside.thread.startSideChat(), isTrue);
+    await tester.pump();
+    expect(state.open.value.thread, 'thread-2');
+    expect(tests.sideChats, hasLength(1));
+    expect(login.sideChats, isEmpty);
+    expect(sides.opened, [('thread-2', tests.sideChats.single)]);
+  });
+}
+
+class _Sides implements SideChats {
+  final opened = <(String?, String)>[];
+
+  @override
+  void openSideChat(ThreadKey of, String thread) =>
+      opened.add((of.thread, thread));
+
+  @override
+  void dropSideChat(ThreadKey of, String thread) =>
+      opened.remove((of.thread, thread));
+
+  @override
+  bool holdsSideChat(ThreadKey of, String thread) =>
+      opened.contains((of.thread, thread));
 }

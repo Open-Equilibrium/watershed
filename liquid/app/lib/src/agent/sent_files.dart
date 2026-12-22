@@ -16,6 +16,7 @@ import '../theme/tokens.g.dart';
 import 'file_preview.dart';
 import 'host_picture.dart';
 import 'image_viewer.dart';
+import 'media_tile.dart';
 
 const _pictureHeight = 192.0;
 const _tile = Size(160, 120);
@@ -45,16 +46,34 @@ class SentFiles extends StatefulWidget {
 class _SentFilesState extends State<SentFiles> {
   var _all = false;
 
+  Widget _media(BridgeAttachment file, String type) {
+    final thread = widget.state.thread;
+    return MediaTile(
+      key: ValueKey(file.id),
+      name: file.shown,
+      type: type,
+      load: () async => (await thread.session!.attachmentMedia(file)).bytes,
+      onDownload: () => unawaited(thread.downloadSent(file)),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final pictures = [
       for (final file in widget.files)
         if (file.kind == BridgeAttachmentKind.image) file,
     ];
-    final files = [
-      for (final file in widget.files)
-        if (file.kind != BridgeAttachmentKind.image) file,
-    ];
+    final media = <Widget>[];
+    final files = <BridgeAttachment>[];
+    for (final file in widget.files) {
+      if (file.kind == BridgeAttachmentKind.image) continue;
+      final type = playableType(file.name, file.mimeType);
+      if (type == null) {
+        files.add(file);
+      } else {
+        media.add(_media(file, type));
+      }
+    }
     final folds = files.length > _foldAt;
     final shown = folds && !_all ? files.take(_foldAt - 1).toList() : files;
     return Column(
@@ -62,7 +81,7 @@ class _SentFilesState extends State<SentFiles> {
       spacing: WsMetrics.space1,
       children: [
         if (pictures.length == 1)
-          _picture(pictures, 0, height: _pictureHeight)
+          SentPicture(widget.state, pictures, 0, height: _pictureHeight)
         else if (pictures.isNotEmpty)
           Wrap(
             alignment: WrapAlignment.end,
@@ -70,7 +89,8 @@ class _SentFilesState extends State<SentFiles> {
             runSpacing: WsMetrics.space1,
             children: [
               for (var index = 0; index < pictures.length; index++)
-                _picture(
+                SentPicture(
+                  widget.state,
                   pictures,
                   index,
                   width: _tile.width,
@@ -79,6 +99,7 @@ class _SentFilesState extends State<SentFiles> {
                 ),
             ],
           ),
+        ...media,
         for (final file in shown) _FileCard(state: widget.state, file: file),
         if (folds)
           GhostButton(
@@ -90,15 +111,29 @@ class _SentFilesState extends State<SentFiles> {
       ],
     );
   }
+}
 
-  Widget _picture(
-    List<BridgeAttachment> pictures,
-    int index, {
-    double? width,
-    double? height,
-    BoxFit fit = BoxFit.contain,
-  }) {
-    final thread = widget.state.thread;
+class SentPicture extends StatelessWidget {
+  const SentPicture(
+    this.state,
+    this.pictures,
+    this.index, {
+    super.key,
+    this.width,
+    this.height,
+    this.fit = BoxFit.contain,
+  });
+
+  final SessionState state;
+  final List<BridgeAttachment> pictures;
+  final int index;
+  final double? width;
+  final double? height;
+  final BoxFit fit;
+
+  @override
+  Widget build(BuildContext context) {
+    final thread = state.thread;
     final session = thread.session;
     HostPicture picture(SessionBackend session, BridgeAttachment file) =>
         HostPicture(

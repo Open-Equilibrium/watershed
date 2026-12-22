@@ -11,6 +11,7 @@ use crate::thread_state::{self, Asks};
 #[serde(default, rename_all = "camelCase")]
 pub struct Signals {
     pub child: bool,
+    pub side_chat_of: Option<String>,
     pub subagents: u32,
     pub terminals: u32,
     pub request: Option<String>,
@@ -45,6 +46,13 @@ pub(crate) fn of(thread: &Value) -> Signals {
         && !thread_state::held_by_background_work(thread);
     Signals {
         child: child(thread),
+        side_chat_of: (thread["lineage"]["sideChat"] == true)
+            .then(|| {
+                thread["lineage"]["parentThreadId"]
+                    .as_str()
+                    .map(str::to_owned)
+            })
+            .flatten(),
         subagents: thread["runningSubagentCount"]
             .as_u64()
             .map_or_else(
@@ -216,6 +224,15 @@ mod tests {
                 thread[key] = value.clone();
             }
             assert_eq!(of(&thread).finished_ms.is_some(), finished, "{extra}");
+        }
+    }
+
+    #[test]
+    fn a_side_chat_names_the_thread_it_belongs_to() {
+        for (side, expected) in [(true, Some("root")), (false, None)] {
+            let thread = json!({"id": "one", "lineage":
+                {"parentThreadId": "root", "relationshipToParent": "fork", "sideChat": side}});
+            assert_eq!(of(&thread).side_chat_of.as_deref(), expected);
         }
     }
 

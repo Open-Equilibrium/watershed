@@ -7,6 +7,7 @@ import '../controls.dart';
 import '../diff/revert_dialog.dart';
 import '../links/thread_link.dart';
 import '../rust/api/events.dart';
+import '../rust/api/timeline.dart';
 import '../session/assistant_citation.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
@@ -25,6 +26,7 @@ import 'image_viewer.dart';
 import 'html_render.dart';
 import 'html_render_webkit.dart';
 import 'agent_chat.dart';
+import 'media_tile.dart';
 import 'message_actions.dart';
 import 'plan_card.dart';
 import 'sent_files.dart';
@@ -79,13 +81,26 @@ class ItemTile extends StatelessWidget {
           ));
   }
 
-  void _cite(String selected) {
+  void _cited(String selected, ValueChanged<AssistantCitation> use) {
     final cite = _citation(selected, chatMarkdownPlainText(item.text.value));
     if (cite == null) {
       state.notify(NoticeLevel.info, 'That selection cannot be cited.');
       return;
     }
-    state.addCitation(cite);
+    use(cite);
+  }
+
+  void _cite(String selected) => _cited(selected, state.addCitation);
+
+  ValueChanged<String>? _askAside() {
+    final thread = state.thread;
+    if (thread.sideChatRefusal != null) return null;
+    return (selected) => _cited(
+      selected,
+      (cite) => unawaited(
+        thread.startSideChat(draft: '${assistantCitationLink(cite)} '),
+      ),
+    );
   }
 
   void _reply() {
@@ -143,6 +158,17 @@ class ItemTile extends StatelessWidget {
     };
   }
 
+  bool get _stops =>
+      item.kind == BridgeItemKind.error || item.kind == BridgeItemKind.event;
+
+  VoidCallback? get _retry {
+    final thread = state.thread;
+    final retryable = thread.turns.value.any(
+      (turn) => turn.number == item.turn && turn.retryable,
+    );
+    return retryable ? () => unawaited(thread.retrySetup(item.turn)) : null;
+  }
+
   Widget? _time(int? atMs) =>
       atMs == null ? null : MessageTime(atMs, now: state.clock());
 
@@ -152,16 +178,33 @@ class ItemTile extends StatelessWidget {
     int index,
   ) {
     final session = state.thread.session;
+    String? playable(MarkdownPicture picture) => playableType(
+      hostPath(picture.source) ?? Uri.tryParse(picture.source)?.path ?? '',
+    );
     HostPicture? hosted(MarkdownPicture picture) =>
         switch (hostPath(picture.source)) {
-          final path? when session != null => HostPicture(
-            session,
-            '${item.id} $path',
-            (session) => session.fileMedia(path),
-          ),
+          final path? when session != null && playable(picture) == null =>
+            HostPicture(
+              session,
+              '${item.id} $path',
+              (session) => session.fileMedia(path),
+            ),
           _ => null,
         };
     final (:source, :name) = pictures[index];
+    if (playable(pictures[index]) case final type?) {
+      final path = hostPath(source);
+      if (path == null || session == null) {
+        return PictureUnavailable(name, what: mediaUnavailable(type));
+      }
+      return MediaTile(
+        key: ValueKey((item.id, path)),
+        name: name.isEmpty ? path.split(RegExp(r'[/\\]')).last : name,
+        type: type,
+        load: () async => (await session.fileMedia(path)).bytes,
+        onDownload: () => unawaited(state.thread.downloadMedia(path)),
+      );
+    }
     final size = item.facts.value.sizes
         .where((size) => size.source == source)
         .firstOrNull;
@@ -193,16 +236,13 @@ class ItemTile extends StatelessWidget {
     );
   }
 
-  Widget _markdown(
-    BuildContext context,
-    String text, {
-    ValueChanged<String>? onCite,
-  }) {
+  Widget _markdown(BuildContext context, String text, {bool cites = false}) {
     final workspace = this.workspace;
     return MarkdownView(
       text: text,
       chat: true,
-      onCite: onCite,
+      onCite: cites ? _cite : null,
+      askAside: cites ? _askAside : null,
       runnable: item.outcome.value != null,
       picture: (pictures, index) => _picture(context, pictures, index),
       embed: workspace == null
@@ -232,6 +272,7 @@ class ItemTile extends StatelessWidget {
         item.sent,
         item.steer,
         item.facts,
+        if (_stops) thread.turns,
       ]),
       builder: (context, _) {
         final text = item.text.value;
@@ -319,11 +360,11 @@ class ItemTile extends StatelessWidget {
             ],
           ),
           BridgeItemKind.assistantMessage => switch (replyPlace) {
-            null => _markdown(context, text, onCite: _cite),
+            null => _markdown(context, text, cites: true),
             final place => HoverActions(
               end: false,
               alwaysVisible: place.alwaysVisible,
-              message: _markdown(context, text, onCite: _cite),
+              message: _markdown(context, text, cites: true),
               actions: [
                 CopyMessage(text),
                 if (item.outcome.value != null) ...[
@@ -350,14 +391,19 @@ class ItemTile extends StatelessWidget {
             text,
             info: !item.warning,
           ),
-          BridgeItemKind.error => _ErrorRow(text: text),
+          BridgeItemKind.error => _ErrorRow(text: text, onRetry: _retry),
           BridgeItemKind.taskList => TaskListRow(item: item),
           BridgeItemKind.proposedPlan => PlanCard(text: text, state: state),
           BridgeItemKind.event => EventRow(
+            state: state,
             item: item,
             onOpenThread: (id) => unawaited(thread.openRelated(id)),
+            onRetry:
+                item.facts.value.event?.kind == BridgeChatEventKind.interrupted
+                ? _retry
+                : null,
           ),
-          _ => ToolRow(item: item),
+          _ => ToolRow(item: item, output: thread.commandOutput),
         };
       },
     );
@@ -404,13 +450,24 @@ int? _endedAt(SessionState state, int turn) => state.thread.turns.value
     ?.toInt();
 
 class _ErrorRow extends StatelessWidget {
-  const _ErrorRow({required this.text});
+  const _ErrorRow({required this.text, this.onRetry});
 
   final String text;
+  final VoidCallback? onRetry;
 
   @override
-  Widget build(BuildContext context) =>
-      WarningNotice(_errorMessage(text), danger: true);
+  Widget build(BuildContext context) => WarningNotice(
+    _errorMessage(text),
+    danger: true,
+    actions: [
+      if (onRetry != null)
+        SecondaryButton(
+          icon: LucideIcons.rotateCcw,
+          label: 'Retry',
+          onPressed: onRetry,
+        ),
+    ],
+  );
 
   static String _errorMessage(String text) {
     try {
