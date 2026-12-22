@@ -164,14 +164,21 @@ impl Index {
                 }
             }
         }
-        let mut tail = self.rows.split_off(from);
-        tail.retain(|row| self.positions.contains_key(&row.id));
-        self.rows.append(&mut tail);
+        if from < self.rows.len() {
+            let mut at = 0;
+            self.rows.retain(|row| {
+                at += 1;
+                at <= from || self.positions.contains_key(&row.id)
+            });
+        }
         for row in placed.values() {
             from = from.min(self.spot(&row.sort, &row.id));
         }
-        self.rows.extend(placed.into_values());
-        self.rows[from..].sort_by(|one, other| (&one.sort, &one.id).cmp(&(&other.sort, &other.id)));
+        if !placed.is_empty() {
+            self.rows.extend(placed.into_values());
+            self.rows[from..]
+                .sort_by(|one, other| (&one.sort, &one.id).cmp(&(&other.sort, &other.id)));
+        }
         self.reposition(from);
         Ok(())
     }

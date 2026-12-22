@@ -659,7 +659,7 @@ impl Eval<'_> {
                 Expr::Ref(index) if settled(arg) => {
                     format!(" {:?}", self.references[*index].ids())
                 }
-                Expr::Ref(index) if self.references[*index].ids().len() == 1 => {
+                Expr::Ref(index) if self.references[*index].ids().len() != 2 => {
                     let operand = self.operand(arg);
                     self.read.borrow_mut().insert(*index, operand.clone());
                     match operand {
