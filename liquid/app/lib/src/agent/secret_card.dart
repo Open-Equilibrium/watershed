@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../link_address.dart';
 import '../listening.dart';
 import '../controls.dart';
 import '../rust/api/events.dart';
@@ -249,7 +250,12 @@ class _SecretCardState extends State<SecretCard> with Listening<SecretCard> {
           const TextSpan(text: ' '),
           WidgetSpan(
             alignment: PlaceholderAlignment.middle,
-            child: _Link(state: widget.state, url: url),
+            child: LinkAddress(
+              url: url,
+              onOpen: canOpenInBrowser(url)
+                  ? () => unawaited(openInBrowser(widget.state, url))
+                  : null,
+            ),
           ),
         ],
       ],
@@ -387,51 +393,5 @@ class _Input {
       ..clear()
       ..dispose();
     focus.dispose();
-  }
-}
-
-class _Link extends StatelessWidget {
-  const _Link({required this.state, required this.url});
-
-  final SessionState state;
-  final String url;
-
-  @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    final host = Uri.tryParse(url)?.host ?? '';
-    final opens = canOpenInBrowser(url);
-    final content = Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          host.isEmpty ? url : host,
-          style: TextStyle(
-            color: ws.text,
-            fontSize: WsMetrics.fsUi,
-            fontWeight: WsMetrics.fwMedium,
-            decoration: opens ? TextDecoration.underline : TextDecoration.none,
-          ),
-        ),
-        if (opens)
-          Icon(
-            LucideIcons.arrowUpRight,
-            size: WsMetrics.iconSm,
-            color: ws.text,
-          ),
-      ],
-    );
-    return Tooltip(
-      message: url,
-      child: opens
-          ? MouseRegion(
-              cursor: SystemMouseCursors.click,
-              child: GestureDetector(
-                onTap: () => unawaited(openInBrowser(state, url)),
-                child: content,
-              ),
-            )
-          : content,
-    );
   }
 }
