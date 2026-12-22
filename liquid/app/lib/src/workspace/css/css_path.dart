@@ -1,5 +1,6 @@
 import 'package:flutter/painting.dart';
 
+import 'css_reach.dart';
 import 'css_value.dart';
 
 final _pathToken = RegExp(
@@ -69,7 +70,7 @@ List<String> pathTokens(String d) => [
   for (final found in _pathToken.allMatches(d)) found[0]!,
 ];
 
-Path svgPath(String d, [Joints? joints]) {
+Path svgPath(String d, {Joints? joints, Reach? reach}) {
   final tokens = pathTokens(d);
   final path = Path();
   var index = 0;
@@ -88,6 +89,11 @@ Path svgPath(String d, [Joints? joints]) {
     }
     index++;
     return number(token);
+  }
+
+  void step(Offset from, List<Offset> points) {
+    joints?.step(points);
+    reach?.curve([from, ...points]);
   }
 
   final given = <double>[];
@@ -110,6 +116,7 @@ Path svgPath(String d, [Joints? joints]) {
     if (kind == 'Z' && more()) command = '';
     given.clear();
     at = 0;
+    final from = Offset(x, y);
     while (given.length < needs) {
       final flag = kind == 'A' && (given.length == 3 || given.length == 4);
       final value = read(flag: flag);
@@ -125,15 +132,15 @@ Path svgPath(String d, [Joints? joints]) {
       case 'L':
         (x, y) = (ox + next(), oy + next());
         path.lineTo(x, y);
-        joints?.step([Offset(x, y)]);
+        step(from, [Offset(x, y)]);
       case 'H':
         x = ox + next();
         path.lineTo(x, y);
-        joints?.step([Offset(x, y)]);
+        step(from, [Offset(x, y)]);
       case 'V':
         y = oy + next();
         path.lineTo(x, y);
-        joints?.step([Offset(x, y)]);
+        step(from, [Offset(x, y)]);
       case 'C' || 'S':
         final smooth = kind == 'S';
         final reflect = smooth && 'CS'.contains(last) && last.isNotEmpty;
@@ -142,11 +149,7 @@ Path svgPath(String d, [Joints? joints]) {
         (controlX, controlY) = (ox + next(), oy + next());
         (x, y) = (ox + next(), oy + next());
         path.cubicTo(x1, y1, controlX, controlY, x, y);
-        joints?.step([
-          Offset(x1, y1),
-          Offset(controlX, controlY),
-          Offset(x, y),
-        ]);
+        step(from, [Offset(x1, y1), Offset(controlX, controlY), Offset(x, y)]);
       case 'Q' || 'T':
         final smooth = kind == 'T';
         final reflect = 'QT'.contains(last) && last.isNotEmpty;
@@ -159,11 +162,10 @@ Path svgPath(String d, [Joints? joints]) {
         }
         (x, y) = (ox + next(), oy + next());
         path.quadraticBezierTo(controlX, controlY, x, y);
-        joints?.step([Offset(controlX, controlY), Offset(x, y)]);
+        step(from, [Offset(controlX, controlY), Offset(x, y)]);
       case 'A':
         final (rx, ry, turn) = (next(), next(), next());
         final (large, sweep) = (next() != 0, next() != 0);
-        final from = Offset(x, y);
         (x, y) = (ox + next(), oy + next());
         void arc(Path path) => path.arcToPoint(
           Offset(x, y),
@@ -173,6 +175,14 @@ Path svgPath(String d, [Joints? joints]) {
           clockwise: sweep,
         );
         arc(path);
+        reach?.arc(
+          from,
+          Offset(x, y),
+          Offset(rx, ry),
+          turn,
+          large: large,
+          sweep: sweep,
+        );
         if (joints != null) {
           final alone = Path()..moveTo(from.dx, from.dy);
           arc(alone);
