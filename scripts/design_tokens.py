@@ -144,7 +144,7 @@ def render(css):
         for name, (_, expression) in values.items():
             lines.append(f"    {camel(name)}: " + "\n".join(expression) + ",")
         lines.append("  );")
-    adjustable = [name for name in light if name.startswith(("text", "border"))]
+    adjustable = [name for name in light if name.startswith(("text", "border")) and swatch(name, light[name])[0] == "Color"]
     if adjustable:
         lines += ["", "  WsPalette copyWith({"]
         lines += [f"    Color? {camel(name)}," for name in adjustable]
