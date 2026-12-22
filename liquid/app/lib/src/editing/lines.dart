@@ -43,14 +43,18 @@ class Lines {
     return low;
   }
 
-  String shown(int line) {
+  static String drawn(String text) =>
+      text.contains(_breaks) ? text.replaceAll(_breaks, ' ') : text;
+
+  String shown(int line) => drawn(raw(line));
+
+  String raw(int line) {
     final start = _starts[line];
     var end = endOf(line);
     if (end > start && line + 1 < count && _text.codeUnitAt(end - 1) == 0x0D) {
       end--;
     }
-    final text = _text.substring(start, end);
-    return text.contains(_breaks) ? text.replaceAll(_breaks, ' ') : text;
+    return _text.substring(start, end);
   }
 
   LineSplice change(String text, TextChange change) {

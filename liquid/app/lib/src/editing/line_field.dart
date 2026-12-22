@@ -137,7 +137,7 @@ class LineFieldState extends State<LineField>
   EdgeDraggingAutoScroller? _edgeAcross;
   EdgeDraggingAutoScroller? _edgeAround;
   ViewportOffset? _sideways;
-  TextChange? _known;
+  ({String text, TextChange? change})? _known;
   Timer? _blinking;
   var _lit = true;
   var _inHistory = false;
@@ -305,8 +305,9 @@ class LineFieldState extends State<LineField>
     if (now == before) return;
     _value = now;
     if (now.text != before.text) {
+      final known = _known;
       final change =
-          _known ??
+          (identical(known?.text, now.text) ? known?.change : null) ??
           changeBetween(before.text, now.text, now.selection.extentOffset);
       final splice = _lines.change(now.text, change);
       _splice(splice);
@@ -405,17 +406,19 @@ class LineFieldState extends State<LineField>
   void _write(
     TextEditingValue next,
     TextChange? change,
-    SelectionChangedCause? cause,
-  ) {
+    SelectionChangedCause? cause, {
+    bool asIs = false,
+  }) {
     final before = _value;
     var formatted = next;
-    if (next.text != before.text ||
-        before.composing.isValid && !next.composing.isValid) {
+    if (!asIs &&
+        (next.text != before.text ||
+            before.composing.isValid && !next.composing.isValid)) {
       for (final formatter in widget.inputFormatters) {
         formatted = formatter.formatEditUpdate(before, formatted);
       }
     }
-    _known = identical(formatted.text, next.text) ? change : null;
+    _known = (text: next.text, change: change);
     try {
       widget.controller.value = formatted;
     } finally {
@@ -425,10 +428,14 @@ class LineFieldState extends State<LineField>
     if (cause != SelectionChangedCause.drag) revealCaret();
   }
 
-  void userUpdate(TextEditingValue next, SelectionChangedCause? cause) {
+  void userUpdate(
+    TextEditingValue next,
+    SelectionChangedCause? cause, {
+    bool asIs = false,
+  }) {
     if (widget.readOnly && next.text != _value.text) return;
     _hideMenu();
-    _write(next, null, cause);
+    _write(next, null, cause, asIs: asIs);
   }
 
   void replace(TextRange range, String inserted, SelectionChangedCause? cause) {
