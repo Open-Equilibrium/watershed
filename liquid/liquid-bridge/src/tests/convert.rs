@@ -597,7 +597,7 @@ fn a_pull_request_crosses_with_its_checks_action_and_prompts_with_hidden_charact
         head_sha: Some("abc1234".to_owned()),
         abilities: meta_harness_core::PullRequestAbilities {
             edit_comment: true,
-            edit: true,
+            edit: false,
             label: Some(false),
             verdicts: vec!["approve".to_owned()],
             workflow_approvals: 2,
@@ -620,7 +620,7 @@ fn a_pull_request_crosses_with_its_checks_action_and_prompts_with_hidden_charact
             can.request_reviewers,
             can.workflow_approvals
         ),
-        (true, Some(false), None, 2)
+        (false, Some(false), None, 2)
     );
     assert_eq!(can.verdicts, ["approve"]);
     assert_eq!(detail.raw_title.as_deref(), Some("Add\u{200b}it"));

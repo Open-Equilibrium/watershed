@@ -97,9 +97,9 @@ impl Project {
     calls! {
         threads() -> Vec<ThreadSummary> => ProjectCall::Threads;
         only_thread_in_worktree(thread: &ThreadSummary) -> bool =>
-            ProjectCall::OnlyThreadInWorktree(thread.clone());
+            ProjectCall::OnlyThreadInWorktree(Box::new(thread.clone()));
         delete(thread: &ThreadSummary, worktree: bool) -> () =>
-            ProjectCall::Delete { thread: thread.clone(), worktree };
+            ProjectCall::Delete { thread: Box::new(thread.clone()), worktree };
         archive(thread: &str, archived: bool) -> () =>
             ProjectCall::Archive { thread: thread.to_owned(), archived };
         move_thread(thread: &str, root: Option<&str>) -> () =>

@@ -256,9 +256,9 @@ pub(crate) enum ProjectCall {
     Threads,
     Start(StartThread),
     Open(String),
-    OnlyThreadInWorktree(ThreadSummary),
+    OnlyThreadInWorktree(Box<ThreadSummary>),
     Delete {
-        thread: ThreadSummary,
+        thread: Box<ThreadSummary>,
         worktree: bool,
     },
     Archive {
