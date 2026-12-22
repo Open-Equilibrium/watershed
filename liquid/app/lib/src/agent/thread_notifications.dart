@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 
 import '../notifications/notification_gate.dart';
@@ -32,6 +34,7 @@ class ThreadNotifications {
 
   late final AppLifecycleListener _lifecycle;
   late NotificationMode _mode;
+  bool _refused = false;
 
   final _gates = <String, NotificationGate>{};
   final _shown = <NotifiedThread, int>{};
@@ -194,9 +197,26 @@ class ThreadNotifications {
       return;
     }
     if (!mode.shown) return;
-    _system.show(thread, title: title, body: listed.thread.title);
+    unawaited(_show(thread, title, listed.thread.title));
     _shown[thread] = listed.thread.visitedMs ?? 0;
     _system.badge(_shown.length);
+  }
+
+  Future<void> _show(NotifiedThread thread, String title, String body) async {
+    try {
+      await _system.show(thread, title: title, body: body);
+      _refused = false;
+    } on Object {
+      if (_shown.remove(thread) == null) return;
+      _system.badge(_shown.length);
+      if (_refused) return;
+      _refused = true;
+      _state.notify(
+        NoticeLevel.warning,
+        'macOS did not show a thread notification. Allow notifications for '
+        'Liquid in your system settings.',
+      );
+    }
   }
 
   void _open(NotifiedThread thread) {

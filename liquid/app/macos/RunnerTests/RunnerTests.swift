@@ -17,9 +17,9 @@ class RunnerTests: XCTestCase {
     XCTAssertEqual(
       content.userInfo as? [String: String], ["environment": "env-1", "thread": "one"])
     XCTAssertNil(threadNotificationContent(["thread": "one"]))
+    let elsewhere = thread.merging(["environment": "env-2"]) { $1 }
     XCTAssertNotEqual(
-      threadNotificationIdentifier(thread),
-      threadNotificationIdentifier(["environment": "env-2", "thread": "one"]))
+      threadNotificationIdentifier(thread), threadNotificationIdentifier(elsewhere))
   }
 
   func testRefusedHelperShowsItsOwnMessage() {

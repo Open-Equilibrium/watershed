@@ -9,7 +9,7 @@ abstract interface class SystemNotifications {
 
   Future<bool> askPermission();
 
-  void show(
+  Future<void> show(
     NotifiedThread thread, {
     required String title,
     required String body,
@@ -47,11 +47,15 @@ class ChannelNotifications implements SystemNotifications {
       await _channel.invokeMethod<bool>('ask') ?? false;
 
   @override
-  void show(
+  Future<void> show(
     NotifiedThread thread, {
     required String title,
     required String body,
-  }) => _send('show', {..._arguments(thread), 'title': title, 'body': body});
+  }) => _channel.invokeMethod<void>('show', {
+    ..._arguments(thread),
+    'title': title,
+    'body': body,
+  });
 
   @override
   void withdraw(Iterable<NotifiedThread> threads) =>

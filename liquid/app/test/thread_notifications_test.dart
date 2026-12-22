@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/notifications/notification_gate.dart';
 import 'package:liquid/src/notifications/notification_settings.dart';
@@ -14,6 +15,7 @@ import 'focus_kit.dart';
 class _System implements SystemNotifications {
   final log = <String>[];
   Future<bool> Function() permission = () async => true;
+  Object? refusal;
   void Function(NotifiedThread thread)? open;
 
   @override
@@ -26,11 +28,14 @@ class _System implements SystemNotifications {
   }
 
   @override
-  void show(
+  Future<void> show(
     NotifiedThread thread, {
     required String title,
     required String body,
-  }) => log.add('show ${thread.thread}: $title / $body');
+  }) async {
+    log.add('show ${thread.thread}: $title / $body');
+    if (refusal case final refusal?) throw refusal;
+  }
 
   @override
   void withdraw(Iterable<NotifiedThread> threads) =>
@@ -275,6 +280,45 @@ void main() {
     await bench.state.removeHost('again');
     await tester.pump();
     expect(system.log, isEmpty);
+  });
+
+  testWidgets('an alert macOS refuses does not count on the Dock, and Liquid '
+      'says so once', (tester) async {
+    final bench = await show(tester, alerts);
+    system.refusal = StateError('refused');
+    away(tester);
+    await change(tester, bench, [
+      done('one', 'Fix login'),
+      done('two', 'Write docs'),
+    ]);
+    expect(system.log.last, 'badge 0');
+    expect(
+      [for (final notice in bench.state.notices.value) notice.text],
+      [
+        'macOS did not show a thread notification. Allow notifications for '
+            'Liquid in your system settings.',
+      ],
+    );
+  });
+
+  test('a refused alert reaches its caller', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    const channel = MethodChannel('liquid/notifications');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          ..setMockMethodCallHandler(
+            channel,
+            (call) async => throw PlatformException(code: 'show'),
+          );
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await expectLater(
+      ChannelNotifications().show(
+        (environment: 'env', thread: 'one'),
+        title: 'Thread failed',
+        body: 'Fix login',
+      ),
+      throwsA(isA<PlatformException>()),
+    );
   });
 
   testWidgets('Settings › General asks macOS only when notifications are '

@@ -36,8 +36,15 @@ final class ThreadNotifications: NSObject, UNUserNotificationCenterDelegate {
       else { return result(nil) }
       center.add(
         UNNotificationRequest(
-          identifier: threadNotificationIdentifier(thread), content: content, trigger: nil))
-      result(nil)
+          identifier: threadNotificationIdentifier(thread), content: content, trigger: nil)
+      ) { error in
+        DispatchQueue.main.async {
+          result(
+            error.map {
+              FlutterError(code: "show", message: $0.localizedDescription, details: nil)
+            })
+        }
+      }
     case "withdraw":
       let threads = call.arguments as? [[String: String]] ?? []
       let identifiers = threads.map(threadNotificationIdentifier)
