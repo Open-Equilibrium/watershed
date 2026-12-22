@@ -158,6 +158,7 @@ fn block_kind(name: Option<&str>) -> &'static str {
         Some("whiteboard") => "Whiteboard",
         Some("calculation") => "Calculation",
         Some("chart") => "Chart",
+        Some("conversation") => "Conversation",
         Some("database") => "Table",
         _ => "Block",
     }
@@ -177,6 +178,7 @@ fn summary(doc: &AutoCommit, target: &Target) -> Option<(&'static str, String)> 
                 "Code" => model::code(doc, block)?.text,
                 "Math" => model::math(doc, block)?,
                 "Media" => model::media(doc, block)?.name,
+                "Conversation" => crate::conversation::title(doc, &BlockId::stored(block)),
                 _ => {
                     let mut out = Vec::new();
                     scalars(doc, &obj, &mut out);

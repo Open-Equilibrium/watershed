@@ -128,6 +128,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
   BridgeHostSettings hostSettingsValue = fakeHostSettings();
   Object? hostSettingsError;
   List<BridgeModelFavorite> favoriteList = [];
+  BridgeCatalog catalogValue = const BridgeCatalog(commands: [], skills: []);
   final catalogTools = <(BridgeSetChoice, BridgeToolChanges)>[];
   final textGenerationGates = <String, Completer<void>>{};
   bool onlyInWorktree = false;
@@ -623,7 +624,7 @@ class FakeAgentHost with CallHooks implements HostBackend {
     BridgeToolChanges changes = noToolChanges,
   }) async {
     catalogTools.add((choice, changes));
-    return const BridgeCatalog(commands: [], skills: []);
+    return catalogValue;
   }
 
   @override
@@ -909,6 +910,7 @@ BridgeAgent agentOf(
   List<String>? threads,
   int? nextRunMs,
   String? set,
+  BridgePermissions permissions = BridgePermissions.supervised,
 }) => BridgeAgent(
   id: 'agent-$name',
   setId: set,
@@ -923,7 +925,7 @@ BridgeAgent agentOf(
     optionIds: [],
     values: [],
   ),
-  permissions: BridgePermissions.supervised,
+  permissions: permissions,
   memory: '/home/agents/agent-$name/memory',
   thread: thread ?? 'thread-$name',
   threads: threads ?? [thread ?? 'thread-$name'],
@@ -1139,7 +1141,10 @@ class FakeSession with CallHooks implements SessionBackend {
   BridgePermissions? mode;
 
   @override
-  Future<BridgePermissions?> permissions() async => mode;
+  Future<BridgePermissions?> permissions() async {
+    await hook('permissions');
+    return mode;
+  }
 
   @override
   Future<void> setModel(BridgeModelChoice model) async {
