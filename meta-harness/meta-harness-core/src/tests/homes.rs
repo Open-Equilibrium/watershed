@@ -230,6 +230,117 @@ fn a_tampered_skill_list_never_removes_folders_outside_the_skills() {
 }
 
 #[test]
+fn an_edit_writes_only_the_skill_it_changes_and_mends_what_was_changed_by_hand() {
+    let dir = Dir::new();
+    let homes = Homes::under(&dir.join("meta"));
+    let mut wanted = blocks();
+    for name in ["first", "second", "third"] {
+        let text = format!("---\nname: {name}\ndisable-model-invocation: true\n---\n");
+        let files = [
+            ("SKILL.md".to_owned(), text),
+            ("notes/a.md".to_owned(), "a".to_owned()),
+        ];
+        wanted.skills.insert(name.to_owned(), files.into());
+    }
+    let root = dir.join("meta/harness");
+    let old = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1);
+    let rewritten = |blocks: &Blocks| {
+        let files = |root: &Path| {
+            let all = listing(root).into_iter().map(|path| root.join(path));
+            all.filter(|path| path.is_file()).collect::<Vec<_>>()
+        };
+        for file in files(&root) {
+            let file = std::fs::File::options().write(true).open(file).unwrap();
+            file.set_modified(old).unwrap();
+        }
+        write(&homes, blocks, &dir);
+        let new = |path: &PathBuf| path.metadata().unwrap().modified().unwrap() != old;
+        let new = files(&root).into_iter().filter(new);
+        new.map(|path| path.strip_prefix(&root).unwrap().to_path_buf())
+            .collect::<Vec<_>>()
+    };
+    write(&homes, &wanted, &dir);
+    assert!(rewritten(&wanted).is_empty());
+
+    let edited = wanted.skills.get_mut("second").unwrap();
+    edited.insert("notes/a.md".to_owned(), "b".to_owned());
+    let changed = rewritten(&wanted);
+    assert!(!changed.is_empty());
+    for path in &changed {
+        assert!(
+            path.starts_with("claude/skills/second") || path.starts_with("codex/skills/second")
+        );
+    }
+
+    let first = homes.codex.join("skills/first");
+    put(first.join("notes/a.md"), "by hand");
+    put(homes.claude.join("skills/first/extra.md"), "by hand");
+    std::fs::remove_dir_all(homes.claude.join("skills/third")).unwrap();
+    write(&homes, &wanted, &dir);
+    assert_eq!(read(&first.join("notes/a.md")), "a");
+    assert!(first.join("agents/openai.yaml").exists());
+    assert!(!homes.claude.join("skills/first/extra.md").exists());
+    assert_eq!(read(&homes.claude.join("skills/third/notes/a.md")), "a");
+
+    wanted.skills.remove("third");
+    assert_eq!(rewritten(&wanted).len(), 2);
+    assert!(!homes.claude.join("skills/third").exists());
+}
+
+#[test]
+fn a_skill_or_file_renamed_only_in_case_is_there_under_its_new_name() {
+    for (old, new, file) in [
+        ("review", "Review", "notes.md"),
+        ("Review", "review", "notes.md"),
+        ("review", "review", "Notes.md"),
+    ] {
+        let dir = Dir::new();
+        let homes = Homes::under(&dir.join("meta"));
+        let files = |file| [("SKILL.md", "---\nname: review\n---\n"), (file, "a")];
+        write(&homes, &skill(old, &files("notes.md")), &dir);
+        write(&homes, &skill(new, &files(file)), &dir);
+        for home in [&homes.claude, &homes.codex] {
+            let there: Vec<PathBuf> = listing(&home.join("skills"));
+            let wanted = [
+                new.to_owned(),
+                format!("{new}/SKILL.md"),
+                format!("{new}/{file}"),
+            ];
+            let mut wanted = wanted.map(PathBuf::from).to_vec();
+            wanted.sort();
+            assert_eq!(there, wanted);
+        }
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_in_place_of_a_skill_or_its_file_is_replaced_by_the_real_one() {
+    let dir = Dir::new();
+    let homes = Homes::under(&dir.join("meta"));
+    let text = "---\nname: example\n---\n";
+    let blocks = skill("example", &[("SKILL.md", text)]);
+    write(&homes, &blocks, &dir);
+    let outside = dir.join("outside/SKILL.md");
+    put(&outside, text);
+    let folder = homes.claude.join("skills/example");
+    for (link, target) in [
+        (folder.clone(), dir.join("outside")),
+        (folder.join("SKILL.md"), outside.clone()),
+    ] {
+        if link.is_dir() {
+            std::fs::remove_dir_all(&link).unwrap();
+        } else {
+            std::fs::remove_file(&link).unwrap();
+        }
+        std::os::unix::fs::symlink(target, &link).unwrap();
+        write(&homes, &blocks, &dir);
+        assert!(!std::fs::symlink_metadata(&link).unwrap().is_symlink());
+        assert_eq!(read(&outside), text);
+    }
+}
+
+#[test]
 fn a_skill_left_half_written_by_a_failed_write_is_removed_by_the_next_write() {
     let dir = Dir::new();
     let homes = Homes::under(&dir.join("meta"));
