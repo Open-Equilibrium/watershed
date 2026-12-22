@@ -194,6 +194,28 @@ fn undo_takes_back_the_chosen_thread_and_passes_over_a_followed_title() {
 }
 
 #[test]
+fn a_followed_title_stays_with_its_agent_host() {
+    let mut desk = Desk::new(Some(thread("thread-1", "Fix the login")));
+    desk.follow("Fix the login page").unwrap();
+    let on = |address: Option<&str>, environment: &str| ConversationThread {
+        address: address.map(Into::into),
+        environment: environment.into(),
+        ..thread("thread-1", "Copied thread")
+    };
+    for moved in [
+        on(Some("studio.example:4000"), "env-build"),
+        on(Some("build.example:4000"), "env-studio"),
+        on(None, "env-studio"),
+    ] {
+        desk.set(moved).unwrap();
+        assert_eq!(desk.title(), "Copied thread");
+    }
+    desk.follow("Fix the login here").unwrap();
+    desk.set(thread("thread-1", "Fix the login")).unwrap();
+    assert_eq!(desk.title(), "Fix the login page");
+}
+
+#[test]
 fn a_copy_shows_the_same_thread_until_one_of_the_two_chooses_another() {
     let mut desk = Desk::new(Some(thread("thread-1", "Fix the login")));
     desk.resize(600).unwrap();

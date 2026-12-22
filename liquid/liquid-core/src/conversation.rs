@@ -44,6 +44,10 @@ impl ConversationThread {
         }
         Ok(())
     }
+
+    fn key(&self) -> String {
+        serde_json::json!([self.address, self.environment, self.thread]).to_string()
+    }
 }
 
 fn put(
@@ -81,17 +85,17 @@ fn entry(doc: &AutoCommit, block: &BlockId) -> Result<ObjId, Error> {
 pub(crate) fn read(doc: &AutoCommit, block: &BlockId) -> Option<Conversation> {
     let entry = entry(doc, block).ok()?;
     let thread = || {
-        let thread = model::string(doc, &entry, THREAD)?;
-        let seen = model::child(doc, &entry, SEEN);
-        Some(ConversationThread {
+        let mut thread = ConversationThread {
             address: model::string(doc, &entry, ADDRESS),
             environment: model::string(doc, &entry, ENVIRONMENT)?,
-            title: seen
-                .and_then(|seen| model::string(doc, &seen, &thread))
-                .or_else(|| model::string(doc, &entry, TITLE))
-                .unwrap_or_default(),
-            thread,
-        })
+            thread: model::string(doc, &entry, THREAD)?,
+            title: model::string(doc, &entry, TITLE).unwrap_or_default(),
+        };
+        let seen = model::child(doc, &entry, SEEN);
+        if let Some(title) = seen.and_then(|seen| model::string(doc, &seen, &thread.key())) {
+            thread.title = title;
+        }
+        Some(thread)
     };
     let height = match doc.get(&entry, HEIGHT) {
         Ok(Some((Value::Scalar(value), _))) => match value.as_ref() {
@@ -141,7 +145,7 @@ pub(crate) fn follow_title(
         return Err(Error::NoChange);
     }
     let seen = model::child(doc, &entry, SEEN).ok_or(Error::NotFound)?;
-    doc.put(&seen, shown.thread, title)?;
+    doc.put(&seen, shown.key(), title)?;
     Ok(())
 }
 
