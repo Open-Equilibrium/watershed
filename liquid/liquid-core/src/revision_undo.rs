@@ -232,6 +232,9 @@ impl<S: Store> Workspace<S> {
                 }
                 None => probe,
             };
+            if patch::still_fit(&replay, &fork, doc)? {
+                fork = doc.fork();
+            }
             let mut ids = patch::Ids::default();
             for patches in replay {
                 patch::apply(&mut fork, &mut ids, patches)?;
