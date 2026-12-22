@@ -549,3 +549,16 @@ pre { margin: 0; font: 16px/1.4 Hand; } code { font: 13.5px/1.6 Ahem; white-spac
 .page { padding: 10px; } p { font: 20px Ahem; margin: 0 0 6px; color: #369; background: #dff; } .a { line-height: 19.985px; } .b { line-height: 13.985px; } .c { line-height: 13.97px; } .d { line-height: 25.985px; } span { background: #fc9; }
 ---
 <div className="page"><p className="a">x<span>x</span></p><p className="b">x<span>x</span></p><p className="c">x<span>x</span></p><p className="d">x<span>x</span></p></div>
+
+=== balance-around-long-words
+.page { width: 180px; }
+p { margin: 0 0 6px; text-wrap: balance; overflow-wrap: anywhere; line-height: 20px; }
+.b { overflow-wrap: break-word; }
+.l { word-break: break-all; }
+.v { width: 160px; } .t { width: 140px; }
+---
+<div className="page">
+  <p>xxxxxxxx x xx</p><p className="b">xxxxxxxx x xx</p><p className="l">xxxxxxxx x xx</p>
+  <p className="v">xx x xxxxxxxx</p><p className="t">xxxxxxxx x xx</p><p className="t">xx x xxxxxxxx</p>
+  <p className="v">xxxxxxxx x xx xxx x</p><p className="v">xxxxxxxx x xx xxx x xxxxxxx</p>
+</div>
