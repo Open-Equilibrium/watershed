@@ -409,7 +409,7 @@ void main() {
         matching: find.text('New Page'),
       ),
     );
-    expect(bar(tester), ['Plan', 'Fix login', '[Untitled]']);
+    expect(bar(tester), ['Plan', 'Fix login', '[New Page]']);
   });
 
   testWidgets('⌘W, a middle click and Close close a tab, ⌘⇧T reopens it, and '

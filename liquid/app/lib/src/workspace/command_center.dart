@@ -365,7 +365,7 @@ class _CommandCenterState extends State<CommandCenter> {
           icon: LucideIcons.folderOpen,
           label: 'Add Source…',
           detail: 'in ${_nameOf(area)}',
-          run: () => _state.addSource(area),
+          run: () => _state.pickSource(area),
         ),
         if (widget.sessions case final sessions?)
           _Item(
@@ -385,7 +385,7 @@ class _CommandCenterState extends State<CommandCenter> {
           icon: LucideIcons.download,
           label: 'Import Markdown…',
           detail: 'in ${_nameOf(area)}',
-          run: () => _state.importMarkdown(area),
+          run: () => _state.pickMarkdown(area),
         ),
       ],
       _Item(

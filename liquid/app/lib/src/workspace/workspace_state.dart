@@ -28,6 +28,7 @@ import 'page_views.dart';
 import 'pending_setup.dart';
 import 'repository_rows.dart';
 import 'row_agents.dart';
+import 'unsaved_pages.dart';
 import 'workspace_templates.dart';
 
 const window = 500;
@@ -608,13 +609,15 @@ class WorkspaceState {
 
   final open = ValueNotifier<OpenPage?>(null);
 
+  late final unsaved = UnsavedPages(this);
+
   late final keptTabs = KeptTabs(workspace);
 
   void Function(VoidCallback open)? openAside;
 
   bool Function()? closeOpen;
 
-  void _openNew(VoidCallback show) =>
+  void openNew(VoidCallback show) =>
       openAside == null ? show() : openAside!(show);
 
   void _leave(OpenPage? next) {
@@ -653,9 +656,14 @@ class WorkspaceState {
     if (open.value?.table != null ||
         page == null ||
         page.isEmpty ||
-        recent.value.firstOrNull == page) {
+        unsaved.holds(page)) {
       return;
     }
+    visited(page);
+  }
+
+  void visited(String page) {
+    if (recent.value.firstOrNull == page) return;
     recent.value = [
       page,
       for (final kept in recent.value)
@@ -714,17 +722,31 @@ class WorkspaceState {
     if (path != null) yield* SourcePlatform.watch(path);
   }
 
-  Future<void> addSource(String area, {String? parent}) async {
+  void _added(OpenPage added, String told) {
+    if (unsaved.shownIn(added.area)) {
+      open.value = added;
+    } else {
+      _notify(NoticeLevel.info, told, open: () => open.value = added);
+    }
+  }
+
+  Future<void> pickSource(String area, {String? parent}) async {
     final path = (await SourcePlatform.pick()).firstOrNull;
-    if (path == null) return;
+    if (path != null) await addSource(area, parent: parent, path: path);
+  }
+
+  Future<void> addSource(
+    String area, {
+    String? parent,
+    required String path,
+  }) async {
     try {
       final source = await track(
         edited(workspace.addSource(area: area, parent: parent, path: path)),
       );
-      _notify(
-        NoticeLevel.info,
+      _added(
+        OpenPage.source(area, source),
         'Added “${path.split(Platform.pathSeparator).last}”.',
-        open: () => open.value = OpenPage.source(area, source),
       );
     } on Object catch (error) {
       report('Liquid did not add this Source: $error');
@@ -747,17 +769,11 @@ class WorkspaceState {
         for (final repository in repositories)
           '${repository.owner}/${repository.name}',
       ];
-      final first = added.first;
-      _notify(
-        NoticeLevel.info,
+      _added(
+        OpenPage.ofSource(area, added.first, BridgeSourceKind.repository),
         names.length == 1
             ? 'Added “${names.single}”.'
             : 'Added ${names.length} repositories.',
-        open: () => open.value = OpenPage.ofSource(
-          area,
-          first,
-          BridgeSourceKind.repository,
-        ),
       );
     } on Object catch (error) {
       report('Liquid did not add these repositories: $error');
@@ -794,21 +810,28 @@ class WorkspaceState {
     return area != null;
   }
 
-  Future<void> importMarkdown(String area) async {
+  Future<void> pickMarkdown(String area, {String? parent}) async {
     final paths = await SourcePlatform.pick(multiple: true);
-    if (paths.isEmpty) return;
+    if (paths.isNotEmpty) {
+      await importMarkdown(area, parent: parent, paths: paths);
+    }
+  }
+
+  Future<void> importMarkdown(
+    String area, {
+    String? parent,
+    required List<String> paths,
+  }) async {
     try {
       final page = await track(
-        edited(workspace.importMarkdown(area: area, paths: paths)),
+        edited(
+          workspace.importMarkdown(area: area, parent: parent, paths: paths),
+        ),
       );
       final name = paths.length == 1
           ? '“${paths.single.split(Platform.pathSeparator).last}”'
           : '${paths.length} items';
-      _notify(
-        NoticeLevel.info,
-        'Imported $name.',
-        open: () => open.value = OpenPage(area, page),
-      );
+      _added(OpenPage(area, page), 'Imported $name.');
     } on Object catch (error) {
       report('Liquid did not import this Markdown: $error');
     }
@@ -1021,6 +1044,12 @@ class WorkspaceState {
     EditChain? chain,
     bool Function(Object error)? shouldReport,
   }) {
+    var stored = true;
+    if (change.page case final page? when unsaved.holds(page)) {
+      unawaited(
+        unsaved.store(page).then((_) {}, onError: (_) => stored = false),
+      );
+    }
     final shown = _applied
         .then((_) => _applyIn(chain, change))
         .then(
@@ -1030,7 +1059,7 @@ class WorkspaceState {
             return applied;
           },
           onError: (Object error) {
-            if (shouldReport?.call(error) ?? true) {
+            if (stored && (shouldReport?.call(error) ?? true)) {
               report('Liquid did not save this change: $error');
             }
             throw error;
@@ -1121,25 +1150,16 @@ class WorkspaceState {
     };
   }
 
-  Future<void> newPage(String area, {String? parent, bool show = true}) async {
-    final id = newId();
-    final made = _created(
-      id,
-      mutation(
-        BridgeMutationKind.createPage,
-        area: area,
-        parent: parent,
-        text: '',
-        id: id,
-      ),
-    );
-    if (show) {
-      _openNew(() => open.value = OpenPage(area, id, fresh: true));
-    }
-    await made;
-  }
+  void newPage(String area, {String? parent}) =>
+      unsaved.start(area, parent: parent);
 
-  Future<BridgeApplied> _created(
+  Future<void> addTable(String page) async => unsaved.holds(page)
+      ? await unsaved.store(page, table: newId())
+      : await apply(
+          mutation(BridgeMutationKind.addDatabaseBlock, page: page, text: ''),
+        );
+
+  Future<BridgeApplied> created(
     String id,
     BridgeMutation change, {
     bool Function(Object error)? shouldReport,
@@ -1155,8 +1175,8 @@ class WorkspaceState {
     required String refused,
   }) async {
     final id = newId();
-    final made = _created(id, change(id), shouldReport: unreported);
-    _openNew(() => open.value = OpenPage(area, id));
+    final made = created(id, change(id), shouldReport: unreported);
+    openNew(() => open.value = OpenPage(area, id));
     try {
       await made;
       return true;
@@ -1183,11 +1203,11 @@ class WorkspaceState {
 
   Future<void> newTable(String area) async {
     final id = newId();
-    final made = _created(
+    final made = created(
       id,
       mutation(BridgeMutationKind.createTable, area: area, text: '', id: id),
     );
-    _openNew(() => openTable(id));
+    openNew(() => openTable(id));
     await made;
   }
 
@@ -1283,6 +1303,9 @@ class WorkspaceState {
   }
 
   Future<void> rename(String page, String title) {
+    if (unsaved.holds(page)) {
+      return title.isEmpty ? Future.value() : unsaved.store(page, title: title);
+    }
     _writing[page] = (_writing[page] ?? 0) + 1;
     _touched[page] = ++_stamp;
     if (areaOfPage(page) case final area?) _retitle(area, page, title);

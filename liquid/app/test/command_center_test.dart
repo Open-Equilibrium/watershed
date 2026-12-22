@@ -462,7 +462,9 @@ void _search() {
   Future<(String, BridgePage)> pageWithTextHit(WidgetTester tester) async {
     await kit.show(tester, const [TextPart('Plans')]);
     final area = kit.workspace.open.value!.area;
-    await kit.workspace.newPage(area, show: false);
+    await kit.workspace.apply(
+      mutation(BridgeMutationKind.createPage, area: area, text: ''),
+    );
     await kit.workspace.readPages(area);
     final other = kit.workspace
         .pages(area)

@@ -105,6 +105,9 @@ class TabLabel {
         sourceIcon(source.name, folder: source.kind == BridgeSourceKind.folder),
       );
     }
+    if (workspace.unsaved.holds(open.page)) {
+      return TabLabel('New Page', fallback.glyph);
+    }
     final page = workspace.pages(open.area).value.byId(open.page);
     return page == null
         ? null

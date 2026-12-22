@@ -88,7 +88,7 @@ class _WorkspacePageState extends State<WorkspacePage> {
       try {
         await widget.state.readPages(widget.open.area);
       } on Object catch (_) {}
-      return mounted ? _page?.title ?? '' : null;
+      return mounted ? _page?.title : null;
     },
     quitting: () => widget.state.quitting,
     replaced: () {
@@ -294,8 +294,8 @@ class _WorkspacePageState extends State<WorkspacePage> {
   }
 
   void _titleChanged() {
-    final title = _page?.title ?? '';
-    if (_titleFocus.hasFocus && _title.composing) return;
+    final title = _page?.title;
+    if (title == null || _titleFocus.hasFocus && _title.composing) return;
     if (_title.controller.text != title) _title.show(title);
   }
 

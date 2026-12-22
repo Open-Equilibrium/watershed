@@ -68,6 +68,7 @@ class PageReview extends ChangeNotifier {
   void _changed() => unawaited(_read());
 
   Future<void> _read() async {
+    if (state.unsaved.holds(page)) return;
     final read = ++_reads;
     try {
       final found = await readMarks();

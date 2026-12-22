@@ -691,7 +691,7 @@ class _AreaState extends State<_Area> {
 
   void _addSource(String parent) {
     setState(() => _expanded.add(parent));
-    unawaited(widget.state.addSource(widget.area.id, parent: parent));
+    unawaited(widget.state.pickSource(widget.area.id, parent: parent));
   }
 
   void _newPage({String? parent}) {
@@ -699,9 +699,7 @@ class _AreaState extends State<_Area> {
       widget.state.toggleFold(widget.area.id);
     }
     if (parent != null) setState(() => _expanded.add(parent));
-    unawaited(
-      widget.state.newPage(widget.area.id, parent: parent).catchError((_) {}),
-    );
+    widget.state.newPage(widget.area.id, parent: parent);
   }
 
   @override
@@ -760,8 +758,9 @@ class _AreaState extends State<_Area> {
                         icon: LucideIcons.folder,
                         label: 'File or folder…',
                         onTap: () => choose(
-                          () =>
-                              unawaited(widget.state.addSource(widget.area.id)),
+                          () => unawaited(
+                            widget.state.pickSource(widget.area.id),
+                          ),
                         ),
                       ),
                       if (widget.sessions case final sessions?)
@@ -797,9 +796,8 @@ class _AreaState extends State<_Area> {
                     icon: LucideIcons.download,
                     label: 'Import Markdown…',
                     onTap: () => choose(
-                      () => unawaited(
-                        widget.state.importMarkdown(widget.area.id),
-                      ),
+                      () =>
+                          unawaited(widget.state.pickMarkdown(widget.area.id)),
                     ),
                   ),
                 ],

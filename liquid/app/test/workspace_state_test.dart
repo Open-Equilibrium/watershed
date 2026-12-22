@@ -98,8 +98,9 @@ void main() {
     fake
       ..gatedKinds = {BridgeMutationKind.createPage}
       ..gate = Completer<void>();
-    final made = state.newPage(area);
+    state.newPage(area);
     final opened = state.open.value!.page;
+    final made = state.rename(opened, 'L');
     expect(opened, isNot(first));
     state.open.value = OpenPage(area, first);
     fake.gate!.complete();

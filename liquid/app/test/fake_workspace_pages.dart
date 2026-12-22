@@ -45,6 +45,9 @@ extension _FakePages on FakeWorkspace {
         _changed(
           BridgeResource(kind: BridgeResourceKind.pages, area: mutation.area),
         );
+        if (mutation.view case final view?) {
+          _firstTable(page.id, view);
+        }
         return _done(page: page.id);
       case BridgeMutationKind.renamePage || BridgeMutationKind.setPageIcon:
         final icon = mutation.kind == BridgeMutationKind.setPageIcon;
@@ -257,6 +260,15 @@ extension _FakePages on FakeWorkspace {
         return null;
     }
   }
+
+  void _firstTable(String page, String view) => _tablesMutation(
+    mutation(
+      BridgeMutationKind.addDatabaseBlock,
+      page: page,
+      id: view,
+      text: '',
+    ),
+  );
 
   BridgeApplied _made(
     BridgeMutation mutation,

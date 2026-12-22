@@ -85,7 +85,11 @@ class WorkspaceTemplates {
     ];
   }
 
-  Future<void> make(String area, BridgeTemplateEntry template) async {
+  Future<void> make(
+    String area,
+    BridgeTemplateEntry template, {
+    String? parent,
+  }) async {
     final preview = _state.workspace
         .templatePreview(template: template.id)
         .then<BridgeTemplatePreview?>((read) => read, onError: (_) => null);
@@ -94,6 +98,7 @@ class WorkspaceTemplates {
       (id) => mutation(
         BridgeMutationKind.createPageFrom,
         area: area,
+        parent: parent,
         template: template.id,
         id: id,
       ),

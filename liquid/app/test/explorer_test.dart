@@ -10,6 +10,8 @@ import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/page_view.dart';
 import 'package:liquid/src/agent/sidebar.dart';
 
+import 'package:liquid/src/workspace/workspace_state.dart';
+
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'page_kit.dart';
@@ -142,35 +144,38 @@ void main() {
     expect(shownTitle(tester), 'AB');
   });
 
-  testWidgets('the area’s + and ⇧⌘N add Pages, which nest', (tester) async {
+  testWidgets('the area’s + and ⇧⌘N add Pages, which nest and are stored '
+      'with their first character', (tester) async {
     await show(tester);
     await typeTitle(tester, 'Trip');
 
     await tap(tester, find.byTooltip('New Page or Source'));
     await tap(tester, find.byKey(const Key('new page')));
     await tester.pumpAndSettle();
-    expectOne(inSidebar('Untitled'));
+    expect(inSidebar('Untitled'), findsNothing);
+    expect(storedTitle(), 'Trip');
     expect(tester.widget<TextField>(title()).focusNode!.hasFocus, isTrue);
     await typeTitle(tester, 'Budget');
+    expectOne(inSidebar('Budget'));
 
     await shortcut(tester, LogicalKeyboardKey.keyN, shift: true);
-    await tester.pumpAndSettle();
     final area = kit.fake.areas.single.id;
-    expect(kit.fake.pages[area]!.map((page) => page.title), [
-      'Trip',
-      'Budget',
-      '',
-    ]);
+    Iterable<String> stored() =>
+        kit.fake.pages[area]!.map((page) => page.title);
+    expect(stored(), ['Trip', 'Budget']);
+    await typeTitle(tester, 'Notes');
+    expect(stored(), ['Trip', 'Budget', 'Notes']);
 
     await addPageInside(tester, 'Trip');
-    await tester.pumpAndSettle();
+    expect(stored(), hasLength(3));
+    await typeTitle(tester, 'Hotels');
     final trip = kit.fake.pages[area]!.first.id;
     expect(kit.fake.pages[area]![1].parent, trip);
     expect(kit.workspace.open.value?.page, kit.fake.pages[area]![1].id);
     expectOne(find.bySemanticsLabel('Collapse'));
 
     await tap(tester, find.bySemanticsLabel('Collapse'));
-    expectOne(inSidebar('Untitled'));
+    expect(inSidebar('Hotels'), findsNothing);
     expectOne(find.bySemanticsLabel('Expand'));
   });
 
@@ -194,7 +199,9 @@ void main() {
     await show(tester);
     await typeTitle(tester, 'Trip');
     final area = kit.fake.areas.single.id;
-    await kit.workspace.newPage(area, show: false);
+    await kit.workspace.apply(
+      mutation(BridgeMutationKind.createPage, area: area, text: ''),
+    );
     await tester.pumpAndSettle();
     await kit.workspace.rename(kit.fake.pages[area]!.last.id, 'Budget');
     await tester.pumpAndSettle();
