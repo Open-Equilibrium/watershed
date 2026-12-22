@@ -26,6 +26,7 @@ import 'model_favorites.dart';
 import 'agents_state.dart';
 import 'projects.dart';
 import 'thread_folders.dart';
+import 'thread_undo.dart';
 import 'backend.dart';
 import 'chat_items.dart';
 import 'diff_state.dart';
@@ -141,6 +142,8 @@ class SessionState {
   late final _agents = AgentHostSet(_agentsAnnounced, _rereadThreads);
 
   late final agents = AgentsState(this);
+
+  late final threadUndo = ThreadUndo(this);
 
   final ProjectList projects;
 
@@ -295,7 +298,7 @@ class SessionState {
   int _threadReads = 0;
   final _threadLists = <String?, ({int read, List<HostThread> threads})>{};
 
-  void notify(
+  Notice notify(
     NoticeLevel level,
     String text, {
     VoidCallback? undo,
@@ -313,6 +316,15 @@ class SessionState {
     notice.value = next;
     final all = [...notices.value, next];
     notices.value = all.length > noticeLimit ? all.skip(1).toList() : all;
+    return next;
+  }
+
+  void withdraw(Notice withdrawn) {
+    if (identical(notice.value, withdrawn)) notice.value = null;
+    notices.value = [
+      for (final kept in notices.value)
+        if (!identical(kept, withdrawn)) kept,
+    ];
   }
 
   void dismissNotice() => notice.value = null;

@@ -136,17 +136,52 @@ extension SessionActions on SessionState {
         final key = _keyOn(listed.host, listed.thread.id);
         if (open.value == key) newSession();
         await listed.host.delete(listed.root, key.thread, worktree: worktree);
+        threadUndo.outdate(key, Undoable.values.toSet());
         _moveKept(key, null);
         composerDrafts.drop(draftOfThread(key));
         _pendingPermissions.remove(key);
         await loadStart();
       }, 'delete the thread');
 
-  Future<bool> changeThread(HostThread listed, BridgeThreadChange change) =>
-      act(() async {
-        await listed.host.changeThread(listed.root, listed.thread.id, change);
-        await loadStart();
-      }, 'change the thread');
+  Future<bool> changeThread(
+    HostThread listed,
+    BridgeThreadChange change, {
+    bool undoable = true,
+  }) => act(() async {
+    await listed.host.changeThread(listed.root, listed.thread.id, change);
+    threadUndo.outdate(_keyOn(listed.host, listed.thread.id), switch (change) {
+      BridgeThreadChange.settle || BridgeThreadChange.pin => const {
+        Undoable.settle,
+        Undoable.snooze,
+        Undoable.unpin,
+      },
+      BridgeThreadChange.unpin => const {Undoable.unpin},
+      BridgeThreadChange.unsettle => const {Undoable.settle},
+      BridgeThreadChange.unsnooze => const {Undoable.snooze},
+      _ => const {},
+    });
+    if (undoable) {
+      switch (change) {
+        case BridgeThreadChange.settle:
+          _offerUndo(listed, Undoable.settle, BridgeThreadUndo.settle);
+        case BridgeThreadChange.unpin:
+          _offerUndo(listed, Undoable.unpin, BridgeThreadUndo.unpin);
+        case _:
+      }
+    }
+    await loadStart();
+  }, 'change the thread');
+
+  void _offerUndo(HostThread listed, Undoable action, BridgeThreadUndo undo) {
+    final HostThread(:host, thread: BridgeThreadSummary(:id, :placement)) =
+        listed;
+    threadUndo.offer(action, _keyOn(host, id), () async {
+      final root = (listedThread(id, host) ?? listed).root;
+      await host.undoThread(root, id, undo, placement);
+      await loadStart();
+      return null;
+    });
+  }
 
   Future<void> snoozeThread(HostThread listed, DateTime until) => act(() async {
     await listed.host.snoozeThread(
@@ -154,6 +189,10 @@ extension SessionActions on SessionState {
       listed.thread.id,
       untilMs: until.millisecondsSinceEpoch,
     );
+    threadUndo.outdate(_keyOn(listed.host, listed.thread.id), const {
+      Undoable.snooze,
+    });
+    _offerUndo(listed, Undoable.snooze, BridgeThreadUndo.snooze);
     await loadStart();
   }, 'snooze the thread');
 
@@ -212,7 +251,15 @@ extension SessionActions on SessionState {
       final HostThread(:host, :root, thread: BridgeThreadSummary(:id)) = listed;
       final key = _keyOn(host, id);
       await host.archive(root, id, archived: archived);
-      if (archived) _moveKept(key, null);
+      threadUndo.outdate(key, const {Undoable.archive});
+      if (archived) {
+        _moveKept(key, null);
+        threadUndo.offer(Undoable.archive, key, () async {
+          await host.archive(root, id, archived: false);
+          await loadStart();
+          return null;
+        });
+      }
       await loadStart();
     },
     archived ? 'archive the thread' : 'restore the thread',

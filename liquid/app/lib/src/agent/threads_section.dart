@@ -187,7 +187,9 @@ class _ThreadsSectionState extends State<ThreadsSection> {
         pinned ? BridgeThreadChange.pin : BridgeThreadChange.unpin,
     ];
     for (final step in steps) {
-      if (!await widget.state.changeThread(dragged, step)) return;
+      if (!await widget.state.changeThread(dragged, step, undoable: false)) {
+        return;
+      }
     }
     await widget.state.reorderThread(
       dragged,
