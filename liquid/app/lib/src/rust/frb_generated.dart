@@ -22078,8 +22078,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeEvent dco_decode_bridge_event(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 9)
-      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
+    if (arr.length != 11)
+      throw Exception('unexpected arr length: expect 11 but see ${arr.length}');
     return BridgeEvent(
       kind: dco_decode_bridge_event_kind(arr[0]),
       sequence: dco_decode_i_64(arr[1]),
@@ -22090,6 +22090,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       request: dco_decode_opt_box_autoadd_bridge_request(arr[6]),
       requestId: dco_decode_opt_String(arr[7]),
       activity: dco_decode_opt_box_autoadd_bridge_thread_activity(arr[8]),
+      turns: dco_decode_list_bridge_turn(arr[9]),
+      turnOrder: dco_decode_opt_list_prim_u_32_strict(arr[10]),
     );
   }
 
@@ -29788,6 +29790,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  Uint32List? dco_decode_opt_list_prim_u_32_strict(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_list_prim_u_32_strict(raw);
+  }
+
+  @protected
   Uint8List? dco_decode_opt_list_prim_u_8_strict(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_list_prim_u_8_strict(raw);
@@ -33100,6 +33108,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_activity = sse_decode_opt_box_autoadd_bridge_thread_activity(
       deserializer,
     );
+    var var_turns = sse_decode_list_bridge_turn(deserializer);
+    var var_turnOrder = sse_decode_opt_list_prim_u_32_strict(deserializer);
     return BridgeEvent(
       kind: var_kind,
       sequence: var_sequence,
@@ -33110,6 +33120,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       request: var_request,
       requestId: var_requestId,
       activity: var_activity,
+      turns: var_turns,
+      turnOrder: var_turnOrder,
     );
   }
 
@@ -44025,6 +44037,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  Uint32List? sse_decode_opt_list_prim_u_32_strict(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_list_prim_u_32_strict(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   Uint8List? sse_decode_opt_list_prim_u_8_strict(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -47281,6 +47306,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       self.activity,
       serializer,
     );
+    sse_encode_list_bridge_turn(self.turns, serializer);
+    sse_encode_opt_list_prim_u_32_strict(self.turnOrder, serializer);
   }
 
   @protected
@@ -56267,6 +56294,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_list_bridge_webhook_filter(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_list_prim_u_32_strict(
+    Uint32List? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_list_prim_u_32_strict(self, serializer);
     }
   }
 

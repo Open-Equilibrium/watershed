@@ -25111,6 +25111,8 @@ impl SseDecode for crate::api::events::BridgeEvent {
         let mut var_requestId = <Option<String>>::sse_decode(deserializer);
         let mut var_activity =
             <Option<crate::api::timeline::BridgeThreadActivity>>::sse_decode(deserializer);
+        let mut var_turns = <Vec<crate::api::thread::BridgeTurn>>::sse_decode(deserializer);
+        let mut var_turnOrder = <Option<Vec<u32>>>::sse_decode(deserializer);
         return crate::api::events::BridgeEvent {
             kind: var_kind,
             sequence: var_sequence,
@@ -25121,6 +25123,8 @@ impl SseDecode for crate::api::events::BridgeEvent {
             request: var_request,
             request_id: var_requestId,
             activity: var_activity,
+            turns: var_turns,
+            turn_order: var_turnOrder,
         };
     }
 }
@@ -36974,6 +36978,17 @@ impl SseDecode for Option<Vec<crate::api::scheduled_tasks::BridgeWebhookFilter>>
     }
 }
 
+impl SseDecode for Option<Vec<u32>> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<Vec<u32>>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for Option<Vec<u8>> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -42196,6 +42211,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::events::BridgeEvent {
             self.request.into_into_dart().into_dart(),
             self.request_id.into_into_dart().into_dart(),
             self.activity.into_into_dart().into_dart(),
+            self.turns.into_into_dart().into_dart(),
+            self.turn_order.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -53541,6 +53558,8 @@ impl SseEncode for crate::api::events::BridgeEvent {
         <Option<crate::api::events::BridgeRequest>>::sse_encode(self.request, serializer);
         <Option<String>>::sse_encode(self.request_id, serializer);
         <Option<crate::api::timeline::BridgeThreadActivity>>::sse_encode(self.activity, serializer);
+        <Vec<crate::api::thread::BridgeTurn>>::sse_encode(self.turns, serializer);
+        <Option<Vec<u32>>>::sse_encode(self.turn_order, serializer);
     }
 }
 
@@ -62343,6 +62362,16 @@ impl SseEncode for Option<Vec<crate::api::scheduled_tasks::BridgeWebhookFilter>>
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
             <Vec<crate::api::scheduled_tasks::BridgeWebhookFilter>>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<Vec<u32>> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <Vec<u32>>::sse_encode(value, serializer);
         }
     }
 }

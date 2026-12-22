@@ -8,6 +8,7 @@ import 'attachments.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+import 'thread.dart';
 import 'timeline.dart';
 
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
@@ -160,6 +161,8 @@ class BridgeEvent {
   final BridgeRequest? request;
   final String? requestId;
   final BridgeThreadActivity? activity;
+  final List<BridgeTurn> turns;
+  final Uint32List? turnOrder;
 
   const BridgeEvent({
     required this.kind,
@@ -171,6 +174,8 @@ class BridgeEvent {
     this.request,
     this.requestId,
     this.activity,
+    required this.turns,
+    this.turnOrder,
   });
 
   @override
@@ -183,7 +188,9 @@ class BridgeEvent {
       usage.hashCode ^
       request.hashCode ^
       requestId.hashCode ^
-      activity.hashCode;
+      activity.hashCode ^
+      turns.hashCode ^
+      turnOrder.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -198,7 +205,9 @@ class BridgeEvent {
           usage == other.usage &&
           request == other.request &&
           requestId == other.requestId &&
-          activity == other.activity;
+          activity == other.activity &&
+          turns == other.turns &&
+          turnOrder == other.turnOrder;
 }
 
 enum BridgeEventKind {
