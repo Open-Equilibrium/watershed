@@ -16,6 +16,7 @@ use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, Response};
 
 mod admit;
+mod adoption;
 pub(crate) mod agents;
 mod browser;
 mod calls;
@@ -334,7 +335,7 @@ async fn serve(
         Some(Admission::Paired(token, access)) => {
             let answer = serde_json::to_string(&api::Pairing {
                 name: shared.name.clone(),
-                token,
+                token: token.into(),
                 access,
             })
             .expect("pairings serialize");
@@ -675,12 +676,14 @@ impl Session {
             }
             HostsCall::Carry { thread, carry } => {
                 let (root, handle) = self.arrived(&thread).await?;
-                carry::adopt(shared, &root, &handle, *carry, self.caller.access()).await?;
+                adoption::adopt(shared, &root, &handle, *carry, self.caller.access()).await?;
                 to(())
             }
             HostsCall::CarryTools { thread, tools } => {
                 let (_, handle) = self.arrived(&thread).await?;
-                to(sets::arrive(shared, &handle, tools).await.map(|_| ())?)
+                to(sets::arrive(shared, &handle, tools, false)
+                    .await
+                    .map(|_| ())?)
             }
             HostsCall::Revoke(name) => {
                 let had_client = shared.links.revoke(&shared.store, &name).await?;
@@ -810,9 +813,10 @@ impl Session {
         match call {
             ProjectCall::Threads => to(project.threads().await?),
             ProjectCall::Start(start) => {
-                let thread = sets::start(&self.shared, &project, start).await?;
-                let id = thread.id().to_owned();
-                self.keep(thread).await;
+                let (id, thread) = sets::start(&self.shared, &project, start).await?;
+                if let Some(thread) = thread {
+                    self.keep(thread).await;
+                }
                 to(id)
             }
             ProjectCall::Open(id) => to(self.thread(root, &id).await.map(|_| ())?),

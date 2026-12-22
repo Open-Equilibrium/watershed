@@ -1,7 +1,7 @@
 use automerge::ROOT;
 use automerge::transaction::Transactable;
 
-use crate::agent_grant::GrantState;
+use crate::agent_grant::{self, GrantState};
 use crate::model::{ICON, NAME};
 use crate::role::Scope;
 use crate::store::Store;
@@ -10,7 +10,7 @@ use crate::workspace_page::block_changed;
 use crate::workspace_table::table_changed;
 use crate::{
     BlockKind, Changed, Content, Created, Document, Error, Mutation, Used, calculation, chart,
-    database, drawing, tab,
+    conversation, database, drawing, tab,
 };
 
 const MAX_ICON: usize = 64;
@@ -265,6 +265,38 @@ impl<S: Store> Workspace<S> {
                     written.changed.extend(source.changed);
                 }
                 Ok(written)
+            }
+            Mutation::AddConversationBlock {
+                page,
+                after,
+                id,
+                conversation: shown,
+            } => self.add_block(
+                page,
+                after.as_ref(),
+                BlockKind::Conversation,
+                id.as_ref(),
+                |doc, block| conversation::create(doc, block, shown.as_ref()),
+            ),
+            Mutation::SetConversation {
+                page,
+                block,
+                conversation: shown,
+            } => {
+                conversation::set(self.page_doc(page)?, block, shown)?;
+                Ok(block_changed(page, block, None))
+            }
+            Mutation::FollowConversationTitle { page, block, title } => {
+                conversation::follow_title(self.page_doc(page)?, block, title)?;
+                Ok(block_changed(page, block, None))
+            }
+            Mutation::SetConversationHeight {
+                page,
+                block,
+                height,
+            } => {
+                conversation::set_height(self.page_doc(page)?, block, *height)?;
+                Ok(block_changed(page, block, None))
             }
             Mutation::AddLine {
                 page,
@@ -636,28 +668,37 @@ impl<S: Store> Workspace<S> {
             Mutation::UnprotectSource { source } => {
                 self.write_unprotect(&Scope::Source(source.clone()))
             }
-            Mutation::RequestAgentGrant { thread, profile } => {
-                self.write_request_agent_grant(thread, profile)
-            }
+            Mutation::RequestAgentGrant {
+                host,
+                thread,
+                profile,
+            } => self.write_request_agent_grant(host, thread, profile),
             Mutation::AllowAgentGrant {
+                host,
                 thread,
                 profile,
                 role,
                 area,
                 expires,
             } => {
-                let written =
-                    self.write_allow_agent_grant(thread, profile, role, area.as_ref(), *expires)?;
-                self.end_thread_checks(thread);
+                let written = self.write_allow_agent_grant(
+                    host,
+                    thread,
+                    profile,
+                    role,
+                    area.as_ref(),
+                    *expires,
+                )?;
+                self.end_thread_checks(&agent_grant::key(host, thread));
                 Ok(written)
             }
-            Mutation::DenyAgentGrant { thread } => {
-                let written = self.write_agent_grant_state(thread, GrantState::Denied)?;
+            Mutation::DenyAgentGrant { host, thread } => {
+                let written = self.write_agent_grant_state(host, thread, GrantState::Denied)?;
                 self.end_unlive_checks();
                 Ok(written)
             }
-            Mutation::RevokeAgentGrant { thread } => {
-                let written = self.write_agent_grant_state(thread, GrantState::Revoked)?;
+            Mutation::RevokeAgentGrant { host, thread } => {
+                let written = self.write_agent_grant_state(host, thread, GrantState::Revoked)?;
                 self.end_unlive_checks();
                 Ok(written)
             }

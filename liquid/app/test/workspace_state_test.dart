@@ -21,6 +21,7 @@ void main() {
     final fake = FakeWorkspace()
       ..agentGrants = [
         const BridgeAgentGrant(
+          host: 'desk',
           thread: 'thread-scribe',
           profile: 'agent-scribe',
           state: BridgeGrantState.requested,

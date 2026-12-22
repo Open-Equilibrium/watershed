@@ -7,7 +7,7 @@ use crate::files::ContentQuery;
 use crate::hosts::{Access, ClientKind};
 use crate::{
     GitActionRequest, HostSettingsPatch, ModelChoice, ModelFavorite, Outgoing, Permissions,
-    ProjectSettingsPatch, PullRequestQuery, ReviewVerdict, StartThread, ThreadChange,
+    ProjectSettingsPatch, PullRequestQuery, ReviewVerdict, Secret, StartThread, ThreadChange,
     ThreadSummary, UsagePeriod, UsagePriceChange, UsageRead,
 };
 
@@ -28,14 +28,14 @@ pub(crate) const PREVIEW_QUEUE: usize = 16;
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct Pairing {
     pub name: String,
-    pub token: String,
+    pub token: Secret,
     pub access: Access,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct T3Pairing {
     pub url: String,
-    pub code: String,
+    pub code: Secret,
     pub environment: String,
     pub label: String,
 }
@@ -233,7 +233,7 @@ pub(crate) enum HostsCall {
     Revoke(String),
     Add {
         address: String,
-        code: String,
+        code: Secret,
         access: Option<Access>,
     },
     List,
@@ -329,7 +329,7 @@ pub(crate) enum ThreadCall {
     Dismiss(String),
     AnswerSecret {
         request: String,
-        values: Vec<(String, crate::Secret)>,
+        values: Vec<(String, Secret)>,
     },
     DeclineSecret(String),
     SetBranch {
@@ -566,7 +566,7 @@ pub(crate) enum ConfigCall {
         server: String,
         kind: ValueKind,
         key: String,
-        value: crate::Secret,
+        value: Secret,
     },
     Follows,
     Follow(Follows),

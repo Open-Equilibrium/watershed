@@ -127,7 +127,11 @@ impl AgentHost {
     }
 
     pub fn environment_id(&self) -> Result<String, String> {
-        run(self.host.environment_id())
+        let id = run(self.host.environment_id())?;
+        if self.local {
+            crate::threads::set_host(id.clone());
+        }
+        Ok(id)
     }
 }
 

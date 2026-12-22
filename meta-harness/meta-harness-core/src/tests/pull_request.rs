@@ -313,7 +313,7 @@ async fn more_projects_than_one_query_takes_are_listed_once_across_batches_by_re
         .iter()
         .map(|pull| pull.number)
         .collect();
-    assert_eq!(numbers, (51..101).rev().collect::<Vec<_>>());
+    assert_eq!(numbers, (0..101).rev().collect::<Vec<_>>());
     assert_eq!(
         listed.problems,
         ["100: No token.", "1: No token."],

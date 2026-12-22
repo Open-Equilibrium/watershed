@@ -12,6 +12,7 @@ import 'api/capabilities.dart';
 import 'api/capabilities_area.dart';
 import 'api/capability_sets.dart';
 import 'api/chart.dart';
+import 'api/conversation.dart';
 import 'api/database.dart';
 import 'api/details.dart';
 import 'api/drawing.dart';
@@ -324,6 +325,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeContext dco_decode_box_autoadd_bridge_context(dynamic raw);
+
+  @protected
+  BridgeConversation dco_decode_box_autoadd_bridge_conversation(dynamic raw);
+
+  @protected
+  BridgeConversationThread dco_decode_box_autoadd_bridge_conversation_thread(
+    dynamic raw,
+  );
 
   @protected
   BridgeDatabase dco_decode_box_autoadd_bridge_database(dynamic raw);
@@ -782,6 +791,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeContext dco_decode_bridge_context(dynamic raw);
+
+  @protected
+  BridgeConversation dco_decode_bridge_conversation(dynamic raw);
+
+  @protected
+  BridgeConversationThread dco_decode_bridge_conversation_thread(dynamic raw);
 
   @protected
   BridgeDatabase dco_decode_bridge_database(dynamic raw);
@@ -2354,6 +2369,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeContext? dco_decode_opt_box_autoadd_bridge_context(dynamic raw);
 
   @protected
+  BridgeConversation? dco_decode_opt_box_autoadd_bridge_conversation(
+    dynamic raw,
+  );
+
+  @protected
+  BridgeConversationThread?
+  dco_decode_opt_box_autoadd_bridge_conversation_thread(dynamic raw);
+
+  @protected
   BridgeDatabase? dco_decode_opt_box_autoadd_bridge_database(dynamic raw);
 
   @protected
@@ -2881,6 +2905,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeContext sse_decode_box_autoadd_bridge_context(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeConversation sse_decode_box_autoadd_bridge_conversation(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeConversationThread sse_decode_box_autoadd_bridge_conversation_thread(
     SseDeserializer deserializer,
   );
 
@@ -3495,6 +3529,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeContext sse_decode_bridge_context(SseDeserializer deserializer);
+
+  @protected
+  BridgeConversation sse_decode_bridge_conversation(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeConversationThread sse_decode_bridge_conversation_thread(
+    SseDeserializer deserializer,
+  );
 
   @protected
   BridgeDatabase sse_decode_bridge_database(SseDeserializer deserializer);
@@ -5607,6 +5651,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeConversation? sse_decode_opt_box_autoadd_bridge_conversation(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeConversationThread?
+  sse_decode_opt_box_autoadd_bridge_conversation_thread(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeDatabase? sse_decode_opt_box_autoadd_bridge_database(
     SseDeserializer deserializer,
   );
@@ -6262,6 +6317,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_bridge_context(
     BridgeContext self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_bridge_conversation(
+    BridgeConversation self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_bridge_conversation_thread(
+    BridgeConversationThread self,
     SseSerializer serializer,
   );
 
@@ -7065,6 +7132,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_bridge_context(BridgeContext self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_bridge_conversation(
+    BridgeConversation self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_conversation_thread(
+    BridgeConversationThread self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_bridge_database(
@@ -9847,6 +9926,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_bridge_context(
     BridgeContext? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_bridge_conversation(
+    BridgeConversation? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_bridge_conversation_thread(
+    BridgeConversationThread? self,
     SseSerializer serializer,
   );
 

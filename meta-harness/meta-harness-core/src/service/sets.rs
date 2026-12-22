@@ -9,7 +9,7 @@ use tokio::time::Instant;
 
 use super::{Shared, agents, to};
 use crate::instruction_sources::{self, Found};
-use crate::store::Store;
+use crate::store::{Store, failed};
 use crate::t3::Client;
 use crate::thread_sets::{self, Binding, Offered};
 use crate::{
@@ -46,6 +46,36 @@ impl ThreadSets {
             (row.tools, row.sequence) = (tools, sequence);
         }
         thread_sets::set(&store.db(), thread.id(), binding.as_ref())?;
+        self.wake();
+        Ok(())
+    }
+
+    pub(crate) async fn unlaunched(
+        &self,
+        store: &Store,
+        project: &Project,
+        thread: &str,
+        tried: Option<&Binding>,
+        earlier: Option<Binding>,
+    ) -> Result<(), String> {
+        match (project.is_listed(thread).await, earlier) {
+            (Ok(false), _) => {
+                instruction_sources::forget(&store.db(), thread)?;
+                thread_sets::forget(&store.db(), thread)?;
+            }
+            (Ok(true), Some(earlier)) => {
+                let unused = project.open(thread).await?.unused();
+                let _switching = self.threads.lock().await;
+                let db = store.db();
+                if unused && thread_sets::bound(&db, thread)?.as_ref() == tried {
+                    thread_sets::set(&db, thread, Some(&earlier))?;
+                }
+            }
+            (Ok(true), None) => {}
+            (Err(_), _) => {
+                self.threads.lock().await.removed.insert(thread.to_owned());
+            }
+        }
         self.wake();
         Ok(())
     }
@@ -315,7 +345,7 @@ pub(super) async fn fork(
 ) -> Result<Value, String> {
     let id = thread.fork(turn, id).await?;
     thread_sets::copy(&shared.store.db(), thread.id(), &id)?;
-    begun(shared, thread, &id).await?;
+    note_begun(shared, thread, &id).await;
     shared.thread_sets.wake();
     to(id)
 }
@@ -334,21 +364,36 @@ pub(super) async fn start(
     shared: &Shared,
     project: &Project,
     mut start: StartThread,
-) -> Result<Thread, String> {
+) -> Result<(String, Option<Thread>), String> {
     let (id, left) = project.place(start.thread.as_deref()).await?;
+    let earlier = earlier(shared, &id, left.as_ref()).await?;
     let offered = offered(shared)?;
     let changes = std::mem::take(&mut start.changes);
     let binding = offered.chosen(&start.set, changes);
     thread_sets::set(&shared.store.db(), &id, binding.as_ref())?;
     shared.thread_sets.wake();
     let tools = tools(shared, &id)?;
-    let launched = project.launch_as(id.clone(), left, start, &tools).await;
-    if launched.is_err() {
-        let _ = forget_unlisted(shared, project, &id).await;
+    if let Err(error) = project.launch(&id, left, start, &tools).await {
+        unlaunched(shared, project, &id, binding.as_ref(), earlier).await;
+        return Err(error);
     }
-    let thread = launched?;
-    begun(shared, &thread, thread.id()).await?;
-    Ok(thread)
+    let thread = match project.open_started(&id).await {
+        Ok(thread) => {
+            note_begun(shared, &thread, &id).await;
+            Some(thread)
+        }
+        Err(error) => {
+            eprintln!("meta: {error}");
+            None
+        }
+    };
+    Ok((id, thread))
+}
+
+pub(super) async fn note_begun(shared: &Shared, thread: &Thread, id: &str) {
+    if let Err(error) = begun(shared, thread, id).await {
+        eprintln!("meta: the instruction sources of thread {id} are recorded later: {error}");
+    }
 }
 
 pub(super) async fn begun(shared: &Shared, thread: &Thread, id: &str) -> Result<(), String> {
@@ -384,6 +429,7 @@ pub(super) async fn arrive(
     shared: &Shared,
     thread: &Thread,
     mut carried: CarriedTools,
+    adopting: bool,
 ) -> Result<Option<String>, String> {
     let (current, follows) = (shared.store.current()?, shared.store.follows()?);
     let ToolChanges { skills, servers } = &mut carried.changes;
@@ -393,10 +439,24 @@ pub(super) async fn arrive(
     let workspace = follows.as_ref().map(|follows| follows.workspace.as_str());
     let (id, turn) = (thread.id(), thread.snapshot().turns.len() as u64);
     begun(shared, thread, id).await?;
-    let db = shared.store.db();
-    thread_sets::arrive(&db, &offered, workspace, id, turn, carried)?;
+    let mut db = shared.store.db();
+    let tx = db.transaction().map_err(failed)?;
+    thread_sets::drop_copy(&tx, id)?;
+    let own = thread_sets::bound(&tx, id)?.is_some();
+    thread_sets::arrive(&tx, &offered, workspace, id, turn, carried)?;
+    if adopting && !own {
+        thread_sets::mark_copy(&tx, id)?;
+    }
+    let bound = thread_sets::bound(&tx, id)?;
+    tx.commit().map_err(failed)?;
     shared.thread_sets.wake();
-    Ok(thread_sets::bound(&db, id)?.and_then(|bound| bound.set))
+    Ok(bound.and_then(|bound| bound.set))
+}
+
+pub(super) fn release_copy(shared: &Shared, thread: &str) -> Result<(), String> {
+    thread_sets::empty_copy(&shared.store.db(), thread)?;
+    shared.thread_sets.wake();
+    Ok(())
 }
 
 pub(super) fn chosen(
@@ -414,15 +474,29 @@ pub(super) fn tools(shared: &Shared, thread: &str) -> Result<ToolChanges, String
     Ok(offered(shared)?.tools(&bound))
 }
 
-pub(super) async fn forget_unlisted(
+pub(super) async fn earlier(
+    shared: &Shared,
+    thread: &str,
+    left: Option<&Thread>,
+) -> Result<Option<Binding>, String> {
+    let mut threads = shared.thread_sets.threads.lock().await;
+    threads.removed.remove(thread);
+    let bound = thread_sets::bound(&shared.store.db(), thread)?;
+    Ok(left.map(|_| bound.unwrap_or_default()))
+}
+
+pub(super) async fn unlaunched(
     shared: &Shared,
     project: &Project,
     thread: &str,
-) -> Result<(), String> {
-    if project.is_listed(thread).await == Ok(false) {
-        forget(shared, thread)?;
+    tried: Option<&Binding>,
+    earlier: Option<Binding>,
+) {
+    let sets = &shared.thread_sets;
+    let restored = sets.unlaunched(&shared.store, project, thread, tried, earlier);
+    if let Err(error) = restored.await {
+        eprintln!("meta: thread {thread} keeps the set of a launch that failed: {error}");
     }
-    Ok(())
 }
 
 pub(super) async fn counted(shared: &Shared) -> Result<BTreeMap<String, u64>, String> {

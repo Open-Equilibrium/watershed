@@ -244,6 +244,10 @@ impl<S: Store> Workspace<S> {
         purged
     }
 
+    pub fn clear_log(&mut self) -> Result<(), Error> {
+        self.store.clear_log()
+    }
+
     fn removed_under(&mut self, page: &PageId) -> Result<Vec<SourceId>, Error> {
         if self.area_of(page).is_ok() {
             return Ok(Vec::new());
@@ -403,8 +407,6 @@ impl<S: Store> Workspace<S> {
             Purge::Source(_) => {}
         }
         for source in &sources {
-            self.store.locate(source, None)?;
-            self.store.set_read_through(source, None)?;
             doomed.push(Document::Source(source.clone()));
         }
         for gone in doomed {

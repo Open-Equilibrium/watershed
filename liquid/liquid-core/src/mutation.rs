@@ -14,6 +14,8 @@ pub enum Actor {
     Agent {
         profile: AgentProfileId,
         for_person: PersonId,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        host: String,
         thread: String,
     },
     App {
@@ -480,6 +482,29 @@ pub enum Mutation {
         block: BlockId,
         setup: crate::ChartSetup,
     },
+    AddConversationBlock {
+        page: PageId,
+        after: Option<ViewId>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<ViewId>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        conversation: Option<crate::ConversationThread>,
+    },
+    SetConversation {
+        page: PageId,
+        block: BlockId,
+        conversation: crate::ConversationThread,
+    },
+    FollowConversationTitle {
+        page: PageId,
+        block: BlockId,
+        title: String,
+    },
+    SetConversationHeight {
+        page: PageId,
+        block: BlockId,
+        height: u16,
+    },
     AddLine {
         page: PageId,
         block: BlockId,
@@ -782,10 +807,14 @@ pub enum Mutation {
         source: crate::SourceId,
     },
     RequestAgentGrant {
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        host: String,
         thread: String,
         profile: AgentProfileId,
     },
     AllowAgentGrant {
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        host: String,
         thread: String,
         profile: AgentProfileId,
         role: crate::RoleId,
@@ -793,9 +822,13 @@ pub enum Mutation {
         expires: Option<i64>,
     },
     DenyAgentGrant {
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        host: String,
         thread: String,
     },
     RevokeAgentGrant {
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        host: String,
         thread: String,
     },
     CreateCapabilities {
@@ -965,6 +998,10 @@ impl Mutation {
             | Self::AddCalculationBlock { page, .. }
             | Self::AddChartBlock { page, .. }
             | Self::SetChart { page, .. }
+            | Self::AddConversationBlock { page, .. }
+            | Self::SetConversation { page, .. }
+            | Self::FollowConversationTitle { page, .. }
+            | Self::SetConversationHeight { page, .. }
             | Self::AddLine { page, .. }
             | Self::SetLine { page, .. }
             | Self::RemoveLine { page, .. }

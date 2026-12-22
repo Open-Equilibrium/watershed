@@ -7,7 +7,7 @@ Use these names consistently. For behavior see the [topic index](README.md#topic
 - **Platform** — Watershed's two independent products. **Meta-Harness** (`meta`) is its **Control layer**, orchestrating CLI agents. **Liquid** (`liq`) is the local-first workspace and app builder. **Wedge** — first use case for adoption.
 - **Topic branch** — short-lived branch for one change to main. **Unpublished commit** — commit never pushed or shared.
 - **Agentic Engineer** — person responsible for configuring agents and their limits. **Meta-Agent** — agent operating Meta-Harness, built in or external (**BYOA**, Bring Your Own Agent).
-- **Agent host** — installation account where Meta-Harness runs agents, possibly on a linked machine, VM or container. No replica required. **Active agent host** — default host for project threads from Liquid's New thread picker.
+- **Agent host** — installation account where Meta-Harness runs agents, possibly on a linked machine, VM or container, identified by T3's environment ID. No replica required. **Active agent host** — default host for project threads from Liquid's New thread picker.
 - **Meta-Harness service** — `meta serve`, owner of a data folder, T3 server and client API. **Login service** — per-user launchd agent, systemd user unit or Windows logon task that runs it.
 - **Meta-Harness API version** — exact handshake version named in `meta-harness-api`. **Meta-Harness agent executor** — host-local launcher and supervisor of whole CLI processes.
 - **Configuration block** — named instruction, skill or MCP server. **Configuration proposal** — change awaiting approval. **Configuration revision** — state numbered from zero, incremented on approval.
@@ -38,7 +38,7 @@ Use these names consistently. For behavior see the [topic index](README.md#topic
 - **Repository Source** — Source naming one GitHub repository; its pull requests, issues and branches are its three **Source lists**, each with its own View tabs (saved filters, sort and columns, not a layout). **Read through** — device-local choice of the agent host that reads a Repository Source.
 - **Automation** — Workspace rule with trigger, conditions and steps under a Role. **Needs attention** — disabled until a broken Table or field reference is repaired.
 - **Role** — reusable allow-only permissions. Can view, Can edit and Can manage are Workspace templates. Shared profiles offer Can use and Can edit. **Protected** — requires object-specific change rights on a Table, Page or Source while retaining Area read access.
-- **Grant** — thread-specific authorization naming a profile, Role, optional Area and optional expiry, bounded by the profile and person granting it.
+- **Grant** — authorization for one thread on one agent host, naming a profile, Role, optional Area and optional expiry, bounded by the profile and person granting it.
 - **Sensitive change** — agent operation a Role holds for approval, by default deletion, permission, grant and Automation changes. **Proposal** — pending Workspace change awaiting approval or denial.
 - **Action** — recorded mutation with actor, origin, target, operation, change, permission result, review status, correlation and reversal data. **Mutation pipeline** — shared validation, authorization, atomic write, recording and event path.
 - **History** — attributed Workspace Actions supporting undo, revert and version restoration. **Delete for good** (purge) — [irreversible local removal](SECURITY.md#liquid-workspace-access--external-agent-edits) of earlier versions or deleted data.
@@ -48,6 +48,7 @@ Use these names consistently. For behavior see the [topic index](README.md#topic
 
 ## Pages and navigation
 
+- **Open tab** — one open Page, Source or thread in the bar above the content, listed per Workspace and device. **New tab** — open tab in which nothing is open yet.
 - **Rail** — column switching sidebar content. **Library** lists Areas, Tables and Templates. **Messages** lists agents and threads. **Explorer** — navigation treating Pages and Sources as peers.
 - **Command Center** — ⌘K search, navigation, actions and Tide. **Slash commands** — Block insertion choices under `/` there or in an empty Paragraph.
 - **Liquid key** — optional Caps Lock shortcut modifier and launcher. **Reveal key** — hold for contextual shortcuts, Liquid key when enabled and ⌘ otherwise.
@@ -64,7 +65,7 @@ Use these names consistently. For behavior see the [topic index](README.md#topic
 - **Media Block** — displayed image or file. **Attachment** — encrypted file parts in the replica deduplicated by SHA-256.
 - **Whiteboard Block** — unbounded canvas. **Drawing** — independently mergeable elements on a Whiteboard or annotated Media Block.
 - **Sticky note** — square with auto-fitting text. **Picture** — aspect-preserving image Attachment. **Shape binding** — arrow endpoint or centered text that moves with a shape.
-- **Chat** — conversation Block for people or agents. **Inbox** — cross-Chat and Table queue for approvals, questions, mentions, messages and upcoming tasks.
+- **Conversation** — one exchange in Messages, among people or with an agent; as a Block it shows on a Page. The Block shows an agent thread and stores only its reference: agent host, thread ID and last seen title. **Inbox** — cross-Conversation and Table queue for approvals, questions, mentions, messages and upcoming tasks.
 
 ## Agent surface
 
@@ -81,7 +82,7 @@ Use these names consistently. For behavior see the [topic index](README.md#topic
 - **Project (Liquid)** — folder for thread execution. **No project** — thread with a dedicated scratch folder. **Project action** — named T3 project script.
 - **Git thread** — T3 reports its folder as a repository. **Git project** — last-known host project with a remote, even offline. **Git integration** — [T3 operations presented in Liquid](SECURITY.md#mvp-vcs-boundary).
 - **Diff panel** — file changes by turn. **Review comment** — line feedback attached to the next message as `review-comment`.
-- **Composer attachment** — file uploaded to T3's store and referenced by ID in a message. **Citation** — quoted assistant text linked with `t3-citation://`. **Secret request** — T3 prompt to supply or decline values outside Chat.
+- **Composer attachment** — file uploaded to T3's store and referenced by ID in a message. **Prompt stash** — prompts and their files set aside for any thread, up to 100, until Liquid quits. **Citation** — quoted assistant text linked with `t3-citation://`. **Secret request** — T3 prompt to supply or decline values outside Chat.
 - **Thread terminal** — shell in the thread's working directory. **Files tab** — checkout tree and preview. **File picker** searches names. **Project search** searches contents.
 - **HTML render** — isolated inline agent-authored page. **Browser tab** — local WebKit preview. **Server browser tab** — streamed agent-host browser with human takeover.
 - **Browser annotation** — marked elements, regions, strokes, styles and screenshot sent as `preview-annotation`. **Separate preview window** — floating panel holding the live Browser page.

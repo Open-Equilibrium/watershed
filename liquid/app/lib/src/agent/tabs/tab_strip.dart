@@ -1,0 +1,565 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart';
+
+import '../../after_build.dart';
+import '../../controls.dart';
+import '../../listening.dart';
+import '../../menu.dart';
+import '../../shortcuts/keymap.dart';
+import '../../theme/icons.dart';
+import '../../theme/theme.dart';
+import '../../theme/tokens.g.dart';
+import '../../workspace/page_icon.dart';
+import '../agents_section.dart' show AgentIcon;
+import 'open_tabs.dart';
+import 'tab_label.dart';
+
+const _tabTop = WsMetrics.space2;
+const _tabHeight = WsMetrics.rowHeader - _tabTop;
+const _closeSize = 20.0;
+const _tabShape = RoundedRectangleBorder(
+  borderRadius: BorderRadius.all(Radius.circular(WsMetrics.radius)),
+);
+
+class TabStrip extends StatefulWidget {
+  const TabStrip({
+    super.key,
+    required this.tabs,
+    required this.shown,
+    required this.onSelect,
+    required this.onClose,
+    required this.onNew,
+  });
+
+  final OpenTabs tabs;
+  final bool shown;
+  final ValueChanged<OpenTab> onSelect;
+  final ValueChanged<OpenTab> onClose;
+  final VoidCallback onNew;
+
+  @override
+  State<TabStrip> createState() => _TabStripState();
+}
+
+class _TabStripState extends State<TabStrip> with Listening {
+  final _scroll = ScrollController();
+  final _nodes = <OpenTab, FocusNode>{};
+  OpenTab? _dragged;
+  OpenTab? _revealed;
+  var _dragLeft = 0.0;
+  var _width = WsMetrics.widthTab;
+  var _count = 0;
+
+  OpenTabs get _tabs => widget.tabs;
+
+  FocusNode _nodeOf(OpenTab tab) =>
+      _nodes[tab] ??= FocusNode(debugLabel: 'tab');
+
+  @override
+  void initState() {
+    super.initState();
+    listen(_tabs, _changed);
+    afterBuild(_revealSelected);
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    for (final node in _nodes.values) {
+      node.dispose();
+    }
+    super.dispose();
+  }
+
+  void _changed() {
+    final open = {..._tabs.all};
+    final lost = _nodes.keys.where((tab) => !open.contains(tab)).toList();
+    final focused = lost.any((tab) => _nodes[tab]!.hasFocus);
+    if (focused) _nodeOf(_tabs.selected).requestFocus();
+    setState(() {});
+    afterBuild(() {
+      for (final tab in lost) {
+        _nodes.remove(tab)?.dispose();
+      }
+      if (!identical(_revealed, _tabs.selected) || _count != open.length) {
+        _revealSelected();
+      }
+    });
+  }
+
+  void _revealSelected() {
+    final all = _tabs.all;
+    _revealed = _tabs.selected;
+    _count = all.length;
+    _reveal(all.indexOf(_tabs.selected) * _width, animate: true);
+  }
+
+  void _reveal(double left, {bool animate = false}) {
+    if (!_scroll.hasClients) return;
+    final position = _scroll.position;
+    final to = position.pixels
+        .clamp(
+          math.max(0.0, left + _width - position.viewportDimension),
+          math.max(0.0, left),
+        )
+        .clamp(0.0, position.maxScrollExtent)
+        .toDouble();
+    if (to == position.pixels) return;
+    if (!animate || MediaQuery.disableAnimationsOf(context)) {
+      return _scroll.jumpTo(to);
+    }
+    unawaited(
+      _scroll.animateTo(
+        to,
+        duration: WsMetrics.motionFast,
+        curve: Curves.easeOut,
+      ),
+    );
+  }
+
+  void _wheel(PointerSignalEvent event) {
+    if (event is! PointerScrollEvent || !_scroll.hasClients) return;
+    final by = event.scrollDelta;
+    if (by.dy == 0 || by.dx != 0) return;
+    final position = _scroll.position;
+    GestureBinding.instance.pointerSignalResolver.register(
+      event,
+      (_) => _scroll.jumpTo(
+        (position.pixels + by.dy).clamp(0.0, position.maxScrollExtent),
+      ),
+    );
+  }
+
+  void _drag(OpenTab tab, double by) {
+    final last = _tabs.all.length - 1;
+    setState(() => _dragLeft = (_dragLeft + by).clamp(0.0, last * _width));
+    final from = _tabs.all.indexOf(tab);
+    final to = (_dragLeft / _width).round();
+    if (from >= 0 && from != to) _tabs.move(from, to);
+    _reveal(_dragLeft);
+  }
+
+  void _move(OpenTab tab, int by) {
+    final at = _tabs.all.indexOf(tab);
+    if (at + by >= 0 && at + by < _tabs.all.length) _tabs.move(at, at + by);
+  }
+
+  void _focusBeside(OpenTab tab, int by) {
+    final all = _tabs.all;
+    final next = all[(all.indexOf(tab) + by) % all.length];
+    _nodeOf(next).requestFocus();
+    _reveal(all.indexOf(next) * _width, animate: true);
+  }
+
+  Map<ShortcutActivator, VoidCallback> _keys(OpenTab tab) {
+    const left = LogicalKeyboardKey.arrowLeft;
+    const right = LogicalKeyboardKey.arrowRight;
+    return {
+      const SingleActivator(left): () => _focusBeside(tab, -1),
+      const SingleActivator(right): () => _focusBeside(tab, 1),
+      const SingleActivator(left, meta: true, shift: true): () =>
+          _move(tab, -1),
+      const SingleActivator(right, meta: true, shift: true): () =>
+          _move(tab, 1),
+      for (final key in [
+        LogicalKeyboardKey.backspace,
+        LogicalKeyboardKey.delete,
+      ])
+        SingleActivator(key): () => widget.onClose(tab),
+    };
+  }
+
+  Future<void> _menu(OpenTab tab, Offset at) async {
+    final keys = Keymap.of(context);
+    final chosen = await showContextMenu<VoidCallback>(
+      context,
+      at,
+      (choose) => [
+        MenuRow(
+          label: 'Close',
+          detail: keys.label(Command.closeTab),
+          onTap: () => choose(() => widget.onClose(tab)),
+        ),
+        if (_tabs.all.length > 1)
+          MenuRow(
+            label: 'Close others',
+            onTap: () => choose(() {
+              widget.onSelect(tab);
+              _tabs.closeOthers(tab);
+            }),
+          ),
+        const MenuDivider(),
+        MenuRow(
+          label: Command.newTab.label,
+          detail: keys.label(Command.newTab),
+          onTap: () => choose(widget.onNew),
+        ),
+        if (_tabs.canReopen)
+          MenuRow(
+            label: Command.reopenTab.label,
+            detail: keys.label(Command.reopenTab),
+            onTap: () => choose(_tabs.reopen),
+          ),
+      ],
+    );
+    chosen?.call();
+  }
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      const plus = WsMetrics.sizeButton + 2 * WsMetrics.space2;
+      final room = constraints.maxWidth - plus;
+      if (room <= 0) return const SizedBox.shrink();
+      final all = _tabs.all;
+      _width = (room / all.length).clamp(
+        WsMetrics.widthTabMin,
+        WsMetrics.widthTab,
+      );
+      return Row(
+        children: [
+          SizedBox(
+            width: math.min(room, _width * all.length),
+            child: Listener(
+              onPointerSignal: _wheel,
+              child: SingleChildScrollView(
+                controller: _scroll,
+                scrollDirection: Axis.horizontal,
+                child: _bar(all),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
+            child: LiquidIconButton(
+              key: const Key('new tab'),
+              icon: LucideIcons.plus,
+              tooltip: Command.newTab.label,
+              onPressed: widget.onNew,
+            ),
+          ),
+        ],
+      );
+    },
+  );
+
+  Widget _bar(List<OpenTab> all) {
+    final dragged = _dragged;
+    final still = MediaQuery.disableAnimationsOf(context);
+    return Semantics(
+      role: SemanticsRole.tabBar,
+      container: true,
+      explicitChildNodes: true,
+      child: FocusTraversalGroup(
+        child: SizedBox(
+          width: _width * all.length,
+          height: WsMetrics.rowHeader,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              for (final (index, tab) in all.indexed)
+                if (!identical(tab, dragged)) _placed(tab, index, all, still),
+              if (dragged != null && all.contains(dragged))
+                _placed(dragged, all.indexOf(dragged), all, still),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _placed(OpenTab tab, int index, List<OpenTab> all, bool still) {
+    final dragged = identical(tab, _dragged);
+    return AnimatedPositionedDirectional(
+      key: ObjectKey(tab),
+      duration: dragged || _dragged == null || still
+          ? Duration.zero
+          : WsMetrics.motionFast,
+      curve: Curves.easeOut,
+      start: dragged ? _dragLeft : index * _width,
+      top: _tabTop,
+      width: _width,
+      height: _tabHeight,
+      child: _Tab(
+        tab: tab,
+        index: index,
+        keys: _keys(tab),
+        node: _nodeOf(tab),
+        selected: widget.shown && identical(tab, _tabs.selected),
+        reached: identical(tab, _tabs.selected),
+        alone: all.length == 1,
+        onSelect: () => widget.onSelect(tab),
+        onClose: () => widget.onClose(tab),
+        onMenu: (at) => unawaited(_menu(tab, at)),
+        onDragStart: () {
+          widget.onSelect(tab);
+          setState(() {
+            _dragged = tab;
+            _dragLeft = index * _width;
+          });
+        },
+        onDrag: (by) => _drag(tab, by),
+        onDragEnd: () => setState(() => _dragged = null),
+      ),
+    );
+  }
+}
+
+class _Tab extends StatefulWidget {
+  const _Tab({
+    required this.tab,
+    required this.index,
+    required this.keys,
+    required this.node,
+    required this.selected,
+    required this.reached,
+    required this.alone,
+    required this.onSelect,
+    required this.onClose,
+    required this.onMenu,
+    required this.onDragStart,
+    required this.onDrag,
+    required this.onDragEnd,
+  });
+
+  final OpenTab tab;
+  final int index;
+  final Map<ShortcutActivator, VoidCallback> keys;
+  final FocusNode node;
+  final bool selected;
+  final bool reached;
+  final bool alone;
+  final VoidCallback onSelect;
+  final VoidCallback onClose;
+  final ValueChanged<Offset> onMenu;
+  final VoidCallback onDragStart;
+  final ValueChanged<double> onDrag;
+  final VoidCallback onDragEnd;
+
+  @override
+  State<_Tab> createState() => _TabState();
+}
+
+class _TabState extends State<_Tab> {
+  var _hovered = false;
+  var _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    final label = widget.tab.label;
+    final selected = widget.selected;
+    final closes = _hovered || _focused || selected && !widget.alone;
+    widget.node.skipTraversal = !widget.reached;
+    return Semantics(
+      role: SemanticsRole.tab,
+      sortKey: OrdinalSortKey(widget.index.toDouble()),
+      container: true,
+      explicitChildNodes: true,
+      selected: selected,
+      label: label.title,
+      onTap: widget.onSelect,
+      child: Tooltip(
+        message: label.title,
+        waitDuration: WsMetrics.tooltipWait,
+        excludeFromSemantics: true,
+        child: CallbackShortcuts(
+          bindings: widget.keys,
+          child: FocusableActionDetector(
+            focusNode: widget.node,
+            includeFocusSemantics: false,
+            mouseCursor: SystemMouseCursors.click,
+            onShowHoverHighlight: (hovered) =>
+                setState(() => _hovered = hovered),
+            onShowFocusHighlight: (focused) =>
+                setState(() => _focused = focused),
+            actions: {
+              ActivateIntent: CallbackAction<ActivateIntent>(
+                onInvoke: (_) => widget.onSelect(),
+              ),
+            },
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              excludeFromSemantics: true,
+              supportedDevices: const {
+                PointerDeviceKind.mouse,
+                PointerDeviceKind.touch,
+                PointerDeviceKind.stylus,
+              },
+              onTap: widget.onSelect,
+              onTertiaryTapUp: (_) => widget.onClose(),
+              onSecondaryTapUp: (details) =>
+                  widget.onMenu(details.globalPosition),
+              onHorizontalDragStart: (_) => widget.onDragStart(),
+              onHorizontalDragUpdate: (details) => widget.onDrag(
+                Directionality.of(context) == TextDirection.rtl
+                    ? -details.delta.dx
+                    : details.delta.dx,
+              ),
+              onHorizontalDragEnd: (_) => widget.onDragEnd(),
+              onHorizontalDragCancel: widget.onDragEnd,
+              child: CustomPaint(
+                painter: selected ? _JoinedTab(ws.card) : null,
+                child: _body(ws, label, closes: closes),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _body(WsPalette ws, TabLabel label, {required bool closes}) => Padding(
+    padding: const EdgeInsets.only(bottom: WsMetrics.space2),
+    child: FocusRing(
+      shown: _focused,
+      shape: _tabShape,
+      child: DecoratedBox(
+        decoration: ShapeDecoration(
+          shape: _tabShape,
+          color: _hovered && !widget.selected ? ws.hover : null,
+        ),
+        child: Padding(
+          padding: const EdgeInsetsDirectional.only(
+            start: WsMetrics.space4,
+            end: WsMetrics.space2,
+          ),
+          child: Stack(
+            alignment: AlignmentDirectional.centerEnd,
+            children: [
+              ExcludeSemantics(
+                child: Row(
+                  children: [
+                    _icon(ws, label),
+                    const SizedBox(width: WsMetrics.space3),
+                    Expanded(
+                      child: Text(
+                        label.title,
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.ellipsis,
+                        style: compactStyle(
+                          widget.selected ? ws.text : ws.textMuted,
+                        ),
+                      ),
+                    ),
+                    SizedBox(width: closes ? _closeSize : WsMetrics.space2),
+                  ],
+                ),
+              ),
+              _CloseTab(
+                title: label.title,
+                shown: closes,
+                onPressed: widget.onClose,
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+
+  Widget _icon(WsPalette ws, TabLabel label) => SizedBox(
+    width: WsMetrics.iconMd,
+    child: Center(
+      child: OverflowBox(
+        maxWidth: 20,
+        maxHeight: 20,
+        child: Center(
+          child: switch (label.agent) {
+            final agent? => Transform.scale(
+              scale: WsMetrics.iconMd / 20,
+              child: AgentIcon(
+                title: agent.isEmpty ? null : agent,
+                icon: label.icon,
+              ),
+            ),
+            null => PageIcon(
+              label.icon,
+              fallback: label.glyph,
+              color: widget.selected ? ws.textMuted : ws.textFaint,
+            ),
+          },
+        ),
+      ),
+    ),
+  );
+}
+
+class _CloseTab extends StatelessWidget {
+  const _CloseTab({
+    required this.title,
+    required this.shown,
+    required this.onPressed,
+  });
+
+  final String title;
+  final bool shown;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
+    if (!shown) {
+      return Semantics(
+        container: true,
+        button: true,
+        label: 'Close $title',
+        onTap: onPressed,
+        child: const SizedBox.square(dimension: _closeSize),
+      );
+    }
+    return ExcludeFocus(
+      child: Semantics(
+        container: true,
+        child: ChromeButton(
+          label: 'Close $title',
+          onPressed: onPressed,
+          builder: (context, hovered, _) => Container(
+            width: _closeSize,
+            height: _closeSize,
+            alignment: Alignment.center,
+            decoration: ShapeDecoration(
+              shape: _tabShape,
+              color: hovered ? ws.hoverCard : null,
+            ),
+            child: Icon(LucideIcons.x, size: 13, color: ws.textMuted),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _JoinedTab extends CustomPainter {
+  const _JoinedTab(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const round = WsMetrics.radius;
+    final Size(:width, :height) = size;
+    canvas.drawPath(
+      Path()
+        ..moveTo(-round, height)
+        ..quadraticBezierTo(0, height, 0, height - round)
+        ..lineTo(0, round)
+        ..quadraticBezierTo(0, 0, round, 0)
+        ..lineTo(width - round, 0)
+        ..quadraticBezierTo(width, 0, width, round)
+        ..lineTo(width, height - round)
+        ..quadraticBezierTo(width, height, width + round, height)
+        ..close(),
+      Paint()..color = color,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_JoinedTab old) => old.color != color;
+}

@@ -262,12 +262,27 @@ ComposerFill fixFindings(
   );
 }
 
-bool fixesHere(SessionState state, StartPlace? project) {
-  final thread = state.thread;
-  return !thread.draft &&
-      (project == null ||
-          identical(state.hostOf(project.address), thread.host) &&
-              project.root == thread.root);
+bool fixesIn(ThreadSession thread, SessionState state, StartPlace? project) =>
+    !thread.draft &&
+    (project == null ||
+        identical(
+              state.hostOf(project.address, project.environment),
+              thread.host,
+            ) &&
+            project.root == thread.root);
+
+void _fillThread(SessionState state, ThreadSession thread, ComposerFill fill) {
+  final open = identical(thread, state.thread);
+  if (open) state.revealThread?.call();
+  fillComposer(state, fill, into: open ? null : thread);
+  state.notify(
+    NoticeLevel.info,
+    !open
+        ? 'Added to the composer of the thread you asked from'
+        : thread.draft
+        ? 'Asked in a thread'
+        : 'Added to the composer',
+  );
 }
 
 Future<void> fillOrCheckOut(
@@ -276,17 +291,18 @@ Future<void> fillOrCheckOut(
   String url,
   ComposerFill Function(bool inThisThread) build, {
   StartPlace? project,
+  ThreadSession? from,
 }) async {
-  if (fixesHere(state, project)) {
-    fillComposer(state, build(true));
-    state.notify(NoticeLevel.info, 'Added to the composer');
+  final thread = from ?? state.thread;
+  if (fixesIn(thread, state, project)) {
+    _fillThread(state, thread, build(true));
     return;
   }
   await draftFromPullRequest(
     state,
     git,
     url,
-    start: project ?? startOf(state.thread),
+    start: project ?? startOf(thread),
     fill: (draft) => fillComposer(state, build(false), into: draft),
   );
 }
@@ -299,19 +315,19 @@ Future<void> draftFromPullRequest(
   required void Function(ThreadSession draft) fill,
 }) async {
   final preparing = git.pullRequestWorktree(url);
-  state.newSession(start: start);
+  startSession(state, start);
   final draft = state.thread;
+  final place = startOf(draft);
   await state.reported('Could not prepare the pull request checkout', () async {
-    state.draftFor(draft, await preparing);
+    final checked = await preparing;
+    if (!draft.draft ||
+        !draft.hasStart(place.address, place.environment, place.root)) {
+      throw StateError('Its new thread moved to another project meanwhile.');
+    }
+    state.draftFor(draft, checked);
     fill(draft);
   });
 }
 
-void askIn(SessionState state, ComposerFill fill) {
-  final inThread = !state.thread.draft;
-  fillComposer(state, fill);
-  state.notify(
-    NoticeLevel.info,
-    inThread ? 'Added to the composer' : 'Asked in a thread',
-  );
-}
+void askIn(SessionState state, ComposerFill fill, {ThreadSession? from}) =>
+    _fillThread(state, from ?? state.thread, fill);

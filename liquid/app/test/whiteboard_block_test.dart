@@ -202,8 +202,12 @@ void main() {
       await showFocused(tester);
       final board = kit.boardOf(tester);
       unawaited(board.pasteFiles(const Offset(100, 100)));
-      await tester.pump();
-      await decoded(tester);
+      for (var wait = 0; stored().isEmpty && wait < 200; wait++) {
+        await tester.pump();
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+      }
       await tester.pumpAndSettle();
       final pasted = stored().single;
       expect(kit.fake.attachments[pasted.media!.attachment], image);
@@ -390,6 +394,19 @@ void main() {
       await key(tester, letter);
       expect((boardTools.tool, boardTools.shape), (BoardTool.shape, kind));
     }
+  });
+
+  testWidgets('⌘A selects everything on the board, ⌘⇧A is the app’s', (
+    tester,
+  ) async {
+    await showFocused(tester);
+    await key(tester, LogicalKeyboardKey.keyP);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await chord(tester, LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.keyA);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    expect(boardTools.tool, BoardTool.pen);
+    await chord(tester, LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.keyA);
+    expect(boardTools.tool, BoardTool.lasso);
   });
 
   testWidgets('a letter typed into a text box picks no tool', (tester) async {

@@ -11,6 +11,7 @@ import '../session/session_state.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/explorer.dart';
+import '../workspace/open_aside.dart';
 import '../workspace/page_icon.dart';
 import 'agent_dialogs.dart';
 import 'session_menus.dart';
@@ -149,8 +150,18 @@ class _AgentRow extends StatelessWidget {
     final listed = state.listedThread(agent.thread, hosted.host);
     final label = _label(context, listed?.thread, selected);
     final unread = !selected && _unread(listed?.thread);
+    void open() {
+      if (!state.agents.isOpen(hosted) ||
+          state.thread.session?.id != agent.thread) {
+        unawaited(state.agents.show(hosted));
+      }
+      onShow?.call();
+    }
+
     return RowMenu(
       actions: [
+        openInNewTab(context, open),
+        null,
         RowAction(
           'Continue on another agent host…',
           () => onMove?.call(listed!),
@@ -176,13 +187,7 @@ class _AgentRow extends StatelessWidget {
         selected: selected,
         child: SideTap(
           key: Key('agent-${agent.id}'),
-          onTap: () {
-            if (!state.agents.isOpen(hosted) ||
-                state.thread.session?.id != agent.thread) {
-              unawaited(state.agents.show(hosted));
-            }
-            onShow?.call();
-          },
+          onTap: open,
           child: _Row(
             selected: selected,
             leading: AgentIcon(

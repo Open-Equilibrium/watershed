@@ -9,6 +9,7 @@ import '../random_hex.dart';
 import '../rust/api/automation.dart';
 import '../rust/api/calculation.dart';
 import '../rust/api/chart.dart';
+import '../rust/api/conversation.dart';
 import '../rust/api/database.dart';
 import '../rust/api/replica.dart';
 import '../rust/api/role.dart';
@@ -21,6 +22,7 @@ import '../rust/api/workspace.dart';
 import '../session/session_state.dart';
 import 'agent_work.dart';
 import 'follow.dart';
+import 'kept_tabs.dart';
 import 'page_views.dart';
 import 'pending_setup.dart';
 import 'repository_rows.dart';
@@ -92,6 +94,8 @@ BridgeMutation mutation(
   String? template,
   String? source,
   String? table,
+  BridgeConversationThread? conversation,
+  int? height,
 }) => BridgeMutation(
   kind: kind,
   area: area,
@@ -144,6 +148,8 @@ BridgeMutation mutation(
   template: template,
   source: source,
   table: table,
+  conversation: conversation,
+  height: height,
 );
 
 BridgeQuery query(
@@ -295,6 +301,8 @@ class OpenPage {
   final String? app;
 
   final String title;
+
+  bool get reveals => rowReveal != null || peek != null || tab != null;
 }
 
 abstract final class SourcePlatform {
@@ -404,6 +412,7 @@ class WorkspaceState {
   ));
 
   final tables = ValueNotifier<List<BridgeTable>>(const []);
+  bool tablesRead = false;
 
   final automations = ValueNotifier<List<BridgeWorkspaceAutomation>>(const []);
 
@@ -412,6 +421,7 @@ class WorkspaceState {
   final agentRoles = ValueNotifier<List<BridgeAgentRole>>(const []);
 
   final apps = ValueNotifier<List<BridgeAppEntry>>(const []);
+  bool appsRead = false;
   late final agentWork = AgentWork(this);
   final _summaries = <String, Future<BridgeApp>>{};
 
@@ -469,6 +479,28 @@ class WorkspaceState {
           'It cannot be reverted cleanly: a later change touched the same '
               'thing. History can restore a version of the Page.',
       });
+
+  Future<void> purge(
+    String what, {
+    String? page,
+    String? table,
+    String? source,
+  }) async {
+    try {
+      final held = await workspace.purge(
+        page: page,
+        table: table,
+        source: source,
+      );
+      if (held == null) return;
+      report(
+        'Liquid deleted $what, but the database log on this device still holds '
+        'the content. Quit and reopen Liquid to clear the log: $held',
+      );
+    } on Object catch (error) {
+      report('Liquid did not delete $what: $error');
+    }
+  }
 
   Future<void> undo() => track(_revise(workspace.undo, 'undo'));
 
@@ -529,6 +561,19 @@ class WorkspaceState {
   }
 
   final open = ValueNotifier<OpenPage?>(null);
+
+  late final keptTabs = KeptTabs(workspace);
+
+  void Function(VoidCallback open)? openAside;
+
+  bool Function()? closeOpen;
+
+  void _openNew(VoidCallback show) =>
+      openAside == null ? show() : openAside!(show);
+
+  void _leave(OpenPage? next) {
+    if (!(closeOpen?.call() ?? false)) open.value = next;
+  }
 
   final repositoryLists = RepositoryCache();
 
@@ -740,7 +785,7 @@ class WorkspaceState {
   }
 
   Future<void> removeSource(String source) async {
-    if (open.value?.source == source) open.value = null;
+    if (open.value?.source == source) _leave(null);
     repositoryLists.drop(source);
     try {
       await workspace.removeSource(sourceId: source);
@@ -826,7 +871,7 @@ class WorkspaceState {
         : visible.where((known) => !branch.contains(known.id)).firstOrNull;
     final opened = open.value;
     if (opened != null && opened.area == area && branch.contains(opened.page)) {
-      open.value = next == null ? null : OpenPage(area, next.id);
+      _leave(next == null ? null : OpenPage(area, next.id));
     }
     final title = tree[at].title;
     try {
@@ -950,6 +995,7 @@ class WorkspaceState {
   Future<OpenPage?> start({bool show = true}) async {
     await _loadLayout();
     await _loadRecent();
+    await keptTabs.load();
     await agentWork.start();
     final areas = _Reread(_readAreas);
     _listen(const BridgeResource(kind: BridgeResourceKind.areas), areas);
@@ -992,7 +1038,7 @@ class WorkspaceState {
       );
       return show ? OpenPage(private.area!, id, fresh: true) : null;
     }
-    if (!show) return null;
+    if (!show || keptTabs.tabs.isNotEmpty) return null;
     final area = first.areas.first.id;
     final pages = await workspace.query(
       query: query(BridgeQueryKind.pages, area: area),
@@ -1015,7 +1061,9 @@ class WorkspaceState {
         id: id,
       ),
     );
-    if (show) open.value = OpenPage(area, id, fresh: true);
+    if (show) {
+      _openNew(() => open.value = OpenPage(area, id, fresh: true));
+    }
     await made;
   }
 
@@ -1052,7 +1100,7 @@ class WorkspaceState {
       ),
       shouldReport: unreported,
     );
-    open.value = OpenPage(area, id);
+    _openNew(() => open.value = OpenPage(area, id));
     try {
       await made;
     } on Object catch (error) {
@@ -1081,7 +1129,7 @@ class WorkspaceState {
       ),
       shouldReport: unreported,
     );
-    open.value = OpenPage(area, id);
+    _openNew(() => open.value = OpenPage(area, id));
     try {
       await made;
     } on Object catch (error) {
@@ -1095,7 +1143,7 @@ class WorkspaceState {
       id,
       mutation(BridgeMutationKind.createTable, area: area, text: '', id: id),
     );
-    openTable(id);
+    _openNew(() => openTable(id));
     await made;
   }
 
@@ -1113,7 +1161,7 @@ class WorkspaceState {
   }
 
   Future<void> deleteTable(String table) async {
-    if (open.value?.table == table) open.value = _back;
+    if (open.value?.table == table) _leave(_back);
     await apply(mutation(BridgeMutationKind.deleteTable, block: table));
   }
 
@@ -1148,7 +1196,9 @@ class WorkspaceState {
       if (answer.tables.isEmpty) break;
       read.addAll(answer.tables);
     } while (read.length < count);
-    if (!_disposed) tables.value = read;
+    if (_disposed) return;
+    tablesRead = true;
+    tables.value = read;
   }
 
   Future<void> _readRoles() async {
@@ -1163,6 +1213,7 @@ class WorkspaceState {
   Future<void> readApps() async {
     final answer = await read(query(BridgeQueryKind.apps));
     if (_disposed) return;
+    appsRead = true;
     apps.value = answer.apps;
     await agentWork.watchApps(answer.apps);
   }

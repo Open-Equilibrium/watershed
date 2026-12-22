@@ -270,7 +270,7 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
                   _ => 'Waiting for input',
                 },
               ),
-            ...?widget.cards?.of(thread.session?.id),
+            ...?widget.cards?.of(thread.session == null ? null : thread.key),
           ];
           final offset = above.length;
           return LayoutBuilder(
@@ -288,6 +288,8 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
                       return at < 0 ? null : offset + rows.length - 1 - at;
                     },
                     padding: EdgeInsets.only(
+                      left: WsMetrics.space4,
+                      right: WsMetrics.space4,
                       top: WsMetrics.space5,
                       bottom:
                           (widget.input == null ? 0 : inputClearance) +

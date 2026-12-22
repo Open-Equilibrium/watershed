@@ -96,7 +96,7 @@ void main() {
         final chat = await show(tester);
         final listed = chat.state.thread.listed!;
         chat.host.failures['upload notes.txt'] = 'the host is busy';
-        await tap(tester, find.byTooltip('Attach files'));
+        await chat.attachFiles();
         await chat.type(_feedsDraft);
         await chat.state.thread.setPermissions(BridgePermissions.fullAccess);
         if (left) await tap(tester, thread('Ops'));
@@ -145,15 +145,13 @@ void main() {
       expect(chat.draft.text, _feedsDraft);
     });
 
-    testWidgets('gets back the text of a send that could not start a new '
-        'thread', (tester) async {
+    testWidgets('gets back the text of a failed send that was to open a new '
+        'thread, and stays open', (tester) async {
       final chat = await show(tester);
       await chat.type('Start fresh.');
-      chat.host.openError = 'the host is busy';
+      chat.session.failures['send'] = 'the host is busy';
       await chat.press(LogicalKeyboardKey.enter, option: true);
-      expect(chat.draft.text, isEmpty);
-      chat.host.openError = null;
-      await chat.open('thread-1');
+      expect(chat.state.open.value.thread, 'thread-1');
       expect(chat.draft.text, 'Start fresh.');
     });
 

@@ -7,8 +7,8 @@ use crate::revision::{HISTORY_BATCH, revertable, together};
 use crate::store::Store;
 use crate::workspace::{Recorded, Workspace, header};
 use crate::{
-    Action, ActionId, Actor, Applied, BlockId, Document, Error, Operation, Origin, PageId,
-    Permission, RevertKind, patch, section,
+    Action, ActionId, Actor, Applied, BlockId, Document, Error, Mutation, Operation, Origin,
+    PageId, Permission, RevertKind, patch, section,
 };
 
 enum Visit {
@@ -332,6 +332,7 @@ impl<S: Store> Workspace<S> {
             let counts = kept
                 && !undone.contains(&action.id)
                 && match &action.operation {
+                    Operation::Mutation(Mutation::FollowConversationTitle { .. }) => false,
                     Operation::Mutation(_) | Operation::Restore { .. } | Operation::App { .. } => {
                         true
                     }
@@ -368,7 +369,8 @@ impl<S: Store> Workspace<S> {
                 return Visit::Stop;
             }
             match &action.operation {
-                Operation::Revert {
+                Operation::Mutation(Mutation::FollowConversationTitle { .. })
+                | Operation::Revert {
                     kind: RevertKind::Redo,
                     ..
                 } => Visit::Next,

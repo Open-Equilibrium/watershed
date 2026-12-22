@@ -157,6 +157,11 @@ impl<'a> Asked<'a> {
                     answer.chart = Some(chart.mirror());
                 }
             }
+            Kind::Conversation => {
+                answer.conversation = workspace
+                    .conversation(&self.page()?, &self.block()?)?
+                    .mirror()
+            }
             Kind::Database => answer.database = workspace.database(&self.block()?)?.mirror(),
             Kind::Rows => {
                 let rows = workspace.rows(&self.block()?, &self.rows()?)?;
@@ -191,8 +196,8 @@ impl<'a> Asked<'a> {
             Kind::AgentGrants => {
                 let mut grants = workspace.agent_grants()?;
                 for grant in &mut grants {
-                    if let Some(profile) =
-                        registry.and_then(|folder| threads::profile_of(folder, &grant.thread))
+                    if let Some(profile) = registry
+                        .and_then(|folder| threads::profile_on(folder, &grant.host, &grant.thread))
                     {
                         grant.profile = profile;
                     }
@@ -274,6 +279,7 @@ fn nothing() -> BridgeAnswer {
         lines: Vec::new(),
         totals: Vec::new(),
         chart: None,
+        conversation: None,
         follows: Vec::new(),
         automations: Vec::new(),
         roles: Vec::new(),

@@ -9,6 +9,8 @@ import '../workspace/repository_source_actions.dart';
 import '../workspace/source_page.dart';
 import '../workspace/table_page.dart';
 import '../workspace/workspace_state.dart';
+import 'conversation_block.dart';
+import 'conversation_blocks.dart';
 
 class OpenItemPage extends StatelessWidget {
   const OpenItemPage({
@@ -16,11 +18,13 @@ class OpenItemPage extends StatelessWidget {
     required this.open,
     required this.workspace,
     required this.sessions,
+    this.conversations,
   });
 
   final OpenPage? open;
   final WorkspaceState? workspace;
   final SessionState? sessions;
+  final ConversationBlocks? conversations;
 
   @override
   Widget build(BuildContext context) {
@@ -75,6 +79,15 @@ class OpenItemPage extends StatelessWidget {
       state: workspace,
       open: open,
       agents: agents,
+      conversation: switch (conversations) {
+        final conversations? => (views, view) => ConversationBlock(
+          key: ValueKey(view.id),
+          views: views,
+          view: view,
+          conversations: conversations,
+        ),
+        null => null,
+      },
     );
   }
 }
