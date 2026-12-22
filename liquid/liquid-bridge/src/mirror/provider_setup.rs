@@ -1,18 +1,19 @@
 use meta_harness_core::{
-    InstallPhase, ProviderInstall, ProviderSetup, ProviderSignIn, SetupNeed, SetupOffer,
-    SignInMethod, SignInPhase, SignInStep,
+    InstallPhase, PastedBack, ProviderInstall, ProviderSetup, ProviderSignIn, SetupNeed,
+    SetupOffer, SignInMethod, SignInPhase, SignInStep,
 };
 
 use super::visible::Visible;
 use super::{Mirror, fitting, mirrors, same_kinds};
 use crate::api::provider_setup::{
-    BridgeInstallPhase, BridgeProviderInstall, BridgeProviderSetup, BridgeProviderSignIn,
-    BridgeSetupNeed, BridgeSetupOffer, BridgeSignInMethod, BridgeSignInPhase, BridgeSignInStep,
-    BridgeSignInStepKind,
+    BridgeInstallPhase, BridgePastedBack, BridgeProviderInstall, BridgeProviderSetup,
+    BridgeProviderSignIn, BridgeSetupNeed, BridgeSetupOffer, BridgeSignInMethod, BridgeSignInPhase,
+    BridgeSignInStep, BridgeSignInStepKind,
 };
 
 same_kinds! {
     BridgeSetupNeed = SetupNeed { Install, SignIn }
+    BridgePastedBack = PastedBack { Code, Address }
     BridgeInstallPhase = InstallPhase {
         Idle, Downloading, Extracting, Verifying, Succeeded, Failed, Cancelled,
     }
@@ -47,12 +48,19 @@ impl Mirror<BridgeSignInStep> for SignInStep {
             url: None,
             code: None,
             consent: false,
+            paste: None,
         };
         match self {
-            Self::Browser { id, url, consent } => BridgeSignInStep {
+            Self::Browser {
+                id,
+                url,
+                consent,
+                paste,
+            } => BridgeSignInStep {
                 id: Some(id),
                 url: Some((*url).to_owned()),
                 consent,
+                paste: paste.mirror(),
                 ..bare(BridgeSignInStepKind::Browser)
             },
             Self::DeviceCode { url, code } => BridgeSignInStep {

@@ -1,4 +1,4 @@
-use meta_harness_core::{InstanceChange, NewInstance, from_visible};
+use meta_harness_core::{InstanceChange, NewInstance, Secret, from_visible};
 use tokio::sync::watch;
 
 use crate::api::session::{AgentHost, RUNTIME, run};
@@ -72,6 +72,12 @@ pub enum BridgeSignInStepKind {
     UnsafeLink,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BridgePastedBack {
+    Code,
+    Address,
+}
+
 #[derive(Clone, PartialEq, Eq)]
 pub struct BridgeSignInStep {
     pub kind: BridgeSignInStepKind,
@@ -79,6 +85,7 @@ pub struct BridgeSignInStep {
     pub url: Option<String>,
     pub code: Option<String>,
     pub consent: bool,
+    pub paste: Option<BridgePastedBack>,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -167,6 +174,17 @@ impl AgentHost {
         step: String,
     ) -> Result<(), String> {
         run(self.host.accept_sign_in(&instance, &flow, &step))
+    }
+
+    pub fn finish_sign_in(
+        &self,
+        instance: String,
+        flow: String,
+        pasted: String,
+    ) -> Result<(), String> {
+        run(self
+            .host
+            .finish_sign_in(&instance, &flow, Secret::from(pasted)))
     }
 
     pub fn cancel_sign_in(&self, instance: String, flow: String) -> Result<(), String> {

@@ -9,7 +9,7 @@ use meta_harness_core::{
     Attachment, Automation, LineageChanges, LocalServer, ModelFavorite, Outgoing,
     PreviewAnnotation, PreviewElement, PreviewRect, PreviewStyleChange, ProviderStatusKey,
     ReviewComment, StartThread, ThreadChange, ThreadEvent, ThreadReference, ThreadSummary,
-    TurnStatus, Watch, Workspace, default_home, visible, visible_lines, visible_name,
+    TurnStatus, Watch, Workspace, default_home, from_visible, visible, visible_lines, visible_name,
 };
 use tokio::runtime::{Runtime, RuntimeFlavor};
 
@@ -214,6 +214,12 @@ pub struct BridgeProviderStatus {
     #[frb(default = false)]
     pub removable: bool,
     pub unused_home: Option<BridgeUnusedHome>,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct BridgeMcpSignInPage {
+    pub url: Option<String>,
+    pub signed_in_ms: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1447,6 +1453,22 @@ impl AgentSession {
         run(self
             .thread
             .decline_secret(&meta_harness_core::RequestId(request)))
+    }
+
+    pub fn start_mcp_sign_in(&self, server: String) -> Result<BridgeMcpSignInPage, String> {
+        let page = run(self.thread.start_mcp_sign_in(&from_visible(&server)))?;
+        Ok(BridgeMcpSignInPage {
+            url: page.url.map(|url| (*url).to_owned()),
+            signed_in_ms: page.signed_in_ms.map(convert::int),
+        })
+    }
+
+    pub fn finish_mcp_sign_in(&self, server: String, address: String) -> Result<i64, String> {
+        let address = meta_harness_core::Secret::from(address);
+        run(self
+            .thread
+            .finish_mcp_sign_in(&from_visible(&server), address))
+        .map(convert::int)
     }
 
     pub fn statistics(&self) -> Result<BridgeStatistics, String> {

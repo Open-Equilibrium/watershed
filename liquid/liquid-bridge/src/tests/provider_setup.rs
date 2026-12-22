@@ -1,11 +1,11 @@
 use meta_harness_core::{
-    InstallPhase, ProviderInstall, ProviderSetup, ProviderSignIn, SetupNeed, SetupOffer,
-    SignInMethod, SignInPhase, SignInStep,
+    InstallPhase, PastedBack, ProviderInstall, ProviderSetup, ProviderSignIn, SetupNeed,
+    SetupOffer, SignInMethod, SignInPhase, SignInStep,
 };
 
 use crate::api::provider_setup::{
-    BridgeInstallPhase, BridgeProviderSetup, BridgeSetupNeed, BridgeSetupOffer, BridgeSignInPhase,
-    BridgeSignInStepKind,
+    BridgeInstallPhase, BridgePastedBack, BridgeProviderSetup, BridgeSetupNeed, BridgeSetupOffer,
+    BridgeSignInPhase, BridgeSignInStepKind,
 };
 use crate::mirror::Mirror;
 
@@ -54,16 +54,26 @@ fn a_provider_setup_keeps_its_link_and_code_and_shows_hidden_characters() {
     assert_eq!(step.url.as_deref(), Some("https://auth.example/device"));
     assert_eq!(step.code.as_deref(), Some("AB<U+202E>CD"));
 
-    for consent in [true, false] {
+    for (consent, paste, shown_paste) in [
+        (true, None, None),
+        (false, Some(PastedBack::Code), Some(BridgePastedBack::Code)),
+        (
+            false,
+            Some(PastedBack::Address),
+            Some(BridgePastedBack::Address),
+        ),
+    ] {
         let shown: BridgeProviderSetup = waiting(SignInStep::Browser {
             id: "step".into(),
             url: "https://auth.example/".to_owned().into(),
             consent,
+            paste,
         })
         .mirror();
         let step = shown.sign_in.unwrap().step.unwrap();
         assert!(step.kind == BridgeSignInStepKind::Browser);
         assert_eq!(step.consent, consent);
+        assert!(step.paste == shown_paste);
         assert_eq!(step.id.as_deref(), Some("step"));
         assert_eq!(step.url.as_deref(), Some("https://auth.example/"));
     }
