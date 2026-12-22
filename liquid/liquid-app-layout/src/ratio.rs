@@ -66,6 +66,7 @@ impl Pass<'_, '_, '_> {
             };
             pass.inside(id, inputs, None).size
         };
+        let mut grown = None;
         if known.width.is_none() {
             let width = if let Some(height) = known.height {
                 let content = if widens {
@@ -88,27 +89,35 @@ impl Pass<'_, '_, '_> {
             let content = if heightens {
                 let room = AvailableSpace::Definite(width);
                 let content = ask(self, known, room, RequestedAxis::Both).height;
-                self.held_within(
-                    id,
-                    inputs,
-                    Size {
-                        width,
-                        height: down(tall(width)),
-                    },
-                    content,
-                )
-                .map_or(content, |filled| filled + edges.height)
+                let filled = self
+                    .held_within(
+                        id,
+                        inputs,
+                        Size {
+                            width,
+                            height: down(tall(width)),
+                        },
+                        content,
+                    )
+                    .map(|filled| filled + edges.height);
+                let flat = self.node(id).style.display == Display::Block;
+                grown = filled.filter(|filled| flat && *filled > down(tall(width)));
+                filled.unwrap_or(content)
             } else {
                 0.0
             };
-            known.height = Some(down(tall(width).max(content)));
+            let height = down(tall(width).max(content));
+            known.height = Some(grown.map_or(height, |_| down(tall(width))));
+            grown = grown.map(|_| height);
         }
         let inputs = LayoutInput {
             known_dimensions: known,
             known_dimensions_are_definite: DEFINITE,
             ..inputs
         };
-        self.inside(id, inputs, block)
+        let mut output = self.inside(id, inputs, block);
+        output.size.height = grown.unwrap_or(output.size.height);
+        output
     }
 
     fn held_within(
