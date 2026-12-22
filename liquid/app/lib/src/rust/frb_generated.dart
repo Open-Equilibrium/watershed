@@ -383,6 +383,7 @@ abstract class RustLibApi extends BaseApi {
   Future<BridgeModelFallback?> crateApiSessionAgentHostModelFallback({
     required AgentHost that,
     required BridgeModelChoice wanted,
+    String? root,
   });
 
   Future<AgentProject> crateApiSessionAgentHostProject({
@@ -4123,6 +4124,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   Future<BridgeModelFallback?> crateApiSessionAgentHostModelFallback({
     required AgentHost that,
     required BridgeModelChoice wanted,
+    String? root,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -4133,6 +4135,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_box_autoadd_bridge_model_choice(wanted, serializer);
+          sse_encode_opt_String(root, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -4145,7 +4148,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiSessionAgentHostModelFallbackConstMeta,
-        argValues: [that, wanted],
+        argValues: [that, wanted, root],
         apiImpl: this,
       ),
     );
@@ -4154,7 +4157,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiSessionAgentHostModelFallbackConstMeta =>
       const TaskConstMeta(
         debugName: "AgentHost_model_fallback",
-        argNames: ["that", "wanted"],
+        argNames: ["that", "wanted", "root"],
       );
 
   @override
@@ -47874,9 +47877,11 @@ class AgentHostImpl extends RustOpaque implements AgentHost {
 
   Future<BridgeModelFallback?> modelFallback({
     required BridgeModelChoice wanted,
+    String? root,
   }) => RustLib.instance.api.crateApiSessionAgentHostModelFallback(
     that: this,
     wanted: wanted,
+    root: root,
   );
 
   Future<AgentProject> project({required String root}) => RustLib.instance.api

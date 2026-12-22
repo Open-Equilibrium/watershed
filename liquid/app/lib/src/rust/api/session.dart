@@ -201,6 +201,7 @@ abstract class AgentHost implements RustOpaqueInterface {
 
   Future<BridgeModelFallback?> modelFallback({
     required BridgeModelChoice wanted,
+    String? root,
   });
 
   Future<AgentProject> project({required String root});

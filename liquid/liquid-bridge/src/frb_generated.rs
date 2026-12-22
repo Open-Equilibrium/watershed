@@ -2787,6 +2787,7 @@ fn wire__crate__api__session__AgentHost_model_fallback_impl(
             >>::sse_decode(&mut deserializer);
             let api_wanted =
                 <crate::api::session::BridgeModelChoice>::sse_decode(&mut deserializer);
+            let api_root = <Option<String>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, String>((move || {
@@ -2807,6 +2808,7 @@ fn wire__crate__api__session__AgentHost_model_fallback_impl(
                     let output_ok = crate::api::session::AgentHost::model_fallback(
                         &*api_that_guard,
                         api_wanted,
+                        api_root,
                     )?;
                     std::result::Result::Ok(output_ok)
                 })())
