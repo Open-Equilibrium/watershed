@@ -223,3 +223,15 @@
 .v8 { font-size: 40px; font-style: italic; }
 ---
 <div className="page"><div className="v1" /><div className="v2" /><div className="v3" /><div className="v4" /><div className="v5" /><div className="v6" /><div className="v7" /><div className="v8" /></div>
+
+=== metrics-at-halves
+.page { line-height: 1.4; }
+p { margin: 0; }
+.a { font-family: Ahem; }
+@font-face { font-family: Hand; src: url("./excalifont.ttf"); } .x { font-family: Hand; }
+.i { font-size: 1.6rem; } .k { font-size: 12.5px; } .l { font-size: 17.5px; } .o { font-size: 62.5px; }
+---
+<div className="page">
+  <p className="a k">x</p><p className="a l">x</p><p className="a i">x</p>
+  <p className="x k">x</p><p className="x l">x</p><p className="x o">x</p><p className="x i">x</p>
+</div>

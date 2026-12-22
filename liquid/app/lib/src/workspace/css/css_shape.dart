@@ -12,13 +12,10 @@ import 'css_weight.dart';
 
 const _probe = 1000.0;
 
-double _held(double size) => (size * 1024).floorToDouble() / 1024;
-
 typedef Glyph = ({double left, double right, bool upright});
 typedef Metrics = ({double ascent, double descent, double gap, bool raised});
 
-(double, double) _reach(Metrics font, double given) {
-  final size = _held(given);
+(double, double) _reach(Metrics font, double size) {
   var up = (font.ascent * size).roundToDouble();
   final down = (font.descent * size).roundToDouble();
   if (font.raised) up += (0.15 * (up + down)).roundToDouble();
@@ -53,8 +50,8 @@ class Shaped {
     Iterable<ui.Paragraph> more = const [],
     Iterable<(Metrics, double)> others = const [],
   }) {
-    final descent = (font.descent * _held(size)).roundToDouble();
-    var ascent = (font.ascent * _held(size)).roundToDouble();
+    final descent = (font.descent * size).roundToDouble();
+    var ascent = (font.ascent * size).roundToDouble();
     if (font.raised) ascent += (0.15 * (ascent + descent)).roundToDouble();
     var mixed = false;
     var (most, least) = _reach(font, size);
