@@ -50,6 +50,7 @@ fn a_persistent_agent_keeps_its_instructions_routines_and_mentions_until_removed
         };
         host.agent_routine_add(
             name(),
+            "routine-1".into(),
             "Nightly".into(),
             "check".into(),
             schedule,

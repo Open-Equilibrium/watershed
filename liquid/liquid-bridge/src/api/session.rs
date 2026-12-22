@@ -412,6 +412,7 @@ pub struct BridgeQuestionAnswer {
     pub typed: bool,
 }
 
+#[derive(Clone, PartialEq, Eq)]
 pub struct BridgeSecretValue {
     pub field: String,
     pub value: String,
