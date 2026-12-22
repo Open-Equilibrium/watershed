@@ -32,6 +32,7 @@ Map<String, String> filesOf(Case item) {
   return {
     for (final (name, path) in const [
       ('Ahem.ttf', '$folder/Ahem.ttf'),
+      ('ahem-rtl.ttf', '$folder/ahem-rtl.ttf'),
       ('photo.png', '$folder/photo.png'),
       ('liquid-serif-bold.ttf', 'assets/fonts/liquid-serif-bold.ttf'),
       ('excalifont.ttf', 'assets/fonts/excalifont.ttf'),
@@ -210,27 +211,39 @@ final class CasePage {
     refusal = 'the App never came to rest';
   }
 
-  Box pick(String selector) {
-    final tags = RegExp(r'<(\w+)([^>]*?)/?>').allMatches(item.view).toList();
-    final id = tags.indexWhere((tag) {
+  Iterable<int> _ids(String selector) sync* {
+    final tags = RegExp(r'<(\w+)([^>]*?)/?>').allMatches(item.view);
+    for (final (index, tag) in tags.indexed) {
       final names = RegExp('className="([^"]*)"').firstMatch(tag[2]!)?[1];
-      return names != null && names.split(' ').contains(selector.substring(1));
-    });
-    return _boxes.firstWhere((box) => box.id == id + 1);
+      if (names?.split(' ').contains(selector.substring(1)) ?? false) {
+        yield index + 1;
+      }
+    }
+  }
+
+  Box pick(String selector) {
+    final id = _ids(selector).first;
+    return _boxes.firstWhere((box) => box.id == id);
   }
 
   Rect bounds(Box box) => boundsOf(_state.scene, box);
 
   Future<void> settle() async {
     final options = item.options;
-    if (options['scroll']?.split(',') case [final selector, final top]) {
-      input.scrolls.to(
-        pick(selector),
-        null,
-        double.parse(top) * scale,
-        smooth: false,
-      );
-      await rest();
+    if (options['scroll']?.split(',') case [
+      final selector,
+      final top,
+      ...final across,
+    ]) {
+      for (final id in _ids(selector)) {
+        input.scrolls.to(
+          _boxes.firstWhere((box) => box.id == id),
+          across.isEmpty ? null : double.parse(across.single) * scale,
+          double.parse(top) * scale,
+          smooth: false,
+        );
+        await rest();
+      }
     }
     if (options['hover'] ?? options['active'] case final selector?) {
       final mouse = _mouse = await tester.createGesture(

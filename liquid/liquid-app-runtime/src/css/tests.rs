@@ -121,6 +121,7 @@ fn anything_unsupported_names_its_line_the_value_and_an_alternative() {
         "a.css:1:6|grid|500|.a { grid-template-columns: repeat(100000, 1fr); }",
         "a.css:1:6|border-spacing|negative|.a { border-spacing: -1px; }",
         "a.css:1:6|text-align|justify|.a { text-align: -liquid-heading; }",
+        "a.css:1:6|unicode-bidi|plaintext|.a { unicode-bidi: bidi-override; }",
         "a.css:1:6|caption-side|top|.a { caption-side: left; }",
         "a.css:1:6|touch-action|pan-x pan-y|.a { touch-action: pan-x pan-left; }",
         "a.css:1:6|touch-action|pan-x pan-y|.a { touch-action: none pan-y; }",
@@ -795,4 +796,45 @@ fn layers_markers_and_closed_details_reach_flutter_with_their_style() {
     assert_eq!(shown["bd"], Value::Null);
     let content = refused("details::details-content { height: 0 }");
     assert!(content.contains("<div>"), "{content}");
+}
+
+#[test]
+fn the_direction_follows_dir_and_the_first_strong_letter() {
+    let said = |dir: &str, children: Value| json!({"type": "p", "props": {"dir": dir}, "children": children});
+    let deep = json!([{"type": "bdi", "props": {}, "children": ["\u{5d0}"]}, " 12 one \u{5d0}"]);
+    let mut tree = node(
+        "div",
+        "a",
+        json!([
+            said("rtl", json!([node("b", "", json!(["one"]))])),
+            said("auto", json!(["12 \u{5d0} one"])),
+            said("auto", json!(["12 one \u{5d0}"])),
+            said("auto", deep),
+            {"type": "input", "props": {"dir": "auto", "value": "\u{627} one"}, "children": []},
+        ]),
+    );
+    let made = styled(
+        ".a :dir(rtl) { opacity: 0.5 }",
+        &tree,
+        &Surroundings::default(),
+    );
+    let made = made.unwrap();
+    let back = |path: &[usize]| {
+        let style = at(&made, path);
+        assert_eq!(style["direction"] == "rtl", style["opacity"] == 0.5);
+        style["direction"] == "rtl"
+    };
+    let found = [&[0][..], &[1], &[2], &[3], &[3, 0], &[4]].map(back);
+    assert_eq!(found, [true, true, false, false, true, true]);
+    assert_eq!(at(&made, &[0, 0])["opacity"], json!(0.5));
+
+    tree["props"]["dir"] = json!("rtl");
+    let made = styled(
+        "p { margin-inline-start: 3px; direction: ltr }",
+        &tree,
+        &Surroundings::default(),
+    );
+    let made = made.unwrap();
+    assert_eq!(at(&made, &[])["direction"], "rtl");
+    assert_eq!(at(&made, &[0])["margin-left"], json!(3.0));
 }

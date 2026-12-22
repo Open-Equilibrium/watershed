@@ -1,4 +1,5 @@
 use super::parts;
+use super::script::runs_back;
 use super::tokens::{Token, print, split, trimmed};
 
 pub const HOVER: u8 = 1;
@@ -74,6 +75,7 @@ pub trait Element: Copy {
     fn may_search(self) -> bool;
     fn flag(self, name: &str) -> bool;
     fn is_part(self) -> bool;
+    fn leans(self) -> bool;
 }
 
 const STATES: &str = ":hover, :active, :focus, :focus-visible, :focus-within, :first-child, :last-child, :only-child, :nth-child(), :nth-last-child(), :nth-of-type(), :first-of-type, :last-of-type, :not(), :is(), :where(), :has(), :lang(), :dir(), :root, :empty, :disabled, :enabled, :checked, :indeterminate, :required, :optional, :valid, :invalid, :user-valid, :user-invalid, :in-range, :out-of-range, :placeholder-shown, :read-only, :read-write, :default, :open, :modal, :link, :any-link, :visited";
@@ -391,10 +393,7 @@ impl Test {
                 let held = closest(element, "lang");
                 held.is_some_and(|held| wanted.iter().any(|wanted| speaks(&held, wanted)))
             }
-            Self::Direction(wanted) => {
-                let held = closest(element, "dir").filter(|held| held == "rtl");
-                held.as_deref().unwrap_or("ltr") == wanted
-            }
+            Self::Direction(wanted) => wanted == if runs_back(element) { "rtl" } else { "ltr" },
             Self::Tag(tag) | Self::Part(tag) => element.is(tag),
             Self::Id(id) => element.attribute("id").as_deref() == Some(id),
             Self::Class(class) => element.has_class(class),

@@ -80,7 +80,24 @@ final class TextInk {
       final box = text.pieces![part.piece].host;
       if (paintsOf(box.style) > 0) made.putIfAbsent(box, () => []).add(part);
     }
+    for (final MapEntry(key: box, value: parts) in made.entries) {
+      if (box.style.rtl) made[box] = _backwards(parts);
+    }
     return made;
+  }
+
+  static List<BoxPart> _backwards(List<BoxPart> parts) {
+    final lines = <List<BoxPart>>[];
+    for (final part in parts) {
+      final before = lines.lastOrNull?.last.rect;
+      final (:left, :top) = (left: part.rect.left, top: part.rect.top);
+      if (before != null && before.top == top && left >= before.right - 0.01) {
+        lines.last.add(part);
+      } else {
+        lines.add([part]);
+      }
+    }
+    return [for (final line in lines.reversed) ...line];
   }
 
   void _decor(
@@ -203,6 +220,7 @@ final class TextInk {
         part.text(pieces),
         style,
         spread: part.spread,
+        rtl: part.rtl,
         colour: colour,
         stroked: stroked,
       );
@@ -217,7 +235,12 @@ final class TextInk {
 
   List<Rect> _glyphs(TextPart part, List<Piece> pieces, CssStyle style) {
     final words = part.text(pieces);
-    final shaped = shaper.shape(words, style, spread: part.spread);
+    final shaped = shaper.shape(
+      words,
+      style,
+      spread: part.spread,
+      rtl: part.rtl,
+    );
     final from = part.rect.left - shaped.lead;
     final (reach, y) = (style.fontSize * 2, part.baseline);
     final found = <Rect>[];

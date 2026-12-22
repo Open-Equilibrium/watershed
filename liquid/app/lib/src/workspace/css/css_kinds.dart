@@ -15,7 +15,7 @@ const indicatorTag = '::-webkit-calendar-picker-indicator';
 const thumbTag = '::-webkit-slider-thumb';
 const swatchTag = '::-webkit-color-swatch';
 const _leaves = {editorTag, sizeTag, spinTag, cancelTag};
-const _caretGap = 1.0;
+const caretGap = 1.0;
 const _enclosed = {...pressTypes, ...momentTypes, 'color', 'hidden'};
 const _pictured = {'img', 'canvas', 'svg', markerTag};
 const _inert = {'button', 'input', 'select', 'textarea', 'option'};
@@ -45,7 +45,11 @@ extension BoxKinds on Box {
         tag != 'textarea' && style.str('overflow-y', 'visible') == 'visible';
     if (style.str('resize', 'none') == 'none' || plain) return null;
     final corner = const Offset(15, 15) * style.zoom;
-    return Rect.fromPoints(inner.bottomRight - corner, inner.bottomRight);
+    final start = Offset(
+      style.rtl ? inner.left : inner.right - corner.dx,
+      inner.bottom - corner.dy,
+    );
+    return start & Size(corner.dx, corner.dy);
   }
 
   Box? get legend => tag != 'fieldset'
@@ -85,7 +89,7 @@ extension BoxKinds on Box {
     }
     if (!writes) return own;
     Rect wider(Offset at, Size size) =>
-        at & Size(size.width + _caretGap + style.zoom, size.height);
+        at & Size(size.width + caretGap + style.zoom, size.height);
     final editor = lined ? inside(editorTag) : null;
     if (editor == null) return wider(own.topLeft, own.size);
     return wider(editor.global - global, editor.size);

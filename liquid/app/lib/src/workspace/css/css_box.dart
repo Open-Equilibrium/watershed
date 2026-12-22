@@ -116,9 +116,19 @@ final class Box {
   Size get scrollRange => replaced
       ? Size.zero
       : Size(
-          math.max(0, content.width - (size.width - border.right)),
-          math.max(0, content.height - (size.height - border.bottom)),
+          math.max(0, content.width - inner.width),
+          math.max(0, content.height - inner.height),
         );
+
+  double get leftmost => style.rtl ? -scrollRange.width : 0;
+
+  Offset bounded(Offset at) {
+    final (range, left) = (scrollRange, leftmost);
+    return Offset(
+      at.dx.clamp(left, left + range.width),
+      at.dy.clamp(0, range.height),
+    );
+  }
 
   bool get clips => !flat && (style.clipsX || style.clipsY);
 

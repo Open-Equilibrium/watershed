@@ -10,5 +10,6 @@ void main() => conform(const [
   'snap',
   'inline',
   'subgrid',
+  'rtl',
   'drawing',
 ]);

@@ -132,7 +132,7 @@ export interface AppWindow {
 export interface Frame { time: number; dt: number; width: number; height: number; reduced: boolean; dark: boolean; style: { getPropertyValue(name: string): string } }
 
 export interface Markup {
-  className?: string; style?: Record<string, string | number>; id?: string; title?: string; role?: string; tabIndex?: number; key?: string | number;
+  dir?: "ltr" | "rtl" | "auto"; className?: string; style?: Record<string, string | number>; id?: string; title?: string; role?: string; tabIndex?: number; key?: string | number;
   ref?: Ref<AppElement>; autoFocus?: boolean; children?: Child;
   onClick?: Listener; onDoubleClick?: Listener; onPointerDown?: Listener; onPointerMove?: Listener; onPointerUp?: Listener; onPointerCancel?: Listener;
   onPointerEnter?: Listener; onPointerLeave?: Listener; onKeyDown?: Listener; onKeyUp?: Listener; onChange?: Listener; onInput?: Listener;

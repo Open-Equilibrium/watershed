@@ -15,13 +15,13 @@ const TAGS = words("div span a p h1 h2 h3 h4 h5 h6 hgroup ul ol menu li dl dt dd
 const HINTS = {
   style: "put CSS in a .css file and import it", link: "import \"./styles.css\" in ui.tsx", script: "import the file in ui.tsx",
   iframe: "Apps cannot show web pages", video: "video is not supported yet; animate with @keyframes or <canvas>",
-  audio: "sound is not supported yet", ruby: "write the reading as text beside the word", bdo: "Apps write from left to right",
+  audio: "sound is not supported yet", ruby: "write the reading as text beside the word", bdo: "use <bdi> or the dir attribute",
   picture: "use <img>", map: "use an <svg> with onClick on its shapes", noscript: "Apps always run", template: "write a component",
   slot: "write a component with children", feTurbulence: "put a picture with the noise in the App's files", feImage: "draw the picture as a shape under this one",
   feTile: "use <pattern>", feDisplacementMap: "draw the bent shape as a <path>",
   feDiffuseLighting: "use a gradient or <feDropShadow>", feSpecularLighting: "use a gradient or <feDropShadow>", feConvolveMatrix: "use <feGaussianBlur> or <feMorphology>",
 };
-const COMMON = words("ref className style id title role tabIndex key hidden autoFocus lang translate spellCheck autoCapitalize autoCorrect inputMode enterKeyHint suppressHydrationWarning");
+const COMMON = words("ref className style id title role tabIndex key hidden autoFocus lang dir translate spellCheck autoCapitalize autoCorrect inputMode enterKeyHint suppressHydrationWarning");
 const EVENTS = words("onClick onDoubleClick onPointerDown onPointerMove onPointerUp onPointerCancel onPointerEnter onPointerLeave onKeyDown onKeyUp onChange onInput onFocus onBlur onWheel onSubmit onMouseDown onMouseMove onMouseUp onMouseEnter onMouseLeave onScroll onTransitionEnd onAnimationStart onAnimationIteration onAnimationEnd onReset onInvalid onToggle onClose onCancel");
 const SENDS = "type name value disabled form formAction formNoValidate";
 const PROPS = {
@@ -56,7 +56,7 @@ const PROP_HINTS = {
   onTouchStart: "use onPointerDown", onPress: "use onClick",
   onMouseOver: "use onPointerEnter or :hover", onMouseOut: "use onPointerLeave or :hover", onTouchMove: "use onPointerMove", onTouchEnd: "use onPointerUp",
   onKeyPress: "use onKeyDown", onBeforeInput: "use onChange and leave out what you refuse", defaultValue: "use value",
-  selected: "use value or defaultValue on the <select>", dir: "Apps write from left to right", contentEditable: "use <textarea>",
+  selected: "use value or defaultValue on the <select>", contentEditable: "use <textarea>",
   target: "a form of an App sends nothing; use onSubmit", encType: "a form of an App sends nothing; use onSubmit", accept: "Apps read files only through Liquid; keep them in a file() field",
   popover: "use <dialog> with show() or showModal(), or draw it from state", popoverTarget: "open a <dialog> with show() in onClick",
   closedby: "in onClick of the <dialog>, call close() when event.target is event.currentTarget",

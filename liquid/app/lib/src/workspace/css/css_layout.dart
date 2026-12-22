@@ -143,11 +143,7 @@ final class BoxLayout {
         ..border = EdgeInsets.fromLTRB(f(7), f(8), f(9), f(10))
         ..inset = EdgeInsets.only(top: f(15), bottom: f(16))
         ..padding = EdgeInsets.fromLTRB(f(11), f(12), f(13), f(14));
-      final range = box.scrollRange;
-      box.scroll = Offset(
-        box.scroll.dx.clamp(0, range.width),
-        box.scroll.dy.clamp(0, range.height),
-      );
+      box.scroll = box.bounded(box.scroll);
       if (box.isText || box.tag == columnsTag) host.settle(box);
     }
     for (final box in boxes) {

@@ -60,6 +60,7 @@ final class BoxMeasure implements LayoutHost {
         width: knownWidth >= 0 ? knownWidth : size.width,
         height: size.height,
         baseline: baseline,
+        reach: 0,
         floats: const [],
       );
     }
@@ -71,6 +72,7 @@ final class BoxMeasure implements LayoutHost {
         width: size.width,
         height: size.height,
         baseline: -1,
+        reach: box.content.width,
         floats: const [],
       );
     }
@@ -89,6 +91,7 @@ final class BoxMeasure implements LayoutHost {
       width: made,
       height: knownHeight >= 0 ? knownHeight : lines.height,
       baseline: lines.first,
+      reach: lines.reach(made, back: box.parent!.style.rtl),
       floats: lines.floats,
     );
   }
@@ -142,7 +145,6 @@ final class BoxMeasure implements LayoutHost {
     }
     placeHeld(box, this);
     placeSpots(box);
-    box.content = Size(math.max(width, lines.width), lines.height);
   }
 
   Measured _widget(
@@ -157,6 +159,7 @@ final class BoxMeasure implements LayoutHost {
       width: knownWidth >= 0 ? knownWidth : size.width,
       height: knownHeight >= 0 ? knownHeight : size.height,
       baseline: -1,
+      reach: 0,
       floats: const [],
     );
   }

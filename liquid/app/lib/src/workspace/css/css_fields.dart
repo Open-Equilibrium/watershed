@@ -245,11 +245,8 @@ class _TextState extends State<_Text> implements CssTextControl {
       maxLines: long ? null : 1,
       expands: long && box.size.height > 0,
       textAlignVertical: long ? TextAlignVertical.top : null,
-      textAlign: switch (box.style.str('text-align')) {
-        'center' => TextAlign.center,
-        'right' || 'end' => TextAlign.right,
-        _ => TextAlign.left,
-      },
+      textDirection: _way(box),
+      textAlign: _side(box),
       style: style,
       cursorWidth: box.style.zoom,
       cursorColor: colourOf(box.style.map['caret-color']) ?? box.style.colour,
@@ -261,9 +258,10 @@ class _TextState extends State<_Text> implements CssTextControl {
             (old, next) => _fit(old, next, most.toInt()),
           ),
       ],
-      decoration: InputDecoration.collapsed(
-        hintText: box.word('placeholder'),
-        hintStyle: hint,
+      decoration: InputDecoration(
+        isCollapsed: true,
+        border: InputBorder.none,
+        hint: _hint(hint, long: long),
       ),
       onChanged: _typed,
       onTapOutside: (event) {
@@ -286,6 +284,23 @@ class _TextState extends State<_Text> implements CssTextControl {
             placed,
           )
         : placed;
+  }
+
+  Widget? _hint(TextStyle? style, {required bool long}) {
+    final box = widget.box;
+    final text = box.word('placeholder');
+    if (text == null) return null;
+    return Padding(
+      padding: EdgeInsets.only(right: caretGap + box.style.zoom),
+      child: Text(
+        text,
+        style: style,
+        textDirection: _way(box),
+        textAlign: _side(box),
+        maxLines: long ? null : 1,
+        overflow: long ? null : TextOverflow.ellipsis,
+      ),
+    );
   }
 
   ({TextStyle style, TextStyle? hint, double down}) _dressed({
@@ -317,6 +332,15 @@ TextEditingValue _fit(TextEditingValue old, TextEditingValue next, int most) {
     selection: TextSelection.collapsed(offset: end - over),
   );
 }
+
+TextDirection _way(Box box) =>
+    box.style.rtl ? TextDirection.rtl : TextDirection.ltr;
+
+TextAlign _side(Box box) => switch (box.style.leaning) {
+  0.5 => TextAlign.center,
+  1 => TextAlign.right,
+  _ => TextAlign.left,
+};
 
 class _Tick extends StatelessWidget {
   const _Tick({required this.box, required this.input});
@@ -400,21 +424,24 @@ class _Range extends StatelessWidget {
         overlayShape: const RoundSliderOverlayShape(overlayRadius: 0),
         thumbShape: _UnseenThumb(box),
       ),
-      child: Slider(
-        focusNode: input.focusOf(box),
-        min: least,
-        max: most > least ? most : least + 1,
-        value: number(
-          box.props['value'],
-          least,
-        ).clamp(least, most > least ? most : least + 1),
-        divisions: step > 0 && (most - least) / step < 1000
-            ? ((most - least) / step).round().clamp(1, 1000)
-            : null,
-        semanticFormatterCallback: text,
-        onChanged: box.disabled
-            ? null
-            : (value) => input.changed(box, {'value': text(value)}),
+      child: Directionality(
+        textDirection: _way(box),
+        child: Slider(
+          focusNode: input.focusOf(box),
+          min: least,
+          max: most > least ? most : least + 1,
+          value: number(
+            box.props['value'],
+            least,
+          ).clamp(least, most > least ? most : least + 1),
+          divisions: step > 0 && (most - least) / step < 1000
+              ? ((most - least) / step).round().clamp(1, 1000)
+              : null,
+          semanticFormatterCallback: text,
+          onChanged: box.disabled
+              ? null
+              : (value) => input.changed(box, {'value': text(value)}),
+        ),
       ),
     );
   }

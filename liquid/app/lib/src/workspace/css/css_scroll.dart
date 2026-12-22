@@ -39,7 +39,8 @@ final class CssScroll {
       final down =
           box.style.scrollsY && room(box.scroll.dy, by.dy, range.height);
       final across =
-          box.style.scrollsX && room(box.scroll.dx, by.dx, range.width);
+          box.style.scrollsX &&
+          room(box.scroll.dx - box.leftmost, by.dx, range.width);
       if (down && by.dy.abs() >= by.dx.abs() || across) return box;
       if (box.isLayer) return null;
     }
@@ -182,8 +183,7 @@ final class CssScroll {
   }
 
   Offset _within(Box box, Offset at) {
-    final range = box.scrollRange;
-    return Offset(at.dx.clamp(0, range.width), at.dy.clamp(0, range.height));
+    return box.bounded(at);
   }
 
   void _move(Box box, Offset at) {
@@ -207,7 +207,7 @@ final class CssScroll {
       final room = port.size;
       to(
         up,
-        up.scroll.dx + _far(inline, at.left, at.right, room.width),
+        up.scroll.dx + _far(sided(inline, up), at.left, at.right, room.width),
         up.scroll.dy + _far(block, at.top, at.bottom, room.height),
         smooth: smooth,
       );

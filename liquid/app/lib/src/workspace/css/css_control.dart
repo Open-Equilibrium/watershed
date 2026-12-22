@@ -247,7 +247,7 @@ void slide(Box range) {
   final thumb = range.inside(thumbTag);
   if (thumb == null) return;
   final room = thumb.parent!.contentRect.width - thumb.size.width;
-  thumb.pos += Offset(room * shareOf(range), 0);
+  thumb.pos += Offset(room * shareOf(range) * (range.style.rtl ? -1 : 1), 0);
 }
 
 double shareOf(Box box) {

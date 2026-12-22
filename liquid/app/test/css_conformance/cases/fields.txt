@@ -280,3 +280,15 @@ input, textarea, select { field-sizing: content; font: 20px Ahem; }
   <div><select value="b"><option value="a">xxxxxxx</option><option value="b">xx</option></select></div>
 </div>
 
+
+=== placeholder-sides widths=300 paint=1
+.page { font-size: 10px; } input, textarea { font-family: Ahem; font-size: 10px; display: block; margin: 2px; width: 90px; } .r { text-align: right; } .c { text-align: center; }
+---
+<div className="page">
+  <input className="r" placeholder="holder" />
+  <input className="c" placeholder="holder" />
+  <input className="r" defaultValue="words" />
+  <input className="c" defaultValue="words" />
+  <input placeholder="much longer than the field" />
+  <textarea className="r" placeholder="two lines of words" />
+</div>

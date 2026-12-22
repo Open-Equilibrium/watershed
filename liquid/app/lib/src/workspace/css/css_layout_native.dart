@@ -10,6 +10,7 @@ typedef Measured = ({
   double width,
   double height,
   double baseline,
+  double reach,
   List<Floated> floats,
 });
 
@@ -131,11 +132,12 @@ void _measure(
     out[0] = made.width;
     out[1] = made.height;
     out[2] = made.baseline;
+    out[3] = made.reach;
     for (final (index, float) in made.floats.take(floats).indexed) {
-      out[3 + index * 4] = float.y;
-      out[4 + index * 4] = float.width;
-      out[5 + index * 4] = float.height;
-      out[6 + index * 4] = float.right ? 1 : 0;
+      out[4 + index * 4] = float.y;
+      out[5 + index * 4] = float.width;
+      out[6 + index * 4] = float.height;
+      out[7 + index * 4] = float.right ? 1 : 0;
     }
   } on Object catch (error, stack) {
     failed(error, stack);

@@ -23,7 +23,7 @@ final class TextFlow {
   final TextShaper shaper;
   final HostAt hostAt;
   final double basis;
-  late final _units = unitsOf(box.pieces!, shaper);
+  late final _units = unitsOf(box.pieces!, shaper, _base);
   final _placed = <double, InlineLines>{};
   List<Band>? around;
   (double, List<Band>, InlineLines)? _around;
@@ -83,7 +83,8 @@ final class TextFlow {
         if (!piece.edge) return 0;
         final (:margin, :border, :padding) = host.sides(piece.host);
         final all = margin + border + padding;
-        return piece.kind == PieceKind.open ? all.left : all.right;
+        final starts = piece.kind == PieceKind.open;
+        return starts != piece.style.rtl ? all.left : all.right;
       }, _units);
 
   InlineLines at(double width) {

@@ -120,17 +120,17 @@ final class ContentPainter {
   }
 
   void _choice(Canvas canvas, Rect space, Box box) {
-    final text = measure.shaper.shape(labelOfChoice(box), box.style);
+    final text = measure.shaper.shape(
+      labelOfChoice(box),
+      box.style,
+      rtl: box.style.rtl,
+    );
     final look = hasLook(box.style);
     final zoom = box.style.zoom;
-    final start = space.left + (look ? 4 * zoom : 0);
+    final start = space.left + (look ? (box.style.rtl ? 12 : 4) * zoom : 0);
     final room = look ? space.width - 16 * zoom : space.width;
     final spare = math.max(0.0, room - text.width);
-    final left = switch (box.style.str('text-align')) {
-      'center' => spare / 2,
-      'right' || 'end' => spare,
-      _ => 0.0,
-    };
+    final left = spare * box.style.leaning;
     final base = controlBaseline(box, Control.menu, measure.shaper)!;
     canvas
       ..save()
@@ -209,7 +209,8 @@ final class ContentPainter {
         textBaseline(shaper.lineHeight(box.style), shaper.strut(box.style));
     final down = baselineOf(box, shaper, last: false) ?? empty;
     final y = down + level(box.global.dy + down);
-    paintOutsideMarker(canvas, at + Offset(0, y), box, shaper);
+    final x = box.style.rtl ? box.size.width : 0.0;
+    paintOutsideMarker(canvas, at + Offset(x, y), box, shaper);
   }
 
   void bars(Canvas canvas, Offset at, Box box) {
@@ -231,13 +232,15 @@ final class ContentPainter {
       final length = math.max(20.0 * zoom, inner.height * share - 4 * zoom);
       final room = inner.height - 4 * zoom - length;
       final top = inner.top + 2 * zoom + room * box.scroll.dy / range.height;
-      bar(Rect.fromLTWH(inner.right - 7 * zoom, top, 5 * zoom, length));
+      final side = style.rtl ? inner.left + 2 * zoom : inner.right - 7 * zoom;
+      bar(Rect.fromLTWH(side, top, 5 * zoom, length));
     }
     if (style.scrollsX && range.width > 0.5) {
       final share = inner.width / (inner.width + range.width);
       final length = math.max(20.0 * zoom, inner.width * share - 4 * zoom);
       final room = inner.width - 4 * zoom - length;
-      final left = inner.left + 2 * zoom + room * box.scroll.dx / range.width;
+      final along = (box.scroll.dx - box.leftmost) / range.width;
+      final left = inner.left + 2 * zoom + room * along;
       bar(Rect.fromLTWH(left, inner.bottom - 7 * zoom, length, 5 * zoom));
     }
   }

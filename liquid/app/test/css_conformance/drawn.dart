@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:liquid/src/workspace/css/css_box.dart';
@@ -69,23 +70,32 @@ final class _Words {
 
   void read(Box text, TextShaper shaper) {
     final pieces = text.pieces!;
-    for (final part in text.lines!.parts.whereType<TextPart>()) {
-      if (part.ellipsis) continue;
-      double at(int offset) =>
-          part.rect.left + placeIn(shaper, pieces, part, part.from + offset);
-      for (final word in RegExp(r'\S+').allMatches(part.text(pieces))) {
-        final rect = Rect.fromLTRB(
-          at(word.start),
-          part.rect.top,
-          at(word.end),
-          part.rect.bottom,
-        );
-        var host = pieces[part.piece].host;
-        while ((host.tag.startsWith('#') || host.tag == '::first-letter') &&
-            host.parent != null) {
-          host = host.parent!;
+    final parts = text.lines!.parts.whereType<TextPart>();
+    for (final (index, piece) in pieces.indexed) {
+      final own = [...parts.where((part) => part.piece == index)];
+      if (own.isEmpty) continue;
+      var host = piece.host;
+      while ((host.tag.startsWith('#') || host.tag == '::first-letter') &&
+          host.parent != null) {
+        host = host.parent!;
+      }
+      final held = lines.putIfAbsent(host, () => []);
+      for (final word in RegExp(r'\S+').allMatches(piece.text)) {
+        for (final part in own) {
+          final start = math.max(part.from, word.start);
+          final end = math.min(part.to, word.end);
+          if (start >= end) continue;
+          double at(int offset) =>
+              part.rect.left + placeIn(shaper, pieces, part, offset);
+          final (one, two) = (at(start), at(end));
+          final rect = Rect.fromLTRB(
+            math.min(one, two),
+            part.rect.top,
+            math.max(one, two),
+            part.rect.bottom,
+          );
+          _add(held, bounds(text, rect));
         }
-        _add(lines.putIfAbsent(host, () => []), bounds(text, rect));
       }
     }
   }

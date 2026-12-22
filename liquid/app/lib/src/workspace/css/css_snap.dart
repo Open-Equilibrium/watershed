@@ -62,11 +62,18 @@ Rect areaOf(Box box, Box scroller) {
   return _spread(box, at & box.size);
 }
 
+String sided(String where, Box scroller) => switch (where) {
+  'start' when scroller.style.rtl => 'end',
+  'end' when scroller.style.rtl => 'start',
+  _ => where,
+};
+
 typedef _Line = ({
   double from,
   double to,
   double port,
   double end,
+  double least,
   double most,
 });
 typedef _Found = ({double at, Box box, Rect area});
@@ -81,7 +88,7 @@ double? _aligned(String how, _Line line, double wanted) {
   if (target == null) return null;
   final (first, last) = (line.from - line.port, line.to - line.end);
   final at = last > first ? wanted.clamp(first, last) : target;
-  return at.toDouble().clamp(0, line.most);
+  return at.toDouble().clamp(line.least, line.most);
 }
 
 final class _Areas {
@@ -131,16 +138,22 @@ final class _Areas {
               to: area.right,
               port: port.left,
               end: port.right,
-              most: range.width,
+              least: scroller.leftmost,
+              most: scroller.leftmost + range.width,
             )
           : (
               from: area.top,
               to: area.bottom,
               port: port.top,
               end: port.bottom,
+              least: 0.0,
               most: range.height,
             );
-      final at = _aligned(across ? inline : block, line, wanted);
+      final at = _aligned(
+        across ? sided(inline, scroller) : block,
+        line,
+        wanted,
+      );
       if (at == null) continue;
       final found = (at: at, box: box, area: area);
       if (held != null && box.token == held) return found;

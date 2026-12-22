@@ -298,7 +298,12 @@ final class NativePainter {
       ..clipRRect(shape)
       ..drawRect(track, Paint()..color = theme.track[_state])
       ..drawRect(
-        track.topLeft & Size(value, track.height),
+        Rect.fromLTWH(
+          box.style.rtl ? track.right - value : track.left,
+          track.top,
+          value,
+          track.height,
+        ),
         Paint()..color = colour,
       )
       ..restore()
@@ -332,7 +337,9 @@ final class NativePainter {
     );
     _bar(
       track,
-      rect.left + middle - track.left,
+      box.style.rtl
+          ? track.right - rect.left - middle
+          : rect.left + middle - track.left,
       theme,
       colour ?? theme.accent[_state],
     );
@@ -356,7 +363,8 @@ void paintArrow(Canvas canvas, Box box, Rect space) {
   canvas.save();
   final inner = _scaled(canvas, space, box.style.zoom);
   final pixel = 1 / box.style.zoom;
-  final tip = Offset(inner.right - 5 - pixel, inner.center.dy);
+  final side = box.style.rtl ? inner.left + 5 + pixel : inner.right - 5 - pixel;
+  final tip = Offset(side, inner.center.dy);
   canvas.drawPath(
     Path()
       ..moveTo(tip.dx - 4, tip.dy - 2)
@@ -372,7 +380,13 @@ void paintArrow(Canvas canvas, Box box, Rect space) {
 
 void paintHandle(Canvas canvas, Box box, Rect space) {
   canvas.save();
-  final Rect(right: x, bottom: y) = _scaled(canvas, space, box.style.zoom);
+  final corner = _scaled(canvas, space, box.style.zoom);
+  if (box.style.rtl) {
+    canvas
+      ..translate(corner.left + corner.right, 0)
+      ..scale(-1, 1);
+  }
+  final Rect(right: x, bottom: y) = corner;
   void line(int length, double right, Color colour) {
     final path = Path();
     for (var step = 0; step < length; step++) {

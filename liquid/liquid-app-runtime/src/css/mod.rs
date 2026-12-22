@@ -18,6 +18,7 @@ mod media;
 pub mod parts;
 mod property;
 mod registered;
+mod script;
 mod selector;
 mod sheet;
 mod shown;

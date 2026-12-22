@@ -1,4 +1,10 @@
 html { display: block; color-scheme: light dark; font-family: system-ui; line-height: 1.4; color: var(--liquid-text); text-align: start; }
+[dir="ltr" i] { direction: ltr; unicode-bidi: isolate; }
+[dir="rtl" i] { direction: rtl; unicode-bidi: isolate; }
+:is(bdi, [dir="auto" i]):dir(ltr) { direction: ltr; unicode-bidi: isolate; }
+:is(bdi, [dir="auto" i]):dir(rtl) { direction: rtl; unicode-bidi: isolate; }
+:is(bdi, output):not([dir]) { unicode-bidi: isolate; }
+:is(pre, textarea)[dir="auto" i] { unicode-bidi: plaintext; }
 div, section, article, main, header, footer, nav, aside, form, details, summary, dialog, hgroup, search, menu, figure, figcaption, address, fieldset, blockquote, dl, dt, hr, p, h1, h2, h3, h4, h5, h6, ul, ol, pre { display: block; }
 h1 { font-size: 2em; margin: 0.67em 0; font-weight: 700; }
 h2 { font-size: 1.5em; margin: 0.83em 0; font-weight: 700; }
@@ -7,7 +13,7 @@ h4 { margin: 1.33em 0; font-weight: 700; }
 h5 { font-size: 0.83em; margin: 1.67em 0; font-weight: 700; }
 h6 { font-size: 0.67em; margin: 2.33em 0; font-weight: 700; }
 p, dl { margin: 1em 0; }
-ul, ol, menu { margin: 1em 0; padding-left: 40px; }
+ul, ol, menu { margin: 1em 0; padding-inline-start: 40px; }
 ul, menu { list-style-type: disc; }
 ol { list-style-type: decimal; }
 ol[type="a"] { list-style-type: lower-alpha; }
@@ -18,7 +24,7 @@ ol[type="I"] { list-style-type: upper-roman; }
 :is(ul, ol, menu) :is(ul, menu) { list-style-type: circle; }
 :is(ul, ol, menu) :is(ul, ol, menu) :is(ul, menu) { list-style-type: square; }
 li { display: list-item; }
-dd { display: block; margin-left: 40px; }
+dd { display: block; margin-inline-start: 40px; }
 blockquote, figure { margin: 1em 40px; }
 address { font-style: italic; }
 fieldset { margin: 0 2px; padding: 0.35em 0.75em 0.625em; border: 2px groove #efefef; min-width: min-content; }
@@ -103,7 +109,7 @@ option:disabled { color: #808080; }
 option:checked { background-color: #cecece; color: #101010; }
 datalist { display: none; }
 optgroup { display: block; font-weight: bolder; }
-optgroup > option { padding-left: 20px; }
+optgroup > option { padding-inline-start: 20px; }
 ::-liquid-label { display: block; padding: 0 2px 1px; min-height: 1.2em; }
 legend { display: block; padding: 0 2px; }
 progress, meter { width: 5em; height: 1em; vertical-align: -0.2em; box-sizing: border-box; }

@@ -31,7 +31,7 @@ bool _beats(_Edge? one, _Edge? other) {
   return _ranks.indexOf(one.line) > _ranks.indexOf(other.line);
 }
 
-Box? _at(List<Box> all, int index) =>
+Box? _at(List<Box?> all, int index) =>
     index < 0 ? null : all.elementAtOrNull(index);
 
 final class _Winner {
@@ -76,21 +76,22 @@ final class _Edges {
       if (before != null && identical(before, after)) return null;
       final won = _Winner();
       void offer(Box? box, int side) => won.offer(box, side, styleOf);
-      offer(before?.box, 2);
-      offer(after?.box, 0);
+      void pair(Box? left, Box? right) {
+        if (!grid.turned) offer(left, 2);
+        offer(right, 0);
+        if (grid.turned) offer(left, 2);
+      }
+
+      pair(before?.box, after?.box);
       final outer = line == 0 || line == grid.across;
       final side = line == 0 ? 0 : 2;
       if (outer) {
         offer(grid.rows[row], side);
         offer(grid.rows[row].parent, side);
       }
-      if (line > 0) offer(_at(grid.columns, line - 1), 2);
-      if (line < grid.across) offer(_at(grid.columns, line), 0);
+      pair(_at(grid.columns, line - 1), _at(grid.columns, line));
       final (left, right) = (_group(line - 1), _group(line));
-      if (!identical(left, right)) {
-        offer(left, 2);
-        offer(right, 0);
-      }
+      if (!identical(left, right)) pair(left, right);
       if (outer) offer(grid.table, side);
       return won.edge;
     });

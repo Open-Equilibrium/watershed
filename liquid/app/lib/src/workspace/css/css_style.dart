@@ -42,6 +42,7 @@ const _layoutNames = {
   'appearance',
   'field-sizing',
   'scrollbar-width',
+  'direction',
 };
 
 bool _forLetters(String name) =>
@@ -78,6 +79,7 @@ bool _forWords(String name) =>
       'tab-size',
       'hyphens',
       'direction',
+      'unicode-bidi',
       'vertical-align',
     }.contains(name) ||
     name.startsWith('text-wrap') ||
@@ -177,6 +179,14 @@ final class CssStyle {
   late final double zoom = n('zoom', 1);
   late final bool holds = map['holds'] == true;
   late final bool rtl = str('direction') == 'rtl';
+
+  late final double leaning = switch (str('text-align')) {
+    'center' => 0.5,
+    'left' => 0,
+    'right' => 1,
+    'end' => rtl ? 0 : 1,
+    _ => rtl ? 1 : 0,
+  };
   late final Color inked = colourOf(map['-webkit-text-fill-color']) ?? colour;
   late final double strokeWidth = n('-webkit-text-stroke-width');
   late final Color strokeColour =

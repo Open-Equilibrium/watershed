@@ -152,3 +152,14 @@
   <div className="row y"><div className="a" /></div>
   <div className="row both"><div className="a" /></div>
 </div>
+
+=== scrolled-to-the-corner widths=300 paint=5 scroll=.box,99,999
+.page { font-size: 10px; } .box { width: 100px; height: 40px; overflow: auto; margin-bottom: 6px; background: #dde; scrollbar-width: none; } .row { display: flex; padding: 3px; } .row > * { flex: none; width: 50px; height: 60px; background: #88c; } .row > .b { background: #393; } .grid { display: grid; grid-template-columns: 50px 60px 70px; }
+.wide { width: 150px; height: 70px; background: linear-gradient(90deg, #f00, #00f); } .edged { border: solid #a00; border-width: 14px 9px 1px 14px; } .line { white-space: nowrap; }
+---
+<div className="page">
+  <div className="box row"><i className="a" /><i className="b" /><i className="c" /></div>
+  <div className="box edged"><div className="wide" /></div>
+  <div className="box line edged">words in a <b>line that</b> is long</div>
+  <div className="box grid"><i className="a">one</i><i className="b">two</i><i className="c">three</i></div>
+</div>

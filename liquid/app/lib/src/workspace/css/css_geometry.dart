@@ -22,7 +22,10 @@ Offset stuck(Box box) {
   final own = box.global & box.size;
   final held = identical(parent, frame)
       ? frame.padding.deflateRect(
-          (frame.inner.topLeft + frame.global - frame.scroll) &
+          (frame.inner.topLeft + frame.global - frame.scroll).translate(
+                frame.leftmost,
+                0,
+              ) &
               frame.inner.size + frame.scrollRange.bottomRight(Offset.zero),
         )
       : parent.contentRect.shift(parent.global);

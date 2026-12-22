@@ -21,6 +21,7 @@ fn words(_: usize, asked: Asked) -> Measured {
     Measured {
         width,
         height: 10.0 * (100.0 / width.max(1.0)).ceil(),
+        reach: 0.0,
         baseline: Some(8.0),
         floats: Vec::new(),
     }
@@ -84,6 +85,29 @@ fn an_item_fills_the_area_or_line_it_names() {
     assert_eq!(laid[1], [0.0, 0.0, 0.0, 80.0, 10.0]);
     assert_eq!(laid[2], [0.0, 50.0, 10.0, 30.0, 10.0]);
     assert_eq!(laid[3], [0.0, 50.0, 10.0, 30.0, 10.0]);
+}
+
+#[test]
+fn text_reaching_out_of_its_box_can_be_scrolled_to_in_either_direction() {
+    let reached = |direction: &str, reach: f32| {
+        let style = json!({"overflow-x": "auto", "width": 60, "direction": direction,
+            "border-left-width": 7, "border-right-width": 3});
+        let nodes = json!([{"s": style, "c": [1]}, {"s": {}, "c": [], "m": true}]);
+        let mut tree = LayoutTree::new(&nodes).unwrap();
+        let mut long = |node: usize, asked: Asked| Measured {
+            reach,
+            ..words(node, asked)
+        };
+        let room = [Available::Definite(200.0), Available::MaxContent];
+        tree.compute(room, false, &mut long).unwrap();
+        let mut out = vec![0.0; tree.len() * FIELDS];
+        tree.write(&mut out);
+        out[5]
+    };
+    for direction in ["ltr", "rtl"] {
+        let found = [90.0, 20.0, f32::INFINITY].map(|reach| reached(direction, reach));
+        assert_eq!(found, [90.0, 60.0, 60.0], "{direction}");
+    }
 }
 
 fn pictured(outer: Value, natural: Value, style: Value) -> [f32; 2] {

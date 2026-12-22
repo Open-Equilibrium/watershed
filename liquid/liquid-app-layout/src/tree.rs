@@ -9,7 +9,10 @@ use crate::units::{cut, nearest, raised};
 use crate::{MAX_BOX_DEPTH, MAX_BOXES, MAX_LAYOUT_STEPS, style};
 use serde_json::{Map, Value};
 use taffy::prelude::*;
-use taffy::tree::{Baselines, LayoutInput, LayoutOutput, RequestedAxis, RunMode, SizingMode};
+use taffy::style::Direction;
+use taffy::tree::{
+    Baselines, LayoutInput, LayoutOutput, RequestedAxis, RunMode, ScrollableOverflow, SizingMode,
+};
 use taffy::{
     BlockContext, Cache, CacheTree, CalcHandle, DetailedGridInfo, DetailedLayoutInfo,
     LayoutBlockContainer, LayoutContainingBlock, LayoutFlexboxContainer, LayoutGridContainer,
@@ -52,6 +55,7 @@ impl From<Available> for AvailableSpace {
 pub struct Measured {
     pub width: f32,
     pub height: f32,
+    pub reach: f32,
     pub baseline: Option<f32>,
     pub floats: Vec<Floated>,
 }
@@ -280,6 +284,11 @@ impl LayoutTree {
             let layout = &node.layout;
             let (border, padding) = (layout.border, layout.padding);
             let content = layout.scrollable_overflow_rect;
+            let inner = layout.size.width - border.left - border.right;
+            let across = match node.style.direction {
+                Direction::Ltr => content.right(),
+                Direction::Rtl => inner - content.left(),
+            };
             let parent = node.parent.map_or(-1.0, |parent| parent as f32);
             let slot = &mut out[index * FIELDS..(index + 1) * FIELDS];
             slot.copy_from_slice(&[
@@ -288,7 +297,7 @@ impl LayoutTree {
                 layout.location.y,
                 layout.size.width,
                 layout.size.height,
-                content.right(),
+                across,
                 content.bottom(),
                 border.left,
                 border.top,
@@ -681,6 +690,11 @@ impl Pass<'_, '_, '_> {
         }
     }
 
+    fn direction(&self, node: &Node) -> Direction {
+        let parent = node.parent.map(|parent| &self.tree.nodes[parent]);
+        parent.map_or(Direction::Ltr, |parent| parent.style.direction)
+    }
+
     fn leaf(
         &mut self,
         id: NodeId,
@@ -695,7 +709,7 @@ impl Pass<'_, '_, '_> {
             });
         let node = &self.tree.nodes[usize::from(id)];
         let (measure, steps) = (&mut *self.measure, &mut self.steps);
-        let (mut baseline, mut tall, mut placed) = (None, 0.0, Vec::new());
+        let (mut baseline, mut tall, mut reach, mut placed) = (None, 0.0, 0.0, Vec::new());
         let mut output = compute_leaf_layout(
             inputs,
             &node.style,
@@ -722,6 +736,7 @@ impl Pass<'_, '_, '_> {
                 );
                 baseline = measured.baseline.map(extent);
                 tall = extent(measured.height);
+                reach = extent(measured.reach);
                 let deep = match around {
                     Some(_) => tall,
                     None => tall.max(extent(floats::bottom(&measured.floats))),
@@ -747,11 +762,24 @@ impl Pass<'_, '_, '_> {
             };
             output.baselines = Baselines::from_first(Some(from + baseline));
         }
+        if reach > output.size.width {
+            output.scrollable_overflow_rect = reached(&output, self.direction(node), reach);
+        }
         if let Some(block) = block {
             floats::place(block, &placed);
         }
         output
     }
+}
+
+fn reached(output: &LayoutOutput, direction: Direction, reach: f32) -> ScrollableOverflow {
+    let held = output.scrollable_overflow_rect;
+    let mut rect = held.rect();
+    match direction {
+        Direction::Ltr => rect.right = rect.right.max(reach),
+        Direction::Rtl => rect.left = rect.left.min(output.size.width - reach),
+    }
+    ScrollableOverflow::new(rect, held.is_reversed())
 }
 
 fn extent(px: f32) -> f32 {

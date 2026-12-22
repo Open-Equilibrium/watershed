@@ -144,8 +144,11 @@ async function settle(page, { options }) {
   };
   if (options.modal) await page.locator(options.modal).evaluate(element => element.showModal());
   if (options.scroll) {
-    const [selector, top] = options.scroll.split(",");
-    await page.locator(selector).evaluate((element, y) => { element.scrollTop = y; }, Number(top));
+    const [selector, top, left] = options.scroll.split(",");
+    await page.locator(selector).evaluateAll((all, [y, x]) => all.forEach(element => {
+      element.scrollTop = y;
+      if (x) element.scrollLeft = x;
+    }), [top, left].map(Number));
   }
   if (options.hover) await centre(options.hover);
   if (options.active) {

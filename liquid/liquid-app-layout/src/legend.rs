@@ -1,7 +1,7 @@
 use crate::tree::Pass;
 use taffy::prelude::*;
 use taffy::tree::{LayoutInput, LayoutOutput, RequestedAxis, RunMode, SizingMode};
-use taffy::{BlockContext, LayoutPartialTree, MaybeResolve, Point, ResolveOrZero};
+use taffy::{BlockContext, Direction, LayoutPartialTree, MaybeResolve, Point, ResolveOrZero};
 
 struct Placed {
     size: Size<f32>,
@@ -105,11 +105,13 @@ impl Pass<'_, '_, '_> {
         node.style = style;
         node.children = children;
         if inputs.run_mode == RunMode::PerformLayout {
+            let back = self.node(id).style.direction == Direction::Rtl;
             let inner = output.size.width - edges;
             let spare = (inner - placed.outer().width).max(0.0);
             let left = match (placed.margin.left, placed.margin.right) {
                 (None, None) => spare / 2.0,
                 (None, Some(_)) => spare,
+                (Some(left), Some(_)) if back => left + spare,
                 (Some(left), _) => left,
             };
             let down = ((border.top - tall) / 2.0).max(0.0) + placed.margin.top.unwrap_or(0.0);

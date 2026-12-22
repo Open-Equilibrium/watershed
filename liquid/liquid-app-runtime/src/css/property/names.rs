@@ -195,10 +195,7 @@ pub const KEYWORDS: &[(&str, &str)] = &[
     ),
     ("isolation", "auto isolate"),
     ("direction", "ltr rtl"),
-    (
-        "unicode-bidi",
-        "normal embed isolate bidi-override isolate-override plaintext",
-    ),
+    ("unicode-bidi", "normal embed isolate plaintext"),
     (
         "font-variant-ligatures",
         "normal none common-ligatures no-common-ligatures discretionary-ligatures no-discretionary-ligatures historical-ligatures no-historical-ligatures contextual no-contextual",

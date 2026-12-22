@@ -91,7 +91,7 @@ final class TextShaper {
   TextShaper(this.ink);
 
   final AppInk ink;
-  final _shapes = <(String, CssStyle, double, ui.Color?, bool), Shaped>{};
+  final _shapes = <(String, CssStyle, double, ui.Color?, bool, bool), Shaped>{};
 
   final _metrics =
       <(String?, ui.FontWeight?, ui.FontStyle?, String), Metrics>{};
@@ -103,8 +103,11 @@ final class TextShaper {
     _metrics.clear();
   }
 
-  ui.Paragraph _set(Iterable<(String, TextStyle)> spans) {
-    final builder = ui.ParagraphBuilder(ui.ParagraphStyle());
+  ui.Paragraph _set(Iterable<(String, TextStyle)> spans, {bool rtl = false}) {
+    final way = rtl ? ui.TextDirection.rtl : ui.TextDirection.ltr;
+    final builder = ui.ParagraphBuilder(
+      ui.ParagraphStyle(textAlign: ui.TextAlign.left, textDirection: way),
+    );
     for (final (text, font) in spans) {
       builder
         ..pushStyle(font.getTextStyle())
@@ -238,6 +241,7 @@ final class TextShaper {
     double spread = 0,
     ui.Color? colour,
     bool stroked = false,
+    bool rtl = false,
     ui.Paint? brush,
   }) {
     Shaped made() {
@@ -248,7 +252,7 @@ final class TextShaper {
           : inksOf(colour ?? style.inked);
       List<(String, TextStyle)> spansIn(ui.Color? colour, ui.Paint? brush) => [
         ...style.spans(
-          text,
+          rtl ? '$text\u200f' : text,
           ink.fonts,
           ink: colour,
           spread: spread,
@@ -261,18 +265,20 @@ final class TextShaper {
       final spans = spansIn(inks.firstOrNull?.color ?? colour, brush);
       return Shaped(
         text,
-        _set(spans),
+        _set(spans, rtl: rtl),
         _metricsOf(style),
         style.fontSize,
         lead: spans.first.$2.letterSpacing! / 2,
-        more: [for (final ink in inks.skip(1)) _set(spansIn(null, ink))],
+        more: [
+          for (final ink in inks.skip(1)) _set(spansIn(null, ink), rtl: rtl),
+        ],
         others: strangers.values,
       );
     }
 
     if (brush != null) return made();
     if (_shapes.length > maxShapes) _shapes.clear();
-    return _shapes[(text, style, spread, colour, stroked)] ??= made();
+    return _shapes[(text, style, spread, colour, stroked, rtl)] ??= made();
   }
 
   Shaped strut(CssStyle style) => shape('x', style);
