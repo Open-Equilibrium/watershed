@@ -179,6 +179,8 @@ impl Thread {
         terminal_events(terminal: &str, cols: u16, rows: u16) -> Stream<TerminalEvent> =>
             items Terminal { terminal: terminal.to_owned(), cols, rows };
         command_output(item: ItemId) -> Stream<CommandOutputFrame> => items CommandOutput { item };
+        linked_thread(environment: &str, thread: &str, through: Option<String>) -> Stream<LinkedThreadFrame> =>
+            items LinkedThread { environment: environment.to_owned(), thread: thread.to_owned(), through };
     }
 
     pub async fn fork(&self, turn: u64, thread: Option<String>) -> Result<String, String> {
@@ -302,6 +304,14 @@ impl Thread {
         run_automation_now(id: &str) -> () => ThreadCall::RunAutomationNow(id.to_owned());
         visit() -> () => ThreadCall::Visit;
         restart_session() -> () => ThreadCall::RestartSession;
+        linked_thread_earlier(environment: &str, thread: &str) -> () =>
+            ThreadCall::LinkedThreadEarlier { environment: environment.to_owned(), thread: thread.to_owned() };
+        linked_command_output(environment: &str, thread: &str, item: ItemId) -> CommandOutputFrame =>
+            ThreadCall::LinkedCommandOutput {
+                environment: environment.to_owned(),
+                thread: thread.to_owned(),
+                item,
+            };
         stop_subagent(subagent: &str) -> () => ThreadCall::StopSubagent(subagent.to_owned());
         open_in_editor(editor: &str) -> () => ThreadCall::OpenInEditor(editor.to_owned());
     }

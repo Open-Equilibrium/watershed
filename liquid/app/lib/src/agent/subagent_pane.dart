@@ -47,11 +47,50 @@ class _SubagentPaneHeaderState extends State<SubagentPaneHeader>
 
   @override
   Widget build(BuildContext context) {
-    final ws = context.ws;
     final side = widget.side;
     final row = _parent.lineage.value?.subagents
         .where((row) => row.threadId == side.conversation.thread)
         .firstOrNull;
+    return SubagentHeader(
+      title: sideChatTitle(side.listed, subagent: true),
+      onBack: widget.onBack,
+      onOpenInMain: side.listed == null
+          ? null
+          : () => unawaited(side.openInMain()),
+      onClose: widget.onClose,
+      trailing: [
+        if (row != null) SubagentStatus(row),
+        if (row?.stop case final stop?)
+          LiquidIconButton(
+            icon: LucideIcons.square,
+            tooltip: 'Stop subagent',
+            onPressed: _stopping ? null : () => unawaited(_stop(stop)),
+            disabledReason: 'Stopping…',
+          ),
+      ],
+    );
+  }
+}
+
+class SubagentHeader extends StatelessWidget {
+  const SubagentHeader({
+    super.key,
+    required this.title,
+    required this.onBack,
+    required this.onOpenInMain,
+    required this.onClose,
+    this.trailing = const [],
+  });
+
+  final String title;
+  final VoidCallback? onBack;
+  final VoidCallback? onOpenInMain;
+  final VoidCallback onClose;
+  final List<Widget> trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final ws = context.ws;
     return Container(
       height: WsMetrics.rowHeader,
       padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space1),
@@ -59,7 +98,7 @@ class _SubagentPaneHeaderState extends State<SubagentPaneHeader>
       child: Row(
         spacing: WsMetrics.space1,
         children: [
-          if (widget.onBack case final back?)
+          if (onBack case final back?)
             LiquidIconButton(
               icon: LucideIcons.arrowLeft,
               tooltip: 'Back to subagents',
@@ -70,30 +109,23 @@ class _SubagentPaneHeaderState extends State<SubagentPaneHeader>
           const SizedBox(width: WsMetrics.space1),
           Expanded(
             child: Text(
-              sideChatTitle(side.listed, subagent: true),
+              title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: compactStyle(ws.text),
             ),
           ),
-          if (row != null) SubagentStatus(row),
-          if (row?.stop case final stop?)
-            LiquidIconButton(
-              icon: LucideIcons.square,
-              tooltip: 'Stop subagent',
-              onPressed: _stopping ? null : () => unawaited(_stop(stop)),
-              disabledReason: 'Stopping…',
-            ),
-          if (side.listed != null)
+          ...trailing,
+          if (onOpenInMain case final open?)
             LiquidIconButton(
               icon: LucideIcons.arrowUpRight,
               tooltip: 'Open in main view',
-              onPressed: () => unawaited(side.openInMain()),
+              onPressed: open,
             ),
           LiquidIconButton(
             icon: LucideIcons.x,
             tooltip: 'Close',
-            onPressed: widget.onClose,
+            onPressed: onClose,
           ),
         ],
       ),

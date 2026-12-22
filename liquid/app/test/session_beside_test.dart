@@ -454,6 +454,10 @@ class _Sides implements SideChats {
       opened.add((of.thread, thread));
 
   @override
+  void openLinkedThread(ThreadKey of, String environment, String thread) =>
+      opened.add((of.thread, thread));
+
+  @override
   void dropSideChat(ThreadKey of, String thread) =>
       opened.remove((of.thread, thread));
 

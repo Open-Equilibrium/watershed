@@ -380,6 +380,15 @@ pub(crate) enum ThreadCall {
         branch: String,
         worktree: Option<String>,
     },
+    LinkedThreadEarlier {
+        environment: String,
+        thread: String,
+    },
+    LinkedCommandOutput {
+        environment: String,
+        thread: String,
+        item: crate::event::ItemId,
+    },
     StopServer {
         pid: u32,
         port: u16,
@@ -761,6 +770,14 @@ pub(crate) enum Stream {
         root: String,
         id: String,
         item: crate::event::ItemId,
+    },
+    LinkedThread {
+        root: String,
+        id: String,
+        environment: String,
+        thread: String,
+        #[serde(default)]
+        through: Option<String>,
     },
     Preview {
         root: String,

@@ -182,10 +182,6 @@ void main() {
     ]);
     await chat.openPanel('Subagents');
     expectOne(find.text('on studio'));
-    expectOne(find.byTooltip('Far\nLiquid is not connected to studio.'));
-    await tap(tester, find.text('Far'));
-    expect(chat.state.thread.key.thread, 'thread-1');
-
     final studio = FakeAgentHost()
       ..environment = 'env-studio'
       ..threadList = [threadOf('far', title: 'Build it')];

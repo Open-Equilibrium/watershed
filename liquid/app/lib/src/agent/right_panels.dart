@@ -13,6 +13,7 @@ import '../diff/diff_model.dart';
 import '../diff/diff_view.dart';
 import '../diff/diff_settings.dart';
 import '../rust/api/conversation.dart';
+import '../rust/api/details.dart';
 import '../menu.dart';
 import '../session/backend.dart';
 import '../session/projects.dart';
@@ -30,6 +31,7 @@ import 'chat_settings.dart';
 import 'files_panel.dart';
 import 'git_actions.dart';
 import 'linked_items.dart';
+import 'linked_thread_pane.dart';
 import 'panel_tabs.dart';
 import 'pull_request_tab.dart';
 import 'right_panel.dart';
@@ -140,6 +142,7 @@ class RightPanels extends ChangeNotifier implements SideChats {
   final contentFocus = FocusNode(debugLabel: 'file contents');
   final sideComposer = FocusNode(debugLabel: 'side chat composer');
   final _sides = <ThreadKey, SideChat>{};
+  final _read = <String, LinkedThread>{};
   String? _sideAwaitsFocus;
   final adding = ValueNotifier(0);
   final picked = ValueNotifier(const <String>{});
@@ -308,6 +311,7 @@ class RightPanels extends ChangeNotifier implements SideChats {
 
   void _threadChanged() {
     picked.value = const {};
+    _dropRead(_read.keys);
     _servers.dispose();
     _shells.dispose();
     notifyListeners();
@@ -336,6 +340,51 @@ class RightPanels extends ChangeNotifier implements SideChats {
     });
   }
 
+  LinkedThread _readOf(LinkedThreadPanelTab tab) => _read.putIfAbsent(
+    tab.id,
+    () => LinkedThread(
+      state,
+      environment: tab.environment,
+      thread: tab.thread,
+      label: _placeOf(tab),
+    )..state.thread.sessionTitle.addListener(notifyListeners),
+  );
+
+  void _dropRead(Iterable<String> ids) {
+    for (final id in [...ids]) {
+      _read.remove(id)
+        ?..state.thread.sessionTitle.removeListener(notifyListeners)
+        ..close();
+    }
+  }
+
+  BridgeSubagent? _placedAt(LinkedThreadPanelTab tab) => state
+      .thread
+      .lineage
+      .value
+      ?.subagents
+      .where(
+        (row) =>
+            row.placeEnvironment == tab.environment &&
+            row.placeThread == tab.thread,
+      )
+      .firstOrNull;
+
+  String _placeOf(LinkedThreadPanelTab tab) =>
+      _placedAt(tab)?.place ?? 'the linked environment';
+
+  String _titleOf(LinkedThreadPanelTab tab) => [
+    _read[tab.id]?.state.thread.sessionTitle.value,
+    _placedAt(tab)?.title,
+  ].nonNulls.firstWhere((title) => title.isNotEmpty, orElse: () => newSubagent);
+
+  void Function()? _ownOf(LinkedThreadPanelTab tab) =>
+      state.hostIn(tab.environment) == null
+      ? null
+      : () => unawaited(
+          state.openSource(tab.thread, environment: tab.environment),
+        );
+
   HostThread? _listedSide(String thread) =>
       state.listedThread(thread, state.thread.host);
 
@@ -350,6 +399,13 @@ class RightPanels extends ChangeNotifier implements SideChats {
     if (of == state.thread.key) onShowThread();
     _panelOf(of).tabs.open(ThreadPanelTab(thread, subagent: subagent));
     _sideAwaitsFocus = thread;
+    takeFocus();
+  }
+
+  @override
+  void openLinkedThread(ThreadKey of, String environment, String thread) {
+    if (of == state.thread.key) onShowThread();
+    _panelOf(of).tabs.open(LinkedThreadPanelTab(environment, thread));
     takeFocus();
   }
 
@@ -394,7 +450,8 @@ class RightPanels extends ChangeNotifier implements SideChats {
       _threads[to] = panel;
       if (from.environment != to.environment) {
         panel.tabs.close([
-          for (final tab in panel.tabs.all.whereType<ThreadPanelTab>()) tab.id,
+          for (final tab in panel.tabs.all)
+            if (tab is ThreadPanelTab || tab is LinkedThreadPanelTab) tab.id,
         ]);
       }
       state.panelMemory.keep(from, null);
@@ -668,6 +725,8 @@ class RightPanels extends ChangeNotifier implements SideChats {
           }
         case ThreadPanelTab(:final thread):
           _closeSide(thread);
+        case LinkedThreadPanelTab(:final id):
+          _dropRead([id]);
         case SinglePanelTab() || FilePanelTab():
       }
     }
@@ -732,6 +791,7 @@ class RightPanels extends ChangeNotifier implements SideChats {
     for (final side in [..._sides.values]) {
       side.close();
     }
+    _dropRead(_read.keys);
     focus.dispose();
     contentFocus.dispose();
     sideComposer.dispose();
@@ -751,6 +811,7 @@ class ThreadRightPanel extends StatelessWidget {
     required this.onCloseTerminal,
     required this.onAddToChat,
     required this.onOpenDiff,
+    this.onConnect,
     this.cards,
     this.openCode,
   });
@@ -763,6 +824,7 @@ class ThreadRightPanel extends StatelessWidget {
   final ValueChanged<String> onCloseTerminal;
   final ValueChanged<String> onAddToChat;
   final ValueChanged<int> onOpenDiff;
+  final VoidCallback? onConnect;
   final AgentCards? cards;
   final ValueChanged<String>? openCode;
 
@@ -775,6 +837,7 @@ class ThreadRightPanel extends StatelessWidget {
         panels.chatSettings,
         panels.state.thread.lineage,
         panels.state.thread.turns,
+        panels.state.thread.hostName,
         panels.state.recent,
       ]),
       builder: (context, _) {
@@ -864,6 +927,7 @@ class ThreadRightPanel extends StatelessWidget {
         panels._listedSide(thread),
         subagent: subagent,
       ),
+      LinkedThreadPanelTab() => panels._titleOf(tab),
       SinglePanelTab(:final kind) => kind.label,
     },
     preview: tab is FilePanelTab && !tab.kept,
@@ -879,7 +943,11 @@ class ThreadRightPanel extends StatelessWidget {
           color: color,
         ),
         _ => Icon(
-          tab is FilePanelTab ? LucideIcons.file : tab.kind.icon,
+          switch (tab) {
+            FilePanelTab() => LucideIcons.file,
+            LinkedThreadPanelTab() => LucideIcons.bot,
+            _ => tab.kind.icon,
+          },
           size: WsMetrics.iconSm,
           color: color,
         ),
@@ -918,6 +986,10 @@ class ThreadRightPanel extends StatelessWidget {
               null => null,
             },
           ),
+        ],
+        LinkedThreadPanelTab() => [
+          if (panels._ownOf(tab) case final open?)
+            MenuRow(label: 'Open in main view', onTap: () => choose(open)),
         ],
         _ => const [],
       };
@@ -1028,6 +1100,24 @@ class ThreadRightPanel extends StatelessWidget {
           cards: cards,
           chatSettings: panels.chatSettings,
           openCode: openCode,
+        );
+      case LinkedThreadPanelTab():
+        final own = panels._ownOf(tab);
+        final linked = panels._readOf(tab)..label = panels._placeOf(tab);
+        return LinkedThreadPane(
+          key: ObjectKey(linked),
+          linked: linked,
+          source: session,
+          via: thread.hostName.value ?? 'this environment',
+          title: panels._titleOf(tab),
+          diffSettings: diffSettings,
+          onClose: () => onClose([tab.id]),
+          onBack: thread.lineage.value?.subagents.isNotEmpty ?? false
+              ? () => panels.show(PanelKind.subagents)
+              : null,
+          onOpenInMain: own,
+          onConnect: own == null ? onConnect : null,
+          chatSettings: panels.chatSettings,
         );
       case ServerPanelTab(tab: final id):
         final server = panels._servers.value?.tab(id);

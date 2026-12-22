@@ -11,13 +11,13 @@ class ChatCodeScope extends InheritedWidget {
   const ChatCodeScope({
     super.key,
     required this.wrap,
-    required this.onRun,
+    this.onRun,
     required this.onError,
     required super.child,
   });
 
   final bool wrap;
-  final ValueChanged<String> onRun;
+  final ValueChanged<String>? onRun;
   final ValueChanged<String> onError;
 
   static ChatCodeScope? of(BuildContext context) =>
@@ -90,11 +90,11 @@ class _ChatCodeState extends State<ChatCode> {
               on: wrapped,
               onPressed: () => setState(() => _chosen = !wrapped),
             ),
-            if (scope != null && command != null)
+            if ((scope?.onRun, command) case (final run?, final command?))
               LiquidIconButton(
                 icon: LucideIcons.play,
                 tooltip: 'Run in terminal',
-                onPressed: () => scope.onRun(command),
+                onPressed: () => run(command),
               ),
             CopyButton(
               label: 'Copy code',

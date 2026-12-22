@@ -20,6 +20,7 @@ pub(crate) mod details;
 pub(crate) mod files;
 mod forward;
 pub(crate) mod lineage;
+pub(crate) mod linked;
 mod notices;
 mod queue;
 pub(crate) mod record;
@@ -42,9 +43,13 @@ pub use details::{
 };
 pub(crate) use details::{editor_ids, routine};
 pub use lineage::{Group, Lineage, LineageRow, Relation};
+pub use linked::{
+    EarlierTurns, LinkedThreadFailure, LinkedThreadFrame, LinkedThreadProblem, LinkedThreadView,
+};
 pub use notices::{CompactFirst, PromptSuggestion, ThreadFailure};
 pub use preview::{
-    BrowserAdjust, BrowserViewItem, BrowserViewport, ServerBrowserTab, ServerBrowserTabState,
+    BrowserAdjust, BrowserLook, BrowserViewItem, BrowserViewport, ServerBrowserTab,
+    ServerBrowserTabState,
 };
 pub use queue::{QueuedMessage, QueuedSource};
 use record::{active, checkpoints, predecessor, run_id, turns};
@@ -144,6 +149,22 @@ struct State {
     around: notices::Around,
 }
 
+impl State {
+    fn new(projection: Projection, sequence: u64) -> Self {
+        Self {
+            projection,
+            sequence,
+            items: HashMap::new(),
+            subscribers: Vec::new(),
+            ended: false,
+            metadata: 0,
+            lineage: watch::Sender::new(()),
+            activity: ThreadActivity::default(),
+            around: notices::Around::default(),
+        }
+    }
+}
+
 struct Follower([JoinHandle<()>; 2]);
 
 impl Drop for Follower {
@@ -172,6 +193,7 @@ pub struct Thread {
     id: String,
     pub(crate) root: String,
     state: Arc<Mutex<State>>,
+    linked: linked::LinkedThreads,
     _follower: Arc<Follower>,
 }
 
@@ -189,17 +211,10 @@ impl Thread {
                 break message;
             }
         };
-        let state = Arc::new(Mutex::new(State {
-            projection: Projection::from_snapshot(first["projection"].take()),
-            sequence: first["snapshotSequence"].as_u64().unwrap_or_default(),
-            items: HashMap::new(),
-            subscribers: Vec::new(),
-            ended: false,
-            metadata: 0,
-            lineage: watch::Sender::new(()),
-            activity: ThreadActivity::default(),
-            around: notices::Around::default(),
-        }));
+        let state = Arc::new(Mutex::new(State::new(
+            Projection::from_snapshot(first["projection"].take()),
+            first["snapshotSequence"].as_u64().unwrap_or_default(),
+        )));
         let around = notices::attend(client.clone(), id.clone(), state.clone());
         let applied = state.clone();
         let follower = tokio::spawn(async move {
@@ -221,6 +236,7 @@ impl Thread {
             id,
             root,
             state,
+            linked: Arc::default(),
             _follower: Arc::new(Follower([follower, around])),
         })
     }

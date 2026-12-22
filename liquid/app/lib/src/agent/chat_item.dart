@@ -163,6 +163,7 @@ class ItemTile extends StatelessWidget {
 
   VoidCallback? get _retry {
     final thread = state.thread;
+    if (thread.readOnly) return null;
     final retryable = thread.turns.value.any(
       (turn) => turn.number == item.turn && turn.retryable,
     );
@@ -243,7 +244,7 @@ class ItemTile extends StatelessWidget {
       chat: true,
       onCite: cites ? _cite : null,
       askAside: cites ? _askAside : null,
-      runnable: item.outcome.value != null,
+      runnable: item.outcome.value != null && !state.thread.readOnly,
       picture: (pictures, index) => _picture(context, pictures, index),
       embed: workspace == null
           ? null
@@ -287,6 +288,12 @@ class ItemTile extends StatelessWidget {
               ),
               _markdown(context, sent),
             ],
+          );
+        }
+        if ((item.render.value, thread.linked) case (_?, final linked?)) {
+          return Text(
+            'Open this thread on ${linked.label} to see this visual.',
+            style: smallStyle(ws.textMuted),
           );
         }
         if (item.render.value case final render?) {
@@ -348,7 +355,7 @@ class ItemTile extends StatelessWidget {
               ],
             ),
             actions: [
-              if (item.routine case final routine?)
+              if (item.routine case final routine? when !thread.readOnly)
                 OpenAutomation(
                   onOpen: () => state.taskAsked.value = (
                     address: thread.address,
@@ -356,35 +363,39 @@ class ItemTile extends StatelessWidget {
                   ),
                 ),
               ?_time(item.facts.value.atMs),
-              LiquidIconButton(
-                icon: LucideIcons.pencil,
-                tooltip: 'Edit from here',
-                onPressed: () =>
-                    unawaited(confirmRevert(context, thread, item.turn)),
-              ),
+              if (!thread.readOnly)
+                LiquidIconButton(
+                  icon: LucideIcons.pencil,
+                  tooltip: 'Edit from here',
+                  onPressed: () =>
+                      unawaited(confirmRevert(context, thread, item.turn)),
+                ),
               CopyMessage(text),
-              if (_promptLink case final link?) CopyPromptLink(link),
+              if (_promptLink case final link? when !thread.readOnly)
+                CopyPromptLink(link),
             ],
           ),
           BridgeItemKind.assistantMessage => switch (replyPlace) {
-            null => _markdown(context, text, cites: true),
+            null => _markdown(context, text, cites: !thread.readOnly),
             final place => HoverActions(
               end: false,
               alwaysVisible: place.alwaysVisible,
-              message: _markdown(context, text, cites: true),
+              message: _markdown(context, text, cites: !thread.readOnly),
               actions: [
                 CopyMessage(text),
                 if (item.outcome.value != null) ...[
-                  LiquidIconButton(
-                    icon: LucideIcons.gitFork,
-                    tooltip: 'Fork from this response',
-                    onPressed: () => unawaited(thread.fork(item.turn)),
-                  ),
-                  LiquidIconButton(
-                    icon: LucideIcons.reply,
-                    tooltip: 'Reply to this response',
-                    onPressed: _reply,
-                  ),
+                  if (!thread.readOnly) ...[
+                    LiquidIconButton(
+                      icon: LucideIcons.gitFork,
+                      tooltip: 'Fork from this response',
+                      onPressed: () => unawaited(thread.fork(item.turn)),
+                    ),
+                    LiquidIconButton(
+                      icon: LucideIcons.reply,
+                      tooltip: 'Reply to this response',
+                      onPressed: _reply,
+                    ),
+                  ],
                   ?_time(
                     item.facts.value.atMs ??
                         (place.last ? _endedAt(state, item.turn) : null),
@@ -404,8 +415,10 @@ class ItemTile extends StatelessWidget {
           BridgeItemKind.event => EventRow(
             state: state,
             item: item,
-            onOpenThread: (id, [intent]) =>
-                unawaited(thread.openRelated(id, intent: intent)),
+            onOpenThread: thread.readOnly
+                ? null
+                : (id, [intent]) =>
+                      unawaited(thread.openRelated(id, intent: intent)),
             onRetry:
                 item.facts.value.event?.kind == BridgeChatEventKind.interrupted
                 ? _retry

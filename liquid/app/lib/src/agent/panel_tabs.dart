@@ -96,6 +96,19 @@ final class ThreadPanelTab extends PanelTab {
   String get id => 'thread/$thread';
 }
 
+final class LinkedThreadPanelTab extends PanelTab {
+  const LinkedThreadPanelTab(this.environment, this.thread);
+
+  final String environment;
+  final String thread;
+
+  @override
+  PanelKind get kind => PanelKind.sideChat;
+
+  @override
+  String get id => 'linked/$environment/$thread';
+}
+
 final class TerminalPanelTab extends PanelTab {
   const TerminalPanelTab(
     this.first,

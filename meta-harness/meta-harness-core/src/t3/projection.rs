@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use serde_json::Value;
 
@@ -56,16 +56,25 @@ impl Projection {
         fields.retain(|name, value| name == "thread" || value.is_array());
         let mut projection: Self =
             serde_json::from_value(snapshot).expect("projection lists contain JSON values");
-        projection.inherited.retain_mut(|row| {
-            if row["visibility"] == "local" {
-                return false;
-            }
-            *row = take(row, "item");
-            row.as_object_mut()
-                .map(|item| item.insert("inherited".to_owned(), true.into()))
-                .is_some()
-        });
+        projection.inherited = inherited(std::mem::take(&mut projection.inherited));
         projection
+    }
+
+    pub fn prepend(&mut self, page: &mut Value) {
+        let mut list = |key: &str| match take(page, key) {
+            Value::Array(records) => records,
+            _ => Vec::new(),
+        };
+        let (mut own, other): (Vec<_>, Vec<_>) = list("items")
+            .into_iter()
+            .partition(|row| row["visibility"] == "local");
+        for row in &mut own {
+            *row = take(row, "item");
+        }
+        before(&mut self.turn_items, own);
+        before(&mut self.inherited, inherited(other));
+        before(&mut self.messages, list("messages"));
+        before(&mut self.subagents, list("subagents"));
     }
 
     pub fn apply(&mut self, mut event: Value) -> Change {
@@ -186,6 +195,25 @@ impl Projection {
             _ => true,
         }
     }
+}
+
+fn inherited(mut rows: Vec<Value>) -> Vec<Value> {
+    rows.retain_mut(|row| {
+        if row["visibility"] == "local" {
+            return false;
+        }
+        *row = take(row, "item");
+        row.as_object_mut()
+            .map(|item| item.insert("inherited".to_owned(), true.into()))
+            .is_some()
+    });
+    rows
+}
+
+fn before(list: &mut Vec<Value>, mut older: Vec<Value>) {
+    let held: HashSet<&str> = list.iter().filter_map(|held| held["id"].as_str()).collect();
+    older.retain(|record| record["id"].as_str().is_none_or(|id| !held.contains(id)));
+    list.splice(0..0, older);
 }
 
 fn find<'a>(list: &'a [Value], id: &Value) -> Option<&'a Value> {

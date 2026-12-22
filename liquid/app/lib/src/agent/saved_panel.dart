@@ -28,6 +28,10 @@ SavedPanel? savedPanel(PanelTabs tabs, BrowserPages pages) => tabs.all.isEmpty
                   'thread': thread,
                   if (subagent) 'subagent': true,
                 },
+                LinkedThreadPanelTab(:final environment, :final thread) => {
+                  'thread': thread,
+                  'environment': environment,
+                },
                 TerminalPanelTab() => {
                   'first': tab.first,
                   'terminals': tab.terminals,
@@ -99,6 +103,12 @@ PanelTab? _tabOf(
       return BrowserPanelTab(page);
     case {'kind': 'files', 'path': final String path}:
       return FilePanelTab(path, kept: json['preview'] != true);
+    case {
+      'kind': 'sideChat',
+      'thread': final String thread,
+      'environment': final String environment,
+    }:
+      return LinkedThreadPanelTab(environment, thread);
     case {'kind': 'sideChat', 'thread': final String thread}:
       return ThreadPanelTab(thread, subagent: json['subagent'] == true);
     case {

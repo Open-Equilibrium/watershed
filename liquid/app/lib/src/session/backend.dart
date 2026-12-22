@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import '../rust/api/agents.dart';
 import '../rust/api/host_settings.dart';
+import '../rust/api/linked_thread.dart';
 import '../rust/api/attachments.dart';
 import '../rust/api/browser.dart';
 import '../rust/api/capabilities.dart';
@@ -807,15 +808,45 @@ class SessionBackend with HeldOpen {
 
   Future<List<String>> terminals() => _session.terminals();
 
-  static var _outputViews = 0;
+  static var _views = 0;
 
   Stream<BridgeCommandOutput> commandOutput(int item) {
-    final view = _outputViews++;
+    final view = _views++;
     return _sessionStream(
       (session) => session.commandOutput(view: view, item: item),
       (session) => session.commandOutputStop(view: view),
     );
   }
+
+  Stream<BridgeLinkedThreadFrame> linkedThread(
+    String environment,
+    String thread, {
+    String? through,
+  }) {
+    final view = _views++;
+    return _sessionStream(
+      (session) => session.linkedThread(
+        view: view,
+        environment: environment,
+        thread: thread,
+        through: through,
+      ),
+      (session) => session.linkedThreadStop(view: view),
+    );
+  }
+
+  Future<void> linkedThreadEarlier(String environment, String thread) =>
+      _session.linkedThreadEarlier(environment: environment, thread: thread);
+
+  Future<BridgeCommandOutput> linkedCommandOutput(
+    String environment,
+    String thread,
+    int item,
+  ) => _session.linkedCommandOutput(
+    environment: environment,
+    thread: thread,
+    item: item,
+  );
 
   Future<void> terminalOpen(
     String terminal, {

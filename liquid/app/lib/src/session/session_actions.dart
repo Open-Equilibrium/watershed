@@ -492,7 +492,9 @@ extension ThreadActions on ThreadSession {
   }
 
   Stream<BridgeCommandOutput> commandOutput(int item) =>
-      _session?.commandOutput(item) ?? const Stream.empty();
+      linked?.output(item) ??
+      _session?.commandOutput(item) ??
+      const Stream.empty();
 
   Future<void> openRelated(String id, {SideThreadIntent? intent}) async {
     if (_refuses('open the related thread')) return;

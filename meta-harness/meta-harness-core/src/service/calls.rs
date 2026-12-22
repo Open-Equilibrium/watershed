@@ -92,6 +92,17 @@ pub(super) async fn thread_call(thread: &Thread, call: ThreadCall) -> Result<Val
         ThreadCall::MergeBack => to(thread.merge_back().await?),
         ThreadCall::Disconnect => to(thread.disconnect().await?),
         ThreadCall::RestartSession => to(thread.restart_session().await?),
+        ThreadCall::LinkedThreadEarlier {
+            environment,
+            thread: linked,
+        } => to(thread.linked_thread_earlier(&environment, &linked)?),
+        ThreadCall::LinkedCommandOutput {
+            environment,
+            thread: linked,
+            item,
+        } => to(thread
+            .linked_command_output(&environment, &linked, item)
+            .await?),
         ThreadCall::StopSubagent(id) => to(thread.stop_subagent(&id).await?),
         ThreadCall::Snapshot
         | ThreadCall::Fork { .. }

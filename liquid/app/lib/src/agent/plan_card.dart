@@ -158,10 +158,11 @@ class _PlanCardState extends State<PlanCard> with Copied {
                     label: 'Download as markdown',
                     onTap: () => choose(_PlanAction.download),
                   ),
-                  MenuRow(
-                    label: 'Save to workspace',
-                    onTap: () => choose(_PlanAction.save),
-                  ),
+                  if (!widget.state.thread.readOnly)
+                    MenuRow(
+                      label: 'Save to workspace',
+                      onTap: () => choose(_PlanAction.save),
+                    ),
                 ],
               ),
             ],

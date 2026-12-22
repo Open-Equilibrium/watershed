@@ -57,6 +57,10 @@ Export record writes prompts, tool output and per-turn changed paths and line co
 
 Agents can modify any user-writable file including shell profiles, launch agents and Git settings. Diff covers only T3 checkpoints. Hiding whitespace can hide semantic changes such as Python indentation.
 
+### Linked threads
+
+Liquid reads a subagent on a host it has no connection to only through the thread's host, over T3's peer link with that host's rights. Meta-Harness answers only for a subagent the open thread names, only local bearer clients and paired devices, and only with reads: no message, approval, answer or Stop passes. It keeps at most 16 pages, 4,000 items or 8 MiB in memory while the tab is open, and neither it nor Liquid stores any of it. Liquid saves the ids of the environment and thread with the panel's tabs.
+
 ### Terminal access
 
 Only local bearer clients and paired devices may run agents through the Meta-Harness API, open thread terminals or use preview relays. Linked hosts cannot use these calls. Terminals run the host shell with user permissions. Neither Liquid nor Meta-Harness logs or stores terminal bytes. T3 deletes logged output on close.

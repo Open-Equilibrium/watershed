@@ -18,6 +18,7 @@ import 'package:liquid/src/rust/api/github.dart';
 import 'package:liquid/src/rust/api/github_accounts.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/host_notices.dart';
+import 'package:liquid/src/rust/api/linked_thread.dart';
 import 'package:liquid/src/rust/api/markdown.dart';
 import 'package:liquid/src/rust/api/project_settings.dart';
 import 'package:liquid/src/rust/api/section.dart';
@@ -610,9 +611,12 @@ class FakeAgentHost with CallHooks implements HostBackend {
   @override
   Future<BridgeResetCreditUse> useResetCredit(
     String instance,
-    String? creditId,
-  ) async {
-    calls.add('use reset $instance $creditId');
+    String? creditId, {
+    String? source,
+  }) async {
+    calls.add(
+      'use reset $instance $creditId${source == null ? '' : ' via $source'}',
+    );
     await hook('useResetCredit');
     return resetCreditUse;
   }
@@ -1899,6 +1903,41 @@ class FakeSession with CallHooks, HeldOpen implements SessionBackend {
         )
         .stream;
   }
+
+  final linkedThreads = <String, StreamController<BridgeLinkedThreadFrame>>{};
+  final linkedOutputs = <int, BridgeCommandOutput>{};
+
+  @override
+  Stream<BridgeLinkedThreadFrame> linkedThread(
+    String environment,
+    String thread, {
+    String? through,
+  }) {
+    calls.add('linked ${[environment, thread, ?through].join(' ')}');
+    return linkedThreads
+        .putIfAbsent(
+          thread,
+          () => StreamController<BridgeLinkedThreadFrame>.broadcast(
+            onCancel: () => _stopStream('linked stop $thread'),
+          ),
+        )
+        .stream;
+  }
+
+  @override
+  Future<void> linkedThreadEarlier(String environment, String thread) async {
+    calls.add('linked earlier $thread');
+    if (refuses) throw StateError('Not now.');
+  }
+
+  @override
+  Future<BridgeCommandOutput> linkedCommandOutput(
+    String environment,
+    String thread,
+    int item,
+  ) async =>
+      linkedOutputs[item] ??
+      (throw StateError('Output is no longer available.'));
 
   final terminalOutput = <String, StreamController<BridgeTerminalEvent>>{};
 

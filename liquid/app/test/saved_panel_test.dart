@@ -8,14 +8,16 @@ import 'package:liquid/src/agent/files_panel.dart';
 import 'package:liquid/src/agent/right_panels.dart' show popupLimit;
 import 'package:liquid/src/agent/tabs/sliding_tabs.dart';
 import 'package:liquid/src/browser/browser_engine.dart';
+import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/private_text.dart';
 import 'package:liquid/src/session/private_text.dart';
 import 'package:liquid/src/session/session_state.dart';
 
 import 'chat_kit.dart';
-import 'fake_backend.dart';
+import 'fake_backend.dart' hide agentOf;
 import 'fake_private_text.dart';
 import 'focus_kit.dart';
+import 'subagents_panel_test.dart' show agentOf;
 
 const _name = 'panel-tabs';
 
@@ -289,5 +291,23 @@ void main() {
     );
     await start(tester);
     expect(tabs(tester), ['[Diff]']);
+  });
+
+  testWidgets('a tab on a subagent Liquid cannot reach itself comes back '
+      'without anything of it kept', (tester) async {
+    BridgeSubagent far() =>
+        agentOf('Far', elsewhere: ('studio', 'env-studio', 'far'));
+    void prepare(FakeSession session) =>
+        session.family = lineageOf(subagents: [far()]);
+    final before = await start(tester, prepare: prepare);
+    await before.openPanel('Subagents');
+    await tap(tester, find.text('Far'));
+    expect(
+      written(),
+      allOf(contains('env-studio'), contains('"far"'), isNot(contains('Far'))),
+    );
+    final chat = await start(tester, prepare: prepare);
+    expect(tabs(tester).last, '[Far]');
+    expect(chat.session.calls, contains('linked env-studio far'));
   });
 }

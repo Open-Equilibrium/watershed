@@ -1098,6 +1098,27 @@ impl Session {
                 });
                 answer(out, id, Value::Null, items).await;
             }
+            Stream::LinkedThread {
+                root,
+                id: thread,
+                environment,
+                thread: linked,
+                through,
+            } => {
+                let frames = self.thread(&root, &thread).await?.linked_thread(
+                    &environment,
+                    &linked,
+                    through,
+                )?;
+                let items = unfold(Some(frames), |frames| async move {
+                    let mut frames = frames?;
+                    match frames.recv().await {
+                        Some(frame) => Some((to(frame), Some(frames))),
+                        None => Some((Err("T3 closed the connection".to_owned()), None)),
+                    }
+                });
+                answer(out, id, Value::Null, items).await;
+            }
             Stream::CommandOutput {
                 root,
                 id: thread,

@@ -21,6 +21,7 @@ class ThreadSession {
   final SessionState _state;
   ThreadKey key;
   bool draft;
+  LinkedThread? linked;
   bool startAttempted = false;
   int _issuePicks = 0;
   final _retryingSetup = <int>{};
@@ -115,6 +116,8 @@ class ThreadSession {
   int _reloads = 0;
 
   SessionBackend? get session => _session;
+
+  bool get readOnly => linked != null;
 
   HostThread? get listed =>
       _session == null ? null : _state.listedThread(key.thread, host);

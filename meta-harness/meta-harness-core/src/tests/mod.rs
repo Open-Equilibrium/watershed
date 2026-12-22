@@ -25,6 +25,7 @@ mod html_render;
 mod instruction_sources;
 mod issue;
 mod lineage;
+mod linked;
 mod listener;
 mod notices;
 mod projection;
