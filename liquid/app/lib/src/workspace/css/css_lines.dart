@@ -347,7 +347,7 @@ final class LinePlacer {
   double _settle(bool filled) {
     if (!filled) {
       for (final part in _groups.expand((group) => group.parts)) {
-        part.rect = part.rect.translate(0, _y);
+        part.rect = Rect.fromLTRB(part.rect.left, _y, part.rect.right, _y);
       }
       return _y;
     }
