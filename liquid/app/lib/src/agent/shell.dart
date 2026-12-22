@@ -70,7 +70,7 @@ import 'command_center_entry.dart';
 import 'command_entries.dart';
 import 'conversation_blocks.dart';
 import 'file_picker.dart';
-import 'files_panel.dart';
+import 'file_tree.dart';
 import 'git_actions.dart';
 import 'handoff_dialog.dart';
 import 'layout_settings.dart';
