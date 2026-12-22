@@ -38,6 +38,7 @@ mod repository;
 mod scheduled_tasks;
 mod secrets;
 mod setup_retry;
+mod shell;
 mod statistics;
 mod t3_server;
 mod thread;

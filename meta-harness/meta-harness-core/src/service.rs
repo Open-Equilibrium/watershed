@@ -631,7 +631,7 @@ impl Session {
         }
         let root = self
             .host()
-            .threads()
+            .listed()
             .await?
             .into_iter()
             .find(|listed| listed.thread.id == id)

@@ -500,6 +500,7 @@ async fn a_host_tells_each_change_of_its_threads_and_terminals_also_after_one_st
         TERMINALS if !ended.swap(true, Ordering::SeqCst) => {
             vec![chunk(id, vec![json!({})]), ok(id, payload.clone())]
         }
+        SHELL => vec![chunk(id, vec![json!({"snapshot": {"threads": []}})])],
         _ => vec![],
     })
     .await;
