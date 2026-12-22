@@ -157,6 +157,8 @@ final class CssFonts {
         : '-';
   }
 
+  static const _sampled = 100.0;
+
   static double _wide(
     String family,
     String other, {
@@ -168,7 +170,7 @@ final class CssFonts {
         ui.TextStyle(
           fontFamily: family,
           fontFamilyFallback: [other],
-          fontSize: 100,
+          fontSize: _sampled,
           fontFeatures: [if (feature != null) ui.FontFeature(feature)],
         ),
       )
