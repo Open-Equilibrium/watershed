@@ -1056,11 +1056,12 @@ void main() {
 
     Future<void> show(
       WidgetTester tester,
-      List<BridgeReviewComment> saved,
-    ) async {
+      List<BridgeReviewComment> saved, {
+      String? disk,
+    }) async {
       comments = ValueNotifier(saved);
       addTearDown(comments.dispose);
-      final session = FakeSession()..files['a.dart'] = lines;
+      final session = FakeSession()..files['a.dart'] = disk ?? lines;
       await _pump(
         tester,
         session,
@@ -1114,6 +1115,102 @@ void main() {
       expect(comments.value.single.diff, 'line 2\nline three');
       expect(comments.value.single.text, 'Why?');
     });
+
+    testWidgets('find their lines again after a change outside the editor', (
+      tester,
+    ) async {
+      await show(tester, [comment(2, 3, 'Why?')], disk: 'new\n$lines');
+      expectOne(find.text('L3 to L4'));
+      expectNone(find.text(linesChanged));
+      expect(comments.value.single.startIndex, 2);
+      expect(comments.value.single.diff, 'line 2\nline 3');
+
+      comments.value = [...comments.value, comment(5, 5, 'And this?')];
+      await tester.pumpAndSettle();
+      expectOne(find.text('L6'));
+      expect(comments.value.last.startIndex, 5);
+    });
+
+    testWidgets('keep their excerpt and say so once their lines are gone', (
+      tester,
+    ) async {
+      final gone = comment(2, 3, 'Why?');
+      final after = comment(11, 12, 'Still?');
+      await show(tester, [gone, after], disk: 'line 1\nother\nline 4');
+      expect(block, findsNWidgets(2));
+      expect(find.text(linesChanged), findsNWidgets(2));
+      text.text = 'new\n${text.text}';
+      await tester.pumpAndSettle();
+      expect(comments.value, [gone, after]);
+      expect(find.text(linesChanged), findsNWidgets(2));
+
+      text.text = 'line 1\nadded\nline 2\nline 3\nline 4';
+      await tester.pumpAndSettle();
+      expect(comments.value.first.rangeLabel, 'L3 to L4');
+      expect(comments.value.first.diff, gone.diff);
+      expect(comments.value.last, after);
+      expectOne(find.text(linesChanged));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('leave one undo history to the whole file', (tester) async {
+      await show(tester, []);
+      Future<void> type(String at, String what) async {
+        final offset = text.text.indexOf(at);
+        text.selection = TextSelection.collapsed(offset: offset);
+        await tester.pumpAndSettle();
+        tester.testTextInput.updateEditingValue(
+          text.value.copyWith(
+            text: text.text.replaceRange(offset, offset, what),
+            selection: TextSelection.collapsed(offset: offset + what.length),
+          ),
+        );
+        await tester.pumpAndSettle(const Duration(milliseconds: 600));
+      }
+
+      Future<void> redo() async {
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+        await undo(tester);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.pumpAndSettle();
+      }
+
+      await tester.tapAt(tester.getTopLeft(editor) + const Offset(4, 4));
+      await tester.pumpAndSettle(const Duration(milliseconds: 600));
+      final states = [text.text];
+      await type('line 9', 'first ');
+      states.add(text.text);
+      comments.value = [comment(2, 3, 'Why?')];
+      await tester.pumpAndSettle();
+      expectOne(block);
+      await type('line 6', 'second ');
+      states.add(text.text);
+      await type('line 1', 'third ');
+      states.add(text.text);
+      expect(states.toSet(), hasLength(4));
+
+      for (final state in states.reversed.skip(1)) {
+        await undo(tester);
+        expect(text.text, state);
+      }
+      for (final state in states.skip(1)) {
+        await redo();
+        expect(text.text, state);
+      }
+      expect(comments.value.single.diff, 'line 2\nline 3');
+
+      text.selection = const TextSelection(baseOffset: 0, extentOffset: 4);
+      await tester.pumpAndSettle();
+      await tap(tester, find.text('Comment'));
+      final box = find.byKey(const Key('diff-comment-field'));
+      await tap(tester, box);
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.enterText(box, 'Half');
+      await tester.pump(const Duration(milliseconds: 600));
+      await undo(tester);
+      expect(tester.widget<TextField>(box).controller!.text, isEmpty);
+      expect(text.text, states.last);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
     testWidgets('let the caret, typing and a selection pass them', (
       tester,

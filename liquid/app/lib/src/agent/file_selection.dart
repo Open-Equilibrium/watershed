@@ -11,6 +11,8 @@ import '../theme/tokens.g.dart';
 
 typedef LineRange = ({int start, int end});
 
+const linesChanged = 'These lines changed';
+
 String fileRangeLabel(LineRange lines) => lines.start == lines.end
     ? 'L${lines.start}'
     : 'L${lines.start} to L${lines.end}';
@@ -67,13 +69,63 @@ BridgeReviewComment fileReviewComment(
   fenceLanguage: languageOf(path),
 );
 
-bool Function(BridgeReviewComment) commentShownIn(String path, String text) {
+List<int> _lineStarts(String text) => [
+  0,
+  for (final end in '\n'.allMatches(text)) end.end,
+];
+
+bool commentStands(
+  BridgeReviewComment comment,
+  String text,
+  List<int> starts, [
+  int? line,
+]) {
+  final at = line ?? comment.startIndex;
+  if (at >= starts.length) return false;
+  final end = starts[at] + comment.diff.length;
+  return text.startsWith(comment.diff, starts[at]) &&
+      (end == text.length || text[end] == '\n');
+}
+
+bool Function(BridgeReviewComment) commentShownIn(String path) {
   final section = fileSection(path).id;
-  final lines = '\n'.allMatches(text).length + 1;
-  return (comment) =>
-      comment.sectionId == section &&
-      comment.text.isNotEmpty &&
-      comment.endIndex < lines;
+  return (comment) => comment.sectionId == section && comment.text.isNotEmpty;
+}
+
+List<BridgeReviewComment> foundComments(
+  List<BridgeReviewComment> comments,
+  String path,
+  String text,
+) {
+  final shown = commentShownIn(path);
+  final starts = _lineStarts(text);
+  return [
+    for (final comment in comments)
+      if (!shown(comment) || commentStands(comment, text, starts))
+        comment
+      else
+        _found(comment, text, starts) ?? comment,
+  ];
+}
+
+BridgeReviewComment? _found(
+  BridgeReviewComment comment,
+  String text,
+  List<int> starts,
+) {
+  int? nearest;
+  for (var line = 0; line < starts.length; line++) {
+    if (!commentStands(comment, text, starts, line)) continue;
+    final away = (line - comment.startIndex).abs();
+    if (nearest != null && away >= (nearest - comment.startIndex).abs()) break;
+    nearest = line;
+  }
+  if (nearest == null) return null;
+  final lines = '\n'.allMatches(comment.diff).length + 1;
+  return fileReviewComment(comment.filePath, text, (
+    start: nearest + 1,
+    end: nearest + lines,
+  ), comment.text);
 }
 
 List<BridgeReviewComment> movedComments(
@@ -82,22 +134,27 @@ List<BridgeReviewComment> movedComments(
   String before,
   String after,
 ) {
-  final shown = commentShownIn(path, before);
-  return [
-    for (final comment in comments)
-      shown(comment)
-          ? fileReviewComment(
-              path,
-              after,
-              movedRange(
-                (start: comment.startIndex + 1, end: comment.endIndex + 1),
-                before,
+  final shown = commentShownIn(path);
+  final starts = _lineStarts(before);
+  return foundComments(
+    [
+      for (final comment in comments)
+        shown(comment) && commentStands(comment, before, starts)
+            ? fileReviewComment(
+                path,
                 after,
-              ),
-              comment.text,
-            )
-          : comment,
-  ];
+                movedRange(
+                  (start: comment.startIndex + 1, end: comment.endIndex + 1),
+                  before,
+                  after,
+                ),
+                comment.text,
+              )
+            : comment,
+    ],
+    path,
+    after,
+  );
 }
 
 class FileSelectionBar extends StatelessWidget {

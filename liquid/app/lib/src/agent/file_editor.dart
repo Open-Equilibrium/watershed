@@ -76,6 +76,8 @@ class _FileEditorState extends State<FileEditor> {
   final _bands = <_Band>[];
   final _gapKeys = <GlobalKey>[];
   final _draft = GlobalKey();
+  final _history = GlobalKey();
+  final _around = FocusNode(canRequestFocus: false, skipTraversal: true);
   ({Offset from, Offset at})? _pressed;
   var _sliding = false;
   final _pointer = ValueNotifier(false);
@@ -99,6 +101,8 @@ class _FileEditorState extends State<FileEditor> {
     _text.addListener(_changed);
     widget.find.addListener(_found);
     afterBuild(() => widget.find.read([_text.text]));
+    widget.comments?.addListener(_refind);
+    afterBuild(_refind);
     widget.register(_open);
     _jumpLater();
     if (widget.edit != null) {
@@ -110,6 +114,11 @@ class _FileEditorState extends State<FileEditor> {
   @override
   void didUpdateWidget(FileEditor old) {
     super.didUpdateWidget(old);
+    if (widget.comments != old.comments) {
+      old.comments?.removeListener(_refind);
+      widget.comments?.addListener(_refind);
+      afterBuild(_refind);
+    }
     if (widget.opens != old.opens) _jumpLater();
   }
 
@@ -125,7 +134,9 @@ class _FileEditorState extends State<FileEditor> {
     _flush();
     widget.unregister(_open);
     widget.find.removeListener(_found);
+    widget.comments?.removeListener(_refind);
     _text.dispose();
+    _around.dispose();
     _vertical.dispose();
     for (final band in _bands) {
       band.focus.dispose();
@@ -176,6 +187,13 @@ class _FileEditorState extends State<FileEditor> {
             .toDouble(),
       );
     }
+  }
+
+  void _refind() {
+    final comments = widget.comments;
+    if (comments == null || _text.text != _seen) return;
+    final found = foundComments(comments.value, widget.path, _seen);
+    if (!listEquals(found, comments.value)) comments.value = found;
   }
 
   void _changed() {
@@ -258,19 +276,20 @@ class _FileEditorState extends State<FileEditor> {
     if (saved == null || saved.isEmpty && _commenting == null) {
       return const [];
     }
-    final shown = [...saved.where(commentShownIn(widget.path, _text.text))];
+    final shown = [...saved.where(commentShownIn(widget.path))];
+    final last = _shown.count;
+    int endOf(BridgeReviewComment comment) =>
+        math.min(comment.endIndex + 1, last);
     final draft = _commenting?.end;
-    final ends = {
-      for (final comment in shown) comment.endIndex + 1,
-      ?draft,
-    }.toList()..sort();
+    final ends = {for (final comment in shown) endOf(comment), ?draft}.toList()
+      ..sort();
     return [
       for (final end in ends)
         (
           end: end,
           comments: [
             for (final comment in shown)
-              if (comment.endIndex + 1 == end) comment,
+              if (endOf(comment) == end) comment,
           ],
           draft: end == draft,
         ),
@@ -364,6 +383,8 @@ class _FileEditorState extends State<FileEditor> {
     if (mounted && _bands.length > 1) setState(() {});
   }
 
+  void _step(Intent intent) => Actions.invoke(_history.currentContext!, intent);
+
   void _release() {
     final released = _pressed;
     _pointer.value = false;
@@ -429,8 +450,7 @@ class _FileEditorState extends State<FileEditor> {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) => Focus(
-      canRequestFocus: false,
-      skipTraversal: true,
+      focusNode: _around,
       onFocusChange: (within) => setState(() => _within = within),
       onKeyEvent: (_, event) {
         if (event is! KeyDownEvent ||
@@ -444,6 +464,16 @@ class _FileEditorState extends State<FileEditor> {
       },
       child: Stack(
         children: [
+          UndoHistory(
+            value: _text,
+            focusNode: _around,
+            shouldChangeUndoStack: (before, now) =>
+                now.selection.isValid &&
+                (before == null ||
+                    now.composing.isCollapsed && before.text != now.text),
+            onTriggered: (value) => _text.value = value,
+            child: SizedBox.shrink(key: _history),
+          ),
           Listener(
             onPointerDown: (event) {
               _pressed = (from: event.position, at: event.position);
@@ -506,16 +536,22 @@ class _FileEditorState extends State<FileEditor> {
     final band = _band(index);
     final current = index == math.max(0, focused);
     final name = widget.readOnly ? 'file text' : 'file editor';
-    final field = TextField(
-      key: index == 0 ? Key(name) : Key('$name ${index + 1}'),
-      controller: _text,
-      focusNode: band.focus..skipTraversal = !current,
-      readOnly: widget.readOnly,
-      maxLines: null,
-      cursorWidth: _cursor,
-      style: style,
-      strutStyle: StrutStyle.fromTextStyle(style, forceStrutHeight: true),
-      decoration: const InputDecoration.collapsed(hintText: ''),
+    final field = Actions(
+      actions: {
+        UndoTextIntent: CallbackAction<UndoTextIntent>(onInvoke: _step),
+        RedoTextIntent: CallbackAction<RedoTextIntent>(onInvoke: _step),
+      },
+      child: TextField(
+        key: index == 0 ? Key(name) : Key('$name ${index + 1}'),
+        controller: _text,
+        focusNode: band.focus..skipTraversal = !current,
+        readOnly: widget.readOnly,
+        maxLines: null,
+        cursorWidth: _cursor,
+        style: style,
+        strutStyle: StrutStyle.fromTextStyle(style, forceStrutHeight: true),
+        decoration: const InputDecoration.collapsed(hintText: ''),
+      ),
     );
     return LineBand(
       key: band.key,
@@ -575,6 +611,9 @@ class _FileEditorState extends State<FileEditor> {
           for (final comment in gap.comments)
             ReviewCommentBlock(
               comment: comment,
+              note: commentStands(comment, _text.text, _shown.starts)
+                  ? null
+                  : linesChanged,
               onDelete: () => _delete(comment),
             ),
           if (_commenting case final range? when gap.draft)
