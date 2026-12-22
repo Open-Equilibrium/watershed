@@ -44,7 +44,7 @@ final class GridCell {
   final Box box;
   final TableGrid grid;
   final int row;
-  final int column;
+  int column;
   final int across;
   final int down;
 
@@ -65,7 +65,7 @@ final class TableGrid {
   TableGrid(this.table);
 
   final Box table;
-  final columns = <Box>[];
+  var columns = <Box?>[];
   final rows = <Box>[];
   final cells = <GridCell>[];
   final slots = <(int, int), GridCell>{};
@@ -74,6 +74,22 @@ final class TableGrid {
 
   late final bool collapsed =
       table.base.str('border-collapse', 'separate') == 'collapse';
+
+  bool get turned => table.base.rtl;
+
+  void turn() {
+    columns = [
+      for (var at = across - 1; at >= 0; at--) columns.elementAtOrNull(at),
+    ];
+    for (final cell in cells) {
+      cell.column = across - cell.column - cell.across;
+    }
+    final held = {...slots};
+    slots.clear();
+    for (final MapEntry(key: (row, column), :value) in held.entries) {
+      slots[(row, across - 1 - column)] = value;
+    }
+  }
 
   double get gap => number(table.base.list('border-spacing').firstOrNull, 0);
 
@@ -110,6 +126,7 @@ final class TableGrid {
       ..pos = Offset(left(from), above)
       ..size = Size(_right(to) - left(from), below - above);
     for (final (index, column) in columns.indexed) {
+      if (column == null) continue;
       final first = columns.indexOf(column);
       final last = columns.lastIndexOf(column);
       if (first == index) put(column, first, last);
@@ -117,7 +134,9 @@ final class TableGrid {
       if (identical(group, table) || group.children.firstOrNull != column) {
         continue;
       }
-      put(group, first, columns.lastIndexWhere((col) => col.parent == group));
+      bool within(Box? other) =>
+          other != null && identical(other.parent, group);
+      put(group, columns.indexWhere(within), columns.lastIndexWhere(within));
       for (final inner in group.children) {
         inner.anchor = table;
       }
@@ -205,6 +224,7 @@ final class TableMaker {
       ),
     );
     if (grid.across * grid.rows.length > maxTablePlaces) throw _wide;
+    if (table.base.rtl) grid.turn();
     _laid(grid);
     if (grid.collapsed) collapse(grid);
   }
@@ -331,7 +351,8 @@ final class TableMaker {
     }
   }
 
-  static List<Object?> _width(Box column) {
+  static List<Object?> _width(Box? column) {
+    if (column == null) return const [null, null];
     final own = column.base.map['width'];
     final width = own ?? column.parent!.base.map['width'];
     final given = identical(column.parent, column.parent?.grid?.table)

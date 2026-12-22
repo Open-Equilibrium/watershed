@@ -43,6 +43,8 @@ const _layoutNames = {
   'appearance',
   'field-sizing',
   'scrollbar-width',
+  'direction',
+  'writing-mode',
 };
 
 bool _forLetters(String name) =>
@@ -79,6 +81,9 @@ bool _forWords(String name) =>
       'tab-size',
       'hyphens',
       'direction',
+      'writing-mode',
+      'text-orientation',
+      'unicode-bidi',
       'vertical-align',
     }.contains(name) ||
     name.startsWith('text-wrap') ||
@@ -101,6 +106,8 @@ const _inherited = [
   '-webkit-text-',
   'tab-size',
   'direction',
+  'writing-mode',
+  'text-orientation',
   'zoom',
   'white-space',
   'overflow-wrap',
@@ -179,7 +186,31 @@ final class CssStyle {
   );
   late final double zoom = n('zoom', 1);
   late final bool holds = map['holds'] == true;
+  late final bool lays = display.endsWith('flex') || display.endsWith('grid');
   late final bool rtl = str('direction') == 'rtl';
+
+  late final bool vertical = str('writing-mode') == 'vertical-rl';
+
+  late final bool upended = str('writing-mode').startsWith('vertical');
+
+  late final CssStyle across = CssStyle({...map}..remove('writing-mode'));
+
+  late final CssStyle upright = CssStyle({
+    ...across.map,
+    'letter-spacing': 0,
+    'font-features': [
+      ...list('font-features'),
+      ['vert', 1],
+    ],
+  });
+
+  late final double leaning = switch (str('text-align')) {
+    'center' => 0.5,
+    'left' => 0,
+    'right' => 1,
+    'end' => rtl ? 0 : 1,
+    _ => rtl ? 1 : 0,
+  };
   late final Color inked = colourOf(map['-webkit-text-fill-color']) ?? colour;
   late final double strokeWidth = n('-webkit-text-stroke-width');
   late final Color strokeColour =
@@ -562,10 +593,12 @@ final class CssStyle {
       code == 0x20e3 ||
       code == 0x200d;
 
-  Matrix4 transform(Size size) {
-    final origin = map['transform-origin'] == null
-        ? Offset(size.width / 2, size.height / 2)
-        : positionOf(map['transform-origin'], size);
+  Matrix4 transform(Rect box, {Offset usual = Offset.zero}) {
+    final size = box.size;
+    final origin = switch (map['transform-origin']) {
+      null => usual,
+      final given => box.topLeft + positionOf(given, size),
+    };
     return Matrix4.translationValues(origin.dx, origin.dy, 0)
       ..multiply(matrixOf(list('translate'), size))
       ..multiply(matrixOf(list('rotate'), size))

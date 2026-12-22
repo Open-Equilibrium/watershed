@@ -96,9 +96,13 @@ CssStyle markerStyle(Box item, CssStyle style) {
   return _styles[style] ??= _made(item, style, null);
 }
 
+String _before(CssStyle style) => style.rtl ? 'margin-right' : 'margin-left';
+String _after(CssStyle style) => style.rtl ? 'margin-left' : 'margin-right';
+
 CssStyle _made(Box item, CssStyle style, CssStyle? own) => CssStyle({
   for (final MapEntry(:key, :value) in style.map.entries)
     if (_isFont(key) ||
+        key == 'direction' ||
         key == 'zoom' ||
         key == 'list-style-type' ||
         key.endsWith('-spacing'))
@@ -114,10 +118,10 @@ CssStyle _made(Box item, CssStyle style, CssStyle? own) => CssStyle({
   if (isSymbol(item)) ...{
     'display': 'inline-block',
     if (_arrows.contains(_kind(style)))
-      'margin-right': _whole(own ?? style, _arrowGap / style.zoom)
+      _after(style): _whole(own ?? style, _arrowGap / style.zoom)
     else ...{
-      'margin-left': -1,
-      'margin-right': (own ?? style).fontSize,
+      _before(style): -1,
+      _after(style): (own ?? style).fontSize,
     },
   },
 });
@@ -153,8 +157,9 @@ void paintSymbol(
   final paint = Paint()..color = style.colour;
   if (_arrows.contains(_kind(style))) {
     final side = _whole(style, _arrowSize);
+    final turned = style.rtl && _kind(style) != 'disclosure-open';
     Offset at(double x, double y) =>
-        baseline + Offset(x * side, y * side - side);
+        baseline + Offset((turned ? 1 - x : x) * side, y * side - side);
     canvas.drawPath(
       Path()..addPolygon(
         _kind(style) == 'disclosure-open'
@@ -192,12 +197,14 @@ void paintOutsideMarker(
 ) {
   final style = markerStyle(item, item.style);
   if (isSymbol(item)) {
+    final wide = symbolWidth(style, shaper);
     final away = _arrows.contains(_kind(style))
-        ? symbolWidth(style, shaper) + number(style.map['margin-right'])
+        ? wide + number(style.map[_after(style)])
         : shaper.strut(style).ascent.round() * 2.0 ~/ 3 + _gap + 1.0;
-    paintSymbol(canvas, baseline - Offset(away, 0), style, shaper);
+    final left = style.rtl ? away - wide : -away;
+    paintSymbol(canvas, baseline + Offset(left, 0), style, shaper);
     return;
   }
-  final text = shaper.shape(markerText(item), style);
-  text.paint(canvas, baseline - Offset(text.width, 0));
+  final text = shaper.shape(markerText(item), style, rtl: style.rtl);
+  text.paint(canvas, baseline - Offset(style.rtl ? 0 : text.width, 0));
 }

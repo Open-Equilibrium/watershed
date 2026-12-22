@@ -31,7 +31,6 @@ const KEPT: [&str; 26] = [
     "-webkit-box-align",
     "-webkit-box-pack",
 ];
-const LEGACY: [&str; 2] = ["-webkit-box-flex", "-webkit-box-ordinal-group"];
 
 const FEATURES: &[(&str, &[(&str, i32)])] = &[
     ("tabular-nums", &[("tnum", 1)]),
@@ -160,8 +159,7 @@ fn legacy(values: &Values, shown: &mut Map<String, Json>) {
 }
 
 pub fn shown(values: &Values, zoom: f64) -> Json {
-    let known = |name: &str| KEPT.contains(&name) || LEGACY.contains(&name);
-    let visible = values.iter().filter(|(name, _)| !known(name));
+    let visible = values.iter().filter(|(name, _)| !KEPT.contains(name));
     let mut shown: Map<String, Json> = visible
         .map(|(name, value)| ((*name).to_owned(), value.clone()))
         .collect();
@@ -191,6 +189,9 @@ pub fn shown(values: &Values, zoom: f64) -> Json {
         || word(values, "content-visibility") == "auto";
     let change = values.get("will-change");
     let changes = |at: usize| change.is_some_and(|change| change[at] == true);
+    if has(values, "contain", "layout") || word(values, "content-visibility") == "auto" {
+        shown.insert("baseline".into(), json!("none"));
+    }
     if contained || changes(0) {
         shown.insert("isolation".into(), json!("isolate"));
     }

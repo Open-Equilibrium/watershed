@@ -408,3 +408,31 @@ button { aspect-ratio: 1; padding: 0; border: 1px solid; font: inherit; }
 .c { max-height: 20px; } .e { align-self: end; } .f { align-self: stretch; } .h { min-width: 90px; } .i { padding: 10px; } .k { overflow: hidden; }
 ---
 <div className="page"><div className="g"><div>X</div><div>X</div><div>XX</div><div>X</div><div className="c">X</div><div>XX</div><div className="e">X</div><div className="f">X</div><div className="h">X</div><div className="i">X</div><div>X</div><div className="k"><p>X</p><p>X</p><p>X</p></div></div></div>
+
+=== ratio-around-shares
+.page { display: grid; gap: 4px; justify-items: start; font: 10px Ahem; } .r { display: grid; width: 120px; aspect-ratio: 3 / 4; gap: 4px; padding: 6px; background: #dde; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr 1fr; } .r > * { min-height: 0; overflow: hidden; background: #fc9; } .r svg { display: block; width: 100%; height: 100%; } .r .wide { grid-column: 1 / -1; } .tight { box-sizing: border-box; } .full > * { min-height: auto; overflow: visible; } .full { grid-template-rows: auto 1fr; aspect-ratio: 4 / 1; } .tall { height: 60px; }
+---
+<div className="page">
+  <div className="r"><div className="wide"><svg viewBox="0 0 12 9"><rect width="6" height="9" /></svg></div><div>a</div><div>b</div><div className="wide">c</div></div>
+  <div><div className="r tight"><div className="wide"><svg viewBox="0 0 12 9"><rect width="6" height="9" /></svg></div><div>a</div><div>b</div></div></div>
+  <div className="r full"><div className="tall">a</div><div>b</div><div className="wide">c</div></div>
+</div>
+
+=== ratio-around-full-heights
+.page { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px; font: 10px Ahem; } .r { width: 100px; aspect-ratio: 2 / 1; background: #dde; } .r img { display: block; width: 100%; height: 100%; object-fit: cover; } .r svg { display: block; height: 100%; } .r b { display: block; height: 100%; background: #fc9; } .f { display: flex; } .f > * { flex: 1; } .c { flex-direction: column; } .g { display: grid; } .pad { padding: 5px; } .t { height: 80px; }
+---
+<div className="page">
+  <div className="r"><img src="./photo.png" /></div><div className="r pad"><img src="./photo.png" /></div>
+  <div className="r"><svg viewBox="0 0 10 10"><rect width="9" height="9" /></svg></div><div className="r f"><svg viewBox="0 0 10 10"><rect width="9" height="9" /></svg></div>
+  <div className="r g"><img src="./photo.png" /></div><div className="r f c"><img src="./photo.png" /></div>
+  <div className="r"><b>a</b></div><div className="r"><b><b>a</b></b></div><div className="r f"><b>a</b><b>c</b></div><div className="r"><p className="t">c</p></div>
+</div>
+
+=== ratio-inside-padding
+.grid { display: grid; grid-template-columns: 100px 200px; gap: 4px; font: 10px Ahem; } .grid > * { aspect-ratio: 3 / 2; padding: 6px 12px 3px; border: 1px solid #000; background: #fc9; } .page .own { box-sizing: border-box; } .wide { grid-column: 1 / -1; display: grid; grid-template-rows: 1fr 1fr; } .wide i { background: #393; } .held { max-height: 40px; } .set { width: 60px; }
+---
+<div className="page"><div className="grid">
+  <div>a</div><div className="own">b</div>
+  <div className="wide"><i /><i /></div>
+  <div className="held">c</div><div className="set">d</div>
+</div></div>

@@ -154,3 +154,11 @@ span { background: #9cf; padding: 2px; }
 ---
 <div className="page"><p>One <span className="a">fades over the lines</span> it has.</p><p>Two <span className="b">sinks over the lines</span> too.</p><p>Now <span className="c">grows at its start</span> too.</p></div>
 
+
+=== lines-through-items widths=300 paint=1
+.page { font: 20px/2 Ahem; color: #dde; } .g { display: grid; text-decoration: line-through #a00; } .f { display: flex; text-decoration: overline 3px #00a; } .b { display: inline-block; } .a { position: absolute; right: 0; }
+---
+<div className="page">
+  <div className="g"><span>one</span><span>two <b>in</b></span></div>
+  <div className="f"><span>one</span><span className="b">two</span><span className="a">out</span></div>
+</div>

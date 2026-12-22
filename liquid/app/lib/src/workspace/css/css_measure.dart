@@ -6,6 +6,7 @@ import 'css_beside.dart';
 import 'css_box.dart';
 import 'css_columns.dart';
 import 'css_control.dart';
+import 'css_crossed.dart';
 import 'css_fitting.dart';
 import 'css_flow.dart';
 import 'css_ink.dart';
@@ -22,6 +23,8 @@ final class BoxMeasure implements LayoutHost {
   BoxMeasure(this.ink);
 
   final AppInk ink;
+  @override
+  double view = 0;
   late final shaper = TextShaper(ink);
   Size Function(Box box, double width)? widget;
 
@@ -38,7 +41,8 @@ final class BoxMeasure implements LayoutHost {
     return box.flow = TextFlow(
       box,
       shaper,
-      (width) => _Around(this, width, height),
+      (width) =>
+          _Around(this, width, height, standing: box.layout?.standing ?? false),
       height,
     );
   }
@@ -53,6 +57,15 @@ final class BoxMeasure implements LayoutHost {
     double basis,
     List<Band>? around,
   ) {
+    if (box.crosses) {
+      return measureCrossed(
+        box,
+        this,
+        knownWidth: knownWidth,
+        knownHeight: knownHeight,
+        height: height,
+      );
+    }
     if (controlOf(box) case final control?) {
       final (usual, baseline) = controlSize(box, control, shaper);
       final size = fittedSize(box, shaper, knownWidth, width) ?? usual;
@@ -60,6 +73,7 @@ final class BoxMeasure implements LayoutHost {
         width: knownWidth >= 0 ? knownWidth : size.width,
         height: size.height,
         baseline: baseline,
+        reach: 0,
         floats: const [],
       );
     }
@@ -71,6 +85,7 @@ final class BoxMeasure implements LayoutHost {
         width: size.width,
         height: size.height,
         baseline: -1,
+        reach: box.content.width,
         floats: const [],
       );
     }
@@ -89,6 +104,7 @@ final class BoxMeasure implements LayoutHost {
       width: made,
       height: knownHeight >= 0 ? knownHeight : lines.height,
       baseline: lines.first,
+      reach: lines.reach(made, back: box.parent!.style.rtl),
       floats: lines.floats,
     );
   }
@@ -99,28 +115,42 @@ final class BoxMeasure implements LayoutHost {
       layColumns(box, this, box.size.width, box.size.height);
       return;
     }
-    box.lines = _flow(box).at(box.size.width);
+    if (box.crosses) return settleCrossed(box, this);
+    final Size(:width, :height) = box.size;
+    box.lines = _flow(box).at(box.layout!.standing ? height : width);
     stage(box);
   }
 
   @override
   void stage(Box box) {
-    final width = box.size.width;
+    final Size(:width, :height) = box.size;
+    final standing = box.layout!.standing;
     final flow = _flow(box);
     final lines = box.lines!;
-    final around = _Around(this, width, flow.basis);
+    final around = _Around(
+      this,
+      standing ? height : width,
+      flow.basis,
+      standing: standing,
+    );
     final pieces = box.pieces!;
     final bounds = Map<Box, Rect>.identity();
-    lead(box, Size(width, flow.basis));
+    lead(
+      box,
+      standing ? Size(flow.basis, height) : Size(width, flow.basis),
+      standing: standing,
+    );
     for (final part in lines.parts) {
+      part.stood = standing ? stoodIn(width, part.rect) : null;
+      final rect = part.place;
       switch (part) {
-        case AtomicPart(:final rect):
+        case AtomicPart():
           final inner = pieces[part.piece].host;
           around.atomic(inner);
           inner
             ..anchor = box
             ..pos = rect.topLeft;
-        case BoxPart(:final rect):
+        case BoxPart():
           final inner = pieces[part.piece].host;
           bounds[inner] = switch (bounds[inner]) {
             final held? => held.expandToInclude(rect),
@@ -132,7 +162,7 @@ final class BoxMeasure implements LayoutHost {
       }
     }
     for (final MapEntry(key: inner, value: rect) in bounds.entries) {
-      final (margin: _, :border, :padding) = around.sides(inner);
+      final (margin: _, :border, :padding) = around.upright(inner);
       inner
         ..anchor = box
         ..pos = rect.topLeft
@@ -142,7 +172,6 @@ final class BoxMeasure implements LayoutHost {
     }
     placeHeld(box, this);
     placeSpots(box);
-    box.content = Size(math.max(width, lines.width), lines.height);
   }
 
   Measured _widget(
@@ -157,17 +186,19 @@ final class BoxMeasure implements LayoutHost {
       width: knownWidth >= 0 ? knownWidth : size.width,
       height: knownHeight >= 0 ? knownHeight : size.height,
       baseline: -1,
+      reach: 0,
       floats: const [],
     );
   }
 }
 
 final class _Around implements InlineHost {
-  _Around(this.measure, this.width, this.height);
+  _Around(this.measure, this.width, this.height, {required this.standing});
 
   final BoxMeasure measure;
   final double width;
   final double height;
+  final bool standing;
 
   double get _basis => math.max(0, width);
 
@@ -183,6 +214,13 @@ final class _Around implements InlineHost {
 
   @override
   Sides sides(Box box) {
+    final sides = upright(box);
+    if (!standing) return sides;
+    final (:margin, :border, :padding) = sides;
+    return (margin: laid(margin), border: laid(border), padding: laid(padding));
+  }
+
+  Sides upright(Box box) {
     final [left, top, right, bottom] = box.style.borderWidths;
     return (
       margin: _edges(box, 'margin'),
@@ -193,22 +231,41 @@ final class _Around implements InlineHost {
 
   @override
   Atomic atomic(Box box) {
-    final margin = _edges(box, 'margin');
-    final layout = box.layout ??= BoxLayout(box, measure);
+    final (:margin, border: _, padding: _) = sides(box);
+    final layout = box.layout ??= BoxLayout(box, measure, standing: standing);
     final size = layout.compute(
       width,
       height >= 0 ? height : maxContent,
       fit: true,
     );
     final full = margin.inflateSize(size);
-    final rise =
-        baselineOf(box, measure.shaper, last: true) ??
-        size.height + margin.bottom;
-    return (size: full, rise: margin.top + rise, margin: margin);
+    final found = baselineOf(
+      box,
+      measure.shaper,
+      last: true,
+      standing: standing,
+    );
+    final rise = found == null
+        ? (standing ? full.height / 2 : full.height)
+        : margin.top + found;
+    return (size: full, rise: rise, margin: margin);
   }
 }
 
-double? baselineOf(Box box, TextShaper shaper, {required bool last}) {
+double? baselineOf(
+  Box box,
+  TextShaper shaper, {
+  required bool last,
+  bool standing = false,
+}) {
+  double down(Box child) => standing
+      ? box.size.width - child.pos.dx - child.size.width
+      : child.pos.dy;
+  double tall(Box child) => standing ? child.size.width : child.size.height;
+  if (box.crosses) {
+    return controlOf(box) == Control.push ? box.contentRect.bottom : null;
+  }
+  if (box.style.map['baseline'] == 'none') return null;
   if (box.isText) {
     final lines = box.lines;
     return last ? lines?.last : lines?.first;
@@ -228,24 +285,24 @@ double? baselineOf(Box box, TextShaper shaper, {required bool last}) {
     final down = rises.isEmpty ? row.size.height : rises.reduce(math.max);
     return row.parent!.pos.dy + row.pos.dy + down;
   }
-  final display = box.style.display;
-  final lined = display.endsWith('flex') || display.endsWith('grid');
+  final lined = box.style.lays;
   if (last && box.style.scrolls && !lined && control == null) return null;
   final inside = box.children.where(_flows);
   if (lined) {
     final aligned = inside.where(
       (child) =>
           _aligned(child) == 'baseline' &&
-          child.pos.dy < inside.first.pos.dy + inside.first.size.height,
+          down(child) < down(inside.first) + tall(inside.first),
     );
     final item = aligned.firstOrNull ?? inside.firstOrNull;
     if (item == null) return null;
-    return item.pos.dy +
-        (baselineOf(item, shaper, last: false) ?? item.size.height);
+    return down(item) +
+        (baselineOf(item, shaper, last: false, standing: standing) ??
+            tall(item));
   }
   for (final child in last ? inside.toList().reversed : inside) {
-    final inner = baselineOf(child, shaper, last: last);
-    if (inner != null) return child.pos.dy + inner;
+    final inner = baselineOf(child, shaper, last: last, standing: standing);
+    if (inner != null) return down(child) + inner;
   }
   if (control != null) return controlBaseline(box, control, shaper);
   return null;

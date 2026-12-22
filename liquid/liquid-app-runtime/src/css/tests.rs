@@ -121,9 +121,15 @@ fn anything_unsupported_names_its_line_the_value_and_an_alternative() {
         "a.css:1:6|grid|500|.a { grid-template-columns: repeat(100000, 1fr); }",
         "a.css:1:6|border-spacing|negative|.a { border-spacing: -1px; }",
         "a.css:1:6|text-align|justify|.a { text-align: -liquid-heading; }",
+        "a.css:1:6|unicode-bidi|plaintext|.a { unicode-bidi: bidi-override; }",
         "a.css:1:6|caption-side|top|.a { caption-side: left; }",
         "a.css:1:6|touch-action|pan-x pan-y|.a { touch-action: pan-x pan-left; }",
         "a.css:1:6|touch-action|pan-x pan-y|.a { touch-action: none pan-y; }",
+        "a.css:1:6|list-style-image|li::before|.a { list-style-image: url(./a.png); }",
+        "a.css:1:6|list-style|li::before|.a { list-style: url(./a.png) inside; }",
+        "a.css:1:6|mask-position-x|-webkit-mask-position-x|.a { mask-position-x: center; }",
+        "a.css:1:6|-webkit-box-flex|display: flex|.a { -webkit-box-flex: 1; }",
+        "a.css:1:6|transform-box|fill-box|.a { transform-box: stroke-box; }",
     ] {
         let parts: Vec<&str> = case.splitn(4, '|').collect();
         let seen = refused(parts[3]);
@@ -795,6 +801,104 @@ fn layers_markers_and_closed_details_reach_flutter_with_their_style() {
     assert_eq!(shown["bd"], Value::Null);
     let content = refused("details::details-content { height: 0 }");
     assert!(content.contains("<div>"), "{content}");
+}
+
+#[test]
+fn the_direction_follows_dir_and_the_first_strong_letter() {
+    let said = |dir: &str, children: Value| json!({"type": "p", "props": {"dir": dir}, "children": children});
+    let deep = json!([{"type": "bdi", "props": {}, "children": ["\u{5d0}"]}, " 12 one \u{5d0}"]);
+    let mut tree = node(
+        "div",
+        "a",
+        json!([
+            said("rtl", json!([node("b", "", json!(["one"]))])),
+            said("auto", json!(["12 \u{5d0} one"])),
+            said("auto", json!(["12 one \u{5d0}"])),
+            said("auto", deep),
+            {"type": "input", "props": {"dir": "auto", "value": "\u{627} one"}, "children": []},
+        ]),
+    );
+    let made = styled(
+        ".a :dir(rtl) { opacity: 0.5 }",
+        &tree,
+        &Surroundings::default(),
+    );
+    let made = made.unwrap();
+    let back = |path: &[usize]| {
+        let style = at(&made, path);
+        assert_eq!(style["direction"] == "rtl", style["opacity"] == 0.5);
+        style["direction"] == "rtl"
+    };
+    let found = [&[0][..], &[1], &[2], &[3], &[3, 0], &[4]].map(back);
+    assert_eq!(found, [true, true, false, false, true, true]);
+    assert_eq!(at(&made, &[0, 0])["opacity"], json!(0.5));
+
+    tree["props"]["dir"] = json!("rtl");
+    let made = styled(
+        "p { margin-inline-start: 3px; direction: ltr }",
+        &tree,
+        &Surroundings::default(),
+    );
+    let made = made.unwrap();
+    assert_eq!(at(&made, &[])["direction"], "rtl");
+    assert_eq!(at(&made, &[0])["margin-left"], json!(3.0));
+}
+
+#[test]
+fn vertical_writing_turns_flow_sides_and_refuses_what_cannot_stand() {
+    let css = |more: &str| {
+        format!(
+            ".a {{\n writing-mode: vertical-rl; margin-inline: 1px 2px; margin-block: 3px 4px; inline-size: 50px; min-block-size: 9px; padding-top: 5px; border-start-end-radius: 6px }} {more}"
+        )
+    };
+    let tree = |inner: Value| node("div", "a", json!([inner]));
+    let around = Surroundings::default();
+    let made = styled(&css(""), &tree(node("p", "", json!(["one"]))), &around).unwrap();
+    let root = at(&made, &[]);
+    let sides = ["top", "bottom", "right", "left"].map(|side| &root[format!("margin-{side}")]);
+    assert_eq!(sides, [1.0, 2.0, 3.0, 4.0].map(|px| json!(px)).each_ref());
+    assert_eq!(
+        (&root["height"], &root["min-width"]),
+        (&json!(50.0), &json!(9.0))
+    );
+    assert_eq!(root["padding-top"], json!(5.0));
+    assert!(
+        root["border-bottom-right-radius"].is_array()
+            || root["border-bottom-right-radius"].is_number()
+    );
+    let inner = at(&made, &[0]);
+    assert_eq!(inner["writing-mode"], "vertical-rl");
+    assert_eq!(
+        (&inner["margin-right"], &inner["margin-top"]),
+        (&json!(16.0), &Value::Null)
+    );
+
+    for (inner, more, hint) in [
+        (node("select", "", json!([])), "", "horizontal-tb"),
+        (node("DateField", "", json!([])), "", "horizontal-tb"),
+        (node("li", "", json!(["one"])), "", "list-style: none"),
+        (
+            node("p", "", json!([])),
+            "p { column-count: 2 }",
+            "display: grid",
+        ),
+        (
+            node("p", "", json!([])),
+            "p { display: table }",
+            "display: grid",
+        ),
+        (
+            node("p", "", json!([])),
+            "p { writing-mode: vertical-lr }",
+            "vertical-rl",
+        ),
+    ] {
+        let error = styled(&css(more), &tree(inner), &around).unwrap_err();
+        assert!(error.contains("a.css:") && error.contains(hint), "{error}");
+    }
+    let range = json!({"type": "input", "props": {"type": "range"}, "children": []});
+    let more = "input { writing-mode: vertical-lr }";
+    assert!(styled(&css(more), &tree(range), &around).is_ok());
 }
 
 #[test]

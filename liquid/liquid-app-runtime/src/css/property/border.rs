@@ -24,6 +24,18 @@ pub fn declare(name: &'static str, value: &[Token], context: &Context, out: &mut
             }
             Ok(())
         }
+        "border-block-width"
+        | "border-block-style"
+        | "border-block-color"
+        | "border-inline-width"
+        | "border-inline-style"
+        | "border-inline-color" => {
+            let what = name.rsplit('-').next().unwrap_or("");
+            for (side, part) in ends(name).into_iter().zip(four(value)?) {
+                declare_known(&format!("border-{side}-{what}"), &part, context, out)?;
+            }
+            Ok(())
+        }
         "border-radius" => {
             out.extend(CORNERS.into_iter().zip(corners(value, context)?));
             Ok(())
@@ -73,6 +85,13 @@ fn radii(x: &[Token], y: &[Token], context: &Context) -> Outcome<Json> {
     Ok(json!([radius(x)?, radius(y)?]))
 }
 
+fn ends(name: &str) -> [&'static str; 2] {
+    match name.contains("block") {
+        true => ["top", "bottom"],
+        false => ["left", "right"],
+    }
+}
+
 fn line(name: &'static str, value: &[Token], context: &Context, out: &mut Props) -> Outcome {
     let (mut width, mut style, mut colour) =
         (json!(3), json!("none"), json!(colour::hex(context.colour)));
@@ -99,6 +118,10 @@ fn line(name: &'static str, value: &[Token], context: &Context, out: &mut Props)
         "border" => SIDES
             .iter()
             .map(|side| known(&format!("border-{side}")).unwrap_or(""))
+            .collect(),
+        "border-block" | "border-inline" => ends(name)
+            .into_iter()
+            .filter_map(|side| known(&format!("border-{side}")))
             .collect(),
         name => vec![name],
     };

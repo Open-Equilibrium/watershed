@@ -1,0 +1,151 @@
+=== subgrid-columns widths=600,320
+.g { display: grid; grid-template-columns: auto 1fr max-content; gap: 8px 12px; border: 1px solid #456; padding: 6px; font-size: 14px; }
+.r { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; background: #e3ecf6; }
+.r > * { background: #b9cde4; }
+.in { padding: 4px 10px; border: 2px solid #678; margin: 0 5px; }
+.wide { column-gap: 30px; }
+.tight { column-gap: 0; }
+---
+<div className="g page">
+  <div className="r"><span className="a">Name</span><span className="b">What it is about</span><span className="c">State</span></div>
+  <div className="r in"><span className="a">A longer name</span><span className="b">Words</span><span className="c">Waiting for it</span></div>
+  <div className="r wide"><span className="a">Ann</span><span className="b">Words that go on for a while and may need a second line</span><span className="c">Done</span></div>
+  <div className="r tight"><span className="a">Bo</span><span className="b">Words</span><span className="c">Open</span></div>
+</div>
+
+=== subgrid-rows widths=600,400
+.g { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; font-size: 14px; }
+.card { display: grid; grid-row: span 3; grid-template-rows: subgrid; border: 1px solid #456; padding: 8px; background: #e3ecf6; }
+.card > * { background: #b9cde4; }
+.near { row-gap: 4px; }
+---
+<div className="g page">
+  <div className="card"><b className="a">A title that takes more than one line</b><p className="b">Few words.</p><i className="c">End</i></div>
+  <div className="card near"><b className="a">Title</b><p className="b">Many words that go on, line after line, until there is no more to say about them.</p><i className="c">End</i></div>
+  <div className="card"><b className="a">Title</b><p className="b">Words</p><i className="c">An end in more than one line of text</i></div>
+  <div className="card"><b className="a">Next row</b><p className="b">Words</p><i className="c">End</i></div>
+</div>
+
+=== subgrid-both widths=600,360
+.g { display: grid; grid-template: auto auto 40px / 80px auto 1fr auto; gap: 6px; font-size: 14px; }
+.s { display: grid; grid-area: 1 / 2 / 4 / 5; grid-template: subgrid / subgrid; background: #e3ecf6; padding: 5px; }
+.s > * { background: #b9cde4; }
+.w { grid-column: 2 / -1; }
+.t { grid-row: 2 / span 2; }
+.d { align-self: center; justify-self: end; }
+---
+<div className="g page">
+  <div className="x">Left</div>
+  <div className="y">Below the first with words</div>
+  <div className="s"><div className="a">One</div><div className="w">Over two columns</div><div className="t">Tall one</div><div className="d">Four</div><div className="e">Five<br />lines</div></div>
+</div>
+
+=== subgrid-nested widths=600,360
+.g { display: grid; grid-template-columns: max-content 1fr 1fr 60px; gap: 4px 10px; font-size: 14px; }
+.sec, .row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
+.sec { background: #e3ecf6; padding: 3px; row-gap: 5px; }
+.row { background: #b9cde4; border-left: 3px solid #456; }
+.rest { display: grid; grid-column: 2 / -1; grid-template-columns: subgrid; background: #dcc; }
+---
+<div className="g page">
+  <div className="sec"><div className="row"><span className="a">One</span><span className="b">two words</span><span className="c">three</span><span className="d">4</span></div>
+  <div className="row"><span className="a">The longest of all</span><div className="rest"><span className="b">inner</span><span className="c">more inner words</span><span className="d">9</span></div></div></div>
+  <div className="row"><span className="a">Last</span><span className="b">b</span></div>
+</div>
+
+=== subgrid-names widths=500
+.g { display: grid; grid-template-columns: [side] 90px [main] 1fr [tail] 70px [end]; grid-template-areas: "nav body more"; gap: 8px; font-size: 14px; }
+.s { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; background: #e3ecf6; }
+.s > * { background: #b9cde4; grid-row: 1; }
+.a { grid-column: main; }
+.b { grid-column: tail / end; }
+.c { grid-column: nav; }
+.s2 { display: grid; grid-column: main / end; grid-template-columns: subgrid; background: #ddd; }
+.d { grid-column: more; }
+---
+<div className="g page">
+  <div className="s"><span className="a">main</span><span className="b">tail</span><span className="c">nav</span></div>
+  <div className="s2"><span className="d">more</span><span className="e">free</span></div>
+</div>
+
+=== subgrid-more-than-fits widths=400
+.g { display: grid; grid-template-columns: 60px 80px; grid-template-rows: 20px 30px; gap: 5px; font-size: 14px; }
+.s { display: grid; grid-template-rows: subgrid; grid-row: 1 / 3; background: #e3ecf6; }
+.s > * { background: #b9cde4; }
+.q { display: grid; grid-template-columns: subgrid; grid-column: 1 / 3; background: #dcc; }
+.w { grid-column: span 3; }
+---
+<div className="g page">
+  <div className="s"><span className="a">1</span><span className="b">2</span></div>
+  <div className="q"><span className="a">1</span><span className="b">2</span><span className="c">3</span><span className="w">wide</span></div>
+</div>
+
+=== subgrid-implicit widths=400
+.g { display: grid; grid-auto-columns: 50px; grid-auto-rows: minmax(24px, auto); gap: 5px; font-size: 14px; }
+.s { display: grid; grid-column: 2 / span 3; grid-row: 2 / span 2; grid-template: subgrid / subgrid; background: #e3ecf6; }
+.s > * { background: #b9cde4; }
+.t { grid-column: 2 / 4; }
+---
+<div className="g page">
+  <div className="x">Out</div>
+  <div className="s"><span className="a">1</span><span className="t">two or more words here</span><span className="b">3</span></div>
+</div>
+
+=== subgrid-alone widths=400
+.s { display: grid; grid-template-columns: subgrid; gap: 5px; font-size: 14px; background: #e3ecf6; }
+.g { display: grid; grid-template-columns: 50px 1fr; position: relative; height: 60px; }
+.o { position: absolute; display: grid; grid-template-columns: subgrid; background: #dcc; left: 80px; }
+.f { display: flex; }
+---
+<div className="page">
+  <div className="s"><span className="a">1</span><span className="b">2</span></div>
+  <div className="g"><div className="o"><span className="a">1</span><span className="b">2</span></div></div>
+  <div className="f"><div className="s"><span className="a">1</span><span className="b">2</span></div></div>
+</div>
+
+=== subgrid-sized widths=500
+.g { display: grid; grid-template-columns: 100px auto 100px; justify-content: space-between; gap: 10px; font-size: 14px; }
+.s { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; width: 50px; max-width: 60px; justify-self: start; background: #e3ecf6; }
+.s > * { background: #b9cde4; }
+.o { grid-column: 2 / -1; position: absolute; }
+.p { position: relative; }
+.img { width: 70px; height: 20px; }
+---
+<div className="g page">
+  <div className="s p"><span className="a">1</span><div className="img" /><span className="b">2</span></div>
+  <div className="s"><span className="a">1</span><span className="b">middle</span><span className="c">3</span></div>
+</div>
+
+=== subgrid-fitted widths=500,200
+.w { display: inline-grid; grid-template-columns: repeat(3, auto); gap: 2px 14px; border: 1px solid #456; font-size: 14px; }
+.f { display: grid; grid-template-columns: repeat(auto-fill, minmax(90px, 1fr)); gap: 8px; font-size: 14px; }
+.s { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; background: #e3ecf6; }
+---
+<div className="page">
+  <div className="w"><div className="s"><span className="a">One</span><span className="b">Two words</span><span className="c">3</span></div><div className="s"><span className="a">First of</span><span className="b">2</span><span className="c">Three</span></div></div>
+  <div className="f"><div className="s"><span className="a">1</span><span className="b">2</span></div><div className="x">Alone</div></div>
+</div>
+
+=== subgrid-changed widths=500 at=0,300 paint=5
+@keyframes narrower { from { grid-template-columns: 200px 1fr; padding: 0; } to { grid-template-columns: 100px 1fr; padding: 10px; } }
+.g { display: grid; grid-template-columns: 200px 1fr; gap: 6px; font-size: 14px; animation: narrower 600ms linear both; }
+.s { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; background: #e3ecf6; }
+.s > * { background: #b9cde4; }
+---
+<div className="g page">
+  <div className="s"><span className="a">1</span><span className="b">middle</span></div>
+  <div className="s"><span className="a">One</span><span className="b">2</span></div>
+</div>
+
+=== subgrid-baselines widths=500
+.g { display: grid; grid-template-columns: auto auto 1fr; gap: 6px; font-size: 14px; align-items: baseline; }
+.s { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: baseline; background: #e3ecf6; }
+.big { font-size: 28px; }
+.pad { padding: 16px 0 0 16px; }
+.right { justify-items: end; }
+.mid { margin: 0 auto; }
+---
+<div className="g page">
+  <div className="s"><span className="a big">One</span><span className="b">middle</span><span className="c">end</span></div>
+  <div className="s right"><span className="a">One</span><span className="b mid">x</span><span className="c pad">end</span></div>
+</div>

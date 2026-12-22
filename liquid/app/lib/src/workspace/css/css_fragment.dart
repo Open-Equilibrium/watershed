@@ -133,7 +133,7 @@ final class Fragments {
 
   static bool _forces(Box box, String name, Box Function(List<Box>) edge) {
     if (box.isText) return false;
-    if (const {'column', 'always', 'all'}.contains(box.style.str(name))) {
+    if (box.style.str(name) == 'column') {
       return true;
     }
     final kids = _whole(box) ? const <Box>[] : _kids(box);
@@ -152,7 +152,7 @@ final class Fragments {
   static int _count(Box box, String name) =>
       box.parent!.style.n(name, 2).toInt();
 
-  static double _leadOf(Box box, double height) {
+  static double _leadOf(Box box, double height, double room) {
     if (box.isText) {
       final rows = box.lines?.rows ?? const [];
       if (rows.isEmpty) return 0;
@@ -162,18 +162,26 @@ final class Fragments {
     }
     if (_whole(box)) return box.size.height;
     final kids = _kids(box);
-    return kids.isEmpty ? 0 : kids.first.pos.dy + _lead(kids, 0, height);
+    return kids.isEmpty ? 0 : _led(kids, height, room);
   }
 
-  static double _lead(List<Box> kids, int index, double height) {
+  static double _led(List<Box> kids, double height, double room) {
+    final down = kids.first.pos.dy;
+    return down + _lead(kids, 0, height, room - down);
+  }
+
+  static double _lead(List<Box> kids, int index, double height, double room) {
     final box = kids[index];
-    final own = _leadOf(box, height);
-    if (index + 1 == kids.length) return own;
+    final own = _leadOf(box, height, room);
+    final torn =
+        !_whole(box) && own <= room + _slack && box.size.height > room + _slack;
+    if (torn || index + 1 == kids.length) return own;
     final next = kids[index + 1];
     if (!_avoids(box, 'break-after') && !_avoids(next, 'break-before')) {
       return own;
     }
-    return next.pos.dy - box.pos.dy + _lead(kids, index + 1, height);
+    final down = next.pos.dy - box.pos.dy;
+    return down + _lead(kids, index + 1, height, room - down);
   }
 
   double _walk(Box box, double top) {
@@ -190,7 +198,7 @@ final class Fragments {
       }
       final limit = _below(at);
       final forced = before != null && _parts(before, child);
-      final over = at + _lead(kids, index, height) - limit;
+      final over = at + _lead(kids, index, height, limit - at) - limit;
       if (!forced && over > _slack) _short = math.min(_short, over);
       _torn |= _starts(at) && over > _slack;
       if (!_starts(at) && (forced || over > _slack)) {

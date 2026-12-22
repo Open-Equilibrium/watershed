@@ -6,6 +6,7 @@ import 'package:flutter/painting.dart';
 import 'css_fonts.dart';
 import 'css_ink.dart';
 import 'css_limits.dart';
+import 'css_standing.dart';
 import 'css_style.dart';
 import 'css_weight.dart';
 
@@ -13,6 +14,7 @@ const _probe = 1000.0;
 
 double _held(double size) => (size * 1024).floorToDouble() / 1024;
 
+typedef Glyph = ({double left, double right, bool upright});
 typedef Metrics = ({double ascent, double descent, double gap, bool raised});
 
 (double, double) _reach(Metrics font, double given) {
@@ -25,22 +27,36 @@ typedef Metrics = ({double ascent, double descent, double gap, bool raised});
   return (above, up + down + gap - above);
 }
 
-final class Shaped {
-  Shaped(
+class Shaped {
+  const Shaped._(
     this.text,
-    this.paragraph,
+    this.paragraph, {
+    required this.lead,
+    required this.more,
+    required this.exactAscent,
+    required this.exactDescent,
+    required this.ascent,
+    required this.descent,
+    required this.gap,
+    required this.baseline,
+    required this.above,
+    required this.below,
+    required this.mixed,
+  });
+
+  factory Shaped(
+    String text,
+    ui.Paragraph paragraph,
     Metrics font,
     double size, {
-    this.lead = 0,
-    this.more = const [],
+    double lead = 0,
+    Iterable<ui.Paragraph> more = const [],
     Iterable<(Metrics, double)> others = const [],
-  }) : exactAscent = font.ascent * size,
-       exactDescent = font.descent * size,
-       descent = (font.descent * _held(size)).roundToDouble(),
-       gap = font.gap * size,
-       baseline = (paragraph.alphabeticBaseline + 0.5).floorToDouble() {
-    ascent = (font.ascent * _held(size)).roundToDouble();
+  }) {
+    final descent = (font.descent * _held(size)).roundToDouble();
+    var ascent = (font.ascent * _held(size)).roundToDouble();
     if (font.raised) ascent += (0.15 * (ascent + descent)).roundToDouble();
+    var mixed = false;
     var (most, least) = _reach(font, size);
     for (final (other, scale) in others) {
       final (up, down) = _reach(other, size * scale);
@@ -48,8 +64,21 @@ final class Shaped {
       most = math.max(most, up);
       least = math.max(least, down);
     }
-    above = most;
-    below = least;
+    return Shaped._(
+      text,
+      paragraph,
+      lead: lead,
+      more: more,
+      exactAscent: font.ascent * size,
+      exactDescent: font.descent * size,
+      ascent: ascent,
+      descent: descent,
+      gap: font.gap * size,
+      baseline: (paragraph.alphabeticBaseline + 0.5).floorToDouble(),
+      above: most,
+      below: least,
+      mixed: mixed,
+    );
   }
 
   final String text;
@@ -58,21 +87,40 @@ final class Shaped {
   final Iterable<ui.Paragraph> more;
   final double exactAscent;
   final double exactDescent;
-  late double ascent;
+  final double ascent;
   final double descent;
   final double gap;
+
+  double under(double size) => 0;
+
   final double baseline;
-  late double above;
-  late double below;
-  bool mixed = false;
+  final double above;
+  final double below;
+  final bool mixed;
 
   double get tall => ascent + descent + gap.roundToDouble();
 
-  void paint(ui.Canvas canvas, ui.Offset start) {
-    final at = start - ui.Offset(lead, baseline);
+  void paint(
+    ui.Canvas canvas,
+    ui.Offset start, [
+    ui.Offset thrown = ui.Offset.zero,
+  ]) {
+    final at = start + thrown - ui.Offset(lead, baseline);
     canvas.drawParagraph(paragraph, at);
     for (final over in more) {
       canvas.drawParagraph(over, at);
+    }
+  }
+
+  Iterable<Glyph> glyphs(String words) sync* {
+    for (var at = 0; at < words.length;) {
+      final glyph = paragraph.getGlyphInfoAt(at);
+      if (glyph == null) break;
+      final range = glyph.graphemeClusterCodeUnitRange;
+      at = math.max(at + 1, range.end);
+      if (range.textInside(words).trim().isEmpty) continue;
+      final ui.Rect(:left, :right) = glyph.graphemeClusterLayoutBounds;
+      if (right > left) yield (left: left, right: right, upright: false);
     }
   }
 
@@ -92,6 +140,10 @@ final class TextShaper {
   TextShaper(this.ink);
 
   final AppInk ink;
+  final _shapes = <(String, CssStyle, double, ui.Color?, bool, bool), Shaped>{};
+
+  final _standing =
+      <(String, CssStyle, double, ui.Color?, bool, bool), Standing>{};
 
   double raised(double px, CssStyle style) {
     final slack = ink.fonts.isSystem(style.faces) ? 0.1 : 1e-3;
@@ -101,20 +153,22 @@ final class TextShaper {
   String hyphen(CssStyle style) =>
       ink.fonts.hyphen(ink.fonts.pick(style.faces, 0x2010).families.first);
 
-  final _shapes = <(String, CssStyle, double, ui.Color?, bool), Shaped>{};
-
   final _metrics =
       <(String?, ui.FontWeight?, ui.FontStyle?, String), Metrics>{};
   final _drifts = <(double, double, ui.FontStyle?, int), double>{};
 
   void clear() {
     _shapes.clear();
+    _standing.clear();
     _drifts.clear();
     _metrics.clear();
   }
 
-  ui.Paragraph _set(Iterable<(String, TextStyle)> spans) {
-    final builder = ui.ParagraphBuilder(ui.ParagraphStyle());
+  ui.Paragraph _set(Iterable<(String, TextStyle)> spans, {bool rtl = false}) {
+    final way = rtl ? ui.TextDirection.rtl : ui.TextDirection.ltr;
+    final builder = ui.ParagraphBuilder(
+      ui.ParagraphStyle(textAlign: ui.TextAlign.left, textDirection: way),
+    );
     for (final (text, font) in spans) {
       builder
         ..pushStyle(font.getTextStyle())
@@ -248,8 +302,27 @@ final class TextShaper {
     double spread = 0,
     ui.Color? colour,
     bool stroked = false,
+    bool rtl = false,
     ui.Paint? brush,
   }) {
+    if (style.vertical) {
+      Standing stand() => _stand(
+        text,
+        style,
+        (text, style) => shape(
+          text,
+          style,
+          spread: spread,
+          colour: colour,
+          stroked: stroked,
+          rtl: rtl,
+          brush: brush,
+        ),
+      );
+      if (brush != null) return stand();
+      if (_standing.length > maxShapes) _standing.clear();
+      return _standing[(text, style, spread, colour, stroked, rtl)] ??= stand();
+    }
     Shaped made() {
       final strangers = _strangers(text, style);
       final drift = _drift(text, style);
@@ -258,7 +331,7 @@ final class TextShaper {
           : inksOf(colour ?? style.inked);
       List<(String, TextStyle)> spansIn(ui.Color? colour, ui.Paint? brush) => [
         ...style.spans(
-          text,
+          rtl ? '$text\u200f' : text,
           ink.fonts,
           ink: colour,
           spread: spread,
@@ -271,18 +344,73 @@ final class TextShaper {
       final spans = spansIn(inks.firstOrNull?.color ?? colour, brush);
       return Shaped(
         text,
-        _set(spans),
+        _set(spans, rtl: rtl),
         _metricsOf(style),
         style.fontSize,
         lead: spans.first.$2.letterSpacing! / 2,
-        more: [for (final ink in inks.skip(1)) _set(spansIn(null, ink))],
+        more: [
+          for (final ink in inks.skip(1)) _set(spansIn(null, ink), rtl: rtl),
+        ],
         others: strangers.values,
       );
     }
 
     if (brush != null) return made();
     if (_shapes.length > maxShapes) _shapes.clear();
-    return _shapes[(text, style, spread, colour, stroked)] ??= made();
+    return _shapes[(text, style, spread, colour, stroked, rtl)] ??= made();
+  }
+
+  Standing _stand(
+    String text,
+    CssStyle style,
+    Shaped Function(String text, CssStyle style) lay,
+  ) {
+    final runs = <StandingRun>[];
+    var at = 0.0;
+    final upright = style.str('text-orientation') == 'upright';
+    for (final (from, to, stands) in standingRuns(text, upright: upright)) {
+      final own = text.substring(from, to);
+      final shaped = lay(own, stands ? style.upright : style.across);
+      final (tall, rise) = stands ? _upright(own, style) : (0.0, 0.0);
+      final wide = stands ? tall + style.tracking : shaped.width;
+      runs.add((
+        from: from,
+        to: to,
+        at: at,
+        wide: wide,
+        rise: rise,
+        upright: stands,
+        shaped: shaped,
+      ));
+      at += wide;
+    }
+    return Standing(lay(text, style.across), runs);
+  }
+
+  (double, double) _upright(String cluster, CssStyle style) {
+    final size = style.fontSize;
+    final code = cluster.runes.first;
+    Metrics of(int code) {
+      final pick = ink.fonts.pick(style.faces, code);
+      return _metricsOf(
+        style.across,
+        code: code,
+        sample: pick.face != null
+            ? ' '
+            : code < 0x300
+            ? String.fromCharCode(code)
+            : _sample(code),
+      );
+    }
+
+    final (own, kana) = (of(code), of(0x3042));
+    final (up, down) = (
+      (own.ascent * size).roundToDouble(),
+      (own.descent * size).roundToDouble(),
+    );
+    final packed = ink.fonts.pick(style.faces, code).face != null;
+    if (packed || !standsUp(code) && own != kana) return (up + down, up);
+    return (size, 0.88 * size);
   }
 
   Shaped strut(CssStyle style) => shape('x', style);

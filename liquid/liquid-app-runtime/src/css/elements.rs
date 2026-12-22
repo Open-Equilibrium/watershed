@@ -1,5 +1,6 @@
 use super::cascade::Surroundings;
 use super::parts;
+use super::script;
 use super::selector::Element;
 use super::svg::ELEMENTS;
 use crate::MAX_CSS_SEARCHES;
@@ -140,6 +141,10 @@ impl Element for At<'_, '_> {
 
     fn is_part(self) -> bool {
         parts::is_part(self.node().tag)
+    }
+
+    fn leans(self) -> bool {
+        script::leans(self.node().json).unwrap_or(false)
     }
 
     fn parent(self) -> Option<Self> {

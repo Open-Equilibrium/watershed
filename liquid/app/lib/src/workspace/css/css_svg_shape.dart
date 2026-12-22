@@ -7,7 +7,6 @@ import 'css_border.dart';
 import 'css_box.dart';
 import 'css_path.dart';
 import 'css_style.dart';
-import 'css_transform.dart';
 import 'css_value.dart';
 
 Rect? viewBoxOf(Box svg) {
@@ -53,7 +52,7 @@ Matrix4 svgMatrix(Box svg, Rect rect) {
 
 Rect _portOf(Box box, Size view) {
   double at(String name, double basis, double usual) =>
-      _given(box, name, view) ?? usual * basis;
+      givenLength(box, name, view) ?? usual * basis;
   return Rect.fromLTWH(
     at('x', view.width, 0),
     at('y', view.height, 0),
@@ -69,37 +68,6 @@ Rect _portOf(Box box, Size view) {
     matrix: svgMatrix(svg, port),
     view: viewBoxOf(svg) ?? Offset.zero & port.size,
   );
-}
-
-Matrix4? shapeMatrix(Box box, Rect view) {
-  final matrix = _turned(box, view);
-  if (box.tag != 'use') return matrix;
-  final x = _given(box, 'x', view.size) ?? 0;
-  final y = _given(box, 'y', view.size) ?? 0;
-  if (x == 0 && y == 0) return matrix;
-  return (matrix ?? Matrix4.identity())..translateByDouble(x, y, 0, 1);
-}
-
-Matrix4? _turned(Box box, Rect view) {
-  final attribute = box.props['transform'];
-  if (attribute == null && !box.style.transformed) return null;
-  final matrix = Matrix4.identity();
-  if (box.style.transformed) {
-    final origin = box.style.map['transform-origin'];
-    final at = origin == null
-        ? Offset.zero
-        : positionOf(origin, view.size) + view.topLeft;
-    matrix
-      ..translateByDouble(at.dx, at.dy, 0, 1)
-      ..multiply(matrixOf(box.style.list('translate'), view.size))
-      ..multiply(matrixOf(box.style.list('rotate'), view.size))
-      ..multiply(matrixOf(box.style.list('scale'), view.size))
-      ..multiply(matrixOf(box.style.list('transform'), view.size))
-      ..translateByDouble(-at.dx, -at.dy, 0, 1);
-  } else {
-    matrix.multiply(attributeMatrix('$attribute'));
-  }
-  return matrix;
 }
 
 const undrawnShapes = {
@@ -221,7 +189,7 @@ List<String> paintOrder(CssStyle style) {
       : [for (final word in order) '$word'];
 }
 
-double? _given(Box box, String name, Size view) {
+double? givenLength(Box box, String name, Size view) {
   final basis = switch (name) {
     'x' || 'x1' || 'x2' || 'cx' || 'rx' || 'width' => view.width,
     'y' || 'y1' || 'y2' || 'cy' || 'ry' || 'height' => view.height,
@@ -236,7 +204,7 @@ double? _given(Box box, String name, Size view) {
 }
 
 Path _pathOf(Box box, Size view) {
-  double? given(String name) => _given(box, name, view);
+  double? given(String name) => givenLength(box, name, view);
   double at(String name) => given(name) ?? 0;
   switch (box.tag) {
     case 'path':

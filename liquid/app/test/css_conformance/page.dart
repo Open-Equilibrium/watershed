@@ -24,6 +24,7 @@ import 'worker.dart';
 const _tall = 3000.0;
 const _screen = 600.0;
 const _key = Key('page');
+const _patience = Duration(seconds: 30);
 
 Map<String, String> filesOf(Case item) {
   final whole = '${item.css}${item.view}';
@@ -31,6 +32,7 @@ Map<String, String> filesOf(Case item) {
   return {
     for (final (name, path) in const [
       ('Ahem.ttf', '$folder/Ahem.ttf'),
+      ('ahem-rtl.ttf', '$folder/ahem-rtl.ttf'),
       ('photo.png', '$folder/photo.png'),
       ('liquid-serif-bold.ttf', 'assets/fonts/liquid-serif-bold.ttf'),
       ('excalifont.ttf', 'assets/fonts/excalifont.ttf'),
@@ -91,6 +93,8 @@ final class CasePage {
   final _workspace = CssWorkspace();
   String? refusal;
   TestGesture? _mouse;
+  int _sent = 1;
+  int _arrived = 0;
   late final _app = AppView(
     _workspace,
     page: 'p',
@@ -119,7 +123,7 @@ final class CasePage {
       fonts: [for (final name in names) rebuilt[name]!],
     );
     _workspace.answer = (handler, value) async =>
-        _arrive(await worker.render('dispatch', [handler, value]));
+        _arrive(await _asked(worker.render('dispatch', [handler, value])));
     _app.open();
     tester.view
       ..devicePixelRatio = scale
@@ -167,7 +171,13 @@ final class CasePage {
     _app.dispose();
   }
 
+  Future<Answer> _asked(Future<Answer> answer) {
+    _sent++;
+    return answer;
+  }
+
   void _arrive(Answer answer) {
+    _arrived++;
     if (answer['status'] != 'value') {
       refusal = jsonEncode(answer);
       return;
@@ -180,10 +190,13 @@ final class CasePage {
   }
 
   Future<void> rest() async {
-    for (var turn = 0; turn < 60; turn++) {
+    final waited = Stopwatch()..start();
+    var (turn, still) = (0, 0);
+    while (waited.elapsed < _patience) {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 8)),
       );
+      final arrived = _arrived;
       await tester.pump();
       refusal ??= _app.error;
       if (refusal != null) return;
@@ -191,32 +204,46 @@ final class CasePage {
           _state.scene.root != null &&
           !_state.scene.relayout &&
           !_state.loading;
-      if (turn > 2 && worker.idle && drawn) return;
+      final quiet = drawn && _sent == _arrived && arrived == _arrived;
+      still = quiet ? still + 1 : 0;
+      if (++turn > 3 && still > 1) return;
     }
     refusal = 'the App never came to rest';
   }
 
-  Box pick(String selector) {
-    final tags = RegExp(r'<(\w+)([^>]*?)/?>').allMatches(item.view).toList();
-    final id = tags.indexWhere((tag) {
+  Iterable<int> _ids(String selector) sync* {
+    final tags = RegExp(r'<(\w+)([^>]*?)/?>').allMatches(item.view);
+    for (final (index, tag) in tags.indexed) {
       final names = RegExp('className="([^"]*)"').firstMatch(tag[2]!)?[1];
-      return names != null && names.split(' ').contains(selector.substring(1));
-    });
-    return _boxes.firstWhere((box) => box.id == id + 1);
+      if (names?.split(' ').contains(selector.substring(1)) ?? false) {
+        yield index + 1;
+      }
+    }
+  }
+
+  Box pick(String selector) {
+    final id = _ids(selector).first;
+    return _boxes.firstWhere((box) => box.id == id);
   }
 
   Rect bounds(Box box) => boundsOf(_state.scene, box);
 
   Future<void> settle() async {
     final options = item.options;
-    if (options['scroll']?.split(',') case [final selector, final top]) {
-      input.scrolls.to(
-        pick(selector),
-        null,
-        double.parse(top) * scale,
-        smooth: false,
-      );
-      await rest();
+    if (options['scroll']?.split(',') case [
+      final selector,
+      final top,
+      ...final across,
+    ]) {
+      for (final id in _ids(selector)) {
+        input.scrolls.to(
+          _boxes.firstWhere((box) => box.id == id),
+          across.isEmpty ? null : double.parse(across.single) * scale,
+          double.parse(top) * scale,
+          smooth: false,
+        );
+        await rest();
+      }
     }
     if (options['hover'] ?? options['active'] case final selector?) {
       final mouse = _mouse = await tester.createGesture(

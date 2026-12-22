@@ -2,7 +2,7 @@ use crate::grid;
 use crate::length::{Calcs, number};
 use serde_json::{Map, Value};
 use taffy::prelude::*;
-use taffy::{Clear, Float, LengthPercentageAuto, Overflow, Point};
+use taffy::{Clear, Direction, Float, LengthPercentageAuto, Overflow, Point};
 
 struct Reader<'a> {
     calcs: Calcs,
@@ -18,6 +18,14 @@ pub fn read(owner: usize, style: &Map<String, Value>) -> (Style, Calcs) {
 impl Reader<'_> {
     fn text(&self, name: &str) -> &str {
         self.style.get(name).and_then(Value::as_str).unwrap_or("")
+    }
+
+    fn across(&self, name: &str) -> &str {
+        match (self.text(name), self.text("direction")) {
+            ("left", "rtl") => "end",
+            ("right", "rtl") => "start",
+            (given, _) => given,
+        }
     }
 
     fn factor(&self, name: &str, fallback: f32) -> f32 {
@@ -52,6 +60,7 @@ impl Reader<'_> {
             "max-content" => return Dimension::max_content(),
             "fit-content" => return Dimension::fit_content(),
             "content" => return Dimension::content(),
+            "stretch" | "-webkit-fill-available" => return Dimension::stretch(),
             _ => {}
         }
         let value = self.style.get(name);
@@ -71,9 +80,27 @@ impl Reader<'_> {
 
     fn size(&mut self, prefix: &str) -> Size<LengthPercentageAuto> {
         Size {
-            width: self.limit(&format!("{prefix}-width")),
-            height: self.limit(&format!("{prefix}-height")),
+            width: self.bound(&format!("{prefix}-width"), ["left", "right"]),
+            height: self.bound(&format!("{prefix}-height"), ["top", "bottom"]),
         }
+    }
+
+    fn bound(&mut self, name: &str, ends: [&str; 2]) -> LengthPercentageAuto {
+        if !matches!(self.text(name), "stretch" | "-webkit-fill-available") {
+            return self.limit(name);
+        }
+        let mut taken: Vec<_> = ends
+            .iter()
+            .map(|end| self.style.get(&format!("margin-{end}")))
+            .collect();
+        if self.text("box-sizing") != "border-box" {
+            for end in ends {
+                taken.push(self.style.get(&format!("padding-{end}")));
+                taken.push(self.style.get(&format!("border-{end}-width")));
+            }
+        }
+        let filled = self.calcs.filled(&taken, LengthPercentageAuto::calc);
+        filled.unwrap_or(LengthPercentageAuto::auto())
     }
 
     fn line(&self, axis: &str) -> Line<GridPlacement<String>> {
@@ -92,8 +119,12 @@ impl Reader<'_> {
         );
         Style {
             display: display(self.text("display")),
+            direction: match self.text("direction") {
+                "rtl" => Direction::Rtl,
+                _ => Direction::Ltr,
+            },
             item_is_replaced: self.style.contains_key("natural"),
-            item_is_table: self.style.contains_key("table"),
+            item_is_table: self.style.contains_key("table") || self.text("crosses") == "block",
             box_sizing: match self.text("box-sizing") {
                 "border-box" => BoxSizing::BorderBox,
                 _ => BoxSizing::ContentBox,
@@ -126,13 +157,13 @@ impl Reader<'_> {
             border: self.sides(|reader, side| reader.fixed(&format!("border-{side}-width"))),
             align_items: items(self.text("align-items")).unwrap_or(AlignItems::NORMAL),
             align_self: items(self.text("align-self")),
-            justify_items: items(self.text("justify-items")).unwrap_or(AlignItems::NORMAL),
-            justify_self: items(self.text("justify-self")),
+            justify_items: items(self.across("justify-items")).unwrap_or(AlignItems::NORMAL),
+            justify_self: items(self.across("justify-self")),
             align_content: match self.style.contains_key("centers") {
                 true => AlignContent::SAFE_CENTER,
                 false => content(self.text("align-content")),
             },
-            justify_content: content(self.text("justify-content")),
+            justify_content: content(self.across("justify-content")),
             gap: Size {
                 width: self.fixed("column-gap"),
                 height: self.fixed("row-gap"),
@@ -210,7 +241,7 @@ fn items(name: &str) -> Option<AlignItems> {
         "end" | "right" | "self-end" => AlignItems::END,
         "flex-start" => AlignItems::FLEX_START,
         "flex-end" => AlignItems::FLEX_END,
-        "center" => AlignItems::CENTER,
+        "center" | "anchor-center" => AlignItems::CENTER,
         "baseline" => AlignItems::BASELINE,
         "stretch" => AlignItems::STRETCH,
         _ => return None,

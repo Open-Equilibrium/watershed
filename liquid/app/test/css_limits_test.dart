@@ -4,9 +4,12 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/workspace/css/css_box.dart';
 import 'package:liquid/src/workspace/css/css_fonts.dart';
 import 'package:liquid/src/workspace/css/css_ink.dart';
 import 'package:liquid/src/workspace/css/css_limits.dart';
+import 'package:liquid/src/workspace/css/css_style.dart';
+import 'package:liquid/src/workspace/css/css_svg_place.dart';
 import 'package:liquid/src/workspace/css/css_view.dart';
 
 import 'css_kit.dart';
@@ -19,9 +22,9 @@ const _glass = {
   ],
 };
 
-Map<String, Object?> _nested(int depth) =>
+Map<String, Object?> _nested(int depth, {int looks = 1}) =>
     [for (var id = 1; id < depth; id++) id]
-        .fold(el('p', 0, 0), (inner, id) => el('div', id, 0, [inner]));
+        .fold(el('p', 0, 0), (inner, id) => el('div', id, id % looks, [inner]));
 
 Map<String, Object?> _many(int count, [int style = 0]) =>
     el('html', 0, 0, [for (var id = 1; id <= count; id++) el('i', id, style)]);
@@ -187,6 +190,14 @@ void main() {
       ],
       null,
     ),
+    'writing modes in writing modes': (
+      _nested(maxCrossings + 2, looks: 2),
+      [
+        {..._block, 'writing-mode': 'vertical-rl'},
+        {..._block, 'writing-mode': 'horizontal-tb'},
+      ],
+      null,
+    ),
     'a style that is not in the table': (el('p', 0, 9), [_block], null),
     'a transform of the wrong shape': (
       el('html', 0, 0, [el('p', 1, 1)]),
@@ -347,5 +358,25 @@ void main() {
     );
     expect(await kit.pixel(22, 47), const Color(0xffff0000));
     expect(await kit.pixel(82, 47), isNot(const Color(0xffff0000)));
+  });
+
+  test('shapes that turn around their own middle are measured once each', () {
+    const look = {
+      'transform-box': 'fill-box',
+      'transform': [
+        ['rotate', 0, 0, 1, 90],
+      ],
+    };
+    var tree = Box('text', const {}, CssStyle(const {}));
+    for (var depth = 0; depth < maxDepth; depth++) {
+      tree = Box('g', const {}, CssStyle(look))..children.add(tree);
+    }
+    var measured = 0;
+    final bounds = boundsOf(tree, const Rect.fromLTWH(0, 0, 9, 9), (_) {
+      measured++;
+      return const Rect.fromLTWH(0, 0, 4, 2);
+    });
+    expect(bounds, isNotNull);
+    expect(measured, 1);
   });
 }

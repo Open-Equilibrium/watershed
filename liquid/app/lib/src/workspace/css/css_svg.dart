@@ -8,6 +8,7 @@ import 'css_shape.dart';
 import 'css_svg_effects.dart';
 import 'css_svg_marker.dart';
 import 'css_svg_paint.dart';
+import 'css_svg_place.dart';
 import 'css_svg_shape.dart';
 import 'css_svg_text.dart';
 import 'css_value.dart';
@@ -50,7 +51,7 @@ final class SvgPainter {
   void _shape(Canvas canvas, Box box) {
     final style = box.style;
     if (undrawnShapes.contains(box.tag) || style.display == 'none') return;
-    final matrix = shapeMatrix(box, view);
+    final matrix = shapeMatrix(box, view, worded: _worded);
     final dressed = SvgEffects.on(box);
     final grouped =
         !_solid &&
@@ -121,8 +122,9 @@ final class SvgPainter {
     canvas.restore();
   }
 
-  Rect? _bounds(Box box) =>
-      boundsOf(box, view, (text) => SvgText(shaper, text, view.size).bounds);
+  Rect? _bounds(Box box) => boundsOf(box, view, _worded);
+
+  Rect _worded(Box text) => SvgText(shaper, text, view.size).bounds;
 
   void _marks(Canvas canvas, Box shape) {
     final outer = _context;

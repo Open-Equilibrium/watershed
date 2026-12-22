@@ -48,7 +48,7 @@ final class CssPresses {
     if (_pulled case (final given, final from, final size)?) {
       final box = input.now(given);
       final way = box.style.str('resize');
-      final by = event.localPosition - from;
+      final by = (event.localPosition - from).scale(box.style.rtl ? -1 : 1, 1);
       final least = 15 * box.style.zoom;
       box.pulled = Size(
         way == 'vertical' ? size.width : math.max(least, size.width + by.dx),

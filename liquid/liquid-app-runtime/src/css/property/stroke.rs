@@ -38,7 +38,7 @@ pub fn declare(name: &'static str, value: &[Token], context: &Context, out: &mut
 fn units(value: &[Token], least: f64, context: &Context) -> Outcome<Json> {
     let quantity = evaluate(value, context)?;
     let number = match &quantity {
-        Quantity::Number(number) => Some(*number),
+        Quantity::Number(number) => Some(*number * context.zoom),
         _ => None,
     };
     let expr = quantity.expr();

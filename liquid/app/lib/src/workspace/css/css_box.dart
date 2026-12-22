@@ -45,6 +45,8 @@ final class Piece {
   CssStyle get style => atomic ? host.parent!.style : host.style;
 }
 
+typedef CrossedRoom = ({double? along, double? across, EdgeInsets padding});
+
 final class Box {
   Box(this.tag, this.props, this.base, {this.id, this.pieces}) : style = base;
 
@@ -59,6 +61,7 @@ final class Box {
   int touch = 0;
   bool picked = false;
   Size? pulled;
+  CrossedRoom? room;
   TableGrid? grid;
   GridCell? cell;
   ColumnStrip? columns;
@@ -116,9 +119,19 @@ final class Box {
   Size get scrollRange => replaced
       ? Size.zero
       : Size(
-          math.max(0, content.width - (size.width - border.right)),
-          math.max(0, content.height - (size.height - border.bottom)),
+          math.max(0, content.width - inner.width),
+          math.max(0, content.height - inner.height),
         );
+
+  double get leftmost => style.rtl || style.vertical ? -scrollRange.width : 0;
+
+  Offset bounded(Offset at) {
+    final (range, left) = (scrollRange, leftmost);
+    return Offset(
+      at.dx.clamp(left, left + range.width),
+      at.dy.clamp(0, range.height),
+    );
+  }
 
   bool get clips => !flat && (style.clipsX || style.clipsY);
 

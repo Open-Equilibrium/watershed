@@ -25,17 +25,23 @@ bool spansColumns(CssStyle style) =>
 bool _set(CssStyle style, String name) => style.map[name] is num;
 
 final class ColumnStrip {
-  ColumnStrip(this.width, this.gap, this.height, this.used);
+  ColumnStrip(this.width, this.gap, this.height, this.used, {this.turned});
 
   final double width;
   final double gap;
   final double height;
   final int used;
+  final double? turned;
 
   int _at(double y) =>
       height > 0 ? ((y + 0.01) / height).floor().clamp(0, used - 1) : 0;
 
-  Offset offset(int column) => Offset(column * (width + gap), -column * height);
+  double left(int column) {
+    final along = column * (width + gap);
+    return turned == null ? along : turned! - width - along;
+  }
+
+  Offset offset(int column) => Offset(left(column), -column * height);
 
   Offset shift(double y) => offset(_at(y));
 
@@ -81,7 +87,8 @@ final class ColumnStrip {
   }
 
   Offset inside(Offset at) {
-    final column = ((at.dx + gap / 2) / (width + gap)).floor().clamp(
+    final along = turned == null ? at.dx : turned! - at.dx;
+    final column = ((along + gap / 2) / (width + gap)).floor().clamp(
       0,
       used - 1,
     );
@@ -158,7 +165,13 @@ Size layColumns(Box columns, LayoutHost host, double room, double? tall) {
   strip
     ..anchor = columns
     ..pos = Offset.zero
-    ..columns = ColumnStrip(width, gap, cut.height, used);
+    ..columns = ColumnStrip(
+      width,
+      gap,
+      cut.height,
+      used,
+      turned: columns.parent!.style.rtl ? room : null,
+    );
   final reach = used * (width + gap) - gap;
   columns.content = Size(math.max(room, reach), cut.height);
   return Size(room, cut.height);
@@ -172,13 +185,19 @@ void paintRules(Canvas canvas, AppInk ink, Offset at, Box strip) {
   final strips = strip.columns!;
   final rule = CssStyle({
     'color': style.map['color'],
-    'border-left-style': line,
+    'border-left-style': switch (line) {
+      'inset' => 'ridge',
+      'outset' => 'groove',
+      _ => line,
+    },
     'border-left-width': wide,
     'border-left-color': style.map['column-rule-color'] ?? style.map['color'],
   });
   for (var column = 1; column < strips.used; column++) {
-    final middle =
-        column * (strips.width + strips.gap) - strips.gap / 2 - wide / 2;
+    final edge = strips.turned == null
+        ? strips.left(column) - strips.gap / 2
+        : strips.left(column - 1) - strips.gap / 2;
+    final middle = edge - wide / 2;
     final rect = at + Offset(middle, 0) & Size(wide, strips.height);
     drawBorders(canvas, ink, rule, RRect.fromRectAndRadius(rect, Radius.zero));
   }

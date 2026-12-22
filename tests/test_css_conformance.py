@@ -19,7 +19,8 @@ def find(pattern, text):
 def table(name):
     body = find(rf"\bconst {name}: &\[.*?\] = &\[\n(.*?)\n\];", RUST)
     entries = re.findall(r'^    (?:\((.*?)\)|("[^"]*")),$', body, re.M | re.S)
-    return [re.findall(r'"([^"]*)"', "".join(entry)) for entry in entries]
+    rows = [re.findall(r'"([^"]*)"', "".join(entry)) for entry in entries]
+    return [row for row in rows if row[0] != "font-size-kind"]
 
 
 def arms(function):
@@ -30,6 +31,9 @@ def arms(function):
 def families(name):
     sideless = re.sub(r"-(top|right|bottom|left)\b", "", name)
     return {name, sideless, *(name[:at.start()] for at in re.finditer("-", name))}
+
+
+STYLES = find(r'const STYLES: &str =\s*"([^"]*)"', RUST)
 
 
 class Cases:
@@ -45,7 +49,7 @@ class Cases:
                 self.views += view + "\n"
         self.values = {}
         for name, value in re.findall(r"(?<![\w-])([a-z-]+)\s*:\s*([^;{}]+)[;}]", self.css):
-            self.values.setdefault(name, set()).update(re.findall(r"[\w-]+", value))
+            self.values.setdefault(name, set()).update(re.findall(r"[\w-]+", value.lower()))
 
 
 CASES = Cases()
@@ -58,10 +62,10 @@ class CssConformance(unittest.TestCase):
 
     def test_every_property_has_a_case(self):
         tables = [table(name) for name in ["KEYWORDS", "LENGTHS", "COLOURS", "NUMBERS", "OTHERS"]]
-        self.missing({entry[0] for rows in tables for entry in rows} | arms("canonical"), CASES.values.__contains__)
+        self.missing({entry[0] for rows in tables for entry in rows} | arms("canonical"), lambda name: {name, "-webkit-" + name} & set(CASES.values))
 
     def test_every_keyword_has_a_case(self):
-        words = {(name, word) for rows in [table("KEYWORDS"), table("LENGTHS")] for name, words in rows for word in words.split()}
+        words = {(name, word) for rows in [table("KEYWORDS"), table("LENGTHS")] for name, *words in rows for word in (words[0] if words else STYLES).split()}
         self.missing(words, lambda pair: any(pair[1] in CASES.values.get(name, ()) for name in families(pair[0])))
 
     def test_every_value_form_has_a_case(self):

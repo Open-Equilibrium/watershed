@@ -11,7 +11,12 @@ Matrix4? _own(Box box) {
   final parent = box.parent;
   final deep = parent?.style.perspective ?? 0;
   if (box.flat || !box.style.transformed && deep <= 0) return null;
-  final matrix = box.style.transform(box.size);
+  final inside = const {
+    'content-box',
+    'fill-box',
+  }.contains(box.style.str('transform-box'));
+  final held = inside ? box.contentRect : box.rect;
+  final matrix = box.style.transform(held, usual: held.center);
   if (deep > 0) {
     final origin = parent!.style.map['perspective-origin'] == null
         ? parent.size.center(Offset.zero)

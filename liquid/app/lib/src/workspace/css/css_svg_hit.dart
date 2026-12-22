@@ -5,6 +5,7 @@ import 'package:vector_math/vector_math_64.dart' show Matrix4;
 
 import 'css_box.dart';
 import 'css_clip.dart';
+import 'css_svg_place.dart';
 import 'css_svg_shape.dart';
 import 'css_svg_text.dart';
 

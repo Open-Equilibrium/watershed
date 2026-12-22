@@ -114,6 +114,29 @@ impl Calcs {
         self.place(expr, calc)
     }
 
+    pub fn filled<T: FromLength + FromPercent>(
+        &mut self,
+        taken: &[Option<&Value>],
+        calc: impl FnOnce(CalcHandle) -> T,
+    ) -> Option<T> {
+        let (mut px, mut share) = (0.0, 1.0);
+        for value in taken.iter().flatten() {
+            if let Some(Expr::Linear {
+                px: fixed,
+                share: part,
+            }) = Expr::read(value, 0)
+            {
+                px -= fixed;
+                share -= part.unwrap_or(0.0);
+            }
+        }
+        let rest = Expr::Linear {
+            px,
+            share: Some(share),
+        };
+        self.place(Expr::Max(vec![Expr::fixed(0.0), rest]), calc)
+    }
+
     fn place<T: FromLength + FromPercent>(
         &mut self,
         expr: Expr,

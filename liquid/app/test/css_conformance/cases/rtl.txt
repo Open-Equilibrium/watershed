@@ -1,0 +1,238 @@
+=== bidi-words widths=400,170 paint=1
+@font-face { font-family: "Ahem RTL"; src: url("./ahem-rtl.ttf"); }
+.page { font-family: "Ahem RTL"; font-size: 10px; }
+p { margin: 0 0 10px; background: #dde; }
+---
+<div className="page">
+  <p className="a" dir="rtl">שלום עולם, one two (שלום) three. סוף</p>
+  <p className="b">one שלום עולם, two (שלום) three. סוף</p>
+  <p className="c" dir="rtl">מחיר 12.50 $ או 7-3 ועוד 100%</p>
+  <p className="d">code אב 12 גד 34, x</p>
+  <p className="e" dir="rtl">plain words only, here.</p>
+  <p className="f" dir="rtl">مرحبا ١٢٣ بكم 45 + 6</p>
+  <p className="g" dir="rtl">א [ב (one] ג) ד</p>
+</div>
+
+=== bidi-inline widths=400,150 paint=1
+@font-face { font-family: "Ahem RTL"; src: url("./ahem-rtl.ttf"); }
+.page { font-family: "Ahem RTL"; font-size: 10px; }
+p { margin: 0 0 10px; background: #dde; }
+b { font-weight: 400; background: #fc8; border: solid #a00; border-width: 1px 2px 1px 6px; padding: 0 1px 0 5px; margin: 0 3px 0 9px; }
+i { display: inline-block; width: 14px; height: 8px; background: #393; }
+---
+<div className="page">
+  <p className="a" dir="rtl">שלום <b>עולם one two</b> סוף <i /> אב</p>
+  <p className="b">one <b>two שלום עולם</b> three <i /> אב</p>
+  <p className="c" dir="rtl">אב <b dir="ltr">one שלום two</b> גד</p>
+  <p className="d">one <b dir="rtl">שלום two עולם</b> three</p>
+  <p className="e">אב <bdi>גד</bdi> 12, <bdi>one</bdi> אב</p>
+  <p className="f" dir="rtl">one <u>two שלום</u> three</p>
+</div>
+
+=== aligns widths=300 paint=1
+@font-face { font-family: "Ahem RTL"; src: url("./ahem-rtl.ttf"); }
+.page { font-family: "Ahem RTL"; font-size: 10px; }
+.page > * { margin: 0 0 6px; background: #dde; }
+.start { text-align: start; } .end { text-align: end; } .left { text-align: left; } .right { text-align: right; }
+.center { text-align: center; } .justify { text-align: justify; } .last { text-align: justify; text-align-last: start; }
+.indent { text-indent: 30px; } .hang { padding-inline-start: 25px; text-indent: -25px; }
+.pre { white-space: pre; } .cut { width: 95px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.out { width: 60px; white-space: nowrap; }
+---
+<div className="page" dir="rtl">
+  <p className="start">אבג דהו</p>
+  <p className="end">אבג דהו</p>
+  <p className="left">אבג דהו</p>
+  <p className="right">אבג דהו</p>
+  <p className="center">אבג דהו</p>
+  <p className="justify">אבג דהוז one חטיכל מנס עפצק רשת אבג דהו זחט יכל מנס</p>
+  <p className="last">אבג דהוז one חטיכל מנס עפצק רשת אבג דהו זחט יכל מנס</p>
+  <p className="indent">אבג דהוז one חטיכל מנס עפצק רשת אבג דהו זחט יכל מנס</p>
+  <p className="hang">אבג דהוז one חטיכל מנס עפצק רשת אבג דהו זחט יכל מנס</p>
+  <p className="pre">{"אבג  one  "}</p>
+  <p className="cut">אבג דהוז one חטיכל</p>
+  <p className="out">אבג דהוז חטיכל</p>
+</div>
+
+=== blocks widths=300 paint=1
+.page { font-size: 10px; }
+.box { height: 12px; background: #88c; }
+.w { width: 80px; } .m { width: 80px; margin-inline-start: 20px; } .auto { width: 80px; margin: 0 auto; } .left { width: 80px; margin-right: auto; }
+.pad { padding-inline: 30px 10px; border-inline-start: 5px solid #a00; background: #eee; }
+.holder { position: relative; height: 40px; background: #dde; margin: 4px 0; }
+.abs { position: absolute; width: 20px; } .start { position: absolute; inset-inline-start: 10px; width: 30px; } .both { position: absolute; left: 10px; right: 10px; width: 50px; top: 20px; }
+.rel { position: relative; inset-inline-start: 15px; width: 50px; }
+.flow { display: flow-root; } .f { float: inline-start; width: 30px; } .e { float: inline-end; width: 30px; } .l { float: left; width: 20px; }
+.over { width: 60px; background: #eee; } .long { width: 100px; }
+.ib { display: inline-block; width: 40px; }
+---
+<div className="page" dir="rtl">
+  <div className="box w" /><div className="box m" /><div className="box auto" /><div className="box left" />
+  <div className="pad"><div className="box w" /></div>
+  <div className="holder"><div className="box abs" /><div className="box start" /><div className="box both" /></div>
+  <div className="box rel" />
+  <div className="flow"><div className="box f" /><div className="box e" /><div className="box l" />words that go around it and on and on</div>
+  <div className="over"><div className="box long" /></div>
+  <div><span className="box ib" /> <span className="box ib w" /></div>
+</div>
+
+=== flex widths=300 paint=1
+.page { font-size: 10px; } .row { display: flex; gap: 5px; margin-bottom: 5px; background: #dde; padding-inline-start: 8px; }
+.row > * { background: #88c; height: 14px; min-width: 20px; }
+.rev { flex-direction: row-reverse; } .col { flex-direction: column; align-items: flex-start; } .end { justify-content: flex-end; } .left { justify-content: left; } .right { justify-content: right; } .start { justify-content: start; }
+.between { justify-content: space-between; } .center { justify-content: center; } .wrap { flex-wrap: wrap; width: 90px; } .wide { width: 40px; } .grow { flex: 1; }
+.auto { margin-inline-start: auto; } .cend { align-items: end; } .in { display: inline-flex; }
+---
+<div className="page" dir="rtl">
+  <div className="row"><i className="a">a</i><i className="b wide" /><i className="c grow" /></div>
+  <div className="row"><i className="a">a</i><i className="b auto" /></div>
+  <div className="row rev"><i className="a">a</i><i className="b wide" /></div>
+  <div className="row col"><i className="a">a</i><i className="b wide" /></div>
+  <div className="row col cend"><i className="a">a</i><i className="b wide" /></div>
+  <div className="row end"><i className="a">a</i><i className="b wide" /></div>
+  <div className="row left"><i className="a">a</i><i className="b wide" /></div>
+  <div className="row right"><i className="a">a</i><i className="b wide" /></div>
+  <div className="row start"><i className="a">a</i><i className="b wide" /></div>
+  <div className="row between"><i className="a">a</i><i className="b wide" /><i className="c" /></div>
+  <div className="row center"><i className="a">a</i><i className="b wide" /></div>
+  <div className="row wrap"><i className="a wide" /><i className="b wide" /><i className="c" /></div>
+  <div className="row in"><i className="a wide" /><i className="b" /></div>
+</div>
+
+=== grid widths=300 paint=1
+.page { font-size: 10px; } .g { display: grid; grid-template-columns: 40px 1fr 60px; gap: 4px; margin-bottom: 6px; background: #dde; }
+.g > * { background: #88c; min-height: 12px; }
+.two { grid-column: span 2; } .js { justify-self: start; } .je { justify-self: end; } .jl { justify-self: left; } .jr { justify-self: right; } .jc { justify-self: center; }
+.packed { grid-template-columns: 30px 30px; justify-content: start; } .areas { grid-template-areas: "side main main"; } .side { grid-area: side; } .main { grid-area: main; }
+.sub { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; padding-inline-start: 7px; } .sub > * { background: #393; }
+.abs { position: relative; } .o { position: absolute; grid-column: 2; inset: 0; }
+---
+<div className="page" dir="rtl">
+  <div className="g"><i className="a">a</i><i className="b two" /><i className="c" /><i className="d">word</i></div>
+  <div className="g"><i className="js">a</i><i className="je">a</i><i className="jc">a</i><i className="a" /><i className="jl">a</i><i className="jr">b</i></div>
+  <div className="g packed"><i className="a">a</i><i className="b" /></div>
+  <div className="g areas"><i className="main">a</i><i className="side" /></div>
+  <div className="g"><div className="sub"><i className="a">a</i><i className="b">b</i><i className="c">c</i></div></div>
+</div>
+
+=== lists widths=300 paint=2
+.page { font-size: 10px; } ul, ol { margin: 0 0 6px; background: #dde; } .in { list-style-position: inside; } dd { background: #dcc; }
+---
+<div className="page" dir="rtl">
+  <ul><li className="a">one<ul><li className="b">two</li></ul></li></ul>
+  <ul className="in"><li className="a">one</li></ul>
+  <ol start="9"><li className="a">one</li><li className="b">two</li></ol>
+  <dl><dt>name</dt><dd>words</dd></dl>
+  <details open={true}><summary>more</summary>words</details>
+  <details><summary>more</summary>words</details>
+  <blockquote>said</blockquote>
+</div>
+
+=== tables widths=300 paint=1
+.page { font-size: 10px; } table { background: #dde; margin-bottom: 6px; } td, th { border: 1px solid #a00; background: #eee; } .c { border-collapse: collapse; } .c td { border-width: 1px 3px 1px 5px; }
+.w { width: 100%; } td:first-child { border-inline-start: 6px solid #00a; }
+---
+<div className="page" dir="rtl">
+  <table><tbody><tr><th>a</th><th>long</th><th>b</th></tr><tr><td>1</td><td colSpan="2">two</td></tr></tbody></table>
+  <table className="w"><caption>words</caption><colgroup><col span="1" /></colgroup><tbody><tr><td>1</td><td>22</td><td>333</td></tr></tbody></table>
+  <table className="c"><tbody><tr><td>1</td><td>22</td></tr><tr><td colSpan="2">333</td></tr></tbody></table>
+</div>
+
+=== fields widths=300 paint=1
+.page { font-size: 10px; } input, select, textarea, button { font-family: Ahem; font-size: 10px; margin: 2px; } .d { display: block; }
+---
+<div className="page" dir="rtl">
+  <input className="a d" defaultValue="one two" />
+  <input className="b d" placeholder="holder" />
+  <input className="n d" type="number" defaultValue="12" />
+  <input className="s d" type="search" defaultValue="one" />
+  <input className="r d" type="range" defaultValue="20" />
+  <label><input type="checkbox" defaultChecked={true} /> check</label>
+  <label><input type="radio" /> round</label>
+  <select className="m d" defaultValue="b"><option value="a">one</option><option value="b">two</option></select>
+  <textarea className="t d" rows="2" cols="12" defaultValue="one two three four" />
+  <button className="u">press me</button>
+  <progress className="p d" value="30" max="100" />
+  <meter className="q d" value="0.3" />
+  <fieldset><legend>name</legend>words</fieldset>
+</div>
+
+=== scrolls widths=300 paint=5
+.page { font-size: 10px; } .box { width: 100px; height: 40px; overflow: auto; margin-bottom: 6px; background: #dde; scrollbar-width: none; } .row { display: flex; } .row > * { flex: none; width: 50px; height: 20px; background: #88c; } .row > .b { background: #393; } .hid { overflow: hidden; }
+.sticky { position: sticky; inset-inline-start: 0; background: #a00 !important; } .wide { width: 150px; height: 10px; background: linear-gradient(90deg, #f00, #00f); }
+---
+<div className="page" dir="rtl">
+  <div className="box row"><i className="a" /><i className="b" /><i className="c" /></div>
+  <div className="box row"><i className="a sticky" /><i className="b" /><i className="c" /></div>
+  <div className="box hid"><div className="wide" /></div>
+  <div className="box">wordsthatarelong and more</div>
+</div>
+
+=== columns widths=300 paint=1
+.page { font-size: 10px; } .c { columns: 3; column-gap: 9px; column-rule: 1px solid #a00; background: #dde; }
+---
+<div className="page" dir="rtl"><div className="c">one two three four five six seven eight nine ten eleven twelve</div></div>
+
+=== own-directions widths=300 paint=1
+@font-face { font-family: "Ahem RTL"; src: url("./ahem-rtl.ttf"); }
+.page, .v { font-family: "Ahem RTL"; font-size: 10px; } .page > * { background: #dde; margin: 0 0 5px; } .r { direction: rtl; } .l { direction: ltr; }
+.x:dir(rtl) { color: #a00; } .iso { unicode-bidi: isolate; } .plain { unicode-bidi: plaintext; white-space: pre-line; } .flex { display: flex; }
+---
+<div className="page">
+  <p className="r">one, two!<span className="l">three</span></p>
+  <p className="x" dir="auto">אבג one.</p>
+  <p className="x" dir="auto">one אבג.</p>
+  <p className="x" dir="auto">12 <bdi>אבג</bdi> one.</p>
+  <div className="r">one <span className="l iso">two, אב.</span> three.</div>
+  <p className="plain">{"אבג one.\none אבג."}</p>
+  <div className="flex r"><p className="a">one.</p><p className="b l">two.</p></div>
+  <div dir="rtl"><div dir="ltr">one.<div className="inner">two.</div></div></div>
+  <input className="v" dir="auto" defaultValue="אב one." />
+</div>
+
+=== scrolled widths=300 paint=5 scroll=.box,0,-30
+.page { font-size: 10px; } .box { width: 100px; height: 40px; overflow: auto; margin-bottom: 6px; background: #dde; scrollbar-width: none; } .row { display: flex; } .row > * { flex: none; width: 50px; height: 20px; background: #88c; } .row > .b { background: #393; } .grid { display: grid; grid-template-columns: 50px 60px 70px; }
+.sticky { position: sticky; inset-inline-start: 0; background: #a00 !important; } .wide { width: 150px; height: 10px; background: linear-gradient(90deg, #f00, #00f); } .edged { border: solid #a00; border-width: 1px 9px 1px 14px; } .line { white-space: nowrap; }
+---
+<div className="page" dir="rtl">
+  <div className="box row"><i className="a" /><i className="b" /><i className="c" /></div>
+  <div className="box row"><i className="a sticky" /><i className="b" /><i className="c" /></div>
+  <div className="box edged"><div className="wide" /></div>
+  <div className="box line edged">words in a <b>line that</b> is long</div>
+  <div className="box grid"><i className="a">one</i><i className="b">two</i><i className="c">three</i></div>
+</div>
+
+=== scrolled-to-the-end widths=300 paint=5 scroll=.box,0,-999
+.page { font-size: 10px; } .box { width: 100px; height: 40px; overflow: auto; margin-bottom: 6px; background: #dde; scrollbar-width: none; } .row { display: flex; } .row > * { flex: none; width: 50px; height: 20px; background: #88c; } .row > .b { background: #393; } .grid { display: grid; grid-template-columns: 50px 60px 70px; }
+.wide { width: 150px; height: 10px; background: linear-gradient(90deg, #f00, #00f); } .edged { border: solid #a00; border-width: 1px 9px 1px 14px; } .line { white-space: nowrap; }
+---
+<div className="page" dir="rtl">
+  <div className="box row"><i className="a" /><i className="b" /><i className="c" /></div>
+  <div className="box edged"><div className="wide" /></div>
+  <div className="box line edged">words in a <b>line that</b> is long</div>
+  <div className="box grid"><i className="a">one</i><i className="b">two</i><i className="c">three</i></div>
+</div>
+
+=== held widths=300 paint=5
+.page { font-size: 10px; } .host { position: relative; width: 200px; height: 40px; margin-bottom: 6px; background: #dde; } .abs { position: absolute; width: 30px; height: 12px; background: #a00; }
+.both { left: 10px; right: 20px; } .pad { padding: 5px 20px 5px 8px; } .f { float: inline-start; width: 30px; height: 20px; background: #393; } .g { float: left; width: 25px; height: 20px; background: #339; } .rel { position: relative; left: 5px; right: 50px; }
+.fixed { width: 120px; margin: 0 5px 0 9px; background: #cce; } .auto { width: 80px; margin-inline: auto 12px; background: #cec; }
+---
+<div className="page" dir="rtl">
+  <div className="host pad"><i className="abs" /></div>
+  <div className="host pad">one <i className="abs" /> two</div>
+  <div className="host"><i className="abs both" /></div>
+  <div className="host"><i className="f" /><i className="g" />words beside the floats here</div>
+  <div className="host"><p className="rel">moved</p></div>
+  <div className="fixed">fixed</div>
+  <div className="auto">auto</div>
+</div>
+
+=== moments widths=300
+.page { font-size: 10px; } input, select { font-family: Ahem; font-size: 10px; display: block; margin: 2px; } .l { width: 90px; }
+---
+<div className="page" dir="rtl">
+  <input className="t" type="time" defaultValue="13:05" />
+  <input className="c" type="color" defaultValue="#ff0000" />
+  <select className="l" multiple={true}><option>one</option><option>two</option><optgroup label="more"><option>three</option></optgroup></select>
+</div>

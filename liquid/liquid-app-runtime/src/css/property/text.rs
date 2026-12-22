@@ -1,6 +1,5 @@
 use super::names::KEYWORDS;
 use super::{Outcome, Props, bounded, choice, declare_known, expression, is, keywords};
-use crate::css::assets;
 use crate::css::font_face::{lean, stretch};
 use crate::css::tokens::{Token, print, split, words};
 use crate::css::value::{Context, Quantity, evaluate};
@@ -24,7 +23,6 @@ pub fn declare(name: &'static str, value: &[Token], context: &Context, out: &mut
         "font-synthesis" => return synthesis(value, out),
         "line-height" => line_height(value, context)?,
         "font-size-kind" => return Err("set font-size".into()),
-        "list-style-image" => image(value, context)?,
         "text-wrap" => {
             return each(value, &["text-wrap-mode", "text-wrap-style"], context, out);
         }
@@ -148,9 +146,16 @@ fn decoration(value: &[Token], context: &Context, out: &mut Props) -> Outcome {
 }
 
 fn list_style(value: &[Token], context: &Context, out: &mut Props) -> Outcome {
+    if value.iter().any(|token| matches!(token, Token::Url(_))) {
+        return Err("use list-style: none and give li::before a background-image".into());
+    }
+    let is_none = |word: &&Token| is(std::slice::from_ref(*word), "none");
+    let (mut ordered, rest): (Vec<_>, Vec<_>) = words(value).into_iter().partition(is_none);
+    ordered.extend(rest);
+    let ordered: Vec<Token> = ordered.into_iter().cloned().collect();
     each(
-        value,
-        &["list-style-type", "list-style-position", "list-style-image"],
+        &ordered,
+        &["list-style-type", "list-style-position"],
         context,
         out,
     )
@@ -196,14 +201,6 @@ fn each(value: &[Token], names: &[&str], context: &Context, out: &mut Props) -> 
         found?;
     }
     Ok(())
-}
-
-fn image(value: &[Token], context: &Context) -> Outcome<Json> {
-    match value {
-        [Token::Ident(none)] if none == "none" => Ok(Json::Null),
-        [Token::Url(url)] => Ok(json!({"url": assets::locate(url, &context.folder)?})),
-        _ => Err("use url(\"./file.png\") or none".into()),
-    }
 }
 
 fn white_space(value: &[Token], out: &mut Props) -> Outcome {

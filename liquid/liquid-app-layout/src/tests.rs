@@ -1,3 +1,4 @@
+use crate::subgrid::MAX_SHARED_DEPTH;
 use crate::{
     Asked, Available, FIELDS, Handle, LayoutTree, MAX_BOX_DEPTH, MAX_BOXES, Measured,
     liquid_app_layout_compute, liquid_app_layout_dirty, liquid_app_layout_free,
@@ -20,6 +21,7 @@ fn words(_: usize, asked: Asked) -> Measured {
     Measured {
         width,
         height: 10.0 * (100.0 / width.max(1.0)).ceil(),
+        reach: 0.0,
         baseline: Some(8.0),
         floats: Vec::new(),
     }
@@ -83,6 +85,29 @@ fn an_item_fills_the_area_or_line_it_names() {
     assert_eq!(laid[1], [0.0, 0.0, 0.0, 80.0, 10.0]);
     assert_eq!(laid[2], [0.0, 50.0, 10.0, 30.0, 10.0]);
     assert_eq!(laid[3], [0.0, 50.0, 10.0, 30.0, 10.0]);
+}
+
+#[test]
+fn text_reaching_out_of_its_box_can_be_scrolled_to_in_either_direction() {
+    let reached = |direction: &str, reach: f32| {
+        let style = json!({"overflow-x": "auto", "width": 60, "direction": direction,
+            "border-left-width": 7, "border-right-width": 3});
+        let nodes = json!([{"s": style, "c": [1]}, {"s": {}, "c": [], "m": true}]);
+        let mut tree = LayoutTree::new(&nodes).unwrap();
+        let mut long = |node: usize, asked: Asked| Measured {
+            reach,
+            ..words(node, asked)
+        };
+        let room = [Available::Definite(200.0), Available::MaxContent];
+        tree.compute(room, false, &mut long).unwrap();
+        let mut out = vec![0.0; tree.len() * FIELDS];
+        tree.write(&mut out);
+        out[5]
+    };
+    for direction in ["ltr", "rtl"] {
+        let found = [90.0, 20.0, f32::INFINITY].map(|reach| reached(direction, reach));
+        assert_eq!(found, [90.0, 60.0, 60.0], "{direction}");
+    }
 }
 
 fn pictured(outer: Value, natural: Value, style: Value) -> [f32; 2] {
@@ -343,16 +368,20 @@ fn auto_filled() -> Value {
 fn containers_nested_to_the_limit_fit_on_a_small_stack() {
     let flex = json!({"display": "flex", "flex-wrap": "wrap", "aspect-ratio": 2,
         "width": {"min": [[0, 90], [-1, 100]]}});
+    let mut nested = vec![sharing(MAX_SHARED_DEPTH)];
     for style in [flex, auto_filled()] {
         let leaf = json!({"s": {}, "c": [], "m": true});
         let levels = (0..MAX_BOX_DEPTH).map(|level| 2 * level);
         let pairs = levels.map(|at| [json!({"s": style, "c": [at + 1, at + 2]}), leaf.clone()]);
         let mut nodes: Vec<_> = pairs.flatten().collect();
         nodes.push(leaf);
-        let nodes = Value::Array(nodes);
+        nested.push(Value::Array(nodes));
+    }
+    for nodes in nested {
+        let count = nodes.as_array().unwrap().len();
         let small = std::thread::Builder::new().stack_size(2 << 20);
         let laid = small.spawn(move || boxes(nodes, 500.0).len());
-        assert_eq!(laid.unwrap().join().unwrap(), 2 * MAX_BOX_DEPTH + 1);
+        assert_eq!(laid.unwrap().join().unwrap(), count);
     }
 }
 
@@ -367,6 +396,39 @@ fn a_layout_that_takes_too_much_work_is_given_up() {
     nodes.resize(2 * grids + 1, json!({"s": {}, "c": []}));
     let mut tree = LayoutTree::new(&Value::Array(nodes)).unwrap();
     assert!(place(&mut tree, 500.0).is_none());
+}
+
+fn sharing(depth: usize) -> Value {
+    let lead = json!({"display": "grid", "width": 200, "grid-template-columns": [40, {"fr": 1}], "column-gap": 10});
+    let inner = json!({"display": "grid", "grid-template-columns": "subgrid", "grid-template-rows": "subgrid", "grid-column-start": 1, "grid-column-end": -1, "padding-left": 1});
+    let mut nodes = vec![json!({"s": lead, "c": [1]})];
+    for at in 1..=depth {
+        nodes.push(json!({"s": inner, "c": [at + 1]}));
+    }
+    nodes[depth]["c"] = json!([depth + 1, depth + 2]);
+    nodes.push(json!({"s": {"height": 5}, "c": []}));
+    nodes.push(json!({"s": {"height": 5}, "c": []}));
+    Value::Array(nodes)
+}
+
+#[test]
+fn grids_that_share_tracks_follow_the_outermost_grid_or_are_given_up() {
+    let placed = boxes(sharing(4), 200.0);
+    assert_eq!(placed[5][1..], [1.0, 0.0, 36.0, 5.0]);
+    assert_eq!(placed[6][1..], [47.0, 0.0, 150.0, 5.0]);
+    let mut deep = LayoutTree::new(&sharing(MAX_SHARED_DEPTH + 1)).unwrap();
+    assert!(place(&mut deep, 200.0).is_none());
+}
+
+#[test]
+fn a_grid_that_stops_sharing_gets_its_own_tracks_back() {
+    let mut tree = LayoutTree::new(&sharing(1)).unwrap();
+    place(&mut tree, 200.0).unwrap();
+    tree.set_style(0, &json!({"display": "block"})).unwrap();
+    let alone = place(&mut tree, 200.0).unwrap();
+    let mut fresh = sharing(1);
+    fresh[0]["s"] = json!({"display": "block"});
+    assert_eq!(alone, boxes(fresh, 200.0));
 }
 
 thread_local! {
