@@ -6,6 +6,7 @@ pub enum BridgeEventKind {
     TurnsChanged,
     ThreadChanged,
     AgentChanged,
+    ThreadsChanged,
     RolledBack,
     ItemStarted,
     ContentDelta,
