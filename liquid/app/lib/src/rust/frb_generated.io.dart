@@ -476,6 +476,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeMutation dco_decode_box_autoadd_bridge_mutation(dynamic raw);
 
   @protected
+  BridgeNewTask dco_decode_box_autoadd_bridge_new_task(dynamic raw);
+
+  @protected
   BridgeNumberFormat dco_decode_box_autoadd_bridge_number_format(dynamic raw);
 
   @protected
@@ -1377,6 +1380,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeMutationKind dco_decode_bridge_mutation_kind(dynamic raw);
+
+  @protected
+  BridgeNewTask dco_decode_bridge_new_task(dynamic raw);
 
   @protected
   BridgeNumberFormat dco_decode_bridge_number_format(dynamic raw);
@@ -3738,6 +3744,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BridgeNewTask sse_decode_box_autoadd_bridge_new_task(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeNumberFormat sse_decode_box_autoadd_bridge_number_format(
     SseDeserializer deserializer,
   );
@@ -4903,6 +4914,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeMutationKind sse_decode_bridge_mutation_kind(
     SseDeserializer deserializer,
   );
+
+  @protected
+  BridgeNewTask sse_decode_bridge_new_task(SseDeserializer deserializer);
 
   @protected
   BridgeNumberFormat sse_decode_bridge_number_format(
@@ -8016,6 +8030,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_bridge_new_task(
+    BridgeNewTask self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_bridge_number_format(
     BridgeNumberFormat self,
     SseSerializer serializer,
@@ -9580,6 +9600,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     BridgeMutationKind self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_bridge_new_task(BridgeNewTask self, SseSerializer serializer);
 
   @protected
   void sse_encode_bridge_number_format(

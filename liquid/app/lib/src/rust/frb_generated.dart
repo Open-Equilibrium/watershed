@@ -125,12 +125,7 @@ abstract class RustLibApi extends BaseApi {
 
   Future<BridgeAddedRoutine> crateApiSessionAgentHostAddScheduledTask({
     required AgentHost that,
-    required String title,
-    required String prompt,
-    required BridgeSchedule schedule,
-    required BridgeDelivery delivery,
-    required List<BridgeWebhookFilter> filters,
-    required BridgeTaskSetup setup,
+    required BridgeNewTask task,
   });
 
   Stream<BridgeEvent> crateApiSessionAgentHostAgentAnnouncements({
@@ -178,6 +173,7 @@ abstract class RustLibApi extends BaseApi {
   Future<BridgeAddedRoutine> crateApiSessionAgentHostAgentRoutineAdd({
     required AgentHost that,
     required String name,
+    required String id,
     required String title,
     required String prompt,
     required BridgeSchedule schedule,
@@ -2321,12 +2317,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @override
   Future<BridgeAddedRoutine> crateApiSessionAgentHostAddScheduledTask({
     required AgentHost that,
-    required String title,
-    required String prompt,
-    required BridgeSchedule schedule,
-    required BridgeDelivery delivery,
-    required List<BridgeWebhookFilter> filters,
-    required BridgeTaskSetup setup,
+    required BridgeNewTask task,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -2336,12 +2327,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          sse_encode_String(title, serializer);
-          sse_encode_String(prompt, serializer);
-          sse_encode_box_autoadd_bridge_schedule(schedule, serializer);
-          sse_encode_bridge_delivery(delivery, serializer);
-          sse_encode_list_bridge_webhook_filter(filters, serializer);
-          sse_encode_box_autoadd_bridge_task_setup(setup, serializer);
+          sse_encode_box_autoadd_bridge_new_task(task, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -2354,7 +2340,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiSessionAgentHostAddScheduledTaskConstMeta,
-        argValues: [that, title, prompt, schedule, delivery, filters, setup],
+        argValues: [that, task],
         apiImpl: this,
       ),
     );
@@ -2363,15 +2349,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiSessionAgentHostAddScheduledTaskConstMeta =>
       const TaskConstMeta(
         debugName: "AgentHost_add_scheduled_task",
-        argNames: [
-          "that",
-          "title",
-          "prompt",
-          "schedule",
-          "delivery",
-          "filters",
-          "setup",
-        ],
+        argNames: ["that", "task"],
       );
 
   @override
@@ -2691,6 +2669,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   Future<BridgeAddedRoutine> crateApiSessionAgentHostAgentRoutineAdd({
     required AgentHost that,
     required String name,
+    required String id,
     required String title,
     required String prompt,
     required BridgeSchedule schedule,
@@ -2705,6 +2684,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_String(name, serializer);
+          sse_encode_String(id, serializer);
           sse_encode_String(title, serializer);
           sse_encode_String(prompt, serializer);
           sse_encode_box_autoadd_bridge_schedule(schedule, serializer);
@@ -2721,7 +2701,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiSessionAgentHostAgentRoutineAddConstMeta,
-        argValues: [that, name, title, prompt, schedule, delivery],
+        argValues: [that, name, id, title, prompt, schedule, delivery],
         apiImpl: this,
       ),
     );
@@ -2730,7 +2710,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiSessionAgentHostAgentRoutineAddConstMeta =>
       const TaskConstMeta(
         debugName: "AgentHost_agent_routine_add",
-        argNames: ["that", "name", "title", "prompt", "schedule", "delivery"],
+        argNames: [
+          "that",
+          "name",
+          "id",
+          "title",
+          "prompt",
+          "schedule",
+          "delivery",
+        ],
       );
 
   @override
@@ -18457,6 +18445,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeNewTask dco_decode_box_autoadd_bridge_new_task(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_bridge_new_task(raw);
+  }
+
+  @protected
   BridgeNumberFormat dco_decode_box_autoadd_bridge_number_format(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_bridge_number_format(raw);
@@ -21911,6 +21905,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeMutationKind dco_decode_bridge_mutation_kind(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return BridgeMutationKind.values[raw as int];
+  }
+
+  @protected
+  BridgeNewTask dco_decode_bridge_new_task(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    return BridgeNewTask(
+      id: dco_decode_String(arr[0]),
+      title: dco_decode_String(arr[1]),
+      prompt: dco_decode_String(arr[2]),
+      schedule: dco_decode_bridge_schedule(arr[3]),
+      delivery: dco_decode_bridge_delivery(arr[4]),
+      filters: dco_decode_list_bridge_webhook_filter(arr[5]),
+      setup: dco_decode_bridge_task_setup(arr[6]),
+    );
   }
 
   @protected
@@ -28151,6 +28162,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BridgeNewTask sse_decode_box_autoadd_bridge_new_task(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_bridge_new_task(deserializer));
+  }
+
+  @protected
   BridgeNumberFormat sse_decode_box_autoadd_bridge_number_format(
     SseDeserializer deserializer,
   ) {
@@ -32275,6 +32294,27 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_i_32(deserializer);
     return BridgeMutationKind.values[inner];
+  }
+
+  @protected
+  BridgeNewTask sse_decode_bridge_new_task(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_id = sse_decode_String(deserializer);
+    var var_title = sse_decode_String(deserializer);
+    var var_prompt = sse_decode_String(deserializer);
+    var var_schedule = sse_decode_bridge_schedule(deserializer);
+    var var_delivery = sse_decode_bridge_delivery(deserializer);
+    var var_filters = sse_decode_list_bridge_webhook_filter(deserializer);
+    var var_setup = sse_decode_bridge_task_setup(deserializer);
+    return BridgeNewTask(
+      id: var_id,
+      title: var_title,
+      prompt: var_prompt,
+      schedule: var_schedule,
+      delivery: var_delivery,
+      filters: var_filters,
+      setup: var_setup,
+    );
   }
 
   @protected
@@ -41302,6 +41342,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_box_autoadd_bridge_new_task(
+    BridgeNewTask self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_bridge_new_task(self, serializer);
+  }
+
+  @protected
   void sse_encode_box_autoadd_bridge_number_format(
     BridgeNumberFormat self,
     SseSerializer serializer,
@@ -44592,6 +44641,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_bridge_new_task(
+    BridgeNewTask self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.id, serializer);
+    sse_encode_String(self.title, serializer);
+    sse_encode_String(self.prompt, serializer);
+    sse_encode_bridge_schedule(self.schedule, serializer);
+    sse_encode_bridge_delivery(self.delivery, serializer);
+    sse_encode_list_bridge_webhook_filter(self.filters, serializer);
+    sse_encode_bridge_task_setup(self.setup, serializer);
   }
 
   @protected
@@ -51350,22 +51414,11 @@ class AgentHostImpl extends RustOpaque implements AgentHost {
       .api
       .crateApiSessionAgentHostAddHostProject(that: this, root: root);
 
-  Future<BridgeAddedRoutine> addScheduledTask({
-    required String title,
-    required String prompt,
-    required BridgeSchedule schedule,
-    required BridgeDelivery delivery,
-    required List<BridgeWebhookFilter> filters,
-    required BridgeTaskSetup setup,
-  }) => RustLib.instance.api.crateApiSessionAgentHostAddScheduledTask(
-    that: this,
-    title: title,
-    prompt: prompt,
-    schedule: schedule,
-    delivery: delivery,
-    filters: filters,
-    setup: setup,
-  );
+  Future<BridgeAddedRoutine> addScheduledTask({required BridgeNewTask task}) =>
+      RustLib.instance.api.crateApiSessionAgentHostAddScheduledTask(
+        that: this,
+        task: task,
+      );
 
   Stream<BridgeEvent> agentAnnouncements() => RustLib.instance.api
       .crateApiSessionAgentHostAgentAnnouncements(that: this);
@@ -51416,6 +51469,7 @@ class AgentHostImpl extends RustOpaque implements AgentHost {
 
   Future<BridgeAddedRoutine> agentRoutineAdd({
     required String name,
+    required String id,
     required String title,
     required String prompt,
     required BridgeSchedule schedule,
@@ -51423,6 +51477,7 @@ class AgentHostImpl extends RustOpaque implements AgentHost {
   }) => RustLib.instance.api.crateApiSessionAgentHostAgentRoutineAdd(
     that: this,
     name: name,
+    id: id,
     title: title,
     prompt: prompt,
     schedule: schedule,

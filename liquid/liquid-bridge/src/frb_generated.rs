@@ -129,15 +129,8 @@ fn wire__crate__api__session__AgentHost_add_scheduled_task_impl(
             let api_that = <RustOpaqueMoi<
                 flutter_rust_bridge::for_generated::RustAutoOpaqueInner<AgentHost>,
             >>::sse_decode(&mut deserializer);
-            let api_title = <String>::sse_decode(&mut deserializer);
-            let api_prompt = <String>::sse_decode(&mut deserializer);
-            let api_schedule = <crate::api::details::BridgeSchedule>::sse_decode(&mut deserializer);
-            let api_delivery = <crate::api::details::BridgeDelivery>::sse_decode(&mut deserializer);
-            let api_filters = <Vec<crate::api::scheduled_tasks::BridgeWebhookFilter>>::sse_decode(
-                &mut deserializer,
-            );
-            let api_setup =
-                <crate::api::scheduled_tasks::BridgeTaskSetup>::sse_decode(&mut deserializer);
+            let api_task =
+                <crate::api::scheduled_tasks::BridgeNewTask>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, String>((move || {
@@ -157,12 +150,7 @@ fn wire__crate__api__session__AgentHost_add_scheduled_task_impl(
                     let api_that_guard = api_that_guard.unwrap();
                     let output_ok = crate::api::session::AgentHost::add_scheduled_task(
                         &*api_that_guard,
-                        api_title,
-                        api_prompt,
-                        api_schedule,
-                        api_delivery,
-                        api_filters,
-                        api_setup,
+                        api_task,
                     )?;
                     std::result::Result::Ok(output_ok)
                 })())
@@ -625,6 +613,7 @@ fn wire__crate__api__session__AgentHost_agent_routine_add_impl(
                 flutter_rust_bridge::for_generated::RustAutoOpaqueInner<AgentHost>,
             >>::sse_decode(&mut deserializer);
             let api_name = <String>::sse_decode(&mut deserializer);
+            let api_id = <String>::sse_decode(&mut deserializer);
             let api_title = <String>::sse_decode(&mut deserializer);
             let api_prompt = <String>::sse_decode(&mut deserializer);
             let api_schedule = <crate::api::details::BridgeSchedule>::sse_decode(&mut deserializer);
@@ -649,6 +638,7 @@ fn wire__crate__api__session__AgentHost_agent_routine_add_impl(
                     let output_ok = crate::api::session::AgentHost::agent_routine_add(
                         &*api_that_guard,
                         api_name,
+                        api_id,
                         api_title,
                         api_prompt,
                         api_schedule,
@@ -25547,6 +25537,30 @@ impl SseDecode for crate::api::workspace::BridgeMutationKind {
     }
 }
 
+impl SseDecode for crate::api::scheduled_tasks::BridgeNewTask {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_id = <String>::sse_decode(deserializer);
+        let mut var_title = <String>::sse_decode(deserializer);
+        let mut var_prompt = <String>::sse_decode(deserializer);
+        let mut var_schedule = <crate::api::details::BridgeSchedule>::sse_decode(deserializer);
+        let mut var_delivery = <crate::api::details::BridgeDelivery>::sse_decode(deserializer);
+        let mut var_filters =
+            <Vec<crate::api::scheduled_tasks::BridgeWebhookFilter>>::sse_decode(deserializer);
+        let mut var_setup =
+            <crate::api::scheduled_tasks::BridgeTaskSetup>::sse_decode(deserializer);
+        return crate::api::scheduled_tasks::BridgeNewTask {
+            id: var_id,
+            title: var_title,
+            prompt: var_prompt,
+            schedule: var_schedule,
+            delivery: var_delivery,
+            filters: var_filters,
+            setup: var_setup,
+        };
+    }
+}
+
 impl SseDecode for crate::api::database::BridgeNumberFormat {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -41804,6 +41818,32 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::workspace::BridgeMutationKind
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::scheduled_tasks::BridgeNewTask {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.id.into_into_dart().into_dart(),
+            self.title.into_into_dart().into_dart(),
+            self.prompt.into_into_dart().into_dart(),
+            self.schedule.into_into_dart().into_dart(),
+            self.delivery.into_into_dart().into_dart(),
+            self.filters.into_into_dart().into_dart(),
+            self.setup.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::scheduled_tasks::BridgeNewTask
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::scheduled_tasks::BridgeNewTask>
+    for crate::api::scheduled_tasks::BridgeNewTask
+{
+    fn into_into_dart(self) -> crate::api::scheduled_tasks::BridgeNewTask {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::database::BridgeNumberFormat {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -50905,6 +50945,22 @@ impl SseEncode for crate::api::workspace::BridgeMutationKind {
             },
             serializer,
         );
+    }
+}
+
+impl SseEncode for crate::api::scheduled_tasks::BridgeNewTask {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.id, serializer);
+        <String>::sse_encode(self.title, serializer);
+        <String>::sse_encode(self.prompt, serializer);
+        <crate::api::details::BridgeSchedule>::sse_encode(self.schedule, serializer);
+        <crate::api::details::BridgeDelivery>::sse_encode(self.delivery, serializer);
+        <Vec<crate::api::scheduled_tasks::BridgeWebhookFilter>>::sse_encode(
+            self.filters,
+            serializer,
+        );
+        <crate::api::scheduled_tasks::BridgeTaskSetup>::sse_encode(self.setup, serializer);
     }
 }
 
