@@ -44,7 +44,7 @@ class LinkedItemsTab extends StatefulWidget {
 }
 
 class _LinkedItemsTabState extends State<LinkedItemsTab> {
-  final _peekFocus = FocusNode(debugLabel: 'Linked item');
+  final _focus = FocusNode(debugLabel: 'Linked items', skipTraversal: true);
   _Open? _open;
   int _opening = 0;
 
@@ -53,7 +53,7 @@ class _LinkedItemsTabState extends State<LinkedItemsTab> {
 
   @override
   void dispose() {
-    _peekFocus.dispose();
+    _focus.dispose();
     super.dispose();
   }
 
@@ -70,6 +70,7 @@ class _LinkedItemsTabState extends State<LinkedItemsTab> {
     final url = link.pullRequest.url;
     if (linkModifierHeld) return openLink(_state, url);
     final opening = ++_opening;
+    _focus.requestFocus();
     final RepositoryCheckout? checkout;
     try {
       checkout = await _checkoutOf(link.key);
@@ -91,6 +92,8 @@ class _LinkedItemsTabState extends State<LinkedItemsTab> {
       unawaited(openLink(_state, link.url));
       return;
     }
+    _opening++;
+    _focus.requestFocus();
     _show(
       IssueRow(
         BridgeIssueSummary(
@@ -116,10 +119,8 @@ class _LinkedItemsTabState extends State<LinkedItemsTab> {
     );
   }
 
-  void _show(RepositoryRow row, RepositoryCheckout checkout) {
-    setState(() => _open = (row: row, checkout: Future.value(checkout)));
-    _peekFocus.requestFocus();
-  }
+  void _show(RepositoryRow row, RepositoryCheckout checkout) =>
+      setState(() => _open = (row: row, checkout: Future.value(checkout)));
 
   Future<void> _unlink(HostThread listed, BridgeLinkedPullRequest link) async {
     final HostThread(:host, :root, :thread) = listed;
@@ -143,7 +144,7 @@ class _LinkedItemsTabState extends State<LinkedItemsTab> {
     if (_open case final open?) {
       return RepositoryPeek(
         key: ValueKey(open.row.url),
-        focusNode: _peekFocus,
+        focusNode: _focus,
         state: _state,
         row: open.row,
         checkout: open.checkout,
@@ -151,9 +152,12 @@ class _LinkedItemsTabState extends State<LinkedItemsTab> {
         onClose: () => setState(() => _open = null),
       );
     }
-    return ListenableBuilder(
-      listenable: Listenable.merge([_state.recent, _sort]),
-      builder: (context, _) => _list(context, _thread.listed),
+    return Focus(
+      focusNode: _focus,
+      child: ListenableBuilder(
+        listenable: Listenable.merge([_state.recent, _sort]),
+        builder: (context, _) => _list(context, _thread.listed),
+      ),
     );
   }
 

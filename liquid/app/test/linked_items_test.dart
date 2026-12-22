@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/gestures.dart';
@@ -161,6 +162,26 @@ void main() {
     await tap(tester, find.text('Change 9'));
     expect(opened, ['https://github.com/acme/web/pull/9']);
     expectNone(find.byType(PullRequestView));
+  });
+
+  testWidgets('an opened pull request closes with Esc, and one that opens late '
+      'leaves the focus where the person moved it', (tester) async {
+    final chat = await showLinked(tester, links: [linkOf(4)]);
+    chat.host.gitBackend.detail = pullRequestDetailOf(title: 'Change 4');
+    await tap(tester, find.text('Change 4'));
+    expectOne(find.byType(PullRequestView));
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expectNone(find.byType(PullRequestView));
+
+    final gate = chat.host.gates['gitProjects'] = Completer<void>();
+    await tap(tester, find.text('Change 4'));
+    await tap(tester, chat.composer);
+    expect(chat.composerFocused, isTrue);
+    gate.complete();
+    await tester.pumpAndSettle();
+    expectOne(find.byType(PullRequestView));
+    expect(chat.composerFocused, isTrue);
   });
 
   testWidgets('a linked issue opens in the panel', (tester) async {
