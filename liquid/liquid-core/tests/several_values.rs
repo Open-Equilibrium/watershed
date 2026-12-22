@@ -303,6 +303,14 @@ fn a_row_stands_in_the_column_of_each_value_and_a_total_counts_it_once() {
     assert_eq!(totals[0].1, liquid_core::Value::Number(3.0));
     let groups = t.w.groups(&t.table, &query, &t.labels).unwrap();
     assert_eq!(groups[2].totals[0].1, liquid_core::Value::Number(1.0));
+    let sum = |part: fn(&liquid_core::Group) -> usize| groups.iter().map(part).sum::<usize>();
+    let several = t
+        .held()
+        .iter()
+        .filter(|cell| matches!(cell, Cell::Options(held) if held.len() > 1))
+        .count();
+    assert_eq!(sum(|group| group.count - group.again), t.rows.len());
+    assert_eq!((sum(|group| group.spread), several > 0), (several, true));
 }
 
 #[test]
@@ -703,6 +711,32 @@ fn a_view_joins_a_table_of_one_value_with_one_of_several() {
     );
     let any = Options(vec![value("Safari"), value("Customer")]);
     assert_eq!(found(Match::AnyOf(any)), sorted(vec![first, request]));
+}
+
+#[test]
+fn a_field_added_for_a_column_of_several_values_holds_several_too() {
+    let mut b = both();
+    let area = area(&mut b.t.w, "Sales");
+    let deals = table_in_area(&mut b.t.w, &area, "Deals");
+    let choose = Mutation::SetViewTables {
+        page: b.page.clone(),
+        view: b.view.clone(),
+        tables: vec![b.t.table.clone(), b.requests.clone(), deals.clone()],
+    };
+    apply(&mut b.t.w, choose).unwrap();
+    let column = b.labels().field.id;
+    let add = Mutation::AddColumn {
+        page: b.page.clone(),
+        view: b.view.clone(),
+        tables: vec![deals.clone()],
+        name: "Labels".into(),
+        kind: FieldKind::Select,
+        column: Some(column),
+    };
+    apply(&mut b.t.w, add).unwrap();
+    let database = b.t.w.database(&deals).unwrap().unwrap();
+    let added = database.fields.iter().find(|field| field.name == "Labels");
+    assert!(added.unwrap().several);
 }
 
 #[test]

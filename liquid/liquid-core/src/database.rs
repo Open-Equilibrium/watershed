@@ -431,6 +431,16 @@ pub(crate) fn add_field(
     Ok(field)
 }
 
+pub(crate) fn hold_several(
+    doc: &mut AutoCommit,
+    block: &BlockId,
+    field_id: &FieldId,
+) -> Result<(), Error> {
+    let (entry, _) = field(doc, block, field_id)?;
+    doc.put(&entry, SEVERAL, true)?;
+    Ok(())
+}
+
 pub(crate) fn field(
     doc: &AutoCommit,
     block: &BlockId,

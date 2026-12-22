@@ -157,6 +157,8 @@ pub(crate) fn trimmed(database: &Database, filter: &Filter) -> Filter {
 pub struct Group {
     pub value: Cell,
     pub count: usize,
+    pub again: usize,
+    pub spread: usize,
     pub rows: Vec<Row>,
     pub totals: Vec<(FieldId, crate::Value)>,
 }
@@ -268,6 +270,8 @@ fn member(kind: FieldKind, cell: Option<&Cell>, unit: GroupUnit) -> Option<Cell>
 pub(crate) struct Bucket<T> {
     pub(crate) value: Cell,
     pub(crate) count: usize,
+    pub(crate) again: usize,
+    pub(crate) spread: usize,
     pub(crate) rows: Vec<T>,
 }
 
@@ -280,6 +284,8 @@ pub(crate) fn buckets<'a, T: Clone>(
     let new_group = |value| Bucket {
         value,
         count: 0,
+        again: 0,
+        spread: 0,
         rows: Vec::new(),
     };
     let mut groups = vec![new_group(Cell::Empty)];
@@ -332,6 +338,12 @@ pub(crate) fn buckets<'a, T: Clone>(
             add(also, row.clone());
         }
         add(at, row);
+        if let [first, others @ ..] = &counted[..] {
+            groups[*first].spread += 1;
+            for &other in others.iter().chain([&at]) {
+                groups[other].again += 1;
+            }
+        }
     }
     groups.retain(|group| group.value != Cell::Empty || group.count > 0);
     if dynamic {
@@ -386,6 +398,8 @@ pub(crate) fn groups(
             Group {
                 value: bucket.value,
                 count: bucket.count,
+                again: bucket.again,
+                spread: bucket.spread,
                 rows: shown,
                 totals,
             }

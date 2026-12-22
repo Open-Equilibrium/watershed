@@ -133,6 +133,8 @@ impl<S: Store> Workspace<S> {
             .map(|((bucket, totals), size)| JoinedGroup {
                 value: bucket.value,
                 count: bucket.count,
+                again: bucket.again,
+                spread: bucket.spread,
                 rows: rows.by_ref().take(size).collect(),
                 totals,
             })

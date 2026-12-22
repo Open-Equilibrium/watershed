@@ -456,11 +456,21 @@ impl<S: Store> Workspace<S> {
         if tables.is_empty() {
             return Err(Error::NotFound);
         }
+        let several = match column {
+            Some(id) if kind == FieldKind::Select => {
+                let shown = self.joined_tables(&Permission::Owner, page, view)?;
+                shown.column(id)?.field.several
+            }
+            _ => false,
+        };
         let mut made: Vec<(BlockId, FieldId)> = Vec::new();
         let mut written = Written::views(page);
         for table in tables {
             let doc = self.table_doc(table)?;
             let field = database::add_field(doc, table, Place::Last, name, kind)?;
+            if several {
+                database::hold_several(doc, table, &field)?;
+            }
             written.absorb(table_changed(table, None));
             made.push((table.clone(), field));
         }

@@ -33,6 +33,8 @@ pub struct JoinedRows {
 pub struct JoinedGroup {
     pub value: Cell,
     pub count: usize,
+    pub again: usize,
+    pub spread: usize,
     pub rows: Vec<JoinedRow>,
     pub totals: Vec<(FieldId, crate::Value)>,
 }
