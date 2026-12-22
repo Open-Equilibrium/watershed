@@ -12,6 +12,7 @@ import 'package:liquid/src/agent/rich_text/rich_field.dart';
 import 'package:liquid/src/editing/line_history.dart';
 import 'package:liquid/src/theme/theme.dart';
 
+import '../test/mac_input.dart';
 import 'measuring.dart';
 
 const _keystrokes = 300;
@@ -39,7 +40,7 @@ void main() {
     final keys = PromptFormatter(onKeys: (_) {}, fillSecret: (_) => false);
     final report = <String, Object>{'lines': 2000, 'keystrokes': _keystrokes};
     for (final rich in [true, false]) {
-      var caret = prompt.indexOf('Some', prompt.length ~/ 2) + 4;
+      final caret = prompt.indexOf('Some', prompt.length ~/ 2) + 4;
       final text = CitationText.fromValue(
         TextEditingValue(
           text: prompt,
@@ -85,16 +86,11 @@ void main() {
       final timings = <FrameTiming>[];
       SchedulerBinding.instance.addTimingsCallback(timings.addAll);
       final edits = <double>[];
+      final system = MacInput(tester);
       for (var index = 0; index < _keystrokes; index++) {
-        final typed = text.text.replaceRange(caret, caret, 'x');
-        caret++;
+        system.hear();
         final watch = Stopwatch()..start();
-        tester.testTextInput.updateEditingValue(
-          TextEditingValue(
-            text: typed,
-            selection: TextSelection.collapsed(offset: caret),
-          ),
-        );
+        await system.type('x');
         edits.add(watch.elapsedMicroseconds / 1000);
         await SchedulerBinding.instance.endOfFrame;
         await Future<void>.delayed(const Duration(milliseconds: 30));
