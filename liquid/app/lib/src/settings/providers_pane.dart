@@ -178,11 +178,8 @@ class _ProvidersPaneState extends HostPaneState<ProvidersPane> {
           title: 'Remove the ${status.name} provider instance?',
           action: read.hasData ? 'Delete instance' : null,
           children: [
-            Text(
-              'Its threads can no longer continue on it. Its sign-in and files '
-              'on ${widget.place} stay.',
-              style: DangerDialog.text(context),
-            ),
+            for (final text in _removal(status.driver, widget.place))
+              Text(text, style: DangerDialog.text(context)),
             if (read.data case final using? when using.isNotEmpty)
               Text(
                 'These settings use it and will be reset: ${using.join(', ')}.',
@@ -533,3 +530,20 @@ const providersTexts = [
   toolApprovalsText,
   autoUpdateProvidersText,
 ];
+
+List<String> _removal(String driver, String place) {
+  const gone = 'Its threads can no longer continue on it.';
+  final kept = switch (driver) {
+    'claudeAgent' => 'prompt history, pasted text and images, usage reports',
+    'codex' => 'prompt history, memories, attachments',
+    _ => null,
+  };
+  if (kept == null) return ['$gone Its sign-in and files on $place stay.'];
+  return [
+    gone,
+    'This deletes what it kept outside its own folder on $place: $kept, '
+        'caches, logs and state. It cannot be undone.',
+    'Its own folder, threads and sign-in stay, and any file Liquid does not '
+        'know.',
+  ];
+}
