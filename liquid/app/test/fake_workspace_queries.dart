@@ -250,6 +250,12 @@ extension _FakeQueries on FakeWorkspace {
       BridgeQueryKind.agentRoles => answer(agentRoles: [...agentRoles]),
       BridgeQueryKind.agentGrants => answer(agentGrants: [...agentGrants]),
       BridgeQueryKind.app => answer(app: appSummaries[query.block]),
+      BridgeQueryKind.appDraft => answer(
+        app: switch (appSummaries[query.block]) {
+          final summary? when summary.draft?.thread != null => summary,
+          _ => null,
+        },
+      ),
       BridgeQueryKind.allows => answer(
         allows: [
           for (final role in roles)

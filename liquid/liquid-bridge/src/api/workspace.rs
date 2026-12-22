@@ -250,6 +250,7 @@ pub enum BridgeQueryKind {
     Proposals,
     AgentRoles,
     AgentGrants,
+    AppDraft,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

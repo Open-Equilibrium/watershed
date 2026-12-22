@@ -1456,6 +1456,12 @@ class WorkspaceState {
     });
   }
 
+  Future<BridgeApp?> agentDraft(BridgeAppEntry app) async {
+    unawaited(_summaries.remove(app.id));
+    final asked = query(BridgeQueryKind.appDraft, page: app.page, block: app.id);
+    return (await read(asked)).app;
+  }
+
   Future<void> _readAutomations() async {
     final answer = await read(query(BridgeQueryKind.automations));
     if (!_disposed) automations.value = answer.automations;

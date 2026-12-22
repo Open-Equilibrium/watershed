@@ -81,18 +81,18 @@ class AgentWork {
   }
 
   Future<void> _readDraft(BridgeAppEntry app) async {
-    final BridgeApp summary;
+    final BridgeApp? drafted;
     try {
-      summary = await _state.appSummary(app, fresh: true);
+      drafted = await _state.agentDraft(app);
     } on Object {
       return;
     }
     if (_closed) return;
     final kept = {...drafts.value};
-    if (summary.draft?.thread == null) {
+    if (drafted == null) {
       kept.remove(app.id);
     } else {
-      kept[app.id] = summary;
+      kept[app.id] = drafted;
     }
     drafts.value = kept;
   }
