@@ -1278,6 +1278,10 @@ impl AgentSession {
         run(self.thread.cancel_setup())
     }
 
+    pub fn retry_setup(&self, turn: i64) -> Result<(), String> {
+        run(self.thread.retry_setup(u64::try_from(turn).unwrap_or(0)))
+    }
+
     pub fn stop(&self) -> Result<(), String> {
         run(self.thread.stop())
     }

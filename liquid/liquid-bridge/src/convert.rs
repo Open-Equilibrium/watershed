@@ -447,6 +447,7 @@ pub(crate) fn turn(turn: Turn) -> BridgeTurn {
         added: int(turn.added),
         removed: int(turn.removed),
         checkpoint: turn.checkpoint,
+        retryable: turn.retryable,
     }
 }
 

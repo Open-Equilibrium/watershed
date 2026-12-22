@@ -32,6 +32,7 @@ pub struct BridgeTurn {
     pub added: i64,
     pub removed: i64,
     pub checkpoint: bool,
+    pub retryable: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
