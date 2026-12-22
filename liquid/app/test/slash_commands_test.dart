@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/whiteboard/board_controller.dart';
@@ -47,10 +46,8 @@ void main() {
     tester.testTextInput.updateEditingValue(
       TextEditingValue(
         text: text,
-        selection: TextSelection.collapsed(offset: text.length),
-        composing: composing
-            ? TextRange(start: 0, end: text.length)
-            : TextRange.empty,
+        selection: .collapsed(offset: text.length),
+        composing: composing ? TextRange(start: 0, end: text.length) : .empty,
       ),
     );
     await tester.pumpAndSettle();
@@ -65,8 +62,8 @@ void main() {
   Future<void> addTable(WidgetTester tester, int index) async {
     await type(tester, index, '/');
     await type(tester, index, 'table');
-    await key(tester, LogicalKeyboardKey.enter);
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
+    await key(tester, .enter);
   }
 
   final menu = find.byKey(const Key('slash commands'));
@@ -80,18 +77,12 @@ void main() {
   String databaseName(int index) =>
       kit.fake.databases[viewAt(index).block]!.name;
 
-  int renames() => kit.fake.applied
-      .where((applied) => applied.kind == BridgeMutationKind.renameView)
-      .length;
+  int renames() =>
+      kit.fake.applied.where((applied) => applied.kind == .renameView).length;
 
   Future<void> rename(WidgetTester tester, String title) async {
     await kit.workspace.apply(
-      mutation(
-        BridgeMutationKind.renameView,
-        page: kit.page,
-        view: viewAt(0).id,
-        text: title,
-      ),
+      mutation(.renameView, page: kit.page, view: viewAt(0).id, text: title),
     );
     await tester.pumpAndSettle();
   }
@@ -132,7 +123,7 @@ void main() {
     await typeIn(tester, 'dr');
     expectOne(item('Draw'));
     expectNone(item('Whiteboard'));
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
     expect(
       kit.fake.views[kit.page]!.map((view) => view.kind),
       [BridgeBlockKind.whiteboard, BridgeBlockKind.section],
@@ -161,7 +152,7 @@ void main() {
     await tester.pump();
     await typeIn(tester, '/');
     await typeIn(tester, 'inline');
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
     expectOne(find.byType(FormulaField));
     expectNone(sectionText('/inline'));
   });
@@ -174,11 +165,11 @@ void main() {
       await tester.pump();
       await typeIn(tester, '/');
       await typeIn(tester, 'whiteboard');
-      kit.fake.gatedKinds = {BridgeMutationKind.addWhiteboardBlock};
+      kit.fake.gatedKinds = {.addWhiteboardBlock};
       kit.fake.gate = Completer<void>();
-      await key(tester, LogicalKeyboardKey.enter);
+      await key(tester, .enter);
       kit.fake.gate!.complete();
-      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.runAsync(() => Future<void>.delayed(.zero));
       kit.workspace.dropPendingPlacements();
       await tester.pump();
       await tester.pump();
@@ -197,16 +188,16 @@ void main() {
       await tester.pump();
       await typeIn(tester, '/');
       await typeIn(tester, 'inline');
-      kit.fake.deferReads(BridgeQueryKind.tables);
-      await key(tester, LogicalKeyboardKey.enter);
-      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      kit.fake.deferReads(.tables);
+      await key(tester, .enter);
+      await tester.runAsync(() => Future<void>.delayed(.zero));
       expect(kit.fake.deferred, isNotEmpty);
       kit.workspace.dropPendingPlacements();
       for (final release in [...kit.fake.deferred!]) {
         release.complete();
       }
       kit.fake.deferredKinds = {};
-      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.runAsync(() => Future<void>.delayed(.zero));
       await tester.pump();
       await tester.pump();
       expectNone(find.byType(FormulaField));

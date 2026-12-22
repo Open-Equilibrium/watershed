@@ -4,14 +4,12 @@ import 'dart:ui' show Offset, Size;
 const deviceViewportMin = 240;
 const deviceViewportMax = 3840;
 
-class DevicePreset {
-  const DevicePreset(this.label, this.width, this.height, this.id);
-
-  final String label;
-  final String id;
-  final int width;
-  final int height;
-
+class const DevicePreset(
+  final String label,
+  final int width,
+  final int height,
+  final String id,
+) {
   String get detail => '$width × $height';
 }
 
@@ -120,17 +118,12 @@ DeviceSize sizeAtAspectRatio(
       : (width: secondary, height: primary);
 }
 
-enum DeviceResizeEdge {
+enum DeviceResizeEdge(final double sx, final double sy) {
   west(-1, 0),
   east(1, 0),
   south(0, 1),
   southWest(-1, 1),
-  southEast(1, 1);
-
-  const DeviceResizeEdge(this.sx, this.sy);
-
-  final double sx;
-  final double sy;
+  southEast(1, 1),
 }
 
 int clampDeviceDimension(double value) =>

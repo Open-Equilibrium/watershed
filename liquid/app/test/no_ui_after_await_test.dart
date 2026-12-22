@@ -175,26 +175,15 @@ bool _isTaintedClosure(FunctionBody body, _Scope? outer) {
   return _isAsyncHelper(call);
 }
 
-final class _Span {
-  const _Span(this.start, this.end);
-
-  final int start;
-  final int end;
-
+final class const _Span(final int start, final int end) {
   bool holds(AstNode node) => start <= node.offset && node.end <= end;
 }
 
-final class _Taint {
-  const _Taint({
-    required this.from,
-    required this.anchor,
-    required this.exclusions,
-  });
-
-  final int from;
-  final int anchor;
-  final List<_Span> exclusions;
-
+final class const _Taint({
+  required final int from,
+  required final int anchor,
+  required final List<_Span> exclusions,
+}) {
   bool covers(AstNode node) {
     final reached =
         node.end > from || (node.end == from && node.offset <= anchor);
@@ -202,22 +191,18 @@ final class _Taint {
   }
 }
 
-final class _Scope {
-  const _Scope({required this.external, required this.taints});
-
-  final bool external;
-  final List<_Taint> taints;
-
+final class const _Scope({
+  required final bool external,
+  required final List<_Taint> taints,
+}) {
   bool covers(AstNode node) =>
       external || taints.any((taint) => taint.covers(node));
 }
 
-final class _Exit {
-  const _Exit({required this.span, required this.loops});
-
-  final _Span? span;
-  final List<AstNode> loops;
-}
+final class const _Exit({
+  required final _Span? span,
+  required final List<AstNode> loops,
+});
 
 Iterable<AstNode> _siblingBranches(AstNode parent, AstNode child) =>
     switch (parent) {
@@ -348,10 +333,8 @@ _Exit _exitOf(AstNode anchor, AstNode root) {
   return _Exit(span: null, loops: _loopsFrom(anchor, root));
 }
 
-final class _TaintScan extends RecursiveAstVisitor<void> {
-  _TaintScan(this._root);
-
-  final FunctionBody _root;
+final class _TaintScan(final FunctionBody _root)
+    extends RecursiveAstVisitor<void> {
   final _points = <({AstNode anchor, int from, _Exit exit})>[];
   final _loops = <AstNode>[];
 
@@ -432,11 +415,10 @@ final class _TaintScan extends RecursiveAstVisitor<void> {
   }
 }
 
-final class _Detector extends RecursiveAstVisitor<void> {
-  _Detector(this._result, this._sinkMethods);
-
-  final ParseStringResult _result;
-  final Map<String, String> _sinkMethods;
+final class _Detector(
+  final ParseStringResult _result,
+  final Map<String, String> _sinkMethods,
+) extends RecursiveAstVisitor<void> {
   final _scopes = <_Scope>[];
   final hits = <({int line, String sink})>[];
   final calls = <String>{};
@@ -532,7 +514,7 @@ final class _Detector extends RecursiveAstVisitor<void> {
   }
 }
 
-final class _Declarations extends RecursiveAstVisitor<void> {
+final class _Declarations() extends RecursiveAstVisitor<void> {
   final found = <({String name, AstNode node})>[];
 
   @override

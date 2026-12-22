@@ -7,16 +7,17 @@ import 'sync.dart';
 
 typedef _Read<T> = ({DateTime at, DateTime? applied, T? value});
 
-abstract class HostReadings<T extends Object> extends ChangeNotifier {
-  HostReadings(this.sync, this._what, this._stale, {DateTime Function()? clock})
-    : _clock = clock ?? DateTime.now {
+abstract class HostReadings<T extends Object>(
+  final CapabilitiesSync sync,
+  final String _what,
+  final Duration _stale, {
+  DateTime Function()? clock,
+}) extends ChangeNotifier {
+  this : _clock = clock ?? DateTime.now {
     sync.addListener(look);
     _lifecycle = AppLifecycleListener(onResume: look);
   }
 
-  final CapabilitiesSync sync;
-  final String _what;
-  final Duration _stale;
   final DateTime Function() _clock;
   late final AppLifecycleListener _lifecycle;
   final _reads = <String?, _Read<T>>{};

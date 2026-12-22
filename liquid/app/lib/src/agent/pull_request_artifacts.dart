@@ -21,33 +21,23 @@ const _pieceLength = 2000;
 
 typedef ArtifactView = Widget Function(String page, String name);
 
-class PullRequestArtifacts extends StatefulWidget {
-  const PullRequestArtifacts({
-    super.key,
-    required this.state,
-    required this.git,
-    required this.url,
-    required this.number,
-    required this.head,
-    required this.refreshes,
-    required this.active,
-  });
-
-  final SessionState state;
-  final GitBackend git;
-  final String url;
-  final int number;
-  final String? head;
-  final int refreshes;
-  final bool active;
-
+class const PullRequestArtifacts({
+  super.key,
+  required final SessionState state,
+  required final GitBackend git,
+  required final String url,
+  required final int number,
+  required final String? head,
+  required final int refreshes,
+  required final bool active,
+}) extends StatefulWidget {
   static ArtifactView view = webKitArtifactView;
 
   @override
   State<PullRequestArtifacts> createState() => _PullRequestArtifactsState();
 }
 
-class _PullRequestArtifactsState extends State<PullRequestArtifacts> {
+class _PullRequestArtifactsState() extends State<PullRequestArtifacts> {
   var _page = 1;
   int? _open;
   var _reads = 0;
@@ -107,7 +97,7 @@ class _PullRequestArtifactsState extends State<PullRequestArtifacts> {
       _error = error;
       if (error != null) return;
       _read = found;
-      _readAt = DateTime.now();
+      _readAt = .now();
     });
   }
 
@@ -118,15 +108,12 @@ class _PullRequestArtifactsState extends State<PullRequestArtifacts> {
     final error = _error;
     if (read == null && error == null) return const LoadingRow();
     if (error == null && _page == 1 && read!.items.isEmpty) {
-      return const PageNotice(
-        'No artifacts for this revision',
-        align: TextAlign.center,
-      );
+      return const PageNotice('No artifacts for this revision', align: .center);
     }
     final more = read?.more ?? false;
     return ListView(
       key: ValueKey(_page),
-      padding: const EdgeInsets.only(bottom: WsMetrics.space4),
+      padding: const .only(bottom: WsMetrics.space4),
       children: [
         if (error != null)
           WarningNotice(
@@ -142,9 +129,9 @@ class _PullRequestArtifactsState extends State<PullRequestArtifacts> {
           _row(item),
         if (_page > 1 || more)
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: WsMetrics.space3),
+            padding: const .symmetric(vertical: WsMetrics.space3),
             child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              mainAxisAlignment: .spaceBetween,
               children: [
                 SecondaryButton(
                   label: 'Previous',
@@ -180,7 +167,7 @@ class _PullRequestArtifactsState extends State<PullRequestArtifacts> {
     return DecoratedBox(
       decoration: ruledBox(ws),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: .stretch,
         children: [
           Semantics(
             button: folds,
@@ -192,7 +179,7 @@ class _PullRequestArtifactsState extends State<PullRequestArtifacts> {
                   ? () => setState(() => _open = open ? null : item.number)
                   : onGitHub,
               child: Padding(
-                padding: const EdgeInsets.symmetric(
+                padding: const .symmetric(
                   vertical: WsMetrics.space2,
                   horizontal: WsMetrics.space1,
                 ),
@@ -206,7 +193,7 @@ class _PullRequestArtifactsState extends State<PullRequestArtifacts> {
                     ),
                     Expanded(
                       child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                        crossAxisAlignment: .start,
                         children: [
                           Text(
                             item.name,
@@ -221,7 +208,7 @@ class _PullRequestArtifactsState extends State<PullRequestArtifacts> {
                                     child: Text(
                                       '@$author',
                                       maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
+                                      overflow: .ellipsis,
                                       style: muted,
                                     ),
                                   ),
@@ -255,7 +242,7 @@ class _PullRequestArtifactsState extends State<PullRequestArtifacts> {
           if (open) ...[
             if (markdown != null)
               Padding(
-                padding: const EdgeInsets.all(WsMetrics.space2),
+                padding: const .all(WsMetrics.space2),
                 child: MarkdownView(text: markdown, chat: true),
               ),
             if (html != null)
@@ -269,7 +256,7 @@ class _PullRequestArtifactsState extends State<PullRequestArtifacts> {
                 ),
               ),
             Align(
-              alignment: Alignment.centerLeft,
+              alignment: .centerLeft,
               child: GhostButton(
                 label: 'Open on GitHub',
                 icon: LucideIcons.externalLink,
@@ -283,17 +270,16 @@ class _PullRequestArtifactsState extends State<PullRequestArtifacts> {
   }
 }
 
-class _HtmlArtifact extends StatefulWidget {
-  const _HtmlArtifact({super.key, required this.name, required this.read});
-
-  final String name;
-  final Future<BridgeArtifactHtml?> Function() read;
-
+class const _HtmlArtifact({
+  super.key,
+  required final String name,
+  required final Future<BridgeArtifactHtml?> Function() read,
+}) extends StatefulWidget {
   @override
   State<_HtmlArtifact> createState() => _HtmlArtifactState();
 }
 
-class _HtmlArtifactState extends State<_HtmlArtifact> {
+class _HtmlArtifactState() extends State<_HtmlArtifact> {
   late final _reading = widget.read();
   var _preview = false;
   List<String>? _lines;
@@ -304,14 +290,14 @@ class _HtmlArtifactState extends State<_HtmlArtifact> {
     return FutureBuilder(
       future: _reading,
       builder: (context, read) {
-        if (read.connectionState != ConnectionState.done) {
+        if (read.connectionState != .done) {
           return const LoadingRow();
         }
         final html = read.data;
         if (html == null) {
           final error = read.error;
           return Padding(
-            padding: const EdgeInsets.all(WsMetrics.space3),
+            padding: const .all(WsMetrics.space3),
             child: Text(
               error == null ? 'Preview unavailable' : '$error',
               style: smallStyle(ws.textMuted),
@@ -319,16 +305,16 @@ class _HtmlArtifactState extends State<_HtmlArtifact> {
           );
         }
         return Container(
-          margin: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
+          margin: const .symmetric(horizontal: WsMetrics.space2),
           decoration: roundedBox(null, border: ws.border),
-          clipBehavior: Clip.antiAlias,
+          clipBehavior: .antiAlias,
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: .stretch,
             children: [
               Padding(
-                padding: const EdgeInsets.all(WsMetrics.space1),
+                padding: const .all(WsMetrics.space1),
                 child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  mainAxisAlignment: .spaceBetween,
                   children: [
                     Segments<bool>(
                       dense: true,
@@ -369,7 +355,7 @@ class _HtmlArtifactState extends State<_HtmlArtifact> {
       child: SelectionArea(
         child: ListView.builder(
           shrinkWrap: lines.length < 40,
-          padding: const EdgeInsets.all(WsMetrics.space3),
+          padding: const .all(WsMetrics.space3),
           itemCount: lines.length,
           itemBuilder: (context, index) => Text(lines[index], style: style),
         ),

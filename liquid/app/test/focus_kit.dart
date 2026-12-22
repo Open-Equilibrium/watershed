@@ -26,15 +26,14 @@ List<String> heardAnnouncements() {
   return heard;
 }
 
-Future<void> undo(WidgetTester tester) =>
-    chord(tester, LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.keyZ);
+Future<void> undo(WidgetTester tester) => chord(tester, .metaLeft, .keyZ);
 
 Future<void> tabTo(WidgetTester tester, Finder target) async {
   final inside = find.descendant(of: target, matching: find.byType(Focus));
   for (var press = 0; press < 30; press++) {
     final focus = FocusManager.instance.primaryFocus?.context;
     if (focus != null && inside.evaluate().contains(focus)) return;
-    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyEvent(.tab);
     await tester.pumpAndSettle();
   }
   fail('Tab never reached $target');
@@ -115,7 +114,7 @@ Future<void> pumpApp(
   if (size != null) await tester.binding.setSurfaceSize(size);
   await tester.pumpWidget(
     MaterialApp(
-      theme: liquidTheme(Brightness.light),
+      theme: liquidTheme(.light),
       builder: (context, child) => MediaQuery(
         data: MediaQuery.of(context).copyWith(disableAnimations: !motion),
         child: child ?? const SizedBox.shrink(),

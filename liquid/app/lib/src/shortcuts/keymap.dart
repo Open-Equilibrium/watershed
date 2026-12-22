@@ -4,27 +4,17 @@ import 'package:flutter/widgets.dart';
 
 const liquidKey = LogicalKeyboardKey.f18;
 
-final ShortcutActivator escapeKey = const Keys(LogicalKeyboardKey.escape)
-    .activator;
+final ShortcutActivator escapeKey = const Keys(.escape).activator;
 
 @immutable
-class Keys {
-  const Keys(
-    this.key, {
-    this.liquid = false,
-    this.meta = false,
-    this.alt = false,
-    this.shift = false,
-    this.control = false,
-  });
-
-  final LogicalKeyboardKey key;
-  final bool liquid;
-  final bool meta;
-  final bool alt;
-  final bool shift;
-  final bool control;
-
+class const Keys(
+  final LogicalKeyboardKey key, {
+  final bool liquid = false,
+  final bool meta = false,
+  final bool alt = false,
+  final bool shift = false,
+  final bool control = false,
+}) {
   ShortcutActivator get activator => _KeysActivator(this);
 
   ShortcutActivator get repeating => _KeysActivator(this, repeats: true);
@@ -164,12 +154,8 @@ class Keys {
   String toString() => label;
 }
 
-class _KeysActivator extends ShortcutActivator {
-  const _KeysActivator(this.keys, {this.repeats = false});
-
-  final Keys keys;
-  final bool repeats;
-
+class const _KeysActivator(final Keys keys, {final bool repeats = false})
+    extends ShortcutActivator {
   @override
   Iterable<LogicalKeyboardKey> get triggers => [keys.key];
 
@@ -187,118 +173,112 @@ class _KeysActivator extends ShortcutActivator {
   String debugDescribeKeys() => keys.label;
 }
 
-enum Area { app, input, question, diff, page, table, browser, terminal, files }
+enum Area() {
+  app,
+  input,
+  question,
+  diff,
+  page,
+  table,
+  browser,
+  terminal,
+  files,
+}
 
-enum Fixed {
-  newLine('New line', Area.input, '⇧⏎', [
-    Keys(LogicalKeyboardKey.enter, shift: true),
+enum Fixed(
+  final String label,
+  final Area area,
+  final String display,
+  final List<Keys> keys, {
+  final bool repeats = true,
+}) {
+  newLine('New line', .input, '⇧⏎', [Keys(.enter, shift: true)]),
+  newBlockOrLine('New block or line', .page, '⏎ ⇧⏎', [
+    Keys(.enter),
+    Keys(.enter, shift: true),
   ]),
-  newBlockOrLine('New block or line', Area.page, '⏎ ⇧⏎', [
-    Keys(LogicalKeyboardKey.enter),
-    Keys(LogicalKeyboardKey.enter, shift: true),
+  moveThroughOptions('Move through options', .question, '↑↓', [
+    Keys(.arrowUp),
+    Keys(.arrowDown),
   ]),
-  moveThroughOptions('Move through options', Area.question, '↑↓', [
-    Keys(LogicalKeyboardKey.arrowUp),
-    Keys(LogicalKeyboardKey.arrowDown),
+  previousOrNextFile('Previous or next file', .diff, '↑↓', [
+    Keys(.arrowUp),
+    Keys(.arrowDown),
   ]),
-  previousOrNextFile('Previous or next file', Area.diff, '↑↓', [
-    Keys(LogicalKeyboardKey.arrowUp),
-    Keys(LogicalKeyboardKey.arrowDown),
+  foldFolder('Fold or unfold the folder', .diff, '←→', [
+    Keys(.arrowLeft),
+    Keys(.arrowRight),
   ]),
-  foldFolder('Fold or unfold the folder', Area.diff, '←→', [
-    Keys(LogicalKeyboardKey.arrowLeft),
-    Keys(LogicalKeyboardKey.arrowRight),
+  previousOrNextHunk('Previous or next change', .diff, '⌥↑↓', [
+    Keys(.arrowUp, alt: true),
+    Keys(.arrowDown, alt: true),
   ]),
-  previousOrNextHunk('Previous or next change', Area.diff, '⌥↑↓', [
-    Keys(LogicalKeyboardKey.arrowUp, alt: true),
-    Keys(LogicalKeyboardKey.arrowDown, alt: true),
+  unifiedOrSplit('Unified or split', .diff, 'U', [Keys(.keyU)], repeats: false),
+  hideWhitespace('Hide or show whitespace changes', .diff, 'W', [
+    Keys(.keyW),
+  ], repeats: false),
+  turnMenu('Choose the turn', .diff, 'T', [Keys(.keyT)], repeats: false),
+  addLink('Add or edit a link', .page, '⌘K', [
+    Keys(.keyK, meta: true),
+  ], repeats: false),
+  findInDocument('Find in the document', .page, '⌘F', [
+    Keys(.keyF, meta: true),
+  ], repeats: false),
+  clearFormatting('Clear formatting', .page, '⌘\\', [
+    Keys(.backslash, meta: true),
+  ], repeats: false),
+  deleteBlock('Delete the selected Block', .page, '⌫', [
+    Keys(.backspace),
+    Keys(.delete),
+  ], repeats: false),
+  browserZoomIn('Zoom in', .browser, '⌘=', [
+    Keys(.equal, meta: true),
+    Keys(.equal, meta: true, shift: true),
+  ], repeats: false),
+  browserZoomOut('Zoom out', .browser, '⌘-', [
+    Keys(.minus, meta: true),
+  ], repeats: false),
+  browserResetZoom('Reset zoom', .browser, '⌘0', [
+    Keys(.digit0, meta: true),
+  ], repeats: false),
+  browserFind('Find on page', .browser, '⌘F', [
+    Keys(.keyF, meta: true),
+  ], repeats: false),
+  browserReload('Refresh', .browser, '⌘R', [
+    Keys(.keyR, meta: true),
+  ], repeats: false),
+  findInFile('Find in file', .files, '⌘F', [
+    Keys(.keyF, meta: true),
+  ], repeats: false),
+  findInTerminal('Find in terminal', .terminal, '⌘F', [
+    Keys(.keyF, meta: true),
+  ], repeats: false),
+  nextOrPreviousTab('Next or previous tab', .app, '⌃⇥ ⌃⇧⇥', [
+    Keys(.tab, control: true),
+    Keys(.tab, control: true, shift: true),
   ]),
-  unifiedOrSplit('Unified or split', Area.diff, 'U', [
-    Keys(LogicalKeyboardKey.keyU),
+  switchWorkspace('Switch to a Workspace', .app, '⌥⌘1–⌥⌘9', [
+    Keys(.digit1, meta: true, alt: true),
+    Keys(.digit2, meta: true, alt: true),
+    Keys(.digit3, meta: true, alt: true),
+    Keys(.digit4, meta: true, alt: true),
+    Keys(.digit5, meta: true, alt: true),
+    Keys(.digit6, meta: true, alt: true),
+    Keys(.digit7, meta: true, alt: true),
+    Keys(.digit8, meta: true, alt: true),
+    Keys(.digit9, meta: true, alt: true),
   ], repeats: false),
-  hideWhitespace('Hide or show whitespace changes', Area.diff, 'W', [
-    Keys(LogicalKeyboardKey.keyW),
-  ], repeats: false),
-  turnMenu('Choose the turn', Area.diff, 'T', [
-    Keys(LogicalKeyboardKey.keyT),
-  ], repeats: false),
-  addLink('Add or edit a link', Area.page, '⌘K', [
-    Keys(LogicalKeyboardKey.keyK, meta: true),
-  ], repeats: false),
-  findInDocument('Find in the document', Area.page, '⌘F', [
-    Keys(LogicalKeyboardKey.keyF, meta: true),
-  ], repeats: false),
-  clearFormatting('Clear formatting', Area.page, '⌘\\', [
-    Keys(LogicalKeyboardKey.backslash, meta: true),
-  ], repeats: false),
-  deleteBlock('Delete the selected Block', Area.page, '⌫', [
-    Keys(LogicalKeyboardKey.backspace),
-    Keys(LogicalKeyboardKey.delete),
-  ], repeats: false),
-  browserZoomIn('Zoom in', Area.browser, '⌘=', [
-    Keys(LogicalKeyboardKey.equal, meta: true),
-    Keys(LogicalKeyboardKey.equal, meta: true, shift: true),
-  ], repeats: false),
-  browserZoomOut('Zoom out', Area.browser, '⌘-', [
-    Keys(LogicalKeyboardKey.minus, meta: true),
-  ], repeats: false),
-  browserResetZoom('Reset zoom', Area.browser, '⌘0', [
-    Keys(LogicalKeyboardKey.digit0, meta: true),
-  ], repeats: false),
-  browserFind('Find on page', Area.browser, '⌘F', [
-    Keys(LogicalKeyboardKey.keyF, meta: true),
-  ], repeats: false),
-  browserReload('Refresh', Area.browser, '⌘R', [
-    Keys(LogicalKeyboardKey.keyR, meta: true),
-  ], repeats: false),
-  findInFile('Find in file', Area.files, '⌘F', [
-    Keys(LogicalKeyboardKey.keyF, meta: true),
-  ], repeats: false),
-  findInTerminal('Find in terminal', Area.terminal, '⌘F', [
-    Keys(LogicalKeyboardKey.keyF, meta: true),
-  ], repeats: false),
-  nextOrPreviousTab('Next or previous tab', Area.app, '⌃⇥ ⌃⇧⇥', [
-    Keys(LogicalKeyboardKey.tab, control: true),
-    Keys(LogicalKeyboardKey.tab, control: true, shift: true),
-  ]),
-  switchWorkspace('Switch to a Workspace', Area.app, '⌥⌘1–⌥⌘9', [
-    Keys(LogicalKeyboardKey.digit1, meta: true, alt: true),
-    Keys(LogicalKeyboardKey.digit2, meta: true, alt: true),
-    Keys(LogicalKeyboardKey.digit3, meta: true, alt: true),
-    Keys(LogicalKeyboardKey.digit4, meta: true, alt: true),
-    Keys(LogicalKeyboardKey.digit5, meta: true, alt: true),
-    Keys(LogicalKeyboardKey.digit6, meta: true, alt: true),
-    Keys(LogicalKeyboardKey.digit7, meta: true, alt: true),
-    Keys(LogicalKeyboardKey.digit8, meta: true, alt: true),
-    Keys(LogicalKeyboardKey.digit9, meta: true, alt: true),
-  ], repeats: false),
-  jumpToThread('Jump to a thread', Area.app, '⌘1–⌘9', [
-    Keys(LogicalKeyboardKey.digit1, meta: true),
-    Keys(LogicalKeyboardKey.digit2, meta: true),
-    Keys(LogicalKeyboardKey.digit3, meta: true),
-    Keys(LogicalKeyboardKey.digit4, meta: true),
-    Keys(LogicalKeyboardKey.digit5, meta: true),
-    Keys(LogicalKeyboardKey.digit6, meta: true),
-    Keys(LogicalKeyboardKey.digit7, meta: true),
-    Keys(LogicalKeyboardKey.digit8, meta: true),
-    Keys(LogicalKeyboardKey.digit9, meta: true),
+  jumpToThread('Jump to a thread', .app, '⌘1–⌘9', [
+    Keys(.digit1, meta: true),
+    Keys(.digit2, meta: true),
+    Keys(.digit3, meta: true),
+    Keys(.digit4, meta: true),
+    Keys(.digit5, meta: true),
+    Keys(.digit6, meta: true),
+    Keys(.digit7, meta: true),
+    Keys(.digit8, meta: true),
+    Keys(.digit9, meta: true),
   ], repeats: false);
-
-  const Fixed(
-    this.label,
-    this.area,
-    this.display,
-    this.keys, {
-    this.repeats = true,
-  });
-
-  final String label;
-  final Area area;
-
-  final String display;
-  final List<Keys> keys;
-
-  final bool repeats;
 
   Map<ShortcutActivator, VoidCallback> bind(List<VoidCallback> actions) {
     assert(actions.length == keys.length, '$name binds ${keys.length} keys');
@@ -310,294 +290,166 @@ enum Fixed {
 }
 
 enum Command {
-  newSession(
-    'New thread',
-    Area.app,
-    Keys(LogicalKeyboardKey.keyN, meta: true),
-    liquid: true,
-  ),
+  newSession('New thread', .app, Keys(.keyN, meta: true), liquid: true),
   newBuiltInThread(
     'New thread with Tide',
-    Area.app,
-    Keys(LogicalKeyboardKey.keyN, meta: true, alt: true),
+    .app,
+    Keys(.keyN, meta: true, alt: true),
     liquid: true,
   ),
-  newPage(
-    'New Page',
-    Area.app,
-    Keys(LogicalKeyboardKey.keyN, meta: true, shift: true),
-  ),
-  newTab(
-    'New tab',
-    Area.app,
-    Keys(LogicalKeyboardKey.keyT, meta: true),
-    liquid: true,
-  ),
-  closeTab('Close tab', Area.app, Keys(LogicalKeyboardKey.keyW, meta: true)),
-  reopenTab(
-    'Reopen closed tab',
-    Area.app,
-    Keys(LogicalKeyboardKey.keyT, meta: true, shift: true),
-  ),
-  nextTab(
-    'Next tab',
-    Area.app,
-    Keys(LogicalKeyboardKey.arrowRight, meta: true, alt: true),
-  ),
-  previousTab(
-    'Previous tab',
-    Area.app,
-    Keys(LogicalKeyboardKey.arrowLeft, meta: true, alt: true),
-  ),
+  newPage('New Page', .app, Keys(.keyN, meta: true, shift: true)),
+  newTab('New tab', .app, Keys(.keyT, meta: true), liquid: true),
+  closeTab('Close tab', .app, Keys(.keyW, meta: true)),
+  reopenTab('Reopen closed tab', .app, Keys(.keyT, meta: true, shift: true)),
+  nextTab('Next tab', .app, Keys(.arrowRight, meta: true, alt: true)),
+  previousTab('Previous tab', .app, Keys(.arrowLeft, meta: true, alt: true)),
   previousThread(
     'Previous thread',
-    Area.app,
-    Keys(LogicalKeyboardKey.bracketLeft, meta: true, shift: true),
+    .app,
+    Keys(.bracketLeft, meta: true, shift: true),
   ),
-  nextThread(
-    'Next thread',
-    Area.app,
-    Keys(LogicalKeyboardKey.bracketRight, meta: true, shift: true),
-  ),
-  goBack('Go back', Area.app, Keys(LogicalKeyboardKey.bracketLeft, meta: true)),
-  goForward(
-    'Go forward',
-    Area.app,
-    Keys(LogicalKeyboardKey.bracketRight, meta: true),
-  ),
-  nextRecentThread.unbound('Next recent thread', Area.app),
-  previousRecentThread.unbound('Previous recent thread', Area.app),
-  previousTurn.unbound('Previous turn', Area.app),
-  nextTurn.unbound('Next turn', Area.app),
-  toggleRead.unbound('Mark the thread read or unread', Area.app),
-  nextArea('Focus the next area', Area.app, Keys(LogicalKeyboardKey.f6)),
-  previousArea(
-    'Focus the previous area',
-    Area.app,
-    Keys(LogicalKeyboardKey.f6, shift: true),
-  ),
-  openInEditor(
-    'Open in your editor',
-    Area.app,
-    Keys(LogicalKeyboardKey.keyO, meta: true),
-  ),
-  settings('Settings…', Area.app, Keys(LogicalKeyboardKey.comma, meta: true)),
-  commandCenter(
-    'Command Center',
-    Area.app,
-    Keys(LogicalKeyboardKey.keyK, meta: true),
-    liquid: true,
-  ),
-  diff(
-    'Diff',
-    Area.app,
-    Keys(LogicalKeyboardKey.keyD, meta: true),
-    liquid: true,
-  ),
-  terminal(
-    'Terminal',
-    Area.app,
-    Keys(LogicalKeyboardKey.keyJ, meta: true),
-    liquid: true,
-  ),
-  browser(
-    'Browser',
-    Area.app,
-    Keys(LogicalKeyboardKey.keyJ, meta: true, shift: true),
-  ),
-  usage(
-    'Usage',
-    Area.app,
-    Keys(LogicalKeyboardKey.keyU, meta: true),
-    liquid: true,
-  ),
-  sessionDetails(
-    'Thread details',
-    Area.app,
-    Keys(LogicalKeyboardKey.keyB, meta: true, shift: true),
-  ),
+  nextThread('Next thread', .app, Keys(.bracketRight, meta: true, shift: true)),
+  goBack('Go back', .app, Keys(.bracketLeft, meta: true)),
+  goForward('Go forward', .app, Keys(.bracketRight, meta: true)),
+  nextRecentThread.unbound('Next recent thread', .app),
+  previousRecentThread.unbound('Previous recent thread', .app),
+  previousTurn.unbound('Previous turn', .app),
+  nextTurn.unbound('Next turn', .app),
+  toggleRead.unbound('Mark the thread read or unread', .app),
+  nextArea('Focus the next area', .app, Keys(.f6)),
+  previousArea('Focus the previous area', .app, Keys(.f6, shift: true)),
+  openInEditor('Open in your editor', .app, Keys(.keyO, meta: true)),
+  settings('Settings…', .app, Keys(.comma, meta: true)),
+  commandCenter('Command Center', .app, Keys(.keyK, meta: true), liquid: true),
+  diff('Diff', .app, Keys(.keyD, meta: true), liquid: true),
+  terminal('Terminal', .app, Keys(.keyJ, meta: true), liquid: true),
+  browser('Browser', .app, Keys(.keyJ, meta: true, shift: true)),
+  usage('Usage', .app, Keys(.keyU, meta: true), liquid: true),
+  sessionDetails('Thread details', .app, Keys(.keyB, meta: true, shift: true)),
   pinThread(
     'Pin or unpin the thread',
-    Area.app,
-    Keys(LogicalKeyboardKey.keyP, meta: true, shift: true),
+    .app,
+    Keys(.keyP, meta: true, shift: true),
   ),
   settleThread(
     'Settle or un-settle the thread',
-    Area.app,
-    Keys(LogicalKeyboardKey.keyS, meta: true, shift: true),
+    .app,
+    Keys(.keyS, meta: true, shift: true),
   ),
   copyReference(
     'Copy thread reference',
-    Area.app,
-    Keys(LogicalKeyboardKey.keyC, meta: true, shift: true),
+    .app,
+    Keys(.keyC, meta: true, shift: true),
   ),
   toggleSidebar(
     'Show or hide the sidebar',
-    Area.app,
-    Keys(LogicalKeyboardKey.keyS, meta: true, control: true),
+    .app,
+    Keys(.keyS, meta: true, control: true),
     liquid: true,
   ),
   rightPanel(
     'Right panel',
-    Area.app,
-    Keys(LogicalKeyboardKey.keyB, meta: true, alt: true),
+    .app,
+    Keys(.keyB, meta: true, alt: true),
     liquid: true,
   ),
   splitTerminal(
     'Split terminal horizontally',
-    Area.terminal,
-    Keys(LogicalKeyboardKey.keyD, meta: true),
+    .terminal,
+    Keys(.keyD, meta: true),
   ),
   splitTerminalVertically(
     'Split terminal vertically',
-    Area.terminal,
-    Keys(LogicalKeyboardKey.keyD, meta: true, shift: true),
+    .terminal,
+    Keys(.keyD, meta: true, shift: true),
   ),
-  newTerminal(
-    'New terminal',
-    Area.terminal,
-    Keys(LogicalKeyboardKey.keyN, meta: true),
-  ),
-  addPanelSurface.unbound('Add panel surface', Area.app),
+  newTerminal('New terminal', .terminal, Keys(.keyN, meta: true)),
+  addPanelSurface.unbound('Add panel surface', .app),
   maximizePanel(
     'Maximize or restore the right panel',
-    Area.app,
-    Keys(LogicalKeyboardKey.keyE, meta: true, alt: true),
+    .app,
+    Keys(.keyE, meta: true, alt: true),
   ),
-  focusInput(
-    'Focus input',
-    Area.app,
-    Keys(LogicalKeyboardKey.keyL, meta: true),
-    liquid: true,
-  ),
+  focusInput('Focus input', .app, Keys(.keyL, meta: true), liquid: true),
   findInThread(
     'Find in the thread',
-    Area.app,
-    Keys(LogicalKeyboardKey.keyF, meta: true),
+    .app,
+    Keys(.keyF, meta: true),
     liquid: true,
   ),
-  filePicker(
-    'File picker',
-    Area.app,
-    Keys(LogicalKeyboardKey.keyP, meta: true),
-    liquid: true,
-  ),
-  projectSearch(
-    'Project search',
-    Area.app,
-    Keys(LogicalKeyboardKey.keyF, meta: true, shift: true),
-  ),
-  chooseModel(
-    'Choose the model',
-    Area.app,
-    Keys(LogicalKeyboardKey.keyM, meta: true, shift: true),
-  ),
-  chooseEffort(
-    'Choose the effort',
-    Area.app,
-    Keys(LogicalKeyboardKey.keyE, meta: true, shift: true),
-  ),
+  filePicker('File picker', .app, Keys(.keyP, meta: true), liquid: true),
+  projectSearch('Project search', .app, Keys(.keyF, meta: true, shift: true)),
+  chooseModel('Choose the model', .app, Keys(.keyM, meta: true, shift: true)),
+  chooseEffort('Choose the effort', .app, Keys(.keyE, meta: true, shift: true)),
   choosePermissions(
     'Choose the permissions',
-    Area.app,
-    Keys(LogicalKeyboardKey.keyA, meta: true, shift: true),
+    .app,
+    Keys(.keyA, meta: true, shift: true),
   ),
   chooseWorkspace(
     'Choose the checkout or a new worktree',
-    Area.app,
-    Keys(LogicalKeyboardKey.keyX, meta: true, shift: true),
+    .app,
+    Keys(.keyX, meta: true, shift: true),
   ),
-  chooseBranch(
-    'Choose the branch',
-    Area.app,
-    Keys(LogicalKeyboardKey.keyG, meta: true, shift: true),
-  ),
+  chooseBranch('Choose the branch', .app, Keys(.keyG, meta: true, shift: true)),
   chooseHost(
     'Choose the agent host',
-    Area.app,
-    Keys(LogicalKeyboardKey.keyH, meta: true, shift: true),
+    .app,
+    Keys(.keyH, meta: true, shift: true),
   ),
-  dismissNotice(
-    'Dismiss a notification',
-    Area.app,
-    Keys(LogicalKeyboardKey.escape),
-  ),
-  send(
-    'Send, or steer a running agent',
-    Area.input,
-    Keys(LogicalKeyboardKey.enter),
-  ),
-  queue(
-    'Queue, or send and move on',
-    Area.input,
-    Keys(LogicalKeyboardKey.enter, meta: true),
-  ),
+  dismissNotice('Dismiss a notification', .app, Keys(.escape)),
+  send('Send, or steer a running agent', .input, Keys(.enter)),
+  queue('Queue, or send and move on', .input, Keys(.enter, meta: true)),
   sendInNewThread(
     'Send and start a new thread',
-    Area.input,
-    Keys(LogicalKeyboardKey.enter, meta: true, alt: true),
+    .input,
+    Keys(.enter, meta: true, alt: true),
   ),
-  stash(
-    'Stash the prompt, or open the stash',
-    Area.input,
-    Keys(LogicalKeyboardKey.keyS, meta: true),
-  ),
+  stash('Stash the prompt, or open the stash', .input, Keys(.keyS, meta: true)),
   steerQueued(
     'Send the queued message now',
-    Area.input,
-    Keys(LogicalKeyboardKey.enter, meta: true, shift: true),
+    .input,
+    Keys(.enter, meta: true, shift: true),
   ),
-  editQueued(
-    'Edit the last queued message',
-    Area.input,
-    Keys(LogicalKeyboardKey.arrowUp, alt: true),
-  ),
+  editQueued('Edit the last queued message', .input, Keys(.arrowUp, alt: true)),
   toggleToDo(
     'Tick or untick a to-do',
-    Area.page,
-    Keys(LogicalKeyboardKey.enter, meta: true),
+    .page,
+    Keys(.enter, meta: true),
     liquid: true,
   ),
-  insertRowBelow(
-    'Insert a row below',
-    Area.table,
-    Keys(LogicalKeyboardKey.enter, shift: true),
-  ),
-  openRow(
-    'Open the selected row as a Page',
-    Area.table,
-    Keys(LogicalKeyboardKey.space),
-  ),
+  insertRowBelow('Insert a row below', .table, Keys(.enter, shift: true)),
+  openRow('Open the selected row as a Page', .table, Keys(.space)),
   openRowInNewTab(
     'Open the row as a Page in a new tab, or from its card',
-    Area.table,
-    Keys(LogicalKeyboardKey.enter, meta: true),
+    .table,
+    Keys(.enter, meta: true),
   ),
   deleteRow(
     'Delete the selected row',
-    Area.table,
-    Keys(LogicalKeyboardKey.backspace, meta: true),
+    .table,
+    Keys(.backspace, meta: true),
     liquid: true,
   ),
   moveBlockUp(
     'Move the selected Block up',
-    Area.page,
-    Keys(LogicalKeyboardKey.arrowUp, meta: true, shift: true),
+    .page,
+    Keys(.arrowUp, meta: true, shift: true),
   ),
   moveBlockDown(
     'Move the selected Block down',
-    Area.page,
-    Keys(LogicalKeyboardKey.arrowDown, meta: true, shift: true),
+    .page,
+    Keys(.arrowDown, meta: true, shift: true),
   ),
-  stop('Stop the run', Area.input, Keys(LogicalKeyboardKey.escape)),
-  answer('Answer, or confirm', Area.question, Keys(LogicalKeyboardKey.enter)),
+  stop('Stop the run', .input, Keys(.escape)),
+  answer('Answer, or confirm', .question, Keys(.enter)),
   answerEditor(
     'Answer an editor question',
-    Area.question,
-    Keys(LogicalKeyboardKey.enter, meta: true),
+    .question,
+    Keys(.enter, meta: true),
     liquid: true,
   ),
-  dismissQuestion('Dismiss', Area.question, Keys(LogicalKeyboardKey.escape));
+  dismissQuestion('Dismiss', .question, Keys(.escape));
 
   const Command(this.label, this.area, this.keys, {this.liquid = false});
 
@@ -611,14 +463,10 @@ enum Command {
   final bool liquid;
 }
 
-enum Profile {
+enum Profile(final String label) {
   liquidKey('Liquid key'),
   standard('Standard'),
-  custom('Custom');
-
-  const Profile(this.label);
-
-  final String label;
+  custom('Custom'),
 }
 
 const _menuCommands = {
@@ -661,37 +509,27 @@ String? reserved(Command command, Keys keys) {
 final _reserved = <(Area?, Keys, String)>[
   for (final keys in Fixed.switchWorkspace.keys)
     (null, keys, 'switching Workspaces'),
-  (null, const Keys(LogicalKeyboardKey.keyQ, meta: true), 'Quit'),
-  (null, const Keys(LogicalKeyboardKey.keyH, meta: true), 'Hide'),
-  (
-    null,
-    const Keys(LogicalKeyboardKey.keyH, meta: true, alt: true),
-    'Hide Others',
-  ),
-  (null, const Keys(LogicalKeyboardKey.keyM, meta: true), 'Minimize'),
-  (
-    null,
-    const Keys(LogicalKeyboardKey.keyF, meta: true, control: true),
-    'Full Screen',
-  ),
-  (null, const Keys(LogicalKeyboardKey.keyC, meta: true), 'Copy'),
-  (null, const Keys(LogicalKeyboardKey.keyV, meta: true), 'Paste'),
-  (null, const Keys(LogicalKeyboardKey.keyX, meta: true), 'Cut'),
-  (null, const Keys(LogicalKeyboardKey.keyA, meta: true), 'Select All'),
-  (null, const Keys(LogicalKeyboardKey.keyZ, meta: true), 'Undo'),
-  (null, const Keys(LogicalKeyboardKey.keyZ, meta: true, shift: true), 'Redo'),
+  (null, const Keys(.keyQ, meta: true), 'Quit'),
+  (null, const Keys(.keyH, meta: true), 'Hide'),
+  (null, const Keys(.keyH, meta: true, alt: true), 'Hide Others'),
+  (null, const Keys(.keyM, meta: true), 'Minimize'),
+  (null, const Keys(.keyF, meta: true, control: true), 'Full Screen'),
+  (null, const Keys(.keyC, meta: true), 'Copy'),
+  (null, const Keys(.keyV, meta: true), 'Paste'),
+  (null, const Keys(.keyX, meta: true), 'Cut'),
+  (null, const Keys(.keyA, meta: true), 'Select All'),
+  (null, const Keys(.keyZ, meta: true), 'Undo'),
+  (null, const Keys(.keyZ, meta: true, shift: true), 'Redo'),
   for (final fixed in Fixed.values)
     for (final keys in fixed.keys) (fixed.area, keys, fixed.label),
 ];
 
 @immutable
-class CustomProfile {
-  const CustomProfile(this.base, this.liquidKey, this.changes);
-
-  final Profile base;
-  final bool liquidKey;
-  final Map<Command, List<Keys>> changes;
-
+class const CustomProfile(
+  final Profile base,
+  final bool liquidKey,
+  final Map<Command, List<Keys>> changes,
+) {
   Map<Command, String> get _encoded => changes.map(
     (command, keys) =>
         MapEntry(command, keys.map((keys) => keys.encode()).join(' ')),
@@ -709,24 +547,19 @@ class CustomProfile {
 }
 
 @immutable
-class ShortcutSettings {
-  const ShortcutSettings._(this.profile, this.custom);
+class const ShortcutSettings._(
+  final Profile profile,
+  final CustomProfile? custom,
+) {
+  factory ShortcutSettings.liquidKey() => const ._(.liquidKey, null);
 
-  factory ShortcutSettings.liquidKey() =>
-      const ShortcutSettings._(Profile.liquidKey, null);
+  factory ShortcutSettings.standard() => const ._(.standard, null);
 
-  factory ShortcutSettings.standard() =>
-      const ShortcutSettings._(Profile.standard, null);
-
-  final Profile profile;
-
-  final CustomProfile? custom;
-
-  CustomProfile? get _active => profile == Profile.custom ? custom : null;
+  CustomProfile? get _active => profile == .custom ? custom : null;
 
   Profile get base => _active?.base ?? profile;
 
-  bool get liquidKey => _active?.liquidKey ?? profile == Profile.liquidKey;
+  bool get liquidKey => _active?.liquidKey ?? profile == .liquidKey;
 
   Map<Command, List<Keys>> get changes => _active?.changes ?? const {};
 
@@ -753,8 +586,8 @@ class ShortcutSettings {
       if (liquidKey || !keys.liquid) keys,
   ];
 
-  bool pressed(KeyEvent event, Command command) => bindings(command)
-      .any((keys) => keys.activator.accepts(event, HardwareKeyboard.instance));
+  bool pressed(KeyEvent event, Command command) =>
+      bindings(command).any((keys) => keys.activator.accepts(event, .instance));
 
   Map<ShortcutActivator, VoidCallback> bind(
     Map<Command, VoidCallback> actions,
@@ -780,9 +613,9 @@ class ShortcutSettings {
     Keys bound,
   ) =>
       (command.area == other.area && bound == keys) ||
-      ((command.area == Area.app || other.area == Area.app) &&
-          command.area != Area.terminal &&
-          other.area != Area.terminal &&
+      ((command.area == .app || other.area == .app) &&
+          command.area != .terminal &&
+          other.area != .terminal &&
           bound.meta &&
           bound.withoutLiquid == keys.withoutLiquid);
 
@@ -796,9 +629,9 @@ class ShortcutSettings {
 
   CustomProfile? get replaced => switch (custom) {
     final kept?
-        when profile != Profile.custom &&
+        when profile != .custom &&
             (kept.changes.isNotEmpty ||
-                kept.liquidKey != (kept.base == Profile.liquidKey)) =>
+                kept.liquidKey != (kept.base == .liquidKey)) =>
       kept,
     _ => null,
   };
@@ -812,7 +645,7 @@ class ShortcutSettings {
     Iterable<Command> clear = const [],
   }) {
     final custom = _editable;
-    final from = ShortcutSettings._(Profile.custom, custom);
+    final from = ShortcutSettings._(.custom, custom);
     final next = {...custom.changes};
     void put(Command command, List<Keys> list) {
       if (listEquals(list, from._defaults(command))) {
@@ -837,15 +670,12 @@ class ShortcutSettings {
         ]);
       }
     }
-    return ShortcutSettings._(
-      Profile.custom,
-      CustomProfile(custom.base, custom.liquidKey, next),
-    );
+    return ._(.custom, CustomProfile(custom.base, custom.liquidKey, next));
   }
 
   ShortcutSettings reset(Command command) => switch (_active) {
-    final custom? => ShortcutSettings._(
-      Profile.custom,
+    final custom? => ._(
+      .custom,
       CustomProfile(
         custom.base,
         custom.liquidKey,
@@ -878,17 +708,16 @@ class ShortcutSettings {
         changes[other] = kept;
       }
     }
-    return ShortcutSettings._(
-      Profile.custom,
-      CustomProfile(custom.base, custom.liquidKey, changes),
-    );
+    return ._(.custom, CustomProfile(custom.base, custom.liquidKey, changes));
   }
 
   ShortcutSettings resetAll() => switch (_active) {
-    final custom? when custom.liquidKey == (custom.base == Profile.liquidKey) =>
-      ShortcutSettings._(custom.base, null),
-    final custom? => ShortcutSettings._(
-      Profile.custom,
+    final custom? when custom.liquidKey == (custom.base == .liquidKey) => ._(
+      custom.base,
+      null,
+    ),
+    final custom? => ._(
+      .custom,
       CustomProfile(custom.base, custom.liquidKey, const {}),
     ),
     null => this,
@@ -896,21 +725,18 @@ class ShortcutSettings {
 
   ShortcutSettings withLiquidKey(bool on) {
     final custom = _editable;
-    return ShortcutSettings._(
-      Profile.custom,
-      CustomProfile(custom.base, on, custom.changes),
-    );
+    return ._(.custom, CustomProfile(custom.base, on, custom.changes));
   }
 
   ShortcutSettings withoutLiquidKey() => switch (profile) {
     _ when !liquidKey => this,
-    Profile.liquidKey => ShortcutSettings._(Profile.standard, custom),
+    .liquidKey => ._(.standard, custom),
     _ => withLiquidKey(false),
   };
 
   ShortcutSettings choose(Profile profile) => switch (profile) {
-    Profile.custom => ShortcutSettings._(Profile.custom, custom ?? _editable),
-    _ => ShortcutSettings._(profile, custom),
+    .custom => ._(.custom, custom ?? _editable),
+    _ => ._(profile, custom),
   };
 
   Map<String, Object?> toJson() => {
@@ -932,7 +758,7 @@ class ShortcutSettings {
     if (json['version'] != 1 || profile == null) return null;
     final custom = _custom(json['custom']);
     if (profile == Profile.custom && custom == null) return null;
-    return ShortcutSettings._(profile, custom);
+    return ._(profile, custom);
   }
 
   static CustomProfile? _custom(Object? json) {
@@ -989,9 +815,8 @@ class ShortcutSettings {
   int get hashCode => Object.hash(profile, custom);
 }
 
-class Keymap extends InheritedNotifier<ValueListenable<ShortcutSettings>> {
-  const Keymap({super.key, required super.notifier, required super.child});
-
+class const Keymap({super.key, required super.notifier, required super.child})
+    extends InheritedNotifier<ValueListenable<ShortcutSettings>> {
   static ShortcutSettings of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<Keymap>()?.notifier?.value ??
       _standard;

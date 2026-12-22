@@ -15,15 +15,13 @@ import '../workspace/workspaces.dart';
 const thisMacName = 'This Mac';
 
 @immutable
-class SavedAgentHost {
-  const SavedAgentHost({
-    required this.name,
-    required this.address,
-    required this.client,
-    this.active = false,
-    this.follows,
-  });
-
+class const SavedAgentHost({
+  required final String name,
+  required final String address,
+  required final String client,
+  final bool active = false,
+  final BridgeFollows? follows,
+}) {
   static SavedAgentHost? fromJson(Object? json) {
     if (json is! Map<String, Object?>) return null;
     final name = json['name'];
@@ -45,15 +43,6 @@ class SavedAgentHost {
     );
   }
 
-  final String name;
-  final String address;
-
-  final String client;
-
-  final bool active;
-
-  final BridgeFollows? follows;
-
   SavedAgentHost copyWith({bool? active, BridgeFollows? follows}) =>
       SavedAgentHost(
         name: name,
@@ -74,9 +63,10 @@ class SavedAgentHost {
 }
 
 @immutable
-class AgentHostsSettings {
-  const AgentHostsSettings([this.hosts = const [], this.areas = const {}]);
-
+class const AgentHostsSettings([
+  final List<SavedAgentHost> hosts = const [],
+  final Map<String, String> areas = const {},
+]) {
   factory AgentHostsSettings.fromJson(Map<String, Object?> json) {
     final hosts = json['hosts'];
     final areas = json['areas'];
@@ -94,11 +84,7 @@ class AgentHostsSettings {
   }
 
   static Future<AgentHostsSettings> load(SettingsFile file) async =>
-      AgentHostsSettings.fromJson(await file.load() ?? const {});
-
-  final List<SavedAgentHost> hosts;
-
-  final Map<String, String> areas;
+      .fromJson(await file.load() ?? const {});
 
   String? get activeAddress =>
       hosts.where((host) => host.active).firstOrNull?.address;
@@ -130,7 +116,7 @@ class AgentHostsSettings {
   };
 }
 
-abstract interface class AgentHostBridge {
+abstract interface class AgentHostBridge() {
   Future<BridgePairing> pair(String address, String code);
 
   Future<void> forget(String address);
@@ -138,11 +124,7 @@ abstract interface class AgentHostBridge {
   Future<BridgeReach> reach(String? address);
 }
 
-class RustAgentHostBridge implements AgentHostBridge {
-  RustAgentHostBridge({this.home});
-
-  final String? home;
-
+class RustAgentHostBridge({final String? home}) implements AgentHostBridge {
   @override
   Future<BridgePairing> pair(String address, String code) =>
       pairAgentHost(address: address, code: code);
@@ -156,11 +138,7 @@ class RustAgentHostBridge implements AgentHostBridge {
       : reachRemoteAgentHost(address: address);
 }
 
-class AgentHostsError implements Exception {
-  const AgentHostsError(this.message);
-
-  final String message;
-
+class const AgentHostsError(final String message) implements Exception {
   @override
   String toString() => message;
 }
@@ -198,27 +176,15 @@ FollowableWorkspaces followable(
 }
 
 @immutable
-class CapabilitiesResult {
-  const CapabilitiesResult(
-    this.text, {
-    this.failed = false,
-    this.message,
-    this.retry,
-    this.apply,
-  });
+class const CapabilitiesResult(
+  final String text, {
+  final bool failed = false,
+  final String? message,
+  final VoidCallback? retry,
+  final VoidCallback? apply,
+});
 
-  final String text;
-
-  final bool failed;
-
-  final String? message;
-
-  final VoidCallback? retry;
-
-  final VoidCallback? apply;
-}
-
-abstract interface class AgentHostLinks {
+abstract interface class AgentHostLinks() {
   Future<void> connect(String? address);
 
   Listenable get connections;
@@ -297,25 +263,17 @@ abstract interface class AgentHostLinks {
   Future<String?> startOn(String? address);
 }
 
-class AgentHostsController extends ValueNotifier<AgentHostsSettings> {
-  AgentHostsController({
-    required AgentHostsSettings settings,
-    required this.bridge,
-    required this.save,
-    required this.links,
-    required this.workspaces,
-  }) : super(settings) {
+class AgentHostsController({
+  required AgentHostsSettings settings,
+  required final AgentHostBridge bridge,
+  required final Future<void> Function(AgentHostsSettings settings) save,
+  required final AgentHostLinks links,
+  required final FollowableWorkspaces Function() workspaces,
+}) extends ValueNotifier<AgentHostsSettings> {
+  this : super(settings) {
     links.connections.addListener(_connectionsChanged);
     _connectionsChanged();
   }
-
-  final AgentHostBridge bridge;
-
-  final Future<void> Function(AgentHostsSettings settings) save;
-
-  final AgentHostLinks links;
-
-  final FollowableWorkspaces Function() workspaces;
 
   final capabilitiesResults = ValueNotifier<Map<String?, CapabilitiesResult>>(
     const {},

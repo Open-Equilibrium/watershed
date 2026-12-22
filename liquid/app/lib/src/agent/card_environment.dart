@@ -7,12 +7,11 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import 'session_card_rows.dart';
 
-class EnvironmentRow extends StatelessWidget {
-  const EnvironmentRow({super.key, required this.state, required this.host});
-
-  final SessionState state;
-  final String host;
-
+class const EnvironmentRow({
+  super.key,
+  required final SessionState state,
+  required final String host,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
     valueListenable: state.recent,
@@ -25,9 +24,7 @@ class EnvironmentRow extends StatelessWidget {
         key: const Key('workspace-row'),
         children: [
           Icon(LucideIcons.server, size: 16, color: ws.textFaint),
-          Flexible(
-            child: Text(host, maxLines: 1, overflow: TextOverflow.ellipsis),
-          ),
+          Flexible(child: Text(host, maxLines: 1, overflow: .ellipsis)),
           Tooltip(
             message: path ?? 'Local checkout',
             child: Icon(
@@ -55,6 +52,6 @@ class EnvironmentRow extends StatelessWidget {
     );
     if (copy != true) return;
     await Clipboard.setData(ClipboardData(text: path));
-    state.notify(NoticeLevel.info, 'Path copied: $path');
+    state.notify(.info, 'Path copied: $path');
   }
 }

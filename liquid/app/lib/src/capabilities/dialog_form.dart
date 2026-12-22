@@ -4,43 +4,28 @@ import '../controls.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
-class DialogLabel extends StatelessWidget {
-  const DialogLabel(this.text, {super.key});
-
-  final String text;
-
+class const DialogLabel(final String text, {super.key})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
       Text(text, style: compactStyle(context.ws.text, WsMetrics.fwMedium));
 }
 
-class DialogField extends StatelessWidget {
-  const DialogField({
-    super.key,
-    required this.label,
-    required this.controller,
-    this.hint,
-    this.problem = false,
-    this.placeholder,
-    this.lines = 1,
-    this.autofocus = false,
-    this.code = false,
-    this.prefix,
-  });
-
-  final String label;
-  final TextEditingController controller;
-  final String? hint;
-  final bool problem;
-  final String? placeholder;
-  final int lines;
-  final bool autofocus;
-  final bool code;
-  final String? prefix;
-
+class const DialogField({
+  super.key,
+  required final String label,
+  required final TextEditingController controller,
+  final String? hint,
+  final bool problem = false,
+  final String? placeholder,
+  final int lines = 1,
+  final bool autofocus = false,
+  final bool code = false,
+  final String? prefix,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
+    crossAxisAlignment: .stretch,
     spacing: WsMetrics.space2,
     children: [
       DialogLabel(label),
@@ -67,17 +52,17 @@ class DialogField extends StatelessWidget {
   );
 }
 
-class DialogForm extends StatefulWidget {
-  const DialogForm({super.key, required this.fields, required this.build});
-
-  final List<TextEditingController> fields;
-  final Widget Function(BuildContext context, VoidCallback changed) build;
-
+class const DialogForm({
+  super.key,
+  required final List<TextEditingController> fields,
+  required final Widget Function(BuildContext context, VoidCallback changed)
+  build,
+}) extends StatefulWidget {
   @override
   State<DialogForm> createState() => _DialogFormState();
 }
 
-class _DialogFormState extends State<DialogForm> {
+class _DialogFormState() extends State<DialogForm> {
   late final _fields = Listenable.merge(widget.fields);
 
   @override
@@ -165,7 +150,7 @@ Future<bool> deletionConfirmed(
       action: 'Delete',
       children: [
         Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: .start,
           children: [
             for (final line in lines)
               Text(line, style: DangerDialog.text(context)),

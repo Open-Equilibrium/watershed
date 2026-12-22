@@ -3,38 +3,29 @@ import 'package:flutter/foundation.dart';
 import '../settings_file.dart';
 import 'system_notifications.dart';
 
-enum NotificationMode {
+enum NotificationMode(
+  final String label, {
+  final bool shown = false,
+  final bool heard = false,
+}) {
   off('Off'),
   notifications('Notifications only', shown: true),
   sound('Sound only', heard: true),
-  notificationsAndSound('Notifications with sound', shown: true, heard: true);
-
-  const NotificationMode(this.label, {this.shown = false, this.heard = false});
-
-  final String label;
-  final bool shown;
-  final bool heard;
+  notificationsAndSound('Notifications with sound', shown: true, heard: true),
 }
 
 @immutable
-class NotificationSettings {
-  const NotificationSettings({
-    this.mode = NotificationMode.off,
-    this.inApp = false,
-  });
-
+class const NotificationSettings({
+  final NotificationMode mode = .off,
+  final bool inApp = false,
+}) {
   factory NotificationSettings.fromJson(Map<String, Object?> json) =>
       NotificationSettings(
-        mode:
-            NotificationMode.values.asNameMap()[json['mode']] ??
-            NotificationMode.off,
+        mode: .values.asNameMap()[json['mode']] ?? .off,
         inApp: json['inApp'] == true,
       );
 
-  final NotificationMode mode;
-  final bool inApp;
-
-  bool get watches => mode != NotificationMode.off || inApp;
+  bool get watches => mode != .off || inApp;
 
   Map<String, Object?> toJson() => {'mode': mode.name, 'inApp': inApp};
 
@@ -42,17 +33,17 @@ class NotificationSettings {
       NotificationSettings(mode: mode ?? this.mode, inApp: inApp ?? this.inApp);
 }
 
-class NotificationSettingsController
-    extends SavedSettings<NotificationSettings> {
-  NotificationSettingsController(
-    this.system, [
-    NotificationSettings value = const NotificationSettings(),
-    SettingsFile? file,
-  ]) : super(
-         value,
-         file == null ? null : (settings) => file.save(settings.toJson()),
-         'the notification settings',
-       );
+class NotificationSettingsController(
+  final SystemNotifications system, [
+  NotificationSettings value = const NotificationSettings(),
+  SettingsFile? file,
+]) extends SavedSettings<NotificationSettings> {
+  this
+    : super(
+        value,
+        file == null ? null : (settings) => file.save(settings.toJson()),
+        'the notification settings',
+      );
 
   static Future<NotificationSettingsController> load(
     SettingsFile file,
@@ -61,14 +52,10 @@ class NotificationSettingsController
     final json = await file.load();
     return NotificationSettingsController(
       system,
-      json == null
-          ? const NotificationSettings()
-          : NotificationSettings.fromJson(json),
+      json == null ? const NotificationSettings() : .fromJson(json),
       file,
     );
   }
-
-  final SystemNotifications system;
 
   Future<String?> choose(NotificationMode mode) async {
     if (mode.shown) {

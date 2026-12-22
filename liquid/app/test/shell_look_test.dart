@@ -26,11 +26,11 @@ void main() {
     expect(tester.getRect(card).left, shown - WsMetrics.widthSide);
 
     FocusManager.instance.primaryFocus?.unfocus();
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyS);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyDownEvent(.controlLeft);
+    await tester.sendKeyDownEvent(.metaLeft);
+    await tester.sendKeyEvent(.keyS);
+    await tester.sendKeyUpEvent(.metaLeft);
+    await tester.sendKeyUpEvent(.controlLeft);
     await tester.pumpAndSettle();
     expect(find.text('Tables'), findsOneWidget);
     expect(tester.getRect(find.byTooltip('Hide sidebar')), toggle);
@@ -65,7 +65,7 @@ void main() {
       'and Clear all empties it', (tester) async {
     final state = SessionState(null);
     await kit.show(tester, const [TextPart('Hello')], session: state);
-    state.notify(NoticeLevel.warning, 'Rate limit reached');
+    state.notify(.warning, 'Rate limit reached');
     await tester.pump();
     await tester.tap(find.text('Rate limit reached'));
     await tester.pumpAndSettle();

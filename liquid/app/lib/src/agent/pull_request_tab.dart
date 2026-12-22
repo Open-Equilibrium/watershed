@@ -33,12 +33,11 @@ import 'pull_request_summary.dart';
 import 'pull_request_timeline.dart';
 import 'session_menus.dart';
 
-class PullRequestTab extends StatelessWidget {
-  const PullRequestTab({super.key, required this.state, this.diffSettings});
-
-  final SessionState state;
-  final DiffSettingsController? diffSettings;
-
+class const PullRequestTab({
+  super.key,
+  required final SessionState state,
+  final DiffSettingsController? diffSettings,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<GitState>(
     valueListenable: state.thread.git,
@@ -49,7 +48,7 @@ class PullRequestTab extends StatelessWidget {
         if (pr == null) {
           return const PageNotice(
             'This thread’s branch has no pull request yet.',
-            align: TextAlign.center,
+            align: .center,
           );
         }
         return ValueListenableBuilder<BridgePullRequestDetail?>(
@@ -77,35 +76,30 @@ typedef _ReadFiles = ({
   DateTime at,
 });
 
-enum _PullRequestTab { summary, guide, timeline, code, artifacts }
+enum _PullRequestTab() {
+  summary,
+  guide,
+  timeline,
+  code,
+  artifacts,
+}
 
-class PullRequestView extends StatefulWidget {
-  const PullRequestView({
-    super.key,
-    required this.state,
-    required this.git,
-    required this.environment,
-    this.project,
-    required this.pr,
-    required this.detail,
-    required this.onRefresh,
-    this.diffSettings,
-  });
-
-  final SessionState state;
-  final GitBackend git;
-  final String? environment;
-  final StartPlace? project;
-  final BridgeBranchPullRequest pr;
-  final BridgePullRequestDetail? detail;
-  final Future<void> Function() onRefresh;
-  final DiffSettingsController? diffSettings;
-
+class const PullRequestView({
+  super.key,
+  required final SessionState state,
+  required final GitBackend git,
+  required final String? environment,
+  final StartPlace? project,
+  required final BridgeBranchPullRequest pr,
+  required final BridgePullRequestDetail? detail,
+  required final Future<void> Function() onRefresh,
+  final DiffSettingsController? diffSettings,
+}) extends StatefulWidget {
   @override
   State<PullRequestView> createState() => _PullRequestViewState();
 }
 
-class _PullRequestViewState extends State<PullRequestView> {
+class _PullRequestViewState() extends State<PullRequestView> {
   var _tab = _PullRequestTab.code;
   String? _reveal;
   late Future<_ReadFiles> _whole = _readFiles();
@@ -174,11 +168,9 @@ class _PullRequestViewState extends State<PullRequestView> {
     _stack = _stack.again();
     StackRead answer;
     try {
-      answer = StackRead.of(
-        await widget.git.pullRequestStack(widget.pr.number),
-      );
+      answer = .of(await widget.git.pullRequestStack(widget.pr.number));
     } on Object {
-      answer = StackRead.failed(held);
+      answer = .failed(held);
     }
     if (mounted && read == _stackReads) setState(() => _stack = answer);
   }
@@ -268,14 +260,10 @@ class _PullRequestViewState extends State<PullRequestView> {
         running = true;
       } else if (guide?.guide case final written?
           when written.generatedAt != generated) {
-        state.notify(NoticeLevel.info, 'Review guide ready', open: _openGuide);
+        state.notify(.info, 'Review guide ready', open: _openGuide);
         return;
       } else if (run != null && run.failed && run.at != failedAt) {
-        state.notify(
-          NoticeLevel.error,
-          'Review guide failed',
-          open: _openGuide,
-        );
+        state.notify(.error, 'Review guide failed', open: _openGuide);
         return;
       } else if (guide != null && running) {
         return;
@@ -424,25 +412,25 @@ class _PullRequestViewState extends State<PullRequestView> {
     final numbers = monoStyle(context)
         .copyWith(fontSize: WsMetrics.fsSmall, fontWeight: WsMetrics.fwRegular);
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(
+          padding: const .fromLTRB(
             WsMetrics.space4,
             WsMetrics.space4,
             WsMetrics.space4,
             WsMetrics.space3,
           ),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: .stretch,
             spacing: WsMetrics.space3,
             children: [
               Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: .start,
                 spacing: WsMetrics.space2,
                 children: [
                   Padding(
-                    padding: const EdgeInsets.only(top: 2),
+                    padding: const .only(top: 2),
                     child: Icon(
                       presentation.icon,
                       size: 16,
@@ -512,13 +500,13 @@ class _PullRequestViewState extends State<PullRequestView> {
               ),
               if (detail case final detail?)
                 Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
+                  alignment: .spaceBetween,
+                  crossAxisAlignment: .center,
                   spacing: WsMetrics.space2,
                   runSpacing: WsMetrics.space2,
                   children: [
                     Row(
-                      mainAxisSize: MainAxisSize.min,
+                      mainAxisSize: .min,
                       spacing: WsMetrics.space2,
                       children: [
                         Text(
@@ -560,18 +548,17 @@ class _PullRequestViewState extends State<PullRequestView> {
                 dense: true,
                 wrap: true,
                 options: [
-                  (_PullRequestTab.summary, 'Summary'),
-                  (_PullRequestTab.guide, 'Guide'),
-                  (_PullRequestTab.timeline, 'Timeline'),
-                  (_PullRequestTab.code, 'Code'),
-                  if (detail?.may.artifacts ?? false)
-                    (_PullRequestTab.artifacts, 'Artifacts'),
+                  (.summary, 'Summary'),
+                  (.guide, 'Guide'),
+                  (.timeline, 'Timeline'),
+                  (.code, 'Code'),
+                  if (detail?.may.artifacts ?? false) (.artifacts, 'Artifacts'),
                 ],
                 selected: _tab,
                 onSelect: (tab) => setState(() {
                   _tab = tab;
                   _reveal = null;
-                  _artifactsOpened |= tab == _PullRequestTab.artifacts;
+                  _artifactsOpened |= tab == .artifacts;
                 }),
               ),
             ],
@@ -579,9 +566,9 @@ class _PullRequestViewState extends State<PullRequestView> {
         ),
         Expanded(
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space4),
+            padding: const .symmetric(horizontal: WsMetrics.space4),
             child: Stack(
-              fit: StackFit.expand,
+              fit: .expand,
               children: [
                 Visibility(
                   visible: _tab == _PullRequestTab.code,
@@ -631,8 +618,7 @@ class _PullRequestViewState extends State<PullRequestView> {
                 if (_tab == _PullRequestTab.guide)
                   FutureBuilder(
                     future: _guideFiles,
-                    builder: (context, read) =>
-                        read.connectionState == ConnectionState.done
+                    builder: (context, read) => read.connectionState == .done
                         ? PullRequestGuide(
                             guide: _guide,
                             files: read.data?.files,
@@ -696,7 +682,7 @@ class _PullRequestViewState extends State<PullRequestView> {
     return Wrap(
       spacing: WsMetrics.space2,
       runSpacing: WsMetrics.space2,
-      crossAxisAlignment: WrapCrossAlignment.center,
+      crossAxisAlignment: .center,
       children: [
         if (project case final start?)
           PullRequestCheckOut(
@@ -721,7 +707,7 @@ class _PullRequestViewState extends State<PullRequestView> {
           ),
         ),
         ListenableBuilder(
-          listenable: Listenable.merge([state.reviewDrafts, _text]),
+          listenable: .merge([state.reviewDrafts, _text]),
           builder: (context, _) => PullRequestApprove(
             state: state,
             git: git,
@@ -750,13 +736,11 @@ class _PullRequestViewState extends State<PullRequestView> {
   }
 }
 
-class _Loaded<T> extends StatelessWidget {
-  const _Loaded({required this.future, required this.builder, this.held});
-
-  final Future<T> future;
-  final T? held;
-  final Widget Function(T value) builder;
-
+class const _Loaded<T>({
+  required final Future<T> future,
+  required final Widget Function(T value) builder,
+  final T? held,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => FutureBuilder<T>(
     future: future,

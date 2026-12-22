@@ -6,37 +6,26 @@ import 'package:flutter/services.dart';
 import 'attachment_parts.dart';
 import 'pdf_notes.dart';
 
-class PdfMatch {
-  const PdfMatch(this.index, this.rect);
+class const PdfMatch(final int index, final ui.Rect rect);
 
-  final int index;
+class const PdfText(final List<ui.Rect> rects, final String text);
 
-  final ui.Rect rect;
-}
-
-class PdfText {
-  const PdfText(this.rects, this.text);
-
-  final List<ui.Rect> rects;
-
-  final String text;
-}
-
-class PdfPages {
-  PdfPages(
-    this.sizes,
-    this._renderPage,
-    this._closeDocument, {
-    List<PdfBox>? boxes,
-    Future<void> Function(String path, List<Map<String, Object?>> notes)?
-    saveCopy,
-    Future<List<PdfMatch>> Function(String query)? find,
-    Future<PdfText> Function(int index, ui.Offset from, ui.Offset to)? select,
-    this.pageByPage = false,
-  }) : boxes = boxes ?? _unrotated(sizes),
-       _saveCopy = saveCopy ?? _noCopy,
-       _find = find ?? _noMatches,
-       _select = select ?? _noText;
+class PdfPages(
+  final List<ui.Size> sizes,
+  final Future<ui.Image> Function(int index, int width) _renderPage,
+  final Future<void> Function() _closeDocument, {
+  List<PdfBox>? boxes,
+  Future<void> Function(String path, List<Map<String, Object?>> notes)?
+  saveCopy,
+  Future<List<PdfMatch>> Function(String query)? find,
+  Future<PdfText> Function(int index, ui.Offset from, ui.Offset to)? select,
+  final bool pageByPage = false,
+}) {
+  this
+    : boxes = boxes ?? _unrotated(sizes),
+      _saveCopy = saveCopy ?? _noCopy,
+      _find = find ?? _noMatches,
+      _select = select ?? _noText;
 
   static Future<PdfPages> open(Uint8List bytes) => opener(bytes);
 
@@ -49,14 +38,8 @@ class PdfPages {
   static Future<PdfPages> Function(int size, AttachmentRead read) rangedOpener =
       _openRangedThroughChannel;
 
-  final List<ui.Size> sizes;
-
   final List<PdfBox> boxes;
 
-  final bool pageByPage;
-
-  final Future<ui.Image> Function(int index, int width) _renderPage;
-  final Future<void> Function() _closeDocument;
   final Future<void> Function(String path, List<Map<String, Object?>> notes)
   _saveCopy;
   final Future<List<PdfMatch>> Function(String query) _find;
@@ -98,9 +81,7 @@ class PdfPages {
   ) async => const PdfText([], '');
 }
 
-class PdfUnreadable implements Exception {
-  const PdfUnreadable();
-
+class const PdfUnreadable() implements Exception {
   @override
   String toString() => 'PdfUnreadable';
 }
@@ -219,7 +200,7 @@ List<PdfBox> _boxesOf(Map<String, Object?> opened) => [
     ),
 ];
 
-ui.Rect _rect(List values) => ui.Rect.fromLTRB(
+ui.Rect _rect(List values) => .fromLTRB(
   (values[0] as num).toDouble(),
   (values[1] as num).toDouble(),
   (values[2] as num).toDouble(),
@@ -237,7 +218,7 @@ Future<ui.Image> _renderThroughChannel(int id, int index, int width) async {
     answer['pixels'] as Uint8List,
     answer['width'] as int,
     answer['height'] as int,
-    ui.PixelFormat.rgba8888,
+    .rgba8888,
     decoded.complete,
   );
   return decoded.future;

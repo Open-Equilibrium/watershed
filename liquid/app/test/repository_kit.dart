@@ -26,7 +26,7 @@ const watershedRepository = BridgeSourceRepository(
 const watershedSource = BridgeSource(
   id: repositorySource,
   name: 'watershed',
-  kind: BridgeSourceKind.repository,
+  kind: .repository,
   repository: watershedRepository,
   protected: false,
 );
@@ -94,9 +94,7 @@ FakeWorkspace repositoryWorkspace({
     ..sourceTabList[repositorySource] =
         tabs ??
         [
-          sourceTabOf('open', BridgeSourceList.pullRequests, 'Open', [
-            ('state', 'open'),
-          ]),
+          sourceTabOf('open', .pullRequests, 'Open', [('state', 'open')]),
         ];
   if (readThrough != null) fake.readThroughs[repositorySource] = readThrough;
   return fake;
@@ -107,10 +105,10 @@ Future<void> mountRepositoryList(
   WorkspaceState workspace, {
   required SessionState session,
   RepositoryReads? reads,
-  OpenPage open = const OpenPage.repository(
+  OpenPage open = const .repository(
     repositoryArea,
     repositorySource,
-    BridgeSourceList.pullRequests,
+    .pullRequests,
   ),
   VoidCallback? onChangeRepository,
   VoidCallback? onRemoveSource,
@@ -118,7 +116,7 @@ Future<void> mountRepositoryList(
   await tester.binding.setSurfaceSize(const Size(1400, 900));
   await tester.pumpWidget(
     MaterialApp(
-      theme: liquidTheme(Brightness.light),
+      theme: liquidTheme(.light),
       home: Scaffold(
         body: RepositoryListPage(
           state: workspace,
@@ -134,11 +132,8 @@ Future<void> mountRepositoryList(
   await tester.pumpAndSettle();
 }
 
-class FakeReads implements RepositoryReads {
-  FakeReads(this.git, {this.hasCheckout = true});
-
-  final FakeGit git;
-  bool hasCheckout;
+class FakeReads(final FakeGit git, {var bool hasCheckout = true})
+    implements RepositoryReads {
   final checkedAt = <String?>[];
   final checkedNames = <String>[];
   final hosts = {'env-mac': 'This Mac', 'env-build': 'Build box'};
@@ -148,7 +143,7 @@ class FakeReads implements RepositoryReads {
   Completer<void>? threadsGate;
   Object? threadsError;
   BridgeGitHubStatus status = const BridgeGitHubStatus(
-    state: BridgeGitHubState.signedIn,
+    state: .signedIn,
     login: 'akim',
   );
 
@@ -162,7 +157,7 @@ class FakeReads implements RepositoryReads {
   ) async {
     await lookupGate?.future;
     return lookups['${repository.owner}/${repository.name}'] ??
-        const BridgeGitHubRepositoryLookup(reason: BridgeReadProblem.notFound);
+        const BridgeGitHubRepositoryLookup(reason: .notFound);
   }
 
   @override

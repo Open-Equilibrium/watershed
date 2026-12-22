@@ -79,23 +79,17 @@ Widget _opensRow(
         builder: (_, onTap) => builder(onTap),
       );
 
-class RowMessage extends StatefulWidget {
-  const RowMessage(
-    this.order, {
-    super.key,
-    required this.workspace,
-    this.style,
-  });
-
-  final RowOrder order;
-  final WorkspaceState? workspace;
-  final TextStyle? style;
-
+class const RowMessage(
+  final RowOrder order, {
+  super.key,
+  required final WorkspaceState? workspace,
+  final TextStyle? style,
+}) extends StatefulWidget {
   @override
   State<RowMessage> createState() => _RowMessageState();
 }
 
-class _RowMessageState extends State<RowMessage> {
+class _RowMessageState() extends State<RowMessage> {
   var _open = false;
 
   @override
@@ -111,7 +105,7 @@ class _RowMessageState extends State<RowMessage> {
     final workspace = widget.workspace;
     final muted = compactStyle(ws.textMuted);
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: .start,
       spacing: WsMetrics.space2,
       children: [
         _opensRow(
@@ -120,17 +114,17 @@ class _RowMessageState extends State<RowMessage> {
           order.row,
           (onTap) => Material(
             color: ws.card,
-            borderRadius: BorderRadius.circular(WsMetrics.radius),
+            borderRadius: .circular(WsMetrics.radius),
             child: InkWell(
-              borderRadius: BorderRadius.circular(WsMetrics.radius),
+              borderRadius: .circular(WsMetrics.radius),
               onTap: onTap,
               child: Padding(
-                padding: const EdgeInsets.symmetric(
+                padding: const .symmetric(
                   horizontal: WsMetrics.space3,
                   vertical: WsMetrics.space1,
                 ),
                 child: Row(
-                  mainAxisSize: MainAxisSize.min,
+                  mainAxisSize: .min,
                   spacing: WsMetrics.space2,
                   children: [
                     Icon(LucideIcons.table, size: 14, color: ws.textMuted),
@@ -139,7 +133,7 @@ class _RowMessageState extends State<RowMessage> {
                         '${order.tableName} › '
                         '${titled(order.title.replaceAll('\n', ' '))}',
                         maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                        overflow: .ellipsis,
                         style: compactStyle(ws.accent),
                       ),
                     ),
@@ -155,10 +149,10 @@ class _RowMessageState extends State<RowMessage> {
           button: true,
           expanded: _open,
           child: InkWell(
-            borderRadius: BorderRadius.circular(WsMetrics.radius),
+            borderRadius: .circular(WsMetrics.radius),
             onTap: () => setState(() => _open = !_open),
             child: Row(
-              mainAxisSize: MainAxisSize.min,
+              mainAxisSize: .min,
               spacing: WsMetrics.space1,
               children: [
                 Icon(
@@ -184,25 +178,19 @@ class _RowMessageState extends State<RowMessage> {
   }
 }
 
-class ThreadRow extends StatefulWidget {
-  const ThreadRow({
-    super.key,
-    required this.workspace,
-    required this.host,
-    required this.thread,
-    required this.builder,
-  });
-
-  final WorkspaceState workspace;
-  final String? host;
-  final String thread;
-  final Widget Function(BuildContext context, BridgeAssignedRow row) builder;
-
+class const ThreadRow({
+  super.key,
+  required final WorkspaceState workspace,
+  required final String? host,
+  required final String thread,
+  required final Widget Function(BuildContext context, BridgeAssignedRow row)
+  builder,
+}) extends StatefulWidget {
   @override
   State<ThreadRow> createState() => _ThreadRowState();
 }
 
-class _ThreadRowState extends State<ThreadRow> {
+class _ThreadRowState() extends State<ThreadRow> {
   BridgeAssignedRow? _row;
 
   @override
@@ -252,18 +240,12 @@ class _ThreadRowState extends State<ThreadRow> {
   };
 }
 
-class RowRunLine extends StatelessWidget {
-  const RowRunLine(
-    this.order, {
-    super.key,
-    required this.workspace,
-    required this.state,
-  });
-
-  final RowOrder order;
-  final WorkspaceState workspace;
-  final SessionState state;
-
+class const RowRunLine(
+  final RowOrder order, {
+  super.key,
+  required final WorkspaceState workspace,
+  required final SessionState state,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final key = state.thread.key;
@@ -278,9 +260,9 @@ class RowRunLine extends StatelessWidget {
         }
         final at = DateTime.fromMillisecondsSinceEpoch(row.at);
         return Padding(
-          padding: const EdgeInsets.only(bottom: WsMetrics.space2),
+          padding: const .only(bottom: WsMetrics.space2),
           child: Row(
-            mainAxisSize: MainAxisSize.min,
+            mainAxisSize: .min,
             spacing: WsMetrics.space1,
             children: [
               Icon(LucideIcons.zap, size: 14, color: ws.textMuted),
@@ -298,12 +280,11 @@ class RowRunLine extends StatelessWidget {
   }
 }
 
-class RowSection extends StatelessWidget {
-  const RowSection({super.key, required this.workspace, required this.state});
-
-  final WorkspaceState workspace;
-  final SessionState state;
-
+class const RowSection({
+  super.key,
+  required final WorkspaceState workspace,
+  required final SessionState state,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final key = state.thread.key;
@@ -315,9 +296,7 @@ class RowSection extends StatelessWidget {
             onTap: open,
             children: [
               Icon(icon, size: 16, color: ws.textFaint),
-              Flexible(
-                child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis),
-              ),
+              Flexible(child: Text(text, maxLines: 1, overflow: .ellipsis)),
             ],
           ),
         );

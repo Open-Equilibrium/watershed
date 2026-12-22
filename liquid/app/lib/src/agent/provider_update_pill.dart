@@ -13,7 +13,12 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'side_row.dart';
 
-enum UpdateTone { loading, warning, error, success }
+enum UpdateTone() {
+  loading,
+  warning,
+  error,
+  success,
+}
 
 typedef UpdateNotice = ({
   UpdateTone tone,
@@ -26,8 +31,7 @@ typedef UpdateNotice = ({
 const updateSuccessShown = Duration(seconds: 3);
 
 bool _active(BridgeProviderUpdate update) =>
-    update.state == BridgeUpdateState.queued ||
-    update.state == BridgeUpdateState.running;
+    update.state == .queued || update.state == .running;
 
 UpdateNotice? updateNotice(HostUpdates hosts, Set<UpdateKey> dismissed) {
   final active = <String, (String?, BridgeProviderUpdate)>{};
@@ -89,7 +93,7 @@ UpdateNotice _loading(List<(String?, BridgeProviderUpdate)> active) {
   final updates = [for (final (_, update) in active) update];
   final one = updates.length == 1;
   return (
-    tone: UpdateTone.loading,
+    tone: .loading,
     title: one
         ? 'Updating ${updates.single.name}'
         : 'Updating ${updates.length} providers',
@@ -110,8 +114,8 @@ UpdateNotice _ended(
   final one = updates.length == 1;
   final count = updates.length;
   return switch (state) {
-    BridgeUpdateState.failed => (
-      tone: UpdateTone.error,
+    .failed => (
+      tone: .error,
       title: !one
           ? '$count provider updates failed'
           : [
@@ -126,8 +130,8 @@ UpdateNotice _ended(
       address: address,
       keys: keys,
     ),
-    BridgeUpdateState.unchanged => (
-      tone: UpdateTone.warning,
+    .unchanged => (
+      tone: .warning,
       title: one
           ? '${first.name} still needs an update'
           : '$count providers still need updates',
@@ -138,7 +142,7 @@ UpdateNotice _ended(
       keys: keys,
     ),
     _ => (
-      tone: UpdateTone.success,
+      tone: .success,
       title: !one
           ? '$count providers updated'
           : switch (first.version) {
@@ -155,21 +159,16 @@ UpdateNotice _ended(
   };
 }
 
-class ProviderUpdatePill extends StatefulWidget {
-  const ProviderUpdatePill({
-    super.key,
-    required this.state,
-    required this.onProviders,
-  });
-
-  final SessionState state;
-  final ValueChanged<String?> onProviders;
-
+class const ProviderUpdatePill({
+  super.key,
+  required final SessionState state,
+  required final ValueChanged<String?> onProviders,
+}) extends StatefulWidget {
   @override
   State<ProviderUpdatePill> createState() => _ProviderUpdatePillState();
 }
 
-class _ProviderUpdatePillState extends State<ProviderUpdatePill> {
+class _ProviderUpdatePillState() extends State<ProviderUpdatePill> {
   UpdateNotice? _notice;
   Timer? _leaving;
 
@@ -205,7 +204,7 @@ class _ProviderUpdatePillState extends State<ProviderUpdatePill> {
       return;
     }
     _leaving?.cancel();
-    if (notice?.tone == UpdateTone.success) {
+    if (notice?.tone == .success) {
       _leaving = Timer(updateSuccessShown, _dismiss);
     }
   }
@@ -218,27 +217,18 @@ class _ProviderUpdatePillState extends State<ProviderUpdatePill> {
     if (notice == null) return const SizedBox.shrink();
     final ws = context.ws;
     final (icon, color, fill) = switch (notice.tone) {
-      UpdateTone.loading => (null, ws.text, ws.subtle),
-      UpdateTone.success => (LucideIcons.checkCircle, ws.text, ws.subtle),
-      UpdateTone.warning => (
-        LucideIcons.download,
-        ws.warning,
-        ws.warningSubtle,
-      ),
-      UpdateTone.error => (
-        LucideIcons.triangleAlert,
-        ws.danger,
-        ws.dangerSubtle,
-      ),
+      .loading => (null, ws.text, ws.subtle),
+      .success => (LucideIcons.checkCircle, ws.text, ws.subtle),
+      .warning => (LucideIcons.download, ws.warning, ws.warningSubtle),
+      .error => (LucideIcons.triangleAlert, ws.danger, ws.dangerSubtle),
     };
-    final dismissible =
-        notice.tone == UpdateTone.warning || notice.tone == UpdateTone.error;
+    final dismissible = notice.tone == .warning || notice.tone == .error;
     return Container(
       key: const Key('provider-update'),
-      margin: const EdgeInsets.symmetric(vertical: WsMetrics.space1),
+      margin: const .symmetric(vertical: WsMetrics.space1),
       decoration: BoxDecoration(
         color: fill,
-        borderRadius: BorderRadius.circular(WsMetrics.radius),
+        borderRadius: .circular(WsMetrics.radius),
       ),
       child: Row(
         children: [
@@ -248,7 +238,7 @@ class _ProviderUpdatePillState extends State<ProviderUpdatePill> {
               child: SideTap(
                 onTap: () => widget.onProviders(notice.address),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(
+                  padding: const .symmetric(
                     horizontal: sideInset,
                     vertical: WsMetrics.space2,
                   ),

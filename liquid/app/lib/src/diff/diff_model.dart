@@ -4,20 +4,12 @@ import 'dart:math' as math;
 
 import '../rust/api/events.dart';
 
-class FileRow {
-  const FileRow({
-    required this.name,
-    required this.depth,
-    required this.folder,
-    this.change,
-  });
-
-  final String name;
-  final int depth;
-
-  final String folder;
-  final BridgeFileChange? change;
-}
+class const FileRow({
+  required final String name,
+  required final int depth,
+  required final String folder,
+  final BridgeFileChange? change,
+});
 
 List<FileRow> fileTree(List<BridgeFileChange> changes) {
   final root = _Folder('');
@@ -55,24 +47,24 @@ List<FileRow> fileTree(List<BridgeFileChange> changes) {
   return rows;
 }
 
-class _Folder {
-  _Folder(this.path);
-
-  final String path;
+class _Folder(final String path) {
   final folders = <String, _Folder>{};
   final files = <String, BridgeFileChange>{};
 }
 
-enum DiffKind { hunk, context, added, removed }
-
-class DiffLine {
-  const DiffLine(this.kind, this.text, {this.oldNumber, this.newNumber});
-
-  final DiffKind kind;
-  final String text;
-  final int? oldNumber;
-  final int? newNumber;
+enum DiffKind() {
+  hunk,
+  context,
+  added,
+  removed,
 }
+
+class const DiffLine(
+  final DiffKind kind,
+  final String text, {
+  final int? oldNumber,
+  final int? newNumber,
+});
 
 const shownChars = 1000;
 
@@ -141,21 +133,17 @@ List<DiffLine> parsePatch(String patch) {
       inHunk = true;
       oldNumber = int.parse(hunk.group(1)!);
       newNumber = int.parse(hunk.group(2)!);
-      lines.add(DiffLine(DiffKind.hunk, line));
+      lines.add(DiffLine(.hunk, line));
     } else if (!inHunk || line.isEmpty || line.startsWith(r'\')) {
       continue;
     } else if (line.startsWith('+')) {
-      lines.add(
-        DiffLine(DiffKind.added, line.substring(1), newNumber: newNumber++),
-      );
+      lines.add(DiffLine(.added, line.substring(1), newNumber: newNumber++));
     } else if (line.startsWith('-')) {
-      lines.add(
-        DiffLine(DiffKind.removed, line.substring(1), oldNumber: oldNumber++),
-      );
+      lines.add(DiffLine(.removed, line.substring(1), oldNumber: oldNumber++));
     } else {
       lines.add(
         DiffLine(
-          DiffKind.context,
+          .context,
           line.substring(1),
           oldNumber: oldNumber++,
           newNumber: newNumber++,
@@ -171,13 +159,11 @@ typedef PatchParser = FutureOr<List<DiffLine>> Function(String patch);
 Future<List<DiffLine>> parsePatchInBackground(String patch) =>
     Isolate.run(() => parsePatch(patch));
 
-class SplitRow {
-  const SplitRow({this.hunk, this.left, this.right});
-
-  final DiffLine? hunk;
-  final DiffLine? left;
-  final DiffLine? right;
-}
+class const SplitRow({
+  final DiffLine? hunk,
+  final DiffLine? left,
+  final DiffLine? right,
+});
 
 List<SplitRow> splitRows(List<DiffLine> lines) {
   final rows = <SplitRow>[];
@@ -202,15 +188,15 @@ List<SplitRow> splitRows(List<DiffLine> lines) {
 
   for (final line in lines) {
     switch (line.kind) {
-      case DiffKind.removed:
+      case .removed:
         if (added.isNotEmpty) pair();
         removed.add(line);
-      case DiffKind.added:
+      case .added:
         added.add(line);
-      case DiffKind.hunk:
+      case .hunk:
         pair();
         rows.add(SplitRow(hunk: line));
-      case DiffKind.context:
+      case .context:
         pair();
         rows.add(SplitRow(left: line, right: line));
     }

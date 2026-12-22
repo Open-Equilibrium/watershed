@@ -49,16 +49,14 @@ Widget browserToolbar(
     controller: address,
     focusNode: focus,
     enabled: locked == null,
-    textInputAction: TextInputAction.go,
+    textInputAction: .go,
     onSubmitted: submit,
-    decoration: const InputDecoration.collapsed(
-      hintText: 'Search or enter URL',
-    ),
+    decoration: const .collapsed(hintText: 'Search or enter URL'),
     style: TextStyle(color: ws.text),
   );
   return Container(
     height: browserToolbarHeight,
-    padding: const EdgeInsets.symmetric(horizontal: WsMetrics.space2),
+    padding: const .symmetric(horizontal: WsMetrics.space2),
     decoration: ruledBox(ws),
     child: Row(
       children: [

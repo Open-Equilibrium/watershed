@@ -7,7 +7,6 @@ import 'package:liquid/src/capabilities/sync.dart';
 import 'package:liquid/src/rust/api/capabilities.dart';
 import 'package:liquid/src/rust/api/capabilities_area.dart';
 import 'package:liquid/src/rust/api/capability_sets.dart';
-import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/thread_tools.dart';
 
 import 'capabilities_host_fake.dart';
@@ -264,7 +263,7 @@ void main() {
 
     BridgeToolChoice only(List<String> tools) => BridgeToolChoice(
       server: 'github',
-      mode: BridgeToolMode.selected,
+      mode: .selected,
       tools: [
         for (final tool in tools) BridgeToolSwitch(name: tool, enabled: true),
       ],
@@ -697,23 +696,17 @@ void main() {
     final items = areaItemsOf(
       BridgeCapabilityTree(
         area: area,
-        instructions: [
-          entry('p1', BridgeCapabilityKind.instruction, 'Code review'),
-        ],
+        instructions: [entry('p1', .instruction, 'Code review')],
         skills: [
           BridgeSkillEntry(
             id: 's1',
             name: 'budget-check',
             description: 'Checks budgets',
             byName: false,
-            files: [
-              entry('c1', BridgeCapabilityKind.skillCode, 'scripts/check.py'),
-            ],
+            files: [entry('c1', .skillCode, 'scripts/check.py')],
           ),
         ],
-        mcpServers: [
-          entry('m1', BridgeCapabilityKind.mcpServer, 'github.json'),
-        ],
+        mcpServers: [entry('m1', .mcpServer, 'github.json')],
         liquidSkills: const [liquidSkill],
         githubLinks: const [],
         sets: const [],
@@ -1384,10 +1377,7 @@ void main() {
           workspace: area,
           blocks: [
             BridgeSentBlock(
-              block: BridgeBlock(
-                kind: BridgeConfigKind.skill,
-                name: 'liquid-old',
-              ),
+              block: BridgeBlock(kind: .skill, name: 'liquid-old'),
             ),
           ],
           own: [],

@@ -14,13 +14,13 @@ import 'review_drafts.dart';
 
 typedef _Json = Map<String, Object?>;
 
-class PrivateText {
-  PrivateText(this._openStore, {this.plainComments}) {
+class PrivateText(
+  final Future<LiquidPrivateText> Function() _openStore, {
+  final File? plainComments,
+}) {
+  this {
     searches.clear = _saveSearches;
   }
-
-  final Future<LiquidPrivateText> Function() _openStore;
-  final File? plainComments;
 
   late final stash = PromptStash(_opened);
   final comments = ReviewDrafts();
@@ -286,9 +286,7 @@ class PrivateText {
   }
 }
 
-class _TooLarge implements Exception {
-  const _TooLarge();
-
+class const _TooLarge() implements Exception {
   @override
   String toString() =>
       'they are larger than ${PrivateText.mostBytes ~/ (1024 * 1024)} '

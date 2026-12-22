@@ -18,22 +18,16 @@ Future<void> showLinkPullRequestDialog(
   builder: (_) => _LinkPullRequest(state: state, listed: listed, git: git),
 );
 
-class _LinkPullRequest extends StatefulWidget {
-  const _LinkPullRequest({
-    required this.state,
-    required this.listed,
-    required this.git,
-  });
-
-  final SessionState state;
-  final HostThread listed;
-  final GitBackend git;
-
+class const _LinkPullRequest({
+  required final SessionState state,
+  required final HostThread listed,
+  required final GitBackend git,
+}) extends StatefulWidget {
   @override
   State<_LinkPullRequest> createState() => _LinkPullRequestState();
 }
 
-class _LinkPullRequestState extends State<_LinkPullRequest> {
+class _LinkPullRequestState() extends State<_LinkPullRequest> {
   late final _lookup = PullRequestLookup(widget.git, singular: 'pull request')
     ..addListener(() => _error = null);
   bool _linking = false;
@@ -64,10 +58,7 @@ class _LinkPullRequestState extends State<_LinkPullRequest> {
       await host.linkPullRequest(root, thread.id, url);
     } on Object catch (error) {
       if (!mounted) {
-        widget.state.notify(
-          NoticeLevel.error,
-          'Could not link the pull request. $error',
-        );
+        widget.state.notify(.error, 'Could not link the pull request. $error');
         return;
       }
       setState(() {

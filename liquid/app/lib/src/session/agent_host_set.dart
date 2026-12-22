@@ -6,11 +6,10 @@ import '../agent_hosts/agent_hosts.dart';
 import 'backend.dart';
 import 'host_notices.dart';
 
-class AgentHostSet {
-  AgentHostSet(this._announced, this._threadsChanged);
-
-  final void Function() _announced;
-  final void Function(String? address) _threadsChanged;
+class AgentHostSet(
+  final void Function() _announced,
+  final void Function(String? address) _threadsChanged,
+) {
   final _hosts =
       <
         String?,

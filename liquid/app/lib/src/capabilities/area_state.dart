@@ -5,7 +5,6 @@ import 'package:flutter/widgets.dart';
 import '../rust/api/capabilities_area.dart';
 import '../rust/api/replica.dart';
 import '../rust/api/workspace.dart';
-import '../session/session_state.dart' show NoticeLevel;
 import '../workspace/follow.dart';
 import '../workspace/workspace_state.dart';
 import 'catalog.dart';
@@ -28,53 +27,33 @@ int _noChanges(String _) => 0;
 
 Future<int?> _noThreads(String _) async => null;
 
-class CapabilitySeams {
-  const CapabilitySeams({
-    this.hostPart = _noPart,
-    this.githubNotice = _noPart,
-    this.rowMark = _noMark,
-    this.changeCount = _noChanges,
-    this.threadsWith = _noThreads,
-    this.sidebarFoot = _nothing,
-    this.firstOpen = _nothing,
-    this.codeEditor,
-    this.checkSlot = _noPart,
-    this.hosts = _noHosts,
-    this.hostOnly = _noItems,
-    this.tools,
-    this.changes,
-  });
+class const CapabilitySeams({
+  final Widget? Function(String itemId) hostPart = _noPart,
+  final Widget? Function(String itemId) githubNotice = _noPart,
+  final String? Function(String itemId) rowMark = _noMark,
+  final int Function(String itemId) changeCount = _noChanges,
+  final Future<int?> Function(String setId) threadsWith = _noThreads,
+  final Widget? Function() sidebarFoot = _nothing,
+  final Widget? Function() firstOpen = _nothing,
+  final Widget Function(String codeId, String fileName)? codeEditor,
+  final Widget? Function(String codeId) checkSlot = _noPart,
+  final List<String> Function() hosts = _noHosts,
+  final List<AreaItem> Function() hostOnly = _noItems,
+  final ServerToolLists? tools,
+  final Listenable? changes,
+});
 
-  final Widget? Function(String itemId) hostPart;
-  final Widget? Function(String itemId) githubNotice;
-  final String? Function(String itemId) rowMark;
-  final int Function(String itemId) changeCount;
-  final Future<int?> Function(String setId) threadsWith;
-  final Widget? Function() sidebarFoot;
-  final Widget? Function() firstOpen;
-  final Widget Function(String codeId, String fileName)? codeEditor;
-  final Widget? Function(String codeId) checkSlot;
-  final List<String> Function() hosts;
-  final List<AreaItem> Function() hostOnly;
-  final ServerToolLists? tools;
-  final Listenable? changes;
-}
-
-class CapabilitiesState {
-  CapabilitiesState(
-    this.api,
-    this.workspace, {
-    this.seams = const CapabilitySeams(),
-  }) {
+class CapabilitiesState(
+  final LiquidWorkspace api,
+  final WorkspaceState workspace, {
+  final CapabilitySeams seams = const CapabilitySeams(),
+}) {
+  this {
     _changes = follow(
       api,
-      const BridgeResource(kind: BridgeResourceKind.capabilities),
+      const BridgeResource(kind: .capabilities),
     ).listen((_) => unawaited(load()), onError: workspace.readFailed);
   }
-
-  final LiquidWorkspace api;
-  final WorkspaceState workspace;
-  final CapabilitySeams seams;
 
   final tree = ValueNotifier<BridgeCapabilityTree?>(null);
   final selected = ValueNotifier<String?>(null);
@@ -91,7 +70,7 @@ class CapabilitiesState {
   bool _disposed = false;
 
   void statusNotice(String text, {VoidCallback? open}) =>
-      workspace.notify?.call(NoticeLevel.info, text, open: open);
+      workspace.notify?.call(.info, text, open: open);
 
   Future<void> load() async {
     if (_loading) {
@@ -127,7 +106,7 @@ class CapabilitiesState {
       final export = await api.capabilitiesExport();
       if (_disposed || read != tree.value) return;
       final own = {for (final skill in read.skills) skill.name};
-      notes.value = SkillNotes.read([
+      notes.value = .read([
         for (final skill in export.skills)
           if (own.contains(skill.name)) skill,
       ], read.clis);
@@ -165,7 +144,7 @@ class CapabilitiesState {
       asJson.value = null;
     }
     final skill = switch (find(id)) {
-      null || CapabilityItem(kind: BridgeCapabilityKind.skill) => null,
+      null || CapabilityItem(kind: .skill) => null,
       CapabilityItem(:final liquid?) => liquidId(liquid.name),
       final item => item.skill?.id,
     };

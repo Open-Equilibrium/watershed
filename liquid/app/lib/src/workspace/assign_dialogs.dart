@@ -19,17 +19,13 @@ String assignedTo(BridgeAssign to) => switch (to) {
   _ => 'nobody',
 };
 
-class _MessageBox extends StatelessWidget {
-  const _MessageBox(this.message);
-
-  final String message;
-
+class const _MessageBox(final String message) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return Container(
       constraints: const BoxConstraints(maxHeight: 320),
-      padding: const EdgeInsets.all(WsMetrics.space4),
+      padding: const .all(WsMetrics.space4),
       decoration: roundedBox(ws.subtle, border: ws.border),
       child: SingleChildScrollView(
         child: SelectableText(message, style: compactStyle(ws.text)),
@@ -48,7 +44,10 @@ Future<void> showAssignMessage(BuildContext context, BridgeTestMessage shown) =>
       ),
     );
 
-enum AssignTest { withAgent, withoutAgent }
+enum AssignTest() {
+  withAgent,
+  withoutAgent,
+}
 
 Future<AssignTest?> askAssignTest(
   BuildContext context,
@@ -64,12 +63,12 @@ Future<AssignTest?> askAssignTest(
       actions: [
         PrimaryButton(
           label: 'Test without agent',
-          onPressed: others ? () => pick(AssignTest.withoutAgent) : null,
+          onPressed: others ? () => pick(.withoutAgent) : null,
           disabledReason: 'This Automation has no other step.',
         ),
         SecondaryButton(
           label: 'Start agent',
-          onPressed: () => pick(AssignTest.withAgent),
+          onPressed: () => pick(.withAgent),
         ),
       ],
       children: [

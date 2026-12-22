@@ -52,7 +52,7 @@ BridgeAssign assignNewThread(
       root: project?.root ?? '',
       project: project?.name ?? '',
       model: choices.model ?? noModel,
-      permissions: BridgePermissions.supervised,
+      permissions: .supervised,
       role: local ? canEditRole : null,
       area: local ? area : null,
     ),

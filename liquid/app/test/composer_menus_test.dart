@@ -50,24 +50,20 @@ void main() {
   testWidgets('a new thread’s model, permissions, workspace and host open and '
       'close with their keys', (tester) async {
     final chat = await show(tester);
-    await toggles(chat, LogicalKeyboardKey.keyM, picker);
-    await toggles(chat, LogicalKeyboardKey.keyA, find.text('Supervised'));
-    await toggles(chat, LogicalKeyboardKey.keyX, find.text('Current checkout'));
-    await toggles(
-      chat,
-      LogicalKeyboardKey.keyH,
-      find.text(chat.state.hostNameOf(null)),
-    );
+    await toggles(chat, .keyM, picker);
+    await toggles(chat, .keyA, find.text('Supervised'));
+    await toggles(chat, .keyX, find.text('Current checkout'));
+    await toggles(chat, .keyH, find.text(chat.state.hostNameOf(null)));
   });
 
   testWidgets('the effort key opens the model picker on its levels', (
     tester,
   ) async {
     final chat = await show(tester);
-    await chat.press(LogicalKeyboardKey.keyE, shift: true);
+    await chat.press(.keyE, shift: true);
     expectOne(picker);
-    await key(tester, LogicalKeyboardKey.arrowDown);
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .arrowDown);
+    await key(tester, .enter);
     expect(chat.state.thread.model.value?.values, ['high']);
   });
 
@@ -76,12 +72,12 @@ void main() {
     final chat = await show(tester);
     chat.state.thread.newWorktree.value = true;
     await tester.pumpAndSettle();
-    await chat.press(LogicalKeyboardKey.keyG, shift: true);
+    await chat.press(.keyG, shift: true);
     await tap(tester, find.text('develop'));
     expectOne(find.text('From develop'));
 
     final opened = await show(tester, open: 'thread-1');
-    await opened.press(LogicalKeyboardKey.keyG, shift: true);
+    await opened.press(.keyG, shift: true);
     expectOne(find.byKey(const Key('branch-search')));
   });
 
@@ -92,8 +88,8 @@ void main() {
       acmeRoot,
     );
     await tester.pumpAndSettle();
-    await chat.press(LogicalKeyboardKey.keyU);
-    await chat.press(LogicalKeyboardKey.keyA, shift: true);
+    await chat.press(.keyU);
+    await chat.press(.keyA, shift: true);
     expectOne(picker);
     expect(find.text('Supervised'), findsWidgets);
   });
@@ -107,9 +103,9 @@ void main() {
     await kit.show(tester, const [TextPart('Plan')], session: session);
     await place(tester, 0, (para: 0, offset: 0));
     editorOf(tester, 0).selectAll();
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
-    await chord(tester, LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.keyX);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyDownEvent(.shiftLeft);
+    await chord(tester, .metaLeft, .keyX);
+    await tester.sendKeyUpEvent(.shiftLeft);
     expect(find.text('Current checkout'), findsWidgets);
     expect(kit.fake.sectionsOf(kit.page), [
       ['Plan'],

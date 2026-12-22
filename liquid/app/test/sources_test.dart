@@ -20,11 +20,11 @@ import 'focus_kit.dart';
 import 'page_kit.dart';
 
 BridgeSourceFile csv(List<List<String>> rows) => BridgeSourceFile(
-  read: BridgeRead.read,
+  read: .read,
   name: 'bank-export.csv',
   path: '/Users/benni/Documents/bank-export.csv',
-  size: BigInt.from(180),
-  shown: BridgeFileView.table,
+  size: .from(180),
+  shown: .table,
   columns: const [
     BridgeColumn(id: 'date', name: 'Date', number: false),
     BridgeColumn(id: 'amount', name: 'Amount', number: true),
@@ -33,37 +33,37 @@ BridgeSourceFile csv(List<List<String>> rows) => BridgeSourceFile(
 );
 
 BridgeSourceFile text(String name, String content) => BridgeSourceFile(
-  read: BridgeRead.read,
+  read: .read,
   name: name,
   path: '/Users/benni/docs/$name',
-  size: BigInt.from(content.length),
-  shown: BridgeFileView.text,
+  size: .from(content.length),
+  shown: .text,
   columns: const [],
   rows: const [],
   text: content,
 );
 
 BridgeFileEntry entry(String name, {bool folder = false}) =>
-    BridgeFileEntry(name: name, folder: folder, size: BigInt.from(2048));
+    BridgeFileEntry(name: name, folder: folder, size: .from(2048));
 
 Future<ui.Image> pixel(WidgetTester tester) async => (await tester.runAsync(() {
   final drawn = Completer<ui.Image>();
   ui.decodeImageFromPixels(
-    Uint8List.fromList(List.filled(4 * 4, 255)),
+    .fromList(.filled(4 * 4, 255)),
     2,
     2,
-    ui.PixelFormat.rgba8888,
+    .rgba8888,
     drawn.complete,
   );
   return drawn.future;
 }))!;
 
 BridgeSourceFile pdfFile(String path, Uint8List bytes) => BridgeSourceFile(
-  read: BridgeRead.read,
+  read: .read,
   name: path.split('/').last,
   path: path,
-  size: BigInt.from(bytes.length),
-  shown: BridgeFileView.pdf,
+  size: .from(bytes.length),
+  shown: .pdf,
   columns: const [],
   rows: const [],
   bytes: bytes,
@@ -143,7 +143,7 @@ void main() {
     await tester.tap(find.byKey(ValueKey('use in ${kit.page}')));
     await settle(tester);
     final setChart = kit.fake.applied.lastWhere(
-      (mutation) => mutation.kind == BridgeMutationKind.setChart,
+      (mutation) => mutation.kind == .setChart,
     );
     expect(
       (setChart.page, setChart.chart?.source, setChart.chart?.group),
@@ -185,7 +185,7 @@ void main() {
 
     final read = <(String, bool)>[];
     BridgePasted line(String text, BridgeTextStyle style) => BridgePasted(
-      kind: BridgePastedKind.paragraph,
+      kind: .paragraph,
       paragraph: BridgeParagraph(
         indent: 0,
         id: '',
@@ -198,16 +198,16 @@ void main() {
     SectionMarkdown.read = (text, ours) {
       read.add((text, ours));
       if (!text.startsWith('# ')) {
-        return [line(text, BridgeTextStyle.paragraph)];
+        return [line(text, .paragraph)];
       }
       return [
-        line(text.substring(2), BridgeTextStyle.heading1),
+        line(text.substring(2), .heading1),
         BridgePasted(
-          kind: BridgePastedKind.code,
+          kind: .code,
           paragraph: BridgeParagraph(
             indent: 0,
             id: '',
-            style: BridgeTextStyle.paragraph,
+            style: .paragraph,
             runs: const [],
           ),
           language: 'sh',
@@ -281,11 +281,11 @@ void main() {
     SourcePlatform.pick = ({bool multiple = false}) async => [moved];
     SourcePlatform.pick = ({bool multiple = false}) async => [moved];
     kit.fake.sourceFiles[(source, '')] = BridgeSourceFile(
-      read: BridgeRead.read,
+      read: .read,
       name: 'schema.sql',
       path: moved,
-      size: BigInt.from(12),
-      shown: BridgeFileView.other,
+      size: .from(12),
+      shown: .other,
       columns: const [],
       rows: const [],
     );
@@ -320,13 +320,13 @@ void main() {
     final image = await pixel(tester);
     final rendered = <int>[];
     PdfPages.opener = (_) async =>
-        PdfPages(List.filled(100, const Size(595, 842)), (index, width) async {
+        PdfPages(.filled(100, const Size(595, 842)), (index, width) async {
           rendered.add(index);
           return image.clone();
         }, () async {});
     kit.fake.sourceFiles[(path, '')] = pdfFile(
       path,
-      Uint8List.fromList('%PDF-1.4 long'.codeUnits),
+      .fromList('%PDF-1.4 long'.codeUnits),
     );
     await addFrom(tester, 'add file source');
     await tester.tap(inSidebar('long.pdf'));

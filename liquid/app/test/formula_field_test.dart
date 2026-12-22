@@ -1,9 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/rust/api/calculation.dart';
 import 'package:liquid/src/rust/api/database.dart';
-import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/formula_field.dart';
 import 'package:liquid/src/workspace/formula_text.dart';
 
@@ -41,27 +38,24 @@ void main() {
         cells: [
           BridgeFieldCell(
             field: 'name',
-            value: cell(BridgeCellKind.text, text: 'Rent'),
+            value: cell(.text, text: 'Rent'),
           ),
-          BridgeFieldCell(
-            field: amount,
-            value: cell(BridgeCellKind.number, number: 950.5),
-          ),
+          BridgeFieldCell(field: amount, value: cell(.number, number: 950.5)),
         ],
         computed: const [
           BridgeComputed(
             field: half,
             value: '475.25',
-            kind: BridgeValueKind.number,
+            kind: .number,
             number: 475.25,
           ),
         ],
       ),
     ],
     fields: [
-      fieldOf('name', 'Name', BridgeFieldKind.text),
-      fieldOf(amount, 'Amount', BridgeFieldKind.number),
-      fieldOf(half, 'Half', BridgeFieldKind.formula, '{$amount} / 2'),
+      fieldOf('name', 'Name', .text),
+      fieldOf(amount, 'Amount', .number),
+      fieldOf(half, 'Half', .formula, '{$amount} / 2'),
     ],
   );
 
@@ -86,27 +80,23 @@ void main() {
     await tester.tap(editor);
     await tester.pump();
     tester.testTextInput.updateEditingValue(
-      const TextEditingValue(
-        text: '=Am',
-        selection: TextSelection.collapsed(offset: 3),
-      ),
+      const TextEditingValue(text: '=Am', selection: .collapsed(offset: 3)),
     );
     await tester.pumpAndSettle();
-    await key(tester, LogicalKeyboardKey.tab);
+    await key(tester, .tab);
     final chipped = tester.widget<TextField>(editor).controller!.text;
     tester.testTextInput.updateEditingValue(
       TextEditingValue(
         text: '$chipped * 2',
-        selection: TextSelection.collapsed(offset: chipped.length + 4),
+        selection: .collapsed(offset: chipped.length + 4),
       ),
     );
     await tester.pumpAndSettle();
-    await key(tester, LogicalKeyboardKey.enter);
+    await key(tester, .enter);
 
-    expect(
-      kit.applied(BridgeMutationKind.setFieldFormula).map((set) => set.text),
-      ['{$amount} * 2'],
-    );
+    expect(kit.applied(.setFieldFormula).map((set) => set.text), [
+      '{$amount} * 2',
+    ]);
   });
 
   test('a value or formula keeps its chips through the editor', () {

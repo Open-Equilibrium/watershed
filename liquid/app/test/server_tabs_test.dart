@@ -140,7 +140,7 @@ void main() {
     final opened = await tabs.open(
       url: 'https://a.dev/',
       viewport: const BridgeBrowserViewport(
-        kind: BridgeBrowserViewportKind.freeform,
+        kind: .freeform,
         width: 800,
         height: 600,
       ),

@@ -3,7 +3,7 @@ part of 'fake_workspace.dart';
 extension _FakeBlocks on FakeWorkspace {
   BridgeApplied? _blocksMutation(BridgeMutation mutation) {
     switch (mutation.kind) {
-      case BridgeMutationKind.copyBlock:
+      case .copyBlock:
         final original = (views[mutation.source!] ?? const <BridgeView>[])
             .where((view) => view.id == mutation.view)
             .firstOrNull;
@@ -23,9 +23,9 @@ extension _FakeBlocks on FakeWorkspace {
           conversations[copy.block] = conversation;
         }
         return _placeView(mutation, copy);
-      case BridgeMutationKind.addMediaBlock:
+      case .addMediaBlock:
         final file = attachments[mutation.attachment]!;
-        final view = _newView(BridgeBlockKind.media, id: mutation.id);
+        final view = _newView(.media, id: mutation.id);
         media[view.block] = BridgeMedia(
           name: mutation.text!,
           mediaType: mutation.mediaType ?? '',
@@ -33,42 +33,35 @@ extension _FakeBlocks on FakeWorkspace {
           size: file.length,
         );
         return _placeView(mutation, view);
-      case BridgeMutationKind.addWhiteboardBlock:
-        final view = _newView(BridgeBlockKind.whiteboard, id: mutation.id);
+      case .addWhiteboardBlock:
+        final view = _newView(.whiteboard, id: mutation.id);
         whiteboards[view.block] = const BridgeDrawing(
-          style: BridgeDrawingStyle.handDrawn,
+          style: .handDrawn,
           elements: [],
         );
         return _placeView(mutation, view);
-      case BridgeMutationKind.addCalculationBlock:
-        final view = _newView(BridgeBlockKind.calculation, id: mutation.id);
+      case .addCalculationBlock:
+        final view = _newView(.calculation, id: mutation.id);
         calculations[view.block] = [
           line(
             _id(),
-            const BridgeLineSetup(
-              label: '',
-              formula: '',
-              style: BridgeLineStyle.plain,
-            ),
+            const BridgeLineSetup(label: '', formula: '', style: .plain),
           ),
         ];
         return _placeView(mutation, view);
-      case BridgeMutationKind.addChartBlock:
-        final view = _newView(BridgeBlockKind.chart, id: mutation.id);
-        charts[view.block] = const BridgeChartSetup(
-          kind: BridgeChartKind.bar,
-          value: BridgeChartValue.count,
-        );
+      case .addChartBlock:
+        final view = _newView(.chart, id: mutation.id);
+        charts[view.block] = const BridgeChartSetup(kind: .bar, value: .count);
         return _placeView(mutation, view);
-      case BridgeMutationKind.addConversationBlock:
-        final view = _newView(BridgeBlockKind.conversation, id: mutation.id);
+      case .addConversationBlock:
+        final view = _newView(.conversation, id: mutation.id);
         conversations[view.block] = BridgeConversation(
           thread: mutation.conversation,
         );
         return _placeView(mutation, view);
-      case BridgeMutationKind.setConversation ||
-          BridgeMutationKind.followConversationTitle ||
-          BridgeMutationKind.setConversationHeight:
+      case .setConversation ||
+          .followConversationTitle ||
+          .setConversationHeight:
         final BridgeConversation(:thread, :height) =
             conversations[mutation.block] ?? (throw 'not found');
         conversations[mutation.block!] = BridgeConversation(
@@ -87,12 +80,12 @@ extension _FakeBlocks on FakeWorkspace {
         );
         _changed(_blockResource(mutation));
         return _done();
-      case BridgeMutationKind.setChart:
+      case .setChart:
         if (!charts.containsKey(mutation.block)) throw 'not found';
         charts[mutation.block!] = mutation.chart!;
         _changed(_blockResource(mutation));
         return _done();
-      case BridgeMutationKind.addLine:
+      case .addLine:
         final lines = calculations[mutation.block] ?? (throw 'not found');
         final id = _id();
         _insertAfter(
@@ -103,7 +96,7 @@ extension _FakeBlocks on FakeWorkspace {
         );
         _changed(_blockResource(mutation));
         return _done(line: id);
-      case BridgeMutationKind.setLine:
+      case .setLine:
         final lines = calculations[mutation.block] ?? (throw 'not found');
         final at = lines.indexWhere((line) => line.id == mutation.line);
         if (at < 0) throw 'not found';
@@ -114,14 +107,14 @@ extension _FakeBlocks on FakeWorkspace {
         lines[at] = line(mutation.line!, mutation.lineSetup!);
         _changed(_blockResource(mutation));
         return _done();
-      case BridgeMutationKind.removeLine:
+      case .removeLine:
         final lines = calculations[mutation.block] ?? (throw 'not found');
         final before = lines.length;
         lines.removeWhere((line) => line.id == mutation.line);
         if (lines.length == before) throw 'not found';
         _changed(_blockResource(mutation));
         return _done();
-      case BridgeMutationKind.setDrawingStyle:
+      case .setDrawingStyle:
         final board = whiteboards[mutation.block] ?? (throw 'not found');
         if (board.style == mutation.drawingStyle) {
           throw 'the write changes nothing';
@@ -132,14 +125,11 @@ extension _FakeBlocks on FakeWorkspace {
         );
         _changed(_blockResource(mutation));
         return _done();
-      case BridgeMutationKind.editDrawing:
+      case .editDrawing:
         final board =
             whiteboards[mutation.block] ??
             (media.containsKey(mutation.block)
-                ? const BridgeDrawing(
-                    style: BridgeDrawingStyle.handDrawn,
-                    elements: [],
-                  )
+                ? const BridgeDrawing(style: .handDrawn, elements: [])
                 : throw 'not found');
         final edit = mutation.drawing!;
         final elements = [...board.elements];

@@ -1,6 +1,5 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../controls.dart';
 import '../rust/api/session.dart';
@@ -8,30 +7,24 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 
-class ReviewCommentBlock extends StatelessWidget {
-  const ReviewCommentBlock({
-    super.key,
-    required this.comment,
-    required this.onDelete,
-    this.note,
-  });
-
-  final BridgeReviewComment comment;
-  final VoidCallback onDelete;
-  final String? note;
-
+class const ReviewCommentBlock({
+  super.key,
+  required final BridgeReviewComment comment,
+  required final VoidCallback onDelete,
+  final String? note,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     return Container(
-      padding: const EdgeInsets.all(WsMetrics.space3),
+      padding: const .all(WsMetrics.space3),
       decoration: roundedBox(ws.surface, border: ws.border),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: .start,
         children: [
           Expanded(
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: .start,
               children: [
                 if (note case final note?)
                   Text(
@@ -54,30 +47,20 @@ class ReviewCommentBlock extends StatelessWidget {
   }
 }
 
-class ReviewCommentBox extends StatefulWidget {
-  const ReviewCommentBox({
-    super.key,
-    required this.rangeLabel,
-    required this.onCancel,
-    required this.onComment,
-    this.onQuote,
-    this.submitLabel = 'Comment',
-    this.text,
-  });
-
-  final TextEditingController? text;
-
-  final String rangeLabel;
-  final String submitLabel;
-  final VoidCallback onCancel;
-  final VoidCallback? onQuote;
-  final ValueChanged<String> onComment;
-
+class const ReviewCommentBox({
+  super.key,
+  required final String rangeLabel,
+  required final VoidCallback onCancel,
+  required final ValueChanged<String> onComment,
+  final VoidCallback? onQuote,
+  final String submitLabel = 'Comment',
+  final TextEditingController? text,
+}) extends StatefulWidget {
   @override
   State<ReviewCommentBox> createState() => _ReviewCommentBoxState();
 }
 
-class _ReviewCommentBoxState extends State<ReviewCommentBox> {
+class _ReviewCommentBoxState() extends State<ReviewCommentBox> {
   final _own = TextEditingController();
 
   TextEditingController get _text => widget.text ?? _own;
@@ -98,20 +81,18 @@ class _ReviewCommentBoxState extends State<ReviewCommentBox> {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final modifier = defaultTargetPlatform == TargetPlatform.macOS
-        ? '⌘'
-        : 'Ctrl';
+    final modifier = defaultTargetPlatform == .macOS ? '⌘' : 'Ctrl';
     return CallbackShortcuts(
       bindings: {
-        const SingleActivator(LogicalKeyboardKey.enter, meta: true): _send,
-        const SingleActivator(LogicalKeyboardKey.enter, control: true): _send,
-        const SingleActivator(LogicalKeyboardKey.escape): widget.onCancel,
+        const SingleActivator(.enter, meta: true): _send,
+        const SingleActivator(.enter, control: true): _send,
+        const SingleActivator(.escape): widget.onCancel,
       },
       child: Container(
-        padding: const EdgeInsets.all(WsMetrics.space3),
+        padding: const .all(WsMetrics.space3),
         decoration: roundedBox(ws.surface, border: ws.border),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: .stretch,
           children: [
             Semantics(
               label: 'Comment on lines ${widget.rangeLabel}',
@@ -125,13 +106,13 @@ class _ReviewCommentBoxState extends State<ReviewCommentBox> {
                 decoration: const InputDecoration(
                   hintText: 'Add a comment…',
                   isDense: true,
-                  border: InputBorder.none,
+                  border: .none,
                 ),
               ),
             ),
             Wrap(
-              alignment: WrapAlignment.end,
-              crossAxisAlignment: WrapCrossAlignment.center,
+              alignment: .end,
+              crossAxisAlignment: .center,
               spacing: WsMetrics.space2,
               runSpacing: WsMetrics.space2,
               children: [

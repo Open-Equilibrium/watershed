@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/composer_attachments.dart';
 import 'package:liquid/src/agent/image_viewer.dart';
@@ -26,9 +25,7 @@ final _png = BridgeFileAsset(
 );
 
 BridgeAttachment _file(String name) => BridgeAttachment(
-  kind: name.endsWith('.png')
-      ? BridgeAttachmentKind.image
-      : BridgeAttachmentKind.file,
+  kind: name.endsWith('.png') ? .image : .file,
   id: 'host-$name',
   name: name,
   shown: name,
@@ -40,7 +37,7 @@ BridgeTurn _queued(
   int number,
   String prompt, {
   List<String> files = const [],
-  BridgeQueuedSource source = BridgeQueuedSource.user,
+  BridgeQueuedSource source = .user,
   String? routine,
   String? thread,
   String? environment,
@@ -48,7 +45,7 @@ BridgeTurn _queued(
   bool hasContext = false,
 }) => turnOf(
   number,
-  status: BridgeTurnStatus.queued,
+  status: .queued,
   prompt: prompt,
   queued: BridgeQueuedMessage(
     source: source,
@@ -82,7 +79,7 @@ void main() {
     prepare: prepare,
   );
 
-  Future<void> stash(ChatBench chat) => chat.press(LogicalKeyboardKey.keyS);
+  Future<void> stash(ChatBench chat) => chat.press(.keyS);
 
   testWidgets('a queued message shows its pictures, which open, and names its '
       'files; references read as their labels', (tester) async {
@@ -131,9 +128,9 @@ void main() {
     'that did, and what T3 delivers by itself is not in the queue',
     (tester) async {
       final chat = await show(tester, [
-        _queued(2, 'Done', source: BridgeQueuedSource.completion),
-        _queued(3, 'Daily', source: BridgeQueuedSource.routine, routine: 'x'),
-        _queued(4, 'Go on', source: BridgeQueuedSource.host),
+        _queued(2, 'Done', source: .completion),
+        _queued(3, 'Daily', source: .routine, routine: 'x'),
+        _queued(4, 'Go on', source: .host),
       ]);
       expectNone(find.text('Done'));
       expectOne(find.text('Queued message 1 of 2, not sent'));
@@ -143,21 +140,16 @@ void main() {
 
       await chat.setTurns([
         runningTurn(1),
-        _queued(
-          2,
-          'From here',
-          source: BridgeQueuedSource.agent,
-          thread: 'thread-2',
-        ),
+        _queued(2, 'From here', source: .agent, thread: 'thread-2'),
         _queued(
           3,
           'From afar',
-          source: BridgeQueuedSource.agent,
+          source: .agent,
           thread: 'thread-9',
           environment: 'other',
           title: 'Far away',
         ),
-        _queued(4, 'Unnamed', source: BridgeQueuedSource.agent),
+        _queued(4, 'Unnamed', source: .agent),
       ]);
       expectOne(find.text('Far away'));
       expectOne(find.text('Agent'));
@@ -170,7 +162,7 @@ void main() {
       'when it was deleted', (tester) async {
     final chat = await show(
       tester,
-      [_queued(2, 'Daily', source: BridgeQueuedSource.routine, routine: 'x')],
+      [_queued(2, 'Daily', source: .routine, routine: 'x')],
       prepare: (host) => host.scheduledTaskList = [
         scheduledTaskOf('other', 'Digest'),
         scheduledTaskOf('x', 'Morning'),
@@ -182,7 +174,7 @@ void main() {
     await tap(tester, find.text('Cancel'));
     expectNone(find.text('Edit task'));
 
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.sendKeyEvent(.escape);
     await tester.pumpAndSettle();
     expectNone(find.byType(SettingsDialog));
     chat.host.scheduledTaskList = [scheduledTaskOf('other', 'Digest')];
@@ -234,7 +226,7 @@ void main() {
       ]);
       await tap(tester, find.byTooltip('Edit in the composer'));
       expect(chat.draft.text, isEmpty);
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyEvent(.enter);
       await tester.pumpAndSettle();
       expect(chat.actions.last, 'edit 2 $attachmentOnlyPrompt');
     },
@@ -250,7 +242,7 @@ void main() {
     await tap(tester, edit.first);
     await chat.setTurns([runningTurn(2), _queued(3, 'Add a test')]);
     final before = chat.actions.length;
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(.enter);
     await tester.pumpAndSettle();
     expect(
       chat.actions
@@ -271,7 +263,7 @@ void main() {
     ];
     await tester.pumpAndSettle();
     final sent = chat.actions.length;
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(.enter);
     await tester.pumpAndSettle();
     expect(chat.actions.length, greaterThan(sent));
   });
@@ -306,7 +298,7 @@ void main() {
         'host-a.png': _png,
         'host-notes.txt': BridgeFileAsset(
           mimeType: 'text/plain',
-          bytes: Uint8List.fromList([1, 2]),
+          bytes: .fromList([1, 2]),
         ),
       }),
     );
