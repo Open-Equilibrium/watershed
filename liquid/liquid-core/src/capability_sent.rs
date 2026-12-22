@@ -45,6 +45,14 @@ fn name_of(kind: Kind, stored: &str) -> Option<CapabilityName> {
 }
 
 impl<S: Store> Workspace<S> {
+    pub(crate) fn item_ids(&mut self) -> Result<BTreeMap<CapabilityName, String>, Error> {
+        let content = self.content()?;
+        let items = content.items.iter();
+        let named = items
+            .filter_map(|held| Some((name_of(held.kind, &held.name)?, held.id.as_str().into())));
+        Ok(named.collect())
+    }
+
     pub(crate) fn stamp_take_overs(
         &mut self,
         items: &[String],

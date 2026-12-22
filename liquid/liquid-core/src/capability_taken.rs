@@ -12,7 +12,10 @@ use crate::capability_transfer::{Items, Skills};
 use crate::model::{self, NAME};
 use crate::store::Store;
 use crate::workspace::Workspace;
-use crate::{BlockId, Document, Error, Mutation, PageId, SetId, ToolChoice};
+use crate::{
+    Actor, Applied, BlockId, CapabilityName, Document, Error, Mutation, Origin, PageId, Request,
+    SetId, ToolChoice,
+};
 
 const MAX_HOST: usize = 24;
 
@@ -83,8 +86,46 @@ fn from_host(name: &str, host: &str) -> String {
     cut_name(name, MAX_NAME - end.len()).to_owned() + &end
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TakenOver {
+    pub applied: Applied,
+    pub created: BTreeMap<CapabilityName, String>,
+}
+
 impl<S: Store> Workspace<S> {
-    pub fn adding_sets(
+    pub fn add_sets(
+        &mut self,
+        actor: Actor,
+        host: String,
+        items: (Skills, Items),
+        sets: TakenSets,
+    ) -> Result<TakenOver, Error> {
+        let mutation = self.adding_sets(host, items, sets)?;
+        self.take_new(actor, mutation)
+    }
+
+    pub fn take_all(&mut self, actor: Actor, take_over: Mutation) -> Result<TakenOver, Error> {
+        if !self.item_ids()?.is_empty() {
+            return Err(refused(
+                "Capabilities already hold instructions, skills or MCP servers.",
+            ));
+        }
+        self.take_new(actor, take_over)
+    }
+
+    fn take_new(&mut self, actor: Actor, mutation: Mutation) -> Result<TakenOver, Error> {
+        let before = self.item_ids()?;
+        let applied = self.apply(Request {
+            actor,
+            origin: Origin::Ui,
+            mutation,
+        })?;
+        let mut created = self.item_ids()?;
+        created.retain(|_, id| !before.values().any(|held| held == id));
+        Ok(TakenOver { applied, created })
+    }
+
+    fn adding_sets(
         &mut self,
         host: String,
         (mut skills, mut mcp_servers): (Skills, Items),

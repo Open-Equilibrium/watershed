@@ -8,9 +8,9 @@ use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ROOT, ReadDoc};
 use common::*;
 use liquid_core::{
-    BlockId, CapabilityRef, CapabilitySet, CapabilityTree, CliId, Created, Document, Error,
-    FolderId, FolderItem, FolderKind, McpConnects, MemoryStore, Mutation, Origin, PageId, Request,
-    SetId, Store, TakenSet, TakenSets, Template, ToolChoice, Write,
+    BlockId, CapabilityKind, CapabilityRef, CapabilitySet, CapabilityTree, CliId, Created,
+    Document, Error, FolderId, FolderItem, FolderKind, McpConnects, MemoryStore, Mutation, Origin,
+    PageId, Request, SetId, Store, TakenSet, TakenSets, Template, ToolChoice, Write,
 };
 
 fn done(w: &mut Workspace, mutation: Mutation) {
@@ -913,13 +913,22 @@ fn a_hosts_sets_are_added_beside_the_own_ones_as_one_step_that_undo_takes_back()
     };
     let text = "---\nname: review\ndescription: Checks.\n---\n\nRun.\n";
     let file = || Some([("SKILL.md".to_owned(), text.to_owned())].into());
-    let skills = [("review".into(), file()), ("spare".into(), file())].into();
+    let skills: BTreeMap<String, Option<BTreeMap<String, String>>> =
+        [("review".into(), file()), ("spare".into(), file())].into();
     let servers = theirs(&["github", "linear", "unused"], "{\"command\": \"theirs\"}");
-    let add = |w: &mut Workspace, host: &str| {
-        w.adding_sets(host.into(), (skills, servers), sets).unwrap()
+    let add = |w: &mut Workspace| {
+        let items = (skills.clone(), servers.clone());
+        w.add_sets(owner(), "Laptop".into(), items, sets.clone())
     };
-    let added = add(&mut w, "Laptop");
-    done(&mut w, added.clone());
+    let created = add(&mut w).unwrap().created;
+    let expected = [
+        ((CapabilityKind::Skill, "review".into()), review.to_string()),
+        (
+            (CapabilityKind::McpServer, "linear".into()),
+            linear.to_string(),
+        ),
+    ];
+    assert_eq!(created, expected.into(), "only what the step itself made");
     let title = "Took over 1 skill, 1 MCP server and 2 capability sets from Laptop";
     assert_eq!(newest(&mut w), title);
     let held = tree(&mut w);
@@ -946,19 +955,7 @@ fn a_hosts_sets_are_added_beside_the_own_ones_as_one_step_that_undo_takes_back()
     assert_eq!(w.unknown_sets(&ids).unwrap(), ids);
     w.redo(&owner()).unwrap();
     assert_eq!(w.export_capabilities().unwrap(), export);
-    let Mutation::TakeOver {
-        skills,
-        mcp_servers,
-        sets,
-        ..
-    } = added
-    else {
-        panic!("a take-over")
-    };
-    let nothing = w
-        .adding_sets("Laptop".into(), (skills, mcp_servers), sets)
-        .unwrap();
-    assert_eq!(apply(&mut w, nothing), Err(Error::NoChange));
+    assert_eq!(add(&mut w).unwrap_err(), Error::NoChange);
 }
 
 #[test]
@@ -973,8 +970,8 @@ fn a_workspace_without_any_set_takes_the_default_of_the_sets_it_adds() {
     let default = Some(sets.sets[1].id.clone());
     let sets = TakenSets { default, ..sets };
     let none = (BTreeMap::new(), BTreeMap::new());
-    let add = w.adding_sets("Laptop".into(), none, sets.clone()).unwrap();
-    done(&mut w, add);
+    w.add_sets(owner(), "Laptop".into(), none, sets.clone())
+        .unwrap();
     assert_eq!(tree(&mut w).default_set, sets.default);
 }
 
@@ -996,8 +993,7 @@ fn a_host_name_of_any_kind_keeps_a_taken_name_short_and_on_one_line() {
             ..TakenSets::default()
         };
         let none = (BTreeMap::new(), BTreeMap::new());
-        let add = w.adding_sets(host.into(), none, sets).unwrap();
-        done(&mut w, add);
+        w.add_sets(owner(), host.into(), none, sets).unwrap();
         let name = tree(&mut w).sets[1].name.clone();
         assert!(name.ends_with(kept) && name.len() <= 64, "{name}");
     }

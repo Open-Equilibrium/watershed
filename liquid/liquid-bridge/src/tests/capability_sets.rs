@@ -358,7 +358,7 @@ fn a_new_workspace_that_takes_a_host_over_leaves_its_threads_and_agents_their_to
     let mut desired = host.capabilities_current().unwrap();
     desired.sets = Some(held);
     let left = new.capabilities_import("Laptop".into(), desired).unwrap();
-    assert_eq!(left, []);
+    assert_eq!(left.left, []);
     assert_eq!(
         new.capabilities_unknown_sets(ids).unwrap(),
         [] as [String; 0]
@@ -421,9 +421,21 @@ fn a_joining_hosts_sets_beside_the_own_ones_leave_its_threads_and_agents_their_t
     shared.apply(&host);
     let project = shared.project(&host);
     let on = servers(&[("mail", true)]);
+    let agent = host.agent_start_in(
+        &shared.home.0,
+        shared.home.0.to_string_lossy().into_owned(),
+        scripted(),
+        FULL,
+        "hello".into(),
+        None,
+        one(&shared.set),
+    );
+    let own = project.open(agent.unwrap().thread).unwrap();
+    idle(&own);
     let sessions = [
         begin(&project, 1, one(&shared.set), servers(&[])),
         begin(&project, 2, BridgeSetChoice::no_set(), on),
+        own,
     ];
     let before = sessions.each_ref().map(shown);
 
@@ -440,9 +452,11 @@ fn a_joining_hosts_sets_beside_the_own_ones_leave_its_threads_and_agents_their_t
         name: "Hiring".into(),
         entry: Some("gone".into()),
     };
-    assert_eq!(left.unwrap(), [missing]);
+    let taken = left.unwrap();
+    assert_eq!((taken.left, taken.created), (vec![missing], vec![]));
     let again = joined.space.capabilities_add_sets("Laptop".into(), desired);
-    assert_eq!(again.unwrap(), [], "nothing is left to add");
+    let again = again.unwrap();
+    assert_eq!((again.left, again.created), (vec![], vec![]));
 
     let desired = joined.space.capabilities_export().unwrap();
     host.capabilities_apply_in(&shared.home.0, north(), desired, [Vec::new(), Vec::new()])
@@ -455,6 +469,8 @@ fn a_joining_hosts_sets_beside_the_own_ones_leave_its_threads_and_agents_their_t
     assert_eq!(sets.sets[1].id, shared.set);
     assert_eq!(sets.sets[1].tools, held.sets[0].tools);
     assert_eq!(sessions.each_ref().map(shown), before);
+    let agents = host.agents().unwrap();
+    assert_eq!(agents[0].set_id.as_ref(), Some(&shared.set));
     let default = BridgeSetChoice {
         kind: BridgeSetChoiceKind::DefaultSet,
         id: None,
@@ -488,7 +504,7 @@ fn the_tools_chosen_in_a_set_reach_the_host_and_come_back_with_an_import() {
     let mut desired = host.capabilities_current().unwrap();
     desired.sets = Some(sets);
     let left = new.capabilities_import("Laptop".into(), desired).unwrap();
-    assert_eq!(left, []);
+    assert_eq!(left.left, []);
     let tree = new.capabilities().unwrap();
     assert_eq!(
         tree.sets[0].tools,
@@ -573,6 +589,7 @@ fn an_import_says_what_it_left_out_of_the_sets() {
     assert_eq!(bare.capabilities().unwrap().sets[0].name, "Hiring");
     let new = Space::new("set-left-new");
     let left = new.capabilities_import("Laptop".into(), desired).unwrap();
+    let left = left.left;
     let missing = |set: &str, entry: Option<&str>| BridgeSetLeft {
         name: set.into(),
         entry: entry.map(Into::into),
@@ -611,7 +628,7 @@ fn an_import_that_happened_is_reported_even_when_it_cannot_be_exported() {
         name: "Hiring".into(),
         entry: Some("lost".into()),
     };
-    assert_eq!(left, Ok(vec![lost]));
+    assert_eq!(left.unwrap().left, [lost]);
     assert_eq!(new.capabilities().unwrap().sets[0].skill_ids.len(), 1);
 }
 

@@ -68,6 +68,12 @@ pub struct BridgeSetLeft {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeTakenOver {
+    pub created: Vec<BridgeSentBlock>,
+    pub left: Vec<BridgeSetLeft>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeForHost {
     pub leave: Vec<BridgeBlock>,
     pub sent: BridgeSent,
@@ -91,7 +97,7 @@ fn items(blocks: Vec<BridgeSentBlock>) -> Items {
     blocks.map(|sent| (named(sent.block), sent.id)).collect()
 }
 
-fn sent_blocks(items: Items) -> Vec<BridgeSentBlock> {
+pub(super) fn sent_blocks(items: Items) -> Vec<BridgeSentBlock> {
     let items = items.into_iter();
     items
         .map(|(name, id)| BridgeSentBlock {

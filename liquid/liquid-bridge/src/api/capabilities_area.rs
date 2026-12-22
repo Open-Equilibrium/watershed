@@ -1,16 +1,18 @@
 use std::collections::BTreeMap;
 
 use liquid_core::{
-    Applied, CapabilityRef, Created, Error, McpConnects, Mutation, Origin, PageId, Request,
-    TakenSets,
+    Actor, Applied, CapabilityRef, Created, Error, McpConnects, Mutation, PageId, TakenOver,
+    TakenSets, Workspace,
 };
 use meta_harness_core::{McpServer, fixed_version};
 
 use super::capabilities::{
-    BridgeBlockReport, BridgeBlockState, BridgeCapabilities, BridgeCapabilityText, BridgeSkill,
+    BridgeBlockReport, BridgeBlockState, BridgeCapabilities, BridgeCapabilityText, BridgeSentBlock,
+    BridgeSkill,
 };
 use super::capability_sets::{
-    BridgeCapabilityFolder, BridgeCapabilitySet, BridgeCliEntry, BridgeSetLeft, exported,
+    BridgeCapabilityFolder, BridgeCapabilitySet, BridgeCliEntry, BridgeTakenOver, exported,
+    sent_blocks,
 };
 use super::handoff::BridgeConfigKind;
 use super::history::BridgeActor;
@@ -20,6 +22,7 @@ use crate::given::{given, known};
 use crate::host_sets::{host_sets, left_out, taken_sets};
 use crate::message::message;
 use crate::mirror::Mirror;
+use crate::replica_store::Replica;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BridgeCapabilityKind {
@@ -122,11 +125,6 @@ fn host_skills(skills: Vec<BridgeSkill>) -> BTreeMap<String, Option<BTreeMap<Str
 fn new_page(id: Option<String>) -> Result<Option<PageId>, String> {
     let page = |id: String| known(&id, "page is no identity");
     id.map(page).transpose()
-}
-
-fn nothing(mutation: &Mutation) -> bool {
-    matches!(mutation, Mutation::TakeOver { instructions, skills, mcp_servers, sets, .. }
-        if instructions.is_empty() && skills.is_empty() && mcp_servers.is_empty() && sets.sets.is_empty())
 }
 
 impl LiquidWorkspace {
@@ -355,12 +353,8 @@ impl LiquidWorkspace {
         &self,
         host: String,
         desired: BridgeCapabilities,
-    ) -> Result<Vec<BridgeSetLeft>, String> {
-        let tree = self.capabilities()?;
-        if !(tree.instructions.is_empty() && tree.skills.is_empty() && tree.mcp_servers.is_empty())
-        {
-            return Err("Capabilities already hold instructions, skills or MCP servers.".into());
-        }
+    ) -> Result<BridgeTakenOver, String> {
+        self.capabilities()?;
         let skills = host_skills(desired.skills);
         let mcp_servers = texts(desired.mcp_servers);
         let sets = desired.sets.as_ref().map(taken_sets).unwrap_or_default();
@@ -375,37 +369,28 @@ impl LiquidWorkspace {
             mcp_servers,
             sets,
         };
-        if !nothing(&take) {
-            self.ensure(take)?;
-        }
-        Ok(left)
+        let created = self.taken_over(|workspace, owner| workspace.take_all(owner, take))?;
+        Ok(BridgeTakenOver { created, left })
     }
 
     pub fn capabilities_add_sets(
         &self,
         host: String,
         desired: BridgeCapabilities,
-    ) -> Result<Vec<BridgeSetLeft>, String> {
+    ) -> Result<BridgeTakenOver, String> {
         let Some(mut held) = desired.sets else {
-            return Ok(Vec::new());
+            return Ok(BridgeTakenOver {
+                created: Vec::new(),
+                left: Vec::new(),
+            });
         };
         let ids = held.sets.iter().map(|set| set.id.clone()).collect();
         let unknown = self.capabilities_unknown_sets(ids)?;
         held.sets.retain(|set| unknown.contains(&set.id));
         let sets = taken_sets(&held);
         let items = (host_skills(desired.skills), texts(desired.mcp_servers));
-        let added = self.change(|workspace, owner| {
-            let mutation = workspace.adding_sets(host, items, sets.clone())?;
-            workspace.apply(Request {
-                actor: owner.clone(),
-                origin: Origin::Ui,
-                mutation,
-            })
-        });
-        match added {
-            Ok(_) | Err(Error::NoChange) => {}
-            Err(error) => return Err(message(error)),
-        }
+        let created = self
+            .taken_over(|workspace, owner| workspace.add_sets(owner, host, items, sets.clone()))?;
         let tree = self.ask(|workspace| workspace.capabilities())?;
         let (skills, servers) = tree
             .map(|tree| (tree.skills, tree.mcp_servers))
@@ -415,7 +400,26 @@ impl LiquidWorkspace {
             let name = server.name.strip_suffix(".json").unwrap_or(&server.name);
             (name.to_owned(), ())
         });
-        Ok(left_out(held, &sets, &skills, &servers.collect()))
+        let left = left_out(held, &sets, &skills, &servers.collect());
+        Ok(BridgeTakenOver { created, left })
+    }
+
+    fn taken_over(
+        &self,
+        take: impl FnOnce(&mut Workspace<Replica>, Actor) -> Result<TakenOver, Error>,
+    ) -> Result<Vec<BridgeSentBlock>, String> {
+        let mut created = BTreeMap::new();
+        let taken = self.change(|workspace, owner| {
+            let taken = take(workspace, owner.clone())?;
+            created = taken.created;
+            Ok(taken.applied)
+        });
+        match taken {
+            Ok(_) | Err(Error::NoChange) => {}
+            Err(error) => return Err(message(error)),
+        }
+        let created = created.into_iter().map(|(name, id)| (name, Some(id)));
+        Ok(sent_blocks(created.collect()))
     }
 
     pub fn capabilities_start_empty(&self) -> Result<(), String> {
