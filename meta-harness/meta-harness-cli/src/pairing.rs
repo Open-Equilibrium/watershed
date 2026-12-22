@@ -3,33 +3,76 @@ use std::io::{BufRead, IsTerminal, Write};
 use tokio::sync::oneshot;
 
 const PROMPT: &str = "Pairing code: ";
-const LONGEST_LINE: u64 = 4096;
+const LONGEST_LINE: usize = 4096;
+
+pub async fn interruptible<T>(work: impl Future<Output = Result<T, String>>) -> Result<T, String> {
+    let interrupted =
+        interruption().map_err(|e| format!("Could not listen for an interruption: {e}"))?;
+    tokio::select! {
+        done = work => done,
+        () = interrupted => {
+            eprintln!();
+            Err("Interrupted. Run meta host list to see whether the host was linked.".to_owned())
+        }
+    }
+}
+
+#[cfg(unix)]
+fn interruption() -> std::io::Result<impl Future<Output = ()>> {
+    use tokio::signal::unix::{SignalKind, signal};
+    let mut interrupt = signal(SignalKind::interrupt())?;
+    let mut terminate = signal(SignalKind::terminate())?;
+    Ok(async move {
+        tokio::select! {
+            _ = interrupt.recv() => {}
+            _ = terminate.recv() => {}
+        }
+    })
+}
+
+#[cfg(windows)]
+fn interruption() -> std::io::Result<impl Future<Output = ()>> {
+    let mut interrupt = tokio::signal::windows::ctrl_c()?;
+    let mut stop = tokio::signal::windows::ctrl_break()?;
+    Ok(async move {
+        tokio::select! {
+            _ = interrupt.recv() => {}
+            _ = stop.recv() => {}
+        }
+    })
+}
 
 pub async fn code() -> Result<String, String> {
-    if !std::io::stdin().is_terminal() {
-        return code_from(std::io::stdin().lock());
-    }
-    let hidden = Hidden::new(std::io::stdin())
-        .map_err(|e| format!("Could not hide the pairing code on this terminal: {e}"))?;
-    eprint!("{PROMPT}");
-    let _ = std::io::stderr().flush();
+    let hidden = if std::io::stdin().is_terminal() {
+        let hidden = Hidden::new(std::io::stdin())
+            .map_err(|e| format!("Could not hide the pairing code on this terminal: {e}"))?;
+        eprint!("{PROMPT}");
+        let _ = std::io::stderr().flush();
+        Some(hidden)
+    } else {
+        None
+    };
     let (sender, typed) = oneshot::channel();
     std::thread::spawn(move || sender.send(code_from(std::io::stdin().lock())));
-    let code = tokio::select! {
-        code = typed => code.unwrap_or_else(|_| Err("Could not read the pairing code.".to_owned())),
-        _ = tokio::signal::ctrl_c() => Err("No pairing code was given.".to_owned()),
-    };
-    drop(hidden);
-    eprintln!();
+    let code = typed
+        .await
+        .unwrap_or_else(|_| Err("Could not read the pairing code.".to_owned()));
+    if hidden.is_some() {
+        drop(hidden);
+        eprintln!();
+    }
     code
 }
 
 fn code_from(input: impl BufRead) -> Result<String, String> {
     let mut line = String::new();
     input
-        .take(LONGEST_LINE)
+        .take(LONGEST_LINE as u64 + 1)
         .read_line(&mut line)
         .map_err(|e| format!("Could not read the pairing code: {e}"))?;
+    if line.len() > LONGEST_LINE {
+        return Err("That line is too long for a pairing code.".to_owned());
+    }
     match line.trim() {
         "" => Err("No pairing code was given.".to_owned()),
         code => Ok(code.to_owned()),
@@ -114,13 +157,15 @@ mod tests {
         for input in ["", "\n", "  \r\n"] {
             assert!(code_from(input.as_bytes()).is_err(), "{input:?}");
         }
+        let padded = |length: usize| format!("{:length$}", "ABC-123");
+        let longest = padded(LONGEST_LINE - 1) + "\nmore";
+        assert_eq!(code_from(longest.as_bytes()).as_deref(), Ok("ABC-123"));
+        let too_long = padded(LONGEST_LINE) + "more\n";
+        assert!(code_from(too_long.as_bytes()).is_err());
     }
 
     #[cfg(unix)]
-    #[test]
-    fn a_terminal_shows_nothing_of_the_code_and_echoes_again_afterwards() {
-        use std::io::Read;
-
+    fn terminal() -> (std::fs::File, impl Fn() -> std::fs::File) {
         use rustix::fs::{Mode, OFlags};
         use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
 
@@ -128,13 +173,46 @@ mod tests {
         grantpt(&screen).unwrap();
         unlockpt(&screen).unwrap();
         let name = ptsname(&screen, Vec::new()).unwrap();
-        let open = || {
+        let open = move || {
             let terminal =
                 rustix::fs::open(&name, OFlags::RDWR | OFlags::NOCTTY, Mode::empty()).unwrap();
             std::fs::File::from(terminal)
         };
+        (std::fs::File::from(screen), open)
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn an_interruption_ends_the_prompt_or_the_linking_and_the_terminal_echoes_again() {
+        use rustix::process::{Signal, getpid, kill_process};
+        use rustix::termios::{LocalModes, tcgetattr};
+
+        let (_screen, open) = terminal();
         let terminal = open();
-        let mut screen = std::fs::File::from(screen);
+        let echoes = || {
+            let modes = tcgetattr(&terminal).unwrap().local_modes;
+            modes.contains(LocalModes::ECHO)
+        };
+        for signal in [Signal::INT, Signal::TERM] {
+            let ended = interruptible(async {
+                let _hidden = Hidden::new(&terminal).unwrap();
+                assert!(!echoes());
+                kill_process(getpid(), signal).unwrap();
+                std::future::pending::<Result<(), String>>().await
+            });
+            assert!(ended.await.unwrap_err().contains("Interrupted"));
+            assert!(echoes(), "{signal:?}");
+        }
+        assert_eq!(interruptible(async { Ok(7) }).await, Ok(7));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_terminal_shows_nothing_of_the_code_and_echoes_again_afterwards() {
+        use std::io::Read;
+
+        let (mut screen, open) = terminal();
+        let terminal = open();
 
         let hidden = Hidden::new(&terminal).unwrap();
         screen.write_all(b"SECRET\n").unwrap();

@@ -70,8 +70,11 @@ pub async fn host(host: &remote::Host, args: &[&str]) -> Result<(), String> {
     match args {
         ["add", address, rest @ ..] => {
             let access = add_access(rest)?;
-            let code = pairing::code().await?;
-            let (name, access) = host.host_add(address, &code, access).await?;
+            let (name, access) = pairing::interruptible(async {
+                let code = pairing::code().await?;
+                host.host_add(address, &code, access).await
+            })
+            .await?;
             println!("Linked {name} at {} access.", access.as_str());
             Ok(())
         }
