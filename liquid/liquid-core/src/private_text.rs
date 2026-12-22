@@ -24,10 +24,9 @@ pub struct PrivateTextStore {
 
 impl PrivateTextStore {
     pub fn open(folder: &Path, key: &[u8; 32]) -> Result<Self, Error> {
-        owned_folder(folder)?;
         for entry in std::fs::read_dir(folder)? {
             let path = entry?.path();
-            if path.extension().is_some_and(|kind| kind == PENDING) {
+            if name_of(&path, PENDING).is_some() {
                 std::fs::remove_file(path)?;
             }
         }
@@ -43,13 +42,7 @@ impl PrivateTextStore {
         let mut names = Vec::new();
         for entry in std::fs::read_dir(&self.folder)? {
             let path = entry?.path();
-            let name = path.file_stem().and_then(|name| name.to_str());
-            if let Some(name) = name
-                && path.extension().is_some_and(|kind| kind == SEALED)
-                && is_name(name)
-            {
-                names.push(name.to_owned());
-            }
+            names.extend(name_of(&path, SEALED).map(str::to_owned));
         }
         Ok(names)
     }
@@ -165,15 +158,9 @@ impl PrivateTextStore {
     }
 }
 
-fn owned_folder(folder: &Path) -> Result<(), Error> {
-    let mut builder = std::fs::DirBuilder::new();
-    builder.recursive(true);
-    #[cfg(unix)]
-    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
-    builder.create(folder)?;
-    #[cfg(unix)]
-    std::fs::set_permissions(folder, std::os::unix::fs::PermissionsExt::from_mode(0o700))?;
-    Ok(())
+fn name_of<'a>(path: &'a Path, kind: &str) -> Option<&'a str> {
+    let name = path.file_stem()?.to_str()?;
+    (path.extension()? == kind && is_name(name)).then_some(name)
 }
 
 fn is_name(name: &str) -> bool {

@@ -1,4 +1,5 @@
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
+use std::time::UNIX_EPOCH;
 
 use liquid_core::{MAX_PRIVATE_TEXT, PrivateText, PrivateTextStore};
 
@@ -9,9 +10,12 @@ struct Folder(PathBuf);
 
 impl Folder {
     fn new(name: &str) -> Self {
-        let path =
-            std::env::temp_dir().join(format!("liquid-private-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&path);
+        let path = std::env::temp_dir().join(format!(
+            "liquid-private-{name}-{}-{}",
+            std::process::id(),
+            UNIX_EPOCH.elapsed().expect("a clock").as_nanos()
+        ));
+        std::fs::create_dir(&path).expect("a folder of its own");
         Self(path)
     }
 
@@ -101,10 +105,11 @@ fn a_changed_or_foreign_file_is_kept_aside_whole_and_the_text_starts_empty() {
     for bytes in cases {
         std::fs::write(folder.file("stash-1"), &bytes).unwrap();
         let path = aside(&store, "stash-1");
-        assert_eq!(std::fs::read(&path).unwrap(), bytes);
-        assert!(!set_aside.contains(&path));
-        set_aside.push(path);
+        set_aside.push((path, bytes));
         assert_eq!(kept(&store, "stash-1"), None);
+    }
+    for (path, bytes) in set_aside {
+        assert_eq!(std::fs::read(path).unwrap(), bytes);
     }
     assert_eq!(store.names().unwrap(), ["other"]);
 
@@ -122,7 +127,10 @@ fn an_interrupted_write_leaves_the_last_text() {
     drop(store);
     let pending = folder.0.join("stash-1.pending");
     std::fs::write(&pending, "half").unwrap();
+    let foreign = folder.0.join("Not ours.pending");
+    std::fs::write(&foreign, "another program's").unwrap();
     let store = folder.open();
+    assert!(foreign.exists());
     assert!(!pending.exists());
     assert_eq!(kept(&store, "stash-1").as_deref(), Some(TEXT));
 
@@ -150,17 +158,14 @@ fn a_name_that_leaves_the_folder_and_a_text_over_the_limit_are_refused() {
 
 #[cfg(unix)]
 #[test]
-fn only_the_owner_may_open_the_files_and_a_link_is_not_followed() {
+fn only_the_owner_may_open_a_file_and_a_link_is_not_followed() {
     use std::os::unix::fs::PermissionsExt;
 
-    let mode = |path: &Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
     let folder = Folder::new("owner");
-    std::fs::create_dir_all(&folder.0).unwrap();
-    std::fs::set_permissions(&folder.0, std::fs::Permissions::from_mode(0o755)).unwrap();
     let store = folder.open();
     store.write("stash-1", TEXT.to_vec()).unwrap();
-    assert_eq!(mode(&folder.0), 0o700);
-    assert_eq!(mode(&folder.file("stash-1")), 0o600);
+    let file = std::fs::metadata(folder.file("stash-1")).unwrap();
+    assert_eq!(file.permissions().mode() & 0o777, 0o600);
 
     let elsewhere = folder.0.join("elsewhere");
     std::fs::rename(folder.file("stash-1"), &elsewhere).unwrap();

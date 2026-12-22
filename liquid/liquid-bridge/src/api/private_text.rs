@@ -24,6 +24,7 @@ impl LiquidPrivateText {
 
     pub(crate) fn open_with(dir: &Path, keys: &dyn Keys) -> Result<Self, String> {
         std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;
+        meta_harness_core::owner_only(dir, true)?;
         let lock = SessionLock::take(&dir.join("private-text.lock"), "the private texts")?;
         let key = private_text_key(keys)?;
         let store = PrivateTextStore::open(dir, &key).map_err(|error| error.to_string())?;

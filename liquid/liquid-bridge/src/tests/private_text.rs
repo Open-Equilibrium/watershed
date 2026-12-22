@@ -5,8 +5,8 @@ use crate::keys::{Keychain, Keys, private_text_key};
 
 const NAME: &str = "recent-searches";
 
-fn sealed(folder: &Folder) -> bool {
-    folder.0.join(format!("{NAME}.sealed")).exists()
+fn sealed(folder: &Folder) -> std::path::PathBuf {
+    folder.0.join(format!("{NAME}.sealed"))
 }
 
 #[test]
@@ -29,10 +29,11 @@ fn private_texts_open_with_one_key_from_the_keychain_in_one_session_at_a_time() 
     assert_eq!(read.set_aside, None);
     drop(texts);
 
+    let sealed = std::fs::read(sealed(&folder)).unwrap();
     let texts = LiquidPrivateText::open_with(&folder.0, &Memory::default()).unwrap();
     let read = texts.read(NAME.into()).unwrap();
     assert_eq!(read.text, None);
-    assert!(std::path::Path::new(&read.set_aside.unwrap()).exists());
+    assert_eq!(std::fs::read(read.set_aside.unwrap()).unwrap(), sealed);
     assert_eq!(texts.names().unwrap(), [""; 0]);
 }
 
@@ -64,15 +65,29 @@ fn a_locked_keychain_opens_no_store_and_changes_no_file() {
         forgetful.as_deref(),
         Some("the keychain did not keep the key")
     );
-    assert!(sealed(&folder));
+    assert!(sealed(&folder).exists());
     let texts = LiquidPrivateText::open_with(&folder.0, &keys).unwrap();
     assert!(texts.read(NAME.into()).unwrap().text.is_some());
+}
+
+#[cfg(unix)]
+#[test]
+fn only_the_owner_may_enter_the_folder_also_one_that_was_open_before() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let folder = Folder::new("private-owner");
+    std::fs::create_dir_all(&folder.0).unwrap();
+    std::fs::set_permissions(&folder.0, std::fs::Permissions::from_mode(0o755)).unwrap();
+    drop(LiquidPrivateText::open_with(&folder.0, &Memory::default()).unwrap());
+    let mode = std::fs::metadata(&folder.0).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o700);
 }
 
 #[test]
 #[ignore = "needs the operating system's keychain"]
 fn the_keychain_keeps_the_private_text_key() {
-    let keychain = Keychain("Liquid bridge test");
+    let service = format!("Liquid bridge test {}", std::process::id());
+    let keychain = Keychain(service.leak());
     keychain.delete("private-text").unwrap();
     let key = private_text_key(&keychain).unwrap();
     assert_eq!(private_text_key(&keychain), Ok(key));
