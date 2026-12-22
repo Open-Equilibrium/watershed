@@ -20,6 +20,7 @@ import 'citation_text.dart';
 import 'event_rows.dart';
 import 'folded_text.dart';
 import 'host_picture.dart';
+import 'image_viewer.dart';
 import 'html_render.dart';
 import 'html_render_webkit.dart';
 import 'agent_chat.dart';
@@ -132,34 +133,62 @@ class ItemTile extends StatelessWidget {
   Widget? _time(int? atMs) =>
       atMs == null ? null : MessageTime(atMs, now: state.clock());
 
-  Widget _picture(String source, String name) {
+  Widget _picture(
+    BuildContext context,
+    List<MarkdownPicture> pictures,
+    int index,
+  ) {
     final session = state.thread.session;
-    final path = hostPath(source);
-    if (session == null || path == null) return PictureUnavailable(name);
+    HostPicture? hosted(MarkdownPicture picture) =>
+        switch (hostPath(picture.source)) {
+          final path? when session != null => HostPicture(
+            session,
+            '${item.id} $path',
+            (session) => session.fileMedia(path),
+          ),
+          _ => null,
+        };
+    final (:source, :name) = pictures[index];
     final size = item.facts.value.sizes
         .where((size) => size.source == source)
         .firstOrNull;
     return PictureView(
       name: name,
-      picture: HostPicture(
-        session,
-        '${item.id} $path',
-        (session) => session.fileMedia(path),
-      ),
+      picture: hosted(pictures[index]),
       bound: _pictureBound,
       size: size == null
           ? null
           : Size(size.width.toDouble(), size.height.toDouble()),
+      onOpen: () => unawaited(
+        showImageViewer(
+          context,
+          index: pictures.take(index).map(hosted).nonNulls.length,
+          images: () => [
+            for (final each in pictures)
+              if (hosted(each) case final picture?)
+                (
+                  name: each.name,
+                  picture: picture,
+                  onDraw: null,
+                  onDownload: null,
+                ),
+          ],
+        ),
+      ),
     );
   }
 
-  Widget _markdown(String text, {ValueChanged<String>? onCite}) {
+  Widget _markdown(
+    BuildContext context,
+    String text, {
+    ValueChanged<String>? onCite,
+  }) {
     final workspace = this.workspace;
     return MarkdownView(
       text: text,
       chat: true,
       onCite: onCite,
-      picture: _picture,
+      picture: (pictures, index) => _picture(context, pictures, index),
       embed: workspace == null
           ? null
           : (page, block, link) => AppEmbed(
@@ -199,7 +228,7 @@ class ItemTile extends StatelessWidget {
                 'T3 Code',
                 style: smallStyle(ws.textMuted, WsMetrics.fwMedium),
               ),
-              _markdown(sent),
+              _markdown(context, sent),
             ],
           );
         }
@@ -273,11 +302,11 @@ class ItemTile extends StatelessWidget {
             ],
           ),
           BridgeItemKind.assistantMessage => switch (replyPlace) {
-            null => _markdown(text, onCite: _cite),
+            null => _markdown(context, text, onCite: _cite),
             final place => HoverActions(
               end: false,
               alwaysVisible: place.alwaysVisible,
-              message: _markdown(text, onCite: _cite),
+              message: _markdown(context, text, onCite: _cite),
               actions: [
                 CopyMessage(text),
                 if (item.outcome.value != null) ...[

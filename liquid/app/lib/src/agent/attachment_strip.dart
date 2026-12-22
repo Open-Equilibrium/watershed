@@ -62,10 +62,11 @@ class _Chip extends StatelessWidget {
             if (attachments.imageOf(each) case final bytes?)
               (
                 name: each.name,
-                bytes: bytes,
+                picture: MemoryImage(bytes),
                 onDraw: each.state == ComposerAttachmentState.ready
                     ? (name, png) => attachments.redraw(each.key, name, png)
                     : null,
+                onDownload: null,
               ),
         ],
       ),

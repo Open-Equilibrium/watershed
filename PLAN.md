@@ -19,7 +19,7 @@ Follow ADR-0350 for Liquid's agent surface.
 - **Sidebar.** Supply issue, subagent, terminal, provider and Woke badges plus model and handoff hover details through Meta-Harness. Add linked issues and PRs in the right panel, Guest Request and Plan Ready labels, multi-select, Turn into project, Filter by project, Find in thread, New thread on a branch, Auto-settle and thread groups (0.1.16 beta).
 - **Composer.** Queued messages need their images, source and order from Meta-Harness, and stashing one while it is edited needs to know its attachments. The stash leaves a pending reply, review comments and Browser annotations in the composer.
 - **Prompt stash.** Keep stashed prompts and their files over a restart, once the maintainer decides how to store them.
-- **Chat.** Previous and next in an enlarged picture, sound and video. Provider setup banners need installation, authentication and setup fields through service and bridge. HTML renders need links, images and `htmlPreviewWidth`. Defer Markdown Mermaid while HTML renders suffice and merman requires unmaintained fonts.
+- **Chat.** Sound and video, and Download for the pictures of a reply. Provider setup banners need installation, authentication and setup fields through service and bridge. HTML renders need links, images and `htmlPreviewWidth`. Defer Markdown Mermaid while HTML renders suffice and merman requires unmaintained fonts.
 
 ## Review follow-ups
 

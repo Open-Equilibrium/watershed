@@ -15,13 +15,14 @@ import 'image_marks.dart';
 
 typedef ViewedImage = ({
   String name,
-  Uint8List bytes,
+  ImageProvider picture,
   Future<void> Function(String name, Uint8List png)? onDraw,
+  VoidCallback? onDownload,
 });
 
 Future<void> showImageViewer(
   BuildContext context, {
-  required Listenable changes,
+  Listenable? changes,
   required List<ViewedImage> Function() images,
   int index = 0,
 }) => showOwnedDialog(
@@ -32,12 +33,12 @@ Future<void> showImageViewer(
 class ImageViewer extends StatefulWidget {
   const ImageViewer({
     super.key,
-    required this.changes,
+    this.changes,
     required this.images,
     required this.index,
   });
 
-  final Listenable changes;
+  final Listenable? changes;
   final List<ViewedImage> Function() images;
   final int index;
 
@@ -48,26 +49,36 @@ class ImageViewer extends StatefulWidget {
 class _ImageViewerState extends State<ImageViewer> {
   late var _index = widget.index;
   final _focus = FocusNode(debugLabel: 'Image viewer');
-  Uint8List? _decoding;
-  ui.Image? _decoded;
+  ImageProvider? _picture;
+  ImageStream? _stream;
+  ImageInfo? _loaded;
+  var _failed = false;
+  var _resolving = false;
+  late final _listener = ImageStreamListener(
+    _show,
+    onError: (_, _) => _arrived(() => _failed = true),
+  );
   ImageDrawing? _drawing;
 
   List<ViewedImage> get _images => widget.images();
+
+  ui.Image? get _decoded => _loaded?.image;
 
   ViewedImage get _shown => _images[_index % _images.length];
 
   @override
   void initState() {
     super.initState();
-    widget.changes.addListener(_changed);
-    unawaited(_decode());
+    widget.changes?.addListener(_changed);
+    _load();
   }
 
   @override
   void dispose() {
-    widget.changes.removeListener(_changed);
+    widget.changes?.removeListener(_changed);
+    _stream?.removeListener(_listener);
     _drawing?.dispose();
-    _decoded?.dispose();
+    _loaded?.dispose();
     _focus.dispose();
     super.dispose();
   }
@@ -75,24 +86,30 @@ class _ImageViewerState extends State<ImageViewer> {
   void _changed() {
     if (!mounted) return;
     if (_images.isEmpty) return _close();
-    unawaited(_decode());
+    _load();
     setState(() {});
   }
 
-  Future<void> _decode() async {
-    final bytes = _shown.bytes;
-    if (identical(bytes, _decoding)) return;
-    _decoding = bytes;
-    final ui.Image image;
-    try {
-      image = await decodeImageFromList(bytes);
-    } on Object catch (_) {
-      return;
-    }
-    if (!mounted || !identical(bytes, _decoding)) return image.dispose();
+  void _load() {
+    final picture = _shown.picture;
+    if (picture == _picture) return;
+    _picture = picture;
+    _failed = false;
+    _stream?.removeListener(_listener);
+    _resolving = true;
+    _stream = picture.resolve(ImageConfiguration.empty)..addListener(_listener);
+    _resolving = false;
+  }
+
+  void _arrived(VoidCallback change) =>
+      _resolving ? change() : setState(change);
+
+  void _show(ImageInfo image, bool _) {
     _stopDrawing();
-    _decoded?.dispose();
-    setState(() => _decoded = image);
+    _arrived(() {
+      _loaded?.dispose();
+      _loaded = image;
+    });
   }
 
   void _close() => Navigator.of(context).pop();
@@ -119,10 +136,10 @@ class _ImageViewerState extends State<ImageViewer> {
     _cancelDrawing();
     setState(() {
       _index = (_index + by + count) % count;
-      _decoded?.dispose();
-      _decoded = null;
+      _loaded?.dispose();
+      _loaded = null;
+      _load();
     });
-    unawaited(_decode());
   }
 
   Future<void> _done() async {
@@ -220,8 +237,16 @@ class _ImageViewerState extends State<ImageViewer> {
               LiquidIconButton(
                 icon: LucideIcons.pencil,
                 tooltip: 'Draw on image',
-                disabledReason: 'The image is still loading',
-                onPressed: _decoded == null ? null : _draw,
+                disabledReason: _failed
+                    ? 'The image is unavailable'
+                    : 'The image is still loading',
+                onPressed: _failed || _decoded == null ? null : _draw,
+              ),
+            if (shown.onDownload case final download?)
+              LiquidIconButton(
+                icon: LucideIcons.download,
+                tooltip: 'Download ${shown.name}',
+                onPressed: download,
               ),
             LiquidIconButton(
               icon: LucideIcons.x,
@@ -250,18 +275,20 @@ class _ImageViewerState extends State<ImageViewer> {
     );
   }
 
-  Widget _picture(ViewedImage shown) {
-    final image = Image.memory(
-      shown.bytes,
-      fit: BoxFit.contain,
-      gaplessPlayback: true,
-      errorBuilder: (context, _, _) => Text(
-        'This image could not be shown.',
-        style: uiStyle(context.ws.onKey),
-      ),
-    );
+  Widget _image(ViewedImage shown) {
     final decoded = _decoded;
-    if (decoded == null) return image;
+    if (_failed || decoded == null) {
+      return Container(
+        padding: const EdgeInsets.all(WsMetrics.space6),
+        decoration: roundedBox(context.ws.surface, border: context.ws.border),
+        child: Text(
+          _failed
+              ? 'Image unavailable. The file may have been moved or deleted.'
+              : 'Loading…',
+          style: uiStyle(context.ws.text),
+        ),
+      );
+    }
     final drawing = _drawing;
     final size = Size(decoded.width.toDouble(), decoded.height.toDouble());
     return LayoutBuilder(
@@ -280,7 +307,7 @@ class _ImageViewerState extends State<ImageViewer> {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                image,
+                RawImage(image: decoded, fit: BoxFit.contain),
                 if (drawing != null)
                   DrawingSurface(drawing: drawing, name: shown.name),
               ],
@@ -334,7 +361,7 @@ class _ImageViewerState extends State<ImageViewer> {
                           child: Center(
                             child: GestureDetector(
                               onTap: () {},
-                              child: _picture(shown),
+                              child: _image(shown),
                             ),
                           ),
                         ),
