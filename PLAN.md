@@ -20,7 +20,9 @@ Follow ADR-0350 for Liquid's agent surface.
 - **Scheduled tasks.** Add a task without a persistent agent, choosing its project, model, permissions and worktree; a webhook's recent deliveries, filters and signature, and a new address for it.
 - **Link requests.** Answer an agent's request once the host it named is linked, instead of the person telling the agent.
 - **Composer.** Queued messages need their images, source and order from Meta-Harness, and stashing one while it is edited needs to know its attachments. The stash leaves a pending reply, review comments and Browser annotations in the composer.
-- **Chat.** Sound and video. Provider setup banners need installation, authentication and setup fields through service and bridge. Command output needs T3's live stream (`orchestration.subscribeCommandOutput`) and terminal colors, and a failed worktree setup its retry. HTML renders need links, images and `htmlPreviewWidth`. Defer Markdown Mermaid while HTML renders suffice and merman requires unmaintained fonts.
+- **Provider setup.** Sign out, pick a saved ChatGPT account, add agents of the ACP registry, remove or reinstall a CLI T3 manages, and reset a built-in provider.
+- **Linear and Jira.** Connecting them from Liquid is a potential feature, not scheduled: Liquid already shows their issues once the agent host has access, for example set up through T3, and connecting needs typed tokens and a test account.
+- **Chat.** Sound and video. Command output needs T3's live stream (`orchestration.subscribeCommandOutput`) and terminal colors, and a failed worktree setup its retry. HTML renders need links, images and `htmlPreviewWidth`. Defer Markdown Mermaid while HTML renders suffice and merman requires unmaintained fonts.
 
 ## Review follow-ups
 
