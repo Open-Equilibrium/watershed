@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -45,6 +46,24 @@ BridgePasted _linkTo(String url, String text) => BridgePasted(
   language: '',
   text: '',
 );
+
+BridgeBrowserViewItem _viewMessage(Map<String, Object?> json) =>
+    BridgeBrowserViewItem(
+      kind: BridgeBrowserViewKind.message,
+      frame: Uint8List(0),
+      message: jsonEncode(json),
+      code: 0,
+    );
+
+const _youControl = {
+  'type': 'control',
+  'canOperate': true,
+  'controller': 'you',
+  'dialog': null,
+};
+
+String _serverTabInFront(WidgetTester tester) =>
+    tester.widget<ServerBrowserTab>(find.byType(ServerBrowserTab)).tab.tab;
 
 void main() {
   setUp(readPlainMarkdown);
@@ -293,6 +312,51 @@ void main() {
       tab('t2', reveal: 'r2'),
     ]);
     expectOne(_serverStatus);
+  });
+
+  testWidgets('a popup the person opened comes to the front, and closing it '
+      'returns to its opener', (tester) async {
+    final chat = await showChat(tester);
+    final opener = browserTabOf('t1', url: 'https://a.dev/', title: 'Shop');
+    final other = browserTabOf('t0', url: 'https://b.dev/', title: 'Other');
+    final popup = browserTabOf(
+      't2',
+      url: 'https://pay.dev/',
+      title: 'Pay',
+      opener: 't1',
+    );
+    await chat.openPanel('Browser');
+    await listServerTabs(chat, [other, opener]);
+    await tap(tester, find.text('Shop'));
+    final view = chat.session.browserViews.values.last;
+    view.add(_viewMessage(_youControl));
+    await tester.pumpAndSettle();
+    await tap(tester, find.byKey(const Key('server browser frame')));
+    await key(tester, LogicalKeyboardKey.keyQ);
+    view.add(_viewMessage({'type': 'popup', 'tabId': 't2'}));
+    await tester.pumpAndSettle();
+    await listServerTabs(chat, [other, opener, popup]);
+    expect(_serverTabInFront(tester), 't2');
+    await listServerTabs(chat, [other, opener]);
+    expect(_serverTabInFront(tester), 't1');
+  });
+
+  testWidgets('closing the panel floats the page in front as T3’s does, '
+      'unless Auto-show floating preview is off', (tester) async {
+    final settings = ChatSettingsController();
+    final chat = await showChat(tester, chat: settings);
+    await chat.openPanel('Browser');
+    await chat.togglePanel();
+    expectNone(_miniPlayer);
+    await chat.togglePanel();
+    await chat.browseTo('localhost:3000');
+    await chat.togglePanel();
+    expectOne(_miniPlayer);
+    await tap(tester, find.byTooltip('Open preview in right panel'));
+    expectNone(_miniPlayer);
+    settings.change(settings.value.copyWith(autoShowFloatingPreview: false));
+    await chat.togglePanel();
+    expectNone(_miniPlayer);
   });
 
   testWidgets('the Browser page moves to the agent host’s browser and back to '

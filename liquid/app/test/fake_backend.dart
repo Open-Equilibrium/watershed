@@ -1681,6 +1681,29 @@ class FakeSession with CallHooks, HeldOpen implements SessionBackend {
   ) async => browserInputs.add(message);
 
   @override
+  Future<String> browserDownloadSave(String tab, String id, String name) async {
+    calls.add('browser save $tab $id $name');
+    if (browserError case final error?) throw error;
+    return '/Users/ana/Downloads/$name';
+  }
+
+  Completer<void>? uploadGate;
+
+  @override
+  Future<void> browserUpload(
+    String tab,
+    String chooser,
+    List<BridgeBrowserUpload> files,
+  ) async {
+    calls.add(
+      'browser upload $tab $chooser '
+      '${[for (final file in files) '${file.path} ${file.mimeType}']}',
+    );
+    await uploadGate?.future;
+    if (browserError case final error?) throw error;
+  }
+
+  @override
   Future<void> previewOpen(int port) async {
     await hook('preview open');
     calls.add('preview open $port');
@@ -3399,11 +3422,19 @@ BridgeServerBrowserTab browserTabOf(
   double? zoomFactor,
   bool canGoBack = false,
   bool canGoForward = false,
+  int? failureCode,
+  String? failure,
+  BridgeBrowserDownload? download,
+  String? opener,
 }) => BridgeServerBrowserTab(
   tab: tab,
   url: url,
   title: title,
   state: state,
+  failureCode: failureCode,
+  failure: failure,
+  download: download,
+  opener: opener,
   canGoBack: canGoBack,
   canGoForward: canGoForward,
   agent: agent,

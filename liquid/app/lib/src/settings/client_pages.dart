@@ -365,7 +365,7 @@ const confirmTerminalCloseText = SettingText(
 
 const autoShowFloatingPreviewText = SettingText(
   'Auto-show floating preview',
-  'Show the floating preview when an agent opens a browser unless the agent says otherwise.',
+  'Show the floating preview when an agent opens a browser unless the agent says otherwise, and when you close the right panel.',
 );
 
 const chatTexts = [

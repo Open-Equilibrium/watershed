@@ -699,7 +699,7 @@ class _AgentShellState extends State<AgentShell> with Listening {
   }
 
   void _hidePanel() {
-    _panels!.tabs.hide();
+    _panels!.hide();
     _focusComposer();
   }
 

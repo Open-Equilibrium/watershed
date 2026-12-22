@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 
 import '../rust/api/browser.dart';
 import '../session/backend.dart';
+import 'browser_files.dart';
 
 typedef FrameDecoder = Future<ui.Image> Function(Uint8List jpeg);
 
@@ -50,6 +51,10 @@ class ServerSelectMenu {
   final int selected;
   final Rect rect;
 }
+
+typedef ServerFileChooser = ({String id, bool multiple, String accept});
+
+typedef ServerDownload = ({String id, String name});
 
 sealed class ServerProblem {
   const ServerProblem();
@@ -103,20 +108,32 @@ const serverNotDrawing =
 
 const _settle = Duration(milliseconds: 150);
 const _drawWait = Duration(seconds: 10);
+const _pressCounts = Duration(seconds: 5);
+const _downloadsShown = 3;
 var _connections = 0;
 
 class ServerView extends ChangeNotifier {
-  ServerView(this._session, this.tab, {this._decode = decodeFrame});
+  ServerView(
+    this._session,
+    this.tab, {
+    this._decode = decodeFrame,
+    this.onPopup,
+  });
 
   final SessionBackend _session;
   final String tab;
   final FrameDecoder _decode;
+  final ValueChanged<String>? onPopup;
 
   ui.Image? frame;
   Size? viewport;
   ServerControl? control;
   ServerPointer? pointer;
   ServerSelectMenu? selectMenu;
+  ServerFileChooser? chooser;
+  final downloads = <ServerDownload>[];
+  final _saving = <String>{};
+  var uploading = false;
   ServerProblem? problem;
   var fillsBox = true;
 
@@ -132,6 +149,7 @@ class ServerView extends ChangeNotifier {
   Timer? _retry;
   Timer? _settleTimer;
   Timer? _drawTimer;
+  Timer? _pressed;
   Uint8List? _pending;
   var _decoding = false;
   var _disposed = false;
@@ -195,6 +213,10 @@ class ServerView extends ChangeNotifier {
         current.controller != ServerController.you) {
       return false;
     }
+    if (message['action'] == 'down' || message['type'] == 'text') {
+      _pressed?.cancel();
+      _pressed = Timer(_pressCounts, () => _pressed = null);
+    }
     _sending = _sending
         .then((_) => _session.browserInput(connection, message))
         .catchError((Object _) {});
@@ -213,6 +235,45 @@ class ServerView extends ChangeNotifier {
     if (selectMenu == null) return;
     selectMenu = null;
     notifyListeners();
+  }
+
+  bool saving(ServerDownload download) => _saving.contains(download.id);
+
+  Future<String?> save(ServerDownload download) async {
+    if (!_saving.add(download.id)) return null;
+    notifyListeners();
+    try {
+      final path = await _session.browserDownloadSave(
+        tab,
+        download.id,
+        download.name,
+      );
+      downloads.remove(download);
+      return path;
+    } finally {
+      _saving.remove(download.id);
+      if (!_disposed) notifyListeners();
+    }
+  }
+
+  void dropDownload(ServerDownload download) {
+    if (downloads.remove(download)) notifyListeners();
+  }
+
+  Future<void> answerChooser(
+    ServerFileChooser asked,
+    List<String> paths,
+  ) async {
+    if (uploading || chooser != asked) return;
+    uploading = true;
+    notifyListeners();
+    try {
+      await _session.browserUpload(tab, asked.id, uploadsOf(paths));
+      if (chooser == asked) chooser = null;
+    } finally {
+      uploading = false;
+      if (!_disposed) notifyListeners();
+    }
   }
 
   void answer({required bool accept, String? text}) => send({
@@ -431,6 +492,30 @@ class ServerView extends ChangeNotifier {
           unawaited(Clipboard.setData(ClipboardData(text: copied)));
         }
         return;
+      case {'type': 'popup', 'tabId': final String popup}:
+        if (!inControl || _pressed == null) return;
+        _pressed?.cancel();
+        _pressed = null;
+        onPopup?.call(popup);
+        return;
+      case {
+        'type': 'download',
+        'id': final String id,
+        'fileName': final String name,
+      }:
+        if (!inControl) return;
+        downloads.add((id: id, name: name));
+        if (downloads.length > _downloadsShown) downloads.removeAt(0);
+      case {
+        'type': 'fileChooser',
+        'id': final String id,
+        'multiple': final bool multiple,
+        'accept': final String accept,
+      }:
+        chooser = (id: id, multiple: multiple, accept: accept);
+      case {'type': 'fileChooserClosed', 'id': final String id}:
+        if (chooser?.id != id) return;
+        chooser = null;
       case {'type': 'selectMenuClosed', 'id': final String id}:
         if (selectMenu?.id != id) return;
         selectMenu = null;
@@ -457,6 +542,7 @@ class ServerView extends ChangeNotifier {
     _stop();
     control = null;
     selectMenu = null;
+    chooser = null;
     _drawTimer?.cancel();
     switch (code) {
       case 4404:
@@ -484,6 +570,7 @@ class ServerView extends ChangeNotifier {
     _retry?.cancel();
     _settleTimer?.cancel();
     _drawTimer?.cancel();
+    _pressed?.cancel();
     _stop();
     frame?.dispose();
     super.dispose();

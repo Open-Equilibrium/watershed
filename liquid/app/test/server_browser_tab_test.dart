@@ -5,7 +5,10 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/browser_tab.dart'
+    show FocusBrowserAddressIntent;
 import 'package:liquid/src/agent/server_browser_tab.dart';
+import 'package:liquid/src/browser/browser_files.dart';
 import 'package:liquid/src/rust/api/browser.dart';
 
 import 'fake_backend.dart';
@@ -41,6 +44,9 @@ List<BridgeBrowserViewItem> frameFor(String controller) => [
 void main() {
   late FakeSession session;
   late int movedHere;
+  late List<String> errors;
+  late List<String> told;
+  late List<String> popups;
   ui.Image? image;
 
   Future<void> prepareFrame(WidgetTester tester) async {
@@ -52,6 +58,9 @@ void main() {
   Future<void> show(WidgetTester tester, BridgeServerBrowserTab tab) async {
     session = FakeSession();
     movedHere = 0;
+    errors = [];
+    told = [];
+    popups = [];
     await prepareFrame(tester);
     await pumpApp(
       tester,
@@ -60,7 +69,10 @@ void main() {
           session: session,
           tab: tab,
           onMoveHere: () => movedHere++,
-          onError: (_) {},
+          onError: errors.add,
+          onInfo: told.add,
+          onPopup: popups.add,
+          onOpenInBrowser: (_) {},
           decode: (_) async => image!.clone(),
         ),
       ),
@@ -142,7 +154,11 @@ void main() {
       tester,
       ServerFloatingView(
         session: session,
-        tab: 't1',
+        tab: browserTabOf('t1', url: 'https://a.dev/'),
+        onError: (_) {},
+        onInfo: (_) {},
+        onPopup: (_) {},
+        onOpenInBrowser: (_) {},
         decode: (_) async => image!.clone(),
       ),
       size: const Size(400, 300),
@@ -228,5 +244,219 @@ void main() {
       startsWith('browser resize t1 freeform '),
     ]);
     expectNone(find.text('Find on page'));
+  });
+
+  BridgeServerBrowserTab failed({BridgeBrowserDownload? download}) =>
+      browserTabOf(
+        't1',
+        url: 'https://a.dev:8443/x',
+        state: BridgeServerBrowserTabState.failed,
+        failureCode: -101,
+        failure: 'ERR_CONNECTION_RESET',
+        download: download,
+      );
+
+  testWidgets('a page that failed to load says why and loads again, with and '
+      'without control', (tester) async {
+    await show(tester, failed());
+    await hear(tester, [message(control('unclaimed'))]);
+    expectOne(find.text('This site can’t be reached'));
+    expectOne(
+      find.textContaining(
+        'a.dev:8443: Connection was reset.',
+        findRichText: true,
+      ),
+    );
+    expectOne(find.text('ERR_CONNECTION_RESET'));
+    await tap(tester, find.text('Reload'));
+    expect(session.calls, contains('browser adjust t1 hard reload'));
+    await hear(tester, [message(control('you'))]);
+    await tap(tester, find.text('Reload'));
+    expect(session.browserInputs.last, {'type': 'reload'});
+  });
+
+  testWidgets('a file the page cannot show is saved only on a click, and the '
+      'person hears where', (tester) async {
+    await show(
+      tester,
+      failed(
+        download: const BridgeBrowserDownload(id: 'd1', name: 'report.zip'),
+      ),
+    );
+    expectOne(find.text('This file can’t be shown here'));
+    expectOne(
+      find.textContaining(
+        'report.zip from a.dev:8443 was downloaded instead.',
+        findRichText: true,
+      ),
+    );
+    expect(session.calls.where((call) => call.contains('save')), isEmpty);
+    await tap(tester, find.text('Download'));
+    expect(session.calls, contains('browser save t1 d1 report.zip'));
+    expect(told, ['Saved to /Users/ana/Downloads/report.zip']);
+  });
+
+  testWidgets('a download waits for Save, which a failed save keeps', (
+    tester,
+  ) async {
+    await show(tester, browserTabOf('t1', url: 'https://a.dev/'));
+    final offer = message({
+      'type': 'download',
+      'id': 'd1',
+      'fileName': 'a.csv',
+      'sizeBytes': 3,
+    });
+    await hear(tester, [...frameFor('agent'), offer]);
+    expectNone(find.text('Downloaded a.csv'));
+    await hear(tester, [message(control('you')), offer]);
+    expectOne(find.text('Downloaded a.csv'));
+    session.browserError = 'the host is gone';
+    await tap(tester, find.text('Save'));
+    expect(errors, ['Could not save a.csv: the host is gone']);
+    session.browserError = null;
+    await tap(tester, find.text('Save'));
+    expect(told, ['Saved to /Users/ana/Downloads/a.csv']);
+    expectNone(find.text('Downloaded a.csv'));
+  });
+
+  testWidgets('a page gets only the files the person picks, and Cancel '
+      'answers it with none', (tester) async {
+    final asked = <(bool, String)>[];
+    var picked = const <String>[];
+    final before = BrowserFiles.pick;
+    BrowserFiles.pick = ({required multiple, required accept}) async {
+      asked.add((multiple, accept));
+      return picked;
+    };
+    addTearDown(() => BrowserFiles.pick = before);
+    await show(tester, browserTabOf('t1', url: 'https://a.dev/'));
+    BridgeBrowserViewItem ask(String id, {required bool multiple}) => message({
+      'type': 'fileChooser',
+      'id': id,
+      'multiple': multiple,
+      'accept': '.txt',
+    });
+    Iterable<String> uploads() =>
+        session.calls.where((call) => call.startsWith('browser upload'));
+
+    await hear(tester, [...frameFor('agent'), ask('c1', multiple: false)]);
+    expectNone(find.text('The page asks for a file.'));
+    await hear(tester, [message(control('you'))]);
+    expectOne(find.text('The page asks for a file.'));
+    await tap(tester, find.text('Choose file'));
+    expect(asked, [(false, '.txt')]);
+    expect(uploads(), isEmpty);
+    picked = ['/home/ana/a.txt'];
+    session.browserError = 'too large';
+    await tap(tester, find.text('Choose file'));
+    expect(errors, ['Could not send the files to the page: too large']);
+    expectOne(find.text('The page asks for a file.'));
+    session.browserError = null;
+    await tap(tester, find.text('Choose file'));
+    expect(uploads().last, 'browser upload t1 c1 [/home/ana/a.txt text/plain]');
+    expectNone(find.text('The page asks for a file.'));
+
+    await hear(tester, [ask('c2', multiple: true)]);
+    expectOne(find.text('The page asks for files.'));
+    await tap(tester, find.text('Cancel'));
+    expect(uploads().last, 'browser upload t1 c2 []');
+    await hear(tester, [
+      ask('c3', multiple: true),
+      message({'type': 'fileChooserClosed', 'id': 'c3'}),
+    ]);
+    expectNone(find.text('The page asks for files.'));
+  });
+
+  testWidgets('a popup comes forward once after the person’s own press', (
+    tester,
+  ) async {
+    await show(tester, browserTabOf('t1', url: 'https://a.dev/'));
+    BridgeBrowserViewItem popup(String tab) =>
+        message({'type': 'popup', 'tabId': tab});
+    await hear(tester, [...frameFor('you'), popup('p1')]);
+    expect(popups, isEmpty);
+    await tap(tester, find.byKey(const Key('server browser frame')));
+    await hear(tester, [popup('p2'), popup('p3')]);
+    expect(popups, ['p2']);
+    await tap(tester, find.byKey(const Key('server browser frame')));
+    await tester.pump(const Duration(seconds: 6));
+    await hear(tester, [popup('p4')]);
+    expect(popups, ['p2']);
+  });
+
+  testWidgets('the page’s select list works from the keyboard', (tester) async {
+    await show(tester, browserTabOf('t1', url: 'https://a.dev/'));
+    await hear(tester, [...frameFor('you')]);
+    await tap(tester, find.byKey(const Key('server browser frame')));
+    BridgeBrowserViewItem menu(String id) => message({
+      'type': 'selectMenu',
+      'id': id,
+      'options': [
+        {'label': 'Red', 'disabled': false},
+        {'label': 'Green', 'disabled': true},
+        {'label': 'Blue', 'disabled': false},
+        {'label': 'Black', 'disabled': false},
+      ],
+      'selectedIndex': 0,
+      'x': 10,
+      'y': 20,
+      'width': 100,
+      'height': 24,
+    });
+    Iterable<Map<String, Object?>> chosen() =>
+        session.browserInputs.where((input) => input['type'] == 'selectMenu');
+    await hear(tester, [menu('m1')]);
+    session.browserInputs.clear();
+    await key(tester, LogicalKeyboardKey.arrowDown);
+    await key(tester, LogicalKeyboardKey.enter);
+    expect(session.browserInputs, [
+      {'type': 'selectMenu', 'id': 'm1', 'index': 2},
+    ]);
+    await hear(tester, [menu('m2')]);
+    await key(tester, LogicalKeyboardKey.keyB);
+    await key(tester, LogicalKeyboardKey.keyB);
+    await key(tester, LogicalKeyboardKey.enter);
+    expect(chosen().last['index'], 3);
+    await hear(tester, [menu('m3')]);
+    session.browserInputs.clear();
+    await key(tester, LogicalKeyboardKey.escape);
+    expectNone(find.text('Black'));
+    expect(session.browserInputs, isEmpty);
+    await key(tester, LogicalKeyboardKey.keyQ);
+    expect(session.browserInputs.map((input) => input['code']), [
+      'KeyQ',
+      'KeyQ',
+    ]);
+  });
+
+  testWidgets('the keyboard goes from the address to the page and back', (
+    tester,
+  ) async {
+    await show(tester, browserTabOf('t1', url: 'https://a.dev/'));
+    await hear(tester, [...frameFor('you')]);
+    final address = find.byKey(const Key('server browser address'));
+    await typeInto(tester, address, 'b.dev');
+    await tester.testTextInput.receiveAction(TextInputAction.go);
+    await tester.pumpAndSettle();
+    session.browserInputs.clear();
+    await key(tester, LogicalKeyboardKey.keyQ);
+    expect(session.browserInputs.map((input) => input['code']), [
+      'KeyQ',
+      'KeyQ',
+    ]);
+    Actions.invoke(
+      FocusManager.instance.primaryFocus!.context!,
+      const FocusBrowserAddressIntent(),
+    );
+    await tester.pumpAndSettle();
+    await typeInto(tester, address, 'half typed');
+    await key(tester, LogicalKeyboardKey.escape);
+    expectOne(find.text('https://a.dev/'));
+    session.browserInputs.clear();
+    await chord(tester, LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.keyR);
+    expect(
+      session.browserInputs.map((input) => input['code'] ?? input['type']),
+      ['MetaLeft', 'reload', 'MetaLeft'],
+    );
   });
 }

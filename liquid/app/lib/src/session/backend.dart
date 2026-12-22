@@ -738,6 +738,13 @@ class SessionBackend with HeldOpen {
         connection: connection,
         message: jsonEncode(message),
       );
+  Future<String> browserDownloadSave(String tab, String id, String name) =>
+      _session.browserDownloadSave(tab: tab, id: id, name: name);
+  Future<void> browserUpload(
+    String tab,
+    String chooser,
+    List<BridgeBrowserUpload> files,
+  ) => _session.browserUpload(tab: tab, chooser: chooser, files: files);
   Future<List<BridgeAutomation>> automations() =>
       _session.automationsSubscribe();
   Stream<List<BridgeAutomation>> automationChanges() => _sessionStream(

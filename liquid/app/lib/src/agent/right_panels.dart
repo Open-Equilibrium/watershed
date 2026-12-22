@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../browser/browser_address.dart';
 import '../browser/browser_engine.dart';
 import '../browser/browser_history.dart';
 import '../browser/browser_pages.dart';
@@ -99,6 +100,7 @@ class RightPanels extends ChangeNotifier implements SideChats {
   final bool Function() showsThread;
   final BrowserPages _browsers;
   final _threads = <ThreadKey, _ThreadPanel>{};
+  final _openers = <String, String>{};
   var _pagesMade = 0;
   late final StreamSubscription<ThreadMove> _moves;
 
@@ -176,6 +178,9 @@ class RightPanels extends ChangeNotifier implements SideChats {
       case SinglePanelTab(kind: PanelKind.files) when files.path != null:
         files.browse();
       default:
+    }
+    if (panel.tabs.shown && identical(panel, _threads[state.thread.key])) {
+      _dock(panel.tabs.active);
     }
     final ids = {for (final tab in panel.tabs.all) tab.id};
     if (!picked.value.every(ids.contains)) picked.value = const {};
@@ -274,11 +279,22 @@ class RightPanels extends ChangeNotifier implements SideChats {
   void _serverTabsChanged() {
     final servers = _servers.value;
     if (servers == null) return;
-    tabs.listServers(servers.tabs.map((tab) => tab.tab));
+    final front = switch (tabs.active) {
+      ServerPanelTab(:final tab) => _openers[tab],
+      _ => null,
+    };
+    tabs.listServers(servers.tabs.map((tab) => tab.tab), opener: front);
     final floating = _floatingServer.value;
     if (floating != null && servers.tab(floating.tab) == null) {
-      _floatingServer.value = null;
+      final opener = servers.tab(_openers[floating.tab] ?? '');
+      _floatingServer.value = opener == null
+          ? null
+          : (thread: floating.thread, tab: opener.tab);
     }
+    for (final tab in servers.tabs) {
+      if (tab.opener case final opener?) _openers[tab.tab] = opener;
+    }
+    _openers.removeWhere((tab, _) => servers.tab(tab) == null);
     notifyListeners();
   }
 
@@ -292,7 +308,6 @@ class RightPanels extends ChangeNotifier implements SideChats {
   }
 
   void _selectServer(String id) {
-    if (_floatingServer.value?.tab == id) _floatingServer.value = null;
     _open(ServerPanelTab(id));
   }
 
@@ -302,6 +317,42 @@ class RightPanels extends ChangeNotifier implements SideChats {
     _floating.value = null;
     if (tabs.active?.id == ServerPanelTab(id).id) tabs.hide();
     _floatingServer.value = (thread: thread.key, tab: id);
+  }
+
+  void _showPopup(String id, {bool floating = false}) => _servers.value
+      ?.whenListed(id, () => floating ? _floatServer(id) : _selectServer(id));
+
+  void hide() {
+    if (tabs.shown && chatSettings.value.autoShowFloatingPreview) {
+      switch (active) {
+        case BrowserPanelTab(:final page) when _floats(page):
+          _floatBrowser(page);
+        case ServerPanelTab(:final tab)
+            when _servers.value?.tab(tab)?.url != null:
+          _floatServer(tab);
+        default:
+      }
+    }
+    tabs.hide();
+  }
+
+  bool _floats(String id) {
+    final page = _browsers.pageOf(id);
+    final url = page.status.url;
+    return url != null &&
+        page.unloadedUrl == null &&
+        !page.separate &&
+        !(state.thread.address != null && browserIsLoopback(url));
+  }
+
+  void _dock(PanelTab? front) {
+    switch (front) {
+      case BrowserPanelTab(:final page) when _floating.value?.page == page:
+        _floating.value = null;
+      case ServerPanelTab(:final tab) when _floatingServer.value?.tab == tab:
+        _floatingServer.value = null;
+      default:
+    }
   }
 
   void _floatBrowser(String page) {
@@ -359,9 +410,6 @@ class RightPanels extends ChangeNotifier implements SideChats {
 
   void _open(PanelTab tab) {
     onShowThread();
-    if (tab is BrowserPanelTab && _floating.value?.page == tab.page) {
-      _floating.value = null;
-    }
     tabs.open(tab);
     takeFocus();
   }
@@ -813,6 +861,9 @@ class ThreadRightPanel extends StatelessWidget {
           session: session,
           tab: server,
           onMoveHere: () => panels._moveHere(server.tab),
+          onInfo: panels._inform,
+          onPopup: panels._showPopup,
+          onOpenInBrowser: (url) => openInBrowser(state, url.toString()),
           onFloat: () => panels._floatServer(server.tab),
           onError: panels._fail,
         );
@@ -866,9 +917,10 @@ class FloatingServerBrowser extends StatelessWidget {
   final RightPanels panels;
 
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder(
-    valueListenable: panels._floatingServer,
-    builder: (context, floating, _) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([panels, panels._floatingServer]),
+    builder: (context, _) {
+      final floating = panels._floatingServer.value;
       final thread = panels.state.thread;
       final session = thread.session;
       if (floating == null ||
@@ -876,9 +928,18 @@ class FloatingServerBrowser extends StatelessWidget {
           floating.thread != thread.key) {
         return const SizedBox.shrink();
       }
+      final tab = panels._servers.value?.tab(floating.tab);
+      if (tab == null) return const SizedBox.shrink();
       return BrowserMiniPlayer(
         key: ValueKey(floating.tab),
-        view: ServerFloatingView(session: session, tab: floating.tab),
+        view: ServerFloatingView(
+          session: session,
+          tab: tab,
+          onError: panels._fail,
+          onInfo: panels._inform,
+          onPopup: (id) => panels._showPopup(id, floating: true),
+          onOpenInBrowser: (url) => openInBrowser(panels.state, url.toString()),
+        ),
         onDock: () => panels._selectServer(floating.tab),
         onClose: () => panels._floatingServer.value = null,
         onError: panels._fail,

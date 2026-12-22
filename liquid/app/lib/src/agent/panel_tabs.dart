@@ -239,7 +239,7 @@ class PanelTabs extends ChangeNotifier {
     _set(all: all, active: _active, shown: _shown);
   }
 
-  void listServers(Iterable<String> tabs) {
+  void listServers(Iterable<String> tabs, {String? opener}) {
     final listed = {for (final tab in tabs) ServerPanelTab(tab).id: tab};
     final gone = [
       for (final tab in _all)
@@ -259,6 +259,10 @@ class PanelTabs extends ChangeNotifier {
       return _set(all: all, active: _active, shown: _shown);
     }
     final next =
+        all
+            .whereType<ServerPanelTab>()
+            .where((tab) => tab.tab == opener)
+            .firstOrNull ??
         all.where((tab) => tab.kind == PanelKind.browser).firstOrNull ??
         all.firstOrNull;
     _set(all: all, active: next?.id, shown: _shown && next != null);
