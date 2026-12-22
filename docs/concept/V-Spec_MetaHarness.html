@@ -109,7 +109,8 @@ Liquid
       <div class="card"><h3>Mode C — headless Meta-Harness only (no Liquid)</h3>
         <pre><code>meta serve
 meta run ...
-meta sessions
+meta attach ...
+meta sessions ...
 meta schedule ...
 meta metrics ...</code></pre>
         <p class="muted">CI, server automation, power users, external tools, BYOA agents, and early development before Liquid exists.</p>
@@ -120,7 +121,7 @@ meta metrics ...</code></pre>
     <section id="surfaces" class="section"><h2>5. Public surfaces</h2><div class="body">
       <div class="grid">
         <div class="card"><h3>CLI surface</h3>
-          <p>Implemented (ADR-0296, ADR-0299): <code>meta serve</code>, <code>status</code>, <code>config</code> (show, log, pending, propose, approve, reject, revert, mcp), <code>remote</code>, <code>invite</code>, <code>host</code>, <code>agent</code> with routines, <code>service install</code> and <code>service uninstall</code> for the login service, <code>uninstall</code>, and <code>install</code> on Windows; <code>meta help</code> describes each, and remote access and host links are in the <a href="../../meta-harness/README.md#remote-access-and-host-links">README</a>. Target, not yet built: <code>meta sessions</code>, <code>attach</code>, <code>run</code>, <code>schedule</code>, <code>metrics</code>.</p></div>
+          <p>Implemented (ADR-0296, ADR-0299): <code>meta serve</code>, <code>status</code>, <code>config</code> (show, log, pending, propose, approve, reject, revert, mcp), <code>remote</code>, <code>invite</code>, <code>host</code>, <code>agent</code>, <code>run</code>, <code>attach</code>, <code>sessions</code> (list, show, send, answer, stop), <code>schedule</code> (list, add, edit, pause, resume, run, remove), <code>metrics</code>, <code>service install</code> and <code>service uninstall</code> for the login service, <code>uninstall</code>, and <code>install</code> on Windows; <code>meta help</code> describes each, and remote access and host links are in the <a href="../../meta-harness/README.md#remote-access-and-host-links">README</a>. <code>run</code> and <code>attach</code> follow a thread to its end, through turns its background work wakes, and <a href="../../meta-harness/README.md#without-liquid">exit by its result</a>. <code>schedule</code> covers every scheduled task, routines included. <code>metrics</code> prints the tokens, cost and limits T3 reads; AgentPulse joins it once <a href="../decisions/open-decisions.html#d-010">its formulas</a> are decided. These five <a href="../../SECURITY.md#meta-harness-service-and-configuration">refuse to run for an agent</a>.</p></div>
         <div class="card"><h3>API / protocol surface</h3><ul>
           <li>session registry;</li>
           <li>live event stream;</li>
