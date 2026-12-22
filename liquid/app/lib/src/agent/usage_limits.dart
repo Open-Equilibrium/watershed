@@ -32,6 +32,7 @@ class LimitAccount {
     required this.checkedAt,
     required this.credits,
     required this.zeroSpendCap,
+    required this.usageUrl,
   });
 
   final String key;
@@ -49,6 +50,7 @@ class LimitAccount {
   final int checkedAt;
   final BridgeResetCredits? credits;
   final bool zeroSpendCap;
+  final String? usageUrl;
 
   String get title => name ?? driverName(driver);
 
@@ -121,6 +123,7 @@ List<LimitAccount> collectLimitAccounts(List<HostLimits> hosts) {
         checkedAt: account?.checkedAtMs ?? 0,
         credits: account?.resetCredits,
         zeroSpendCap: account?.zeroSpendCap ?? false,
+        usageUrl: account?.external_?.url,
       );
       final key = (account == null ? null : keyOf(account)) ?? next.key;
       void freshest(Map<String, LimitAccount> of) {
@@ -152,6 +155,7 @@ List<LimitAccount> collectLimitAccounts(List<HostLimits> hosts) {
         checkedAt: winner.checkedAt,
         credits: winner.credits,
         zeroSpendCap: winner.zeroSpendCap,
+        usageUrl: winner.usageUrl,
       );
     }
   }
@@ -173,6 +177,7 @@ List<LimitAccount> collectLimitAccounts(List<HostLimits> hosts) {
         checkedAt: account.checkedAt,
         credits: credited[key]?.credits,
         zeroSpendCap: account.zeroSpendCap,
+        usageUrl: account.usageUrl,
       ),
   ];
 }
