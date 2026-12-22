@@ -303,7 +303,7 @@
 @keyframes k14 { from { outline: 0 solid #a00; } to { outline: 4px solid #00a; } } .page > .c14 {  animation-name: k14; }
 @keyframes k15 { from { background-color: transparent; } to { background-color: #a00; } } .page > .c15 {  animation-name: k15; }
 @keyframes k16 { from { color: red; } to { color: currentcolor; } } .page > .c16 {  animation-name: k16; }
-@keyframes k17 { from { mix-blend-mode: normal; } to { mix-blend-mode: multiply; } } .page > .c17 {  animation-name: k17; }
+@keyframes k17 { from {  } to {  } } .page > .c17 {  animation-name: k17; }
 @keyframes k18 { from { mask-image: linear-gradient(#000, #0000); } to { mask-image: linear-gradient(#0000, #000); } } .page > .c18 {  animation-name: k18; }
 @keyframes k19 { from { transform-origin: 0 0; } to { transform-origin: 100% 100%; } } .page > .c19 { rotate: 30deg; animation-name: k19; }
 @keyframes k20 { from { rotate: 0deg; } to { rotate: x 180deg; } } .page > .c20 {  animation-name: k20; }
@@ -337,7 +337,7 @@
 @keyframes k14 { from { outline: 0 solid #a00; } to { outline: 4px solid #00a; } } .page > .c14 {  animation-name: k14; }
 @keyframes k15 { from { background-color: transparent; } to { background-color: #a00; } } .page > .c15 {  animation-name: k15; }
 @keyframes k16 { from { color: red; } to { color: currentcolor; } } .page > .c16 {  animation-name: k16; }
-@keyframes k17 { from { mix-blend-mode: normal; } to { mix-blend-mode: multiply; } } .page > .c17 {  animation-name: k17; }
+@keyframes k17 { from {  } to {  } } .page > .c17 {  animation-name: k17; }
 @keyframes k18 { from { mask-image: linear-gradient(#000, #0000); } to { mask-image: linear-gradient(#0000, #000); } } .page > .c18 {  animation-name: k18; }
 @keyframes k19 { from { transform-origin: 0 0; } to { transform-origin: 100% 100%; } } .page > .c19 { rotate: 30deg; animation-name: k19; }
 @keyframes k20 { from { rotate: 0deg; } to { rotate: x 180deg; } } .page > .c20 {  animation-name: k20; }
