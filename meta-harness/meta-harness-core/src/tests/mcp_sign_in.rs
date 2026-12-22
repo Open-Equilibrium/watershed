@@ -77,22 +77,42 @@ async fn a_thread_signs_in_to_a_server_with_the_address_the_browser_ended_on() {
     let started = thread.start_mcp_sign_in("Linear").await.unwrap();
     assert_eq!(started.url.as_deref(), Some(PAGE));
     assert_eq!(started.signed_in_ms, None);
+    assert_eq!(started.provider_thread, "now");
     assert!(!format!("{started:?}").contains("private"));
-    let done = thread.finish_mcp_sign_in("Linear", &back()).await;
+    let done = thread.finish_mcp_sign_in("Linear", "now", &back()).await;
     assert_eq!(done, Ok(AT_MS));
     let of = json!({"threadId": thread.id(), "providerThreadId": "now", "server": "Linear"});
-    assert_eq!(fake.payloads(START), std::slice::from_ref(&of));
-    let mut finished = of;
+    let mut finished = of.clone();
     finished["callbackUrl"] = json!(BACK);
     assert_eq!(fake.payloads(COMPLETE), [finished]);
 
     for server in ["Docs", "Other"] {
         assert!(thread.start_mcp_sign_in(server).await.is_err());
-        assert!(thread.finish_mcp_sign_in(server, &back()).await.is_err());
+        assert!(
+            thread
+                .finish_mcp_sign_in(server, "now", &back())
+                .await
+                .is_err()
+        );
     }
     let empty = Secret::from(" ".to_owned());
-    assert!(thread.finish_mcp_sign_in("Linear", &empty).await.is_err());
+    assert!(
+        thread
+            .finish_mcp_sign_in("Linear", "now", &empty)
+            .await
+            .is_err()
+    );
+    let stranger = thread.finish_mcp_sign_in("Linear", "other", &back()).await;
+    assert!(stranger.is_err());
+    assert_eq!(fake.payloads(START), std::slice::from_ref(&of));
     assert_eq!(fake.payloads(COMPLETE).len(), 1);
+
+    let earlier = thread.finish_mcp_sign_in("Linear", "old", &back()).await;
+    assert_eq!(earlier, Ok(AT_MS));
+    let mut finished = of;
+    finished["providerThreadId"] = json!("old");
+    finished["callbackUrl"] = json!(BACK);
+    assert_eq!(fake.payloads(COMPLETE)[1], finished);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -101,6 +121,10 @@ async fn a_server_already_signed_in_needs_no_page_and_an_unsafe_page_is_not_offe
     let (_fake, thread) = asking(already, |_| Value::Null).await;
     let started = thread.start_mcp_sign_in("Linear").await.unwrap();
     assert_eq!((started.url, started.signed_in_ms), (None, Some(AT_MS)));
+    let silent = json!({"authorizationUrl": null, "signedInAt": null});
+    let (_fake, thread) = asking(silent, |_| Value::Null).await;
+    let error = thread.start_mcp_sign_in("Linear").await.unwrap_err();
+    assert_eq!(error, "T3 did not confirm the sign-in.");
     let page =
         json!({"authorizationUrl": "https://linear.app\\@evil.example/", "signedInAt": null});
     let (_fake, thread) = asking(page, |_| Value::Null).await;
@@ -117,7 +141,7 @@ async fn the_pasted_address_shows_in_no_error_and_no_debug_output() {
     ] {
         let (_fake, thread) = asking(page.clone(), echo).await;
         let error = thread
-            .finish_mcp_sign_in("Linear", &back())
+            .finish_mcp_sign_in("Linear", "now", &back())
             .await
             .unwrap_err();
         assert!(
@@ -127,12 +151,13 @@ async fn the_pasted_address_shows_in_no_error_and_no_debug_output() {
     }
     let (_fake, thread) = asking(page, |_| json!("The sign-in expired.")).await;
     let error = thread
-        .finish_mcp_sign_in("Linear", &back())
+        .finish_mcp_sign_in("Linear", "now", &back())
         .await
         .unwrap_err();
     assert!(error.contains("The sign-in expired."), "{error}");
     let call = ThreadCall::FinishMcpSignIn {
         server: "Linear".to_owned(),
+        provider_thread: "now".to_owned(),
         address: back(),
     };
     assert!(!format!("{call:?}").contains("one-time"));

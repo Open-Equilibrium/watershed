@@ -175,8 +175,7 @@ pub(crate) enum HostCall {
     },
     FinishSignIn {
         instance: String,
-        flow: String,
-        pasted: Secret,
+        code: crate::SignInCode,
     },
     CancelSignIn {
         instance: String,
@@ -398,6 +397,7 @@ pub(crate) enum ThreadCall {
     StartMcpSignIn(String),
     FinishMcpSignIn {
         server: String,
+        provider_thread: String,
         address: Secret,
     },
     SetBranch {

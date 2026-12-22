@@ -8,8 +8,8 @@ use super::within;
 use crate::Secret;
 use crate::api::HostCall;
 use crate::host::provider_setup::{
-    InstallPhase, PastedBack, ProviderSetup, SetupClient, SignInPhase, SignInStep, SignIns, accept,
-    cancel, cancel_install, finish, follow, install, sign_out, start,
+    InstallPhase, PastedBack, ProviderSetup, SetupClient, SignInCode, SignInPhase, SignInStep,
+    SignIns, accept, cancel, cancel_install, finish, follow, install, sign_out, start,
 };
 
 const INSTALL: &str = "provider.install.subscribe";
@@ -175,6 +175,15 @@ fn pasted(text: &str) -> Secret {
     Secret::from(text.to_owned())
 }
 
+fn code(flow: &str, step: &str, asked: PastedBack, text: &str) -> SignInCode {
+    SignInCode {
+        flow: flow.to_owned(),
+        step: step.to_owned(),
+        asked,
+        pasted: pasted(text),
+    }
+}
+
 fn code_login() -> Value {
     let fields = json!([{"name": "code", "label": "Code from the page", "secret": false}]);
     let mut state = auth(
@@ -232,23 +241,25 @@ async fn a_code_or_address_the_browser_shows_is_passed_once_to_the_waiting_sign_
             matches!(shown, Some(SignInStep::Browser { paste: Some(p), .. }) if p == kind),
             "{state}: {shown:?}"
         );
+        let Some(SignInStep::Browser { id, .. }) = shown else {
+            unreachable!();
+        };
+        let other = match kind {
+            PastedBack::Code => PastedBack::Address,
+            PastedBack::Address => PastedBack::Code,
+        };
         for refused in [
-            finish(&t3, &signs, "codex", "flow-1", &pasted(" "), &client).await,
-            finish(&t3, &signs, "codex", "flow-1", &pasted("a\nb"), &client).await,
-            finish(&t3, &signs, "codex", "flow-0", &pasted("one-time"), &client).await,
+            code("flow-1", &id, kind, " "),
+            code("flow-1", &id, kind, "a\nb"),
+            code("flow-0", &id, kind, "one-time"),
+            code("flow-1", "i-0", kind, "one-time"),
+            code("flow-1", &id, other, "one-time"),
         ] {
+            let refused = finish(&t3, &signs, "codex", &refused, &client).await;
             refused.unwrap_err();
         }
-        finish(
-            &t3,
-            &signs,
-            "codex",
-            "flow-1",
-            &pasted(" one-time\n"),
-            &client,
-        )
-        .await
-        .unwrap();
+        let asked = code("flow-1", &id, kind, " one-time\n");
+        finish(&t3, &signs, "codex", &asked, &client).await.unwrap();
         let sent = if call == complete {
             json!({"instanceId": "codex", "flowId": "flow-1", "callbackUrl": "one-time"})
         } else {
@@ -293,7 +304,8 @@ async fn a_password_a_key_and_a_terminal_have_no_field() {
             let shown = setup.current().sign_in.unwrap().step;
             assert_eq!(shown, Some(SignInStep::Typed), "{state}");
         }
-        let refused = finish(&t3, &signs, "codex", "flow-1", &pasted("one-time"), &client).await;
+        let asked = code("flow-1", "i-1", PastedBack::Code, "one-time");
+        let refused = finish(&t3, &signs, "codex", &asked, &client).await;
         refused.unwrap_err();
         for call in ["provider.auth.complete", "provider.auth.respond"] {
             assert!(fake.payloads(call).is_empty(), "{state}");
@@ -315,23 +327,45 @@ async fn a_pasted_code_shows_in_no_error_and_no_debug_output() {
     let client = here("liquid");
     let signs = SignIns::default();
     signs.claim("codex", &client);
-    let one_time = pasted("fake-one-time#fake-state");
-    for (detail, shown) in [
-        ("Could not read fake-one-time#fake-state.", None),
-        ("invalid_grant fake-one-time", None),
-        ("A code was already sent.", Some("already sent")),
+    let hash = "fake-one-time#fake-state";
+    let slash = "4/fake-AbC+d%2fE";
+    for (text, detail, shown) in [
+        (hash, "Could not read fake-one-time#fake-state.", None),
+        (hash, "invalid_grant fake-one-time", None),
+        (
+            slash,
+            "token request failed: code=4%2Ffake-AbC%2Bd%2FE&x=1",
+            None,
+        ),
+        (
+            slash,
+            "token request failed: code=4%252Ffake-AbC%252Bd%252FE",
+            None,
+        ),
+        (slash, "token request failed: \"4\\/fake-AbC+d/E\"", None),
+        ("fake-#s", "invalid_grant fake-", None),
+        (
+            "http://localhost/callback?state=s&code=fake-",
+            "invalid_grant fake-",
+            None,
+        ),
+        (
+            hash,
+            "A code was already sent, 100%.",
+            Some("already sent, 100%"),
+        ),
     ] {
+        let one_time = code("flow-1", "i-1", PastedBack::Code, text);
         let t3 = answers(detail).await;
         let t3 = t3.client().await;
-        let refused = finish(&t3, &signs, "codex", "flow-1", &one_time, &client).await;
+        let refused = finish(&t3, &signs, "codex", &one_time, &client).await;
         let error = refused.unwrap_err();
         assert!(!error.contains("fake-"), "{error}");
         assert!(shown.is_none_or(|shown| error.contains(shown)), "{error}");
     }
     let call = HostCall::FinishSignIn {
         instance: "codex".to_owned(),
-        flow: "flow-1".to_owned(),
-        pasted: one_time,
+        code: code("flow-1", "i-1", PastedBack::Code, "fake-one-time"),
     };
     assert!(!format!("{call:?}").contains("fake-"));
 }
@@ -417,7 +451,6 @@ async fn only_the_client_that_started_a_sign_in_sees_and_steers_it() {
         for refused in [
             start(&client, &signs, "codex", None, &other).await,
             accept(&client, &signs, "codex", "flow-1", "i-1", &other).await,
-            finish(&client, &signs, "codex", "flow-1", &pasted("code"), &other).await,
             cancel(&client, &signs, "codex", "flow-1", &other).await,
         ] {
             assert!(refused.unwrap_err().contains("another client"));
@@ -441,6 +474,26 @@ async fn only_the_client_that_started_a_sign_in_sees_and_steers_it() {
         [json!({"instanceId": "codex", "flowId": "flow-1"})]
     );
     assert!(fake.payloads("provider.auth.start").is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_code_from_another_client_reaches_no_sign_in() {
+    let accepts = json!({"acceptsCallback": true, "callbackKind": "code"});
+    let page = auth("waiting", browser("https://claude.ai/oauth", accepts));
+    for state in [page, code_login()] {
+        let fake = host_showing(state).await;
+        let client = fake.client().await;
+        let signs = SignIns::default();
+        signs.claim("codex", &here("liquid"));
+        let asked = code("flow-1", "i-1", PastedBack::Code, "one-time");
+        for other in [here("other"), away("liquid")] {
+            let refused = finish(&client, &signs, "codex", &asked, &other).await;
+            assert!(refused.unwrap_err().contains("another client"));
+        }
+        for call in ["provider.auth.complete", "provider.auth.respond"] {
+            assert!(fake.payloads(call).is_empty());
+        }
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]

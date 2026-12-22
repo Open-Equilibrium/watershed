@@ -91,7 +91,7 @@ pub use host::projects::HostProject;
 pub use host::provider_instances::{InstanceChange, NewInstance};
 pub use host::provider_setup::{
     InstallPhase, PastedBack, ProviderInstall, ProviderSetup, ProviderSignIn, SetupClient,
-    SignInMethod, SignInPhase, SignInStep,
+    SignInCode, SignInMethod, SignInPhase, SignInStep,
 };
 pub use host::provider_status::{
     ProviderProblem, ProviderStatus, ProviderStatusKey, SetupNeed, SetupOffer,

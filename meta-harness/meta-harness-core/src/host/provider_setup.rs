@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use super::{Host, each, text};
 use crate::Secret;
 use crate::t3::{Client, Failure, Subscription, Watch};
-use crate::util::{echoes, lock};
+use crate::util::lock;
 use crate::visible::visible_name;
 
 const INSTALL: &str = "provider.install.subscribe";
@@ -75,6 +75,14 @@ pub struct SignInMethod {
 pub enum PastedBack {
     Code,
     Address,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct SignInCode {
+    pub flow: String,
+    pub step: String,
+    pub asked: PastedBack,
+    pub pasted: Secret,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -174,11 +182,10 @@ impl Host {
     pub async fn finish_sign_in(
         &self,
         instance: &str,
-        flow: &str,
-        pasted: &Secret,
+        code: &SignInCode,
         client: &SetupClient,
     ) -> Result<(), String> {
-        finish(&self.client, &self.sign_ins, instance, flow, pasted, client).await
+        finish(&self.client, &self.sign_ins, instance, code, client).await
     }
 
     pub async fn cancel_sign_in(
@@ -267,19 +274,27 @@ pub(crate) async fn finish(
     t3: &Client,
     signs: &SignIns,
     instance: &str,
-    flow: &str,
-    pasted: &Secret,
+    code: &SignInCode,
     client: &SetupClient,
 ) -> Result<(), String> {
     signs.check(instance, client)?;
-    let pasted = pasted_back(pasted)?;
+    let flow = &code.flow;
+    let pasted = pasted_back(&code.pasted)?;
     let (state, _) = opened(t3, AUTH, instance).await.map_err(why)?;
     let current = sign_in_of(&state);
-    let Some(SignInStep::Browser { paste: Some(_), .. }) = current.step else {
+    let Some(SignInStep::Browser {
+        id,
+        paste: Some(asked),
+        ..
+    }) = current.step
+    else {
         return Err("This sign-in waits for nothing pasted.".to_owned());
     };
-    if current.flow.as_deref() != Some(flow) {
+    if current.flow.as_ref() != Some(flow) {
         return Err("This sign-in has ended. Start it again.".to_owned());
+    }
+    if (&id, asked) != (&code.step, code.asked) {
+        return Err("This sign-in now asks for something else. Look at its page again.".to_owned());
     }
     let interaction = &state["interaction"];
     let (call, payload) = if interaction["type"] == "credentials" {
@@ -308,14 +323,50 @@ pub(crate) fn pasted_back(pasted: &Secret) -> Result<&str, String> {
 }
 
 pub(crate) fn unsaid(error: String, pasted: &str) -> String {
+    let said = plain(&error);
     let written = pasted.split(['?', '&', '#', '=']).map(str::to_owned);
     let address = Url::parse(pasted).ok();
     let read = address.iter().flat_map(|address| address.query_pairs());
-    let mut parts = written.chain(read.map(|(_, value)| value.into_owned()));
-    if echoes(&error, pasted) || parts.any(|part| part.len() > 5 && echoes(&error, &part)) {
+    let code = read
+        .clone()
+        .find_map(|(name, value)| (name == CODE_FIELD).then(|| value.into_owned()));
+    let parts = written
+        .chain(read.map(|(_, value)| value.into_owned()))
+        .filter(|part| part.len() > 5);
+    let whole = pasted.split('#').take(1).chain([pasted]).map(str::to_owned);
+    let mut parts = parts.chain(code).chain(whole);
+    if parts.any(|part| !part.is_empty() && said.contains(&plain(&part))) {
         return "What you pasted was not accepted. Start the sign-in again.".to_owned();
     }
     error
+}
+
+fn plain(text: &str) -> String {
+    let mut plain = text.replace('\\', "");
+    loop {
+        let decoded = percent_decoded(&plain);
+        if decoded == plain {
+            return plain.replace('+', " ");
+        }
+        plain = decoded;
+    }
+}
+
+fn percent_decoded(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let (mut decoded, mut at) = (Vec::with_capacity(bytes.len()), 0);
+    while at < bytes.len() {
+        let hex = |place: usize| (*bytes.get(place)? as char).to_digit(16);
+        let pair = hex(at + 1).zip(hex(at + 2));
+        if let (b'%', Some((high, low))) = (bytes[at], pair) {
+            decoded.push((high * 16 + low) as u8);
+            at += 3;
+        } else {
+            decoded.push(bytes[at]);
+            at += 1;
+        }
+    }
+    String::from_utf8_lossy(&decoded).into_owned()
 }
 
 pub(crate) async fn cancel(

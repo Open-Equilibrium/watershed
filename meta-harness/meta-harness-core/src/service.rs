@@ -878,12 +878,8 @@ impl Session {
             } => to(host
                 .accept_sign_in(&instance, &flow, &step, &self.setup_client())
                 .await?),
-            HostCall::FinishSignIn {
-                instance,
-                flow,
-                pasted,
-            } => to(host
-                .finish_sign_in(&instance, &flow, &pasted, &self.setup_client())
+            HostCall::FinishSignIn { instance, code } => to(host
+                .finish_sign_in(&instance, &code, &self.setup_client())
                 .await?),
             HostCall::CancelSignIn { instance, flow } => to(host
                 .cancel_sign_in(&instance, &flow, &self.setup_client())

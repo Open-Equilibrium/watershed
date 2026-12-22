@@ -1,7 +1,7 @@
 use super::*;
 use meta_harness_core::{
     InstallPhase, InstanceChange, NewInstance, PastedBack, ProviderSetup, ProviderSignIn,
-    SignInPhase, SignInStep, Watch,
+    SignInCode, SignInPhase, SignInStep, Watch,
 };
 use std::os::unix::fs::PermissionsExt;
 
@@ -157,12 +157,20 @@ async fn sign_in(local: &remote::Host, device: &remote::Host) {
     device.start_sign_in("fake", Some("console")).await.unwrap();
     let shown = until(&mut there, waiting).await;
     let code = Some(PastedBack::Code);
-    assert!(matches!(&shown.step, Some(SignInStep::Browser { paste, .. }) if *paste == code));
+    let Some(SignInStep::Browser { id, paste, .. }) = shown.step else {
+        panic!("{:?}", shown.step);
+    };
+    assert_eq!(paste, code);
     let flow = shown.flow.unwrap();
-    let pasted = |text: &str| Secret::from(text.to_owned());
-    let stranger = local.finish_sign_in("fake", &flow, pasted("one#time"));
+    let pasted = |text: &str| SignInCode {
+        flow: flow.clone(),
+        step: id.clone(),
+        asked: PastedBack::Code,
+        pasted: Secret::from(text.to_owned()),
+    };
+    let stranger = local.finish_sign_in("fake", pasted("one#time"));
     assert_refused(stranger.await, "another client");
-    let finish = |text| device.finish_sign_in("fake", &flow, pasted(text));
+    let finish = |text| device.finish_sign_in("fake", pasted(text));
     assert_refused(finish("one time").await, "claude.ai shows");
     finish("one#time").await.unwrap();
     until(&mut there, |s| s.phase == SignInPhase::Succeeded).await;
@@ -176,8 +184,13 @@ pub(super) async fn refused_to_hosts(host: &remote::Host) {
     assert_refused(host.cancel_install("codex", "op").await, refused);
     assert_refused(host.start_sign_in("codex", None).await, refused);
     assert_refused(host.accept_sign_in("codex", "f", "s").await, refused);
-    let pasted = Secret::from("code".to_owned());
-    assert_refused(host.finish_sign_in("codex", "f", pasted).await, refused);
+    let code = SignInCode {
+        flow: "f".to_owned(),
+        step: "s".to_owned(),
+        asked: PastedBack::Code,
+        pasted: Secret::from("code".to_owned()),
+    };
+    assert_refused(host.finish_sign_in("codex", code).await, refused);
     assert_refused(host.cancel_sign_in("codex", "f").await, refused);
     assert_refused(host.sign_out("fake").await, refused);
     let change = InstanceChange::Enable(false);
