@@ -265,6 +265,7 @@ double? baselineOf(
   if (box.crosses) {
     return controlOf(box) == Control.push ? box.contentRect.bottom : null;
   }
+  if (box.style.map['baseline'] == 'none') return null;
   if (box.isText) {
     final lines = box.lines;
     return last ? lines?.last : lines?.first;

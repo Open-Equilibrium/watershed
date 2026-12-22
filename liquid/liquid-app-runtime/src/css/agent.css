@@ -50,7 +50,7 @@ sub { vertical-align: sub; }
 sup { vertical-align: super; }
 label { cursor: default; }
 button, input, textarea, select, progress, meter { display: inline-block; appearance: auto; }
-button, input, textarea, select { margin: 0; font: 13.3333px Arial; letter-spacing: normal; word-spacing: normal; text-transform: none; text-shadow: none; text-align: start; color: #000000; cursor: default; }
+button, input, textarea, select { margin: 0; font: 13.3333px Arial; letter-spacing: normal; word-spacing: normal; text-transform: none; text-shadow: none; text-align: start; color: fieldtext; cursor: default; }
 button { padding: 1px 6px; border: 2px outset #000000; background-color: #efefef; text-align: center; box-sizing: border-box; }
 button:active { border-style: inset; }
 input { padding: 1px 2px; border: 2px inset #767676; background-color: #ffffff; cursor: text; }

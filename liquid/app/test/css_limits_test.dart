@@ -4,9 +4,12 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/workspace/css/css_box.dart';
 import 'package:liquid/src/workspace/css/css_fonts.dart';
 import 'package:liquid/src/workspace/css/css_ink.dart';
 import 'package:liquid/src/workspace/css/css_limits.dart';
+import 'package:liquid/src/workspace/css/css_style.dart';
+import 'package:liquid/src/workspace/css/css_svg_place.dart';
 import 'package:liquid/src/workspace/css/css_view.dart';
 
 import 'css_kit.dart';
@@ -355,5 +358,25 @@ void main() {
     );
     expect(await kit.pixel(22, 47), const Color(0xffff0000));
     expect(await kit.pixel(82, 47), isNot(const Color(0xffff0000)));
+  });
+
+  test('shapes that turn around their own middle are measured once each', () {
+    const look = {
+      'transform-box': 'fill-box',
+      'transform': [
+        ['rotate', 0, 0, 1, 90],
+      ],
+    };
+    var tree = Box('text', const {}, CssStyle(const {}));
+    for (var depth = 0; depth < maxDepth; depth++) {
+      tree = Box('g', const {}, CssStyle(look))..children.add(tree);
+    }
+    var measured = 0;
+    final bounds = boundsOf(tree, const Rect.fromLTWH(0, 0, 9, 9), (_) {
+      measured++;
+      return const Rect.fromLTWH(0, 0, 4, 2);
+    });
+    expect(bounds, isNotNull);
+    expect(measured, 1);
   });
 }

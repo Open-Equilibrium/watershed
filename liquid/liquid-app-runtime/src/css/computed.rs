@@ -716,7 +716,8 @@ impl Pass<'_, '_> {
         let by = context.zoom / base.parent.zoom;
         if by != 1.0 {
             for (name, value) in values.iter_mut() {
-                if ZOOMED.contains(name) {
+                let ratio = *name == "line-height" && value.is_number();
+                if ZOOMED.contains(name) && !ratio {
                     rescale(value, by);
                 }
             }

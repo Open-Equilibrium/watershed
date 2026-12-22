@@ -1,4 +1,4 @@
-const PREFIXED: &str = "align-content align-items align-self animation animation-delay animation-direction animation-duration animation-fill-mode animation-iteration-count animation-name animation-play-state animation-timing-function appearance backdrop-filter backface-visibility background-clip background-origin background-size border-bottom-left-radius border-bottom-right-radius border-image border-radius border-top-left-radius border-top-right-radius box-decoration-break box-shadow box-sizing clip-path column-break-after column-break-before column-break-inside column-count column-fill column-gap column-rule column-rule-color column-rule-style column-rule-width column-span column-width columns filter flex flex-basis flex-direction flex-flow flex-grow flex-shrink flex-wrap font-feature-settings hyphenate-character justify-content line-break mask mask-clip mask-composite mask-image mask-origin mask-position mask-position-x mask-position-y mask-repeat mask-size opacity order perspective perspective-origin print-color-adjust ruby-position shape-image-threshold shape-margin shape-outside text-emphasis text-emphasis-color text-emphasis-position text-emphasis-style text-orientation text-size-adjust transform transform-origin transform-style transition transition-delay transition-duration transition-property transition-timing-function user-select writing-mode";
+const PREFIXED: &str = "align-content align-items align-self animation animation-delay animation-direction animation-duration animation-fill-mode animation-iteration-count animation-name animation-play-state animation-timing-function appearance backface-visibility background-clip background-origin background-size border-bottom-left-radius border-bottom-right-radius border-image border-radius border-top-left-radius border-top-right-radius box-decoration-break box-shadow box-sizing clip-path column-count column-gap column-rule column-rule-color column-rule-style column-rule-width column-span column-width columns filter flex flex-basis flex-direction flex-flow flex-grow flex-shrink flex-wrap font-feature-settings hyphenate-character justify-content line-break mask mask-clip mask-composite mask-image mask-origin mask-position mask-position-x mask-position-y mask-repeat mask-size opacity order perspective perspective-origin print-color-adjust ruby-position shape-image-threshold shape-margin shape-outside text-emphasis text-emphasis-color text-emphasis-position text-emphasis-style text-orientation text-size-adjust transform transform-origin transform-style transition transition-delay transition-duration transition-property transition-timing-function user-select writing-mode";
 
 const ALIASES: &[(&str, &str)] = &[
     ("word-wrap", "overflow-wrap"),
@@ -24,9 +24,9 @@ const ALIASES: &[(&str, &str)] = &[
     ("-webkit-min-logical-height", "min-height"),
     ("-webkit-max-logical-width", "max-width"),
     ("-webkit-max-logical-height", "max-height"),
-    ("column-break-after", "break-after"),
-    ("column-break-before", "break-before"),
-    ("column-break-inside", "break-inside"),
+    ("-webkit-column-break-after", "break-after"),
+    ("-webkit-column-break-before", "break-before"),
+    ("-webkit-column-break-inside", "break-inside"),
     ("page-break-after", "break-after"),
     ("page-break-before", "break-before"),
     ("page-break-inside", "break-inside"),

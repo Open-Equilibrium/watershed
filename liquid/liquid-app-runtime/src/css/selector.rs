@@ -45,7 +45,7 @@ enum Test {
     },
     Anchor,
     Has(Vec<Selector>),
-    Lang(Vec<String>),
+    Lang(String),
     Direction(String),
     Root,
     Empty,
@@ -391,7 +391,7 @@ impl Test {
             }),
             Self::Lang(wanted) => {
                 let held = closest(element, "lang");
-                held.is_some_and(|held| wanted.iter().any(|wanted| speaks(&held, wanted)))
+                held.is_some_and(|held| speaks(&held, wanted))
             }
             Self::Direction(wanted) => wanted == if runs_back(element) { "rtl" } else { "ltr" },
             Self::Tag(tag) | Self::Part(tag) => element.is(tag),
@@ -619,12 +619,10 @@ fn pseudo_class(token: &Token, within: Option<&[Selector]>) -> Result<(Test, u32
                 return Ok((Test::Has(inner), weight));
             }
             "lang" => {
-                let names = split(args, &Token::Comma).into_iter();
-                let names = names.map(|name| match name {
-                    [Token::Ident(name) | Token::Text(name)] => Ok(name.clone()),
-                    _ => Err(":lang() takes languages, for example :lang(de, en)".to_owned()),
-                });
-                Test::Lang(names.collect::<Result<_, _>>()?)
+                let [Token::Ident(name)] = trimmed(args) else {
+                    return Err(":lang() takes one language, for example :lang(de)".to_owned());
+                };
+                Test::Lang(name.clone())
             }
             "dir" => Test::Direction(print(args)),
             "host" | "host-context" | "state" | "active-view-transition-type" => {

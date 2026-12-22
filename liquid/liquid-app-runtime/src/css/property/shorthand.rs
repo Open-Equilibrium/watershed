@@ -16,10 +16,7 @@ const SHORTHANDS: &[(&str, &str)] = &[
         "font-variant",
         "font-variant-numeric font-variant-caps font-variant-ligatures font-variant-east-asian",
     ),
-    (
-        "list-style",
-        "list-style-type list-style-position list-style-image",
-    ),
+    ("list-style", "list-style-type list-style-position"),
     ("white-space", "white-space-collapse text-wrap-mode"),
     ("text-wrap", "text-wrap-mode text-wrap-style"),
     ("container", "container-name container-type"),

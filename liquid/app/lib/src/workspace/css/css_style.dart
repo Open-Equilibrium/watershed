@@ -555,10 +555,12 @@ final class CssStyle {
       code == 0x20e3 ||
       code == 0x200d;
 
-  Matrix4 transform(Size size) {
-    final origin = map['transform-origin'] == null
-        ? Offset(size.width / 2, size.height / 2)
-        : positionOf(map['transform-origin'], size);
+  Matrix4 transform(Rect box, {Offset usual = Offset.zero}) {
+    final size = box.size;
+    final origin = switch (map['transform-origin']) {
+      null => usual,
+      final given => box.topLeft + positionOf(given, size),
+    };
     return Matrix4.translationValues(origin.dx, origin.dy, 0)
       ..multiply(matrixOf(list('translate'), size))
       ..multiply(matrixOf(list('rotate'), size))

@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'css_box.dart';
 import 'css_shape.dart';
 import 'css_style.dart';
+import 'css_svg_place.dart';
 import 'css_svg_shape.dart';
 import 'css_svg_words.dart';
 import 'css_value.dart';
@@ -24,7 +25,7 @@ final _joined = RegExp(
   r'[\u0600-\u08ff\u0900-\u0dff\u1000-\u109f\u1780-\u17ff]',
 );
 
-final class SvgText {
+final class SvgText implements Bounded {
   SvgText(this.shaper, this.box, this.view);
 
   final TextShaper shaper;
@@ -192,6 +193,7 @@ final class SvgText {
     return turn == null ? rect : MatrixUtils.transformRect(turn, rect);
   }
 
+  @override
   late final Rect bounds =
       _runs.fold<Rect?>(null, (all, run) {
         final rect = _rectOf(run);
@@ -235,33 +237,5 @@ final class SvgText {
           .shape(shaped.text, owner.style, brush: paint)
           .paint(canvas, Offset(at.dx, level));
     }
-  }
-}
-
-Rect? boundsOf(Box box, Rect view, [Rect? Function(Box text)? worded]) {
-  if (undrawnShapes.contains(box.tag) || box.style.display == 'none') {
-    return null;
-  }
-  switch (box.tag) {
-    case 'text':
-      final held = box.shapeCache;
-      return worded?.call(box) ?? (held is SvgText ? held.bounds : null);
-    case 'g' || 'use' || 'svg':
-      final inner = box.tag == 'svg' ? innerView(box, view) : null;
-      Rect? whole;
-      for (final child in box.children) {
-        var part = boundsOf(child, inner?.view ?? view, worded);
-        if (part == null) continue;
-        if (shapeMatrix(child, inner?.view ?? view) case final matrix?) {
-          part = MatrixUtils.transformRect(matrix, part);
-        }
-        if (inner != null) part = MatrixUtils.transformRect(inner.matrix, part);
-        whole = whole?.expandToInclude(part) ?? part;
-      }
-      return whole;
-    default:
-      return outlinedShapes.contains(box.tag)
-          ? pathOf(box, view.size).getBounds()
-          : null;
   }
 }

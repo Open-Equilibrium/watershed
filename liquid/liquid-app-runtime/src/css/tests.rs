@@ -125,6 +125,11 @@ fn anything_unsupported_names_its_line_the_value_and_an_alternative() {
         "a.css:1:6|caption-side|top|.a { caption-side: left; }",
         "a.css:1:6|touch-action|pan-x pan-y|.a { touch-action: pan-x pan-left; }",
         "a.css:1:6|touch-action|pan-x pan-y|.a { touch-action: none pan-y; }",
+        "a.css:1:6|list-style-image|li::before|.a { list-style-image: url(./a.png); }",
+        "a.css:1:6|list-style|li::before|.a { list-style: url(./a.png) inside; }",
+        "a.css:1:6|mask-position-x|-webkit-mask-position-x|.a { mask-position-x: center; }",
+        "a.css:1:6|-webkit-box-flex|display: flex|.a { -webkit-box-flex: 1; }",
+        "a.css:1:6|transform-box|fill-box|.a { transform-box: stroke-box; }",
     ] {
         let parts: Vec<&str> = case.splitn(4, '|').collect();
         let seen = refused(parts[3]);

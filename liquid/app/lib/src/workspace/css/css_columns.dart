@@ -185,7 +185,11 @@ void paintRules(Canvas canvas, AppInk ink, Offset at, Box strip) {
   final strips = strip.columns!;
   final rule = CssStyle({
     'color': style.map['color'],
-    'border-left-style': line,
+    'border-left-style': switch (line) {
+      'inset' => 'ridge',
+      'outset' => 'groove',
+      _ => line,
+    },
     'border-left-width': wide,
     'border-left-color': style.map['column-rule-color'] ?? style.map['color'],
   });

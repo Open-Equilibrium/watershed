@@ -9,6 +9,7 @@ import 'css_ink.dart';
 import 'css_svg_clip.dart';
 import 'css_svg_filter.dart';
 import 'css_svg_paint.dart';
+import 'css_svg_place.dart';
 import 'css_svg_shape.dart';
 import 'css_value.dart';
 

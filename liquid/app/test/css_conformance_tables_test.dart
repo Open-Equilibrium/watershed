@@ -12,5 +12,6 @@ void main() => conform(const [
   'subgrid',
   'rtl',
   'vertical',
+  'names',
   'drawing',
 ]);

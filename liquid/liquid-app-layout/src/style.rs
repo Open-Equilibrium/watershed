@@ -60,6 +60,7 @@ impl Reader<'_> {
             "max-content" => return Dimension::max_content(),
             "fit-content" => return Dimension::fit_content(),
             "content" => return Dimension::content(),
+            "stretch" | "-webkit-fill-available" => return Dimension::stretch(),
             _ => {}
         }
         let value = self.style.get(name);
@@ -79,9 +80,27 @@ impl Reader<'_> {
 
     fn size(&mut self, prefix: &str) -> Size<LengthPercentageAuto> {
         Size {
-            width: self.limit(&format!("{prefix}-width")),
-            height: self.limit(&format!("{prefix}-height")),
+            width: self.bound(&format!("{prefix}-width"), ["left", "right"]),
+            height: self.bound(&format!("{prefix}-height"), ["top", "bottom"]),
         }
+    }
+
+    fn bound(&mut self, name: &str, ends: [&str; 2]) -> LengthPercentageAuto {
+        if !matches!(self.text(name), "stretch" | "-webkit-fill-available") {
+            return self.limit(name);
+        }
+        let mut taken: Vec<_> = ends
+            .iter()
+            .map(|end| self.style.get(&format!("margin-{end}")))
+            .collect();
+        if self.text("box-sizing") != "border-box" {
+            for end in ends {
+                taken.push(self.style.get(&format!("padding-{end}")));
+                taken.push(self.style.get(&format!("border-{end}-width")));
+            }
+        }
+        let filled = self.calcs.filled(&taken, LengthPercentageAuto::calc);
+        filled.unwrap_or(LengthPercentageAuto::auto())
     }
 
     fn line(&self, axis: &str) -> Line<GridPlacement<String>> {
@@ -222,7 +241,7 @@ fn items(name: &str) -> Option<AlignItems> {
         "end" | "right" | "self-end" => AlignItems::END,
         "flex-start" => AlignItems::FLEX_START,
         "flex-end" => AlignItems::FLEX_END,
-        "center" => AlignItems::CENTER,
+        "center" | "anchor-center" => AlignItems::CENTER,
         "baseline" => AlignItems::BASELINE,
         "stretch" => AlignItems::STRETCH,
         _ => return None,

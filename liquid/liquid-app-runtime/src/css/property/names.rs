@@ -76,7 +76,6 @@ pub const INHERITED: &[&str] = &[
     "dominant-baseline",
     "paint-order",
     "quotes",
-    "list-style-image",
     "-webkit-text-fill-color",
     "-webkit-text-stroke-width",
     "-webkit-text-stroke-color",
@@ -101,11 +100,11 @@ pub const KEYWORDS: &[(&str, &str)] = &[
     ("break-inside", "auto avoid avoid-column avoid-page"),
     (
         "break-before",
-        "auto avoid avoid-column avoid-page column always all page left right",
+        "auto avoid avoid-column avoid-page column page left right",
     ),
     (
         "break-after",
-        "auto avoid avoid-column avoid-page column always all page left right",
+        "auto avoid avoid-column avoid-page column page left right",
     ),
     ("clear", "none left right both inline-start inline-end"),
     ("border-collapse", "separate collapse"),
@@ -126,11 +125,11 @@ pub const KEYWORDS: &[(&str, &str)] = &[
     ),
     (
         "align-items",
-        "normal start end self-start self-end flex-start flex-end center baseline stretch anchor-center",
+        "normal start end self-start self-end flex-start flex-end center baseline stretch",
     ),
     (
         "justify-items",
-        "normal start end left right self-start self-end flex-start flex-end center baseline stretch anchor-center legacy",
+        "normal start end left right self-start self-end flex-start flex-end center baseline stretch legacy",
     ),
     (
         "align-self",
@@ -193,7 +192,7 @@ pub const KEYWORDS: &[(&str, &str)] = &[
     ("object-fit", "fill contain cover none scale-down"),
     (
         "mix-blend-mode",
-        "normal multiply screen overlay darken lighten color-dodge color-burn hard-light soft-light difference exclusion hue saturation color luminosity plus-lighter plus-darker",
+        "normal multiply screen overlay darken lighten color-dodge color-burn hard-light soft-light difference exclusion hue saturation color luminosity plus-lighter",
     ),
     ("isolation", "auto isolate"),
     ("direction", "ltr rtl"),
@@ -230,13 +229,10 @@ pub const KEYWORDS: &[(&str, &str)] = &[
     ("vector-effect", "none non-scaling-stroke"),
     ("mask-type", "luminance alpha"),
     ("field-sizing", "fixed content"),
-    (
-        "transform-box",
-        "content-box border-box fill-box stroke-box view-box",
-    ),
+    ("transform-box", "content-box fill-box view-box"),
     (
         "dominant-baseline",
-        "auto alphabetic middle central hanging mathematical ideographic text-before-edge text-after-edge use-script no-change reset-size text-top text-bottom",
+        "auto alphabetic middle central hanging mathematical ideographic text-before-edge text-after-edge use-script no-change reset-size",
     ),
     (
         "shape-rendering",
@@ -260,7 +256,7 @@ pub const KEYWORDS: &[(&str, &str)] = &[
     ("fill-rule", "nonzero evenodd"),
     ("text-anchor", "start middle end"),
     ("grid-auto-flow", "row column dense"),
-    ("user-select", "none auto text all contain"),
+    ("user-select", "none auto text all"),
     ("appearance", "none auto"),
 ];
 
@@ -320,7 +316,7 @@ pub const LENGTHS: &[(&str, u8, &str)] = &[
     (
         "flex-basis",
         PERCENT,
-        "auto content min-content max-content fit-content stretch -webkit-fill-available",
+        "auto content min-content max-content fit-content stretch",
     ),
     ("border-top-width", 0, "thin medium thick"),
     ("border-right-width", 0, "thin medium thick"),
@@ -375,8 +371,6 @@ pub const NUMBERS: &[(&str, f64, f64)] = &[
     ("widows", 1.0, 1000.0),
     ("-webkit-line-clamp", 1.0, 1000.0),
     ("stroke-miterlimit", 1.0, 1000.0),
-    ("-webkit-box-flex", 0.0, 1e6),
-    ("-webkit-box-ordinal-group", -1e4, 1e4),
 ];
 
 pub const OTHERS: &[&str] = &[
@@ -533,7 +527,6 @@ pub const OTHERS: &[&str] = &[
     "counter-increment",
     "counter-set",
     "quotes",
-    "list-style-image",
     "-webkit-text-stroke",
     "paint-order",
     "clip",

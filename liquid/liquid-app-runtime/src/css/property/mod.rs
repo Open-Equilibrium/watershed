@@ -40,6 +40,12 @@ pub fn declare(name: &str, value: &[Token], context: &Context, out: &mut Props) 
     if value.is_empty() {
         return Err(format!("{name} has no value"));
     }
+    if let Some(axis) = name.strip_prefix("mask-position-") {
+        return Err(format!(
+            "the property {name} is not supported; use mask-position or -webkit-mask-position-{axis}"
+        ));
+    }
+    let value = &broken(name, value);
     let name = canonical(name);
     if is_ignored(name) {
         return Ok(());
@@ -56,6 +62,16 @@ pub fn declare(name: &str, value: &[Token], context: &Context, out: &mut Props) 
         true => message,
         false => format!("{name}: {} is not supported: {message}", print(value)),
     })
+}
+
+fn broken(name: &str, value: &[Token]) -> Vec<Token> {
+    let word = match name {
+        _ if !is(value, "always") => return value.to_vec(),
+        "page-break-before" | "page-break-after" => "page",
+        "-webkit-column-break-before" | "-webkit-column-break-after" => "column",
+        _ => return value.to_vec(),
+    };
+    vec![Token::Ident(word.to_owned())]
 }
 
 fn declare_known(name: &str, value: &[Token], context: &Context, out: &mut Props) -> Outcome {
