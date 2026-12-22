@@ -605,6 +605,9 @@ class ThreadRightPanel extends StatelessWidget {
       SinglePanelTab(:final kind) => kind.label,
     },
     preview: tab is FilePanelTab && !tab.kept,
+    status: tab is ThreadPanelTab
+        ? sideChatStatus(panels._listedSide(tab.thread))
+        : null,
     icon: (context, selected) {
       final color = selected ? context.ws.textMuted : context.ws.textFaint;
       return switch (tab) {

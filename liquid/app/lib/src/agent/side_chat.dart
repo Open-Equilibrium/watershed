@@ -46,6 +46,13 @@ String sideChatTitle(HostThread? listed) {
   return title.isEmpty ? newSideChat : title;
 }
 
+String? sideChatStatus(HostThread? listed) => switch (listed?.thread.state) {
+  BridgeThreadState.pendingApproval => 'needs approval',
+  BridgeThreadState.awaitingInput ||
+  BridgeThreadState.needsYou => 'needs input',
+  _ => (listed?.thread.running ?? false) ? 'running' : null,
+};
+
 class SideChatIcon extends StatelessWidget {
   const SideChatIcon(this.listed, {super.key, required this.color});
 
@@ -55,38 +62,30 @@ class SideChatIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final said = switch (listed?.thread.state) {
-      BridgeThreadState.pendingApproval => 'needs approval',
-      BridgeThreadState.awaitingInput ||
-      BridgeThreadState.needsYou => 'needs input',
-      _ => (listed?.thread.running ?? false) ? 'running' : null,
-    };
+    final status = sideChatStatus(listed);
     final icon = Icon(
       LucideIcons.messagesSquare,
       size: WsMetrics.iconSm,
       color: color,
     );
-    if (said == null) return icon;
-    return Semantics(
-      label: said,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          icon,
-          Positioned(
-            top: -2,
-            right: -2,
-            child: Container(
-              width: 6,
-              height: 6,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: said == 'running' ? ws.textMuted : ws.accent,
-              ),
+    if (status == null) return icon;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        icon,
+        Positioned(
+          top: -2,
+          right: -2,
+          child: Container(
+            width: 6,
+            height: 6,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: status == 'running' ? ws.textMuted : ws.accent,
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

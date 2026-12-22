@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -8,6 +10,7 @@ import 'package:liquid/src/agent/side_chat.dart';
 import 'package:liquid/src/agent/tabs/sliding_tabs.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/events.dart';
+import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/session/assistant_citation.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
@@ -211,9 +214,7 @@ void main() {
     final chat = await showChat(tester, open: null);
     await _say(tester, _mainComposer, '/side why?');
     expect(_text(tester, _mainComposer), '/side why?');
-    expectOne(
-      find.textContaining('Side chats start after the first message.'),
-    );
+    expectOne(find.textContaining('Side chats start after the first message.'));
     expect(chat.host.startThreads, isEmpty);
   });
 
@@ -254,10 +255,7 @@ void main() {
     final chat = await chatIn(tester);
     tester
         .state<SelectableRegionState>(
-          inside(
-            find.byType(MarkdownView).last,
-            find.byType(SelectableRegion),
-          ),
+          inside(find.byType(MarkdownView).last, find.byType(SelectableRegion)),
         )
         .selectAll(SelectionChangedCause.keyboard);
     await tester.pumpAndSettle();
@@ -317,5 +315,70 @@ void main() {
     expect(chat.state.thread.key.thread, chat.side);
     expectNone(_pane);
     expectOne(_composers);
+  });
+
+  testWidgets('its tab says when the side chat works or waits', (tester) async {
+    final chat = await chatIn(tester);
+    await _say(tester, _mainComposer, '/side why?');
+    Future<void> told(BridgeThreadState? state, {bool running = false}) async {
+      chat.host.threadList = [
+        for (final thread in chat.host.threadList)
+          thread.id == chat.side
+              ? threadOf(
+                  chat.side,
+                  title: 'Why the cache',
+                  running: running,
+                  state: state,
+                  signals: thread.signals,
+                )
+              : thread,
+      ];
+      await chat.state.loadThreads();
+      await tester.pumpAndSettle();
+    }
+
+    Finder said(String text) =>
+        inside(_panel, find.bySemanticsLabel(RegExp(text)));
+    await told(null, running: true);
+    expect(_shownTab(tester), 'Why the cache');
+    expect(said('running'), findsWidgets);
+    await told(BridgeThreadState.pendingApproval);
+    expect(said('needs approval'), findsWidgets);
+    await told(BridgeThreadState.awaitingInput);
+    expect(said('needs input'), findsWidgets);
+    await told(null);
+    expectNone(said('needs input'));
+  });
+
+  testWidgets('a side chat closed while it still starts is deleted', (
+    tester,
+  ) async {
+    final chat = await chatIn(tester);
+    final starting = chat.session.gates['sideChat'] = Completer();
+    await chat.openPanel('Side chat');
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(find.byTooltip('Close side chat'));
+    await tester.pump(const Duration(milliseconds: 500));
+    expectNone(_pane);
+    expect(chat.host.calls, isNot(contains(startsWith('delete unused'))));
+    starting.complete();
+    await tester.pumpAndSettle();
+    expect(chat.host.calls, contains('delete unused ${chat.side}'));
+  });
+
+  testWidgets('a side chat that does not load can be tried again', (
+    tester,
+  ) async {
+    final chat = await chatIn(tester);
+    await _say(tester, _mainComposer, '/side why?');
+    await chat.sideUsed();
+    await tap(tester, find.byTooltip('Close side chat'));
+    chat.host.openError = 'the host is busy';
+    await chat.state.openThread(chat.side, root: acmeRoot, host: chat.host);
+    await tester.pumpAndSettle();
+    expectOne(inside(_pane, find.text('Could not load this thread')));
+    chat.host.openError = null;
+    await tap(tester, inside(_pane, find.text('Try again')));
+    expectOne(_sideComposer);
   });
 }
