@@ -72,29 +72,40 @@ impl<S: Store> Workspace<S> {
             return Err(Error::NotFound);
         }
         let mut found = Vec::new();
+        let mut pages = Vec::new();
         for area in self.all_areas()? {
-            for page in self.pages(&area.id)? {
-                for view in self.views(&page.id, 0, usize::MAX)? {
-                    let doc = self.page_doc(&page.id)?;
-                    match view.kind {
-                        BlockKind::Chart
-                            if matches!(
-                                chart::stored(doc, &view.block).and_then(|setup| setup.source),
-                                Some(ChartSource::Table(ref source)) if source == table
-                            ) =>
-                        {
-                            found.push(Dependent::Chart(view.title));
-                        }
-                        BlockKind::Calculation
-                            if calculation::formulas(doc, &view.block)
-                                .iter()
-                                .any(|formula| reads(formula, table)) =>
-                        {
-                            found.push(Dependent::Calculation(view.title));
-                        }
-                        _ => {}
+            pages.extend(self.pages(&area.id)?.into_iter().map(|page| page.id));
+        }
+        for shown in self.tables()? {
+            if shown.id != *table {
+                pages.extend(self.written_row_pages(&shown.id)?);
+            }
+        }
+        for page in pages {
+            let loaded = self.is_loaded(&page);
+            for view in self.views(&page, 0, usize::MAX)? {
+                let doc = self.page_doc(&page)?;
+                match view.kind {
+                    BlockKind::Chart
+                        if matches!(
+                            chart::stored(doc, &view.block).and_then(|setup| setup.source),
+                            Some(ChartSource::Table(ref source)) if source == table
+                        ) =>
+                    {
+                        found.push(Dependent::Chart(view.title));
                     }
+                    BlockKind::Calculation
+                        if calculation::formulas(doc, &view.block)
+                            .iter()
+                            .any(|formula| reads(formula, table)) =>
+                    {
+                        found.push(Dependent::Calculation(view.title));
+                    }
+                    _ => {}
                 }
+            }
+            if !loaded {
+                self.close_page(&page);
             }
         }
         for automation in self.automations()? {

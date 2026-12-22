@@ -727,6 +727,18 @@ fn a_row_page_follows_the_access_to_its_table() {
         assert_eq!(answer["page"], own.to_string());
         assert!(answer["markdown"].as_str().unwrap().contains("Steps"));
     }
+    let shown = Mutation::AddTableView {
+        page: own.clone(),
+        after: None,
+        table: tickets.clone(),
+        title: String::new(),
+        tabs: Vec::new(),
+    };
+    apply(&mut w, shown).unwrap();
+    let described = w.cli(scribe.clone(), "table read", json!({"table": "Tickets"}));
+    let views = described.unwrap().0["views"].clone();
+    assert_eq!(views.as_array().unwrap().len(), 1, "{views}");
+    assert_eq!(views[0]["page"], own.to_string());
     let as_scribe = |w: &mut Workspace| {
         w.apply(Request {
             actor: scribe.clone(),

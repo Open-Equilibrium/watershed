@@ -169,6 +169,40 @@ impl<S: Store> Workspace<S> {
             .collect())
     }
 
+    pub fn on_page(
+        &mut self,
+        page: Option<&PageId>,
+        table: &BlockId,
+        mut query: database_query::RowQuery,
+    ) -> Result<database_query::RowQuery, Error> {
+        let Some(page) = page else {
+            return Ok(query);
+        };
+        let mut waiting = query
+            .filters
+            .iter_mut()
+            .filter(|filter| filter.matches == database_query::Match::ThisRow)
+            .peekable();
+        if waiting.peek().is_none() {
+            return Ok(query);
+        }
+        let Some((shown, row)) = self.row_of(page)? else {
+            return Ok(query);
+        };
+        let fields = self
+            .database(table)?
+            .map_or_else(Vec::new, |read| read.fields);
+        for filter in waiting {
+            if fields
+                .iter()
+                .any(|field| field.id == filter.field && field.link.as_ref() == Some(&shown))
+            {
+                filter.matches = database_query::Match::Is(crate::Cell::Links(vec![row.clone()]));
+            }
+        }
+        Ok(query)
+    }
+
     pub fn rows(
         &mut self,
         table: &BlockId,

@@ -10,7 +10,8 @@ use crate::row_json::row_fields;
 use crate::row_page::id_of;
 use crate::store::Store;
 use crate::{
-    BlockId, Cell, Created, FieldId, FieldKind, Mutation, Place, Row, RowId, TableEntry, Workspace,
+    BlockId, Cell, Created, FieldId, FieldKind, Mutation, PageId, Place, Row, RowId, TableEntry,
+    Workspace,
 };
 
 fn cell_of(field: &Field, text: &str) -> Result<Cell, Failure> {
@@ -174,8 +175,20 @@ impl<S: Store> Workspace<S> {
             })
             .collect();
         let mut views = Vec::new();
-        for (_, page) in self.readable_pages(call)? {
-            let page = page.id;
+        let mut pages: Vec<PageId> = self
+            .readable_pages(call)?
+            .into_iter()
+            .map(|(_, page)| page.id)
+            .collect();
+        for (page, _) in self.table_views(&table)? {
+            if !pages.contains(&page)
+                && self.table_of_row_page(&page).ok().flatten().is_some()
+                && self.may_read(call, &Scope::Page(page.clone()))?
+            {
+                pages.push(page);
+            }
+        }
+        for page in pages {
             let count = self.view_count(&page)?;
             for view in self.views(&page, 0, count)? {
                 if view.block != table {

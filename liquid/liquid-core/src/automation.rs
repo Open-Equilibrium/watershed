@@ -338,7 +338,7 @@ impl<S: Store> Workspace<S> {
             }
         }
         for condition in &setup.conditions {
-            if matches!(condition.matches, Match::Between(..)) {
+            if matches!(condition.matches, Match::Between(..) | Match::ThisRow) {
                 return Err(Error::WrongKind);
             }
             if kind(self, table, &condition.field)? == FieldKind::Formula {

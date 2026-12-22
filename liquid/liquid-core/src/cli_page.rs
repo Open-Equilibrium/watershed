@@ -46,6 +46,13 @@ impl<S: Store> Workspace<S> {
         pick(given, "Page", found)
     }
 
+    pub(crate) fn any_page_id(&mut self, call: &Call, given: &str) -> Result<PageId, Failure> {
+        match self.row_page_id(call, given)? {
+            Some(page) => Ok(page),
+            None => self.page_id(call, given),
+        }
+    }
+
     fn row_page_id(&mut self, call: &Call, given: &str) -> Result<Option<PageId>, Failure> {
         if let Some(page) = PageId::parse(given)
             && self.table_of_row_page(&page).ok().flatten().is_some()
@@ -69,11 +76,7 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn page_read(&mut self, call: &Call) -> Answer {
-        let given = call.required("page")?;
-        let page = match self.row_page_id(call, given)? {
-            Some(page) => page,
-            None => self.page_id(call, given)?,
-        };
+        let page = self.any_page_id(call, call.required("page")?)?;
         let export = self.export_markdown_as(call.permission, &page, false)?;
         let left_out: Vec<Value> = export
             .left_out

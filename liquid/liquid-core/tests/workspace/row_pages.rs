@@ -1,6 +1,7 @@
 use liquid_core::{
-    AreaId, BlockId, Cell, Document, EntryQuery, Error, FieldId, FieldKind, Found, MemoryStore,
-    Mutation, PageId, Purge, RowId, Store, Write,
+    AreaId, BlockId, Cell, ChartKind, ChartSetup, ChartSource, ChartValue, Document, EntryQuery,
+    Error, FieldId, FieldKind, Filter, Found, Match, MemoryStore, Mutation, PageId, Purge, RowId,
+    Store, Write,
 };
 
 use super::entries;
@@ -540,4 +541,81 @@ fn exporting_writes_one_file_per_written_row_page() {
     );
     let own = t.w.export_markdown(&page, false).unwrap();
     assert_eq!(paths(own), ["CSV export breaks.md"]);
+}
+
+#[test]
+fn a_view_on_a_row_page_shows_the_rows_that_link_to_this_row() {
+    let mut t = tickets();
+    let epics = table_in_area(&mut t.w, &t.area, "Epics");
+    let link = field(&mut t.w, &t.table, "Epic", FieldKind::Link);
+    let to = Mutation::SetFieldLink {
+        block: t.table.clone(),
+        field: link.clone(),
+        table: Some(epics.clone()),
+    };
+    apply(&mut t.w, to).unwrap();
+    let [billing, export] = [(); 2].map(|()| row(&mut t.w, &epics));
+    let both = Cell::Links(vec![billing.clone(), export.clone()]);
+    set_cell(&mut t.w, &t.table, &t.row, &link, both);
+    let other = row(&mut t.w, &t.table);
+    let one = Cell::Links(vec![billing.clone()]);
+    set_cell(&mut t.w, &t.table, &other, &link, one);
+
+    let page = t.w.row_page(&epics, &export).unwrap();
+    let (_, view) = table_view(&mut t.w, &page, &t.table);
+    let tab = t.w.view(&page, &view).unwrap().unwrap().tabs[0].id.clone();
+    let this_row = Filter {
+        field: link,
+        matches: Match::ThisRow,
+    };
+    let filter = Mutation::SetTabFilter {
+        page: page.clone(),
+        view,
+        tab,
+        filters: vec![this_row.clone()],
+    };
+    apply(&mut t.w, filter).unwrap();
+    let query = liquid_core::RowQuery {
+        filters: vec![this_row],
+        ..all()
+    };
+    let mut shown = |page: Option<&PageId>| -> Vec<RowId> {
+        let query = t.w.on_page(page, &t.table, query.clone()).unwrap();
+        let rows = t.w.rows(&t.table, &query).unwrap().rows;
+        rows.into_iter().map(|row| row.id).collect()
+    };
+    assert_eq!(shown(Some(&page)), [t.row.clone()]);
+    assert!(shown(None).is_empty());
+    assert!(shown(Some(&t.board)).is_empty());
+    let first = t.w.row_page(&epics, &billing).unwrap();
+    let query = t.w.on_page(Some(&first), &t.table, query).unwrap();
+    assert_eq!(t.w.rows(&t.table, &query).unwrap().rows.len(), 2);
+}
+
+#[test]
+fn a_chart_on_a_row_page_depends_on_the_table_it_reads() {
+    let mut t = tickets();
+    let costs = table_in_area(&mut t.w, &t.area, "Costs");
+    let page = t.w.row_page(&t.table, &t.row).unwrap();
+    let add = Mutation::AddChartBlock {
+        id: None,
+        page: page.clone(),
+        after: None,
+    };
+    let (chart, _) = block(&mut t.w, add);
+    for table in [&costs, &t.table] {
+        let set = Mutation::SetChart {
+            page: page.clone(),
+            block: chart.clone(),
+            setup: ChartSetup {
+                kind: ChartKind::Bar,
+                source: Some(ChartSource::Table(table.clone())),
+                group: None,
+                value: ChartValue::Count,
+            },
+        };
+        apply(&mut t.w, set).unwrap();
+        let expected = usize::from(*table == costs);
+        assert_eq!(t.w.table_dependents(table).unwrap().len(), expected);
+    }
 }

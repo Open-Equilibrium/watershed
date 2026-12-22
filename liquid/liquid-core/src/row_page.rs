@@ -124,22 +124,30 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn row_title(&mut self, table: &BlockId, row: &RowId) -> Result<String, Error> {
         let doc = self.doc(&Document::Table(table.clone()))?;
         let first = database::read(doc, table)?.and_then(|read| read.fields.into_iter().next());
-        Ok(match first {
-            Some(first) => database::any_cell(doc, table, row, &first)
+        Ok(first.map_or_else(String::new, |first| {
+            database::any_cell(doc, table, row, &first)
                 .map(|cell| cell.text(&first))
-                .unwrap_or_default(),
-            None => String::new(),
-        })
+                .unwrap_or_default()
+        }))
     }
 
     pub(crate) fn titled_row_pages(
         &mut self,
         table: &BlockId,
     ) -> Result<Vec<(PageId, String)>, Error> {
-        let rows: Vec<RowId> = self.table_index(table)?.1.written_rows().cloned().collect();
-        rows.iter()
-            .map(|row| Ok((self.row_page(table, row)?, self.row_title(table, row)?)))
-            .collect()
+        let (doc, index) = self.table_index(table)?;
+        let first = database::read(doc, table)?.and_then(|read| read.fields.into_iter().next());
+        Ok(index
+            .rows
+            .iter()
+            .filter(|row| row.written)
+            .map(|row| {
+                let title = first
+                    .as_ref()
+                    .and_then(|first| Some(row.cells.get(first.id.as_str())?.text(first)));
+                (id_of(table, &row.id), title.unwrap_or_default())
+            })
+            .collect())
     }
 
     pub fn row_page_title(&mut self, page: &PageId) -> Result<Option<String>, Error> {

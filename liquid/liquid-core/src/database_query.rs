@@ -104,6 +104,7 @@ pub enum Match {
     IsNot(Cell),
     Above(Cell),
     Below(Cell),
+    ThisRow,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -423,6 +424,8 @@ pub(crate) fn check_filter(
     let (entry, kind) = field(doc, block, &filter.field)?;
     let long = |text: &str| text.chars().count() > MAX_FILTER_TEXT;
     match (kind, &filter.matches) {
+        (FieldKind::Link, Match::ThisRow) => Ok(()),
+        (FieldKind::Link, Match::Is(Cell::Links(rows))) if rows.len() == 1 => Ok(()),
         (FieldKind::Button | FieldKind::Link, _) => Err(Error::WrongKind),
         (_, Match::Empty | Match::NotEmpty) => Ok(()),
         (FieldKind::File, Match::Is(Cell::Files(files)) | Match::IsNot(Cell::Files(files)))
@@ -523,6 +526,10 @@ pub(crate) fn value_cell(value: &crate::Value) -> Option<Cell> {
 
 pub(crate) fn matches(cell: Option<&Cell>, matches: &Match) -> bool {
     match (matches, cell) {
+        (Match::ThisRow, _) => false,
+        (Match::Is(Cell::Links(wanted)), Some(Cell::Links(linked))) => {
+            wanted.iter().all(|row| linked.contains(row))
+        }
         (Match::Is(value) | Match::IsNot(value), cell) => {
             let equal = match (value, cell) {
                 (Cell::Empty, _) => cell.is_none(),

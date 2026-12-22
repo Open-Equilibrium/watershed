@@ -262,7 +262,7 @@ impl<S: Store> Workspace<S> {
         Ok(writes)
     }
 
-    pub(crate) fn written_row_pages(&mut self, table: &BlockId) -> Result<Vec<PageId>, Error> {
+    pub fn written_row_pages(&mut self, table: &BlockId) -> Result<Vec<PageId>, Error> {
         let (_, index) = self.table_index(table)?;
         Ok(index.written_rows().map(|row| id_of(table, row)).collect())
     }
