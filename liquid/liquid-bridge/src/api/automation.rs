@@ -99,6 +99,7 @@ pub struct BridgeAssignedRow {
     pub row: String,
     pub automation: String,
     pub at: i64,
+    pub title: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

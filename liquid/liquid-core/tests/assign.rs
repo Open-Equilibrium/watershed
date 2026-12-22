@@ -212,9 +212,19 @@ fn a_row_changes_only_after_the_host_took_it() {
     assert_eq!(t.stored().last.unwrap().assigned, 1);
     let row = t.w.row_of_thread(HOST, "t1").unwrap().unwrap();
     assert_eq!(
-        (row.row, row.automation),
-        (t.row.clone(), "Assign a ticket".into())
+        (row.row, row.automation, row.title),
+        (
+            t.row.clone(),
+            "Assign a ticket".into(),
+            "CSV export breaks".into()
+        )
     );
+    let remove = RemoveRow {
+        block: t.table.clone(),
+        row: t.row.clone(),
+    };
+    apply(&mut t.w, remove).unwrap();
+    assert!(t.w.row_of_thread(HOST, "t1").unwrap().is_none());
 }
 
 #[test]

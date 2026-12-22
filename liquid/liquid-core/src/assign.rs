@@ -136,6 +136,8 @@ pub struct AssignedRow {
     pub row: RowId,
     pub automation: String,
     pub at: i64,
+    #[serde(skip)]
+    pub title: String,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -275,6 +277,7 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn starts_agents(&mut self, mutation: &Mutation) -> Result<bool, Error> {
         match mutation {
             Mutation::CreateAutomation { setup } => Ok(setup.assigns().is_some()),
+            Mutation::CreateTickets { .. } => Ok(true),
             Mutation::SetAutomation { automation, setup } => {
                 Ok(setup.assigns().is_some() || self.assigned_by(automation)?)
             }
@@ -537,6 +540,7 @@ impl<S: Store> Workspace<S> {
             row: kept.row.clone(),
             automation: cut(&kept.name, MAX_NAME),
             at: crate::automation::now(),
+            title: String::new(),
         };
         let place = start_id(&kept.table, &kept.row);
         self.remember(&format!("{ASSIGNED}{place}"), Some(&encode(&worker)?))?;
@@ -573,7 +577,18 @@ impl<S: Store> Workspace<S> {
         thread: &str,
     ) -> Result<Option<AssignedRow>, Error> {
         let stored = self.remembered(&format!("{THREAD}{host} {thread}"))?;
-        Ok(stored.and_then(|stored| serde_json::from_str(&stored).ok()))
+        let kept = stored.and_then(|stored| serde_json::from_str::<AssignedRow>(&stored).ok());
+        Ok(match kept {
+            Some(mut known) => match self.row_title(&known.table, &known.row) {
+                Ok(title) => {
+                    known.title = title;
+                    Some(known)
+                }
+                Err(Error::NotFound) => None,
+                Err(error) => return Err(error),
+            },
+            None => None,
+        })
     }
 
     pub(crate) fn starting(&mut self, host: &str, thread: &str) -> Result<bool, Error> {

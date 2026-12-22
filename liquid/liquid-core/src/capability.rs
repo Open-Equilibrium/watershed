@@ -410,6 +410,7 @@ impl<S: Store> Workspace<S> {
             Mutation::RenameArea { area, .. }
             | Mutation::CreatePage { area, .. }
             | Mutation::CreatePageFrom { area, .. }
+            | Mutation::CreateTickets { area, .. }
             | Mutation::ImportMarkdown { area, .. }
             | Mutation::CreateTable { area, .. }
             | Mutation::AddSource { area, .. }

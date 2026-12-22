@@ -33,6 +33,7 @@ pub(crate) fn scope_of(mutation: &Mutation) -> Option<Scope> {
         | Mutation::RenameWorkspace { .. }
         | Mutation::SetWorkspaceIcon { .. }
         | Mutation::CreateAutomation { .. }
+        | Mutation::CreateTickets { .. }
         | Mutation::SetAutomation { .. }
         | Mutation::SetAutomationOn { .. }
         | Mutation::RemoveAutomation { .. }
@@ -124,6 +125,7 @@ pub fn sensitive_kind(mutation: &Mutation) -> Option<Sensitive> {
         | Mutation::UnprotectSource { .. } => Sensitive::Permission,
         Mutation::CreateRole { .. } | Mutation::SetRole { .. } => Sensitive::Grant,
         Mutation::CreateAutomation { .. }
+        | Mutation::CreateTickets { .. }
         | Mutation::SetAutomation { .. }
         | Mutation::SetAutomationOn { .. }
         | Mutation::RemoveAutomation { .. } => Sensitive::Automation,

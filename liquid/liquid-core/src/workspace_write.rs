@@ -115,6 +115,9 @@ impl<S: Store> Workspace<S> {
                 template,
                 id,
             } => self.create_page_from(area, parent.as_ref(), template, None, id.as_ref()),
+            Mutation::CreateTickets { area, assign, id } => {
+                self.write_create_tickets(area, assign, id.as_ref())
+            }
             Mutation::InsertTemplate {
                 page,
                 after,

@@ -465,6 +465,9 @@ impl<S: Store> Workspace<S> {
                 Mutation::CreatePageFrom { template, .. } => {
                     format!("Created a Page from {}", page(template))
                 }
+                Mutation::CreateTickets { .. } => {
+                    "Created “Ticket board” from the template “Tickets”".into()
+                }
                 Mutation::DeletePage { page: on } => match self.any_page(on) {
                     Some((_, name)) => format!("Deleted the Page {}", quoted(&name)),
                     None => "Deleted a Page".into(),
