@@ -313,18 +313,42 @@ fn quoted(script: &str) -> Option<&str> {
 }
 
 fn program(command: &str) -> Option<String> {
-    let script = unwrapped(command);
-    script
-        .split(['\n', ';'])
-        .flat_map(|part| part.split("&&"))
-        .find_map(segment_program)
+    let mut script = unwrapped(command);
+    while !script.is_empty() {
+        let (segment, rest) = next_segment(script)?;
+        if let Some(program) = segment_program(segment) {
+            return Some(program);
+        }
+        script = rest;
+    }
+    None
+}
+
+fn next_segment(script: &str) -> Option<(&str, &str)> {
+    let script = script.trim_start();
+    if script.starts_with('#') {
+        return Some(("", script.split_once('\n').map_or("", |(_, rest)| rest)));
+    }
+    let mut quote = None;
+    let mut chars = script.char_indices();
+    while let Some((at, next)) = chars.next() {
+        match (quote, next) {
+            (Some(open), _) if next == open => quote = None,
+            (Some('"' | '`') | None, '\\') => {
+                chars.next();
+            }
+            (None, '\'' | '"' | '`') => quote = Some(next),
+            (None, '\n' | ';') => return Some((&script[..at], &script[at + 1..])),
+            (None, '&') if script[at..].starts_with("&&") => {
+                return Some((&script[..at], &script[at + 2..]));
+            }
+            _ => {}
+        }
+    }
+    quote.is_none().then_some((script, ""))
 }
 
 fn segment_program(segment: &str) -> Option<String> {
-    let segment = segment.trim();
-    if segment.is_empty() || segment.starts_with('#') {
-        return None;
-    }
     let mut words = segment.split_whitespace().skip_while(|word| {
         WRAPPERS.contains(word)
             || word
@@ -352,6 +376,12 @@ mod tests {
             ("sudo systemctl restart", Some("systemctl")),
             ("cd liquid", None),
             ("$(pick) --now", None),
+            ("cd 'a; rm b' && npm test", Some("npm")),
+            (r#"export NOTE="a && rm \" b"; cargo test"#, Some("cargo")),
+            (r"cd a\;b; ls", Some("ls")),
+            ("# don't stop\ngit status", Some("git")),
+            ("python - <<'E'\nprint(\"it's\")\nE", Some("python")),
+            ("cd 'a; rm b", None),
         ] {
             assert_eq!(program(command).as_deref(), named, "{command}");
         }
