@@ -79,7 +79,17 @@ class Composer extends StatefulWidget {
 
 class _ComposerState extends State<Composer> with Listening {
   late final ThreadSession _thread;
-  BridgeTurn? _editing;
+  ({ThreadSession thread, int turn})? _edited;
+
+  BridgeTurn? get _editing {
+    final edited = _edited;
+    return edited == null || !identical(edited.thread, _thread)
+        ? null
+        : _thread.queued.value
+              .where((turn) => turn.number == edited.turn)
+              .firstOrNull;
+  }
+
   final _primary = GlobalKey<PrimaryActionState>();
   var _submitting = 0;
   final _menus = ComposerMenus();
@@ -447,10 +457,7 @@ class _ComposerState extends State<Composer> with Listening {
       forkLatest(widget.state, clear: () => drafts.replace(''));
       return false;
     }
-    final target = _editing;
-    final editing = _thread.queued.value
-        .where((turn) => turn.number == target?.number)
-        .firstOrNull;
+    final editing = _editing;
     final said = aside ?? typed;
     final prompt = said.isEmpty && !issued ? attachmentOnlyPrompt : said;
     final text = editing == null ? drafts.withReply(prompt) : prompt;
@@ -460,7 +467,7 @@ class _ComposerState extends State<Composer> with Listening {
     final fresh = here && _next.startsFresh;
     final compact = here && editing == null && _next.compacts(typed);
     final taken = drafts.takeSent(withReply: editing == null);
-    if (target != null) setState(() => _editing = null);
+    if (_edited != null) setState(() => _edited = null);
     if (editing != null) {
       unawaited(_thread.editQueued(editing, text));
       return false;
@@ -581,13 +588,13 @@ class _ComposerState extends State<Composer> with Listening {
 
   Future<void> _stashEdited(BridgeTurn turn) async {
     final stashed = await _stash.stashQueued(turn);
-    if (stashed && mounted && _editing?.number == turn.number) {
-      setState(() => _editing = null);
+    if (stashed && mounted && _edited?.turn == turn.number) {
+      setState(() => _edited = null);
     }
   }
 
   void _edit(BridgeTurn turn) {
-    setState(() => _editing = turn);
+    setState(() => _edited = (thread: _thread, turn: turn.number));
     replaceDraft(widget.controller, textAtEnd(queuedPrompt(turn)));
     widget.focusNode?.requestFocus();
   }
@@ -657,15 +664,16 @@ class _ComposerState extends State<Composer> with Listening {
             final attaching =
                 _thread.session == null &&
                 (_thread.starting.value || !_thread.draft);
+            final editing = _editing;
             final sendable =
                 (controller.text.trim().isNotEmpty ||
-                    (_editing == null
+                    (editing == null
                         ? _attachments.ready.isNotEmpty ||
                               _thread.diff.comments.value.isNotEmpty ||
                               state.annotations.value.isNotEmpty ||
                               _thread.intent.threads.value.isNotEmpty ||
                               _thread.issue.value != null
-                        : _holdsFiles(_editing))) &&
+                        : _holdsFiles(editing))) &&
                 _attachments.canSend &&
                 !attaching;
             final submitting = !sendable && _submitting > 0;
@@ -686,9 +694,6 @@ class _ComposerState extends State<Composer> with Listening {
             final approval = pending?.approval;
             final approving = approval != null;
             final queued = _thread.queued.value;
-            final editing = queued
-                .where((turn) => turn.number == _editing?.number)
-                .firstOrNull;
             final suggestion = controller.text.isEmpty ? _suggestion : null;
             final cold = editing == null ? _next.coldTokens : null;
             return Column(
@@ -702,7 +707,7 @@ class _ComposerState extends State<Composer> with Listening {
                       turns: queued,
                       editing: editing,
                       onEdit: _edit,
-                      onCancelEdit: () => setState(() => _editing = null),
+                      onCancelEdit: () => setState(() => _edited = null),
                     ),
                   ),
                 if (pending != null && approval != null)

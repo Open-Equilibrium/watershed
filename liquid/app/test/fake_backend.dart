@@ -1435,6 +1435,9 @@ class FakeSession with CallHooks, HeldOpen implements SessionBackend {
   }
 
   @override
+  bool outcomeUnknown(Object error) => '$error'.contains('before it answered');
+
+  @override
   Future<void> moveQueued(int turn, int? before) async {
     calls.add('move $turn before $before');
     await hook('moveQueued');

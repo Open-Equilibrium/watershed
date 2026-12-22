@@ -175,13 +175,20 @@ class ComposerStash extends ChangeNotifier {
       await _stash.add(entry);
       try {
         await session.cancelQueued(turn.number);
-      } on Object {
-        _drop(entry);
-        _refuse(
-          'Could not move the queued message to the stash. '
-          'The message is still queued.',
+      } on Object catch (error) {
+        if (!session.outcomeUnknown(error)) {
+          _drop(entry);
+          _refuse(
+            'Could not move the queued message to the stash. '
+            'The message is still queued.',
+          );
+          return false;
+        }
+        _state.notify(
+          NoticeLevel.warning,
+          'The connection broke before the host answered. '
+          'This prompt is in the stash and may also still be queued.',
         );
-        return false;
       }
       close();
       if (same()) write(TextEditingValue.empty);
@@ -295,7 +302,14 @@ class ComposerStash extends ChangeNotifier {
       for (final file in entry.files) (name: file.name, bytes: file.bytes),
     ], _state.composerEnvironment);
     if (refused.isNotEmpty) return refused.forEach(_refuse);
-    _drop(entry);
+    if (_misplaced(entry.reply) case final why?) {
+      _state.notify(
+        NoticeLevel.warning,
+        '$why, so the prompt also stays in the stash.',
+      );
+    } else {
+      _drop(entry);
+    }
     close();
     _restoreContext(entry);
     if (entry.prompt.isEmpty) return;
@@ -305,15 +319,23 @@ class ComposerStash extends ChangeNotifier {
     );
   }
 
+  String? _misplaced(AssistantCitation? reply) {
+    if (reply == null) return null;
+    final key = _state.thread.key;
+    if (reply.threadId != key.thread ||
+        reply.environmentId != key.environment) {
+      return 'The reply in this prompt belongs to another thread';
+    }
+    return _state.composerDrafts.reply == null
+        ? null
+        : 'Another reply is pending here';
+  }
+
   void _restoreContext(StashedPrompt entry) {
-    final drafts = _state.composerDrafts;
     final thread = _state.thread;
     final reply = entry.reply;
-    if (reply != null &&
-        drafts.reply == null &&
-        reply.threadId == thread.key.thread &&
-        reply.environmentId == thread.key.environment) {
-      drafts.replyTo(reply);
+    if (reply != null && _misplaced(reply) == null) {
+      _state.composerDrafts.replyTo(reply);
     }
     if (entry.reviews.isNotEmpty) {
       final comments = thread.diff.comments;

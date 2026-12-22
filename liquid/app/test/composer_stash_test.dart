@@ -442,6 +442,27 @@ void main() {
     expect(drafts.reply, isNull);
     expect(chat.state.thread.diff.comments.value, [comment]);
     expect(chat.state.annotations.value, hasLength(1));
+    expect(chat.state.stash.value.single.reply?.messageId, 'msg-1');
+    expectOne(
+      find.text(
+        'The reply in this prompt belongs to another thread, '
+        'so the prompt also stays in the stash.',
+      ),
+    );
+
+    await chat.open('thread-1');
+    await tap(tester, chat.composer);
+    drafts.replyTo(quote);
+    await tap(tester, find.byKey(const Key('stash badge')));
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(chat.state.stash.value, hasLength(1));
+    expectOne(
+      find.text(
+        'Another reply is pending here, '
+        'so the prompt also stays in the stash.',
+      ),
+    );
   });
 
   testWidgets('a page picture or a thread alone can be stashed, comments alone '

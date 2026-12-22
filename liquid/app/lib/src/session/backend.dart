@@ -630,6 +630,7 @@ class SessionBackend with HeldOpen {
   Future<void> editQueued(int turn, String text) =>
       _session.editQueued(turn: turn, text: text);
   Future<void> cancelQueued(int turn) => _session.cancelQueued(turn: turn);
+  bool outcomeUnknown(Object error) => callUnanswered(error: '$error');
   Future<void> moveQueued(int turn, int? before) =>
       _session.moveQueued(turn: turn, before: before);
   Future<String> title() => _session.title();

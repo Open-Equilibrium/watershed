@@ -9,6 +9,7 @@ import 'package:liquid/src/agent/image_viewer.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/rust/api/attachments.dart';
 import 'package:liquid/src/rust/api/files.dart';
+import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 
 import 'chat_kit.dart';
@@ -211,6 +212,61 @@ void main() {
       expect(chat.actions.last, 'edit 2 $attachmentOnlyPrompt');
     },
   );
+
+  testWidgets('an edited message that starts meanwhile leaves an ordinary '
+      'composer', (tester) async {
+    final chat = await show(tester, [
+      _queued(2, attachmentOnlyPrompt, files: ['notes.txt']),
+      _queued(3, 'Add a test'),
+    ]);
+    final edit = find.byTooltip('Edit in the composer');
+    await tap(tester, edit.first);
+    await chat.setTurns([runningTurn(2), _queued(3, 'Add a test')]);
+    final before = chat.actions.length;
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(
+      chat.actions
+          .skip(before)
+          .where((call) => call.contains(attachmentOnlyPrompt)),
+      isEmpty,
+    );
+
+    await tap(tester, edit.first);
+    await chat.setTurns([runningTurn(3)]);
+    await chat.type('');
+    chat.state.thread.intent.threads.value = [
+      const BridgeThreadReference(
+        environment: fakeEnvironment,
+        thread: 'thread-2',
+        title: 'Add tests',
+      ),
+    ];
+    await tester.pumpAndSettle();
+    final sent = chat.actions.length;
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(chat.actions.length, greaterThan(sent));
+  });
+
+  testWidgets('a message whose move to the stash went unanswered stays in the '
+      'stash with its files', (tester) async {
+    final chat = await show(tester, [_queued(2, 'Add a test')]);
+    chat.session.failures['cancelQueued'] =
+        'T3 closed the connection before it answered; '
+        'the call was not sent again';
+    await tap(tester, find.byTooltip('Edit in the composer'));
+    await stash(chat);
+    expect(chat.state.stash.value.single.prompt, 'Add a test');
+    expect(chat.draft.text, isEmpty);
+    expectNone(find.text('Editing in the composer'));
+    expectOne(
+      find.text(
+        'The connection broke before the host answered. '
+        'This prompt is in the stash and may also still be queued.',
+      ),
+    );
+  });
 
   testWidgets('⌘S while a queued message is edited moves it to the stash with '
       'its files, and leaves what waits in the composer', (tester) async {
