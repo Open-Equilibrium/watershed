@@ -24,6 +24,7 @@ import 'repository_add_dialog.dart';
 import 'repository_reads.dart';
 import 'repository_rows.dart';
 import 'repository_search.dart';
+import 'row_id.dart' show namesId;
 import 'slash_commands.dart';
 import 'app_picker.dart';
 import 'table_pickers.dart';
@@ -54,6 +55,7 @@ class _Item {
     required this.group,
     required this.icon,
     required this.label,
+    this.lead,
     this.detail,
     this.keys,
     required this.run,
@@ -63,6 +65,7 @@ class _Item {
   final String group;
   final Object icon;
   final String label;
+  final String? lead;
   final String? detail;
   final String? keys;
   final Future<void> Function() run;
@@ -212,7 +215,19 @@ class _CommandCenterState extends State<CommandCenter> {
         query(BridgeQueryKind.search, search: typed, limit: _shown),
       )).hits;
       if (mounted && search == _searches) {
-        setState(() => _hits = (typed, hits));
+        final byId = hits.any(
+          (hit) => hit.found == BridgeFound.row && namesId(typed, hit.shownId),
+        );
+        setState(
+          () => _hits = (
+            typed,
+            [
+              if (byId) ...hits.where((hit) => hit.found == BridgeFound.row),
+              for (final hit in hits)
+                if (!byId || hit.found != BridgeFound.row) hit,
+            ],
+          ),
+        );
       }
     } on Object {
       if (mounted && search == _searches) {
@@ -729,13 +744,17 @@ class _CommandCenterState extends State<CommandCenter> {
                 detail: hit.page == null ? null : _titleOf(hit.page!),
                 run: () => _openHit(hit),
               ),
-              BridgeFound.row when hit.rowPage?.written ?? false => _Item(
-                group: 'Rows',
-                icon: LucideIcons.fileText,
-                label: titled(hit.rowPage!.title),
-                detail: _inTable(hit.rowPage!),
-                run: () async => _state.openRowPage(hit.rowPage!),
-              ),
+              BridgeFound.row
+                  when hit.shownId != null && hit.rowPage != null ||
+                      (hit.rowPage?.written ?? false) =>
+                _Item(
+                  group: 'Rows',
+                  icon: LucideIcons.fileText,
+                  lead: hit.shownId,
+                  label: titled(hit.rowPage!.title),
+                  detail: _inTable(hit.rowPage!),
+                  run: () async => _state.openRowPage(hit.rowPage!),
+                ),
               BridgeFound.row => _Item(
                 group: 'Rows',
                 icon: LucideIcons.table,
@@ -914,6 +933,7 @@ class _CommandCenterState extends State<CommandCenter> {
                               final item = items[index];
                               return MenuRow(
                                 leading: _icon(item.icon, ws.textMuted),
+                                lead: item.lead,
                                 label: item.label,
                                 detail: item.detail,
                                 trailing: item.keys == null

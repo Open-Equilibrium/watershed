@@ -69,6 +69,7 @@ class SectionEditor extends StatefulWidget {
     this.onJoinAbove,
     this.onBreak,
     this.onSlash,
+    this.onTyped,
     this.onTurnInto,
     this.onKey,
     this.onLink,
@@ -88,6 +89,7 @@ class SectionEditor extends StatefulWidget {
   final bool Function()? onJoinAbove;
   final void Function(int para)? onBreak;
   final void Function(int para)? onSlash;
+  final VoidCallback? onTyped;
   final void Function(int para, BridgeBlockKind kind)? onTurnInto;
   final KeyEventResult Function(KeyEvent event)? onKey;
   final void Function(String url)? onLink;
@@ -350,6 +352,7 @@ class SectionEditorState extends State<SectionEditor>
     model.insert(at, text, marks);
     select((para: at.para, offset: at.offset + text.length));
     _shortcut();
+    widget.onTyped?.call();
   }
 
   bool _startsWord(Pos at) =>
@@ -1080,8 +1083,12 @@ class SectionEditorState extends State<SectionEditor>
         : at;
   }
 
-  Rect? caretRect() =>
-      views[caret.para]?.renderParagraph == null ? null : _caretRect(caret);
+  Rect? caretRect([Pos? at]) {
+    final place = at ?? caret;
+    return views[place.para]?.renderParagraph == null
+        ? null
+        : _caretRect(place);
+  }
 
   Rect _caretRect(Pos at) {
     final view = views[at.para];

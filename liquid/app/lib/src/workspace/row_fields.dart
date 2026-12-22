@@ -195,6 +195,7 @@ class _RowFieldsState extends State<RowFields> {
       case BridgeFieldKind.text ||
           BridgeFieldKind.number ||
           BridgeFieldKind.formula ||
+          BridgeFieldKind.id ||
           BridgeFieldKind.file:
         return false;
     }
@@ -369,7 +370,9 @@ class _RowFieldsState extends State<RowFields> {
         label: field.name,
         onPressed: () => unawaited(_data.press(widget.row.id, field.id)),
       ),
-      BridgeFieldKind.formula || BridgeFieldKind.file => _shown(field, held),
+      BridgeFieldKind.formula ||
+      BridgeFieldKind.id ||
+      BridgeFieldKind.file => _shown(field, held),
     };
     return Align(alignment: Alignment.centerLeft, child: value);
   }

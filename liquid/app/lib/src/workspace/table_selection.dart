@@ -569,6 +569,7 @@ class CellSelection extends ChangeNotifier {
 
   void _write(BridgeRow row, BridgeField field, BridgeCell cell) {
     if (field.kind == BridgeFieldKind.formula ||
+        field.kind == BridgeFieldKind.id ||
         field.kind == BridgeFieldKind.button) {
       return;
     }
@@ -647,8 +648,7 @@ class CellSelection extends ChangeNotifier {
       if (event is! KeyRepeatEvent) insertBelow(row.id);
       return KeyEventResult.handled;
     }
-    final (_, column) = selected!;
-    if (column == 0 &&
+    if ((field.kind == BridgeFieldKind.id || field.id == fields().title?.id) &&
         field.kind != BridgeFieldKind.checkbox &&
         pressed(event, Command.openRow)) {
       if (event is! KeyRepeatEvent) openRow(row.id);

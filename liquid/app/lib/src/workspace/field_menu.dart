@@ -14,6 +14,7 @@ import 'confirm_danger.dart';
 import 'field_panel.dart';
 import 'formula_field.dart';
 import 'formula_text.dart';
+import 'row_id.dart';
 
 enum _Open { kind, format, options }
 
@@ -38,6 +39,7 @@ class FieldMenu extends StatefulWidget {
     required this.onRemoveOption,
     required this.onKind,
     required this.onFormat,
+    required this.onPrefix,
     this.formula,
   });
 
@@ -53,6 +55,7 @@ class FieldMenu extends StatefulWidget {
   final void Function(BridgeOption option) onRemoveOption;
   final ValueChanged<BridgeFieldKind> onKind;
   final ValueChanged<BridgeNumberFormat> onFormat;
+  final Future<void> Function(String prefix) onPrefix;
 
   @override
   State<FieldMenu> createState() => _FieldMenuState();
@@ -350,6 +353,18 @@ class _FieldMenuState extends State<FieldMenu> {
             ),
           ),
         ),
+      if (kind == BridgeFieldKind.id)
+        MenuWidget(
+          Padding(
+            padding: const EdgeInsets.all(WsMetrics.space1),
+            child: PrefixEditor(
+              key: ValueKey(widget.field.prefix),
+              prefix: widget.field.prefix,
+              onWrite: widget.onPrefix,
+              onClose: widget.onClose,
+            ),
+          ),
+        ),
       if (kind == BridgeFieldKind.number) ..._formatRows(context),
       if (kind == BridgeFieldKind.select) ...[
         MenuRow(
@@ -435,6 +450,8 @@ Future<bool> confirmDeleteField(
   title: 'Delete the field “${field.name}”?',
   action: 'Delete field',
   text: switch (rows) {
+    _ when field.kind == BridgeFieldKind.id =>
+      'Every row keeps its number. Add an ID field again to show them.',
     null => 'Its values in all rows go with it.',
     0 => 'It holds no values yet.',
     1 => 'Its value in 1 row goes with it.',
@@ -468,6 +485,7 @@ class FieldMenus extends ChangeNotifier {
     required this.removeOption,
     required this.kind,
     required this.format,
+    required this.prefix,
     required this.remove,
     required this.confirm,
   });
@@ -492,6 +510,8 @@ class FieldMenus extends ChangeNotifier {
   final void Function(String field, BridgeFieldKind kind) kind;
 
   final void Function(String field, BridgeNumberFormat format) format;
+
+  final Future<void> Function(String field, String prefix) prefix;
 
   final Future<void> Function(String field) remove;
 
@@ -573,6 +593,7 @@ class FieldMenus extends ChangeNotifier {
       onRemoveOption: (option) => unawaited(removeOption(field.id, option)),
       onKind: (kind) => this.kind(field.id, kind),
       onFormat: (format) => this.format(field.id, format),
+      onPrefix: (prefix) => this.prefix(field.id, prefix),
       formula: FieldFormula(
         names: tokenNames(field.formula, (ids, link) {
           final (id, name) = table();

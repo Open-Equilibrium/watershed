@@ -20,6 +20,7 @@ import 'media_block.dart';
 import 'page_block.dart';
 import 'page_views.dart';
 import 'paste.dart';
+import 'row_offer.dart';
 import 'section/section_editor.dart';
 import 'section/section_links.dart';
 import 'section/section_model.dart';
@@ -75,6 +76,7 @@ class SectionBlockState extends State<SectionBlock>
 
   BlockWatch? _changes;
 
+  final _rows = GlobalKey<RowOfferState>();
   final _menu = OverlayPortalController();
   final _formulaCard = OverlayPortalController();
   final _formulaShown = ValueNotifier<_FormulaEdit?>(null);
@@ -153,6 +155,7 @@ class SectionBlockState extends State<SectionBlock>
       widget.views.lastFocused = _view;
     } else {
       _closeMenu();
+      _rows.currentState?.close();
       _wanted = null;
     }
   }
@@ -297,7 +300,10 @@ class SectionBlockState extends State<SectionBlock>
     });
   }
 
-  void _moved() => _wanted = null;
+  void _moved() {
+    _wanted = null;
+    _rows.currentState?.moved();
+  }
 
   @override
   bool tailParagraph() {
@@ -663,6 +669,9 @@ class SectionBlockState extends State<SectionBlock>
       final handled = _rangeKey(event);
       if (handled != null) return handled;
     }
+    if (_rows.currentState?.key(event) == KeyEventResult.handled) {
+      return KeyEventResult.handled;
+    }
     if (!_menu.isShowing) return KeyEventResult.ignored;
     if (event.logicalKey == LogicalKeyboardKey.escape) {
       _closeMenu();
@@ -912,6 +921,7 @@ class SectionBlockState extends State<SectionBlock>
       onJoinAbove: _joinAbove,
       onBreak: _break,
       onSlash: _openMenu,
+      onTyped: () => _rows.currentState?.typed(),
       onTurnInto: _turnInto,
       onKey: _key,
       onLink: _openLink,
@@ -945,6 +955,13 @@ class SectionBlockState extends State<SectionBlock>
     );
     editor = CallbackShortcuts(
       bindings: Keymap.of(context).bind({Command.toggleToDo: _toggleToDo}),
+      child: editor,
+    );
+    editor = RowOffer(
+      key: _rows,
+      state: _state,
+      model: model,
+      editor: () => this.editor,
       child: editor,
     );
     return AnchoredMenu(

@@ -88,7 +88,8 @@ extension _TableBlockEdits on _TableBlockState {
           case BridgeFilter(:final field, :final matches, value: final value?)
           when (matches == BridgeMatch.is_ ||
                   matches == BridgeMatch.contains) &&
-              (value.kind != BridgeCellKind.checkbox || value.checked)) {
+              (value.kind != BridgeCellKind.checkbox || value.checked) &&
+              _database?.fields.byId(field)?.kind != BridgeFieldKind.id) {
         await _table.setCell(row, field, value);
       }
     }
@@ -138,6 +139,37 @@ extension _TableBlockEdits on _TableBlockState {
 
   void _menusChanged() {
     if (mounted) _update(() {});
+  }
+
+  IdOffer? _idOffer() {
+    final database = _database;
+    if (database == null ||
+        database.fields.any((field) => field.kind == BridgeFieldKind.id)) {
+      return null;
+    }
+    final keys = keysIn(database.fields, [
+      for (var index = 0; index < math.min(_rows.count ?? 0, 50); index++)
+        ?_rows.at(index),
+    ]);
+    return IdOffer(
+      prefix: keys?.prefix ?? suggestedPrefix(database.name),
+      keys: keys?.field,
+      onAdd: _addId,
+    );
+  }
+
+  Future<void> _addId(String name, String prefix, String? numbers) async {
+    await _table.ask(
+      _table.change(
+        BridgeMutationKind.addIdField,
+        text: name,
+        prefix: prefix,
+        field: numbers,
+      ),
+    );
+    if (!mounted) return;
+    _panel.hide();
+    if (_sideways.hasClients) _silently(() => _sideways.jumpTo(0));
   }
 
   Future<void> _addField(String name, BridgeFieldKind kind) async {

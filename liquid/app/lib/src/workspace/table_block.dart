@@ -31,6 +31,7 @@ import 'link_cells.dart';
 import 'lookup.dart';
 import 'media_block.dart';
 import 'page_icon.dart';
+import 'row_id.dart';
 import 'row_menu.dart';
 import 'link_menu.dart';
 import 'row_delete.dart';
@@ -412,6 +413,9 @@ class _TableBlockState extends NamedBlockState<TableBlock> implements CellDrop {
         ),
       ),
     ),
+    prefix: (field, prefix) => _table.ask(
+      _table.change(BridgeMutationKind.setPrefix, field: field, prefix: prefix),
+    ),
     remove: (field) => _writeField(
       _table.change(BridgeMutationKind.removeField, field: field),
     ),
@@ -471,6 +475,7 @@ class _TableBlockState extends NamedBlockState<TableBlock> implements CellDrop {
           plus: _plus,
           anchor: _panelAt,
           onAdd: _addField,
+          ids: _idOffer,
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: WsMetrics.space3),
             child: Column(

@@ -1,0 +1,284 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/rust/api/database.dart';
+import 'package:liquid/src/rust/api/section.dart';
+import 'package:liquid/src/rust/api/workspace.dart';
+
+import 'fake_workspace.dart';
+import 'focus_kit.dart';
+import 'page_kit.dart';
+import 'row_pages_kit.dart';
+
+void main() {
+  _adding();
+  _inTheTable();
+  _finding();
+  _inTexts();
+}
+
+final _numbered = [idCell('APP', 1), idCell('APP', 2)];
+
+void _adding() {
+  final panel = find.byKey(const Key('field panel'));
+  final ofTickets = find.byKey(const Key('add field')).first;
+  final ofEpics = find.byKey(const Key('add field')).last;
+  final prefix = inside(panel, find.byKey(const Key('id prefix')));
+
+  Future<void> choose(WidgetTester tester, Finder add) async {
+    await tap(tester, add);
+    await tap(tester, inside(panel, find.text('ID')));
+  }
+
+  testWidgets('adding an ID asks for its prefix, says when it is taken, puts '
+      'the numbers first and is offered once', (tester) async {
+    final kit = TicketKit();
+    await kit.showTickets(tester);
+    kit.fake.databases['other'] = const BridgeDatabase(
+      name: 'Requests',
+      fields: [
+        BridgeField(
+          id: 'other id',
+          name: 'ID',
+          kind: BridgeFieldKind.id,
+          options: [],
+          formula: '',
+          prefix: 'REQ',
+        ),
+      ],
+    );
+    await choose(tester, ofEpics);
+    expectOne(inside(panel, find.text('EPI-1, EPI-2, …')));
+
+    await typeInto(tester, prefix, 'r-e q');
+    expectOne(inside(panel, find.text('REQ-1, REQ-2, …')));
+    await tap(tester, inside(panel, find.text('Add ID')));
+    expectOne(find.text('“REQ” is already used in this Workspace.'));
+
+    await typeInto(tester, prefix, 'app');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expectNone(panel);
+    final added = kit.applied(BridgeMutationKind.addIdField).last;
+    expect((added.text, added.prefix, added.field), ('ID', 'APP', null));
+    expectOne(kit.inTable(find.text('APP-1')));
+    expect(
+      tester.getTopLeft(kit.inTable(find.text('APP-1'))).dx,
+      lessThan(
+        tester.getTopLeft(kit.inTable(find.text('Reliable exports').last)).dx,
+      ),
+    );
+
+    await tap(tester, ofEpics);
+    expectOne(inside(panel, find.text('Checkbox')));
+    expectNone(inside(panel, find.text('ID')));
+  });
+
+  testWidgets('a column of keys offers its prefix and its numbers', (
+    tester,
+  ) async {
+    final kit = TicketKit();
+    await kit.showTickets(tester);
+    kit.fake.rows[kit.tickets] = [
+      for (final (at, row) in kit.fake.rows[kit.tickets]!.indexed)
+        BridgeRow(
+          id: row.id,
+          cells: [
+            BridgeFieldCell(
+              field: 'title',
+              value: cell(BridgeCellKind.text, text: 'OLD-${at + 7}'),
+            ),
+          ],
+          computed: const [],
+        ),
+    ];
+    kit.fake.announce(
+      BridgeResource(kind: BridgeResourceKind.table, block: kit.tickets),
+    );
+    await tester.pumpAndSettle();
+    await choose(tester, ofTickets);
+    expectOne(inside(panel, find.text('OLD-1, OLD-2, …')));
+    await tap(
+      tester,
+      inside(panel, find.text('Take the numbers from “Title”')),
+    );
+    await tap(tester, inside(panel, find.text('Add ID')));
+    final added = kit.applied(BridgeMutationKind.addIdField).single;
+    expect((added.prefix, added.field), ('OLD', 'title'));
+  });
+}
+
+void _inTheTable() {
+  testWidgets('an ID is read-only and names its row beside the title', (
+    tester,
+  ) async {
+    final kit = TicketKit();
+    await kit.showTickets(
+      tester,
+      ids: [idCell('APP', 7, shared: true), idCell('APP', 0)],
+    );
+    expectOne(find.byTooltip('Another row has this ID too'));
+    expectOne(find.byTooltip('This row has no number yet'));
+
+    final before = kit.fake.applied.length;
+    await tap(tester, kit.gridCell('t1', 'id'));
+    await tap(tester, kit.gridCell('t1', 'id'));
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit4, character: '4');
+    await key(tester, LogicalKeyboardKey.backspace);
+    expect(kit.fake.applied.length, before);
+
+    await key(tester, LogicalKeyboardKey.space);
+    expect(kit.titleShown(tester), 'CSV export breaks');
+    expectOne(find.text('APP-7'));
+  });
+
+  testWidgets('the column menu changes the prefix and nothing else about the '
+      'type', (tester) async {
+    final kit = TicketKit();
+    await kit.showTickets(tester, ids: _numbered);
+    final header = find.ancestor(
+      of: kit.inTable(find.text('ID')),
+      matching: find.byType(Row),
+    );
+    await tap(
+      tester,
+      inside(header.first, find.byKey(const Key('column menu'))),
+    );
+    final menu = find.byKey(const Key('field menu'));
+    await tap(tester, inside(menu, find.byKey(const Key('field kind'))));
+    expectNone(inside(menu, find.byKey(const Key('kind text'))));
+    await typeInto(
+      tester,
+      inside(menu, find.byKey(const Key('id prefix'))),
+      'bug',
+    );
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    final written = kit.applied(BridgeMutationKind.setPrefix).single;
+    expect((written.field, written.prefix), ('id', 'BUG'));
+  });
+
+  testWidgets('a filter takes an ID as it is written', (tester) async {
+    final kit = TicketKit();
+    await kit.showTickets(tester, ids: _numbered);
+    await tap(tester, kit.inTable(find.byKey(const Key('table filter'))).first);
+    await tap(tester, find.text('Add a filter'));
+    await tap(tester, find.byKey(const Key('filter field')));
+    await tap(
+      tester,
+      inside(find.byKey(const Key('table query menu')), find.text('ID')).last,
+    );
+    await typeInto(tester, find.byKey(const Key('filter value')), 'app-2');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    final filter = kit
+        .applied(BridgeMutationKind.setTabFilter)
+        .last
+        .filters
+        .single;
+    expect((filter.matches, filter.value?.number), (BridgeMatch.is_, 2));
+    expectOne(find.textContaining('ID is APP-2'));
+  });
+}
+
+void _finding() {
+  final bar = find.byKey(const Key('command center'));
+
+  testWidgets('search leads from an ID to its row, before anything else', (
+    tester,
+  ) async {
+    final kit = TicketKit();
+    await kit.showTickets(tester, ids: _numbered);
+    await chord(tester, LogicalKeyboardKey.metaLeft, LogicalKeyboardKey.keyK);
+    await tester.enterText(inside(bar, find.byType(TextField)), 'app 2');
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    expectOne(inside(bar, find.text('APP-2  Quotes are lost')));
+    await key(tester, LogicalKeyboardKey.enter);
+    expect(kit.titleShown(tester), 'Quotes are lost');
+  });
+
+  testWidgets('a link field finds a row by its number and shows its ID', (
+    tester,
+  ) async {
+    final kit = TicketKit();
+    await kit.showTickets(tester, ids: _numbered);
+    kit.fake.databases[kit.epics] = BridgeDatabase(
+      name: 'Epics',
+      fields: [
+        kit.fake.databases[kit.epics]!.fields.first,
+        BridgeField(
+          id: 'blocks',
+          name: 'Blocks',
+          kind: BridgeFieldKind.link,
+          options: const [],
+          formula: '',
+          link: kit.tickets,
+        ),
+      ],
+    );
+    kit.fake.announce(
+      BridgeResource(kind: BridgeResourceKind.table, block: kit.epics),
+    );
+    await tester.pumpAndSettle();
+    final held = kit.gridCell('e1', 'blocks');
+    await tap(tester, held);
+    await tap(tester, held);
+    expectOne(find.byKey(const ValueKey('link choice t1')));
+    await typeInto(tester, find.byKey(const Key('link search')), '2');
+    expectNone(find.byKey(const ValueKey('link choice t1')));
+    expectOne(find.text('APP-2  Quotes are lost'));
+    await key(tester, LogicalKeyboardKey.enter);
+    expect(kit.applied(BridgeMutationKind.linkRow).single.link, 't2');
+    expectOne(inside(held, find.text('APP-2  Quotes are lost')));
+  });
+}
+
+void _inTexts() {
+  final offer = find.byKey(const Key('row offer'));
+
+  Future<TicketKit> show(WidgetTester tester) async {
+    final kit = TicketKit();
+    await kit.showTickets(tester, ids: _numbered, written: {'t1': 'We wait'});
+    await kit.openRow(tester, kit.tickets, 't1');
+    await place(tester, 0, (para: 0, offset: 7));
+    return kit;
+  }
+
+  testWidgets('an ID typed in a text becomes a link to its row', (
+    tester,
+  ) async {
+    final kit = await show(tester);
+    await typeIn(tester, ' ISO-9001');
+    expectNone(offer);
+    await typeIn(tester, ' app-2');
+    expectOne(inside(offer, find.text('APP-2  Quotes are lost')));
+    final word = editorOf(tester, 0).caretRect((para: 0, offset: 17))!;
+    expect(tester.getTopLeft(offer).dx, word.left);
+    await key(tester, LogicalKeyboardKey.enter);
+    expectNone(offer);
+    final para = editorOf(tester, 0).model.paras.single;
+    expect(para.text, 'We wait ISO-9001 APP-2 Quotes are lost');
+    expect(
+      para.marksAt(18)[BridgeMarkKind.link]?.url,
+      'liquid://page/${kit.pageOf('t2')}',
+    );
+    await typeIn(tester, ' now');
+    expect(para.marksAt(para.text.length - 1), isEmpty);
+  });
+
+  testWidgets('Esc leaves the ID as text, also while the number goes on', (
+    tester,
+  ) async {
+    await show(tester);
+    await typeIn(tester, ' APP-');
+    await typeIn(tester, '2');
+    expectOne(offer);
+    await key(tester, LogicalKeyboardKey.escape);
+    expectNone(offer);
+    await key(tester, LogicalKeyboardKey.backspace);
+    await typeIn(tester, '1');
+    expectNone(offer);
+    expect(editorOf(tester, 0).model.paras.single.text, 'We wait APP-1');
+  });
+}

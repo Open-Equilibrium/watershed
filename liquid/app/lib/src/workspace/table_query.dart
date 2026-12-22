@@ -15,6 +15,7 @@ import '../theme/tokens.g.dart';
 import 'cell_values.dart';
 import 'field_panel.dart';
 import 'lookup.dart';
+import 'row_id.dart';
 import 'same_content.dart';
 import 'table_cells.dart';
 
@@ -69,6 +70,12 @@ class QueryChip extends StatelessWidget {
   }
 }
 
+String sortDirection(BridgeField field, BridgeSort sort) =>
+    switch (field.kind) {
+      BridgeFieldKind.id => sort.descending ? 'Newest first' : 'Oldest first',
+      _ => sort.descending ? 'Descending' : 'Ascending',
+    };
+
 String? filterLabel(
   BridgeFilter filter,
   List<BridgeField> fields,
@@ -87,6 +94,8 @@ String? filterLabel(
     BridgeMatch.between => '$name from ${value?.text ?? ''} to ${filter.until}',
     BridgeMatch.isNot || BridgeMatch.above || BridgeMatch.below => null,
     BridgeMatch.is_ => switch (value?.kind) {
+      BridgeCellKind.number when field.kind == BridgeFieldKind.id =>
+        '$name is ${field.prefix}-${value!.number.toInt()}',
       BridgeCellKind.number => '$name is ${numberText(numbers, value!.number)}',
       BridgeCellKind.checkbox =>
         value!.checked ? '$name is ticked' : '$name is not ticked',
@@ -235,7 +244,7 @@ class SortMenu extends StatelessWidget {
           MenuRow(
             icon: fieldKindIcon(field.kind),
             label: field.name,
-            detail: sort.descending ? 'Descending' : 'Ascending',
+            detail: sortDirection(field, sort),
             onTap: () => onSet(sort.field, !sort.descending),
             trailing: _remove(
               context,
@@ -440,6 +449,7 @@ class _FilterEditorState extends State<FilterEditor> {
       BridgeMatch.notEmpty,
     ],
     BridgeFieldKind.file => const [BridgeMatch.notEmpty, BridgeMatch.empty],
+    BridgeFieldKind.id => const [BridgeMatch.is_, BridgeMatch.contains],
     BridgeFieldKind.link
         when widget.offersThisRow(field) || _shownThisRow(field) =>
       const [
@@ -474,6 +484,7 @@ class _FilterEditorState extends State<FilterEditor> {
             BridgeFieldKind.text ||
             BridgeFieldKind.number ||
             BridgeFieldKind.formula ||
+            BridgeFieldKind.id ||
             BridgeFieldKind.date => true,
             _ => false,
           });
@@ -497,7 +508,7 @@ class _FilterEditorState extends State<FilterEditor> {
     final filter = widget.filter;
     final field = widget.fields.byId(filter?.field);
     if (filter == null || field == null) {
-      _pick(widget.fields.first);
+      _pick(widget.fields.title ?? widget.fields.first);
       return;
     }
     _field = field;
@@ -505,6 +516,8 @@ class _FilterEditorState extends State<FilterEditor> {
     _value = filter.value;
     final value = filter.value;
     _show(switch (value?.kind) {
+      BridgeCellKind.number when field.kind == BridgeFieldKind.id =>
+        '${field.prefix}-${value!.number.toInt()}',
       BridgeCellKind.number => numberText(widget.numbers, value!.number),
       BridgeCellKind.date => switch (DateTime.tryParse(value!.text ?? '')) {
         final day? => shownDays(widget.locale).format(day),
@@ -567,6 +580,9 @@ class _FilterEditorState extends State<FilterEditor> {
               ? textValue(BridgeCellKind.text, typed)
               : null;
         }
+      case BridgeFieldKind.id:
+        final number = typedNumber(typed);
+        return number == null ? null : numberValue(number);
       case BridgeFieldKind.date:
         final day = parseDay(typed, widget.locale);
         return day == null
@@ -676,12 +692,12 @@ class _FilterEditorState extends State<FilterEditor> {
             if (_refused)
               Padding(
                 padding: const EdgeInsets.only(top: WsMetrics.space1),
-                child: Text(
-                  _field.kind == BridgeFieldKind.date
-                      ? 'This is not a date.'
-                      : 'This is not a number.',
-                  style: smallStyle(ws.danger),
-                ),
+                child: Text(switch (_field.kind) {
+                  BridgeFieldKind.date => 'This is not a date.',
+                  BridgeFieldKind.id =>
+                    'Type an ID such as ${_field.prefix}-1.',
+                  _ => 'This is not a number.',
+                }, style: smallStyle(ws.danger)),
               ),
           ],
         ),

@@ -138,7 +138,7 @@ class _RowPageState extends State<RowPage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const SizedBox(height: WsMetrics.space3),
-        if (database.fields.length > 1)
+        if (database.fields.besideTitle.isNotEmpty)
           IgnorePointer(
             ignoring: widget.version,
             child: RowFields(
@@ -152,7 +152,7 @@ class _RowPageState extends State<RowPage> {
                 days: intlLocale(locale, DateFormat.localeExists),
               ),
               row: row,
-              fields: database.fields.skip(1).toList(),
+              fields: database.fields.besideTitle,
               group: _group,
               onPast: intoText,
             ),
@@ -208,7 +208,7 @@ class _RowPageState extends State<RowPage> {
     if (database == null || row == null || place == null) {
       return const SizedBox.shrink();
     }
-    final first = database.fields.firstOrNull;
+    final first = database.fields.title;
     return WorkspacePage(
       key: ValueKey(widget.open.page),
       state: _state,

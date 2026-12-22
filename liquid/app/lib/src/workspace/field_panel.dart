@@ -9,6 +9,7 @@ import '../rust/api/database.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'row_id.dart';
 
 String fieldKindName(BridgeFieldKind kind) => switch (kind) {
   BridgeFieldKind.text => 'Text',
@@ -20,6 +21,7 @@ String fieldKindName(BridgeFieldKind kind) => switch (kind) {
   BridgeFieldKind.formula => 'Formula',
   BridgeFieldKind.button => 'Button',
   BridgeFieldKind.link => 'Link',
+  BridgeFieldKind.id => 'ID',
 };
 
 IconData fieldKindIcon(BridgeFieldKind kind) => switch (kind) {
@@ -32,10 +34,16 @@ IconData fieldKindIcon(BridgeFieldKind kind) => switch (kind) {
   BridgeFieldKind.formula => LucideIcons.functionSquare,
   BridgeFieldKind.link => LucideIcons.link,
   BridgeFieldKind.button => LucideIcons.mousePointerClick,
+  BridgeFieldKind.id => LucideIcons.barcode,
 };
 
 class FieldPanel extends StatefulWidget {
-  const FieldPanel({super.key, required this.onAdd, required this.onClose});
+  const FieldPanel({
+    super.key,
+    required this.onAdd,
+    required this.onClose,
+    this.ids,
+  });
 
   static const _rowHeight = WsMetrics.rowMenu;
   static const _labelHeight = 22.0;
@@ -49,6 +57,7 @@ class FieldPanel extends StatefulWidget {
 
   final Future<void> Function(String name, BridgeFieldKind kind) onAdd;
   final VoidCallback onClose;
+  final IdOffer? ids;
 
   @override
   State<FieldPanel> createState() => _FieldPanelState();
@@ -63,6 +72,12 @@ class _FieldPanelState extends State<FieldPanel> {
   var _kind = BridgeFieldKind.text;
 
   var _adding = false;
+  var _numbering = false;
+
+  List<BridgeFieldKind> get _kinds => [
+    for (final kind in BridgeFieldKind.values)
+      if (kind != BridgeFieldKind.id || widget.ids != null) kind,
+  ];
 
   @override
   void initState() {
@@ -78,6 +93,7 @@ class _FieldPanelState extends State<FieldPanel> {
   }
 
   Future<void> _add(BridgeFieldKind kind) async {
+    if (kind == BridgeFieldKind.id) return setState(() => _numbering = true);
     if (_adding) return;
     _adding = true;
     final name = _name.text.trim();
@@ -90,10 +106,10 @@ class _FieldPanelState extends State<FieldPanel> {
   }
 
   Picker get _picker => Picker(
-    count: BridgeFieldKind.values.length,
-    chosen: BridgeFieldKind.values.indexOf(_kind),
-    onChoose: (index) => setState(() => _kind = BridgeFieldKind.values[index]),
-    onTake: (index) => unawaited(_add(BridgeFieldKind.values[index])),
+    count: _kinds.length,
+    chosen: _kinds.indexOf(_kind),
+    onChoose: (index) => setState(() => _kind = _kinds[index]),
+    onTake: (index) => unawaited(_add(_kinds[index])),
     field: _name,
     onEscape: widget.onClose,
     width: 250,
@@ -102,7 +118,19 @@ class _FieldPanelState extends State<FieldPanel> {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    const kinds = BridgeFieldKind.values;
+    final kinds = _kinds;
+    if (widget.ids case final ids? when _numbering) {
+      final name = _name.text.trim();
+      return IdForm(
+        offer: ids,
+        name: name.isEmpty ? fieldKindName(BridgeFieldKind.id) : name,
+        onKind: () {
+          setState(() => _numbering = false);
+          afterBuild(_focus.requestFocus);
+        },
+        onClose: widget.onClose,
+      );
+    }
     return KeyedSubtree(
       key: const Key('field panel'),
       child: _picker.menu(
@@ -150,6 +178,7 @@ class FieldPanelPortal extends StatelessWidget {
     required this.plus,
     required this.anchor,
     required this.onAdd,
+    required this.ids,
     required this.child,
   });
 
@@ -158,6 +187,7 @@ class FieldPanelPortal extends StatelessWidget {
   final Rect? anchor;
 
   final Future<void> Function(String name, BridgeFieldKind kind) onAdd;
+  final IdOffer? Function() ids;
 
   final Widget child;
 
@@ -186,7 +216,11 @@ class FieldPanelPortal extends StatelessWidget {
               groupId: panel,
               onTapOutside: (_) => panel.hide(),
               child: TextFieldTapRegion(
-                child: FieldPanel(onAdd: onAdd, onClose: panel.hide),
+                child: FieldPanel(
+                  onAdd: onAdd,
+                  onClose: panel.hide,
+                  ids: ids(),
+                ),
               ),
             ),
           ),

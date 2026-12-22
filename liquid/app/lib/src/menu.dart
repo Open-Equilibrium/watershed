@@ -19,6 +19,7 @@ final class MenuRow extends MenuEntry {
   const MenuRow({
     this.key,
     required String this.label,
+    this.lead,
     this.onTap,
     this.icon,
     this.leading,
@@ -39,6 +40,7 @@ final class MenuRow extends MenuEntry {
     this.icon,
     this.disabledReason,
   }) : onTap = null,
+       lead = null,
        leading = null,
        detail = null,
        description = null,
@@ -57,6 +59,7 @@ final class MenuRow extends MenuEntry {
     this.checked = false,
     this.disabledReason,
   }) : label = null,
+       lead = null,
        icon = null,
        detail = null,
        description = null,
@@ -66,6 +69,7 @@ final class MenuRow extends MenuEntry {
 
   final Key? key;
   final String? label;
+  final String? lead;
   final Widget? child;
   final VoidCallback? onTap;
   final IconData? icon;
@@ -421,8 +425,14 @@ class _MenuState extends State<Menu> {
   }
 
   Widget _labelled(WsPalette ws, MenuRow row, Color color) {
-    final label = Text(
-      row.label!,
+    final label = Text.rich(
+      TextSpan(
+        children: [
+          if (row.lead case final lead?)
+            TextSpan(text: '$lead  ', style: uiStyle(ws.textMuted)),
+          TextSpan(text: row.label),
+        ],
+      ),
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       style: uiStyle(color),

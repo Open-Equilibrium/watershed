@@ -95,6 +95,7 @@ BridgeMutation mutation(
   String? template,
   String? source,
   String? table,
+  String? prefix,
   BridgeConversationThread? conversation,
   int? height,
 }) => BridgeMutation(
@@ -149,6 +150,7 @@ BridgeMutation mutation(
   template: template,
   source: source,
   table: table,
+  prefix: prefix,
   conversation: conversation,
   height: height,
 );
