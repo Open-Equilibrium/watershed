@@ -44,7 +44,9 @@ Thread notifications, off by default, hand macOS a thread's title and no message
 
 Meta-Harness reads the pictures and files of a Chat from the thread's host through T3's asset route (`ThreadCall::ReadMedia`). Liquid asks only for a sent attachment or a host path: a web address, another scheme or a network share in a reply loads nothing. A path in a reply, absolute or relative (`..` included), can name any file the host's user can read, also outside the checkout. T3 serves it only if its extension is one T3 previews (such as image, audio, video, PDF, Office or font), and never its own secrets or databases. Pictures load when they show, sound and video only on Play; the bytes stay in Liquid's memory unless downloaded. Download writes one sent file under a free name in Downloads.
 
-Secret answers pass through Liquid and Meta-Harness to T3's secret store. Both intermediaries hold values only in memory until sent and exclude them from storage, logs and errors. Remote answers use paired connections encrypted solely by Tailscale.
+Secret answers and pasted keys pass through Liquid and Meta-Harness to T3's secret store. Both intermediaries hold values only in memory until sent and exclude them from storage, logs and errors. Remote values use paired connections encrypted solely by Tailscale.
+
+Liquid recognises a pasted line that is a known kind of API key, alone or as `NAME=value`, by T3's rules and takes it out of the text before the composer sees it. Until secured or removed it stays in memory with its thread's draft, outside the draft text, undo, prompt stash and what screen readers hear, and blocks sending and stashing. Secured, T3 keeps it for 24 hours in a file only the host's user can read; the message carries the file's path. **Accepted risks:** the agent and any program of that user can read the file and the agent can print it; a retry after a lost answer leaves a second file for those 24 hours; the clipboard keeps its copy; a key Liquid does not recognise, one inside a sentence, and one pasted with ⇧⌘V or Paste as is stay plain text.
 
 ### Files and exports
 
