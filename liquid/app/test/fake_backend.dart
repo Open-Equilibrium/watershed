@@ -14,6 +14,7 @@ import 'package:liquid/src/rust/api/events.dart';
 import 'package:liquid/src/rust/api/files.dart';
 import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/github.dart';
+import 'package:liquid/src/rust/api/github_accounts.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/api/markdown.dart';
 import 'package:liquid/src/rust/api/project_settings.dart';
@@ -741,6 +742,31 @@ class FakeAgentHost with CallHooks implements HostBackend {
       for (final one in toolApprovalList)
         if (!approvals.contains(one)) one,
     ];
+  }
+
+  List<BridgeGitHubAccountHost> accountHosts = [];
+
+  @override
+  Future<List<BridgeGitHubAccountHost>> githubAccounts() async {
+    await hook('githubAccounts');
+    return accountHosts;
+  }
+
+  @override
+  Future<void> setGithubDefaultAccount(String host, String? account) async {
+    calls.add('github account $host $account');
+    await hook('setGithubAccount');
+  }
+
+  @override
+  Future<void> setGithubAccountOverride(
+    String host,
+    BridgeAccountRuleKind kind,
+    String name,
+    String? account,
+  ) async {
+    calls.add('github account $host ${kind.name} $name $account');
+    await hook('setGithubAccount');
   }
   void announceThreads(List<BridgeThreadSummary> threads) {
     threadList = threads;
@@ -2979,4 +3005,35 @@ BridgeToolApproval toolApprovalOf(
   tool: tool,
   project: project,
   provider: provider,
+);
+
+BridgeGitHubAccountHost accountHostOf({
+  String host = 'github.com',
+  String? active = 'work',
+  String? defaultAccount,
+  List<String> logins = const ['work', 'home'],
+  List<BridgeBrokenAccount> broken = const [],
+  String? environmentVariable,
+  List<BridgeAccountOverride> overrides = const [],
+  List<BridgeAccountCandidate> candidates = const [
+    BridgeAccountCandidate(
+      kind: BridgeAccountRuleKind.owner,
+      name: 'acme',
+      account: 'home',
+    ),
+    BridgeAccountCandidate(
+      kind: BridgeAccountRuleKind.repository,
+      name: 'acme/api',
+      account: 'home',
+    ),
+  ],
+}) => BridgeGitHubAccountHost(
+  host: host,
+  active: active,
+  defaultAccount: defaultAccount,
+  logins: logins,
+  broken: broken,
+  environmentVariable: environmentVariable,
+  overrides: overrides,
+  candidates: candidates,
 );

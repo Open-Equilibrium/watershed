@@ -9,6 +9,7 @@ import '../rust/api/host_settings.dart';
 import '../session/backend.dart';
 import '../session/model_favorites.dart';
 import '../theme/tokens.g.dart';
+import 'github_accounts_section.dart';
 import 'host_settings_pane.dart';
 
 class SourceControlPane extends StatelessWidget {
@@ -81,6 +82,7 @@ class SourceControlPane extends StatelessWidget {
           ),
         ),
         _WriterModelRow(host: host),
+        GitHubAccountsSection(host: host),
       ],
     ),
   );
@@ -206,4 +208,5 @@ const sourceControlWriterModelText = SettingText(
 const sourceControlTexts = [
   followPullRequestTemplatesText,
   sourceControlWriterModelText,
+  githubAccountsText,
 ];

@@ -12,6 +12,7 @@ import '../rust/api/events.dart';
 import '../rust/api/files.dart';
 import '../rust/api/git.dart';
 import '../rust/api/github.dart';
+import '../rust/api/github_accounts.dart';
 import '../rust/api/handoff.dart' as handoff;
 import '../rust/api/project_settings.dart';
 import '../rust/api/session.dart';
@@ -237,6 +238,24 @@ class HostBackend {
 
   Future<void> revokeToolApprovals(List<BridgeToolApproval> approvals) =>
       _host.revokeToolApprovals(approvals: approvals);
+
+  Future<List<BridgeGitHubAccountHost>> githubAccounts() =>
+      _host.githubAccounts();
+
+  Future<void> setGithubDefaultAccount(String host, String? account) =>
+      _host.setGithubDefaultAccount(host: host, account: account);
+
+  Future<void> setGithubAccountOverride(
+    String host,
+    BridgeAccountRuleKind kind,
+    String name,
+    String? account,
+  ) => _host.setGithubAccountOverride(
+    host: host,
+    kind: kind,
+    name: name,
+    account: account,
+  );
   Future<List<BridgeThreadMatch>> searchThreads(String query) =>
       _host.searchThreads(query: query);
 
