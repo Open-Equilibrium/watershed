@@ -439,6 +439,49 @@ void main() {
     expectNone(mark);
   });
 
+  testWidgets('a page that asks while the right panel is hidden marks the '
+      'panel’s button until it is answered', (tester) async {
+    final chat = await showChat(tester);
+    await chat.openPanel('Browser');
+    await chat.browseTo('a.dev');
+    final page = chat.engines.single;
+    await chat.openPanel('Diff');
+    final toggle = find.byKey(const Key('right panel toggle'));
+    final mark = find.descendant(
+      of: toggle,
+      matching: find.byIcon(LucideIcons.bell),
+    );
+    final label = find.bySemanticsLabel('Toggle right panel, asks you');
+    final dialog = BrowserDialog(
+      kind: BrowserDialogKind.confirm,
+      host: 'a.dev',
+      text: 'Go on?',
+    );
+    page.ask(dialog);
+    await tester.pumpAndSettle();
+    expectNone(mark);
+    await chat.togglePanel();
+    await tester.pumpAndSettle();
+    expectOne(mark);
+    expectOne(label);
+
+    await tap(tester, toggle);
+    expectNone(mark);
+    await tap(tester, chat.tab('a.dev'));
+    expectOne(find.text('Go on?'));
+    await chat.togglePanel();
+    await tester.pumpAndSettle();
+    expectOne(_miniPlayer);
+    expectOne(find.text('Go on?'));
+    expectNone(mark);
+    await tap(tester, find.byTooltip('Close floating preview'));
+    expectOne(mark);
+    dialog.end();
+    await tester.pumpAndSettle();
+    expectNone(mark);
+    expectNone(label);
+  });
+
   testWidgets('an Incognito page names its profile, passes it on, moves to no '
       'other browser and leaves no trace in Recently used', (tester) async {
     final chat = await showChat(tester);

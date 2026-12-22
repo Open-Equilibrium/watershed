@@ -101,6 +101,8 @@ const popupLimitText =
     'Pages already opened $popupLimit tabs or windows here. Close one to let '
     'them open more.';
 
+const pageAsks = 'asks you';
+
 class RightPanels extends ChangeNotifier implements SideChats {
   RightPanels({
     required this.state,
@@ -118,6 +120,7 @@ class RightPanels extends ChangeNotifier implements SideChats {
     Links.inApp = _openLink;
     state.current.addListener(_threadChanged);
     _browsers.addListener(_pagesChanged);
+    _floating.addListener(notifyListeners);
     state.panelMemory.addListener(_restorePanels);
     _moves = state.threadMoves.listen(_threadMoved);
     _downloads = BrowserDownloads.ended.listen(_downloadEnded);
@@ -260,6 +263,12 @@ class RightPanels extends ChangeNotifier implements SideChats {
   }
 
   PanelTabs get tabs => _panel.tabs;
+
+  bool get asksHidden =>
+      !tabs.shown &&
+      tabs.all.whereType<BrowserPanelTab>().any(
+        (tab) => _browsers.asks(tab.page) && _floating.value?.page != tab.page,
+      );
 
   FilesController get files => _panel.files;
 
@@ -922,8 +931,7 @@ class ThreadRightPanel extends StatelessWidget {
       ThreadPanelTab(:final thread) => sideChatStatus(
         panels._listedSide(thread),
       ),
-      BrowserPanelTab(:final page) when panels._browsers.asks(page) =>
-        'asks you',
+      BrowserPanelTab(:final page) when panels._browsers.asks(page) => pageAsks,
       _ => null,
     },
     icon: (context, selected) {
