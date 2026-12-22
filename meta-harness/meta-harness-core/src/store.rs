@@ -213,7 +213,7 @@ impl Store {
     }
 
     pub fn follow(&self, follows: &Follows) -> Result<(), String> {
-        desired::check(follows, &[])?;
+        desired::check(follows, &[], &[])?;
         desired::follow(&self.db(), follows)
     }
 
@@ -223,7 +223,7 @@ impl Store {
         desired::followed(&db, workspace)?;
         let base = current(&db)?;
         let baseline = desired::baseline(&db, workspace)?;
-        let plan = desired::plan(&base.blocks, &baseline, wanted, &[]);
+        let plan = desired::plan(&base.blocks, &baseline, wanted, &[], &[]);
         Ok(plan.report(base.revision, base.values, || BlockState::Pending))
     }
 
@@ -232,10 +232,10 @@ impl Store {
         workspace: &Follows,
         wanted: &Blocks,
         sets: Option<&Sets>,
-        overwrite: &[Block],
+        [overwrite, leave]: [&[Block]; 2],
         write: impl Fn(&Blocks) -> Result<(), String>,
     ) -> Result<ApplyReport, String> {
-        desired::check(workspace, overwrite)?;
+        desired::check(workspace, overwrite, leave)?;
         check_blocks(wanted)?;
         sets.map_or(Ok(()), |sets| sets::check(sets, wanted))?;
         let mut db = self.db();
@@ -243,15 +243,25 @@ impl Store {
         desired::followed(&tx, &workspace.workspace)?;
         let base = current(&tx)?;
         let baseline = desired::baseline(&tx, &workspace.workspace)?;
-        let plan = desired::plan(&base.blocks, &baseline, wanted, overwrite);
+        let plan = desired::plan(&base.blocks, &baseline, wanted, overwrite, leave);
         check_size(&plan.target)?;
         desired::follow(&tx, workspace)?;
         desired::set_baseline(&tx, &workspace.workspace, &plan.baseline)?;
         if let Some(sets) = sets {
-            if let Some(before) = sets::load(&tx)? {
-                crate::thread_sets::follow_names(&tx, &before, sets)?;
+            let before = sets::load(&tx)?;
+            if let Some(before) = &before {
+                crate::thread_sets::follow_names(&tx, before, sets)?;
             }
-            sets::save(&tx, sets)?;
+            let before = before.and_then(|before| before.sent);
+            let sent = sets.sent.clone();
+            let sent = sent.map(|sent| sent.taken(&plan, before.as_ref()));
+            sets::save(
+                &tx,
+                &Sets {
+                    sent,
+                    ..sets.clone()
+                },
+            )?;
         }
         if plan.target == base.blocks {
             if !self.reconciled() {

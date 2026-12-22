@@ -39,8 +39,8 @@ pub use composer::Outgoing;
 pub use config::{
     Action, ApplyReport, Block, BlockKind, BlockReport, BlockState, Blocks, CapabilitySet, Change,
     Current, Diagnostic, Difference, Direction, Follows, HostSets, LogEntry, McpServer, Proposal,
-    Proposed, ServerVersion, SetChoice, Sets, SyntaxCheck, ToolChanges, ValueKeys, ValueKind,
-    Versions, diff_blocks, fixed_version,
+    Proposed, Sent, SentBlock, ServerVersion, SetChoice, Sets, SyntaxCheck, ToolChanges, ValueKeys,
+    ValueKind, Versions, diff_blocks, fixed_version,
 };
 pub use context::Context;
 pub use event::{

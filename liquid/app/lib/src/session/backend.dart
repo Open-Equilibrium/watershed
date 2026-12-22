@@ -115,10 +115,12 @@ class HostBackend {
     BridgeFollows follows,
     BridgeCapabilities desired,
     List<BridgeBlock> overwrite,
+    List<BridgeBlock> leave,
   ) => _host.capabilitiesApply(
     follows: follows,
     desired: desired,
     overwrite: overwrite,
+    leave: leave,
   );
 
   Future<BridgeApplyReport> capabilitiesCompare(

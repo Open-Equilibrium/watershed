@@ -2,12 +2,14 @@ use liquid_core::{CapabilityExport, ExportedSet};
 
 use super::space::{Space, all_of};
 use super::t3::{Home, scripted, start, stop, until};
-use crate::api::capabilities::BridgeFollows;
-use crate::api::capability_sets::BridgeFolderKind;
+use crate::api::capabilities::{
+    BridgeCapabilities, BridgeCapabilityText, BridgeFollows, BridgeSkill,
+};
+use crate::api::capability_sets::{BridgeFolderKind, BridgeSetLeft};
 use crate::api::session::{AgentHost, AgentProject, AgentSession, BridgePermissions};
 use crate::api::thread_tools::{
-    BridgeHostSets, BridgeSetChoice, BridgeSetChoiceKind, BridgeThreadSetKind, BridgeToolChanges,
-    BridgeToolSwitch,
+    BridgeHostSet, BridgeHostSets, BridgeSetChoice, BridgeSetChoiceKind, BridgeThreadSetKind,
+    BridgeToolChanges, BridgeToolSwitch,
 };
 use crate::api::workspace::BridgeResourceKind;
 use crate::host_sets::host_sets;
@@ -127,7 +129,7 @@ impl Shared {
 
     fn apply(&self, host: &AgentHost) -> BridgeHostSets {
         let desired = self.space.capabilities_export().unwrap();
-        host.capabilities_apply_in(&self.home.0, north(), desired, Vec::new())
+        host.capabilities_apply_in(&self.home.0, north(), desired, [Vec::new(), Vec::new()])
             .unwrap();
         let held = host.capabilities_sets().unwrap();
         assert_eq!(held.workspace, Some(north().workspace));
@@ -295,6 +297,172 @@ fn a_thread_and_an_agent_take_the_chosen_set_and_a_host_reports_its_versions() {
     assert!(!host.capabilities_versions().unwrap().check);
     assert!(own(npx).unwrap_err().starts_with("Couldn't check"));
     stop(service);
+}
+
+#[test]
+fn a_new_workspace_that_takes_a_host_over_leaves_its_threads_and_agents_their_tools() {
+    let shared = Shared::new("set-import");
+    let space = &shared.space;
+    let review = space.capabilities_new_skill("review".into(), "Checks.".into(), false, None);
+    let review = review.unwrap();
+    space
+        .capabilities_switch_in_set(shared.set.clone(), review.clone(), true)
+        .unwrap();
+    let (service, host) = start(&shared.home.0);
+    shared.apply(&host);
+    let project = shared.project(&host);
+    let both = |enabled| BridgeToolChanges {
+        skills: servers(&[("review", enabled)]).servers,
+        ..servers(&[("mail", enabled)])
+    };
+    let own_skills = |session: &AgentSession| {
+        let changes = session.snapshot().unwrap().tools.unwrap().changes;
+        let switch = |switch: BridgeToolSwitch| (switch.name, switch.enabled);
+        changes.skills.into_iter().map(switch).collect::<Vec<_>>()
+    };
+    let off = begin(&project, 1, one(&shared.set), both(false));
+    let on = begin(&project, 2, BridgeSetChoice::no_set(), both(true));
+    let agent = host.agent_start_in(
+        &shared.home.0,
+        shared.home.0.to_string_lossy().into_owned(),
+        scripted(),
+        FULL,
+        "hello".into(),
+        None,
+        one(&shared.set),
+    );
+    let agent = agent.unwrap();
+    let own = project.open(agent.thread.clone()).unwrap();
+    idle(&own);
+    let sessions = [&off, &on, &own];
+    let before = sessions.map(|session| (shown(session), own_skills(session)));
+    assert_eq!(before[0].1, [("review".to_owned(), false)]);
+
+    let new = Space::new("set-import-new");
+    new.capabilities().unwrap();
+    let held = host.capabilities_sets().unwrap().sets.unwrap();
+    let ids: Vec<_> = held.sets.iter().map(|set| set.id.clone()).collect();
+    assert_eq!(new.capabilities_unknown_sets(ids.clone()).unwrap(), ids);
+    let mut desired = host.capabilities_current().unwrap();
+    desired.sets = Some(held);
+    let left = new.capabilities_import("Laptop".into(), desired).unwrap();
+    assert_eq!(left, []);
+    assert_eq!(
+        new.capabilities_unknown_sets(ids).unwrap(),
+        [] as [String; 0]
+    );
+
+    let south = BridgeFollows {
+        workspace: "ws-south".into(),
+        name: "Studio South".into(),
+    };
+    host.capabilities_follow(south.clone()).unwrap();
+    let apply = || {
+        let desired = new.capabilities_export().unwrap();
+        host.capabilities_apply_in(
+            &shared.home.0,
+            south.clone(),
+            desired,
+            [Vec::new(), Vec::new()],
+        )
+        .unwrap();
+        let held = host.capabilities_sets().unwrap();
+        assert_eq!(held.workspace.as_deref(), Some("ws-south"));
+        held.sets.unwrap()
+    };
+    let sets = apply();
+    assert_eq!(sets.default_set.as_ref(), Some(&shared.set));
+    assert_eq!((sets.sets.len(), sets.sets[0].name.as_str()), (1, "Hiring"));
+    assert_eq!(sets.sets[0].servers, ["mail"]);
+    assert_eq!(sets.sets[0].skills, ["review"]);
+    assert_eq!(sets.skills[0].id, review);
+    for session in sessions {
+        assert!(!session.snapshot().unwrap().tools.unwrap().pending);
+    }
+    let after = sessions.map(|session| (shown(session), own_skills(session)));
+    assert_eq!(after, before);
+    let agents = host.agents().unwrap();
+    assert_eq!(agents[0].set_id.as_ref(), Some(&shared.set));
+
+    let mail = new.capabilities().unwrap().mcp_servers[0].id.clone();
+    new.capabilities_rename(mail, "post".into()).unwrap();
+    new.capabilities_rename(review, "audit".into()).unwrap();
+    let sets = apply().sets;
+    assert_eq!(sets[0].servers, ["post"]);
+    assert_eq!(sets[0].skills, ["audit"]);
+    assert_eq!(own_skills(&off), [("audit".to_owned(), false)]);
+    assert_eq!(own_skills(&on), [("audit".to_owned(), true)]);
+    assert_eq!(shown(&off).2, [("post".to_owned(), false)]);
+    assert_eq!(shown(&on).2, [("post".to_owned(), true)]);
+    stop(service);
+}
+
+#[test]
+fn an_import_says_what_it_left_out_of_the_sets() {
+    let shared = Shared::new("set-left");
+    let mut desired = shared.space.capabilities_export().unwrap();
+    let sets = desired.sets.as_mut().unwrap();
+    sets.sets[0].servers.push("gone".into());
+    sets.sets[0].skills = vec!["lost".into(), "liquid-apps".into()];
+    sets.sets.push(BridgeHostSet {
+        id: "not an id".into(),
+        name: "Odd".into(),
+        skills: Vec::new(),
+        servers: vec!["mail".into()],
+    });
+    let bare = Space::new("set-left-bare");
+    let only_sets = BridgeCapabilities {
+        instructions: Vec::new(),
+        skills: Vec::new(),
+        mcp_servers: Vec::new(),
+        sets: desired.sets.clone(),
+        sent: None,
+    };
+    bare.capabilities_import("Laptop".into(), only_sets)
+        .unwrap();
+    assert_eq!(bare.capabilities().unwrap().sets[0].name, "Hiring");
+    let new = Space::new("set-left-new");
+    let left = new.capabilities_import("Laptop".into(), desired).unwrap();
+    let missing = |set: &str, entry: Option<&str>| BridgeSetLeft {
+        name: set.into(),
+        entry: entry.map(Into::into),
+    };
+    assert_eq!(
+        left,
+        [
+            missing("Hiring", Some("lost")),
+            missing("Hiring", Some("gone")),
+            missing("Odd", None),
+        ]
+    );
+    let tree = new.capabilities().unwrap();
+    assert_eq!(tree.sets.len(), 1);
+    assert_eq!(tree.sets[0].server_ids, [tree.mcp_servers[0].id.clone()]);
+}
+
+#[test]
+fn an_import_that_happened_is_reported_even_when_it_cannot_be_exported() {
+    let shared = Shared::new("set-unexported");
+    let mut desired = shared.space.capabilities_export().unwrap();
+    desired.sets.as_mut().unwrap().sets[0].skills = vec!["long".into(), "lost".into()];
+    let start = "---\ndescription: Checks.\n---\n\n";
+    let text = start.to_owned() + &"a".repeat(256 * 1024 - start.len());
+    desired.skills.push(BridgeSkill {
+        name: "long".into(),
+        files: vec![BridgeCapabilityText {
+            name: "SKILL.md".into(),
+            text,
+        }],
+    });
+    let new = Space::new("set-unexported-new");
+    let left = new.capabilities_import("Laptop".into(), desired);
+    assert!(new.capabilities_export().is_err());
+    let lost = BridgeSetLeft {
+        name: "Hiring".into(),
+        entry: Some("lost".into()),
+    };
+    assert_eq!(left, Ok(vec![lost]));
+    assert_eq!(new.capabilities().unwrap().sets[0].skill_ids.len(), 1);
 }
 
 #[test]

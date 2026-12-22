@@ -42,6 +42,13 @@ HostPartLabel? hostLabel(HostResult result) {
 
 ({String head, String tail}) _why(HostState host) {
   final state = host.state as Waiting;
+  if (state.asks) {
+    return (
+      head: '${host.name} has capability sets this Workspace does not have',
+      tail:
+          'it gets this Workspace once you apply it in Settings › Agent hosts.',
+    );
+  }
   final since = switch (state.since) {
     final at? => ' since ${formatClock(at)}',
     null => '',

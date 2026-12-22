@@ -938,6 +938,8 @@ pub enum Mutation {
         instructions: BTreeMap<String, Option<String>>,
         skills: BTreeMap<String, Option<BTreeMap<String, String>>>,
         mcp_servers: BTreeMap<String, Option<String>>,
+        #[serde(default)]
+        sets: crate::TakenSets,
     },
 }
 
@@ -1072,6 +1074,7 @@ impl Mutation {
                 instructions,
                 skills,
                 mcp_servers,
+                sets,
             } => Self::TakeOver {
                 host,
                 instructions: unread_items(instructions),
@@ -1080,6 +1083,7 @@ impl Mutation {
                     .map(|(name, files)| (name, files.map(unread)))
                     .collect(),
                 mcp_servers: unread_items(mcp_servers),
+                sets: sets.named(),
             },
             other => other,
         }
