@@ -61,6 +61,10 @@ impl Store for Replica {
         each!(self, store => store.actions(ids))
     }
 
+    fn targeting(&mut self, ids: &[ActionId]) -> Result<Vec<Action>, Error> {
+        each!(self, store => store.targeting(ids))
+    }
+
     fn review_ids(&mut self) -> Result<Vec<ActionId>, Error> {
         each!(self, store => store.review_ids())
     }

@@ -159,6 +159,13 @@ pub fn settled(action: &Action) -> &[ActionId] {
     }
 }
 
+pub fn targets(action: &Action) -> &[ActionId] {
+    match &action.operation {
+        Operation::Revert { reverted, .. } => reverted,
+        _ => settled(action),
+    }
+}
+
 pub fn reverting<E>(
     action: &Action,
     mut load: impl FnMut(&ActionId) -> Result<Option<Action>, E>,

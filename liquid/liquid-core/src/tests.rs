@@ -75,6 +75,7 @@ fn text_of<S: Store>(
 }
 
 mod commands;
+mod history_entries;
 mod review_marks;
 mod start;
 mod table_index;
@@ -151,6 +152,12 @@ impl Store for Flaky {
 
     fn actions(&mut self, ids: &[ActionId]) -> Result<Vec<Action>, Error> {
         let read = self.inner.actions(ids)?;
+        self.actions_read += read.len();
+        Ok(read)
+    }
+
+    fn targeting(&mut self, ids: &[ActionId]) -> Result<Vec<Action>, Error> {
+        let read = self.inner.targeting(ids)?;
         self.actions_read += read.len();
         Ok(read)
     }
@@ -3676,7 +3683,7 @@ fn the_newest_entries_are_read_without_the_whole_history() {
     }
     workspace.store.actions_read = 0;
     workspace.entries(&query(1)).unwrap();
-    assert_eq!(workspace.store.actions_read, 128);
+    assert_eq!(workspace.store.actions_read, 64);
 }
 
 #[test]
@@ -3720,7 +3727,7 @@ fn a_revert_is_named_after_the_change_it_reverted_however_old() {
             reverted.into()
         ]
     );
-    assert_eq!(workspace.store.actions_read, 128);
+    assert_eq!(workspace.store.actions_read, 66);
 }
 
 #[test]

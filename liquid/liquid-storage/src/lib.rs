@@ -14,7 +14,7 @@ use rusqlite::{
 mod search;
 use search::write_index;
 
-const VERSION: i64 = 5;
+const VERSION: i64 = 6;
 
 const MIGRATIONS: [&str; VERSION as usize] = [
     "CREATE TABLE chunks (seq INTEGER PRIMARY KEY, document TEXT NOT NULL, bytes BLOB NOT NULL);
@@ -28,6 +28,9 @@ const MIGRATIONS: [&str; VERSION as usize] = [
     "CREATE INDEX IF NOT EXISTS action_documents_by_seq ON action_documents (seq);",
     "CREATE TABLE IF NOT EXISTS reviews (seq INTEGER PRIMARY KEY, action TEXT NOT NULL UNIQUE,
                                          hidden INTEGER NOT NULL DEFAULT 0);",
+    "CREATE TABLE IF NOT EXISTS action_targets (target INTEGER NOT NULL, seq INTEGER NOT NULL,
+                                                PRIMARY KEY (target, seq)) WITHOUT ROWID;
+     CREATE INDEX IF NOT EXISTS action_targets_by_seq ON action_targets (seq);",
 ];
 
 const DEVICE: &str = "
@@ -119,8 +122,11 @@ impl Sqlite {
             tx.execute_batch(sql).map_err(failed)?;
         }
         tx.execute_batch(DEVICE).map_err(failed)?;
-        if (1..VERSION).contains(&version) {
+        if (1..5).contains(&version) {
             rebuild(&tx, version <= 2)?;
+        }
+        if (1..6).contains(&version) {
+            target_known(&tx)?;
         }
         tx.pragma_update(None, "user_version", VERSION)
             .map_err(failed)?;
@@ -256,6 +262,28 @@ fn rebuild(db: &Connection, documents: bool) -> Result<(), Error> {
     Ok(())
 }
 
+fn target_known(db: &Connection) -> Result<(), Error> {
+    execute(db, "DELETE FROM action_targets", [])?;
+    let sql = "SELECT seq, record FROM actions
+               WHERE record LIKE '%\"Revert\":%' OR record LIKE '%\"Keep\":%' ORDER BY seq";
+    let found: Vec<(i64, String)> = collect(db, sql, [], |row| Ok((row.get(0)?, row.get(1)?)))?;
+    for (seq, record) in found {
+        if let Ok(action) = serde_json::from_str(&record) {
+            index_targets(db, seq, &action)?;
+        }
+    }
+    Ok(())
+}
+
+fn index_targets(db: &Connection, seq: i64, action: &Action) -> Result<(), Error> {
+    let insert = "INSERT OR IGNORE INTO action_targets (target, seq)
+                  SELECT seq, ?2 FROM actions WHERE id = ?1";
+    for target in liquid_core::targets(action) {
+        execute(db, insert, params![target.as_str(), seq])?;
+    }
+    Ok(())
+}
+
 fn review(db: &Connection, seq: i64, action: &Action, redact: &[Action]) -> Result<(), Error> {
     for id in redact
         .iter()
@@ -378,6 +406,8 @@ impl Store for Sqlite {
                 scalar(&tx, update, params![record, redacted.id.as_str()]).map_err(failed)?;
             execute(&tx, "DELETE FROM action_documents WHERE seq = ?1", [seq])?;
             index_documents(&tx, seq, redacted)?;
+            execute(&tx, "DELETE FROM action_targets WHERE seq = ?1", [seq])?;
+            index_targets(&tx, seq, redacted)?;
         }
         write_index(&tx, &commit.index)?;
         execute(
@@ -387,6 +417,7 @@ impl Store for Sqlite {
         )?;
         let seq = tx.last_insert_rowid();
         index_documents(&tx, seq, commit.action)?;
+        index_targets(&tx, seq, commit.action)?;
         review(&tx, seq, commit.action, &commit.redact)?;
         let erased = !commit.redact.is_empty()
             || commit
@@ -437,6 +468,21 @@ impl Store for Sqlite {
 
     fn actions(&mut self, ids: &[ActionId]) -> Result<Vec<Action>, Error> {
         let sql = "SELECT record FROM actions WHERE id IN (SELECT value FROM json_each(?1))
+                   ORDER BY seq DESC";
+        let ids = listed(ids.iter().map(ActionId::as_str));
+        actions(&self.connection, sql, [ids], usize::MAX, false)
+    }
+
+    fn targeting(&mut self, ids: &[ActionId]) -> Result<Vec<Action>, Error> {
+        let sql = "WITH RECURSIVE found (seq) AS (
+                       SELECT action_targets.seq FROM action_targets
+                       JOIN actions ON actions.seq = action_targets.target
+                       WHERE actions.id IN (SELECT value FROM json_each(?1))
+                       UNION
+                       SELECT action_targets.seq FROM action_targets
+                       JOIN found ON found.seq = action_targets.target
+                   )
+                   SELECT record FROM actions WHERE seq IN (SELECT seq FROM found)
                    ORDER BY seq DESC";
         let ids = listed(ids.iter().map(ActionId::as_str));
         actions(&self.connection, sql, [ids], usize::MAX, false)
