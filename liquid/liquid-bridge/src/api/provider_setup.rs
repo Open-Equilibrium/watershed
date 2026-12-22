@@ -23,6 +23,7 @@ pub struct BridgeSetupOffer {
     pub install_command: Option<String>,
     pub sign_in_command: Option<String>,
     pub docs: Option<String>,
+    pub can_sign_out: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -170,6 +171,10 @@ impl AgentHost {
 
     pub fn cancel_sign_in(&self, instance: String, flow: String) -> Result<(), String> {
         run(self.host.cancel_sign_in(&instance, &flow))
+    }
+
+    pub fn sign_out(&self, instance: String) -> Result<(), String> {
+        run(self.host.sign_out(&instance))
     }
 
     pub fn add_provider(&self, provider: BridgeNewProvider) -> Result<(), String> {

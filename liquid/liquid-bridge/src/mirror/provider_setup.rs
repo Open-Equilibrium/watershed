@@ -24,7 +24,7 @@ same_kinds! {
 mirrors! {
     (offer: SetupOffer) -> BridgeSetupOffer {
         installed, signed_in, can_install, can_sign_in, missing, install_command,
-        sign_in_command, docs: offer.docs.name(),
+        sign_in_command, docs: offer.docs.name(), can_sign_out,
     }
     (install: ProviderInstall) -> BridgeProviderInstall {
         phase, operation, downloaded_bytes, total_bytes: fitting(install.total_bytes),

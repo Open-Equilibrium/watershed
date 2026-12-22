@@ -89,8 +89,10 @@ fn a_provider_says_what_its_setup_lacks() {
         install_command: Some("install it".into()),
         sign_in_command: None,
         docs: Some("https://docs.example/".into()),
+        can_sign_out: true,
     }
     .mirror();
+    assert!(offer.can_sign_out && !offer.signed_in);
     assert_eq!(offer.missing, Some(BridgeSetupNeed::Install));
     assert_eq!(offer.install_command.as_deref(), Some("install it"));
 }

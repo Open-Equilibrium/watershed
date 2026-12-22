@@ -1252,6 +1252,10 @@ fn a_host_keeps_its_settings_favorites_and_models_through_the_bridge() {
     const GONE: &str = "This provider instance is no longer available.";
     assert_eq!(follow("gone").err().as_deref(), Some(GONE));
     assert!(host.install_provider("gone".to_owned()).is_err());
+    assert_eq!(
+        host.sign_out("gone".to_owned()).err().as_deref(),
+        Some(GONE)
+    );
     host.provider_setup_stop("never followed".to_owned());
     until(|| locked(&host.provider_setups).is_empty());
     let watch = || {
