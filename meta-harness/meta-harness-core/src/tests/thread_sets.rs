@@ -451,7 +451,7 @@ async fn a_new_limit_reopens_idle_copies_and_unknown_threads_that_had_the_server
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_failed_look_for_a_threads_maker_is_repeated_and_never_replaces_a_choice() {
+async fn only_a_silent_look_for_a_threads_maker_is_repeated_and_later_each_time() {
     let (_dir, store) = opened();
     let store = Arc::new(store);
     let mut both = sets(
@@ -462,17 +462,24 @@ async fn a_failed_look_for_a_threads_maker_is_repeated_and_never_replaces_a_choi
     apply(&store, &both);
     thread_sets::set(&store.db(), "hiring", Some(&to("hiring"))).unwrap();
     let unknown = json!({"mcpServers": {"mail": true, "mail#unknown": true}});
-    let rows = vec![row("copy-of-hiring", unknown, Value::Null)];
-    let (chosen, failed) = (store.clone(), std::sync::atomic::AtomicBool::new(false));
+    let threads = ["copy-of-gone", "copy-of-hiring"];
+    let rows = threads.map(|thread| row(thread, unknown.clone(), Value::Null));
+    let (chosen, asks) = (store.clone(), Arc::new(std::sync::Mutex::new(Vec::new())));
+    let asked_at = asks.clone();
     let fake = Fake::start(move |tag, asked, id| match tag {
-        SHELL => vec![chunk(id, vec![listed(rows.clone())])],
-        MADE if asked["threadId"] == "copy-of-hiring"
-            && !failed.swap(true, std::sync::atomic::Ordering::SeqCst) =>
-        {
-            let refusal = json!([{"_tag": "Fail", "error": {"message": "Later."}}]);
+        SHELL => vec![chunk(id, vec![listed(rows.to_vec())])],
+        MADE if asked["threadId"] == "copy-of-gone" => {
+            let refusal = json!([{"_tag": "Fail", "error": {"message": "Not found."}}]);
             vec![fail(id, refusal)]
         }
         MADE => {
+            if asked["threadId"] == "copy-of-hiring" {
+                let mut asks = asked_at.lock().unwrap();
+                asks.push(std::time::Instant::now());
+                if asks.len() < 3 {
+                    return Vec::new();
+                }
+            }
             if asked["threadId"] == "copy-of-copy-of-hiring" {
                 let everyday = to("everyday");
                 let thread = asked["threadId"].as_str().unwrap();
@@ -484,14 +491,22 @@ async fn a_failed_look_for_a_threads_maker_is_repeated_and_never_replaces_a_choi
     })
     .await;
     let client = fake.client().await;
-    let threads = ThreadSets::trying_again_after(std::time::Duration::from_millis(10));
+    let [answer, retry] = [250, 200].map(std::time::Duration::from_millis);
+    let threads = ThreadSets::waiting(answer, retry);
     tokio::select! {
         ended = threads.follow(&client, &store, || {}) => panic!("{ended:?}"),
         () = fake.received(COMMAND, 1) => {}
     }
     let limited = json!({"mail": true, "mail#read-only": true});
     assert_eq!(pushed(&fake), [("copy-of-hiring".to_owned(), limited)]);
-    let late = inherited(&client, &store, "copy-of-copy-of-hiring");
+    let looked = fake.payloads(MADE).into_iter();
+    let gone = looked.filter(|asked| asked["threadId"] == "copy-of-gone");
+    assert_eq!(gone.count(), 1);
+    let asks = asks.lock().unwrap().clone();
+    assert_eq!(asks.len(), 3);
+    assert!(asks[2] - asks[1] >= 2 * retry, "{asks:?}");
+
+    let late = inherited(&client, &store, "copy-of-copy-of-hiring", answer);
     assert_eq!(late.await, Ok(Some(to("everyday"))));
     let bound = thread_sets::all(&store.db()).unwrap();
     assert_eq!(bound["copy-of-copy-of-hiring"], to("everyday"));

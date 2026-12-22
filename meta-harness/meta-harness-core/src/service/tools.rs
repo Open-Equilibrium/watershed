@@ -1,10 +1,12 @@
+use std::time::Duration;
+
 use serde_json::{Value, json};
 
 use super::Shared;
 use crate::config::{HostValues, ServerTools, ToolChoice, server_tools};
 use crate::relay::{Server, look};
 use crate::store::Store;
-use crate::t3::Client;
+use crate::t3::{Client, Failure};
 use crate::thread_sets::{self, Binding};
 use crate::util::TIMEOUT;
 use crate::{McpServer, ValueKind};
@@ -24,7 +26,7 @@ pub(super) async fn choice(
     let bound = match known {
         Some(bound) => Some(bound),
         None => {
-            let made = inherited(&shared.host.client, &shared.store, thread).await?;
+            let made = inherited(&shared.host.client, &shared.store, thread, TIMEOUT).await?;
             if made.is_some() {
                 shared.thread_sets.wake();
             }
@@ -39,10 +41,11 @@ pub(crate) async fn inherited(
     client: &Client,
     store: &Store,
     thread: &str,
+    answer: Duration,
 ) -> Result<Option<Binding>, String> {
     let mut from = thread.to_owned();
     for _ in 0..PARENTS {
-        let Some(parent) = made_by(client, &from).await? else {
+        let Some(parent) = made_by(client, &from, answer).await? else {
             return Ok(None);
         };
         let db = store.db();
@@ -54,7 +57,11 @@ pub(crate) async fn inherited(
     Ok(None)
 }
 
-async fn made_by(client: &Client, thread: &str) -> Result<Option<String>, String> {
+async fn made_by(
+    client: &Client,
+    thread: &str,
+    answer: Duration,
+) -> Result<Option<String>, String> {
     let asked = json!({"threadId": thread, "requestCompletionMarker": true});
     let read = async {
         let mut stream = client
@@ -65,9 +72,12 @@ async fn made_by(client: &Client, thread: &str) -> Result<Option<String>, String
                 return Ok(maker(&message["projection"]));
             }
         }
-        Err("T3 ended the thread's stream".to_owned())
+        match stream.failure() {
+            Some(Failure::ConnectionLost) => Err("T3 closed the connection.".to_owned()),
+            Some(Failure::Refused(_)) | None => Ok(None),
+        }
     };
-    tokio::time::timeout(TIMEOUT, read)
+    tokio::time::timeout(answer, read)
         .await
         .map_err(|_| "T3 did not answer in time.".to_owned())?
 }

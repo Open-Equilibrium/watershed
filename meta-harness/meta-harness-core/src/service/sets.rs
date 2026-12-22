@@ -8,11 +8,12 @@ use serde_json::{Value, json};
 use tokio::sync::{Mutex, Notify};
 use tokio::time::Instant;
 
-use super::{Shared, agents, to, tools};
+use super::{Shared, agents, carry::LAST_RETRY, to, tools};
 use crate::instruction_sources::{self, Found};
 use crate::store::{Store, failed};
 use crate::t3::Client;
 use crate::thread_sets::{self, Binding, MARK, Offered};
+use crate::util::TIMEOUT;
 use crate::{
     CarriedTools, ChatItem, ItemDetail, ItemId, ItemKind, Project, SetChoice, Snapshot,
     StartThread, Thread, ToolChanges, TurnId,
@@ -22,21 +23,23 @@ pub(crate) struct ThreadSets {
     threads: Mutex<Threads>,
     renewed: AtomicBool,
     wake: Notify,
+    answer: Duration,
     retry: Duration,
 }
 
 impl Default for ThreadSets {
     fn default() -> Self {
-        Self::trying_again_after(agents::RETRY)
+        Self::waiting(TIMEOUT, agents::RETRY)
     }
 }
 
 impl ThreadSets {
-    pub(crate) fn trying_again_after(retry: Duration) -> Self {
+    pub(crate) fn waiting(answer: Duration, retry: Duration) -> Self {
         Self {
             threads: Mutex::default(),
             renewed: AtomicBool::default(),
             wake: Notify::default(),
+            answer,
             retry,
         }
     }
@@ -165,20 +168,28 @@ impl ThreadSets {
                     None => {
                         let wanted = offered.unknown(&row.tools);
                         let limited = wanted.servers.keys().any(|name| name.contains(MARK));
-                        if limited && row.ask.is_some_and(|at| at <= Instant::now()) {
-                            match tools::inherited(client, store, thread).await {
+                        if let Some(ask) = row.ask.filter(|ask| limited && ask.at <= Instant::now())
+                        {
+                            match tools::inherited(client, store, thread, self.answer).await {
                                 Ok(Some(_)) => {
                                     self.renewed.store(false, Ordering::SeqCst);
                                     continue 'renewed;
                                 }
                                 Ok(None) => row.ask = None,
                                 Err(error) => {
-                                    eprintln!("meta: who made thread {thread} is unknown: {error}");
-                                    row.ask = Some(Instant::now() + self.retry);
+                                    if ask.pause.is_zero() {
+                                        eprintln!(
+                                            "meta: who made thread {thread} is unknown: {error}"
+                                        );
+                                    }
+                                    row.ask = Some(ask.after(self.retry));
                                 }
                             }
                         }
-                        next = next.into_iter().chain(row.ask.filter(|_| limited)).min();
+                        next = next
+                            .into_iter()
+                            .chain(row.ask.filter(|_| limited).map(|ask| ask.at))
+                            .min();
                         wanted
                     }
                 };
@@ -302,11 +313,36 @@ impl Threads {
     }
 }
 
+#[derive(Clone, Copy)]
+struct Ask {
+    at: Instant,
+    pause: Duration,
+}
+
+impl Default for Ask {
+    fn default() -> Self {
+        Self {
+            at: Instant::now(),
+            pause: Duration::ZERO,
+        }
+    }
+}
+
+impl Ask {
+    fn after(self, retry: Duration) -> Self {
+        let pause = (self.pause * 2).max(retry).min(LAST_RETRY);
+        Self {
+            at: Instant::now() + pause,
+            pause,
+        }
+    }
+}
+
 struct Row {
     tools: ToolChanges,
     sequence: u64,
     idle: bool,
-    ask: Option<Instant>,
+    ask: Option<Ask>,
     retry: Option<Instant>,
 }
 
@@ -342,7 +378,7 @@ fn row(thread: &Value, sequence: u64, before: Option<Row>) -> Row {
     Row {
         ask: match &before {
             Some(before) => before.ask,
-            None => Some(Instant::now()),
+            None => Some(Ask::default()),
         },
         retry: before.and_then(|before| before.retry),
         tools,
