@@ -7,10 +7,14 @@ import '../controls.dart';
 import '../rust/api/session.dart';
 import '../rust/api/host_settings.dart';
 import '../session/backend.dart';
-import '../session/model_favorites.dart';
 import '../theme/tokens.g.dart';
 import 'github_accounts_section.dart';
+import 'host_model_row.dart';
 import 'host_settings_pane.dart';
+import 'number_field.dart';
+
+const _defaultGitFetchSeconds = 30;
+const _mostGitFetchSeconds = 86400;
 
 class SourceControlPane extends StatelessWidget {
   const SourceControlPane({super.key, required this.host});
@@ -82,6 +86,71 @@ class SourceControlPane extends StatelessWidget {
           ),
         ),
         _WriterModelRow(host: host),
+        const SettingsSectionTitle('Merging'),
+        SettingRow.text(
+          defaultMergeMethodText,
+          reset: settings.mergeMethod == BridgeDefaultMergeMethod.lastSelected
+              ? null
+              : SettingResetIcon(
+                  label: 'Reset default merge method to default',
+                  onPressed: () => save(
+                    const BridgeHostSettingsPatch(
+                      settleAfterOff: false,
+                      mergeMethod: BridgeDefaultMergeMethod.lastSelected,
+                    ),
+                  ),
+                ),
+          below: Segments<BridgeDefaultMergeMethod>(
+            options: _mergeMethods,
+            selected: settings.mergeMethod,
+            dense: true,
+            onSelect: (method) => save(
+              BridgeHostSettingsPatch(
+                settleAfterOff: false,
+                mergeMethod: method,
+              ),
+            ),
+          ),
+        ),
+        switchSetting(
+          removeAgentCreditsText,
+          key: const Key('remove-agent-credits'),
+          resetLabel: 'Reset remove agent credits when merging to default',
+          defaultValue: false,
+          value: settings.removeAgentCredits,
+          onChanged: (on) => save(
+            BridgeHostSettingsPatch(
+              settleAfterOff: false,
+              removeAgentCredits: on,
+            ),
+          ),
+        ),
+        const SettingsSectionTitle('Background'),
+        SettingRow.text(
+          gitFetchIntervalText,
+          reset: settings.gitFetchSeconds == _defaultGitFetchSeconds
+              ? null
+              : SettingResetIcon(
+                  label: 'Reset Git fetch interval to default',
+                  onPressed: () => save(
+                    const BridgeHostSettingsPatch(
+                      settleAfterOff: false,
+                      gitFetchSeconds: _defaultGitFetchSeconds,
+                    ),
+                  ),
+                ),
+          control: NumberField(
+            key: const Key('git-fetch-seconds'),
+            value: settings.gitFetchSeconds,
+            max: _mostGitFetchSeconds,
+            onCommit: (seconds) => save(
+              BridgeHostSettingsPatch(
+                settleAfterOff: false,
+                gitFetchSeconds: seconds,
+              ),
+            ),
+          ),
+        ),
         GitHubAccountsSection(host: host),
       ],
     ),
@@ -101,71 +170,26 @@ class _WriterModelRow extends HostPane {
   State<_WriterModelRow> createState() => _WriterModelRowState();
 }
 
-class _WriterModelRowState extends HostPaneState<_WriterModelRow> {
-  List<BridgeProvider>? _providers;
-  List<BridgeModelFavorite> _favorites = const [];
-  BridgeModelChoice? _writer;
+class _WriterModelRowState extends HostModelRowState<_WriterModelRow> {
   BridgeModelChoice? _textGeneration;
-  String? _problem;
 
   @override
-  Future<void> read() async {
-    try {
-      final providers = await widget.host.providers();
-      final writer = await widget.host.sourceControlWriterModel();
-      final textGeneration = await widget.host.textGenerationModel();
-      final favorites = await widget.host.favorites();
-      if (!mounted) return;
-      setState(() {
-        if (_providers == null) _problem = null;
-        _providers = providers;
-        _writer = writer;
-        _textGeneration = textGeneration;
-        _favorites = favorites;
-      });
-    } on Object catch (error) {
-      if (mounted && _providers == null) {
-        setState(
-          () => _problem =
-              'Could not read the source control writer model: $error',
-        );
-      }
-    }
+  String get what => 'source control writer model';
+
+  @override
+  Future<BridgeModelChoice?> load(HostBackend host) async {
+    _textGeneration = await host.textGenerationModel();
+    return host.sourceControlWriterModel();
   }
 
-  Future<void> _set(BridgeModelChoice? next) async {
-    setState(() {
-      _writer = next;
-      _problem = null;
-    });
-    try {
-      await queue((host) => host.setSourceControlWriterModel(next));
-    } on Object catch (error) {
-      if (mounted) {
-        setState(
-          () => _problem =
-              'Could not save the source control writer model: $error',
-        );
-      }
-    }
-  }
-
-  Future<void> _star(BridgeModelFavorite model) async {
-    final next = toggleModelFavorite(_favorites, model);
-    setState(() => _favorites = next);
-    try {
-      await queue((host) => host.setFavorites(next));
-    } on Object catch (error) {
-      if (mounted) {
-        setState(() => _problem = 'Could not save the favorite models: $error');
-      }
-    }
-  }
+  @override
+  Future<void> store(HostBackend host, BridgeModelChoice? next) =>
+      host.setSourceControlWriterModel(next);
 
   @override
   Widget build(BuildContext context) {
-    final providers = _providers;
-    final writer = _writer;
+    final offered = providers;
+    final writer = choice;
     final textGeneration = _textGeneration;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -176,24 +200,46 @@ class _WriterModelRowState extends HostPaneState<_WriterModelRow> {
           value: writer != null,
           onChanged: textGeneration == null && writer == null
               ? null
-              : (on) => unawaited(_set(on ? textGeneration : null)),
+              : (on) => unawaited(choose(on ? textGeneration : null)),
         ),
-        if (providers != null && writer != null)
+        if (offered != null && writer != null)
           Padding(
             padding: const EdgeInsets.only(bottom: WsMetrics.space5),
             child: ModelMenu(
-              providers: providers,
-              favorites: _favorites,
+              providers: offered,
+              favorites: favorites,
               choice: writer,
-              onChanged: (next) => unawaited(_set(next)),
-              onFavorite: (model) => unawaited(_star(model)),
+              onChanged: (next) => unawaited(choose(next)),
+              onFavorite: (model) => unawaited(star(model)),
             ),
           ),
-        if (_problem case final problem?) WarningNotice(problem, danger: true),
+        if (problem case final problem?) WarningNotice(problem, danger: true),
       ],
     );
   }
 }
+
+const _mergeMethods = [
+  (BridgeDefaultMergeMethod.lastSelected, 'Last selected'),
+  (BridgeDefaultMergeMethod.merge, 'Merge'),
+  (BridgeDefaultMergeMethod.squash, 'Squash and merge'),
+  (BridgeDefaultMergeMethod.rebase, 'Rebase and merge'),
+];
+
+const removeAgentCreditsText = SettingText(
+  'Remove agent credits when merging',
+  'Remove recognized agent credit lines from merge and squash messages on hosts that support it, keeping human co-authors. Includes auto-merge. Excludes merge queues, stack merges, and existing commits.',
+);
+
+const defaultMergeMethodText = SettingText(
+  'Default merge method',
+  'Pull requests start with this method. Last selected reuses whatever you chose most recently on this device.',
+);
+
+const gitFetchIntervalText = SettingText(
+  'Git fetch interval',
+  'Refresh remote branch status in the background, every so many seconds. 0 turns it off.',
+);
 
 const followPullRequestTemplatesText = SettingText(
   'Follow pull request templates',
@@ -209,4 +255,7 @@ const sourceControlTexts = [
   followPullRequestTemplatesText,
   sourceControlWriterModelText,
   githubAccountsText,
+  defaultMergeMethodText,
+  removeAgentCreditsText,
+  gitFetchIntervalText,
 ];

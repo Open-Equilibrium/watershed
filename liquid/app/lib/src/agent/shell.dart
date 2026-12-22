@@ -83,6 +83,7 @@ import 'panel_close.dart';
 import 'panel_tabs.dart';
 import 'project_picker.dart';
 import 'project_search.dart';
+import 'pull_request_actions.dart' show mergeMethodPicks;
 import 'rail.dart';
 import 'recent_threads.dart';
 import 'right_panels.dart';
@@ -201,6 +202,7 @@ class _AgentShellState extends State<AgentShell> with Listening {
       engine: widget.browserEngine ?? webKitBrowserEngine,
       chatSettings: _chatSettings,
       onShowThread: _showThread,
+      showsThread: _threadShows,
     ),
     null => null,
   };
@@ -321,6 +323,7 @@ class _AgentShellState extends State<AgentShell> with Listening {
       listen(other, _overlaid);
     }
     _lifecycle;
+    mergeMethodPicks.kept = _chatSettings;
     if (widget.capabilities case final caps?) unawaited(caps.load());
     listen(_diffSettings, _hideWhitespace);
     _hideWhitespace();

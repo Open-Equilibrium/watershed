@@ -147,3 +147,6 @@ String formatAgo(int ms, DateTime now) {
 
 String plural(int count, String noun, [String? nouns]) =>
     '$count ${count == 1 ? noun : nouns ?? '${noun}s'}';
+
+String capitalized(String text) =>
+    '${text[0].toUpperCase()}${text.substring(1)}';

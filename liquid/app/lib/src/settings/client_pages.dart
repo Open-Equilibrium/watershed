@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../agent/browser_rows.dart';
 import '../agent/chat_settings.dart';
 import '../agent/model_picker.dart' show ModelMenu;
 import '../agent/permissions_menu.dart' show permissionsText;
@@ -99,6 +100,14 @@ class ChatPane extends StatelessWidget {
               ),
             ),
           ],
+          const SettingsSectionTitle('Composer'),
+          switchSetting(
+            resizeImagesText,
+            value: chat.resizeImages,
+            resetLabel: 'Reset resize image attachments to default',
+            defaultValue: true,
+            onChanged: (on) => settings.change(chat.copyWith(resizeImages: on)),
+          ),
           const SettingsSectionTitle('Follow-ups'),
           _choice(
             followUpBehaviorText,
@@ -112,6 +121,15 @@ class ChatPane extends StatelessWidget {
             onChanged: (followUp) =>
                 settings.change(chat.copyWith(followUp: followUp)),
             inline: true,
+          ),
+          const SettingsSectionTitle('Opening threads'),
+          switchSetting(
+            openAtLastMessageText,
+            value: chat.openAtLastMessage,
+            resetLabel: 'Reset open threads at your last message to default',
+            defaultValue: false,
+            onChanged: (on) =>
+                settings.change(chat.copyWith(openAtLastMessage: on)),
           ),
           const SettingsSectionTitle('Activity'),
           _choice(
@@ -128,9 +146,40 @@ class ChatPane extends StatelessWidget {
             onChanged: (toolCalls) =>
                 settings.change(chat.copyWith(toolCalls: toolCalls)),
           ),
+          const SettingsSectionTitle('Confirmations'),
+          switchSetting(
+            confirmArchiveText,
+            key: const Key('confirm-archive'),
+            value: chat.confirmArchive,
+            resetLabel: 'Reset archive confirmation to default',
+            defaultValue: false,
+            onChanged: (on) =>
+                settings.change(chat.copyWith(confirmArchive: on)),
+          ),
+          switchSetting(
+            confirmDeleteText,
+            value: chat.confirmDelete,
+            resetLabel: 'Reset delete confirmation to default',
+            defaultValue: true,
+            onChanged: (on) =>
+                settings.change(chat.copyWith(confirmDelete: on)),
+          ),
+          switchSetting(
+            confirmTerminalCloseText,
+            value: chat.confirmTerminalClose,
+            resetLabel: 'Reset terminal close confirmation to default',
+            defaultValue: true,
+            onChanged: (on) =>
+                settings.change(chat.copyWith(confirmTerminalClose: on)),
+          ),
           const SettingsSectionTitle('Browser'),
+          ...browserRows(
+            chat.browser,
+            (browser) => settings.change(chat.copyWith(browser: browser)),
+          ),
           switchSetting(
             autoShowFloatingPreviewText,
+            key: const Key('auto-show-preview'),
             value: chat.autoShowFloatingPreview,
             resetLabel: 'Reset auto-show floating preview to default',
             defaultValue: true,
@@ -293,6 +342,27 @@ const newThreadPermissionsText = SettingText(
   'The permissions new threads start with. Unset uses Full access in a project and Supervised without one.',
 );
 
+const resizeImagesText = SettingText(
+  'Resize image attachments',
+  'Scale attached images to at most 2000px on the longest edge. Turn off to keep original dimensions up to 10 MB; some providers reject oversized images in long threads. Saved on this device.',
+);
+const openAtLastMessageText = SettingText(
+  'Open threads at your last message',
+  'Show your last message at the top with the reply below it, instead of jumping to the end.',
+);
+const confirmArchiveText = SettingText(
+  'Archive confirmation',
+  'Ask before archiving a thread.',
+);
+const confirmDeleteText = SettingText(
+  'Delete confirmation',
+  'Ask before deleting a thread and its chat history. Without it, the thread’s worktree is kept.',
+);
+const confirmTerminalCloseText = SettingText(
+  'Terminal close confirmation',
+  'Ask before closing terminals and stopping their running processes.',
+);
+
 const autoShowFloatingPreviewText = SettingText(
   'Auto-show floating preview',
   'Show the floating preview when an agent opens a browser unless the agent says otherwise.',
@@ -301,8 +371,14 @@ const autoShowFloatingPreviewText = SettingText(
 const chatTexts = [
   newThreadModelText,
   newThreadPermissionsText,
+  resizeImagesText,
   followUpBehaviorText,
+  openAtLastMessageText,
   toolCallsInChatText,
+  confirmArchiveText,
+  confirmDeleteText,
+  confirmTerminalCloseText,
+  ...browserTexts,
   autoShowFloatingPreviewText,
 ];
 

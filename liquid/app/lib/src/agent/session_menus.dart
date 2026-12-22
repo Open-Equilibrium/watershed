@@ -8,6 +8,7 @@ import '../menu.dart';
 import '../owned_subtree.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
+import '../workspace/section/section_links.dart' show Links;
 
 class RowAction {
   const RowAction(
@@ -137,11 +138,42 @@ class _RowMenuState extends State<RowMenu> {
   );
 }
 
+Future<void> confirmArchiveSession(
+  BuildContext context,
+  SessionState state,
+  HostThread listed,
+) async {
+  if (state.chatSettings?.value.confirmArchive ?? false) {
+    final confirmed = await showOwnedDialog<bool>(
+      context: context,
+      builder: (context) => ActionDialog(
+        title: 'Archive thread “${listed.thread.title}”?',
+        actions: [
+          PrimaryButton(
+            label: 'Archive thread',
+            onPressed: () => Navigator.of(context).pop(true),
+          ),
+        ],
+        children: const [],
+      ),
+    );
+    if (confirmed != true) return;
+  }
+  await state.archive(listed, archived: true);
+}
+
+bool asksBeforeDelete(SessionState state) =>
+    state.chatSettings?.value.confirmDelete ?? true;
+
 Future<void> confirmDeleteSession(
   BuildContext context,
   SessionState state,
   HostThread listed,
 ) async {
+  if (!asksBeforeDelete(state)) {
+    await state.delete(listed, worktree: false);
+    return;
+  }
   final deleteWorktree = await showOwnedDialog<bool>(
     context: context,
     builder: (context) => _DeleteThreadDialog(state: state, listed: listed),
@@ -259,6 +291,10 @@ Future<void> openInBrowser(SessionState state, String url) async {
     return;
   }
   await _openWithSystem(state, url);
+}
+
+Future<void> openLink(SessionState state, String url) async {
+  if (!Links.openedInApp(url)) await openInBrowser(state, url);
 }
 
 bool _isLoopbackHttp(String url) {

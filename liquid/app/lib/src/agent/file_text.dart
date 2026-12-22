@@ -88,10 +88,17 @@ class _FileTextState extends State<FileText> {
     builder: (context, box) {
       final style = monoStyle(context);
       final width = widget.wrap ? box.maxWidth - _before : null;
+      final scaler = MediaQuery.textScalerOf(context);
       final known = _lines;
-      final lines = known != null && known.matches(widget.text, width)
+      final lines =
+          known != null && known.matches(widget.text, style, scaler, width)
           ? known
-          : _lines = CodeLines(widget.text, style: style, width: width);
+          : _lines = CodeLines(
+              widget.text,
+              style: style,
+              scaler: scaler,
+              width: width,
+            );
       final list = ListView.builder(
         controller: _scroll,
         itemExtentBuilder: (index, _) =>
@@ -109,6 +116,7 @@ class _FileTextState extends State<FileText> {
       final measure = TextPainter(
         text: TextSpan(text: lines.lineOf(longest), style: style),
         textDirection: TextDirection.ltr,
+        textScaler: scaler,
       )..layout();
       final wide = _before + measure.width + WsMetrics.space3;
       measure.dispose();

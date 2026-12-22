@@ -1,16 +1,23 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../diff/diff_settings.dart';
 import '../rust/api/git.dart';
 import '../session/backend.dart';
+import '../menu.dart';
 import '../session/session_state.dart';
+import '../theme/icons.dart';
 import '../theme/theme.dart';
+import '../theme/tokens.g.dart';
 import 'failures.dart';
 import 'git_list.dart';
 import 'git_scope_notice.dart';
 import 'page_notice.dart';
 import 'pull_request_checks.dart';
+import 'pull_request_order.dart';
+import 'pull_request_summary_row.dart';
 import 'pull_request_tab.dart';
 
 enum _Filter {
@@ -60,6 +67,9 @@ class PullRequestsPage extends StatefulWidget {
 
 class _PullRequestsPageState extends GitListState<PullRequestsPage> {
   final _filters = <_Filter, String>{};
+  final _sizes = PullRequestSizes();
+  var _sort = PullRequestSort.ready;
+  var _listed = const <BridgePullRequestSummary>[];
   String _query = '';
   @override
   SessionState get session => widget.state;
@@ -71,12 +81,26 @@ class _PullRequestsPageState extends GitListState<PullRequestsPage> {
   late GitBackend _openGit;
   Future<BridgePullRequestDetail?>? _detail;
 
+  @override
+  void dispose() {
+    _sizes.dispose();
+    super.dispose();
+  }
+
+  void _measure() {
+    final scope = _scope;
+    if (scope == null || !_sort.measures || !mounted) return;
+    unawaited(
+      _sizes.read(pages.checkout(scope), _listed, project: scope.project),
+    );
+  }
+
   Future<BridgePullRequestListing?> _read() async {
     final scope = _scope = await pages.scope();
     if (scope == null || !mounted) {
       return const BridgePullRequestListing(pullRequests: [], problems: []);
     }
-    return session.tryRead(
+    final listing = await session.tryRead(
       pages
           .checkout(scope)
           .pullRequests(
@@ -93,6 +117,9 @@ class _PullRequestsPageState extends GitListState<PullRequestsPage> {
           ),
       'Could not list pull requests',
     );
+    _listed = listing?.pullRequests ?? const [];
+    _measure();
+    return listing;
   }
 
   void _reload() {
@@ -175,6 +202,27 @@ class _PullRequestsPageState extends GitListState<PullRequestsPage> {
                 _query = query;
                 _reload();
               }, suffix: '…'),
+              MenuButton<PullRequestSort>(
+                key: const Key('sort'),
+                width: 220,
+                trigger: (open) => SecondaryButton(
+                  label: 'Sort',
+                  icon: LucideIcons.arrowUp,
+                  onPressed: open,
+                ),
+                onSelected: (sort) {
+                  setState(() => _sort = sort);
+                  _measure();
+                },
+                entries: (choose) => [
+                  for (final sort in PullRequestSort.values)
+                    MenuRow(
+                      label: sort.label,
+                      checked: sort == _sort,
+                      onTap: () => choose(sort),
+                    ),
+                ],
+              ),
             ],
     );
   }
@@ -198,19 +246,60 @@ class _PullRequestsPageState extends GitListState<PullRequestsPage> {
         Expanded(
           child: pulls.isEmpty
               ? PageNotice(unfiltered ? 'No pull requests yet.' : 'No results')
-              : ListView(
-                  children: [
-                    for (final summary in pulls)
-                      _PullRequestRow(
-                        summary: summary,
-                        onTap: () => _openPullRequest(summary),
-                      ),
-                  ],
+              : ListenableBuilder(
+                  listenable: _sizes,
+                  builder: (context, _) => ListView(children: _rows(pulls)),
                 ),
         ),
       ],
     );
   });
+
+  List<Widget> _rows(List<BridgePullRequestSummary> pulls) {
+    final involvement = _filters[_Filter.involvement];
+    final sort =
+        _query.isNotEmpty &&
+            (_sort == PullRequestSort.ready || _sort == PullRequestSort.blocked)
+        ? PullRequestSort.updated
+        : _sort;
+    final groups = involvement == null
+        ? groupPullRequests(pulls)
+        : {
+            involvement == 'authored'
+                    ? PullRequestGroup.authored
+                    : PullRequestGroup.reviewRequested:
+                pulls,
+          };
+    return [
+      for (final MapEntry(key: group, value: held) in groups.entries) ...[
+        if (groups.length > 1)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              WsMetrics.space4,
+              WsMetrics.space3,
+              WsMetrics.space4,
+              WsMetrics.space1,
+            ),
+            child: Text(
+              group.label,
+              style: smallStyle(context.ws.textMuted, WsMetrics.fwMedium),
+            ),
+          ),
+        for (final summary in sortPullRequests(
+          held,
+          sort,
+          size: _sizes.of,
+          group: group,
+        ))
+          PullRequestSummaryRow(
+            key: ValueKey(summary.url),
+            summary: summary,
+            lines: _sizes.linesOf(summary),
+            onTap: () => _openPullRequest(summary),
+          ),
+      ],
+    ];
+  }
 
   Widget _detailView(BridgeBranchPullRequest pr) =>
       FutureBuilder<BridgePullRequestDetail?>(
@@ -237,35 +326,4 @@ class _PullRequestsPageState extends GitListState<PullRequestsPage> {
           );
         },
       );
-}
-
-class _PullRequestRow extends StatelessWidget {
-  const _PullRequestRow({required this.summary, required this.onTap});
-
-  final BridgePullRequestSummary summary;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    final presentation = pullRequestPresentation(
-      summary.state,
-      summary.draft,
-      ws,
-    );
-    final checks = summary.checksState;
-    final check = checks == null ? null : rollupIcon(checks, ws);
-    return GitSummaryRow(
-      onTap: onTap,
-      title: summary.title,
-      updated: summary.updated,
-      metadata: [
-        '#${summary.number}',
-        ?summary.author,
-        '${summary.head} → ${summary.base}',
-      ],
-      icon: Icon(presentation.icon, size: 16, color: presentation.tone),
-      check: check == null ? null : Icon(check.$1, size: 14, color: check.$2),
-    );
-  }
 }

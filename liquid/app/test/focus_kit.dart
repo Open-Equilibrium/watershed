@@ -18,6 +18,15 @@ Future<void> tabTo(WidgetTester tester, Finder target) async {
   fail('Tab never reached $target');
 }
 
+void runIdleTasksDuringAnimations(WidgetTester tester) {
+  final strategy = tester.binding.schedulingStrategy;
+  tester.binding.schedulingStrategy = ({
+    required priority,
+    required scheduler,
+  }) => true;
+  addTearDown(() => tester.binding.schedulingStrategy = strategy);
+}
+
 Future<void> tap(
   WidgetTester tester,
   Finder finder, {

@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../browser/browser_address.dart';
 import '../browser/browser_capture.dart';
+import '../browser/browser_defaults.dart';
 import '../browser/browser_engine.dart';
 import '../browser/browser_history.dart';
 import '../browser/browser_pick.dart';
@@ -64,6 +65,7 @@ class BrowserTab extends StatefulWidget {
     this.onReveal,
     this.onFloat,
     this.onMoveToServer,
+    this.defaults = const BrowserDefaults(),
   });
 
   final BrowserPage page;
@@ -80,6 +82,7 @@ class BrowserTab extends StatefulWidget {
   final ValueChanged<String>? onReveal;
   final VoidCallback? onFloat;
   final VoidCallback? onMoveToServer;
+  final BrowserDefaults defaults;
 
   @override
   State<BrowserTab> createState() => _BrowserTabState();
@@ -341,7 +344,9 @@ class _BrowserTabState extends State<BrowserTab> {
     final viewport = widget.page.viewport;
     final body = _bodyKey.currentContext?.size ?? const Size(1024, 768);
     widget.page.setViewport(
-      viewport == null ? responsiveDeviceViewport(body) : null,
+      viewport == null
+          ? widget.defaults.viewport ?? responsiveDeviceViewport(body)
+          : null,
     );
   }
 
@@ -446,6 +451,7 @@ class _BrowserTabState extends State<BrowserTab> {
                   onKeyEvent: _key,
                   onError: widget.onError,
                   navigate: _open,
+                  search: widget.defaults.searchTemplate,
                   listenable: widget.page,
                   actions: [
                     LiquidIconButton(

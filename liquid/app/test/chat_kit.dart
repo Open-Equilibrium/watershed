@@ -94,6 +94,10 @@ Future<ChatBench> showChat(
   await tester.pumpWidget(const SizedBox());
   runIdleTasksAtOnce(tester);
   await tester.binding.setSurfaceSize(size);
+  tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+    const MethodChannel('liquid/image'),
+    (_) async => null,
+  );
   final host = FakeAgentHost()
     ..threadList = threads
     ..gitProjectList = gitProjects;

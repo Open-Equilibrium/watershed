@@ -22,6 +22,7 @@ Widget browserToolbar(
   required TextEditingController address,
   required FocusNode focus,
   required ValueChanged<Uri> navigate,
+  required String search,
   required ValueChanged<String> onError,
   required List<MenuEntry> Function(ValueChanged<VoidCallback>) entries,
   String? locked,
@@ -33,7 +34,7 @@ Widget browserToolbar(
   void submit(String text) {
     final Uri? url;
     try {
-      url = browserAddressOf(text);
+      url = browserAddressOf(text, search: search);
     } on FormatException catch (error) {
       onError(error.message);
       return;

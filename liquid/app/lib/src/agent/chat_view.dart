@@ -87,6 +87,8 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
   Timer? _refind;
   ItemView? _growing;
 
+  var _opened = false;
+
   void _search(String query, [FoundNear? near]) {
     final items = widget.state.thread.items.value;
     final top = _firstShown(items);
@@ -244,9 +246,36 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
     _itemKeys.removeWhere((id, _) => !ids.contains(id));
   }
 
+  void _openAtLastMessage(List<ItemView> items) {
+    if (_opened || widget.state.thread.readingChat.value) return;
+    _opened = true;
+    final last = items
+        .where((item) => item.kind == BridgeItemKind.userMessage)
+        .lastOrNull;
+    if (last == null ||
+        !(widget.chatSettings?.value.openAtLastMessage ?? false)) {
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => unawaited(_showAtTop(last)),
+    );
+  }
+
+  Future<void> _showAtTop(ItemView message) async {
+    await _scrollTo((item) => item.id == message.id, alignment: 1);
+    if (!mounted || !_scroll.hasClients || _scroll.offset <= 0) return;
+    _scroll.jumpTo(
+      math.min(
+        _scroll.offset + WsMetrics.space5,
+        _scroll.position.maxScrollExtent,
+      ),
+    );
+  }
+
   void _scrollRequested() {
     final turn = widget.state.scrollChatTo.value;
     if (turn == null) return;
+    _opened = true;
     widget.state.scrollChatTo.value = null;
     unawaited(_scrollToTurn(turn));
   }
@@ -302,14 +331,17 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
   Future<void> _scrollToTurn(int turn) =>
       _scrollTo((item) => item.turn == turn);
 
-  Future<void> _scrollTo(bool Function(ItemView item) wanted) async {
+  Future<void> _scrollTo(
+    bool Function(ItemView item) wanted, {
+    double alignment = 0.5,
+  }) async {
     for (var jump = 0; jump < _revealJumps; jump++) {
       final index = widget.state.thread.items.value.indexWhere(wanted);
       if (index < 0 || !mounted) return;
       final built =
           _itemKeys[widget.state.thread.items.value[index].id]?.currentContext;
       if (built != null && built.mounted) {
-        await Scrollable.ensureVisible(built, alignment: 0.5);
+        await Scrollable.ensureVisible(built, alignment: alignment);
         return;
       }
       _jumpNear(index, widget.state.thread.items.value.length);
@@ -389,6 +421,7 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
                   )
                 : StartPage(state: state);
           }
+          _openAtLastMessage(items);
           final extras = agentExtras(state, items);
           final replies = replyPlaces(items, {
             for (final turn in thread.turns.value)
@@ -523,7 +556,7 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
                       if (index < offset) {
                         return Center(
                           child: SizedBox(
-                            width: readingWidth,
+                            width: context.look.chatWidth.width,
                             child: Padding(
                               padding: const EdgeInsets.only(
                                 bottom: WsMetrics.space4,
@@ -547,7 +580,7 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
                       return Center(
                         key: _itemKeys.putIfAbsent(item.id, GlobalKey.new),
                         child: SizedBox(
-                          width: readingWidth,
+                          width: context.look.chatWidth.width,
                           child: Padding(
                             padding: const EdgeInsets.only(
                               bottom: WsMetrics.space4,
@@ -656,7 +689,8 @@ class _ChatViewState extends State<ChatView> with Listening<ChatView> {
                         if (item.kind == BridgeItemKind.userMessage) item,
                     ],
                     persistent:
-                        (box.maxWidth - readingWidth) / 2 >= Minimap.gutter,
+                        (box.maxWidth - context.look.chatWidth.width) / 2 >=
+                        Minimap.gutter,
                     onJump: (prompt) => unawaited(_scrollToTurn(prompt.turn)),
                   ),
                 ),

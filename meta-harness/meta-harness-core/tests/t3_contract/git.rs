@@ -1,7 +1,9 @@
 use super::*;
 use std::os::unix::fs::PermissionsExt;
 
-use meta_harness_core::{GitHubStatus, ReadProblem, Turn};
+use meta_harness_core::{
+    GitHubStatus, PullRequestAction, PullRequestAt, PullRequestEdit, ReadProblem, StackHeads, Turn,
+};
 
 async fn commit_and_push(git: &remote::Git, message: &str) -> GitProgress {
     let mut progress = git
@@ -212,13 +214,12 @@ exec "$META_HARNESS_T3" "$@"
     let refused = "\"_tag\":\"PullRequest";
     let marks = vec![("README.md".to_owned(), true)];
     let approve = ReviewVerdict::Approve;
-    let squash = Some("squash");
     assert_refused(
-        checkout.submit_review(42, approve, "Good", &[]).await,
+        checkout.submit_review(42, approve, "Good", &[], None).await,
         refused,
     );
     assert_refused(checkout.pull_request_threads(42).await, refused);
-    assert_refused(checkout.pull_request_timeline(42).await, refused);
+    assert_refused(checkout.pull_request_activity(42).await, refused);
     assert_refused(checkout.pull_request_viewed(42).await, refused);
     assert_refused(checkout.set_pull_request_viewed(42, marks).await, refused);
     assert_refused(
@@ -231,7 +232,45 @@ exec "$META_HARNESS_T3" "$@"
     assert_refused(checkout.comment_on_pull_request(42, "Good").await, refused);
     assert_refused(checkout.review_guide(42).await, refused);
     assert_refused(checkout.generate_review_guide(42).await, refused);
-    let merge = checkout.run_pull_request_action(42, "merge", squash, None, Some("abc1234"));
-    assert_refused(merge.await, refused);
+    let merge = PullRequestAction {
+        action: "merge".to_owned(),
+        merge_method: Some("squash".to_owned()),
+        expected_head_sha: Some("abc1234".to_owned()),
+        stack: Some(StackHeads {
+            number: 7,
+            heads: vec![(42, "abc1234".to_owned())],
+        }),
+        ..PullRequestAction::default()
+    };
+    assert_refused(checkout.run_pull_request_action(42, &merge).await, refused);
+    let edit = PullRequestEdit {
+        title: Some("Renamed".to_owned()),
+        ..PullRequestEdit::default()
+    };
+    assert_refused(checkout.update_pull_request(42, &edit).await, refused);
+    assert_refused(
+        checkout
+            .react_to_pull_request(42, None, "heart", true)
+            .await,
+        refused,
+    );
+    assert_refused(checkout.reviewer_candidates(42, None).await, refused);
+    let asked = [("u1".to_owned(), "user".to_owned())];
+    assert_refused(checkout.request_reviewers(42, &asked, true).await, refused);
+    assert_refused(checkout.label_candidates(42).await, refused);
+    let bug = ["bug".to_owned()];
+    assert_refused(
+        checkout.set_pull_request_labels(42, &bug, true).await,
+        refused,
+    );
+    let asked = [PullRequestAt {
+        project: repo.to_string_lossy().into_owned(),
+        repository: "owner/repo".to_owned(),
+        number: 42,
+    }];
+    let sizes = checkout.pull_request_sizes(&asked).await.unwrap();
+    assert_eq!(sizes, [None]);
+    assert_refused(checkout.pull_request_stack(42).await, refused);
+    checkout.forget_pull_request(42).await.unwrap();
     service.stop().await;
 }

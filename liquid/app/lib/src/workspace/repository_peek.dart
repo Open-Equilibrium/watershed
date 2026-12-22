@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../agent/issue_detail.dart';
+import '../agent/pull_request_actions.dart' show openLabel;
 import '../agent/pull_request_checks.dart';
 import '../agent/pull_request_tab.dart';
 import '../agent/session_menus.dart';
@@ -34,8 +35,9 @@ class RepositoryPeek extends StatefulWidget {
     required this.state,
     required this.row,
     required this.checkout,
-    required this.expanded,
-    required this.onExpand,
+    this.expanded = false,
+    this.onExpand,
+    this.closeLabel = 'Close',
     required this.onClose,
   });
 
@@ -44,7 +46,8 @@ class RepositoryPeek extends StatefulWidget {
   final RepositoryRow row;
   final Future<RepositoryCheckout?> checkout;
   final bool expanded;
-  final VoidCallback onExpand;
+  final VoidCallback? onExpand;
+  final String closeLabel;
   final VoidCallback onClose;
 
   @override
@@ -199,20 +202,20 @@ class _RepositoryPeekState extends State<RepositoryPeek> {
           const Spacer(),
           LiquidIconButton(
             icon: LucideIcons.externalLink,
-            tooltip: 'Open on GitHub',
-            onPressed: () =>
-                unawaited(openInBrowser(widget.state, widget.row.url)),
+            tooltip: openLabel(widget.row.url),
+            onPressed: () => unawaited(openLink(widget.state, widget.row.url)),
           ),
-          LiquidIconButton(
-            icon: widget.expanded
-                ? LucideIcons.minimize2
-                : LucideIcons.maximize2,
-            tooltip: widget.expanded ? 'Collapse' : 'Expand',
-            onPressed: widget.onExpand,
-          ),
+          if (widget.onExpand case final onExpand?)
+            LiquidIconButton(
+              icon: widget.expanded
+                  ? LucideIcons.minimize2
+                  : LucideIcons.maximize2,
+              tooltip: widget.expanded ? 'Collapse' : 'Expand',
+              onPressed: onExpand,
+            ),
           LiquidIconButton(
             icon: LucideIcons.x,
-            tooltip: 'Close',
+            tooltip: widget.closeLabel,
             onPressed: widget.onClose,
           ),
         ],

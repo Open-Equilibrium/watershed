@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 
 mod attachments;
 pub(crate) mod github_accounts;
+pub(crate) mod model_fallback;
 pub(crate) mod notices;
 pub(crate) mod project_settings;
 pub(crate) mod projects;
@@ -589,6 +590,8 @@ pub(crate) fn thread_summary(t: &Value, children: Option<Asks>) -> ThreadSummary
         placement: thread_placement::of(t, children),
         regenerating_title: !t["titleRegeneration"].is_null(),
         pull_request: crate::git::pull_request::of_thread(t),
+        links: crate::git::pull_request::links_of(t),
+        issues: crate::git::issue::linked_to(t),
         signals: thread_signals::of(t),
     }
 }
@@ -762,6 +765,10 @@ pub struct ThreadSummary {
     #[serde(default)]
     pub pull_request: Option<crate::ThreadPullRequest>,
     #[serde(default)]
+    pub links: Vec<crate::LinkedPullRequest>,
+    #[serde(default)]
+    pub issues: Vec<crate::LinkedIssue>,
+    #[serde(default)]
     pub signals: Signals,
 }
 
@@ -801,6 +808,10 @@ pub enum ThreadChange {
         title: String,
     },
     UnlinkIssue(crate::IssueRef),
+    LinkPullRequest {
+        url: String,
+    },
+    UnlinkPullRequest(crate::PullRequestKey),
     Undo {
         action: Undoable,
         before: Placement,
@@ -1224,6 +1235,22 @@ impl Project {
             ThreadChange::UnlinkIssue(reference) => {
                 let mut command = reference.link_fields();
                 command["type"] = json!("thread.issue.unlink");
+                command["threadId"] = json!(thread);
+                command
+            }
+            ThreadChange::LinkPullRequest { url } => {
+                let mut command = crate::PullRequestKey::of_url(url)
+                    .ok_or("This is not the address of a pull request.")?
+                    .link_fields();
+                command["type"] = json!("thread.pull-request.link");
+                command["threadId"] = json!(thread);
+                command["url"] = json!(url.trim());
+                command["source"] = json!("manual");
+                command
+            }
+            ThreadChange::UnlinkPullRequest(key) => {
+                let mut command = key.link_fields();
+                command["type"] = json!("thread.pull-request.unlink");
                 command["threadId"] = json!(thread);
                 command
             }

@@ -3,13 +3,14 @@ use std::fmt::Debug;
 use meta_harness_core::{
     Agent, AgentChange, AgentChangeKind, BrowserViewport, CategoryCost, ChatItem, ChecksState,
     GitHubStatus, Group, HostResources, IssueLinkedPullRequest, ItemDetail, ItemId, ItemKind,
-    LimitsAccount, Lineage, LineageRow, LinkedIssue, ModelAlias, ModelChoice, ModelPrice, Pace,
-    Permissions, Placement, PreviewAnnotation, ProjectScript, ProviderLimits, PullRequestState,
-    Refs, Relation, RemoteBranches, Repository, ServerBrowserTab, ServerBrowserTabState, Signals,
-    SubagentAsk, SubagentRow, SubagentState, ThreadChange, ThreadPullRequest, ThreadState,
-    ThreadSummary, TokenSplit, TurnId, Undoable, UsageBucket, UsageLimits, UsagePriceChange,
-    UsageSource, UsageSummary, UsageWindow, WorkflowStepEntry,
+    LimitsAccount, Lineage, LineageRow, ModelAlias, ModelChoice, ModelPrice, Pace, Permissions,
+    Placement, PreviewAnnotation, ProjectScript, ProviderLimits, PullRequestState, Refs, Relation,
+    RemoteBranches, Repository, ServerBrowserTab, ServerBrowserTabState, Signals, SubagentAsk,
+    SubagentRow, SubagentState, ThreadChange, ThreadPullRequest, ThreadState, ThreadSummary,
+    TokenSplit, TurnId, Undoable, UsageBucket, UsageLimits, UsagePriceChange, UsageSource,
+    UsageSummary, UsageWindow, WorkflowStepEntry,
 };
+use serde_json::json;
 
 use crate::api::agents::{BridgeAgent, BridgeAgentChange};
 use crate::api::browser::{BridgeServerBrowserTab, BridgeServerBrowserTabState};
@@ -33,10 +34,72 @@ fn plain(shown: impl Debug) -> String {
         .fold(format!("{shown:?}"), |shown, prefix| {
             shown.replace(prefix, "")
         })
+        .replace("links: Some([])", "links: []")
+        .replace("issues: Some([])", "issues: []")
 }
 
 fn same(bridge: impl Debug, core: impl Debug) {
     assert_eq!(plain(bridge), plain(core));
+}
+
+#[test]
+fn a_thread_crosses_with_the_pull_requests_and_issues_linked_to_it() {
+    let summary: ThreadSummary = serde_json::from_value(json!({
+        "id": "t", "title": "Title", "updated_ms": 1, "branch": null, "worktree": null,
+        "running": false, "archived": false, "visited_ms": null, "state": null,
+        "placement": Placement::default(), "regenerating_title": false, "pull_request": null,
+        "signals": Signals::default(),
+        "links": [{
+            "key": {"host": "github.com", "repository": "owner/repo", "number": 42},
+            "source": "manual", "read": true,
+            "pull_request": {"number": 42, "title": "Add\u{200b}it",
+                "url": "https://example.invalid/42", "state": "open", "draft": false,
+                "base": "main", "head": "feature", "author": null, "updated": "", "created": "",
+                "checks_state": null, "review_decision": null, "repository": "owner/repo",
+                "labels": [], "review_requested": false},
+        }],
+        "issues": [{
+            "reference": {"project_id": "project-1", "tracker": "github", "host": "github.com",
+                "scope": "owner/repo", "key": "7"},
+            "source": "agent", "url": "https://example.invalid/7", "display_key": "#7",
+            "title": "Fix\u{202e}it",
+        }],
+    }))
+    .unwrap();
+    let shown = convert::thread_summary(summary);
+    let links = shown.links.unwrap();
+    let [link] = links.as_slice() else {
+        panic!("one link crosses")
+    };
+    assert_eq!(
+        (
+            link.key.host.as_str(),
+            link.key.repository.as_str(),
+            link.key.number
+        ),
+        ("github.com", "owner/repo", 42)
+    );
+    assert_eq!((link.source.as_str(), link.read), ("manual", true));
+    assert_eq!(link.pull_request.title, "Add<U+200B>it");
+    let issues = shown.issues.unwrap();
+    let [issue] = issues.as_slice() else {
+        panic!("one issue crosses")
+    };
+    assert_eq!(
+        (
+            issue.reference.project_id.as_str(),
+            issue.reference.key.as_str()
+        ),
+        ("project-1", "7")
+    );
+    assert_eq!(
+        (
+            issue.source.as_str(),
+            issue.display_key.as_str(),
+            issue.title.as_str()
+        ),
+        ("agent", "#7", "Fix<U+202E>it")
+    );
 }
 
 #[test]
@@ -93,14 +156,11 @@ fn a_thread_keeps_its_place_and_each_of_its_states() {
                 state: pull,
                 checks,
             }),
+            links: Vec::new(),
+            issues: Vec::new(),
             signals: Signals {
                 subagents: 2,
                 terminals: 3,
-                issues: vec![LinkedIssue {
-                    display_key: "#7".into(),
-                    title: "Crash".into(),
-                    url: "https://github.com/acme/api/issues/7".into(),
-                }],
                 request: Some("request-1".into()),
                 run: Some("run-1".into()),
                 finished_ms: Some(12),
