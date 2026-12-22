@@ -39,6 +39,8 @@ Rect snapped(Rect rect, Offset away) {
   ).shift(-away);
 }
 
+const _tail = 0.25;
+
 final class AppInk {
   AppInk({required this.fonts, required this.images, this.settled = _always});
 
@@ -128,7 +130,8 @@ final class AppInk {
         if (_dashes-- <= 0) return path;
         final length = pattern[index % pattern.length];
         final end = at + math.max(length, 0.01);
-        if (index.isEven && end > 0) {
+        final shown = math.min(end, metric.length) - math.max(0, at);
+        if (index.isEven && shown > (length <= _tail ? 0 : _tail)) {
           made.addPath(metric.extractPath(math.max(0, at), end), Offset.zero);
         }
         at += length;

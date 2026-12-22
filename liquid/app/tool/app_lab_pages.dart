@@ -342,9 +342,8 @@ Future<List<Bitmap>> _strips(GlobalKey key, double width, double height) async {
   return [
     for (var top = 0.0; top < high; top += _strip)
       await _bitmap(
-        await frame.held.toImage(
+        await frame.held.taken(
           Rect.fromLTWH(0, top, width, math.min(_strip.toDouble(), high - top)),
-          pixelRatio: _ratio,
         ),
       ),
   ];
@@ -358,7 +357,34 @@ class _Frame extends SingleChildRenderObjectWidget {
 }
 
 final class _RenderFrame extends RenderRepaintBoundary {
-  OffsetLayer get held => layer! as OffsetLayer;
+  _FrameLayer get held => layer! as _FrameLayer;
+
+  @override
+  OffsetLayer updateCompositedLayer({covariant _FrameLayer? oldLayer}) =>
+      oldLayer ?? _FrameLayer();
+}
+
+final class _FrameLayer extends OffsetLayer {
+  Rect? _area;
+
+  Future<ui.Image> taken(Rect area) async {
+    _area = area;
+    try {
+      return await toImage(area, pixelRatio: _ratio);
+    } finally {
+      _area = null;
+    }
+  }
+
+  @override
+  void applyTransform(Layer? child, Matrix4 transform) {
+    final area = _area;
+    if (area == null) return super.applyTransform(child, transform);
+    transform
+      ..setIdentity()
+      ..scaleByDouble(_ratio, _ratio, 1, 1)
+      ..translateByDouble(-area.left, -area.top, 0, 1);
+  }
 }
 
 class _Page extends StatelessWidget {

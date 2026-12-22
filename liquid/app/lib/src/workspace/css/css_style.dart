@@ -601,7 +601,8 @@ final class CssStyle {
         final rest = style.copyWith(letterSpacing: 0);
         for (final word in _spaces.allMatches(run).map((word) => word[0]!)) {
           final letters = word.characters;
-          if (word.runes.any(isLeading)) {
+          final stacked = letters.any((letter) => letter.runes.length > 2);
+          if (stacked || word.runes.any(isLeading)) {
             final early = letters.first.runes.any(isLeading) ? 1 : 0;
             final share = (letters.length + early) / fonts.gaps(word);
             yield (
