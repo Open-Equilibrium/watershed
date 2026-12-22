@@ -16,8 +16,8 @@ use crate::store::Store;
 use crate::t3::Client;
 use crate::thread_sets::{self, Binding, Offered};
 use crate::{
-    Blocks, CapabilitySet, CarriedTools, Follows, SetChoice, Sets, ThreadSet, ThreadTools,
-    ToolChanges, ToolChoice,
+    Block, BlockKind, Blocks, CapabilitySet, CarriedTools, Change, Follows, Sent, SetChoice, Sets,
+    ThreadSet, ThreadTools, ToolChanges, ToolChoice,
 };
 
 const SHELL: &str = "orchestration.subscribeShell";
@@ -662,6 +662,63 @@ fn a_renamed_entry_keeps_a_threads_own_change_and_a_removed_one_drops_it() {
         own_now(),
         changes(&[("repo-skill", true)], &[("post", false)])
     );
+}
+
+#[test]
+fn a_host_that_changes_its_workspace_keeps_a_threads_own_change_to_what_stays_on_it() {
+    let (_dir, store) = opened();
+    let apply = |workspace: &str, ids: &[(&str, &str)], gone: &[Block]| {
+        let follows = Follows {
+            workspace: workspace.to_owned(),
+            name: workspace.to_owned(),
+        };
+        store.follow(&follows).unwrap();
+        let server = |name: &str| match command_server(name, "run", &[]) {
+            Change::McpServer { name, server } => server.map(|server| (name, server)),
+            _ => None,
+        };
+        let servers = ids.iter();
+        let blocks = Blocks {
+            mcp_servers: servers.filter_map(|(name, _)| server(name)).collect(),
+            ..Blocks::default()
+        };
+        let ids = ids.iter();
+        let sets = Sets {
+            server_ids: ids
+                .map(|(name, id)| ((*name).to_owned(), (*id).to_owned()))
+                .collect(),
+            sent: Some(Sent {
+                workspace: workspace.to_owned(),
+                blocks: Vec::new(),
+                own: Vec::new(),
+                taken: Vec::new(),
+            }),
+            ..Sets::default()
+        };
+        let written = store.apply(&follows, &blocks, Some(&sets), [gone, &[]], |_| Ok(()));
+        written.unwrap();
+        let bound = thread_sets::bound(&store.db(), "thread-1").unwrap();
+        bound.map(|bound| bound.changes)
+    };
+    apply(
+        "first",
+        &[("mail", "m1"), ("wiki", "w1"), ("gone", "g1")],
+        &[],
+    );
+    let own = Binding {
+        set: None,
+        changes: changes(&[], &[("mail", false), ("wiki", true), ("gone", true)]),
+    };
+    thread_sets::set(&store.db(), "thread-1", Some(&own)).unwrap();
+    let gone = Block {
+        kind: BlockKind::McpServer,
+        name: "gone".to_owned(),
+    };
+    let kept = apply("second", &[("mail", "m2")], &[gone]);
+    let stays = changes(&[], &[("mail", false), ("wiki", true)]);
+    assert_eq!(kept, Some(stays));
+    let replaced = apply("second", &[("mail", "m3")], &[]);
+    assert_eq!(replaced, Some(changes(&[], &[("wiki", true)])));
 }
 
 #[tokio::test(flavor = "multi_thread")]

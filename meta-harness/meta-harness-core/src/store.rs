@@ -275,7 +275,7 @@ impl Store {
         if let Some(sets) = sets {
             let before = sets::load(&tx)?;
             if let Some(before) = &before {
-                crate::thread_sets::follow_names(&tx, before, sets)?;
+                crate::thread_sets::follow_names(&tx, before, sets, &plan.target)?;
             }
             let before = before.and_then(|before| before.sent);
             let sent = sets.sent.clone();

@@ -342,13 +342,23 @@ pub(crate) fn inherit(db: &Connection, thread: &str, made: &Binding) -> Result<B
     Ok(bound(db, thread)?.unwrap_or_default())
 }
 
-pub(crate) fn follow_names(db: &Connection, before: &Sets, after: &Sets) -> Result<(), String> {
-    let renamed = |changes: &BTreeMap<String, bool>, before: &Ids, after: &Ids| {
+pub(crate) fn follow_names(
+    db: &Connection,
+    before: &Sets,
+    after: &Sets,
+    held: &Blocks,
+) -> Result<(), String> {
+    let workspaces = [before, after].map(|sets| sets.sent.as_ref().map(|sent| &sent.workspace));
+    let moved = matches!(workspaces, [Some(from), Some(to)] if from != to);
+    let renamed = |changes: &BTreeMap<String, bool>,
+                   [before, after]: [&Ids; 2],
+                   stays: &dyn Fn(&String) -> bool| {
         let named = |name: &String| match before.get(name) {
             None => Some(name.clone()),
             Some(id) => {
                 let mut names = after.iter().filter(|(_, other)| *other == id);
-                names.next().map(|(name, _)| name.clone())
+                let renamed = names.next().map(|(name, _)| name.clone());
+                renamed.or_else(|| (moved && stays(name)).then(|| name.clone()))
             }
         };
         let changes = changes.iter();
@@ -358,8 +368,16 @@ pub(crate) fn follow_names(db: &Connection, before: &Sets, after: &Sets) -> Resu
     };
     for (thread, Binding { changes, .. }) in all(db)? {
         let next = ToolChanges {
-            skills: renamed(&changes.skills, &before.skill_ids, &after.skill_ids),
-            servers: renamed(&changes.servers, &before.server_ids, &after.server_ids),
+            skills: renamed(
+                &changes.skills,
+                [&before.skill_ids, &after.skill_ids],
+                &|name| held.skills.contains_key(name),
+            ),
+            servers: renamed(
+                &changes.servers,
+                [&before.server_ids, &after.server_ids],
+                &|name| held.mcp_servers.contains_key(name),
+            ),
         };
         if next != changes {
             db.execute(
