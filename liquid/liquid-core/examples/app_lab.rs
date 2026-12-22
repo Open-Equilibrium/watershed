@@ -138,6 +138,7 @@ impl Bench {
 
     fn agent(&mut self) -> Result<Actor, Failure> {
         let grant = Mutation::AllowAgentGrant {
+            host: "lab".into(),
             thread: "author".into(),
             profile: AgentProfileId::new("author"),
             role: Template::CanManage.id(),
@@ -148,7 +149,7 @@ impl Bench {
         let profile = AgentProfileId::new("author");
         Ok(self
             .workspace
-            .agent_actor("author", Some(&profile), &mut Vec::new())
+            .agent_actor("lab", "author", Some(&profile), &mut Vec::new())
             .map_err(|failure| failure.error)?)
     }
 
