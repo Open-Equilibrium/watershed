@@ -93,6 +93,8 @@ impl<S: Store> Workspace<S> {
         let (documents, own) = self.page_history(page)?;
         let shown = Document::Page(page.clone());
         let mut versions = Vec::new();
+        let by_row = self.row_of(page)?.is_some();
+        let mut written = 0;
         let mut newer: Option<Action> = None;
         let mut before: Option<ActionId> = None;
         'pages: loop {
@@ -126,6 +128,11 @@ impl<S: Store> Workspace<S> {
                         save_point: gap,
                     });
                 }
+                let changes = action.changes.iter().map(|(document, _)| document);
+                let heads = action.heads.iter().map(|(document, _)| document);
+                if by_row || changes.chain(heads).any(|document| *document == shown) {
+                    written = versions.len();
+                }
                 let stops = matches!(
                     &action.operation,
                     Operation::Purge { target: Purge::Page(purged) } if purged == page
@@ -136,6 +143,7 @@ impl<S: Store> Workspace<S> {
                 }
             }
         }
+        versions.truncate(written);
         Ok(versions)
     }
 

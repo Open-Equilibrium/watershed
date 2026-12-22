@@ -812,3 +812,31 @@ fn reverting_a_style_change_takes_back_only_that_style() {
     workspace.revert(&owner(), from_ref(&plain)).unwrap();
     assert_eq!(runs(&mut workspace), italic_shirts);
 }
+
+#[test]
+fn the_versions_of_a_page_begin_with_the_page() {
+    let (mut w, area, _) = private_page("Trip");
+    let costs = table_in_area(&mut w, &area, "Costs");
+    let add = Mutation::AddRow {
+        block: costs.clone(),
+        place: liquid_core::Place::Last,
+        cells: Vec::new(),
+    };
+    let request = liquid_core::Request {
+        actor: scribe(&mut w, liquid_core::Template::CanEdit),
+        origin: liquid_core::Origin::Cli,
+        mutation: add,
+    };
+    w.apply(request).unwrap();
+    let later = page(&mut w, &area, "Later");
+    let show = Mutation::AddTableView {
+        page: later.clone(),
+        after: None,
+        table: costs,
+        title: String::new(),
+        tabs: Vec::new(),
+    };
+    apply(&mut w, show).unwrap();
+    let versions = w.versions(&later).unwrap();
+    assert_eq!(versions.len(), 1);
+}
