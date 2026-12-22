@@ -9,6 +9,7 @@ import '../session/model_favorites.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'host_settings_pane.dart';
+import 'tool_approvals_section.dart';
 
 class ProvidersPane extends HostPane {
   const ProvidersPane({super.key, required super.host});
@@ -125,6 +126,7 @@ class _ProvidersPaneState extends HostPaneState<ProvidersPane> {
         else
           Text('Reading the models…', style: smallStyle(ws.textFaint)),
         if (_problem case final problem?) WarningNotice(problem, danger: true),
+        ToolApprovalsSection(host: widget.host),
       ],
     );
   }
@@ -182,4 +184,4 @@ const textGenerationText = SettingText(
   'For thread titles and other generated text.',
 );
 
-const providersTexts = [textGenerationText];
+const providersTexts = [textGenerationText, toolApprovalsText];

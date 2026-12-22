@@ -23,6 +23,7 @@ import 'package:liquid/src/rust/api/terminal.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/rust/api/thread_tools.dart';
 import 'package:liquid/src/rust/api/timeline.dart';
+import 'package:liquid/src/rust/api/tool_approvals.dart';
 import 'package:liquid/src/rust/api/usage.dart';
 import 'package:liquid/src/rust/api/workflows.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
@@ -723,6 +724,24 @@ class FakeAgentHost with CallHooks implements HostBackend {
   @override
   Stream<BridgeEvent> threadChanges() => threadNews.stream;
 
+
+  List<BridgeToolApproval> toolApprovalList = [];
+
+  @override
+  Future<List<BridgeToolApproval>> toolApprovals() async {
+    await hook('toolApprovals');
+    return [...toolApprovalList];
+  }
+
+  @override
+  Future<void> revokeToolApprovals(List<BridgeToolApproval> approvals) async {
+    calls.add('revoke ${approvals.map((one) => one.tool).join(', ')}');
+    await hook('revokeToolApprovals');
+    toolApprovalList = [
+      for (final one in toolApprovalList)
+        if (!approvals.contains(one)) one,
+    ];
+  }
   void announceThreads(List<BridgeThreadSummary> threads) {
     threadList = threads;
     threadNews.add(event(BridgeEventKind.threadsChanged, 0));
@@ -2947,4 +2966,17 @@ BridgeServerBrowserTab browserTabOf(
   viewport: viewport,
   colorScheme: colorScheme,
   zoomFactor: zoomFactor,
+);
+
+BridgeToolApproval toolApprovalOf(
+  String tool, {
+  String project = 'acme-api',
+  String provider = 'Codex',
+}) => BridgeToolApproval(
+  projectId: 'project-$project',
+  instance: 'codex',
+  server: 't3-code',
+  tool: tool,
+  project: project,
+  provider: provider,
 );

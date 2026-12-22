@@ -18,6 +18,7 @@ import '../rust/api/session.dart';
 import '../rust/api/terminal.dart';
 import '../rust/api/thread.dart';
 import '../rust/api/thread_tools.dart';
+import '../rust/api/tool_approvals.dart';
 import '../rust/api/usage.dart';
 import '../rust/api/workflows.dart';
 import 'live.dart';
@@ -231,6 +232,11 @@ class HostBackend {
   Stream<BridgeEvent> threadChanges() =>
       stopOnCancel(_host.threadChanges(), _host.threadChangesStop);
 
+
+  Future<List<BridgeToolApproval>> toolApprovals() => _host.toolApprovals();
+
+  Future<void> revokeToolApprovals(List<BridgeToolApproval> approvals) =>
+      _host.revokeToolApprovals(approvals: approvals);
   Future<List<BridgeThreadMatch>> searchThreads(String query) =>
       _host.searchThreads(query: query);
 
