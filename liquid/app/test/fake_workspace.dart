@@ -451,6 +451,26 @@ class FakeWorkspace implements LiquidWorkspace {
   Future<List<BridgeVersion>> versions({required String page}) async =>
       versionsOf[page] ?? const [];
 
+  String rowPageOf(String row) => 'page of $row';
+
+  bool rowWritten(String row) => views[rowPageOf(row)]?.isNotEmpty ?? false;
+
+  final rowVersions = <String, BridgeRowVersion>{};
+  final restoredFields = <(String, String)>[];
+
+  @override
+  Future<BridgeRowVersion> rowVersion({
+    required String page,
+    required String to,
+  }) async =>
+      rowVersions[to] ?? const BridgeRowVersion(text: true, fields: false);
+
+  @override
+  Future<void> restoreFields({
+    required String page,
+    required String to,
+  }) async => restoredFields.add((page, to));
+
   final restored = <(String, String)>[];
 
   @override

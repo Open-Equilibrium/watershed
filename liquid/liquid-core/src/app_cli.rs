@@ -100,7 +100,7 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn app_new(&mut self, call: &mut Call) -> Answer {
-        let page = self.page_id(call, call.required("page")?)?;
+        let page = self.any_page_id(call, call.required("page")?)?;
         let name = call.required("name")?.to_owned();
         let files = BTreeMap::from([
             (ENTRY.to_owned(), STARTER_APP.to_owned()),

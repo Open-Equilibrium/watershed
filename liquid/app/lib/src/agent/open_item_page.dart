@@ -3,9 +3,12 @@ import 'package:flutter/material.dart';
 import '../session/agents_state.dart';
 import '../session/session_state.dart';
 import '../workspace/app_page.dart';
+import '../rust/api/workspace.dart';
 import '../workspace/page_view.dart';
+import '../workspace/page_views.dart';
 import '../workspace/repository_list.dart';
 import '../workspace/repository_source_actions.dart';
+import '../workspace/row_page.dart';
 import '../workspace/source_page.dart';
 import '../workspace/table_page.dart';
 import '../workspace/workspace_state.dart';
@@ -74,20 +77,31 @@ class OpenItemPage extends StatelessWidget {
         open: open,
       );
     }
-    return WorkspacePage(
-      key: ValueKey(open.page),
-      state: workspace,
-      open: open,
-      agents: agents,
-      conversation: switch (conversations) {
-        final conversations? => (views, view) => ConversationBlock(
+    final conversation = switch (conversations) {
+      final conversations? =>
+        (PageViews views, BridgeView view) => ConversationBlock(
           key: ValueKey(view.id),
           views: views,
           view: view,
           conversations: conversations,
         ),
-        null => null,
-      },
+      null => null,
+    };
+    if (open.rowOf != null) {
+      return RowPage(
+        key: ValueKey('row ${open.page}'),
+        state: workspace,
+        open: open,
+        agents: agents,
+        conversation: conversation,
+      );
+    }
+    return WorkspacePage(
+      key: ValueKey(open.page),
+      state: workspace,
+      open: open,
+      agents: agents,
+      conversation: conversation,
     );
   }
 }

@@ -10,6 +10,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'cell_values.dart';
 import 'card_layout.dart';
+import 'row_page_mark.dart';
 import 'table_data.dart';
 import 'table_cells.dart';
 import 'table_groups.dart';
@@ -85,6 +86,7 @@ class _BoardLayoutState extends CardLayoutState<BoardLayout> {
         query(
           BridgeQueryKind.groups,
           block: data.block,
+          page: data.onPage,
           limit: _limits.values.fold(_cardsShown, math.max),
           field: group.id,
           sorts: tab.sorts,
@@ -164,6 +166,7 @@ class _BoardLayoutState extends CardLayoutState<BoardLayout> {
     final ws = context.ws;
     final data = widget.data;
     final days = data.dayFormat;
+    final title = rowTitle(row, data.database);
     final shownFields = [
       for (final field in cardFields)
         if (field.kind == BridgeFieldKind.button ||
@@ -183,11 +186,24 @@ class _BoardLayoutState extends CardLayoutState<BoardLayout> {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            rowTitle(row, data.database),
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: compactStyle(ws.text, WsMetrics.fwMedium),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Flexible(
+                child: Text(
+                  title,
+                  semanticsLabel: spokenTitle(row, title),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: compactStyle(ws.text, WsMetrics.fwMedium),
+                ),
+              ),
+              if (row.page)
+                const Padding(
+                  padding: EdgeInsets.only(left: WsMetrics.space1, top: 2),
+                  child: ExcludeSemantics(child: RowPageMark(size: 12)),
+                ),
+            ],
           ),
           for (final field in shownFields)
             if (field.kind != BridgeFieldKind.button)
@@ -222,10 +238,8 @@ class _BoardLayoutState extends CardLayoutState<BoardLayout> {
     Widget shown = GestureDetector(
       key: const Key('board card'),
       behavior: HitTestBehavior.opaque,
-      onTap: () {
-        setState(() => openRow = row.id);
-      },
-      child: face(),
+      onTap: () => showRow(row.id),
+      child: focusable(row, face()),
     );
     if (openRow == row.id) {
       shown = withPopover(row, shown);

@@ -105,6 +105,12 @@ class TabLabel {
         sourceIcon(source.name, folder: source.kind == BridgeSourceKind.folder),
       );
     }
+    if (open.rowOf != null) {
+      final place = workspace.rowPages[open.page];
+      return place == null
+          ? null
+          : TabLabel(titled(place.title), fallback.glyph);
+    }
     final page = workspace.pages(open.area).value.byId(open.page);
     return page == null
         ? null

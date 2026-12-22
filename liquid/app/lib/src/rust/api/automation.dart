@@ -87,6 +87,7 @@ class BridgeLastRun {
   final PlatformInt64 added;
   final PlatformInt64 pages;
   final PlatformInt64 notified;
+  final PlatformInt64 kept;
 
   const BridgeLastRun({
     required this.at,
@@ -94,6 +95,7 @@ class BridgeLastRun {
     required this.added,
     required this.pages,
     required this.notified,
+    this.kept = 0,
   });
 
   @override
@@ -102,7 +104,8 @@ class BridgeLastRun {
       set_.hashCode ^
       added.hashCode ^
       pages.hashCode ^
-      notified.hashCode;
+      notified.hashCode ^
+      kept.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -113,7 +116,8 @@ class BridgeLastRun {
           set_ == other.set_ &&
           added == other.added &&
           pages == other.pages &&
-          notified == other.notified;
+          notified == other.notified &&
+          kept == other.kept;
 }
 
 class BridgeRan {
@@ -154,6 +158,7 @@ class BridgeStep {
   final String? template;
   final String? area;
   final String? parent;
+  final bool row;
 
   const BridgeStep({
     required this.kind,
@@ -165,6 +170,7 @@ class BridgeStep {
     this.template,
     this.area,
     this.parent,
+    this.row = false,
   });
 
   @override
@@ -177,7 +183,8 @@ class BridgeStep {
       message.hashCode ^
       template.hashCode ^
       area.hashCode ^
-      parent.hashCode;
+      parent.hashCode ^
+      row.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -192,7 +199,8 @@ class BridgeStep {
           message == other.message &&
           template == other.template &&
           area == other.area &&
-          parent == other.parent;
+          parent == other.parent &&
+          row == other.row;
 }
 
 class BridgeStepCell {

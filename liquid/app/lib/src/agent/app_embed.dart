@@ -87,14 +87,9 @@ class _LiveAppState extends State<_LiveApp> {
     super.dispose();
   }
 
-  String? get _pageTitle {
-    for (final area in widget.state.areas.value) {
-      for (final page in widget.state.pages(area.id).value) {
-        if (page.id == widget.app.page) return page.title;
-      }
-    }
-    return null;
-  }
+  String? get _pageTitle => widget.state.areaOfPage(widget.app.page) == null
+      ? null
+      : widget.state.titleOf(widget.app.page);
 
   @override
   Widget build(BuildContext context) {

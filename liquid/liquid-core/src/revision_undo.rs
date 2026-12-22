@@ -182,6 +182,8 @@ impl<S: Store> Workspace<S> {
         let mut recorded = Recorded::default();
         let mut sections: Vec<(PageId, BlockId)> = Vec::new();
         let tables: Vec<BlockId> = self.tables()?.into_iter().map(|table| table.id).collect();
+        let stepped: Vec<Document> = steps.iter().map(|(document, _)| document.clone()).collect();
+        let rows = self.rows_of(&stepped)?;
         for (document, hashes) in steps {
             let doc = self.doc(&document)?;
             let (Some(&newest), Some(&oldest)) = (hashes.first(), hashes.last()) else {
@@ -234,6 +236,10 @@ impl<S: Store> Workspace<S> {
             };
             let mut ids = patch::Ids::default();
             for patches in replay {
+                let patches = patches
+                    .into_iter()
+                    .filter(|patch| !patch::is_mark(patch))
+                    .collect();
                 patch::apply(&mut fork, &mut ids, patches)?;
                 commit_step(&mut fork, message, &document, documents, &mut recorded)?;
             }
@@ -255,6 +261,15 @@ impl<S: Store> Workspace<S> {
                 self.doc(&Document::Workspace)?,
                 message,
                 &Document::Workspace,
+                documents,
+                &mut recorded,
+            )?;
+        }
+        for document in self.remark_row_pages(&stepped, &rows)? {
+            commit_step(
+                self.doc(&document)?,
+                message,
+                &document,
                 documents,
                 &mut recorded,
             )?;
