@@ -1,8 +1,12 @@
 use std::collections::VecDeque;
+use std::fmt::Write;
+
+use meta_harness_core::hides;
 
 const TAIL: usize = 64 * 1024;
 const LIVE_LINES: usize = 64;
-const LINE_SLACK: usize = 4 * 1024;
+const SLACK: usize = 16 * 1024;
+const COLUMNS: usize = 1024;
 const SEQUENCE: usize = 64;
 const STYLES: usize = 2000;
 const TAB: usize = 8;
@@ -67,6 +71,27 @@ struct Settled {
     units: usize,
 }
 
+impl Settled {
+    fn cut(&mut self, least: usize) -> usize {
+        let mut gone = 0;
+        let end = self.text.char_indices().find_map(|(at, glyph)| {
+            if gone >= least && width(glyph) > 0 {
+                return Some(at);
+            }
+            gone += glyph.len_utf16();
+            None
+        });
+        self.text.drain(..end.unwrap_or(self.text.len()));
+        self.units -= gone;
+        let kept = self.styles.partition_point(|(at, _)| *at <= gone);
+        self.styles.drain(..kept.saturating_sub(1));
+        for (at, _) in &mut self.styles {
+            *at = at.saturating_sub(gone);
+        }
+        gone
+    }
+}
+
 #[derive(Default)]
 enum Parser {
     #[default]
@@ -91,6 +116,7 @@ struct Saved {
 pub(crate) struct Screen {
     settled: VecDeque<Settled>,
     settled_units: usize,
+    grown: usize,
     first_line: usize,
     cut: bool,
     lines: Vec<Vec<Cell>>,
@@ -106,6 +132,7 @@ impl Default for Screen {
         Self {
             settled: VecDeque::new(),
             settled_units: 0,
+            grown: 0,
             first_line: 0,
             cut: false,
             lines: vec![Vec::new()],
@@ -234,19 +261,61 @@ fn split_wide(line: &mut [Cell], col: usize) {
     }
 }
 
+fn written_out(line: &[Cell], at: usize, glyph: char) -> bool {
+    let next =
+        |ahead: usize, glyph: char| line.get(at + ahead).is_some_and(|cell| cell.glyph == glyph);
+    match glyph {
+        '<' => next(1, 'U') && next(2, '+'),
+        ' '..='~' => false,
+        _ => hides(glyph),
+    }
+}
+
+fn units(line: &[Cell]) -> usize {
+    let mut units = 0;
+    for (at, cell) in line
+        .iter()
+        .enumerate()
+        .filter(|(_, cell)| !cell.is_filler())
+    {
+        let marks = cell.marks.iter().flat_map(|marks| marks.chars());
+        for glyph in std::iter::once(cell.glyph).chain(marks) {
+            units += if written_out(line, at, glyph) {
+                written_units(glyph)
+            } else {
+                glyph.len_utf16()
+            };
+        }
+    }
+    units
+}
+
+fn written_units(glyph: char) -> usize {
+    let digits = (32 - u32::from(glyph).leading_zeros()).div_ceil(4) as usize;
+    digits.max(4) + 4
+}
+
 fn settle(line: &[Cell]) -> Settled {
     let mut settled = Settled::default();
     let mut pen = Pen::default();
-    for cell in line.iter().filter(|cell| !cell.is_filler()) {
+    for (at, cell) in line
+        .iter()
+        .enumerate()
+        .filter(|(_, cell)| !cell.is_filler())
+    {
         if cell.pen != pen {
             pen = cell.pen;
             settled.styles.push((settled.units, pen));
         }
-        settled.text.push(cell.glyph);
-        settled.units += cell.glyph.len_utf16();
-        if let Some(marks) = &cell.marks {
-            settled.text.push_str(marks);
-            settled.units += marks.encode_utf16().count();
+        let marks = cell.marks.iter().flat_map(|marks| marks.chars());
+        for glyph in std::iter::once(cell.glyph).chain(marks) {
+            if written_out(line, at, glyph) {
+                let _ = write!(settled.text, "<U+{:04X}>", u32::from(glyph));
+                settled.units += written_units(glyph);
+            } else {
+                settled.text.push(glyph);
+                settled.units += glyph.len_utf16();
+            }
         }
     }
     settled
@@ -346,6 +415,7 @@ impl Screen {
         for glyph in text.chars() {
             self.take(glyph);
         }
+        self.enforce();
     }
 
     pub(crate) fn cut(&self) -> bool {
@@ -368,19 +438,16 @@ impl Screen {
             let starts = line.styles.first().is_none_or(|(at, _)| *at > 0);
             let first = starts.then_some((0, Pen::default()));
             for (at, next) in first.into_iter().chain(line.styles.iter().copied()) {
-                if next != pen && shown.styles.len() <= STYLES {
-                    let kept = if shown.styles.len() == STYLES {
-                        Pen::default()
-                    } else {
-                        next
-                    };
-                    shown.styles.push((units + at, kept));
+                if next != pen {
+                    shown.styles.push((units + at, next));
                     pen = next;
                 }
             }
             shown.text.push_str(&line.text);
             units += line.units;
         }
+        let oldest = shown.styles.len().saturating_sub(STYLES);
+        shown.styles.drain(..oldest);
         shown
     }
 
@@ -507,25 +574,35 @@ impl Screen {
         if width == 0 {
             let line = &mut self.lines[self.row];
             let end = self.col.min(line.len());
-            let base = line[..end].iter_mut().rfind(|cell| !cell.is_filler());
-            if let Some(marks) = base.map(|cell| cell.marks.get_or_insert_default())
-                && marks.len() < SEQUENCE
-            {
-                marks.push(glyph);
+            if let Some(cell) = line[..end].iter_mut().rfind(|cell| !cell.is_filler()) {
+                let marks = cell.marks.get_or_insert_default();
+                if marks.len() < SEQUENCE {
+                    marks.push(glyph);
+                    self.grow(glyph.len_utf8());
+                }
+                return;
             }
-            return;
         }
-        let mut cells = vec![Cell::new(glyph, self.pen)];
+        self.put(Cell::new(glyph, self.pen), width.max(1), 1);
+    }
+
+    fn put(&mut self, cell: Cell, width: usize, count: usize) {
+        let marks = cell.marks.as_ref().map_or(0, String::len);
+        let mut cells = vec![cell];
         cells.resize(width, Cell::new(FILLER, self.pen));
+        if count > 1 {
+            cells = cells.iter().cycle().take(width * count).cloned().collect();
+        }
         self.replace(cells);
-        self.col += width;
-        self.bound();
+        self.col += width * count;
+        self.grow((width + marks) * count);
     }
 
     fn replace(&mut self, cells: Vec<Cell>) {
         let col = self.col;
         let line = &mut self.lines[self.row];
         if line.len() < col {
+            self.grown += col - line.len();
             line.resize(col, Cell::blank());
         }
         let end = (col + cells.len()).min(line.len());
@@ -534,19 +611,67 @@ impl Screen {
         line.splice(col..end, cells);
     }
 
-    fn bound(&mut self) {
-        let line = &mut self.lines[self.row];
-        if line.len() <= TAIL + LINE_SLACK {
-            return;
+    fn grow(&mut self, units: usize) {
+        self.grown += units;
+        if self.grown > SLACK {
+            self.enforce();
         }
-        let gone = line.len() - TAIL;
-        split_wide(line, gone);
-        line.drain(..gone);
-        self.col = self.col.saturating_sub(gone);
-        if let Some(saved) = self.saved.as_mut().filter(|saved| saved.row == self.row) {
-            saved.col = saved.col.saturating_sub(gone);
+    }
+
+    fn enforce(&mut self) {
+        self.grown = 0;
+        let mut lines: VecDeque<usize> = self.lines.iter().map(|line| units(line) + 1).collect();
+        let mut live: usize = lines.iter().sum();
+        while live > TAIL && self.row > 0 {
+            live -= lines.pop_front().unwrap_or_default();
+            self.scroll_out();
         }
+        if live > TAIL {
+            let mut room = TAIL;
+            for (row, units) in lines.into_iter().enumerate() {
+                if units > room {
+                    self.trim(row, units - room);
+                }
+                room = room.saturating_sub(units);
+            }
+            live = TAIL - room;
+        }
+        while let Some(front) = self.settled.front_mut() {
+            let over = (self.settled_units + live).saturating_sub(TAIL);
+            if over == 0 {
+                break;
+            }
+            self.cut = true;
+            if over < front.units && front.units > TAIL / 4 {
+                self.settled_units -= front.cut(over);
+            } else {
+                self.settled_units -= front.units + 1;
+                self.settled.pop_front();
+                self.first_line += 1;
+            }
+        }
+    }
+
+    fn trim(&mut self, row: usize, least: usize) {
+        let line = &mut self.lines[row];
+        let mut gone = 0;
+        let end = (0..line.len())
+            .find(|&at| {
+                if gone >= least && !line[at].is_filler() {
+                    return true;
+                }
+                gone += units(&line[at..=at]);
+                false
+            })
+            .unwrap_or(line.len());
+        line.drain(..end);
         self.cut = true;
+        if row == self.row {
+            self.col = self.col.saturating_sub(end);
+        }
+        if let Some(saved) = self.saved.as_mut().filter(|saved| saved.row == row) {
+            saved.col = saved.col.saturating_sub(end);
+        }
     }
 
     fn newline(&mut self) {
@@ -556,21 +681,18 @@ impl Screen {
             self.lines.push(Vec::new());
         }
         while self.lines.len() > LIVE_LINES {
-            let line = settle(&self.lines.remove(0));
-            self.settled_units += line.units + 1;
-            self.settled.push_back(line);
-            self.row -= 1;
-            if let Some(saved) = &mut self.saved {
-                saved.row = saved.row.saturating_sub(1);
-            }
+            self.scroll_out();
         }
-        while self.settled_units > TAIL {
-            let Some(line) = self.settled.pop_front() else {
-                break;
-            };
-            self.settled_units -= line.units + 1;
-            self.first_line += 1;
-            self.cut = true;
+        self.grow(1);
+    }
+
+    fn scroll_out(&mut self) {
+        let line = settle(&self.lines.remove(0));
+        self.settled_units += line.units + 1;
+        self.settled.push_back(line);
+        self.row -= 1;
+        if let Some(saved) = &mut self.saved {
+            saved.row = saved.row.saturating_sub(1);
         }
     }
 
@@ -591,7 +713,7 @@ impl Screen {
         while self.lines.len() <= self.row {
             self.lines.push(Vec::new());
         }
-        self.col = col.min(2 * TAIL);
+        self.col = col.min(self.lines[self.row].len().max(COLUMNS));
     }
 
     fn control(&mut self, parameters: &str, last: char) {
@@ -674,13 +796,14 @@ impl Screen {
     }
 
     fn insert_blanks(&mut self, count: usize) {
+        let count = count.min(COLUMNS);
         let blank = Cell::new(' ', self.pen);
         let col = self.col;
         let line = &mut self.lines[self.row];
         if col < line.len() {
             split_wide(line, col);
-            line.splice(col..col, std::iter::repeat_n(blank, count.min(TAIL)));
-            self.bound();
+            line.splice(col..col, std::iter::repeat_n(blank, count));
+            self.grow(count);
         }
     }
 
@@ -693,12 +816,8 @@ impl Screen {
         else {
             return;
         };
-        for _ in 0..count.min(TAIL) {
-            self.write(cell.glyph);
-            for mark in cell.marks.iter().flat_map(|marks| marks.chars()) {
-                self.write(mark);
-            }
-        }
+        let width = width(cell.glyph).max(1);
+        self.put(cell, width, count.min(COLUMNS));
     }
 
     fn erase(&mut self, mode: usize) {

@@ -139,7 +139,7 @@ pub use thread_sets::{CarriedTools, ThreadSet, ThreadTools};
 pub use thread_signals::Signals;
 pub use thread_state::ThreadState;
 pub use util::rfc3339_millis;
-pub use visible::{from_visible, visible, visible_lines, visible_name};
+pub use visible::{from_visible, hides, visible, visible_lines, visible_name};
 
 #[cfg(test)]
 mod tests;
