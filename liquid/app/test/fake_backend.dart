@@ -453,6 +453,22 @@ class FakeAgentHost with CallHooks implements HostBackend {
   }
 
   @override
+  Future<void> linkPullRequest(String root, String id, String url) async {
+    await hook('linkPullRequest');
+    calls.add('link $id $url');
+  }
+
+  @override
+  Future<void> unlinkPullRequest(
+    String root,
+    String id,
+    BridgePullRequestKey key,
+  ) async {
+    await hook('unlinkPullRequest');
+    calls.add('unlink $id ${key.host}/${key.repository}#${key.number}');
+  }
+
+  @override
   Future<void> moveThread(String root, String id, String? target) async {
     calls.add('move $id $target');
     if (target != null) threadRoots[id] = target;
@@ -1996,12 +2012,15 @@ class FakeGit with CallHooks implements GitBackend {
     String? mergeMethod,
     String? updateMethod,
     String? expectedHeadSha,
+    BridgeStackHeads? stack,
   }) async {
     await hook('runPullRequestAction');
     calls.add(
       'pr $number $action merge=$mergeMethod'
       '${updateMethod == null ? '' : ' update=$updateMethod'}'
-      '${expectedHeadSha == null ? '' : ' head=$expectedHeadSha'}',
+      '${expectedHeadSha == null ? '' : ' head=$expectedHeadSha'}'
+      '${stack == null ? '' : ' stack=${stack.number}:'
+                '${stack.heads.map((head) => '${head.number}@${head.headSha}').join(',')}'}',
     );
   }
 
@@ -2058,8 +2077,112 @@ class FakeGit with CallHooks implements GitBackend {
   }
 
   @override
-  Future<List<BridgeTimelineEvent>> pullRequestTimeline(int number) async =>
-      timeline;
+  Future<BridgePullRequestActivity> pullRequestActivity(int number) async =>
+      BridgePullRequestActivity(
+        events: timeline,
+        reactions: bodyReactions,
+        truncated: activityTruncated,
+      );
+
+  List<BridgeReaction> bodyReactions = [];
+  bool activityTruncated = false;
+  final sizes = <int, BridgeLineCount>{};
+  final measured = <int>[];
+  BridgePullRequestStack? stack;
+  BridgeReviewerCandidates reviewerChoices = const BridgeReviewerCandidates(
+    candidates: [],
+    truncated: false,
+  );
+  final reviewerSearches = <String, BridgeReviewerCandidates>{};
+  BridgeLabelCandidates labelChoices = const BridgeLabelCandidates(
+    candidates: [],
+    truncated: false,
+  );
+
+  @override
+  Future<List<BridgeLineCount?>> pullRequestSizes(
+    List<BridgePullRequestAt> pulls,
+  ) async {
+    await hook('pullRequestSizes');
+    measured.addAll(pulls.map((pull) => pull.number));
+    return [for (final pull in pulls) sizes[pull.number]];
+  }
+
+  @override
+  Future<void> forgetPullRequest(int number) async {
+    await hook('forgetPullRequest');
+    calls.add('pr $number forget');
+  }
+
+  @override
+  Future<BridgePullRequestStack?> pullRequestStack(int number) async {
+    await hook('pullRequestStack');
+    return stack;
+  }
+
+  @override
+  Future<void> updatePullRequest(int number, BridgePullRequestEdit edit) async {
+    await hook('updatePullRequest');
+    calls.add(
+      [
+        'pr $number edit',
+        if (edit.title case final title?) 'title=$title',
+        if (edit.body case final body?) 'body=$body',
+        if (edit.maintainerEdits case final allowed?) 'maintainers=$allowed',
+      ].join(' '),
+    );
+  }
+
+  @override
+  Future<void> reactToPullRequest(
+    int number, {
+    String? subject,
+    required String content,
+    required bool reacted,
+  }) async {
+    await hook('reactToPullRequest');
+    calls.add('pr $number react ${subject ?? 'body'} $content $reacted');
+  }
+
+  @override
+  Future<BridgeReviewerCandidates> reviewerCandidates(
+    int number, {
+    String? query,
+  }) async {
+    await hook('reviewerCandidates');
+    if (query == null) return reviewerChoices;
+    calls.add('pr $number reviewers $query');
+    return reviewerSearches[query] ?? reviewerChoices;
+  }
+
+  @override
+  Future<void> requestReviewers(
+    int number,
+    List<BridgeReviewer> reviewers, {
+    required bool requested,
+  }) async {
+    await hook('requestReviewers');
+    calls.add(
+      'pr $number ${requested ? 'ask' : 'take back'} '
+      '${reviewers.map((reviewer) => '${reviewer.kind}:${reviewer.id}').join(' ')}',
+    );
+  }
+
+  @override
+  Future<BridgeLabelCandidates> labelCandidates(int number) async {
+    await hook('labelCandidates');
+    return labelChoices;
+  }
+
+  @override
+  Future<void> setPullRequestLabels(
+    int number,
+    List<String> labels, {
+    required bool applied,
+  }) async {
+    await hook('setPullRequestLabels');
+    calls.add('pr $number labels ${applied ? '+' : '-'}${labels.join(',')}');
+  }
 
   @override
   Future<void> submitPullRequestReview(
@@ -2067,13 +2190,16 @@ class FakeGit with CallHooks implements GitBackend {
     BridgeReviewVerdict verdict,
     String body, {
     List<BridgeLineComment> comments = const [],
+    String? expectedHeadSha,
   }) async {
     await hook('submitPullRequestReview');
     calls.add('pr $number review ${verdict.name} $body');
+    reviewedHeads.add(expectedHeadSha);
     reviewed.add(comments);
   }
 
   final reviewed = <List<BridgeLineComment>>[];
+  final reviewedHeads = <String?>[];
   List<BridgeReviewThread> threads = [];
   List<BridgeFileViewed> viewed = [];
   BridgeThreadPage threadPage = const BridgeThreadPage(comments: []);

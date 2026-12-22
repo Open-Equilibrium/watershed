@@ -339,6 +339,16 @@ class HostBackend {
         root,
         (project) => project.unlinkIssue(id: id, reference: reference),
       );
+  Future<void> linkPullRequest(String root, String id, String url) => _projects
+      .use(root, (project) => project.linkPullRequest(id: id, url: url));
+  Future<void> unlinkPullRequest(
+    String root,
+    String id,
+    BridgePullRequestKey key,
+  ) => _projects.use(
+    root,
+    (project) => project.unlinkPullRequest(id: id, key: key),
+  );
   Future<void> changeThread(
     String root,
     String id,
@@ -840,12 +850,14 @@ class GitBackend {
     String? mergeMethod,
     String? updateMethod,
     String? expectedHeadSha,
+    BridgeStackHeads? stack,
   }) async => (await _git).runPullRequestAction(
     number: number,
     action: action,
     mergeMethod: mergeMethod,
     updateMethod: updateMethod,
     expectedHeadSha: expectedHeadSha,
+    stack: stack,
   );
   Future<BridgePullRequestDiff> pullRequestFiles(
     int number, {
@@ -864,18 +876,66 @@ class GitBackend {
       (await _git).reviewGuide(number: number);
   Future<void> generateReviewGuide(int number) async =>
       (await _git).generateReviewGuide(number: number);
-  Future<List<BridgeTimelineEvent>> pullRequestTimeline(int number) async =>
-      (await _git).pullRequestTimeline(number: number);
+  Future<BridgePullRequestActivity> pullRequestActivity(int number) async =>
+      (await _git).pullRequestActivity(number: number);
+  Future<List<BridgeLineCount?>> pullRequestSizes(
+    List<BridgePullRequestAt> pulls,
+  ) async => (await _git).pullRequestSizes(pulls: pulls);
+  Future<void> forgetPullRequest(int number) async =>
+      (await _git).forgetPullRequest(number: number);
+  Future<BridgePullRequestStack?> pullRequestStack(int number) async =>
+      (await _git).pullRequestStack(number: number);
+  Future<void> updatePullRequest(
+    int number,
+    BridgePullRequestEdit edit,
+  ) async => (await _git).updatePullRequest(number: number, edit: edit);
+  Future<void> reactToPullRequest(
+    int number, {
+    String? subject,
+    required String content,
+    required bool reacted,
+  }) async => (await _git).reactToPullRequest(
+    number: number,
+    subject: subject,
+    content: content,
+    reacted: reacted,
+  );
+  Future<BridgeReviewerCandidates> reviewerCandidates(
+    int number, {
+    String? query,
+  }) async => (await _git).reviewerCandidates(number: number, query: query);
+  Future<void> requestReviewers(
+    int number,
+    List<BridgeReviewer> reviewers, {
+    required bool requested,
+  }) async => (await _git).requestReviewers(
+    number: number,
+    reviewers: reviewers,
+    requested: requested,
+  );
+  Future<BridgeLabelCandidates> labelCandidates(int number) async =>
+      (await _git).labelCandidates(number: number);
+  Future<void> setPullRequestLabels(
+    int number,
+    List<String> labels, {
+    required bool applied,
+  }) async => (await _git).setPullRequestLabels(
+    number: number,
+    labels: labels,
+    applied: applied,
+  );
   Future<void> submitPullRequestReview(
     int number,
     BridgeReviewVerdict verdict,
     String body, {
     List<BridgeLineComment> comments = const [],
+    String? expectedHeadSha,
   }) async => (await _git).submitPullRequestReview(
     number: number,
     verdict: verdict,
     body: body,
     comments: comments,
+    expectedHeadSha: expectedHeadSha,
   );
   Future<List<BridgeReviewThread>> pullRequestThreads(int number) async =>
       (await _git).pullRequestThreads(number: number);

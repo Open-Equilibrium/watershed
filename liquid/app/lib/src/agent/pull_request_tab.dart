@@ -132,9 +132,13 @@ class _PullRequestViewState extends State<PullRequestView> {
   }
 
   Future<List<BridgeTimelineEvent>> _readTimeline() async {
-    final events = await widget.git.pullRequestTimeline(widget.pr.number);
-    if (mounted) setState(() => _events = events);
-    return events;
+    final activity = await widget.git.pullRequestActivity(widget.pr.number);
+    if (mounted) {
+      setState(() {
+        _events = activity.events;
+      });
+    }
+    return activity.events;
   }
 
   Future<BridgeReviewGuide?> _readGuide({bool watch = false}) async {

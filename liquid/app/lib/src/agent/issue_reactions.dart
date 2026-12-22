@@ -35,7 +35,7 @@ String _list(List<String> names) => switch (names) {
   _ => '${names.sublist(0, names.length - 1).join(', ')}, and ${names.last}',
 };
 
-String issueReactionTooltip(BridgeIssueReaction reaction) {
+String issueReactionTooltip(BridgeReaction reaction) {
   final named = [
     if (reaction.mine && reaction.actors.length < reaction.count) 'You',
     ...reaction.actors,
@@ -56,7 +56,7 @@ class IssueReactionBar extends StatefulWidget {
     required this.onReact,
   });
 
-  final List<BridgeIssueReaction> reactions;
+  final List<BridgeReaction> reactions;
   final bool canReact;
   final Future<bool> Function(String content, bool reacted) onReact;
 
@@ -78,7 +78,7 @@ class _IssueReactionBarState extends State<IssueReactionBar> {
     );
   }
 
-  List<BridgeIssueReaction> get _shown {
+  List<BridgeReaction> get _shown {
     final held = {
       for (final reaction in widget.reactions) reaction.content: reaction,
     };
@@ -89,7 +89,7 @@ class _IssueReactionBarState extends State<IssueReactionBar> {
       if (count <= 0) {
         held.remove(content);
       } else {
-        held[content] = BridgeIssueReaction(
+        held[content] = BridgeReaction(
           content: content,
           count: count,
           actors: reaction?.actors ?? const [],

@@ -82,7 +82,7 @@ class RepositoryActions {
                     final threads = await git.pullRequestThreads(
                       summary.number,
                     );
-                    final timeline = await git.pullRequestTimeline(
+                    final activity = await git.pullRequestActivity(
                       summary.number,
                     );
                     await fillOrCheckOut(
@@ -93,7 +93,7 @@ class RepositoryActions {
                         detail,
                         pullRequestTerms(state, detail.url),
                         threads,
-                        timeline,
+                        activity.events,
                         inThisThread: inThisThread,
                       ),
                       project: placeOf(checkout),
