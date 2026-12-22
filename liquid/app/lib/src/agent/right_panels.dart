@@ -245,18 +245,19 @@ class RightPanels extends ChangeNotifier implements SideChats {
       ...unsaved,
   };
 
-  bool get _git => state.thread.git.value.gitThread;
+  bool _fits(PanelTab tab) =>
+      !tab.kind.needsGit ||
+      state.thread.git.value.gitThread ||
+      tab.kind == PanelKind.diff && state.thread.diffAvailable;
 
   List<PanelTab> get listed => [
     for (final tab in tabs.all)
-      if (_git || !tab.kind.needsGit) tab,
+      if (_fits(tab)) tab,
   ];
 
   PanelTab? get active {
     final active = tabs.active;
-    return active == null || _git || !active.kind.needsGit
-        ? active
-        : listed.lastOrNull;
+    return active == null || _fits(active) ? active : listed.lastOrNull;
   }
 
   ThreadTerminals? get terminals => _shells.of(state.thread.session);
@@ -710,7 +711,9 @@ class ThreadRightPanel extends StatelessWidget {
       ),
       offer(
         PanelKind.diff,
-        git ? null : 'Available for Git repositories.',
+        panels.state.thread.diffAvailable
+            ? null
+            : 'Available for Git repositories.',
         'Diff is only available for threads in Git repositories.',
       ),
       offer(

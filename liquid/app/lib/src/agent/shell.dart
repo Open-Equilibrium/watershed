@@ -1031,7 +1031,7 @@ class _AgentShellState extends State<AgentShell> with Listening {
   late final Map<Command, VoidCallback> _actions = {
     if (widget.state case final state?) ...{
       Command.diff: () {
-        if (state.thread.git.value.gitThread) _toggleSurface(PanelKind.diff);
+        if (state.thread.diffAvailable) _toggleSurface(PanelKind.diff);
       },
       Command.browser: () => _toggleSurface(PanelKind.browser),
       Command.terminal: () => _toggleSurface(PanelKind.terminal),

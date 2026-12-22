@@ -587,7 +587,7 @@ class SessionBackend with HeldOpen {
   Future<bool> cancelSetup() => _session.cancelSetup();
   Future<void> stop() => _session.stop();
   Future<List<BridgeTurn>> turns() => _session.turns();
-  Future<List<BridgeFileChange>> turnChanges(
+  Future<List<BridgeDiffSection>> turnChanges(
     int from,
     int to, {
     required bool hideWhitespace,

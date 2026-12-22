@@ -1177,6 +1177,7 @@ class FakeSession with CallHooks, HeldOpen implements SessionBackend {
   BridgeSnapshot current = snapshotOf();
   List<BridgeTurn> turnList = [];
   List<BridgeFileChange> changes = [];
+  List<BridgeDiffSection> repositoryChanges = [];
   Map<String, String> patches = {};
   BridgeThreadTools? tools;
   List<BridgeInstructionSource> instructionSources = const [];
@@ -1309,13 +1310,17 @@ class FakeSession with CallHooks, HeldOpen implements SessionBackend {
   }
 
   @override
-  Future<List<BridgeFileChange>> turnChanges(
+  Future<List<BridgeDiffSection>> turnChanges(
     int from,
     int to, {
     required bool hideWhitespace,
   }) async {
     calls.add('changes $from..$to');
-    return changes;
+    return [
+      if (changes.isNotEmpty)
+        BridgeDiffSection(name: '', folder: '', files: changes),
+      ...repositoryChanges,
+    ];
   }
 
   @override
@@ -2870,6 +2875,7 @@ BridgeTurn turnOf(
   int added = 0,
   int removed = 0,
   bool checkpoint = true,
+  bool repositoriesChanged = false,
   int? startedMs,
   int? endedMs,
 }) => BridgeTurn(
@@ -2882,6 +2888,7 @@ BridgeTurn turnOf(
   added: added,
   removed: removed,
   checkpoint: checkpoint,
+  repositoriesChanged: repositoriesChanged,
 );
 
 BridgeRequest approvalOf(
