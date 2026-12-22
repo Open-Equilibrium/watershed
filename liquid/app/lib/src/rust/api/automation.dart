@@ -10,6 +10,7 @@ import 'media.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'session.dart';
+import 'templates.dart';
 
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
@@ -217,6 +218,7 @@ class BridgeNewThread {
   final BridgePermissions permissions;
   final String? role;
   final String? area;
+  final bool askAccess;
 
   const BridgeNewThread({
     required this.root,
@@ -225,6 +227,7 @@ class BridgeNewThread {
     required this.permissions,
     this.role,
     this.area,
+    required this.askAccess,
   });
 
   @override
@@ -234,7 +237,8 @@ class BridgeNewThread {
       model.hashCode ^
       permissions.hashCode ^
       role.hashCode ^
-      area.hashCode;
+      area.hashCode ^
+      askAccess.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -246,7 +250,8 @@ class BridgeNewThread {
           model == other.model &&
           permissions == other.permissions &&
           role == other.role &&
-          area == other.area;
+          area == other.area &&
+          askAccess == other.askAccess;
 }
 
 class BridgeOrder {
@@ -529,6 +534,9 @@ class BridgeWorkspaceAutomation {
   final BridgeLastRun? last;
   final String? owner;
   final String role;
+  final String? template;
+  final String? cameWith;
+  final List<BridgeMissing> missing;
 
   const BridgeWorkspaceAutomation({
     required this.id,
@@ -538,6 +546,9 @@ class BridgeWorkspaceAutomation {
     this.last,
     this.owner,
     required this.role,
+    this.template,
+    this.cameWith,
+    required this.missing,
   });
 
   @override
@@ -548,7 +559,10 @@ class BridgeWorkspaceAutomation {
       attention.hashCode ^
       last.hashCode ^
       owner.hashCode ^
-      role.hashCode;
+      role.hashCode ^
+      template.hashCode ^
+      cameWith.hashCode ^
+      missing.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -561,5 +575,8 @@ class BridgeWorkspaceAutomation {
           attention == other.attention &&
           last == other.last &&
           owner == other.owner &&
-          role == other.role;
+          role == other.role &&
+          template == other.template &&
+          cameWith == other.cameWith &&
+          missing == other.missing;
 }

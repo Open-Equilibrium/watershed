@@ -19,6 +19,7 @@ import 'role.dart';
 import 'section.dart';
 import 'session.dart';
 import 'source.dart';
+import 'templates.dart';
 
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `hash`, `hash`
 
@@ -692,6 +693,7 @@ class BridgeMutation {
   final BridgeRoleSetup? roleSetup;
   final List<String> roles;
   final String? template;
+  final BridgeCopied? copied;
   final String? source;
   final String? table;
   final String? agent;
@@ -747,6 +749,7 @@ class BridgeMutation {
     this.roleSetup,
     required this.roles,
     this.template,
+    this.copied,
     this.source,
     this.table,
     this.agent,
@@ -804,6 +807,7 @@ class BridgeMutation {
       roleSetup.hashCode ^
       roles.hashCode ^
       template.hashCode ^
+      copied.hashCode ^
       source.hashCode ^
       table.hashCode ^
       agent.hashCode;
@@ -863,6 +867,7 @@ class BridgeMutation {
           roleSetup == other.roleSetup &&
           roles == other.roles &&
           template == other.template &&
+          copied == other.copied &&
           source == other.source &&
           table == other.table &&
           agent == other.agent;
@@ -962,6 +967,10 @@ enum BridgeMutationKind {
   duplicatePage,
   createPageFrom,
   insertTemplate,
+  editTemplate,
+  setTemplateTables,
+  setTemplateRemoved,
+  leaveAutomationsOff,
   deletePage,
   movePage,
   copyBlock,
@@ -1025,6 +1034,8 @@ class BridgeProposal {
   final BridgeSensitive? sensitive;
   final PlatformInt64 at;
   final String description;
+  final String? template;
+  final String? area;
 
   const BridgeProposal({
     required this.id,
@@ -1034,6 +1045,8 @@ class BridgeProposal {
     this.sensitive,
     required this.at,
     required this.description,
+    this.template,
+    this.area,
   });
 
   @override
@@ -1044,7 +1057,9 @@ class BridgeProposal {
       thread.hashCode ^
       sensitive.hashCode ^
       at.hashCode ^
-      description.hashCode;
+      description.hashCode ^
+      template.hashCode ^
+      area.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1057,7 +1072,9 @@ class BridgeProposal {
           thread == other.thread &&
           sensitive == other.sensitive &&
           at == other.at &&
-          description == other.description;
+          description == other.description &&
+          template == other.template &&
+          area == other.area;
 }
 
 class BridgeQuery {
@@ -1196,6 +1213,7 @@ enum BridgeResourceKind {
   starts,
   roles,
   proposals,
+  templates,
   reviews,
   capabilities,
 }
@@ -1234,6 +1252,7 @@ class BridgeTable {
   final String name;
   final String icon;
   final bool protected;
+  final String? template;
 
   const BridgeTable({
     required this.id,
@@ -1241,6 +1260,7 @@ class BridgeTable {
     required this.name,
     required this.icon,
     required this.protected,
+    this.template,
   });
 
   @override
@@ -1249,7 +1269,8 @@ class BridgeTable {
       area.hashCode ^
       name.hashCode ^
       icon.hashCode ^
-      protected.hashCode;
+      protected.hashCode ^
+      template.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1260,7 +1281,8 @@ class BridgeTable {
           area == other.area &&
           name == other.name &&
           icon == other.icon &&
-          protected == other.protected;
+          protected == other.protected &&
+          template == other.template;
 }
 
 enum BridgeTextStyle {
