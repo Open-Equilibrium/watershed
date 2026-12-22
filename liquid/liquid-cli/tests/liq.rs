@@ -59,6 +59,15 @@ impl Home {
 }
 
 #[test]
+fn an_agent_has_no_command_that_installs_or_signs_in_a_provider() {
+    for command in COMMANDS {
+        for word in ["provider", "install", "sign", "login"] {
+            assert!(!command.usage.contains(word), "{}", command.usage);
+        }
+    }
+}
+
+#[test]
 fn refusals_and_limits() -> std::io::Result<()> {
     let home = Home::new();
     let err = |args: &str| home.call(args, "", false);
