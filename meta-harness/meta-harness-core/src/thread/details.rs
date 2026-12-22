@@ -146,7 +146,7 @@ pub(crate) fn automations(list: &Value, thread: &str) -> Vec<Automation> {
     bound(list, thread).filter_map(routine).collect()
 }
 
-fn bound<'a>(list: &'a Value, thread: &'a str) -> impl Iterator<Item = &'a Value> {
+pub(crate) fn bound<'a>(list: &'a Value, thread: &'a str) -> impl Iterator<Item = &'a Value> {
     list["tasks"]
         .as_array()
         .into_iter()

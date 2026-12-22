@@ -354,12 +354,17 @@ pub(super) async fn pack_agent(
     match agent {
         Some(agent) => {
             let mut routines = thread.routine_tasks().await?;
+            let mut paused = Vec::new();
             if !thread.exists().await? {
-                routines = crate::agents::seen(&shared.store.db(), &agent.id)?.routines;
+                let list = shared.host.scheduled_tasks().await?;
+                let seen = crate::agents::seen(&shared.store.db(), &agent.id)?;
+                let left = agents::left_behind(shared, &agent, thread.id(), &list, &seen);
+                let stopped = left.iter().enumerate().filter(|(_, (_, paused))| *paused);
+                paused = stopped.map(|(index, _)| index).collect();
+                routines = left.into_iter().map(|(routine, _)| routine).collect();
             }
-            Ok(Some(
-                agents::blocking(move || crate::agents::pack(&agent, routines)).await?,
-            ))
+            let carry = agents::blocking(move || crate::agents::pack(&agent, routines)).await?;
+            Ok(Some(AgentCarry { paused, ..carry }))
         }
         None => Ok(None),
     }

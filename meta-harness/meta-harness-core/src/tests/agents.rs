@@ -129,6 +129,47 @@ fn a_routine_deleted_with_its_thread_returns_unless_its_time_or_its_address_is_g
 }
 
 #[test]
+fn a_routine_whose_last_state_is_not_known_or_not_the_person_s_returns_paused() {
+    let task = |id: &str, title: &str, enabled: bool| serde_json::json!({"id": id, "title": title, "enabled": enabled});
+    let seen = agents::Snapshot {
+        routines: vec![
+            task("a", "A", true),
+            task("b", "B", true),
+            task("c", "C", false),
+        ],
+        ..Default::default()
+    };
+    let listed = |idle| agents::Listed {
+        routines: vec![task("a", "A", true), task("b", "Changed", true)],
+        idle,
+    };
+    assert_eq!(
+        agents::last_state(&seen, Some(&listed(true))),
+        [
+            (task("a", "A", true), false),
+            (task("b", "Changed", true), false)
+        ]
+    );
+    assert_eq!(
+        agents::last_state(&seen, Some(&listed(false))),
+        [
+            (task("a", "A", true), false),
+            (task("b", "Changed", false), true)
+        ],
+        "a change made during an unfinished turn"
+    );
+    assert_eq!(
+        agents::last_state(&seen, None),
+        [
+            (task("a", "A", false), true),
+            (task("b", "B", false), true),
+            (task("c", "C", false), false)
+        ],
+        "T3 was not followed until the deletion"
+    );
+}
+
+#[test]
 fn a_named_agent_is_asked_its_first_request_only_in_its_first_thread() {
     let home = Dir::new();
     let store = Store::open(&home.join("meta-harness.sqlite")).unwrap();

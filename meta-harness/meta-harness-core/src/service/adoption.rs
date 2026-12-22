@@ -64,6 +64,7 @@ async fn place(
         agents::blocking(move || arrival::place_memory(&held.store, &held.home, &agent, &files))
             .await?;
     let routines = place_routines(shared, thread, id, &carry.routines, permissions).await?;
+    let paused = paused(id, &carry, &routines);
     let set = match carry.set.take() {
         Some(tools) => sets::arrive(shared, thread, tools, true).await?,
         None => {
@@ -101,8 +102,19 @@ async fn place(
         set: set.as_deref(),
         handoff: &carry.handoff,
         seen: &seen,
+        paused: &paused,
     };
     arrival::finish(&mut db, &arrival)
+}
+
+fn paused(id: &str, carry: &AgentCarry, placed: &[Value]) -> Vec<Value> {
+    let ids: Vec<String> = carry
+        .paused
+        .iter()
+        .filter_map(|index| Some(arrival::routine_id(id, *index, carry.routines.get(*index)?)))
+        .collect();
+    let paused = |task: &&Value| ids.iter().any(|id| task["id"] == id.as_str());
+    placed.iter().filter(paused).cloned().collect()
 }
 
 async fn place_routines(

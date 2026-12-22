@@ -1,4 +1,7 @@
-use super::handoff::{depart, departing_bot, moved_once, store};
+use super::handoff::{
+    carried, depart, departing_bot, linked_as, moved_once, refused_then_stopped, routine_copy,
+    store,
+};
 use super::*;
 
 async fn replaced(host: &remote::Host, before: &Agent) -> Agent {
@@ -37,6 +40,11 @@ async fn delete_in_t3(home: &Path, repo: &Path, id: &str) {
     let threads = project.threads().await.unwrap();
     let thread = threads.iter().find(|thread| thread.id == id).unwrap();
     project.delete(thread, false).await.unwrap();
+    settle("T3 deletes the thread's routines", async || {
+        let bound = |task: &serde_json::Value| task["threadId"] == id;
+        (!t3_tasks(home).await.iter().any(bound)).then_some(())
+    })
+    .await;
     host.shutdown().await;
 }
 
@@ -48,6 +56,47 @@ fn remove_project_in_t3(home: &Path, repo: &Path) {
         .output()
         .unwrap();
     assert!(removed.status.success(), "{removed:?}");
+}
+
+async fn t3_tasks(home: &Path) -> Vec<serde_json::Value> {
+    let list = t3_call(home, "scheduledTasks.subscribe", json!({})).await;
+    list["tasks"].as_array().unwrap().clone()
+}
+
+async fn states(host: &remote::Host) -> Vec<(String, bool)> {
+    let routines = host.agent_routines("news-bot").await.unwrap();
+    let mut states: Vec<_> = routines
+        .into_iter()
+        .map(|routine| (routine.title, routine.enabled))
+        .collect();
+    states.sort();
+    states
+}
+
+async fn are(host: &remote::Host, wanted: &[(&str, bool)]) {
+    let states = states(host).await;
+    let states: Vec<_> = states.iter().map(|(t, on)| (t.as_str(), *on)).collect();
+    assert_eq!(states, wanted);
+}
+
+async fn changed(host: &remote::Host) -> Vec<(AgentChangeKind, String, bool)> {
+    let changes = host.agent_changes("news-bot").await.unwrap();
+    assert!(changes.iter().all(|change| !change.held));
+    let mut changed: Vec<_> = changes
+        .into_iter()
+        .filter_map(|change| {
+            let routine = change.routine?;
+            Some((change.kind, routine.title, routine.enabled))
+        })
+        .collect();
+    changed.sort_by(|left, right| left.1.cmp(&right.1));
+    changed
+}
+
+async fn add(host: &remote::Host, title: &str) -> String {
+    let routine = every_hour(title, "Check the feeds.");
+    let added = host.agent_routine_add("news-bot", routine).await;
+    added.unwrap().id
 }
 
 async fn routines(host: &remote::Host) -> Vec<String> {
@@ -205,9 +254,8 @@ async fn a_move_still_brings_the_agent_along_once_its_departed_thread_is_deleted
     let dir = tempdir::Dir::new();
     let (link, thread) = departing_bot(dir.path()).await;
     let a = &link.a.1;
-    a.agent_routine_add("news-bot", every_hour("Morning", "Check the feeds."))
-        .await
-        .unwrap();
+    add(a, "Morning").await;
+    let noon = add(a, "Noon").await;
     let unreachable = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let store = store(dir.path(), "a");
     let address: String = store
@@ -222,6 +270,9 @@ async fn a_move_still_brings_the_agent_along_once_its_departed_thread_is_deleted
     point_at(&nowhere);
     let id = depart(&link, &thread).await;
     drop(unreachable.accept().await.unwrap());
+    let paused = json!({"id": noon, "enabled": false});
+    t3_call(&dir.path().join("a"), "scheduledTasks.setEnabled", paused).await;
+    are(a, &[("Morning", true), ("Noon", false)]).await;
     let project = a.project(&dir.path().join("repo-a")).await.unwrap();
     delete(&project, thread.id()).await;
     drop(unreachable.accept().await.unwrap());
@@ -231,5 +282,238 @@ async fn a_move_still_brings_the_agent_along_once_its_departed_thread_is_deleted
     point_at(&address);
 
     moved_once(a, &link.b.1, &id).await;
-    assert_eq!(routines(&link.b.1).await, ["Morning"]);
+    are(&link.b.1, &[("Morning", true), ("Noon", false)]).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_routine_returns_as_it_last_was_and_paused_when_that_is_unknown() {
+    use AgentChangeKind::{RoutineChanged, RoutineRemoved};
+    let (dir, repo, _) = fixture();
+    let home = dir.path();
+    let (service, host) = start_service(home).await;
+    let created = host.agent_create(news_bot(&repo)).await.unwrap();
+    let project = host.project(&repo).await.unwrap();
+    let thread = project.open(&created.thread).await.unwrap();
+    wait(&thread, completed(1)).await;
+    let mut ids = Vec::new();
+    for title in ["Here", "Kept", "Old", "Removed", "There"] {
+        ids.push(add(&host, title).await);
+    }
+    let before = host.agents().await.unwrap().remove(0);
+    let paused = json!({"id": ids[4], "enabled": false});
+    t3_call(home, "scheduledTasks.setEnabled", paused).await;
+    t3_call(home, "scheduledTasks.delete", json!({"id": ids[3]})).await;
+    let tasks = t3_tasks(home).await;
+    let mut edited = tasks.into_iter().find(|task| task["id"] == ids[2]).unwrap();
+    edited["title"] = json!("New");
+    t3_call(home, "scheduledTasks.upsert", edited).await;
+    let last = [
+        ("Here", false),
+        ("Kept", true),
+        ("New", true),
+        ("There", false),
+    ];
+    thread.set_automation_enabled(&ids[0], false).await.unwrap();
+    are(&host, &last).await;
+
+    delete(&project, &created.thread).await;
+    let second = replaced(&host, &before).await;
+    are(&host, &last).await;
+    assert_eq!(
+        changed(&host).await,
+        [
+            (RoutineChanged, "New".to_owned(), true),
+            (RoutineRemoved, "Removed".to_owned(), true),
+            (RoutineChanged, "There".to_owned(), false),
+        ],
+        "what changed in T3 is listed, what the person paused here is not"
+    );
+
+    service.stop().await;
+    delete_in_t3(home, &repo, &second.thread).await;
+    let (service, host) = start_service(home).await;
+    replaced(&host, &second).await;
+    let paused = last.map(|(title, _)| (title, false));
+    are(&host, &paused).await;
+    let changes = host.agent_changes("news-bot").await.unwrap();
+    let stopped: Vec<_> = changes[3..].iter().collect();
+    let mut titles: Vec<_> = stopped
+        .iter()
+        .map(|change| change.routine.as_ref().unwrap())
+        .map(|routine| (routine.title.as_str(), routine.enabled))
+        .collect();
+    titles.sort();
+    assert_eq!(titles, [("Kept", false), ("New", false)]);
+    for change in stopped {
+        host.agent_undo("news-bot", change.id).await.unwrap();
+    }
+    are(&host, &last).await;
+    service.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn one_deletion_opens_one_thread_when_a_held_change_is_applied_first() {
+    let (dir, repo, _) = fixture();
+    let (_service, host) = start_service(dir.path()).await;
+    let sets = vec![set_of("everyday", &["alpha"]), set_of("hiring", &["beta"])];
+    apply_sets(&host, "w1", sets).await;
+    let new = NewAgent {
+        set: SetChoice::Id("hiring".to_owned()),
+        ..news_bot(&repo)
+    };
+    let created = host.agent_create(new).await.unwrap();
+    let project = host.project(&repo).await.unwrap();
+    let first = project.open(&created.thread).await.unwrap();
+    wait(&first, completed(1)).await;
+    add(&host, "Morning").await;
+    let before = host.agents().await.unwrap().remove(0);
+    let store = store(dir.path(), ".");
+    let seen: String = store
+        .query_row("SELECT seen_routines FROM agent_profile", [], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    let seen: serde_json::Value = serde_json::from_str(&seen).unwrap();
+    let mut wanted = seen[0].clone();
+    wanted["title"] = json!("Evening");
+    store
+        .execute(
+            "INSERT INTO agent_change (agent, thread, turn, kind, before, after, created_ms, held)
+             SELECT id, thread, 1, '\"RoutineChanged\"', ?1, ?2, 0, 1 FROM agent_profile",
+            [seen[0].to_string(), wanted.to_string()],
+        )
+        .unwrap();
+    let held = store.last_insert_rowid();
+    store
+        .execute_batch(
+            "CREATE TABLE tried (at INTEGER);
+             CREATE TRIGGER stay BEFORE UPDATE OF generation ON agent_profile
+             BEGIN INSERT INTO tried VALUES (1); SELECT RAISE(FAIL, 'stays'); END;",
+        )
+        .unwrap();
+    delete(&project, &created.thread).await;
+    settle("the watcher tries to go on", async || {
+        let tried: i64 = store
+            .query_row("SELECT count(*) FROM tried", [], |row| row.get(0))
+            .unwrap();
+        (tried > 0).then_some(())
+    })
+    .await;
+    store.execute_batch("DROP TRIGGER stay").unwrap();
+
+    host.agent_apply("news-bot", held).await.unwrap();
+    let next = replaced(&host, &before).await;
+    only_the_thread_differs(&before, &next);
+    are(&host, &[("Evening", true)]).await;
+    assert_eq!(project.threads().await.unwrap().len(), 1);
+    let thread = opened(&project, &next.thread).await;
+    on_set(&thread, ThreadSet::Id("hiring".to_owned()), &["beta"]).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_retried_move_still_takes_the_agent_once_its_departed_thread_is_deleted() {
+    let dir = tempdir::Dir::new();
+    let b = refused_then_stopped(dir.path()).await;
+    store(dir.path(), "b")
+        .execute_batch("DROP TRIGGER refuse_agent")
+        .unwrap();
+    let gate = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let links = store(dir.path(), "a");
+    let address: String = links
+        .query_row("SELECT address FROM host_link", [], |row| row.get(0))
+        .unwrap();
+    let held = format!("ws://{}", gate.local_addr().unwrap());
+    links
+        .execute("UPDATE host_link SET address = ?1", [held])
+        .unwrap();
+    let (_a, a) = start_service(&dir.path().join("a")).await;
+    let (mut held, _) = tokio::time::timeout(Duration::from_secs(60), gate.accept())
+        .await
+        .expect("the move is tried again")
+        .unwrap();
+
+    let leaving = a.agents().await.unwrap().remove(0);
+    let project = a.project(&dir.path().join("repo-a")).await.unwrap();
+    delete(&project, &leaving.thread).await;
+    let added = a.agent_routine_add("news-bot", every_hour("Morning", "Check the feeds."));
+    assert_refused(added.await, "news-bot is moving to ");
+    assert_eq!(a.agents().await.unwrap()[0].thread, leaving.thread);
+
+    tokio::spawn(async move {
+        let address = address.trim_start_matches("ws://");
+        let mut there = tokio::net::TcpStream::connect(address).await.unwrap();
+        let _ = tokio::io::copy_bidirectional(&mut held, &mut there).await;
+    });
+    settle("the agent leaves the source", async || {
+        a.agents().await.ok().filter(Vec::is_empty)
+    })
+    .await;
+    assert_eq!(b.1.agents().await.unwrap().len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_deleted_rollover_thread_leaves_no_routine_on_the_older_one() {
+    let (dir, repo, _) = fixture();
+    let (_service, host) = start_service(dir.path()).await;
+    let created = host.agent_create(news_bot(&repo)).await.unwrap();
+    let project = host.project(&repo).await.unwrap();
+    let first = project.open(&created.thread).await.unwrap();
+    wait(&first, completed(1)).await;
+    add(&host, "Morning").await;
+    let t3_store =
+        rusqlite::Connection::open(dir.path().join("t3/userdata/statev2.sqlite")).unwrap();
+    t3_store.busy_timeout(Duration::from_secs(10)).unwrap();
+    t3_store
+        .execute_batch(
+            "CREATE TRIGGER stay BEFORE UPDATE OF thread_id ON scheduled_tasks
+             WHEN NEW.thread_id <> OLD.thread_id BEGIN SELECT RAISE(ABORT, 'stays'); END;",
+        )
+        .unwrap();
+    tell(&first, "fill").await;
+    let second = settle("the rollover thread starts", async || {
+        let agent = host.agents().await.unwrap().remove(0);
+        let threads = project.threads().await.unwrap();
+        let started = threads.iter().any(|thread| thread.id == agent.thread);
+        (agent.generation == 1 && started).then_some(agent)
+    })
+    .await;
+    assert_eq!(second.previous.as_ref(), Some(&created.thread));
+    delete(&project, &second.thread).await;
+    t3_store.execute_batch("DROP TRIGGER stay").unwrap();
+
+    let next = replaced(&host, &second).await;
+    are(&host, &[("Morning", true)]).await;
+    assert!(first.automations().await.unwrap().current().is_empty());
+    assert_eq!(changed(&host).await, []);
+    let thread = project.open(&next.thread).await.unwrap();
+    let opening = wait(&thread, completed(1)).await.turns[0].prompt.clone();
+    assert!(opening.contains("Imported conversation history"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_routine_carried_paused_is_listed_as_changed_where_it_arrives() {
+    let dir = tempdir::Dir::new();
+    let (link, thread) = departing_bot(dir.path()).await;
+    let (a, b) = (&link.a.1, &link.b.1);
+    let mut paused = routine_copy("Paused");
+    paused["enabled"] = json!(false);
+    let carrier = linked_as(&dir.path().join("a")).await;
+    let linked = store(dir.path(), "a");
+    linked
+        .execute("UPDATE host_link SET address = 'ws://127.0.0.1:1'", [])
+        .unwrap();
+    let id = depart(&link, &thread).await;
+    let carry = AgentCarry {
+        routines: vec![routine_copy("Morning"), paused],
+        paused: vec![1],
+        ..carried("# news-bot\nKeep the news page current.")
+    };
+    carrier.adopt_agent(&id, carry).await.unwrap();
+    are(b, &[("Morning", true), ("Paused", false)]).await;
+    let kind = AgentChangeKind::RoutineChanged;
+    assert_eq!(changed(b).await, [(kind, "Paused".to_owned(), false)]);
+    let change = b.agent_changes("news-bot").await.unwrap()[0].id;
+    b.agent_undo("news-bot", change).await.unwrap();
+    are(b, &[("Morning", true), ("Paused", true)]).await;
+    assert_eq!(a.agents().await.unwrap().len(), 1);
 }

@@ -142,6 +142,12 @@ pub(crate) struct Snapshot {
     pub fresh: bool,
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Listed {
+    pub routines: Vec<Value>,
+    pub idle: bool,
+}
+
 pub const MAX_MEMORY_BYTES: u64 = 100 * 1024 * 1024;
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
@@ -159,6 +165,8 @@ pub struct AgentCarry {
     #[serde(default)]
     pub handoff: String,
     pub set: Option<crate::CarriedTools>,
+    #[serde(default)]
+    pub paused: Vec<usize>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
@@ -358,6 +366,7 @@ pub(crate) fn pack(agent: &Agent, routines: Vec<Value>) -> Result<AgentCarry, St
         routines,
         handoff: String::new(),
         set: None,
+        paused: Vec::new(),
     })
 }
 
@@ -680,13 +689,13 @@ fn update(
     found(changed, id)
 }
 
-pub(crate) fn advance(db: &Connection, id: &str, next: &str) -> Result<(), String> {
+pub(crate) fn advance(db: &Connection, id: &str, next: &str, previous: &str) -> Result<(), String> {
     update(
         db,
         id,
-        "UPDATE agent_profile SET previous = thread, thread = ?2, generation = generation + 1
+        "UPDATE agent_profile SET previous = ?3, thread = ?2, generation = generation + 1
          WHERE id = ?1",
-        params![id, next],
+        params![id, next, previous],
     )?;
     db.execute(
         "INSERT INTO agent_thread (agent, thread, generation)
@@ -893,6 +902,24 @@ pub(crate) fn can_return(task: &Value, now_ms: u64) -> bool {
         Some("once") => task["enabled"] != true || run_at.is_some_and(|at| at > sql(now_ms)),
         _ => true,
     }
+}
+
+pub(crate) fn last_state(seen: &Snapshot, listed: Option<&Listed>) -> Vec<(Value, bool)> {
+    let last = listed.map_or(&seen.routines, |listed| &listed.routines);
+    let known = |task: &Value| {
+        listed.is_some_and(|listed| listed.idle)
+            || listed.is_some() && seen.routines.iter().any(|seen| same_routine(seen, task))
+    };
+    last.iter()
+        .map(|task| {
+            let pause = task["enabled"] == true && !known(task);
+            let mut task = task.clone();
+            if pause {
+                task["enabled"] = Value::Bool(false);
+            }
+            (task, pause)
+        })
+        .collect()
 }
 
 pub(crate) fn same_routine(left: &Value, right: &Value) -> bool {

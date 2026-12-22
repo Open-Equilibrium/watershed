@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use rusqlite::{Connection, params};
 use serde_json::{Value, json};
 
-use crate::agents::{self, CarriedFile, Mark, NewAgent, Snapshot};
+use crate::agents::{self, AgentChangeKind, CarriedFile, Mark, NewAgent, Snapshot};
 use crate::store::failed;
 
 pub(crate) const SCHEMA: &str = "
@@ -23,6 +23,7 @@ pub(crate) struct Arrival<'a> {
     pub set: Option<&'a str>,
     pub handoff: &'a str,
     pub seen: &'a Snapshot,
+    pub paused: &'a [Value],
 }
 
 pub(crate) struct RoutineCopy {
@@ -54,6 +55,16 @@ pub(crate) fn finish(db: &mut Connection, arrival: &Arrival) -> Result<(), Strin
     agents::set_tools(&tx, id, arrival.set)?;
     agents::set_seen(&tx, id, arrival.seen)?;
     agents::set_mark(&tx, id, Mark::Carried, Some(arrival.handoff))?;
+    for routine in arrival.paused {
+        let mut before = routine.clone();
+        before["enabled"] = json!(true);
+        let change = (
+            AgentChangeKind::RoutineChanged,
+            Some(before.to_string()),
+            Some(routine.to_string()),
+        );
+        agents::record(&tx, id, arrival.thread, None, false, change)?;
+    }
     tx.execute("DELETE FROM agent_arrival_routine WHERE agent = ?1", [id])
         .map_err(failed)?;
     crate::thread_sets::keep_copy(&tx, arrival.thread)?;

@@ -108,7 +108,7 @@ async fn carrier(home: &remote::Host, url: &str) -> remote::Host {
     host
 }
 
-async fn linked_as(home: &Path) -> remote::Host {
+pub(super) async fn linked_as(home: &Path) -> remote::Host {
     let (address, token): (String, String) =
         rusqlite::Connection::open(home.join("meta-harness.sqlite"))
             .unwrap()
@@ -137,10 +137,11 @@ pub(crate) fn carried(instructions: &str) -> AgentCarry {
         routines: Vec::new(),
         handoff: String::new(),
         set: None,
+        paused: Vec::new(),
     }
 }
 
-fn routine_copy(title: &str) -> serde_json::Value {
+pub(super) fn routine_copy(title: &str) -> serde_json::Value {
     json!({
         "id": null,
         "title": title,
@@ -830,7 +831,7 @@ async fn an_agent_refuses_every_change_on_the_host_it_leaves_until_its_carry_fin
     );
 }
 
-async fn refused_then_stopped(dir: &Path) -> (Service, remote::Host) {
+pub(super) async fn refused_then_stopped(dir: &Path) -> (Service, remote::Host) {
     let (link, thread) = departing_bot(dir).await;
     store(dir, "b")
         .execute_batch(
