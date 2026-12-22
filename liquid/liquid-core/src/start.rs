@@ -441,10 +441,14 @@ impl<S: Store> Workspace<S> {
         }))
     }
 
-    pub(crate) fn forget_starts(&mut self, table: &BlockId) -> Result<Vec<Write>, Error> {
+    pub(crate) fn forget_starts(
+        &mut self,
+        table: &BlockId,
+        removed: bool,
+    ) -> Result<Vec<Write>, Error> {
         let rows: Vec<RowId> = match known(self.database_index(table))? {
-            Some((_, index)) => index.rows.iter().map(|row| row.id.clone()).collect(),
-            None => Vec::new(),
+            Some((_, index)) if !removed => index.rows.iter().map(|row| row.id.clone()).collect(),
+            _ => Vec::new(),
         };
         let gone = |row: &str| !rows.iter().any(|kept| kept.as_str() == row);
         let mut forgotten = Vec::new();

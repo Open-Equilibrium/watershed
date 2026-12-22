@@ -720,6 +720,27 @@ fn delete_for_good_leaves_nothing_of_an_assigned_row_on_the_device() {
 }
 
 #[test]
+fn delete_for_good_of_a_deleted_table_forgets_its_starts_and_threads() {
+    let mut t = Tickets::on();
+    t.accepted("t1");
+    t.asked();
+    let table = t.table.clone();
+    apply(
+        &mut t.w,
+        DeleteTable {
+            block: table.clone(),
+        },
+    )
+    .unwrap();
+    t.w.purge(&owner(), &Purge::Table(table.clone())).unwrap();
+    for (key, value) in t.w.into_store().remembered_under("").unwrap() {
+        let traces = [table.as_str(), t.row.as_str()];
+        let traced = |text: &str| traces.iter().any(|trace| text.contains(trace));
+        assert!(!traced(&key) && !traced(&value), "{key}");
+    }
+}
+
+#[test]
 fn a_test_without_the_agent_runs_the_other_steps_and_a_test_with_it_asks_for_a_start() {
     let mut t = Tickets::new();
     let automation = t.automation.clone();
