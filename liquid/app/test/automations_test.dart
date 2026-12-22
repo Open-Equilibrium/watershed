@@ -521,8 +521,8 @@ void main() {
         'page area 2: Private* [<Private>]',
         'page parent 2: * [no Page, <Untitled>]',
         "page title 2: Name* [the template's title, <Name>]",
-        'add action: action+ [set a field, add a row, create a Page, show a '
-            'notification]',
+        'add action: action+ [set a field, add a row, assign to an agent, '
+            'create a Page, show a notification]',
         'runs as: Can edit [Can manage, <Can edit>, Can view]',
       ],
     );
