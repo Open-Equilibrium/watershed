@@ -141,7 +141,10 @@ class _DocumentPreviewState extends State<DocumentPreview>
 
   void _show(int index) {
     setState(() => _index = index);
-    if (_sheets != null) return;
+    if (_sheets case final sheets?) {
+      if (sheets[index].numbers.isEmpty) widget.find.clear();
+      return;
+    }
     within(_pageLimit);
     engine?.call('show', [index]);
   }

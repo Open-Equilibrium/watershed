@@ -80,9 +80,12 @@ class _DatabasePreviewState extends State<DatabasePreview> {
     });
     try {
       final rows = await _database!.page(table: table, page: page);
-      if (mounted && asked == _asked) setState(() => _rows = rows);
+      if (!mounted || asked != _asked) return;
+      if (rows.rows.isEmpty) widget.find.clear();
+      setState(() => _rows = rows);
     } on Object catch (error) {
       if (!mounted || asked != _asked) return;
+      widget.find.clear();
       setState(() {
         _rows = null;
         _error = error;

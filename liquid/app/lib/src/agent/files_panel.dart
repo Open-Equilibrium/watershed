@@ -135,6 +135,7 @@ class FilesPanel extends StatefulWidget {
 class _FilesPanelState extends State<FilesPanel> {
   late final _folders = FolderTree(widget.session);
   final _find = FileFind();
+  String? _searched;
   bool? _wrap;
   var _copied = false;
   Timer? _uncopied;
@@ -234,7 +235,7 @@ class _FilesPanelState extends State<FilesPanel> {
   );
 
   void _openFind() {
-    if (_reading != null || _own != null) _find.open();
+    if (_find.hasText) _find.open();
   }
 
   void _closeFind() {
@@ -260,6 +261,8 @@ class _FilesPanelState extends State<FilesPanel> {
     final path = widget.files.path;
     if (!mounted) return;
     _find.close();
+    if (path != _searched) _find.clear();
+    _searched = path;
     _copied = false;
     if (path == null) {
       _flush();
@@ -670,6 +673,7 @@ class _FilesPanelState extends State<FilesPanel> {
   Widget _contents(SessionBackend from, BridgeFileContents file) {
     if (_isMarkdown(file.path) && renderMarkdown.value) {
       return FileMarkdown(
+        key: ValueKey(file.path),
         text: file.text,
         find: _find,
         onTask: file.truncated || file.readOnly
