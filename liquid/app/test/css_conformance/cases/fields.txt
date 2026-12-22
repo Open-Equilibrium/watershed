@@ -327,3 +327,8 @@ body { background: #888; } textarea { display: block; width: 40px; height: 30px;
 .page { font: 10px Ahem; color: #0000; } fieldset { margin: 0 0 5px; border: 1px solid #369; padding: 6px; background: #fc6; } .r { border-radius: 8px; border-width: 3px; } .g { background: linear-gradient(red, blue); } .t { border-color: rgba(0, 90, 0, 0.5); border-width: 4px; }
 ---
 <div className="page"><fieldset><legend>xx</legend>x</fieldset><fieldset className="r"><legend>xx</legend>x</fieldset><fieldset className="r g"><legend>xx</legend>x</fieldset><fieldset className="r t"><legend>xx</legend>x</fieldset></div>
+
+=== ticks-of-odd-sizes paint=1
+.page { display: flex; flex-wrap: wrap; gap: 6.3px; width: 200px; padding: 4.3px; } input { margin: 0; flex: none; } .a { width: 17.6px; height: 17.6px; } .b { width: 16.4px; height: 16.4px; } .c { width: 22.7px; height: 15.6px; } .d { width: 15.3px; height: 23.6px; } .e { zoom: 1.5; }
+---
+<div className="page"><input type="checkbox" className="a" defaultChecked={true} /><input type="checkbox" className="b" /><input type="checkbox" className="c" defaultChecked={true} /><input type="checkbox" className="d" /><input type="radio" className="a" defaultChecked={true} /><input type="radio" className="b" /><input type="radio" className="c" defaultChecked={true} /><input type="radio" className="d" /><input type="radio" className="b e" defaultChecked={true} /></div>

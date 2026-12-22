@@ -246,7 +246,8 @@ final class NativePainter {
   }
 
   Rect get _square {
-    final (side, zoom) = (rect.shortestSide, box.style.zoom);
+    final zoom = box.style.zoom;
+    final side = (rect.shortestSide + 1e-3).floorToDouble();
     double spare(double room) =>
         ((room - side) * zoom / 2 + 1e-3).floorToDouble() / zoom;
     return rect.topLeft + Offset(spare(rect.width), spare(rect.height)) &
