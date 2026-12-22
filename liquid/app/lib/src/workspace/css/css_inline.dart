@@ -137,6 +137,7 @@ List<Unit> unitsOf(List<Piece> pieces, TextShaper shaper, CssStyle base) {
       at += char > 0xffff ? 2 : 1;
     }
   }
+  final text = _Text(pieces, chars);
   final units = <Unit>[];
   var next = 0;
   for (final (index, piece) in pieces.indexed) {
@@ -152,14 +153,14 @@ List<Unit> unitsOf(List<Piece> pieces, TextShaper shaper, CssStyle base) {
       units.add(
         Unit(
           index,
-          ends: _opens(pieces, chars, next),
+          ends: text.opens(next),
           level: levels?.at(index, 0) ?? 0,
           back: levels?.back(index, 0) ?? false,
         ),
       );
       continue;
     }
-    _split(pieces, index, chars, first, next, shaper, units, levels);
+    _split(text, index, first, next, shaper, units, levels);
   }
   _keepLastWord(units);
   return units;
@@ -180,15 +181,15 @@ void _keepLastWord(List<Unit> units) {
 }
 
 void _split(
-  List<Piece> pieces,
+  _Text text,
   int index,
-  List<(int, int, int)> chars,
   int first,
   int last,
   TextShaper shaper,
   List<Unit> units,
   Levels? levels,
 ) {
+  final _Text(:pieces, :chars) = text;
   final piece = pieces[index];
   final kept = piece.style.preserves(0x20);
   final shaped = shaper.shape(piece.text, piece.style);
@@ -262,7 +263,7 @@ void _split(
       start = at + 1;
       continue;
     }
-    if (_opens(pieces, chars, at + 1)) end(at + 1, ends: true);
+    if (text.opens(at + 1)) end(at + 1, ends: true);
   }
   end(last);
   final kern = _kern(pieces, index, shaper);
@@ -307,12 +308,16 @@ bool _soft(String text, String hyphens) =>
 
 final _words = RegExp(r"\p{L}+", unicode: true);
 
-Set<int> _syllables(Piece piece) {
+String? _language(Piece piece) {
   Box? up = piece.host;
   while (up != null && up.word('lang') == null) {
     up = up.parent;
   }
-  final language = up?.word('lang');
+  return up?.word('lang');
+}
+
+Set<int> _syllables(Piece piece) {
+  final language = _language(piece);
   if (language == null) return const {};
   return {
     for (final word in _words.allMatches(piece.text))
@@ -320,23 +325,40 @@ Set<int> _syllables(Piece piece) {
   };
 }
 
-bool _opens(List<Piece> pieces, List<(int, int, int)> chars, int at) {
-  if (at <= 0 || at >= chars.length) return false;
-  final (piece, _, before) = chars[at - 1];
-  final (other, _, after) = chars[at];
-  final style = pieces[piece].style;
-  if (style.nowrap) return false;
-  if (!isBlank(before) && piece != other && pieces[other].style.nowrap) {
-    return false;
+final class _Text {
+  _Text(this.pieces, this.chars);
+
+  final List<Piece> pieces;
+  final List<(int, int, int)> chars;
+  late final _codes = [for (final (_, _, code) in chars) code];
+  late final _words = wordsIn(_codes);
+
+  bool opens(int at) {
+    if (at <= 0 || at >= chars.length) return false;
+    final (piece, _, before) = chars[at - 1];
+    final (other, _, _) = chars[at];
+    final style = pieces[piece].style;
+    if (style.nowrap) return false;
+    if (!isBlank(before) && piece != other && pieces[other].style.nowrap) {
+      return false;
+    }
+    return breaksAt(_codes, at, words: _words, by: _by[piece] ??= _byOf(piece));
   }
-  return breaksBetween(
-    before,
-    after,
-    earlier: at > 1 ? chars[at - 2].$3 : null,
-    all: style.str('word-break') == 'break-all',
-    keep: style.str('word-break') == 'keep-all',
-    strict: style.str('line-break') == 'strict',
-  );
+
+  final _by = <int, Breaks>{};
+
+  Breaks _byOf(int piece) {
+    final style = pieces[piece].style;
+    final parts = style.str('word-break');
+    return (
+      all: parts == 'break-all',
+      keep: parts == 'keep-all',
+      strict: style.str('line-break') == 'strict',
+      chinese: _zh.hasMatch(_language(pieces[piece]) ?? ''),
+    );
+  }
+
+  static final _zh = RegExp(r'^zh\b', caseSensitive: false);
 }
 
 final class LineBreaker {
