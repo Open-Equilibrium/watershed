@@ -7,7 +7,7 @@ Use these names consistently. For behavior see the [topic index](README.md#topic
 - **Platform** — Watershed's two independent products. **Meta-Harness** (`meta`) is its **Control layer**, orchestrating CLI agents. **Liquid** (`liq`) is the local-first workspace and app builder. **Wedge** — first use case for adoption.
 - **Topic branch** — short-lived branch for one change to main. **Unpublished commit** — commit never pushed or shared.
 - **Agentic Engineer** — person responsible for configuring agents and their limits. **Meta-Agent** — agent operating Meta-Harness, built in or external (**BYOA**, Bring Your Own Agent).
-- **Agent host** — installation account where Meta-Harness runs agents, possibly on a linked machine, VM or container, identified by T3's environment ID. No replica required. **Active agent host** — default host for project threads from Liquid's New thread picker.
+- **Agent host** — installation account where Meta-Harness runs agents, possibly on a linked machine, VM or container, identified by T3's environment ID. No replica required. **Host pressure** — a host's shortage of memory, disk space, CPU or disk I/O, as T3 reports it. **Active agent host** — default host for project threads from Liquid's New thread picker.
 - **Meta-Harness service** — `meta serve`, owner of a data folder, T3 server and client API. **Login service** — per-user launchd agent, systemd user unit or Windows logon task that runs it.
 - **Meta-Harness API version** — exact handshake version named in `meta-harness-api`. **Meta-Harness agent executor** — host-local launcher and supervisor of whole CLI processes.
 - **Configuration block** — named instruction, skill or MCP server. **Configuration proposal** — change awaiting approval. **Configuration revision** — state numbered from zero, incremented on approval.
@@ -21,7 +21,7 @@ Use these names consistently. For behavior see the [topic index](README.md#topic
 - **Sandbox** — OS, container or VM enforcement of specified restrictions. Qualify the mechanism and scope. **Access-control list (ACL)** — OS entries granting or denying named users or groups rights beyond file modes.
 - **AgentPulse** — planned Meta-Harness metrics for rework, first-attempt success and cost per productive outcome. Liquid displays them.
 - **Agent profile** — persistent identity, project, model, capability set, private memory, threads and routines on one host. **Agent display name** — editable title distinct from the stable mention slug.
-- **Routine** — scheduled or webhook-triggered T3 task waking a profile's current thread. **Subagent** — delegated thread reporting to its parent within the parent's authority.
+- **Routine** — scheduled or webhook-triggered T3 task waking a profile's current thread. **Delivery** — whether its message waits in the queue or steers a running turn. **Subagent** — delegated thread reporting to its parent within the parent's authority.
 - **Session record** — exported T3 thread record, turn metadata and omissions. **Turn** — one T3 run, numbered with its checkpoint and diff.
 
 ## Liquid primitives
@@ -78,7 +78,7 @@ Use these names consistently. For behavior see the [topic index](README.md#topic
 - **Thread notification** — a macOS alert, sound or notice in the app when a thread finishes, fails or needs the person.
 - **Thread details** — session information and controls beside the Chat or in a popover. **Lineage** — parent, forks and subagents. **Machine load** — host CPU, memory and disk usage.
 - **Context window** — tokens a model accepts per request. **Thread statistics** — reported tokens, working and tool time and tool outcomes per turn.
-- **Provider status** — T3 instance headline, detail, version and state. **Text generation model** — T3's selection for generated text. **Source control writer model** — optional override for commit, PR and branch text.
+- **Provider status** — T3 instance headline, detail, version and state. **Text generation model** — T3's selection for generated text. **Source control writer model** — optional override for commit, PR and branch text. **Provider update** — installing a newer version of a provider's CLI on its host. **Tool approval** — a person's lasting permission for one T3 tool in one project. **GitHub account rule** — the `gh` login a host uses for one owner or repository instead of its default account.
 - **Client settings** — device-local preferences. **Worktree cleanup** — T3's removal rules subject to project overrides.
 - **Project (Liquid)** — folder for thread execution. **No project** — thread with a dedicated scratch folder. **Project action** — named T3 project script.
 - **Git thread** — T3 reports its folder as a repository. **Git project** — last-known host project with a remote, even offline. **Git integration** — [T3 operations presented in Liquid](SECURITY.md#mvp-vcs-boundary).
