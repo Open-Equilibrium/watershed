@@ -22,6 +22,8 @@ String? hostPath(String source) {
     path = Uri.decodeFull(source);
   } on ArgumentError {
     path = source;
+  } on FormatException {
+    path = source;
   }
   if (_scheme.firstMatch(path)?[1]?.toLowerCase() case final scheme?) {
     final local = scheme == 'file' ? _fileUrl.firstMatch(path)?.group(1) : null;

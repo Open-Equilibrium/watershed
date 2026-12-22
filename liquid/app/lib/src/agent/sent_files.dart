@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
@@ -18,6 +19,16 @@ const _pictureHeight = 192.0;
 const _tile = Size(160, 120);
 const _cardWidth = 256.0;
 const _foldAt = 4;
+const _previewBytes = 128 * 1024;
+
+String _startOf(Uint8List bytes) {
+  if (bytes.length <= _previewBytes) return utf8.decode(bytes);
+  var end = _previewBytes;
+  while (end > _previewBytes - 4 && bytes[end] & 0xC0 == 0x80) {
+    end--;
+  }
+  return utf8.decode(Uint8List.sublistView(bytes, 0, end));
+}
 
 class SentFiles extends StatefulWidget {
   const SentFiles({super.key, required this.state, required this.files});
@@ -197,19 +208,35 @@ class _FilePreview extends StatelessWidget {
       }
       final String text;
       try {
-        text = utf8.decode(file.bytes);
+        text = _startOf(file.bytes);
       } on FormatException {
         return const Center(child: Text('No preview for this file'));
       }
-      return SingleChildScrollView(
-        child: SelectableText(
-          text,
-          style: TextStyle(
-            fontFamilyFallback: WsMetrics.fontMono,
-            fontSize: WsMetrics.fsCompact,
-            color: context.ws.text,
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: WsMetrics.space2,
+        children: [
+          Flexible(
+            child: SingleChildScrollView(
+              child: SelectableText(
+                text,
+                style: TextStyle(
+                  fontFamilyFallback: WsMetrics.fontMono,
+                  fontSize: WsMetrics.fsCompact,
+                  color: context.ws.text,
+                ),
+              ),
+            ),
           ),
-        ),
+          if (file.bytes.length > _previewBytes)
+            Text(
+              'The first ${formatBytes(_previewBytes)} of '
+              '${formatBytes(file.bytes.length)}. '
+              'Download the file for the rest.',
+              style: smallStyle(context.ws.textMuted),
+            ),
+        ],
       );
     },
   );

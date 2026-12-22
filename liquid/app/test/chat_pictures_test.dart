@@ -96,6 +96,38 @@ void main() {
     expect(chat.state.notices.value.last.text, 'Saved to /Downloads/a.txt');
   });
 
+  testWidgets('a long text file previews its start and says how much there '
+      'is', (tester) async {
+    final chat = await showChat(
+      tester,
+      transcript: [
+        _sent('', [_file('log', 'run.log')]),
+      ],
+      prepare: (host) => host.session.media['log'] = BridgeFileAsset(
+        mimeType: 'text/plain',
+        bytes: utf8.encode('First line\n${'é' * (3 * 1024 * 1024)}'),
+      ),
+    );
+    await tap(tester, find.bySemanticsLabel('Preview run.log'));
+    expectOne(
+      find.text('The first 128 KB of 6.00 MB. Download the file for the rest.'),
+    );
+    final shown = tester
+        .widget<SelectableText>(find.byType(SelectableText))
+        .data!;
+    expect(shown, startsWith('First line'));
+    expect(utf8.encode(shown).length, inInclusiveRange(131069, 131072));
+    expect(shown, isNot(contains('\uFFFD')));
+    await tap(
+      tester,
+      find.descendant(
+        of: find.byType(PreviewDialog),
+        matching: find.byTooltip('Download run.log'),
+      ),
+    );
+    expect(chat.session.calls, contains('save attachment log'));
+  });
+
   testWidgets('a picture in a reply loads from the host in the room it needs, '
       'and one from the web waits for a click', (tester) async {
     BridgePasted picture(String source, String name) => BridgePasted(
@@ -153,6 +185,7 @@ void main() {
       ('file:///tmp/a.png', '/tmp/a.png'),
       ('file:///C:/tmp/a.png', 'C:/tmp/a.png'),
       ('100%.png', '100%.png'),
+      ('caf%E9.png', 'caf%E9.png'),
       ('file://server/a.png', null),
       ('file:////server/a.png', null),
       ('//server/a.png', null),
